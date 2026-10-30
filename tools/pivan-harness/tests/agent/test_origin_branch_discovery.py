@@ -1,8 +1,4 @@
-"""Live refs drive opportunities; committed associations alone prove ownership.
-
-Real Git fixtures and actual child-process counts deliberately keep the production
-proof in place. Only the existing provider transport seam is synthetic.
-"""
+"""Live refs and current exact or repository-scoped task-name associations."""
 from collections import Counter
 from copy import deepcopy
 from datetime import timedelta
@@ -22,15 +18,15 @@ class Probes:
 
     def __init__(self, fixture, monkeypatch):
         branches = fixture[0]
-        import task_retention_branch_ownership as ownership
+        import task_retention_worktrees as worktrees
         self.counts = Counter()
-        parse = ownership.metadata_repositories
+        parse = worktrees.read_references
 
         def parsing(*args, **kwargs):
             self.counts["claimMetadataParse"] += 1
             return parse(*args, **kwargs)
 
-        monkeypatch.setattr(ownership, "metadata_repositories", parsing)
+        monkeypatch.setattr(worktrees, "read_references", parsing)
         popen = subprocess.Popen
 
         def launch(argv, *args, **kwargs):
@@ -157,8 +153,8 @@ def test_task_id_hint_without_association_never_grants_ownership(branch_fixture,
     provider_for_live_heads(branch_fixture, monkeypatch)
     result = rows(branch_fixture, apply=True)
     assert any(row["state"] == "deleted" and row["ref"] == "refs/heads/t0001-feature" for row in result)
-    assert not any(row["state"] == "deleted" and row["ref"] == "refs/heads/t0001-pretender" for row in result)
-    assert git(primary, "ls-remote", "origin", "refs/heads/t0001-pretender")
+    assert any(row["state"] == "deleted" and row["ref"] == "refs/heads/t0001-pretender" for row in result)
+    assert not git(primary, "ls-remote", "origin", "refs/heads/t0001-pretender")
 
 
 def test_real_live_windows_progress_after_inventory_membership_shrinks(branch_fixture, monkeypatch):
@@ -211,5 +207,9 @@ def test_competing_claims_preserve_exact_live_ref(branch_fixture, monkeypatch, c
     probes = Probes(branch_fixture, monkeypatch)
     result = rows(branch_fixture, apply=True)
     probes.report(claim, deleted=sum(row["state"] == "deleted" for row in result))
-    assert not any(row["state"] == "deleted" for row in result), result
-    assert git(primary, "ls-remote", "origin") == before
+    if claim == "historical-feature":
+        assert result[0]["state"] == "deleted", result
+        assert not git(primary, "ls-remote", "origin", "refs/heads/t0001-feature")
+    else:
+        assert not any(row["state"] == "deleted" for row in result), result
+        assert git(primary, "ls-remote", "origin") == before

@@ -1,53 +1,45 @@
-"""Six-hour terminal policy; physical creation and CI are not clock inputs."""
+"""Six-hour current closed-at policy; legacy observations never supply age."""
 from datetime import timedelta
 
 import pytest
 
-from test_task_retention_policy import policy, NOW, DONE, CANCELLED, metadata
+from test_task_retention_policy import policy, NOW, DONE, CANCELLED
 from test_task_retention import retention
 
 
-@pytest.mark.parametrize("text,lane", [(DONE, "Done"), (CANCELLED, "Cancelled")])
+def dated(text, at=NOW):
+    return text + "**Closed at:** " + policy.iso(at) + "\n"
+
+
+@pytest.mark.parametrize("text", [DONE, CANCELLED])
 @pytest.mark.parametrize("seconds,eligible", [(21599, False), (21600, True), (21601, True)])
-def test_six_full_hours(text, lane, seconds, eligible):
-    decision, record = policy.plan_worktree(text, metadata(NOW, lane), "revision", None,
-                                           NOW + timedelta(seconds=seconds))
+def test_six_full_hours(text, seconds, eligible):
+    decision, record = policy.plan_worktree(dated(text), None, "irrelevant revision", None, NOW + timedelta(seconds=seconds))
     assert (decision["state"] == "eligible") is eligible
     assert record["clockAt"] == policy.iso(NOW)
     assert decision["eligibleAt"] == policy.iso(NOW + timedelta(hours=6))
 
 
-def test_proven_same_closure_keeps_legacy_terminal_clock_without_hiding_rollback():
-    data = metadata(NOW)
-    _, record = policy.plan_worktree(DONE, data, "old activity-bound revision", None, NOW)
-    decision, migrated = policy.plan_worktree(DONE, data, "fresh semantic closure", record, NOW + timedelta(hours=6))
-    assert decision["state"] == "eligible"
-    assert migrated["clockAt"] == policy.iso(NOW)
-    with pytest.raises(ValueError, match="rollback"):
-        policy.plan_worktree(DONE, data, "another semantic revision", migrated, NOW + timedelta(hours=5))
+def test_legacy_clock_cannot_authorize_missing_date_or_renew_current_date():
+    text = dated(DONE)
+    _, previous = policy.plan_worktree(text, None, "old", None, NOW)
+    with pytest.raises(ValueError, match="Closed at"):
+        policy.plan_worktree(DONE, None, "new", previous, NOW + timedelta(days=90))
+    decision, record = policy.plan_worktree(text, None, "new", previous, NOW + timedelta(hours=6))
+    assert decision["state"] == "eligible" and record["clockAt"] == policy.iso(NOW)
+    # Observation rollback is not a second clock; compare actual current date.
+    decision, _ = policy.plan_worktree(text, None, "new", record, NOW + timedelta(hours=5))
+    assert decision["state"] == "retained"
 
 
-def test_unknown_terminal_grace_and_restart_generation():
-    decision, record = policy.plan_worktree(DONE, None, "a", None, NOW)
-    assert decision["eligibleAt"] == policy.iso(NOW + timedelta(hours=6))
-    at, _ = policy.plan_worktree(DONE, None, "a", dict(record), NOW + timedelta(hours=6))
-    assert at["state"] == "eligible"
-    changed, _ = policy.plan_worktree(DONE, None, "b", record, NOW + timedelta(hours=6))
-    assert changed["state"] == "retained"
-    with pytest.raises(ValueError, match="rollback"):
-        policy.plan_worktree(DONE, None, "a", record, NOW - timedelta(seconds=1))
-
-
-def test_reopen_reclose_resets_worktree_not_scratch_duration():
-    data = metadata(NOW - timedelta(days=30))
-    _, old = policy.plan_worktree(DONE, data, "a", None, NOW)
-    result, tombstone = policy.plan_worktree("## Status: 🟡 In progress\n", None, "b", old, NOW)
+def test_owner_reclose_replaces_date_and_preserves_different_resource_thresholds():
+    _, previous = policy.plan_worktree(dated(DONE, NOW - timedelta(days=30)), None, None, None, NOW)
+    result, tombstone = policy.plan_worktree("## Status: 🟡 In progress\n", None, None, previous, NOW)
     assert result["state"] == "nonterminal"
-    data["transitions"].append({"toLane": "Done", "at": policy.iso(NOW + timedelta(seconds=1))})
-    result, _ = policy.plan_worktree(DONE, data, "c", tombstone, NOW + timedelta(seconds=1))
-    assert result["state"] == "retained"
-    scratch, _ = policy.plan_clock(DONE, metadata(NOW), "d", None, NOW + timedelta(hours=6))
-    assert scratch["state"] == "retained"
+    new = dated(DONE)
+    result, _ = policy.plan_worktree(new, None, None, tombstone, NOW + timedelta(hours=6))
+    scratch = policy.plan_scratch(new, None, None, NOW + timedelta(hours=6))
+    assert result["state"] == "eligible" and scratch["state"] == "retained"
     assert scratch["eligibleAt"] == policy.iso(NOW + timedelta(days=7))
 
 

@@ -154,7 +154,11 @@ def canonical_tasks(root):
         for task in sorted(epic.iterdir()):
             if not TASK_ID.fullmatch(task.name):
                 continue
-            task_workspace(task, root)
+            no_symlink_components(task, root)
+            if not task.is_dir():
+                continue
+            # Missing/malformed current checklist is a candidate-local refusal,
+            # not permission and not a reason to omit its competing claims.
             identity = (epic.name[:5], task.name[:5])
             if identity in identities:
                 raise ValueError("ambiguous task scratch identity")
@@ -173,7 +177,15 @@ def command(args):
 def read_task(root, task, now=None, provenance=None, *, scheduled=False, full_repositories=False, scratch=False):
     task_workspace(task, root)
     no_symlink_components(task / "checklist.md", root)
-    checklist = (task / "checklist.md").read_text()
+    from task_completion import read_regular
+    raw = read_regular(task / "checklist.md")
+    if raw is None:
+        raise ValueError("missing canonical checklist; preserve")
+    checklist = raw.decode("utf-8")
+    if scheduled or scratch:
+        # Observe once per sweep. Board schema and Git history are not scheduled
+        # retention authority; physical/origin association is observed separately.
+        return checklist, None, [path_identity(task)]
     path = task / "kanban.json"
     no_symlink_components(path, root)
     metadata = json.loads(path.read_text()) if path.exists() else None
@@ -182,10 +194,6 @@ def read_task(root, task, now=None, provenance=None, *, scheduled=False, full_re
             raise ValueError("malformed lifecycle metadata")
         if not scratch:
             kanban_validator().validate(metadata, profile="active")
-    if scratch and terminal_generation(checklist, None, None) is None:
-        # Current valid open status can only exclude. No history/clock/generation
-        # from this path may authorize deletion, even with old closure evidence.
-        return checklist, None, [path_identity(task), None]
     relative = str(task.relative_to(root))
     # Git provenance is a generation discriminator, never an age clock. Pending
     # uncommitted lifecycle changes cannot become deletion authority.
@@ -202,19 +210,6 @@ def read_task(root, task, now=None, provenance=None, *, scheduled=False, full_re
         terminal_generation(checklist, metadata, revision)  # Preserve non-scratch validation.
         if metadata and any(instant(item["at"]) > now for item in metadata.get("transitions", []) if item.get("at")):
             raise ValueError("future terminal history")
-    if scheduled or scratch:
-        from task_retention_provenance import scheduled_lifecycle
-        projected, closure = scheduled_lifecycle(root, task, checklist, metadata, provenance, scratch=scratch)
-        terminal_generation(checklist, projected, closure)
-        if scratch:
-            status = re.findall(r"^(?:## Status:|\*\*Status:\*\*)\s*(.+)$", checklist, re.M)[0]
-            return f"## Status: {status}\n", projected, [path_identity(task), closure]
-        metadata = None if projected is None else {**projected, "repositories": (
-            metadata.get("repositories", []) if full_repositories else [
-                {key: repo.get(key) for key in ("name", "baseBranch", "featureBranch")}
-                for repo in metadata.get("repositories", [])])}
-        status = re.findall(r"^(?:## Status:|\*\*Status:\*\*)\s*(.+)$", checklist, re.M)[0]
-        return f"## Status: {status}\n", metadata, [path_identity(task), closure]
     admitted = revisions(root, task)
     raw_terminal = None
     if metadata and metadata.get("transitions"):
@@ -355,7 +350,8 @@ def inspect(root, now, ledger, app_pid=None, parent_stream=None, *, tasks=None, 
                 if progress:
                     progress.stage("scratch-planning", row["task"])
                 with planning():
-                    checklist, metadata, revision = read_task(root, task, now, scratch=True)
+                    checklist, metadata, revision = (tasks.state(root, task, now) if hasattr(tasks, "state")
+                                                     else read_task(root, task, now, scratch=True))
                     row.update(plan_scratch(checklist, metadata, revision, now))
             except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError) as exc:
                 row["reason"] = str(exc)[:500]
@@ -366,14 +362,10 @@ def inspect(root, now, ledger, app_pid=None, parent_stream=None, *, tasks=None, 
 
 
 def apply_candidate(root, root_fd, fd, ledger, row, record, now, app_pid, parent_stream):
-    """Shared participant admission + single-flight; fresh closure/target proofs."""
+    """Observed disposable eligibility; pin only the concrete effect target."""
     task = root / row["task"]
     mutation_started = False
     try:
-        checklist, metadata, revision = read_task(root, task, now, scratch=True)
-        decision = plan_scratch(checklist, metadata, revision, now)
-        if decision.get("generation") != row.get("generation") or decision["state"] != "eligible":
-            raise ValueError("terminal generation changed before deletion")
         scratch = task_scratch_path(task, root)
         safety = legacy_safety()
         scratch_proof = scratch_preflight(root, scratch, safety) if os.path.lexists(scratch) else None
@@ -383,10 +375,6 @@ def apply_candidate(root, root_fd, fd, ledger, row, record, now, app_pid, parent
         def recheck():
             if cancelled(app_pid, parent_stream):
                 raise ValueError("workspace sweep cancelled before scratch deletion")
-            if read_task(root, task, now, scratch=True) != (checklist, metadata, revision):
-                raise ValueError("task lifecycle changed before scratch deletion")
-            # Recheck exact identity uniqueness after potentially slow provenance.
-            tuple(canonical_tasks(root))
             verify_admission(root, root_fd)
             verify_maintenance(root, fd)
         recheck()
@@ -416,9 +404,12 @@ def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None, smok
         if not apply:
             with admission(root):
                 ledger = read_ledger(root)
-                rows, _ = ([], {}) if smoke_scope else inspect(root, now, ledger)
+                from task_retention_worktrees import PlanningClaims
+                tasks = PlanningClaims(root, canonical_tasks(root), reader=read_task)
+                retention.claims = budget.claims = tasks
+                rows, _ = ([], {}) if smoke_scope else inspect(root, now, ledger, tasks=tasks)
                 import task_retention_scheduled as scheduled
-                physical, _ = scheduled.inspect(root, now, ledger, SimpleNamespace(**globals()))
+                physical, _ = scheduled.inspect(root, now, ledger, retention, tasks=tasks)
                 remote = branches.inspect(root, now, ledger, retention, budget)
                 selected = physical + rows + remote
                 return report(root, [row for row in selected if smoke_scope is None or smoke_scope.admits_row(row)], now, False)
@@ -442,7 +433,9 @@ def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None, smok
             from task_retention_progress import Progress
             progress = stack.enter_context(Progress(root, fd, ledger, retention))
             progress.stage("canonical-discovery")
-            tasks = list(canonical_tasks(root))
+            from task_retention_worktrees import PlanningClaims
+            tasks = PlanningClaims(root, canonical_tasks(root), reader=read_task)
+            retention.claims = budget.claims = tasks
             progress.data["catalogTasks"] = len(tasks)
             import task_retention_scheduled as scheduled
 
@@ -468,7 +461,7 @@ def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None, smok
                         if row.get("resource") == "origin-branch":
                             branches.apply(root, root_fd, fd, ledger, row, now, retention, budget)
                         elif row.get("resource") in ("worktree", "worktree-registration"):
-                            scheduled.apply(root, root_fd, fd, ledger, row, now, SimpleNamespace(**globals(), smoke_scope=smoke_scope), app_pid, parent_stream)
+                            scheduled.apply(root, root_fd, fd, ledger, row, now, SimpleNamespace(**vars(retention), smoke_scope=smoke_scope), app_pid, parent_stream)
                         else:
                             apply_candidate(root, root_fd, fd, ledger, row, None, now, app_pid, parent_stream)
                 except AdmissionBusy as exc:
@@ -487,7 +480,10 @@ def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None, smok
             with admission(root):
                 rows, records = ([], {}) if smoke_scope else inspect(root, now, ledger, app_pid, parent_stream, tasks=tasks, on_row=apply_row)
                 progress.stage("worktree-discovery")
-                physical, clocks = scheduled.inspect(root, now, ledger, SimpleNamespace(**globals()), app_pid, parent_stream, tasks=tasks, on_row=physical_row)
+                physical, clocks = scheduled.inspect(root, now, ledger, retention, app_pid, parent_stream, tasks=tasks, on_row=physical_row)
+                # Scope narrows effects/reports, never the independent physical
+                # uncertainty feeding origin safety (including missing receipts).
+                physical_observations = physical
                 if smoke_scope:
                     physical = [row for row in physical if smoke_scope.admits_row(row)]
                     clocks = {key: record for key, record in clocks.items() if any(
@@ -528,8 +524,10 @@ def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None, smok
                             target = str(worktree_path(row["repository"], row["ref"].removeprefix("refs/heads/")))
                             pending = any(record.get("target") == target and record.get("removalProof", {}).get("mode") == "orphan-registration-v1"
                                           for record in ledger.get("worktreeTerminals", {}).values())
-                            uncertain = any(item.get("target") == target and item.get("resource") in ("worktree", "worktree-registration")
-                                            and item["state"] in ("failed", "skipped") for item in rows)
+                            uncertain = any((item.get("target") == target
+                                             or (item.get("resource") == "worktree-registration" and item.get("task") == row.get("task")))
+                                            and item.get("resource") in ("worktree", "worktree-registration")
+                                            and item["state"] in ("failed", "skipped") for item in physical_observations)
                             if pending or uncertain:
                                 row.update(state="skipped", reason="associated worktree/registration uncertainty; preserve origin")
                         rows.append(row)
@@ -569,4 +567,4 @@ def report(root, rows, now, applied):
             "nextSweepSeconds": next_seconds,
             "counts": {state: sum(row["state"] == state for row in rows) for state in states},
             "items": rows[-REPORT_LIMIT:], "omitted": max(0, len(rows) - REPORT_LIMIT),
-            "eligibility": "scratch seven-day age; physical worktree six-hour latest terminal age; origin branch seven-day committer tip age; fresh safety checks on apply"}
+            "eligibility": "current canonical status/Closed at: scratch and origin seven days; physical worktrees six hours; concrete target safeguards on apply"}

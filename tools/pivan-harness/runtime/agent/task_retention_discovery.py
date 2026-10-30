@@ -14,7 +14,7 @@ import stat
 import subprocess
 
 from repository_paths import canonical_root as repositories_root, repository_path
-from worktree_paths import canonical_root
+from worktree_paths import canonical_root, worktree_path
 from task_scratch import no_symlink_components, path_identity
 from task_worktree_owner import NAME, git_paths
 from task_retention_orphans import regular
@@ -55,6 +55,7 @@ def target_topology(target):
 
 class Inventory:
     def __init__(self, root, tasks, ledger, *, cancelled=lambda: False):
+        self.claims = tasks
         self.root, self.tasks = root, {str(task.relative_to(root)): task for task in tasks}
         self.resources, self.failures, self.primaries = {}, [], {}
         self.hints = {}
@@ -129,7 +130,7 @@ class Inventory:
         self.primaries[str(common)] = primary
         return common
 
-    def context(self, task, primary):
+    def context(self, task, primary, target):
         """Mutable metadata supplies labels only, not a target or primary."""
         import task_retention_worktrees as worktrees
         from task_retention_progress import RUN
@@ -137,9 +138,14 @@ class Inventory:
         if progress:
             progress.data["metadataReads"] = progress.data.get("metadataReads", 0) + 1
         try:
-            records = worktrees.read_references(self.root, task)
+            records = (self.claims.by_task.get(task, []) if isinstance(self.claims, worktrees.PlanningClaims)
+                       else worktrees.read_references(self.root, task))
             matches = [repo for repo in records if isinstance(repo, dict) and isinstance(repo.get("name"), str)
                        and repository_path(repo["name"]) == primary]
+            exact = [repo for repo in matches if isinstance(repo.get("featureBranch"), str)
+                     and repo["featureBranch"] and worktree_path(repo["name"], repo["featureBranch"]) == target]
+            if len(exact) == 1:
+                return exact[0]
             if not matches and len(records) == 1 and isinstance(records[0], dict):
                 matches = records  # A label only; verified registration owns primary selection.
             if len(matches) == 1:
@@ -151,7 +157,7 @@ class Inventory:
     def add(self, target, primary, receipt, *, admin=None, previous=None):
         target_topology(target)
         task = self.task_for(target, receipt)
-        repo = self.context(task, primary)
+        repo = self.context(task, primary, target)
         resource = {"path": target, "primary": primary, "branch": repo.get("featureBranch", ""),
                     "base": repo.get("baseBranch", ""), "metadata": repo, "physicalDiscovery": True, "admin": admin}
         if previous:
@@ -254,7 +260,8 @@ class Inventory:
                         # registration. Never mislabel a physical proof as orphan
                         # or run forced Git removal against an absent target name.
                         import task_retention_worktrees as worktrees
-                        worktrees.residual_proof(self.root, self.tasks[previous["task"]], current, proof, ())
+                        worktrees.residual_proof(self.root, self.tasks[previous["task"]], current, proof, self.claims)
+                        current["residualPhysicalProof"] = proof
                     else:
                         self.add(target, primary, proof["owner"], admin=Path(proof["admin"]), previous=proof)
                     observed.add(target)

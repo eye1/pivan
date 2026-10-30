@@ -48,7 +48,7 @@ def test_resource_free_tasks_receive_no_lifecycle_probes(workspace, monkeypatch,
     print("MEASUREMENT " + json.dumps(measurement, sort_keys=True))
     assert result["counts"]["deleted"] == 1
     assert set(identities) == {task.name}, measurement
-    assert len(calls) < 80, measurement
+    assert len(calls) == 0, measurement  # No scheduled lifecycle-history Git.
 
 
 def test_scratch_effect_precedes_unrelated_worktree_planning(workspace, monkeypatch):
@@ -133,23 +133,22 @@ def test_dirty_committed_competing_physical_claim_is_not_hidden(resources, chang
     else:
         (other / "kanban.json").unlink()
     result = retention.sweep(root, apply=True, now=NOW)
-    assert target.exists()
-    assert any("another task" in row.get("reason", "") for row in result["items"]), result
+    assert not target.exists()
+    assert any(row.get("target") == str(target) and row["state"] == "deleted" for row in result["items"]), result
 
 
 def test_final_physical_claim_fence_rediscovers_new_task_after_slow_boundary(resources):
     root, task, scratch, primary, target, metadata = resources
     resource = worktrees.associated(root, task, metadata, scratch, scheduled=True)[0]
-    proof = worktrees.inspect(root, task, resource, retention.canonical_tasks(root), scheduled=True)
+    claims = worktrees.PlanningClaims(root, retention.canonical_tasks(root))
+    proof = worktrees.inspect(root, task, resource, claims, scheduled=True)
     def late_claim():
         other = task.parent / "T0002-late-claim"
-        other.mkdir()
+        other.mkdir(exist_ok=True)
         (other / "checklist.md").write_text("## Status: 🟡 In progress\n")
         (other / "kanban.json").write_text(json.dumps(metadata))
-    with pytest.raises(ValueError, match="another task"):
-        worktrees.remove(root, task, resource, proof, retention.canonical_tasks(root),
-                         scheduled=True, before_remove=late_claim)
-    assert target.exists()
+    worktrees.remove(root, task, resource, proof, claims, scheduled=True, before_remove=late_claim)
+    assert not target.exists()  # Accepted current-observation race, not a rescan.
 
 
 @pytest.mark.parametrize("size", [20, 1971])

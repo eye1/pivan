@@ -28,8 +28,8 @@ def test_noisy_candidate_uses_one_object_child_not_one_per_revision(workspace, m
     provenance.committed_file.cache_clear()
     with monkeypatch.context() as m:
         m.setattr(subprocess, 'Popen', launch)
-        first = retention.read_task(root, task, NOW, scratch=True)
-        second = retention.read_task(root, task, NOW, scratch=True)
+        first = provenance.snapshot(root, [task], scratch=True)
+        second = provenance.snapshot(root, [task], scratch=True)
     assert first == second
     objects = [args for args in calls if 'show' in args or 'cat-file' in args]
     assert len(objects) <= 2, objects  # One cold candidate batch; exact immutable warm reuse.
@@ -42,7 +42,7 @@ def test_head_change_during_batch_or_cached_snapshot_refuses(workspace, monkeypa
     proven_close(root, task, NOW - timedelta(days=8))
     provenance.committed_file.cache_clear()
     if warm:
-        retention.read_task(root, task, NOW, scratch=True)
+        provenance.snapshot(root, [task], scratch=True)
     original = provenance.prefetch
     def changed(root, requests):
         original(root, requests)
@@ -51,7 +51,7 @@ def test_head_change_during_batch_or_cached_snapshot_refuses(workspace, monkeypa
         git(root, 'commit', '--allow-empty', '-m', 'concurrent history change')
     monkeypatch.setattr(provenance, 'prefetch', changed)
     with pytest.raises(ValueError, match='history changed during snapshot'):
-        retention.read_task(root, task, NOW, scratch=True)
+        provenance.snapshot(root, [task], scratch=True)
 
 
 def test_missing_optional_board_is_not_missing_history(workspace):

@@ -73,26 +73,36 @@ def terminal_generation(checklist, metadata, revision):
     return {"generation": fingerprint, "terminalAt": iso(epoch) if epoch else None}
 
 
-def plan_scratch(checklist, metadata, revision, now):
-    """Fresh proven closure only; historical activity/grace records are not inputs.
-
-    The caller supplies semantic committed lifecycle provenance. No ledger clock
-    is required: restarts and bookkeeping cannot renew an established closure.
-    """
+def current_closure(checklist, now, seconds):
+    """One current owner-written date; no board, history or observation clock."""
     if now.tzinfo is None or now.utcoffset() != timedelta(0):
         raise ValueError("injected clock must be UTC")
-    generation = terminal_generation(checklist, metadata, revision)
-    if generation is None:
+    statuses = re.findall(r"^(?:## Status:|\*\*Status:\*\*)[^\S\n]*(.+)$", checklist, re.M)
+    if len(statuses) != 1:
+        raise ValueError("ambiguous checklist status; preserve")
+    status = statuses[0].strip()
+    if status not in TERMINAL:
+        if status not in ("🟡 Not started", "🟡 In progress", "🔴 Blocked"):
+            raise ValueError("unknown checklist status; preserve")
         return {"state": "nonterminal", "reason": "task is not terminal"}
-    if generation["terminalAt"] is None:
-        raise ValueError("latest actual closure timestamp unavailable; scratch age unproven")
-    closure = instant(generation["terminalAt"])
+    dates = re.findall(r"^\*\*Closed at:\*\*[^\S\n]*([^\n]*)$", checklist, re.M)
+    if len(dates) != 1:
+        raise ValueError("closure timestamp unavailable: missing/duplicate Closed at; preserve")
+    try:
+        closure = instant(dates[0].strip())
+    except ValueError:
+        raise ValueError("malformed Closed at: explicit zoned instant required; preserve") from None
     if closure > now:
-        raise ValueError("future actual closure timestamp; scratch age unproven")
-    eligible = closure + RETENTION
+        raise ValueError("future Closed at; preserve")
+    eligible = closure + timedelta(seconds=seconds)
+    generation = hashlib.sha256(json.dumps([status, iso(closure)]).encode()).hexdigest()
     return {"state": "eligible" if now >= eligible else "retained",
-            "reason": "latest actual closure timestamp", "eligibleAt": iso(eligible),
-            "generation": generation["generation"]}
+            "reason": "current canonical Closed at", "closedAt": iso(closure),
+            "eligibleAt": iso(eligible), "generation": generation}
+
+
+def plan_scratch(checklist, metadata, revision, now):
+    return current_closure(checklist, now, int(RETENTION.total_seconds()))
 
 
 def validate_legacy_worktree_clock(record):
@@ -112,17 +122,16 @@ def validate_legacy_worktree_clock(record):
 
 
 def plan_worktree(checklist, metadata, revision, previous, now):
-    """Latest terminal generation, independent of CI and physical creation age."""
-    generation = terminal_generation(checklist, metadata, revision)
-    if (generation and generation["terminalAt"] and previous
-            and previous.get("generation") != generation["generation"]
-            and previous.get("terminalAt") == generation["terminalAt"]
-            and previous.get("clockSource") == "terminal timestamp"):
-        # Scheduled callers supply freshly proven semantic closure provenance.
-        # Compatible old activity-bound fingerprints cannot renew a real closure.
-        # Tombstones/unknown history do not enter this path; rollback still checks.
-        previous = {**previous, "generation": generation["generation"]}
-    return plan_clock(checklist, metadata, revision, previous, now, retention=WORKTREE_RETENTION)
+    """Current closure only; compatible records retain journals, never authority."""
+    decision = current_closure(checklist, now, int(WORKTREE_RETENTION.total_seconds()))
+    if decision["state"] == "nonterminal":
+        record = {"generation": None, "terminalAt": None, "notTerminalSince": iso(now),
+                  "firstObservedAt": iso(now), "lastObservedAt": iso(now)}
+    else:
+        record = {"generation": decision["generation"], "terminalAt": decision["closedAt"],
+                  "clockAt": decision["closedAt"], "clockSource": "terminal timestamp",
+                  "firstObservedAt": iso(now), "lastObservedAt": iso(now)}
+    return decision, record
 
 
 def plan_clock(checklist, metadata, revision, previous, now, *, retention=RETENTION):

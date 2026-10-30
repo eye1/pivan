@@ -60,10 +60,6 @@ def test_integrated_effect_gets_time_after_sibling_or_planning_pressure(branch_f
 
         monkeypatch.setattr(branches, "catalog", catalog)
         costed_proofs(branches, monkeypatch, clock, 20)
-        # Duplicate planning records are not ownership authority.
-        exclusive = branches.exclusive_association
-        monkeypatch.setattr(branches, "exclusive_association",
-                            lambda *args, **kwargs: exclusive(*args[:7], **kwargs))
     result = rows(branch_fixture, apply=True)
     assert any(row["state"] == "deleted" for row in result), result
     assert not git(primary, "ls-remote", "origin", "refs/heads/t0001-feature")
@@ -88,7 +84,7 @@ def mixed_catalog(fixture, count=160):
             git(primary, "push", "origin", feature)
             present.add(feature)
         saved["repositories"][0]["featureBranch"] = feature
-        (other / "checklist.md").write_text("## Status: ✅ Done\n")
+        (other / "checklist.md").write_text(f"## Status: ✅ Done\n**Closed at:** {retention.iso(NOW - timedelta(days=7))}\n")
         (other / "kanban.json").write_text(json.dumps(saved))
     git(root, "add", ".")
     git(root, "commit", "-m", "mixed historical associations across candidate windows")
@@ -159,8 +155,9 @@ def test_exhausted_prefix_cannot_strand_rotating_residues(branch_fixture, monkey
     # real live candidate at sorted position 127 despite four slow prefixes.
     start_time = NOW + timedelta(hours=(-int(NOW.timestamp()) // 3600) % 128)
     monkeypatch.setattr(branches, "catalog", lambda *_: candidates)
+    observed = git(primary, "rev-parse", "t0001-feature")
     monkeypatch.setattr(branches, "remote_heads", lambda *_: {
-        "refs/heads/" + repo["featureBranch"]: "a" * 40 for _, repo in candidates})
+        "refs/heads/" + repo["featureBranch"]: observed for _, repo in candidates})
     original = branches.proof
 
     def proof(*args):
@@ -239,7 +236,13 @@ def test_single_candidate_exhaustion_never_restarts_allowance(branch_fixture, mo
     clock = Clock()
     monkeypatch.setattr(branches.time, "monotonic", clock.monotonic)
     costed_proofs(branches, monkeypatch, clock, 40)
+    original = branches.final_fence
+    def fence(*args):
+        clock.advance(40)
+        args[-1].timeout()
+        return original(*args)
+    monkeypatch.setattr(branches, "final_fence", fence)
     result = rows(branch_fixture, apply=True)
     assert result[0]["state"] == "skipped" and "budget" in result[0]["reason"], result
-    assert clock.now == 80  # Fresh proof exceeds the original 60-second window.
+    assert clock.now == 80  # Concrete effect checks share the original window.
     assert git(primary, "ls-remote", "origin", "refs/heads/t0001-feature")

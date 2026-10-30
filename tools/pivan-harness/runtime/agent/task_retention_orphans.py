@@ -216,15 +216,13 @@ def require_reservation(resource, guard):
 
 
 def corroborate_association(root, task, resource, head):
-    """An absent inode cannot prove a rewritten gitdir's original target.
+    """Absent targets require a current independent exact path/HEAD association.
 
-    Preserve the historical path/HEAD association guard even after mutable task
-    metadata drift. Only this receipt-owned candidate gets bounded history reads;
-    names without its exclusive receipt never admit a registration.
+    A receipt alone has no immutable pathname. Missing current corroboration is
+    retained for review; scheduled retention never reconstructs it from history.
     """
     from repository_paths import repository_path
     from worktree_paths import normalize_segment
-    from task_retention_provenance import git, committed_file
     target, primary = resource["path"], resource["primary"]
 
     def matches(records):
@@ -245,14 +243,7 @@ def corroborate_association(root, task, resource, head):
 
     if matches([resource["metadata"]]):
         return
-    relative = str((task / "kanban.json").relative_to(root))
-    commits = git(root, "log", "-n", "257", "--format=%H", "--", relative).splitlines()
-    for commit in commits[:256]:
-        raw = committed_file(root, commit, relative)
-        if raw and matches(json.loads(raw).get("repositories", [])):
-            return
-    suffix = " (history bound exhausted)" if len(commits) > 256 else ""
-    raise ValueError("orphan registration lacks independent historical target/HEAD association" + suffix + "; preserve and reconcile")
+    raise ValueError("orphan registration lacks independent current target/HEAD association; preserve and reconcile")
 
 
 def inspect(root, task, resource, tasks):
@@ -304,7 +295,11 @@ def inspect(root, task, resource, tasks):
     if regular(admin / "gitdir").decode().strip() != str(target / ".git"):
         raise ValueError("orphan registration gitdir changed")
     head = regular(admin / "HEAD").decode().strip()
-    if resource.get("physicalDiscovery"):
+    if resource.get("residualPhysicalProof"):
+        # An actual started physical effect already pinned the original target
+        # pathname/receipt/admin. Revalidate that journal, not historical claims.
+        worktrees.residual_proof(root, task, resource, resource["residualPhysicalProof"], tasks)
+    elif resource.get("physicalDiscovery"):
         corroborate_association(root, task, resource, head)
     elif head != "ref: refs/heads/" + resource["branch"]:
         raise ValueError("orphan registration HEAD association changed")

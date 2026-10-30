@@ -19,7 +19,7 @@ def close(root, task, metadata, at, status="✅ Done"):
     save_task(root, task, metadata)
     metadata["currentLane"] = "Done" if status == "✅ Done" else "Cancelled"
     metadata["transitions"] = [{"fromLane": "Coding", "toLane": metadata["currentLane"], "at": policy.iso(at), "reason": "fixture close"}]
-    (task / "checklist.md").write_text(f"## Status: {status}\n")
+    (task / "checklist.md").write_text(f"## Status: {status}\n**Closed at:** {policy.iso(at)}\n")
     save_task(root, task, metadata)
 
 
@@ -41,7 +41,7 @@ def test_committed_closure_boundary_ignores_ci(resources, status, ci):
     outside.write_text("protected outside")
     before = retention.sweep(root, apply=True, now=NOW + timedelta(seconds=21599))
     row = next(row for row in before["items"] if row.get("resource") == "worktree")
-    assert row["state"] == "retained" and row["reason"] == "terminal timestamp", before
+    assert row["state"] == "retained" and row["reason"] == "current canonical Closed at", before
     result = retention.sweep(root, apply=True, now=NOW + timedelta(hours=6))
     assert result["counts"]["deleted"] == 1, result
     assert not path.exists() and scratch.exists()
@@ -87,9 +87,9 @@ def test_unreadable_interval_invalidates_old_terminal_permission(resources):
     retention.sweep(root, apply=True, now=NOW + timedelta(hours=5))
     (task / "checklist.md").write_text(original)
     result = retention.sweep(root, apply=True, now=NOW + timedelta(hours=6))
-    assert path.exists() and result["counts"]["deleted"] == 0
+    assert not path.exists() and result["counts"]["deleted"] == 1
     row = next(row for row in result["items"] if row.get("resource") == "worktree")
-    assert row.get("eligibleAt") == policy.iso(NOW + timedelta(hours=12)), result
+    assert row.get("eligibleAt") == policy.iso(NOW + timedelta(hours=6)), result
 
 
 @pytest.mark.parametrize("change", ["head", "reclose", "future-admission"])
@@ -111,7 +111,5 @@ def test_effect_revalidates_planned_head_and_generation(resources, monkeypatch, 
     result = retention.sweep(root, apply=True, now=NOW)
     assert scratch.exists()
     row = next(row for row in result["items"] if row.get("resource") == "worktree")
-    if change == "reclose":
-        assert path.exists() and row["state"] == "skipped", result
-    else:
-        assert not path.exists() and row["state"] == "deleted", result
+    # Late reclose is the explicitly accepted post-observation lifecycle race.
+    assert not path.exists() and row["state"] == "deleted", result

@@ -169,8 +169,8 @@ def test_effect_rechecks_lifecycle_not_observation_bytes(workspace, monkeypatch,
         return original(*args, **kwargs)
     monkeypatch.setattr(retention, "remove_scratch", racing_remove)
     result = retention.sweep(root, apply=True, now=NOW)
-    assert scratch.exists() == (change != "bookkeeping"), result
-    assert result["counts"]["deleted"] == (1 if change == "bookkeeping" else 0), result
+    assert not scratch.exists(), result
+    assert result["counts"]["deleted"] == 1, result  # Accepted post-observation lifecycle race.
 
 
 def test_missing_actual_closure_is_diagnostic_not_first_seen_grace(workspace):
@@ -257,7 +257,7 @@ def test_actual_close_after_preclose_done_lane_not_later_same_lane_update(worksp
     git(root, "add", ".")
     git(root, "commit", "-m", "preclose Done lane is not actual closure")
     metadata["transitions"].append({"fromLane": "Done", "toLane": "Done", "at": retention.iso(NOW), "reason": "actual finalizer close"})
-    (task / "checklist.md").write_text("## Status: ✅ Done\n")
+    (task / "checklist.md").write_text(f"## Status: ✅ Done\n**Closed at:** {retention.iso(NOW)}\n")
     (task / "kanban.json").write_text(json.dumps(metadata))
     git(root, "add", ".")
     git(root, "commit", "-m", "actual status boundary")
@@ -274,10 +274,10 @@ def test_actual_close_after_preclose_done_lane_not_later_same_lane_update(worksp
 @pytest.mark.parametrize("at", [None, "malformed", retention.iso(NOW + timedelta(days=1))])
 def test_unavailable_or_future_actual_closure_is_never_guessed(workspace, at):
     root, task, scratch, metadata = closed(workspace)
-    metadata["transitions"][-1]["at"] = at
-    (task / "kanban.json").write_text(json.dumps(metadata))
+    text = "## Status: ✅ Done\n" + (f"**Closed at:** {at}\n" if at else "")
+    (task / "checklist.md").write_text(text)
     git(root, "add", ".")
-    git(root, "commit", "-m", "unproven closure timestamp")
+    git(root, "commit", "-m", "invalid current closure timestamp")
     result = retention.sweep(root, apply=True, now=NOW)
     assert result["counts"]["deleted"] == 0 and scratch.exists(), result
 

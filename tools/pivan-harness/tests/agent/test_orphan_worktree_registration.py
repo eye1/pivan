@@ -18,6 +18,7 @@ from task_scratch import path_identity
 
 def orphan(fixture, *, retain_original_inode=False):
     _, root, task, primary, _, metadata, _ = fixture
+    (task / "checklist.md").write_text(f"## Status: ✅ Done\n**Closed at:** {retention.iso(NOW)}\n")
     path = worktree_path("demo", "t0001-feature")
     path.parent.mkdir(parents=True)
     git(primary, "worktree", "add", str(path), "t0001-feature")
@@ -40,20 +41,21 @@ def test_orphan_discovered_and_reconciled_before_independent_origin_deletion(bra
     refs = git(primary, "show-ref")
     task_bytes = (task / "kanban.json").read_bytes()
     blocked = rows(branch_fixture)
-    assert blocked[0]["state"] == "skipped"
-    assert "checked out" in blocked[0]["reason"]
+    assert blocked[0]["state"] == "retained"  # Current young closure, not a checkout veto.
     resources, failures = scheduled.associated(root, task, metadata, {})
     assert not failures
     assert [str(item["path"]) for item in resources] == [str(path)]
     first = retention.sweep(root, apply=True, now=NOW)
-    assert admin.exists(), first  # a new exact registration clock needs grace
+    assert admin.exists(), first  # Current owner closure is not six hours old.
     result = retention.sweep(root, apply=True, now=NOW + timedelta(hours=6))
     registration = next(row for row in result["items"] if row.get("resource") == "worktree-registration")
     assert registration["state"] == "deleted", result
     assert registration["removedRegistrationCount"] == 1
     assert "removedWorktreeCount" not in registration
     assert not admin.exists() and not path.exists()
-    assert any(row.get("resource") == "origin-branch" and row["state"] == "deleted" for row in result["items"]), result
+    assert any(row.get("resource") == "origin-branch" and row["state"] == "retained" for row in result["items"]), result
+    later = rows(branch_fixture, apply=True, now=NOW + timedelta(days=7))
+    assert later[0]["state"] == "deleted", later
     assert not git(primary, "ls-remote", "origin", "refs/heads/t0001-feature")
     assert git(primary, "show-ref") == refs
     assert (task / "kanban.json").read_bytes() == task_bytes
@@ -104,7 +106,7 @@ def test_uncertain_orphan_preserved(branch_fixture, change):
         git(root, "add", ".")
         git(root, "commit", "-m", "exact competing claim")
     retention.sweep(root, apply=True, now=NOW)
-    result = retention.sweep(root, apply=True, now=NOW + timedelta(hours=6))
+    result = retention.sweep(root, apply=True, now=NOW + timedelta(days=7))
     assert admin.exists(), result
     assert not any(row.get("resource") == "worktree-registration" and row["state"] == "deleted" for row in result["items"]), result
     assert git(primary, "ls-remote", "origin", "refs/heads/t0001-feature")
@@ -147,9 +149,13 @@ def test_boundary_races_never_remove_replacement(branch_fixture, monkeypatch, ra
         return original(*args, **kwargs)
     monkeypatch.setattr(orphans, "remove", remove)
     result = retention.sweep(root, apply=True, now=NOW + timedelta(hours=6))
-    assert admin.exists(), result
+    if race == "reopen":
+        assert not admin.exists(), result  # Accepted late lifecycle race.
+        assert any(row.get("resource") == "worktree-registration" and row["state"] == "deleted" for row in result["items"])
+    else:
+        assert admin.exists(), result
+        assert not any(row.get("resource") == "worktree-registration" and row["state"] == "deleted" for row in result["items"])
     assert git(primary, "ls-remote", "origin", "refs/heads/t0001-feature")
-    assert not any(row.get("resource") == "worktree-registration" and row["state"] == "deleted" for row in result["items"])
     if race in ("directory", "late-link"):
         assert (path / "valuable").read_text() == marker
     elif race == "symlink":
@@ -235,7 +241,8 @@ def test_interrupted_reservation_reconciles_exact_journal(branch_fixture, monkey
     assert not admin.exists() and not path.exists(), next_report
     assert not any(record.get("removalProof") for record in retention.read_ledger(root)["worktreeTerminals"].values())
     assert not list((root / "tmp/.pivan-maintenance").glob("orphan-*.guard"))
-    assert not git(primary, "ls-remote", "origin", "refs/heads/t0001-feature")
+    assert git(primary, "ls-remote", "origin", "refs/heads/t0001-feature")  # Still younger than seven days.
+    assert rows(branch_fixture, apply=True, now=NOW + timedelta(days=7))[0]["state"] == "deleted"
 
 
 def test_atomic_reservation_excludes_git_creator_without_touching_replacements(branch_fixture, monkeypatch):
@@ -280,7 +287,7 @@ def test_reopen_and_reclose_reset_registration_clock(branch_fixture):
     git(root, "commit", "-m", "reopen")
     retention.sweep(root, apply=True, now=NOW + timedelta(hours=6))
     assert admin.exists() and not path.exists()
-    (task / "checklist.md").write_text("## Status: ✅ Done\n")
+    (task / "checklist.md").write_text(f"## Status: ✅ Done\n**Closed at:** {retention.iso(NOW + timedelta(hours=7))}\n")
     metadata["currentLane"] = "Done"
     (task / "kanban.json").write_text(json.dumps(metadata))
     git(root, "add", ".")

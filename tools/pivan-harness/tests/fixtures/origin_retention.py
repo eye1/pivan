@@ -54,6 +54,12 @@ def prepare(root):
     git(primary, "commit", "-m", "old delivered tip", date=old)
     git(primary, "remote", "add", "origin", str(remote))
     git(primary, "push", "origin", "main")
+    # Protection/refusal is server-enforced; no proactive provider gate.
+    for bare, refs in ((remote, ['t0006-protected']),):
+        hook = bare / 'hooks/update'
+        patterns = '|'.join('refs/heads/' + ref + ':0000000000000000000000000000000000000000' for ref in refs)
+        hook.write_text('#!/bin/sh\ncase "$1:$3" in ' + patterns + ') exit 1;; esac\n')
+        hook.chmod(0o755)
     facts, tasks = {}, {}
     for number, label in enumerate(["done", "cancelled", "young", "open", "local-ahead", "protected", "conflict"], 1):
         branch = f"t{number:04d}-{label}"
@@ -82,7 +88,7 @@ def prepare(root):
                 history["conclusion"] = "failure"
                 history["checks"][0]["conclusion"] = "failure"
                 metadata["repositories"][0]["pullRequests"][0]["ci"] = "failed"
-        (task / "checklist.md").write_text("## Status: " + ("❌ Cancelled" if label == "cancelled" else "✅ Done") + "\n")
+        (task / "checklist.md").write_text("## Status: " + ("❌ Cancelled" if label == "cancelled" else "✅ Done") + "\n**Closed at:** " + old + "\n")
         (task / "kanban.json").write_text(json.dumps(metadata))
         tasks[str(task.relative_to(workspace))] = {"checklist": (task / "checklist.md").read_text(),
                                                   "kanban": (task / "kanban.json").read_text()}
@@ -105,8 +111,8 @@ def prepare(root):
     # Keep 1,500 committed associations in a compact 30-packet catalog, now
     # dominated by stale/malformed refs. None may spend live candidate slots.
     # One old, delivered local ref is published between native opportunities.
-    git(primary, "branch", "t0008-late")
-    facts["t0008-late"] = {"protected": False, "prs": []}
+    git(primary, "branch", "t0200-late")
+    facts["t0200-late"] = {"protected": False, "prs": []}
     remaining = 1500 - 18
     for group in range(30):
         task = workspace / f"epics/E0001-history/T{200 + group:04d}-backlog"
@@ -116,19 +122,29 @@ def prepare(root):
         metadata["repositories"] = []
         for index in range(min(50, remaining)):
             number = group * 50 + index
-            feature = "t0008-late" if number == 0 else (
+            feature = "t0200-late" if number == 0 else (
                 f"absent-{number}" if number % 7 else f"invalid ref {number}")
             metadata["repositories"].append({"name": "demo", "baseBranch": "main",
                 "featureBranch": feature, "deployTarget": None, "pullRequests": []})
         remaining -= len(metadata["repositories"])
-        (task / "checklist.md").write_text("## Status: ✅ Done\n")
+        (task / "checklist.md").write_text("## Status: ✅ Done\n**Closed at:** " + old + "\n")
         (task / "kanban.json").write_text(json.dumps(metadata))
         tasks[str(task.relative_to(workspace))] = {"checklist": (task / "checklist.md").read_text(),
                                                   "kanban": (task / "kanban.json").read_text()}
+    # This exact base conflict exists in the one current observation. A separate
+    # writer later adds another claim, demonstrating the accepted late race.
+    claimant = workspace / 'epics/E0001-history/T0100-historical-null/kanban.json'
+    value = json.loads(claimant.read_text())
+    value['repositories'][0]['baseBranch'] = 't0007-conflict'
+    claimant.write_text(json.dumps(value))
+    tasks[str(claimant.parent.relative_to(workspace))]['kanban'] = claimant.read_text()
     git(primary, "push", "origin", "main:unrelated")
     # Selected workspace is deliberately outside the managed repositories root.
     workspace_remote = root / "workspace-origin.git"
     git(root, "init", "--bare", str(workspace_remote))
+    hook = workspace_remote / 'hooks/update'
+    hook.write_text('#!/bin/sh\ncase "$1:$3" in refs/heads/t0010-protected:0000000000000000000000000000000000000000|refs/heads/t0011-permission:0000000000000000000000000000000000000000) exit 1;; esac\n')
+    hook.chmod(0o755)
     git(workspace, "remote", "add", "origin", str(workspace_remote))
     workspace_facts = {}
     for number, label in [(9, "workspace"), (10, "protected"), (11, "permission")]:
@@ -139,7 +155,7 @@ def prepare(root):
         metadata["currentLane"], metadata["substate"] = "Done", "Closed"
         metadata["repositories"] = [{"name": "workspace", "baseBranch": "main", "featureBranch": branch,
                                      "deployTarget": None, "pullRequests": []}]
-        (task / "checklist.md").write_text("## Status: ✅ Done\n")
+        (task / "checklist.md").write_text("## Status: ✅ Done\n**Closed at:** " + old + "\n")
         (task / "kanban.json").write_text(json.dumps(metadata))
         tasks[str(task.relative_to(workspace))] = {"checklist": (task / "checklist.md").read_text(),
                                                   "kanban": (task / "kanban.json").read_text()}
@@ -168,7 +184,7 @@ def prepare(root):
         saved["currentLane"], saved["substate"] = "Done", "Closed"
         saved["repositories"] = [{"name": "demo", "baseBranch": "main", "featureBranch": disputed,
                                    "deployTarget": None, "pullRequests": []}]
-        (owner / "checklist.md").write_text("## Status: ✅ Done\n")
+        (owner / "checklist.md").write_text("## Status: ✅ Done\n**Closed at:** " + old + "\n")
         (owner / "kanban.json").write_text(json.dumps(saved))
     git(workspace, "add", ".")
     git(workspace, "commit", "-m", "independent prior and conflicting ownership", date=old)
@@ -200,7 +216,7 @@ def prepare(root):
     before = {"root": str(root), "source": str(SOURCE), "preparedAt": now.isoformat(), "tasks": tasks,
               "localRefs": git(primary, "show-ref"), "originRefs": git(primary, "ls-remote", "--refs", "origin"),
               "primary": (primary / "source.txt").read_text(), "facts": facts,
-              "associationCount": 1505, "lateBranch": "t0008-late",
+              "associationCount": 1505, "lateBranch": "t0200-late",
               "workspaceHistory": git(workspace, "log", "--format=%H"),
               "primaryConfig": (primary / ".git/config").read_text(),
               "registeredWorktrees": git(primary, "worktree", "list", "--porcelain"),
@@ -228,7 +244,7 @@ def write_bookkeeping(root, action):
         previous = path.read_text()
         value = json.loads(previous)
         if action == "claim":
-            value["repositories"][0]["baseBranch"] = "t0007-conflict"
+            value["repositories"].append({**value["repositories"][0], "baseBranch": "t0004-open", "featureBranch": None})
         else:
             value["repositories"][0]["pullRequests"] = [{"number": 101,
                 "url": "https://github.com/fixture/demo/pull/101", "state": "merged",
@@ -263,13 +279,18 @@ def app(root, args):
         if url not in allowed:
             raise ValueError("fixture rejects a non-disposable origin")
         return allowed[url]
-    probes = {}
+    events = root / 'writer-events.json'
+    wrote_claim = any(event['action'] == 'claim' for event in json.loads(events.read_text())) if events.exists() else False
     def write(action):
         subprocess.run([sys.executable, str(Path(__file__).resolve()), "--write", str(root), action],
                        check=True, capture_output=True, text=True, timeout=10)
     original_apply = branches.apply
     def apply(*arguments):
-        write("churn")  # planning -> fresh effect
+        nonlocal wrote_claim
+        write("churn")
+        if not wrote_claim:
+            write("claim")  # Accepted after the one current association scan.
+            wrote_claim = True
         return original_apply(*arguments)
     branches.apply = apply
     real_api = branches.api
@@ -277,12 +298,6 @@ def app(root, args):
         from urllib.parse import unquote
         if Path(primary) not in (root / "repositories/demo", root / "workspace"):
             raise ValueError("fixture provider rejects foreign primary")
-        if endpoint.startswith("repos/fixture/demo/branches/"):
-            branch = unquote(endpoint.split("/branches/", 1)[1])
-            probes[branch] = probes.get(branch, 0) + 1
-            write("churn")  # another task writes while provider proof is in flight
-            if branch == "t0007-conflict" and probes[branch] == 3:
-                write("claim")  # genuine new exact base claim at final admission
         return real_api(budget, primary, endpoint)
     branches.provider_repository, branches.api = provider, api
     result = cli.main(args)

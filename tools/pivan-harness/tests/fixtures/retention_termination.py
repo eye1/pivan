@@ -44,7 +44,7 @@ def prepare(root, completed):
         metadata["currentLane"] = "Done"
         metadata["transitions"] = [{"fromLane": "Coding", "toLane": "Done", "reason": "fixture", "at":
                                     (datetime.now(timezone.utc) - timedelta(days=8)).isoformat()}]
-        (task / "checklist.md").write_text("## Status: ✅ Done\n")
+        (task / "checklist.md").write_text("## Status: ✅ Done\n**Closed at:** " + metadata["transitions"][0]["at"] + "\n")
         (task / "kanban.json").write_text(json.dumps(metadata))
     git("add", ".")
     git("commit", "-m", "closed")

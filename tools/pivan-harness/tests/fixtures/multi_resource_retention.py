@@ -45,6 +45,7 @@ import task_retention_provenance as provenance
 import task_retention_progress as progress
 import task_retention_worktrees as worktrees
 import task_retention_scheduled as scheduled
+import task_completion as completion
 from task_worktree_owner import claim_new
 from test_rh_kanban_remote_ci import canonical
 from task_closure import record
@@ -69,6 +70,12 @@ git(primary, 'commit', '-m', 'base')
 git(case, 'init', '--bare', str(remote))
 git(primary, 'remote', 'add', 'origin', str(remote))
 git(primary, 'push', 'origin', 'main')
+# Same server policy on both sources: the old proactive provider gate and the
+# new conditional delete must encounter identical protected refs. Never use a
+# removed metadata gate as the only simulated protection.
+hook = remote / 'hooks/update'
+hook.write_text('#!/bin/sh\ncase "$1:$3" in refs/heads/t0017-*:0000000000000000000000000000000000000000|refs/heads/t0034-*:0000000000000000000000000000000000000000|refs/heads/t0051-*:0000000000000000000000000000000000000000|refs/heads/t0068-*:0000000000000000000000000000000000000000) exit 1;; esac\n')
+hook.chmod(0o755)
 # Every fixture uses the same source/tree/history/provider inputs. Inode/receipt
 # identities are independently rebound to its exact disposable root, not reused.
 tasks, metadata = [], []
@@ -298,8 +305,13 @@ def read_text(path, *a, **kw):
 original_regular = branches.read_regular
 def regular(path, *a, **kw):
     accounting['regularRead:' + phase()] += 1
-    accounting['regularReadBytes:' + phase()] += path.stat().st_size
-    return original_regular(path, *a, **kw)
+    name = Path(path).name
+    accounting['regularReadKind:' + phase() + ':' + (name if name in ('checklist.md', 'kanban.json') else 'other')] += 1
+    value = original_regular(path, *a, **kw)
+    # Preserve optional absence and count actual returned bytes, not a new stat
+    # prerequisite that changes task-writer behavior on missing .lock files.
+    accounting['regularReadBytes:' + phase()] += len(value or b'')
+    return value
 original_catalog = branches.catalog
 def catalog(*a, **kw):
     accounting['claimScan:' + phase()] += 1
@@ -314,6 +326,7 @@ source_diff = 'immutable source archive' if (source / '.source-revision').exists
 with patch.object(branches, 'provider_repository', lambda _: 'fixture/demo'), patch.object(branches, 'run', provider_run), \
      patch.object(subprocess, 'Popen', CountedPopen), patch.object(retention, 'persist', persist), \
      patch.object(Path, 'read_text', read_text), patch.object(branches, 'read_regular', regular), \
+     patch.object(completion, 'read_regular', regular), \
      patch.object(branches, 'catalog', catalog), patch.object(json, 'loads', loads), \
      patch.object(retention, 'canonical_tasks', canonical_tasks), \
      patch.object(worktrees.PlanningClaims, '__init__', planning_claims), \

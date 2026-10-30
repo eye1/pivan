@@ -106,8 +106,22 @@ def test_scope_never_narrows_competitor_catalog(scoped):
     git(root, "add", ".")
     git(root, "commit", "-m", "unlisted exact claimant")
     result = retention.sweep(root, apply=True, now=NOW, smoke_scope=scope)
-    assert any(row.get("resource") == "origin-branch" and "nonexclusive" in row.get("reason", "") for row in result["items"]), result
+    assert any(row.get("resource") == "origin-branch" and "shared current branch association" in row.get("reason", "") for row in result["items"]), result
     assert git(primary, "ls-remote", "origin", "refs/heads/t0001-feature")
+
+
+def test_scope_does_not_hide_receiptless_registration_uncertainty(scoped):
+    import task_worktree_owner as ownership
+    root, task, primary, _, manifest, data = scoped
+    target = Path(data["resources"][0]["target"])
+    target.parent.mkdir(parents=True)
+    git(primary, "worktree", "add", str(target), "t0001-feature")
+    ownership.claim_new(target, task, created=True)
+    (ownership.registration(target) / ownership.NAME).unlink()
+    result = retention.sweep(root, apply=True, now=NOW, smoke_scope=Scope(root, str(manifest)))
+    assert target.exists()
+    assert git(primary, "ls-remote", "origin", "refs/heads/t0001-feature")
+    assert any(row.get("resource") == "origin-branch" and "uncertainty" in row.get("reason", "") for row in result["items"]), result
 
 
 def test_changed_manifest_stops_loaded_scope(scoped):

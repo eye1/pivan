@@ -1075,66 +1075,53 @@ moved, not copied; command names, field omission/nulls and JSONL schema-v1 stay 
   stop, wait and sweep collaborators. First open/resume sweep is immediate; subsequent
   sweeps run one hour after completion, independently of Pi and Remote CI. CI/lifecycle
   events, helper deadlines, skips and failures cannot accelerate cleanup. The helper
-  owns six-hour latest-terminal worktree eligibility and seven-day latest-actual-closure
-  canonical scratch expiry, not native scheduling. Scheduled worktree/scratch effects
-  ignore session/process/receipt/shared-lease/lock/CI/content activity, while retaining
-  fresh exact canonical target and lifecycle proof (plus worktree ownership). Scratch
-  derives closure age freshly without grace or activity-bound clocks; missing actual
-  closure proof is diagnostic. Shared workspace admission and exclusive maintenance
-  single-flight permit deletion beneath live holders. Manual/legacy activity/content
-  protections remain independent; sweeps neither consult nor retire receipts for scratch. Real deletion
-  failures are target-local and retry at the next normal hourly opportunity.
-  Independent origin-branch retention inventories verified configured live origin
-  heads even without worktrees/scratch. Only live candidates spend its bounded
-  opportunity window; candidate-scoped immutable current/historical associations
-  prove ownership separately from fresh lightweight competing claims and today's
-  lifecycle permission. Missing/ambiguous/bounded-out history preserves refs; task
-  IDs never grant authority and historical packets are not rewritten. It uses
-  seven-day UTC committer-tip age and fresh
-  exclusive ownership/provider/protection/open-PR/delivery/local-head proofs. It
-  compare-deletes only the proven origin SHA, preserves all local refs/history and
-  journals uncertain effects for authoritative reconciliation before another attempt.
-  Python/native inventories explicitly include `origin-branch-deletion`; policy and
-  transport budgets stay in the helper, not the native scheduler. T1397 adds exact
-  absent-directory registration discovery and a journaled no-follow registration-only
-  transaction with an atomic non-directory target reservation. Registration removal
-  and physical disposal have distinct outcomes; partial registration uncertainty
-  preserves the corresponding origin ref. An optional narrowing-only Pivan smoke
-  manifest travels through the same app transport in source-native tests; it excludes
-  scratch/foreign/nonallowlisted effects without narrowing competing-owner scans or
-  changing production cadence/eligibility. No installed update is implied.
-  T1429 makes scratch/worktree lifecycle planning resource-backed and streams each
-  bounded candidate plan directly into its existing fresh effect; branch-only
-  discovery and budgets remain independent. Cheap exact competing claims still
-  cover current and committed dirty/deleted associations. The helper retains a
-  latest-only bounded ledger checkpoint with stage/probe/progress and uncertain
-  partial-effect facts under maintenance single-flight. The native transport
-  separately atomically persists its bounded latest outcome with the same request
-  ID, including timeout after helper SIGKILL. It never concurrently updates the
-  helper ledger or interprets diagnostics as cleanup authority. A contender cannot
-  overwrite active helper progress; abrupt native death may leave an incomplete
-  checkpoint. [Diagnostic bounds and ownership](task-scratch.md#automatic-terminal-task-retention)
-  own fields/compatibility; native scheduling and the 1800-second deadline stay exact.
-  T1455 amortizes immutable lifecycle/association object reads through bounded
-  short-lived size-preflight/blob batches in `task_retention_objects.py`. Current
-  snapshots, competing claims and effect fences remain fresh; no scheduler,
-  provider-authority cache or persistence cadence changes. Optional fixed-key
-  `stageTotals` retain disjoint phase duration/count aggregates after sample
-  eviction within the same 32 KiB checkpoint bound. Ref grammar reuse is sweep-local
-  and never substitutes for current ref/provider/ownership proof.
-  T1457 additionally reuses bounded exact-HEAD/path lifecycle log bytes only;
-  fresh current task/status and start/end HEAD/shallow/override observations still
-  fence every boundary. Mutable replacement refs/grafts or shallow history disable
-  walk reuse. Valid nonterminal scratch can be excluded before history, never made
-  eligible. Competing claim discovery, provider bracketing, clocks, journals and
-  persistence cadence remain unchanged; no native scheduling responsibility moves.
-  T1458 composes compatible fresh physical topology fields in the existing
-  ownership helper and passes registration facts only within one inspection.
-  Independent beginning/end target topology/receipt observations, separate
-  primary proof, fresh complete claims and repeated effect-boundary inspections
-  remain mandatory; partial/malformed combined output refuses. Discovery combines
-  primary top/common fields without caching across inventories. Native ownership,
-  lifecycle/status/provider fences, manual protections and all budgets stay exact.
+  owns current canonical status/`Closed at` eligibility: six hours for physical
+  worktrees/registrations, seven days for scratch and associated origin refs.
+  T1459 replaces scheduled Git lifecycle/history/committedness, board corroboration,
+  first-observed grace and origin committer-tip clocks with that one owner-written
+  instant. Missing/duplicate/malformed/future essential state retains; no automatic
+  migration or legacy recovery. Closure ID is optional correlation. The one
+  sweep-local current repository/base/feature/physical/alias view protects exact
+  current cross-task conflicts, grouped by verified repository identity. No
+  committed dirty/deleted/historical claimant or repeated final-state scan remains.
+  Late reopen/new claimant after observation is an explicitly accepted race.
+  Scheduled worktree/scratch effects remain activity/content independent, including
+  CI, sessions/processes, locks, open files and participant/shared leases. Shared
+  workspace admission and exclusive maintenance single-flight remain. Receipt,
+  primary/common-Git/admin, ancestor/inode/mount and no-follow checks protect the
+  actual target at the effect boundary; manual removal/legacy activity/content and
+  explicit lifecycle resolution remain independent. Started physical/residual and
+  absent-registration guard journals retain exact original-target authority; an
+  unjournaled absent target without current exact association is retained, never
+  reconstructed from history. Physical removal never deletes refs.
+  Origin discovery uses bounded live-head inventory and exact current feature
+  association or unambiguous delimited task-ID name plus current repository binding.
+  Default/base/shared refs, current conflicts and ambiguous identities retain. One
+  repository/default provider observation is required, not protection/rules/PR,
+  delivery/ancestry/local-work or repeated provider permission proofs. Open PRs,
+  checked-out source and undelivered/remote-only contents do not veto this explicitly
+  disposable policy. Only exact observed-SHA compare-delete to the pinned origin is
+  allowed; server protection/refusal remains binding. Isolated command-only push
+  transport preserves local heads/tracking/config/history. Confirm actual results,
+  retain uncertain effects and reconcile original presence/absence at a subsequent
+  hourly opportunity without same-sweep replay. Cancellation prevents subsequent
+  effects, not rollback. Recovery may require a new task/recreated source and cannot
+  guarantee discarded content recovery.
+  T1397's registration-only reserved-name/no-follow transaction and narrowing-only
+  source-native smoke scope remain; scope cannot hide competing claims or grant
+  authority. Budgets stay 30-second local planning, rotating 64-live-ref window,
+  240-second origin phase, cumulative 60-second candidate and 15-second transport;
+  native scheduler/deadline ownership does not move inward. Legacy schema-v1 clock
+  fields remain readable but cannot authorize age. Independent manual/lifecycle
+  immutable-object/history consumers remain in their existing helpers.
+  Helper progress stays latest-only/32 KiB with 32 stages/16 effect samples and
+  disjoint fixed-key stage totals; native outcome stays separate/atomic/8 KiB and
+  correlated by run ID. Started/uncertain/residual journals survive report eviction;
+  a contender cannot overwrite active progress. Abrupt native death can leave an
+  incomplete checkpoint, not presumed rollback or success. Existing persistence
+  cadence, cancellation and 1800-second native deadline remain unchanged.
+  [Policy, diagnostics and compatibility](task-scratch.md#automatic-terminal-task-retention)
+  own details. Source delivery does not install the new policy or restart the app.
   Clock rollback waits a full interval, completion
   resets the cadence and missed opportunities never stack.
   Wait remains capped at 60 seconds; scheduling uses the existing thread and atomic token. Selected-workspace/run identity admission and old-stop

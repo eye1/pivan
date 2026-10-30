@@ -155,66 +155,7 @@ def clear_files():
 committed_file.cache_clear = clear_files
 
 
-def lifecycle(checklist, metadata):
-    """Only lifecycle changes, not CI/session/Notes or same-lane bookkeeping."""
-    statuses = re.findall(r"^(?:## Status:|\*\*Status:\*\*)\s*(.+)$", checklist, re.M)
-    if metadata is not None and not isinstance(metadata, dict):
-        raise ValueError("malformed actual lifecycle metadata")
-    transitions, lane = [], None
-    history = (metadata or {}).get("transitions", [])
-    if not isinstance(history, list) or any(not isinstance(item, dict) for item in history):
-        raise ValueError("malformed actual lifecycle history")
-    for item in history:
-        destination = item.get("toLane")
-        if not isinstance(destination, str) or not destination:
-            raise ValueError("missing actual lifecycle destination")
-        if destination != lane:
-            transitions.append({"toLane": destination, "at": item.get("at")})
-            lane = destination
-    projected = None if metadata is None else {
-        "schemaVersion": metadata.get("schemaVersion"),
-        "currentLane": metadata.get("currentLane"), "transitions": transitions,
-    }
-    return statuses, projected
-
-
-def scheduled_lifecycle(root, task, checklist, metadata, provenance, *, scratch=False):
-    """Bind to the actual committed status boundary, never resource admission.
-
-    Pending lifecycle edits refuse; pending ordinary bookkeeping does not. A
-    committed reopen/reclose changes the boundary even with identical final bytes.
-    Unknown/truncated history remains generation-bound first-observed grace.
-    """
-    if scratch:
-        from task_scratch_closure import resolve
-        return resolve(root, task, checklist, metadata, provenance)
-    relative = str(task.relative_to(root))
-    statuses, projected = lifecycle(checklist, metadata)
-    head = provenance.get("head") or git(root, "rev-parse", "HEAD").strip()
-    committed_checklist = committed_file(root, head, relative + "/checklist.md")
-    committed_metadata = committed_file(root, head, relative + "/kanban.json")
-    current = json.loads(committed_metadata) if committed_metadata else None
-    if committed_checklist is None or lifecycle(committed_checklist, current) != (statuses, projected):
-        raise ValueError("uncommitted lifecycle state; terminal generation is uncertain")
-    boundary = None
-    for commit in provenance["histories"].get(relative, []):
-        text = committed_file(root, commit, relative + "/checklist.md")
-        if text is None or lifecycle(text, None)[0] != statuses:
-            break
-        boundary = commit
-    if boundary is None:
-        raise ValueError("missing committed lifecycle provenance")
-    # Only actual lane changes are provenance inputs; same-lane transitions do
-    # not create a new closure or invalidate an existing unknown-history grace.
-    revision = [boundary, [{"toLane": item.get("toLane"), "at": item.get("at")}
-                           for item in (projected or {}).get("transitions", [])]]
-    if projected and projected["transitions"] and not terminal_transition(root, task, checklist, projected, provenance, scheduled=True):
-        projected = {**projected, "transitions": [dict(item) for item in projected["transitions"]]}
-        projected["transitions"][-1]["at"] = None
-    return projected, revision
-
-
-def terminal_transition(root, task, checklist, metadata, provenance, *, scheduled=False):
+def terminal_transition(root, task, checklist, metadata, provenance):
     """Require the latest terminal boundary to introduce its transition record.
 
     A reopen/reclose before first observation must not reuse a stale close date.
@@ -248,11 +189,7 @@ def terminal_transition(root, task, checklist, metadata, provenance, *, schedule
             return None
 
     closed = metadata_at(boundary)
-    if scheduled and closed:
-        closed = lifecycle(checklist, closed)[1]
     if not closed or (closed.get("transitions") or [None])[-1] != transitions[-1]:
         return False
     before = metadata_at(boundary + "^")
-    if scheduled and before:
-        before = lifecycle(checklist, before)[1]
     return not before or transitions[-1] not in (before.get("transitions") or [])
