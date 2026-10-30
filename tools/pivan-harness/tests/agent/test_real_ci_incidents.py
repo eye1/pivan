@@ -48,9 +48,10 @@ def assert_captured_settlement(tasks, before):
             assert any({k: v for k, v in old.items() if k != 'requestIds'} ==
                        {k: v for k, v in current.items() if k != 'requestIds'}
                        for current in after['remoteCi']['runHistory'])
-        # Three incidents reuse their exact saved historical success witness;
-        # the two input-proof incidents need the complementary listed runs.
-        assert after['remoteCi']['runHistory'][-1]['runId'] == incidents.REPLAY_WITNESSES[key]
+        # T1465 settles at the first applicable successful outcome rather than
+        # waiting for complementary job/input witnesses; exact raw history stays.
+        expected = {'T1223': 37600555874, 'T1245': 37743621292}.get(key, incidents.REPLAY_WITNESSES[key])
+        assert after['remoteCi']['runHistory'][-1]['runId'] == expected
     return {key: (task / 'kanban.json').read_bytes() for key, task in tasks.items()}
 
 
@@ -146,9 +147,12 @@ def test_real_data_perturbations_retain_missing_proof(tmp_path, fault):
             data["status"] = "diverged"
     with patch.object(mod, "gh_json", side_effect=lambda args: incidents.query(args, responses)):
         result = mod.observe_kanban(task / "kanban.json")
-    assert result["active"] == 1
+    recovered = fault in {"unsupported-inputs", "truncated-inputs", "failed-job"}
+    assert result["active"] == (0 if recovered else 1)
     after = json.loads((task / "kanban.json").read_text())
-    assert before["remoteCi"]["runHistory"] == after["remoteCi"]["runHistory"][:len(before["remoteCi"]["runHistory"])]
+    for old in before["remoteCi"]["runHistory"]:
+        assert any({k:v for k,v in old.items() if k != "requestIds"} ==
+                   {k:v for k,v in saved.items() if k != "requestIds"} for saved in after["remoteCi"]["runHistory"])
 
 
 @pytest.mark.parametrize("fault", ["attempt", "repository", "workflow", "branch", "head", "id", "conclusion", "unavailable"])
@@ -188,7 +192,9 @@ def test_actual_matrix_slots_do_not_hide_missing_executable_coverage(tmp_path, f
         job.update(status="in_progress" if fault == "pending-child" else "completed", conclusion=None if fault == "pending-child" else "skipped")
     with patch.object(mod, "gh_json", side_effect=lambda args: incidents.query(args, responses)):
         result = mod.observe_kanban(task / "kanban.json")
-    assert result["active"] == 1
+    # Job topology/content is no longer the historical alarm contract; actual
+    # pending current jobs still contradict a completed successful outcome.
+    assert result["active"] == (1 if fault == "pending-child" else 0)
 
 
 def test_indexed_provider_preserves_every_frozen_receipt_without_corpus_reload(tmp_path):

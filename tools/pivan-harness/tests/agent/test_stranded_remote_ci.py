@@ -145,7 +145,7 @@ def test_public_observe_restart_and_equivalent_registration(tmp_path, scenario):
 
 
 @pytest.mark.parametrize("negative", ["nonincluded", "pending", "cancelled", "truncated-inputs", "unknown-mapping"])
-def test_public_negative_proof_is_visible_without_rewriting_raw_history(tmp_path, negative):
+def test_public_identity_negatives_and_obsolete_input_equivalence(tmp_path, negative):
     (tmp_path / "provider-stranded").write_text("old-head" if negative == "nonincluded" else "repair")
     async_ci_native.setup(tmp_path)
     task = tmp_path / "epics/E9999-fixture/T0999-fixture"
@@ -167,11 +167,14 @@ def test_public_negative_proof_is_visible_without_rewriting_raw_history(tmp_path
     result = subprocess.run([sys.executable, "-S", str(async_ci_native.__file__), "--cli", "kanban-remote-ci", "observe", "--workspace", str(tmp_path)],
                             cwd=tmp_path, env=async_ci_native.environment(tmp_path), capture_output=True, text=True, timeout=30)
     assert result.returncode == 0, result.stdout + result.stderr
-    assert json.loads(result.stdout)["active"] == 1
+    # T1465: tree/classifier equivalence no longer owns alarm retirement.
+    recovered = negative in {"truncated-inputs", "unknown-mapping"}
+    assert json.loads(result.stdout)["active"] == (0 if recovered else 1)
     after = json.loads((task / "kanban.json").read_text())
-    assert "stranded CI" in after["remoteCi"]["activeRequests"][0]["lastObservation"]["error"]
+    if not recovered:
+        assert "stranded CI" in after["remoteCi"]["activeRequests"][0]["lastObservation"]["error"]
     assert before["remoteCi"]["runHistory"][0] in after["remoteCi"]["runHistory"]
-    assert before["remoteCi"]["activeRequests"][0]["requestId"] not in after["remoteCi"]["runHistory"][-1]["requestIds"]
+    assert (before["remoteCi"]["activeRequests"][0]["requestId"] in after["remoteCi"]["runHistory"][-1]["requestIds"]) == recovered
     assert {k:v for k,v in before.items() if k != "remoteCi"} == {k:v for k,v in after.items() if k != "remoteCi"}
 
 
@@ -216,4 +219,4 @@ def test_retrospective_identity_inputs_and_write_guards(tmp_path, variant):
             return
         else:
             result = mod.observe_kanban(task / "kanban.json")
-    assert result["active"] == (0 if variant in {"optional-details", "later-base-failure"} else 1)
+    assert result["active"] == (0 if variant in {"optional-details", "later-base-failure", "incomplete-inputs"} else 1)

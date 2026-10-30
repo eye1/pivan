@@ -81,7 +81,7 @@ def test_current_public_observe_restart(tmp_path):
 
 
 @pytest.mark.parametrize("conclusion", ["failure", "timed_out", "action_required"])
-def test_actual_scaffold_failure_never_borrows_cancelled_na(tmp_path, conclusion):
+def test_actual_scaffold_alarm_retires_by_later_outcome_without_claiming_na(tmp_path, conclusion):
     task = cohort.setup(tmp_path)["T1239"]
     metadata = json.loads((task / "kanban.json").read_text())
     for entry in metadata["remoteCi"]["runHistory"]:
@@ -91,13 +91,17 @@ def test_actual_scaffold_failure_never_borrows_cancelled_na(tmp_path, conclusion
     (task / "kanban.json").write_text(json.dumps(metadata))
     responses = cohort.load()["responses"]
     with patch.object(mod, "gh_json", side_effect=lambda args: real_ci_incidents.query(args, responses)):
-        assert mod.observe_kanban(task / "kanban.json")["active"] == 1
+        assert mod.observe_kanban(task / "kanban.json")["active"] == 0
+        after = json.loads((task / "kanban.json").read_text())
+        for old in metadata["remoteCi"]["runHistory"]:
+            assert any({k:v for k,v in old.items() if k != "requestIds"} ==
+                       {k:v for k,v in saved.items() if k != "requestIds"} for saved in after["remoteCi"]["runHistory"])
 
 
 @pytest.mark.parametrize("fault", ["original-applicable", "no-original-witness", "attempt", "repository",
                                   "workflow", "branch", "head", "truncated", "unsupported", "no-replacement",
                                   "replacement-conclusion", "malformed-output"])
-def test_cancelled_scaffold_requires_original_and_replacement_proof(tmp_path, fault):
+def test_alarm_no_longer_requires_auxiliary_scaffold_applicability(tmp_path, fault):
     task = cohort.setup(tmp_path)["T1239"]
     responses = cohort.load()["responses"]
     metadata = json.loads((task / "kanban.json").read_text())
@@ -137,11 +141,13 @@ def test_cancelled_scaffold_requires_original_and_replacement_proof(tmp_path, fa
                             "head": ("head_sha", "foreign")}[fault]
             data[field] = value
     with patch.object(mod, "gh_json", side_effect=lambda args: real_ci_incidents.query(args, responses)):
-        assert mod.observe_kanban(task / "kanban.json")["active"] == 1
+        # Auxiliary applicability witness identity/trees are not alarm proof.
+        # Actual current cancellation/malformed jobs still refuse settlement.
+        assert mod.observe_kanban(task / "kanban.json")["active"] == (1 if fault in {"no-replacement", "malformed-output"} else 0)
 
 
 @pytest.mark.parametrize("task_id", ["T1249", "T1251"])
-def test_actual_harness_failure_requires_actual_harness_repair(tmp_path, task_id):
+def test_harness_alarm_accepts_successful_workflow_with_legitimate_skip(tmp_path, task_id):
     task = cohort.setup(tmp_path)[task_id]
     responses = cohort.load()["responses"]
     for key, receipt in responses.items():
@@ -150,7 +156,7 @@ def test_actual_harness_failure_requires_actual_harness_repair(tmp_path, task_id
                 if job["name"] == "Harness tooling (Linux)" and job["conclusion"] == "success":
                     job["conclusion"] = "skipped"
     with patch.object(mod, "gh_json", side_effect=lambda args: real_ci_incidents.query(args, responses)):
-        assert mod.observe_kanban(task / "kanban.json")["active"] == (2 if task_id == "T1249" else 1)
+        assert mod.observe_kanban(task / "kanban.json")["active"] == 0
 
 
 @pytest.mark.parametrize("fault", ["nonzero", "boolean-count", "incomplete", "attempt", "unavailable"])

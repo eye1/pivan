@@ -33,8 +33,8 @@ def test_shared_queries_and_semantic_parity(tmp_path):
     result = observe(tmp_path, provider)
     assert (result["tasks"], result["resolved"], result["active"], result["unavailable"]) == (8, 5, 0, 1)
     assert result["delegations"] == []
-    assert len(provider.calls) == 12  # six query identities per group
-    assert sum(provider.calls.values()) == 12
+    assert len(provider.calls) == 8  # Four identities/group; no alarm input-tree equivalence reads.
+    assert sum(provider.calls.values()) == 8
     after = {path: path.read_bytes() for path in saved}
     for path in list(saved)[:5]:
         history = json.loads(after[path])["remoteCi"]["runHistory"]
@@ -47,7 +47,7 @@ def test_shared_queries_and_semantic_parity(tmp_path):
     original = getattr(mod.observe_workspace_result, "__wrapped__", mod.observe_workspace_result)
     assert observe(tmp_path, baseline, original) == result
     assert {path: path.read_bytes() for path in saved} == after
-    assert sum(baseline.calls.values()) == 30
+    assert sum(baseline.calls.values()) == 20  # Five decisions × four query identities.
     # Idle/history-only/malformed and settled records perform no provider work or writes.
     empty = Provider()
     assert observe(tmp_path, empty)["changed"] == 0
@@ -62,13 +62,13 @@ def test_next_sweep_and_standalone_read_changed_provider_facts(tmp_path):
     assert mod._PROVIDER_CACHE is None
     repaired = Provider()
     assert observe(tmp_path, repaired)["resolved"] == 5
-    assert sum(repaired.calls.values()) == 12
+    assert sum(repaired.calls.values()) == 8
     restore(saved)
     fresh = Provider()
     with patch.object(mod, "_gh_json", side_effect=fresh):
         assert mod.observe_kanban(next(iter(saved)))["resolved"] == 1
         assert mod.observe_kanban(list(saved)[1])["resolved"] == 1
-    assert sum(fresh.calls.values()) == 12  # Independent standalone decisions.
+    assert sum(fresh.calls.values()) == 8  # Independent standalone decisions.
 
 
 @pytest.mark.parametrize("error", [RuntimeError("provider unavailable"), subprocess.TimeoutExpired("gh", 30)])
