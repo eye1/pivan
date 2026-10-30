@@ -110,11 +110,13 @@ export function projectTaskSources(
       const reason =
         associationReason ??
         (role === "Worktree" && !branch ? "No task feature branch recorded." : null);
-      // Canonical owners retain the last facts during refresh/failure. They may
-      // describe a target, but freshness still independently gates every action.
+      // A pending scan retains completed exact association facts. Unknown/failed
+      // observations are not success; completed removal/conflict still wins.
       const freshnessReason =
         catalogReason ??
-        (role === "Worktree" && inventory.phase !== "ready"
+        (role === "Worktree" &&
+        inventory.phase !== "ready" &&
+        !(inventory.phase === "loading" && inventory.statuses !== null)
           ? (inventory.error ?? "Complete Git inventory unavailable or loading.")
           : null);
       if (reason) {

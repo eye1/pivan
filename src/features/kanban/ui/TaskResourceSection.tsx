@@ -175,6 +175,16 @@ function inspectDirectory(
   return read;
 }
 
+/** Presentation remembers only a completed failure, never a second catalog/inventory.
+ * Canonical owners clear errors at request start; pending alone must not imply recovery.
+ */
+function useCompletedFailure(key: string, pending: boolean, error: string | null) {
+  const [completed, setCompleted] = useState({ key, error: pending ? null : error });
+  if (completed.key !== key || (!pending && completed.error !== error))
+    setCompleted({ key, error: pending ? null : error });
+  return pending ? (completed.key === key ? completed.error : null) : error;
+}
+
 /** A shallow check belongs to one exact target, not the section's request phase.
  * Unmount/identity change rejects late results; explicit refresh rechecks even failures.
  */
@@ -189,14 +199,7 @@ function InspectedTaskResource({
   refreshVersion: number;
   children: (reason: string | null) => ReactNode;
 }) {
-  const targetKey = JSON.stringify([
-    root,
-    row.path,
-    row.source,
-    row.branch,
-    row.role,
-    refreshVersion,
-  ]);
+  const targetKey = JSON.stringify([root, row.path, row.source, row.branch, row.role]);
   const target = useMemo(() => {
     const [workspaceRoot, path, source, branch, role] = JSON.parse(targetKey) as [
       string | null,
@@ -204,7 +207,6 @@ function InspectedTaskResource({
       TaskResource["source"],
       TaskResource["branch"],
       TaskResource["role"],
-      number,
     ];
     return { root: workspaceRoot, row: { path, source, branch, role } };
   }, [targetKey]);
@@ -220,7 +222,7 @@ function InspectedTaskResource({
     return () => {
       active = false;
     };
-  }, [target, targetKey]);
+  }, [target, targetKey, refreshVersion]);
   return children(
     row.reason ??
       (observation?.key === targetKey ? observation.reason : "Checking directory availability…"),
@@ -231,10 +233,12 @@ export function TaskResourceSection({
   task,
   repositories,
   inventory,
+  onRefreshInventory,
 }: {
   task: TaskSummary;
   repositories: readonly KanbanRepository[];
   inventory: { phase: string; error: string | null; statuses: GitRepoStatus[] | null };
+  onRefreshInventory: () => void;
 }) {
   const dispatch = useAppDispatch();
   const store = useAppStore();
@@ -268,22 +272,34 @@ export function TaskResourceSection({
         rootKind,
       })) ?? null,
   });
+  const contextKey = JSON.stringify([root, task.path, repositoryKey]);
+  const inventoryError = useCompletedFailure(
+    contextKey,
+    inventory.phase === "loading",
+    inventory.phase === "failed" ? (inventory.error ?? "Git inventory check failed.") : null,
+  );
   const resourceInventory = useMemo(
-    () => JSON.parse(inventoryKey) as Parameters<typeof projectTaskSources>[2],
-    [inventoryKey],
+    () => ({
+      ...(JSON.parse(inventoryKey) as Parameters<typeof projectTaskSources>[2]),
+      ...(inventoryError ? { phase: "failed", error: inventoryError } : {}),
+    }),
+    [inventoryKey, inventoryError],
   );
   const descriptionPrefix = useId();
   const [refreshVersion, setRefreshVersion] = useState(0);
   const revealController = useRef<AbortController | null>(null);
+  const catalogError = useCompletedFailure(
+    contextKey,
+    Boolean(source.requests[SOURCES_ROOT]),
+    source.errors[SOURCES_ROOT] ?? null,
+  );
   const catalogReason = !root
     ? "No workspace selected."
-    : source.requests[SOURCES_ROOT]
-      ? "Loading admitted source catalog…"
-      : source.errors[SOURCES_ROOT]
-        ? `The source catalog could not be checked. ${calmDiagnostic(source.errors[SOURCES_ROOT])}`
-        : !source.catalogLoaded
-          ? "Loading admitted source catalog…"
-          : null;
+    : catalogError
+      ? `The source catalog could not be checked. ${calmDiagnostic(catalogError)}`
+      : !source.catalogLoaded
+        ? "Loading admitted source catalog…"
+        : null;
   const rows = useMemo(
     () => [
       ...projectTaskSources(repositoryRecords, source.catalog, resourceInventory, catalogReason),
@@ -298,11 +314,7 @@ export function TaskResourceSection({
     repositoryKey,
     rows.map(({ reason: _reason, ...row }) => row),
   ]);
-  const revealIdentity = JSON.stringify([
-    identity,
-    rows.map(({ reason }) => reason),
-    refreshVersion,
-  ]);
+  const revealIdentity = JSON.stringify([identity, rows.map(({ reason }) => reason)]);
   const [revealResult, setRevealResult] = useState<{
     identity: string;
     id: string;
@@ -333,7 +345,8 @@ export function TaskResourceSection({
       !root ||
       state.workspace.summary?.root !== root ||
       !taskScratchPath(state.workspace.summary, task) ||
-      state.sourceBrowser.requests[SOURCES_ROOT] ||
+      catalogError ||
+      inventoryError ||
       state.sourceBrowser.errors[SOURCES_ROOT] ||
       !state.sourceBrowser.catalogLoaded ||
       gitRepositoryRevealReason(selectReposWithChanges(state), row.path)
@@ -389,7 +402,11 @@ export function TaskResourceSection({
         <button
           type="button"
           className="secondary-button compact-button"
-          onClick={() => setRefreshVersion((version) => version + 1)}
+          onClick={() => {
+            setRefreshVersion((version) => version + 1);
+            setRevealResult((result) => (result?.error ? null : result));
+            onRefreshInventory();
+          }}
           disabled={!root}
         >
           Refresh resources

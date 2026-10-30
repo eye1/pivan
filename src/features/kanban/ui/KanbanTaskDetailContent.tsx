@@ -305,6 +305,7 @@ export function KanbanTaskDetailContent({
         task={task}
         repositories={metadata?.repositories ?? []}
         inventory={inventory}
+        onRefreshInventory={refresh}
       />
 
       <section className="kanban-detail-section kanban-pr-ci-section" aria-label="PR/CI section">
