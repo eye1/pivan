@@ -150,6 +150,21 @@ it("protects connected unavailable, network recovery, distinct indicators and wo
     failed: 1,
     unavailable: 68,
     error: "remote check failed",
+    raw: {
+      items: [
+        {
+          path: "/ws/epics/E0007-fixture/T1001-monitor/kanban.json",
+          failed: 1,
+          requestDiagnostics: [
+            {
+              requestId: "req",
+              category: "historical-cancellation",
+              reason: "Original attempt proof unavailable",
+            },
+          ],
+        },
+      ],
+    },
   };
   act(() => {
     localCallbacks[0](local);
@@ -160,11 +175,11 @@ it("protects connected unavailable, network recovery, distinct indicators and wo
   expect(store.getState().remoteCiMonitor.snapshot).toEqual(remote);
   act(() => vi.advanceTimersByTime(60_000));
   expect(screen.getByText("CI —")).toBeInTheDocument();
-  const remoteStatus = screen.getByText("☁ CI !").closest("[role='status']")!;
+  const remoteStatus = screen.getByText("☁ CI ! 1").closest("[role='status']")!;
   expect(remoteStatus).toHaveClass("workspace-ci-indicator--danger");
   expect(remoteStatus).toHaveAttribute(
     "aria-label",
-    "Remote CI hygiene. Remote CI: failed CI (task count unavailable). Error: remote check failed",
+    "Remote CI hygiene. Remote CI: 1 task with unresolved CI alarms\nError: remote check failed\nFailed requests: 1 (retained adverse obligations, not necessarily current failing jobs)\nUnresolved remote CI tasks:\n- E0007/T1001 monitor — 1 historical cancellation; reconciliation unresolved. Original attempt proof unavailable\nChecked: 2026-09-23T00:00:00Z\nUnavailable requests: 68 (may overlap retained alarms)",
   );
   act(() =>
     localCallbacks[0](
@@ -173,7 +188,7 @@ it("protects connected unavailable, network recovery, distinct indicators and wo
   );
   expect(store.getState().networkAvailability.outage).toBeNull();
   expect(screen.queryByText("CI —")).not.toBeInTheDocument();
-  expect(screen.getByText("☁ CI !")).toBeInTheDocument();
+  expect(screen.getByText("☁ CI ! 1")).toBeInTheDocument();
   expect(store.getState().tabs).toEqual(tabs); // monitor facts do not mutate editor state
   await act(async () => {
     store.dispatch(workspaceLoaded({ ...workspace, root: "/next" }));
