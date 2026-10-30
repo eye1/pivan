@@ -1,11 +1,14 @@
 """Unit tests for scripts/agent/rh-validate-harness.py core resource checks."""
 from __future__ import annotations
 
+from contextlib import redirect_stdout
 import importlib.util
+import io
 import json
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -70,6 +73,29 @@ def write_kanban(path: Path, *, lane: str = "Done") -> None:
         + "\n",
         encoding="utf-8",
     )
+
+
+class TestCommandHelp(unittest.TestCase):
+    def test_help_never_validates_even_with_operational_arguments(self):
+        for args in (["--help"], ["-h"], ["--repair-generated-progress", "--help"],
+                     ["-h", "--scope", "E9999-test"], ["--scope", "E9999-test", "-h"]):
+            with self.subTest(args=args), patch.object(sys, "argv", [str(SCRIPT), *args]), \
+                    patch.object(mod, "validate", side_effect=AssertionError("validation called")), \
+                    redirect_stdout(io.StringIO()) as output:
+                mod.main()
+                self.assertIn("Usage: pivan-harness validate-harness-core", output.getvalue())
+                self.assertIn("--help", output.getvalue())
+                self.assertIn("-h", output.getvalue())
+
+    def test_ordinary_validation_still_reports_failure(self):
+        with patch.object(sys, "argv", [str(SCRIPT)]), \
+                patch.object(mod, "validate", return_value=["fixture violation"]) as validate, \
+                patch("sys.stderr", new_callable=io.StringIO) as error:
+            with self.assertRaises(SystemExit) as result:
+                mod.main()
+            self.assertEqual(result.exception.code, 1)
+            validate.assert_called_once_with()
+            self.assertIn("fixture violation", error.getvalue())
 
 
 class TestLatestTaskCreatedAt(unittest.TestCase):
