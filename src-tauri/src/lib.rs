@@ -169,6 +169,7 @@ pub fn run() {
             transport::list_task_screenshots,
             transport::read_task_screenshot,
             transport::read_workspace_directory,
+            transport::workspace_directory_missing,
             transport::source_browser,
             transport::source_worktree,
             transport::read_workspace_file,

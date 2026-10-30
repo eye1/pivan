@@ -14,6 +14,8 @@ use std::path::{Path, PathBuf};
 /// order; source authority differs from workspace editor/admission semantics.
 pub trait SourceAccess {
     fn canonical_path(&self, path: &Path) -> Result<PathBuf, String>;
+    /// Observe absence without following aliases, including missing ancestors.
+    fn directory_missing(&self, root: &Path, path: &Path) -> Result<bool, String>;
     fn path_exists(&self, path: &Path) -> bool;
     fn path_is_directory(&self, path: &Path) -> bool;
     fn path_is_file(&self, path: &Path) -> bool;
@@ -125,6 +127,23 @@ pub fn execute(
             return serde_json::to_value(catalog(io, repositories, worktrees)?)
                 .map_err(|e| e.to_string())
         }
+        DirectoryMissing { checkout } => {
+            let path = Path::new(checkout);
+            if !ordinary_absolute(path) {
+                return Err("Invalid source checkout path".into());
+            }
+            for (root, depth) in [(repositories, 1), (worktrees, 2)] {
+                let Ok(root) = io.canonical_path(root) else {
+                    continue;
+                };
+                if checkout_at_depth(path, &root, depth) {
+                    return io
+                        .directory_missing(&root, path)
+                        .map(serde_json::Value::Bool);
+                }
+            }
+            return Err("Path is not a configured source checkout".into());
+        }
         List { checkout, path } | Create { checkout, path, .. } => (checkout, path, true),
         Read { checkout, path, .. }
         | Write { checkout, path, .. }
@@ -134,7 +153,7 @@ pub fn execute(
     let checkout = checkout_root(io, repositories, worktrees, checkout)?;
     let path = target(io, &checkout, path, allow_root)?;
     match request {
-        Catalog => unreachable!(),
+        Catalog | DirectoryMissing { .. } => unreachable!(),
         List { .. } => {
             let mut entries = io.entries(&path)?;
             entries.sort_by(|a, b| {

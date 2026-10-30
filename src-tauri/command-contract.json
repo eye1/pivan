@@ -31,6 +31,7 @@
   "list_task_screenshots": ["workspace_root", "task_path"],
   "read_task_screenshot": ["workspace_root", "task_path", "name", "version"],
   "read_workspace_directory": ["path"],
+  "workspace_directory_missing": ["workspace_root", "path"],
   "source_browser": ["request"],
   "source_worktree": ["request"],
   "read_workspace_file": ["path"],

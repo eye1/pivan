@@ -20,6 +20,12 @@ impl MemorySource {
     }
 }
 impl SourceAccess for MemorySource {
+    fn directory_missing(&self, _: &Path, path: &Path) -> Result<bool, String> {
+        if self.aliases.contains_key(path) {
+            return Err("alias".into());
+        }
+        Ok(!self.path_exists(path))
+    }
     fn canonical_path(&self, path: &Path) -> Result<PathBuf, String> {
         if let Some(target) = self.aliases.get(path) {
             return Ok(target.clone());
@@ -90,6 +96,36 @@ impl SourceAccess for MemorySource {
     fn open(&self, _: &Path) -> Result<(), String> {
         Err("Default app open failed".into())
     }
+}
+
+#[test]
+fn absence_request_checks_topology_without_granting_checkout_admission() {
+    let mut io = MemorySource::new();
+    let observe = |checkout: &str| SourceRequest::DirectoryMissing {
+        checkout: checkout.into(),
+    };
+    assert_eq!(io.run(observe("/repos/repo")).unwrap(), false);
+    assert_eq!(io.run(observe("/repos/missing")).unwrap(), true);
+    assert_eq!(io.run(observe("/trees/missing/task")).unwrap(), true);
+    for path in [
+        "relative",
+        "/foreign/repo",
+        "/repos/../missing",
+        "/repos/repo/nested",
+    ] {
+        assert!(io.run(observe(path)).is_err());
+    }
+    io.identity = false;
+    assert_eq!(io.run(observe("/repos/repo")).unwrap(), false);
+    assert!(io
+        .run(SourceRequest::List {
+            checkout: "/repos/repo".into(),
+            path: "/repos/repo".into()
+        })
+        .is_err());
+    io.aliases
+        .insert("/repos/alias".into(), "/repos/missing".into());
+    assert!(io.run(observe("/repos/alias")).is_err());
 }
 
 #[test]

@@ -15,6 +15,9 @@ pub struct SourceCheckout {
 #[serde(tag = "operation", rename_all = "camelCase")]
 pub enum SourceRequest {
     Catalog,
+    DirectoryMissing {
+        checkout: String,
+    },
     List {
         checkout: String,
         path: String,

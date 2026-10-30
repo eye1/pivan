@@ -34,6 +34,9 @@ export const removeSourceWorktree = (
 
 export const readSourceCatalog = () =>
   invoke<SourceCheckout[]>("source_browser", { request: { operation: "catalog" } });
+/** Absence observation only; never an admission or navigation permit. */
+export const sourceDirectoryMissing = (checkout: string) =>
+  invoke<boolean>("source_browser", { request: { operation: "directoryMissing", checkout } });
 export const readSourceDirectory = (checkout: string, path: string) =>
   invoke<FileTreeEntry[]>("source_browser", { request: { operation: "list", checkout, path } });
 export const readSourceFile = (checkout: string, path: string, image = false) =>
