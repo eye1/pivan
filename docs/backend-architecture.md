@@ -1122,6 +1122,12 @@ moved, not copied; command names, field omission/nulls and JSONL schema-v1 stay 
   `stageTotals` retain disjoint phase duration/count aggregates after sample
   eviction within the same 32 KiB checkpoint bound. Ref grammar reuse is sweep-local
   and never substitutes for current ref/provider/ownership proof.
+  T1457 additionally reuses bounded exact-HEAD/path lifecycle log bytes only;
+  fresh current task/status and start/end HEAD/shallow/override observations still
+  fence every boundary. Mutable replacement refs/grafts or shallow history disable
+  walk reuse. Valid nonterminal scratch can be excluded before history, never made
+  eligible. Competing claim discovery, provider bracketing, clocks, journals and
+  persistence cadence remain unchanged; no native scheduling responsibility moves.
   Clock rollback waits a full interval, completion
   resets the cadence and missed opportunities never stack.
   Wait remains capped at 60 seconds; scheduling uses the existing thread and atomic token. Selected-workspace/run identity admission and old-stop
