@@ -1,6 +1,30 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Help wins over operational flags, before workspace access or scope discovery.
+for arg in "$@"; do
+  case "$arg" in
+    -h|--help)
+      printf '%s\n' 'Usage: pivan-harness validate-harness [options]
+
+Validate INDEX summaries, Kanban records and core workspace consistency.
+
+Options:
+  -h, --help                   Show this help without validation or writes.
+  --scope <epic-or-task-dir> [...]  Scope INDEX/Kanban audits (repeatable).
+  --repair-generated-progress  Repair derived summaries, then validate strictly.
+  --local-check-noise-policy   Apply local-check warning policy to Kanban validation.
+
+Without --scope, CHANGED_EPICS then CHANGED_DIRS select touched epic audits;
+GitHub Actions may discover scope from Git changes. Otherwise audits are workspace-wide.
+Core validation always checks the full workspace; scope does not limit it.
+Repair retains existing generated-file restrictions and CI write-back admission.
+Help takes precedence over all other arguments, including repair.'
+      exit 0
+      ;;
+  esac
+done
+
 ROOT="${PIVAN_WORKSPACE_ROOT:-$(pwd -P)}"
 RUNTIME_ROOT="${PIVAN_HARNESS_RUNTIME_ROOT:-$ROOT/scripts}"
 cd "$ROOT"
