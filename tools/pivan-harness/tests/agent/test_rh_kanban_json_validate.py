@@ -2,6 +2,8 @@
 import copy
 import importlib.util
 import json
+import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -109,6 +111,163 @@ def canonical(**overrides):
     }
     value.update(overrides)
     return value
+
+
+@pytest.fixture
+def creation_task(tmp_path):
+    task = tmp_path / "epics/E0001-fixture/T0001-customized"
+    task.mkdir(parents=True)
+    (task / "checklist.md").write_text("# Task\n\n## Status: 🟡 Not started\n**Task creation state:** finalized\n")
+    data = canonical(currentLane="Intake", substate="Ready", scheduler=None,
+                     ownerSession=None, handoffNextAction="Implement after Start",
+                     planningSessionCostUsd=0.125, opaque={"retained": [None, True]})
+    data["hitlGates"]["reviewPr"] = True
+    (task / "kanban.json").write_text(json.dumps(data))
+    return task
+
+
+def test_creation_check_accepts_defaults_and_preserves_all_bytes(creation_task):
+    before = {p.name: p.read_bytes() for p in creation_task.iterdir()}
+    assert "configuration only" in mod.validate_creation_configuration(creation_task)
+    assert {p.name: p.read_bytes() for p in creation_task.iterdir()} == before
+
+
+@pytest.mark.parametrize("field,invalid", [
+    ("modeType", None), ("modeType", ""), ("modeType", "  "), ("modeType", "Monitor"),
+    ("autonomyLevel", None), ("autonomyLevel", ""), ("autonomyLevel", "  "),
+    ("autonomyLevel", "A0"), ("autonomyLevel", "unsupported"),
+])
+def test_creation_check_refuses_customized_invalid_configuration(creation_task, field, invalid):
+    path = creation_task / "kanban.json"
+    data = json.loads(path.read_text())
+    data[field] = invalid
+    mod.validate(data, profile="not-started")  # Historical representation remains supported.
+    path.write_text(json.dumps(data))
+    before = {p.name: p.read_bytes() for p in creation_task.iterdir()}
+    with pytest.raises(mod.ValidationError, match=field) as error:
+        mod.validate_creation_configuration(creation_task)
+    assert "Dispatcher-managed" in str(error.value) and "A3" in str(error.value)
+    assert {p.name: p.read_bytes() for p in creation_task.iterdir()} == before
+
+
+@pytest.mark.parametrize("field", ["modeType", "autonomyLevel"])
+def test_creation_check_validates_full_schema_first(creation_task, field):
+    path = creation_task / "kanban.json"
+    data = json.loads(path.read_text())
+    del data[field]
+    path.write_text(json.dumps(data))
+    with pytest.raises(mod.ValidationError, match=field):
+        mod.validate_creation_configuration(creation_task)
+
+
+@pytest.mark.parametrize("autonomy", ["A1", "A2", "A3", "A4", "legacy a10"])
+def test_creation_check_retains_existing_autonomy_policy(creation_task, autonomy):
+    path = creation_task / "kanban.json"
+    data = json.loads(path.read_text())
+    data["autonomyLevel"] = autonomy
+    path.write_text(json.dumps(data))
+    assert "valid" in mod.validate_creation_configuration(creation_task)
+
+
+@pytest.mark.parametrize("status,state", [
+    ("🟡 Not started", "creating"), ("🟡 Not started", ""),
+    ("🔵 Proposed", "finalized"), ("✅ Done", "finalized"),
+    ("❌ Cancelled", "finalized"), ("🟡 In progress", "finalized"),
+])
+def test_creation_check_refuses_inapplicable_targets_without_conversion(creation_task, status, state):
+    (creation_task / "checklist.md").write_text(f"## Status: {status}\n**Task creation state:** {state}\n")
+    before = {p.name: p.read_bytes() for p in creation_task.iterdir()}
+    with pytest.raises(mod.ValidationError, match="not applicable"):
+        mod.validate_creation_configuration(creation_task)
+    assert {p.name: p.read_bytes() for p in creation_task.iterdir()} == before
+
+
+def test_creation_check_preserves_dependency_blockers_and_missing_record(creation_task):
+    checklist = creation_task / "checklist.md"
+    checklist.write_text("## Status: 🔴 Blocked\nBlocked by: E0001/T0002 — prerequisite\n**Task creation state:** finalized\n")
+    before = checklist.read_bytes()
+    assert "dependency-blocked task retained" in mod.validate_creation_configuration(creation_task)
+    (creation_task / "kanban.json").unlink()
+    assert "no Kanban record" in mod.validate_creation_configuration(creation_task)
+    assert checklist.read_bytes() == before
+    assert not (creation_task / "kanban.json").exists()
+
+
+@pytest.mark.parametrize("kind", ["malformed", "version", "directory", "symlink", "dangling", "fifo", "utf8", "unreadable"])
+def test_creation_check_never_treats_unsafe_present_metadata_as_missing(creation_task, kind):
+    path = creation_task / "kanban.json"
+    if kind == "malformed":
+        path.write_text("{")
+    elif kind == "version":
+        path.write_text(json.dumps(canonical(schemaVersion=2)))
+    elif kind == "utf8":
+        path.write_bytes(b"\xff")
+    elif kind == "unreadable":
+        if os.geteuid() == 0:
+            pytest.skip("root can read files without permission bits")
+        path.chmod(0)
+    else:
+        path.unlink()
+        if kind == "directory":
+            path.mkdir()
+        elif kind == "fifo":
+            os.mkfifo(path)
+        else:
+            path.symlink_to(creation_task / ("checklist.md" if kind == "symlink" else "missing"))
+    with pytest.raises((OSError, ValueError)):
+        mod.validate_creation_configuration(creation_task)
+
+
+def test_creation_configuration_does_not_adjudicate_or_clear_execution_exclusions(creation_task):
+    path = creation_task / "kanban.json"
+    data = json.loads(path.read_text())
+    data["scheduler"] = canonical()["scheduler"]
+    data["scheduler"].update(stopRequested=True, pauseRequested=True)
+    data["guardrails"][0].update(status="failed", checked=False)
+    path.write_text(json.dumps(data))
+    before = path.read_bytes()
+    assert "configuration only" in mod.validate_creation_configuration(creation_task)
+    assert path.read_bytes() == before
+
+
+def test_creation_check_refuses_noncanonical_and_symlinked_targets(creation_task):
+    for target in (creation_task.parent, creation_task / "kanban.json"):
+        with pytest.raises(mod.ValidationError, match="exact canonical"):
+            mod.validate_creation_configuration(target)
+    alias = creation_task.parent / "T0002-alias"
+    alias.symlink_to(creation_task, target_is_directory=True)
+    with pytest.raises(mod.ValidationError, match="without symlinks"):
+        mod.validate_creation_configuration(alias)
+    checklist = creation_task / "checklist.md"
+    checklist.unlink()
+    checklist.symlink_to(creation_task / "kanban.json")
+    with pytest.raises(OSError):
+        mod.validate_creation_configuration(creation_task)
+
+
+@pytest.mark.parametrize("copied_package", [False, True])
+def test_creation_check_public_cli_source_and_package_are_read_only(creation_task, copied_package):
+    package = HARNESS_ROOT
+    if copied_package:
+        package = creation_task.parents[2] / "copied package"
+        shutil.copytree(HARNESS_ROOT, package, ignore=shutil.ignore_patterns("tests", "__pycache__", ".pytest_cache"))
+    workspace = creation_task.parents[2]
+    (workspace / "README.md").write_text("# Fixture\n")
+    (workspace / "AGENTS.md").write_text("# Fixture guidance\n")
+    (workspace / ".agents/skills").mkdir(parents=True)
+    path = creation_task / "kanban.json"
+    for valid in (False, True):
+        data = json.loads(path.read_text())
+        data.update(modeType="Dispatcher-managed" if valid else None, autonomyLevel="A3" if valid else None)
+        path.write_text(json.dumps(data))
+        before = {p.relative_to(workspace): p.read_bytes() for p in workspace.rglob("*") if p.is_file()}
+        result = subprocess.run([sys.executable, str(package / "cli.py"), "--workspace", str(workspace),
+                                 "kanban-json-validate", str(creation_task), "--creation-ready"],
+                                capture_output=True, text=True, timeout=20,
+                                env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
+        assert result.returncode == (0 if valid else 1), result.stdout + result.stderr
+        assert "creation configuration" in result.stdout
+        assert {p.relative_to(workspace): p.read_bytes() for p in workspace.rglob("*") if p.is_file()} == before
 
 
 class ValidationTests(unittest.TestCase):

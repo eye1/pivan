@@ -18,6 +18,7 @@ import {
   GUIDED_CREATE_TASK_EXECUTION_FIRST_ANALYSIS,
   GUIDED_CREATE_TASK_OPERATOR_OVERRIDE_PROTOCOL,
   GUIDED_CREATE_TASK_REQUIRED_CONTRACT,
+  GUIDED_CREATE_TASK_START_CONFIGURATION,
   GUIDED_CREATE_TASK_TECHNICAL_SPEC_CONTRACT,
   renderGuidedCreateTaskPrompt,
 } from "./guidedCreateTaskPrompt";
@@ -152,6 +153,10 @@ function buildGuidedCreateTaskPromptValues({
         GUIDED_CREATE_TASK_REQUIRED_CONTRACT,
       ),
       renderContractBlock(GUIDED_CREATE_TASK_CHAIN_TITLE, GUIDED_CREATE_TASK_CHAIN_CONTRACT),
+      renderContractBlock(
+        "New-task Start configuration — configured does not mean started",
+        GUIDED_CREATE_TASK_START_CONFIGURATION,
+      ),
     ].join("\n\n"),
     artifactOwnershipBlock: renderContractBlock(
       "Task artifact ownership — avoid duplicating the task contract across files",

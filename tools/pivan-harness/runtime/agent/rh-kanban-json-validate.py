@@ -7,6 +7,7 @@ import importlib.util
 import json
 import os
 import re
+import stat
 import sys
 from dataclasses import dataclass
 from datetime import datetime
@@ -683,6 +684,51 @@ def run(
     return Result(path, tuple(diagnostics))
 
 
+def read_creation_file(path: Path) -> str:
+    """Read a regular non-symlink input without blocking on a FIFO."""
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, encoding="utf-8") as stream:
+        if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+            raise ValidationError(f"{path.name} must be a regular file")
+        return stream.read()
+
+
+def validate_creation_configuration(task_dir: Path) -> str:
+    """Check new-creation configuration only; never admit or mutate a worker."""
+    target = task_dir.absolute()
+    if (target != target.resolve(strict=True) or not target.is_dir()
+            or task_dir_for_kanban(target / "kanban.json") is None):
+        raise ValidationError("--creation-ready requires one exact canonical epics/E000N-slug/TNNNN-slug directory without symlinks")
+    checklist = read_creation_file(target / "checklist.md")
+    statuses = re.findall(r"^## Status:[ \t]*(.+)$", checklist, re.MULTILINE)
+    creation = re.findall(r"^\*\*Task creation state:\*\*[ \t]*(.+)$", checklist, re.MULTILINE)
+    if creation != ["finalized"] or statuses not in (["🟡 Not started"], ["🔴 Blocked"]):
+        raise ValidationError("creation configuration check is not applicable: require a finalized Not started or dependency-blocked new task; do not convert creating, Proposed, active or terminal tasks")
+    path = target / "kanban.json"
+    try:
+        path.lstat()
+    except FileNotFoundError:
+        return "creation configuration: no Kanban record (supported; none created); not Start eligibility or consent"
+    data = json.loads(read_creation_file(path))
+    defaults = "Normal new-task defaults: modeType=Dispatcher-managed, autonomyLevel=A3; preserve explicit supported choices, saved gates and all execution controls. This check does not authorize Start."
+    try:
+        validate(data, profile="not-started" if statuses == ["🟡 Not started"] else "strict")
+    except ValidationError as exc:
+        raise ValidationError(f"{exc}. {defaults}") from exc
+    defects = []
+    if data["modeType"] != "Dispatcher-managed":
+        defects.append("modeType must be Dispatcher-managed")
+    # Match the existing eligibility.ts A(\\d), case-insensitive A1-or-higher
+    # policy, including supported legacy spellings; do not impose a new enum.
+    autonomy = re.search(r"A([0-9])", data["autonomyLevel"] or "", re.IGNORECASE)
+    if autonomy is None or int(autonomy[1]) < 1:
+        defects.append("autonomyLevel must satisfy the existing A1-or-higher Start policy")
+    if defects:
+        raise ValidationError(f"{'; '.join(defects)}. {defaults}")
+    applicability = "dependency-blocked task retained; " if statuses == ["🔴 Blocked"] else ""
+    return f"creation configuration: valid ({applicability}configuration only, not Start eligibility, consent or installed readiness)"
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -691,6 +737,11 @@ def main() -> int:
         help="demote only bounded active-task local Check noise while preserving strict terminal validation",
     )
     parser.add_argument("root", type=Path)
+    parser.add_argument(
+        "--creation-ready",
+        action="store_true",
+        help="read-only new-creation configuration check for one exact finalized task directory; not Start admission",
+    )
     parser.add_argument(
         "--scope",
         action="append",
@@ -703,6 +754,15 @@ def main() -> int:
         help="include out-of-scope warning details under the existing display limit (default: scoped summary only)",
     )
     args = parser.parse_args()
+    if args.creation_ready:
+        if args.scope is not None or args.local_check_noise_policy or args.show_out_of_scope_warnings:
+            parser.error("--creation-ready is an exact-task check and cannot be combined with workspace validation flags")
+        try:
+            print(validate_creation_configuration(args.root))
+        except (OSError, UnicodeError, ValueError, TypeError) as exc:
+            print(f"ERROR: creation configuration: {exc}")
+            return 1
+        return 0
     root = args.root.resolve()
     scope_values = None if args.scope is None else [item for group in args.scope for item in group]
     scope_roots = None if scope_values is None else scope_roots_for_values(root, scope_values)

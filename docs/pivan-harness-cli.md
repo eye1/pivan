@@ -102,6 +102,24 @@ pivan-harness task-pr --repo /path/to/source-worktree --title "T0001 — Change"
 pivan-harness run agent/rh-checklist.py verify epics/E0007-task/T0001-task/checklist.md
 ```
 
+`kanban-json-validate "<absolute-new-task-path>" --creation-ready` is an explicit
+read-only new-creation configuration check, separate from generic schema validation
+and native Start admission. It requires one canonical non-symlink task directory
+with a finalized Not started or dependency-blocked checklist. A present regular
+schema-v1 record is fully validated, then must have `modeType: "Dispatcher-managed"`
+and autonomy satisfying the existing A1-or-higher Start policy. Null/blank or
+incompatible values fail with field diagnostics and normal Dispatcher-managed / A3
+defaults; explicit supported choices and saved gates/controls remain unchanged.
+Missing Kanban is supported without creating it; unsafe/unreadable/malformed
+present inputs fail. Creating, Proposed, active and terminal targets are not
+applicable, not converted. Dependency-blocked status/blockers remain intact.
+Do not combine this exact-task mode with workspace scope/noise flags. Both success
+and refusal write nothing and grant no eligibility, consent, worker launch or
+installed-readiness certificate. Creators run it before verification success or
+handoff, leaving implementation unstarted through lifecycle/consent, not null
+configuration. Older installed tools require a compatible update; source delivery
+never patches installed participants.
+
 Scoped `kanban-json-validate <workspace> --scope <task-or-epic> [...]` still
 validates every discovered record and preserves all failures and exit codes. By
 default it prints in-scope warning details plus an `out-of-scope warnings omitted`
