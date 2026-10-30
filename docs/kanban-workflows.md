@@ -275,6 +275,11 @@ share the same policy and registered RPC identity, so an unrelated worker reusin
 a cockpit ID cannot hide Resume. Current connection facts, joined to that registration,
 establish liveness even for an idle/no-turn Resume with no harness activity status.
 Retained tabs or stale activity alone do not establish liveness after disconnection.
+An exact live linked session suppresses both fresh card Start and replacement Resume,
+including idle/no-turn connections whose saved scheduler is blocked or needs-operator.
+Details and explicit session-dot navigation remain available; no activity, selected-tab
+or local-history lookup is required to exclude fresh Start. This does not prohibit
+manual continuation of blocked tasks after genuine disconnection or replace native admission.
 The board, Cockpit detail, dispatcher status and both Resume admission checks consume
 the same connection-derived cockpit IDs; history restoration never fabricates activity. Delayed lookup results are keyed and cancelled;
 remount resolves availability again without modifying task or navigation state.
