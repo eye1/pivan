@@ -34,12 +34,27 @@ def git_path(path, *args):
     return output[-1]
 
 
-def registration(worktree):
+def git_paths(path, *fields):
+    """One complete current topology observation, never a reusable permission.
+
+    Keep git_path's older-Git option-echo compatibility, but do not accept a
+    partial/extra result as positive evidence for any of the requested fields.
+    """
+    raw = git(path, "rev-parse", "--path-format=absolute", *fields)
+    output = raw.splitlines()
+    if output and output[0] == "--path-format=absolute":
+        output = output[1:]
+    if (len(raw) > 64 * 1024 or not fields or len(output) != len(fields)
+            or any("\x00" in value or not Path(value).is_absolute() for value in output)):
+        raise ValueError("Git ownership probe returned incomplete or malformed paths")
+    return tuple(output)
+
+
+def registration_paths(worktree):
     worktree = Path(worktree)
     if worktree.is_symlink() or not (worktree / ".git").is_file() or (worktree / ".git").is_symlink():
         raise ValueError("not a physical linked worktree")
-    admin = Path(git_path(worktree, "rev-parse", "--absolute-git-dir"))
-    common = Path(git_path(worktree, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+    admin, common = map(Path, git_paths(worktree, "--absolute-git-dir", "--git-common-dir"))
     if admin.is_symlink() or not admin.parent.samefile(common / "worktrees"):
         raise ValueError("worktree is not in the repository registration directory")
     registered = Path((admin / "gitdir").read_text().strip())
@@ -50,11 +65,19 @@ def registration(worktree):
             or not registered.parent.samefile(worktree)
             or not registered.samefile(worktree / ".git")):
         raise ValueError("Git worktree registration identity conflict")
-    return admin
+    return admin, common
+
+
+def registration(worktree):
+    return registration_paths(worktree)[0]
 
 
 def owner(worktree):
-    admin = registration(worktree)
+    return read_owner(worktree, registration(worktree))
+
+
+def read_owner(worktree, admin):
+    """Receipt for the caller's just-validated registration, within its boundary."""
     path = admin / NAME
     if path.is_symlink():
         raise ValueError("redirected worktree ownership receipt")

@@ -157,6 +157,9 @@ def provider_run(budget, repo, *cmd, **kwargs):
     accounting['provider:' + phase() + ':' + category] += 1
     return subprocess.CompletedProcess(cmd, 0, 'HTTP/2.0 200 OK\n\n' + json.dumps(value), '')
 accounting = Counter()
+# Fixture-only, bounded command/caller attribution at the actual child boundary.
+# No production telemetry and no live credentials/paths enter these counters.
+launch_sites = Counter()
 waits = defaultdict(float)
 objects, blob_ids, history_revisions, history_paths = set(), set(), set(), set()
 phase_start = time.monotonic()
@@ -227,6 +230,20 @@ class CountedPopen(original_popen):
         self.observed_args = argsv
         self.observed_key = self.observed_phase + ':' + category
         accounting['children:' + self.observed_key] += 1
+        frame, callers = sys._getframe(1), []
+        for _ in range(32):
+            if frame is None:
+                break
+            module = frame.f_globals.get('__name__', '')
+            if module.startswith(('task_', 'workspace_effects')):
+                callers.append(module + '.' + frame.f_code.co_name)
+            frame = frame.f_back
+        argv = [str(value).replace(str(case), '<case>').replace(str(source), '<source>') for value in argsv]
+        site = json.dumps([self.observed_phase, argv, callers], separators=(',', ':'))
+        if site in launch_sites or len(launch_sites) < 4096:
+            launch_sites[site] += 1
+        else:
+            launch_sites['omitted'] += 1
         if category == 'show' and ':' in argsv[-1]:
             objects.add(argsv[-1])
         super().__init__(cmd, *a, **kw)
@@ -311,6 +328,7 @@ with patch.object(branches, 'provider_repository', lambda _: 'fixture/demo'), pa
     if args.warm:
         retention.sweep(root, apply=False, now=NOW)
         accounting.clear()
+        launch_sites.clear()
         waits.clear()
         objects.clear()
         blob_ids.clear()
@@ -323,7 +341,7 @@ with patch.object(branches, 'provider_repository', lambda _: 'fixture/demo'), pa
     phase_seconds[active_phase] += time.monotonic() - phase_since
 ledger = retention.read_ledger(root)
 result = {'source': source_sha, 'sourceDiff': source_diff, 'python': sys.executable, 'gitVersion': git(source, '--version'), 'cacheMode': 'warm-read-only-sweep' if args.warm else 'cold-interpreter', 'input': manifest, 'seconds': elapsed,
-          'accounting': dict(accounting), 'observedWaitSeconds': dict(waits), 'uniqueShowSpecs': len(objects),
+          'accounting': dict(accounting), 'launchSites': dict(launch_sites), 'observedWaitSeconds': dict(waits), 'uniqueShowSpecs': len(objects),
           'uniqueBlobOids': len(blob_ids), 'uniqueHistoryRevisions': len(history_revisions),
           'uniqueHistoryPaths': len(history_paths), 'disjointPhaseSeconds': dict(phase_seconds),
           'progress': ledger['sweepProgress'], 'report': report,
