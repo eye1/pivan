@@ -86,8 +86,8 @@ class TestLocalFullCiApplicability(unittest.TestCase):
 
     def test_exact_owned_scripts_select_domain_stages_in_both_tiers(self):
         ownership = {
-            "scripts/check-rust-backend-guardrails.py": ("rust", "src-tauri/src/lib.rs"),
-            "scripts/tests/test_rust_backend_guardrails.py": ("rust", "src-tauri/src/lib.rs"),
+            "scripts/check-rust-backend-guardrails.py": ("rust", "src-tauri/crates/pivan-domain/src/lib.rs"),
+            "scripts/tests/test_rust_backend_guardrails.py": ("rust", "src-tauri/crates/pivan-domain/src/lib.rs"),
             "scripts/coverage.sh": ("frontend", "src/App.tsx"),
             "scripts/task_worktree.sh": ("harness", "tools/pivan-harness/cli.py"),
         }
@@ -151,11 +151,54 @@ class TestLocalFullCiApplicability(unittest.TestCase):
         self.assertNotIn("Frontend coverage", full.stages_for("fast"))
         self.assertNotIn("Rust coverage", full.stages_for("fast"))
 
+    def test_assembly_risks_add_app_only_without_unrelated_domains(self):
+        risks = {
+            "rust": ["src-tauri/tauri.conf.json", "src-tauri/build.rs", "src-tauri/Cargo.lock",
+                     "src-tauri/Cargo.toml", "src-tauri/src/lib.rs", "src-tauri/src/dock_icon.m",
+                     "src-tauri/capabilities/default.json", "src-tauri/icons/icon.icns",
+                     "src-tauri/icons/README.md", "src-tauri/new-resource/config.json",
+                     "src-tauri/harness-skills/.agents/skills/rh-task/SKILL.md",
+                     "src-tauri/bundled-pi-cli/package.json", "src-tauri/bundled-pi-cli/package-lock.json",
+                     "src-tauri/workspace-scaffold/scaffold-ownership.json"],
+            "frontend": ["vite.config.ts", "index.html", "tsconfig.app.json"],
+            "full": ["package-lock.json", "scripts/prepare-bundled-pi-cli.sh", "public/help.md",
+                     "build-prod.sh", "scripts/new-build.sh"],
+        }
+        for profile, paths in risks.items():
+            for path in paths:
+                for extra in ([], ["docs/guide.md"]):
+                    with self.subTest(path=path, extra=extra):
+                        result = local_ci.evaluate([path, *extra])
+                        self.assertEqual(result.profile, profile)
+                        self.assertTrue(result.required)
+                        final = result.to_payload("final")
+                        self.assertTrue(final["app_build_required"])
+                        self.assertEqual(final["stages"].count("Tauri app build (no raw DMG)"), 1)
+                        self.assertEqual(final["stages"].count("npm dependencies"), 1)
+                        if profile == "rust":
+                            self.assertNotIn("Portable harness tests", final["stages"])
+                            self.assertNotIn("Frontend tests (uninstrumented)", final["stages"])
+                        self.assertFalse(result.to_payload("fast")["app_build_required"])
+                        self.assertNotIn("Tauri app build (no raw DMG)", result.stages_for("fast"))
+
+    def test_domain_only_and_neutral_work_stays_cheap(self):
+        for path in ["src/App.tsx", "src/__tests__/App.test.tsx", "eslint.config.js",
+                     "vitest.config.ts", "src-tauri/crates/pivan-domain/src/lib.rs",
+                     "src-tauri/tests/domain.rs", "scripts/check-rust-backend-guardrails.py",
+                     "tools/pivan-harness/runtime/task/state.py", "scripts/task_worktree.sh",
+                     "src-tauri/workspace-scaffold/AGENTS.md", "docs/guide.md"]:
+            with self.subTest(path=path):
+                result = local_ci.evaluate([path])
+                self.assertFalse(result.to_payload("final")["app_build_required"])
+                self.assertNotIn("Tauri app build (no raw DMG)", result.stages_for("final"))
+        self.assertTrue(local_ci.fail_closed("discovery error").to_payload("final")["app_build_required"])
+        self.assertFalse(local_ci.evaluate([]).to_payload("final")["app_build_required"])
+
     def test_git_delta_includes_committed_staged_unstaged_and_untracked_inputs(self):
         outputs = {
-            ("git", "diff", "--name-only", "origin/main...HEAD"): "src/App.tsx\n",
-            ("git", "diff", "--name-only", "--cached"): "src-tauri/src/lib.rs\n",
-            ("git", "diff", "--name-only"): "tools/pivan-harness/cli.py\n",
+            ("git", "diff", "--no-renames", "--name-only", "origin/main...HEAD"): "src/App.tsx\n",
+            ("git", "diff", "--no-renames", "--name-only", "--cached"): "src-tauri/src/lib.rs\n",
+            ("git", "diff", "--no-renames", "--name-only"): "tools/pivan-harness/cli.py\n",
             ("git", "ls-files", "--others", "--exclude-standard"): "release-notes/unreleased/T0719.md\n",
         }
 
@@ -316,6 +359,29 @@ class TestLocalCiBytecodeIntegration(unittest.TestCase):
                     self.assertEqual(result["files"], [path])
                     self.assertEqual(result["profile"], "full")
             self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+
+    def test_resource_deletion_and_rename_out_of_risk_prefix_keep_assembly(self):
+        for operation in ("delete", "rename"):
+            with self.subTest(operation=operation):
+                path = "src-tauri/icons/resource.md"
+                self.write(path, "resource bytes\n")
+                self.git("add", ".")
+                self.git("commit", "-qm", "resource base")
+                self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+                if operation == "rename":
+                    (self.root / "docs").mkdir(exist_ok=True)
+                    self.git("mv", path, "docs/retired-resource.md")
+                else:
+                    (self.root / path).unlink()
+                for provenance in ("local", "committed"):
+                    if provenance == "committed":
+                        self.git("add", "-A")
+                        self.git("commit", "-qm", operation)
+                    result = self.inspect()
+                    self.assertIn(path, result["files"])
+                    self.assertTrue(result["app_build_required"])
+                    self.assertIn("Tauri app build (no raw DMG)", result["stages"])
+                self.git("update-ref", "refs/remotes/origin/main", "HEAD")
 
     def test_real_git_unions_meaningful_change_provenance(self):
         self.write("src/unstaged.ts", "base\n")

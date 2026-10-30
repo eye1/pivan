@@ -148,8 +148,8 @@ jobs:
       - name: Install npm dependencies
         run: npm ci --no-audit --no-fund
 
-      - name: Full unsigned Tauri build
-        run: ./build-prod.sh
+      - name: Unsigned production app assembly (no raw DMG)
+        run: ./build-prod.sh --bundles app
 
       - name: Frontend coverage
         run: npm run -s test:coverage
@@ -175,7 +175,7 @@ jobs:
           print()
           print("| Check | Result |")
           print("|-------|--------|")
-          print("| Full unsigned Tauri build | :white_check_mark: Passed |")
+          print("| Unsigned production app assembly (no raw DMG) | :white_check_mark: Passed |")
 
           with open("coverage/coverage-summary.json", encoding="utf-8") as f:
               frontend = json.load(f)["total"]

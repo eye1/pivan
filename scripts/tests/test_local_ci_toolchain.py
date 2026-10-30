@@ -9,7 +9,7 @@ import sys
 import tempfile
 import unittest
 
-from scripts.local_full_ci_applicability import FAST_STAGES, FINAL_STAGES
+from scripts.local_full_ci_applicability import FAST_STAGES, FINAL_STAGES, evaluate
 
 
 BASH_32 = subprocess.check_output(
@@ -33,6 +33,7 @@ failures = {
     "backend-script": ("python3", ["scripts/check-rust-backend-guardrails.py"], 42),
     "backend-unittest": ("python3", ["-m", "unittest", "scripts.tests.test_rust_backend_guardrails"], 43),
     "frontend-tests": ("npm", ["test"], 44),
+    "app-build": ("npm", ["fixture-app-build", "--bundles", "app"], 45),
 }
 for failure in scenario.split(","):
     if failure in failures:
@@ -42,10 +43,15 @@ for failure in scenario.split(","):
             sys.exit(status)
 if name == "python3":
     if args and args[0] == "scripts/local_full_ci_applicability.py":
+        if os.environ.get("PROBE_PATHS"):
+            tier = args[args.index("--tier") + 1]
+            os.execv(sys.executable, [sys.executable, args[0], "--json", "--tier", tier,
+                                     *os.environ["PROBE_PATHS"].split("|")])
         profile = os.environ.get("PROFILE", "rust")
         print(json.dumps(dict(tier=args[args.index("--tier") + 1], profile=profile,
             applicable=profile not in ("none", "exempt"), domains=[profile],
-            release_notes_changed=False, classification_failed=False, scaffold_changed=False, reason="fixture",
+            release_notes_changed=False, classification_failed=False, scaffold_changed=False,
+            app_build_required=False, reason="fixture",
             stages=[], files=["fixture"])))
     elif args[:2] == ["-m", "pytest"]:
         if args[2:] == ["--version"]:
@@ -117,7 +123,8 @@ class TestLocalCiToolchain(unittest.TestCase):
         (runtime / "fixture.sh").write_text("true\n")
         self.executable(self.repo / "build-prod.sh", '#!/bin/bash\nexec npm fixture-app-build "$@"\n')
         source = Path(__file__).resolve().parents[2]
-        shutil.copy2(source / "scripts/local-full-ci.sh", self.repo / "scripts/local-full-ci.sh")
+        for name in ("local-full-ci.sh", "local_full_ci_applicability.py", "ci_path_classifier.py"):
+            shutil.copy2(source / "scripts" / name, self.repo / "scripts" / name)
         self.bin = self.root / "bin with spaces"
         self.bin.mkdir()
         self.selected = self.root / "selected toolchain"
@@ -131,7 +138,7 @@ class TestLocalCiToolchain(unittest.TestCase):
                         PROBE_PYTHON=sys.executable, TMPDIR=str(self.root),
                         PIVAN_WORKSPACE_ROOT="sentinel", PIVAN_WORKTREE_ROOT="sentinel",
                         PIVAN_REPOSITORIES_ROOT="sentinel")
-        for command in ("dirname", "mktemp", "rm", "env", "tail", "cut", "grep", "head", "chmod", "sed", "find", "xargs"):
+        for command in ("dirname", "mktemp", "rm", "env", "tail", "cut", "grep", "head", "chmod", "sed", "find", "xargs", "cat"):
             (self.bin / command).symlink_to(shutil.which(command))
         probe = self.root / "probe.sh"
         shutil.copy2(source / "tools/pivan-harness/tests/fixtures/local_ci_probe.sh", probe)
@@ -404,6 +411,74 @@ class TestLocalCiToolchain(unittest.TestCase):
                     if profile == "full" and tier == "fast":
                         self.assertLess(checks.index(("npm", ("run", "-s", "build"))), checks.index(backend))
                     (self.root / "commands.jsonl").unlink()
+
+    def test_real_assembly_decisions_match_actual_dispatch(self):
+        cases = [
+            ["src-tauri/tauri.conf.json"],
+            ["src-tauri/src/web_inspector.m", "docs/guide.md"],
+            ["src-tauri/bundled-pi-cli/package-lock.json"],
+            ["src-tauri/harness-skills/.agents/skills/rh-task/SKILL.md"],
+            ["vite.config.ts"],
+            ["src/App.tsx"],
+            ["src-tauri/crates/pivan-domain/src/lib.rs"],
+            ["scripts/check-rust-backend-guardrails.py"],
+            ["README.md"],
+        ]
+        if BASH_32:
+            cases += [["package-lock.json"], ["src/App.tsx", "src-tauri/src/lib.rs"],
+                      ["scripts/package-unified-installer-pkg.sh"],
+                      ["tools/pivan-harness/cli.py"]]
+        app_command = ("npm", ("fixture-app-build", "--bundles", "app"))
+        for paths in cases:
+            for tier in ("fast", "final"):
+                with self.subTest(paths=paths, tier=tier):
+                    decision = evaluate(paths)
+                    output = self.run_ci(tier=tier, PROBE_PATHS="|".join(paths))
+                    self.assertEqual(re.findall(r"^━━━ (.*?) ━━━$", output, re.M),
+                                     ["Classification", *decision.stages_for(tier)])
+                    checks = self.selected_checks()
+                    self.assertEqual(len(checks), len(set(checks)), checks)
+                    expected = tier == "final" and decision.app_build_required
+                    self.assertEqual(checks.count(app_command), int(expected))
+                    if decision.profile == "rust":
+                        self.assertNotIn(("npm", ("test",)), checks)
+                        self.assertFalse(any("pytest" in args for _, args in checks))
+                    (self.root / "commands.jsonl").unlink()
+
+    def test_app_assembly_failure_is_fatal_for_narrow_and_full(self):
+        paths_cases = ["src-tauri/tauri.conf.json", "vite.config.ts"]
+        if BASH_32:
+            paths_cases.append("package-lock.json")
+        for paths in paths_cases:
+            with self.subTest(paths=paths):
+                output = self.run_ci(PROBE_PATHS=paths, scenario="app-build", success=False)
+                self.assertEqual(self.last_result.returncode, 45)
+                self.assertIn("intentional app-build failure", output)
+                self.assertNotIn("profile passed", output)
+                self.assertEqual(self.selected_checks().count(
+                    ("npm", ("fixture-app-build", "--bundles", "app"))), 1)
+                (self.root / "commands.jsonl").unlink()
+
+    def test_production_build_forwards_only_requested_bundle_targets(self):
+        source = Path(__file__).resolve().parents[2]
+        shutil.copy2(source / "build-prod.sh", self.repo / "build-prod.sh")
+        for argv, forwarded in [([], []), (["--bundles", "app"], ["--bundles", "app"]),
+                                (["--app-bundle-only"], ["--bundles", "app"]),
+                                (["--bundles", "app,dmg"], ["--bundles", "app,dmg"])]:
+            with self.subTest(argv=argv):
+                result = subprocess.run(["/bin/bash", "build-prod.sh", *argv], cwd=self.repo,
+                                        env=self.env, capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual([(c["name"], c["args"]) for c in self.commands()], [
+                    ("npm", ["run", "-s", "version:check"]),
+                    ("npx", ["tauri", "build", *forwarded]),
+                ])
+                (self.root / "commands.jsonl").unlink()
+        for argv in (["--bundles"], ["--unknown"]):
+            result = subprocess.run(["/bin/bash", "build-prod.sh", *argv], cwd=self.repo,
+                                    env=self.env, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 2)
+            self.assertFalse((self.root / "commands.jsonl").exists())
 
     def test_real_stage_failure_is_not_mislabeled_or_skipped(self):
         output = self.run_ci(scenario="unused-dependency", success=False)

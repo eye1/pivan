@@ -571,7 +571,11 @@ def test_nightly_macos_validation_contract():
     assert "manual dispatch always runs the full validation profile" in text
     assert "fail open to validation" in text
     assert "matches the latest successful scheduled validation" in text
-    assert "./build-prod.sh" in text
+    assert "run: ./build-prod.sh --bundles app\n" in text
+    assert "run: ./build-prod.sh\n" not in text
+    assert text.count("Unsigned production app assembly (no raw DMG)") == 2
+    assert "Full unsigned Tauri build" not in text
+    assert "package-release-dmg.sh" not in text
     assert "npm run -s test:coverage" in text
     assert "cargo llvm-cov" in text
     assert "actions/upload-artifact" not in text
