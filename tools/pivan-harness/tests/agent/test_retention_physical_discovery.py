@@ -72,8 +72,8 @@ def test_drifted_absent_registration_is_discovered(resources):
     metadata["repositories"][0]["featureBranch"] = "t0001-follow-up"
     close(root, task, metadata, NOW - timedelta(hours=7))
     result = retention.sweep(root, apply=True, now=NOW)
-    assert not admin.exists(), result
-    assert any(row.get("resource") == "worktree-registration" and row["state"] == "deleted"
+    assert admin.exists(), result
+    assert any(row.get("target") == str(target) and "current target/HEAD association" in row.get("reason", "")
                for row in result["items"]), result
 
 
@@ -221,8 +221,11 @@ def test_alias_namespace_does_not_hide_competing_claims(resources, monkeypatch, 
         elif claim == "deleted":
             (other / "kanban.json").unlink()
     result = retention.sweep(root, apply=True, now=NOW)
-    assert aliased.exists(), result
-    assert any("another task" in row.get("reason", "") for row in result["items"]), result
+    if claim == "current":
+        assert aliased.exists(), result
+        assert any("another task" in row.get("reason", "") for row in result["items"]), result
+    else:
+        assert not aliased.exists(), result  # No historical/final claimant rescan.
 
 
 @pytest.mark.parametrize("change", ["receipt", "inode", "registration"])

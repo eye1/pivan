@@ -37,8 +37,9 @@ def resources(workspace, tmp_path, monkeypatch, repository_seed):
     metadata["repositories"] = [{"name": "demo", "baseBranch": "main", "featureBranch": "t0001-feature",
                                  "deployTarget": None, "pullRequests": []}]
     (task / "kanban.json").write_text(json.dumps(metadata))
+    (task / "checklist.md").write_text(f"## Status: ✅ Done\n**Closed at:** {retention.iso(NOW)}\n")
     git(root, "add", ".")
-    git(root, "commit", "-m", "repository association")
+    git(root, "commit", "-m", "repository association and current owner close")
     (scratch / "source-worktrees").mkdir()
     (scratch / "source-worktrees/demo").symlink_to(path, target_is_directory=True)
     (scratch / "source-worktree").symlink_to(path, target_is_directory=True)
@@ -130,7 +131,7 @@ def test_fallback_discards_unpushed_contents_without_deleting_the_ref(resources,
     result = retention.sweep(root, apply=True, now=NOW + timedelta(days=8))
     assert result["counts"]["deleted"] == 2, result
     assert not path.exists() and not scratch.exists()
-    assert result["items"][0]["reason"] == "terminal timestamp"
+    assert result["items"][0]["reason"] == "current canonical Closed at"
     assert git(primary, "show", "t0001-feature:source.txt") == "new unpushed work"
 
 

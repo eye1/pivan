@@ -68,7 +68,7 @@ def proven_close(root, task, at=NOW):
     git(root, "commit", "-m", "active before close")
     metadata["currentLane"] = "Done"
     metadata["transitions"] = [{"at": retention.iso(at), "fromLane": "Coding", "toLane": "Done", "reason": "actual fixture close"}]
-    (task / "checklist.md").write_text("## Status: ✅ Done\n")
+    (task / "checklist.md").write_text(f"## Status: ✅ Done\n**Closed at:** {retention.iso(at)}\n")
     (task / "kanban.json").write_text(json.dumps(metadata))
     git(root, "add", ".")
     git(root, "commit", "-m", "actual close")
@@ -252,7 +252,7 @@ def test_old_transition_cannot_survive_a_reopen_before_first_observation(workspa
     assert scratch.exists()
 
 
-def test_proven_terminal_boundary_uses_transition_not_git_commit_time(workspace):
+def test_owner_closed_at_not_git_commit_time(workspace):
     from test_rh_kanban_remote_ci import canonical
     root, task, scratch = workspace
     metadata = canonical()
@@ -262,7 +262,7 @@ def test_proven_terminal_boundary_uses_transition_not_git_commit_time(workspace)
     git(root, "commit", "-m", "active fixture")
     metadata["currentLane"] = "Done"
     metadata["transitions"] = [{"at": retention.iso(NOW - timedelta(days=8)), "fromLane": "Coding", "toLane": "Done", "reason": "fixture close"}]
-    (task / "checklist.md").write_text("## Status: ✅ Done\n")
+    (task / "checklist.md").write_text(f"## Status: ✅ Done\n**Closed at:** {retention.iso(NOW - timedelta(days=8))}\n")
     (task / "kanban.json").write_text(json.dumps(metadata))
     git(root, "add", ".")
     git(root, "commit", "-m", "terminal transition")

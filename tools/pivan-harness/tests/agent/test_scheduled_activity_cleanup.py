@@ -64,7 +64,7 @@ def test_overdue_cleanup_ignores_activity_preserving_scratch(resources, monkeypa
         result = retention.sweep(root, apply=True, now=NOW + timedelta(hours=6))
     assert not path.exists(), json.dumps(result, indent=2)
     row = next(row for row in result["items"] if row.get("resource") == "worktree")
-    assert row["state"] == "deleted" and row["reason"] == "terminal timestamp", result
+    assert row["state"] == "deleted" and row["reason"] == "current canonical Closed at", result
     assert scratch.exists() and (scratch / "source-worktree").is_symlink()
     assert (task / "kanban.json").read_bytes() == original_task
     assert git(primary, "show-ref") == refs
@@ -73,15 +73,15 @@ def test_overdue_cleanup_ignores_activity_preserving_scratch(resources, monkeypa
         assert (outside / "preserve.txt").read_text() == "outside must survive"
 
 
-def test_unknown_closure_grace_survives_bookkeeping_and_restart(resources):
+def test_current_owner_date_survives_bookkeeping_and_restart(resources):
     root, task, _, _, path, metadata = resources
     first = retention.sweep(root, apply=True, now=NOW)
     assert first["counts"]["deleted"] == 0
     with (task / "checklist.md").open("a") as stream:
         stream.write("\nNotes: bookkeeping after observation\n")
     save_task(root, task, metadata)
-    # Read a fresh ledger on the next sweep, as on restart; physical creation
-    # remains irrelevant and no timestamp was invented for this legacy task.
+    # Read a fresh ledger on restart; only the fixture's owner-written date
+    # supplies age, never physical creation or first observation.
     result = retention.sweep(root, apply=True, now=NOW + timedelta(hours=6))
     assert not path.exists() and result["counts"]["deleted"] == 1, result
 

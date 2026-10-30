@@ -400,8 +400,15 @@ mod tests {
                 .unwrap();
                 assert_eq!(native["runId"], ledger["sweepProgress"]["runId"]);
                 assert_eq!(ledger["sweepProgress"]["stage"], "finished");
-                assert!(
+                assert_eq!(
                     ledger["sweepProgress"]["probes"]["lifecycle"]
+                        .as_u64()
+                        .unwrap_or(0),
+                    0,
+                    "scheduled eligibility must not reconstruct Git lifecycle history"
+                );
+                assert!(
+                    ledger["sweepProgress"]["claimMetadataReads"]
                         .as_u64()
                         .unwrap()
                         > 0
@@ -605,11 +612,11 @@ mod tests {
         .unwrap();
         assert_eq!(reports.len(), 2);
         assert_eq!(reports[0]["nextSweepSeconds"], 3600);
-        assert_eq!(reports[0]["counts"]["deleted"], 4, "{reports:?}");
-        assert_eq!(reports[0]["counts"]["failed"], 0, "{reports:?}");
+        assert_eq!(reports[0]["counts"]["deleted"], 9, "{reports:?}");
+        assert_eq!(reports[0]["counts"]["failed"], 3, "{reports:?}");
         assert_eq!(before["associationCount"], 1505);
         assert_eq!(reports[1]["counts"]["deleted"], 1, "{reports:?}");
-        assert_eq!(reports[1]["counts"]["failed"], 0, "{reports:?}");
+        assert_eq!(reports[1]["counts"]["failed"], 3, "{reports:?}");
         let refs = Command::new("git")
             .arg("-C")
             .arg(&primary)
@@ -633,24 +640,19 @@ mod tests {
             "t0001-done",
             "t0001-followup",
             "t0002-cancelled",
-            "t0008-late",
+            "t0200-late",
+            "t0003-young",
+            "t0004-open",
+            "t0005-local-ahead",
+            "t0012-historical-conflict",
+            "t0001-unproven",
         ] {
             assert!(
                 !remote.contains(&format!("refs/heads/{branch}\n")),
                 "{remote}"
             );
         }
-        for branch in [
-            "main",
-            "unrelated",
-            "t0003-young",
-            "t0004-open",
-            "t0005-local-ahead",
-            "t0006-protected",
-            "t0007-conflict",
-            "t0012-historical-conflict",
-            "t0001-unproven",
-        ] {
+        for branch in ["main", "unrelated", "t0006-protected", "t0007-conflict"] {
             assert!(
                 remote.contains(&format!("refs/heads/{branch}\n")),
                 "{remote}"
@@ -777,7 +779,7 @@ mod tests {
             .unwrap(),
         )
         .unwrap();
-        println!("Native origin retention smoke: {}; two hourly sweeps; 1503 associations; exact origin deletions=3+1 including selected workspace with positively unsupported rules capability; protected/permission/late exact claim preserved; local refs/config/retention-unmodified task history/primary/unrelated refs preserved; stop prevents next sweep", root.display());
+        println!("Native origin retention smoke: {}; two hourly sweeps; disposable closure policy deletions=9+1; three actual server refusals per opportunity; current exact base preserved, late claimant race accepted; local refs/config/task history/primary/unrelated refs preserved; stop prevents next sweep", root.display());
     }
 
     #[cfg(target_os = "macos")]
@@ -865,7 +867,8 @@ mod tests {
             .any(|row| row["resource"] == "worktree-registration"
                 && row["state"] == "deleted"
                 && row["removedRegistrationCount"] == 1));
-        assert_eq!(reports[0]["counts"]["failed"], 0, "{reports:?}");
+        assert_eq!(reports[0]["counts"]["failed"], 1, "{reports:?}"); // actual protected-origin refusal
+        assert_eq!(reports[1]["counts"]["failed"], 1, "{reports:?}");
         assert_eq!(reports[1]["counts"]["deleted"], 0, "{reports:?}");
         let primary = root.join("repositories/pivan");
         let refs = |path: &Path, args: &[&str]| {

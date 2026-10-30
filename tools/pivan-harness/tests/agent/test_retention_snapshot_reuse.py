@@ -23,15 +23,15 @@ def test_repeated_snapshot_reuses_only_history_not_status_or_head(workspace, mon
     proven_close(root, task, NOW - timedelta(days=8))
     provenance.committed_file.cache_clear()
     calls = children(monkeypatch)
-    first = retention.read_task(root, task, NOW, scratch=True)
-    second = retention.read_task(root, task, NOW, scratch=True)
+    first = provenance.snapshot(root, [task], scratch=True)
+    second = provenance.snapshot(root, [task], scratch=True)
     assert first == second
     assert sum('log' in c for c in calls) == 1
     assert sum('status' in c for c in calls) == 2
     assert sum('rev-parse' in c for c in calls) == 4
     # An uncommitted reopen is an exclusion, never old cached permission.
     (task / 'checklist.md').write_text('## Status: 🟡 In progress\n')
-    assert retention.read_task(root, task, NOW, scratch=True)[1] is None
+    assert str(task.relative_to(root)) in provenance.snapshot(root, [task], scratch=True)['dirty']
     assert sum('log' in c for c in calls) == 1
 
 
@@ -50,30 +50,31 @@ def test_ambiguous_or_unknown_status_is_not_an_early_exclusion(workspace, text):
     root, task, _ = workspace
     (task / 'checklist.md').write_text(text)
     with pytest.raises(ValueError):
-        retention.read_task(root, task, NOW, scratch=True)
+        retention.plan_scratch(text, None, None, NOW)
 
 
 def test_same_bytes_reopen_reclose_changes_cached_history(workspace):
     root, task, _ = workspace
     proven_close(root, task, NOW - timedelta(days=8))
     original = (task / 'checklist.md').read_text()
-    first = retention.read_task(root, task, NOW, scratch=True)
+    first = provenance.snapshot(root, [task], scratch=True)
     (task / 'checklist.md').write_text('## Status: 🟡 In progress\n')
     git(root, 'add', '.')
     git(root, 'commit', '-m', 'reopen')
     (task / 'checklist.md').write_text(original)
     git(root, 'add', '.')
     git(root, 'commit', '-m', 'same bytes stale reclose')
-    with pytest.raises(ValueError, match='conflict|missing closure date'):
-        retention.read_task(root, task, NOW, scratch=True)
-    assert first[1] is not None
+    second = provenance.snapshot(root, [task], scratch=True)
+    assert first['head'] != second['head']
+    # Scheduled policy intentionally consumes only the current owner-written date.
+    assert retention.plan_scratch(original, None, None, NOW)['state'] == 'eligible'
 
 
 @pytest.mark.parametrize('mode', ['dirty', 'shallow', 'end-head', 'cancel'])
 def test_cached_snapshot_keeps_fresh_refusals(workspace, monkeypatch, mode):
     root, task, _ = workspace
     proven_close(root, task, NOW - timedelta(days=8))
-    retention.read_task(root, task, NOW, scratch=True)
+    provenance.snapshot(root, [task], scratch=True)
     if mode == 'dirty':
         (task / 'checklist.md').write_text((task / 'checklist.md').read_text().replace('✅ Done', '❌ Cancelled'))
     elif mode == 'shallow':
@@ -93,8 +94,12 @@ def test_cached_snapshot_keeps_fresh_refusals(workspace, monkeypatch, mode):
         def cancelled(*a, **kw):
             raise ValueError('cancelled')
         monkeypatch.setattr(progress, 'probe_timeout', cancelled)
-    with pytest.raises(ValueError):
-        retention.read_task(root, task, NOW, scratch=True)
+    if mode in ('dirty', 'shallow'):
+        result = provenance.snapshot(root, [task], scratch=True)
+        assert result['dirty'] if mode == 'dirty' else result['shallow']
+    else:
+        with pytest.raises(ValueError):
+            provenance.snapshot(root, [task], scratch=True)
 
 
 def test_history_reuse_keys_scope_and_mode_and_is_bounded(workspace, monkeypatch):
@@ -139,7 +144,7 @@ def test_mutable_history_overrides_disable_reuse(workspace, monkeypatch, mechani
 def test_replacement_created_during_cached_snapshot_refuses(workspace, monkeypatch):
     root, task, _ = workspace
     proven_close(root, task, NOW - timedelta(days=8))
-    retention.read_task(root, task, NOW, scratch=True)
+    provenance.snapshot(root, [task], scratch=True)
     original = provenance.prefetch
     def replaced(root, requests):
         original(root, requests)
@@ -148,4 +153,4 @@ def test_replacement_created_during_cached_snapshot_refuses(workspace, monkeypat
         git(root, 'replace', head, parent)
     monkeypatch.setattr(provenance, 'prefetch', replaced)
     with pytest.raises(ValueError, match='history changed during snapshot'):
-        retention.read_task(root, task, NOW, scratch=True)
+        provenance.snapshot(root, [task], scratch=True)

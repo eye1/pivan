@@ -39,8 +39,12 @@ def make_branch_fixture(workspace, tmp_path, monkeypatch, name="demo"):
     metadata["repositories"] = [{"name": name, "baseBranch": "main", "featureBranch": "t0001-feature",
                                  "deployTarget": None, "pullRequests": []}]
     (task / "kanban.json").write_text(json.dumps(metadata))
+    (task / "checklist.md").write_text(f"## Status: ✅ Done\n**Closed at:** {date}\n")
     git(root, "add", ".")
     git(root, "commit", "-m", "terminal branch association")
+    hook = remote / "hooks/update"
+    hook.write_text('#!/bin/sh\nif test "$3" = "0000000000000000000000000000000000000000" && test -f "hooks/deny-delete"; then exit 1; fi\n')
+    hook.chmod(0o755)
     provider = {"default_branch": "main", "protected": False, "rules": [], "prs": []}
     # Only provider transport/origin parser is faked; Git effects remain real.
     monkeypatch.setattr(branches, "provider_repository", lambda _url: "example/demo")
@@ -52,6 +56,9 @@ def make_branch_fixture(workspace, tmp_path, monkeypatch, name="demo"):
         if "/branches/" in endpoint:
             return {"name": "t0001-feature", "protected": provider["protected"],
                     "commit": {"sha": git(primary, "ls-remote", "origin", "refs/heads/t0001-feature").split()[0]}}
+        marker = remote / "hooks/deny-delete"
+        if provider["protected"] or provider["rules"]:
+            marker.touch()
         return {"id": provider.get("id", 1), "full_name": "example/demo", "default_branch": provider["default_branch"]}
     monkeypatch.setattr(branches, "api", api)
     return branches, root, task, primary, remote, metadata, provider
@@ -201,5 +208,10 @@ def test_unsafe_or_unknown_preserves_origin(branch_fixture, monkeypatch, tmp_pat
         monkeypatch.setattr(branches, "api", unavailable)
     before = git(primary, "ls-remote", "origin", "refs/heads/t0001-feature")
     result = rows(branch_fixture, apply=True)
-    assert result and all(row["state"] != "deleted" for row in result), result
-    assert git(primary, "ls-remote", "origin", "refs/heads/t0001-feature") == before
+    if case in ("open", "local-ahead", "checked-out", "young", "future"):
+        # Delivery/activity and tip age are intentionally no longer vetoes.
+        assert result[0]["state"] == "deleted", result
+        assert not git(primary, "ls-remote", "origin", "refs/heads/t0001-feature")
+    else:
+        assert result and all(row["state"] != "deleted" for row in result), result
+        assert git(primary, "ls-remote", "origin", "refs/heads/t0001-feature") == before

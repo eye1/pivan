@@ -110,7 +110,9 @@ def read_references(root, task):
         no_symlink_components(path, root)
         if not path.exists():
             return []
-        return repository_records(root, task, json.loads(path.read_text()))
+        from task_completion import read_regular
+        raw = read_regular(path)
+        return repository_records(root, task, json.loads(raw)) if raw is not None else []
     except (OSError, ValueError) as exc:
         raise metadata_refusal(root, task, "repositories", "unreadable or malformed catalog") from exc
 
@@ -310,12 +312,19 @@ def shared_reference(root, task, resource, tasks, *, manual=False, manual_legacy
 
 
 class PlanningClaims(list):
-    """Cheap exact claims only. Never reuse this planning index for effects."""
-    def __init__(self, root, tasks):
+    """One sweep-local current association view; late claimants are an accepted race."""
+    def __init__(self, root, tasks, *, reader=None):
         super().__init__(tasks)
+        self.reader = reader
         self.targets = {}
         self.repositories = {}
+        self.records = []
+        self.by_task = {}
+        self.states = {}
+        self.incomplete = False
         def add(other, records):
+            self.by_task[other] = records
+            self.records.extend((other, repo) for repo in records if isinstance(repo, dict))
             for repo in records:
                 if not isinstance(repo, dict):
                     continue
@@ -340,31 +349,33 @@ class PlanningClaims(list):
                 scratch = task_scratch_path(other, root)
                 named = scratch / "source-worktrees"
                 no_symlink_components(named, root)
-                aliases = list(named.iterdir()) if named.is_dir() else []
+                aliases = []
+                if named.is_dir():
+                    for alias in named.iterdir():
+                        if len(aliases) >= 4096:
+                            self.incomplete = True
+                            break
+                        aliases.append(alias)
                 aliases.append(scratch / "source-worktree")
                 for alias in aliases:
                     if alias.is_symlink():
                         self.targets.setdefault(os.readlink(alias), set()).add(other)
             except (OSError, ValueError):
                 pass
-        # Uncommitted edits/deletions cannot hide an exact committed claimant.
-        from task_retention_provenance import git, committed_file
-        dirty = git(root, "status", "--porcelain=v1", "--no-renames", "-z", "--untracked-files=all", "--", "epics")
-        paths = []
-        from task_scratch import EPIC_ID, TASK_ID
-        for item in dirty.split("\0"):
-            parts = item[3:].split("/")
-            if (len(parts) == 4 and parts[0] == "epics" and EPIC_ID.fullmatch(parts[1])
-                    and TASK_ID.fullmatch(parts[2]) and parts[3] == "kanban.json"):
-                paths.append(item[3:])
-        if len(paths) > 256:
-            raise ValueError("uncertain worktree claim scan bound exhausted")
-        if paths:
-            head = git(root, "rev-parse", "HEAD").strip()
-            for path in paths:
-                raw = committed_file(root, head, path)
-                if raw:
-                    add((root / path).parent, repository_records(root, (root / path).parent, json.loads(raw)))
+        if len(self) > 100000 or len(self.records) > 100000:
+            raise ValueError("current association catalog bound exhausted")
+
+    def state(self, root, task, now):
+        from task_retention import read_task
+        if task not in self.states:
+            try:
+                self.states[task] = (self.reader or read_task)(root, task, now, scheduled=True)
+            except (OSError, ValueError) as exc:
+                self.states[task] = exc
+        result = self.states[task]
+        if isinstance(result, Exception):
+            raise result
+        return result
 
 
 def scheduled_shared_reference(root, task, resource, tasks):
@@ -377,11 +388,12 @@ def scheduled_shared_reference(root, task, resource, tasks):
     if isinstance(tasks, PlanningClaims):
         claims = tasks
     else:
-        # Effect callers may pass an already-consumed generator or an older task
-        # list. Rediscover all canonical claimants after slow probes, never narrow
-        # final exclusivity to that stale input (including new claimant tasks).
+        # Standalone callers build one current view; scheduler always carries its
+        # existing observation through the concrete effect checks.
         from task_retention import canonical_tasks
         claims = PlanningClaims(root, canonical_tasks(root))
+    if claims.incomplete:
+        raise ValueError("current source-alias inventory bound exhausted; preserve")
     owners = set(claims.targets.get(str(resource["path"]), set()))
     # Logical names may differ from physical namespaces; compare the independently
     # verified primary identity as well as literal physical/alias claims.
@@ -568,7 +580,7 @@ def inspect(root, task, resource, tasks=(), *, manual_legacy=None, manual=False,
 
 
 def remove(root, task, resource, proof, tasks=(), *, before_remove=None, manual_legacy=None, manual=False, scheduled=False):
-    if inspect(root, task, resource, tasks, manual_legacy=manual_legacy, manual=manual, scheduled=scheduled) != proof:
+    if not scheduled and inspect(root, task, resource, tasks, manual_legacy=manual_legacy, manual=manual) != proof:
         raise ValueError("worktree changed immediately before removal")
     if before_remove is not None:
         before_remove()

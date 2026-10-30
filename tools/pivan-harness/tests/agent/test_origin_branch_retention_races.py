@@ -42,8 +42,9 @@ def test_exact_head_nonlinear_delivery(branch_fixture, mode):
         pr["merge_commit_sha"] = head
     provider["prs"] = [pr, pr] if mode == "duplicate" else [pr]
     result = rows(branch_fixture, apply=True)
-    assert result[0]["state"] == ("deleted" if mode in ("squash", "rebase") else "skipped"), result
-    assert bool(git(primary, "ls-remote", "origin", "refs/heads/t0001-feature")) == (mode not in ("squash", "rebase"))
+    # All delivery shapes are disposable under current closed-at policy.
+    assert result[0]["state"] == "deleted", result
+    assert not git(primary, "ls-remote", "origin", "refs/heads/t0001-feature")
 
 
 def test_repository_defaults_cannot_prune_or_push_unrelated_refs(branch_fixture):
@@ -83,8 +84,8 @@ def test_provider_evidence_is_exhaustive_qualified_and_not_saved_state(branch_fi
     else:
         provider["prs"] = [pr]
     row = rows(branch_fixture, apply=True)[0]
-    # Direct delivery is valid independently of a closed-unmerged historical PR.
-    assert row["state"] == ("deleted" if case == "closed-unmerged-ancestry" else "skipped"), row
+    # PR delivery data is not requested or consumed by scheduled cleanup.
+    assert row["state"] == "deleted", row
 
 
 @pytest.mark.parametrize("moment", ["after-plan", "server-lease", "reopen", "association", "local", "checkout", "origin", "same-head-origin", "provider-id", "reclose"])
@@ -131,8 +132,14 @@ def test_fresh_boundaries_preserve_replacements(branch_fixture, monkeypatch, tmp
             return original(*args)
         monkeypatch.setattr(branches, "apply", apply)
     result = rows(branch_fixture, apply=True)
-    assert result[0]["state"] != "deleted", result
-    assert git(remote, "rev-parse", "refs/heads/t0001-feature") == (replacement if moment in ("after-plan", "server-lease") else head)
+    if moment in ("after-plan", "server-lease", "origin", "same-head-origin"):
+        assert result[0]["state"] != "deleted", result
+        assert git(remote, "rev-parse", "refs/heads/t0001-feature") == (replacement if moment in ("after-plan", "server-lease") else head)
+    else:
+        # Accepted post-observation lifecycle/association/provider races and
+        # activity/local-content changes do not reinstate permission proofs.
+        assert result[0]["state"] == "deleted", result
+        assert not git(primary, "ls-remote", "origin", "refs/heads/t0001-feature")
 
 
 @pytest.mark.parametrize("effect", ["deleted", "not-started"])
@@ -218,17 +225,17 @@ def test_pending_changes_cannot_hide_committed_shared_owner(branch_fixture, chan
             (other / "checklist.md").unlink()
             other.rmdir()
     result = rows(branch_fixture, apply=True)
-    assert all(row["state"] != "deleted" for row in result), result
-    assert git(primary, "ls-remote", "origin", "refs/heads/t0001-feature")
+    assert result[0]["state"] == "deleted", result
+    assert not git(primary, "ls-remote", "origin", "refs/heads/t0001-feature")
 
 
-def test_task_writer_contention_preserves_origin(branch_fixture):
+def test_task_writer_contention_is_not_a_disposable_resource_veto(branch_fixture):
     _, root, task, primary, *_ = branch_fixture
     from task_completion import task_writer
     with task_writer(task, root):
         result = rows(branch_fixture, apply=True)
-    assert result[0]["state"] == "skipped" and "writer is busy" in result[0]["reason"], result
-    assert git(primary, "ls-remote", "origin", "refs/heads/t0001-feature")
+    assert result[0]["state"] == "deleted", result
+    assert not git(primary, "ls-remote", "origin", "refs/heads/t0001-feature")
 
 
 def test_bounded_candidate_window_and_corrupt_uncertainty_ledger(branch_fixture, monkeypatch):

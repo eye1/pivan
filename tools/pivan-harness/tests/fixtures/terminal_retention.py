@@ -87,7 +87,7 @@ def prepare(root):
         metadata["repositories"][0]["featureBranch"] = branch + "-follow-up"
         if label == "live":
             git(path, "switch", "-c", branch + "-checked-out-drift")
-        (task / "checklist.md").write_text("## Status: ✅ Done\n")
+        (task / "checklist.md").write_text(record("## Status: ✅ Done\n", (iso(now - timedelta(hours=hours)), f"{number:032x}")))
         (task / "kanban.json").write_text(json.dumps(metadata))
         git(workspace, "add", ".")
         git(workspace, "commit", "-m", f"{label} terminal")
@@ -139,8 +139,7 @@ def prepare(root):
             git(workspace, "add", ".")
             git(workspace, "commit", "-m", f"{label} board before status")
         text = f"## Status: {status}\n"
-        if number >= 12:
-            text = record(text, (iso(now - timedelta(days=days)), f"{number:032x}"))
+        text = record(text, (iso(now - timedelta(days=days)), f"{number:032x}"))
         (task / "checklist.md").write_text(text)
         if number == 7:
             git(workspace, "add", ".")

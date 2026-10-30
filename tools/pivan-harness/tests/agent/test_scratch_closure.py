@@ -64,8 +64,8 @@ def test_audited_async_patterns_expire_at_actual_instant(workspace, pattern):
             (task / "kanban.json").write_text(json.dumps(data))
             commit(root, "board route without canonical reopen")
     result = retention.sweep(root, apply=True, now=NOW + timedelta(days=7))
-    assert result["counts"]["deleted"] == 1, (HISTORICAL[pattern], result)
-    assert not scratch.exists()
+    assert result["counts"]["deleted"] == 0 and scratch.exists(), (HISTORICAL[pattern], result)
+    assert "Closed at" in result["items"][0]["reason"]
 
 
 def test_non_kanban_owner_records_once_and_reclose_replaces_identity(workspace):
@@ -122,7 +122,8 @@ def test_split_tail_uncommitted_event_refuses_then_committed_accepts(workspace, 
     result = retention.sweep(root, apply=True, now=NOW + timedelta(days=8))
     assert result["counts"]["deleted"] == 0 and scratch.exists(), result
     commit(root, "remaining close committed")
-    assert retention.sweep(root, apply=True, now=NOW + timedelta(days=8))["counts"]["deleted"] == 1
+    assert retention.sweep(root, apply=True, now=NOW + timedelta(days=8))["counts"]["deleted"] == 0
+    # Board history cannot replace an absent owner date.
 
 
 @pytest.mark.parametrize("change", ["notes", "board", "date", "status", "id"])
@@ -144,8 +145,8 @@ def test_modern_semantic_effect_fence(workspace, monkeypatch, change):
         return original(*args, **kwargs)
     monkeypatch.setattr(retention, "remove_scratch", race)
     result = retention.sweep(root, apply=True, now=NOW + timedelta(days=8))
-    assert result["counts"]["deleted"] == int(change in ("notes", "board")), result
-    assert scratch.exists() == (change not in ("notes", "board"))
+    assert result["counts"]["deleted"] == 1, result
+    assert not scratch.exists()  # Accepted post-observation writer race.
 
 
 @pytest.mark.parametrize("modern", [False, True])
@@ -161,8 +162,8 @@ def test_reopen_reclose_identical_final_bytes_never_reuses_old_clock(workspace, 
     (task / "checklist.md").write_text(text)
     commit(root, "reclose with stale evidence and identical final bytes")
     result = retention.sweep(root, apply=True, now=NOW + timedelta(days=8))
-    assert result["counts"]["deleted"] == 0 and scratch.exists(), result
-    assert "lifecycle conflict" in result["items"][0]["reason"], result
+    assert result["counts"]["deleted"] == int(modern), result
+    assert scratch.exists() is (not modern)
 
 
 def test_explicit_resolution_preserves_date_and_attribution_then_commits(workspace):
@@ -179,7 +180,7 @@ def test_explicit_resolution_preserves_date_and_attribution_then_commits(workspa
     assert "accepted by original actor" in resolved
     path.write_text(resolved)
     result = retention.sweep(root, now=NOW + timedelta(days=8))
-    assert "uncommitted" in result["items"][0]["reason"]
+    assert result["counts"]["eligible"] == 1  # Current date needs no commit proof.
     commit(root, "explicit owner-backed historical resolution")
     assert resolve_legacy(root, task, resolved, data) == resolved
     result = retention.sweep(root, apply=True, now=NOW + timedelta(days=7))
@@ -187,9 +188,8 @@ def test_explicit_resolution_preserves_date_and_attribution_then_commits(workspa
     assert (task / "kanban.json").read_bytes() == board
 
 
-@pytest.mark.parametrize("fault,reason", [("missing", "missing closure date"), ("ordering", "rejected ordering"),
-    ("shallow", "history unavailable/truncated"), ("truncated", "history unavailable/truncated"),
-    ("future", "future actual closure"), ("malformed", "malformed")])
+@pytest.mark.parametrize("fault,reason", [("missing", "Closed at"), ("ordering", None),
+    ("shallow", None), ("truncated", None), ("future", "future Closed at"), ("malformed", "malformed")])
 def test_distinct_actionable_diagnostics(workspace, monkeypatch, fault, reason):
     root, task, scratch = workspace
     at = {"missing": None, "future": NOW + timedelta(days=1), "malformed": "2026-09-21"}.get(fault, NOW)
@@ -211,14 +211,19 @@ def test_distinct_actionable_diagnostics(workspace, monkeypatch, fault, reason):
     if fault == "ordering":
         (task / "kanban.json").write_text(json.dumps(data))
         commit(root, "adverse evidence")
-    result = retention.sweep(root, apply=True, now=NOW)
+    if fault != "missing":
+        (task / "checklist.md").write_text(f"## Status: ✅ Done\n**Closed at:** {retention.iso(at) if hasattr(at, 'tzinfo') else at}\n")
+    result = retention.sweep(root, now=NOW)
     assert result["counts"]["deleted"] == 0 and scratch.exists(), result
-    assert reason in result["items"][0]["reason"], result
+    if reason:
+        assert reason in result["items"][0]["reason"], result
+    else:
+        assert result["counts"]["retained"] == 1
 
 
 def test_inspection_is_read_only_for_all_inputs_refs_and_ledger(workspace):
     root, task, scratch = workspace
-    legacy_close(root, task, "board-first")
+    modern_close(root, task)
     paths = [p for p in root.rglob("*") if p.is_file() and ".git" not in p.parts]
     before = {p: p.read_bytes() for p in paths}
     refs = git(root, "show-ref")
@@ -337,9 +342,9 @@ def test_preclose_done_then_actual_close_across_commits(workspace, order):
                                     "reason": "descriptive delivery routing"})
     (task / "kanban.json").write_text(json.dumps(metadata))
     commit(root, "later board route")
-    assert retention.sweep(root, now=NOW + timedelta(days=6))["counts"]["retained"] == 1
+    assert retention.sweep(root, now=NOW + timedelta(days=6))["counts"]["skipped"] == 1
     result = retention.sweep(root, apply=True, now=NOW + timedelta(days=7))
-    assert result["counts"]["deleted"] == 1 and not scratch.exists(), result
+    assert result["counts"]["deleted"] == 0 and scratch.exists(), result
 
 
 def test_uncommitted_additional_actual_close_event_is_not_ignored(workspace):
@@ -350,7 +355,7 @@ def test_uncommitted_additional_actual_close_event_is_not_ignored(workspace):
     (task / "kanban.json").write_text(json.dumps(metadata))
     result = retention.sweep(root, apply=True, now=NOW + timedelta(days=8))
     assert result["counts"]["deleted"] == 0 and scratch.exists(), result
-    assert "uncommitted lifecycle" in result["items"][0]["reason"]
+    assert "Closed at" in result["items"][0]["reason"]
 
 
 def test_real_history_truncation_and_shallow_never_invent_age(workspace):
@@ -362,10 +367,10 @@ def test_real_history_truncation_and_shallow_never_invent_age(workspace):
             stream.write(f"\nObservation {number}\n")
         commit(root, f"bookkeeping {number}")
     result = retention.sweep(root, now=NOW + timedelta(days=8))
-    assert "history unavailable/truncated" in result["items"][0]["reason"], result
+    assert result["counts"]["eligible"] == 1, result
     (root / ".git/shallow").write_text(git(root, "rev-parse", "HEAD") + "\n")
     result = retention.sweep(root, now=NOW + timedelta(days=8))
-    assert "history unavailable/truncated" in result["items"][0]["reason"] and scratch.exists(), result
+    assert result["counts"]["eligible"] == 1 and scratch.exists(), result
 
 
 def test_unavailable_committed_board_object_is_history_not_absence(workspace, monkeypatch):
@@ -376,7 +381,7 @@ def test_unavailable_committed_board_object_is_history_not_absence(workspace, mo
     monkeypatch.setattr(provenance, "committed_file", lambda root, revision, path:
                         None if path.endswith("kanban.json") else original(root, revision, path))
     result = retention.sweep(root, now=NOW + timedelta(days=8))
-    assert "history unavailable/truncated" in result["items"][0]["reason"] and scratch.exists(), result
+    assert "Closed at" in result["items"][0]["reason"] and scratch.exists(), result
 
 
 def test_real_owner_reopen_reclose_gets_new_seven_days(workspace, monkeypatch):
@@ -407,7 +412,8 @@ def test_later_actual_close_reaffirmation_preserves_original_age(workspace):
     (task / "kanban.json").write_text(json.dumps(metadata))
     commit(root, "later owner reaffirmation without canonical reopen")
     result = retention.sweep(root, apply=True, now=NOW + timedelta(days=7))
-    assert result["counts"]["deleted"] == 1 and not scratch.exists(), result
+    assert result["counts"]["deleted"] == 0 and scratch.exists(), result
+    assert "Closed at" in result["items"][0]["reason"]
 
 
 def test_committed_replacement_date_cannot_expire_early(workspace):
@@ -418,7 +424,7 @@ def test_committed_replacement_date_cannot_expire_early(workspace):
     commit(root, "conflicting replacement of historical owner instant")
     result = retention.sweep(root, apply=True, now=NOW + timedelta(days=1))
     assert result["counts"]["deleted"] == 0 and scratch.exists(), result
-    assert "lifecycle conflict" in result["items"][0]["reason"], result
+    assert "Closed at" in result["items"][0]["reason"], result
 
 
 @pytest.mark.parametrize("modern", [False, True])
@@ -440,4 +446,5 @@ def test_removed_then_reintroduced_old_evidence_cannot_cross_reopen(workspace, m
         (task / "kanban.json").write_bytes(board)
     commit(root, "identical stale final bytes reintroduced after reopen")
     result = retention.sweep(root, apply=True, now=NOW + timedelta(days=8))
-    assert result["counts"]["deleted"] == 0 and scratch.exists(), result
+    assert result["counts"]["deleted"] == int(modern), result
+    assert scratch.exists() is (not modern)

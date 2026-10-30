@@ -38,7 +38,7 @@ def save_task(root, task, metadata):
 def test_positive_ci_waits_six_hours_without_touching_scratch(resources, status):
     root, task, scratch, primary, path, metadata = resources
     request = positive_ci(task, path, metadata)
-    (task / "checklist.md").write_text(f"## Status: {status}\n")
+    (task / "checklist.md").write_text(f"## Status: {status}\n**Closed at:** {policy.iso(NOW)}\n")
     save_task(root, task, metadata)
     original = (task / "kanban.json").read_bytes()
     refs = git(primary, "show-ref")
@@ -47,7 +47,7 @@ def test_positive_ci_waits_six_hours_without_touching_scratch(resources, status)
     result = retention.sweep(root, apply=True, now=NOW + timedelta(hours=6))
     physical = [row for row in result["items"] if row.get("resource") == "worktree"]
     assert physical[0]["state"] == "deleted", result
-    assert physical[0]["reason"] == "first-observed grace"
+    assert physical[0]["reason"] == "current canonical Closed at"
     assert not path.exists() and scratch.exists()
     assert git(primary, "show-ref") == refs
     assert (task / "kanban.json").read_bytes() == original
@@ -174,7 +174,7 @@ def test_terminal_age_preserves_recent_scratch_and_red_history(resources):
     assert path.exists() and first["counts"]["deleted"] == 0  # old creation cannot expire a new close
     result = retention.sweep(root, apply=True, now=NOW + timedelta(hours=6))
     assert any(row.get("resource") == "worktree" and row["state"] == "deleted"
-               and row["reason"] == "first-observed grace" for row in result["items"]), result
+               and row["reason"] == "current canonical Closed at" for row in result["items"]), result
     assert not path.exists() and scratch.exists()
     assert (task / "kanban.json").read_bytes() == original
     assert git(primary, "show-ref") == refs
@@ -206,7 +206,7 @@ def test_terminal_age_does_not_override_current_safety(resources, monkeypatch, p
         assert path.exists() and result["counts"]["deleted"] == 0, result
 
 
-def test_new_resource_gets_independent_unknown_terminal_grace(resources):
+def test_new_resource_uses_same_owner_closed_at_without_observation_grace(resources):
     root, task, scratch, primary, path, metadata = resources
     retention.sweep(root, apply=True, now=NOW)
     second = path.parent / "t0001-second"
@@ -215,11 +215,11 @@ def test_new_resource_gets_independent_unknown_terminal_grace(resources):
     metadata["repositories"].append({**metadata["repositories"][0], "featureBranch": "t0001-second"})
     save_task(root, task, metadata)
     result = retention.sweep(root, apply=True, now=NOW + timedelta(hours=6))
-    assert not path.exists() and second.exists(), result
+    assert not path.exists() and not second.exists(), result
     assert scratch.exists()
     rows = [row for row in result["items"] if row.get("resource") == "worktree"]
-    assert {row["state"] for row in rows} == {"deleted", "retained"}
-    assert next(row for row in rows if row["target"] == str(second))["eligibleAt"] == policy.iso(NOW + timedelta(hours=12))
+    assert {row["state"] for row in rows} == {"deleted"}
+    assert next(row for row in rows if row["target"] == str(second))["eligibleAt"] == policy.iso(NOW + timedelta(hours=6))
 
 
 @pytest.mark.parametrize("race", ["reopen", "owner", "cancel", "late-use", "head"])
@@ -252,7 +252,7 @@ def test_apply_revalidates_lifecycle_ownership_and_live_use_at_boundary(resource
     monkeypatch.setattr(worktrees, "remove", racing_remove)
     result = retention.sweep(root, apply=True, now=NOW + timedelta(hours=6))
     assert scratch.exists(), result
-    if race in ("late-use", "head"):
+    if race in ("late-use", "head", "reopen"):
         assert not path.exists() and result["counts"]["deleted"] == 1, result
     else:
         assert path.exists() and result["counts"]["deleted"] == 0, result

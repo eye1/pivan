@@ -52,6 +52,9 @@ def prepare(root):
     git(primary, "commit", "-m", "delivered old tip", date=old)
     git(primary, "remote", "add", "origin", str(remote))
     git(primary, "push", "origin", "main")
+    hook = remote / 'hooks/update'
+    hook.write_text('#!/bin/sh\ncase "$1:$3" in refs/heads/t0005-protected:0000000000000000000000000000000000000000) exit 1;; esac\n')
+    hook.chmod(0o755)
     paths, admins, tasks, resources = {}, {}, {}, []
     for number, label in enumerate(["orphan", "physical", "legacy", "reopened", "protected", "unlisted", "young"], 1):
         branch = f"t{number:04d}-{label}"
@@ -79,7 +82,8 @@ def prepare(root):
             "piSessionName", "piSessionPath", "continuationOf", "executionModel", "sessionCostUsd",
             "started", "lastHeartbeat", "pauseRequested", "stopRequested", "stopReason", "lastOutcome")}
         metadata["scheduler"]["runState"] = "failed"  # retained observation, not disposal authority/veto
-        (task / "checklist.md").write_text("## Status: ✅ Done\n")
+        closed_at = (now - timedelta(days=6)).isoformat() if label == 'young' else old
+        (task / "checklist.md").write_text("## Status: ✅ Done\n**Closed at:** " + closed_at + "\n")
         (task / "kanban.json").write_text(json.dumps(metadata))
         git(workspace, "add", ".")
         git(workspace, "commit", "-m", "terminal " + label)
@@ -121,7 +125,7 @@ def prepare(root):
     claim_new(target, task, created=True)
     git(foreign, "push", "origin", "t0008-foreign")
     metadata.update(currentLane="Done", substate="Closed", transitions=[{"fromLane": "Coding", "toLane": "Done", "at": old, "reason": "fixture close"}])
-    (task / "checklist.md").write_text("## Status: ✅ Done\n")
+    (task / "checklist.md").write_text("## Status: ✅ Done\n**Closed at:** " + old + "\n")
     (task / "kanban.json").write_text(json.dumps(metadata))
     git(workspace, "add", ".")
     git(workspace, "commit", "-m", "foreign terminal")
