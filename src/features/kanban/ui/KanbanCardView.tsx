@@ -184,7 +184,7 @@ export function KanbanCardView({
   const task = card.task;
   const metadata = card.metadata;
   const mapping = useAppSelector((state) => state.harness.piRpcSessionIdByCockpitId);
-  const { resumeAvailable } = deriveKanbanSessionTraceability(
+  const { liveLinkedSession, resumeAvailable } = deriveKanbanSessionTraceability(
     task,
     liveCockpitSessionIds,
     { localSessionPath: localResumeSessionPath },
@@ -193,6 +193,7 @@ export function KanbanCardView({
   const workflowEligibility = deriveStartWorkflowEligibility(task);
   const dispatcherEligibility = deriveSingleCardDispatcherEligibility(task);
   const canStartTask = Boolean(
+    !liveLinkedSession &&
     !resumeAvailable &&
     onStartDispatcher &&
     ((!metadata && workflowEligibility.eligible) ||
