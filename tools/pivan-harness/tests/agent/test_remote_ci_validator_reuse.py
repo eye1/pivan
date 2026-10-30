@@ -87,7 +87,7 @@ def test_mostly_idle_full_output_bytes_and_validation_parity(tmp_path):
     assert reused["loads"] == 1
     assert reused["validations"] > len(saved)  # Active lock/write boundaries still validate.
     assert (result[0]["tasks"], result[0]["resolved"], result[0]["unavailable"]) == (401, 5, 2)
-    assert sum(result[1].values()) == 12
+    assert sum(result[1].values()) == 8  # T1465 needs no input-tree equivalence queries.
     assert result[0]["delegations"] == []
     for path in list(saved)[5:]:
         assert result[2][path] == saved[path]

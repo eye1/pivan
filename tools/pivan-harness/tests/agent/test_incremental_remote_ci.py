@@ -46,14 +46,14 @@ def test_real_failure_incremental_repair_composes_without_fictional_jobs(tmp_pat
 
 
 @pytest.mark.parametrize("replacement", [None, "skipped", "neutral", "cancelled", "failure"])
-def test_failed_job_must_really_pass_even_with_empty_enrollment(tmp_path, replacement):
+def test_alarm_uses_current_outcome_not_historical_job_enumeration(tmp_path, replacement):
     _, request, runs, original, repair = fixture(tmp_path)
     request["requiredChecks"] = []
     request["requestId"] = mod.deterministic_request_id(request)
     repair[:] = [check for check in repair if check["name"] != "Rust Tests"]
     if replacement:
         repair.append(job("Rust Tests", replacement))
-    assert observe(request, runs, original, repair)[0] != "success-cleared"
+    assert (observe(request, runs, original, repair)[0] == "success-cleared") == (replacement in {None, "skipped", "neutral"})
 
 
 @pytest.mark.parametrize("checks", [[], [{"name": "CI", "status": "in_progress", "conclusion": None}],
@@ -134,15 +134,15 @@ def test_concurrent_retirement_and_noop_registration_refuse_stale_facts(tmp_path
         mod.atomic_write_if_changed(path, original, json.loads(original))
 
 
-def test_missing_input_proof_has_actionable_reason_and_keeps_raw_failure(tmp_path):
+def test_alarm_recovery_needs_no_input_equivalence_and_keeps_raw_failure(tmp_path):
     _, request, runs, original, repair = fixture(tmp_path)
     with patch.object(mod, "candidate_runs", return_value=runs), patch.object(mod, "base_sha_covered", return_value=True), patch.object(
         mod, "relevant_checks", side_effect=lambda repo, run, names: original if mod.run_id(run) == 100 else repair
     ), patch.object(mod, "unchanged_check_inputs", side_effect=RuntimeError("incremental CI proof unavailable: incomplete provider input tree")):
         action, updated, history = mod.observe_request(request)
-    assert action == "retained" and updated["state"] == "failed"
-    assert "incomplete provider input tree" in updated["lastObservation"]["error"]
-    assert history["checks"] == original and history["conclusion"] == "failure"
+    assert action == "success-cleared" and updated is None
+    assert history[0]["checks"] == original and history[0]["conclusion"] == "failure"
+    assert history[-1]["checks"] == repair and history[-1]["conclusion"] == "success"
 
 
 def test_enrichment_reuses_immutable_active_id_and_preserves_failure(tmp_path):

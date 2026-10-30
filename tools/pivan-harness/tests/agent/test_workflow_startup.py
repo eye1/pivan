@@ -91,7 +91,10 @@ def test_startup_unproven_repair_stays_failed(tmp_path, fault):
     task=workflow_startup.setup(tmp_path,dataset=data)['T1378']
     with patch.object(mod,'gh_json',side_effect=query_for(data)):
         result=mod.observe_kanban(task/'kanban.json')
-    assert result['resolved']==0 and result['failed']==1, result
+    # T1465: old job inventory is not a recovery obligation. Completeness,
+    # identity, attempt and chronology negatives still retain the alarm.
+    recovered = fault in ('skipped', 'unknown-required', 'observed-failure')
+    assert result['resolved'] == (1 if recovered else 0) and result['failed'] == (0 if recovered else 1), result
 
 
 def test_public_restart_registration_and_sentinel_parity(tmp_path):

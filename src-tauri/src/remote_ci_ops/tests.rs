@@ -413,6 +413,88 @@ fn native_stranded_history_converges_without_base_enrollment_or_authority_change
 }
 
 #[test]
+fn native_renamed_ci_outcome_retires_exact_incident_and_keeps_unrelated_alarm() {
+    use std::os::unix::fs::PermissionsExt;
+    let fixtures =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../tools/pivan-harness/tests/fixtures");
+    for route in ["feature-only", "main-only"] {
+        let root = tempfile::tempdir().unwrap();
+        let setup = Command::new("python3")
+            .arg(fixtures.join("outcome_ci.py"))
+            .arg("--setup")
+            .arg(root.path())
+            .arg(route)
+            .output()
+            .unwrap();
+        assert!(
+            setup.status.success(),
+            "{}",
+            String::from_utf8_lossy(&setup.stderr)
+        );
+        let wrapper = root.path().join(".test-bin/pivan-harness");
+        std::fs::write(
+            &wrapper,
+            format!(
+                "#!/bin/sh\nexec python3 '{}' --harness \"$@\"\n",
+                fixtures.join("real_ci_incidents.py").display()
+            ),
+        )
+        .unwrap();
+        std::fs::set_permissions(&wrapper, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let path = root
+            .path()
+            .join("epics/E0011-family-adventure-books/T0010-incident/kanban.json");
+        let read = || serde_json::from_slice::<Value>(&std::fs::read(&path).unwrap()).unwrap();
+        let before = read();
+        let snapshot = query_remote_ci_monitor_snapshot(RemoteCiMonitorStartRequest {
+            workspace_root: root.path().display().to_string(),
+            interval_ms: None,
+        });
+        let projected = serde_json::to_value(snapshot).unwrap();
+        assert_eq!(projected["active"], 1);
+        assert_eq!(projected["failed"], 1);
+        assert_eq!(projected["resolved"], 1);
+        let after = read();
+        for (key, value) in before.as_object().unwrap() {
+            if key != "remoteCi" {
+                assert_eq!(&after[key], value);
+            }
+        }
+        assert_eq!(
+            after["remoteCi"]["activeRequests"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
+        assert_eq!(
+            after["remoteCi"]["activeRequests"][0]["requestId"],
+            before["remoteCi"]["activeRequests"][1]["requestId"]
+        );
+        assert!(after["remoteCi"]["runHistory"]
+            .as_array()
+            .unwrap()
+            .contains(&before["remoteCi"]["runHistory"][0]));
+        let target = "E0011-T0010-codexa-bh-family-adventure-books-feature-6c81892e00b9063b";
+        assert!(after["remoteCi"]["runHistory"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|h| h["conclusion"] == "success"
+                && h["requestIds"]
+                    .as_array()
+                    .unwrap()
+                    .contains(&serde_json::json!(target))
+                && h["checks"][0]["name"] == "Lightweight Linux quality"));
+        let restarted = run_remote_ci_observer(root.path(), None).unwrap();
+        let result: Value = serde_json::from_slice(&restarted.stdout).unwrap();
+        assert_eq!(result["changed"], 0);
+        assert_eq!(result["failed"], 1);
+        assert_eq!(read(), after);
+    }
+}
+
+#[test]
 fn native_real_incident_replay_projects_proof_and_preserves_controls() {
     assert_native_incident_replay(
         "real_ci_incidents.py",

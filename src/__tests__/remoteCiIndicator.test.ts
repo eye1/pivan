@@ -21,6 +21,53 @@ function snapshot(overrides: Partial<RemoteCiMonitorSnapshot> = {}): RemoteCiMon
 }
 
 describe("describeRemoteCiIndicator", () => {
+  it("projects settled renamed CI without hiding an unrelated failure or monitor error", () => {
+    const path = "/fixture/epics/E0011-family-adventure-books/T0010-incident/kanban.json";
+    const remaining = snapshot({
+      active: 1,
+      failed: 1,
+      resolved: 1,
+      state: "failed",
+      raw: {
+        items: [
+          {
+            path,
+            active: 1,
+            failed: 1,
+            resolved: 1,
+            requestDiagnostics: [
+              {
+                requestId: "unrelated-workflow-failure",
+                category: "executable-failure",
+                reason: "Unrelated failure remains actionable",
+              },
+            ],
+          },
+        ],
+      },
+    });
+    const view = describeRemoteCiIndicator({
+      snapshot: remaining,
+      inFlight: false,
+      lastError: null,
+    });
+    expect(view.visible).toBe(true);
+    expect(view.label).toBe("☁ CI ! 1");
+    expect(view.tooltip).toContain("Unrelated failure remains actionable");
+    expect(view.tooltip).not.toContain("historical cancellation");
+    const settled = snapshot({ raw: { items: [{ path, active: 0, failed: 0, resolved: 1 }] } });
+    expect(
+      describeRemoteCiIndicator({ snapshot: settled, inFlight: false, lastError: null }).visible,
+    ).toBe(false);
+    expect(
+      describeRemoteCiIndicator({
+        snapshot: settled,
+        inFlight: false,
+        lastError: "provider parse failed",
+      }).tooltip,
+    ).toContain("provider parse failed");
+  });
+
   it.each([
     ["passed", { snapshot: snapshot(), inFlight: false, lastError: null }],
     [

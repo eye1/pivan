@@ -63,8 +63,9 @@ def test_captured_rerun_insufficient_proof_never_clears(tmp_path, fault):
             next(i for i in raw["tree"] if i["path"] == ".github/workflows/ci.yaml")["sha"] = "unknown"
     with patch.object(mod, "gh_json", side_effect=lambda args: real_ci_incidents.query(args, responses)):
         result = mod.observe_kanban(task / "kanban.json")
-        assert result["resolved"] == 0, result
-        assert result["active"] == 2
+        recovered = fault in {"skip-failed", "unsupported-tree"}  # T1465 outcome, not old-job/input equivalence.
+        assert result["resolved"] == (2 if recovered else 0), result
+        assert result["active"] == (0 if recovered else 2)
 
 
 def test_history_dedupe_distinguishes_attempts_and_never_rewrites_legacy():
@@ -152,8 +153,9 @@ def test_failed_only_rerun_uses_actual_prior_passes_not_synthetic_jobs(tmp_path,
     task = current_ci_cohort.setup(tmp_path, dataset=data)["T1372"]
     with patch.object(mod, "gh_json", side_effect=lambda args: real_ci_incidents.query(args, data["responses"])):
         result = mod.observe_kanban(task / "kanban.json")
-        assert result["resolved"] == (2 if fault is None else 0), result
-        if fault is None:
+        recovered = fault in {None, "missing-failed-replacement", "changed-input"}
+        assert result["resolved"] == (2 if recovered else 0), result
+        if recovered:
             after = json.loads((task / "kanban.json").read_text())
             for receipt in after["remoteCi"]["runHistory"]:
                 if receipt.get("attempt") == 2:

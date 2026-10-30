@@ -193,6 +193,47 @@ and disposable dev smoke are not installed-app adoption; installation/restart is
 separately authorized. Keep original provider failures and unfinished delivery
 owner visible when a participant or independent gate refuses.
 
+## Outcome-based historical alarm retirement (T1465)
+
+`alarm_outcome_passed` at the existing Python observer is the shared alarm decision
+for ordinary observation, stranded merged-feature reconciliation, retained readers
+and equivalent registration. A later actual completed-success outcome for enrolled
+CI retires older failed/cancelled alarms even when jobs are renamed, removed, split,
+skipped or recomposed and workflow contents change. Historical required-check names,
+job-by-job replacement, classifier mapping and unchanged input trees are **not**
+recovery prerequisites. This supersedes the stricter alarm conditions described in
+T1192–T1460 below; their per-check algorithms remain historical/coverage context,
+not an additional alarm gate. Pending replacement is still pending, never success.
+
+Repository/workflow identity, branch/PR correlation, exact or compare-confirmed
+revision inclusion and provider creation order remain required. A merged-main success
+must bind the original PR/base/merge and old-to-final feature head, not assume feature
+ancestry across squash merge. Same-run reruns require strictly ordered provider-bound
+attempts and complete attempt job evidence; explicit PR outcomes bind same-repository
+`head_repository`. Unrelated nightly/main green, unavailable/ambiguous evidence and
+an earlier success before a later applicable adverse result cannot retire an alarm.
+A settled pinned delivery still does not subscribe to independent later main regressions.
+Current successful job facts must be complete and noncontradictory; startup zero-job
+identity and completeness safeguards remain, without old job enumeration requirements.
+
+Raw original conclusions, jobs, run IDs/attempts and immutable request IDs remain.
+Only effective enrollment retires and actual newer success receipts gain legitimate
+attribution; no passing jobs, dismissal flag or history reset is synthesized. Native
+snapshots and widgets project these effective counts while unrelated failures and
+monitor errors remain visible. Alarm settlement certifies no historical job/content
+coverage and supplies no current-check, hosted-evidence, protected merge, lifecycle,
+Start/repair, Stop/Pause, HITL, release or cleanup authority. The independent
+worktree coverage reader explicitly retains its pre-existing per-job proof via
+`require_job_coverage=True`; an alarm receipt alone cannot waive that boundary.
+
+`outcome_ci.py` replays the exact saved E0011/T0010 ID and raw receipts with explicitly
+reconstructed provider DTOs, independently feature-only and main-only, retaining an
+unrelated failure. Public fresh-process restart/equivalent registration and native
+snapshot regressions converge. It is not a fresh provider capture, a claim about the
+PR merge-ref checkout, or installed incident recovery. Compatible separately authorized
+release/install and later ordinary live observation are needed for adoption; no live
+incident mutation, obsolete job rerun or operator-app restart is authorized.
+
 ## Proven pending replacement (T1164)
 
 The source harness observer treats an older **cancelled** workflow run as effectively
@@ -240,11 +281,10 @@ may relate the matching merged feature contract using existing requestIds, prese
 both raw failure and success receipts in append order. Replacement of an actual
 failure requires distinct provider runs with creation order, or the exact ordered
 attempt proof below, matching repository/workflow/branch, exact or compare-confirmed
-inclusion and passed required jobs.
+inclusion and the later completed-success outcome (T1465), not historical job equality.
 Missing/evicted order, same-run attempt ambiguity, pending/cancelled/unavailable or
 mismatched evidence never becomes success. A later failure cannot borrow an earlier
-success receipt. Base success must cover the matching PR's required check contract,
-not unrelated main history. No new schema, timer, merge bypass or repair consent.
+success receipt. Base success must bind the matching delivered PR/revision, not unrelated main history. No new schema, timer, merge bypass or repair consent.
 
 Canonical Done, restart and source worktree cleanup retain activeRequests/runHistory
 in task state. Native observation continues scanning Done tasks and reports real red
@@ -257,11 +297,10 @@ Compatible installation is separately authorized.
 Observer and terminal consumers share ordered successful-replacement receipt
 coverage. Raw failed/cancelled receipts remain unchanged; only provider-proven
 coverage removes effective alarms. Before attributing base success to a retained
-merged feature failure, the observer verifies the exact PR/workflow/revision/check
+merged feature failure, the observer verifies the exact PR/workflow/revision
 contract and re-reads bounded provider run lists to establish distinct newer
-creation order. Empty initial check enrollment does not waive observed failing
-jobs. Evicted order, conflicting identities and incomplete jobs leave the feature
-enrolled. Cleared requests do not discard successful attribution.
+creation order. T1465 removes historical job equality from alarm recovery; evicted
+order, conflicting identities and incomplete current evidence leave it enrolled. Cleared requests do not discard successful attribution.
 
 Terminal verification uses the same replacement facts for stale failed **and**
 pending provider rollups. Without caller PR JSON, terminal-ready legacy tasks
@@ -281,8 +320,9 @@ consumers or authorize live historical-task recovery.
 
 ## Incremental obligation resolution (T1238)
 
-The Python observer owns a single effective per-check decision shared by base
-resolution, merged-feature attribution and retained remote-history consumption.
+T1465 separates outcome-based alarm retirement from the retained per-check
+coverage algorithm described in this section. Base resolution, merged-feature
+attribution and retained alarm readers now share the outcome rule above.
 Attributed task completion remains independent; terminal inspection does not certify
 CI coverage. A previously failed/timed-out job requires an actual completed-success replacement,
 including jobs observed before required-check enumeration. Cancelled conditional jobs
@@ -548,9 +588,10 @@ head/branch/attempt and complete attempt-scoped raw jobs still have to match.
 Forks, `pull_request_target`, unknown events and missing head-repository binding
 refuse; the push-only startup/applicability proofs are unchanged. This corrects
 association of cancelled same-repository PR runs, not workflow equivalence.
-Renamed Linux jobs or a separate successful macOS nightly cannot silently satisfy
-an old cancelled heavy job. Actual same-job successful coverage uses the existing
-inclusion/order/effective-obligation owner; unsupported applicability stays active.
+T1465 intentionally supersedes the renamed-job refusal: a later applicable success
+of enrolled CI retires the old heavy-job alarm without claiming that job ran/passed.
+A separate unrelated macOS nightly alone cannot provide that enrolled outcome.
+Identity, inclusion, chronology and attempt proof still bind.
 
 The observer adds observation-only `items[].requestDiagnostics` entries for each
 failed-state active request: immutable `requestId`, `category` (`executable-failure`,

@@ -303,7 +303,7 @@ def retired_request_id(request: dict[str, Any], history: list[dict[str, Any]],
                    witnesses=[item for _, item in failures], successes=successes) for i, item in failures):
             continue
         try:
-            if entry.get("headSha") == request.get("requiredSha") and effective_checks_passed(
+            if entry.get("headSha") == request.get("requiredSha") and alarm_outcome_passed(
                 request, entry, entry.get("checks") or [], [item for _, item in failures], successes=successes
             )[0]:
                 return rid
@@ -315,7 +315,7 @@ def retired_request_id(request: dict[str, Any], history: list[dict[str, Any]],
                 receipts = proof if isinstance(proof, list) else [proof]
                 if action == "success-cleared" and any(isinstance(item, dict) and item.get("runId") == entry.get("runId") for item in receipts):
                     return rid
-            elif effective_checks_passed(request, entry, entry.get("checks") or [], [item for _, item in failures], successes=successes)[0]:
+            elif alarm_outcome_passed(request, entry, entry.get("checks") or [], [item for _, item in failures], successes=successes)[0]:
                 return rid
         except (RuntimeError, KeyError, TypeError, ValueError):
             continue  # Unavailable retirement proof conservatively enrolls.
@@ -538,7 +538,8 @@ def pr_record_merged(metadata: dict[str, Any], request: dict[str, Any]) -> bool:
     return "merged" in state
 
 
-def success_history_supersedes_feature(metadata: dict[str, Any], feature: dict[str, Any], history: list[dict[str, Any]]) -> bool:
+def success_history_supersedes_feature(metadata: dict[str, Any], feature: dict[str, Any], history: list[dict[str, Any]], *,
+                                       require_job_coverage: bool = False) -> bool:
     if feature.get("kind") != "feature" or not pr_record_merged(metadata, feature):
         return False
     base_branch = request_base_branch(metadata, feature) or "main"
@@ -566,12 +567,14 @@ def success_history_supersedes_feature(metadata: dict[str, Any], feature: dict[s
         if not workflow_equal(feature.get("workflow"), entry.get("workflow")):
             continue
         successes = retained_success_witnesses(feature, history[:success_index])
-        if not effective_checks_passed(feature, entry, entry.get("checks") or [],
-                                       [failed for _, failed in failed_history], successes=successes)[0]:
+        decision = effective_checks_passed if require_job_coverage else alarm_outcome_passed
+        if not decision(feature, entry, entry.get("checks") or [],
+                        [failed for _, failed in failed_history], successes=successes)[0]:
             continue
         if failed_history and not all(index < success_index and history_success_covers_failure(
             failed, entry, {feature["requestId"]}, {base_branch}, feature.get("requiredChecks") or [],
-            witnesses=[failed for _, failed in failed_history], successes=successes
+            witnesses=[failed for _, failed in failed_history], successes=successes,
+            require_job_coverage=require_job_coverage
         ) for index, failed in failed_history):
             continue
         return True
@@ -581,15 +584,14 @@ def success_history_supersedes_feature(metadata: dict[str, Any], feature: dict[s
 def history_success_covers_failure(failed: dict[str, Any], success: dict[str, Any], contracts: set[str],
                                   branches: set[str], checks: list[str], *,
                                   witnesses: list[dict[str, Any]] | None = None,
-                                  successes: list[dict[str, Any]] = ()) -> bool:
+                                  successes: list[dict[str, Any]] = (), require_job_coverage: bool = False) -> bool:
     """Consume ordered, provider-verified writer receipts; never infer provider order.
 
     Callers establish an earlier attributed failure and a later success receipt.
     The writer proves revision inclusion and provider creation/attempt order
     before sharing the original requestId; same-run readers rebind exact attempts.
     """
-    checks = sorted(set(checks) | {str(job.get("name") or "") for job in failed.get("checks") or []
-                                 if job.get("conclusion") in FAILURE_CONCLUSIONS})
+    decision = effective_checks_passed if require_job_coverage else alarm_outcome_passed
     return bool(success.get("status") == "completed" and success.get("conclusion") == "success"
                 and success.get("runId") is not None and failed.get("runId") is not None
                 and (success.get("runId") != failed.get("runId") or same_run_history_order(failed, success))
@@ -598,7 +600,7 @@ def history_success_covers_failure(failed: dict[str, Any], success: dict[str, An
                 and repository_equal(success.get("repository"), failed.get("repository"))
                 and workflow_equal(success.get("workflow"), failed.get("workflow"))
                 and contracts & set(success.get("requestIds") or []) and success.get("branch") in branches
-                and effective_checks_passed({"repository": success.get("repository"), "workflow": success.get("workflow"),
+                and decision({"repository": success.get("repository"), "workflow": success.get("workflow"),
                                              "requiredChecks": checks, "targetBranch": success.get("branch"),
                                              "kind": "base" if failed.get("branch") == success.get("branch") else "feature",
                                              "requiredSha": failed.get("headSha")}, success,
@@ -649,11 +651,13 @@ def scoped_retained_failures(request: dict[str, Any], success: dict[str, Any],
         return failures
 
 
-def retained_contract_passed(metadata: dict[str, Any], request: dict[str, Any]) -> bool:
+def retained_contract_passed(metadata: dict[str, Any], request: dict[str, Any], *,
+                             require_job_coverage: bool = False) -> bool:
     """Read-only consumer of ordered writer receipts; no enrollment or polling.
 
     Identity, revision inclusion and provider order were verified by the writer.
-    Retained adverse facts still require the shared actual/inherited coverage proof.
+    Alarm readers use outcomes. The independent worktree coverage consumer opts
+    into its pre-existing per-job proof; alarm settlement cannot waive that gate.
     """
     if request.get("requestId") != deterministic_request_id(request):
         return False
@@ -669,7 +673,9 @@ def retained_contract_passed(metadata: dict[str, Any], request: dict[str, Any]) 
             continue
         same_revision = entry.get("headSha") == request.get("requiredSha")
         if entry.get("branch") != request_target_branch(request) or not same_revision:
-            if request.get("kind") == "feature" and success_history_supersedes_feature(metadata, request, history):
+            if request.get("kind") == "feature" and success_history_supersedes_feature(
+                metadata, request, history, require_job_coverage=require_job_coverage
+            ):
                 return True
             # Included later revisions need the existing explicit writer witness.
             coverage = entry.get("coverage") or {}
@@ -678,11 +684,13 @@ def retained_contract_passed(metadata: dict[str, Any], request: dict[str, Any]) 
                 continue
         scoped = scoped_retained_failures(request, entry, failures)
         successes = retained_success_witnesses(request, history[:index])
-        if not effective_checks_passed(request, entry, entry.get("checks") or [], [item for _, item in scoped], successes=successes)[0]:
+        decision = effective_checks_passed if require_job_coverage else alarm_outcome_passed
+        if not decision(request, entry, entry.get("checks") or [], [item for _, item in scoped], successes=successes)[0]:
             continue
         if all(i < index and history_success_covers_failure(item, entry, {rid},
                {entry.get("branch")}, request.get("requiredChecks") or [],
-               witnesses=[item for _, item in scoped], successes=successes) for i, item in scoped):
+               witnesses=[item for _, item in scoped], successes=successes,
+               require_job_coverage=require_job_coverage) for i, item in scoped):
             return True
     return False
 
@@ -696,7 +704,7 @@ def worktree_ci_satisfied(kanban_path: Path, metadata: dict[str, Any], resource:
     """
     remote = metadata.get("remoteCi") or {}
     history = remote.get("runHistory") or []
-    if not history or any(not retained_contract_passed(metadata, request)
+    if not history or any(not retained_contract_passed(metadata, request, require_job_coverage=True)
                           for request in remote.get("activeRequests") or []):
         return False
     prs = resource["metadata"].get("pullRequests") or []
@@ -716,7 +724,7 @@ def worktree_ci_satisfied(kanban_path: Path, metadata: dict[str, Any], resource:
                     required_checks=scope, target_branch=resource["branch"], target_ref="refs/heads/" + resource["branch"],
                     required_sha=head, pull_request={"number": pr["number"], "url": pr["url"]},
                     registered_at=entry["observedAt"])
-                if retained_contract_passed(metadata, request):
+                if retained_contract_passed(metadata, request, require_job_coverage=True):
                     covered = True
                     break
             if covered:
@@ -935,7 +943,9 @@ def relevant_checks(repository: dict[str, Any], run: dict[str, Any], required_ch
     # Reruns use exact metadata and complete attempt jobs, never a mutable latest
     # summary paired with another attempt's jobs. No wire field is introduced.
     attempt_raw = None
-    if (attempts.attempt(run) or 1) > 1:
+    if (attempts.attempt(run) or 1) > 1 or run.get("event") == "pull_request":
+        # Same-repository PR identity is not present in the run-list projection.
+        # Bind its raw head_repository before treating that outcome as recovery.
         attempt_raw = attempts.provider_run(gh_json, repository, run)
         run.update(attempts.manifest(attempt_raw))
     key = detail_identity(repository, run, required_checks) if _DETAIL_STORE else None
@@ -1134,6 +1144,42 @@ def unaffected_check_coverage(request: dict[str, Any], success: dict[str, Any], 
         return (True, None) if unchanged else (False, f"incremental CI unresolved: missing unchanged-input/applicability proof for {name}")
     except (RuntimeError, KeyError, TypeError, ValueError) as exc:
         return False, str(exc)
+
+
+@provider_cached
+def alarm_outcome_passed(request: dict[str, Any], success: dict[str, Any], checks: list[dict[str, Any]],
+                         failures: list[dict[str, Any]], *, successes: list[dict[str, Any]] = (),
+                         used_witnesses: list[dict[str, Any]] | None = None) -> tuple[bool, str | None]:
+    """Historical alarm settlement, not per-job coverage or current-check admission.
+
+    Callers bind repository/workflow/revision and provider run/attempt chronology
+    before writing or consuming an attributed receipt. Old job inventories and
+    input trees are history, not obligations for a later successful workflow.
+    Keep raw skipped jobs and adverse receipts; never manufacture passing jobs.
+    """
+    if success.get("status") != "completed" or success.get("conclusion") != "success":
+        return False, "CI alarm unresolved: replacement workflow is not completed success"
+    if not checks or any(not job.get("name") or job.get("status") != "completed"
+                         or job.get("conclusion") not in {"success", "skipped", "neutral"} for job in checks):
+        return False, "CI alarm proof unavailable: incomplete or contradictory successful workflow jobs"
+    # Empty adverse receipts cannot identify their original attempt from jobs.
+    # Preserve the existing exact startup/provider completeness proof, without
+    # requiring old job names or input equivalence in the successful workflow.
+    empty_failures = [failure for failure in failures
+                      if failure.get("conclusion") == "failure" and not failure.get("checks")]
+    if empty_failures:
+        try:
+            raw = attempts.single_workflow_run(gh_json, request["repository"], success, request["workflow"])
+            if not attempts.same_jobs(checks, attempts.jobs(gh_json, request["repository"], raw)):
+                return False, "CI alarm proof unavailable: successful provider jobs differ"
+            for failure in empty_failures:
+                original = attempts.single_workflow_run(gh_json, request["repository"], failure, request["workflow"])
+                if (attempts.jobs(gh_json, request["repository"], original)
+                    or not provider_success_is_newer(attempts.manifest(original), attempts.manifest(raw))):
+                    return False, "CI alarm proof unavailable: original zero-job identity/order not proven"
+        except (RuntimeError, KeyError, TypeError, ValueError) as exc:
+            return False, str(exc)
+    return True, None
 
 
 @provider_cached
@@ -1477,6 +1523,7 @@ def replacement_run_matches_request(request: dict[str, Any], run: dict[str, Any]
     return bool(
         request.get("requestId") == deterministic_request_id(request)
         and run_id(run) is not None
+        and run.get("event") not in {"pull_request_target"}
         and run_url(run) == expected_url + str(run_id(run))
         and run_branch(run) == request_target_branch(request)
         and (not request["workflow"].get("id") or run.get("workflowDatabaseId") is None
@@ -1591,8 +1638,7 @@ def base_success_covers_feature(feature: dict[str, Any], base: dict[str, Any], e
     append order/observedAt and a later unrelated main green are not that proof.
     """
     if (not feature_superseded_by_base(feature, base)
-        or feature.get("requestId") != deterministic_request_id(feature)
-        or not set(feature.get("requiredChecks") or []) <= set(base.get("requiredChecks") or [])):
+        or feature.get("requestId") != deterministic_request_id(feature)):
         return False
     failures = [item for item in history if feature["requestId"] in (item.get("requestIds") or [])
                 and item.get("repository") == feature["repository"] and item.get("workflow") == feature["workflow"]
@@ -1603,9 +1649,8 @@ def base_success_covers_feature(feature: dict[str, Any], base: dict[str, Any], e
         failures.append(previous)
     if not failures:
         return False  # No original contract to correlate; do not invent history.
-    # Initial enrollment can predate job enumeration. Its observed failing jobs
-    # still need actual coverage; an empty requiredChecks list is not a waiver.
-    if not effective_checks_passed(feature, entry, entry.get("checks") or [], failures)[0]:
+    # The base workflow outcome settles the alarm, not the old job inventory.
+    if not alarm_outcome_passed(feature, entry, entry.get("checks") or [], failures)[0]:
         return False
     try:
         pr = pr_view_for_request(feature, fresh=False)
@@ -1729,7 +1774,7 @@ def retrospective_feature_success(metadata: dict[str, Any], feature: dict[str, A
                         reason = "stranded CI proof unavailable: retained success jobs differ from provider"
                         continue
                     receipt = entry or history_from_observation(feature, observation_from_run(feature, success, jobs), run=success)
-                    covered, error = effective_checks_passed(feature, receipt, jobs, evidence)
+                    covered, error = alarm_outcome_passed(feature, receipt, jobs, evidence)
                     if covered:
                         return receipt, ""
                     reason = f"stranded CI unresolved: {error}"
@@ -1827,7 +1872,7 @@ def observe_request(request: dict[str, Any], *, history: list[dict[str, Any]] = 
         witnesses = [{**run, "headSha": run_head_sha(run), "checks": jobs} for run, jobs in successful_runs
                      if provider_creation_precedes(run, success)]
         used = []
-        covered, reason = effective_checks_passed(request, success, checks,
+        covered, reason = alarm_outcome_passed(request, success, checks,
                            [{**failed, "headSha": run_head_sha(failed), "checks": jobs} for failed, jobs in scoped_failures]
                            + [receipt for receipt in adverse if receipt.get("checks") and any(
                                receipt.get("runId") == run_id(failed) and receipt.get("headSha") == run_head_sha(failed)
