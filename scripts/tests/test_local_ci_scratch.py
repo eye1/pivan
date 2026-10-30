@@ -30,7 +30,8 @@ if args[0] == "scripts/local_full_ci_applicability.py":
         sys.exit(41)
     print(json.dumps(dict(tier=args[args.index("--tier") + 1], profile="exempt",
         applicable=False, domains=[], release_notes_changed=True,
-        classification_failed=False, scaffold_changed=False, reason=identity, stages=[], files=[identity])))
+        classification_failed=False, scaffold_changed=False, app_build_required=False,
+        reason=identity, stages=[], files=[identity])))
 elif args[0] == "-":
     decision = pathlib.Path(args[1])
     record("decision", {"path": str(decision), "payload": json.loads(decision.read_text()),
