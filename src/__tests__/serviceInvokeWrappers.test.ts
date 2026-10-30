@@ -32,6 +32,7 @@ import {
   runPrerequisiteChecks,
   checkWorkspaceTemplateDrift,
   readWorkspaceDirectory,
+  workspaceDirectoryMissing,
   searchWorkspaceFiles,
   createWorkspaceDirectory,
   createWorkspaceFile,
@@ -43,6 +44,7 @@ import {
   readTaskScreenshot,
   writeWorkspaceFile,
 } from "../services/workspace";
+import { sourceDirectoryMissing } from "../services/sourceBrowser";
 import { runPiReadinessCheck } from "../services/piReadiness";
 import {
   piRpcStartSession,
@@ -78,6 +80,24 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({
 }));
 
 describe("service invoke wrappers", () => {
+  it("observes directory absence with exact root/checkout identity and preserves refusal", async () => {
+    const root = "/fixture with spaces";
+    const path = `${root}/artifacts/E0005/T1467`;
+    mockInvoke
+      .mockResolvedValueOnce(true)
+      .mockResolvedValueOnce(false)
+      .mockRejectedValueOnce("denied");
+    await expect(workspaceDirectoryMissing(root, path)).resolves.toBe(true);
+    expect(mockInvoke).toHaveBeenNthCalledWith(1, "workspace_directory_missing", {
+      workspaceRoot: root,
+      path,
+    });
+    await expect(sourceDirectoryMissing(path)).resolves.toBe(false);
+    expect(mockInvoke).toHaveBeenNthCalledWith(2, "source_browser", {
+      request: { operation: "directoryMissing", checkout: path },
+    });
+    await expect(workspaceDirectoryMissing(root, path)).rejects.toBe("denied");
+  });
   it("reads and subscribes to native Git snapshots without mutation and disposes once", async () => {
     const value = {
       workspaceRoot: "/ws",

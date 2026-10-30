@@ -18,8 +18,8 @@ import {
   gitRepositoryRevealDismissed,
 } from "../../../store/slices/uiPrefsSlice";
 import { selectReposWithChanges, gitRepositoryRevealReason } from "../../git/state/gitSelectors";
-import { readSourceDirectory } from "../../../services/sourceBrowser";
-import { readWorkspaceDirectory } from "../../../services/workspace";
+import { readSourceDirectory, sourceDirectoryMissing } from "../../../services/sourceBrowser";
+import { readWorkspaceDirectory, workspaceDirectoryMissing } from "../../../services/workspace";
 import { loadSourceDirectory, revealDirectoryInFileBrowser } from "../../workspace";
 import {
   projectTaskSources,
@@ -141,11 +141,12 @@ function calmDiagnostic(error: unknown): string {
 
 const SOURCES_ROOT = "pivan:sources";
 // Only in-flight reads are shared; no permanent inventory, polling or recursive enumeration.
-const pendingReads = new Map<string, Promise<string | null>>();
+type DirectoryObservation = { missing: boolean; reason: string | null };
+const pendingReads = new Map<string, Promise<DirectoryObservation>>();
 function inspectDirectory(
   root: string,
   row: Pick<TaskResource, "role" | "source" | "path">,
-): Promise<string | null> {
+): Promise<DirectoryObservation> {
   const key = JSON.stringify([root, row.source?.path, row.path]);
   const pending = pendingReads.get(key);
   if (pending) return pending;
@@ -162,12 +163,23 @@ function inspectDirectory(
       : readWorkspaceDirectory(row.path!);
   })()
     .then(
-      () => null,
-      (error: unknown) => {
+      () => ({ missing: false, reason: null }),
+      async (error: unknown) => {
+        // A failed read is not absence. The bounded native observation rejects
+        // aliases/files/denial and cannot confer browsing or navigation authority.
+        const missing = await (
+          row.source
+            ? sourceDirectoryMissing(row.source.path)
+            : workspaceDirectoryMissing(root, row.path!)
+        ).catch(() => false);
         const detail = calmDiagnostic(error);
-        return detail === "This folder is missing or cannot be browsed in Workspace."
-          ? detail
-          : `This folder cannot be browsed right now.${detail ? ` ${detail}` : " Refresh resources to check again."}`;
+        return {
+          missing: missing === true,
+          reason:
+            detail === "This folder is missing or cannot be browsed in Workspace."
+              ? detail
+              : `This folder cannot be browsed right now.${detail ? ` ${detail}` : " Refresh resources to check again."}`,
+        };
       },
     )
     .finally(() => pendingReads.delete(key));
@@ -210,19 +222,22 @@ function InspectedTaskResource({
     ];
     return { root: workspaceRoot, row: { path, source, branch, role } };
   }, [targetKey]);
-  const [observation, setObservation] = useState<{ key: string; reason: string | null } | null>(
+  const [observation, setObservation] = useState<(DirectoryObservation & { key: string }) | null>(
     null,
   );
   useEffect(() => {
     let active = true;
     if (target.root && target.row.path)
-      void inspectDirectory(target.root, target.row).then((reason) => {
-        if (active) setObservation({ key: targetKey, reason });
+      void inspectDirectory(target.root, target.row).then((result) => {
+        if (active) setObservation({ key: targetKey, ...result });
       });
     return () => {
       active = false;
     };
   }, [target, targetKey, refreshVersion]);
+  // Keep this inspector mounted even with no card so refresh/recreation can recover.
+  // Association failures are not physical absence and keep their diagnostics.
+  if (!row.reason && observation?.key === targetKey && observation.missing) return null;
   return children(
     row.reason ??
       (observation?.key === targetKey ? observation.reason : "Checking directory availability…"),

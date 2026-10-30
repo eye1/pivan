@@ -397,6 +397,14 @@ pub(crate) async fn read_task_screenshot(
 }
 
 #[tauri::command]
+pub(crate) fn workspace_directory_missing(
+    workspace_root: String,
+    path: String,
+) -> Result<bool, String> {
+    workspace_ops::workspace_directory_missing(workspace_root, path)
+}
+
+#[tauri::command]
 pub(crate) fn read_workspace_directory(path: String) -> Result<Vec<FileTreeEntry>, String> {
     workspace_ops::read_workspace_directory(path)
 }

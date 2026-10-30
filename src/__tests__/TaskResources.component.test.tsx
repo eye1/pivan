@@ -122,6 +122,8 @@ beforeEach(() => {
     configurable: true,
     value: scrollIntoView,
   });
+  vi.mocked(sourceService.sourceDirectoryMissing).mockResolvedValue(false);
+  vi.mocked(workspaceService.workspaceDirectoryMissing).mockResolvedValue(false);
   vi.mocked(sourceService.readSourceCatalog).mockResolvedValue([checkout, primary, other]);
   vi.mocked(sourceService.readSourceDirectory).mockImplementation(async (path) => [
     entry(`${path}/source child`),
@@ -139,6 +141,135 @@ beforeEach(() => {
 describe.each(["kanban", "cockpit"] as const)(
   "%s shared resources with connected browser",
   (mode) => {
+    it("omits every confirmed missing card without losing hidden-target refresh or empty-folder recovery", async () => {
+      let missing = true;
+      vi.mocked(sourceService.readSourceDirectory).mockRejectedValue(new Error("Read failed"));
+      vi.mocked(workspaceService.readWorkspaceDirectory).mockRejectedValue(
+        new Error("Read failed"),
+      );
+      vi.mocked(sourceService.sourceDirectoryMissing).mockImplementation(async () => missing);
+      vi.mocked(workspaceService.workspaceDirectoryMissing).mockImplementation(async () => missing);
+      const view = setup(
+        mode,
+        makeTaskSummary({ kanban: makeKanbanMetadata({ repositories: [resourceRepo()] }) }),
+      );
+      const refresh = () =>
+        fireEvent.click(view.resources().getByRole("button", { name: "Refresh resources" }));
+      await waitFor(() => expect(view.resources().queryAllByRole("listitem")).toHaveLength(0));
+      expect(view.resources().queryByText(checkout.path)).not.toBeInTheDocument();
+      expect(view.resources().queryByText(scratch)).not.toBeInTheDocument();
+      expect(view.resources().queryByRole("group")).not.toBeInTheDocument();
+      expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+      expect(view.resources().getByRole("heading", { name: "Task resources" })).toBeVisible();
+      let finish!: () => void;
+      const pending = new Promise<boolean>((resolve) => {
+        finish = () => resolve(false);
+      });
+      vi.mocked(sourceService.sourceDirectoryMissing).mockReturnValue(pending);
+      vi.mocked(workspaceService.workspaceDirectoryMissing).mockReturnValue(pending);
+      refresh();
+      await waitFor(() => expect(sourceService.sourceDirectoryMissing).toHaveBeenCalledTimes(4));
+      expect(view.resources().queryAllByRole("listitem")).toHaveLength(0);
+      missing = false;
+      await act(async () => finish());
+      await waitFor(() => expect(view.resources().getAllByRole("listitem")).toHaveLength(5));
+      // Positive readable empty folders restore actions, not just the card shell.
+      vi.mocked(sourceService.readSourceDirectory).mockResolvedValue([]);
+      vi.mocked(workspaceService.readWorkspaceDirectory).mockImplementation(async (path) => {
+        if (path === task.path || path === "/ws/artifacts/E0001") return listings[path];
+        return [];
+      });
+      refresh();
+      await waitFor(() => {
+        for (const button of view.resources().getAllByRole("button", { name: /^Reveal / }))
+          expect(button).toBeEnabled();
+      });
+      expect(view.resources().getAllByRole("listitem")).toHaveLength(5);
+      expect(view.store.getState().workspace.projectSelectedPath).toBeNull();
+      expect(workspaceService.createWorkspaceDirectory).not.toHaveBeenCalled();
+    });
+
+    it("retains visible cards during a pending removal check and rejects its late result after task replacement", async () => {
+      const view = setup(mode);
+      const reveal = () => view.resources().getByRole("button", { name: /^Reveal Content/ });
+      await waitFor(() => expect(reveal()).toBeEnabled());
+      expect(sourceService.sourceDirectoryMissing).not.toHaveBeenCalled();
+      expect(workspaceService.workspaceDirectoryMissing).not.toHaveBeenCalled();
+      vi.mocked(workspaceService.readWorkspaceDirectory).mockImplementation(async (path) => {
+        if (path === `${task.path}/content`) throw new Error("Removed");
+        return listings[path] ?? [];
+      });
+      let finish!: (missing: boolean) => void;
+      vi.mocked(workspaceService.workspaceDirectoryMissing).mockReturnValueOnce(
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+      );
+      fireEvent.click(view.resources().getByRole("button", { name: "Refresh resources" }));
+      await waitFor(() =>
+        expect(workspaceService.workspaceDirectoryMissing).toHaveBeenCalledOnce(),
+      );
+      expect(reveal()).toBeEnabled();
+      await act(async () => finish(true));
+      await waitFor(() =>
+        expect(
+          view.resources().queryByRole("button", { name: /^Reveal Content/ }),
+        ).not.toBeInTheDocument(),
+      );
+      // A second hidden-target recheck must not hide the replacement task.
+      vi.mocked(workspaceService.workspaceDirectoryMissing).mockReturnValueOnce(
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+      );
+      fireEvent.click(view.resources().getByRole("button", { name: "Refresh resources" }));
+      await waitFor(() =>
+        expect(workspaceService.workspaceDirectoryMissing).toHaveBeenCalledTimes(2),
+      );
+      const next = makeTaskSummary({
+        id: "T0002",
+        path: "/ws/epics/E0001-test/T0002-next",
+        kanban: null,
+      });
+      act(() => view.store.dispatch(workspaceLoaded(resourceSummary([next]))));
+      vi.mocked(workspaceService.readWorkspaceDirectory).mockImplementation(async (path) =>
+        path === next.path ? [entry(`${next.path}/content`)] : [],
+      );
+      view.rerender(view.content(next));
+      await waitFor(() => expect(reveal()).toBeEnabled());
+      await act(async () => finish(true));
+      expect(reveal()).toBeEnabled();
+      expect(view.resources().getByText(`${next.path}/content`)).toBeVisible();
+      expect(view.resources().queryByText(`${task.path}/content`)).not.toBeInTheDocument();
+    });
+
+    it.each([false, "denied"] as const)(
+      "keeps failed/unsafe absence observations visible (%s)",
+      async (result) => {
+        vi.mocked(sourceService.readSourceDirectory).mockRejectedValue(new Error("Read denied"));
+        vi.mocked(workspaceService.readWorkspaceDirectory).mockRejectedValue(
+          new Error("Read denied"),
+        );
+        if (result === "denied") {
+          vi.mocked(sourceService.sourceDirectoryMissing).mockRejectedValue(
+            new Error("Unsafe alias"),
+          );
+          vi.mocked(workspaceService.workspaceDirectoryMissing).mockRejectedValue(
+            new Error("Permission denied"),
+          );
+        }
+        const view = setup(mode);
+        await waitFor(() =>
+          expect(
+            view.resources().getAllByRole("button", { name: /^Reveal / })[0],
+          ).toHaveAccessibleDescription(/Read denied/),
+        );
+        expect(view.resources().getAllByRole("listitem")).toHaveLength(7);
+        for (const button of view.resources().getAllByRole("button", { name: /^Reveal / }))
+          expect(button).toBeDisabled();
+      },
+    );
+
     it("keeps Reveal last after optional Git in every Details card with intact descriptions and header refresh", async () => {
       const view = setup(mode);
       const resources = screen.getByRole("region", { name: "Task resources" });

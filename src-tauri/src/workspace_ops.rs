@@ -192,6 +192,47 @@ pub(crate) fn read_task_screenshot(
     )
 }
 
+/// Read-only absence observation, not a directory admission/navigation permit.
+/// Walk from a canonical authorized root without following aliases. Only an OS
+/// NotFound at a safe component proves absence; files, aliases and IO errors do not.
+pub(crate) fn directory_missing_beneath(root: &Path, requested: &Path) -> Result<bool, String> {
+    let root = root.canonicalize().map_err(|e| e.to_string())?;
+    if !requested.is_absolute()
+        || requested
+            .components()
+            .any(|part| !matches!(part, Component::RootDir | Component::Normal(_)))
+    {
+        return Err("Invalid directory observation path".into());
+    }
+    let relative = requested
+        .strip_prefix(&root)
+        .map_err(|_| "Directory is outside observation root")?;
+    let mut current = root;
+    for part in relative.components() {
+        current.push(part);
+        match fs::symlink_metadata(&current) {
+            Ok(metadata) if metadata.file_type().is_symlink() || !metadata.is_dir() => {
+                return Err("Directory observation encountered an alias or non-directory".into());
+            }
+            Ok(_) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(true),
+            Err(error) => return Err(error.to_string()),
+        }
+    }
+    Ok(false)
+}
+
+pub(crate) fn workspace_directory_missing(
+    workspace_root: String,
+    path: String,
+) -> Result<bool, String> {
+    let root = current_workspace_root()?;
+    if root.to_str() != Some(workspace_root.as_str()) {
+        return Err("Directory observation belongs to a different selected workspace".into());
+    }
+    directory_missing_beneath(&root, Path::new(&path))
+}
+
 pub(crate) fn read_workspace_directory(path: String) -> Result<Vec<FileTreeEntry>, String> {
     let root = current_workspace_root()?;
     files::read_directory(&NativeWorkspace, &root, &path)

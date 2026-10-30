@@ -94,6 +94,11 @@ export function runGithubAuthSetupGit(confirmed: boolean) {
   return invoke<PrerequisiteCheckResult>("run_github_auth_setup_git", { confirmed });
 }
 
+/** Exact selected-root absence observation; errors are not absence. */
+export function workspaceDirectoryMissing(workspaceRoot: string, path: string) {
+  return invoke<boolean>("workspace_directory_missing", { workspaceRoot, path });
+}
+
 export function readWorkspaceDirectory(path: string) {
   return invoke<FileTreeEntry[]>("read_workspace_directory", { path });
 }

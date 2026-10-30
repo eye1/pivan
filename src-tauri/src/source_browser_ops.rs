@@ -107,6 +107,9 @@ use pivan_domain::workspace::files::FileTreeEntry;
 struct NativeSource;
 
 impl SourceAccess for NativeSource {
+    fn directory_missing(&self, root: &Path, path: &Path) -> Result<bool, String> {
+        crate::workspace_ops::directory_missing_beneath(root, path)
+    }
     fn canonical_path(&self, path: &Path) -> Result<PathBuf, String> {
         path.canonicalize().map_err(|e| e.to_string())
     }

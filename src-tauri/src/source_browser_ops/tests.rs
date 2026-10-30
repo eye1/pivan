@@ -46,6 +46,76 @@ impl Fixture {
 }
 
 #[test]
+fn directory_missing_observes_only_safe_configured_targets() {
+    use std::os::unix::fs::{symlink, PermissionsExt};
+    let f = Fixture::new();
+    let observe = |path: &Path| {
+        f.run(
+            serde_json::from_value(serde_json::json!({
+                "operation": "directoryMissing", "checkout": path.to_string_lossy()
+            }))
+            .unwrap(),
+        )
+    };
+    assert_eq!(observe(&f.checkout).unwrap(), false);
+    assert_eq!(observe(&f.repos.join("absent")).unwrap(), true);
+    assert_eq!(observe(&f.trees.join("absent/task")).unwrap(), true);
+    assert!(observe(&f.repos.join("../foreign")).is_err());
+    assert!(observe(&f.checkout.join("nested")).is_err());
+    assert!(observe(&f._temp.path().join("foreign")).is_err());
+    let file = f.repos.join("file");
+    fs::write(&file, "not a directory").unwrap();
+    assert!(observe(&file).is_err());
+    let alias = f.repos.join("alias");
+    symlink(f.repos.join("absent"), &alias).unwrap();
+    assert!(observe(&alias).is_err());
+    let group = f.trees.join("alias-group");
+    symlink(&f.repos, &group).unwrap();
+    assert!(observe(&group.join("absent")).is_err());
+    let denied = f.trees.join("denied");
+    fs::create_dir(&denied).unwrap();
+    fs::set_permissions(&denied, fs::Permissions::from_mode(0o000)).unwrap();
+    let result = observe(&denied.join("task"));
+    fs::set_permissions(&denied, fs::Permissions::from_mode(0o700)).unwrap();
+    assert!(result.is_err());
+}
+
+#[test]
+fn workspace_absence_is_selected_root_bound_and_rejects_unsafe_ancestors() {
+    use crate::test_support::{env_guard, IsolatedWorkspaceRootGuard};
+    use std::os::unix::fs::symlink;
+    let _env = env_guard();
+    let f = Fixture::new();
+    let root = f._temp.path().canonicalize().unwrap();
+    fs::create_dir(root.join("epics")).unwrap();
+    fs::create_dir_all(root.join(".agents/skills")).unwrap();
+    fs::write(root.join("README.md"), "fixture").unwrap();
+    fs::write(root.join("AGENTS.md"), "fixture").unwrap();
+    let _workspace = IsolatedWorkspaceRootGuard::set(&root, &root);
+    let observe = |path: &Path| {
+        crate::workspace_ops::workspace_directory_missing(
+            root.to_string_lossy().into(),
+            path.to_string_lossy().into(),
+        )
+    };
+    assert!(observe(&root.join("artifacts/E0001/T0001")).unwrap());
+    let empty = root.join("empty");
+    fs::create_dir(&empty).unwrap();
+    assert!(!observe(&empty).unwrap());
+    let alias = root.join("alias");
+    symlink(root.join("missing"), &alias).unwrap();
+    assert!(observe(&alias.join("child")).is_err());
+    fs::write(root.join("file"), "file").unwrap();
+    assert!(observe(&root.join("file/child")).is_err());
+    assert!(observe(&root.join("../foreign")).is_err());
+    assert!(crate::workspace_ops::workspace_directory_missing(
+        "/different".into(),
+        empty.to_string_lossy().into()
+    )
+    .is_err());
+}
+
+#[test]
 fn worktree_transport_rejects_primary_stale_workspace_and_unknown_fields() {
     use crate::test_support::{env_guard, EnvVarGuard, IsolatedWorkspaceRootGuard};
     use std::os::unix::fs::PermissionsExt;
