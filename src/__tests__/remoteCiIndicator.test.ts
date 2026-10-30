@@ -193,16 +193,16 @@ describe("describeRemoteCiIndicator", () => {
     });
 
     expect(view.visible).toBe(true);
-    expect(view.tooltip.split("\n")[0]).toBe("Remote CI: 1 task with failed CI");
+    expect(view.tooltip.split("\n")[0]).toBe("Remote CI: 1 task with unresolved CI alarms");
     expect(view.tooltip).toContain("Failed requests: 1");
     expect(view.tooltip).not.toContain("Pending remote CI tasks:");
     expect(view.tooltip).not.toContain("- E0007/T0692");
-    expect(view.tooltip).toContain("Failed remote CI tasks:");
+    expect(view.tooltip).toContain("Unresolved remote CI tasks:");
     expect(view.tooltip).toContain("- E0007/T0679 async-task-linked-remote-ci-hygiene");
     expect(view.tooltip).not.toContain("Unavailable remote CI tasks:");
     expect(view.tooltip).toContain("Monitoring: 1 unresolved request (includes failed requests)");
     expect(view.tooltip).toContain("Unavailable requests: 1");
-    expect(view.tooltip.indexOf("Failed remote CI tasks:")).toBeLessThan(
+    expect(view.tooltip.indexOf("Unresolved remote CI tasks:")).toBeLessThan(
       view.tooltip.indexOf("Monitoring:"),
     );
   });
@@ -225,7 +225,7 @@ describe("describeRemoteCiIndicator", () => {
     const lines = view.tooltip.split("\n");
 
     expect(lines.filter((line) => line.startsWith("- "))).toHaveLength(5);
-    expect(view.tooltip).toContain("…and 2 more failed tasks");
+    expect(view.tooltip).toContain("…and 2 more unresolved tasks");
   });
 
   it("fails closed for malformed raw payloads", () => {
@@ -236,7 +236,7 @@ describe("describeRemoteCiIndicator", () => {
     });
 
     expect(view.label).toBe("☁ CI !");
-    expect(view.tooltip).toContain("Remote CI: failed CI (task count unavailable)");
+    expect(view.tooltip).toContain("Remote CI: unresolved CI alarms (task count unavailable)");
     expect(view.tooltip).toContain("Failed requests: 1");
     expect(view.tooltip).not.toContain("Changed task files:");
     expect(view.tooltip).not.toContain("Pending remote CI tasks:");
@@ -273,17 +273,17 @@ describe("describeRemoteCiIndicator", () => {
     const before = structuredClone(input);
     const view = describeRemoteCiIndicator({ snapshot: input, inFlight: false, lastError: null });
     expect(view.label).toBe("☁ CI ! 3");
-    expect(view.tooltip.split("\n")[0]).toBe("Remote CI: 3 tasks with failed CI");
+    expect(view.tooltip.split("\n")[0]).toBe("Remote CI: 3 tasks with unresolved CI alarms");
     expect(view.tooltip).toContain("Failed requests: 4");
     expect(view.tooltip.split("\n").filter((line) => line.startsWith("- "))).toEqual([
-      "- E0005/T1239 prevent-background-webkit-ui-termination",
-      "- E0005/T1249 bound-ci-dependency-downloads (2 failed requests)",
-      "- E0005/T1251 resume-search-session-run-ids",
+      "- E0005/T1239 prevent-background-webkit-ui-termination — classification unavailable",
+      "- E0005/T1249 bound-ci-dependency-downloads (2 failed requests) — classification unavailable",
+      "- E0005/T1251 resume-search-session-run-ids — classification unavailable",
     ]);
     expect(view.tooltip).not.toMatch(/Pending remote|…and|Changed task files|0 resolved/);
     expect(view.tooltip).toContain("Monitoring: 4 unresolved requests (includes failed requests)");
     expect(view.tooltip).toContain(`Checked: ${input.checkedAt}`);
-    expect(view.ariaLabel).toContain("Remote CI: 3 tasks with failed CI");
+    expect(view.ariaLabel).toContain("Remote CI: 3 tasks with unresolved CI alarms");
     expect(input).toEqual(before);
   });
 
@@ -315,10 +315,13 @@ describe("describeRemoteCiIndicator", () => {
     });
     const lines = view.tooltip.split("\n");
     expect(view.label).toBe("☁ CI ! 7");
-    expect(lines.slice(0, 2)).toEqual(["Remote CI: 7 tasks with failed CI", "Error: latest error"]);
+    expect(lines.slice(0, 2)).toEqual([
+      "Remote CI: 7 tasks with unresolved CI alarms",
+      "Error: latest error",
+    ]);
     expect(lines.filter((line) => line.startsWith("- "))).toHaveLength(5);
     expect(view.tooltip).toContain("- E0005/T2000 failed-0 (3 failed requests)");
-    expect(view.tooltip).toContain("…and 2 more failed tasks");
+    expect(view.tooltip).toContain("…and 2 more unresolved tasks");
     expect(view.tooltip).not.toContain("pending/kanban");
     expect(view.tooltip).not.toContain("Pending remote CI tasks:");
     expect(view.tooltip).not.toContain("Runner-owned merge pending tasks:");
@@ -350,9 +353,9 @@ describe("describeRemoteCiIndicator", () => {
     });
     expect(view.visible).toBe(true);
     expect(view.label).toBe("☁ CI !");
-    expect(view.tooltip).toContain("Remote CI: failed CI (task count unavailable)");
+    expect(view.tooltip).toContain("Remote CI: unresolved CI alarms (task count unavailable)");
     expect(view.tooltip).toContain("Failed requests: 2");
-    expect(view.tooltip).not.toContain("Failed remote CI tasks:");
+    expect(view.tooltip).not.toContain("Unresolved remote CI tasks:");
     expect(view.tooltip).not.toContain("Changed task files:");
     expect(view.tooltip).not.toContain("0 failed");
   });
@@ -366,8 +369,8 @@ describe("describeRemoteCiIndicator", () => {
     const before = structuredClone(input);
     const view = describeRemoteCiIndicator({ snapshot: input, inFlight: false, lastError: null });
     expect(view.label).toBe("☁ CI ! 1");
-    expect(view.tooltip.split("\n")[0]).toBe("Remote CI: 1 task with failed CI");
-    expect(view.ariaLabel).toContain("Remote CI: 1 task with failed CI");
+    expect(view.tooltip.split("\n")[0]).toBe("Remote CI: 1 task with unresolved CI alarms");
+    expect(view.ariaLabel).toContain("Remote CI: 1 task with unresolved CI alarms");
     expect(view.tooltip).toContain("Failed requests: 3");
     expect(view.tooltip).toContain("- E0005/T1258 scope (3 failed requests)");
     expect(input).toEqual(before);
@@ -387,9 +390,9 @@ describe("describeRemoteCiIndicator", () => {
     });
     expect(view.label).toBe("☁ CI ! 3");
     expect(view.tooltip.split("\n").filter((line) => line.startsWith("- "))).toEqual([
-      "- E0005/T1258 scope (2 failed requests)",
-      "- E0006/T1258 scope",
-      "- E0005/T1258 scope",
+      "- E0005/T1258 scope (2 failed requests) — classification unavailable",
+      "- E0006/T1258 scope — classification unavailable",
+      "- E0005/T1258 scope — classification unavailable",
     ]);
   });
 
@@ -405,7 +408,7 @@ describe("describeRemoteCiIndicator", () => {
     });
     expect(view.label).toBe("☁ CI ! 7");
     expect(view.tooltip.split("\n").filter((line) => line.startsWith("- "))).toHaveLength(5);
-    expect(view.tooltip).toContain("…and 2 more failed tasks");
+    expect(view.tooltip).toContain("…and 2 more unresolved tasks");
     expect(view.tooltip).toContain("Failed requests: 9");
   });
 
@@ -459,7 +462,7 @@ describe("describeRemoteCiIndicator", () => {
       lastError: "monitor failed",
     });
     expect(view.label).toBe("☁ CI !");
-    expect(view.tooltip).not.toContain("Failed remote CI tasks:");
+    expect(view.tooltip).not.toContain("Unresolved remote CI tasks:");
     expect(view.tooltip).not.toContain("Failed requests:");
     expect(view.tooltip.split("\n")[0]).toBe("Remote CI monitoring error");
   });

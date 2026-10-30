@@ -32,7 +32,11 @@ def provider_run(query, repository, witness, selected=None):
         or raw.get("html_url") != f"https://github.com/{repository['owner']}/{repository['name']}/actions/runs/{rid}"
         or raw.get("head_sha") != witness.get("headSha")
         or raw.get("head_branch") != (witness.get("branch") or witness.get("headBranch"))
-        or raw.get("event") != "push" or type(raw.get("workflow_id")) is not int or raw["workflow_id"] <= 0
+        # Same-repository PR runs carry the enrolled head/branch, not necessarily
+        # a retained pull_requests array (GitHub may return it empty after merge).
+        # This binds raw evidence only; inclusion/applicability remain caller-owned.
+        or not supported_event(repository, raw)
+        or type(raw.get("workflow_id")) is not int or raw["workflow_id"] <= 0
         or not raw.get("path") or not raw.get("name")
         or any(value is not None and raw.get(field) != value for field, value in (
             ("name", workflow.get("name") or witness.get("workflowName")),
@@ -42,6 +46,13 @@ def provider_run(query, repository, witness, selected=None):
         or (witness.get("workflowDatabaseId") and raw["workflow_id"] != witness["workflowDatabaseId"])):
         raise RuntimeError("rerun CI proof unavailable: provider attempt identity mismatch")
     return raw
+
+
+def supported_event(repository, raw):
+    return (raw.get("event") == "push"
+            or (raw.get("event") == "pull_request"
+                and isinstance(raw.get("head_repository"), dict)
+                and raw["head_repository"].get("full_name") == f"{repository['owner']}/{repository['name']}"))
 
 
 def single_workflow_run(query, repository, witness, workflow):
@@ -60,7 +71,7 @@ def single_workflow_run(query, repository, witness, workflow):
         raise RuntimeError("startup CI proof unavailable: missing workflow identity or ambiguous attempt")
     raw = provider_run(query, repository, {**witness, "attempt": None, "run_attempt": None,
         "workflowName": None, "workflow": {**workflow, "name": None}})
-    if (raw["run_attempt"] != 1 or raw["name"] not in (workflow["name"], workflow["path"])
+    if (raw.get("event") != "push" or raw["run_attempt"] != 1 or raw["name"] not in (workflow["name"], workflow["path"])
         or (witness.get("runUrl") or witness.get("url")) != raw["html_url"]
         or any(witness.get(field) is not None and witness[field] != raw.get(provider_field)
                for field, provider_field in (("createdAt", "created_at"), ("updatedAt", "updated_at")))):

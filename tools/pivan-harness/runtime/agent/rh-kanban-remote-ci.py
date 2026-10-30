@@ -1414,7 +1414,8 @@ def candidate_runs(request: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 @provider_cached
-def retained_provider_run(request: dict[str, Any], receipt: dict[str, Any], runs: list[dict[str, Any]]) -> dict[str, Any] | None:
+def retained_provider_run(request: dict[str, Any], receipt: dict[str, Any], runs: list[dict[str, Any]],
+                          *, explain: bool = False) -> dict[str, Any] | None:
     """Bounded exact lookup, not archival search or trust in a retained ID alone."""
     matches = [run for run in runs if run_id(run) == receipt.get("runId")]
     if receipt.get("conclusion") == "failure" and not receipt.get("checks"):
@@ -1433,7 +1434,9 @@ def retained_provider_run(request: dict[str, Any], receipt: dict[str, Any], runs
             current = matches[0] if len(matches) == 1 else attempts.manifest(
                 attempts.provider_run(gh_json, request["repository"], receipt))
             return attempts.associate(gh_json, request["repository"], {**receipt, "workflow": request["workflow"]}, current)
-        except (RuntimeError, KeyError, TypeError, ValueError):
+        except (RuntimeError, KeyError, TypeError, ValueError) as exc:
+            if explain:
+                raise RuntimeError(f"original provider run/attempt association refused: {exc}") from exc
             return None
     if not matches:
         rid = receipt.get("runId")
@@ -1448,7 +1451,7 @@ def retained_provider_run(request: dict[str, Any], receipt: dict[str, Any], runs
         # attempt or identity is never repaired by a green aggregate badge.
         if (not isinstance(raw, dict) or raw.get("id") != rid or raw.get("run_attempt") != 1
             or (raw.get("repository") or {}).get("full_name") != f"{repository['owner']}/{repository['name']}"
-            or raw.get("event") != "push"
+            or not attempts.supported_event(repository, raw)
             or (request["workflow"].get("path") and raw.get("path") != request["workflow"]["path"])
             or (request["workflow"].get("id") and str(raw.get("workflow_id")) != str(request["workflow"]["id"]))):
             return None
@@ -1683,7 +1686,7 @@ def retrospective_feature_success(metadata: dict[str, Any], feature: dict[str, A
         failures = []
         for failed, context, runs in ([(item, feature, feature_runs) for item in retained_failures]
                                       + [(item, query, base_runs) for item in retained_base_failures]):
-            provider = retained_provider_run(context, failed, runs)
+            provider = retained_provider_run(context, failed, runs, explain=True)
             if provider is None or not run_terminal_failure(provider):
                 return None, "stranded CI proof unavailable: missing/ambiguous original provider run or attempt"
             failures.append((provider, failed.get("checks") or [], context is query))
@@ -2298,6 +2301,45 @@ def operation_lock(path: Path, *, name: str = "remote-ci-operation.lock"):
                 fcntl.flock(handle, fcntl.LOCK_UN)
 
 
+def request_diagnostics(requests: list[dict[str, Any]], history: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Observation-only classification; never coverage, persisted state or authority.
+
+    A raw failed state includes cancellations. Only positively observed executable
+    failures get that label; absent/mixed/incomplete proof stays visibly unknown.
+    """
+    details = []
+    for request in requests:
+        if not isinstance(request, dict) or request.get("state") != "failed":
+            continue
+        observation = request.get("lastObservation") or {}
+        adverse = [entry for entry in history
+                   if request["requestId"] in (entry.get("requestIds") or [])
+                   and entry.get("conclusion") in FAILURE_CONCLUSIONS
+                   and repository_equal(entry.get("repository"), request["repository"])
+                   and entry.get("epicId") == request.get("epicId") and entry.get("taskId") == request.get("taskId")
+                   and workflow_equal(entry.get("workflow"), request["workflow"])]
+        if observation.get("conclusion") in FAILURE_CONCLUSIONS:
+            adverse.append(observation)
+        executable = any(job.get("status") == "completed" and job.get("conclusion") in FAILURE_CONCLUSIONS - {"cancelled"}
+                         for entry in adverse for job in entry.get("checks") or [])
+        cancellation = bool(adverse) and all(
+            entry.get("status") == "completed" and entry.get("conclusion") == "cancelled"
+            and entry.get("checks") and all(job.get("status") == "completed"
+                and job.get("conclusion") in {"cancelled", "success", "skipped"} for job in entry["checks"])
+            for entry in adverse)
+        category = "executable-failure" if executable else "historical-cancellation" if cancellation else "unknown"
+        detail = {"requestId": request["requestId"], "category": category}
+        if observation.get("error"):
+            detail["reason"] = " ".join(str(observation["error"]).split())[:500]
+        rid = observation.get("runId")
+        url = observation.get("runUrl")
+        repository = request["repository"]
+        if type(rid) is int and rid > 0 and url == f"https://github.com/{repository['owner']}/{repository['name']}/actions/runs/{rid}":
+            detail["runUrl"] = url
+        details.append(detail)
+    return details
+
+
 def observe_kanban(path: Path, *, allow_merge: bool = False, request_id: str | None = None,
                    expected_head: str | None = None, expected_generation: int | None = None) -> dict[str, Any]:
     # Idle observation is read-only: do not allocate scratch or a lock inode.
@@ -2335,7 +2377,8 @@ def observe_kanban(path: Path, *, allow_merge: bool = False, request_id: str | N
                     "failed": sum(item.get("state") == "failed" for item in requests),
                     "unavailable": len(requests),
                     "mergePending": sum(item.get("state") == "merge-pending" for item in requests),
-                    "error": str(exc)}
+                    "error": str(exc),
+                    "requestDiagnostics": request_diagnostics(requests, (current.get("remoteCi") or {}).get("runHistory") or [])}
 
 
 @provider_cached
@@ -2508,6 +2551,7 @@ def _observe_kanban(path: Path, *, allow_merge: bool, request_id: str | None,
         changed = atomic_write_if_changed(path, original, metadata, observation_only=request_id is None,
                                           expected_identity=target_identity)
     result = {"path": str(path), "changed": changed, "active": len(active), "resolved": resolved, "failed": failed, "unavailable": unavailable + deferred, "mergePending": merge_pending}
+    result["requestDiagnostics"] = request_diagnostics(active, history)
     if budget_error:
         result["error"] = budget_error
     return result

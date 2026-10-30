@@ -111,8 +111,8 @@ prove adoption in the installed app.
   and capped repair-prompt evidence remain unfiltered; Copy is not a raw snapshot.
   Remote failure remains independent.
   Only explicit repair gestures navigate/open confirmation; snapshots never navigate.
-- Remote toolbar attention is errors-only: failed hosted checks show `☁ CI ! <count>`
-  for distinct tasks with failed CI, not failed requests. Full normalized task paths
+- Remote toolbar attention is errors-only: retained adverse CI obligations show `☁ CI ! <count>`
+  for distinct tasks with unresolved CI alarms, not failed requests. Full normalized task paths
   (separators and optional `/kanban.json` suffix) are identities; display labels and
   equal task IDs across epics/workspaces are not. Detail request totals must reconcile
   with the native failed aggregate before an exact task count is shown. Missing,
@@ -123,10 +123,12 @@ prove adoption in the installed app.
   retains precedence over snapshot error. Unavailable request counts alone (including
   active/runner-merge-pending combinations) render no badge or warning. Native request
   counts/evidence remain unchanged; hidden observations do not imply success or waive gates.
-- The error tooltip leads with tasks with failed CI (or task-count-unavailable or
-  monitoring-error explanation), then the exact selected error and explicitly labeled
-  aggregate failed requests. Only identifiable failed task rows share the five-row
-  allowance, preserving first-seen order and combining normalized duplicate paths;
+- The error tooltip leads with tasks with unresolved CI alarms (or task-count-unavailable
+  or monitoring-error explanation), then the exact selected error and explicitly labeled
+  aggregate failed requests (retained adverse obligations, not necessarily current failing
+  jobs). Only identifiable adverse task rows share the five-row
+  allowance, prioritizing known executable failures, otherwise preserving first-seen
+  order and combining normalized duplicate paths;
   multiplicity is labeled `(N failed requests)`. Overflow counts unique omitted failed
   tasks, while the headline uses the full array, never the clipped row count. Partial
   detail may retain useful rows but cannot promise an exact task total. Zero native
@@ -537,6 +539,38 @@ now also settles under this explicitly authorized applicability rule.
 Source delivery is not installed adoption. Compatible release/install and live
 verification remain separately authorized; no incident metadata edits, provider
 mutations, worker starts or lifecycle/merge authority follow from this proof.
+
+## Recovered-CI alarm diagnostics (T1460)
+
+Exact attempt association also accepts `pull_request` runs whose provider
+`head_repository.full_name` equals the enrolled repository. Repository/run/workflow/
+head/branch/attempt and complete attempt-scoped raw jobs still have to match.
+Forks, `pull_request_target`, unknown events and missing head-repository binding
+refuse; the push-only startup/applicability proofs are unchanged. This corrects
+association of cancelled same-repository PR runs, not workflow equivalence.
+Renamed Linux jobs or a separate successful macOS nightly cannot silently satisfy
+an old cancelled heavy job. Actual same-job successful coverage uses the existing
+inclusion/order/effective-obligation owner; unsupported applicability stays active.
+
+The observer adds observation-only `items[].requestDiagnostics` entries for each
+failed-state active request: immutable `requestId`, `category` (`executable-failure`,
+`historical-cancellation`, or `unknown`), optional bounded `reason` and exact `runUrl`.
+No persisted schema/history migration or new totals are introduced. Native retains
+these entries in snapshot `raw`; old readers and aggregates keep their semantics.
+A positively observed adverse executable job leads over cancellation history. Only
+complete cancellation-only receipts get the historical category; missing/incomplete
+proof remains unknown. Classification is not coverage, freshness certification,
+repair consent or alarm dismissal.
+
+The widget calls these unresolved CI alarms rather than implying current red jobs.
+Rows distinguish executable failures, historical cancellation/reconciliation unresolved
+and unclassified proof; executable failures lead within the existing five-task budget.
+Exact normalized task counts still require aggregate reconciliation. Missing, malformed,
+duplicate or incomplete diagnostic detail cannot claim exact category counts; known
+executable failure detail remains visible. Unavailable counts may overlap alarms.
+Tooltip, Copy and ARIA share the same bounded context; unavailable-only visibility,
+monitor-error precedence and independent local Check behavior are unchanged.
+Source delivery does not mutate the live incident or install/restart the operator app.
 
 ## Workflow-startup repair (T1378)
 

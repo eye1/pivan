@@ -1464,7 +1464,7 @@ describe("EditorArea component", () => {
       const remoteStatus = screen.getByRole("status", { name: /Remote CI hygiene/i });
       expect(remoteStatus.textContent).toBe(withTaskDetail ? "☁ CI ! 1" : "☁ CI !");
       expect(remoteStatus.getAttribute("aria-label")).toContain(
-        withTaskDetail ? "1 task with failed CI" : "task count unavailable",
+        withTaskDetail ? "1 task with unresolved CI alarms" : "task count unavailable",
       );
 
       advanceWorkspaceCiDelay();

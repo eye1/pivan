@@ -115,3 +115,32 @@ pub fn snapshot_from_raw(
         error: None,
     }
 }
+
+#[cfg(test)]
+mod recovered_alarm_tests {
+    use super::*;
+    #[test]
+    fn diagnostic_projection_preserves_raw_identity_and_legacy_counts() {
+        let raw: Value = serde_json::from_str(r#"{"active": 3, "failed": 2, "unavailable": 1, "items": [{
+            "path": "/fixture/epics/E9999/T1460/kanban.json", "failed": 2,
+            "requestDiagnostics": [
+                {"requestId": "original", "category": "historical-cancellation", "reason": "proof unavailable"},
+                {"requestId": "other", "category": "executable-failure"}
+            ]
+        }]}"#).unwrap();
+        let snapshot = snapshot_from_raw(
+            RemoteCiMonitorStartRequest {
+                workspace_root: "/fixture".into(),
+                interval_ms: None,
+            },
+            "2026-10-30T12:00:00Z".into(),
+            raw.clone(),
+        );
+        assert_eq!(snapshot.state, "failed");
+        assert_eq!(
+            (snapshot.active, snapshot.failed, snapshot.unavailable),
+            (3, 2, 1)
+        );
+        assert_eq!(serde_json::to_value(snapshot).unwrap()["raw"], raw);
+    }
+}
