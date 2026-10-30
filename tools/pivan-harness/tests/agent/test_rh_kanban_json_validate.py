@@ -487,7 +487,8 @@ class ValidationTests(unittest.TestCase):
             (stale / ".lock").write_text(json.dumps({"owner": "tester", "started": "2026-07-15T10:00:00Z"}) + "\n")
 
             result = subprocess.run(
-                [sys.executable, str(VALIDATOR), str(root), "--scope", "epics/E0001-fixture/T0001-selected"],
+                [sys.executable, str(VALIDATOR), str(root), "--scope", "epics/E0001-fixture/T0001-selected",
+                 "--show-out-of-scope-warnings"],
                 text=True,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
@@ -845,6 +846,91 @@ def test_unreadable_healthy_lock_is_not_suppressed(tmp_path, monkeypatch, scoped
         with pytest.raises(mod.ValidationError, match="fixture unreadable lock"):
             mod.run(task / "kanban.json")
     assert task_bytes(task) == before
+
+
+def warning_task(root, relative):
+    task = root / relative
+    task.mkdir(parents=True)
+    (task / "kanban.json").write_text(json.dumps(canonical(repositories=[])) + "\n")
+    (task / "checklist.md").write_text("# Task\n\n## Status: ✅ Done\n")
+    return task
+
+
+@pytest.mark.parametrize("noise_policy", [False, True])
+@pytest.mark.parametrize("scope_kind", ["task", "epic", "multiple", "empty", "unscoped"])
+@pytest.mark.parametrize("expand", [False, True])
+def test_cli_scoped_warning_presentation_is_read_only(tmp_path, noise_policy, scope_kind, expand):
+    unrelated = warning_task(tmp_path, "epics/E0001-unrelated/T0001-history")
+    selected = warning_task(tmp_path, "epics/E0002-selected/T0002-history")
+    # A second warning on one task proves the summary counts warnings, not tasks.
+    (unrelated / ".lock").write_text('{"owner":"tester","started":"time"}\n')
+    before = {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()}
+    args = [sys.executable, str(VALIDATOR), str(tmp_path)]
+    if scope_kind == "task":
+        args += ["--scope", str(selected / "checklist.md")]
+    elif scope_kind == "epic":
+        args += ["--scope", "E0002-selected"]
+    elif scope_kind == "multiple":
+        args += ["--scope", str(selected), "--scope", str(selected.parent), str(selected)]
+    elif scope_kind == "empty":
+        args += ["--scope"]
+    if noise_policy:
+        args += ["--local-check-noise-policy"]
+    if expand:
+        args += ["--show-out-of-scope-warnings"]
+    result = subprocess.run(args, text=True, capture_output=True)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "files: 2\nignored scratch: 0\nvalid: 2\nwarnings: 3\n" in result.stdout
+    assert "failures: 0" in result.stdout
+    if scope_kind != "unscoped" and not expand:
+        omitted = 3 if scope_kind == "empty" else 2
+        assert f"out-of-scope warnings omitted: {omitted}" in result.stdout
+        assert str(unrelated) not in result.stdout
+        assert (str(selected) in result.stdout) == (scope_kind != "empty")
+    else:
+        assert str(unrelated) in result.stdout and str(selected) in result.stdout
+        assert "out-of-scope warnings omitted" not in result.stdout
+    assert result.stderr == ""
+    assert {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()} == before
+
+
+def test_scoped_warning_cap_is_not_consumed_by_unrelated_details(tmp_path):
+    for index in range(1, 102):
+        warning_task(tmp_path, f"epics/E0001-unrelated/T{index:04d}-history")
+    selected = warning_task(tmp_path, "epics/E0002-selected/T0001-history")
+    result = subprocess.run([sys.executable, str(VALIDATOR), str(tmp_path), "--scope", str(selected)],
+                            text=True, capture_output=True)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "warnings: 102\n" in result.stdout
+    assert "out-of-scope warnings omitted: 101" in result.stdout
+    assert result.stdout.count("WARN:") == 1
+    assert str(selected) in result.stdout
+
+
+@pytest.mark.parametrize("malformed", [False, True])
+def test_cli_out_of_scope_failures_remain_visible(tmp_path, malformed):
+    unrelated = warning_task(tmp_path, "epics/E0001-unrelated/T0001-history")
+    path = unrelated / "kanban.json"
+    path.write_text("{bad json}" if malformed else json.dumps(canonical(schemaVersion=99)))
+    before = {p: p.read_bytes() for p in unrelated.iterdir()}
+    result = subprocess.run([sys.executable, str(VALIDATOR), str(tmp_path), "--scope"],
+                            text=True, capture_output=True)
+    assert result.returncode == 1
+    assert f"ERROR: {path}:" in result.stdout and "failures: 1" in result.stdout
+    assert {p: p.read_bytes() for p in unrelated.iterdir()} == before
+
+
+def test_unclassifiable_warning_path_is_not_hidden(tmp_path):
+    task = warning_task(tmp_path, "noncanonical")
+    value = canonical()
+    value["repositories"][0]["pullRequests"][0]["ci"] = {"state": "pending"}
+    (task / "checklist.md").write_text("## Status: 🟡 In progress\n")
+    (task / "kanban.json").write_text(json.dumps(value))
+    result = subprocess.run([sys.executable, str(VALIDATOR), str(tmp_path),
+                             "--local-check-noise-policy", "--scope"], text=True, capture_output=True)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "structured CI metadata" in result.stdout and "WARN:" in result.stdout
+    assert "out-of-scope warnings omitted" not in result.stdout
 
 
 if __name__ == "__main__":
