@@ -1128,6 +1128,13 @@ moved, not copied; command names, field omission/nulls and JSONL schema-v1 stay 
   walk reuse. Valid nonterminal scratch can be excluded before history, never made
   eligible. Competing claim discovery, provider bracketing, clocks, journals and
   persistence cadence remain unchanged; no native scheduling responsibility moves.
+  T1458 composes compatible fresh physical topology fields in the existing
+  ownership helper and passes registration facts only within one inspection.
+  Independent beginning/end target topology/receipt observations, separate
+  primary proof, fresh complete claims and repeated effect-boundary inspections
+  remain mandatory; partial/malformed combined output refuses. Discovery combines
+  primary top/common fields without caching across inventories. Native ownership,
+  lifecycle/status/provider fences, manual protections and all budgets stay exact.
   Clock rollback waits a full interval, completion
   resets the cadence and missed opportunities never stack.
   Wait remains capped at 60 seconds; scheduling uses the existing thread and atomic token. Selected-workspace/run identity admission and old-stop

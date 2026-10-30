@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from repository_paths import repository_path
 from worktree_paths import canonical_root, normalize_segment, worktree_path
 from task_scratch import no_symlink_components, path_identity, task_scratch_path
-from task_worktree_owner import NAME, git, git_path, owner, registration
+from task_worktree_owner import NAME, git, git_path, owner, registration, registration_paths, read_owner
 
 
 def metadata_refusal(root, task, field, problem):
@@ -206,8 +206,8 @@ def merged_proof(primary, worktree, branch, base, metadata):
     return head
 
 
-def exclusive_owner(root, task, path):
-    receipt = owner(path)
+def exclusive_owner(root, task, path, *, admin=None):
+    receipt = owner(path) if admin is None else read_owner(path, admin)
     if (receipt.get("exclusive") is not True or receipt.get("workspace") != str(root)
             or receipt.get("task") != str(task.relative_to(root))
             or receipt.get("workspaceIdentity") != path_identity(root)
@@ -518,15 +518,22 @@ def inspect(root, task, resource, tasks=(), *, manual_legacy=None, manual=False,
         references = shared_reference(root, task, resource, tasks, manual=manual, manual_legacy=manual_legacy)
     if path in (primary, root) or not path.is_dir():
         raise ValueError("primary or missing worktree is protected")
-    if manual_legacy is None:
+    if scheduled:
+        # Compose compatible fields only inside this inspection. Keep a second
+        # complete target/receipt observation below, after the independent
+        # primary probe and filesystem work; nothing is shared across calls.
+        admin, actual_common = registration_paths(path)
+        receipt = exclusive_owner(root, task, path, admin=admin)
+    elif manual_legacy is None:
         exclusive_owner(root, task, path)
     elif not manual or legacy_candidate(root, path, tasks) != (task, resource, manual_legacy):
         raise ValueError("Legacy worktree proof changed or lacks manual intent; choose Recheck")
     expected_common = Path(git_path(primary, "rev-parse", "--path-format=absolute", "--git-common-dir"))
-    actual_common = Path(git_path(path, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+    if not scheduled:
+        actual_common = Path(git_path(path, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+        admin = registration(path)
     if actual_common != expected_common:
         raise ValueError("worktree does not belong to expected primary repository")
-    admin = registration(path)
     if scheduled:
         from task_retention_discovery import target_topology
         target_topology(path)
@@ -547,8 +554,12 @@ def inspect(root, task, resource, tasks=(), *, manual_legacy=None, manual=False,
     proof = {"identity": path_identity(path), "parent": path_identity(path.parent),
              "registration": path_identity(admin), "head": head}
     if scheduled:
+        ending_admin, ending_common = registration_paths(path)
+        ending_receipt = exclusive_owner(root, task, path, admin=ending_admin)
+        if (ending_admin, ending_common, ending_receipt) != (admin, actual_common, receipt):
+            raise ValueError("scheduled ownership/topology changed during inspection; preserve")
         proof["admin"] = str(admin)
-        proof["owner"] = exclusive_owner(root, task, path)
+        proof["owner"] = ending_receipt
         proof["primary"] = path_identity(primary)
         proof["common"] = [str(expected_common), path_identity(expected_common)]
     if manual:

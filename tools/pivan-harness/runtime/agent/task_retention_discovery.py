@@ -16,7 +16,7 @@ import subprocess
 from repository_paths import canonical_root as repositories_root, repository_path
 from worktree_paths import canonical_root
 from task_scratch import no_symlink_components, path_identity
-from task_worktree_owner import NAME, git_path
+from task_worktree_owner import NAME, git_paths
 from task_retention_orphans import regular
 
 PARENT_LIMIT = 256
@@ -120,8 +120,7 @@ class Inventory:
         no_symlink_components(primary, primary.parent)
         if primary.is_symlink() or not primary.is_dir():
             raise ValueError("unresolved repository identity; primary is not a physical directory")
-        top = Path(git_path(primary, "rev-parse", "--show-toplevel"))
-        common = Path(git_path(primary, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+        top, common = map(Path, git_paths(primary, "--show-toplevel", "--git-common-dir"))
         no_symlink_components(common, primary)
         if top != primary or path_identity(common)[2] != stat.S_IFDIR:
             raise ValueError("unresolved repository identity; configured primary/common Git disagrees")
