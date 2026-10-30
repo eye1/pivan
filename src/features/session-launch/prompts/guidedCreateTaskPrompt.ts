@@ -32,6 +32,11 @@ export const GUIDED_CREATE_TASK_CHAIN_CONTRACT = [
 export const GUIDED_CREATE_TASK_CHAIN_TITLE =
   "Executable successor chains — declaration is independent of execution consent";
 
+export const GUIDED_CREATE_TASK_START_CONFIGURATION = [
+  "Leave implementation unstarted by keeping the finalized task Not started and not invoking Start without captured consent, not by nulling workflow/autonomy. When materializing ordinary new Kanban metadata, use Dispatcher-managed / A3 defaults, preserve explicit supported choices and saved HITL gates, and leave scheduler/owner/run identity absent or null under schema-v1. Do not fabricate a record for descriptive lane bookkeeping.",
+  'Before claiming creator verification success or submitting any handoff, run pivan-harness kanban-json-validate "<absolute-new-task-path>" --creation-ready for each finalized ticket. This read-only configuration check supports absent Kanban and dependency-blocked tickets without lifecycle rewrites; it is not Start eligibility, consent or installed-app readiness. Repair invalid creation configuration without clearing saved controls. An unavailable flag requires a compatible app/runtime update, not installed patches or claimed success. Finish all creator writes/checks/sweeps before handoff submission.',
+] as const;
+
 export const GUIDED_CREATE_TASK_ARTIFACT_OWNERSHIP = [
   "Ordinary create-task-stub publishes plan.md, checklist.md and trace.md without terminal-evidence.json or terminal-readiness.json. Reports and their record/validate/assess utilities are optional diagnostics, not creation, Start or completion prerequisites. Preserve any existing historical report/selector bytes and adverse observations; do not adopt tasks, manufacture certificates, or infer scheduler/worker/merge/cleanup authority from publication. Actual operation compatibility remains with its existing task identity, receipt, Start or app-operation owner.",
   "Gather the complete task contract before creation, then write the durable task contract once in plan.md: problem/motivation, desired outcome, scope/non-goals, acceptance criteria, high-level implementation strategy, analyzed context, duplicate/overlap result, constraints, risks, and assumption resolutions.",
@@ -127,6 +132,9 @@ ${GUIDED_CREATE_TASK_REQUIRED_CONTRACT.map((item) => `- ${item}`).join("\n")}
 
 ${GUIDED_CREATE_TASK_CHAIN_TITLE}:
 ${GUIDED_CREATE_TASK_CHAIN_CONTRACT.map((item) => `- ${item}`).join("\n")}
+
+New-task Start configuration — configured does not mean started:
+${GUIDED_CREATE_TASK_START_CONFIGURATION.map((item) => `- ${item}`).join("\n")}
 
 Task artifact ownership — avoid duplicating the task contract across files:
 ${GUIDED_CREATE_TASK_ARTIFACT_OWNERSHIP.map((item) => `- ${item}`).join("\n")}

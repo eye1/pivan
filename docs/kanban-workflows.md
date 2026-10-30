@@ -73,6 +73,25 @@ serializers may discard them: installation is separately authorized, and rollbac
 needs inspected persisted state plus a reviewed compatible strategy. Never delete
 unknown data automatically or patch installed runtimes to force compatibility.
 
+## New-task configuration validation (T1469)
+
+Generic schema validation intentionally accepts nullable historical workflow and
+autonomy fields. New creators separately run
+`pivan-harness kanban-json-validate "<absolute-new-task-path>" --creation-ready`
+before claiming verification success or handing off. Present new metadata uses
+Dispatcher-managed / A3 defaults (or explicit supported choices), preserving HITL
+gates and absent/null scheduler/owner/run identity. Customized descriptive handoff
+text does not excuse null configuration; pristine planning-cost repair remains
+unchanged. No Kanban record is required merely for descriptive bookkeeping.
+
+This read-only check validates configuration, not Start eligibility or consent.
+Finalized dependency-blocked tickets retain their lifecycle/blockers; creating,
+Proposed, active and terminal targets are inapplicable. Keep implementation
+unstarted through Not started status and no Start without captured consent, not
+by nulling configuration. Native claims, Stop/Pause, worker exclusion and all
+saved gates remain independent. See [CLI contract](pivan-harness-cli.md).
+New bundled instructions/flags require compatible installed adoption separately.
+
 ## Recorded PR delivery feedback (T1280)
 
 Canonical Done cards with explicitly recorded `open`/`OPEN` PRs show one persistent

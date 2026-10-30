@@ -267,6 +267,54 @@ describe("kanbanScheduler", () => {
     expect(parsed.planningSessionCostUsd).toBe(0.5);
   });
 
+  it("does not auto-repair customized null creation configuration during cost updates", () => {
+    const customized = metadata({
+      modeType: null,
+      autonomyLevel: null,
+      currentLane: "Intake",
+      substate: "Ready",
+      ownerSession: null,
+      scheduler: null,
+      handoffNextAction: "Implement the approved ticket after Start",
+      hitlGates: { qaManualSmoke: true, reviewPr: true, deployRelease: true },
+    });
+    const saved = { ...customized, opaque: { retain: [null, true] } };
+    const updated = updateKanbanPlanningSessionCostContent({
+      existingKanbanContent: JSON.stringify(saved),
+      cost: 0.125,
+      timestamp: "2026-10-30T22:00:00Z",
+    });
+    const parsed = JSON.parse(updated!);
+    expect(parsed).toEqual({
+      ...saved,
+      planningSessionCostUsd: 0.125,
+      lastUpdated: "2026-10-30T22:00:00Z",
+    });
+    const candidate = task({
+      statusText: "🟡 Not started",
+      taskCreationState: "finalized",
+      kanban: parsed,
+    });
+    expect(deriveSingleCardDispatcherEligibility(candidate).reasons).toEqual([
+      "Workflow mode must be Dispatcher-managed.",
+      "Autonomy level must be A1 or higher.",
+    ]);
+    const corrected = { ...parsed, modeType: "Dispatcher-managed", autonomyLevel: "A3" };
+    expect(
+      deriveSingleCardDispatcherEligibility({ ...candidate, kanban: corrected }).eligible,
+    ).toBe(true);
+    for (const control of ["stopRequested", "pauseRequested"] as const) {
+      expect(
+        deriveSingleCardDispatcherEligibility({
+          ...candidate,
+          kanban: { ...corrected, scheduler: scheduler({ runState: "idle", [control]: true }) },
+        }).eligible,
+      ).toBe(false);
+    }
+    expect(parsed.modeType).toBeNull();
+    expect(parsed.scheduler).toBeNull();
+  });
+
   it("updates dispatcher scheduler cost in canonical kanban.json", () => {
     const existing = JSON.stringify(
       metadata({

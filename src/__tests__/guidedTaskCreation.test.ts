@@ -234,6 +234,37 @@ const guidedCreatePromptSeed = readFileSync(
   "utf8",
 );
 
+it("requires the executable creation configuration check in direct and compiled template rendering", async () => {
+  vi.mocked(readWorkspacePromptTemplate).mockResolvedValueOnce({
+    id: "guided-create-task",
+    relativePath: "guided-create-task.md",
+    path: "pivan-bundled://guided-create-task.md",
+    content: guidedCreatePromptSeed,
+  });
+  const input = {
+    workspace,
+    intake: {
+      idea: "Create a correctly configured unstarted task",
+      category: "general" as const,
+      target: { mode: "existing" as const, epicId: "E0007" },
+    },
+  };
+  for (const prompt of [
+    buildGuidedCreateTaskPrompt(input),
+    await buildWorkspaceGuidedCreateTaskPrompt(input),
+  ]) {
+    expect(prompt).toContain(
+      'pivan-harness kanban-json-validate "<absolute-new-task-path>" --creation-ready',
+    );
+    expect(prompt).toContain("Dispatcher-managed / A3 defaults");
+    expect(prompt).toContain("not by nulling workflow/autonomy");
+    expect(prompt).toContain("saved HITL gates");
+    expect(prompt).toContain("scheduler/owner/run identity absent or null");
+    expect(prompt).toContain("before handoff submission");
+    expect(prompt).not.toContain("captured operator opt-in");
+  }
+});
+
 it("routes future packets by section in fallback and real customized workspace rendering", async () => {
   vi.mocked(readWorkspacePromptTemplate).mockResolvedValueOnce({
     id: "guided-create-task",
