@@ -2,7 +2,7 @@
 
 Pivan keeps this file as the lightweight published release-note index and current-cycle entry point. Feature branches add task-time entries as separate files under `release-notes/unreleased/`; release-cut work validates and promotes those fragments into one file per shipped version under `release-notes/releases/` so agents can open this index without reading all historical bodies.
 
-**Current app version:** 0.2.35
+**Current app version:** 0.2.36
 **Version source of truth:** `package.json` `version`, mirrored into `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml` and checked by `npm run version:check`.
 
 ## Unreleased
@@ -24,6 +24,7 @@ Use this section for changes that have already been promoted into the published 
 
 ## Published releases
 
+- [0.2.36 — 2026-10-30](release-notes/releases/0.2.36.md)
 - [0.2.35 — 2026-10-30](release-notes/releases/0.2.35.md)
 - [0.2.34 — 2026-10-29](release-notes/releases/0.2.34.md)
 - [0.2.33 — 2026-10-28](release-notes/releases/0.2.33.md)
