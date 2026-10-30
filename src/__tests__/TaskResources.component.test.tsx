@@ -769,8 +769,8 @@ describe.each(["kanban", "cockpit"] as const)(
       expect(reveal()).toBe(button);
       expect(button.closest("li")).toBe(row);
       expect(within(row).getByText(checkout.path)).toBeVisible();
-      expect(button).toBeDisabled();
-      expect(button).toHaveAccessibleDescription(/Loading admitted source catalog/);
+      expect(button).toBeEnabled();
+      expect(button).toHaveAccessibleDescription("Reveal this folder in the file tree.");
       expect(within(row).getByRole("group", { name: /^Worktree details/ })).toBe(details);
       expect(details).toHaveFocus();
       await act(async () => {});
@@ -799,6 +799,11 @@ describe.each(["kanban", "cockpit"] as const)(
       const sourceReads = vi.mocked(sourceService.readSourceDirectory).mock.calls.length;
       const localReads = vi.mocked(workspaceService.readWorkspaceDirectory).mock.calls.length;
       const catalogReads = vi.mocked(sourceService.readSourceCatalog).mock.calls.length;
+      fireEvent.focus(window);
+      await act(async () => {});
+      expect(sourceService.readSourceDirectory).toHaveBeenCalledTimes(sourceReads);
+      expect(workspaceService.readWorkspaceDirectory).toHaveBeenCalledTimes(localReads);
+      expect(sourceService.readSourceCatalog).toHaveBeenCalledTimes(catalogReads);
       const updated = makeTaskSummary({
         ...task,
         kanban: makeKanbanMetadata({
@@ -834,7 +839,7 @@ describe.each(["kanban", "cockpit"] as const)(
           view.store.dispatch(gitInventoryLoadStarted());
         });
         expect(button()).toBe(original);
-        expect(button()).toBeDisabled();
+        expect(button()).toBeEnabled();
         expect(view.resources().getByRole("button", { name: /^Reveal Content/ })).toBeEnabled();
         await act(async () => finish([checkout, primary, other]));
         act(() => view.store.dispatch(allReposGitStatusRefreshed([dirty(), resourceGit(other)])));
@@ -844,6 +849,162 @@ describe.each(["kanban", "cockpit"] as const)(
       expect(workspaceService.readWorkspaceDirectory).toHaveBeenCalledTimes(localReads);
       expect(view.store.getState().sourceBrowser.selected).toBeNull();
       expect(view.store.getState().uiPrefs.sidebarHidden).toBe(true);
+    });
+
+    it("performs Git and freshly validated Reveal while catalog, inventory and shallow replacements are pending", async () => {
+      vi.mocked(gitService.listAllGitChanges).mockResolvedValue([dirty(), resourceGit(other)]);
+      const view = setup(mode);
+      const reveal = () => view.resources().getByRole("button", { name: /^Reveal app · Worktree/ });
+      const git = () =>
+        view.resources().getByRole("button", { name: /^Open app · Worktree.*in Git view/ });
+      await waitFor(() => expect(git()).toBeEnabled());
+      const original = reveal();
+      let finishCatalog!: (catalog: sourceService.SourceCheckout[]) => void;
+      let finishInventory!: (statuses: ReturnType<typeof dirty>[]) => void;
+      let finishDirectory!: (entries: FileTreeEntry[]) => void;
+      vi.mocked(sourceService.readSourceCatalog).mockReturnValueOnce(
+        new Promise((resolve) => {
+          finishCatalog = resolve;
+        }),
+      );
+      vi.mocked(gitService.listAllGitChanges).mockReturnValueOnce(
+        new Promise((resolve) => {
+          finishInventory = resolve;
+        }),
+      );
+      let holdDirectory = true;
+      vi.mocked(sourceService.readSourceDirectory).mockImplementation(async (path) => {
+        if (path === checkout.path && holdDirectory) {
+          holdDirectory = false;
+          return new Promise((resolve) => {
+            finishDirectory = resolve;
+          });
+        }
+        return [entry(`${path}/source child`)];
+      });
+      fireEvent.click(view.resources().getByRole("button", { name: "Refresh resources" }));
+      try {
+        expect(reveal()).toBe(original);
+        expect(reveal()).toBeEnabled();
+        expect(git()).toBeEnabled();
+        fireEvent.click(git());
+        expect(view.store.getState().uiPrefs.gitRepositoryReveal?.repoRoot).toBe(checkout.path);
+        fireEvent.click(reveal());
+        await waitFor(() =>
+          expect(view.store.getState().sourceBrowser.selected).toBe(checkout.path),
+        );
+        expect(view.store.getState().uiPrefs.filesSubtab).toBe("sources");
+      } finally {
+        await act(async () => {
+          finishCatalog([checkout, primary, other]);
+          finishInventory([dirty(), resourceGit(other)]);
+          finishDirectory([]);
+        });
+      }
+      expect(reveal()).toBeEnabled();
+      expect(view.onOpenArtifact).not.toHaveBeenCalled();
+    });
+
+    it.each(["catalog", "inventory", "directory"] as const)(
+      "does not mistake a pending %s retry for recovery from a completed error",
+      async (surface) => {
+        vi.mocked(gitService.listAllGitChanges).mockResolvedValue([dirty(), resourceGit(other)]);
+        const view = setup(mode);
+        const reveal = () =>
+          view.resources().getByRole("button", { name: /^Reveal app · Worktree/ });
+        const git = () =>
+          view.resources().getByRole("button", { name: /^Open app · Worktree.*in Git view/ });
+        const refresh = () =>
+          fireEvent.click(view.resources().getByRole("button", { name: "Refresh resources" }));
+        await waitFor(() => expect(git()).toBeEnabled());
+        if (surface === "catalog")
+          vi.mocked(sourceService.readSourceCatalog).mockRejectedValueOnce(
+            new Error("Check denied"),
+          );
+        if (surface === "inventory")
+          vi.mocked(gitService.listAllGitChanges).mockRejectedValueOnce(new Error("Check denied"));
+        if (surface === "directory")
+          vi.mocked(sourceService.readSourceDirectory).mockImplementation(async (path) => {
+            if (path === checkout.path) throw new Error("Check denied");
+            return [];
+          });
+        refresh();
+        await waitFor(() => expect(reveal()).toHaveAccessibleDescription(/Check denied/));
+        let finish!: () => void;
+        if (surface === "catalog")
+          vi.mocked(sourceService.readSourceCatalog).mockReturnValueOnce(
+            new Promise((resolve) => {
+              finish = () => resolve([checkout, primary, other]);
+            }),
+          );
+        if (surface === "inventory")
+          vi.mocked(gitService.listAllGitChanges).mockReturnValueOnce(
+            new Promise((resolve) => {
+              finish = () => resolve([dirty(), resourceGit(other)]);
+            }),
+          );
+        if (surface === "directory")
+          vi.mocked(sourceService.readSourceDirectory).mockImplementation(async (path) => {
+            if (path === checkout.path)
+              return new Promise((resolve) => {
+                finish = () => resolve([]);
+              });
+            return [];
+          });
+        refresh();
+        try {
+          expect(reveal()).toBeDisabled();
+          expect(git()).toBeDisabled();
+          expect(reveal()).toHaveAccessibleDescription(/Check denied/);
+          fireEvent.click(git());
+          expect(view.store.getState().uiPrefs.sidebarHidden).toBe(true);
+          await waitFor(() => expect(finish).toBeDefined());
+        } finally {
+          await act(async () => finish());
+        }
+        await waitFor(() => expect(git()).toBeEnabled());
+        expect(reveal()).toBeEnabled();
+      },
+    );
+
+    it("rechecks on actual Details reopen and task identity change without reusing another task observation", async () => {
+      const view = setup(mode);
+      await waitFor(() =>
+        expect(view.resources().getByRole("button", { name: /^Reveal Content/ })).toBeEnabled(),
+      );
+      const reads = vi.mocked(sourceService.readSourceDirectory).mock.calls.length;
+      const catalogs = vi.mocked(sourceService.readSourceCatalog).mock.calls.length;
+      view.rerender(<Browser />);
+      view.rerender(view.content());
+      await waitFor(() =>
+        expect(sourceService.readSourceDirectory).toHaveBeenCalledTimes(reads + 3),
+      );
+      expect(sourceService.readSourceCatalog).toHaveBeenCalledTimes(catalogs + 1);
+      const next = makeTaskSummary({
+        ...task,
+        id: "T0002",
+        path: "/ws/epics/E0001-test/T0002-next",
+      });
+      act(() => view.store.dispatch(workspaceLoaded(resourceSummary([task, next]))));
+      let finish!: (entries: FileTreeEntry[]) => void;
+      vi.mocked(sourceService.readSourceDirectory).mockImplementation(async (path) => {
+        if (path === checkout.path)
+          return new Promise((resolve) => {
+            finish = resolve;
+          });
+        return [];
+      });
+      view.rerender(view.content(next));
+      const reveal = view.resources().getByRole("button", { name: /^Reveal app · Worktree/ });
+      expect(reveal).toBeDisabled();
+      try {
+        await waitFor(() => expect(finish).toBeDefined());
+        expect(reveal).toHaveAccessibleDescription(/Checking directory/);
+      } finally {
+        await act(async () => finish([]));
+      }
+      expect(reveal).toBeEnabled();
+      expect(view.onOpenArtifact).not.toHaveBeenCalled();
     });
 
     it("retains unavailable display on refresh failures, recovers explicitly and discards authoritative removal/branch replacement", async () => {

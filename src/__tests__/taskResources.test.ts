@@ -159,31 +159,51 @@ describe("conservative task resources", () => {
       ).toContain("Conflicting checkout evidence");
     }
   });
-  it.each(["unknown", "loading", "failed"])(
-    "never claims a worktree available from %s inventory",
-    (phase) => {
-      const checkout = resourceCheckout();
-      const ready = project([resourceRepo()], [checkout], [resourceGit(checkout)]).find(
-        (row) => row.role === "Worktree",
-      )!;
-      const retained = project([resourceRepo()], [checkout], [resourceGit(checkout)], phase).find(
-        (row) => row.role === "Worktree",
-      )!;
-      expect(retained).toMatchObject({ id: ready.id, path: checkout.path, source: checkout });
-      expect(retained.reason).toContain("inventory");
-      expect(
-        project([resourceRepo()], [checkout], [], phase).find((row) => row.role === "Worktree")
-          ?.path,
-      ).toBeNull();
-      expect(
-        project(
-          [resourceRepo()],
-          [checkout],
-          [resourceGit(checkout)],
-          "ready",
-          "Catalog failed",
-        ).every((row) => row.reason === "Catalog failed"),
-      ).toBe(true);
-    },
-  );
+  it("uses retained exact association while loading but never invents initial evidence", () => {
+    const checkout = resourceCheckout();
+    const pending = project([resourceRepo()], [checkout], [resourceGit(checkout)], "loading");
+    expect(pending.find((row) => row.role === "Worktree")).toMatchObject({
+      path: checkout.path,
+      reason: null,
+    });
+    expect(
+      projectTaskSources(
+        [resourceRepo()],
+        [checkout],
+        { phase: "loading", error: null, statuses: null },
+        null,
+      ).find((row) => row.role === "Worktree")?.reason,
+    ).toContain("inventory");
+    expect(
+      project(
+        [resourceRepo()],
+        [checkout],
+        [resourceGit(checkout, { branch: "other" })],
+        "loading",
+      ).find((row) => row.role === "Worktree")?.path,
+    ).toBeNull();
+  });
+  it.each(["unknown", "failed"])("never claims a worktree available from %s inventory", (phase) => {
+    const checkout = resourceCheckout();
+    const ready = project([resourceRepo()], [checkout], [resourceGit(checkout)]).find(
+      (row) => row.role === "Worktree",
+    )!;
+    const retained = project([resourceRepo()], [checkout], [resourceGit(checkout)], phase).find(
+      (row) => row.role === "Worktree",
+    )!;
+    expect(retained).toMatchObject({ id: ready.id, path: checkout.path, source: checkout });
+    expect(retained.reason).toContain("inventory");
+    expect(
+      project([resourceRepo()], [checkout], [], phase).find((row) => row.role === "Worktree")?.path,
+    ).toBeNull();
+    expect(
+      project(
+        [resourceRepo()],
+        [checkout],
+        [resourceGit(checkout)],
+        "ready",
+        "Catalog failed",
+      ).every((row) => row.reason === "Catalog failed"),
+    ).toBe(true);
+  });
 });
