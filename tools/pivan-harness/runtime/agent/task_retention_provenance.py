@@ -20,6 +20,31 @@ def git(root, *args, optional=False):
     return result.stdout
 
 
+_HISTORIES = OrderedDict()
+_HISTORY_BYTES = 0
+
+
+def history_walk(root, head, scope, limit, *, reusable):
+    """Immutable exact-revision walk only; never cache status or permission."""
+    global _HISTORY_BYTES
+    from task_retention_progress import probe_timeout
+    probe_timeout("lifecycle")  # Cache hits still consume the caller's deadline.
+    key = (str(root), head, tuple(scope), limit)
+    if reusable and key in _HISTORIES:
+        _HISTORIES.move_to_end(key)
+        return _HISTORIES[key]
+    raw = git(root, "log", "--full-history", "-m", "--topo-order", "--no-renames", "-z", "--name-only",
+              "--format=%x00%H", "--max-count=" + limit, head, "--", *scope)
+    size = len(raw.encode())
+    if reusable and size <= 8 * 1024 * 1024:
+        _HISTORIES[key] = raw
+        _HISTORY_BYTES += size
+        while len(_HISTORIES) > 128 or _HISTORY_BYTES > 8 * 1024 * 1024:
+            _, previous = _HISTORIES.popitem(last=False)
+            _HISTORY_BYTES -= len(previous.encode())
+    return raw
+
+
 def snapshot(root, tasks, *, scratch=False):
     """One history/status walk for planning, fresh task-scoped walks for apply."""
     keys = {str(task.relative_to(root)) for task in tasks}
@@ -29,9 +54,21 @@ def snapshot(root, tasks, *, scratch=False):
         return {"histories": {}, "dirty": set(), "shallow": False}
     scope = sorted(paths)
     limit = "512" if len(keys) == 1 else "50000"
-    head = git(root, "rev-parse", "HEAD").strip()
-    raw = git(root, "log", "--full-history", "-m", "--topo-order", "--no-renames", "-z", "--name-only",
-              "--format=%x00%H", "--max-count=" + limit, head, "--", *scope)
+    # Replacement refs/grafts can change a walk without changing HEAD. Observe
+    # replacement refs in the existing probe (including packed/custom refs), and
+    # never reuse a walk while either mutable history mechanism is present.
+    replace = os.environ.get("GIT_REPLACE_REF_BASE", "refs/replace/").rstrip("/")
+    observation = ("rev-parse", "HEAD", "--is-shallow-repository", "--git-path", "info/grafts", "--glob=" + replace + "/*")
+    starting = git(root, *observation).splitlines()
+    if len(starting) < 3 or starting[1] not in ("true", "false"):
+        raise ValueError("Git lifecycle starting HEAD/shallow proof unavailable")
+    from pathlib import Path
+    grafts = Path(starting[2])
+    grafts = grafts if grafts.is_absolute() else root / grafts
+    grafted = os.path.lexists(grafts)
+    reusable = starting[1] == "false" and len(starting) == 3 and not grafted
+    head = starting[0]
+    raw = history_walk(root, head, scope, limit, reusable=reusable)
     histories, commit, truncated = {key: [] for key in keys}, None, set()
     for part in raw.split("\0"):
         part = part.lstrip("\n")
@@ -57,8 +94,8 @@ def snapshot(root, tasks, *, scratch=False):
                 for revision in dict.fromkeys([head, *histories[key]])
                 for name in ("checklist.md", "kanban.json")]
     prefetch(root, requests)
-    observed = git(root, "rev-parse", "HEAD", "--is-shallow-repository").splitlines()
-    if len(observed) != 2 or observed[0] != head or observed[1] not in ("true", "false"):
+    observed = git(root, *observation).splitlines()
+    if observed != starting or os.path.lexists(grafts) != grafted:
         raise ValueError("Git lifecycle history changed during snapshot; preserve resources")
     return {"histories": histories, "dirty": dirty, "truncated": truncated,
             "head": head, "shallow": observed[1] != "false"}
@@ -108,9 +145,11 @@ def committed_file(root, revision, path):
 
 
 def clear_files():
-    global _FILE_BYTES
+    global _FILE_BYTES, _HISTORY_BYTES
     _FILES.clear()
     _FILE_BYTES = 0
+    _HISTORIES.clear()
+    _HISTORY_BYTES = 0
 
 
 committed_file.cache_clear = clear_files

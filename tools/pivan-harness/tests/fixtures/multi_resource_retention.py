@@ -7,6 +7,7 @@ setup/verification are excluded. All deletion targets/origins are created here.
 """
 import argparse
 from collections import Counter, defaultdict
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 import hashlib
 import importlib
@@ -42,6 +43,8 @@ import task_retention as retention
 import task_retention_branches as branches
 import task_retention_provenance as provenance
 import task_retention_progress as progress
+import task_retention_worktrees as worktrees
+import task_retention_scheduled as scheduled
 from task_worktree_owner import claim_new
 from test_rh_kanban_remote_ci import canonical
 from task_closure import record
@@ -121,7 +124,7 @@ for change in range(args.noise):
         text = path.read_text().split('\n## Notes')[0]
         path.write_text(text + f'\n## Notes\nCI noise {change}\n')
     git(root, 'add', '.')
-    git(root, 'commit', '-m', f'bookkeeping {change}')
+    git(root, 'commit', '--allow-empty', '-m', f'bookkeeping {change}')
 manifest = {'catalog': args.catalog, 'scratch': args.scratch, 'branches': args.branches,
             'worktrees': args.worktrees, 'noise': args.noise, 'now': NOW.isoformat(),
             'workspaceHead': git(root, 'rev-parse', 'HEAD'), 'primaryHead': git(primary, 'rev-parse', 'HEAD'),
@@ -149,26 +152,70 @@ def provider_run(budget, repo, *cmd, **kwargs):
         value = [{'state': 'open'}] if number % 19 == 0 else []
     else:
         value = {'id': 1, 'full_name': 'fixture/demo', 'default_branch': 'main', 'private': True, 'visibility': 'private'}
-    accounting['provider:' + phase()] += 1
+    category = ('branch' if '/branches/' in endpoint and '/rules/' not in endpoint else
+                'rules' if '/rules/' in endpoint else 'prs' if '/pulls?' in endpoint else 'repository')
+    accounting['provider:' + phase() + ':' + category] += 1
     return subprocess.CompletedProcess(cmd, 0, 'HTTP/2.0 200 OK\n\n' + json.dumps(value), '')
 accounting = Counter()
 waits = defaultdict(float)
-objects = set()
+objects, blob_ids, history_revisions, history_paths = set(), set(), set(), set()
 phase_start = time.monotonic()
+active_phase, phase_since = 'orchestration', phase_start
+phase_seconds = defaultdict(float)
+observational_write = False
 def phase():
-    run = progress.RUN.get()
-    if not run:
-        return 'outside'
-    stage = run.data['stage']
-    if stage == 'effect' or stage.endswith('-effect'):
-        return 'origin-effect' if 'origin-planning' in stages[-1:] else 'local-effect'
-    return 'origin' if stage == 'origin-planning' else 'local'
-stages = []
-original_stage = progress.Progress.stage
-def stage(self, name, resource=None):
-    if name != 'effect' and not name.endswith('-effect'):
-        stages.append(name)
-    return original_stage(self, name, resource)
+    return active_phase
+@contextmanager
+def in_phase(name):
+    global active_phase, phase_since
+    previous = active_phase
+    phase_seconds[previous] += time.monotonic() - phase_since
+    active_phase, phase_since = name, time.monotonic()
+    try:
+        yield
+    finally:
+        phase_seconds[name] += time.monotonic() - phase_since
+        active_phase, phase_since = previous, time.monotonic()
+def phased(function, name):
+    def call(*a, **kw):
+        with in_phase(name):
+            return function(*a, **kw)
+    return call
+original_iter = branches.iter_inspect
+def iter_inspect(*a, **kw):
+    iterator = original_iter(*a, **kw)
+    while True:
+        with in_phase('origin-planning'):
+            try:
+                row = next(iterator)
+            except StopIteration:
+                return
+        yield row
+original_canonical = retention.canonical_tasks
+def canonical_tasks(*a, **kw):
+    accounting['taskEnumeration:' + phase()] += 1
+    for task in original_canonical(*a, **kw):
+        accounting['taskEnumerated:' + phase()] += 1
+        yield task
+original_claims = worktrees.PlanningClaims.__init__
+def planning_claims(self, *a, **kw):
+    accounting['localClaimScan:' + phase()] += 1
+    return original_claims(self, *a, **kw)
+original_file = provenance.committed_file
+def committed_file(root, revision, path):
+    accounting['historyRequest:' + phase()] += 1
+    accounting['historyCacheHit:' + phase()] += (str(root), revision, path) in provenance._FILES
+    history_revisions.add(revision)
+    history_paths.add(path)
+    return original_file(root, revision, path)
+original_save = progress.Progress.save
+def save(self, *a, **kw):
+    global observational_write
+    previous, observational_write = observational_write, True
+    try:
+        return original_save(self, *a, **kw)
+    finally:
+        observational_write = previous
 original_popen = subprocess.Popen
 class CountedPopen(original_popen):
     def __init__(self, cmd, *a, **kw):
@@ -206,7 +253,8 @@ class CountedPopen(original_popen):
                     break  # Keep malformed raw output; production parser owns refusal.
                 size = int(fields[2])
                 accounting['objectBodyBytes:' + self.observed_phase] += size
-                accounting['uniqueBlobBodies:' + self.observed_phase] += 1
+                accounting['blobBodies:' + self.observed_phase] += 1
+                blob_ids.add(fields[0].decode())
                 offset = end + 1 + size + 1
         waits[self.observed_key] += time.monotonic() - self.observed_start
         accounting['childOutputBytes:' + self.observed_key] += sum(len(s.encode() if isinstance(s, str) else s or b'') for s in result)
@@ -215,6 +263,7 @@ original_persist = retention.persist
 def persist(fd, value):
     started = time.monotonic()
     accounting['persist:' + phase()] += 1
+    accounting['persistKind:' + ('observational' if observational_write else 'mandatory') + ':' + phase()] += 1
     accounting['persistBytes:' + phase()] += len(json.dumps(value).encode())
     original_persist(fd, value)
     waits['persist:' + phase()] += time.monotonic() - started
@@ -232,6 +281,7 @@ def read_text(path, *a, **kw):
 original_regular = branches.read_regular
 def regular(path, *a, **kw):
     accounting['regularRead:' + phase()] += 1
+    accounting['regularReadBytes:' + phase()] += path.stat().st_size
     return original_regular(path, *a, **kw)
 original_catalog = branches.catalog
 def catalog(*a, **kw):
@@ -247,19 +297,35 @@ source_diff = 'immutable source archive' if (source / '.source-revision').exists
 with patch.object(branches, 'provider_repository', lambda _: 'fixture/demo'), patch.object(branches, 'run', provider_run), \
      patch.object(subprocess, 'Popen', CountedPopen), patch.object(retention, 'persist', persist), \
      patch.object(Path, 'read_text', read_text), patch.object(branches, 'read_regular', regular), \
-     patch.object(branches, 'catalog', catalog), patch.object(json, 'loads', loads), patch.object(progress.Progress, 'stage', stage):
+     patch.object(branches, 'catalog', catalog), patch.object(json, 'loads', loads), \
+     patch.object(retention, 'canonical_tasks', canonical_tasks), \
+     patch.object(worktrees.PlanningClaims, '__init__', planning_claims), \
+     patch.object(provenance, 'committed_file', committed_file), \
+     patch.object(progress.Progress, 'save', save), \
+     patch.object(branches, 'iter_inspect', iter_inspect), \
+     patch.object(retention, 'inspect', phased(retention.inspect, 'scratch-planning')), \
+     patch.object(retention, 'apply_candidate', phased(retention.apply_candidate, 'scratch-effect')), \
+     patch.object(scheduled, 'inspect', phased(scheduled.inspect, 'worktree-planning')), \
+     patch.object(scheduled, 'apply', phased(scheduled.apply, 'worktree-effect')), \
+     patch.object(branches, 'apply', phased(branches.apply, 'origin-effect')):
     if args.warm:
         retention.sweep(root, apply=False, now=NOW)
         accounting.clear()
         waits.clear()
         objects.clear()
-        stages.clear()
-    started = time.monotonic()
+        blob_ids.clear()
+        history_revisions.clear()
+        history_paths.clear()
+    phase_seconds.clear()
+    phase_since = started = time.monotonic()
     report = retention.sweep(root, apply=True, now=NOW)
     elapsed = time.monotonic() - started
+    phase_seconds[active_phase] += time.monotonic() - phase_since
 ledger = retention.read_ledger(root)
 result = {'source': source_sha, 'sourceDiff': source_diff, 'python': sys.executable, 'gitVersion': git(source, '--version'), 'cacheMode': 'warm-read-only-sweep' if args.warm else 'cold-interpreter', 'input': manifest, 'seconds': elapsed,
           'accounting': dict(accounting), 'observedWaitSeconds': dict(waits), 'uniqueShowSpecs': len(objects),
+          'uniqueBlobOids': len(blob_ids), 'uniqueHistoryRevisions': len(history_revisions),
+          'uniqueHistoryPaths': len(history_paths), 'disjointPhaseSeconds': dict(phase_seconds),
           'progress': ledger['sweepProgress'], 'report': report,
           'preservation': {'localRefsUnchanged': git(primary, 'show-ref') == manifest['refs'],
                            'taskHeadUnchanged': git(root, 'rev-parse', 'HEAD') == manifest['workspaceHead'],

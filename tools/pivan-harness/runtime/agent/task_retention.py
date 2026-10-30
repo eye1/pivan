@@ -182,6 +182,10 @@ def read_task(root, task, now=None, provenance=None, *, scheduled=False, full_re
             raise ValueError("malformed lifecycle metadata")
         if not scratch:
             kanban_validator().validate(metadata, profile="active")
+    if scratch and terminal_generation(checklist, None, None) is None:
+        # Current valid open status can only exclude. No history/clock/generation
+        # from this path may authorize deletion, even with old closure evidence.
+        return checklist, None, [path_identity(task), None]
     relative = str(task.relative_to(root))
     # Git provenance is a generation discriminator, never an age clock. Pending
     # uncommitted lifecycle changes cannot become deletion authority.

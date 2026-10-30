@@ -880,7 +880,7 @@ mod tests {
             assert_eq!(
                 checkpoint["stage"],
                 if completed == 2 {
-                    "effect"
+                    "scratch-effect"
                 } else {
                     "scratch-planning"
                 }
