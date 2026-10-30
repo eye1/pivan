@@ -643,6 +643,36 @@ def test_named_scoped_warning_summary_and_expansion(tmp_path: Path, copied_packa
         assert {p: p.read_bytes() for p in task.iterdir()} == before
 
 
+@pytest.mark.parametrize("copied_package", [False, True])
+@pytest.mark.parametrize("command", ["validate-harness", "validate-harness-core"])
+def test_validator_help_source_and_copied_package_are_informational(tmp_path, copied_package, command):
+    package = PACKAGE
+    if copied_package:
+        package = tmp_path / "copied package"
+        shutil.copytree(PACKAGE, package, ignore=shutil.ignore_patterns("tests", "__pycache__", ".pytest_cache"))
+        # Poison operational aggregate dependencies, not the owning entry points.
+        for name in ("rh-index-audit.py", "rh-kanban-json-validate.py"):
+            (package / "runtime/agent" / name).write_text('raise AssertionError("validation called")\n')
+    # Deliberately invalid validation content: successful help cannot be a validation pass.
+    ws = workspace(tmp_path / "workspace with spaces")
+    (ws / "epics/E9999-broken").mkdir()
+    (ws / "epics/E9999-broken/.lock").write_text("retained lock\n")
+    before = {p.relative_to(ws): p.read_bytes() for p in ws.rglob("*") if p.is_file()}
+    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", GITHUB_ACTIONS="true",
+               GITHUB_REF="refs/heads/feature", CHANGED_EPICS="E9999-broken")
+    for args in (["--help"], ["-h"], ["--repair-generated-progress", "--help"],
+                 ["--help", "--repair-generated-progress"], ["--scope", "E9999-broken", "-h"],
+                 ["-h", "--scope", "E9999-broken"]):
+        result = subprocess.run([sys.executable, str(package / "cli.py"), "--workspace", str(ws), command, *args],
+                                cwd=tmp_path, env=env, capture_output=True, text=True)
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert f"Usage: pivan-harness {command}" in result.stdout
+        assert "--help" in result.stdout and "-h" in result.stdout
+        assert "✅ harness valid" not in result.stdout.splitlines()
+        assert not result.stderr
+        assert {p.relative_to(ws): p.read_bytes() for p in ws.rglob("*") if p.is_file()} == before
+
+
 def test_trace_help_is_discoverable_from_source_dispatcher(tmp_path: Path):
     ws = workspace(tmp_path / "workspace")
 

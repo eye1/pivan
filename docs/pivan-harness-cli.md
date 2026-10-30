@@ -67,6 +67,23 @@ Technical script mappings remain in the source `cli.py` dispatch map and the
 [operational file manifest](#operational-file-manifest-26-commands) below.
 See [session boundaries and adoption limits](bundled-harness-skills.md#initial-cli-orientation).
 
+`validate-harness --help` / `-h` and `validate-harness-core --help` / `-h` return
+command-specific usage without validation, Git scope discovery, repair or generated
+writes. Help wins even when mixed with operational flags in either order. Named
+commands retain normal workspace resolution and identity/resource admission;
+direct runtime entry points also support help (the shell entry handles it before
+changing directory).
+
+`validate-harness` supports repeatable `--scope <epic-or-task-dir> [...]` (also
+`--scope=<value>`) for INDEX/Kanban audits, `--repair-generated-progress` for
+restricted generated-summary repair followed by strict validation, and
+`--local-check-noise-policy` for the Kanban local-check warning policy. Without
+explicit scope, `CHANGED_EPICS`, then `CHANGED_DIRS`, then GitHub Actions change
+discovery may select touched epic audits; otherwise audits are workspace-wide.
+The core pass always validates the full workspace. `validate-harness-core` has no
+scope or repair options; ordinary validation/repair exit behavior and admission
+are unchanged. Source delivery does not update an installed runtime.
+
 Examples:
 
 ```bash

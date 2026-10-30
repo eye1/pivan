@@ -369,6 +369,17 @@ def validate() -> list[str]:
 
 
 def main() -> None:
+    if any(arg in {"-h", "--help"} for arg in sys.argv[1:]):
+        print("""Usage: pivan-harness validate-harness-core
+
+Validate core harness Markdown and task consistency across the full workspace.
+
+Options:
+  -h, --help  Show this help without validation or writes.
+
+Help takes precedence over all other arguments. Core validation has no scope
+or repair options; use validate-harness for scoped audits and generated repair.""")
+        return
     violations = validate()
     if violations:
         print("Harness validation failed:", file=sys.stderr)
