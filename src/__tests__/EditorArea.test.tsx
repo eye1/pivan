@@ -462,6 +462,13 @@ function makeTabStoreState(tabs: OpenTab[], activeTabId: string | null = null) {
 
 describe("EditorArea component", () => {
   beforeEach(() => {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    );
     localStorage.removeItem("pivan.new-session-epic");
     localStorage.removeItem("pivan.memory-indicator-visible");
     vi.clearAllMocks();
@@ -517,6 +524,7 @@ describe("EditorArea component", () => {
 
   afterEach(() => {
     cleanup();
+    vi.unstubAllGlobals();
     vi.clearAllTimers();
     vi.useRealTimers();
   });
