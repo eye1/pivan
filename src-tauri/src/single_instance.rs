@@ -131,5 +131,23 @@ fn acquire(directory: &Path) -> Result<Guard, String> {
     Ok(Guard { _file: file })
 }
 
+/// Keep restart a genuine child for bounded admission, without sharing stdio
+/// (a closed launcher pipe must not kill the replacement) or its process group.
+pub(crate) fn replacement_command(
+    binary: &Path,
+    args: impl IntoIterator<Item = std::ffi::OsString>,
+) -> std::process::Command {
+    use std::os::unix::process::CommandExt;
+    use std::process::{Command, Stdio};
+    let mut command = Command::new(binary);
+    command
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .process_group(0);
+    command
+}
+
 #[cfg(test)]
 mod tests;

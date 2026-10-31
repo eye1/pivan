@@ -1,9 +1,9 @@
 use super::*;
 use std::io::{BufRead, BufReader, Read, Write};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 
 fn child(path: &Path, action: &str) -> Child {
-    Command::new(std::env::current_exe().unwrap())
+    replacement_command(&std::env::current_exe().unwrap(), std::iter::empty())
         .args([
             "--exact",
             "single_instance::tests::process_fixture",
@@ -54,6 +54,10 @@ fn process_fixture() {
         return;
     };
     let path = std::path::PathBuf::from(path);
+    assert_eq!(
+        unsafe { libc::getpgrp() },
+        std::process::id() as libc::pid_t
+    );
     let action = std::env::var("PIVAN_SINGLETON_TEST_ACTION").unwrap();
     println!("START");
     std::io::stdout().flush().unwrap();
@@ -197,6 +201,21 @@ fn unsafe_namespace_and_inode_fail_closed_without_deletion_or_truncation() {
     assert!(acquire(&actual).is_err());
     std::fs::set_permissions(&actual, std::fs::Permissions::from_mode(0o777)).unwrap();
     assert!(acquire(&actual).is_err());
+}
+
+#[test]
+fn replacement_command_keeps_exact_argv_and_reports_spawn_failure() {
+    let args = vec![
+        std::ffi::OsString::from("argument with spaces"),
+        std::ffi::OsString::from("--literal"),
+    ];
+    let mut command = replacement_command(Path::new("/nonexistent-pivan-fixture"), args.clone());
+    assert_eq!(command.get_program(), "/nonexistent-pivan-fixture");
+    assert_eq!(
+        command.get_args().collect::<Vec<_>>(),
+        args.iter().collect::<Vec<_>>()
+    );
+    assert!(command.spawn().is_err());
 }
 
 #[test]
