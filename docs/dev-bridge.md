@@ -227,10 +227,39 @@ preference off). Do not change shared task Stop/Pause, queued grants or producti
 settings to configure the diagnostic instance.
 
 For operator use on an explicitly authorized real workspace, use the ordinary
-`launch-dev.sh` path with a distinct instance/ports, fresh HOME/XDG directories,
-explicit persisted workspace selection and separate session history. Do not
-bypass the disposable launcher's scratch-only boundary. Sharing an existing Pi
-login needs operator authority; do not duplicate or log credential values. Shared
+`launch-dev.sh` path with a distinct instance and Vite/HMR/bridge ports, fresh
+HOME/XDG directories and separate session history. Set `PIVAN_WORKSPACE_ROOT`
+explicitly; it does not replace an existing profile's persisted selection. In the
+new profile, select/confirm the same workspace used by production and turn off its
+automatic Git sync before collecting a workload. Verify the selected root and app
+identity in diagnostics; port/app labels alone do not prove profile isolation.
+Do not bypass the disposable launcher's scratch-only boundary. Sharing an existing
+Pi login needs operator authority; do not duplicate or log credential values.
+
+After [checkout preparation](development-testing.md#prepare-a-checkout), set the
+inputs below to qualified paths, a unique instance label and unused ports.
+`PROFILE` must be a fresh private directory; `CARGO_HOME` and `RUSTUP_HOME` must
+point to the existing toolchain, not the new HOME. `PRIMARY_REPO` is the canonical
+source Git root. This launches only the owned dev instance, not production:
+
+```bash
+: "${WORKSPACE:?}" "${PROFILE:?}" "${PRIMARY_REPO:?}" "${INSTANCE:?}"
+: "${VITE_PORT:?}" "${HMR_PORT:?}" "${BRIDGE_PORT:?}" "${CARGO_HOME:?}" "${RUSTUP_HOME:?}"
+HOME="$PROFILE" \
+XDG_CONFIG_HOME="$PROFILE/.config" XDG_DATA_HOME="$PROFILE/.local/share" XDG_CACHE_HOME="$PROFILE/.cache" \
+CARGO_HOME="$CARGO_HOME" RUSTUP_HOME="$RUSTUP_HOME" \
+PIVAN_PRIMARY_REPO_PATH="$PRIMARY_REPO" PIVAN_WORKSPACE_ROOT="$WORKSPACE" \
+PIVAN_DEV_INSTANCE_ID="$INSTANCE" PIVAN_DEV_PORT="$VITE_PORT" \
+PIVAN_DEV_HMR_PORT="$HMR_PORT" PIVAN_DEV_BRIDGE_PORT="$BRIDGE_PORT" \
+PIVAN_STATE_LOG_DIR="$PROFILE/state-log" \
+VITE_PIVAN_MANUAL_DIAGNOSTIC=1 VITE_PIVAN_DISABLE_STALE_DEV_PROCESS_CLEANUP=1 \
+PIVAN_DISABLE_STALE_DEV_PROCESS_CLEANUP=1 VITE_PIVAN_DEV_NATIVE_GIT_SYNC=0 \
+./launch-dev.sh --foreground
+```
+
+In another shell, use the same bridge port with
+`PIVAN_DEV_BRIDGE_PORT="$BRIDGE_PORT" scripts/dev_bridge.sh wait-health 60000`.
+Confirm the selected workspace/profile and auto-sync preference before collecting. Shared
 workspace files and task state remain shared, including edits from either app;
 never work on the same task concurrently. Leave a handed-off instance under the
 operator's control rather than stopping it on a test timer. Development footprint
@@ -396,11 +425,11 @@ The helper validates the wizard/prerequisite/Pi-readiness path, invalid-folder h
 
 ### Native Web Inspector capture
 
-For public WebKit opt-in, privacy/lifetime, isolated release-path acceptance and
-A/B/C native capture, use [Web Inspector memory capture](web-inspector-memory-capture.md).
-That document records development and operator-assisted isolated release capture
-proof, fixture Git-isolation requirements and tool limitations. The aggregate bridge exports below do not replace
-native heap retainers or Memory timelines. No inspection mutation command is added
+Start with [Memory investigation](memory-investigation.md) for dependency/fix
+triage and shared-workspace prod/dev setup. [Web Inspector setup](web-inspector-memory-capture.md)
+owns opt-in, manual capture and cleanup; the [CLI reference](web-inspector-cli.md)
+owns automation/version/resource gates. Aggregate bridge exports do not replace
+native heap retainers or Memory timelines. No inspection-enable command is added
 to the production capture-only bridge.
 
 ### Production memory diagnostic export
