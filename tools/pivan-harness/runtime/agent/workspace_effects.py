@@ -32,6 +32,10 @@ class Busy(ValueError):
     """Ordinary contention; distinct from storage/identity/acquisition failure."""
 
 
+class Contention(Busy):
+    """Pre-effect EAGAIN/EWOULDBLOCK deadline; not interrupted acquisition."""
+
+
 def identity(fd):
     info = os.fstat(fd)
     return info.st_dev, info.st_ino
@@ -152,7 +156,7 @@ def effect(workspace, domain="workspace-git", *, wait=3.0, git_env=None):
                     if exc.errno not in (errno.EAGAIN, errno.EWOULDBLOCK):
                         raise
                     if time.monotonic() >= deadline:
-                        raise Busy(f"Workspace {domain} busy; retry after the current operation finishes") from exc
+                        raise Contention(f"Workspace {domain} busy; retry after the current operation finishes") from exc
                     time.sleep(min(0.02, max(0, deadline - time.monotonic())))
             try:
                 current = os.stat(name, dir_fd=parent, follow_symlinks=False)

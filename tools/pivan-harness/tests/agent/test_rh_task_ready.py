@@ -233,6 +233,22 @@ def test_sync_failure_is_safe_and_never_submits(origin, monkeypatch, error):
     assert not (channel / f"ready-{event}.json").exists()
 
 
+def test_sync_cannot_change_bound_target_before_request(origin, monkeypatch):
+    task, channel, event = origin
+    checks = []
+
+    def target(*args):
+        checks.append(1)
+        return ("changed" if len(checks) == 3 else "original", [])
+
+    monkeypatch.setattr(ready, "verified_target", target)
+    monkeypatch.setattr(ready.subprocess, "run", lambda *args, **kwargs: None)
+    with pytest.raises(ready.Refusal) as caught:
+        ready.handoff(task)
+    assert caught.value.reason == "target-rejected"
+    assert not (channel / f"ready-{event}.json").exists()
+
+
 def test_verify_only_cli_keeps_safe_target_classification(ticket, tmp_path):
     (ticket / "checklist.md").write_bytes(b"\xffMARKER-SECRET")
     result = subprocess.run([sys.executable, str(AGENT / "rh-task-ready.py"), str(ticket), "--verify-only", str(tmp_path)], capture_output=True, text=True, timeout=10)

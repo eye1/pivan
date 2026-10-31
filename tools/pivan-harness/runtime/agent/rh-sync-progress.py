@@ -12,9 +12,13 @@ Example:
     pivan-harness sync-progress E0007-repohub-gui T020
 """
 
+import argparse
+from contextlib import ExitStack
+import importlib.util
 import os
 import re
 import sys
+import time
 from pathlib import Path
 from typing import Optional
 import workspace_effects
@@ -453,9 +457,58 @@ def build_counter(done: int, active: int, not_started: int, proposed: int) -> st
     return " · ".join(parts)
 
 
-def sync_progress(epic_slug: str, task_id: str) -> None:
-    with workspace_effects.effect(WORKSPACE):
-        _sync_progress(epic_slug, task_id)
+def sync_progress(epic_slug: str, task_id: str, *, handoff_digest=None) -> None:
+    """Retry only failed admission, never the possibly partially written body."""
+    deadline = time.monotonic() + 15.0
+    task = find_task_dir(WORKSPACE / "epics" / epic_slug, task_id)
+    parts = task.relative_to(WORKSPACE).parts
+    if len(parts) != 3 or parts[0] != "epics":
+        raise ValueError("Summary target must remain inside the workspace")
+
+    def identities():
+        result = []
+        for path in (WORKSPACE, task):
+            if path.resolve(strict=True) != path or not path.is_dir():
+                raise ValueError("Summary target must remain canonical")
+            info = path.stat()
+            result.append((info.st_dev, info.st_ino))
+        return result
+
+    pinned = identities()
+    ready = None
+    if handoff_digest is not None:
+        spec = importlib.util.spec_from_file_location("sync_ready", Path(__file__).with_name("rh-task-ready.py"))
+        ready = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(ready)
+
+    def recheck():
+        if identities() != pinned:
+            raise ValueError("Summary target identity changed")
+        if ready is not None and ready.verify(task, WORKSPACE) != handoff_digest:
+            raise ValueError("Guided handoff target changed")
+
+    for attempt in range(1, 4):
+        recheck()
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise workspace_effects.Contention("Summary admission contention budget exhausted")
+        with ExitStack() as admission:
+            try:
+                admission.enter_context(workspace_effects.effect(WORKSPACE, wait=min(3.0, remaining)))
+            except workspace_effects.Contention:
+                print(f"Summary admission contention: attempt {attempt}/3", file=sys.stderr)
+                delay = (0.25, 0.5)[attempt - 1] if attempt < 3 else 0
+                if not delay or time.monotonic() + delay >= deadline:
+                    raise
+                time.sleep(delay)
+                continue
+            recheck()
+            if time.monotonic() >= deadline:
+                raise TimeoutError("Summary admission budget exhausted before body entry")
+            if attempt > 1:
+                print(f"Summary admission recovered: attempt {attempt}/3", file=sys.stderr)
+            _sync_progress(epic_slug, task_id)
+            return
 
 
 def _sync_progress(epic_slug: str, task_id: str) -> None:
@@ -579,10 +632,12 @@ def _sync_progress(epic_slug: str, task_id: str) -> None:
 
 
 def main() -> None:
-    if len(sys.argv) != 3:
-        print("Usage: rh-sync-progress.py <epic-slug> <task-id>", file=sys.stderr)
-        sys.exit(1)
-    sync_progress(sys.argv[1], sys.argv[2])
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("epic_slug")
+    parser.add_argument("task_id")
+    parser.add_argument("--handoff-digest", help=argparse.SUPPRESS)
+    args = parser.parse_args()
+    sync_progress(args.epic_slug, args.task_id, handoff_digest=args.handoff_digest)
 
 
 if __name__ == "__main__":
