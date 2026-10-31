@@ -173,12 +173,14 @@ def handoff(task):
         if not request.exists():
             # Serialize creator completion: concurrent/replayed requests must never sync
             # task files after an earlier request could have launched implementation.
-            verified_target(task, workspace)  # Recheck under the producer exclusion.
+            initial_digest, initial_chain = verified_target(task, workspace)  # Recheck under producer exclusion.
             try:
-                subprocess.run([sys.executable, str(AGENT / "rh-sync-progress.py"), task.parent.name, task.name.split("-", 1)[0]], cwd=workspace, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30, env={**os.environ, "PIVAN_WORKSPACE_ROOT": str(workspace)})
+                subprocess.run([sys.executable, str(AGENT / "rh-sync-progress.py"), task.parent.name, task.name.split("-", 1)[0], "--handoff-digest", initial_digest], cwd=workspace, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30, env={**os.environ, "PIVAN_WORKSPACE_ROOT": str(workspace)})
             except (OSError, subprocess.SubprocessError) as error:
                 raise Refusal("sync-failed") from error
             digest, chain = verified_target(task, workspace)
+            if (digest, chain) != (initial_digest, initial_chain):
+                raise Refusal("target-rejected")
             payload = {"schemaVersion": 1, "publicationId": event, "taskPath": relative, "digest": digest,
                        "chainSnapshot": chain}
             temporary = channel / f".ready-{os.getpid()}.tmp"

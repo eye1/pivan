@@ -209,6 +209,34 @@ progress drift remains warning-only unless `--strict-active-progress` is selecte
 Use disposable fixtures for repair smoke; source validation does not update
 installed tooling or authorize broad live repair.
 
+## Summary synchronization and guided handoff
+
+`sync-progress <epic-slug> <task-id>` retries only positively classified
+**pre-body workspace-git admission contention**, never summary parsing/writes or
+other failures. The helper owns one budget: at most three admissions, existing
+acquisition waits capped at three seconds, 250 ms then 500 ms backoff, and a
+15-second monotonic contention deadline including waits. Interrupted acquisition,
+unsafe identity, storage/permission failures and any body failure propagate without
+replay. Bounded attempt/recovery diagnostics go to stderr; no new retry setting is
+exposed. Root and exact task directory identities are pinned and rechecked after
+waiting; summary inputs are read fresh only after admission.
+
+Guided `task-start`/legacy `task-ready` retain their 30-second sync subprocess
+timeout and producer exclusion, with no caller retry budget. Their internal sync
+also rechecks the initial target digest and safe consumed files before admission
+and body entry; the producer compares target/chain again before publishing the
+immutable request. Native owners still reread current controls, Stop/Pause and
+worker eligibility. Complete creator writes, verification, sync and sweep before
+handoff. Exhaustion preserves the finalized ticket/publication and submits no
+request. Once a request exists, replay only reads its actual outcome: no more
+sync, publication or launch retry, and unknown/claimed is not started.
+
+This recovery applies only while participating helpers retain the classified
+workspace-effect admission owner. Production-singleton simplification may remove
+that source of contention; do not recreate a lock or classify real validation
+failures as transient. Source delivery does not upgrade installed app/helper
+participants or authorize installation/restart.
+
 ## Source setup and worktree contracts
 
 These optional managed-workflow helpers are not prerequisites for ordinary source
