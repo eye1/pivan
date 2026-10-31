@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import signal
+import select
 import shlex
 import shutil
 import subprocess
@@ -219,20 +220,37 @@ def test_completed_inspection_lease_wins_over_retention_priority(tmp_path, monke
     newest.close(); leased.close(); store.close()
 
 
-def test_default_transaction_admission_refuses_busy_without_partial_read(tmp_path):
+@pytest.mark.parametrize("stage", ["begin", "running", "exited"])
+def test_default_transaction_admission_refuses_busy_without_partial_read(tmp_path, stage):
+    assert tools.LOCK_SECONDS == 0.1  # progress-fixture accommodation must not leak
     env = environment(tmp_path)
     store = tools.OperationStore(env)
-    writer = store.begin("commit", {}, {}, None)
-    writer.update(returncode=0); writer.close()
     contender = tools.OperationStore(env)
+    writer = None
     try:
+        writer = store.begin("commit", {}, {}, None)
+        if stage == "exited":
+            writer.update(pid=os.getpid())
+        operation = {"begin": lambda: store.begin("status", {}, {}, None),
+                     "running": lambda: writer.update(pid=os.getpid()),
+                     "exited": lambda: writer.update(returncode=0)}[stage]
+        before = dict(writer.record)
         with contender.transaction():
-            result = store.read(writer.record["operationId"])
+            with pytest.raises(tools.RecordingUnavailable, match="^store-busy$"):
+                operation()
+            result = tools.read_operation(writer.record["operationId"], env)
             assert result["availability"] == "unavailable"
             assert result["category"] == "store-busy"
             assert "record" not in result
-        assert store.read(writer.record["operationId"])["record"] == writer.record
+        assert tools.read_operation(writer.record["operationId"], env)["record"] == before
+        assert snapshots(tmp_path) == [before]  # refused writes publish nothing
+        recovered = operation()
+        if recovered is not None:
+            recovered.close()
+        assert tools.read_operation(writer.record["operationId"], env)["record"] == writer.record
     finally:
+        if writer is not None:
+            writer.close()
         contender.close(); store.close()
 
 
@@ -292,26 +310,92 @@ def test_process_identity_unavailable_does_not_imply_absence(monkeypatch):
     assert result["pid"] == 123 and result["birth"] is None and result["reason"]
 
 
-def test_concurrent_writers_readers_and_pruner(tmp_path):
+def test_concurrent_writers_readers_and_pruner(tmp_path, monkeypatch):
     env = environment(tmp_path)
-    program = """import runpy,sys,json,time
-m=runpy.run_path(sys.argv[1]); s=m['OperationStore'](); w=s.begin('status',{}, {},None)
-print(w.record['operationId'],flush=True); time.sleep(.05); w.update(pid=__import__('os').getpid()); w.update(returncode=0); w.close(); s.close()
+    program = """import runpy,sys,json,os
+m=runpy.run_path(sys.argv[1])
+g=m['OperationStore'].begin.__globals__
+# Progress/integrity has a finite child-local budget; default refusal is tested
+# separately. Keep real flock and report actual contention, not just readiness.
+g['LOCK_SECONDS']=5
+s=m['OperationStore'](); w=None
+flock=g['fcntl'].flock
+reported=False
+def observed_flock(fd, flags):
+    global reported
+    try:
+        return flock(fd, flags)
+    except BlockingIOError:
+        if fd == s.lock and not reported:
+            reported=True
+            print('contended', flush=True)
+        raise
+g['fcntl'].flock=observed_flock
+try:
+    for stage in ('intent', 'running', 'exited'):
+        assert sys.stdin.readline().strip() == stage
+        reported=False
+        if stage == 'intent': w=s.begin('status',{}, {},None)
+        elif stage == 'running': w.update(pid=os.getpid())
+        else: w.update(returncode=0)
+        print(json.dumps(w.record), flush=True)
+finally:
+    if w is not None: w.close()
+    s.close()
 """
-    children = [subprocess.Popen([sys.executable, "-I", "-B", "-c", program, str(PACKAGE / "managed_tools.py")], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) for _ in range(6)]
-    ids = [child.stdout.readline().strip() for child in children]
-    observations = [tools.read_operation(operation_id, env) for operation_id in ids if operation_id]
-    outcomes = []
-    for child in children:
-        stdout, stderr = child.communicate(timeout=20)
-        outcomes.append((child.returncode, stderr))
-    assert all(code == 0 for code, stderr in outcomes), outcomes
-    assert len(set(ids)) == 6 and all(ids), outcomes
-    assert all(result["availability"] == "available" and result["record"]["lifecycle"] in ("intent", "running", "exited") for result in observations)
-    assert all(tools.read_operation(i, env)["record"]["exitCode"] == 0 for i in ids)
-    root = tools.record_root(env)
-    assert root.stat().st_mode & 0o777 == 0o700
-    assert all(p.stat().st_mode & 0o777 == 0o600 for p in root.iterdir())
+    def receive(child):
+        assert select.select([child.stdout], [], [], 20)[0], "writer response timed out"
+        line = child.stdout.readline()
+        assert line, ("writer exited before its response", child.communicate(timeout=5), child.returncode)
+        return line.strip()
+
+    contender = tools.OperationStore(env)
+    children = []
+    ids = []
+    try:
+        for _ in range(6):
+            children.append(subprocess.Popen(
+                [sys.executable, "-I", "-B", "-c", program, str(PACKAGE / "managed_tools.py")],
+                env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True))
+        for revision, stage in enumerate(("intent", "running", "exited")):
+            with contender.transaction():
+                for child in children:
+                    child.stdin.write(stage + "\n"); child.stdin.flush()
+                assert [receive(child) for child in children] == ["contended"] * 6
+                # Hold real contention beyond default admission, without a
+                # scheduling sleep. None of the writers may publish partial data.
+                result = tools.read_operation(ids[0] if ids else "a" * 32, env)
+                assert result["category"] == "store-busy" and "record" not in result
+            records = []
+            # Canonical parent reads can overlap the remaining child writes.
+            # Isolate the same progress budget and restore it before each refusal.
+            with monkeypatch.context() as progress:
+                progress.setattr(tools, "LOCK_SECONDS", 5)
+                for child in children:
+                    record = json.loads(receive(child))
+                    records.append(record)
+                    result = tools.read_operation(record["operationId"], env)
+                    assert result["availability"] == "available", result
+                    assert result["record"] == record
+                    assert record["lifecycle"] == stage and record["revision"] == revision
+                    assert record["exitCode"] == (0 if stage == "exited" else None)
+                current_ids = [record["operationId"] for record in records]
+                assert len(set(current_ids)) == 6 and all(current_ids)
+                if ids:
+                    assert current_ids == ids
+                ids = current_ids
+        outcomes = [(child.communicate(timeout=20), child.returncode) for child in children]
+        assert all(code == 0 for _, code in outcomes), outcomes
+        assert all(tools.read_operation(i, env)["record"]["exitCode"] == 0 for i in ids)
+        root = tools.record_root(env)
+        assert root.stat().st_mode & 0o777 == 0o700
+        assert all(p.stat().st_mode & 0o777 == 0o600 for p in root.iterdir())
+    finally:
+        for child in children:
+            if child.poll() is None:
+                child.kill()
+            child.communicate(timeout=5)
+        contender.close()
 
 
 def test_real_git_worktree_index_routing_redaction_and_trace2(tmp_path):
