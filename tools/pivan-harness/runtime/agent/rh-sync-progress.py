@@ -17,7 +17,6 @@ import re
 import sys
 from pathlib import Path
 from typing import Optional
-import workspace_effects
 
 from task_ids import normalize_selector, validate_epic_ids
 from checklist_progress import derived_progress_percent, task_status
@@ -454,11 +453,6 @@ def build_counter(done: int, active: int, not_started: int, proposed: int) -> st
 
 
 def sync_progress(epic_slug: str, task_id: str) -> None:
-    with workspace_effects.effect(WORKSPACE):
-        _sync_progress(epic_slug, task_id)
-
-
-def _sync_progress(epic_slug: str, task_id: str) -> None:
     """Shared domain operation; CLI and app adapters own input decoding."""
     epic_dir = WORKSPACE / "epics" / epic_slug
     if not epic_dir.is_dir():

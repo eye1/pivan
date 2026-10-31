@@ -135,14 +135,14 @@ def runtime_script(relative: str) -> str:
     return str((root / relative).resolve())
 
 def run_command(ctx: FinalizeContext, args: list[str]) -> CommandResult:
-    completed = task_content.workspace_effects.run(
+    completed = subprocess.run(
         args,
-        cooperating=len(args) > 1 and Path(args[1]).name == "rh-sync-progress.py",
         cwd=ctx.workspace,
         env=task_content.managed_tools.helper_git_environment(dict(os.environ)),
         text=True,
         capture_output=True,
         check=False,
+        timeout=120,
     )
     return CommandResult(args, completed.returncode, completed.stdout, completed.stderr)
 

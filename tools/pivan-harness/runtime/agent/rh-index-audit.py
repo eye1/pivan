@@ -15,7 +15,6 @@ import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-import workspace_effects
 
 from task_ids import validate_epic_ids
 from checklist_progress import derived_progress_percent, task_status
@@ -406,11 +405,6 @@ def audit(root: Path, selector: str | None = None, scope: list[str] | None = Non
 
 
 def repair(root: Path, selector: str | None = None, scope: list[str] | None = None) -> list[str]:
-    with workspace_effects.effect(root):
-        return _repair(root, selector, scope)
-
-
-def _repair(root: Path, selector: str | None = None, scope: list[str] | None = None) -> list[str]:
     if selector is not None and scope is not None:
         raise AuditError("choose either --epic or --scope, not both")
     changed: list[str] = []

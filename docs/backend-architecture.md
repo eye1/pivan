@@ -1214,9 +1214,9 @@ inspection-enable route or generic production invocation. About can be closed.
 
 Retained native tests cover footprint/pipe bounds, process classification,
 stable-cohort/birth validation, screenshot payload/output preservation, asset
-headers and state-log failures. Native/helper workspace-effect tests separately cover
-contention, stable inode identity, finite waits, crash/child settlement and no
-arbitrary descriptor inheritance; see [production overlap](git-workflows.md#overlapping-production-instances-t1441).
+headers and state-log failures. Native singleton process tests separately cover
+one-winner admission, stable inode identity, exit/crash/restart and fail-safe storage;
+see [production admission](git-workflows.md#production-singleton-admission-t1471).
 Transport's connected diagnostic story samples memory and writes a fixture capture
 without modifying authored files. Dev bridge tests retain production allowlist and
 identity-bound Inspector refusal/revocation coverage. T1285 removes tests of the
@@ -1232,9 +1232,9 @@ application cleanup facade or replacement native command remains.
 
 `lib.rs` owns modules, managed-state registration, plugins, the invoke registry,
 window/menu/dock setup and selected-workspace runtime wiring. `main.rs` calls
-`run` directly in dev and production. T1441 removes the obsolete PID singleton
-module/parent-wait tests; conflict ownership lives at workspace effect owners,
-not app admission, and normal production overlap needs actual process smoke. `transport.rs` owns the unchanged
+`run` only after production singleton admission (development omits that guard).
+T1471 replaces T1441 overlap-only coordination with minimal process-lifetime admission;
+normal release and dev-isolation process smoke remain required. `transport.rs` owns the unchanged
 Tauri command signatures, off-thread delegation, wire responses and static
 cross-capability wiring. Its About payload is deliberately outer: it contains
 build/environment/runtime diagnostics rather than an inner business model.

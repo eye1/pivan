@@ -13,7 +13,6 @@ import stat
 import subprocess
 import sys
 from urllib.parse import urlparse
-import workspace_effects
 
 FIELDS = "number,url,state,headRefOid,baseRefName,isDraft,mergeStateStatus,reviewDecision,statusCheckRollup,mergeCommit,mergedAt"
 SHA = re.compile(r"[0-9a-f]{40}")
@@ -34,7 +33,7 @@ def command_environment():
 def run(argv, cwd, *, check=True, timeout=60):
     env = command_environment()
     try:
-        result = workspace_effects.run(argv, read_only=workspace_effects.read_only_git(argv), cwd=cwd, env=env, capture_output=True,
+        result = subprocess.run(argv, cwd=cwd, env=env, capture_output=True,
                                 text=True, timeout=timeout, check=False)
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise Refusal(f"{argv[0]} unavailable or timed out; inspect before retrying") from exc
@@ -168,7 +167,7 @@ def sync(repo, repository, base, merge_commit, result):
     try:
         primary, common = primary_for(repo)
         result["primary"] = str(primary)
-        with workspace_effects.effect(primary, git_env=command_environment()), sync_lock(common):
+        with sync_lock(common):
             before = safe_state(primary, common, repository, base)
             result["before"] = before
             result["status"] = "failed"
@@ -200,7 +199,7 @@ def sync(repo, repository, base, merge_commit, result):
             if after != fetched:
                 raise Refusal("primary differs from pinned fetched commit after update; inspect concurrent changes")
             result.update(status="updated", reason="fast-forwarded to pinned fetched base")
-    except (Refusal, OSError, ValueError, workspace_effects.Busy) as exc:
+    except (Refusal, OSError, ValueError) as exc:
         result["reason"] = str(exc)
         result["recovery"] = "Remote merge remains confirmed. Resolve the primary issue, then reinvoke for the same already-merged PR; no blind merge retry."
 

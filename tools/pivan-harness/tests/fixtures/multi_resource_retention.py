@@ -242,7 +242,7 @@ class CountedPopen(original_popen):
             if frame is None:
                 break
             module = frame.f_globals.get('__name__', '')
-            if module.startswith(('task_', 'workspace_effects')):
+            if module.startswith('task_'):
                 callers.append(module + '.' + frame.f_code.co_name)
             frame = frame.f_back
         argv = [str(value).replace(str(case), '<case>').replace(str(source), '<source>') for value in argsv]

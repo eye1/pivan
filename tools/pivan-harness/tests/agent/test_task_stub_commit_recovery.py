@@ -263,8 +263,8 @@ class TestCommitRecovery(unittest.TestCase):
 def cli_commit_fixture(root: Path, mode: str):
     """Supported source CLI with test-only subprocess-boundary fault injection.
 
-    A test-only Popen seam redirects this workspace's commit payload, preserving
-    the isolated supervisor and its settlement. The real CLI, runtime, hooks,
+    A test-only Popen seam redirects only this workspace's direct Git commit
+    payload after retiring overlap supervision. The real CLI, runtime, hooks,
     publication and receipts run intact with real compatible
     Git selected once for this fixture invocation. Normal CLI/adapter suites
     retain per-command managed-tool policy coverage.
@@ -334,13 +334,11 @@ def cli_commit_fixture(root: Path, mode: str):
         original_popen = subprocess.Popen
         def popen(args, *positional, **kwargs):
             root = Path(os.environ["COMMIT_FIXTURE_ROOT"])
-            # Replace only the actual Git commit payload. Keep the real isolated
-            # supervisor, receipt/settlement and descriptor non-inheritance.
-            if (isinstance(args, list) and len(args) >= 12
-                    and args[5] == "executor" and args[10:12] == ["git", "commit"]
+            # Replace only the direct Git commit payload; keep actual CLI,
+            # index acquisition/recovery, hooks, publication and receipt owners.
+            if (isinstance(args, list) and args[:2] == ["git", "commit"]
                     and Path(kwargs.get("cwd", ".")).resolve() == (root / "ws").resolve()):
-                args = [*args[:10], sys.executable, "-I", "-B",
-                        str(root / "commit-payload.py"), *args[10:]]
+                args = [sys.executable, "-I", "-B", str(root / "commit-payload.py"), *args]
             return original_popen(args, *positional, **kwargs)
         subprocess.Popen = popen
         '''))

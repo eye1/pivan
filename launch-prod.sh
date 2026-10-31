@@ -46,7 +46,7 @@ launch_app() {
   app_path="$1"
   label="$2"
   app_binary=$(app_binary_for "$app_path")
-  echo "🚀 Launching Pivan.app (production, $label)..."
+  echo "🚀 Requesting Pivan.app production admission ($label); an existing production owner will refuse a second runtime..."
   if [ -x "scripts/prod_app_identity.sh" ]; then
     scripts/prod_app_identity.sh --app "$app_path" --no-processes || true
   fi
@@ -93,7 +93,7 @@ if [ ! -f "$BINARY" ]; then
   exit 1
 fi
 
-echo "⚠️  App bundle not found; launching raw release binary fallback..."
+echo "⚠️  App bundle not found; requesting production singleton admission with raw release binary fallback..."
 echo "   Raw binary fallback is not the stable Screen Recording/TCC path; use ./install-prod.sh for production-owned screenshot smoke."
 if [ "$DRY_RUN" = "1" ]; then
   echo "🧪 Dry run: nohup $BINARY > $LOG_FILE 2>&1 &"

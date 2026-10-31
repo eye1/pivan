@@ -23,7 +23,6 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
-import workspace_effects
 
 WORKSPACE = Path(os.environ.get("PIVAN_WORKSPACE_ROOT", Path.cwd())).resolve()
 README = WORKSPACE / "README.md"
@@ -52,7 +51,7 @@ class CommandResult:
 
 
 def run(args: list[str], *, check: bool = True) -> CommandResult:
-    proc = workspace_effects.run(args, read_only=workspace_effects.read_only_git(args), cwd=WORKSPACE, text=True, capture_output=True, check=False)
+    proc = subprocess.run(args, cwd=WORKSPACE, text=True, capture_output=True, check=False, timeout=120)
     result = CommandResult(args=args, returncode=proc.returncode, stdout=proc.stdout, stderr=proc.stderr)
     if check and proc.returncode != 0:
         detail = (proc.stderr or proc.stdout).strip()
@@ -72,6 +71,9 @@ def created_date() -> str:
 
 
 def ensure_on_main() -> None:
+    for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE"):
+        if os.environ.get(key):
+            raise EpicError(f"Unset {key}; publication requires the selected checkout")
     branch = run(["git", "branch", "--show-current"]).stdout.strip()
     if branch != "main":
         raise EpicError(f"rh-create-epic.py must run from the primary checkout on main; current branch is {branch or '<detached>'}")
@@ -387,14 +389,6 @@ def publish_once(args: argparse.Namespace, owner: str, bodies: dict[str, str]) -
 
 
 def create_and_publish(args: argparse.Namespace) -> dict[str, Any]:
-    try:
-        with workspace_effects.effect(WORKSPACE):
-            return _create_and_publish(args)
-    except (OSError, ValueError, workspace_effects.Busy, subprocess.SubprocessError) as exc:
-        raise EpicError(f"Workspace publication coordination refused: {str(exc)[:800]}") from exc
-
-
-def _create_and_publish(args: argparse.Namespace) -> dict[str, Any]:
     ensure_on_main()
     owner = creator_name_from_git_config()
     bodies = {

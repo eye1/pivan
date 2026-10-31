@@ -40,7 +40,7 @@ def workspace(tmp_path, monkeypatch, workspace_seed):
     return root, task, scratch
 
 
-def test_automatic_sweep_shared_cadence_sequential_handover(workspace, monkeypatch):
+def test_helper_does_not_duplicate_native_automatic_cadence(workspace, monkeypatch):
     import task_retention_scheduled as scheduled
     import task_retention_branches as branches
     root, _, _ = workspace
@@ -52,11 +52,10 @@ def test_automatic_sweep_shared_cadence_sequential_handover(workspace, monkeypat
     first = retention.sweep(root, apply=True, now=NOW, app_pid=123)
     assert first["counts"]["failed"] == 0 and calls == ["planned"]
     second = retention.sweep(root, apply=True, now=NOW + timedelta(seconds=1), app_pid=456)
-    assert second["deferred"] is True
-    assert second["counts"]["skipped"] == 1 and calls == ["planned"]
-    assert "shared automatic retention cadence" in second["items"][0]["reason"]
+    assert not second.get("deferred")
+    assert second["counts"]["failed"] == 0 and calls == ["planned", "planned"]
     third = retention.sweep(root, apply=True, now=NOW + timedelta(hours=1), app_pid=789)
-    assert third["counts"]["failed"] == 0 and calls == ["planned", "planned"]
+    assert third["counts"]["failed"] == 0 and calls == ["planned", "planned", "planned"]
 
 
 def proven_close(root, task, at=NOW):
