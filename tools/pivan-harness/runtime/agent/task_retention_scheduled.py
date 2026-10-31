@@ -15,13 +15,17 @@ import time
 from task_retention_policy import plan_worktree, validate_legacy_worktree_clock, iso
 from task_resource_fence import verify_admission, verify_maintenance
 import task_retention_worktrees as worktrees
+import task_retention_identity as identities
 
 
 def physical_identity(resource, proof):
     # Bind terminal grace to the exact resource; never borrow a legacy age clock.
-    value = [str(resource["path"]), proof["identity"], proof["registration"], proof["owner"]]
+    value = [str(resource["path"]), identities.normalized(proof["identity"]) if proof["identity"] is not None else None,
+             identities.normalized(proof["registration"]), identities.key_owner(proof["owner"])]
     if resource.get("registrationOnly"):
-        value.extend([proof["mode"], proof["ancestors"], proof["entries"].get(worktrees.NAME)])
+        entry = proof["entries"].get(worktrees.NAME)
+        value.extend([proof["mode"], [[path, identities.normalized(value)] for path, value in proof["ancestors"]],
+                      [identities.normalized(entry[0]), entry[1]] if entry else None])
     return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
 
 
@@ -78,7 +82,9 @@ def inspect(root, now, ledger, retention, app_pid=None, parent_stream=None, *, t
             for resource, proof in zip(resources, proofs):
                 if proof is None:
                     continue
-                identity = physical_identity(resource, proof)
+                # Discovery + residual inspection validated the exact original
+                # effect. Keep its legacy key/lineage; never rekey uncertain work.
+                identity = resource.get("journalKey") or physical_identity(resource, proof)
                 try:
                     previous = records.get(identity, ledger.get("worktreeTerminals", {}).get(identity))
                     decision, record = plan_worktree(checklist, metadata, revision, previous, now)

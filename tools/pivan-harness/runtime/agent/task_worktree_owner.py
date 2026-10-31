@@ -10,6 +10,10 @@ from datetime import datetime, timezone
 import os
 from pathlib import Path
 import subprocess
+import sys
+
+# Also invoked directly by task-worktree, outside the CLI import router.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from task_scratch import path_identity, task_workspace
 
@@ -105,6 +109,14 @@ def bind(worktree, workspace, task, *, created):
     if created and task:
         # Written only on successful physical creation, never on reuse/rebind.
         data["createdAt"] = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        from task_retention_identity import binding
+        try:
+            data["scheduledBinding"] = binding(worktree, workspace, task, admin)
+        except (OSError, ValueError):
+            # Do not turn unavailable scheduled evidence into a new creation or
+            # manual-reader requirement. The incomplete legacy evidence remains
+            # readable; scheduled retention diagnoses and preserves it.
+            pass
     # A reuser encountering an unowned worktree writes a nonexclusive receipt.
     # O_EXCL arbitrates with a concurrent creator: ownership can never be upgraded
     # after another caller was admitted. An incomplete receipt fails closed.
@@ -123,7 +135,6 @@ def claim_new(worktree, task, *, created):
 
 
 if __name__ == "__main__":
-    import sys
     worktree, workspace, task_input, created = sys.argv[1:]
     workspace = Path(workspace).resolve()
     task = None

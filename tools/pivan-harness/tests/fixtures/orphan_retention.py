@@ -72,6 +72,13 @@ def prepare(root):
         git(primary, "worktree", "add", "-b", branch, str(path), "main")
         claim_new(path, task, created=True)
         admin = registration(path)
+        if label == "orphan" and sys.platform == "darwin":
+            receipt_path = admin / NAME
+            receipt = json.loads(receipt_path.read_text())
+            receipt.pop("scheduledBinding")
+            for field in ("workspaceIdentity", "taskIdentity", "identity", "registration"):
+                receipt[field][0] += 1
+            receipt_path.write_text(json.dumps(receipt))
         if label == "young":
             git(path, "commit", "--allow-empty", "-m", "young origin tip")
         git(primary, "push", "origin", branch)
