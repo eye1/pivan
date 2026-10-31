@@ -231,42 +231,6 @@ mod tests {
         );
     }
 
-    #[cfg(target_os = "macos")]
-    fn prove_shared_deferral_then_advance_fixture_hour(workspace: &Path) {
-        let state = workspace.join("tmp/.pivan-maintenance");
-        let path = state.join("retention-v1.json");
-        let before = std::fs::read(&path).unwrap();
-        let native = std::fs::read(state.join("retention-native-v1.json")).unwrap();
-        let skipped = crate::app_operations::call_cancellable(
-            workspace,
-            crate::app_operations::Operation::RetentionSweep,
-            None,
-        )
-        .unwrap();
-        assert_eq!(skipped["deferred"], true);
-        assert_eq!(skipped["counts"]["skipped"], 1);
-        assert_eq!(skipped["counts"]["deleted"], 0);
-        assert_eq!(std::fs::read(&path).unwrap(), before);
-        assert_eq!(
-            std::fs::read(state.join("retention-native-v1.json")).unwrap(),
-            native
-        );
-        let ledger: serde_json::Value = serde_json::from_slice(&before).unwrap();
-        assert!(ledger["automaticSweepNotBefore"].as_str().is_some());
-        // The injected native scheduler advances an hour without changing the
-        // helper wall clock. Advance only this fixture's scheduling metadata,
-        // never a live lock, resource age, authority or task/CI history.
-        // Keep the Python-owned journal in Python: a serde_json float parse/write
-        // can round retained birthtime identities and falsely reject residuals.
-        let advanced = std::process::Command::new("python3")
-            .args(["-c", "import json,sys; from pathlib import Path; p=Path(sys.argv[1]); data=json.loads(p.read_text()); data['automaticSweepNotBefore']=sys.argv[2]; p.write_text(json.dumps(data))"])
-            .arg(path)
-            .arg((chrono::Utc::now() - chrono::Duration::hours(1)).to_rfc3339())
-            .output()
-            .unwrap();
-        assert!(advanced.status.success(), "{advanced:?}");
-    }
-
     #[test]
     fn first_open_hourly_and_clock_rollback() {
         let start = SystemTime::UNIX_EPOCH + HOUR * 10;
@@ -440,7 +404,6 @@ mod tests {
                         .output()
                         .unwrap();
                     assert!(repair.status.success(), "{repair:?}");
-                    prove_shared_deferral_then_advance_fixture_hour(&workspace);
                 }
                 if reports.len() == 2 {
                     send.send(Signal::Stop).unwrap();
@@ -599,7 +562,6 @@ mod tests {
                         .output()
                         .unwrap();
                     assert!(published.status.success());
-                    prove_shared_deferral_then_advance_fixture_hour(&workspace);
                 } else if reports.len() == 2 {
                     send.send(Signal::Stop).unwrap();
                 }

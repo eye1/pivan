@@ -12,12 +12,13 @@ Example:
     pivan-harness sync-progress E0007-repohub-gui T020
 """
 
+import argparse
+import importlib.util
 import os
 import re
 import sys
 from pathlib import Path
 from typing import Optional
-import workspace_effects
 
 from task_ids import normalize_selector, validate_epic_ids
 from checklist_progress import derived_progress_percent, task_status
@@ -453,9 +454,16 @@ def build_counter(done: int, active: int, not_started: int, proposed: int) -> st
     return " · ".join(parts)
 
 
-def sync_progress(epic_slug: str, task_id: str) -> None:
-    with workspace_effects.effect(WORKSPACE):
-        _sync_progress(epic_slug, task_id)
+def sync_progress(epic_slug: str, task_id: str, *, handoff_digest=None) -> None:
+    """Verify guided preconditions, then derive/write once; never replay partial effects."""
+    if handoff_digest is not None:
+        task = find_task_dir(WORKSPACE / "epics" / epic_slug, task_id)
+        spec = importlib.util.spec_from_file_location("sync_ready", Path(__file__).with_name("rh-task-ready.py"))
+        ready = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(ready)
+        if ready.verify(task, WORKSPACE) != handoff_digest:
+            raise ValueError("Guided handoff target changed")
+    _sync_progress(epic_slug, task_id)
 
 
 def _sync_progress(epic_slug: str, task_id: str) -> None:
@@ -579,10 +587,12 @@ def _sync_progress(epic_slug: str, task_id: str) -> None:
 
 
 def main() -> None:
-    if len(sys.argv) != 3:
-        print("Usage: rh-sync-progress.py <epic-slug> <task-id>", file=sys.stderr)
-        sys.exit(1)
-    sync_progress(sys.argv[1], sys.argv[2])
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("epic_slug")
+    parser.add_argument("task_id")
+    parser.add_argument("--handoff-digest", help=argparse.SUPPRESS)
+    args = parser.parse_args()
+    sync_progress(args.epic_slug, args.task_id, handoff_digest=args.handoff_digest)
 
 
 if __name__ == "__main__":

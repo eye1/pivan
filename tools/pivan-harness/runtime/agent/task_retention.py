@@ -392,7 +392,6 @@ def apply_candidate(root, root_fd, fd, ledger, row, record, now, app_pid, parent
 
 def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None, smoke_scope=None):
     root = Path(root).absolute()
-    injected_clock = now is not None
     now = now or datetime.now(timezone.utc)
     import task_retention_branches as branches
     retention = SimpleNamespace(**globals())
@@ -416,20 +415,6 @@ def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None, smok
         with maintenance(root) as fd, ExitStack() as stack:
             # Only the admitted owner writes progress; a skipped contender never does.
             ledger = read_ledger(root)
-            automatic = app_pid is not None and smoke_scope is None
-            if automatic:
-                next_at = ledger.get("automaticSweepNotBefore")
-                if next_at is not None:
-                    remaining = (instant(next_at) - now).total_seconds()
-                    if remaining > 3600:
-                        # Clock rollback: start one normal interval, never keep
-                        # extending a stale future timestamp on every tick.
-                        ledger["automaticSweepNotBefore"] = iso(now + timedelta(hours=1))
-                        persist(fd, ledger)
-                    if remaining > 0:
-                        return {**report(root, [{"task": None, "state": "skipped", "reason": "shared automatic retention cadence; no new sweep admitted"}], now, True), "deferred": True}
-                ledger["automaticSweepNotBefore"] = iso(now + timedelta(hours=1))
-                persist(fd, ledger)
             from task_retention_progress import Progress
             progress = stack.enter_context(Progress(root, fd, ledger, retention))
             progress.stage("canonical-discovery")
@@ -548,9 +533,6 @@ def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None, smok
                     verify_maintenance(root, fd)
                     if bookkeeping_admitted or remote_seen:
                         ledger["lastSweep"] = result
-                        if automatic:
-                            completed = now if injected_clock else datetime.now(timezone.utc)
-                            ledger["automaticSweepNotBefore"] = iso(completed + timedelta(hours=1))
                         persist(fd, ledger)
             except AdmissionBusy:
                 pass  # Operation journals are durable; return the full summary.

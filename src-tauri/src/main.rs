@@ -2,7 +2,12 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-    // Production overlap is ordinary admission. Conflicting effects coordinate
-    // at their workspace owners; no app/PID lock drains existing Pi sessions.
+    let _admission = match pivan_lib::single_instance::acquire_if_enabled() {
+        Ok(guard) => guard,
+        Err(error) => {
+            eprintln!("{error}");
+            std::process::exit(1);
+        }
+    };
     pivan_lib::run()
 }

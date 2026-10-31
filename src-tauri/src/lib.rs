@@ -41,6 +41,7 @@ mod runtime_cli_tools;
 mod scheduler_observations;
 mod screenshot_ops;
 mod session_id_ops;
+pub mod single_instance;
 mod source_browser_ops;
 mod state_log;
 mod task_created;
@@ -56,7 +57,6 @@ mod tool_boundary_guard;
 mod web_inspector_ops;
 mod webview_origin;
 mod workspace_auto_sync;
-mod workspace_effects;
 mod workspace_ops;
 mod workspace_scan;
 mod workspace_selection_diagnostics;
@@ -246,7 +246,6 @@ pub fn run() {
             transport::pi_rpc_send_raw,
             transport::frontend_recovery_begin,
             transport::frontend_recovery_save,
-            transport::frontend_recovery_memory_attempt,
             transport::frontend_recovery_inventory,
             transport::frontend_recovery_attach,
             transport::pi_rpc_load_session_activity,

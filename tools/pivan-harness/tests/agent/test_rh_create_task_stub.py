@@ -21,7 +21,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[4]
 HARNESS_ROOT = ROOT / "tools" / "pivan-harness"
 SCRIPT_NAMES = [
-    "workspace_effects.py",
     "rh-create-task-stub.py",
     "rh-reserve-task-id.py",
     "task_ids.py",
@@ -976,14 +975,14 @@ class TestCreateTaskStub(unittest.TestCase):
                 status = git(ws, "status", "--porcelain").stdout
                 remote_head = git(remote, "rev-parse", "main").stdout
                 tasks = sorted(path.name for path in (ws / "epics/E9999-test-epic").iterdir())
-                # Admission is bounded to three seconds, not an unbounded queue.
-                # Hold the real first push until the contender has refused, so
-                # machine speed cannot decide which contract this test checks.
-                contender = subprocess.run(args + ["second", "--title", "second"], cwd=ws, env=env,
-                                           capture_output=True, text=True, timeout=20)
-                self.assertNotEqual(contender.returncode, 0, contender.stdout)
-                self.assertIn("Workspace publication coordination refused: Workspace workspace-git busy", contender.stderr)
-                self.assertEqual(contender.stdout, "")
+                # The independent origin-publication owner still serializes
+                # receipts/body effects; the removed workspace lock is not a gate.
+                import fcntl
+                with (channel / "publication.lock").open("a") as observer:
+                    with self.assertRaises(BlockingIOError):
+                        fcntl.flock(observer, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                contender = subprocess.Popen(args + ["second", "--title", "second"], cwd=ws, env=env,
+                                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
                 self.assertEqual(git(ws, "rev-parse", "HEAD").stdout, head)
                 self.assertEqual(git(ws, "status", "--porcelain").stdout, status)
                 self.assertEqual(git(remote, "rev-parse", "main").stdout, remote_head)
@@ -993,19 +992,14 @@ class TestCreateTaskStub(unittest.TestCase):
                 # Always settle the real publisher before removing its workspace.
                 release.touch()
                 first_output = first.communicate(timeout=45)
+                if "contender" in locals():
+                    second_output = contender.communicate(timeout=45)
             self.assertEqual(first.returncode, 0, repr(first_output))
-            first_receipts = [json.loads(path.read_text()) for path in channel.glob("receipt-*.json")]
-            self.assertEqual(len(first_receipts), 1)
-            self.assertEqual(first_receipts[0]["taskId"], "T0001")
-            self.assertEqual(first_receipts[0]["commit"], head.strip())
-            # Reconcile the proven no-effect refusal only after the owner settles;
-            # this is a new publication, not replay of an ambiguous partial push.
-            second = run(args + ["second", "--title", "second"], cwd=ws, env=env)
-            self.assertEqual(second.returncode, 0, second.stderr)
+            self.assertEqual(contender.returncode, 0, repr(second_output))
             receipts = [json.loads(path.read_text()) for path in sorted(channel.glob("receipt-*.json"))]
             self.assertEqual([r["sequence"] for r in receipts], [1, 2])
             self.assertEqual([r["taskId"] for r in receipts], ["T0001", "T0002"])
-            self.assertEqual(receipts[0], first_receipts[0])
+            self.assertEqual(receipts[0]["commit"], head.strip())
             self.assertEqual(git(ws, "merge-base", "--is-ancestor", receipts[0]["commit"], receipts[1]["commit"]).returncode, 0)
             self.assertEqual(git(remote, "rev-parse", "main").stdout.strip(), receipts[1]["commit"])
 

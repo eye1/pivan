@@ -27,7 +27,6 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "agent"))
 from task_ids import canonical_evidence_ids
-import workspace_effects
 
 SCRIPT_WORKSPACE = Path(__file__).resolve().parents[2]
 WORKSPACE = Path(os.environ.get("PIVAN_WORKSPACE_ROOT", str(SCRIPT_WORKSPACE))).resolve()
@@ -621,18 +620,6 @@ def build_audit() -> tuple[list[ProcessGroupAudit], list[str]]:
     return audit_groups(processes, errors), errors
 
 
-def coordinated_cleanup(workspace, *, automatic=False, term_timeout=2.0):
-    try:
-        with workspace_effects.effect(workspace, "process-cleanup", wait=0 if automatic else 3):
-            if automatic and workspace_effects.cadence(workspace, "process-cleanup", 600_000):
-                return [], [], ApplyResult("safe-only", [], [], [], 0), True
-            groups, errors = build_audit()
-            applied = apply_safe_only(groups, term_timeout=term_timeout)
-            return groups, errors, applied, False
-    except workspace_effects.Busy:
-        return [], [], ApplyResult("safe-only", [], [], [], 0), True
-
-
 def print_report(groups: list[ProcessGroupAudit], show_commands: bool, errors: list[str]) -> None:
     if errors:
         print(f"Scan warnings: {'; '.join(errors)}")
@@ -701,14 +688,10 @@ def main() -> int:
     if args.apply and not args.safe_only:
         parser.error("--apply currently requires --safe-only")
 
-    deferred = False
-    if args.apply:
-        groups, errors, apply_result, deferred = coordinated_cleanup(WORKSPACE, term_timeout=args.term_timeout)
-    else:
-        groups, errors = build_audit()
-        apply_result = None
+    groups, errors = build_audit()
+    apply_result = apply_safe_only(groups, term_timeout=args.term_timeout) if args.apply else None
     if args.json:
-        payload: dict[str, Any] = {"errors": errors, "groups": [asdict(group) for group in groups], "deferred": deferred}
+        payload: dict[str, Any] = {"errors": errors, "groups": [asdict(group) for group in groups]}
         if apply_result:
             payload["apply"] = asdict(apply_result)
         print(json.dumps(payload, indent=2))
@@ -716,8 +699,6 @@ def main() -> int:
         print_report(groups, args.commands, errors)
         if apply_result:
             print_apply_summary(apply_result)
-        if deferred:
-            print("Workspace process cleanup busy; no process was stopped.")
     return 1 if apply_result and apply_result.errors else 0
 
 

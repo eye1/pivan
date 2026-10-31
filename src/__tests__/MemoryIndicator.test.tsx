@@ -6,7 +6,6 @@ import {
   emptyMemoryDisplayState,
   selectMemoryDisplay,
 } from "../shared/diagnostics/memoryDisplay";
-import { subscribeMemorySamples } from "../lib/memorySamples";
 import { MEMORY_TREND_CONSTANTS } from "../shared/diagnostics/memoryTrend";
 import type { MemorySnapshot } from "../services/workspace";
 import { footprintBucket, memorySnapshot as snapshot } from "./factories/memorySnapshot";
@@ -315,7 +314,7 @@ describe("MemoryIndicator", () => {
       await expectCompactDetails();
     },
   );
-  it("hydrates repeated documents from native facts without replaying them as reset observations", async () => {
+  it("hydrates repeated documents from native history and markers, and starts a fresh native run empty", async () => {
     const now = Date.now();
     const retained = {
       appIdentity: snapshot().appIdentity!,
@@ -329,8 +328,6 @@ describe("MemoryIndicator", () => {
         { sequence: 2, atMs: now - 30_000 },
       ],
     };
-    const observed = vi.fn();
-    const unsubscribe = subscribeMemorySamples(observed);
     mockGetMemorySnapshot.mockImplementation(() =>
       Promise.resolve(snapshot({ history: retained })),
     );
@@ -344,11 +341,6 @@ describe("MemoryIndicator", () => {
       expect(screen.getByRole("img")).toHaveAccessibleName(/UI reload/);
       mounted.unmount();
     }
-    expect(observed).toHaveBeenCalledTimes(2);
-    expect(observed.mock.calls.every(([value]) => value.sampleId === snapshot().sampleId)).toBe(
-      true,
-    );
-    unsubscribe();
     mockGetMemorySnapshot.mockResolvedValue(
       snapshot({
         appIdentity: "fresh-native",
@@ -399,7 +391,7 @@ describe("MemoryIndicator", () => {
     expect(failedNewBirth.lastGood).toBeNull();
   });
 
-  it("disposes delayed old-document responses without publishing or overwriting the new document", async () => {
+  it("disposes delayed old-document responses without overwriting or scheduling another poll", async () => {
     let old!: (value: MemorySnapshot) => void;
     mockGetMemorySnapshot.mockReturnValueOnce(
       new Promise<MemorySnapshot>((resolve) => {
@@ -409,14 +401,13 @@ describe("MemoryIndicator", () => {
     const first = render(<MemoryIndicator />);
     first.unmount();
     mockGetMemorySnapshot.mockResolvedValue(snapshot());
-    const observed = vi.fn();
-    const unsubscribe = subscribeMemorySamples(observed);
     render(<MemoryIndicator />);
     await act(async () => {});
     await act(async () => old(snapshot({ appIdentity: "old-native", appFootprintKb: 999999 })));
     expect(indicator()).toHaveTextContent(/^96M$/);
-    expect(observed).toHaveBeenCalledTimes(1);
-    unsubscribe();
+    await advance();
+    expect(mockGetMemorySnapshot).toHaveBeenCalledTimes(3); // disposed collector cannot schedule
+    expect(indicator()).toHaveTextContent(/^96M$/);
   });
 
   it("expires current-run history while hidden and pending, and starts loading before its first native response", async () => {

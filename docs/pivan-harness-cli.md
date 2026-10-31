@@ -209,6 +209,28 @@ progress drift remains warning-only unless `--strict-active-progress` is selecte
 Use disposable fixtures for repair smoke; source validation does not update
 installed tooling or authorize broad live repair.
 
+## Summary synchronization and guided handoff
+
+`sync-progress <epic-slug> <task-id>` derives and writes summaries once. T1471
+retires the workspace-effect admission owner and its T1470-only contention recovery;
+there is no replacement lock, sleep/backoff or transient classification. Real
+parsing/validation/storage/write failures and partial effects propagate without replay.
+
+Guided `task-start`/legacy `task-ready` retain their 30-second sync subprocess
+timeout and independent producer exclusion. Internal sync verifies the bound initial
+target digest and consumed-file safety before writes; the producer compares target
+and chain again before publishing the immutable request. Native owners still reread
+current controls, Stop/Pause and worker eligibility. Complete creator writes,
+verification, sync and sweep before handoff. Failure preserves the finalized ticket
+and publication without submitting a request. Once a request exists, replay only
+reads its actual outcome: no more sync, publication or launch retry, and
+unknown/claimed is not started.
+
+Older installed T1470 participants may still perform their narrowly classified
+admission recovery; source delivery does not upgrade them or authorize installation
+or restart. Never classify a content/validation failure as transient merely because
+an old workspace-effect Busy source has been retired.
+
 ## Source setup and worktree contracts
 
 These optional managed-workflow helpers are not prerequisites for ordinary source

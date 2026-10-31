@@ -143,7 +143,6 @@ def write_workspace(ws: Path) -> None:
     (ws / "scripts" / "agent").mkdir(parents=True)
     shutil.copy2(HARNESS_ROOT / "runtime" / "ci" / "validate-harness.sh", ws / "scripts" / "ci" / "validate-harness.sh")
     for name in [
-        "workspace_effects.py",
         "rh-index-audit.py",
         "task_ids.py",
         "checklist_progress.py",

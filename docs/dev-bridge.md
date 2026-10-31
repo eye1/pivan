@@ -122,6 +122,11 @@ env -u BASH_ENV -u ENV scripts/launch_dev_smoke.sh stop \
 The scratch root is explicit existing input, not necessarily Pivan task scratch.
 For managed sessions use `pivan-harness task-scratch path "$PIVAN_TASK_PATH" --create`
 instead of `mktemp`; no fixture requires managing the contribution through Pivan.
+If the fixture is inside a repository (including canonical task scratch), initialize
+its own disposable Git repository and local bare origin before app launch, and verify
+`git -C <fixture> rev-parse --show-toplevel` equals that fixture. Otherwise native Git
+inspection can discover the enclosing live repository; an isolated HOME alone does
+not prevent Git ancestor discovery.
 The fixture must resolve strictly inside the declared existing scratch root. It must
 contain no symlinks; a symlink alias **to** a scratch/fixture root is canonicalized.
 The alphanumeric instance name selects a **fresh** scratch child, separate from the
@@ -280,7 +285,7 @@ scripts/prod_app_identity.sh --app "$HOME/Applications/Pivan.app"
 open "$HOME/Applications/Pivan.app"
 ```
 
-For full UI-driving production smoke, use the helper that launches the installed app binary with bridge env inherited. The explicit `PIVAN_SMOKE_BRIDGE=1` mode used by the helper enables full diagnostic control; it is not a singleton bypass. Normal production already permits overlapping instances under the [workspace effect protocol](git-workflows.md#overlapping-production-instances-t1441), without killing the older app. Normal-admission regression smoke must also launch two disposable production processes without this flag; full-bridge smoke alone is not that evidence. Release builds ignore `PIVAN_WORKSPACE_ROOT` as a live workspace fallback, so the helper uses that variable only as smoke input: it writes an isolated persisted `workspace.json` under a temporary HOME before launch. If you need to exercise `/Applications/Pivan.app` instead of the default `$HOME/Applications/Pivan.app`, pass `PIVAN_PROD_APP_PATH=/Applications/Pivan.app` explicitly:
+For full UI-driving production smoke, use the helper that launches the installed app binary with bridge env inherited. The explicit `PIVAN_SMOKE_BRIDGE=1` mode used by the helper enables full diagnostic control; it is not a singleton bypass. [Production admission](git-workflows.md#production-singleton-admission-t1471) admits one runtime per user before bridge/runtime setup, without killing the existing app. Normal-admission regression smoke must also launch two disposable production processes without this flag and prove survivor usability; full-bridge smoke alone is not that evidence. An already-running T1441 overlap-enabled version does not participate; source smoke is not installed-adoption proof. Release builds ignore `PIVAN_WORKSPACE_ROOT` as a live workspace fallback, so the helper uses that variable only as smoke input: it writes an isolated persisted `workspace.json` under a temporary HOME before launch. If you need to exercise `/Applications/Pivan.app` instead of the default `$HOME/Applications/Pivan.app`, pass `PIVAN_PROD_APP_PATH=/Applications/Pivan.app` explicitly:
 
 ```bash
 PIVAN_WORKSPACE_ROOT=/path/to/pivan-workspace scripts/launch_prod_smoke_bridge.sh
@@ -309,19 +314,6 @@ Core commands by category:
 - Raw/debug: `raw`.
 
 Examples: `scripts/dev_bridge.sh get-state`, `scripts/dev_bridge.sh capture-self tmp/screenshots/self.png`, `scripts/dev_bridge.sh wait-for-text 'SmokeBridge' 5000`, `scripts/dev_bridge.sh open-git-diff "$PWD/src/App.tsx"`, `scripts/dev_bridge.sh raw '{"type":"open-cockpit"}'`.
-
-### Proactive memory reset smoke (development only)
-
-`raw '{"type":"memory-reset-smoke","bytes":2100000000}'` starts with an actual
-verified native snapshot, returns it as `actual`, and publishes a separately labeled
-synthetic WebContent total through the real collector observation/coordinator path.
-The bridge acknowledges before the deferred observation; document replacement can
-still invalidate requests to the departing document. It does not bypass safety,
-checkpoint readiness or the native admission latch/cooldown. Production frontend
-builds refuse this injection, including full-smoke mode; capture-only native mode
-also excludes it. Use a fresh owned fixture/native lifetime for independent tiers,
-never the operator app or actual memory exhaustion. Retain actual before/after
-native identities/footprints separately from synthetic threshold evidence.
 
 ### Tooltip focus and Escape smoke (full bridge only)
 

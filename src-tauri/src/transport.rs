@@ -254,7 +254,17 @@ pub(crate) fn reset_workspace_and_restart(app: AppHandle) -> Result<(), String> 
             .clear();
         workspace_ops::clear_workspace_selection()
     })?;
-    app.restart();
+    // LaunchServices drops the captured environment and the genuine-parent
+    // relationship required by production admission. Spawn the same binary
+    // directly, detached from stdio/group, then let the normal exit path settle.
+    let environment = app.env();
+    let binary = tauri::process::current_binary(&environment)
+        .map_err(|error| format!("Cannot resolve current app for restart: {error}"))?;
+    crate::single_instance::replacement_command(&binary, environment.args_os.into_iter().skip(1))
+        .spawn()
+        .map_err(|error| format!("Workspace reset completed but app restart failed: {error}"))?;
+    app.exit(0);
+    Ok(())
 }
 
 #[tauri::command]
@@ -1517,16 +1527,6 @@ pub(crate) fn frontend_recovery_begin() -> Result<crate::frontend_recovery::Boot
             .to_string_lossy()
             .into_owned(),
     )
-}
-
-#[tauri::command]
-pub(crate) fn frontend_recovery_memory_attempt(
-    lease: pivan_domain::frontend_recovery::Lease,
-    sample_id: String,
-    measured_at_ms: u64,
-    below: bool,
-) -> Result<bool, String> {
-    crate::frontend_recovery::memory_attempt(lease, sample_id, measured_at_ms, below)
 }
 
 #[tauri::command]

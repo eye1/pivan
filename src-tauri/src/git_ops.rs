@@ -283,7 +283,7 @@ pub(crate) fn commit_and_push_all(path: String, message: Option<String>) -> Resu
         None => return Err("No git repository found for the current diff context.".to_string()),
     };
 
-    let adapter = sync::NativeManual::new(&repo_root)?;
+    let adapter = sync::NativeManual::new()?;
     if current_workspace_root()? != workspace_root {
         return Err("Workspace changed while waiting for Git; reload before committing".into());
     }
@@ -311,7 +311,7 @@ pub(crate) fn commit_and_push_selected(
         );
     }
 
-    let adapter = sync::NativeManual::new(&repo_root)?;
+    let adapter = sync::NativeManual::new()?;
     if current_workspace_root()? != workspace_root {
         return Err("Workspace changed while waiting for Git; reload before committing".into());
     }
@@ -339,13 +339,6 @@ pub(crate) fn sync_workspace_on_pi_start(
     }
     let workspace_root = PathBuf::from(&request.workspace_root);
     let _resource_lease = crate::task_resource_fence::admit(&workspace_root)?;
-    let Some(transaction) = crate::workspace_effects::acquire(&workspace_root, true)? else {
-        return Ok(crate::workspace_auto_sync::SKIPPED.into());
-    };
-    if !crate::workspace_auto_sync::admitted(&request)? {
-        return Ok(crate::workspace_auto_sync::SKIPPED.into());
-    }
-    transaction.git_attempt(0)?;
     sync_pull_rebase(&workspace_root)
 }
 
@@ -361,13 +354,6 @@ pub(crate) fn sync_workspace_on_pi_turn_done(
     }
     let workspace_root = PathBuf::from(&request.workspace_root);
     let _resource_lease = crate::task_resource_fence::admit(&workspace_root)?;
-    let Some(transaction) = crate::workspace_effects::acquire(&workspace_root, true)? else {
-        return Ok(crate::workspace_auto_sync::SKIPPED.into());
-    };
-    if !crate::workspace_auto_sync::admitted(&request)? {
-        return Ok(crate::workspace_auto_sync::SKIPPED.into());
-    }
-    transaction.git_attempt(0)?;
     commit_and_push_workspace(&workspace_root, &pending_paths)
 }
 
@@ -382,13 +368,6 @@ pub(crate) fn sync_workspace_harness_changes(
     }
     let workspace_root = PathBuf::from(&request.workspace_root);
     let _resource_lease = crate::task_resource_fence::admit(&workspace_root)?;
-    let Some(transaction) = crate::workspace_effects::acquire(&workspace_root, true)? else {
-        return Ok(crate::workspace_auto_sync::SKIPPED.into());
-    };
-    if !crate::workspace_auto_sync::admitted(&request)? {
-        return Ok(crate::workspace_auto_sync::SKIPPED.into());
-    }
-    transaction.git_attempt(0)?;
     commit_and_push_harness_changes(&workspace_root)
 }
 
@@ -407,7 +386,7 @@ pub(crate) fn sync_workspace_background_observed(
     current: impl Fn() -> bool,
     mut admitted: impl FnMut(),
 ) -> Result<Vec<String>, String> {
-    let mut effect = |run: fn(&Path) -> Result<String, String>, note_attempt: bool| {
+    let mut effect = |run: fn(&Path) -> Result<String, String>| {
         let Some(_guard) = sync_guard(false)? else {
             return Ok(crate::workspace_auto_sync::SKIPPED.into());
         };
@@ -418,26 +397,17 @@ pub(crate) fn sync_workspace_background_observed(
         }
         let root = Path::new(&request.workspace_root);
         let _lease = crate::task_resource_fence::admit(root)?;
-        let Some(transaction) = crate::workspace_effects::acquire(root, false)? else {
-            return Ok(crate::workspace_auto_sync::SKIPPED.into());
-        };
         if !current() || !crate::workspace_auto_sync::admitted(&request)? {
             return Ok(crate::workspace_auto_sync::SKIPPED.into());
-        }
-        if note_attempt && !transaction.git_attempt(60)? {
-            return Ok(crate::workspace_auto_sync::SKIPPED.into());
-        }
-        if !note_attempt {
-            transaction.git_attempt(0)?;
         }
         admitted();
         run(root)
     };
-    let cleanup = effect(commit_and_push_harness_changes, true)?;
+    let cleanup = effect(commit_and_push_harness_changes)?;
     if cleanup == crate::workspace_auto_sync::SKIPPED {
         return Ok(vec![cleanup]);
     }
-    let pull = effect(sync_pull_rebase, false)?;
+    let pull = effect(sync_pull_rebase)?;
     Ok(vec![cleanup, pull])
 }
 
@@ -987,30 +957,26 @@ fn is_rebase_in_progress(repo_root: &Path) -> Result<bool, String> {
     )
 }
 
+fn reject_redirected_git_environment() -> Result<(), String> {
+    for key in [
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_COMMON_DIR",
+        "GIT_INDEX_FILE",
+    ] {
+        if std::env::var_os(key).is_some_and(|value| !value.is_empty()) {
+            return Err(format!(
+                "Unset {key}; native Git requires the selected checkout"
+            ));
+        }
+    }
+    Ok(())
+}
+
 fn run_git_output<const N: usize>(repo_root: &Path, args: [&str; N]) -> Result<Output, String> {
+    reject_redirected_git_environment()?;
     let mut command = crate::managed_git_tools::command("git");
     command.arg("-C").arg(repo_root).args(args);
-    // Fixed read paths need no inherited ownership or extra supervisor. Unknown
-    // and mutating argv fail closed to protected execution (including -c rebase).
-    let read_only = args.first().is_some_and(|arg| {
-        matches!(
-            *arg,
-            "rev-parse"
-                | "status"
-                | "diff"
-                | "diff-tree"
-                | "log"
-                | "show"
-                | "ls-files"
-                | "rev-list"
-                | "ls-tree"
-        )
-    });
-    let mut command = if read_only {
-        command
-    } else {
-        crate::workspace_effects::protect_git(command)?
-    };
     command
         .output()
         .map_err(|err| format!("Failed to run git in {}: {}", repo_root.display(), err))
@@ -1287,9 +1253,10 @@ fn run_git<const N: usize>(repo_root: &Path, args: [&str; N]) -> Result<String, 
 }
 
 fn run_git_command<const N: usize>(repo_root: &Path, args: [&str; N]) -> Result<(), String> {
+    reject_redirected_git_environment()?;
     let mut command = crate::managed_git_tools::command("git");
     command.arg("-C").arg(repo_root).args(args);
-    let output = crate::workspace_effects::protect_git(command)?
+    let output = command
         .output()
         .map_err(|err| format!("Failed to run git in {}: {}", repo_root.display(), err))?;
 
@@ -1297,9 +1264,10 @@ fn run_git_command<const N: usize>(repo_root: &Path, args: [&str; N]) -> Result<
 }
 
 fn run_git_command_dynamic(repo_root: &Path, args: &[String]) -> Result<(), String> {
+    reject_redirected_git_environment()?;
     let mut command = crate::managed_git_tools::command("git");
     command.arg("-C").arg(repo_root).args(args);
-    let output = crate::workspace_effects::protect_git(command)?
+    let output = command
         .output()
         .map_err(|err| format!("Failed to run git in {}: {}", repo_root.display(), err))?;
 
@@ -1325,6 +1293,36 @@ mod tests {
     use tempfile::TempDir;
 
     #[test]
+    fn redirected_git_environment_refuses_at_command_owner() {
+        let _env = crate::test_support::env_guard();
+        let workspace = init_workspace(false);
+        let before = fs::read(workspace.path().join(".git/index")).unwrap();
+        for key in [
+            "GIT_DIR",
+            "GIT_WORK_TREE",
+            "GIT_COMMON_DIR",
+            "GIT_INDEX_FILE",
+        ] {
+            let _redirect = crate::test_support::EnvVarGuard::set(key, "/not-selected");
+            assert!(run_git_output(workspace.path(), ["status"])
+                .unwrap_err()
+                .contains(key));
+            assert!(run_git_command(workspace.path(), ["add", "-A"])
+                .unwrap_err()
+                .contains(key));
+            assert!(
+                run_git_command_dynamic(workspace.path(), &["add".into(), "-A".into()])
+                    .unwrap_err()
+                    .contains(key)
+            );
+            assert_eq!(
+                fs::read(workspace.path().join(".git/index")).unwrap(),
+                before
+            );
+        }
+    }
+
+    #[test]
     fn test_manual_reports_read_unlocked_immutable_commit_after_other_writer() {
         use pivan_application::git_sync::manual::ManualCommit;
         let _env = crate::test_support::env_guard();
@@ -1334,16 +1332,18 @@ mod tests {
             crate::test_support::IsolatedWorkspaceRootGuard::set(workspace.path(), home.path());
         let _remote = attach_bare_origin(workspace.path());
         fs::write(workspace.path().join("README.md"), "first writer\n").unwrap();
-        let adapter = sync::NativeManual::new(workspace.path()).unwrap();
+        let adapter = sync::NativeManual::new().unwrap();
+        assert!(GIT_SYNC_LOCK.try_lock().is_err());
         adapter.stage_all(workspace.path()).unwrap();
         adapter
             .commit_all(workspace.path(), "first writer")
             .unwrap();
         adapter.push_default(workspace.path()).unwrap();
+        assert!(
+            GIT_SYNC_LOCK.try_lock().is_ok(),
+            "report reads release the app-local owner"
+        );
         let expected = run_git(workspace.path(), ["rev-parse", "--short", "HEAD"]).unwrap();
-        let next = crate::workspace_effects::acquire(workspace.path(), false)
-            .unwrap()
-            .expect("report reads must not retain mutation ownership");
         fs::write(workspace.path().join("README.md"), "second writer\n").unwrap();
         run_git_command(workspace.path(), ["add", "README.md"]).unwrap();
         run_git_command(workspace.path(), ["commit", "-m", "second writer"]).unwrap();
@@ -1356,7 +1356,6 @@ mod tests {
             adapter.stage_all(workspace.path()).is_err(),
             "finished adapter cannot regain mutation authority"
         );
-        drop(next);
     }
 
     #[test]
@@ -2569,18 +2568,6 @@ mod tests {
         );
         assert!(GIT_SYNC_LOCK.try_lock().is_ok());
         let request = enabled_auto_sync_request();
-        let messages = sync_workspace_background(request.clone(), || true).unwrap();
-        assert_eq!(messages, vec![crate::workspace_auto_sync::SKIPPED]);
-        // A second instance/caller in the same due window must not replay the
-        // first attempt. Advance only fixture scheduling state, not ownership.
-        use std::os::unix::fs::MetadataExt;
-        let identity = workspace.path().metadata().unwrap();
-        let cadence = workspace.path().join(".git/pivan-effects-v1").join(format!(
-            "{}-{}-git-background-cadence-v1.json",
-            identity.dev(),
-            identity.ino()
-        ));
-        fs::write(cadence, serde_json::to_vec(&serde_json::json!({"schemaVersion":1,"lastAttemptMs":chrono::Utc::now().timestamp_millis()-61_000})).unwrap()).unwrap();
         let messages = sync_workspace_background(request, || true).unwrap();
         assert_eq!(messages.len(), 2);
         assert!(!messages

@@ -24,20 +24,22 @@ pub(super) struct NativeSync;
 /// Manual mutation ownership ends before potentially slow response reads. Pin
 /// the completed HEAD first so another writer cannot change report identity.
 pub(super) struct NativeManual {
-    transaction: std::cell::RefCell<Option<crate::workspace_effects::Guard>>,
+    mutation: std::cell::RefCell<Option<std::sync::MutexGuard<'static, ()>>>,
     report_head: std::cell::RefCell<Option<String>>,
 }
 impl NativeManual {
-    pub(super) fn new(root: &Path) -> Result<Self, String> {
+    pub(super) fn new() -> Result<Self, String> {
+        // Reuse the existing app-local Git owner, not a cross-instance protocol.
+        let guard = super::sync_guard(true)?.ok_or_else(|| {
+            "Native Git busy; retry after the current operation finishes".to_string()
+        })?;
         Ok(Self {
-            transaction: std::cell::RefCell::new(Some(crate::workspace_effects::interactive(
-                root,
-            )?)),
+            mutation: std::cell::RefCell::new(Some(guard)),
             report_head: std::cell::RefCell::new(None),
         })
     }
     fn require_transaction(&self) -> Result<(), String> {
-        if self.transaction.borrow().is_some() {
+        if self.mutation.borrow().is_some() {
             Ok(())
         } else {
             Err("Manual Git mutation interval already finished".into())
@@ -68,7 +70,7 @@ impl manual::ManualCommit for NativeManual {
         run_git_command(root, ["push"])?;
         let head = run_git(root, ["rev-parse", "HEAD"])?;
         self.report_head.replace(Some(head.trim().to_string()));
-        drop(self.transaction.borrow_mut().take());
+        drop(self.mutation.borrow_mut().take());
         Ok(())
     }
     fn short_head(&self, root: &Path) -> Result<String, String> {
