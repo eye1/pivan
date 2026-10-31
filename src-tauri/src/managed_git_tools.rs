@@ -254,6 +254,8 @@ pub(crate) fn command(tool: &str) -> Command {
             command.env_remove("PIVAN_TASK_PATH");
             command.env_remove("PIVAN_LOG_ORIGIN_SESSION");
             command.env_remove("PIVAN_LOG_ORIGIN_CALL");
+            command.env_remove("PIVAN_GIT_DIAGNOSTIC_SESSION");
+            command.env_remove("PIVAN_GIT_DIAGNOSTIC_CALL");
             let workspace = crate::workspace_ops::runtime_workspace_root().or_else(|| {
                 // Explicit contributor/fixture routing is available context, not
                 // a reason to restore/publish persisted workspace selection.

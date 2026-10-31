@@ -221,6 +221,9 @@ RECORD_LIMIT = 1024
 RECORD_BYTES = 16384
 RECORD_AGE = 7 * 86400
 LOCK_SECONDS = 0.1
+TERMINAL_ATTEMPTS = 4
+TERMINAL_RETRY_SECONDS = 0.02
+DIAGNOSTIC_ID = re.compile(r"[A-Za-z0-9_.:|\-]{1,160}\Z")
 OPERATION_ID = re.compile(r"[0-9a-f]{32}\Z")
 CATEGORIES = frozenset("add am apply archive bisect blame branch bundle cat-file check-attr check-ignore check-ref-format checkout cherry cherry-pick clean clone commit config describe diff difftool fetch for-each-ref format-patch fsck gc grep hash-object help init log ls-files ls-remote ls-tree merge merge-base mv notes pack-refs prune pull push range-diff read-tree rebase reflog remote repack replace reset restore rev-list rev-parse revert rm show show-ref sparse-checkout stash status submodule switch symbolic-ref tag update-index update-ref verify-commit verify-tag version worktree write-tree".split())
 
@@ -534,6 +537,7 @@ class OperationStore:
 class OperationWriter:
     def __init__(self, store, record, lease):
         self.store, self.record, self.lease = store, record, lease
+        self.pending = None  # Exact attempted snapshot; replace may precede a failed directory sync.
 
     def update(self, *, pid: int | None = None, returncode: int | None = None, spawn_failed: bool = False,
                helper_event: str | None = None, physical=None, release="unobserved", outcome="unknown"):
@@ -568,8 +572,51 @@ class OperationWriter:
                               signal=-returncode if returncode < 0 else None)
             if spawn_failed:
                 record.update(lifecycle="spawn-failed", finishedAt=time.time())
+            self.pending = record
             self.store._snapshot(record)
             self.record = record
+            self.pending = None
+
+    def finish(self, *, returncode: int | None = None, spawn_failed: bool = False):
+        """Persist a genuinely observed process result, never replay the child.
+
+        Only this terminal path retries. Default transaction admission and helper
+        intervals are unchanged. Reconcile exact attempted bytes after replace;
+        an unrelated/newer revision is never adopted or overwritten.
+        """
+        if (self.lease < 0 or self.record["producer"] == "helper-index-lock"
+                or (returncode is None) == (not spawn_failed)
+                or self.record["lifecycle"] in ("exited", "spawn-failed")):
+            raise RecordingUnavailable("invalid-terminal-observation")
+        observed_at = time.time()
+        for attempt in range(TERMINAL_ATTEMPTS):
+            try:
+                with self.store.transaction():
+                    old = self.store._read(self.record["operationId"])
+                    if self.pending is not None and old == self.pending:
+                        self.record, self.pending = self.pending, None
+                    if old != self.record:
+                        raise RecordingUnavailable("revision-conflict")
+                    if old["lifecycle"] in ("exited", "spawn-failed"):
+                        # A previous attempt replaced the snapshot but failed
+                        # its durability barrier. Retry that barrier, not history.
+                        self.store._sync_directory()
+                        return
+                    record = dict(old, revision=old["revision"] + 1, updatedAt=observed_at,
+                                  finishedAt=observed_at, lifecycle="spawn-failed" if spawn_failed else "exited",
+                                  exitCode=returncode if returncode is not None and returncode >= 0 else None,
+                                  signal=-returncode if returncode is not None and returncode < 0 else None)
+                    self.pending = record
+                    self.store._snapshot(record)
+                    self.record, self.pending = record, None
+                    return
+            except RecordingUnavailable as error:
+                if str(error) != "store-busy" or attempt + 1 == TERMINAL_ATTEMPTS:
+                    raise
+            except OSError:
+                if attempt + 1 == TERMINAL_ATTEMPTS:
+                    raise
+            time.sleep(TERMINAL_RETRY_SECONDS)
 
     def close(self):
         if self.lease >= 0:
@@ -620,7 +667,7 @@ def _context_projection(context: dict) -> dict:
     result = {"provenance": "available-environment-not-authority"}
     for key in ("sessionId", "toolCallId"):
         value = context.get(key)
-        if isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9_.:-]{1,160}", value):
+        if isinstance(value, str) and DIAGNOSTIC_ID.fullmatch(value):
             result[key] = value
     task = context.get("taskPath")
     if isinstance(task, str) and len(task) <= 4096 and Path(task).is_absolute():
@@ -671,9 +718,10 @@ def operation_context(env: dict) -> dict:
                 context["taskPath"] = str(canonical)[:4096]
         except (OSError, ValueError):
             pass
-    for source, target in (("PIVAN_LOG_ORIGIN_SESSION", "sessionId"), ("PIVAN_LOG_ORIGIN_CALL", "toolCallId")):
-        value = env.get(source, "")
-        if re.fullmatch(r"[A-Za-z0-9_.:-]{1,160}", value):
+    for source, legacy, target in (("PIVAN_GIT_DIAGNOSTIC_SESSION", "PIVAN_LOG_ORIGIN_SESSION", "sessionId"),
+                                   ("PIVAN_GIT_DIAGNOSTIC_CALL", "PIVAN_LOG_ORIGIN_CALL", "toolCallId")):
+        value = env.get(source, env.get(legacy, ""))
+        if isinstance(value, str) and DIAGNOSTIC_ID.fullmatch(value):
             context[target] = value
     return context
 
@@ -1078,6 +1126,9 @@ def run_git(executable: str, args: list[str], *, producer: str = "managed-adapte
     """Observe one actual child. Diagnostic failure never retries/changes Git."""
     store = writer = None
     env = os.environ.copy()
+    # Optional refreshes are unnecessary for managed execution, not forbidden
+    # writes. Explicit caller environment/options retain Git's own semantics.
+    env.setdefault("GIT_OPTIONAL_LOCKS", "0")
     try:
         store = OperationStore(env)
         prefix, category, supported = operation_prefix(args)
@@ -1111,7 +1162,7 @@ def run_git(executable: str, args: list[str], *, producer: str = "managed-adapte
         except OSError:
             if writer:
                 try:
-                    writer.update(spawn_failed=True)
+                    writer.finish(spawn_failed=True)
                 except Exception:
                     store.unavailable()
             raise
@@ -1125,7 +1176,7 @@ def run_git(executable: str, args: list[str], *, producer: str = "managed-adapte
         status = child.wait()
         if writer:
             try:
-                writer.update(returncode=status)
+                writer.finish(returncode=status)
             except Exception:
                 store.unavailable()
     finally:

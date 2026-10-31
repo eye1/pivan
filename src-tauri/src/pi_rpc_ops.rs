@@ -1074,6 +1074,16 @@ except (OSError, KeyError, ValueError):
     pass
 PIVAN_ORIGIN_PY
   fi
+  # Diagnostic identifiers are bounded facts, never receipt/owner capabilities.
+  unset PIVAN_GIT_DIAGNOSTIC_SESSION PIVAN_GIT_DIAGNOSTIC_CALL
+  case "${PIVAN_LOG_ORIGIN_SESSION:-}" in
+    ''|*[!A-Za-z0-9_.:\|\-]*) ;;
+    *) if [ "${#PIVAN_LOG_ORIGIN_SESSION}" -le 160 ]; then export PIVAN_GIT_DIAGNOSTIC_SESSION="$PIVAN_LOG_ORIGIN_SESSION"; fi ;;
+  esac
+  case "${PIVAN_LOG_ORIGIN_CALL:-}" in
+    ''|*[!A-Za-z0-9_.:\|\-]*) ;;
+    *) if [ "${#PIVAN_LOG_ORIGIN_CALL}" -le 160 ]; then export PIVAN_GIT_DIAGNOSTIC_CALL="$PIVAN_LOG_ORIGIN_CALL"; fi ;;
+  esac
   unset PIVAN_LOG_ORIGIN_RECEIPT PIVAN_LOG_ORIGIN_CALL PIVAN_LOG_ORIGIN_INVOCATION PIVAN_LOG_ORIGIN_SESSION PIVAN_LOG_OWNER_WORKSPACE
   unset -f __pivan_capture_log_origin
   return "$__pivan_log_status"

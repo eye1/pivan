@@ -161,6 +161,10 @@ fn native_recording_preserves_streams_context_and_one_record_per_actual_child() 
         format!("{}:/usr/bin:/bin", root.join("bin").display()),
     );
     let _task = EnvVarGuard::set("PIVAN_TASK_PATH", root.join("epics/E0001-test/T0001-test"));
+    let _session = EnvVarGuard::set("PIVAN_GIT_DIAGNOSTIC_SESSION", "inherited-session");
+    let _call = EnvVarGuard::set("PIVAN_GIT_DIAGNOSTIC_CALL", "inherited|call");
+    let _legacy_session = EnvVarGuard::set("PIVAN_LOG_ORIGIN_SESSION", "inherited-session");
+    let _legacy_call = EnvVarGuard::set("PIVAN_LOG_ORIGIN_CALL", "inherited|call");
     let _isolation = crate::test_support::IsolatedWorkspaceRootGuard::set(&root, &root);
     fs::create_dir_all(root.join("epics/E0001-test/T0001-test")).unwrap();
     fs::create_dir_all(root.join(".agents/skills")).unwrap();
@@ -244,7 +248,9 @@ fn native_recording_preserves_streams_context_and_one_record_per_actual_child() 
     assert!(records.iter().all(|record| record["lifecycle"] == "exited"));
     assert!(records
         .iter()
-        .all(|record| record["context"].get("taskPath").is_none()));
+        .all(|record| record["context"].get("taskPath").is_none()
+            && record["context"].get("sessionId").is_none()
+            && record["context"].get("toolCallId").is_none()));
     let nested = records
         .iter()
         .find(|record| record["producer"] == "managed-adapter")
@@ -424,4 +430,89 @@ fn native_read_only_observation_and_real_git_streaming_preserve_checkout() {
     assert_eq!(second["confidence"], "unknown");
     assert_eq!(fs::read(&lock).unwrap(), b"fixture-owned");
     assert!(!root.join(".git/index").exists());
+}
+
+#[cfg(test)]
+#[test]
+fn native_optional_refresh_policy_preserves_real_index_and_required_writes() {
+    use std::os::unix::fs::MetadataExt;
+    let _env = env_guard();
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path().canonicalize().unwrap();
+    let _home = HomeGuard::set(&root);
+    let _workspace = EnvVarGuard::set("PIVAN_WORKSPACE_ROOT", &root);
+    let _log = EnvVarGuard::set("PIVAN_STATE_LOG_DIR", root.join("diagnostics"));
+    let _isolation = crate::test_support::IsolatedWorkspaceRootGuard::set(&root, &root);
+    let _optional = EnvVarGuard::set("GIT_OPTIONAL_LOCKS", "1");
+    let run = |args: &[&str], optional: Option<&str>| {
+        let mut child = command("git");
+        child
+            .current_dir(&root)
+            .args(args)
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_AUTHOR_NAME", "Fixture")
+            .env("GIT_COMMITTER_NAME", "Fixture")
+            .env("GIT_AUTHOR_EMAIL", "fixture@example.test")
+            .env("GIT_COMMITTER_EMAIL", "fixture@example.test");
+        if let Some(value) = optional {
+            child.env("GIT_OPTIONAL_LOCKS", value);
+        }
+        child.output().unwrap()
+    };
+    assert!(run(&["init", "-b", "main"], None).status.success());
+    fs::write(root.join("file"), b"authored bytes").unwrap();
+    assert!(run(&["add", "file"], None).status.success());
+    assert!(run(&["commit", "-m", "fixture"], None).status.success());
+    let head = fs::read(root.join(".git/refs/heads/main")).unwrap();
+    let index = root.join(".git/index");
+    let stale = fs::read(&index).unwrap();
+    assert!(python_command().unwrap().args(["-I", "-c", "import os,sys; p=sys.argv[1]; s=os.stat(p); os.utime(p,ns=(s.st_atime_ns,s.st_mtime_ns-2000000000))"])
+        .arg(root.join("file")).status().unwrap().success());
+    for (optional, no_optional, refresh) in [
+        (None, false, false),
+        (Some("0"), false, false),
+        (Some("1"), false, true),
+        (Some("1"), true, false),
+    ] {
+        fs::write(&index, &stale).unwrap();
+        let before = fs::metadata(&index).unwrap();
+        let args = if no_optional {
+            vec![
+                "--no-optional-locks",
+                "status",
+                "--porcelain",
+                "--untracked-files=no",
+            ]
+        } else {
+            vec!["status", "--porcelain", "--untracked-files=no"]
+        };
+        let output = run(&args, optional);
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(output.stdout.is_empty());
+        assert_eq!(
+            fs::read(&index).unwrap() != stale
+                || fs::metadata(&index).unwrap().ino() != before.ino(),
+            refresh
+        );
+    }
+    fs::write(root.join("file"), b"required write").unwrap();
+    assert!(run(&["add", "file"], None).status.success());
+    assert!(run(&["commit", "-m", "required write"], None)
+        .status
+        .success());
+    assert_ne!(fs::read(root.join(".git/refs/heads/main")).unwrap(), head);
+    let before = fs::read(&index).unwrap();
+    fs::write(root.join(".git/index.lock"), b"foreign lock").unwrap();
+    assert!(!run(&["add", "file"], None).status.success());
+    assert_eq!(fs::read(&index).unwrap(), before);
+    assert_eq!(
+        fs::read(root.join(".git/index.lock")).unwrap(),
+        b"foreign lock"
+    );
+    assert_eq!(fs::read(root.join("file")).unwrap(), b"required write");
 }
