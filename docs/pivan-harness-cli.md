@@ -442,7 +442,12 @@ implementation overrides; autostart defaults off, implementation overrides requi
 explicit autostart true. See the [complete input/result/lifetime contract](task-create-session.md).
 Exact-ID replay reconciles retained status; claimed/unknown is not started. Missing
 capability requires matching app/runtime or manual New AI Session → Create task,
-never an alternate launch API. Notification Open alone changes navigation.
+never an alternate launch API. Malformed caller JSON instead reports a safe reason,
+line/column and serializer guidance before submission. Local read/encoding/validation,
+channel and publication/outcome diagnostics are separate; publication may have occurred
+on a local transport failure, so retain the exact request ID/input for reconciliation.
+Local `rejected` diagnostics are not native launch rejections; result fields and exit
+behavior are unchanged. Notification Open alone changes navigation.
 
 ## GUI prompt helper commands
 

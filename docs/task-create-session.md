@@ -20,6 +20,17 @@ Write rough-idea text as JSON data using a file-writing tool, not shell interpol
 The helper publishes no task packet and accepts no workspace/caller identity flags.
 It requires a compatible live native GUI channel. Help is available without one.
 
+Serialize strings (including newlines, quotes and backslashes) with a JSON serializer,
+for example Python `json.dumps`, and validate the file before submission. Caller JSON
+syntax errors identify a safe reason and line/column before any channel access; input
+read, UTF-8 encoding, size and field-validation failures have separate local messages.
+These failures publish no request in that invocation and never echo input excerpts,
+private paths, capabilities or arbitrary exception text. UTF-8 BOM is accepted.
+The helper keeps its existing JSON result shape (`status`, `requestId`, `message`):
+local diagnostics use `status: rejected` and exit 1, but are **not native launch
+rejections**. Native results pass through unchanged; rejected/unavailable exit 1,
+other returned statuses exit 0. No native request/outcome fields are added.
+
 ```json
 {
   "epicId": "E0005",
@@ -74,6 +85,13 @@ transient Redux notifications.
   creator is not automatically closed when its advisory caller stops.
 - Stale/missing/foreign notification Open targets warn without selecting a guessed
   session or creating a replacement. Publication association remains creator-only.
+- Local channel/context diagnostics are distinct from malformed caller JSON. A local
+  publication failure (including a conflicting immutable request) may occur **after**
+  the request was linked. An outcome read/correlation failure follows publication.
+  Neither proves startup or that nothing was submitted: retain the returned request
+  ID and unchanged input, inspect/reconcile that exact request and its session, and
+  never blindly retry with a fresh ID. Private-record corruption is not an instruction
+  to rewrite the input or retained records. No automatic retry is added.
 - Missing/old helper or app capability requires a coordinated compatible update or
   manual **New AI Session → Create task** after reconciliation. No HTTP ingestion,
   smoke-bridge fallback, alternate worker API or installed-runtime patching.
