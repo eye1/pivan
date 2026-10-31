@@ -37,7 +37,7 @@ sw_vers
 Map that build to published source/release metadata; platform prefixes can differ
 between macOS versions. An upstream merge is not proof of installed coverage, and
 installed coverage is not proof that this bug caused the incident. See the
-[WebKit/objc2 case study](memory-investigation-t1426.md).
+[historical fix examples below](#confirmed-findings-fixes-and-regression-coverage).
 
 ## Set up production or development observation
 
@@ -50,7 +50,13 @@ app identity, ports, profile/HOME and session history; do not copy credentials.
 | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Running production app      | Preserve the process and sessions. Resolve its exact PID/birth and owned loopback port; use the existing capture-only bridge. Do not enable full smoke control or restart merely to collect diagnostics.                                                                                                 |
 | Development build           | Prepare a feature checkout, then follow the [manual diagnostic instance recipe](dev-bridge.md#operator-driven-manual-diagnostic-instance). Use a distinct instance and Vite/HMR/bridge ports, fresh HOME/XDG/profile/history, explicit selection of the same workspace and that profile's auto-sync off. |
-| Production-like owned build | Use a reviewed release artifact and a separate profile/bundle identity. Do not install over or stop the operator app. Qualify its workspace selection and capture-only bridge before observing.                                                                                                          |
+| Production-like owned build | Use a reviewed release artifact and separate profile for an authorized sequential comparison. Do not install over or stop the operator app. Qualify workspace selection and capture-only bridge before observing.                                                                                        |
+
+Current production builds enforce [one runtime per user](git-workflows.md#production-singleton-admission-t1471).
+Different HOME, bundle identity, ports or bridge flags do not bypass it. Use a
+supported development build alongside production; release-artifact comparisons
+need a separately authorized sequential workflow. Older installed versions may
+differ—source behavior is not installed-adoption proof.
 
 The [manual launch recipe](dev-bridge.md#operator-driven-manual-diagnostic-instance)
 owns the complete profile, toolchain, port and DEV-only job/cleanup environment;
@@ -94,6 +100,45 @@ to point it at the real workspace; use the ordinary manual-diagnostic launch pat
    retain/release imbalance can explain survival without a discoverable root.
    Allocation origin alone cannot. Low memory after a cold restart is not a cure.
 
+## Reusable helpers and templates
+
+| Helper                                                                                      | Role and boundary                                                                                                                                                                                                               |
+| ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`session_lifecycle_memory_profile.mjs`](../scripts/session_lifecycle_memory_profile.mjs)   | **Workload template**, not a production observer: opens fixture sessions, sends the configured prompt and closes only its returned session IDs. Full bridge, exclusive fixture control and empty known-owner baseline required. |
+| [`memory_retention_smoke.mjs`](../scripts/memory_retention_smoke.mjs)                       | **Surface workload template**: switches current Cockpit tabs with readback and optionally opens/closes a fixture diff. Full bridge; never run against someone else's UI.                                                        |
+| [`ui-blocking-profiler.mjs`](../scripts/ui-blocking-profiler.mjs)                           | Responsiveness counters, not memory ownership. Production capture-only supports its commands; explicitly qualify the port. Enable/reset/disable change collection state.                                                        |
+| [Inspector CLI](web-inspector-cli.md) / [offline tools](../tools/memory-analysis/README.md) | Respectively opt-in native observation with the qualified version pair, and bounded saved-file analysis. Neither creates the workload.                                                                                          |
+
+Start with each helper's `--help`. The two workload templates require a qualified
+`--port` (or explicitly configured bridge-port environment),
+`--expected-app-identity`, `--authorize-workload` and a **new** private `--out`.
+For an already-admitted full-control fixture, a lifecycle template is:
+
+```bash
+npm run session-lifecycle:profile -- \
+  --port "$PORT" --expected-app-identity "$APP_IDENTITY" --authorize-workload \
+  --out "$OUT/lifecycle.json" --cycles 3 --post-close-ms 30000,120000
+```
+
+The [bridge recipes](dev-bridge.md#memory-retention-diagnostics-smoke) cover surface
+and lifecycle usage. These flags record explicit scope; they do not grant it.
+Custom prompts can invoke providers/tools; only the default `/name` is intended as
+a no-model control. Sequential post-close waits record actual elapsed time, not
+provider completion or a GC barrier. Identity checks are not atomic exclusion
+against another actor; keep the fixture under exclusive control.
+
+**Report migration:** both memory templates write **v3** private reports, not raw
+state/DOM/paths; missing counters are null. Old v2 consumers must adapt. Requests
+are capped at 25 seconds / 2 MiB; default cooperative run budget is 15 minutes
+(maximum 100 lifecycle cycles and 10 extra idle checkpoints per cycle). Existing outputs are refused before contact. Handled failures
+retain failed reports; abrupt termination may leave an incomplete file. No timeout
+proves in-target cancellation and no automatic retry/foreign-session cleanup occurs.
+Helper-count guards do not certify unchanged WebContent birth identities; qualify
+cohorts separately for a real memory comparison. Set target-memory/pressure limits
+separately. [Portable regressions](../src/__tests__/memoryProfilingHelpers.test.ts)
+and [boundary tests](../src/__tests__/profilingBridge.test.ts) do not prove live/native
+capture behavior. Old private target-bound controllers are not reusable templates.
+
 ## Tools that helped—and their limits
 
 | Tool                                                         | Use it for                                                                                 | Main limitation                                                                                                                                         |
@@ -104,7 +149,7 @@ to point it at the real workspace; use the ordinary manual-diagnostic launch pat
 | `footprint`, `vmmap`, `heap`                                 | Native graphics/VM accounting and allocated-class populations.                             | Dirty, swapped, reclaimable, virtual and wrapper bytes overlap or describe different things; never add them indiscriminately.                           |
 | `leaks`, Xcode Memory Graph / admitted debugger              | Native reference relationships and selected object/VM-region investigation.                | Scanner edges are not automatically strong ownership; a selected graph is not an exclusive cross-process owner. Verify run-state after debugger detach. |
 | `malloc_history`                                             | Allocation origins when stack logging was enabled before the relevant allocations.         | Missing historical logs cannot be reconstructed; logging/lite allocators perturb behavior. Creation stack ≠ retaining owner.                            |
-| Instruments / `xctrace`                                      | Native allocation generations and retain/release history.                                  | Actual target attachment/coverage must succeed. T1426 attachment failed despite debugger access; do not change protections to force it.                 |
+| Instruments / `xctrace`                                      | Native allocation generations and retain/release history.                                  | Actual target attachment/coverage must succeed. Prior target attachment failed despite debugger access; do not change protections to force it.          |
 | [Offline analysis tools](../tools/memory-analysis/README.md) | Validate saved graphs, selected paths/dominators, allocation/OS reports and action counts. | Strict format/resource bounds; missing fields or partial prefixes cannot supply absent ownership information.                                           |
 
 **Automation compatibility:** the [Safari CLI](web-inspector-cli.md#prerequisites-and-authority)
@@ -132,7 +177,19 @@ coverage, not proof of an installed build or overnight prevention.
 | Selector caches retained closed-session artifacts      | [PR #555](https://github.com/codexa-bh/pivan/pull/555); [lifetime and active-session controls](../src/__tests__/cockpitReadModelLifetime.test.ts).                                                                                                                                                                                                                                                                                      |
 | Stable callbacks shared catalog-bearing lexical scopes | [PRs #566](https://github.com/codexa-bh/pivan/pull/566), [#582](https://github.com/codexa-bh/pivan/pull/582), [#599](https://github.com/codexa-bh/pivan/pull/599); [session](../src/__tests__/PiSessionCallbackCapture.test.tsx), [surface](../src/__tests__/CatalogCallbackCapture.test.tsx) and [editor](../src/__tests__/EditorPiSessionLaunchLifetime.test.tsx) regressions. Empty dependency arrays alone do not exclude captures. |
 | Ordinary history caused unnecessary JSON parsing       | [PR #506](https://github.com/codexa-bh/pivan/pull/506); [protocol parsing tests](../src/__tests__/questionnaire.test.ts). Allocation churn, not demonstrated retention.                                                                                                                                                                                                                                                                 |
-| Native WebKit scrolling layers survived close          | [T1426](memory-investigation-t1426.md): upstream missing-release fix, verified updated engine source and operator-reported major improvement; no matched local causal regression.                                                                                                                                                                                                                                                       |
+| Native WebKit scrolling layers survived close          | [WebKit #64511](https://github.com/WebKit/WebKit/pull/64511): missing platform-layer release during scrolling-layer changes; updated engine source verified, no matched local causal regression.                                                                                                                                                                                                                                        |
+
+A prior native-graphics incident retained about 7.6 GiB after known session owners
+cleared. Updating macOS/Safari moved installed WebKit from 624.5.1.11.3 to
+[625.2.8.11.9 source](https://github.com/WebKit/WebKit/blob/WebKit-7625.2.8.11.9/Source/WebCore/page/scrolling/ScrollingStateNode.h)
+containing the fix; the operator then reported that the major leak appeared gone.
+The whole OS changed, and no matched post-update capture isolated causality.
+
+Other useful dependency examples: [objc2 #861/#862](https://github.com/madsmtm/objc2/issues/861)
+is fixed in 0.6.5 (autorelease/retain miscompilation); [Tauri #15224](https://github.com/tauri-apps/tauri/pull/15224)
+changes native handles to scoped borrows; [Tao #1368](https://github.com/tauri-apps/tao/pull/1368)
+fixes native-window retain/deallocation. Check transitive bindings and existing
+migrations; none establishes the same cause as session-panel retention.
 
 A quiet action log is not native quiescence, and pending-minus-fulfilled events
 are not leaked requests. Keep adverse/negative experiments with the incident;

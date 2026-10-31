@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import http from "node:http";
+import { createProfilingBridge } from "./profiling_bridge.mjs";
 
 const command = process.argv[2] ?? "summary";
 const port = Number(
@@ -26,54 +26,16 @@ function usage() {
   );
 }
 
+if (command === "--help" || command === "-h") {
+  usage();
+  process.exit(0);
+}
 if (!commandMap.has(command)) {
   usage();
   process.exit(2);
 }
 
-function requestJson(payload) {
-  const body = JSON.stringify(payload);
-  return new Promise((resolve, reject) => {
-    const req = http.request(
-      {
-        hostname: "127.0.0.1",
-        port,
-        path: "/command",
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          "content-length": Buffer.byteLength(body),
-        },
-      },
-      (res) => {
-        let text = "";
-        res.setEncoding("utf8");
-        res.on("data", (chunk) => {
-          text += chunk;
-        });
-        res.on("end", () => {
-          let parsed;
-          try {
-            parsed = JSON.parse(text);
-          } catch (error) {
-            reject(
-              new Error(`invalid JSON response (${res.statusCode}): ${text || error.message}`),
-            );
-            return;
-          }
-          if ((res.statusCode ?? 500) >= 400 || parsed.ok === false) {
-            reject(new Error(JSON.stringify(parsed, null, 2)));
-            return;
-          }
-          resolve(parsed);
-        });
-      },
-    );
-    req.on("error", reject);
-    req.write(body);
-    req.end();
-  });
-}
+const bridge = createProfilingBridge({ port });
 
 function printTable(title, rows) {
   console.log(`\n${title}`);
@@ -95,12 +57,9 @@ function printRecentEvents(rows) {
   }
 }
 
-const response = await requestJson(commandMap.get(command));
-const profiler = response.result?.profiler;
-if (!profiler) {
-  console.log(JSON.stringify(response, null, 2));
-  process.exit(0);
-}
+const response = await bridge.command(commandMap.get(command));
+const profiler = response.profiler;
+if (!profiler) throw new Error("profiler response schema unavailable");
 
 console.log(
   JSON.stringify(
