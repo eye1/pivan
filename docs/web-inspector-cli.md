@@ -6,6 +6,11 @@ WebView. It never enables inspection, launches/restarts/reloads an app, runs a
 workload, forces GC, executes JavaScript, changes permissions or kills a target.
 The offline analyzer and portable contract tests also run on Linux.
 
+For dependency/fix triage and production/development setup on a common real
+workspace, start with [Memory investigation](memory-investigation.md). This page
+is the specialist automation contract, not permission to bypass its supported
+version pair after a Safari/macOS update.
+
 ## Prerequisites and authority
 
 - Python 3.9+, existing Xcode command-line tools, and a running Safari with its
