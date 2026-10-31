@@ -61,7 +61,6 @@ export const sessionRecovery = (id: string) => pending.get(id);
 /** App lifetime only. Feature owners consume explicit prior intent or native facts. */
 export function startFrontendRecovery(store: Store) {
   let generation = 0;
-  let scopeStartedAt = Date.now();
   let root: string | null = null;
   let ready = false;
   let revision = 0;
@@ -491,7 +490,6 @@ export function startFrontendRecovery(store: Store) {
       const previousRoot = root;
       root = nextRoot;
       generation += 1;
-      scopeStartedAt = Date.now();
       ready = false;
       lease = null;
       revision = 0;
@@ -572,15 +570,5 @@ export function startFrontendRecovery(store: Store) {
     clearRecoveredSessions();
     surfaceChanged = undefined;
   };
-  return Object.assign(dispose, {
-    resetScope: () => (ready && !disposed ? lease : null),
-    resetStartedAt: () => scopeStartedAt,
-    flushForReset: async (expected: NonNullable<typeof lease>) => {
-      if (!ready || disposed || lease !== expected) throw new Error("Recovery is not ready");
-      if (timer) clearTimeout(timer);
-      timer = undefined;
-      await saveFrontendRecovery(expected, ++revision, snapshot());
-      if (!ready || disposed || lease !== expected) throw new Error("Recovery scope changed");
-    },
-  });
+  return dispose;
 }
