@@ -1,7 +1,13 @@
 #!/usr/bin/env node
-import { mkdirSync, writeFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  createProfilingBridge,
+  DEFAULT_RUN_MS,
+  integer,
+  reserveReport,
+  validateWorkload,
+} from "./profiling_bridge.mjs";
 
 const DEFAULT_POST_CLOSE_MS = [30_000, 120_000];
 const DEFAULT_THRESHOLD_KB = 50 * 1024;
@@ -9,14 +15,12 @@ const DEFAULT_PER_CYCLE_KB = 10 * 1024;
 
 function parseNumber(value, name) {
   const parsed = Number(value);
-  if (!Number.isFinite(parsed)) throw new Error(`invalid ${name}: ${value}`);
+  if (!Number.isFinite(parsed) || parsed < 0) throw new Error(`invalid ${name}`);
   return parsed;
 }
 
 function parseInteger(value, name) {
-  const parsed = Number.parseInt(value, 10);
-  if (!Number.isFinite(parsed)) throw new Error(`invalid ${name}: ${value}`);
-  return parsed;
+  return integer(value, name, 0, 2_147_483_647);
 }
 
 function parseDelayList(value) {
@@ -30,8 +34,11 @@ function parseDelayList(value) {
 
 export function parseArgs(argv) {
   const options = {
-    port: Number(process.env.PIVAN_DEV_BRIDGE_PORT || process.env.PIVAN_SMOKE_BRIDGE_PORT || 17654),
-    out: "tmp/session-lifecycle-memory-profile.json",
+    port: process.env.PIVAN_DEV_BRIDGE_PORT || process.env.PIVAN_SMOKE_BRIDGE_PORT || null,
+    out: "",
+    expectedAppIdentity: "",
+    authorizeWorkload: false,
+    maxDurationMs: DEFAULT_RUN_MS,
     cycles: 3,
     settleMs: 1_000,
     openSettleMs: 2_000,
@@ -47,6 +54,10 @@ export function parseArgs(argv) {
     const arg = args.shift();
     if (arg === "--port") options.port = parseInteger(args.shift() ?? "", "port");
     else if (arg === "--out") options.out = args.shift() || options.out;
+    else if (arg === "--expected-app-identity") options.expectedAppIdentity = args.shift() || "";
+    else if (arg === "--authorize-workload") options.authorizeWorkload = true;
+    else if (arg === "--max-duration-ms")
+      options.maxDurationMs = parseInteger(args.shift() ?? "", "max-duration-ms");
     else if (arg === "--cycles") options.cycles = parseInteger(args.shift() ?? "", "cycles");
     else if (arg === "--settle-ms")
       options.settleMs = parseInteger(args.shift() ?? "", "settle-ms");
@@ -64,16 +75,16 @@ export function parseArgs(argv) {
     else if (arg === "--prompt") options.prompt = args.shift() || options.prompt;
     else if (arg === "--help" || arg === "-h") {
       console.log(
-        `Usage: node scripts/session_lifecycle_memory_profile.mjs [options]\n\nRepeatedly opens a Pi session, sends a local/safe prompt, closes the active session,\nwaits for configured settle windows, and writes memory/DOM/session diagnostics.\n\nOptions:\n  --port <port>                 Bridge port (default env bridge port or 17654)\n  --out <path>                  JSON output path\n  --cycles <n>                  Session lifecycle cycles (default 3)\n  --settle-ms <ms>              Baseline settle before first sample (default 1000)\n  --open-settle-ms <ms>         Wait after opening a session (default 2000)\n  --prompt-settle-ms <ms>       Wait after sending prompt (default 2000)\n  --close-settle-ms <ms>        Wait after closing active session (default 2000)\n  --post-close-ms <a,b,c>       Extra settle samples after close (default 30000,120000)\n  --prompt <text>               Prompt sent each cycle; use local /name by default\n  --growth-threshold-kb <kb>    Net-growth threshold for classification\n  --per-cycle-growth-kb <kb>    Per-cycle monotonic-growth threshold`,
+        `Usage: node scripts/session_lifecycle_memory_profile.mjs [options]\n\nExplicitly authorized full-bridge fixture workload: opens a Pi session, sends the configured prompt and closes only its returned session identity,\nwaits for configured settle windows, and writes memory/DOM/session diagnostics.\n\nOptions:\n  --authorize-workload         Required: authorize exclusive fixture UI/session control\n  --expected-app-identity <id> Required qualified app pid:birth identity\n  --port <port>                 Qualified bridge port (or explicit bridge-port env; no default)\n  --out <path>                  Required new private JSON report (never overwritten)\n  --max-duration-ms <ms>        Cooperative run budget (default 900000); requests25s/2MiB\n  --cycles <n>                  Session lifecycle cycles (1–100; default 3)\n  --settle-ms <ms>              Baseline settle before first sample (default 1000)\n  --open-settle-ms <ms>         Wait after opening a session (default 2000)\n  --prompt-settle-ms <ms>       Wait after sending prompt (default 2000)\n  --close-settle-ms <ms>        Wait after closing active session (default 2000)\n  --post-close-ms <a,b,c>       Up to10 sequential extra waits (default30000,120000); elapsed time is recorded\n  --prompt <text>               Default local /name; custom prompts may invoke real providers/tools\n  --growth-threshold-kb <kb>    Net-growth threshold for classification\n  --per-cycle-growth-kb <kb>    Per-cycle monotonic-growth threshold`,
       );
       process.exit(0);
     } else {
       throw new Error(`unknown argument: ${arg}`);
     }
   }
-  if (!Number.isFinite(options.port) || options.port <= 0) throw new Error("invalid --port");
-  if (!Number.isInteger(options.cycles) || options.cycles < 1)
-    throw new Error("--cycles must be >= 1");
+  validateWorkload(options);
+  options.port = integer(options.port, "--port", 1, 65535);
+  integer(options.cycles, "--cycles", 1, 100);
   for (const [name, value] of [
     ["settle-ms", options.settleMs],
     ["open-settle-ms", options.openSettleMs],
@@ -82,43 +93,25 @@ export function parseArgs(argv) {
   ]) {
     if (!Number.isFinite(value) || value < 0) throw new Error(`--${name} must be non-negative`);
   }
+  if (options.postCloseMs.length > 10) throw new Error("at most 10 post-close waits are supported");
+  const plannedMs =
+    options.settleMs +
+    options.cycles *
+      (options.openSettleMs +
+        options.promptSettleMs +
+        options.closeSettleMs +
+        options.postCloseMs.reduce((sum, ms) => sum + ms, 0));
+  if (plannedMs >= options.maxDurationMs) throw new Error("planned waits exceed run duration");
   return options;
 }
 
-function sleep(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-async function command(baseUrl, payload) {
-  const response = await fetch(`${baseUrl}/command`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  const text = await response.text();
-  let body;
-  try {
-    body = JSON.parse(text);
-  } catch {
-    body = { ok: false, raw: text };
-  }
-  if (!response.ok || body.ok === false) {
-    throw new Error(
-      `${payload.type} failed (${response.status}): ${JSON.stringify(body).slice(0, 1000)}`,
-    );
-  }
-  return body.result ?? body;
-}
-
 function bucketSummary(bucket) {
-  return {
-    count: bucket?.count ?? 0,
-  };
+  return { count: bucket?.count ?? null };
 }
 
 function footprintBucketSummary(bucket) {
   return {
-    count: bucket?.count ?? 0,
+    count: bucket?.count ?? null,
     totalKb: bucket?.totalKb ?? null,
     largestKb: bucket?.largestKb ?? null,
   };
@@ -153,7 +146,7 @@ export function summarizeSample(raw) {
       webKitGpu: bucketSummary(memory.webKitGpu),
       webKitNetworking: bucketSummary(memory.webKitNetworking),
       directPiChildren: bucketSummary(memory.directPiChildren),
-      defunctDirectPiChildren: memory.defunctDirectPiChildren ?? 0,
+      defunctDirectPiChildren: memory.defunctDirectPiChildren ?? null,
       otherDirectChildren: bucketSummary(memory.otherDirectChildren),
       footprint: {
         status: memory.footprintStatus ?? "not_collected",
@@ -168,49 +161,53 @@ export function summarizeSample(raw) {
       },
     },
     dom: {
-      totalElements: dom.totalElements ?? 0,
-      hiddenElements: dom.hiddenElements ?? 0,
-      piSessions: dom.piSessions ?? { total: 0, visible: 0, hidden: 0 },
+      totalElements: dom.totalElements ?? null,
+      hiddenElements: dom.hiddenElements ?? null,
+      piSessions: {
+        total: dom.piSessions?.total ?? null,
+        visible: dom.piSessions?.visible ?? null,
+        hidden: dom.piSessions?.hidden ?? null,
+      },
       cockpitActiveTab: dom.cockpit?.activeTab ?? null,
-      tabPanels: dom.tabPanels ?? 0,
-      editorSurfaces: Array.isArray(dom.editorSurfaces) ? dom.editorSurfaces.length : 0,
+      tabPanels: dom.tabPanels ?? null,
+      editorSurfaces: Array.isArray(dom.editorSurfaces) ? dom.editorSurfaces.length : null,
+      gitDiffViewers: dom.gitDiffViewers ?? null,
+      agentDiffViewers: dom.agentDiffViewers ?? null,
     },
     lifecycle: {
-      piRpcSessionCount: lifecycle.piRpcSessionCount ?? 0,
-      connectedPiRpcSessions: lifecycle.connectedPiRpcSessions ?? 0,
-      runningPiRpcSessions: lifecycle.runningPiRpcSessions ?? 0,
-      activeQuestionCount: lifecycle.activeQuestionCount ?? 0,
-      sessionsWithErrors: lifecycle.sessionsWithErrors ?? 0,
-      registeredCockpitSessionCount: lifecycle.registeredCockpitSessionCount ?? 0,
-      displayedPiTabCount: lifecycle.displayedPiTabCount ?? 0,
-      harnessSessionActivityCount: lifecycle.harnessSessionActivityCount ?? 0,
-      cockpitSessionRecordCount: lifecycle.cockpitSessionRecordCount ?? 0,
-      diffRecordCount: lifecycle.diffRecordCount ?? 0,
-      diffSessionIndexCount: lifecycle.diffSessionIndexCount ?? 0,
-      activityLogEntryCount: lifecycle.activityLogEntryCount ?? 0,
-      activityLogEstimatedChars: lifecycle.activityLogEstimatedChars ?? 0,
-      activityLogTypeCounts: lifecycle.activityLogTypeCounts ?? [],
-      statusCounts: lifecycle.statusCounts ?? [],
+      piRpcSessionCount: lifecycle.piRpcSessionCount ?? null,
+      connectedPiRpcSessions: lifecycle.connectedPiRpcSessions ?? null,
+      runningPiRpcSessions: lifecycle.runningPiRpcSessions ?? null,
+      activeQuestionCount: lifecycle.activeQuestionCount ?? null,
+      sessionsWithErrors: lifecycle.sessionsWithErrors ?? null,
+      registeredCockpitSessionCount: lifecycle.registeredCockpitSessionCount ?? null,
+      displayedPiTabCount: lifecycle.displayedPiTabCount ?? null,
+      harnessSessionActivityCount: lifecycle.harnessSessionActivityCount ?? null,
+      cockpitSessionRecordCount: lifecycle.cockpitSessionRecordCount ?? null,
+      diffRecordCount: lifecycle.diffRecordCount ?? null,
+      diffSessionIndexCount: lifecycle.diffSessionIndexCount ?? null,
+      activityLogEntryCount: lifecycle.activityLogEntryCount ?? null,
+      activityLogEstimatedChars: lifecycle.activityLogEstimatedChars ?? null,
     },
   };
 }
 
-async function sample(baseUrl, label, extra = {}) {
-  const [state, memory, dom, about] = await Promise.all([
-    command(baseUrl, { type: "get-state", responseTimeoutMs: 20_000 }),
-    command(baseUrl, { type: "get-memory", responseTimeoutMs: 20_000 }),
-    command(baseUrl, { type: "get-dom-stats", responseTimeoutMs: 20_000 }),
-    command(baseUrl, { type: "get-about-info", responseTimeoutMs: 20_000 }),
+export async function sample(bridge, label, extra = {}) {
+  const [memory, dom, about] = await Promise.all([
+    bridge.command({ type: "get-memory", responseTimeoutMs: 20_000 }),
+    bridge.command({ type: "get-dom-stats", responseTimeoutMs: 20_000 }),
+    bridge.command({ type: "get-about-info", responseTimeoutMs: 20_000 }),
   ]);
-  return summarizeSample({
+  const result = summarizeSample({
     label,
     capturedAt: new Date().toISOString(),
-    state,
     memory: memory.memory ?? memory,
     dom: dom.dom ?? dom,
     about: about.about ?? about,
     ...extra,
   });
+  bridge.verifySample(result);
+  return result;
 }
 
 function longestCycleSamples(samples, phase) {
@@ -251,7 +248,7 @@ function helperCountSignature(sample, metric) {
   ].join("/");
 }
 
-function closedLifecycleReleased(sample) {
+export function closedLifecycleReleased(sample) {
   const lifecycle = sample.lifecycle ?? {};
   const piSessions = sample.dom?.piSessions ?? {};
   return [
@@ -267,7 +264,7 @@ function closedLifecycleReleased(sample) {
     lifecycle.diffSessionIndexCount,
     lifecycle.activityLogEntryCount,
     piSessions.total,
-  ].every((value) => (value ?? 0) === 0);
+  ].every((value) => Number.isFinite(value) && value === 0);
 }
 
 export function classifyMemoryTrend(samples, options = {}) {
@@ -293,7 +290,10 @@ export function classifyMemoryTrend(samples, options = {}) {
     };
   }
   const identities = new Set([baseline, ...points].map((sample) => sample.memory.appIdentity));
-  if (identities.size !== 1 || identities.has(null) || identities.has(undefined)) {
+  if (
+    identities.size !== 1 ||
+    [...identities].some((identity) => typeof identity !== "string" || !identity.trim())
+  ) {
     return {
       classification: "contaminated-helper-set",
       metric,
@@ -301,7 +301,14 @@ export function classifyMemoryTrend(samples, options = {}) {
       points: points.length,
     };
   }
-  if (new Set(points.map((sample) => sample.memory.sampleId)).size !== points.length) {
+  const sampleIds = [baseline, ...points].map((sample) => sample.memory.sampleId);
+  if (
+    sampleIds.some(
+      (id) =>
+        !((typeof id === "string" && id.trim()) || (typeof id === "number" && Number.isFinite(id))),
+    ) ||
+    new Set(sampleIds).size !== sampleIds.length
+  ) {
     return {
       classification: "insufficient-data",
       metric,
@@ -309,7 +316,25 @@ export function classifyMemoryTrend(samples, options = {}) {
       points: points.length,
     };
   }
-  if (options.requireStableHelperCounts) {
+  if (options.requireStableHelperCounts && metric !== "appFootprintKb") {
+    const buckets =
+      metric === "webContentFootprintKb"
+        ? ["webContent"]
+        : ["webContent", "webKitGpu", "webKitNetworking"];
+    if (
+      [baseline, ...points].some((point) =>
+        buckets.some(
+          (bucket) =>
+            !Number.isInteger(point.memory[bucket]?.count) || point.memory[bucket].count < 0,
+        ),
+      )
+    )
+      return {
+        classification: "insufficient-data",
+        metric,
+        reason: "Helper counts unavailable; no stable-cohort inference.",
+        points: points.length,
+      };
     const signatures = [baseline, ...points]
       .map((sample) => helperCountSignature(sample, metric))
       .filter((value) => value !== null);
@@ -417,9 +442,11 @@ export function formatSampleTable(samples) {
     sample.cycle ?? "-",
     sample.phase,
     String(sample.memory.webContent.count),
+    sample.memory.attributionStatus === "verified" &&
     sample.memory.footprint?.status === "available"
       ? fmtMb(sample.memory.footprint.totalKb)
       : "n/a",
+    sample.memory.attributionStatus === "verified" &&
     sample.memory.footprint?.status === "available"
       ? fmtMb(sample.memory.footprint.webContent.totalKb)
       : "n/a",
@@ -441,105 +468,138 @@ export function formatSampleTable(samples) {
   );
 }
 
-async function main() {
-  const options = parseArgs(process.argv.slice(2));
-  const baseUrl = `http://127.0.0.1:${options.port}`;
+export async function runProfile(options) {
+  validateWorkload(options);
+  const finish = reserveReport(options.out);
+  const bridge = createProfilingBridge(options);
   const actions = [];
   const samples = [];
-  const health = await fetch(`${baseUrl}/health`).then((response) => response.json());
-  actions.push({ action: "health", ok: true, bridgePort: options.port, health });
+  try {
+    const health = await bridge.admit();
+    actions.push({ action: "health", ok: true, bridgePort: options.port, health });
+    await bridge.wait(options.settleMs);
+    const baseline = await sample(bridge, "baseline", { phase: "baseline" });
+    samples.push(baseline);
+    if (!closedLifecycleReleased(baseline))
+      throw new Error("workload requires a known empty fixture baseline");
+    await bridge.command({ type: "open-cockpit", responseTimeoutMs: 10_000 });
 
-  await command(baseUrl, { type: "open-cockpit", responseTimeoutMs: 10_000 });
-  await sleep(options.settleMs);
-  samples.push(await sample(baseUrl, "baseline", { phase: "baseline" }));
-
-  for (let cycle = 1; cycle <= options.cycles; cycle += 1) {
-    const open = await command(baseUrl, { type: "open-pi-session", responseTimeoutMs: 20_000 });
-    actions.push({
-      action: "open-pi-session",
-      cycle,
-      ok: true,
-      returnedSession: Boolean(open.sessionId),
-    });
-    await sleep(options.openSettleMs);
-    samples.push(await sample(baseUrl, `cycle-${cycle}-opened`, { cycle, phase: "opened" }));
-
-    const prompt = `${options.prompt} ${cycle}`.trim();
-    await command(baseUrl, { type: "send-pi-input", text: prompt, responseTimeoutMs: 20_000 });
-    actions.push({
-      action: "send-pi-input",
-      cycle,
-      ok: true,
-      textLength: prompt.length,
-      localSlashCommand: prompt.startsWith("/"),
-    });
-    await sleep(options.promptSettleMs);
-    samples.push(await sample(baseUrl, `cycle-${cycle}-prompted`, { cycle, phase: "prompted" }));
-
-    await command(baseUrl, { type: "close-pi-session", responseTimeoutMs: 20_000 });
-    actions.push({ action: "close-pi-session", cycle, ok: true });
-    await sleep(options.closeSettleMs);
-    samples.push(
-      await sample(baseUrl, `cycle-${cycle}-closed`, {
+    for (let cycle = 1; cycle <= options.cycles; cycle += 1) {
+      const open = await bridge.command({ type: "open-pi-session", responseTimeoutMs: 20_000 });
+      if (typeof open.sessionId !== "string" || !open.sessionId)
+        throw new Error("session open did not return an owned session identity");
+      actions.push({
+        action: "open-pi-session",
         cycle,
-        phase: "closed",
-        settleMs: options.closeSettleMs,
-      }),
-    );
+        ok: true,
+        returnedSession: Boolean(open.sessionId),
+      });
+      await bridge.wait(options.openSettleMs);
+      samples.push(await sample(bridge, `cycle-${cycle}-opened`, { cycle, phase: "opened" }));
 
-    for (const delayMs of options.postCloseMs) {
-      await sleep(delayMs);
+      const prompt = `${options.prompt} ${cycle}`.trim();
+      await bridge.command({
+        type: "send-pi-input",
+        sessionId: open.sessionId,
+        text: prompt,
+        responseTimeoutMs: 20_000,
+      });
+      actions.push({
+        action: "send-pi-input",
+        cycle,
+        ok: true,
+        textLength: prompt.length,
+        localSlashCommand: prompt.startsWith("/"),
+      });
+      await bridge.wait(options.promptSettleMs);
+      samples.push(await sample(bridge, `cycle-${cycle}-prompted`, { cycle, phase: "prompted" }));
+
+      await bridge.command({
+        type: "close-pi-session",
+        sessionId: open.sessionId,
+        responseTimeoutMs: 20_000,
+      });
+      actions.push({ action: "close-pi-session", cycle, ok: true });
+      const closedAt = performance.now();
+      await bridge.wait(options.closeSettleMs);
       samples.push(
-        await sample(baseUrl, `cycle-${cycle}-settled-${delayMs}ms`, {
+        await sample(bridge, `cycle-${cycle}-closed`, {
           cycle,
-          phase: "settled",
-          settleMs: delayMs,
+          phase: "closed",
+          settleMs: performance.now() - closedAt,
         }),
       );
-    }
-  }
 
-  const classification = {
-    primary: classifyMemoryTrend(samples, { ...options, requireStableHelperCounts: true }),
-    webContent: classifyMemoryTrend(samples, {
-      ...options,
-      metric: "webContentFootprintKb",
-      requireStableHelperCounts: true,
-    }),
-    app: classifyMemoryTrend(samples, { ...options, metric: "appFootprintKb" }),
-  };
-  const report = {
-    schemaVersion: "pivan.session-lifecycle-memory.v2",
-    ok: true,
-    generatedAt: new Date().toISOString(),
-    bridgePort: options.port,
-    options: {
-      cycles: options.cycles,
-      settleMs: options.settleMs,
-      openSettleMs: options.openSettleMs,
-      promptSettleMs: options.promptSettleMs,
-      closeSettleMs: options.closeSettleMs,
-      postCloseMs: options.postCloseMs,
-      growthThresholdKb: options.growthThresholdKb,
-      perCycleGrowthKb: options.perCycleGrowthKb,
-      promptLength: options.prompt.length,
-      promptPolicy:
-        "Prompt text is not stored in the report; only text lengths and local slash-command status are recorded.",
-    },
-    actions,
-    samples,
-    classification,
-    policyBoundary: {
-      stablePlateauAccepted:
-        "A stable WebKit/WebContent plateau is not classified as a leak by itself.",
-      intrusiveProfiling:
-        "No root footprint, Instruments, MallocStackLogging, or production relaunch is performed by this helper.",
-      outputRedaction:
-        "No raw prompt, tool result, session transcript, or activity text is written; activity output is represented by counts and estimated character sizes only.",
-    },
-  };
-  mkdirSync(dirname(options.out), { recursive: true });
-  writeFileSync(options.out, `${JSON.stringify(report, null, 2)}\n`);
+      for (const delayMs of options.postCloseMs) {
+        await bridge.wait(delayMs);
+        samples.push(
+          await sample(bridge, `cycle-${cycle}-settled-${delayMs}ms`, {
+            cycle,
+            phase: "settled",
+            settleMs: performance.now() - closedAt,
+          }),
+        );
+      }
+    }
+
+    const classification = {
+      primary: classifyMemoryTrend(samples, { ...options, requireStableHelperCounts: true }),
+      webContent: classifyMemoryTrend(samples, {
+        ...options,
+        metric: "webContentFootprintKb",
+        requireStableHelperCounts: true,
+      }),
+      app: classifyMemoryTrend(samples, { ...options, metric: "appFootprintKb" }),
+    };
+    const report = {
+      schemaVersion: "pivan.session-lifecycle-memory.v3",
+      ok: true,
+      generatedAt: new Date().toISOString(),
+      bridgePort: options.port,
+      options: {
+        cycles: options.cycles,
+        settleMs: options.settleMs,
+        openSettleMs: options.openSettleMs,
+        promptSettleMs: options.promptSettleMs,
+        closeSettleMs: options.closeSettleMs,
+        postCloseMs: options.postCloseMs,
+        maxDurationMs: options.maxDurationMs,
+        growthThresholdKb: options.growthThresholdKb,
+        perCycleGrowthKb: options.perCycleGrowthKb,
+        promptLength: options.prompt.length,
+        promptPolicy:
+          "Prompt text is not stored; custom prompts may invoke providers/tools. Slash-command status is descriptive, not a safety guarantee.",
+      },
+      actions,
+      samples,
+      classification,
+      policyBoundary: {
+        stablePlateauAccepted:
+          "A stable WebKit/WebContent plateau is not classified as a leak by itself.",
+        intrusiveProfiling:
+          "No root footprint, Instruments, MallocStackLogging, or production relaunch is performed by this helper.",
+        outputRedaction:
+          "No raw state, DOM, prompt, tool result, transcript, session IDs or activity text; build/process identities remain private.",
+      },
+    };
+    finish(report);
+    return report;
+  } catch (error) {
+    finish({
+      schemaVersion: "pivan.session-lifecycle-memory.v3",
+      ok: false,
+      actions,
+      samples,
+      error: error instanceof Error ? error.message : "profiling failed",
+      cleanup: "No automatic session close/retry; reconcile target state before continuing.",
+    });
+    throw error;
+  }
+}
+
+async function main() {
+  const options = parseArgs(process.argv.slice(2));
+  const { samples, classification } = await runProfile(options);
   console.log(formatSampleTable(samples));
   console.log(
     `\nclassification(primary): ${classification.primary.classification} — ${classification.primary.reason}`,

@@ -52,7 +52,20 @@ const makeSample = (
     },
   },
   dom: { totalElements: 100, hiddenElements: 10, piSessions: { total: 0, visible: 0, hidden: 0 } },
-  lifecycle: { activityLogEntryCount: 0, activityLogEstimatedChars: 0 },
+  lifecycle: {
+    piRpcSessionCount: 0,
+    connectedPiRpcSessions: 0,
+    runningPiRpcSessions: 0,
+    activeQuestionCount: 0,
+    registeredCockpitSessionCount: 0,
+    displayedPiTabCount: 0,
+    harnessSessionActivityCount: 0,
+    cockpitSessionRecordCount: 0,
+    diffRecordCount: 0,
+    diffSessionIndexCount: 0,
+    activityLogEntryCount: 0,
+    activityLogEstimatedChars: 0,
+  },
 });
 
 describe("session lifecycle memory profile helpers", () => {
@@ -182,6 +195,56 @@ describe("session lifecycle memory profile helpers", () => {
     samples[1].memory.footprint.status = "available";
     samples[2].memory.sampleId = samples[1].memory.sampleId;
     expect(classifyMemoryTrend(samples).classification).toBe("insufficient-data");
+  });
+
+  it("rejects a cached baseline reused as a later supposedly independent checkpoint", () => {
+    const samples = [
+      makeSample(null, "baseline", 100_000),
+      makeSample(1, "settled", 100_000),
+      makeSample(2, "settled", 100_000),
+    ];
+    samples[2].memory.sampleId = samples[0].memory.sampleId;
+    expect(classifyMemoryTrend(samples).classification).toBe("insufficient-data");
+  });
+
+  it("rejects missing sample IDs even when the other IDs are distinct", () => {
+    const samples = [
+      makeSample(null, "baseline", 100_000),
+      makeSample(1, "settled", 160_000),
+      makeSample(2, "settled", 230_000),
+    ];
+    samples[1].memory.sampleId = "";
+    expect(classifyMemoryTrend(samples).classification).toBe("insufficient-data");
+  });
+
+  it("does not turn missing owner counters into a leak-candidate release witness", () => {
+    const samples = [
+      makeSample(null, "baseline", 100_000),
+      makeSample(1, "settled", 200_000),
+      makeSample(2, "settled", 150_000),
+      makeSample(3, "settled", 230_000),
+    ];
+    // Older/partial reports are valid inputs, but missing counters are unknown.
+    Reflect.deleteProperty(samples[1].lifecycle, "piRpcSessionCount");
+    expect(classifyMemoryTrend(samples, { growthThresholdKb: 50_000 }).classification).toBe(
+      "inconclusive",
+    );
+    expect(summarizeSample({ memory: {}, dom: {} }).lifecycle.piRpcSessionCount).toBeNull();
+  });
+
+  it("refuses missing helper-count evidence and does not print unverified footprint as valid", () => {
+    const samples = [
+      makeSample(null, "baseline", 100_000),
+      makeSample(1, "settled", 180_000),
+      makeSample(2, "settled", 260_000),
+    ];
+    Reflect.deleteProperty(samples[1].memory.webContent, "count");
+    expect(classifyMemoryTrend(samples, { requireStableHelperCounts: true }).classification).toBe(
+      "insufficient-data",
+    );
+    samples[0].memory.attributionStatus = "unavailable";
+    expect(formatSampleTable([samples[0]])).toContain("n/a");
+    expect(formatSampleTable([samples[0]])).not.toContain("98M");
   });
 
   it("formats a compact table with memory and lifecycle columns", () => {

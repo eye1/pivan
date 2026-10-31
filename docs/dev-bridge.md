@@ -500,13 +500,13 @@ Use the production-safe UI-blocking profiler when typing or multi-session work f
 
 ```bash
 # Start a fresh bounded collection window through the local bridge.
-node scripts/ui-blocking-profiler.mjs enable
+PIVAN_CAPTURE_BRIDGE_PORT="$PORT" node scripts/ui-blocking-profiler.mjs enable
 
 # Exercise several Pi sessions and representative typing, then fetch ranked tables.
-node scripts/ui-blocking-profiler.mjs summary --limit=15
+PIVAN_CAPTURE_BRIDGE_PORT="$PORT" node scripts/ui-blocking-profiler.mjs summary --limit=15
 
 # Turn collection off when finished.
-node scripts/ui-blocking-profiler.mjs disable --limit=15
+PIVAN_CAPTURE_BRIDGE_PORT="$PORT" node scripts/ui-blocking-profiler.mjs disable --limit=15
 ```
 
 The summary ranks buckets by total blocking time and by frequency across Redux actions, Pi RPC handlers, file-watcher routes/dispatches, existing perf-trace timing points, and main-thread stalls. Main-thread stalls are attributed to recent safe event/action context when available; otherwise they use an explicit `unattributed` bucket. Metadata is bounded and redacts prompt/content/text/body/secret-like fields.
@@ -515,36 +515,38 @@ Screenshot: not required for the profiler itself because the durable evidence is
 
 ### Memory-retention diagnostics smoke
 
-Use `scripts/memory_retention_smoke.mjs` when investigating renderer/process memory retention or validating changes near Cockpit Session, General, AI Trace, Diff, editor diff, markdown, or process-tree diagnostics. The helper is reusable task evidence, not a production profiler: it records bridge-accessible memory buckets plus DOM/surface proxies while switching representative surfaces.
+Use `scripts/memory_retention_smoke.mjs` as an **exclusive full-control fixture workload**, not a read-only production profiler. It records projected memory/DOM counters while switching Session, Indicators, Debug and Diff. The current tab layout is checked against source in portable tests; the helper probes Tech Spec availability and verifies active-tab readback instead of silently sampling an obsolete positional map.
 
 What it captures:
 
-- `get-memory` buckets: backend plus verified WebContent physical footprint, separate GPU/Networking helper footprint/status, and direct Pi/defunct/other child counts. The retention report is `pivan.memory-retention.v2`; unknown footprints are explicit and no process-tree resident-size total is produced.
-- `get-dom-stats` proxies: total/hidden elements, details/pre/code counts, active Cockpit tab, Session rows, General quadrants, AI Trace rich surfaces, Diff pane state, Pi session panels, markdown previews, editor surfaces, and top tags/classes.
-- Surface transitions: Cockpit open, Session, General, AI Trace, Session return, optional editor diff open/close, and Cockpit Diff.
+- `get-memory`: verified physical-footprint buckets and known child counts, with unavailable values preserved.
+- `get-dom-stats`: projected surface/lifecycle counters and active-tab label, **not raw state/DOM, top classes, viewport text or file paths**.
+- Report `pivan.memory-retention.v3`: source/build/app/sample identity, observations and partial failure evidence. Older v2 consumers must adapt; reports remain private.
+- Optional diff requires known baseline tab IDs and no existing diff tabs. It verifies one newly created active diff, rechecks that ID before closing and checks the close acknowledgement; it never closes all diff tabs. Exclusive control is still required—readback is not an atomic UI lock.
 
-Run it against an isolated dev app:
+Prepare/admit an owned instance using the [manual diagnostic recipe](#operator-driven-manual-diagnostic-instance).
+Resolve its actual port and app `pid:birth` identity; choose a new private output:
 
 ```bash
-# From a task worktree.
-scripts/prepare_dev_checkout.sh
-
-PIVAN_DEV_INSTANCE_ID=t0471 PIVAN_DEV_PORT=15371 PIVAN_DEV_BRIDGE_PORT=18371 \
-  PIVAN_WORKSPACE_ROOT=/path/to/pivan-workspace ./launch-dev.sh
-
-PIVAN_DEV_BRIDGE_PORT=18371 scripts/dev_bridge.sh wait-health 60000
-PIVAN_DEV_BRIDGE_PORT=18371 scripts/dev_bridge.sh get-memory
-
-PIVAN_DEV_BRIDGE_PORT=18371 npm run memory-retention:smoke -- \
-  --port 18371 \
-  --out tmp/memory-retention-smoke.json \
-  --diff-path src/features/preferences/ui/MemoryIndicator.tsx \
-  --settle-ms 750
+npm run memory-retention:smoke -- \
+  --port "$PORT" --expected-app-identity "$APP_IDENTITY" --authorize-workload \
+  --out "$OUT/surfaces.json" --settle-ms 750
+# Optional: --diff-path /absolute/qualified/small/source-file
 ```
+
+Both workload templates require explicit authorization/identity/output and a qualified
+port; there is no default port or report path. Requests have 25-second/2-MiB bounds
+and a default 15-minute cooperative run deadline (`--max-duration-ms` overrides it).
+Existing outputs are refused before contact. Handled failures keep `ok: false`;
+abrupt termination can leave incomplete output. No timeout proves target-work
+cancellation, and failures never trigger automatic close/retry/kill.
 
 If `--diff-path` is omitted, the helper still samples Cockpit tab transitions but skips the editor diff open/close leg. Use a small, stable source file for `--diff-path`; the goal is to exercise the diff/editor surface, not to benchmark a huge diff.
 
-The helper prints a compact line per sample and writes the full JSON report to `--out`. Keep full reports under `tmp/` unless the task explicitly needs a durable artifact. For PRs, summarize the before/after lines and attach a screenshot only when the task changed a visual surface. For non-visual diagnostics/docs changes, record `Screenshot: not applicable — memory/DOM JSON and command output are the primary evidence`.
+The helper prints numeric observations and reserves a new report with mode `0600`.
+Keep it in private local storage (task scratch for managed work); share reviewed
+summaries only. Raw build/process identities are not anonymous. Portable helper and
+[bridge-boundary tests](../src/__tests__/profilingBridge.test.ts) are not live GUI proof.
 
 Interpretation guidance:
 
@@ -557,51 +559,54 @@ Interpretation guidance:
 Safety and profiling boundary:
 
 - Do not relaunch, kill, or instrument a currently open production app without explicit task/operator approval.
-- Do not run root-only `footprint`, MallocStackLogging, Instruments, or production full-control smoke against the live app unless the task explicitly authorizes that profiling path.
+- Native SDK reports, stack logging, Instruments and full-control production workloads need their own admitted method/target authority; do not change protections to force access.
 - Use production profiles or approved launch-time profiling for conclusions about the production WebKit graphics/backing-store owner. Use this smoke to make future repros repeatable and to identify which surfaces/process buckets deserve deeper profiling.
 
-For lightweight production memory checks, launch the production smoke bridge, run `wait-health`, exercise cockpit/Pi flow, record `get-memory`, and capture the app DOM through `capture_app_window.sh`. That path still records process-level evidence only; it is not a replacement for an approved profiler capture.
+For an already-running production app, use the [capture-only memory export](#production-memory-diagnostic-export), not a full-smoke launch, `get-memory` or a UI workload. Resolve the exact target/port and preserve its sessions. A separately authorized owned release fixture can use full control, but is not passive production observation.
 
 ### Session lifecycle memory leak profile
 
 Use `scripts/session_lifecycle_memory_profile.mjs` when the question is whether repeated Pi session open → local prompt → close → settle cycles retain memory over time. This profiler complements `memory_retention_smoke.mjs`: instead of switching representative surfaces once, it repeats the session lifecycle and compares post-close settled samples across cycles.
 
-Run it against an isolated dev app and keep the JSON under `tmp/` unless a task explicitly asks for a durable artifact:
+Use the same [owned-fixture admission and bounds](#memory-retention-diagnostics-smoke).
+The baseline must have known empty session/activity/diff/DOM ownership counters;
+the driver binds input/close to the session ID returned by its own open command.
+Do not interact with its UI or run another controller concurrently.
 
 ```bash
-PIVAN_DEV_INSTANCE_ID=t0535 PIVAN_DEV_PORT=15535 PIVAN_DEV_BRIDGE_PORT=18535 \
-  VITE_PIVAN_STATE_LOG_DEFAULT=off PIVAN_WORKSPACE_ROOT=/path/to/pivan-workspace ./launch-dev.sh
-PIVAN_DEV_BRIDGE_PORT=18535 scripts/dev_bridge.sh wait-health 60000
-PIVAN_DEV_BRIDGE_PORT=18535 npm run session-lifecycle:profile -- \
-  --port 18535 \
-  --cycles 3 \
-  --post-close-ms 30000,120000 \
-  --out tmp/session-lifecycle-memory-profile.json
+npm run session-lifecycle:profile -- \
+  --port "$PORT" --expected-app-identity "$APP_IDENTITY" --authorize-workload \
+  --cycles 3 --post-close-ms 30000,120000 --out "$OUT/lifecycle.json"
 ```
+
+`--post-close-ms` lists **sequential extra waits** (30 seconds then another 120),
+not absolute checkpoints; each sample records elapsed time since close. Prompt
+settle timers do not certify provider completion or a GC barrier. A maximum of 100 cycles,
+10 extra idle checkpoints per cycle and finite numeric options are enforced; `--help` does not contact a target.
 
 For quick smoke of the profiler mechanics, use a shorter settle list such as `--cycles 1 --post-close-ms 1000`. Do not treat a short smoke as leak evidence; it only proves the bridge lifecycle and report writer work.
 
 What it captures per sample:
 
 - build/version identity from `get-about-info` (version, build mode, commit, dev instance, ports, pid);
-- `get-memory` verified primary/backend/WebContent footprints, separate GPU/Networking helper footprints and direct/defunct/other child counts; report schema `pivan.session-lifecycle-memory.v2`, with app/sample identity and nullable unavailable measurements;
+- `get-memory` verified primary/backend/WebContent footprints, separate GPU/Networking helper footprints and direct/defunct/other child counts; report schema `pivan.session-lifecycle-memory.v3`, with app/sample identity and nullable unknown measurements/counters (v2 consumers must adapt);
 - `get-dom-stats` surface proxies (element/hidden counts, cockpit tab, Pi session surfaces, editor/diff surface counts);
-- lifecycle counters (Pi RPC session count, connected/running counts, registered cockpit session count, active questions, sessions with errors, activity-log entry count, estimated activity-log character size, status/type counts).
+- projected lifecycle counts (Pi RPC, running/connected/registered sessions, questions, activity and diff records); no raw state/DOM or dynamic status/type payloads.
 
 Safety and redaction:
 
-- The default prompt is a local `/name` command; no external model/API-heavy prompt is required.
+- The default `/name` control needs no model workload. Custom prompts may invoke real providers/tools; the explicit workload grant must cover that. A leading slash is descriptive, not a safety certification.
 - The JSON records prompt lengths and local slash-command status only. It does not write raw prompts, transcript text, tool-result content, or session IDs.
 - The profiler uses bridge-visible process/DOM/session diagnostics only. It does not run root `footprint`, Instruments, MallocStackLogging, or relaunch/kill production apps.
 
 Interpretation:
 
-- `released` means the final settled sample returned within the conservative baseline window.
+- `released` is a footprint classification: final settled value returned within the baseline window, not proof that every native object was released.
 - `plateau` means settled samples stayed inside the documented threshold; a stable WebKit/WebContent plateau is not a leak by itself.
-- `monotonic-growth` means every independently measured settled cycle grew beyond the per-cycle threshold and net growth exceeded the total threshold. Missing/unverified footprint or repeated cached samples yield insufficient data, not fabricated zero or growth. Changed app identity or helper counts invalidate a stable-cohort comparison. File a follow-up leak-fix task with JSON/table evidence, build identity, settle windows and the dominant footprint or DOM/activity bucket.
+- `monotonic-growth` means every independently measured settled cycle grew beyond the per-cycle threshold and net growth exceeded the total threshold. Missing/unverified footprint, missing IDs or cached samples reused anywhere including baseline yield insufficient data. Unknown owner counters are not a zero-owner witness. Changed app identity/helper counts invalidate comparison; unchanged counts alone do not prove unchanged helper births. Retain build/cohort/settle and dominant-bucket evidence for further investigation.
 - `inconclusive` means the run needs longer settle windows, more cycles, production-smoke confirmation, or deeper profiling before claiming a retained-memory leak.
 
-For conclusions about production WebKit graphics/backing-store ownership, use this profiler to make the repro repeatable, then request/record an approved production profiling task if root-only or Instruments evidence is needed.
+These templates make controlled workload mechanics repeatable, not a proven WebKit graphics reproducer. Native ownership needs separately admitted evidence; neither mocks nor a low post-close footprint establish a cure.
 
 ## Architecture and source routing
 
