@@ -1188,7 +1188,8 @@ workspace effect coordination remain independently owned; production startup has
   native restart clears it. See [caps and projection rules](preferences-diagnostics.md#memory-indicator-visibility-and-current-run-history-t1347).
 - **Authority limit:** sampling is read-only. Cached footprint and domain process
   facts grant no termination, restart or session-close authority. The separate
-  lease-bound frontend recovery admission latch supports [proactive document reset](frontend-reset-recovery.md#proactive-memory-containment-t1428); it performs no process effect and retains cooldown/attempt suppression outside the replaced document.
+  [frontend recovery checkpoint owner](frontend-reset-recovery.md) preserves genuine
+  document-loss recovery; it has no memory-threshold admission or attempt latch.
 
 Explicit outer-only owners (not incomplete inner migrations):
 

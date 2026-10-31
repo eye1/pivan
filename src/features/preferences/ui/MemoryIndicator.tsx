@@ -9,7 +9,6 @@ import {
 import { memoryHistoryChart } from "../domain/memorySparkline";
 import { MEMORY_TREND_CONSTANTS, formatMemoryKb } from "../../../shared/diagnostics/memoryTrend";
 import { getMemorySnapshot } from "../../../services/workspace";
-import { publishMemorySample } from "../../../lib/memorySamples";
 import { CopyableStatusTooltip } from "../../../components/CopyableStatusTooltip";
 
 export function MemoryIndicator({ visible = true }: { visible?: boolean }) {
@@ -35,7 +34,6 @@ export function MemoryIndicator({ visible = true }: { visible?: boolean }) {
           cancelled ? "cancelled" : accepted.failure ? "unavailable" : "success",
         );
         if (!cancelled) {
-          publishMemorySample(snapshot);
           setMemory((previous) => acceptMemoryAttempt(previous, snapshot, Date.now()));
         }
       } catch {

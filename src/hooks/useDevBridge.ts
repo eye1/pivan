@@ -1,4 +1,3 @@
-import { publishMemorySample } from "../lib/memorySamples";
 import { seedSchedulerSmoke } from "../lib/schedulerObservations";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { getCurrentWindow, PhysicalPosition, PhysicalSize } from "@tauri-apps/api/window";
@@ -35,25 +34,6 @@ import {
   buildMemoryDiagnosticExport,
   getMemoryDiagnosticOwnershipStats,
 } from "../lib/memoryDiagnosticExport";
-
-async function injectMemoryResetSmoke(bytes: number): Promise<DevBridgeResult> {
-  if (!import.meta.env.DEV) throw new Error("Memory injection is development-only");
-  if (!Number.isSafeInteger(bytes) || bytes < 0) throw new Error("Invalid synthetic footprint");
-  const actual = await getMemorySnapshot();
-  if (actual.primaryFootprintStatus !== "available" || actual.webContentCount < 1)
-    throw new Error("Verified renderer measurement required");
-  const measuredAtMs = Date.now();
-  const synthetic = {
-    ...actual,
-    sampleId: `smoke-${measuredAtMs}`,
-    measuredAtMs,
-    footprintAgeMs: 0,
-    webContentFootprint: { ...actual.webContentFootprint, totalKb: bytes / 1024 },
-  };
-  // Acknowledge before the real coordinator replaces this development document.
-  window.setTimeout(() => publishMemorySample(synthetic), 100);
-  return { ok: true, synthetic: true, sampleId: synthetic.sampleId, bytes, actual };
-}
 
 const DEFAULT_WAIT_TIMEOUT_MS = 5_000;
 const WAIT_POLL_MS = 50;
@@ -586,8 +566,6 @@ export function useDevBridge() {
             void getCurrentWindow().close();
           }, 50);
           return { ok: true };
-        case "memory-reset-smoke":
-          return injectMemoryResetSmoke(command.bytes);
         case "get-memory":
           return { ok: true, memory: await getMemorySnapshot() };
         case "get-dom-stats":

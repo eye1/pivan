@@ -1520,16 +1520,6 @@ pub(crate) fn frontend_recovery_begin() -> Result<crate::frontend_recovery::Boot
 }
 
 #[tauri::command]
-pub(crate) fn frontend_recovery_memory_attempt(
-    lease: pivan_domain::frontend_recovery::Lease,
-    sample_id: String,
-    measured_at_ms: u64,
-    below: bool,
-) -> Result<bool, String> {
-    crate::frontend_recovery::memory_attempt(lease, sample_id, measured_at_ms, below)
-}
-
-#[tauri::command]
 pub(crate) fn frontend_recovery_save(
     lease: pivan_domain::frontend_recovery::Lease,
     revision: u64,
