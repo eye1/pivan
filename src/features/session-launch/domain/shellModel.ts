@@ -93,6 +93,35 @@ export function mergePiSessionTabs(
   return next;
 }
 
+export type PiSessionInsertionEdge = "before" | "after";
+
+/** Keep surviving positions, prune removed IDs, and append new arrivals once. */
+export function reconcilePiSessionOrder(order: string[], currentIds: string[]): string[] {
+  const remaining = new Set(currentIds);
+  const next = order.filter((id) => remaining.delete(id));
+  for (const id of currentIds) {
+    if (remaining.delete(id)) next.push(id);
+  }
+  return next.length === order.length && next.every((id, index) => id === order[index])
+    ? order
+    : next;
+}
+
+/** A reorder is UI intent only; unknown/self/unchanged moves do nothing. */
+export function movePiSessionId(
+  order: string[],
+  movedId: string,
+  targetId: string,
+  edge: PiSessionInsertionEdge,
+): string[] {
+  if (movedId === targetId || !order.includes(movedId) || !order.includes(targetId)) {
+    return order;
+  }
+  const next = order.filter((id) => id !== movedId);
+  next.splice(next.indexOf(targetId) + (edge === "after" ? 1 : 0), 0, movedId);
+  return next.every((id, index) => id === order[index]) ? order : next;
+}
+
 export function findLiveRegisteredPiTab(
   registeredTabs: RegisteredPiSessionTab[],
   liveCockpitSessionId: number | null,

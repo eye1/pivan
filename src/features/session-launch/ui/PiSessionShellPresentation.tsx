@@ -1,6 +1,11 @@
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { EmptyState } from "../../../sharedComponents";
 import { usePiSessionShell, type PiSessionTabView } from "../hooks/usePiSessionShell";
-import { piSessionStatusClass } from "../domain/shellModel";
+import {
+  movePiSessionId,
+  piSessionStatusClass,
+  type PiSessionInsertionEdge,
+} from "../domain/shellModel";
 import { PiHarnessPanel } from "../../session-interaction/ui/PiHarnessPanel";
 import type {
   QuestionnaireDraft,
@@ -84,8 +89,169 @@ export function PiSessionHarnessStack({
   );
 }
 
+interface RowInsertion {
+  targetId: string;
+  edge: PiSessionInsertionEdge;
+}
+
+function rowInsertionAt(list: HTMLDivElement, x: number, y: number): RowInsertion | null {
+  const bounds = list.getBoundingClientRect();
+  if (x < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom) return null;
+  let previousRow: HTMLElement | null = null;
+  for (const row of list.querySelectorAll<HTMLElement>("[data-pi-session-id]")) {
+    const rect = row.getBoundingClientRect();
+    // Only the space before the first row targets the start of the list.
+    // Every row (including its upper half) and its following gap target after it.
+    if (y < rect.top) {
+      return previousRow
+        ? { targetId: previousRow.dataset.piSessionId!, edge: "after" }
+        : { targetId: row.dataset.piSessionId!, edge: "before" };
+    }
+    if (y <= rect.bottom) return { targetId: row.dataset.piSessionId!, edge: "after" };
+    previousRow = row;
+  }
+  return null;
+}
+
+/** Row-local mouse/trackpad gesture, deliberately independent of native file DnD. */
+function useSessionRowDrag(
+  tabs: PiSessionTabView[],
+  reorder: (movedId: string, targetId: string, edge: PiSessionInsertionEdge) => void,
+) {
+  const gesture = useRef<{
+    sourceId: string;
+    pointerId: number;
+    x: number;
+    y: number;
+    dragging: boolean;
+    capture: HTMLElement;
+  } | null>(null);
+  const suppressClick = useRef(false);
+  const [feedback, setFeedback] = useState<{
+    sourceId: string;
+    insertion: RowInsertion | null;
+  } | null>(null);
+
+  function finish() {
+    const current = gesture.current;
+    gesture.current = null;
+    if (current?.dragging) suppressClick.current = true;
+    if (current?.capture.hasPointerCapture(current.pointerId)) {
+      current.capture.releasePointerCapture(current.pointerId);
+    }
+    setFeedback(null);
+  }
+
+  useEffect(
+    () => () => {
+      const current = gesture.current;
+      gesture.current = null;
+      if (current?.capture.hasPointerCapture(current.pointerId)) {
+        current.capture.releasePointerCapture(current.pointerId);
+      }
+    },
+    [],
+  );
+
+  function changesOrder(sourceId: string, insertion: RowInsertion) {
+    const order = tabs.map((tab) => tab.sessionId);
+    return movePiSessionId(order, sourceId, insertion.targetId, insertion.edge) !== order;
+  }
+
+  function validInsertion(event: ReactPointerEvent<HTMLDivElement>, sourceId: string) {
+    const insertion = rowInsertionAt(event.currentTarget, event.clientX, event.clientY);
+    return insertion && changesOrder(sourceId, insertion) ? insertion : null;
+  }
+
+  return {
+    // Facts can change under a stationary pointer; never keep advertising a
+    // placement that has since become an unchanged/invalid move.
+    feedback:
+      feedback?.insertion && !changesOrder(feedback.sourceId, feedback.insertion)
+        ? { ...feedback, insertion: null }
+        : feedback,
+    handlers: {
+      onPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
+        suppressClick.current = false;
+        if (
+          gesture.current ||
+          event.button !== 0 ||
+          !event.isPrimary ||
+          event.pointerType === "touch"
+        )
+          return;
+        const target = event.target;
+        if (!(target instanceof Element) || target.closest(".pi-session-close-button")) return;
+        const row = target.closest<HTMLElement>("[data-pi-session-id]");
+        if (!row || !event.currentTarget.contains(row)) return;
+        gesture.current = {
+          sourceId: row.dataset.piSessionId!,
+          pointerId: event.pointerId,
+          x: event.clientX,
+          y: event.clientY,
+          dragging: false,
+          capture: row,
+        };
+        row.setPointerCapture(event.pointerId);
+      },
+      onPointerMove(event: ReactPointerEvent<HTMLDivElement>) {
+        const current = gesture.current;
+        if (!current || current.pointerId !== event.pointerId) return;
+        if (!tabs.some((tab) => tab.sessionId === current.sourceId)) {
+          finish();
+          return;
+        }
+        if (
+          !current.dragging &&
+          Math.hypot(event.clientX - current.x, event.clientY - current.y) < 6
+        )
+          return;
+        current.dragging = true;
+        event.preventDefault();
+        setFeedback({
+          sourceId: current.sourceId,
+          insertion: validInsertion(event, current.sourceId),
+        });
+      },
+      onPointerUp(event: ReactPointerEvent<HTMLDivElement>) {
+        const current = gesture.current;
+        if (!current || current.pointerId !== event.pointerId) return;
+        const insertion = current.dragging ? validInsertion(event, current.sourceId) : null;
+        if (insertion && tabs.some((tab) => tab.sessionId === current.sourceId)) {
+          reorder(current.sourceId, insertion.targetId, insertion.edge);
+        }
+        finish();
+      },
+      onPointerCancel(event: ReactPointerEvent<HTMLDivElement>) {
+        if (gesture.current?.pointerId === event.pointerId) finish();
+      },
+      onLostPointerCapture(event: ReactPointerEvent<HTMLDivElement>) {
+        if (gesture.current?.pointerId === event.pointerId) finish();
+      },
+      onKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+        if (event.key === "Escape" && gesture.current) {
+          event.preventDefault();
+          finish();
+        }
+      },
+      onClickCapture(event: React.MouseEvent<HTMLDivElement>) {
+        if (event.detail > 0 && suppressClick.current) {
+          suppressClick.current = false;
+          event.preventDefault();
+          event.stopPropagation();
+        }
+      },
+      onDragStart(event: React.DragEvent<HTMLDivElement>) {
+        event.preventDefault();
+      },
+    },
+  };
+}
+
 export function PiSessionsSidebarPane() {
-  const { tabs, canOpenPiSession, selectPiSession, closePiSession } = usePiSessionShell();
+  const { tabs, canOpenPiSession, selectPiSession, closePiSession, reorderPiSession } =
+    usePiSessionShell();
+  const { feedback, handlers } = useSessionRowDrag(tabs, reorderPiSession);
 
   return (
     <section className="task-surface pi-sessions-sidebar-surface" aria-label="AI Sessions">
@@ -109,12 +275,16 @@ export function PiSessionsSidebarPane() {
           className="pi-session-tab-list pi-session-sidebar-list"
           role="tablist"
           aria-label="AI sessions"
+          aria-description="Drop on a row to place after it, or in the space above the first row to move to the start."
+          {...handlers}
         >
           {tabs.map((tab) => (
             <button
               key={tab.sessionId}
               type="button"
-              className={`tree-button pi-session-tab-button ${piSessionStatusClass(tab.status)}${tab.isActive ? " active" : ""}`}
+              data-pi-session-id={tab.sessionId}
+              draggable={false}
+              className={`tree-button pi-session-tab-button ${piSessionStatusClass(tab.status)}${tab.isActive ? " active" : ""}${feedback?.sourceId === tab.sessionId ? " pi-session-tab-dragging" : ""}${feedback?.insertion?.targetId === tab.sessionId ? (feedback.insertion.edge === "before" ? " pi-session-tab-insert-before" : " pi-session-tab-insert-after") : ""}`}
               onClick={() => selectPiSession(tab.sessionId)}
               role="tab"
               aria-selected={tab.isActive}

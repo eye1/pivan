@@ -3,6 +3,8 @@ import {
   buildPiSessionTabViews,
   findLiveRegisteredPiTab,
   mergePiSessionTabs,
+  movePiSessionId,
+  reconcilePiSessionOrder,
   piSessionStatusClass,
   planPiSessionClose,
   shouldAutoFocusRegisteredPiSession,
@@ -31,6 +33,43 @@ const localTabs: PiSessionTabInfo[] = [
 ];
 
 describe("piSessionShellModel", () => {
+  it("reconciles unique survivors and appends arrivals without retaining stale IDs", () => {
+    const order = ["c", "a", "b"];
+    expect(reconcilePiSessionOrder(order, ["a", "b", "c"])).toBe(order);
+    expect(reconcilePiSessionOrder(["c", "c", "gone", "a"], ["a", "b", "c", "d", "d"])).toEqual([
+      "c",
+      "a",
+      "b",
+      "d",
+    ]);
+    expect(reconcilePiSessionOrder(order, [])).toEqual([]);
+    expect(reconcilePiSessionOrder([], ["a"])).toEqual(["a"]);
+  });
+
+  it.each([
+    ["a", "c", "after", ["b", "c", "a"]],
+    ["c", "a", "before", ["c", "a", "b"]],
+    ["a", "b", "after", ["b", "a", "c"]],
+    ["b", "a", "before", ["b", "a", "c"]],
+    ["a", "c", "before", ["b", "a", "c"]],
+    ["c", "a", "after", ["a", "c", "b"]],
+  ] as const)("moves %s %s %s by identity", (source, target, edge, expected) => {
+    const order = ["a", "b", "c"];
+    expect(movePiSessionId(order, source, target, edge)).toEqual(expected);
+    expect(order).toEqual(["a", "b", "c"]);
+  });
+
+  it("keeps empty, single, foreign, self and identical moves inert", () => {
+    for (const order of [[], ["a"], ["a", "b", "c"]]) {
+      expect(movePiSessionId(order, "a", "a", "before")).toBe(order);
+      expect(movePiSessionId(order, "foreign", "a", "before")).toBe(order);
+      expect(movePiSessionId(order, "a", "gone", "after")).toBe(order);
+    }
+    const order = ["a", "b", "c"];
+    expect(movePiSessionId(order, "a", "b", "before")).toBe(order);
+    expect(movePiSessionId(order, "c", "b", "after")).toBe(order);
+  });
+
   it("projects mixed registered and local tabs without changing ordering or registration identity", () => {
     expect(mergePiSessionTabs(registeredTabs, localTabs)).toEqual([
       { sessionId: "kanban-task-workflow-1", cockpitSessionId: 11, label: "T0626 refactor" },

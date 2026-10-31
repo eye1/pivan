@@ -40,6 +40,41 @@
   background: #313336;
 }
 
+.pi-session-sidebar-list {
+  /* Separate list-start target; rows themselves only offer placement after. */
+  padding-top: 10px;
+}
+
+.pi-session-sidebar-list .pi-session-tab-button {
+  cursor: grab;
+  user-select: none;
+}
+
+.pi-session-sidebar-list .pi-session-tab-dragging {
+  cursor: grabbing;
+  opacity: 0.65;
+}
+
+.pi-session-tab-insert-before::after,
+.pi-session-tab-insert-after::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: var(--accent);
+  z-index: 2;
+  pointer-events: none;
+}
+
+.pi-session-tab-insert-before::after {
+  top: 0;
+}
+
+.pi-session-tab-insert-after::after {
+  bottom: 0;
+}
+
 /* Selection stays separate from progress, including under shared tree hover styles. */
 .tree-button.pi-session-tab-button.active {
   border-color: color-mix(in srgb, var(--accent) 60%, transparent);
