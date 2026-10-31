@@ -266,14 +266,34 @@ describe("AI sessions sidebar presentation", () => {
     },
   );
 
-  it("does not drag the close control and releases capture on disposal", () => {
+  it.each([
+    [0, false],
+    [0, true],
+    [1, false],
+    [1, true],
+  ] as const)("does not drag or select from row %s close (descendant: %s)", (index, descendant) => {
     const f = dragFixture();
-    f.down(within(f.rows[0]).getByRole("button"));
+    const close = within(f.rows[index]).getByRole("button");
+    const target = descendant ? close.appendChild(document.createElement("span")) : close;
+    f.down(target);
+    expect(f.rows[index].setPointerCapture).not.toHaveBeenCalled();
     f.move();
+    expect(
+      f.list.querySelector(
+        ".pi-session-tab-dragging, .pi-session-tab-insert-before, .pi-session-tab-insert-after",
+      ),
+    ).toBeNull();
     f.up();
+    expect(f.rows[index].releasePointerCapture).not.toHaveBeenCalled();
     expect(f.shell.value.reorderPiSession).not.toHaveBeenCalled();
-    fireEvent.click(within(f.rows[0]).getByRole("button"));
-    expect(f.shell.value.closePiSession).toHaveBeenCalledExactlyOnceWith("a");
+    fireEvent.click(target);
+    expect(f.shell.value.closePiSession).toHaveBeenCalledExactlyOnceWith(index === 0 ? "a" : "b");
+    expect(f.shell.value.selectPiSession).not.toHaveBeenCalled();
+    expect(f.rows[1]).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("releases row drag capture on disposal", () => {
+    const f = dragFixture();
     f.down();
     f.move();
     f.unmount();
