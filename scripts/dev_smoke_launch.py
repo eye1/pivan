@@ -325,6 +325,7 @@ def start(args) -> int:
         drivers = {
             "simple-kanban": ("simple_kanban_rpc_driver.py", "# Disposable simple Kanban rollback smoke\n"),
             "task-created": ("task_created_rpc_driver.py", "# Disposable task-created smoke workspace\n"),
+            "task-ready": ("task_ready_rpc_driver.py", "# Disposable task-created smoke workspace\n"),
             "task-create-session": ("task_create_session_rpc_driver.py", "# Disposable task-created smoke workspace\n"),
         }
         driver, marker = drivers[fixture_name]
@@ -398,7 +399,7 @@ def main() -> int:
     for name in ("workspace", "scratch", "instance"):
         launch.add_argument("--" + name, required=True)
     launch.add_argument("--source-harness", action="store_true", help="use and probe only this checkout's source harness (no installed fallback)")
-    launch.add_argument("--rpc-fixture", choices=("simple-kanban", "task-created", "task-create-session"), help="explicit disposable provider-free fixture; never inherited")
+    launch.add_argument("--rpc-fixture", choices=("simple-kanban", "task-created", "task-ready", "task-create-session"), help="explicit disposable provider-free fixture; never inherited")
     launch.add_argument("--port", type=int, required=True)
     launch.add_argument("--hmr-port", type=int)
     launch.add_argument("--bridge-port", type=int, required=True)

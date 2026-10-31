@@ -122,6 +122,11 @@ env -u BASH_ENV -u ENV scripts/launch_dev_smoke.sh stop \
 The scratch root is explicit existing input, not necessarily Pivan task scratch.
 For managed sessions use `pivan-harness task-scratch path "$PIVAN_TASK_PATH" --create`
 instead of `mktemp`; no fixture requires managing the contribution through Pivan.
+If the fixture is inside a repository (including canonical task scratch), initialize
+its own disposable Git repository and local bare origin before app launch, and verify
+`git -C <fixture> rev-parse --show-toplevel` equals that fixture. Otherwise native Git
+inspection can discover the enclosing live repository; an isolated HOME alone does
+not prevent Git ancestor discovery.
 The fixture must resolve strictly inside the declared existing scratch root. It must
 contain no symlinks; a symlink alias **to** a scratch/fixture root is canonicalized.
 The alphanumeric instance name selects a **fresh** scratch child, separate from the

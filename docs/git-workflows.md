@@ -123,6 +123,10 @@ regular single-link inode and path identity checks fail safe. Existing bytes are
 never truncated or removed; PID/file existence/timeouts cannot confer ownership.
 Exit, crash or exec releases the kernel lock. Only a kernel-identified actual parent
 permits a finite five-second restart wait; unrelated live owners refuse immediately.
+Workspace reset/restart directly spawns the same Tauri-resolved binary with captured
+arguments and inherited environment, null stdio and a fresh process group, then
+exits normally. It does not use LaunchServices, which loses that parent/environment
+binding. A failed spawn is reported, not a successful restart.
 Unsafe storage requires inspection, not automatic stale-file deletion.
 
 T1441-only workspace-effect transactions, inherited descriptors, command supervisors
