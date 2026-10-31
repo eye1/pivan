@@ -317,9 +317,9 @@ DTO routing. Removed feature paths have no compatibility facades.
 - `preferencesWorkflows`, `serviceInvokeWrappers` and `aboutService` protect retained
   clipboard, codec and typed native payload/error contracts.
 - `frontendFeatureBoundaries` enforces inward capability direction, private workflows
-  and UI transport guards. Native memory/workspace-effect/bridge tests retain sampling,
-  live-operation inode/descriptor safety and capture-only admission. Normal
-  production overlap is independent of the diagnostic bridge opt-in. Ordinary Pi session
+  and UI transport guards. Native memory/singleton/bridge tests retain sampling,
+  process-lifetime admission safety and capture-only diagnostics. Production singleton
+  admission is independent of the diagnostic bridge opt-in. Ordinary Pi session
   shutdown remains independently owned; memory sampling grants no termination authority.
 
 ## Change-impact probe

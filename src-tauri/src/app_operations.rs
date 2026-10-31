@@ -471,9 +471,6 @@ fn call_process(
         use std::os::unix::process::CommandExt;
         command.process_group(0);
     }
-    if name == "summaries.regenerate" {
-        crate::workspace_effects::inherit_summary(&mut command);
-    }
     let mut child = command
         .spawn()
         .map_err(|err| format!("Failed to start app operation {name}: {err}"))?;

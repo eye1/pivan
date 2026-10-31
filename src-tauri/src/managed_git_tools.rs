@@ -52,7 +52,7 @@ fn python() -> Result<(String, bool), String> {
     Ok((installed.to_string(), true))
 }
 
-pub(crate) fn python_command() -> Result<Command, String> {
+fn python_command() -> Result<Command, String> {
     let (interpreter, managed) = python()?;
     Ok(crate::managed_python::owned_command(&interpreter, managed))
 }

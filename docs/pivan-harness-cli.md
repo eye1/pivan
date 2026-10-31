@@ -211,31 +211,25 @@ installed tooling or authorize broad live repair.
 
 ## Summary synchronization and guided handoff
 
-`sync-progress <epic-slug> <task-id>` retries only positively classified
-**pre-body workspace-git admission contention**, never summary parsing/writes or
-other failures. The helper owns one budget: at most three admissions, existing
-acquisition waits capped at three seconds, 250 ms then 500 ms backoff, and a
-15-second monotonic contention deadline including waits. Interrupted acquisition,
-unsafe identity, storage/permission failures and any body failure propagate without
-replay. Bounded attempt/recovery diagnostics go to stderr; no new retry setting is
-exposed. Root and exact task directory identities are pinned and rechecked after
-waiting; summary inputs are read fresh only after admission.
+`sync-progress <epic-slug> <task-id>` derives and writes summaries once. T1471
+retires the workspace-effect admission owner and its T1470-only contention recovery;
+there is no replacement lock, sleep/backoff or transient classification. Real
+parsing/validation/storage/write failures and partial effects propagate without replay.
 
 Guided `task-start`/legacy `task-ready` retain their 30-second sync subprocess
-timeout and producer exclusion, with no caller retry budget. Their internal sync
-also rechecks the initial target digest and safe consumed files before admission
-and body entry; the producer compares target/chain again before publishing the
-immutable request. Native owners still reread current controls, Stop/Pause and
-worker eligibility. Complete creator writes, verification, sync and sweep before
-handoff. Exhaustion preserves the finalized ticket/publication and submits no
-request. Once a request exists, replay only reads its actual outcome: no more
-sync, publication or launch retry, and unknown/claimed is not started.
+timeout and independent producer exclusion. Internal sync verifies the bound initial
+target digest and consumed-file safety before writes; the producer compares target
+and chain again before publishing the immutable request. Native owners still reread
+current controls, Stop/Pause and worker eligibility. Complete creator writes,
+verification, sync and sweep before handoff. Failure preserves the finalized ticket
+and publication without submitting a request. Once a request exists, replay only
+reads its actual outcome: no more sync, publication or launch retry, and
+unknown/claimed is not started.
 
-This recovery applies only while participating helpers retain the classified
-workspace-effect admission owner. Production-singleton simplification may remove
-that source of contention; do not recreate a lock or classify real validation
-failures as transient. Source delivery does not upgrade installed app/helper
-participants or authorize installation/restart.
+Older installed T1470 participants may still perform their narrowly classified
+admission recovery; source delivery does not upgrade them or authorize installation
+or restart. Never classify a content/validation failure as transient merely because
+an old workspace-effect Busy source has been retired.
 
 ## Source setup and worktree contracts
 

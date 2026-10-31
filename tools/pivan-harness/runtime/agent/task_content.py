@@ -22,7 +22,6 @@ import tempfile
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import managed_tools
 import task_completion
-import workspace_effects
 from task_scratch import task_workspace
 
 
@@ -36,11 +35,10 @@ def git(workspace, *args, index=None):
         env["GIT_INDEX_FILE"] = str(index)
     env = managed_tools.helper_git_environment(env, private_index=index is not None)
     try:
-        result = workspace_effects.run(
+        result = subprocess.run(
             ["git", "-C", str(workspace), "-c", "status.renames=true",
              "-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false", *args],
             env=env, capture_output=True, timeout=120,
-            read_only=workspace_effects.read_only_git(["git", *args]),
         )
     except subprocess.TimeoutExpired as error:
         raise ContentError(f"Git {args[0]} timed out; inspect HEAD/index before retrying an uncertain effect.") from error
@@ -74,12 +72,6 @@ def repository(workspace):
 
 @contextmanager
 def index_lock(workspace, *, task=None, purpose="unspecified"):
-    with workspace_effects.effect(workspace), _index_lock(workspace, task=task, purpose=purpose) as held:
-        yield held
-
-
-@contextmanager
-def _index_lock(workspace, *, task=None, purpose="unspecified"):
     index = repository(workspace)
     lock = index.with_name(index.name + ".lock")
     with managed_tools.helper_index_interval(workspace, index, task=task, purpose=purpose) as interval:
@@ -208,9 +200,9 @@ def file_blob(workspace, relative):
             if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
                 return None
             try:
-                result = workspace_effects.run(
+                result = subprocess.run(
                     ["git", "-C", str(workspace), "hash-object", "--path=" + relative, "--stdin"],
-                    stdin=stream, capture_output=True, timeout=120, read_only=True,
+                    stdin=stream, capture_output=True, timeout=120,
                 )
             except subprocess.TimeoutExpired as error:
                 raise ContentError("Task-content byte inspection timed out; no durability claim is possible.") from error

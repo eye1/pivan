@@ -105,62 +105,45 @@ Diff reads remain a state adapter using native typed reads with the existing
 same-path request-ID/selection checks. Simple commit commands remain direct typed
 service calls followed by current status/diff refresh, not wrapper-only use cases.
 
-## Overlapping production instances (T1441)
+<a id="overlapping-production-instances-t1441"></a>
 
-Normal production startup permits another Pivan process without quitting,
-restarting, migrating or draining the older app or its Pi sessions. There is no
-app-wide leader or PID-file admission lock. Smoke bridge opt-in controls diagnostic
-exposure, not permission to run another instance. Existing task/session ownership,
-Stop/Pause, resource fences, Git eligibility and exact remote-merge controls remain
-independent and unchanged. To request a new process rather than ask macOS to
-focus an existing window, launch the executable inside the newer app bundle;
-`launch-prod.sh` already uses that route. Dock/LaunchServices activation alone is
-not proof that a newer process started.
+## Production singleton admission (T1471)
 
-Cooperating native and packaged-helper effect owners use short OS advisory
-transactions (`workspace_effects.rs` and `runtime/agent/workspace_effects.py`):
+Ordinary production startup admits one Pivan per machine user before starting the
+runtime or workspace effects. A second executable launch refuses without stopping,
+restarting, draining or migrating the existing app or its Pi sessions. Dock activation
+may simply focus the existing app; it is not evidence of a new process. Development
+builds remain isolated and do not acquire production admission. Diagnostic bridge
+flags do not bypass admission.
 
-- `workspace-git` covers complete conflicting Git decision/mutation/recovery
-  intervals, task/epic publication, task-content/index intervals, summary rewrites
-  and primary fast-forward reconciliation. Independent reads stay concurrent;
-  read-only Git disables optional index refresh. Manual reporting pins the completed
-  commit before releasing ownership, then reads that immutable commit unlocked.
-- `artifact-folder` covers folder reconciliation/verification; `process-cleanup`
-  covers fresh eligible-process discovery and signals. They do not block unrelated
-  Git or read-only inventory. Retention keeps its existing maintenance lock.
-- Git checkouts use canonical common metadata at
-  `pivan-effects-v1/<workspace-device>-<workspace-inode>-<domain>-v1.lock`.
-  Root aliases converge; linked checkouts have distinct keys. Non-Git workspace
-  state uses `tmp/.pivan-maintenance/<domain>-v1.lock`. Coordination bytes cannot
-  enter commit-all. Private/no-follow inode checks apply before and after waiting.
-- Stable files are never ownership: exclusive creation/open-existing, `flock`, and
-  descriptor lifetime are. Never truncate, unlink or PID/time-expire a live lock.
-  Interactive acquisitions wait at most three seconds per admission and report
-  busy; background contenders skip/defer. Storage/identity failures deny effects.
-- Caller and dedicated supervisor retain descriptors through owned work settlement,
-  including either caller or supervisor loss. Actual commands/hooks inherit none;
-  only the exact cooperating summary helper explicitly validates a borrowed inode.
-  Commands have finite deadlines and TERM cleanup grace before forced stop when
-  necessary. Failed settlement never authorizes early release. Git's own index.lock
-  remains separate: no stale-index deletion or widened task-content index interval.
+`single_instance.rs` holds a kernel process-lifetime `fcntl` lock in the private
+per-UID `/private/tmp/pivan-production-<uid>/instance-v1.lock` namespace on macOS,
+independent of HOME, workspace, app version and bundle path. No-follow/private owner,
+regular single-link inode and path identity checks fail safe. Existing bytes are
+never truncated or removed; PID/file existence/timeouts cannot confer ownership.
+Exit, crash or exec releases the kernel lock. Only a kernel-identified actual parent
+permits a finite five-second restart wait; unrelated live owners refuse immediately.
+Workspace reset/restart directly spawns the same Tauri-resolved binary with captured
+arguments and inherited environment, null stdio and a fresh process group, then
+exits normally. It does not use LaunchServices, which loses that parent/environment
+binding. A failed spawn is reported, not a successful restart.
+Unsafe storage requires inspection, not automatic stale-file deletion.
 
-Exclusion is not deduplication. Shared attempt clocks suppress sequential automatic
-Git ticks for 60 seconds, folder transfers for 300 seconds and scheduled process
-cleanup for 600 seconds. Automatic retention shares a one-hour sweep clock through
-its existing ledger/lock. Failures count as attempts; deferred transfers preserve
-manual pending intent and previous error/success rather than claiming verification
-or recovery. Deferred retention attempts likewise preserve the actual sweep's
-helper/native observations and are not scheduler success. Explicit Git actions are
-not deduplicated. Cadence grants no effect,
-merge, Start or cleanup authority; clock rollback starts a bounded fresh interval,
-not a stale-owner lease.
+T1441-only workspace-effect transactions, inherited descriptors, command supervisors
+and cross-instance Git/backup/process/retention cadence have been retired. Existing
+native Git mutex/background scheduling, optional-index-write suppression, immutable
+manual commit reporting, real Git index locks, task-content snapshots/index interval,
+origin publication/producer/primary sync locks, Start/session/task/resource ownership
+and retention maintenance fences remain independent. Backup/process cleanup retain
+their existing per-app opt-ins, single-flight and cooldown owners. Legacy deferred
+results remain non-success observations, not proof of a transfer/sweep/recovery.
 
-**First upgrade:** an already-running version without this protocol does not
-participate. New startup does not terminate/restrict it or touch its legacy PID
-file, but cannot make its conflicting effects safe retroactively. Avoid simultaneous
-conflicting operations during that mixed-version interval. Full cooperation requires
-participating app/helper versions; arbitrary external Git/tools are also outside
-this advisory protocol. Source merge/build is not installation or rollout proof.
+**Mixed-version limit:** an already-running T1441 overlap-enabled app does not honor
+the restored guard. New code cannot retroactively exclude it or its effects. Avoid
+simultaneous conflicting operations until a separately authorized compatible upgrade;
+this task neither kills/adopts old apps nor deletes their coordination files.
+Source merge/build is not installation, rollout or operator-app restart proof.
+Arbitrary external Git/tools are outside app admission and retain their own safety.
 
 ## Retained-content publication and primary reconciliation
 
