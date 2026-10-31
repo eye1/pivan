@@ -101,7 +101,21 @@ function router(result: ReturnType<typeof store>) {
 const flush = async () => {
   for (let i = 0; i < 20; i++) await Promise.resolve();
 };
+const resizeObservers: TestResizeObserver[] = [];
+class TestResizeObserver implements ResizeObserver {
+  constructor(private callback: ResizeObserverCallback) {
+    resizeObservers.push(this);
+  }
+  observe = vi.fn();
+  unobserve = vi.fn();
+  disconnect = vi.fn();
+  notify() {
+    this.callback([], this);
+  }
+}
 beforeEach(() => {
+  resizeObservers.length = 0;
+  vi.stubGlobal("ResizeObserver", TestResizeObserver);
   invoke.mockReset();
   windowDisplayed.mockReset().mockResolvedValue(true);
   invoke.mockImplementation(async (command: string) => {
@@ -113,6 +127,8 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
@@ -1197,7 +1213,7 @@ describe("read-only preview lifecycle", () => {
       expect(screen.getByRole("checkbox", { name: "Auto-refresh" })).not.toBeChecked();
     },
   );
-  it("preserves Follow, byte anchors and horizontal position across append, hide, eviction, truncation and recreation", async () => {
+  it("preserves Follow and measured byte anchors without horizontal position across append, hide, eviction, truncation and recreation", async () => {
     const result = store();
     const lines = (from: number, to: number) =>
       Array.from(
@@ -1208,12 +1224,23 @@ describe("read-only preview lifecycle", () => {
     await result.dispatch(userOpenLogPreview({ workspace: "/ws", path: snapshot().path }));
     renderWithProviders(<PreviewHost />, { store: result });
     let viewport = screen.getByRole("region", { name: "Log text" });
+    // Unequal logical-line heights: the first line wraps to six visual rows.
+    const rect = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: HTMLElement) {
+        if (!this.hasAttribute("data-log-offset")) return { top: 0, height: 0 } as DOMRect;
+        const index = Array.from(this.parentElement?.children ?? []).indexOf(this);
+        const top =
+          (index === 0 ? 0 : 100 + index * 20) -
+          (this.closest(".log-preview-viewport")?.scrollTop ?? 0);
+        return { top, height: index === 0 ? 120 : 20 } as DOMRect;
+      });
     const geometry = () =>
       Object.defineProperties(viewport, {
         clientHeight: { configurable: true, value: 100 },
         scrollHeight: {
           configurable: true,
-          get: () => viewport.querySelectorAll("[data-log-offset]").length * 20,
+          get: () => 100 + viewport.querySelectorAll("[data-log-offset]").length * 20,
         },
       });
     geometry();
@@ -1227,21 +1254,22 @@ describe("read-only preview lifecycle", () => {
     fireEvent.scroll(viewport, { target: { scrollTop: 200, scrollLeft: 27 } });
     await refresh(snapshot(lines(0, 40)));
     expect(viewport.scrollTop).toBe(200);
-    expect(viewport.scrollLeft).toBe(27);
+    expect(viewport.scrollLeft).toBe(0);
     const id = result.getState().tabs.activeTabId!;
     act(() => {
       result.dispatch(userTabActivated(null));
     });
     expect(result.getState().tabs.byId[id]).toMatchObject({
-      view: { follow: false, anchorOffset: 80, scrollLeft: 27 },
+      view: { follow: false, anchorOffset: 40, scrollLeft: 0 },
     });
     act(() => {
       result.dispatch(userTabActivated(id));
     });
     viewport = screen.getByRole("region", { name: "Log text" });
     geometry();
+    await refresh(snapshot(lines(0, 40)));
     expect(viewport.scrollTop).toBe(200);
-    expect(viewport.scrollLeft).toBe(27);
+    expect(viewport.scrollLeft).toBe(0);
     await refresh({ ...snapshot(lines(20, 50)), start: 160, size: 400, omittedPrefix: true });
     expect(viewport.scrollTop).toBe(0);
     expect(screen.getByText(/Follow remains Off/)).toBeTruthy();
@@ -1256,6 +1284,86 @@ describe("read-only preview lifecycle", () => {
     expect(screen.queryByText(/Follow remains Off/)).toBeNull();
     await refresh({ ...snapshot(lines(0, 45)), version: "device:replacement" });
     expect(viewport.scrollTop).toBe(viewport.scrollHeight);
+    rect.mockRestore();
+  });
+  it("retains a UTF-8 logical line inside wrapped rows across refresh, reflow, clamping and observer disposal", async () => {
+    const result = store();
+    const text = "é\t  \n" + "/unbroken-path".repeat(20) + "\n\n  tail\n";
+    let heights = [60, 100, 20, 20];
+    let width = 300;
+    const height = 40;
+    const rect = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: HTMLElement) {
+        if (!this.hasAttribute("data-log-offset")) return { top: 0, height: 0 } as DOMRect;
+        const index = Array.from(this.parentElement!.children).indexOf(this);
+        const viewport = this.closest(".log-preview-viewport")!;
+        return {
+          top: heights.slice(0, index).reduce((a, b) => a + b, 0) - viewport.scrollTop,
+          height: heights[index],
+        } as DOMRect;
+      });
+    const dimensions = [
+      vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(() => width),
+      vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(() => height),
+      vi
+        .spyOn(HTMLElement.prototype, "scrollHeight", "get")
+        .mockImplementation(() => heights.reduce((a, b) => a + b, 0)),
+    ];
+    invoke.mockResolvedValue(snapshot(text));
+    await result.dispatch(userOpenLogPreview({ workspace: "/ws", path: snapshot().path }));
+    result.dispatch(
+      logAutoRefreshChanged({ tabId: result.getState().tabs.activeTabId!, enabled: false }),
+    );
+    const rendered = renderWithProviders(<PreviewHost />, { store: result });
+    const viewport = screen.getByRole("region", { name: "Log text" });
+    expect(viewport.textContent).toBe(text);
+    fireEvent.scroll(viewport, { target: { scrollTop: 95 } }); // second logical line, 35px inside
+    heights = [120, 140, 20, 20];
+    width = 150;
+    // A browser-clamped scroll may arrive before its resize callback.
+    fireEvent.scroll(viewport, { target: { scrollTop: 260 } });
+    expect(viewport.scrollTop).toBe(155);
+    act(() => resizeObservers.at(-1)!.notify());
+    expect(viewport.scrollTop).toBe(155);
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    await act(flush);
+    expect(viewport.scrollTop).toBe(155);
+    const id = result.getState().tabs.activeTabId!;
+    act(() => result.dispatch(userTabActivated(null)));
+    expect(result.getState().tabs.byId[id]).toMatchObject({
+      view: {
+        follow: false,
+        anchorOffset: new TextEncoder().encode("é\t  \n").length,
+        withinLine: 35,
+        scrollLeft: 0,
+      },
+    });
+    const disposed = resizeObservers.at(-1)!;
+    expect(disposed.disconnect).toHaveBeenCalledOnce();
+    act(() => disposed.notify());
+    act(() => result.dispatch(userTabActivated(id)));
+    const revisited = screen.getByRole("region", { name: "Log text" });
+    expect(revisited.scrollTop).toBe(155);
+    heights = [20, 20, 20, 20];
+    width = 800;
+    act(() => resizeObservers.at(-1)!.notify());
+    expect(revisited.scrollTop).toBe(39); // intra-line offset bounded to the now-short line
+    act(() => result.dispatch(userTabActivated(null)));
+    expect(result.getState().tabs.byId[id]).toMatchObject({
+      view: { follow: false, withinLine: 19 },
+    });
+    act(() => result.dispatch(userTabActivated(id)));
+    const restored = screen.getByRole("region", { name: "Log text" });
+    fireEvent.scroll(restored, { target: { scrollTop: 40 } }); // genuine later user bottom
+    heights = [100, 100, 20, 20];
+    width = 200;
+    act(() => resizeObservers.at(-1)!.notify());
+    expect(restored.scrollTop).toBe(restored.scrollHeight);
+    rendered.unmount();
+    expect(result.getState().tabs.byId[id]).toMatchObject({ view: { follow: true } });
+    rect.mockRestore();
+    dimensions.forEach((mock) => mock.mockRestore());
   });
   it("rejects a changed canonical target rather than displaying retargeted content", async () => {
     const result = store();
@@ -1267,6 +1375,26 @@ describe("read-only preview lifecycle", () => {
     expect(screen.getByText(/Canonical target changed/)).toBeTruthy();
     expect(screen.getByRole("region", { name: "Log text" }).textContent).toBe("");
   });
+  it.each(["", "\n\n", " \t  \n\n é🙂\n", "x".repeat(65530)])(
+    "preserves bounded log source text and UTF-8 line starts (case %#)",
+    async (text) => {
+      const result = store();
+      invoke.mockResolvedValue(snapshot(text));
+      await result.dispatch(userOpenLogPreview({ workspace: "/ws", path: snapshot().path }));
+      result.dispatch(
+        logAutoRefreshChanged({ tabId: result.getState().tabs.activeTabId!, enabled: false }),
+      );
+      renderWithProviders(<PreviewHost />, { store: result });
+      const region = screen.getByRole("region", { name: "Log text" });
+      expect(region.textContent).toBe(text);
+      let offset = 0;
+      for (const line of region.querySelectorAll<HTMLElement>("[data-log-offset]")) {
+        expect(Number(line.dataset.logOffset)).toBe(offset);
+        offset += new TextEncoder().encode(line.textContent!).length;
+      }
+      expect(offset).toBe(new TextEncoder().encode(text).length);
+    },
+  );
   it("bounds display lines, retains no editor buffer, and shows errors without external fallback", async () => {
     const result = store();
     invoke.mockResolvedValue(

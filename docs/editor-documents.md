@@ -187,9 +187,16 @@ Canceled explicit requests are consumed rather than silently replayed on return.
 Lifetime, request and owner identity guards reject late results, and changed canonical
 targets are not shown. No global preference, background watcher or focus policy is added.
 
-The view retains horizontal position and a byte/line reading anchor. Appends
-follow only when already at the bottom. Observed shrink/inode replacement or
-anchor eviction restores the closest retained position without enabling Follow;
+Log text always soft-wraps to the viewport, including unbroken paths/URLs and
+preserved spaces/tabs; source text and explicit newlines are unchanged. This is
+scoped to read-only log previews, not ordinary editors or other preformatted text.
+The view retains a UTF-8 logical-line byte anchor and a bounded pixel offset within
+its measured rendered height, rather than assuming fixed-height rows. Width reflow
+and refresh keep Follow at the bottom only when already following; when reading,
+they retain the logical anchor without silently enabling Follow on scrollbar clamp.
+Obsolete horizontal positions are normalized to zero. Resize observation is local
+to the mounted preview and disposed on tab changes. Observed shrink/inode replacement
+or anchor eviction restores the closest retained position without enabling Follow;
 the limited-history notice explains the reset. Closing destroys the transient
 setting, while ordinary tab switches retain it.
 
