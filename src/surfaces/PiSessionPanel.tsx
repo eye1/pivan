@@ -39,7 +39,10 @@ import {
   buildPiSessionTabViews,
   findLiveRegisteredPiTab,
   mergePiSessionTabs,
+  movePiSessionId,
+  reconcilePiSessionOrder,
   planPiSessionClose,
+  type PiSessionInsertionEdge,
   shouldAutoFocusRegisteredPiSession,
   type PiSessionTabInfo,
 } from "../features/session-launch/domain/shellModel";
@@ -73,6 +76,7 @@ function useShellContextValue({
   workspaceRoot,
   openPiSession,
   selectPiSession,
+  reorderPiSession,
   renamePiSession,
   closePiSession,
   registerHarnessHost,
@@ -90,6 +94,7 @@ function useShellContextValue({
       canOpenPiSession: Boolean(workspaceRoot),
       openPiSession,
       selectPiSession,
+      reorderPiSession,
       renamePiSession,
       closePiSession,
       registerHarnessHost,
@@ -103,6 +108,7 @@ function useShellContextValue({
       workspaceRoot,
       openPiSession,
       selectPiSession,
+      reorderPiSession,
       renamePiSession,
       closePiSession,
       registerHarnessHost,
@@ -185,9 +191,27 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
     [],
   );
 
-  const displayedPiTabs = useMemo(
+  const mergedPiTabs = useMemo(
     () => mergePiSessionTabs(registeredPiTabs, piTabs),
     [piTabs, registeredPiTabs],
+  );
+  const [piTabOrder, setPiTabOrder] = useState<string[]>([]);
+  const currentIds = useMemo(() => mergedPiTabs.map((tab) => tab.sessionId), [mergedPiTabs]);
+  const reconciledOrder = reconcilePiSessionOrder(piTabOrder, currentIds);
+  // Remember arrivals/removals before the next paint, including before the first
+  // manual move. Registration must not reclassify a pending row to the top.
+  if (reconciledOrder !== piTabOrder) setPiTabOrder(reconciledOrder);
+  const displayedPiTabs = useMemo(() => {
+    const byId = new Map(mergedPiTabs.map((tab) => [tab.sessionId, tab]));
+    return reconciledOrder.map((id) => byId.get(id)!);
+  }, [mergedPiTabs, reconciledOrder]);
+  const reorderPiSession = useCallback(
+    (movedId: string, targetId: string, edge: PiSessionInsertionEdge) => {
+      setPiTabOrder((order) =>
+        movePiSessionId(reconcilePiSessionOrder(order, currentIds), movedId, targetId, edge),
+      );
+    },
+    [currentIds],
   );
   const creationSessionIds = useMemo(
     () =>
@@ -418,6 +442,7 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
     workspaceRoot,
     openPiSession,
     selectPiSession,
+    reorderPiSession,
     renamePiSession,
     closePiSession,
     registerHarnessHost,

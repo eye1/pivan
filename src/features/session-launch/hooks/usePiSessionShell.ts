@@ -1,7 +1,10 @@
 import { createContext, useContext } from "react";
 import type { PiSessionOverrides } from "../../../lib/piSessionOverrides";
 import type { PiRpcShellContext } from "../../../services/piRpc";
-import type { PiSessionTabView as PiSessionModelTabView } from "../domain/shellModel";
+import type {
+  PiSessionTabView as PiSessionModelTabView,
+  PiSessionInsertionEdge,
+} from "../domain/shellModel";
 import type { PiResumeSessionSummary } from "../../../types/piRpc";
 
 export type PiSessionTabView = PiSessionModelTabView;
@@ -24,6 +27,7 @@ export interface PiSessionShellContextValue {
     resumeSession?: PiResumeSessionSummary;
   }) => string | null;
   selectPiSession: (sessionId: string, options?: { showSession?: boolean }) => void;
+  reorderPiSession: (movedId: string, targetId: string, edge: PiSessionInsertionEdge) => void;
   renamePiSession: (sessionId: string, newName: string) => void;
   closePiSession: (sessionId: string) => Promise<void>;
   registerHarnessHost: (node: HTMLDivElement | null) => void;
