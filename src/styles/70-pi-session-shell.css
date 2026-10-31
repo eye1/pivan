@@ -55,6 +55,10 @@
   opacity: 0.65;
 }
 
+.pi-session-sidebar-list .pi-session-close-button {
+  cursor: default;
+}
+
 .pi-session-tab-insert-before::after,
 .pi-session-tab-insert-after::after {
   content: "";
