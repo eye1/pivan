@@ -16,7 +16,30 @@ import { randomUUID } from "node:crypto";
 
 const OBSERVE_RECEIPT_MS = 50;
 const MAX_ORIGIN_BYTES = 64 * 1024;
-const capturePrefix = '{ __pivan_capture_log_origin "$?"; } >/dev/null 2>&1';
+const capturePrefix = `{
+  __pivan_log_capture_status=$?
+  if [ "$(builtin type -t __pivan_capture_log_origin)" = function ]; then
+    __pivan_capture_log_origin "$__pivan_log_capture_status"
+  else
+    unset PIVAN_LOG_ORIGIN_RECEIPT PIVAN_LOG_ORIGIN_CALL PIVAN_LOG_ORIGIN_INVOCATION PIVAN_LOG_ORIGIN_SESSION PIVAN_LOG_OWNER_WORKSPACE PIVAN_GIT_DIAGNOSTIC_SESSION PIVAN_GIT_DIAGNOSTIC_CALL
+    (exit "$__pivan_log_capture_status")
+  fi
+} >/dev/null 2>&1`;
+
+function freshDiagnosticEnvironment(env) {
+  const result = { ...env };
+  for (const name of [
+    "PIVAN_GIT_DIAGNOSTIC_SESSION",
+    "PIVAN_GIT_DIAGNOSTIC_CALL",
+    "PIVAN_LOG_ORIGIN_SESSION",
+    "PIVAN_LOG_ORIGIN_CALL",
+    "PIVAN_LOG_ORIGIN_RECEIPT",
+    "PIVAN_LOG_ORIGIN_INVOCATION",
+    "PIVAN_LOG_OWNER_WORKSPACE",
+  ])
+    delete result[name];
+  return result;
+}
 
 export default function pivanLogOrigin(pi) {
   let settings;
@@ -46,13 +69,14 @@ export default function pivanLogOrigin(pi) {
           prefix ?? "",
         )
       ) {
-        return createBashToolDefinition(ctx.cwd, { shellPath, commandPrefix: prefix }).execute(
-          toolCallId,
-          args,
-          signal,
-          onUpdate,
-          ctx,
-        );
+        return createBashToolDefinition(ctx.cwd, {
+          shellPath,
+          commandPrefix: prefix,
+          spawnHook: (context) => ({
+            ...context,
+            env: freshDiagnosticEnvironment(context.env),
+          }),
+        }).execute(toolCallId, args, signal, onUpdate, ctx);
       }
       const directory = await mkdtemp(join(tmpdir(), "pivan-tool-origin-"));
       const receipt = join(directory, "origin.json");
@@ -122,7 +146,7 @@ export default function pivanLogOrigin(pi) {
         spawnHook: (context) => ({
           ...context,
           env: {
-            ...context.env,
+            ...freshDiagnosticEnvironment(context.env),
             PIVAN_LOG_ORIGIN_RECEIPT: receipt,
             PIVAN_LOG_ORIGIN_CALL: toolCallId,
             PIVAN_LOG_ORIGIN_INVOCATION: invocationId,

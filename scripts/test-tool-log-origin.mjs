@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Offline production-extension compatibility test. No provider/session/settings mutation.
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import {
   mkdirSync,
   existsSync,
@@ -24,6 +25,12 @@ const agentDir = join(fixture, "home/.pi/agent");
 const temporary = join(fixture, "temporary");
 for (const directory of [cwd, join(cwd, ".git"), agentDir, temporary])
   mkdirSync(directory, { recursive: true });
+const python = process.env.PIVAN_HARNESS_PYTHON || "/Library/Pivan/python/bin/python3";
+for (const key of Object.keys(process.env))
+  if (key.startsWith("PIVAN_") || key.startsWith("GIT_")) delete process.env[key];
+process.env.PIVAN_HARNESS_PYTHON = python;
+process.env.GIT_CONFIG_NOSYSTEM = "1";
+process.env.GIT_CONFIG_GLOBAL = "/dev/null";
 process.env.HOME = join(fixture, "home");
 process.env.PI_CODING_AGENT_DIR = agentDir;
 process.env.PI_OFFLINE = "1";
@@ -129,6 +136,124 @@ assert.equal(
   "<unset>",
   "Private correlation is removed before the user command",
 );
+// Real production delegate -> exact native capture -> adapter -> canonical reader.
+const managedModule = join(repo, "tools/pivan-harness/managed_tools.py");
+const adapterDir = join(fixture, "adapters");
+mkdirSync(adapterDir);
+const prepared = spawnSync(
+  python,
+  [
+    "-I",
+    "-B",
+    "-c",
+    "import runpy,sys; from pathlib import Path; m=runpy.run_path(sys.argv[1]); m['write_adapters'](Path(sys.argv[2]),Path(sys.argv[1]),sys.executable,Path(sys.argv[3]))",
+    managedModule,
+    adapterDir,
+    join(fixture, "absent-managed"),
+  ],
+  { encoding: "utf8" },
+);
+assert.equal(prepared.status, 0, prepared.stderr);
+process.env.PATH = `${adapterDir}:${process.env.PATH}`;
+process.env.GIT_AUTHOR_NAME = process.env.GIT_COMMITTER_NAME = "Fixture";
+process.env.GIT_AUTHOR_EMAIL = process.env.GIT_COMMITTER_EMAIL = "fixture@example.test";
+const gitCall = async (id, command, context = ctx) => {
+  const result = await tool.execute(
+    id,
+    { command },
+    new AbortController().signal,
+    undefined,
+    context,
+  );
+  assert.ok(!result.content[0]?.text.includes("exited with code"), result.content[0]?.text);
+  return result;
+};
+await gitCall(
+  "setup|fc_init",
+  "git init --quiet; printf 'authored bytes' > tracked; git add tracked; git commit --quiet -m fixture",
+);
+const operationRecords = () =>
+  readdirSync(join(cwd, ".pivan-state-log/git-operations"))
+    .filter((name) => name.endsWith(".json"))
+    .map((name) => {
+      const id = name.slice(0, -5);
+      const read = spawnSync(
+        python,
+        [
+          "-I",
+          "-B",
+          "-c",
+          "import runpy,sys,json; print(json.dumps(runpy.run_path(sys.argv[1])['read_operation'](sys.argv[2])))",
+          managedModule,
+          id,
+        ],
+        { encoding: "utf8" },
+      );
+      assert.equal(read.status, 0, read.stderr);
+      const value = JSON.parse(read.stdout);
+      assert.equal(value.availability, "available");
+      return value.record;
+    });
+const index = join(cwd, ".git/index");
+const beforeIndex = readFileSync(index);
+await Promise.all(
+  ["call_abc|fc_123", "call_def|fc_456"].map((id) =>
+    gitCall(
+      id,
+      `git status --porcelain; git -c ${quote(`alias.inspect=!PATH=${quote(adapterDir)}:"$PATH" git status --porcelain`)} inspect`,
+    ),
+  ),
+);
+assert.deepEqual(readFileSync(index), beforeIndex);
+assert.equal(readFileSync(join(cwd, "tracked"), "utf8"), "authored bytes");
+const recorded = operationRecords();
+for (const id of ["call_abc|fc_123", "call_def|fc_456"]) {
+  const calls = recorded.filter((record) => record.context.toolCallId === id);
+  assert.ok(calls.length >= 2, "Each concurrent invocation retains its own context");
+  assert.ok(
+    calls.every(
+      (record) =>
+        record.context.sessionId === "actual-pi-session" &&
+        record.lifecycle === "exited" &&
+        record.exitCode === 0,
+    ),
+  );
+}
+assert.ok(
+  recorded.some((record) => record.parentOperationId),
+  "Actual adapter-routed nested child",
+);
+const invalidCtx = {
+  ...ctx,
+  sessionManager: { ...ctx.sessionManager, getSessionId: () => "invalid\nsession" },
+};
+await gitCall("invalid\ncall", "git status --porcelain", invalidCtx);
+assert.ok(
+  operationRecords().some((record) => !record.context.sessionId && !record.context.toolCallId),
+);
+const privateCapabilities = await gitCall(
+  "capabilities|fc_789",
+  'printf "<%s:%s:%s:%s:%s>" "${PIVAN_LOG_ORIGIN_RECEIPT-unset}" "${PIVAN_LOG_ORIGIN_INVOCATION-unset}" "${PIVAN_LOG_OWNER_WORKSPACE-unset}" "${PIVAN_LOG_ORIGIN_SESSION-unset}" "${PIVAN_LOG_ORIGIN_CALL-unset}"',
+);
+assert.equal(privateCapabilities.content[0].text, "<unset:unset:unset:unset:unset>");
+const savedBashEnv = process.env.BASH_ENV;
+delete process.env.BASH_ENV;
+process.env.PIVAN_GIT_DIAGNOSTIC_SESSION = "stale-without-capture";
+const uncaptured = await gitCall(
+  "uncaptured|fc_123",
+  'printf "<%s:%s:%s>" "$?" "${PIVAN_LOG_ORIGIN_RECEIPT-unset}" "${PIVAN_LOG_ORIGIN_INVOCATION-unset}"; git status --porcelain --untracked-files=no',
+);
+assert.equal(uncaptured.content[0].text, "<1:unset:unset>");
+assert.equal(uncaptured.details?.pivanOrigin, undefined);
+assert.ok(
+  !operationRecords().some(
+    (record) =>
+      record.context.sessionId === "stale-without-capture" ||
+      record.context.toolCallId === "uncaptured|fc_123",
+  ),
+);
+delete process.env.PIVAN_GIT_DIAGNOSTIC_SESSION;
+process.env.BASH_ENV = savedBashEnv;
 const next = join(fixture, "second-worktree");
 mkdirSync(next);
 writeFileSync(
@@ -225,6 +350,17 @@ for (const unsafePrefix of ["set -e; ! true", "cd() { :; }; false"]) {
     undefined,
     "Unsupported settings must not fabricate origin proof",
   );
+  process.env.PIVAN_GIT_DIAGNOSTIC_SESSION = "stale-session";
+  process.env.PIVAN_GIT_DIAGNOSTIC_CALL = "stale-call";
+  await gitCall("unsupported|fc_123", "git status --porcelain");
+  assert.ok(
+    !operationRecords().some(
+      (record) =>
+        record.context.sessionId === "stale-session" || record.context.toolCallId === "stale-call",
+    ),
+  );
+  delete process.env.PIVAN_GIT_DIAGNOSTIC_SESSION;
+  delete process.env.PIVAN_GIT_DIAGNOSTIC_CALL;
 }
 writeFileSync(
   join(cwd, ".pi/settings.json"),
@@ -252,5 +388,5 @@ assert.equal(
   "Every receipt directory is disposed",
 );
 console.log(
-  "PASS: production extension/config/status, live exact-call origin, late source changes, indexed facts, non-secret retention, abort/timeout, cleanup",
+  "PASS: production extension/native capture/actual Git reader, pipe IDs, concurrent/nested/absent context, capabilities, index integrity, prefix/status, late facts, abort/timeout, cleanup",
 );

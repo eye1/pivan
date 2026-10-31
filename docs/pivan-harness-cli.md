@@ -624,7 +624,18 @@ Schema version 1 snapshots contain:
   reboot require matching complete identities in any later observation.
 - `context`: allowlisted available canonical `taskPath`, `sessionId`, `toolCallId`
   and explicit environment provenance, **not consent or authority**; nullable
-  `parentOperationId`. No transcript/receipt contents are copied.
+  `parentOperationId`. Identifiers are 1–160 ASCII letters/digits or `_.:|-`,
+  including Pi pipe-bearing call IDs; controls, spaces and oversized values are
+  omitted at ingestion and storage projection. No transcript/receipt contents are copied.
+  The production Pi delegate/native capture exports only diagnostic
+  `PIVAN_GIT_DIAGNOSTIC_SESSION` / `PIVAN_GIT_DIAGNOSTIC_CALL` after capture,
+  discarding receipt/invocation/owner capabilities before user code. The session
+  is Pi's actual session ID, not the externally assigned RPC ID. Each delegate
+  invocation clears inherited aliases; unsupported capture paths retain absence
+  rather than another call's identity. Nested adapter children can inherit that
+  invocation's facts. Legacy origin-session/call environment remains accepted
+  for compatible producers when the diagnostic key is absent; neither namespace
+  is authorization. Native background builders strip both namespaces.
 - `intentAt`, `startedAt`, `updatedAt`, `finishedAt` Unix-second timestamps;
   `lifecycle` (intent, running, exited, spawn-failed); nullable observed `exitCode`
   or `signal`. Exited/zero means only that Git's process exited zero, not that a
@@ -636,6 +647,15 @@ lifetime lease. `writer.update(pid=...)` records observed start identity;
 `writer.close()` releases the lease without fabricating a terminal outcome.
 Revision comparison plus exclusive admission prevents overwriting a different
 operation or stale revision. Never infer safe-to-retry from a missing record.
+The actual-process supervisor uses `writer.finish` for an observed wait/spawn
+failure: at most four terminal persistence attempts, each with the unchanged
+100 ms transaction admission and 20 ms between failed attempts (about 460 ms
+lock/backoff budget, excluding filesystem IO/scheduling). It reconciles only an
+exact attempted snapshot after uncertain replacement and retries its directory
+sync without creating a new revision or child. An observed result can supersede
+an unwritten start observation; an exactly replaced start can be reconciled first.
+Conflicting revisions/unsafe records are not adopted or overwritten. Helper
+interval updates keep their separate, non-retrying lifecycle.
 
 ### Native coverage and current index-lock observations (T1407)
 
@@ -824,8 +844,19 @@ Orphan temporary snapshots/leases are reclaimable under the same transaction/lea
 rules. Canonical single-ID lookup remains available/unavailable under the same
 schema-v1 contract; missing/pruned/unwritten records never mean no effect.
 
-Git retains argument boundaries, cwd, inherited streams/environment and process
-group. The adapter supervises once, forwards INT/TERM/HUP/QUIT cancellation and
+Managed Git retains argument boundaries, cwd, inherited streams and process
+group. The requested CLI/Pi child now defaults **unset** `GIT_OPTIONAL_LOCKS` to
+`0`, not merely its internal identity probes. This suppresses optional index
+refreshes even for mixed/unknown commands without claiming they are read-only.
+Required locks/writes (including add/commit) are unchanged and held required
+locks still refuse normally; no lock is deleted. Explicit environment values
+(including `1`, `0` or invalid values) retain Git's semantics, and explicit Git
+`--no-optional-locks` still wins. Native builders retain their existing explicit
+`0`; an explicit caller Command environment override remains effective. This is
+the narrow inherited-environment exception, not an argv/alias safety classifier
+or a guarantee for an explicit opt-in to optional writes.
+
+The adapter supervises once, forwards INT/TERM/HUP/QUIT cancellation and
 reproduces observed child signals. Group-delivered signals already reach Git;
 forwarding can also deliver the signal to the direct child. Uncatchable supervisor
 death may leave a child running and always leaves its outcome unknown. There is
@@ -838,7 +869,12 @@ in this store exposes observed degradation via `doctor.gitOperationRecords` when
 writable; it is advisory fault state, not a second operation history. Doctor
 reports inaccessible/unsafe stores unavailable. A total storage failure may also
 prevent that marker; readable-store availability is never a completeness claim or
-proof that a missing operation had no effect. Rollback may disable producers but
+proof that a missing operation had no effect. Finite terminal recovery improves
+observed-result persistence, not guaranteed terminalization: permanent contention,
+full/unwritable/unsafe storage or supervisor SIGKILL can leave an older intent or
+running snapshot. That is an incomplete observation, never current liveness or a
+synthetic exit. A post-replace sync failure may leave readable terminal bytes but
+still degraded durability/health. No repair populates historical missing outcomes. Rollback may disable producers but
 must preserve readable records. Source delivery does not install this behavior.
 
 #### Investigating unexplained lock leftovers (T1424)
@@ -865,6 +901,16 @@ interrupted acquisition/release and pruned/unwritten records explicitly unknown.
 If that evidence is insufficient, reproduce a specific interruption scenario in a
 disposable repository; do not add global tracing, infer ownership from age, or
 remove a live lock. A fresh absence observation is history, not sync success.
+
+T1479's 2026-10-31 follow-up found retained operation
+`6034d22708c5414aae197f1a737f9323` at revision 1/running, category diff, without
+caller context or a terminal outcome. Its start was temporally near the reported
+empty lock creation; this does not prove creator, purpose or interruption. The
+operator-reported exact-inode recovery is separate historical evidence and was
+not repeated. Disposable tests now prove the Pi context gap, optional-refresh
+policy and finite terminal recovery mechanisms; they cannot recover the original
+argv/environment or explain that historical lock. Original attribution remains
+unresolved; no historical record is rewritten.
 
 ## Canonical package layout
 
