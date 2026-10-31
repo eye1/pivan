@@ -54,7 +54,8 @@ EditorArea keeps MemoryIndicator mounted even when hidden and across body naviga
 Its existing immediate/completion-delayed minute sampling and one-second age/pruning
 clock continue; toggling visibility never restarts requests, clears history or adds
 polls. Hiding disposes the tooltip and its focus target; re-showing starts closed.
-Completed current samples also feed the app-owned [proactive reset policy](frontend-reset-recovery.md#proactive-memory-containment-t1428), independent of visibility. Presentation/history never authorizes a reset or substitutes stale last-good values.
+Completed samples are diagnostic facts only, independent of visibility. Neither
+sampling nor presentation/history authorizes a reset or substitutes stale last-good values.
 
 History is memory-only for the current app run: up to a rolling 24 hours, inclusive
 at the cutoff, capped at 1,441 minute-cadence points. Slow collection, failures and
@@ -67,7 +68,7 @@ then ordinary polling continues. A full native restart starts empty. No samples 
 markers are written to disk/localStorage; only visibility persists. An additive
 bounded cut carries birth identity and revision, with malformed/foreign/older cuts
 rejected. Retained points seed only chart geometry, never last-good display or
-fresh automatic-reset observations; there is no second collector or hydration timer.
+effect requests; there is no second collector or hydration timer.
 The chart uses actual available timestamps (24h/12h/now for a full day), preserving
 short-run scales and MB/GB values. Dashed vertical **UI reload** lines mark actual
 main-document starts after initial startup, with accessible names/times, on the same

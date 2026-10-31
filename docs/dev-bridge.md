@@ -310,19 +310,6 @@ Core commands by category:
 
 Examples: `scripts/dev_bridge.sh get-state`, `scripts/dev_bridge.sh capture-self tmp/screenshots/self.png`, `scripts/dev_bridge.sh wait-for-text 'SmokeBridge' 5000`, `scripts/dev_bridge.sh open-git-diff "$PWD/src/App.tsx"`, `scripts/dev_bridge.sh raw '{"type":"open-cockpit"}'`.
 
-### Proactive memory reset smoke (development only)
-
-`raw '{"type":"memory-reset-smoke","bytes":2100000000}'` starts with an actual
-verified native snapshot, returns it as `actual`, and publishes a separately labeled
-synthetic WebContent total through the real collector observation/coordinator path.
-The bridge acknowledges before the deferred observation; document replacement can
-still invalidate requests to the departing document. It does not bypass safety,
-checkpoint readiness or the native admission latch/cooldown. Production frontend
-builds refuse this injection, including full-smoke mode; capture-only native mode
-also excludes it. Use a fresh owned fixture/native lifetime for independent tiers,
-never the operator app or actual memory exhaustion. Retain actual before/after
-native identities/footprints separately from synthetic threshold evidence.
-
 ### Tooltip focus and Escape smoke (full bridge only)
 
 ```bash

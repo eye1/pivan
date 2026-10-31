@@ -1,5 +1,4 @@
 import { isRecoveredSession } from "../app/recoveryIdentity";
-import { useFrontendResetSafety } from "../hooks/useFrontendResetSafety";
 import { closeSession, type LaunchLifetime } from "../features/session-launch/application/index";
 import {
   generateDefaultSessionName,
@@ -163,16 +162,6 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
   const [questionnaireDraftsBySessionId, setQuestionnaireDraftsBySessionId] = useState<
     Record<string, QuestionnaireDraftsByInstance>
   >({});
-  useFrontendResetSafety(
-    "session-drafts",
-    Object.values(inputDraftsBySessionId).some((text) => text.length > 0) ||
-      Object.values(questionnaireDraftsBySessionId).some(
-        (drafts) => Object.keys(drafts).length > 0,
-      ) ||
-      piTabs.some(
-        (tab) => !registeredPiTabs.some((registered) => registered.sessionId === tab.sessionId),
-      ),
-  );
   const [piFocusCounter, setPiFocusCounter] = useState(0);
   const [harnessHost, setHarnessHost] = useState<HTMLDivElement | null>(null);
   const [fallbackHarnessHost, setFallbackHarnessHost] = useState<HTMLDivElement | null>(null);

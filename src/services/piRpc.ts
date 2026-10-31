@@ -142,22 +142,18 @@ export function piRpcPrepareGuidedImages(
   return invoke<PiRpcTempImageAttachment[]>("pi_rpc_prepare_guided_images", { sessionId, images });
 }
 
-import { withFrontendResetBlocked } from "../lib/frontendResetSafety";
-
 export function piRpcSendInput(
   sessionId: string,
   message: string,
   images?: readonly PiRpcImageAttachmentRef[],
   operatorInput = false,
 ): Promise<void> {
-  return withFrontendResetBlocked(() =>
-    invoke<void>("pi_rpc_send_input", {
-      sessionId,
-      message,
-      images: images && images.length > 0 ? images : null,
-      ...(operatorInput ? { operatorInput: true } : {}),
-    }),
-  );
+  return invoke<void>("pi_rpc_send_input", {
+    sessionId,
+    message,
+    images: images && images.length > 0 ? images : null,
+    ...(operatorInput ? { operatorInput: true } : {}),
+  });
 }
 
 export function piRpcSendAnswer(
@@ -165,9 +161,7 @@ export function piRpcSendAnswer(
   questionId: string,
   value: string,
 ): Promise<void> {
-  return withFrontendResetBlocked(() =>
-    invoke<void>("pi_rpc_send_answer", { sessionId, questionId, value }),
-  );
+  return invoke<void>("pi_rpc_send_answer", { sessionId, questionId, value });
 }
 
 export function piRpcSendAbort(sessionId: string): Promise<void> {
