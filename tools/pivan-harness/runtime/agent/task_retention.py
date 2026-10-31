@@ -24,6 +24,8 @@ from task_retention_policy import plan_scratch, iso, instant, terminal_generatio
 from task_retention_provenance import snapshot, terminal_transition
 from task_scratch import EPIC_ID, TASK_ID, no_symlink_components, path_identity, task_scratch_path, task_workspace
 
+import task_retention_identity as identities
+
 LEDGER = "retention-v1.json"
 REPORT_LIMIT = 200
 _CANCELLED = False
@@ -185,7 +187,7 @@ def read_task(root, task, now=None, provenance=None, *, scheduled=False, full_re
     if scheduled or scratch:
         # Observe once per sweep. Board schema and Git history are not scheduled
         # retention authority; physical/origin association is observed separately.
-        return checklist, None, [path_identity(task)]
+        return checklist, None, [identities.current(task)]
     path = task / "kanban.json"
     no_symlink_components(path, root)
     metadata = json.loads(path.read_text()) if path.exists() else None
@@ -276,19 +278,20 @@ def remove_scratch(root, scratch, expected, ancestors, safety, *, before_remove=
             fd = os.open(part, DIRECTORY_FLAGS, dir_fd=fd)
             descriptors.append(fd)
         for descriptor, expected_ancestor in zip(descriptors, ancestors):
-            info = os.fstat(descriptor)
-            if [info.st_dev, info.st_ino] != expected_ancestor[:2]:
+            if not identities.descriptor_matches(expected_ancestor, descriptor):
                 raise ValueError("scratch ancestor changed before deletion")
         current = os.stat(scratch.name, dir_fd=fd, follow_symlinks=False)
-        if [current.st_dev, current.st_ino] != expected[:2]:
+        if current.st_ino != expected[1] or not identities.matches(expected, scratch):
             raise ValueError("scratch identity changed before deletion")
         if before_remove is not None:
             before_remove()
-        if scratch_preflight(root, scratch, safety) != (expected, ancestors):
+        actual, actual_ancestors = scratch_preflight(root, scratch, safety)
+        if (not identities.same(actual, expected) or len(ancestors) != len(actual_ancestors)
+                or any(not identities.same(old, new) for old, new in zip(ancestors, actual_ancestors))):
             raise ValueError("canonical scratch/ancestor changed before traversal")
         safety.remove_tree_at(fd, scratch.name, current.st_dev,
                               allow_repository_markers=True, allow_special_entries=True,
-                              expected_identity=expected[:2])
+                              expected_identity=[current.st_dev, current.st_ino])
     finally:
         for fd in reversed(descriptors):
             os.close(fd)
@@ -301,8 +304,7 @@ def scratch_preflight(root, scratch, safety):
         raise ValueError("scratch mount/device boundary")
     if identity[2] != stat.S_IFDIR:
         raise ValueError("root task scratch is not a physical directory")
-    ancestors = [path_identity(path) for path in (root, root / "tmp", scratch.parent)]
-    return identity, ancestors
+    return identities.current(scratch), [identities.current(path) for path in (root, root / "tmp", scratch.parent)]
 
 
 def scratch_candidates(root, tasks):

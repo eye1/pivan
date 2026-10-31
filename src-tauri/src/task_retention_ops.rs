@@ -456,7 +456,13 @@ mod tests {
         for label in ["expired", "live", "failure"] {
             assert!(!Path::new(before["paths"][label].as_str().unwrap()).exists());
         }
-        for label in ["recent", "reopened", "unsafe"] {
+        for label in [
+            "recent",
+            "reopened",
+            "unsafe",
+            "replacement",
+            "wrong-target",
+        ] {
             assert!(Path::new(before["paths"][label].as_str().unwrap()).exists());
         }
         assert!(reports[0]["items"]

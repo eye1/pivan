@@ -19,6 +19,7 @@ from task_resource_fence import DIRECTORY_FLAGS
 from task_scratch import no_symlink_components, path_identity
 from task_worktree_owner import NAME, git_path
 from worktree_paths import canonical_root, worktree_path
+import task_retention_identity as identities
 
 MODE = "orphan-registration-v1"
 
@@ -83,6 +84,7 @@ def tree(path):
                 opened = os.fstat(child)
                 if (opened.st_dev, opened.st_ino) != (info.st_dev, info.st_ino):
                     raise ValueError("registration entry changed while opening")
+                identity = identities.descriptor(child)
                 if identity[2] == stat.S_IFDIR:
                     result[relative] = [identity, None]
                     visit(child, relative)
@@ -123,12 +125,12 @@ def topology(root, resource):
     if target != expected or target in (root, primary) or admin.parent != common / "worktrees":
         raise ValueError("orphan registration topology disagrees with canonical association")
     ancestors = [base, target.parent, primary, common, admin.parent]
-    identities = [path_identity(path) for path in ancestors]
-    if any(identity[2] != stat.S_IFDIR for identity in identities):
+    observed = [identities.current(path) for path in ancestors]
+    if any(identity[2] != stat.S_IFDIR for identity in observed):
         raise ValueError("missing/non-directory orphan registration ancestor")
-    if identities[0][0] != identities[1][0]:
+    if path_identity(base)[0] != path_identity(target.parent)[0]:
         raise ValueError("orphan worktree parent mount/device boundary")
-    return common, [[str(path), identity] for path, identity in zip(ancestors, identities)]
+    return common, [[str(path), identity] for path, identity in zip(ancestors, observed)]
 
 
 def discover(root, task, repo, inventory=None):
@@ -200,11 +202,11 @@ def guard_matches(resource, guard):
             or not re.fullmatch(r"[a-f0-9]{32}\n", guard["token"])):
         raise ValueError("invalid orphan transaction guard binding")
     no_symlink_components(source, resource["workspace"])
-    if path_identity(source) != guard["identity"] or regular(source).decode() != guard["token"]:
+    if not identities.matches(guard["identity"], source) or regular(source).decode() != guard["token"]:
         raise ValueError("orphan transaction guard source changed")
     target = resource["path"]
     if os.path.lexists(target):
-        if path_identity(target) != guard["identity"] or regular(target).decode() != guard["token"]:
+        if not identities.matches(guard["identity"], target) or regular(target).decode() != guard["token"]:
             raise ValueError("orphan target recreated/replaced; preserve")
         return True
     return False
@@ -256,12 +258,19 @@ def inspect(root, task, resource, tasks):
         validate_proof(previous)
         receipt = previous["owner"]
         if (receipt.get("workspace") != str(root) or receipt.get("task") != str(task.relative_to(root))
-                or receipt.get("workspaceIdentity") != path_identity(root)
-                or receipt.get("taskIdentity") != path_identity(task)
+                or not identities.owner_matches(receipt, "workspaceIdentity", root, root)
+                or not identities.owner_matches(receipt, "taskIdentity", task, root)
                 or receipt.get("exclusive") is not True):
             raise ValueError("orphan registration workspace/task owner changed")
-        if previous.get("mode") != MODE or previous["ancestors"] != ancestors:
-            raise ValueError("orphan registration ancestors changed")
+        if (previous.get("mode") != MODE or previous["admin"] != str(admin)
+                or not identities.ancestors_match(previous["ancestors"], ancestors)
+                or not identities.matches(previous["parent"], target.parent)
+                or not identities.matches(previous["primary"], resource["primary"])
+                or previous["common"][0] != str(common)
+                or not identities.matches(previous["common"][1], common)
+                or not identities.same(identities.owner_value(receipt, "registration", root), previous["registration"])
+                or identities.owner_value(receipt, "identity", root)[2] != stat.S_IFDIR):
+            raise ValueError("orphan registration ancestors/owner topology changed")
         if previous.get("guard"):
             guard = previous["guard"]
             if not (not os.path.lexists(admin) and not os.path.lexists(target)
@@ -270,25 +279,23 @@ def inspect(root, task, resource, tasks):
         elif os.path.lexists(target):
             raise ValueError("orphan target recreated before reservation")
         if os.path.lexists(admin):
-            if path_identity(admin) != previous["registration"]:
+            if not identities.matches(previous["registration"], admin):
                 raise ValueError("orphan registration replaced")
             current = tree(admin)
-            if any(previous["entries"].get(name) != value for name, value in current.items()):
+            if any(not identities.entry_matches(previous["entries"].get(name), value) for name, value in current.items()):
                 raise ValueError("orphan registration changed during reconciliation")
         return previous
     if os.path.lexists(target):
         raise ValueError("orphan target is no longer absent")
     receipt_path = admin / NAME
     receipt = json.loads(regular(receipt_path))
-    registration = path_identity(admin)
+    registration = identities.current(admin)
     if (receipt.get("schemaVersion") != 1 or receipt.get("exclusive") is not True
             or receipt.get("workspace") != str(root) or receipt.get("task") != str(task.relative_to(root))
-            or receipt.get("workspaceIdentity") != path_identity(root)
-            or receipt.get("taskIdentity") != path_identity(task)
-            or receipt.get("registration") != registration
-            or not isinstance(receipt.get("identity"), list) or len(receipt["identity"]) != 4
-            or receipt["identity"][2] != stat.S_IFDIR
-            or receipt["identity"][0] != path_identity(target.parent)[0]):
+            or not identities.owner_matches(receipt, "workspaceIdentity", root, root)
+            or not identities.owner_matches(receipt, "taskIdentity", task, root)
+            or not identities.owner_matches(receipt, "registration", admin, root)
+            or identities.owner_value(receipt, "identity", root)[2] != stat.S_IFDIR):
         raise ValueError("orphan registration lacks matching exclusive owner/topology; preserve")
     if regular(admin / "commondir").decode().strip() != "../..":
         raise ValueError("orphan registration common Git association changed")
@@ -313,9 +320,9 @@ def inspect(root, task, resource, tasks):
     matches = [block.split("\0") for block in listed if "worktree " + str(target) in block.split("\0")]
     if len(matches) != 1 or association not in matches[0]:
         raise ValueError("orphan registration/listed checkout association uncertain")
-    return {"mode": MODE, "identity": None, "parent": path_identity(target.parent),
+    return {"mode": MODE, "identity": None, "parent": identities.current(target.parent),
             "registration": registration, "admin": str(admin), "owner": receipt,
-            "primary": path_identity(primary), "common": [str(common), path_identity(common)],
+            "primary": identities.current(primary), "common": [str(common), identities.current(common)],
             "ancestors": ancestors, "entries": tree(admin)}
 
 
@@ -341,14 +348,13 @@ def remove(root, task, resource, proof, tasks, fd, persist, before_remove):
         finally:
             os.close(guard_fd)
         source = root / "tmp/.pivan-maintenance" / name
-        proof["guard"] = {"source": str(source), "identity": path_identity(source), "token": token}
+        proof["guard"] = {"source": str(source), "identity": identities.current(source), "token": token}
         persist()
     guard = proof["guard"]
     parent_fd = os.open(resource["path"].parent, DIRECTORY_FLAGS)
     admin_parent = os.open(resource["admin"].parent, DIRECTORY_FLAGS)
     try:
-        info = os.fstat(parent_fd)
-        if [info.st_dev, info.st_ino] != proof["parent"][:2]:
+        if not identities.descriptor_matches(proof["parent"], parent_fd):
             raise ValueError("orphan parent replaced before reservation")
         if not guard_matches(resource, guard):
             # linkat is exclusive and atomic: no empty-directory creation gap,
@@ -362,8 +368,7 @@ def remove(root, task, resource, proof, tasks, fd, persist, before_remove):
         if os.path.lexists(admin):
             admin_fd = os.open(admin.name, DIRECTORY_FLAGS, dir_fd=admin_parent)
             try:
-                info = os.fstat(admin_fd)
-                if [info.st_dev, info.st_ino] != proof["registration"][:2]:
+                if not identities.descriptor_matches(proof["registration"], admin_fd):
                     raise ValueError("orphan registration replaced at descriptor boundary")
                 # Original file/inode inventory is bounded and exact. Never
                 # traverse a newly added entry or follow a symlink. Pins ensure
@@ -374,7 +379,7 @@ def remove(root, task, resource, proof, tasks, fd, persist, before_remove):
                     entry = admin / name
                     if not os.path.lexists(entry):
                         continue  # journaled partial effect, not new permission
-                    if tree(admin).get(name) != proof["entries"][name]:
+                    if not identities.entry_matches(proof["entries"][name], tree(admin).get(name)):
                         raise ValueError("orphan registration entry replaced during effect")
                     # Descendant directories need their own no-follow descriptors.
                     parts = Path(name).parts
@@ -382,14 +387,14 @@ def remove(root, task, resource, proof, tasks, fd, persist, before_remove):
                     try:
                         for index, part in enumerate(parts[:-1]):
                             descriptors.append(os.open(part, DIRECTORY_FLAGS, dir_fd=descriptors[-1]))
-                            info = os.fstat(descriptors[-1])
                             expected = proof["entries"][str(Path(*parts[:index + 1]))][0]
-                            if [info.st_dev, info.st_ino] != expected[:2]:
+                            if not identities.descriptor_matches(expected, descriptors[-1]):
                                 raise ValueError("orphan registration descendant replaced")
                         info = os.stat(parts[-1], dir_fd=descriptors[-1], follow_symlinks=False)
-                        if [info.st_dev, info.st_ino] != proof["entries"][name][0][:2]:
+                        if (info.st_ino != proof["entries"][name][0][1]
+                                or not identities.matches(proof["entries"][name][0], entry)):
                             raise ValueError("orphan registration entry replaced at unlink boundary")
-                        if path_identity(admin) != proof["registration"]:
+                        if not identities.matches(proof["registration"], admin):
                             raise ValueError("orphan registration renamed/replaced before unlink")
                         require_reservation(resource, guard)
                         if proof["entries"][name][0][2] == stat.S_IFDIR:
@@ -402,7 +407,7 @@ def remove(root, task, resource, proof, tasks, fd, persist, before_remove):
                 require_reservation(resource, guard)
                 before_remove()
                 require_reservation(resource, guard)
-                if path_identity(admin) != proof["registration"] or os.listdir(admin_fd):
+                if not identities.matches(proof["registration"], admin) or os.listdir(admin_fd):
                     raise ValueError("orphan registration replaced/nonempty after effect")
                 os.rmdir(admin.name, dir_fd=admin_parent)
             finally:

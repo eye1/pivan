@@ -7,6 +7,7 @@ Manual discovery and proof remain independent.
 from __future__ import annotations
 
 import json
+from collections import Counter
 import os
 from pathlib import Path
 import re
@@ -18,6 +19,7 @@ from worktree_paths import canonical_root, worktree_path
 from task_scratch import no_symlink_components, path_identity
 from task_worktree_owner import NAME, git_paths
 from task_retention_orphans import regular
+import task_retention_identity as identity
 
 PARENT_LIMIT = 256
 ENTRY_LIMIT = 4096
@@ -49,7 +51,8 @@ def target_topology(target):
         raise ValueError("unsafe physical worktree topology; review configured root")
     no_symlink_components(target, base)
     if (path_identity(base)[2] != stat.S_IFDIR or path_identity(target.parent)[2] != stat.S_IFDIR
-            or path_identity(base)[0] != path_identity(target.parent)[0]):
+            or path_identity(base)[0] != path_identity(target.parent)[0]
+            or (os.path.lexists(target) and path_identity(base)[0] != path_identity(target)[0])):
         raise ValueError("unsafe physical worktree parent/device; preserve")
 
 
@@ -95,13 +98,13 @@ class Inventory:
     def task_for(self, target, receipt):
         if not isinstance(receipt, dict) or receipt.get("schemaVersion") != 1:
             raise ValueError("unsafe/malformed worktree receipt; review ownership without adoption")
-        if receipt.get("workspace") != str(self.root) or receipt.get("workspaceIdentity") != path_identity(self.root):
+        if receipt.get("workspace") != str(self.root) or not identity.owner_matches(receipt, "workspaceIdentity", self.root, self.root):
             raise ValueError("foreign workspace receipt; review exact workspace ownership")
         task = self.tasks.get(receipt.get("task"))
         if task is None:
             raise ValueError("unknown canonical receipt task; reconcile task identity without adoption")
         no_symlink_components(task, self.root)
-        if receipt.get("taskIdentity") != path_identity(task):
+        if not identity.owner_matches(receipt, "taskIdentity", task, self.root):
             raise ValueError("replaced task identity in worktree receipt; preserve and review")
         if receipt.get("exclusive") is not True:
             raise ValueError("legacy, shared or nonexclusive worktree ownership; preserve and review")
@@ -228,7 +231,7 @@ class Inventory:
                             target_topology(target)
                             observed.add(target)
                             receipt = json.loads(regular(admin / NAME))
-                            if not isinstance(receipt, dict) or receipt.get("registration") != path_identity(admin):
+                            if not isinstance(receipt, dict) or not identity.owner_matches(receipt, "registration", admin, self.root):
                                 raise ValueError("unsafe/replaced registration receipt; preserve")
                             self.add(target, primary, receipt, admin=admin)
                         except ERRORS as exc:
@@ -239,13 +242,21 @@ class Inventory:
             # Started effects survive missing .git links, receipts and registrations.
             # Journals are observations only; downstream residual proof is unchanged
             # apart from independent physical topology replacing branch spelling.
-            for previous in ledger.get("worktreeTerminals", {}).values():
+            journals = ledger.get("worktreeTerminals", {})
+            journal_targets = Counter(previous["target"] for previous in journals.values() if previous.get("removalProof"))
+            for journal_key, previous in journals.items():
                 proof = previous.get("removalProof")
                 if not proof:
                     continue
                 target = Path(previous["target"])
                 try:
                     self.check()
+                    if journal_targets[str(target)] != 1:
+                        raise ValueError("multiple started journals claim target; preserve and reconcile original effects")
+                    if (not isinstance(proof, dict) or not isinstance(proof.get("owner"), dict)
+                            or proof["owner"].get("task") != previous["task"]
+                            or previous["task"] not in self.tasks):
+                        raise ValueError("started journal/task owner disagrees; preserve and reconcile original effect")
                     primary = self.primaries.get(proof["common"][0])
                     if primary is None:
                         raise ValueError("unresolved journal repository identity; preserve and review")
@@ -264,6 +275,8 @@ class Inventory:
                         current["residualPhysicalProof"] = proof
                     else:
                         self.add(target, primary, proof["owner"], admin=Path(proof["admin"]), previous=proof)
+                    candidate = self.resources[self.tasks[previous["task"]]][str(target)]
+                    candidate["journalKey"] = journal_key
                     observed.add(target)
                     # Missing links/receipt are expected after a started effect.
                     # The fresh residual inspector below still checks every exact
@@ -271,8 +284,9 @@ class Inventory:
                     self.failures = [row for row in self.failures if row.get("target") != str(target)]
                 except ERRORS as exc:
                     task = self.tasks.get(previous.get("task"))
-                    if task in self.resources:
-                        self.resources[task][str(target)] = None
+                    for bucket in self.resources.values():
+                        if str(target) in bucket:
+                            bucket[str(target)] = None
                     self.failure(target, exc, task)
             for target in sorted(physical - observed):
                 self.failure(target, self.hint_reason(target) + "; unresolved repository/registration identity")

@@ -12,6 +12,7 @@ from repository_paths import repository_path
 from worktree_paths import canonical_root, normalize_segment, worktree_path
 from task_scratch import no_symlink_components, path_identity, task_scratch_path
 from task_worktree_owner import NAME, git, git_path, owner, registration, registration_paths, read_owner
+import task_retention_identity as identities
 
 
 def metadata_refusal(root, task, field, problem):
@@ -215,6 +216,18 @@ def exclusive_owner(root, task, path, *, admin=None):
             or receipt.get("workspaceIdentity") != path_identity(root)
             or receipt.get("taskIdentity") != path_identity(task)):
         raise ValueError("legacy, shared or conflicting worktree ownership; preserve")
+    return receipt
+
+
+def scheduled_owner(root, task, path, admin):
+    from task_retention_orphans import regular
+    receipt = json.loads(regular(admin / NAME))
+    if (not isinstance(receipt, dict) or receipt.get("schemaVersion") != 1
+            or receipt.get("exclusive") is not True or receipt.get("workspace") != str(root)
+            or receipt.get("task") != str(task.relative_to(root))
+            or any(not identities.owner_matches(receipt, field, current, root)
+                   for field, current in zip(identities.FIELDS, (root, task, path, admin)))):
+        raise ValueError("scheduled ownership identity changed or is foreign; preserve and reconcile exact target")
     return receipt
 
 
@@ -468,20 +481,20 @@ def residual_proof(root, task, resource, proof, tasks):
     elif path != worktree_path(resource["metadata"]["name"], resource["branch"]):
         raise ValueError("scheduled residual canonical association changed; preserve")
     if (path in (root, primary)
-            or path_identity(path.parent) != proof["parent"]
-            or (os.path.lexists(path) and path_identity(path) != proof["identity"])
-            or path_identity(primary) != proof["primary"]
-            or [str(common), path_identity(common)] != proof["common"]
+            or not identities.matches(proof["parent"], path.parent)
+            or (os.path.lexists(path) and not identities.matches(proof["identity"], path))
+            or not identities.matches(proof["primary"], primary)
+            or str(common) != proof["common"][0] or not identities.matches(proof["common"][1], common)
             or admin.parent != common / "worktrees"
-            or (os.path.lexists(admin) and path_identity(admin) != proof["registration"])):
+            or (os.path.lexists(admin) and not identities.matches(proof["registration"], admin))):
         raise ValueError("scheduled residual ownership/topology changed; preserve")
     receipt = proof["owner"]
     if (receipt.get("exclusive") is not True
             or receipt.get("workspace") != str(root) or receipt.get("task") != str(task.relative_to(root))
-            or receipt.get("workspaceIdentity") != path_identity(root)
-            or receipt.get("taskIdentity") != path_identity(task)
-            or receipt.get("identity") != proof["identity"]
-            or receipt.get("registration") != proof["registration"]):
+            or not identities.owner_matches(receipt, "workspaceIdentity", root, root)
+            or not identities.owner_matches(receipt, "taskIdentity", task, root)
+            or not identities.same(identities.owner_value(receipt, "identity", root), proof["identity"])
+            or not identities.same(identities.owner_value(receipt, "registration", root), proof["registration"])):
         raise ValueError("scheduled residual owner changed; preserve")
     if os.path.lexists(admin):
         receipt_path = admin / NAME
@@ -493,7 +506,7 @@ def residual_proof(root, task, resource, proof, tasks):
         if Path(gitdir.read_text().strip()) != path / ".git":
             raise ValueError("scheduled residual registration changed; preserve")
         if os.path.lexists(path / ".git"):
-            if registration(path) != admin or exclusive_owner(root, task, path) != receipt:
+            if registration(path) != admin or scheduled_owner(root, task, path, admin) != receipt:
                 raise ValueError("scheduled residual Git association changed; preserve")
     else:
         # Git can drop admin/receipt even after physical removal fails. The
@@ -535,7 +548,7 @@ def inspect(root, task, resource, tasks=(), *, manual_legacy=None, manual=False,
         # complete target/receipt observation below, after the independent
         # primary probe and filesystem work; nothing is shared across calls.
         admin, actual_common = registration_paths(path)
-        receipt = exclusive_owner(root, task, path, admin=admin)
+        receipt = scheduled_owner(root, task, path, admin)
     elif manual_legacy is None:
         exclusive_owner(root, task, path)
     elif not manual or legacy_candidate(root, path, tasks) != (task, resource, manual_legacy):
@@ -563,17 +576,18 @@ def inspect(root, task, resource, tasks=(), *, manual_legacy=None, manual=False,
         if git(path, "status", "--porcelain", "--untracked-files=all", "--ignore-submodules=none"):
             raise ValueError("dirty or untracked worktree content")
         head = merged_proof(primary, path, resource["branch"], resource["base"], resource["metadata"])
-    proof = {"identity": path_identity(path), "parent": path_identity(path.parent),
-             "registration": path_identity(admin), "head": head}
+    observe = identities.current if scheduled else path_identity
+    proof = {"identity": observe(path), "parent": observe(path.parent),
+             "registration": observe(admin), "head": head}
     if scheduled:
         ending_admin, ending_common = registration_paths(path)
-        ending_receipt = exclusive_owner(root, task, path, admin=ending_admin)
+        ending_receipt = scheduled_owner(root, task, path, ending_admin)
         if (ending_admin, ending_common, ending_receipt) != (admin, actual_common, receipt):
             raise ValueError("scheduled ownership/topology changed during inspection; preserve")
         proof["admin"] = str(admin)
         proof["owner"] = ending_receipt
-        proof["primary"] = path_identity(primary)
-        proof["common"] = [str(expected_common), path_identity(expected_common)]
+        proof["primary"] = identities.current(primary)
+        proof["common"] = [str(expected_common), identities.current(expected_common)]
     if manual:
         proof["references"] = references
     return proof
@@ -603,11 +617,10 @@ def remove(root, task, resource, proof, tasks=(), *, before_remove=None, manual_
         from task_retention import legacy_safety
         parent = os.open(path.parent, DIRECTORY_FLAGS)
         try:
-            info = os.fstat(parent)
-            if [info.st_dev, info.st_ino] != proof["parent"][:2]:
+            if not identities.descriptor_matches(proof["parent"], parent):
                 raise ValueError("scheduled residual parent changed before deletion")
             current = os.stat(path.name, dir_fd=parent, follow_symlinks=False)
-            if [current.st_dev, current.st_ino] != proof["identity"][:2]:
+            if not identities.matches(proof["identity"], path) or current.st_ino != proof["identity"][1]:
                 raise ValueError("scheduled residual target changed before deletion")
             if inspect(root, task, resource, tasks, scheduled=True) != proof:
                 raise ValueError("scheduled residual changed at descriptor boundary")
@@ -627,8 +640,7 @@ def remove(root, task, resource, proof, tasks=(), *, before_remove=None, manual_
         from task_resource_fence import DIRECTORY_FLAGS
         directory = os.open(path, DIRECTORY_FLAGS)
         try:
-            info = os.fstat(directory)
-            if [info.st_dev, info.st_ino] != proof["identity"][:2]:
+            if not identities.descriptor_matches(proof["identity"], directory):
                 raise ValueError("scheduled residual replaced before Git link recovery")
             descriptor = os.open(".git", os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
                                  0o600, dir_fd=directory)

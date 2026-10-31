@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import shlex
+import shutil
 import stat
 import subprocess
 import sys
@@ -61,6 +62,14 @@ def prepare(root):
         git(primary, "worktree", "add", "-b", branch, str(path), "main")
         (task / "checklist.md").write_text("## Status: 🟡 In progress\n")
         claim_new(path, task, created=True)
+        if label in ("expired", "live", "failure"):
+            from task_worktree_owner import registration, NAME
+            receipt_path = registration(path) / NAME
+            receipt = json.loads(receipt_path.read_text())
+            receipt.pop("scheduledBinding")
+            for field in ("workspaceIdentity", "taskIdentity", "identity", "registration"):
+                receipt[field][0] += 1  # complete pre-renumbering macOS receipt
+            receipt_path.write_text(json.dumps(receipt))
         metadata = canonical()
         metadata["repositories"] = [{"name": "demo", "baseBranch": "main", "featureBranch": branch,
             "deployTarget": None, "pullRequests": []}]
@@ -171,6 +180,23 @@ def prepare(root):
         if number == 11:
             os.chflags(scratch / "evidence.txt", stat.UF_IMMUTABLE)
         paths[label] = str(scratch)
+    # T1475: native transport must retain actual replacements/wrong Git targets,
+    # paired with the complete legacy device-only positive controls above.
+    for number, label in ((15, "replacement"), (16, "wrong-target")):
+        task = workspace / f"epics/E0005-fixture/T{number:04d}-{label}"
+        task.mkdir()
+        (task / "checklist.md").write_text("## Status: 🟡 In progress\n")
+        path = worktrees / "demo" / f"t{number:04d}-{label}"
+        git(primary, "worktree", "add", "-b", path.name, str(path), "main")
+        claim_new(path, task, created=True)
+        if label == "replacement":
+            original = root / "original-replaced-inode"
+            path.rename(original)
+            shutil.copytree(original, path)
+        else:
+            (path / ".git").write_text("gitdir: " + str(workspace / ".git") + "\n")
+        (task / "checklist.md").write_text("## Status: ✅ Done\n**Closed at:** " + iso(now - timedelta(hours=7)) + "\n")
+        paths[label] = str(path)
     # Deliberately stale historical receipt whose PGID is a genuinely live
     # fixture group. Neither scheduled worktrees nor scratch consults it.
     from task_resource_fence import state_directory
@@ -191,7 +217,9 @@ def prepare(root):
         "task": (workspace / "epics/E0005-fixture/T0001-expired/kanban.json").read_text(),
         "taskFiles": {str(path.relative_to(workspace)): path.read_text()
                       for path in (workspace / "epics").rglob("*") if path.is_file()},
-        "source": str(SOURCE), "preparedAt": iso(now)}
+        "source": str(SOURCE), "preparedAt": iso(now),
+        "identityScenarios": ["complete legacy device-only receipt", "new scoped receipt",
+                              "actual replaced inode", "wrong Git primary", "scratch and nested aliases"]}
     (root / "before.json").write_text(json.dumps(before))
     print(json.dumps(before))
 

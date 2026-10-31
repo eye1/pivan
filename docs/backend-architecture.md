@@ -1089,7 +1089,14 @@ moved, not copied; command names, field omission/nulls and JSONL schema-v1 stay 
   CI, sessions/processes, locks, open files and participant/shared leases. Shared
   workspace admission and exclusive maintenance single-flight remain. Receipt,
   primary/common-Git/admin, ancestor/inode/mount and no-follow checks protect the
-  actual target at the effect boundary; manual removal/legacy activity/content and
+  actual target at the effect boundary. T1475 isolates scheduled inode/type/birth
+  identity from OS device observations, with additive scoped new-receipt binding,
+  non-mutating complete-legacy interpretation and exact original-key recovery for
+  started physical/orphan proofs. Missing birth/scope evidence and multiple journals
+  retain for exact-target reconciliation. Current mount/open-descriptor checks and
+  native coordination remain contemporaneous, not durable device identity. See
+  [scheduled compatibility](task-scratch.md#device-independent-scheduled-ownership-t1475).
+  Manual removal/legacy activity/content and
   explicit lifecycle resolution remain independent. Started physical/residual and
   absent-registration guard journals retain exact original-target authority; an
   unjournaled absent target without current exact association is retained, never
