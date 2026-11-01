@@ -168,6 +168,10 @@ def run():
     for line in sys.stdin:
         request = json.loads(line)
         kind = request.get("type")
+        if kind == "prompt":
+            # Capture actual app dispatch at the substituted provider boundary;
+            # do not reconstruct a renderer string or execute prompt instructions.
+            append(root / "dispatched-prompts.jsonl", {"session": str(session), "requestId": request.get("id"), "message": request.get("message", "")})
         data = {}
         if kind == "set_session_name":
             name = request["name"]

@@ -235,13 +235,18 @@ def main():
             return
         bridge("click-selector", '[title="Open Kanban board (⌘6)"]')
         bridge("wait-for-selector", '.kanban-card-main[title*="T0001"]', "10000")
+        # Historical fixtures intentionally have no completion date. Make the
+        # current terminal-age filter explicit instead of relying on UI defaults.
+        bridge("click-selector", '[aria-label="Filters"]')
+        bridge("set-input-value", 'select[aria-label="Task age"]', "all")
+        bridge("click-selector", '[aria-label="Filters"]')
         for version, fixture_task in zip((2, 3), historical):
             task_id = f"T000{version + 1}"
             bridge("wait-for-selector", f'.kanban-lane[aria-label="Done lane"] .kanban-card-main[title*="{task_id}"]', "10000")
             bridge("click-selector", f'.kanban-card-main[title*="{task_id}"]')
             bridge("wait-for-text", "metadata warning", "10000", ".kanban-task-brief")
             bridge("assert-selector", '.kanban-detail-content:not(:has(.kanban-pr-link[href="https://github.com/eye1/pivan/pull/352"]))')
-            bridge("assert-selector", '.kanban-detail-section:has(.kanban-next-action-callout):not(:has(.kanban-detail-actions))')
+            bridge("assert-selector", '.kanban-detail-section:has(> p.kanban-detail-value):not(:has(.kanban-detail-actions))')
             bridge("capture-self", str(screenshots / f"00-unsupported-schema{version}.png"))
         for task_id in ("T0002", "T0005", "T0006"):
             selector = f'.kanban-card:has(.kanban-card-main[title*="{task_id}"])'
@@ -313,7 +318,7 @@ def main():
             (task / "kanban.json").write_text(json.dumps(current, indent=2) + "\n")
             first = current
         bridge("click-selector", '.kanban-card-main[title*="T0001"]')
-        resume_selector = '.kanban-detail-section:has(.kanban-next-action-callout) .kanban-detail-actions'
+        resume_selector = '.kanban-detail-section:has(> p.kanban-detail-value) .kanban-detail-actions'
         bridge("wait-for-selector", resume_selector + ' button', "10000")
         bridge("assert-text", "Resume task run", resume_selector)
         bridge("click-selector", resume_selector + ' button')

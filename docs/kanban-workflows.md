@@ -164,6 +164,25 @@ explicit chat/CLI; v2 session handoffs retain distinct provenance. No replacemen
 advanced panel is added. Existing Stop/Pause stays unchanged. Facts never navigate,
 grant, launch or certify delivery; ordinary foreground authority is preserved.
 
+## Dispatcher instruction hierarchy (T1484)
+
+The dispatcher presents six stages: current run/controls, packet and immediate work,
+conditional validation/recovery, conditional delivery, boundary-only stops/reporting,
+and completion/resources. Current saved controls and task/epic/repo policy still
+win; headings grant no action authority. The exact pending-only merge handoff stays
+in delivery, while optional reports, attributed completion and scheduler-owned
+resources are finishing guidance, not startup checkpoints.
+
+`prompts/kanbanDispatcherPrompt.ts` owns feature-local context and stage guidance.
+The native corpus supplies `src-tauri/harness-prompts/kanban-dispatcher.md` for actual
+Start dispatch. The synchronous compatibility renderer keeps a feature-local fixed shell to
+respect the frontend/native import boundary. Both share context/stage guidance and
+one strict single-pass composer; real-asset equality tests prevent shell drift.
+Neither uses workspace fallback reads. Real-asset/parity tests plus disposable actual dispatch protect the
+seam. Other prompts and historical transcripts are unchanged; source delivery does
+not update the installed app. Resource prose follows the current
+[Closed at-only retention authority](task-scratch.md#current-closure-policy).
+
 ## Public routing
 
 - `src/features/kanban/application/runWorkflows.ts`: `createKanbanRunWorkflows` owns
