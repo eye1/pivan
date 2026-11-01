@@ -2311,7 +2311,8 @@ describe("EditorArea component", () => {
       expect(options.initialPrompt).toContain("Workspace root: /ws");
       expect(options.initialPrompt).toContain("Branch: main");
       expect(options.initialPrompt).toContain("Behind by: 1");
-      expect(options.initialPrompt).toContain("M trace.md");
+      expect(options.initialPrompt).toContain("Changed file 1 status: M");
+      expect(options.initialPrompt).toContain("Changed file 1 path: trace.md");
       expect(store.getState().uiPrefs.sidebarView).toBe("pi-sessions");
       expect(store.getState().tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
     },
@@ -2437,7 +2438,9 @@ describe("EditorArea component", () => {
       expect(options.initialPrompt).toContain("Pivan local harness Check repair Pi session");
       expect(options.initialPrompt).toContain("Workspace root: /ws");
       expect(options.initialPrompt).toContain("State: failed");
-      expect(options.initialPrompt).toContain("Harness validation — completed/failure");
+      expect(options.initialPrompt).toContain("Failing checks 1 name: Harness validation");
+      expect(options.initialPrompt).toContain("Failing checks 1 status: completed");
+      expect(options.initialPrompt).toContain("Failing checks 1 conclusion: failure");
       expect(options.initialPrompt).toContain("INDEX audit failed");
       expect(options.initialPrompt).toContain("Local check sweep in flight: yes");
       expect(store.getState().uiPrefs.sidebarView).toBe("pi-sessions");
@@ -2464,7 +2467,8 @@ describe("EditorArea component", () => {
     const prompt = mockOpenPiSession.mock.calls[0][0].initialPrompt;
     expect(prompt).toContain("Pivan remote CI repair Pi session");
     expect(prompt).toContain("Request ID: selected-request");
-    expect(prompt).toContain("Required checks: Lint / Format / TS Build");
+    expect(prompt).toContain("Required checks: 1 total, showing 1, omitted 0");
+    expect(prompt).toContain("Required check 1: Lint / Format / TS Build");
     expect(prompt).toContain("Latest observation conclusion: failure");
     expect(prompt).toContain("History run: https://github.example/runs/selected");
     expect(prompt).toContain("History conclusion: failure");

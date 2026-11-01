@@ -43,13 +43,14 @@ describe("buildHarnessSyncRepairPrompt", () => {
     });
 
     expect(prompt).toContain("Workspace root: /workspace/pivan-workspace");
-    expect(prompt).toContain("Harness repo/root: pivan-workspace (/workspace/pivan-workspace)");
+    expect(prompt).toContain("Harness repo: pivan-workspace");
+    expect(prompt).toContain("Harness root: /workspace/pivan-workspace");
     expect(prompt).toContain("Ahead by: 1");
     expect(prompt).toContain("Behind by: 2");
     expect(prompt).toContain("Toolbar indicator: Git ⇅ 1/2");
-    expect(prompt).toContain("Changed files (3 total, showing 2)");
-    expect(prompt).toContain("M README.md");
-    expect(prompt).toContain("… 1 more changed file(s) omitted by the prompt cap");
+    expect(prompt).toContain("Changed files: 3 total, showing 2, omitted 1");
+    expect(prompt).toContain("Changed file 1 status: M");
+    expect(prompt).toContain("Changed file 1 path: README.md");
     expect(prompt).not.toContain("trace.md");
     expect(prompt).toContain("re-check live git/workspace state before changing anything");
     expect(prompt).toContain("Do not modify reviewed deliverable repos under repos/**");
@@ -69,7 +70,8 @@ describe("buildHarnessSyncRepairPrompt", () => {
     });
 
     expect(prompt).toContain("Workspace root: unavailable");
-    expect(prompt).toContain("Harness repo/root: unavailable (unavailable)");
+    expect(prompt).toContain("Harness repo: unavailable");
+    expect(prompt).toContain("Harness root: unavailable");
     expect(prompt).toContain("Changed files: unavailable — harness repo status is not loaded");
     expect(prompt).toContain("Toolbar indicator: not visible or unavailable");
   });

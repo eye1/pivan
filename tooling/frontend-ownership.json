@@ -499,6 +499,7 @@
         "src/lib/piStreamingToolArgs.ts",
         "src/lib/piThinkingCapabilities.ts",
         "src/lib/taskIdentity.ts",
+        "src/lib/repairDiagnosticPresentation.ts",
         "src/lib/workspacePromptRenderer.ts",
         "src/parsers/path-helpers.ts",
         "src/parsers/status-helpers.ts",
@@ -739,6 +740,7 @@
     "monitoring": []
   },
   "pureShared": [
+    "src/lib/repairDiagnosticPresentation.ts",
     "src/shared/artifactBackup.ts",
     "src/shared/schedulerObservations.ts",
     "src/shared/taskCreation.ts",
