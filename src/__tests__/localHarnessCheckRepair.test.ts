@@ -38,8 +38,12 @@ describe("buildLocalHarnessCheckRepairPrompt", () => {
     expect(prompt).toContain("State: failed");
     expect(prompt).toContain("Local check sweep in flight: yes");
     expect(prompt).toContain("Local Check category: actionable failure / local-check-failure");
-    expect(prompt).toContain("Failure-focused diagnostic excerpt:");
-    expect(prompt).toContain("Harness validation — completed/failure");
+    expect(prompt).toContain(
+      "Failure-focused diagnostic excerpt 1 (derived, whitespace normalized):",
+    );
+    expect(prompt).toContain("Failing checks 1 name: Harness validation");
+    expect(prompt).toContain("Failing checks 1 status: completed");
+    expect(prompt).toContain("Failing checks 1 conclusion: failure");
     expect(prompt).toContain("INDEX audit failed");
     expect(prompt).toContain(
       "authorized to perform bounded operational harness/control repairs without creating a separate task",
@@ -65,11 +69,13 @@ describe("buildLocalHarnessCheckRepairPrompt", () => {
       }),
     });
 
-    const excerptIndex = prompt.indexOf("Failure-focused diagnostic excerpt:");
+    const excerptIndex = prompt.indexOf(
+      "Failure-focused diagnostic excerpt 1 (derived, whitespace normalized):",
+    );
     const failureIndex = prompt.indexOf(
       "ERROR: epics/E0005-pivan/T0123/checklist.md: Expecting ',' delimiter at line 14",
     );
-    const rawIndex = prompt.indexOf("Bounded error/output snapshot:");
+    const rawIndex = prompt.indexOf("Bounded error/output snapshot (record error):");
     expect(excerptIndex).toBeGreaterThan(-1);
     expect(failureIndex).toBeGreaterThan(excerptIndex);
     expect(failureIndex).toBeLessThan(rawIndex);
@@ -85,7 +91,9 @@ describe("buildLocalHarnessCheckRepairPrompt", () => {
     expect(prompt).toContain(
       "No specific failing detail captured in the GUI snapshot; rerun the local Check or start repair to inspect live validation.",
     );
-    expect(prompt).toContain("Bounded error/output snapshot:\n  ✅ INDEX.md audit clean");
+    expect(prompt).toContain(
+      "Bounded error/output snapshot (record error): ✅ INDEX.md audit clean",
+    );
   });
 
   it("describes recoverable scratch noise before the repair instructions", () => {
@@ -115,24 +123,14 @@ describe("buildLocalHarnessCheckRepairPrompt", () => {
       record: source,
       errorCharLimit: raw.length,
     });
-    expect(prompt).toContain(
-      raw
-        .split("\n")
-        .map((line) => `  ${line}`)
-        .join("\n"),
-    );
+    expect(prompt).toContain(raw.replace(/\n/g, "\n    "));
     expect(source.error).toBe(raw);
 
     const longRaw = `${"WARN: historical warning\n".repeat(200)}${raw}`;
     const bounded = buildLocalHarnessCheckRepairPrompt({ record: record({ error: longRaw }) });
-    expect(bounded).toContain("output truncated to last 2400 characters");
-    expect(bounded).toContain(
-      longRaw
-        .slice(-2400)
-        .split("\n")
-        .map((line) => `  ${line}`)
-        .join("\n"),
-    );
+    expect(bounded).toContain(`${longRaw.length} UTF-16 units originally; tail truncated`);
+    expect(bounded).toContain(raw.replace(/\n/g, "\n    "));
+    expect(bounded).not.toContain(longRaw.replace(/\n/g, "\n    "));
   });
 
   it("bounds long error output to the prompt tail", () => {
@@ -142,7 +140,7 @@ describe("buildLocalHarnessCheckRepairPrompt", () => {
       errorCharLimit: 8,
     });
 
-    expect(prompt).toContain("output truncated to last 8 characters");
+    expect(prompt).toContain("54 UTF-16 units originally; tail truncated");
     expect(prompt).toContain("xxxxtail");
     expect(prompt).not.toContain("xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxtail");
   });

@@ -57,7 +57,8 @@ describe("remote CI repair prompt", () => {
       });
 
       expect(prompt).toContain("T0679");
-      expect(prompt).toContain("example-org/repohub-gui");
+      expect(prompt).toContain("Repository owner: example-org");
+      expect(prompt).toContain("Repository name: repohub-gui");
       expect(prompt).toContain("refs/heads/main");
       expect(prompt).toContain("Rust Tests failed");
       expect(prompt).toContain(`Task status: ${statusText}`);

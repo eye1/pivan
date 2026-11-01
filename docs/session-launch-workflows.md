@@ -47,6 +47,11 @@ projection and shell-facing UI/hooks remain public for actual consumers. The
 [public contract inventory](frontend-public-contracts.md) records every retained
 consumer class; no facade or new provider lifetime is introduced.
 
+Harness-sync and local Check direct/workspace builders share their diagnostic
+projection. The [repair diagnostic presentation contract](monitoring-workflows.md#repair-diagnostic-presentation-t1485)
+owns literal-data formatting, finite UTF-16 budgets and zero/invalid knob handling;
+launch confirmation, preferences, cancellation and each role's authority are unchanged.
+
 ## Callback capture lifetime (T1239)
 
 The provider composes `useRenamePiSession` and `useOpenPiSession` from

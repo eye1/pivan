@@ -37,6 +37,38 @@ coalesced by the native scheduler. Native omitted intervals default to three min
 and shorter requests are clamped to that floor. Remote CI polling, network recovery,
 and local failure-visibility timing are independent and unchanged.
 
+## Repair diagnostic presentation (T1485)
+
+Remote CI, local Check and harness-sync repair builders use the pure
+`lib/repairDiagnosticPresentation.ts` formatter. Every supplied line is inside an
+indented Markdown literal block (CR, LF and CRLF included); supplied headings,
+fences and placeholder-looking text remain data. The strict template renderer
+still substitutes once. This is presentation, not sanitization or security enforcement.
+
+Each generated diagnostic section is at most 16,000 UTF-16 code units, including
+static snapshot explanation, labels, separators, indentation and omission markers.
+It does not limit original history, transport, errors or fixed app instructions.
+Fixed allocations reserve identity and failure evidence: scalar fields normally
+256 (at most 512), paths/URLs 768, each local raw/scheduler or remote observation
+error 2,400. Local Check keeps separately labeled, whitespace-normalized derived
+failure excerpts (up to four, 180 payload units each) and a raw tail; distinct
+scheduler errors retain their own tail, identical errors use a shared reference.
+Retained slices never split surrogate pairs. Markers distinguish shortening/zero
+omission from absent evidence; shortened paths/refs are not executable targets.
+Original inputs are never mutated; live rechecks and existing secret protections
+remain required.
+
+Lists retain input order and shown/total/omitted counts: at most eight local failing
+and eight pending checks, eight Remote CI required checks, twelve sync changed files.
+Each local check name/status/conclusion contribution is 128; each sync status is
+128 and path 768. Count knobs and the local error payload knob floor fractions,
+clamp above their default hard maxima (8, 12 and 2,400 respectively), and use the
+default for negative, NaN or infinite values. Zero retains no entries/error payload
+and explicitly reports omission, never genuine absence. The error payload limit
+is further reduced when needed to fit its complete 2,400-unit contribution.
+These display rules do not transfer Remote CI's dedicated repair exception to
+local Check or sync, or change launch selection, ownership, history or authority.
+
 ## Local Remote CI validator reuse (T1390)
 
 The Python observer retains one successfully loaded validator implementation per
