@@ -154,6 +154,18 @@ def test_task_source_setup_resolves_repo_creates_alias_and_updates_state(tmp_pat
     assert f"named alias {ws}/tmp/E0005/T0825/source-worktrees/ai-garmin-connect-trainer created alias" in trace
 
 
+def preserved_entry_metadata(path: Path):
+    status = path.lstat()
+    # Resolving/reading an entry may update atime (notably Linux symlinks).
+    # Still detect replacement, chmod/chown and content changes; targets are
+    # asserted separately so this snapshot does not itself read the symlink.
+    fields = (
+        "st_dev", "st_ino", "st_mode", "st_nlink", "st_uid", "st_gid",
+        "st_size", "st_mtime_ns", "st_ctime_ns",
+    )
+    return tuple(getattr(status, field) for field in fields)
+
+
 @pytest.mark.parametrize("mode", [0o755, 0o700])
 def test_task_source_setup_is_idempotent_for_existing_alias_and_preserves_prs(tmp_path: Path, mode):
     ws, task = workspace(
@@ -169,7 +181,10 @@ def test_task_source_setup_is_idempotent_for_existing_alias_and_preserves_prs(tm
     sentinel.write_bytes(b"retained")
     alias = scratch / "source-worktree"
     alias.symlink_to(worktree, target_is_directory=True)
-    before = scratch.stat(), sentinel.stat(), alias.lstat()
+    # Make a legitimate read eligible to advance atime on relatime filesystems,
+    # without depending on setup crossing a wall-clock second.
+    os.utime(alias, ns=(1_000_000_000, alias.lstat().st_mtime_ns), follow_symlinks=False)
+    before = scratch.stat(), preserved_entry_metadata(sentinel), preserved_entry_metadata(alias)
     write_kanban(task, repositories=[{
         "name": "pivan",
         "baseBranch": "old",
@@ -193,14 +208,19 @@ def test_task_source_setup_is_idempotent_for_existing_alias_and_preserves_prs(tm
     assert result.returncode == 0, result.stderr
     assert stat.S_IMODE(scratch.stat().st_mode) == mode
     assert scratch.stat().st_ino == before[0].st_ino
-    assert sentinel.stat() == before[1] and sentinel.read_bytes() == b"retained"
-    assert alias.lstat() == before[2]
+    assert preserved_entry_metadata(sentinel) == before[1] and sentinel.read_bytes() == b"retained"
+    assert preserved_entry_metadata(alias) == before[2]
+    assert alias.readlink() == worktree
     # Repeated setup must also preserve the now-existing named alias.
     named = scratch / "source-worktrees/pivan"
-    named_before = named.lstat()
+    os.utime(named, ns=(1_000_000_000, named.lstat().st_mtime_ns), follow_symlinks=False)
+    named_before = preserved_entry_metadata(named)
     again = run_setup(ws, task, env, "--branch", "custom-branch", "--base", "origin/dev")
     assert again.returncode == 0, again.stderr
-    assert named.lstat() == named_before
+    assert preserved_entry_metadata(named) == named_before
+    assert named.readlink() == worktree
+    assert preserved_entry_metadata(alias) == before[2]
+    assert preserved_entry_metadata(sentinel) == before[1] and sentinel.read_bytes() == b"retained"
     assert stat.S_IMODE(scratch.stat().st_mode) == mode
     kanban = json.loads(task.joinpath("kanban.json").read_text(encoding="utf-8"))
     assert kanban["repositories"][0]["deployTarget"] == "local"
