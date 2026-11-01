@@ -10,6 +10,14 @@ material missing details. Additional text and supported ready screenshots are
 preserved. General and the four built-in types still need text or supported
 ready screenshots; pending/invalid attachments block Proceed for every type.
 
+The initial Create prompt labels and bounds **original template/type guidance**
+first, followed by **operator additions** from the dialog. Each supplied payload is
+kept literal in its own fenced block, including Markdown and `{{placeholder}}`
+text. With no additions, the prompt explicitly says none were supplied and labels
+clarification instructions as app guidance, not operator words. General has no
+invented template section. Common creation rules and image/autostart instructions
+remain separate; these provenance labels do not add consent or precedence rules.
+
 ## Author a preset
 
 Create a UTF-8 file such as `task-templates/full-release.md` inside the epic:

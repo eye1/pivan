@@ -75,14 +75,43 @@ export const GUIDED_CREATE_TASK_OPERATOR_OVERRIDE_PROTOCOL = [
   "This protocol does not bypass higher-priority model/provider/system constraints, tool capability limits, missing credentials/network, protected-branch safety gates, failed guardrails, or low-level harness implementation limits; surface those truthfully as blockers.",
 ] as const;
 
+// Fenced literal payloads keep Markdown-like content from obscuring input ownership.
+// Choose a fence longer than any payload run so supplied delimiters stay literal.
+function literalContext(payload: string): string {
+  const runs = payload.match(/`+/g) ?? [];
+  const fence = "`".repeat(Math.max(3, ...runs.map((run) => run.length + 1)));
+  return `${fence}text\n${payload}\n${fence}`;
+}
+
+export function renderGuidedCreateTaskInputContext({
+  idea,
+  categoryGuidance,
+  hasEpicTemplate = false,
+}: {
+  idea: string;
+  categoryGuidance: string;
+  hasEpicTemplate?: boolean;
+}): string {
+  const templateContext = categoryGuidance
+    ? `## Selected task template/type — original guidance\n\n${literalContext(categoryGuidance)}\n\nEnd of original template/type guidance.\n\n`
+    : "";
+  const operatorContext = idea.trim()
+    ? `${literalContext(idea.trim())}\n\nEnd of operator additions.`
+    : `No operator additions were supplied.\n\nApp guidance (not operator-supplied text): ${
+        hasEpicTemplate
+          ? "No additional rough idea was supplied. Use the selected epic-local template guidance to begin clarification and ask only for material missing details; template selection alone is not a complete task contract."
+          : "No written idea was supplied. Inspect the attached screenshots and ask the operator what outcome they want; images alone are not a complete task contract."
+      }\n\nEnd of operator additions.`;
+  return `${templateContext}## Operator additions — rough idea from creation dialog\n\n${operatorContext}\n\n## Common task-creation rules`;
+}
+
 export type GuidedCreateTaskPromptInput = {
   startedIso: string;
   templateSummary: string;
   frictionLookbackLine: string;
   targetSummary: string;
   workspaceContext: string;
-  idea: string;
-  categoryGuidance: string;
+  inputContextBlock: string;
 };
 
 export function renderGuidedCreateTaskPrompt({
@@ -91,8 +120,7 @@ export function renderGuidedCreateTaskPrompt({
   frictionLookbackLine,
   targetSummary,
   workspaceContext,
-  idea,
-  categoryGuidance,
+  inputContextBlock,
 }: GuidedCreateTaskPromptInput): string {
   return `You are a Pivan guided task-creation clarification session launched by the GUI. Follow AGENTS.md and the canonical Pivan task workflow. Your job is to minimize assumptions, ask the operator questions when material details are missing or ambiguous, and create a canonical existing-epic task ticket immediately once the complete task contract is explicit and no unresolved assumptions or high-impact scope concerns remain.
 
@@ -104,10 +132,9 @@ Launch metadata:
 Compact workspace context (intentionally not a full epic/task listing):
 ${workspaceContext}
 
-Operator's rough idea:
-${idea.trim()}
+${inputContextBlock}
 
-${categoryGuidance ? `${categoryGuidance}\n\n` : ""}Prompt-specific task-creation prereads before drafting any ticket:
+Prompt-specific task-creation prereads before drafting any ticket:
 Resolve built-in .agents/skills/<name> references below against the advertised native Pi skill location (helpers relative to that directory); optional custom skills/plugins remain workspace-relative. Do not read stale built-in workspace copies when an app-owned location is advertised.
 1. Read AGENTS.md.
 2. Read .agents/skills/rh-task/SKILL.md and .agents/skills/rh-task/task-state.md.

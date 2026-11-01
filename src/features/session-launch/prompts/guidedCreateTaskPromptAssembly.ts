@@ -21,6 +21,7 @@ import {
   GUIDED_CREATE_TASK_START_CONFIGURATION,
   GUIDED_CREATE_TASK_TECHNICAL_SPEC_CONTRACT,
   renderGuidedCreateTaskPrompt,
+  renderGuidedCreateTaskInputContext,
 } from "./guidedCreateTaskPrompt";
 
 function compact(value: string): string {
@@ -71,8 +72,7 @@ const GUIDED_CREATE_TEMPLATE_KEYS = [
   "frictionLookbackLine",
   "targetSummary",
   "workspaceContext",
-  "idea",
-  "categoryGuidanceBlock",
+  "inputContextBlock",
   "operatorOverrideProtocolBlock",
   "executionFirstAnalysisBlock",
   "readyToCreateContractBlock",
@@ -132,12 +132,11 @@ function buildGuidedCreateTaskPromptValues({
     frictionLookbackLine,
     targetSummary,
     workspaceContext,
-    idea:
-      intake.idea.trim() ||
-      (intake.epicTemplate
-        ? "No additional rough idea was supplied. Use the selected epic-local template guidance to begin clarification and ask only for material missing details; template selection alone is not a complete task contract."
-        : "No written idea was supplied. Inspect the attached screenshots and ask the operator what outcome they want; images alone are not a complete task contract."),
-    categoryGuidanceBlock: categoryGuidance ? `${categoryGuidance}\n\n` : "",
+    inputContextBlock: renderGuidedCreateTaskInputContext({
+      idea: intake.idea,
+      categoryGuidance,
+      hasEpicTemplate: Boolean(intake.epicTemplate),
+    }),
     operatorOverrideProtocolBlock: renderContractBlock(
       "Operator override protocol — scoped to Pivan-authored guidance",
       GUIDED_CREATE_TASK_OPERATOR_OVERRIDE_PROTOCOL,
@@ -211,8 +210,7 @@ export function buildGuidedCreateTaskPrompt({
       frictionLookbackLine: values.frictionLookbackLine,
       targetSummary: values.targetSummary,
       workspaceContext: values.workspaceContext,
-      idea: values.idea,
-      categoryGuidance: values.categoryGuidanceBlock.trim(),
+      inputContextBlock: values.inputContextBlock,
     }) +
     imageRetentionPrompt(intake) +
     autostartHandoffPrompt(intake)
