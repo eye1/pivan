@@ -73,6 +73,7 @@ import { useSmokeScreenshotList } from "../hooks/useSmokeScreenshotList";
 import { TaskCockpitDiffTab } from "./TaskCockpitDiffTab";
 import { TaskCockpitGitStateTab } from "./TaskCockpitGitStateTab";
 import { TaskCockpitHeader, TaskCockpitTabs } from "./TaskCockpitShell";
+import { SessionToolBoundaryGuard } from "../../session-interaction/ui/SessionToolBoundaryGuard";
 import { resolveActiveCockpitTab, type CockpitTabId } from "../domain/taskCockpitShell";
 import { buildTaskGitStateView } from "../../git/domain/taskGitState";
 import { selectVisibleTabs } from "../../editor/state/tabsSelectors";
@@ -501,6 +502,14 @@ export function TaskCockpitPane() {
         epic={epic}
         task={task}
         isPlanning={cockpitIsPlanning}
+        sessionControl={
+          livePiRpcSessionId && liveCockpitSessionId != null ? (
+            <SessionToolBoundaryGuard
+              sessionId={livePiRpcSessionId}
+              cockpitSessionId={liveCockpitSessionId}
+            />
+          ) : null
+        }
         kanbanLaneTitle={cockpitKanbanCard ? getKanbanLaneTitle(cockpitKanbanCard.laneId) : null}
       />
 

@@ -812,8 +812,12 @@ filesystem, thread or lock type enters the application contracts.
   staging pass. No cleanup follows retained task destinations. Historical process-group
   receipts remain for retention safety. `session_id_ops.rs` stays outer-only:
   atomic allocation/map locking has no independent policy to extract.
-  `tool_boundary_guard.rs` remains the app-owned atomic preference-file adapter;
-  tool restart/task authority remains with its established owners.
+  `tool_boundary_guard.rs` owns each live session’s independent atomic config file
+  (T1486). Preparation initializes enabled before spawn; installation attaches its
+  lifetime to the exact handle before worker startup/initial prompt. Targeted
+  read/set commands resolve only that live string RPC ID; failed publication
+  retains the confirmed value. Drop disposes only that session’s temporary directory.
+  No app-global preference/hydration, persistence or restart authority remains.
 
 Compatibility caveats are deliberately not fixes: missing pipe capture returns
 before explicit kill/wait; failed startup does not roll back the numeric cockpit

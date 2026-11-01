@@ -113,6 +113,8 @@ it("connects the actual shell, settings and lifecycle without replacing feature 
         return { settings: {} };
       case "pi_rpc_send_raw":
         return undefined;
+      case "get_tool_boundary_guard_enabled":
+        return true;
       case "pi_rpc_task_created_snapshot":
         return { status: "unsupported", receipts: [] };
       case "source_browser":

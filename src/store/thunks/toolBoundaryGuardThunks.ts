@@ -1,27 +1,47 @@
 import type { AppDispatch, RootState } from "../store";
-import { setToolBoundaryGuardEnabled } from "../../services/toolBoundaryGuard";
 import {
-  toolBoundaryGuardApplyStarted,
-  toolBoundaryGuardApplied,
-  toolBoundaryGuardApplyFailed,
-  notificationPush,
-} from "../slices/uiPrefsSlice";
+  getToolBoundaryGuardEnabled,
+  setToolBoundaryGuardEnabled,
+} from "../../services/toolBoundaryGuard";
+import { piRpcSlice } from "../../features/session-interaction/state/piRpcSlice";
 
-// With no argument, hydrate/retry the saved preference. Redux busy state prevents
-// overlapping startup/user changes, even if Settings is closed and reopened.
+let nextRequestId = 0;
+
+// No value means read the confirmed runtime value. Retry passes the failed desired
+// value explicitly. Never sample the selected session after awaiting IO.
 export const applyToolBoundaryGuard =
-  (enabled?: boolean) =>
+  (sessionId: string, cockpitSessionId: number, enabled?: boolean) =>
   async (dispatch: AppDispatch, getState: () => RootState): Promise<void> => {
-    const prefs = getState().uiPrefs;
-    if (prefs.toolBoundaryGuardApplying) return;
-    const next = enabled ?? prefs.toolBoundaryGuardEnabled;
-    dispatch(toolBoundaryGuardApplyStarted());
+    const session = getState().piRpc.sessions[sessionId];
+    if (
+      !session?.isConnected ||
+      session.status === "connecting" ||
+      session.toolBoundaryGuard?.applying ||
+      session.connectionGeneration === undefined ||
+      getState().harness.piRpcSessionIdByCockpitId[cockpitSessionId] !== sessionId
+    )
+      return;
+    const generation = session.connectionGeneration;
+    const requestId = ++nextRequestId;
+    const desired = enabled;
+    const identity = { sessionId, generation, requestId };
+    dispatch(piRpcSlice.actions.toolBoundaryGuardRequested({ ...identity, desired }));
     try {
-      await setToolBoundaryGuardEnabled(next);
-      dispatch(toolBoundaryGuardApplied(next));
+      const confirmed =
+        desired === undefined
+          ? await getToolBoundaryGuardEnabled(sessionId)
+          : await setToolBoundaryGuardEnabled(sessionId, desired);
+      if (typeof confirmed !== "boolean") throw new Error("Missing runtime guard acknowledgment");
+      if (getState().harness.piRpcSessionIdByCockpitId[cockpitSessionId] !== sessionId) {
+        throw new Error("Originating session mapping changed; refresh or retry in that session");
+      }
+      dispatch(piRpcSlice.actions.toolBoundaryGuardSettled({ ...identity, enabled: confirmed }));
     } catch (error) {
-      const message = `Tool-boundary guard update failed; preference unchanged. Retry in App Settings. ${String(error)}`;
-      dispatch(toolBoundaryGuardApplyFailed(message));
-      dispatch(notificationPush({ id: "tool-boundary-guard", type: "error", message }));
+      dispatch(
+        piRpcSlice.actions.toolBoundaryGuardSettled({
+          ...identity,
+          error: `Tool-boundary guard update failed; last confirmed value retained. Retry in this cockpit. ${String(error)}`,
+        }),
+      );
     }
   };

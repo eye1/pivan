@@ -179,7 +179,6 @@ describe("AppSettingsModal", () => {
           .map((heading) => heading.textContent),
       ).toEqual([
         "Display",
-        "Tool safety",
         "Kanban",
         "Workspace",
         "Workspace Git",
@@ -326,9 +325,9 @@ describe("AppSettingsModal", () => {
       } else {
         expect(within(section).queryByRole("status")).toBeNull();
       }
-      expect(
-        screen.getByRole("heading", { name: "Tool safety" }).closest("section"),
-      ).not.toHaveClass("app-settings-workspace-git");
+      expect(screen.getByRole("heading", { name: "Display" }).closest("section")).not.toHaveClass(
+        "app-settings-workspace-git",
+      );
     },
   );
 

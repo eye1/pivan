@@ -52,6 +52,7 @@ struct Cut {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Attachment {
+    tool_boundary_guard_enabled: Option<bool>,
     measurement: Option<Snapshot>,
     stats: Option<Value>,
     sequence: u64,
@@ -419,7 +420,18 @@ pub(crate) fn attach(
     {
         return Err("Live session ended or changed during attachment".into());
     }
+    let tool_boundary_guard_enabled = handles
+        .get(session_id)
+        .and_then(|handle| handle.tool_boundary_guard.as_ref())
+        .map(|guard| {
+            guard
+                .lock()
+                .map(|guard| guard.enabled())
+                .map_err(|e| e.to_string())
+        })
+        .transpose()?;
     Ok(Attachment {
+        tool_boundary_guard_enabled,
         measurement: cut.measurement,
         stats,
         sequence: cut.sequence,

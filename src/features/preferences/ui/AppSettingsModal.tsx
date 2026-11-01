@@ -13,9 +13,6 @@ import {
 } from "../../../store/slices/uiPrefsSlice";
 import {
   selectMemoryIndicatorVisible,
-  selectToolBoundaryGuardEnabled,
-  selectToolBoundaryGuardApplying,
-  selectToolBoundaryGuardError,
   selectDefaultKanbanDeployReleaseGate,
   selectDefaultKanbanQaSmokeGate,
   selectDefaultKanbanReviewPrGate,
@@ -25,7 +22,6 @@ import {
   selectDefaultPiThinkingLevelLabel,
 } from "../../../store/selectors/uiPrefsSelectors";
 import { getPivanWorktreeRootInfo, resetWorkspaceAndRestart } from "../../../services/workspace";
-import { applyToolBoundaryGuard } from "../../../store/thunks/toolBoundaryGuardThunks";
 import { applyWorkspaceAutoSync } from "../../../store/thunks/workspaceAutoSyncThunks";
 import { selectWorkspaceAutoSync } from "../../../store/selectors/uiPrefsSelectors";
 import { autoSyncEnvironmentAllowed } from "../../../shared/workspaceAutoSync";
@@ -51,9 +47,6 @@ export function AppSettingsModal({
 }) {
   const dispatch = useAppDispatch();
   const memoryIndicatorVisible = useAppSelector(selectMemoryIndicatorVisible);
-  const toolBoundaryGuardEnabled = useAppSelector(selectToolBoundaryGuardEnabled);
-  const toolBoundaryGuardApplying = useAppSelector(selectToolBoundaryGuardApplying);
-  const toolBoundaryGuardError = useAppSelector(selectToolBoundaryGuardError);
   const defaultKanbanQaSmokeGate = useAppSelector(selectDefaultKanbanQaSmokeGate);
   const defaultKanbanReviewPrGate = useAppSelector(selectDefaultKanbanReviewPrGate);
   const defaultKanbanDeployReleaseGate = useAppSelector(selectDefaultKanbanDeployReleaseGate);
@@ -218,43 +211,6 @@ export function AppSettingsModal({
                 onChange={(e) => dispatch(memoryIndicatorVisibleSet(e.target.checked))}
               />
             </label>
-          </section>
-
-          <section
-            className="app-settings-section app-settings-section-card"
-            aria-labelledby="app-settings-tool-boundary-title"
-          >
-            <h3 id="app-settings-tool-boundary-title" className="app-settings-section-title">
-              Tool safety
-            </h3>
-            <label className="app-setting-row">
-              <span className="app-setting-copy">
-                <span className="app-setting-label">Tool-boundary guard</span>
-                <span id="tool-boundary-description" className="app-setting-description">
-                  Applies to the next tool call in all GUI AI sessions, including Kanban and resumed
-                  sessions. Turning off removes only this guard’s blocks and warnings and may
-                  trigger macOS privacy prompts. Other policies and permissions remain unchanged.
-                  Saved across restarts when local storage is available.
-                </span>
-              </span>
-              <input
-                type="checkbox"
-                aria-label="Tool-boundary guard"
-                aria-describedby="tool-boundary-description"
-                checked={toolBoundaryGuardEnabled}
-                disabled={toolBoundaryGuardApplying}
-                onChange={(e) => void dispatch(applyToolBoundaryGuard(e.target.checked))}
-              />
-            </label>
-            {toolBoundaryGuardApplying && <p role="status">Applying guard preference…</p>}
-            {toolBoundaryGuardError && (
-              <div role="alert">
-                <p>{toolBoundaryGuardError}</p>
-                <button type="button" onClick={() => void dispatch(applyToolBoundaryGuard())}>
-                  Retry guard preference
-                </button>
-              </div>
-            )}
           </section>
 
           <section

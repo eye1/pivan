@@ -77,6 +77,11 @@ already running installed app.
 
 ## Attachment boundary
 
+The attachment also reads the handle-owned confirmed tool-boundary guard value
+(T1486). It does not publish an enabled default: an existing off worker stays off,
+whereas an actual native Start/Resume creates a new enabled config. This value is
+transient session state, never checkpoint/localStorage data.
+
 Inventory enumerates actual live handles, not transcript filenames or stale numeric
 registrations. It retains the existing RPC and cockpit identities. All current
 frontend listeners are installed before attachment; events are buffered up to

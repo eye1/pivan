@@ -13,6 +13,11 @@ import {
 } from "./piSessionInitialization";
 import { endResponseMeasurement } from "./piResponseMeasurementState";
 import {
+  requestToolBoundaryGuard,
+  settleToolBoundaryGuard,
+  type PiToolBoundaryGuardState,
+} from "./piToolBoundaryGuardState";
+import {
   observeTiming,
   freezeSessionTiming,
   observeRunStart,
@@ -27,6 +32,7 @@ import {
   requestThinkingCapabilities,
   receiveThinkingCapabilities,
   thinkingCapabilitiesFailed,
+  type PiThinkingCapabilitiesState,
 } from "./piThinkingCapabilitiesState";
 import type { PiRpcDiffPayload } from "../../../types/piRpcDiff";
 import type { ToolLogOrigin } from "../../../shared/toolLogOrigin";
@@ -47,17 +53,10 @@ import {
 import type { PiRpcHydratableActivityEntry, PiRpcActivityEntry } from "../../../shared/piActivity";
 export type { PiRpcHydratableActivityEntry, PiRpcActivityEntry } from "../../../shared/piActivity";
 
-interface PiThinkingCapabilitiesState {
-  requestId?: number;
-  model: string | null;
-  levels: string[];
-  status: "loading" | "ready" | "unavailable";
-  warning: string | null;
-  fetchedAt: number | null;
-}
-
 export type PiRpcSessionState = {
   sessionId: string;
+  connectionGeneration?: number;
+  toolBoundaryGuard?: PiToolBoundaryGuardState;
   isConnected: boolean;
   /** Transient Resume configuration barrier; never persisted or cleared by RPC snapshots. */
   isRestoringSession?: boolean;
@@ -95,6 +94,7 @@ export type PiRpcSessionState = {
 /** @public */
 export interface PiRpcState {
   sessions: Record<string, PiRpcSessionState>;
+  connectionSequence?: number;
 }
 
 // ── Initial state ──
@@ -146,6 +146,9 @@ export const piRpcSlice = createSlice({
     recoveryTimingApplied: recoverTimingBaseline,
     sessionConnecting: startSessionConnection,
 
+    toolBoundaryGuardRequested: requestToolBoundaryGuard,
+    toolBoundaryGuardSettled: settleToolBoundaryGuard,
+
     sessionStatusSnapshotUpdated: receiveStatusSnapshot,
 
     sessionUsageReceived: receiveSessionUsage,
@@ -173,6 +176,7 @@ export const piRpcSlice = createSlice({
       state.sessions[sid].responseMeasurement = undefined;
       freezeSessionTiming(state.sessions[sid]);
       state.sessions[sid].isConnected = false;
+      state.sessions[sid].toolBoundaryGuard = undefined;
       state.sessions[sid].sessionUsage = null;
       state.sessions[sid].sessionCompactionCount = null;
       state.sessions[sid].contextWindow = null;

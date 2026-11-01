@@ -149,6 +149,7 @@
         "src/features/session-interaction/state/piResponseMeasurementState.ts",
         "src/features/session-interaction/state/piSessionInitialization.ts",
         "src/features/session-interaction/state/piToolExecutionState.ts",
+        "src/features/session-interaction/state/piToolBoundaryGuardState.ts",
         "src/features/session-interaction/state/piSessionTimingState.ts",
         "src/features/session-interaction/state/piRpcSelectors.ts",
         "src/features/session-interaction/state/piRpcSlice.ts",
@@ -173,6 +174,7 @@
         "src/features/session-interaction/ui/ResponseMeasurementIndicators.tsx",
         "src/features/session-interaction/ui/SessionIndicatorSet.tsx",
         "src/features/session-interaction/ui/SessionThinkingPicker.tsx",
+        "src/features/session-interaction/ui/SessionToolBoundaryGuard.tsx",
         "src/features/session-interaction/ui/StreamingToolCallCard.tsx",
         "src/features/session-interaction/ui/ThinkingLevelPickerModal.tsx",
         "src/store/slices/piRpcStatusSnapshot.ts",
@@ -625,7 +627,7 @@
       "src/features/session-interaction/ui/PiModelPickerModal.tsx",
       "src/features/session-interaction/ui/PiSessionOverridesFieldset.tsx",
       "src/features/session-interaction/ui/ThinkingLevelPickerModal.tsx",
-      "src/store/thunks/toolBoundaryGuardThunks.ts"
+      "src/features/session-interaction/ui/SessionToolBoundaryGuard.tsx"
     ],
     "cockpit": [
       "src/features/cockpit/application/artifactReads.ts",

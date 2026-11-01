@@ -35,6 +35,7 @@ const bootstrap: RecoveryBootstrap = {
   },
 };
 const attachment: RecoveryAttachment = {
+  toolBoundaryGuardEnabled: false,
   sequence: 42,
   runtime: {
     sessionFile: "/history/session.jsonl",
@@ -96,6 +97,20 @@ async function start(
 }
 
 describe("same-native frontend bootstrap", () => {
+  it("projects a surviving off guard without configuration writes or replacement startup", async () => {
+    const { store, recovery } = await start();
+    (await recovery.sessionRecovery("survivor")!(() => true)).release();
+    expect(store.getState().piRpc.sessions.survivor.toolBoundaryGuard?.enabled).toBe(false);
+    const { invoke } = await import("@tauri-apps/api/core");
+    expect(
+      vi
+        .mocked(invoke)
+        .mock.calls.some(
+          ([command]) =>
+            command === "set_tool_boundary_guard_enabled" || command === "pi_rpc_start_session",
+        ),
+    ).toBe(false);
+  });
   it("captures bounded pending observations even without new semantic events", async () => {
     const { api, store, recovery } = await start();
     const { measurementFixture, callStatisticsFixture } =

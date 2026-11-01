@@ -38,6 +38,8 @@ type SharedStartChannel = Arc<Mutex<crate::task_start::Channel>>;
 /// The stdout reader runs in a background event loop thread.
 pub(crate) struct PiRpcSessionHandle {
     pub(crate) recovery: recovery::Shared,
+    pub(crate) tool_boundary_guard:
+        Option<Arc<Mutex<crate::tool_boundary_guard::SessionToolBoundaryGuard>>>,
     pub(crate) stdin: ChildStdin,
     pub(crate) child_pid: u32,
     pub(crate) ownership: Option<Arc<ownership::Ownership>>,
@@ -226,6 +228,27 @@ impl pi_live::CommandChannel for NativeCommand<'_> {
 pub(crate) struct RpcGlobalState(pub(crate) Arc<Mutex<HashMap<String, PiRpcSessionHandle>>>);
 
 impl RpcGlobalState {
+    pub(crate) fn tool_boundary_guard(
+        &self,
+        session_id: &str,
+        enabled: Option<bool>,
+    ) -> Result<bool, String> {
+        let mut sessions = self.0.lock().map_err(|e| e.to_string())?;
+        let handle = sessions
+            .get_mut(session_id)
+            .ok_or("Tool-boundary guard target is not live")?;
+        let mut guard = handle
+            .tool_boundary_guard
+            .as_ref()
+            .ok_or("Session tool-boundary guard is unavailable")?
+            .lock()
+            .map_err(|e| e.to_string())?;
+        if let Some(enabled) = enabled {
+            guard.publish(enabled)?;
+        }
+        Ok(guard.enabled())
+    }
+
     pub(crate) fn new() -> Self {
         RpcGlobalState(Arc::new(Mutex::new(HashMap::new())))
     }
@@ -390,6 +413,7 @@ struct NativeStartup<'a, R: Runtime> {
 }
 
 struct PreparedSession {
+    tool_boundary_guard: Arc<Mutex<crate::tool_boundary_guard::SessionToolBoundaryGuard>>,
     command: Command,
     shell_context_path: PathBuf,
     task_created_channel: Option<crate::task_created::Channel>,
@@ -434,9 +458,12 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
         if !crate::task_identity::runtime_supports_ids(&harness_runtime_root) {
             return Err("Incompatible Pivan harness: install/rebuild the app and four-digit task-ID runtime together before starting a writer. For contributor verification select the matching PIVAN_HARNESS_RUNTIME_ROOT.".into());
         }
-        let guard_config = app_handle
-            .state::<crate::tool_boundary_guard::ToolBoundaryGuardState>()
-            .config_path()?;
+        let tool_boundary_guard = Arc::new(Mutex::new(
+            crate::tool_boundary_guard::SessionToolBoundaryGuard::new(
+                &app_handle.path().app_cache_dir().map_err(|e| e.to_string())?,
+            )?,
+        ));
+        let guard_config = tool_boundary_guard.lock().map_err(|e| e.to_string())?.config_path();
         let guard_path = materialize_pivan_tool_boundary_guard()?;
         let skill_package = crate::bundled_skills::materialize(&pivan_app_support_root())?;
         let task_created_channel = if !self.startup.notification_only
@@ -587,6 +614,7 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
             channel.inherit(&mut command);
         }
         Ok(PreparedSession {
+            tool_boundary_guard,
             command,
             shell_context_path,
             task_created_channel,
@@ -688,6 +716,7 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
             self.shell_context.clone(),
         )));
         pi_live::install(NativeInstallation {
+            tool_boundary_guard: prepared.tool_boundary_guard.clone(),
             recovery,
             child,
             app_handle: self.app_handle.clone(),
@@ -1489,6 +1518,7 @@ pub(crate) fn get_available_models_snapshot(
 }
 
 struct NativeInstallation<R: Runtime> {
+    tool_boundary_guard: Arc<Mutex<crate::tool_boundary_guard::SessionToolBoundaryGuard>>,
     recovery: recovery::Shared,
     child: std::process::Child,
     ownership: Option<Arc<ownership::Ownership>>,
@@ -1547,6 +1577,7 @@ impl<R: Runtime> pi_live::ProcessInstallation for NativeInstallation<R> {
         {
             handle.ownership = self.ownership.clone();
             handle.recovery = self.recovery.clone();
+            handle.tool_boundary_guard = Some(self.tool_boundary_guard.clone());
         }
         Ok(())
     }
@@ -1610,6 +1641,7 @@ fn register_session_handle(
     sessions.insert(
         session_id.to_string(),
         PiRpcSessionHandle {
+            tool_boundary_guard: None,
             recovery: Default::default(),
             stdin,
             child_pid,
@@ -2001,6 +2033,7 @@ mod tests {
         let result = {
             let stdin = child.stdin.take().unwrap();
             let mut handle = PiRpcSessionHandle {
+                tool_boundary_guard: None,
                 recovery: Default::default(),
                 stdin,
                 child_pid: child.id(),
@@ -3746,6 +3779,7 @@ mod tests {
         {
             let stdin = child.stdin.take().unwrap();
             let mut handle = PiRpcSessionHandle {
+                tool_boundary_guard: None,
                 recovery: Default::default(),
                 stdin,
                 child_pid: child.id(),

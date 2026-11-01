@@ -233,6 +233,7 @@ export function startFrontendRecovery(store: Store) {
               store.dispatch(
                 piRpcSlice.actions.recoveryLiveFactsApplied({
                   sessionId,
+                  toolBoundaryGuardEnabled: attachment.toolBoundaryGuardEnabled,
                   running,
                   compacting,
                   tools: attachment.tools.map((tool) => tool.toolCallId),
