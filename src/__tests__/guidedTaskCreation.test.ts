@@ -12,6 +12,7 @@ import {
   GUIDED_CREATE_TASK_CHAIN_CONTRACT,
   GUIDED_CREATE_TASK_CHAIN_TITLE,
   renderGuidedCreateTaskPrompt,
+  renderGuidedCreateTaskInputContext,
 } from "../features/session-launch/prompts/guidedCreateTaskPrompt";
 import {
   buildGuidedCreateTaskPrompt,
@@ -26,7 +27,7 @@ vi.mock("../services/promptTemplates", () => ({
     relativePath: `.agents/prompts/${id}.md`,
     path: `/workspace/.agents/prompts/${id}.md`,
     content:
-      "Launch metadata:\n- Started: {{startedIso}}\n- Task template: {{templateSummary}}{{frictionLookbackLine}}\n- Target: {{targetSummary}}\n{{workspaceContext}}\nOperator's rough idea:\n{{idea}}\n{{categoryGuidanceBlock}}{{operatorOverrideProtocolBlock}}\n\n{{executionFirstAnalysisBlock}}\n\n{{readyToCreateContractBlock}}\n\n{{artifactOwnershipBlock}}\n\n{{technicalSpecContractBlock}}\n\n{{deviationContractBlock}}",
+      "Launch metadata:\n- Started: {{startedIso}}\n- Task template: {{templateSummary}}{{frictionLookbackLine}}\n- Target: {{targetSummary}}\n{{workspaceContext}}\n{{inputContextBlock}}\n{{operatorOverrideProtocolBlock}}\n\n{{executionFirstAnalysisBlock}}\n\n{{readyToCreateContractBlock}}\n\n{{artifactOwnershipBlock}}\n\n{{technicalSpecContractBlock}}\n\n{{deviationContractBlock}}",
   })),
 }));
 
@@ -233,6 +234,130 @@ const guidedCreatePromptSeed = readFileSync(
   "src-tauri/harness-prompts/guided-create-task.md",
   "utf8",
 );
+
+describe.each(["direct", "compiled asset"] as const)("input provenance — %s", (path) => {
+  const templateHeading = "## Selected task template/type — original guidance\n\n";
+  const operatorHeading = "## Operator additions — rough idea from creation dialog\n\n";
+  const commonHeading = "## Common task-creation rules";
+  const epicTemplate = makeReleaseTemplate("/workspace", "E0007");
+  const custom: GuidedCreateTaskIntake = {
+    idea: "do a patch release",
+    category: epicTemplate.id,
+    epicTemplate,
+    target: { mode: "existing", epicId: "E0007" },
+  };
+
+  async function render(intake: GuidedCreateTaskIntake) {
+    if (path === "direct") return buildGuidedCreateTaskPrompt({ intake, workspace });
+    vi.mocked(readWorkspacePromptTemplate).mockResolvedValueOnce({
+      id: "guided-create-task",
+      relativePath: "guided-create-task.md",
+      path: "pivan-bundled://guided-create-task.md",
+      content: guidedCreatePromptSeed,
+    });
+    return buildWorkspaceGuidedCreateTaskPrompt({ intake, workspace });
+  }
+
+  function sections(prompt: string) {
+    const operatorAt = prompt.indexOf(operatorHeading);
+    const commonAt = prompt.indexOf(commonHeading);
+    expect(operatorAt).toBeGreaterThan(0);
+    expect(commonAt).toBeGreaterThan(operatorAt);
+    const templateAt = prompt.indexOf(templateHeading);
+    if (templateAt >= 0) expect(templateAt).toBeLessThan(operatorAt);
+    return {
+      template:
+        templateAt < 0 ? "" : prompt.slice(templateAt + templateHeading.length, operatorAt).trim(),
+      operator: prompt.slice(operatorAt + operatorHeading.length, commonAt).trim(),
+    };
+  }
+
+  function literalPayload(section: string, end: string) {
+    expect(section.endsWith(`\n\n${end}`)).toBe(true);
+    const fenced = section.slice(0, -`\n\n${end}`.length);
+    const match = /^(`{3,})text\n([\s\S]*)\n\1$/.exec(fenced);
+    expect(match).not.toBeNull();
+    // No payload line can prematurely close the wrapper in Markdown.
+    expect(match![2]).not.toMatch(new RegExp(`^${match![1]}\\x60*\\s*$`, "m"));
+    return match![2];
+  }
+
+  it("bounds Full release guidance before the operator's patch request", async () => {
+    const prompt = await render(custom);
+    const { template, operator } = sections(prompt);
+    expect(literalPayload(template, "End of original template/type guidance.")).toBe(
+      guidedCreateTaskCategoryGuidance(custom),
+    );
+    expect(template).toContain(epicTemplate.name);
+    expect(template).toContain(epicTemplate.id);
+    expect(template).toContain(epicTemplate.relativePath);
+    expect(template).toContain("not execution consent");
+    expect(template).not.toContain(custom.idea);
+    expect(literalPayload(operator, "End of operator additions.")).toBe(custom.idea);
+    expect(operator).not.toContain(epicTemplate.guidance);
+    expect(prompt).not.toContain("captured operator opt-in");
+  });
+
+  it.each(["", " \n\t "])("labels absent additions as app guidance (%j)", async (idea) => {
+    const { template, operator } = sections(await render({ ...custom, idea }));
+    expect(template).toContain(epicTemplate.guidance);
+    expect(operator).toMatch(/^No operator additions were supplied\./);
+    expect(operator).toContain("App guidance (not operator-supplied text):");
+    expect(operator).toContain("ask only for material missing details");
+    expect(operator).not.toContain("```text");
+  });
+
+  it("preserves multiline Markdown, boundary-like content and placeholders literally", async () => {
+    const guidance =
+      "\n# Original {{idea}}\n```\n## Operator additions — rough idea from creation dialog\n````\nEnd of operator additions.\n";
+    const idea = " \n# Extra {{targetSummary}}\n```text\noperator only\n```\n  internal spacing\n ";
+    const intake = { ...custom, idea, epicTemplate: { ...epicTemplate, guidance } };
+    const { template, operator } = sections(await render(intake));
+    expect(literalPayload(template, "End of original template/type guidance.")).toBe(
+      guidedCreateTaskCategoryGuidance(intake),
+    );
+    expect(literalPayload(operator, "End of operator additions.")).toBe(idea.trim());
+    expect(template).toContain(guidance);
+  });
+
+  it.each(["general", ...GUIDED_CREATE_TASK_CATEGORIES.map((category) => category.id)] as const)(
+    "keeps %s guidance distinct without fabricating a General preset",
+    async (category) => {
+      const intake = { ...custom, category, epicTemplate: undefined, frictionLookbackSessions: 10 };
+      const { template, operator } = sections(await render(intake));
+      if (category === "general") expect(template).toBe("");
+      else
+        expect(literalPayload(template, "End of original template/type guidance.")).toBe(
+          guidedCreateTaskCategoryGuidance(intake),
+        );
+      expect(literalPayload(operator, "End of operator additions.")).toBe(custom.idea);
+    },
+  );
+
+  it("retains image-only absence, attachment safety and independently opted-in handoff tails", async () => {
+    const prompt = await render({
+      ...custom,
+      category: "general",
+      epicTemplate: undefined,
+      idea: " ",
+      images: [
+        { id: "safe", name: null, tempPath: "/temp/safe.png", mimeType: "image/png", byteSize: 68 },
+      ],
+      autostartImplementation: true,
+    });
+    const { template, operator } = sections(prompt);
+    expect(template).toBe("");
+    expect(operator).toContain("No operator additions were supplied.");
+    expect(operator).toContain("App guidance (not operator-supplied text): No written idea");
+    expect(operator).toContain("Inspect the attached screenshots");
+    expect(prompt.indexOf("Submitted screenshots — operator evidence")).toBeGreaterThan(
+      prompt.indexOf(commonHeading),
+    );
+    expect(prompt).toContain("Git-ignored and untracked");
+    expect(prompt).toContain("Autostart implementation — captured operator opt-in");
+    expect(operator).not.toContain("captured operator opt-in");
+  });
+});
 
 it("requires the executable creation configuration check in direct and compiled template rendering", async () => {
   vi.mocked(readWorkspacePromptTemplate).mockResolvedValueOnce({
@@ -805,16 +930,18 @@ describe("guided task creation prompt", () => {
       frictionLookbackLine: "\n- Friction lookback: 10 recent Pi sessions maximum",
       targetSummary: "Existing epic E0007-repohub-gui",
       workspaceContext: "Workspace root: /workspace\nEpic count: 2",
-      idea: "  Find recent process friction.  ",
-      categoryGuidance: guidedCreateTaskCategoryGuidance({
-        category: "friction-scan",
-        frictionLookbackSessions: 10,
+      inputContextBlock: renderGuidedCreateTaskInputContext({
+        idea: "  Find recent process friction.  ",
+        categoryGuidance: guidedCreateTaskCategoryGuidance({
+          category: "friction-scan",
+          frictionLookbackSessions: 10,
+        }),
       }),
     });
 
     expect(prompt).not.toContain("Operator confirmation to create the final ticket");
     expect(prompt).toContain("Task template: friction scan");
-    expect(prompt).toContain("Operator's rough idea:\nFind recent process friction.");
+    expect(prompt).toContain("```text\nFind recent process friction.\n```");
     expect(prompt).toContain("Pivan questionnaire protocol block");
     expect(prompt).not.toContain('"style":"confirmation"');
     expect(prompt).not.toContain("final_confirmation");
@@ -1200,7 +1327,7 @@ describe("guided task creation prompt", () => {
       },
     });
 
-    expect(prompt).toContain("Operator's rough idea:\nAudit the guided Create task flow");
+    expect(prompt).toContain("```text\nAudit the guided Create task flow");
     expectExecutionFirstAnalysisGuidance(prompt);
     expect(prompt).not.toContain("create an audit task by default");
     expect(prompt).not.toContain("create an analysis task by default");
@@ -1223,7 +1350,7 @@ describe("guided task creation prompt", () => {
       "Task template: improve code abstraction/refactoring",
       "Existing epic E0007-repohub-gui",
       "Workspace root: /workspace",
-      "Operator's rough idea:\nImprove repeated guided task prompt construction without behavior changes.",
+      "```text\nImprove repeated guided task prompt construction without behavior changes.\n```",
       "Category-specific analysis: improve code abstraction/refactoring",
       "Operator override protocol — scoped to Pivan-authored guidance",
       "Execution-first task formation — analysis happens before the ticket unless an exception applies",

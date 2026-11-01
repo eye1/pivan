@@ -54,7 +54,7 @@ vi.mock("../services/promptTemplates", () => ({
     relativePath: `.agents/prompts/${id}.md`,
     path: `/workspace/.agents/prompts/${id}.md`,
     content:
-      "Launch metadata:\n- Started: {{startedIso}}\n- Task template: {{templateSummary}}{{frictionLookbackLine}}\n- Target: {{targetSummary}}\n{{workspaceContext}}\nOperator's rough idea:\n{{idea}}\n{{categoryGuidanceBlock}}{{operatorOverrideProtocolBlock}} {{executionFirstAnalysisBlock}} {{readyToCreateContractBlock}} {{artifactOwnershipBlock}} {{technicalSpecContractBlock}} {{deviationContractBlock}}",
+      "Launch metadata:\n- Started: {{startedIso}}\n- Task template: {{templateSummary}}{{frictionLookbackLine}}\n- Target: {{targetSummary}}\n{{workspaceContext}}\n{{inputContextBlock}}\n{{operatorOverrideProtocolBlock}} {{executionFirstAnalysisBlock}} {{readyToCreateContractBlock}} {{artifactOwnershipBlock}} {{technicalSpecContractBlock}} {{deviationContractBlock}}",
   })),
 }));
 
@@ -590,7 +590,7 @@ describe("startGuidedCreateTaskSession", () => {
     );
     expect(piRpcSendInputMock).toHaveBeenCalledWith(
       "guided-create-task-20260615-230000Z",
-      expect.stringContaining("Operator's rough idea:\nAdd high ROI tests."),
+      expect.stringContaining("```text\nAdd high ROI tests.\n```"),
     );
 
     const state = store.getState() as RootState;

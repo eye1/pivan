@@ -9,10 +9,9 @@ Launch metadata:
 Compact workspace context (intentionally not a full epic/task listing):
 {{workspaceContext}}
 
-Operator's rough idea:
-{{idea}}
+{{inputContextBlock}}
 
-{{categoryGuidanceBlock}}Prompt-specific task-creation prereads before drafting any ticket:
+Prompt-specific task-creation prereads before drafting any ticket:
 
 Resolve built-in .agents/skills/<name> references below against the advertised native Pi skill location; helpers are relative to that directory. Optional custom skills/plugins remain workspace-relative. Do not substitute stale workspace built-ins for an advertised app-owned location.
 
