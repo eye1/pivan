@@ -1,0 +1,174 @@
+import { readFileSync } from "node:fs";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  renderSingleCardDispatcherPrompt,
+  renderWorkspaceSingleCardDispatcherPrompt,
+} from "../features/kanban/prompts/kanbanDispatcherPrompt";
+import { buildSingleCardDispatcherPrompt } from "../features/kanban/model/kanbanPromptTemplate";
+import { readWorkspacePromptTemplate } from "../services/promptTemplates";
+import { makeKanbanMetadata, makeTaskSummary } from "./factories/index";
+
+vi.mock("../services/promptTemplates", () => ({ readWorkspacePromptTemplate: vi.fn() }));
+const template = {
+  id: "kanban-dispatcher" as const,
+  relativePath: "harness-prompts/kanban-dispatcher.md",
+  path: "pivan-bundled://harness-prompts/kanban-dispatcher.md",
+  content: readFileSync("src-tauri/harness-prompts/kanban-dispatcher.md", "utf8"),
+};
+const stages = [
+  "## 1. Current run and controls",
+  "## 2. Read the packet and start work",
+  "## 3. Validate and recover — when applicable",
+  "## 4. Deliver — when applicable",
+  "## 5. Stops and reporting — only at the relevant boundary",
+  "## 6. Completion and resources — only when finishing",
+];
+const task = makeTaskSummary({
+  id: "T1484",
+  slug: "literal {{taskId}}",
+  path: "/fixture with spaces/epics/E9999-fixture/T1484-prompt's-controls",
+});
+
+beforeEach(() => {
+  vi.mocked(readWorkspacePromptTemplate).mockReset().mockResolvedValue(template);
+});
+
+function stage(prompt: string, index: number) {
+  return prompt.split(stages[index])[1].split(stages[index + 1] ?? "END OF PROMPT")[0];
+}
+
+describe("dispatcher stage hierarchy and controls", () => {
+  it.each([
+    undefined,
+    null,
+    { qaManualSmoke: true },
+    { reviewPr: true },
+    { deployRelease: true },
+    { qaManualSmoke: true, reviewPr: true, deployRelease: true },
+  ])("matches actual-asset output, order and stage ownership with gates %j", async (hitlGates) => {
+    const input = { task, metadata: null, runId: "actual-asset-run", hitlGates };
+    const bundled = await renderWorkspaceSingleCardDispatcherPrompt(input);
+    expect(renderSingleCardDispatcherPrompt(input)).toBe(bundled);
+    expect(buildSingleCardDispatcherPrompt(input)).toBe(bundled);
+    expect(readWorkspacePromptTemplate).toHaveBeenCalledExactlyOnceWith("kanban-dispatcher");
+    expect(bundled.match(/^## [1-6]\. .+$/gm)).toEqual(stages);
+    expect(bundled).toContain("literal {{taskId}}"); // Substituted data is never rendered again.
+    expect(bundled).toContain(task.path);
+    expect(stage(bundled, 0)).toContain("Run ID: actual-asset-run");
+    expect(stage(bundled, 0)).toContain("already-started worker");
+    expect(stage(bundled, 0)).toContain("Current Stop/Pause");
+    expect(stage(bundled, 0)).toContain("Only on explicit operator chat naming a target");
+    expect(stage(bundled, 1)).toContain(`${task.path}/tech-spec.md`);
+    expect(stage(bundled, 1)).toContain("not a mechanical launch veto or invented exemption");
+    expect(stage(bundled, 1)).toContain("not fresh task/control reads");
+    expect(stage(bundled, 1)).toContain("pivan-harness task-source-setup");
+    expect(stage(bundled, 1)).toContain("Lane/state:");
+    expect(stage(bundled, 1)).toContain("schema-v1 repository records");
+    expect(stage(bundled, 2)).toContain("delivery gates, not automatic stops");
+    expect(stage(bundled, 2)).toContain("one same-content retry");
+    expect(stage(bundled, 2)).toContain("Repair deterministic assertion/build/config failures");
+    expect(stage(bundled, 2)).toContain("Never skip/quarantine tests, weaken assertions");
+    expect(stage(bundled, 2)).toContain("Linux success cannot prove macOS behavior");
+    expect(stage(bundled, 2)).toContain("pr-smoke-assets");
+    expect(stage(bundled, 3)).toContain("promptly transition to Review/PR");
+    expect(stage(bundled, 3)).toContain("Local validation/build is the default");
+    expect(stage(bundled, 3)).toContain("Only a pending-required-check-only refusal");
+    expect(stage(bundled, 3)).toContain("unknown requires exact control/outcome reconciliation");
+    expect(stage(bundled, 3)).toContain(
+      "A3, registration, observation and Done never create handoffs",
+    );
+    expect(stage(bundled, 3)).toContain("## Pivan task");
+    expect(stage(bundled, 4)).toContain("Do not create a stop or approval gate");
+    expect(stage(bundled, 4)).toContain("first content line under `Terminal handoff`");
+    expect(stage(bundled, 4)).toContain("PR: N/A — <reason>");
+    expect(stage(bundled, 5)).toContain("optional observations, not lifecycle admission");
+    expect(stage(bundled, 5)).toContain("finalized-partial");
+    expect(stage(bundled, 5)).toContain("Native worker settlement");
+    expect(stage(bundled, 5)).toContain("Do not initiate task-worktree deletion");
+    // Stage blocks are composed once; completion-only operations do not leak into startup.
+    for (const token of [
+      "one same-content retry",
+      "handoff with --request-id",
+      "terminal-evidence record",
+      "task-finalize <task-path> --close-authorized",
+      "scheduler exclusively owns automatic task-worktree disposal",
+    ]) {
+      expect(bundled.split(token)).toHaveLength(2);
+      expect(stage(bundled, 1)).not.toContain(token);
+    }
+    for (const [key, label] of [
+      ["qaManualSmoke", "QA manual smoke gate:"],
+      ["reviewPr", "Review/PR gate:"],
+      ["deployRelease", "Deploy/release gate:"],
+    ] as const) {
+      expect(stage(bundled, 0).includes(label)).toBe(Boolean(hitlGates?.[key]));
+    }
+  });
+
+  it("keeps task prohibitions and stops visible independently of unselected human gates", async () => {
+    const metadata = makeKanbanMetadata({
+      autonomyLevel: "A2",
+      allowedActions: ["diagnose"],
+      forbiddenActions: ["merge", "manual deployment"],
+      stopConditions: ["hosted-ci required", "operator pause"],
+    });
+    for (const saved of [metadata, undefined]) {
+      const input = { task, metadata: saved, runId: "controls", hitlGates: null };
+      const prompt = await renderWorkspaceSingleCardDispatcherPrompt(input);
+      expect(renderSingleCardDispatcherPrompt(input)).toBe(prompt);
+      expect(stage(prompt, 0)).toContain("Selected HITL gates: none");
+      if (saved) {
+        expect(stage(prompt, 0)).toContain("autonomy A2");
+        expect(stage(prompt, 0)).toContain("Task-specific allowed actions: diagnose.");
+        expect(stage(prompt, 0)).toContain(
+          "Task-specific forbidden actions: merge, manual deployment.",
+        );
+        expect(stage(prompt, 0)).toContain("hosted-ci required; operator pause");
+      } else {
+        expect(stage(prompt, 0)).toContain("autonomy A3");
+        expect(stage(prompt, 0)).toContain("No task-specific policy exceptions");
+      }
+      expect(stage(prompt, 3)).toContain("Failed required checks");
+      expect(stage(prompt, 3)).toContain(
+        "They do not globally block explicitly authorized analysis",
+      );
+      expect(stage(prompt, 3)).toContain("Changed head/base requires fresh scope");
+      expect(stage(prompt, 3)).toContain("in-flight revocation is not rollback");
+    }
+  });
+
+  it("uses only current canonical closure age and retains invalid/absent evidence", () => {
+    const prompt = renderSingleCardDispatcherPrompt({ task, metadata: null, runId: "retention" });
+    const completion = stage(prompt, 5);
+    expect(completion).toContain("owner-written `Closed at`");
+    expect(completion).toContain(
+      "Missing, duplicate, malformed or future date/status retains resources",
+    );
+    expect(completion).toContain("never supply fallback grace");
+    expect(completion).not.toMatch(
+      /observation grace|generation-bound observation|reclosure restarts grace/,
+    );
+    expect(completion).toContain("six full hours");
+    expect(completion).toContain("seven full days");
+    expect(completion).toContain("do not veto disposal or renew closure age");
+    expect(completion).toContain("Recovery is not guaranteed");
+  });
+
+  it("rejects missing worker controls and obsolete active constraints without fallback", async () => {
+    for (const [content, error] of [
+      [template.content.replace("{{workerControlsBlock}}", ""), /required placeholder/],
+      [`${template.content}\nDeadline: enforce a wall clock`, /obsolete deadline/],
+    ] as const) {
+      vi.mocked(readWorkspacePromptTemplate).mockResolvedValueOnce({ ...template, content });
+      await expect(
+        renderWorkspaceSingleCardDispatcherPrompt({ task, metadata: null, runId: "invalid" }),
+      ).rejects.toThrow(error);
+    }
+    vi.mocked(readWorkspacePromptTemplate).mockRejectedValueOnce(
+      new Error("native corpus unavailable"),
+    );
+    await expect(
+      renderWorkspaceSingleCardDispatcherPrompt({ task, metadata: null, runId: "no-fallback" }),
+    ).rejects.toThrow("native corpus unavailable");
+  });
+});

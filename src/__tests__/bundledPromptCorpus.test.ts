@@ -75,6 +75,10 @@ describe("app-owned prompt corpus", () => {
       keys,
       Object.fromEntries(keys.map((key) => [key, "fixture"])),
     );
+    expect(rendered).toContain("Age comes only from the current canonical checklist");
+    expect(rendered).toContain("owner-written `Closed at`");
+    expect(rendered).toContain("date/status retains resources");
+    expect(rendered).not.toContain("observation grace");
     const skills = "src-tauri/harness-skills/.agents/skills";
     for (const text of [
       rendered,

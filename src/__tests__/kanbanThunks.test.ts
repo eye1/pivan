@@ -61,7 +61,7 @@ vi.mock("../services/promptTemplates", () => {
   const contentFor = (id: string) => {
     switch (id) {
       case "kanban-dispatcher":
-        return "{{taskId}} {{taskSlug}} {{taskPath}} {{taskStatePath}} {{runId}} {{lane}} {{policySummary}} {{hitlGateSummary}} {{executionNotesBlock}} {{pivanTaskBacklinkBlock}} {{terminalVerifierCommand}}";
+        return "{{taskId}} {{taskSlug}} {{taskPath}} {{taskStatePath}} {{runId}} {{lane}} {{policySummary}} {{hitlGateSummary}} {{workerControlsBlock}} {{executionNotesBlock}} {{pivanTaskBacklinkBlock}} {{terminalVerifierCommand}}";
       case "kanban-preflight-resume":
       case "kanban-interrupted-resume":
         return "{{taskId}} {{runId}}";
