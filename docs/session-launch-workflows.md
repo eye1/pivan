@@ -27,8 +27,11 @@ Background creator delegation (T1443): [public input, lifetime and authority](ta
   fallback. The outer feature entrypoint composes those policies for launch.
 - `prompts/` owns guided/epic/repair builders. Guided assembly and validation are
   separate from native template loading: preparation captures the clock and validates
-  before IO; the builder loads once and renders the original bytes. Template text,
-  categories and opt-in handoff content are unchanged.
+  before IO; the builder loads once and renders the original bytes. Guided input
+  formatting owns only supplied data; direct and compiled layouts own the hierarchy
+  and share local contract-block composition. Readiness includes unconditional chain
+  declaration and Start configuration; image retention and captured-opt-in handoff
+  remain independent conditional tails. Categories and launch semantics are unchanged.
 
 Thin Redux thunks remain adapters at their current paths. Selected resume history
 loading retains its existing cockpit inference/artifact/diff owners; launch awaits
