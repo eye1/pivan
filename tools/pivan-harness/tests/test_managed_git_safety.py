@@ -263,7 +263,9 @@ def snapshot(self,record):
         failed.append(True); raise OSError(errno.EIO,'injected')
     return original(self,record)
 cls._snapshot=snapshot
-sys.exit(m['run_git']('/bin/sh',['-c','printf ready; printf original-error >&2; exec sleep 30']))
+# Readiness must follow stderr emission: the parent may cancel the entire group
+# immediately after reading it, before this shell can execute another command.
+sys.exit(m['run_git']('/bin/sh',['-c','printf original-error >&2; printf ready; exec sleep 30']))
 """
     child = subprocess.Popen([sys.executable, "-I", "-B", "-c", program, str(PACKAGE / "managed_tools.py")],
                              env=environment(tmp_path), start_new_session=True,
