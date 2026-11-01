@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -128,6 +129,7 @@ def test_task_source_setup_resolves_repo_creates_alias_and_updates_state(tmp_pat
     assert "Repository: ai-garmin-connect-trainer" in result.stdout
     assert str(ws / 'tmp/E0005/T0825/source-worktrees/ai-garmin-connect-trainer') in result.stdout
     assert not (task / 'tmp').exists()
+    assert stat.S_IMODE((ws / 'tmp/E0005/T0825').stat().st_mode) == 0o700
     assert (ws / "tmp/E0005/T0825" / "source-worktree").resolve(strict=True) == worktree.resolve(strict=True)
     assert (ws / "tmp/E0005/T0825" / "source-worktrees" / "ai-garmin-connect-trainer").resolve(strict=True) == worktree.resolve(strict=True)
     assert args_path.read_text(encoding="utf-8").strip() == (
@@ -152,7 +154,8 @@ def test_task_source_setup_resolves_repo_creates_alias_and_updates_state(tmp_pat
     assert f"named alias {ws}/tmp/E0005/T0825/source-worktrees/ai-garmin-connect-trainer created alias" in trace
 
 
-def test_task_source_setup_is_idempotent_for_existing_alias_and_preserves_prs(tmp_path: Path):
+@pytest.mark.parametrize("mode", [0o755, 0o700])
+def test_task_source_setup_is_idempotent_for_existing_alias_and_preserves_prs(tmp_path: Path, mode):
     ws, task = workspace(
         tmp_path / "workspace",
         repos_md="| **Repo** | `pivan` |\n",
@@ -160,7 +163,13 @@ def test_task_source_setup_is_idempotent_for_existing_alias_and_preserves_prs(tm
     worktree = tmp_path / "worktree"
     worktree.mkdir()
     (ws / "tmp/E0005/T0825").mkdir(parents=True)
-    (ws / "tmp/E0005/T0825" / "source-worktree").symlink_to(worktree, target_is_directory=True)
+    scratch = ws / "tmp/E0005/T0825"
+    scratch.chmod(mode)
+    sentinel = scratch / "sentinel"
+    sentinel.write_bytes(b"retained")
+    alias = scratch / "source-worktree"
+    alias.symlink_to(worktree, target_is_directory=True)
+    before = scratch.stat(), sentinel.stat(), alias.lstat()
     write_kanban(task, repositories=[{
         "name": "pivan",
         "baseBranch": "old",
@@ -182,6 +191,17 @@ def test_task_source_setup_is_idempotent_for_existing_alias_and_preserves_prs(tm
     result = run_setup(ws, task, env, "--branch", "custom-branch", "--base", "origin/dev")
 
     assert result.returncode == 0, result.stderr
+    assert stat.S_IMODE(scratch.stat().st_mode) == mode
+    assert scratch.stat().st_ino == before[0].st_ino
+    assert sentinel.stat() == before[1] and sentinel.read_bytes() == b"retained"
+    assert alias.lstat() == before[2]
+    # Repeated setup must also preserve the now-existing named alias.
+    named = scratch / "source-worktrees/pivan"
+    named_before = named.lstat()
+    again = run_setup(ws, task, env, "--branch", "custom-branch", "--base", "origin/dev")
+    assert again.returncode == 0, again.stderr
+    assert named.lstat() == named_before
+    assert stat.S_IMODE(scratch.stat().st_mode) == mode
     kanban = json.loads(task.joinpath("kanban.json").read_text(encoding="utf-8"))
     assert kanban["repositories"][0]["deployTarget"] == "local"
     assert kanban["repositories"][0]["pullRequests"][0]["number"] == 7

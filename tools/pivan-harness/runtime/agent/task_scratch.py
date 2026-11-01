@@ -43,7 +43,8 @@ def task_scratch_path(task, workspace=None, create=False):
     scratch = root / "tmp" / task.parent.name[:5] / task.name[:5]
     no_symlink_components(scratch, root)
     if create:
-        scratch.mkdir(parents=True, exist_ok=True)
+        # Only the new task leaf is private; never chmod existing/race-winning paths.
+        scratch.mkdir(mode=0o700, parents=True, exist_ok=True)
         no_symlink_components(scratch, root)
     return scratch
 

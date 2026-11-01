@@ -3,6 +3,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import stat
 import subprocess
 import sys
 
@@ -43,6 +44,172 @@ def test_resolution_is_id_only_and_isolated(tmp_path):
         policy.task_scratch_path(one, tmp_path / "other")
     with pytest.raises(ValueError):
         policy.task_scratch_path(tmp_path / "task")
+
+
+@pytest.mark.parametrize("mask", [0o000, 0o022, 0o077])
+def test_new_leaf_and_public_cli_are_private_without_changing_umask(tmp_path, mask):
+    ws = tmp_path / "workspace with spaces"
+    path = task(ws)
+    (ws / "AGENTS.md").write_text("# Fixture rules\n")
+    (ws / "README.md").write_text("# Fixture workspace\n")
+    scratch = ws / "tmp/E0005/T0001"
+    # Change umask only in a disposable child, never in the pytest process.
+    script = """
+import os, stat, sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from task_scratch import task_scratch_path
+mask = int(sys.argv[3])
+os.umask(mask)
+scratch = task_scratch_path(sys.argv[2], create=True)
+assert stat.S_IMODE(scratch.stat().st_mode) == 0o700
+assert os.umask(mask) == mask
+print(scratch)
+"""
+    result = subprocess.run([sys.executable, "-c", script, str(AGENT), str(path), str(mask)],
+                            text=True, capture_output=True)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == str(scratch)
+    scratch.rmdir()  # recreate through the real source CLI, not just the resolver
+    cli = ROOT / "tools/pivan-harness/cli.py"
+    result = subprocess.run(
+        [sys.executable, "-c", "import os,sys; os.umask(int(sys.argv[1])); os.execv(sys.executable, [sys.executable, *sys.argv[2:]])",
+         str(mask), str(cli), "--workspace", str(ws), "task-scratch", "path", str(path), "--create"],
+        text=True, capture_output=True)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == str(scratch)
+    assert stat.S_IMODE(scratch.stat().st_mode) == 0o700
+
+
+@pytest.mark.parametrize("mode", [0o755, 0o700])
+def test_existing_leaf_parents_contents_and_alias_are_unchanged(tmp_path, mode):
+    path = task(tmp_path)
+    scratch = policy.task_scratch_path(path)
+    scratch.mkdir(parents=True)
+    scratch.chmod(mode)
+    for parent in (tmp_path, scratch.parent.parent, scratch.parent):
+        parent.chmod(0o751)
+    sentinel = scratch / "sentinel"
+    sentinel.write_bytes(b"preserve\x00contents")
+    sentinel.chmod(0o640)
+    alias = scratch / "source-worktree"
+    alias.symlink_to(path, target_is_directory=True)
+    observed = (tmp_path, scratch.parent.parent, scratch.parent, scratch, sentinel, alias)
+    before = {p: (p.lstat().st_ino, p.lstat().st_mode) for p in observed}
+    for create in (False, True, True):
+        assert policy.task_scratch_path(path, create=create) == scratch
+        assert f"export PIVAN_TASK_SCRATCH='{scratch}'" in embedded_context(path, tmp_path)
+        assert {p: (p.lstat().st_ino, p.lstat().st_mode) for p in observed} == before
+        assert sentinel.read_bytes() == b"preserve\x00contents"
+        assert alias.readlink() == path
+
+
+def test_read_only_resolver_and_embedded_context_do_not_create_scratch(tmp_path):
+    path = task(tmp_path)
+    scratch = policy.task_scratch_path(path)
+    out = embedded_context(path, tmp_path)
+    assert f"export PIVAN_TASK_SCRATCH='{scratch}'" in out
+    assert not scratch.parent.parent.exists()
+
+
+@pytest.mark.parametrize("component", ["tmp", "epic", "leaf"])
+def test_redirected_scratch_preserves_external_mode_and_contents(tmp_path, component):
+    ws = tmp_path / "workspace"
+    path = task(ws)
+    outside = tmp_path / "outside"
+    outside.mkdir(mode=0o755)
+    sentinel = outside / "sentinel"
+    sentinel.write_bytes(b"unchanged")
+    before = outside.stat(), sentinel.stat()
+    link = {"tmp": ws / "tmp", "epic": ws / "tmp/E0005", "leaf": ws / "tmp/E0005/T0001"}[component]
+    link.parent.mkdir(parents=True, exist_ok=True)
+    link.symlink_to(outside, target_is_directory=True)
+    with pytest.raises(ValueError, match="symlink"):
+        policy.task_scratch_path(path, create=True)
+    assert (outside.stat(), sentinel.stat()) == before
+    assert sentinel.read_bytes() == b"unchanged"
+    assert list(outside.iterdir()) == [sentinel]
+
+
+def test_new_leaf_preserves_existing_parent_modes(tmp_path):
+    path = task(tmp_path)
+    scratch = policy.task_scratch_path(path)
+    scratch.parent.mkdir(parents=True)
+    parents = (tmp_path, scratch.parent.parent, scratch.parent)
+    for parent in parents:
+        parent.chmod(0o751)
+    before = {p: (p.stat().st_ino, p.stat().st_mode) for p in parents}
+    policy.task_scratch_path(path, create=True)
+    assert stat.S_IMODE(scratch.stat().st_mode) == 0o700
+    assert {p: (p.stat().st_ino, p.stat().st_mode) for p in parents} == before
+
+
+def test_post_creation_check_rejects_race_winning_symlink(tmp_path, monkeypatch):
+    path = task(tmp_path)
+    scratch = policy.task_scratch_path(path)
+    scratch.parent.mkdir(parents=True)
+    outside = tmp_path / "outside"
+    outside.mkdir(mode=0o755)
+    before = outside.stat()
+    original = Path.mkdir
+    def redirect_leaf(self, *args, **kwargs):
+        if self == scratch:
+            self.symlink_to(outside, target_is_directory=True)
+        return original(self, *args, **kwargs)
+    monkeypatch.setattr(Path, "mkdir", redirect_leaf)
+    with pytest.raises(ValueError, match="symlink"):
+        policy.task_scratch_path(path, create=True)
+    assert outside.stat() == before
+    assert list(outside.iterdir()) == []
+
+
+def test_creation_collision_and_permission_error_remain_failures(tmp_path, monkeypatch):
+    path = task(tmp_path)
+    scratch = policy.task_scratch_path(path)
+    scratch.parent.mkdir(parents=True)
+    scratch.write_bytes(b"not a directory")
+    with pytest.raises(FileExistsError):
+        policy.task_scratch_path(path, create=True)
+    assert scratch.read_bytes() == b"not a directory"
+    scratch.unlink()
+    original = Path.mkdir
+    def deny_leaf(self, *args, **kwargs):
+        if self == scratch:
+            raise PermissionError("fixture creation denied")
+        return original(self, *args, **kwargs)
+    monkeypatch.setattr(Path, "mkdir", deny_leaf)
+    with pytest.raises(PermissionError, match="fixture creation denied"):
+        policy.task_scratch_path(path, create=True)
+    assert not scratch.exists()
+
+
+def test_race_winning_directory_is_not_chmodded(tmp_path, monkeypatch):
+    path = task(tmp_path)
+    scratch = policy.task_scratch_path(path)
+    scratch.parent.mkdir(parents=True)
+    original = Path.mkdir
+    def concurrent_create(self, *args, **kwargs):
+        if self == scratch and not self.exists():
+            original(self)
+            self.chmod(0o755)  # another caller owns this creation
+        return original(self, *args, **kwargs)
+    monkeypatch.setattr(Path, "mkdir", concurrent_create)
+    assert policy.task_scratch_path(path, create=True) == scratch
+    assert stat.S_IMODE(scratch.stat().st_mode) == 0o755
+
+
+def test_missing_or_symlinked_checklist_refuses_creation(tmp_path):
+    path = task(tmp_path)
+    checklist = path / "checklist.md"
+    checklist.unlink()
+    with pytest.raises(ValueError, match="missing task checklist"):
+        policy.task_scratch_path(path, create=True)
+    outside = tmp_path / "outside-checklist"
+    outside.write_text("## Status: ✅ Done\n")
+    checklist.symlink_to(outside)
+    with pytest.raises(ValueError, match="symlinked task checklist"):
+        policy.task_scratch_path(path, create=True)
+    assert not (tmp_path / "tmp").exists()
 
 
 def test_root_and_task_symlink_escapes_rejected(tmp_path):
