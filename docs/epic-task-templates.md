@@ -10,13 +10,19 @@ material missing details. Additional text and supported ready screenshots are
 preserved. General and the four built-in types still need text or supported
 ready screenshots; pending/invalid attachments block Proceed for every type.
 
-The initial Create prompt labels and bounds **original template/type guidance**
-first, followed by **operator additions** from the dialog. Each supplied payload is
+The initial Create prompt groups supplied context separately from common creation
+requirements and conditional attachment/handoff requirements. App-provided launch
+metadata and compact workspace summaries are bounded data, not executable examples.
+It labels and bounds **original template/type guidance** first, followed by
+**operator additions** from the dialog. Each supplied payload is
 kept literal in its own fenced block, including Markdown and `{{placeholder}}`
 text. With no additions, the prompt explicitly says none were supplied and labels
 clarification instructions as app guidance, not operator words. General has no
 invented template section. Common creation rules and image/autostart instructions
-remain separate; these provenance labels do not add consent or precedence rules.
+remain separate; image manifests are literal JSON data followed by retention
+instructions only when images exist. Common successor-chain declaration rules
+remain present without autostart; only the captured-opt-in execution handoff is
+conditional. These provenance labels do not add consent or precedence rules.
 
 ## Author a preset
 

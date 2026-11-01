@@ -54,7 +54,7 @@ vi.mock("../services/promptTemplates", () => ({
     relativePath: `.agents/prompts/${id}.md`,
     path: `/workspace/.agents/prompts/${id}.md`,
     content:
-      "Launch metadata:\n- Started: {{startedIso}}\n- Task template: {{templateSummary}}{{frictionLookbackLine}}\n- Target: {{targetSummary}}\n{{workspaceContext}}\n{{inputContextBlock}}\n{{operatorOverrideProtocolBlock}} {{executionFirstAnalysisBlock}} {{readyToCreateContractBlock}} {{artifactOwnershipBlock}} {{technicalSpecContractBlock}} {{deviationContractBlock}}",
+      "{{launchContextBlock}}\n{{workspaceContext}}\n{{inputContextBlock}}\n{{operatorOverrideProtocolBlock}} {{executionFirstAnalysisBlock}} {{readyToCreateContractBlock}} {{artifactOwnershipBlock}} {{technicalSpecContractBlock}} {{deviationContractBlock}}",
   })),
 }));
 

@@ -39,7 +39,7 @@ export const GUIDED_CREATE_TASK_START_CONFIGURATION = [
 
 export const GUIDED_CREATE_TASK_ARTIFACT_OWNERSHIP = [
   "Ordinary create-task-stub publishes plan.md, checklist.md and trace.md without terminal-evidence.json or terminal-readiness.json. Reports and their record/validate/assess utilities are optional diagnostics, not creation, Start or completion prerequisites. Preserve any existing historical report/selector bytes and adverse observations; do not adopt tasks, manufacture certificates, or infer scheduler/worker/merge/cleanup authority from publication. Actual operation compatibility remains with its existing task identity, receipt, Start or app-operation owner.",
-  "Gather the complete task contract before creation, then write the durable task contract once in plan.md: problem/motivation, desired outcome, scope/non-goals, acceptance criteria, high-level implementation strategy, analyzed context, duplicate/overlap result, constraints, risks, and assumption resolutions.",
+  "Write the durable task contract once in plan.md: problem/motivation, desired outcome, scope/non-goals, acceptance criteria, high-level implementation strategy, analyzed context, duplicate/overlap result, constraints, risks, and assumption resolutions.",
   "For repo-changing implementation tasks, create and link a concise standalone tech-spec.md execution packet. Applicable tasks change tracked application or harness implementation: source code, tests, scripts, configuration, workflows, schemas, build/install behavior, or packaged runtime behavior. Mixed tasks with implementation work are applicable.",
   "For docs-only, durable research/audit/report, or bounded mechanical/operational tasks with no implementation component, do not create an empty tech spec; record Technical specification: not applicable — <reason> in the plan/checklist summary and post-creation summary.",
   "Keep plan.md responsible for why/what/boundaries/acceptance/risks/strategy; keep tech-spec.md responsible for the implementation-ready technical contract; keep checklist.md concise and current-state oriented with granular actionable checkboxes and resume-critical facts; keep trace.md as the running execution log for deltas and evidence.",
@@ -77,10 +77,10 @@ export const GUIDED_CREATE_TASK_OPERATOR_OVERRIDE_PROTOCOL = [
 
 // Fenced literal payloads keep Markdown-like content from obscuring input ownership.
 // Choose a fence longer than any payload run so supplied delimiters stay literal.
-function literalContext(payload: string): string {
+export function renderGuidedCreateTaskLiteralContext(payload: string, language = "text"): string {
   const runs = payload.match(/`+/g) ?? [];
   const fence = "`".repeat(Math.max(3, ...runs.map((run) => run.length + 1)));
-  return `${fence}text\n${payload}\n${fence}`;
+  return `${fence}${language}\n${payload}\n${fence}`;
 }
 
 export function renderGuidedCreateTaskInputContext({
@@ -93,53 +93,60 @@ export function renderGuidedCreateTaskInputContext({
   hasEpicTemplate?: boolean;
 }): string {
   const templateContext = categoryGuidance
-    ? `## Selected task template/type — original guidance\n\n${literalContext(categoryGuidance)}\n\nEnd of original template/type guidance.\n\n`
+    ? `### Selected task template/type — original guidance\n\n${renderGuidedCreateTaskLiteralContext(categoryGuidance)}\n\nEnd of original template/type guidance.\n\n`
     : "";
   const operatorContext = idea.trim()
-    ? `${literalContext(idea.trim())}\n\nEnd of operator additions.`
+    ? `${renderGuidedCreateTaskLiteralContext(idea.trim())}\n\nEnd of operator additions.`
     : `No operator additions were supplied.\n\nApp guidance (not operator-supplied text): ${
         hasEpicTemplate
           ? "No additional rough idea was supplied. Use the selected epic-local template guidance to begin clarification and ask only for material missing details; template selection alone is not a complete task contract."
           : "No written idea was supplied. Inspect the attached screenshots and ask the operator what outcome they want; images alone are not a complete task contract."
       }\n\nEnd of operator additions.`;
-  return `${templateContext}## Operator additions — rough idea from creation dialog\n\n${operatorContext}\n\n## Common task-creation rules`;
+  return `${templateContext}### Operator additions — rough idea from creation dialog\n\n${operatorContext}`;
 }
 
 export type GuidedCreateTaskPromptInput = {
-  startedIso: string;
-  templateSummary: string;
-  frictionLookbackLine: string;
-  targetSummary: string;
+  launchContextBlock: string;
   workspaceContext: string;
   inputContextBlock: string;
+  operatorOverrideProtocolBlock: string;
+  executionFirstAnalysisBlock: string;
+  readyToCreateContractBlock: string;
+  artifactOwnershipBlock: string;
+  technicalSpecContractBlock: string;
+  deviationContractBlock: string;
 };
 
 export function renderGuidedCreateTaskPrompt({
-  startedIso,
-  templateSummary,
-  frictionLookbackLine,
-  targetSummary,
+  launchContextBlock,
   workspaceContext,
   inputContextBlock,
+  ...blocks
 }: GuidedCreateTaskPromptInput): string {
-  return `You are a Pivan guided task-creation clarification session launched by the GUI. Follow AGENTS.md and the canonical Pivan task workflow. Your job is to minimize assumptions, ask the operator questions when material details are missing or ambiguous, and create a canonical existing-epic task ticket immediately once the complete task contract is explicit and no unresolved assumptions or high-impact scope concerns remain.
+  return `# Guided task creation
 
-Launch metadata:
-- Started: ${startedIso}
-- Task template: ${templateSummary}${frictionLookbackLine}
-- Target: ${targetSummary}
+You are a Pivan guided task-creation clarification session launched by the GUI. Follow AGENTS.md and the canonical Pivan task workflow. Clarify the supplied intent and create the canonical ticket under the common requirements below.
 
-Compact workspace context (intentionally not a full epic/task listing):
+## Supplied context and inputs
+
+### Launch metadata — app-provided data
+
+${launchContextBlock}
+
+### Compact workspace context (intentionally not a full epic/task listing) — app-provided data
+
 ${workspaceContext}
 
 ${inputContextBlock}
 
-Prompt-specific task-creation prereads before drafting any ticket:
+## Common task-creation rules
+
+### Prompt-specific task-creation prereads before drafting any ticket
 Resolve built-in .agents/skills/<name> references below against the advertised native Pi skill location (helpers relative to that directory); optional custom skills/plugins remain workspace-relative. Do not read stale built-in workspace copies when an app-owned location is advertised.
 1. Read AGENTS.md.
 2. Read .agents/skills/rh-task/SKILL.md and .agents/skills/rh-task/task-state.md.
 3. Read .agents/skills/rh-task/task-lifecycle.md for task creation workflow details before creating task files.
-4. For an existing target epic, read the selected epic epic.md (required). Do not read the full epic INDEX.md into context; the compact epic metadata above plus a bounded duplicate/overlap lookup is sufficient. Do not rely on this prompt as the full task catalog.
+4. For an existing target epic, read the selected epic epic.md (required). Do not read the full epic INDEX.md into context; use the bounded lookup below. Do not rely on this compact prompt as the full task catalog.
 5. Search/read relevant repo docs/code/task artifacts implied by the idea before proposing scope. Use the selected epic repos.md and repository entry router: name applicable document headings/anchors and why, plus verified source/test entry paths, in future execution packets. Read compact core plus behavior-triggered sections with bounded read-tool ranges; anchors do not automatically limit reads. Expand cross-cutting/uncertain scope conservatively. Preserve baseline skills, safety triggers and explicit existing task reads; investigate code/doc disagreements rather than dropping policy.
 6. Check the selected epic's current tasks for duplicate or overlapping work using a bounded lookup: grep/scan the epic INDEX.md for task id/slug/title matches against the candidate (e.g. grep -nEi 'TNNNN|<slug-fragment>|<title-keyword>' <epic-path>/INDEX.md) and read only the few candidate matching checklists, not the whole catalog.
 7. If a new epic is requested, inspect README.md and run bounded grep/scans of existing epic INDEX.md files only as needed for overlap; avoid dumping all current tasks into the conversation.
@@ -148,32 +155,21 @@ Resolve built-in .agents/skills/<name> references below against the advertised n
 
 Skill/helper prereads here follow the runtime/AGENTS guidance-reuse rule: genuinely load required guidance on first use or when missing, changed or uncertain; reuse usable unchanged content across replies, handoffs, replay and actual Resume. This includes conditional engineering/safety skills, not fresh task/control reads or executing sweeps. Preserve selected-workspace registry and ordered plugin provenance.
 
-Operator override protocol — scoped to Pivan-authored guidance:
-${GUIDED_CREATE_TASK_OPERATOR_OVERRIDE_PROTOCOL.map((item) => `- ${item}`).join("\n")}
+${blocks.operatorOverrideProtocolBlock}
 
-Execution-first task formation — analysis happens before the ticket unless an exception applies:
-${GUIDED_CREATE_TASK_EXECUTION_FIRST_ANALYSIS.map((item) => `- ${item}`).join("\n")}
+${blocks.executionFirstAnalysisBlock}
 
-Ready-to-create contract — for an existing target epic, do not create the task until every item is gathered, resolved, or explicitly marked unavailable with no material assumption being encoded:
-${GUIDED_CREATE_TASK_REQUIRED_CONTRACT.map((item) => `- ${item}`).join("\n")}
+${blocks.readyToCreateContractBlock}
 
-${GUIDED_CREATE_TASK_CHAIN_TITLE}:
-${GUIDED_CREATE_TASK_CHAIN_CONTRACT.map((item) => `- ${item}`).join("\n")}
+${blocks.artifactOwnershipBlock}
 
-New-task Start configuration — configured does not mean started:
-${GUIDED_CREATE_TASK_START_CONFIGURATION.map((item) => `- ${item}`).join("\n")}
+${blocks.technicalSpecContractBlock}
 
-Task artifact ownership — avoid duplicating the task contract across files:
-${GUIDED_CREATE_TASK_ARTIFACT_OWNERSHIP.map((item) => `- ${item}`).join("\n")}
+${blocks.deviationContractBlock}
 
-Technical-spec execution packet — make proven implementation details explicit without inventing unknowns:
-${GUIDED_CREATE_TASK_TECHNICAL_SPEC_CONTRACT.map((item) => `- ${item}`).join("\n")}
+### Clarification behavior
 
-Bounded coder deviation authority — permit evidence-based local improvement without scope drift:
-${GUIDED_CREATE_TASK_DEVIATION_CONTRACT.map((item) => `- ${item}`).join("\n")}
-
-Clarification behavior:
-- Ask follow-up questions whenever any material detail is missing or ambiguous.
+- Do not create files while material details are missing, unresolved, ambiguous, high-impact, or would require encoding an assumption; ask clarifying questions and wait for answers.
 - For one or more clarifying questions, including a single simple question, send a normal assistant message containing only a Pivan questionnaire protocol block with a brief requirement-summary title, then stop and wait for the operator's answer message.
 - Use concrete options and Other for free-text needs. A single question uses an ordinary questionnaire, not confirmation style. If no clarification is needed, do not emit a questionnaire.
 - Protocol block shape:
@@ -184,13 +180,12 @@ Clarification behavior:
 - Use a different input path only when the operator explicitly requests it; question count alone never permits RPC-supported input/select/confirm or plain questions.
 - Keep questions concrete and avoid assuming implementation details before reading relevant context.
 
-Ticket creation behavior:
+### Ticket creation and verification
+
 - Do not ask for a separate final approval once an existing-epic task contract is complete.
-- If material task details are still missing, unresolved, ambiguous, high-impact, or would require encoding an assumption, ask clarifying questions and wait for answers instead of creating files.
 - If the bounded duplicate/overlap result is uncertain, the selected workflow or helper is unavailable, credentials/network are missing, a special policy gate applies, or task creation/verification fails, stop and report the exact blocker plus next action.
-- For an existing epic, once the ready-to-create contract is complete and no open assumptions or blockers remain, immediately use the canonical task-creation workflow from .agents/skills/rh-task/task-lifecycle.md and produce a 🟡 Not started task with checklist.md, plan.md, trace.md, and tech-spec.md when applicable; checklist verification, plan/checklist lint, nav checks, and generated progress sync must pass.
+- For an existing epic, once the ready-to-create contract is complete and no open assumptions or blockers remain, immediately use the canonical task-creation workflow from .agents/skills/rh-task/task-lifecycle.md and produce a 🟡 Not started task with checklist.md, plan.md, trace.md, and tech-spec.md when applicable; checklist verification, plan/checklist lint, nav checks, the read-only new-task Start configuration check above, and generated progress sync must pass before success or handoff.
 - All new tasks, including E0001 improvement/friction-scan intake, use ordinary finalized 🟡 Not started creation. Use qualitative responsibility/read-frequency/cost guidance in .agents/skills/rh-task/task-lifecycle.md; no persisted Proposed stage, mandatory layer/cost tables, calculator or joint approval ceremony. Implementation sweeps only record evidence and never invoke intake. Preserve existing legacy Proposed records and their saved approval/non-startability gates; new creation does not convert or approve them.
 - After creation, provide a post-creation summary with: created task id/path, files created including clickable Markdown links using actual created paths for [checklist.md](<created-task-path>/checklist.md), [plan.md](<created-task-path>/plan.md), [trace.md](<created-task-path>/trace.md), and [tech-spec.md](<created-task-path>/tech-spec.md) when applicable; for exempt tasks include Technical specification: not applicable — <reason>; verification/sync output, title/slug, target epic, goal, scope, non-goals, acceptance criteria, files/repos/docs/tasks analyzed, duplicate/overlap result, constraints, risks, and assumptions/resolutions.
-- For a new epic, gather epic name/goal/why/scope and task contract, then either use an explicitly available canonical epic-creation workflow or stop with a clear blocked handoff. Do not silently invent an epic folder.
-- If creation fails or is blocked, report the exact failure/blocker and next action.`;
+- For a new epic, the GUI does not directly create new epics. Gather epic name/goal/why/scope and task contract, then either use an explicitly available and confirmed canonical epic-creation workflow or stop with a clear blocked handoff. Do not silently invent an epic folder.`;
 }

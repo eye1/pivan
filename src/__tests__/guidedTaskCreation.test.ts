@@ -11,8 +11,6 @@ import {
   guidedCreateTaskCategoryGuidance,
   GUIDED_CREATE_TASK_CHAIN_CONTRACT,
   GUIDED_CREATE_TASK_CHAIN_TITLE,
-  renderGuidedCreateTaskPrompt,
-  renderGuidedCreateTaskInputContext,
 } from "../features/session-launch/prompts/guidedCreateTaskPrompt";
 import {
   buildGuidedCreateTaskPrompt,
@@ -27,7 +25,7 @@ vi.mock("../services/promptTemplates", () => ({
     relativePath: `.agents/prompts/${id}.md`,
     path: `/workspace/.agents/prompts/${id}.md`,
     content:
-      "Launch metadata:\n- Started: {{startedIso}}\n- Task template: {{templateSummary}}{{frictionLookbackLine}}\n- Target: {{targetSummary}}\n{{workspaceContext}}\n{{inputContextBlock}}\n{{operatorOverrideProtocolBlock}}\n\n{{executionFirstAnalysisBlock}}\n\n{{readyToCreateContractBlock}}\n\n{{artifactOwnershipBlock}}\n\n{{technicalSpecContractBlock}}\n\n{{deviationContractBlock}}",
+      "{{launchContextBlock}}\n{{workspaceContext}}\n{{inputContextBlock}}\n{{operatorOverrideProtocolBlock}}\n\n{{executionFirstAnalysisBlock}}\n\n{{readyToCreateContractBlock}}\n\n{{artifactOwnershipBlock}}\n\n{{technicalSpecContractBlock}}\n\n{{deviationContractBlock}}",
   })),
 }));
 
@@ -236,8 +234,8 @@ const guidedCreatePromptSeed = readFileSync(
 );
 
 describe.each(["direct", "compiled asset"] as const)("input provenance — %s", (path) => {
-  const templateHeading = "## Selected task template/type — original guidance\n\n";
-  const operatorHeading = "## Operator additions — rough idea from creation dialog\n\n";
+  const templateHeading = "### Selected task template/type — original guidance\n\n";
+  const operatorHeading = "### Operator additions — rough idea from creation dialog\n\n";
   const commonHeading = "## Common task-creation rules";
   const epicTemplate = makeReleaseTemplate("/workspace", "E0007");
   const custom: GuidedCreateTaskIntake = {
@@ -439,8 +437,8 @@ it("requires ordinary questionnaires for even one clarification in default and s
     await buildWorkspaceGuidedCreateTaskPrompt(input),
   ]) {
     const clarification = prompt
-      .split("Clarification behavior:")[1]
-      .split("Ticket creation behavior:")[0];
+      .split("### Clarification behavior\n")[1]
+      .split("### Ticket creation and verification\n")[0];
     expect(clarification).toMatch(
       /one or more clarifying questions, including a single simple question/,
     );
@@ -924,19 +922,15 @@ describe("guided task creation prompt", () => {
   });
 
   it("renders the centralized guided prompt template with protocol placeholders", () => {
-    const prompt = renderGuidedCreateTaskPrompt({
-      startedIso: "2026-06-15T12:20:00.000Z",
-      templateSummary: "friction scan",
-      frictionLookbackLine: "\n- Friction lookback: 10 recent Pi sessions maximum",
-      targetSummary: "Existing epic E0007-repohub-gui",
-      workspaceContext: "Workspace root: /workspace\nEpic count: 2",
-      inputContextBlock: renderGuidedCreateTaskInputContext({
+    const prompt = buildGuidedCreateTaskPrompt({
+      workspace,
+      now: new Date("2026-06-15T12:20:00.000Z"),
+      intake: {
         idea: "  Find recent process friction.  ",
-        categoryGuidance: guidedCreateTaskCategoryGuidance({
-          category: "friction-scan",
-          frictionLookbackSessions: 10,
-        }),
-      }),
+        category: "friction-scan",
+        frictionLookbackSessions: 10,
+        target: { mode: "existing", epicId: "E0007" },
+      },
     });
 
     expect(prompt).not.toContain("Operator confirmation to create the final ticket");
@@ -1049,10 +1043,9 @@ describe("guided task creation prompt", () => {
     );
     expect(prompt).toContain("Epic count: 2");
     expect(prompt).toContain("Current task count: 1");
-    expect(prompt).toContain(
-      "Duplicate/overlap lookup: run a bounded grep/scan of /workspace/epics/E0007-repohub-gui/INDEX.md",
-    );
-    expect(prompt).toContain("do not read the full index into context");
+    expect(prompt).toContain("Epic path: /workspace/epics/E0007-repohub-gui");
+    expect(prompt).toContain("grep/scan the epic INDEX.md for task id/slug/title matches");
+    expect(prompt).toContain("Do not read the full epic INDEX.md into context");
     expect(prompt).not.toContain("Read for task lookup");
     expect(prompt).toContain("Prompt-specific task-creation prereads before drafting any ticket");
     expectOperatorOverrideProtocol(prompt);
@@ -1522,8 +1515,9 @@ describe("guided task creation prompt", () => {
     // epic.md remains a required preread.
     expect(prompt).toContain("read the selected epic epic.md (required)");
     // Bounded duplicate/overlap lookup instruction is present and strengthened.
-    expect(prompt).toContain("Duplicate/overlap lookup: run a bounded grep/scan");
-    expect(prompt).toContain("do not read the full index into context");
+    expect(prompt.split("grep/scan the epic INDEX.md for task id/slug/title matches")).toHaveLength(
+      2,
+    );
     expect(prompt).toContain("Do not read the full epic INDEX.md into context");
     expect(prompt).toContain(
       "Check the selected epic's current tasks for duplicate or overlapping work",
