@@ -106,7 +106,7 @@ class SmokeLaunchTests(unittest.TestCase):
         self.selection = selection
         self.hook = self.root / "hostile hook"
         self.hook.write_text('export PIVAN_WORKSPACE_ROOT=/wrong-from-hook\ntouch "$HOME/hook-ran"\n')
-        self.env = dict(os.environ, HOME=str(self.home), PATH=str(self.repo / "bin") + os.pathsep + os.environ['PATH'], BASH_ENV=str(self.hook), ENV=str(self.hook), TAURI_CONFIG='bad-config', PIVAN_TASK_PATH='/live/task', PIVAN_SOURCE_WORKTREE='/live/source', PIVAN_GUI_TASK_CREATED_CHANNEL='/live/channel', PIVAN_WORKSPACE_ROOT='/live/workspace', OPENAI_API_KEY='sentinel-secret')
+        self.env = dict(os.environ, HOME=str(self.home), PATH=str(self.repo / "bin") + os.pathsep + os.environ['PATH'], BASH_ENV=str(self.hook), ENV=str(self.hook), TAURI_CONFIG='bad-config', PIVAN_TASK_PATH='/live/task', PIVAN_SOURCE_WORKTREE='/live/source', PIVAN_GUI_TASK_CREATED_CHANNEL='/live/channel', PIVAN_WORKSPACE_ROOT='/live/workspace', OPENAI_API_KEY='sentinel-secret', PIVAN_PI_RPC_SOURCE='system', PIVAN_RPC_FIXTURE='guided-prompt-capture')
         # The shared selector must see the actual CI/contributor Python.
         self.env.pop("PIVAN_HARNESS_PYTHON", None)
         self.env['PIVAN_APP_OPERATIONS_CLI'] = '/hostile/override'
@@ -237,6 +237,8 @@ else:
         self.assertNotIn('PIVAN_APP_OPERATIONS_CLI', env)
         self.assertNotIn('PYTHONPATH', env)
         self.assertNotIn('PIVAN_HARNESS_RUNTIME_ROOT', env)
+        self.assertNotIn('PIVAN_PI_RPC_SOURCE', env)
+        self.assertNotIn('PIVAN_RPC_FIXTURE', env)
         self.assertEqual(env['PIVAN_WORKSPACE_ROOT'], str(self.fixture.resolve()))
         self.assertEqual(env['HOME'], str(run / 'home'))
         self.assertEqual(env['PIVAN_STATE_LOG_DIR'], str(run / 'state-log'))
@@ -487,6 +489,7 @@ else:
         self.source_package()
         for kind, filename, marker in (
             ('simple-kanban', 'simple_kanban_rpc_driver.py', '# Disposable simple Kanban rollback smoke\n'),
+            ('guided-prompt-capture', 'guided_prompt_capture_rpc_driver.py', '# Disposable guided-prompt capture workspace\n'),
             ('task-created', 'task_created_rpc_driver.py', '# Disposable task-created smoke workspace\n'),
             ('task-ready', 'task_ready_rpc_driver.py', '# Disposable task-created smoke workspace\n'),
             ('task-create-session', 'task_create_session_rpc_driver.py', '# Disposable task-created smoke workspace\n'),
@@ -508,6 +511,22 @@ else:
                     self.assertNotEqual(result.returncode, 0)
                     self.assertIn('requires its disposable fixture', result.stderr)
                     self.assertFalse((self.scratch / instance).exists())
+
+    def test_capture_driver_escape_and_unknown_selection_fail_before_launch(self):
+        self.source_package()
+        driver = self.repo / 'tools/pivan-harness/tests/fixtures/guided_prompt_capture_rpc_driver.py'
+        driver.parent.mkdir(parents=True)
+        external = self.root / 'external-driver.py'
+        external.write_text('raise AssertionError("must never run")\n')
+        driver.symlink_to(external)
+        (self.fixture / 'AGENTS.md').write_text('# Disposable guided-prompt capture workspace\n')
+        result = self.start(extra=('--source-harness', '--rpc-fixture', 'guided-prompt-capture'))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse((self.scratch / 'one').exists())
+        result = self.start(extra=('--source-harness', '--rpc-fixture', 'arbitrary-driver'))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('invalid choice', result.stderr)
+        self.assertFalse((self.scratch / 'one').exists())
 
     def test_actual_source_package_capabilities_probe(self):
         selection = launcher.source_harness_probe({'PATH': os.defpath})
