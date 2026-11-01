@@ -1,0 +1,179 @@
+#!/usr/bin/env python3
+"""Drive real compiled Create prompts in an already admitted disposable capture app.
+
+Usage: python3 scripts/smoke_guided_prompt_capture.py /absolute/capture-root --instance captureapp
+No source instrumentation, provider calls, screenshots or publication assertions inferred from UI text.
+"""
+import argparse
+import json
+from pathlib import Path
+import subprocess
+import time
+import urllib.error
+import urllib.request
+
+REPO = Path(__file__).resolve().parent.parent
+OPERATOR = "Synthetic operator `{{operator}}`\nsecond operator line $literal"
+TEMPLATE = "Synthetic template `{{literal}}`\nsecond template line"
+# Synthetic one-pixel PNG; dispatch fidelity, not image decoding certification.
+PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII="
+
+
+def assert_no_operational_effects(home, workspace):
+    # Native autostart provisioning adds ready-capability.json, not a ready request.
+    forbidden = ("receipt-*.json", "ready-*.json", "request-*.json", "outcome-*.json", "kanban__*.jsonl")
+    found = [str(path) for pattern in forbidden for path in home.rglob(pattern)
+             if path.name != "ready-capability.json"]
+    assert not found, found
+    assert not (workspace / ".pivan").exists()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("root", type=Path)
+    parser.add_argument("--instance", default="captureapp")
+    args = parser.parse_args()
+    root = args.root.resolve(strict=True)
+    run = root / args.instance
+    receipt = json.loads((run / "receipt.json").read_text())
+    workspace = root / "scenario/ws"
+    assert receipt["status"] == "ready" and receipt["workspace"] == str(workspace)
+    assert receipt["harness"]["checkout"] == str(REPO)
+    assert (workspace / "AGENTS.md").read_text() == "# Disposable guided-prompt capture workspace\n"
+    url = f"http://127.0.0.1:{receipt['ports'][2]}/command"
+    evidence = run / "prompt-smoke.jsonl"
+    assert not evidence.exists(), "scenario must run once in a fresh app; inspect partial evidence instead of replaying launches"
+    evidence.touch(mode=0o600)
+
+    def log(value):
+        with evidence.open("a") as stream:
+            stream.write(json.dumps(value) + "\n")
+
+    def bridge(kind, **fields):
+        command = {"type": kind, **fields}
+        request = urllib.request.Request(url, json.dumps(command).encode(), {"Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(request, timeout=40) as response:
+                value = json.load(response)
+        except urllib.error.HTTPError as error:
+            log({"command": command, "httpStatus": error.code, "body": error.read(16384).decode(errors="replace")})
+            raise
+        log({"command": command, "response": value})
+        assert value.get("ok") is True and value.get("result", {}).get("ok") is True, value
+        return value["result"]
+
+    def click(selector):
+        return bridge("click-selector", selector=selector)
+
+    def set_value(selector, value):
+        return bridge("set-input-value", selector=selector, value=value)
+
+    def wait_selector(selector):
+        return bridge("wait-for-selector", selector=selector, timeoutMs=15000, responseTimeoutMs=16000)
+
+    def git(*parts):
+        return subprocess.run(["git", "-C", str(workspace), *parts], check=True, capture_output=True).stdout.decode().strip()
+
+    baseline = {"head": git("rev-parse", "HEAD"), "remote": git("ls-remote", "origin", "refs/heads/main"),
+                "tasks": sorted(str(path.relative_to(workspace)) for path in workspace.glob("epics/*/T*"))}
+    assert not git("status", "--porcelain")
+    log({"baseline": baseline})
+
+    def captured(count):
+        deadline = time.monotonic() + 20
+        while time.monotonic() < deadline:
+            files = sorted((run / "captures").glob("*/request-*.json"))
+            if len(files) == count:
+                return [json.loads(path.read_text()) for path in files]
+            time.sleep(0.1)
+        raise AssertionError(f"expected {count} exact captures; inspect {run}")
+
+    def settled(expected_sessions):
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline:
+            lifecycle = bridge("get-dom-stats")["dom"]["lifecycle"]
+            assert lifecycle["sessionsWithErrors"] == 0, lifecycle
+            if lifecycle["connectedPiRpcSessions"] == expected_sessions and lifecycle["runningPiRpcSessions"] == 0:
+                return
+            time.sleep(0.1)
+        raise AssertionError("captured request did not settle in the actual app")
+
+    previous_launch_second = None
+
+    def new_guided(template=False, attachment=False):
+        nonlocal previous_launch_second
+        click('[aria-label="New AI Session"]')
+        click('input[value="create-task"]')
+        set_value('[role="combobox"][aria-label="Epic"]', "E9999")
+        click('[role="listbox"] [role="option"]')
+        set_value('[role="combobox"][aria-label="Task type"]', "Literal capture" if template else "General task")
+        wait_selector('[role="listbox"] [role="option"]')
+        click('[role="listbox"] [role="option"]')
+        set_value("#guided-task-idea", OPERATOR)
+        checkbox = '.new-pi-session-mode-dialog .kanban-start-stay-choice input'
+        # Fresh HOME starts opted out. Assert it rather than silently changing persisted intent.
+        wait_selector(checkbox + ":not(:checked)")
+        if attachment:
+            click(checkbox)
+            result = bridge("paste-test-image", selector="#guided-task-idea", name="synthetic.png", mimeType="image/png", dataBase64=PNG)
+            assert result["defaultPrevented"] is True
+            wait_selector('.guided-task-images img')
+        wait_selector('.new-pi-session-mode-dialog .primary-button:not(:disabled)')
+        # Production guided IDs have second precision (createGuidedTaskSessionId).
+        # Rapid automation must cross that boundary, not relaunch the same actor.
+        deadline = time.monotonic() + 2
+        while int(time.time()) == previous_launch_second:
+            assert time.monotonic() < deadline, "clock did not advance for unique guided actor"
+            time.sleep(0.05)
+        previous_launch_second = int(time.time())
+        click('.new-pi-session-mode-dialog .primary-button')
+
+    bridge("get-about-info")
+    bridge("wait-for-text", text="E9999", timeoutMs=15000, responseTimeoutMs=16000)
+    new_guided()
+    first, = captured(1)
+    message = first["request"]["message"]
+    assert OPERATOR in message and TEMPLATE not in message
+    assert "Autostart implementation — captured" not in message
+    assert not first["request"].get("images")
+    settled(1)
+    new_guided(template=True)
+    second = next(row for row in captured(2) if row["captureSessionId"] != first["captureSessionId"])
+    message = second["request"]["message"]
+    assert TEMPLATE in message and OPERATOR in message
+    assert message.index(TEMPLATE) < message.index(OPERATOR)
+    assert "Autostart implementation — captured" not in message
+    settled(2)
+    new_guided(attachment=True)
+    third = next(row for row in captured(3) if row["captureSessionId"] not in {first["captureSessionId"], second["captureSessionId"]})
+    assert len({first["sessionPath"], second["sessionPath"], third["sessionPath"]}) == 3
+    assert OPERATOR in third["request"]["message"]
+    assert "Autostart implementation — captured" in third["request"]["message"]
+    image, = third["request"]["images"]
+    assert image["mimeType"] == "image/png" and image["data"] == PNG
+    # Subsequent command-like input is just another captured prompt, never fixture control.
+    settled(3)
+    bridge("send-pi-input", text="complete")
+    records = captured(4)
+    subsequent, = [row for row in records if row["sequence"] == 2]
+    assert subsequent["request"]["message"] == "complete"
+    assert subsequent["sessionPath"] == third["sessionPath"]
+    bridge("get-dom-stats")
+    bridge("get-memory")
+    settled(3)
+    # Keep all three independent capture actors inspectable until owned supervisor shutdown.
+    # This dispatch scenario does not certify the separate per-session Close UI.
+    assert git("rev-parse", "HEAD") == baseline["head"]
+    assert git("ls-remote", "origin", "refs/heads/main") == baseline["remote"]
+    assert not git("status", "--porcelain")
+    assert sorted(str(path.relative_to(workspace)) for path in workspace.glob("epics/*/T*")) == baseline["tasks"] == []
+    # Native may provision empty channels. Nothing may emit publication/Start/delegation/worker evidence.
+    assert_no_operational_effects(run / "home", workspace)
+    log({"result": "passed", "captures": 4, "sessions": 3, "head": baseline["head"],
+         "zeroEffects": True, "screenshot": "not applicable — exact RPC payload and Git/channel/process evidence prove transport; no UI behavior changed"})
+    print(f"PASS: General opt-out, literal template+operator, synthetic image+autostart, inert follow-up; zero publication/Start effects. Evidence: {evidence}")
+    print("Stop this app through launch_dev_smoke.sh stop; smoke does not own supervisor shutdown.")
+
+
+if __name__ == "__main__":
+    main()

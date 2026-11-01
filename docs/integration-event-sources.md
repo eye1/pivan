@@ -311,6 +311,68 @@ env -u BASH_ENV -u ENV scripts/launch_dev_smoke.sh stop --run-dir "$ROOT/receipt
 
 The driver refuses publication unless the selected workspace has its disposable marker. The supervised fixture requires an explicit source-harness choice and never inherits a provider override. The executable smoke asserts real task headers, finalized Plan content, two independent origins, native acknowledgments and close/reopen recovery. It also verifies that no terminal evidence/selector was published or created across planning-cost writes (null scheduler/owner), artifact changes and Resume. Inspect its captured screenshot before accepting visual evidence. Keep logs under the task scratch root; stop only the task-owned dev instance afterward. This is deterministic integration evidence, not an LLM/provider or historical incident reproduction.
 
+### Nonpublishing guided prompt dispatch smoke
+
+For prompt-layout/attachment dispatch checks that must **not** publish a ticket,
+select the separate `guided-prompt-capture` fixture. Unlike `task-created`,
+`task-ready` and `task-create-session`, it records the entire observed RPC prompt
+request and immediately emits normal settlement events without interpreting the
+message, invoking a helper or using a provider. `complete`, `finalize`, `replay`,
+questionnaire answers and helper-looking strings are inert data. This proves
+compiled Create-dialog dispatch, not creator behavior, image decoding, publication,
+implementation completion or autostart authority.
+
+From a prepared source checkout, use a **new** absolute synthetic scratch child:
+
+```bash
+ROOT=/absolute/workspace/tmp/E0001/T0202/capture-smoke
+python3 tools/pivan-harness/tests/fixtures/guided_prompt_capture_rpc_driver.py --prepare "$ROOT"
+env -u BASH_ENV -u ENV scripts/launch_dev_smoke.sh start \
+  --scratch "$ROOT" --workspace "$ROOT/scenario/ws" --instance captureapp \
+  --port 15902 --hmr-port 15903 --bridge-port 18902 \
+  --source-harness --rpc-fixture guided-prompt-capture --timeout 900
+python3 scripts/smoke_guided_prompt_capture.py "$ROOT" --instance captureapp
+env -u BASH_ENV -u ENV scripts/launch_dev_smoke.sh stop --run-dir "$ROOT/captureapp"
+```
+
+Preparation initializes only an empty local Git scaffold/bare origin and one
+synthetic literal template. The repeatable scenario uses the actual Create dialog
+for General opt-out, literal template plus operator additions, synthetic PNG plus
+autostart opt-in, and an inert follow-up. It checks exact payloads and unchanged
+workspace/remote Git, no tasks, receipts, Start/delegation requests or worker
+sessions. Native provisioning of an empty receipt channel and its
+`ready-capability.json` descriptor is allowed, not a ready/Start request. The
+scenario crosses the existing second-precision guided-ID boundary between launches,
+retains three idle actors until supervisor shutdown, and does not certify the
+separate per-session Close UI. The fixture schedules events 250 ms after the RPC
+acknowledgment so real post-registration subscribers can observe settlement.
+Always run owned `stop`, including after a failed scenario; never retry session-creating
+commands blindly. Inspect retained `prompt-smoke.jsonl`, launcher logs and captures
+on failure. Captured RPC/DOM/memory plus Git/channel evidence is stronger than a
+screenshot for this nonvisual transport contract; it is not visual UI certification.
+
+Private records live at `<run>/captures/<captureSessionId>/request-NNNN.json`,
+mode 0600 inside mode-0700 directories, atomically visible without overwrite.
+Schema v1 fields are `schemaVersion`, `fixture`, `sessionPath`, `sessionId`,
+`captureSessionId`, `requestId` (null if absent), `sequence` (1-based) and the
+**complete** `request` JSON object, including supplied image data. A separate
+capture-session ID distinguishes process restarts/resumed session paths. Captures
+are synthetic/local-only, never committed or uploaded. The marker is specific to
+this fixture; launcher source-harness, path/symlink, fresh-instance, environment
+and owned-shutdown admission remain unchanged. There is no inherited recorder
+switch, arbitrary driver/output path or production recording feature.
+
+Limits: 1 MiB per incoming RPC line, 1 MiB + 16 KiB per serialized envelope,
+32 prompts and four envelope-maxima total bytes per capture session, at most
+16 capture sessions per run. Overflow, malformed/nonfinite/nonserializable data
+and artifact-write errors are rejected, never truncated or silently rolled over.
+Failed capture emits an unsuccessful response/error and settlement then exits
+nonzero; startup admission failures exit nonzero before RPC. No failure falls
+back to publication or a provider. A successful settlement means capture only;
+read the actual artifact and independent no-effect assertions before claiming a
+successful smoke. Existing publishing smoke above remains independently required
+when its behavior is affected.
+
 ## File watcher artifact and git metadata refresh
 
 [Workspace browsing](workspace-browsing.md) owns the pure route snapshot and keyed

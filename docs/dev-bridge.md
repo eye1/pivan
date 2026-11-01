@@ -177,6 +177,17 @@ native default insertion. Combine with input/default-insertion regressions and n
 send/source-lifetime fixtures; launch isolation alone proves no Pi/provider behavior. Inspect captured PNGs and retain local textual evidence with the
 compatibility `pr_smoke_assets.sh` helper; never promote new images into Git.
 
+#### Nonpublishing guided Create capture (T0202)
+
+Use the explicit source-only `--rpc-fixture guided-prompt-capture` for real
+compiled prompt/attachment dispatch without publication/provider execution.
+[Setup, bounded private capture schema and repeatable scenario](integration-event-sources.md#nonpublishing-guided-prompt-dispatch-smoke)
+use the same disposable launcher and owned shutdown above. Never repurpose the
+publishing `task-created` fixture or temporarily instrument it for capture-only
+checks. Use synthetic inputs only; captures remain local scratch, never uploads.
+This fixture proves dispatch/settlement and absence of operational effects, not
+creator behavior, image decoding or actual implementation autostart.
+
 #### Scheduler presentation smoke (T1247)
 
 On a disposable development/full-bridge app, `raw '{"type":"scheduler-smoke"}'`
