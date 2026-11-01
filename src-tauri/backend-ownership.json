@@ -1289,10 +1289,6 @@
         "owner": "outer:task-authority",
         "reason": "Static command/state/startup wiring to the named native owner (including resolved re-export origin)."
       },
-      "src/tool_boundary_guard.rs": {
-        "owner": "outer:pi-live",
-        "reason": "Static command/state/startup wiring to the named native owner (including resolved re-export origin)."
-      },
       "src/webview_origin.rs": {
         "owner": "outer:native-platform",
         "reason": "Static command/state/startup wiring to the named native owner (including resolved re-export origin)."
@@ -2069,10 +2065,6 @@
       },
       "src/task_successor.rs": {
         "owner": "outer:task-authority",
-        "reason": "Static command/state/startup wiring to the named native owner (including resolved re-export origin)."
-      },
-      "src/tool_boundary_guard.rs": {
-        "owner": "outer:pi-live",
         "reason": "Static command/state/startup wiring to the named native owner (including resolved re-export origin)."
       },
       "src/workspace_ops.rs": {

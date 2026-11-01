@@ -126,7 +126,6 @@ pub fn run() {
         .manage(Arc::new(LocalCiHistory::default()))
         .manage(RpcGlobalState::new())
         .manage(pi_auth_ops::PiAuthOperationRegistry::default())
-        .manage(tool_boundary_guard::ToolBoundaryGuardState::default())
         .setup(|app| setup_app_runtime(app))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
@@ -217,6 +216,7 @@ pub fn run() {
             transport::stop_task_retention_scheduler,
             transport::pi_rpc_start_session,
             transport::set_tool_boundary_guard_enabled,
+            transport::get_tool_boundary_guard_enabled,
             transport::pi_rpc_update_session_shell_context,
             transport::pi_rpc_task_created_snapshot,
             transport::pi_rpc_task_ready,

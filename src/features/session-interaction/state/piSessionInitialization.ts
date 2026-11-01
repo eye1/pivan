@@ -32,6 +32,9 @@ export function startSessionConnection(state: PiRpcState, action: PayloadAction<
   const sid = action.payload;
   state.sessions[sid] ??= createInitialSessionState(sid);
   const session = state.sessions[sid];
+  state.connectionSequence = (state.connectionSequence ?? 0) + 1;
+  session.connectionGeneration = state.connectionSequence;
+  session.toolBoundaryGuard = undefined;
   session.sessionTiming = undefined;
   session.sessionUsage = null;
   session.sessionCompactionCount = null;
@@ -46,6 +49,7 @@ export function recoverLiveFacts(
   state: PiRpcState,
   action: PayloadAction<{
     sessionId: string;
+    toolBoundaryGuardEnabled?: boolean | null;
     running: boolean;
     compacting: boolean;
     tools: string[];
@@ -62,6 +66,14 @@ export function recoverLiveFacts(
   const session = state.sessions[sessionId];
   if (!session) return;
   session.isConnected = true;
+  if (typeof action.payload.toolBoundaryGuardEnabled === "boolean") {
+    session.toolBoundaryGuard = {
+      enabled: action.payload.toolBoundaryGuardEnabled,
+      applying: false,
+      requestId: 0,
+      error: null,
+    };
+  }
   session.sessionCost = null;
   session.isRunning = running;
   session.status = running ? "running" : "idle";

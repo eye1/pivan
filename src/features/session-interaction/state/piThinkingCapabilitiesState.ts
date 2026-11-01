@@ -1,6 +1,15 @@
 import type { PayloadAction } from "@reduxjs/toolkit";
 import type { PiRpcState } from "./piRpcSlice";
 
+export interface PiThinkingCapabilitiesState {
+  requestId?: number;
+  model: string | null;
+  levels: string[];
+  status: "loading" | "ready" | "unavailable";
+  warning: string | null;
+  fetchedAt: number | null;
+}
+
 type Request = { sessionId: string; model: string | null; requestId?: number };
 export function requestThinkingCapabilities(state: PiRpcState, action: PayloadAction<Request>) {
   const { sessionId, model, requestId } = action.payload;

@@ -128,29 +128,30 @@ describe("registered live guard", () => {
     expect(live.warming()).toEqual({ action: "stop" });
   });
 
-  it("updates existing, Kanban-equivalent, new and resumed handlers on the next call", () => {
-    const publish = config();
-    const existing = [session(), session()];
-    for (const enabled of [true, false, true]) {
-      publish(JSON.stringify({ schemaVersion: 1, enabled }));
-      for (const current of [...existing, session(), session()]) {
-        current.notify.mockClear();
-        const result = current.evaluate();
-        if (enabled) {
-          expect(result).toMatchObject({ block: true });
-          expect(current.notify).toHaveBeenCalledOnce();
-        } else {
-          expect(result).toBeUndefined();
-          expect(current.notify).not.toHaveBeenCalled();
-        }
-      }
+  it("reads only the originating child config on every next call, independent of other children", () => {
+    const publishA = config();
+    const pathA = process.env.PIVAN_TOOL_BOUNDARY_GUARD_CONFIG!;
+    publishA('{"schemaVersion":1,"enabled":true}');
+    const a = session();
+    const publishB = config();
+    const pathB = process.env.PIVAN_TOOL_BOUNDARY_GUARD_CONFIG!;
+    publishB('{"schemaVersion":1,"enabled":true}');
+    const b = session();
+    // These inert invocations simulate distinct child environment bindings. Native
+    // fixtures separately prove actual spawn paths/defaults; no tool is executed.
+    for (const enabled of [false, true, false]) {
+      publishA(JSON.stringify({ schemaVersion: 1, enabled }));
+      vi.stubEnv("PIVAN_TOOL_BOUNDARY_GUARD_CONFIG", pathA);
+      a.notify.mockClear();
+      if (enabled) expect(a.evaluate()).toMatchObject({ block: true });
+      else expect(a.evaluate()).toBeUndefined();
+      expect(a.notify.mock.calls.length).toBe(enabled ? 1 : 0);
+      vi.stubEnv("PIVAN_TOOL_BOUNDARY_GUARD_CONFIG", pathB);
+      expect(b.evaluate()).toMatchObject({ block: true });
     }
-  });
-
-  it("starts off on the first call when hydrated off", () => {
-    const publish = config();
-    publish('{"schemaVersion":1,"enabled":false}');
-    expect(session().evaluate()).toBeUndefined();
+    const publishResumed = config();
+    publishResumed('{"schemaVersion":1,"enabled":true}');
+    expect(session().evaluate()).toMatchObject({ block: true });
   });
 
   it.each([

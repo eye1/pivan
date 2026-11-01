@@ -86,7 +86,8 @@
     "app",
     "state"
   ],
-  "set_tool_boundary_guard_enabled": ["enabled", "app", "state"],
+  "set_tool_boundary_guard_enabled": ["session_id", "enabled", "state"],
+  "get_tool_boundary_guard_enabled": ["session_id", "state"],
   "pi_rpc_update_session_shell_context": ["session_id", "session_context", "state"],
   "pi_rpc_task_created_snapshot": [
     "session_id",

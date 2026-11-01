@@ -296,6 +296,38 @@ button.task-inline-link {
   min-width: 0;
 }
 
+.session-tool-boundary-guard {
+  margin-left: auto;
+  flex-shrink: 0;
+  position: relative;
+}
+
+.session-tool-boundary-guard-help {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.session-tool-boundary-guard input {
+  cursor: pointer;
+  accent-color: var(--text-heading);
+}
+
+.session-tool-boundary-guard-error {
+  position: absolute;
+  right: 0;
+  top: 100%;
+  z-index: 10;
+  width: min(320px, 70vw);
+  padding: 8px;
+  border: 1px solid var(--text-dim);
+  border-radius: 6px;
+  background: var(--bg-main, #26282c);
+  font-size: 12px;
+}
+
 .task-cockpit-epic-chip {
   font-size: 10px;
   letter-spacing: 0.04em;

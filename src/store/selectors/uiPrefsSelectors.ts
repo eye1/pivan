@@ -35,11 +35,6 @@ export function selectKanbanDetailTaskPath(s: RootState, workspace: WorkspaceSum
   return workspace && target?.workspaceRoot === workspace.root ? target.taskPath : null;
 }
 
-export const selectToolBoundaryGuardEnabled = (s: RootState) => s.uiPrefs.toolBoundaryGuardEnabled;
-export const selectToolBoundaryGuardApplying = (s: RootState) =>
-  s.uiPrefs.toolBoundaryGuardApplying;
-export const selectToolBoundaryGuardError = (s: RootState) => s.uiPrefs.toolBoundaryGuardError;
-
 export const selectMemoryIndicatorVisible = (s: RootState) => s.uiPrefs.memoryIndicatorVisible;
 
 export const selectWorkspaceError = (s: RootState) => s.uiPrefs.workspaceError;

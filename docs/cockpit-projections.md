@@ -32,6 +32,11 @@ receipt composition; they are not duplicated inside Cockpit. The aggregate parse
 barrel remains app composition for unmigrated consumers; Cockpit's artifact renderers
 import their own parser directly.
 
+The outer header accepts a thin session-control slot (T1486). The far-right
+Tool-boundary guard checkbox consumes the session-interaction owner, not task
+assignment or preferences; it remains available with “No live task.” Status, lane
+and progress stay in the existing left title block. No live target means no control.
+
 ## Operation semantics
 
 Artifact capabilities expose only session snapshots, task-path resolution, file reads

@@ -53,6 +53,7 @@ export interface RecoverySession {
   context: PiRpcShellContext | null;
 }
 export interface RecoveryAttachment {
+  toolBoundaryGuardEnabled?: boolean | null;
   measurement?: PiResponseMeasurement | null;
   stats?: { sessionId?: string; sessionFile?: string; cost?: number; tokens?: unknown } | null;
   sequence: number;

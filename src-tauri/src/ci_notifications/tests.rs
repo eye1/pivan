@@ -95,11 +95,7 @@ impl Fixture {
         let app = mock_builder()
             .manage(RpcGlobalState::new())
             .manage(crate::session_id_ops::SessionIdState::default())
-            .manage(crate::tool_boundary_guard::ToolBoundaryGuardState::default())
             .build(mock_context(noop_assets()))
-            .unwrap();
-        app.state::<crate::tool_boundary_guard::ToolBoundaryGuardState>()
-            .publish(&root.join("cache"), false)
             .unwrap();
         Self {
             _temp: temp,

@@ -1,33 +1,31 @@
-//! App-owned live projection of the frontend preference. Never restart authority.
+//! Live-session-owned atomic configuration. Never persistence or restart authority.
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 
-#[derive(Default)]
-pub(crate) struct ToolBoundaryGuardState(Mutex<Option<tempfile::TempDir>>);
+pub(crate) struct SessionToolBoundaryGuard {
+    directory: tempfile::TempDir,
+    enabled: bool,
+}
 
-impl ToolBoundaryGuardState {
-    pub(crate) fn publish(&self, cache_root: &Path, enabled: bool) -> Result<(), String> {
-        let mut directory = self.0.lock().map_err(|e| e.to_string())?;
-        // Keep new state local until publication succeeds. Existing sessions keep the
-        // previous complete file if creation, writing, or atomic replacement fails.
-        let fresh = if directory.is_none() {
-            std::fs::create_dir_all(cache_root).map_err(|e| e.to_string())?;
-            Some(
-                tempfile::Builder::new()
-                    .prefix("tool-boundary-")
-                    .tempdir_in(cache_root)
-                    .map_err(|e| e.to_string())?,
-            )
-        } else {
-            None
+impl SessionToolBoundaryGuard {
+    /// Publish protection before a child can inherit the path or execute tools.
+    pub(crate) fn new(cache_root: &Path) -> Result<Self, String> {
+        std::fs::create_dir_all(cache_root).map_err(|e| e.to_string())?;
+        let directory = tempfile::Builder::new()
+            .prefix("tool-boundary-")
+            .tempdir_in(cache_root)
+            .map_err(|e| e.to_string())?;
+        let mut guard = Self {
+            directory,
+            enabled: true,
         };
-        let root = directory
-            .as_ref()
-            .or(fresh.as_ref())
-            .ok_or("Tool-boundary runtime directory unavailable")?
-            .path();
-        let mut staged = tempfile::NamedTempFile::new_in(root).map_err(|e| e.to_string())?;
+        guard.publish(true)?;
+        Ok(guard)
+    }
+
+    pub(crate) fn publish(&mut self, enabled: bool) -> Result<(), String> {
+        let mut staged =
+            tempfile::NamedTempFile::new_in(self.directory.path()).map_err(|e| e.to_string())?;
         write!(
             staged,
             "{}",
@@ -35,23 +33,18 @@ impl ToolBoundaryGuardState {
         )
         .map_err(|e| e.to_string())?;
         staged
-            .persist(root.join("config.json"))
+            .persist(self.config_path())
             .map_err(|e| e.to_string())?;
-        if let Some(fresh) = fresh {
-            *directory = Some(fresh);
-        }
+        self.enabled = enabled;
         Ok(())
     }
 
-    pub(crate) fn config_path(&self) -> Result<PathBuf, String> {
-        self.0
-            .lock()
-            .map_err(|e| e.to_string())?
-            .as_ref()
-            .map(|directory| directory.path().join("config.json"))
-            .ok_or_else(|| {
-                "Tool-boundary guard preference is not initialized. Retry in App Settings.".into()
-            })
+    pub(crate) fn enabled(&self) -> bool {
+        self.enabled
+    }
+
+    pub(crate) fn config_path(&self) -> PathBuf {
+        self.directory.path().join("config.json")
     }
 }
 
@@ -59,52 +52,52 @@ impl ToolBoundaryGuardState {
 mod tests {
     use super::*;
 
+    fn read(guard: &SessionToolBoundaryGuard) -> serde_json::Value {
+        serde_json::from_str(&std::fs::read_to_string(guard.config_path()).unwrap()).unwrap()
+    }
+
     #[test]
-    fn hydration_and_updates_share_one_path_for_all_sessions() {
+    fn new_and_resumed_workers_are_enabled_and_update_drop_isolated() {
         let cache = tempfile::tempdir().unwrap();
-        let state = ToolBoundaryGuardState::default();
-        assert!(state.config_path().is_err());
-        state.publish(cache.path(), false).unwrap();
-        let first = state.config_path().unwrap();
-        let second = state.config_path().unwrap();
-        for enabled in [false, true, false, true] {
-            state.publish(cache.path(), enabled).unwrap();
-            assert_eq!(first, state.config_path().unwrap());
-            for session in [&first, &second, &state.config_path().unwrap()] {
-                let value: serde_json::Value =
-                    serde_json::from_str(&std::fs::read_to_string(session).unwrap()).unwrap();
-                assert_eq!(
-                    value,
-                    serde_json::json!({"schemaVersion": 1, "enabled": enabled})
-                );
-            }
+        let mut a = SessionToolBoundaryGuard::new(cache.path()).unwrap();
+        let b = SessionToolBoundaryGuard::new(cache.path()).unwrap();
+        assert_ne!(a.config_path(), b.config_path());
+        assert_eq!(
+            read(&a),
+            serde_json::json!({"schemaVersion":1,"enabled":true})
+        );
+        let path = a.config_path();
+        for enabled in [false, true, false] {
+            a.publish(enabled).unwrap();
+            assert_eq!(a.config_path(), path);
+            assert_eq!(read(&a)["enabled"], enabled);
+            assert_eq!(read(&b)["enabled"], true);
         }
-        let other_app = ToolBoundaryGuardState::default();
-        other_app.publish(cache.path(), false).unwrap();
-        assert_ne!(first, other_app.config_path().unwrap());
+        drop(a);
+        assert!(!path.exists());
+        assert_eq!(read(&b)["enabled"], true);
+        let resumed = SessionToolBoundaryGuard::new(cache.path()).unwrap();
+        assert_eq!(read(&resumed)["enabled"], true);
     }
 
     #[test]
-    fn failed_initialization_does_not_allow_startup() {
+    fn failed_initialization_refuses_startup() {
         let file = tempfile::NamedTempFile::new().unwrap();
-        let state = ToolBoundaryGuardState::default();
-        assert!(state.publish(file.path(), false).is_err());
-        assert!(state.config_path().is_err());
+        assert!(SessionToolBoundaryGuard::new(file.path()).is_err());
     }
 
     #[test]
-    fn failed_replacement_reports_error_and_allows_retry() {
+    fn failed_replacement_keeps_confirmed_value_and_allows_retry() {
         let cache = tempfile::tempdir().unwrap();
-        let state = ToolBoundaryGuardState::default();
-        state.publish(cache.path(), true).unwrap();
-        let path = state.config_path().unwrap();
-        let original = std::fs::read_to_string(&path).unwrap();
-        // Force rename failure deterministically, even when tests run as root.
+        let mut guard = SessionToolBoundaryGuard::new(cache.path()).unwrap();
+        let path = guard.config_path();
         std::fs::remove_file(&path).unwrap();
         std::fs::create_dir(&path).unwrap();
-        assert!(state.publish(cache.path(), false).is_err());
+        assert!(guard.publish(false).is_err());
+        assert!(guard.enabled());
         std::fs::remove_dir(&path).unwrap();
-        std::fs::write(&path, original).unwrap();
-        state.publish(cache.path(), true).unwrap();
+        guard.publish(false).unwrap();
+        assert!(!guard.enabled());
+        assert_eq!(read(&guard)["enabled"], false);
     }
 }

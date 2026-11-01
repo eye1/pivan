@@ -81,6 +81,7 @@ const bootstrap: RecoveryBootstrap = {
   },
 };
 const attachment: RecoveryAttachment = {
+  toolBoundaryGuardEnabled: false,
   sequence: 20,
   runtime,
   history: {
@@ -132,6 +133,7 @@ beforeEach(() => {
     if (command === "frontend_recovery_inventory")
       return [{ sessionId: "survivor", cockpitSessionId: 24, context: null }];
     if (command === "frontend_recovery_attach") return attachment;
+    if (command === "get_tool_boundary_guard_enabled") return false;
     if (command === "pi_rpc_task_created_snapshot")
       return {
         capable: false,
@@ -214,6 +216,7 @@ function assertReadOnlyAttachment() {
       !command.startsWith("frontend_recovery_") &&
       ![
         "pi_rpc_send_raw",
+        "get_tool_boundary_guard_enabled",
         "source_browser",
         "pi_rpc_get_settings_snapshot",
         "pi_rpc_task_created_snapshot",

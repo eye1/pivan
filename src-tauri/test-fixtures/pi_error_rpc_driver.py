@@ -76,7 +76,8 @@ def rpc():
             state["name"] = entry["name"]
     (root / "last-session-path").write_text(str(session))
     with (root / "processes.jsonl").open("a") as capture:
-        capture.write(json.dumps({"pid": os.getpid(), "sessionPath": str(session)}) + "\n")
+        guard_path = os.environ.get("PIVAN_TOOL_BOUNDARY_GUARD_CONFIG")
+        capture.write(json.dumps({"pid": os.getpid(), "sessionPath": str(session), "guardPath": guard_path, "startupGuard": json.loads(Path(guard_path).read_text()) if guard_path else None}) + "\n")
 
     def emit(event):
         with lock:

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { visibleCockpitTabs, type CockpitTabId } from "../domain/taskCockpitShell";
 import { packCockpitTabs } from "./cockpitTabLayout";
 import type { EpicSummary, TaskSummary } from "../../../types";
@@ -9,11 +9,13 @@ export function TaskCockpitHeader({
   task,
   isPlanning,
   kanbanLaneTitle,
+  sessionControl,
 }: {
   epic: EpicSummary | null;
   task: TaskSummary | null;
   isPlanning: boolean;
   kanbanLaneTitle?: string | null;
+  sessionControl?: ReactNode;
 }) {
   const planningChip = isPlanning ? (
     <span className="task-cockpit-planning-chip" aria-label="Guided task planning session">
@@ -39,6 +41,7 @@ export function TaskCockpitHeader({
           )}
         </div>
       </div>
+      {sessionControl}
     </section>
   );
 }

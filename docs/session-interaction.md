@@ -111,6 +111,23 @@ Verified task copies survive session disposal but expire with existing scratch c
 Never commit/upload images; keep essential interpretation in durable task text and keep
 submitted images separate from smoke `screenshots/`.
 
+## Per-session tool-boundary guard (T1486)
+
+The checkbox at the far right of the outer Cockpit header controls only the
+originating live string RPC identity, including taskless sessions. Hover/focus
+help explains next-tool-call effect, macOS privacy prompts and unchanged other
+permissions. Unknown/disconnected targets are disabled. The session Redux owner
+projects confirmed native state, pending desired value and retryable error; a
+connection generation and originating cockpit mapping reject late results after
+close, reconnect or remapping. Selection/task changes never write configuration.
+
+Every native Start/Resume prepares a distinct enabled config before spawning Pi.
+No choice is saved; the former App Settings preference and hydration barrier are
+removed. Legacy storage bytes are inert. Same-native frontend attachment reads the
+surviving confirmed value without a write or replacement worker. Atomic config
+replacement and extension next-call reads retain fail-protected classification;
+disabling this guard does not authorize filesystem access or enable cache warming.
+
 ## Thinking and global Pi configuration (T1261)
 
 The Session status-bar thinking indicator opens a dedicated model-aware picker for

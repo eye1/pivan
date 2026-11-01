@@ -146,6 +146,12 @@ impl Fixture {
         startup.launch(
             &lease,
             &mut PreparedSession {
+                tool_boundary_guard: Arc::new(Mutex::new(
+                    crate::tool_boundary_guard::SessionToolBoundaryGuard::new(
+                        &self.workspace.join("cache"),
+                    )
+                    .unwrap(),
+                )),
                 command,
                 shell_context_path: self.workspace.join("unused-context"),
                 task_created_channel: None,

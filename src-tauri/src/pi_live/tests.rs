@@ -167,7 +167,6 @@ fn native_start_stream_recover_abort_close_story_preserves_resource_ownership() 
     let app = mock_builder()
         .manage(RpcGlobalState::new())
         .manage(crate::session_id_ops::SessionIdState::default())
-        .manage(crate::tool_boundary_guard::ToolBoundaryGuardState::default())
         .build(mock_context(noop_assets()))
         .unwrap();
     let state = app.state::<RpcGlobalState>();
@@ -182,8 +181,12 @@ fn native_start_stream_recover_abort_close_story_preserves_resource_ownership() 
             app.state::<RpcGlobalState>(),
         )
     };
-    let error = start("failed-start").unwrap_err();
-    assert!(error.contains("preference is not initialized"));
+    let error = {
+        let _invalid_runtime =
+            EnvVarGuard::set("PIVAN_HARNESS_RUNTIME_ROOT", root.join("missing-runtime"));
+        start("failed-start").unwrap_err()
+    };
+    assert!(error.contains("Incompatible Pivan harness"));
     let rejection: JsonValue =
         serde_json::from_str(error.strip_prefix("PIVAN_PRESPAWN_REJECTED:").unwrap()).unwrap();
     assert_eq!(rejection["schemaVersion"], 1);
@@ -194,9 +197,6 @@ fn native_start_stream_recover_abort_close_story_preserves_resource_ownership() 
         !root.join("last-session-path").exists(),
         "failure launched a child"
     );
-    app.state::<crate::tool_boundary_guard::ToolBoundaryGuardState>()
-        .publish(&root.join("cache"), false)
-        .unwrap();
     let (sender, receiver) = mpsc::channel();
     let captured = Arc::new(Mutex::new(Vec::new()));
     for name in [
@@ -232,6 +232,91 @@ fn native_start_stream_recover_abort_close_story_preserves_resource_ownership() 
         }
     };
     let numeric = start("story").unwrap();
+    assert_eq!(state.tool_boundary_guard("story", None), Ok(true));
+    crate::transport::pi_rpc_send_raw_inner(
+        "story".into(),
+        r#"{"type":"get_state","id":"guard-first"}"#.into(),
+        app.handle().clone(),
+        app.state(),
+    )
+    .unwrap();
+    wait("fresh startup", &|name, value| {
+        name == "pi-rpc:response" && value["responseId"] == "guard-first"
+    });
+    assert_eq!(state.tool_boundary_guard("story", Some(false)), Ok(false));
+    assert!(state.tool_boundary_guard("foreign", Some(false)).is_err());
+    // Actual Resume preparation is the same protected-before-spawn boundary, not
+    // same-native document attachment. Use an isolated retained transcript.
+    let resumed_path = root.join("resumed.jsonl");
+    fs::write(&resumed_path, format!("{}\n", serde_json::json!({"type":"session", "version":3,"id":"resumed-fixture","cwd":workspace}))).unwrap();
+    crate::transport::pi_rpc_start_session_inner(
+        "resumed".into(),
+        None,
+        Some(resumed_path.to_string_lossy().into_owned()),
+        None,
+        crate::transport::StartAuthority::default(),
+        app.handle().clone(),
+        app.state(),
+    )
+    .unwrap();
+    assert_eq!(state.tool_boundary_guard("resumed", None), Ok(true));
+    let resumed_config = state
+        .0
+        .lock()
+        .unwrap()
+        .get("resumed")
+        .unwrap()
+        .tool_boundary_guard
+        .as_ref()
+        .unwrap()
+        .lock()
+        .unwrap()
+        .config_path();
+    let attached = recovery::attach(
+        &state,
+        "story",
+        fs::canonicalize(&workspace).unwrap().to_str().unwrap(),
+        || Ok(()),
+    )
+    .unwrap();
+    assert_eq!(
+        serde_json::to_value(attached).unwrap()["toolBoundaryGuardEnabled"],
+        false
+    );
+    // A read-only attachment never publishes a default or launches another worker.
+    assert_eq!(state.tool_boundary_guard("story", None), Ok(false));
+    crate::transport::pi_rpc_send_raw_inner(
+        "resumed".into(),
+        r#"{"type":"get_state","id":"guard-ready"}"#.into(),
+        app.handle().clone(),
+        app.state(),
+    )
+    .unwrap();
+    wait("resumed startup", &|name, value| {
+        name == "pi-rpc:response" && value["responseId"] == "guard-ready"
+    });
+    let processes: Vec<JsonValue> = fs::read_to_string(root.join("processes.jsonl"))
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(processes.len(), 2);
+    for process in &processes {
+        assert_eq!(
+            process["startupGuard"],
+            serde_json::json!({"schemaVersion":1,"enabled":true})
+        );
+    }
+    assert_ne!(processes[0]["guardPath"], processes[1]["guardPath"]);
+    crate::transport::pi_rpc_close_session_inner(
+        "resumed".into(),
+        app.handle().clone(),
+        app.state(),
+    )
+    .unwrap();
+    assert!(!resumed_config.exists());
+    assert!(state.tool_boundary_guard("resumed", Some(false)).is_err());
+    assert_eq!(state.tool_boundary_guard("story", None), Ok(false));
     let (pid, context) = {
         let sessions = state.0.lock().unwrap();
         let handle = sessions.get("story").unwrap();
@@ -483,11 +568,7 @@ fn lost_ui_resume_refuses_live_transcript_and_task_before_spawn_then_allows_dead
     let app = mock_builder()
         .manage(RpcGlobalState::new())
         .manage(crate::session_id_ops::SessionIdState::default())
-        .manage(crate::tool_boundary_guard::ToolBoundaryGuardState::default())
         .build(mock_context(noop_assets()))
-        .unwrap();
-    app.state::<crate::tool_boundary_guard::ToolBoundaryGuardState>()
-        .publish(&root.join("cache"), false)
         .unwrap();
     let session = root.join("owned.jsonl");
     let start = |id: &str, path: &Path, task: Option<&Path>| {
@@ -605,6 +686,7 @@ fn lost_ui_resume_refuses_live_transcript_and_task_before_spawn_then_allows_dead
 
 #[test]
 fn duplicate_registration_stops_owned_child_and_preserves_original_handle() {
+    let temporary = tempfile::tempdir().unwrap();
     let app = mock_builder().build(mock_context(noop_assets())).unwrap();
     let state = RpcGlobalState::new().0;
     let mut original = Command::new("/bin/cat")
@@ -629,6 +711,10 @@ fn duplicate_registration_stops_owned_child_and_preserves_original_handle() {
     let pid = child.id();
     assert_eq!(
         pi_live::install(NativeInstallation {
+            tool_boundary_guard: Arc::new(Mutex::new(
+                crate::tool_boundary_guard::SessionToolBoundaryGuard::new(temporary.path())
+                    .unwrap()
+            )),
             recovery: Default::default(),
             child,
             app_handle: app.handle().clone(),

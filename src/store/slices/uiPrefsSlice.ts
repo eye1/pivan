@@ -87,9 +87,6 @@ export interface UiPrefsState {
   };
   /** Presentation only; collection and current-run history remain mounted. */
   memoryIndicatorVisible: boolean;
-  toolBoundaryGuardEnabled: boolean;
-  toolBoundaryGuardApplying: boolean;
-  toolBoundaryGuardError: string | null;
   sidebarView: SidebarView;
   /** Files-local user intent, remembered only during this app session. */
   filesSubtab: "workspace" | "sources";
@@ -188,9 +185,6 @@ const initialState: UiPrefsState = {
   },
   workspaceAutoSync: { root: null, value: null, requestId: null, applying: false, error: null },
   memoryIndicatorVisible: true,
-  toolBoundaryGuardEnabled: true,
-  toolBoundaryGuardApplying: false,
-  toolBoundaryGuardError: null,
   kanbanDetailTarget: null,
   kanbanStayInKanbanByWorkspace: {},
   newSessionEpic: null,
@@ -224,7 +218,6 @@ export const uiPrefsSlice = createSlice({
   initialState: () => ({
     ...initialState,
     memoryIndicatorVisible: loadPref<unknown>("memory-indicator-visible", true) !== false,
-    toolBoundaryGuardEnabled: loadPref<unknown>("tool-boundary-guard-enabled", true) !== false,
     kanbanStayInKanbanByWorkspace: loadKanbanStayPreferences(),
     newSessionEpic: loadNewSessionEpic(),
     guidedCreateAutostart: loadPref<unknown>("guided-create-autostart", false) === true,
@@ -388,20 +381,6 @@ export const uiPrefsSlice = createSlice({
       if (state.workspaceAutoSync.requestId !== action.payload.requestId) return;
       state.workspaceAutoSync.applying = false;
       state.workspaceAutoSync.error = action.payload.error;
-    },
-    toolBoundaryGuardApplyStarted(state) {
-      state.toolBoundaryGuardApplying = true;
-      state.toolBoundaryGuardError = null;
-    },
-    toolBoundaryGuardApplied(state, action: PayloadAction<boolean>) {
-      state.toolBoundaryGuardApplying = false;
-      state.toolBoundaryGuardError = null;
-      state.toolBoundaryGuardEnabled = action.payload;
-      persistPref("tool-boundary-guard-enabled", action.payload);
-    },
-    toolBoundaryGuardApplyFailed(state, action: PayloadAction<string>) {
-      state.toolBoundaryGuardApplying = false;
-      state.toolBoundaryGuardError = action.payload;
     },
     guidedCreateAutostartChosen(state, action: PayloadAction<boolean>) {
       state.guidedCreateAutostart = action.payload;
@@ -637,9 +616,6 @@ export const {
   workspaceAutoSyncRequested,
   workspaceAutoSyncReceived,
   workspaceAutoSyncFailed,
-  toolBoundaryGuardApplyStarted,
-  toolBoundaryGuardApplied,
-  toolBoundaryGuardApplyFailed,
   newSessionEpicChosen,
   guidedCreateAutostartChosen,
   sidebarViewChanged,
