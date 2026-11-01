@@ -8,6 +8,8 @@ pivan-harness task-source-setup "$PIVAN_TASK_PATH"
 git -C "$PIVAN_TASK_SCRATCH/source-worktree" status --short --branch
 ```
 
+Creating a previously absent canonical task scratch leaf uses POSIX mode `0700` (owner-private), including through `task-scratch path --create` and source setup. Existing scratch permissions, contents and source aliases remain unchanged; parent permissions and the process umask are not modified. Existing non-private scratch still needs separately authorized preparation or a private child before use by privacy-sensitive consumers; their checks are not relaxed. This is source-first behavior: installed callers need a separately authorized compatible app/runtime update, not an inline patch or migration.
+
 Updated Pi Bash context exports `PIVAN_TASK_SCRATCH` without creating it. Source setup lazily creates `source-worktree` and `source-worktrees/<normalized-repo>` aliases under that root. Physical Git worktrees remain in their app-owned location. Root aliases win; one-repo defaults and indexed multi-repo variables preserve their meanings. Multi-repo metadata never gets a default merely because only one alias is currently available. Invalid/unknown task context resets exports instead of guessing.
 
 ## Automatic terminal-task retention
