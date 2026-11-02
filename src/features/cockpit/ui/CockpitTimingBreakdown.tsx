@@ -97,7 +97,10 @@ export function CockpitTimingBreakdown({
           </div>
         ))}
       </dl>
-      {mismatch && <p className="cockpit-timing-note">{mismatch}</p>}
+      {/* Keep the compact note row mounted so live discrepancies do not move adjacent widgets. */}
+      <p className="cockpit-timing-note" aria-hidden={mismatch ? undefined : true}>
+        {mismatch}
+      </p>
     </section>
   );
 }

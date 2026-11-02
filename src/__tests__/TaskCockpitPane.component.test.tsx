@@ -349,7 +349,10 @@ it("forwards session-owned response measurements through the connected General w
   expect(statistics.querySelector("dl > div > dt")?.textContent).toBe("Cost");
   expect(within(statistics).getByText("Calls").parentElement?.textContent).toBe("Calls5");
   expect(statistics.textContent).not.toMatch(/pending|Retries|Failures|other/);
-  expect(statistics.querySelector("p, h3")).toBeNull();
+  expect(statistics.querySelector("p:not(:empty), h3")).toBeNull();
+  expect(statistics.querySelector(".cockpit-timing-note")?.getAttribute("aria-hidden")).toBe(
+    "true",
+  );
   expect(statistics.textContent).not.toContain("Last 20 tok/s");
   fireEvent.click(screen.getByRole("button", { name: /^Session/ }));
   fireEvent.click(screen.getByRole("button", { name: "Indicators" }));

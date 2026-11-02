@@ -733,7 +733,7 @@ button.task-inline-link {
 .cockpit-call-statistics {
   container: cockpit-statistics / inline-size;
   flex-shrink: 0;
-  padding: 16px;
+  padding: 12px;
   border: 1px solid #42454b;
   border-radius: 10px;
   background: linear-gradient(180deg, rgba(42, 44, 49, 0.98), rgba(32, 34, 38, 0.98));
@@ -741,7 +741,7 @@ button.task-inline-link {
 
 .cockpit-call-statistics-layout {
   display: grid;
-  gap: 16px;
+  gap: 12px;
 }
 
 .cockpit-call-statistics-metrics {
@@ -753,18 +753,18 @@ button.task-inline-link {
   min-width: 0;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px 16px;
+  gap: 10px 12px;
+  max-width: 300px;
   margin: 0;
   font-size: 11px;
 }
 
-/* Five real metrics in equal thirds; Output stays beneath Cache hit. */
+/* Five real metrics; Output stays beneath Cache hit in the three-column layout. */
 .cockpit-call-statistics-values > div {
   min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 3px;
-  overflow-wrap: anywhere;
 }
 
 .cockpit-call-statistics-values > div:focus-visible {
@@ -782,45 +782,49 @@ button.task-inline-link {
   font-size: 13px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .cockpit-call-statistics-extra {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 24px;
-  margin-top: 14px;
-  padding-top: 12px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  margin-top: 10px;
+  padding-top: 8px;
   border-top: 1px solid #42454b;
 }
 
 .cockpit-call-statistics-extra > div {
   flex-direction: row;
-  flex-wrap: wrap;
   align-items: baseline;
   gap: 3px 8px;
 }
 
 .cockpit-timing {
-  --cockpit-timing-size: 116px;
+  --cockpit-timing-size: 104px;
   display: grid;
-  grid-template-columns: var(--cockpit-timing-size) minmax(0, 1fr);
+  grid-template-columns: max-content minmax(0, 1fr);
   align-content: center;
   align-items: center;
-  gap: 12px 20px;
+  gap: 6px 12px;
   max-width: 100%;
   min-width: 0;
-  padding-top: 16px;
+  padding-top: 12px;
   border-top: 1px solid #42454b;
   font-size: 11px;
 }
 
 .cockpit-timing-chart {
   position: relative;
-  width: var(--cockpit-timing-size);
-  height: var(--cockpit-timing-size);
+  display: grid;
+  place-items: center;
+  min-width: var(--cockpit-timing-size);
+  width: max-content;
+  aspect-ratio: 1;
 }
 
 .cockpit-timing-chart svg {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   fill: none;
@@ -848,8 +852,8 @@ button.task-inline-link {
 }
 
 .cockpit-timing-total {
-  position: absolute;
-  inset: 22% 14%;
+  position: relative;
+  padding: 24px 16px;
   margin: 0;
   display: grid;
   place-items: center;
@@ -864,35 +868,37 @@ button.task-inline-link {
   color: var(--text-heading);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
 }
 
 .cockpit-timing-legend {
   margin: 0;
   min-width: 0;
-  width: 100%;
-  max-width: 280px;
   display: grid;
-  gap: 12px;
+  grid-template-columns: max-content max-content;
+  justify-self: start;
+  align-content: center;
+  gap: 8px 12px;
 }
 
 .cockpit-timing-legend > div {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, max-content);
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
   align-items: baseline;
-  gap: 3px 16px;
 }
 
 .cockpit-timing-legend dt {
   color: var(--text-soft);
-  overflow-wrap: anywhere;
+  white-space: nowrap;
 }
 .cockpit-timing-legend dd {
   margin: 0;
   color: var(--text-heading);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  text-align: right;
 }
 
 .cockpit-timing-key {
@@ -906,35 +912,44 @@ button.task-inline-link {
 
 .cockpit-timing-note {
   grid-column: 1 / -1;
+  min-height: 1.3em;
   margin: 0;
   color: var(--text-soft);
   font-size: 10px;
-  overflow-wrap: anywhere;
+  line-height: 1.3;
 }
 
-@container cockpit-statistics (min-width: 680px) {
+@container cockpit-statistics (min-width: 640px) {
   .cockpit-call-statistics-layout {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 24px;
+    grid-template-columns: 300px minmax(0, 1fr);
+    gap: 16px;
   }
 
   .cockpit-timing {
-    padding: 0 0 0 24px;
+    padding: 0 0 0 16px;
     border-top: 0;
     border-left: 1px solid #42454b;
   }
 }
 
-@container cockpit-statistics (max-width: 480px) {
-  .cockpit-timing {
-    --cockpit-timing-size: 104px;
-    gap: 12px 16px;
+@container cockpit-statistics (width < 640px) {
+  .cockpit-timing-note {
+    min-height: 2.6em;
   }
 }
 
-@container cockpit-statistics (max-width: 320px) {
-  .cockpit-timing-legend > div {
+@container cockpit-statistics (max-width: 280px) {
+  .cockpit-call-statistics-values:not(.cockpit-call-statistics-extra) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .cockpit-timing {
     grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+  }
+
+  .cockpit-timing-note {
+    justify-self: stretch;
   }
 }
 
