@@ -202,6 +202,14 @@ def rpc():
             else:
                 os.utime(existing[-1], None)  # Redelivery trigger, not a forged/new receipt.
         else:
+            # Persist the substituted provider's actual assistant identity before
+            # invoking the real helper, exactly as Pi does before running tools.
+            entries = [json.loads(line) for line in session.read_text().splitlines()]
+            assistant_id = str(uuid.uuid4())
+            with session.open("a") as history:
+                history.write(json.dumps({"type": "message", "id": assistant_id,
+                                          "parentId": entries[-1]["id"], "message": {
+                                              "role": "assistant", "provider": model["provider"], "model": model["id"]}}) + "\n")
             env = os.environ.copy()
             env.pop("PIVAN_HARNESS_PYTHON", None)
             pending = "PENDING_PUBLICATION_SMOKE" in message
@@ -214,6 +222,11 @@ def rpc():
                                     (["--allow-pending", "--json"] if pending else []),
                                     cwd=workspace, env=env, capture_output=True, text=True, timeout=30)
             (channel / "producer.log").write_text(result.stdout + result.stderr)
+            # Delivery is asynchronous; a later current model must not replace
+            # the original publication-attempt observation in the task object.
+            with session.open("a") as history:
+                history.write(json.dumps({"type": "model_change", "id": str(uuid.uuid4()),
+                                          "parentId": assistant_id, "provider": "fixture", "modelId": "later"}) + "\n")
             if pending:
                 assert result.returncode == 2, result.stderr
                 retained = json.loads(result.stdout)

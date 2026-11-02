@@ -49,6 +49,18 @@ const repositories = [
 ];
 
 describe("kanban JSON schema v1", () => {
+  it.each([undefined, null, "fixture/model.v2+(preview)/variant:latest"])(
+    "preserves optional planner identity %s through ordinary cost enrichment",
+    (plannerModel) => {
+      const metadata = makeKanbanMetadata({ plannerModel });
+      const updated = updateKanbanPlanningSessionCostContent({
+        existingKanbanContent: validate(metadata),
+        cost: 0.25,
+        timestamp: "2026-11-02T10:00:00Z",
+      });
+      expect(parseKanbanJsonContent(updated)?.plannerModel).toBe(plannerModel);
+    },
+  );
   it.each([undefined, null, "2.7.0-preview+build"])(
     "preserves optional version strings %s through cost enrichment",
     (version) => {

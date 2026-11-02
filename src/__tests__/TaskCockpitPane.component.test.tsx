@@ -1077,6 +1077,7 @@ describe("TaskCockpitPane — with data", () => {
     const field = (label: string) =>
       within(detail).getByText(label).closest<HTMLElement>(".kanban-detail-field")!;
     const executionModelField = field("Execution model");
+    expect(executionModelField.querySelector("dd")?.textContent).toBe("openai/gpt-5.5");
     const runStateField = field("Run state");
     const planningCostField = field("Planning cost");
     const implementationCostField = field("Implementation cost");

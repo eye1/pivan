@@ -167,7 +167,7 @@ fn consent_is_captured_once_and_not_restored_from_disk() {
             .unwrap()["status"],
         "rejected"
     );
-    resumed.invalidate();
+    resumed.invalidate().unwrap();
     assert!(resumed
         .ready_operation(&workspace, "pending", None, None, None)
         .is_err());

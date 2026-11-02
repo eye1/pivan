@@ -79,6 +79,12 @@ Both Kanban and Cockpit use the shared Details renderer: **General info** retain
 
 The [schema contract](../tools/pivan-harness/references/kanban-json-schema.md#pivan-version-provenance-t1502) owns both optional nullable root strings. Creation captures the creating harness distribution once; confirmed Start and successful explicit exact-session Resume obtain the running app's native About.version through the existing outer service composition. First known values survive later runs and ordinary writers. A newly observed legacy Resume is prospective provenance, not proof of its original historical implementation. These facts grant no lifecycle/start/merge authority; existing ownership, controls, expected-content and partial-write semantics remain unchanged.
 
+## Planner model and clean model labels (T1509)
+
+Shared Kanban/Cockpit General info adds **Planner model** beside **Execution model**. Known values show only `provider/model`; absent/unresolvable evidence shows Unknown. The presentation recognizes only the existing App Settings default, explicit Start override and Pi current model suffixes, preserving punctuation in real IDs. Raw execution facts/warnings remain unchanged. The shared metadata layout retains wrapping and adjacent version/info/resource behavior.
+
+The [planner schema contract](../tools/pivan-harness/references/kanban-json-schema.md#planner-model-provenance-t1509) owns the optional nullable field, original-attempt capture and live native binding. Canonical creation snapshots the exact guided session's actual model before reservation/publication retries, then the original committed object retains it across delayed receipts, pending reconciliation, cost updates and later model switches/Start/Resume. No read-time default/backfill, model-selection change, approval or Start effect is introduced; old/unavailable evidence remains Unknown. Source merge is not installed adoption.
+
 ## New-task configuration validation (T1469)
 
 Generic schema validation intentionally accepts nullable historical workflow and

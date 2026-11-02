@@ -246,6 +246,10 @@ def validate(
     for key in ("createdWithPivanVersion", "firstImplementationPivanVersion"):
         if key in data:
             nullable_string(data[key], key)
+    if "plannerModel" in data:
+        model = data["plannerModel"]
+        if model is not None and (not isinstance(model, str) or not re.fullmatch(r"[\x21-\x2e\x30-\x7e]+/[\x21-\x7e]+", model)):
+            raise ValidationError("plannerModel must be a provider/model identity or null")
     if "implementationStartedAt" in data:
         start = data["implementationStartedAt"]
         nullable_timestamp(start, "implementationStartedAt")

@@ -1,6 +1,32 @@
 use super::{identity::*, metadata::*};
 
 #[test]
+fn planner_model_is_optional_validated_and_lossless() {
+    let mut base = serde_json::to_value(KanbanMetadata {
+        schema_version: 1,
+        current_lane: Some("Intake".into()),
+        substate: Some("Ready".into()),
+        ..Default::default()
+    })
+    .unwrap();
+    assert!(parse_kanban_metadata(&base.to_string())
+        .planner_model
+        .is_none());
+    for value in [
+        serde_json::Value::Null,
+        serde_json::json!("p/model.v2+(preview)/variant:latest"),
+    ] {
+        base["plannerModel"] = value.clone();
+        base["opaque"] = serde_json::json!({"future": [1, false]});
+        let parsed = parse_kanban_metadata(&base.to_string());
+        assert!(parsed.warnings.is_empty(), "{:?}", parsed.warnings);
+        let output = serde_json::to_value(parsed).unwrap();
+        assert_eq!(output["plannerModel"], value);
+        assert_eq!(output["opaque"], base["opaque"]);
+    }
+}
+
+#[test]
 fn version_provenance_is_optional_typed_and_lossless() {
     let base = serde_json::to_value(KanbanMetadata {
         schema_version: 1,
