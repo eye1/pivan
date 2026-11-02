@@ -535,6 +535,18 @@ mod tests {
         let before: serde_json::Value = serde_json::from_slice(&prepared.stdout).unwrap();
         let workspace = root.join("workspace");
         let primary = root.join("repositories/demo");
+        let local_refs = || {
+            let result = Command::new("git")
+                .arg("-C")
+                .arg(&primary)
+                .arg("show-ref")
+                .output()
+                .unwrap();
+            assert!(result.status.success());
+            String::from_utf8(result.stdout).unwrap().trim().to_owned()
+        };
+        let mut ref_checkpoints = vec![local_refs()];
+        assert_eq!(ref_checkpoints[0], before["localRefs"].as_str().unwrap());
         let _repositories = EnvVarGuard::set("PIVAN_REPOSITORIES_ROOT", root.join("repositories"));
         let _worktrees = EnvVarGuard::set("PIVAN_WORKTREE_ROOT", root.join("worktrees"));
         let (send, receive) = sync_channel(1);
@@ -556,18 +568,61 @@ mod tests {
                     )
                     .unwrap(),
                 );
+                ref_checkpoints.push(local_refs());
+                assert_eq!(
+                    ref_checkpoints.last().unwrap(),
+                    before["localRefs"].as_str().unwrap(),
+                    "retention opportunity {} changed local refs",
+                    reports.len()
+                );
                 if reports.len() == 1 {
                     // Publish an already-associated old delivered ref between
                     // opportunities: absence must not become a permanent cache.
+                    // A URL push can map back to origin (Git 2.56), creating a
+                    // tracking ref. Isolate this independent fixture writer too.
+                    let late_ref = format!("refs/heads/{}", before["lateBranch"].as_str().unwrap());
+                    assert!(!before["originRefs"].as_str().unwrap().contains(&late_ref));
                     let published = Command::new("git")
                         .arg("-C")
                         .arg(&primary)
-                        .arg("push")
-                        .arg(root.join("origin.git"))
-                        .arg(before["lateBranch"].as_str().unwrap())
+                        .arg("-c")
+                        .arg(format!(
+                            "remote.pivan-fixture-publisher.url={}",
+                            root.join("origin.git").display()
+                        ))
+                        .args([
+                            "push",
+                            "--no-follow-tags",
+                            "--recurse-submodules=no",
+                            "pivan-fixture-publisher",
+                        ])
+                        .arg(&late_ref)
                         .output()
                         .unwrap();
-                    assert!(published.status.success());
+                    assert!(published.status.success(), "{published:?}");
+                    ref_checkpoints.push(local_refs());
+                    assert_eq!(
+                        ref_checkpoints.last().unwrap(),
+                        before["localRefs"].as_str().unwrap(),
+                        "independent late publisher changed local refs"
+                    );
+                    let remote = Command::new("git")
+                        .arg("-C")
+                        .arg(&primary)
+                        .args(["ls-remote", "--refs", "origin", &late_ref])
+                        .output()
+                        .unwrap();
+                    assert!(remote.status.success());
+                    let tip = before["localRefs"]
+                        .as_str()
+                        .unwrap()
+                        .lines()
+                        .find(|line| line.ends_with(&format!(" {late_ref}")))
+                        .unwrap();
+                    assert_eq!(
+                        String::from_utf8(remote.stdout).unwrap().trim(),
+                        tip.replace(' ', "\t")
+                    );
                 } else if reports.len() == 2 {
                     send.send(Signal::Stop).unwrap();
                 }
@@ -740,7 +795,9 @@ mod tests {
             serde_json::to_vec_pretty(&serde_json::json!({
                 "originRefs": remote, "workspaceOriginRefs": workspace_refs,
                 "workspaceLocalRefsUnchanged": true, "workspaceConfigUnchanged": true,
-                "localRefsUnchanged": true, "retentionPreservedTaskHistory": true,
+                "localRefsUnchanged": true, "localRefCheckpoints": ref_checkpoints,
+                "latePublisher": "command-only remote without fetch mapping; exact remote SHA verified",
+                "retentionPreservedTaskHistory": true,
                 "intentionalWriterEvents": events, "expectedTasks": expected_tasks,
                 "reports": reports, "nativePid": std::process::id(), "stoppedAfterTwoSweeps": true
             }))
