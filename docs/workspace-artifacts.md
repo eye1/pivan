@@ -124,9 +124,9 @@ canonical retained originals remain untouched.
 **Settings → Artifact Drive backup** configures the selected workspace only.
 Every unseen workspace defaults **Off**, including upgrades. Choose an existing
 config-file Google Drive alias and an explicit relative folder; private setup,
-config permissions and authentication requirements above still apply. No OAuth,
+config permissions and authentication requirements above still apply. No background OAuth,
 credential discovery outside the dedicated config, sharing change or cloud purge
-is performed. The alias picker reads local rclone metadata, not tokens.
+is performed. Explicit widget authentication recovery is described below. The alias picker reads local rclone metadata, not tokens.
 
 This job selects non-hidden regular files recursively below real `artifacts/`,
 with any extension, including nested `build`, `target` and `tmp` names. Any
@@ -183,7 +183,8 @@ with Settings/Scheduler closed. Its copyable details distinguish captured attemp
 current destination and older verified success; running/queued retry alone cannot
 clear a failure. Passive status observation is independent of Settings-only alias
 lookup and explicit configuration/manual controls; it never starts a backup. No
-healthy/progress badge or tooltip action is added. Frontend read/listener errors stay
+healthy/progress badge is added. Only a structured, allowlisted authentication
+rejection offers the explicit **Reconnect Drive** action described below. Frontend read/listener errors stay
 generic and recover through their own IO, not arbitrary exception text or polling.
 Settings identifies the captured attempt/root/target/start, while Scheduler attaches
 the same safe explanation and captured target/run ID directly to that completion.
@@ -205,6 +206,62 @@ The separate `artifact-folder-backup` subprocess adapter serves the native job;
 it does not reinterpret `artifact-backup --catalog ... --apply`. GUI manual and
 automatic actions share the same native admission owner. Source/fake-provider
 validation does not prove live Drive writes or installed adoption.
+
+## Explicit widget authentication recovery (T1504)
+
+Only supported token-fetch `invalid_grant` evidence enables **Reconnect Drive** in
+the error widget's details, including with automation Off and Settings closed.
+Unknown failures, arbitrary error text and legacy producers do not authorize it.
+Hover, focus, copy and status-listener reconnection remain effect-free. The native
+owner binds recovery to the acknowledged workspace/target/revision/generation and
+excludes other reconnects and admitted backups before touching configuration.
+
+Confirm account/private destination intent locally, then **Prepare private reconnect**.
+The guide supplies a safely quoted, credential-free command for your private Terminal;
+it neither launches Terminal nor creates an AI session. Supported recovery currently
+requires rclone **1.75.2**; other versions fail closed rather than guessing their flow.
+The command runs existing-remote `config reconnect` against a private temporary pin,
+with inherited `RCLONE_*` overrides removed. Do not paste tokens, authorization codes,
+config contents or authenticated URLs into the app/chat. Finish the entire command:
+browser success alone cannot produce the successful-completion receipt.
+
+Preserve the existing Shared Drive setting. Decline changing an existing Shared Drive
+ID; for a remote that is not a Shared Drive, decline configuring one. Unknown prompts,
+uncertain account/folder intent, refusal, cancellation or timeout require stopping
+privately, not blind answers, new remotes or account/folder substitution. The native
+lease expires after fifteen minutes. Close hides the guide without cancelling it;
+**Cancel reconnect** releases it. Saved credential changes are never claimed rolled back.
+
+**Finish and verify access** requires successful command completion. It rejects changed
+original config identities/content/permissions and any non-auth changes in the pin,
+then persists only the selected Drive remote's refreshed token. Original non-auth
+bytes, other remotes, 0700/0600/no-follow and ignored/untracked rules remain intact.
+Normal folder-job token rotation uses the same narrow identity-bound persistence
+check instead of losing changes with a disposable snapshot. Unsupported config
+shapes or unrelated edits refuse; this is not a general config merger. Do not edit
+configuration concurrently. The immutable catalog CLI is unchanged.
+
+A fresh process reads a new pin of the persisted config and verifies unambiguous
+ancestor/destination metadata plus `lsjson --stat` directory identity, without the
+unsupported `--read-only` flag. No directory/probe/upload is created. Access denial,
+network/auth failure, missing/ambiguous/non-directory destinations are not recovery.
+A successful read proves directory access, not account ownership/privacy or backup
+success. Credentials may have saved even when access fails; cancellation is not rollback.
+
+After verified access, **Retry backup now** is a separate deliberate ordinary request.
+It works Off and retains all-start spacing, single flight and queued manual intent.
+Automatic opportunities are rebased rather than replayed immediately on recovery
+completion. Recovery/save/stat/admission never erase the prior backup failure,
+partial-effect counts or older verified success, nor advance lastSuccessAt. Only an
+actual later backup outcome has ordinary backup-success/no-files/failure semantics.
+
+Recurring token expiry can occur for custom external OAuth projects in Testing;
+that project state and this incident's recurrence cause are not established here.
+Check privately if needed ([Google expiry documentation](https://developers.google.com/identity/protocols/oauth2#expiration),
+[rclone Drive guidance](https://rclone.org/drive/#making-your-own-client-id)). No project
+policy/scopes/sharing change or permanent-credential promise follows. Offline fixture
+smoke proves source behavior only; live auth/write tests and installed adoption remain
+independent explicit operations.
 
 ## Optional AI setup and troubleshooting (T1358)
 

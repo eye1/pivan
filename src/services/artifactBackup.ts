@@ -18,6 +18,20 @@ export const saveArtifactBackup = (
   });
 export const requestArtifactBackup = (workspaceRoot: string, revision: number) =>
   invoke<ArtifactBackupSnapshot>("request_artifact_backup", { workspaceRoot, revision });
+export const recoverArtifactBackup = (
+  workspaceRoot: string,
+  revision: number,
+  generation: number,
+  action: "begin" | "finish" | "cancel",
+  operation: number | null,
+) =>
+  invoke<ArtifactBackupSnapshot>("recover_artifact_backup", {
+    workspaceRoot,
+    revision,
+    generation,
+    action,
+    operation,
+  });
 export const listArtifactBackupRemotes = (workspaceRoot: string) =>
   invoke<string[]>("list_artifact_backup_remotes", { workspaceRoot });
 export const onArtifactBackup = (callback: (snapshot: ArtifactBackupSnapshot) => void) =>

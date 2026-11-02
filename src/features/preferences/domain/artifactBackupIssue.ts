@@ -71,5 +71,14 @@ export function artifactBackupIssue(
     label: failed ? "Backup failed" : "Backup unavailable",
     ariaLabel: `Artifact Drive backup ${failed ? "failed" : "unavailable"}`,
     tooltip: lines.join("\n"),
+    recoveryScope:
+      preference &&
+      snapshot &&
+      target &&
+      !snapshot.error &&
+      failed &&
+      outcome?.authenticationRejected === true
+        ? { root, revision: preference.revision, generation: snapshot.generation, target }
+        : null,
   };
 }

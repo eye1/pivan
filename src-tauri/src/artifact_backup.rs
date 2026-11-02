@@ -84,6 +84,23 @@ pub(crate) struct Outcome {
     completed_at: u64,
     result: Option<Value>,
     error: Option<String>,
+    authentication_rejected: bool,
+}
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Recovery {
+    id: u64,
+    revision: u64,
+    target: String,
+    status: String,
+    command: Option<String>,
+    error: Option<String>,
+}
+struct RecoveryLease {
+    directory: Arc<tempfile::TempDir>,
+    preference: Preference,
+    generation: u64,
+    started: u64,
 }
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -97,10 +114,21 @@ pub(crate) struct Snapshot {
     queued: Option<Reason>,
     earliest_start_at: Option<u64>,
     outcome: Option<Outcome>,
+    recovery: Option<Recovery>,
+}
+impl Snapshot {
+    fn backup_completed(&mut self, outcome: Outcome) {
+        // Access verification belongs to the prior recovery operation, not a
+        // later attempt. In particular, a recurring auth failure must offer a
+        // fresh reconnect rather than reuse an old verified-access status.
+        self.recovery = None;
+        self.outcome = Some(outcome);
+    }
 }
 struct State {
     snapshot: Snapshot,
     schedule: Schedule,
+    recovery_lease: Option<RecoveryLease>,
 }
 impl Default for State {
     fn default() -> Self {
@@ -115,8 +143,10 @@ impl Default for State {
                 queued: None,
                 earliest_start_at: None,
                 outcome: None,
+                recovery: None,
             },
             schedule: Schedule::default(),
+            recovery_lease: None,
         }
     }
 }
@@ -220,6 +250,19 @@ impl Runtime {
             state.snapshot.outcome = None;
             state.snapshot.generation += 1;
         }
+        if state.recovery_lease.is_some() {
+            // A busy verification retains exclusion until its captured helper
+            // settles; guided (external snapshot-only) auth can retire immediately.
+            if state
+                .snapshot
+                .recovery
+                .as_ref()
+                .is_none_or(|r| r.status != "verifying" && r.status != "preparing")
+            {
+                state.recovery_lease = None;
+            }
+            state.snapshot.recovery = None;
+        }
         state.snapshot.workspace_root = root;
         let enabled = preference.as_ref().is_some_and(|p| p.configuration.enabled);
         state.snapshot.preference = preference;
@@ -247,6 +290,9 @@ impl Runtime {
                 .as_ref()
                 .is_some_and(|p| p.configuration.enabled)
         {
+            return;
+        }
+        if state.recovery_lease.is_some() {
             return;
         }
         // One pending intent also means one fact publication, not an unbounded
@@ -283,6 +329,219 @@ impl Runtime {
         self.publish(snapshot.clone());
         Ok(snapshot)
     }
+    pub(crate) fn recover(
+        &self,
+        root: &str,
+        revision: u64,
+        generation: u64,
+        action: &str,
+        operation: Option<u64>,
+    ) -> Result<Snapshot, String> {
+        let mut state = self.lock()?;
+        let preference = preferences::get(root)?;
+        if state.snapshot.workspace_root.as_deref() != Some(root)
+            || state.snapshot.generation != generation
+            || preference.revision != revision
+            || state.snapshot.preference.as_ref().map(|p| p.revision) != Some(revision)
+            || !preference.configuration.configured()
+        {
+            return Err("Recovery target changed; reload status".into());
+        }
+        if action == "cancel" {
+            let recovery = state
+                .snapshot
+                .recovery
+                .as_ref()
+                .ok_or("No recovery operation")?;
+            if Some(recovery.id) != operation
+                || matches!(recovery.status.as_str(), "preparing" | "verifying")
+            {
+                return Err("Recovery is busy or changed; wait for its bounded operation".into());
+            }
+            state.recovery_lease = None;
+            if let Some(recovery) = state.snapshot.recovery.as_mut() {
+                recovery.status = "cancelled".into();
+                recovery.command = None;
+            }
+            rebase_after_recovery(&mut state, self.now());
+            let snapshot = self.project(&mut state);
+            drop(state);
+            self.publish(snapshot.clone());
+            self.wake.notify_one();
+            return Ok(snapshot);
+        }
+        let (directory, id) = if action == "begin" {
+            if state.snapshot.running.is_some()
+                || state.recovery_lease.is_some()
+                || !state.snapshot.outcome.as_ref().is_some_and(|o| {
+                    o.authentication_rejected
+                        && o.error.is_some()
+                        && o.run.workspace_root == root
+                        && o.run.target == preference.configuration.target()
+                })
+            {
+                return Err("Recovery unavailable: backup/reconnect busy or no matching authentication rejection".into());
+            }
+            let directory = Arc::new(
+                tempfile::Builder::new()
+                    .prefix("pivan-drive-recovery-")
+                    .tempdir()
+                    .map_err(|_| "Private recovery storage unavailable")?,
+            );
+            let id = state.snapshot.sequence + 1;
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                std::fs::set_permissions(directory.path(), std::fs::Permissions::from_mode(0o700))
+                    .map_err(|_| "Cannot secure private recovery storage")?;
+            }
+            state.recovery_lease = Some(RecoveryLease {
+                directory: directory.clone(),
+                preference: preference.clone(),
+                generation,
+                started: self.now(),
+            });
+            state.snapshot.recovery = Some(Recovery {
+                id,
+                revision,
+                target: preference.configuration.target(),
+                status: "preparing".into(),
+                command: None,
+                error: None,
+            });
+            rebase_after_recovery(&mut state, self.now());
+            (directory, id)
+        } else if action == "finish" {
+            let recovery = state
+                .snapshot
+                .recovery
+                .as_ref()
+                .ok_or("No recovery operation")?;
+            let lease = state
+                .recovery_lease
+                .as_ref()
+                .ok_or("Recovery expired; begin again")?;
+            if Some(recovery.id) != operation
+                || recovery.status != "guided"
+                || lease.generation != generation
+                || lease.preference.revision != revision
+                || lease.preference.configuration != preference.configuration
+            {
+                return Err("Recovery operation changed or busy".into());
+            }
+            let directory = lease.directory.clone();
+            let id = recovery.id;
+            if let Some(recovery) = state.snapshot.recovery.as_mut() {
+                recovery.status = "verifying".into();
+                recovery.command = None;
+            }
+            (directory, id)
+        } else {
+            return Err("Unsupported recovery action".into());
+        };
+        let snapshot = self.project(&mut state);
+        drop(state);
+        self.publish(snapshot);
+        let path = directory.path().canonicalize().ok();
+        let path = path.as_deref().and_then(Path::to_str);
+        let target = preference.configuration.target();
+        let result = if let Some(path) = path {
+            transfer_internal(
+                Path::new(root),
+                Some(&target),
+                &[
+                    "--recovery",
+                    if action == "begin" {
+                        "prepare"
+                    } else {
+                        "finish"
+                    },
+                    "--recovery-directory",
+                    path,
+                ],
+                &mut false,
+            )
+        } else {
+            Err("Private recovery storage unavailable".into())
+        };
+        let mut state = self.lock()?;
+        let current = state.snapshot.workspace_root.as_deref() == Some(root)
+            && state.snapshot.generation == generation
+            && state.snapshot.preference.as_ref().map(|p| p.revision) == Some(revision)
+            && preferences::get(root).is_ok_and(|p| {
+                p.revision == revision && p.configuration == preference.configuration
+            })
+            && state.snapshot.recovery.as_ref().is_some_and(|r| r.id == id);
+        let mut successful = result.as_ref().is_ok_and(|value| {
+            value[if action == "begin" {
+                "prepared"
+            } else {
+                "accessVerified"
+            }] == true
+        });
+        if current {
+            let command = if successful && action == "begin" {
+                crate::app_operations::executable(Path::new(root)).and_then(|executable| {
+                    let path = path?;
+                    executable.to_str().map(|executable| {
+                        [
+                            executable,
+                            "--workspace",
+                            root,
+                            "artifact-folder-backup",
+                            "--destination",
+                            &target,
+                            "--recovery",
+                            "authenticate",
+                            "--recovery-directory",
+                            path,
+                        ]
+                        .iter()
+                        .map(|word| shell_word(word))
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                    })
+                })
+            } else {
+                None
+            };
+            if action == "begin" && command.is_none() {
+                successful = false;
+            }
+            if let Some(recovery) = state.snapshot.recovery.as_mut() {
+                recovery.status = if successful {
+                    if action == "begin" {
+                        "guided"
+                    } else {
+                        "verified"
+                    }
+                } else {
+                    "failed"
+                }
+                .into();
+                recovery.command = command;
+                recovery.error = if successful {
+                    None
+                } else {
+                    Some(result.as_ref().err().cloned().unwrap_or_else(|| {
+                        "Compatible recovery result unavailable; no access recovery claimed".into()
+                    }))
+                };
+            }
+        }
+        if !current || !successful || action == "finish" {
+            state.recovery_lease = None;
+            rebase_after_recovery(&mut state, self.now());
+        }
+        let snapshot = self.project(&mut state);
+        drop(state);
+        self.publish(snapshot.clone());
+        self.wake.notify_one();
+        if !current {
+            return Err("Recovery target changed; no access recovery claimed".into());
+        }
+        Ok(snapshot)
+    }
     fn work(&self) {
         let mut wall = epoch();
         loop {
@@ -293,7 +552,26 @@ impl Runtime {
                 state.schedule.wake(now);
             }
             wall = current_wall;
-            let running = state.snapshot.running.is_some();
+            if state
+                .recovery_lease
+                .as_ref()
+                .is_some_and(|lease| now.saturating_sub(lease.started) >= 900_000)
+                && state
+                    .snapshot
+                    .recovery
+                    .as_ref()
+                    .is_some_and(|r| r.status == "guided")
+            {
+                state.recovery_lease = None;
+                if let Some(recovery) = state.snapshot.recovery.as_mut() {
+                    recovery.status = "expired".into();
+                    recovery.command = None;
+                }
+                rebase_after_recovery(&mut state, now);
+                let snapshot = self.project(&mut state);
+                self.publish(snapshot);
+            }
+            let running = state.snapshot.running.is_some() || state.recovery_lease.is_some();
             let reason = state.schedule.due(now, running);
             let Some(reason) = reason else {
                 let Ok((guard, _)) = self.wake.wait_timeout(state, Duration::from_secs(1)) else {
@@ -344,7 +622,13 @@ impl Runtime {
             // can overlap a root retired while this captured attempt finishes.
             let before_transfer = self.now();
             let wall_before_transfer = epoch();
-            let mut result = transfer(Path::new(&request.workspace_root), Some(&run.target));
+            let mut authentication_rejected = false;
+            let mut result = transfer_internal(
+                Path::new(&request.workspace_root),
+                Some(&run.target),
+                &[],
+                &mut authentication_rejected,
+            );
             let completed_at = epoch();
             let slept = completed_at
                 .saturating_sub(wall_before_transfer)
@@ -403,11 +687,12 @@ impl Runtime {
                         p.last_success_at = Some(completed_at);
                     }
                 }
-                state.snapshot.outcome = Some(Outcome {
+                state.snapshot.backup_completed(Outcome {
                     run,
                     completed_at,
                     result: result.as_ref().ok().cloned(),
                     error: result.err(),
+                    authentication_rejected,
                 });
             }
             // Transfer duration is not a system wake. Preserve real events that
@@ -426,6 +711,23 @@ impl Runtime {
     }
 }
 
+fn shell_word(word: &str) -> String {
+    format!("'{}'", word.replace('\'', "'\\''"))
+}
+fn rebase_after_recovery(state: &mut State, now: u64) {
+    // Preserve deliberate queued manual intent and the all-start clock. Never
+    // replay automatic work immediately because authentication completed.
+    if state.schedule.pending != Some(Reason::Manual) {
+        state.schedule.pending = None;
+    }
+    state.schedule.hourly = state
+        .snapshot
+        .preference
+        .as_ref()
+        .filter(|p| p.configuration.enabled)
+        .map(|_| now + HOUR);
+}
+
 /// Never display adapter strings, even when they claim to be curated diagnostics.
 fn adapter_failure(value: &Value) -> String {
     let diagnostic = value.get("diagnostic");
@@ -442,6 +744,7 @@ fn adapter_failure(value: &Value) -> String {
                 "configuration"
                     | "dependency"
                     | "remote-operation"
+                    | "authentication-rejected"
                     | "timeout"
                     | "capacity"
                     | "local-mutation"
@@ -459,7 +762,7 @@ fn adapter_failure(value: &Value) -> String {
                     | "copy"
                     | "verification"
                     | "unknown"
-            ) =>
+            ) && (code != "authentication-rejected" || adapter_auth_rejected(value)) =>
         {
             (code, stage)
         }
@@ -468,6 +771,7 @@ fn adapter_failure(value: &Value) -> String {
     let action = match Some(code) {
         Some("configuration") => "Dedicated configuration refused. Check the private config permissions, ignored/untracked status and selected Drive alias/folder locally; reload configuration after repair.",
         Some("dependency") => "rclone unavailable or incompatible. Install/check rclone 1.70+ locally; no software or authentication was changed.",
+        Some("authentication-rejected") => "Drive authentication was rejected. Reconnect the existing dedicated remote privately, finish and save its configuration, then verify read-only destination access before a separate ordinary backup retry. This does not establish why credentials were rejected.",
         Some("remote-operation") => "Remote operation failed; provider cause is unknown. Check connectivity and the dedicated remote's authentication/permissions privately before an ordinary retry.",
         Some("timeout") => "Operation deadline exceeded. Check connectivity and input size/activity before an ordinary retry; no early retry was scheduled.",
         Some("capacity") => "A bounded output/inventory limit was exceeded. Review artifact tree or remote directory size before retrying; limits were not relaxed.",
@@ -503,6 +807,21 @@ fn known_counts(value: &Value) -> String {
 
 /// Bounded, non-secret subprocess seam. Existing immutable command is untouched.
 pub(crate) fn transfer(root: &Path, destination: Option<&str>) -> Result<Value, String> {
+    transfer_internal(root, destination, &[], &mut false)
+}
+fn adapter_auth_rejected(value: &Value) -> bool {
+    value["diagnostic"]["code"] == "authentication-rejected"
+        && matches!(
+            value["diagnostic"]["stage"].as_str(),
+            Some("discovery" | "comparison" | "copy" | "verification")
+        )
+}
+fn transfer_internal(
+    root: &Path,
+    destination: Option<&str>,
+    extra: &[&str],
+    authentication_rejected: &mut bool,
+) -> Result<Value, String> {
     let executable =
         crate::app_operations::executable(root).ok_or("Compatible pivan-harness unavailable")?;
     let mut command = Command::new(executable);
@@ -516,6 +835,7 @@ pub(crate) fn transfer(root: &Path, destination: Option<&str>) -> Result<Value, 
     } else {
         command.arg("--list-remotes");
     }
+    command.args(extra);
     command
         .current_dir(root)
         .env("PATH", crate::exec_env::startup_safe_augmented_path())
@@ -589,6 +909,7 @@ pub(crate) fn transfer(root: &Path, destination: Option<&str>) -> Result<Value, 
     let value: Value = serde_json::from_slice(&bytes)
         .map_err(|_| "Compatible artifact adapter returned malformed output")?;
     if !status.success() || value.get("ok") != Some(&Value::Bool(true)) {
+        *authentication_rejected = adapter_auth_rejected(&value);
         return Err(adapter_failure(&value));
     }
     let value = value
@@ -596,6 +917,7 @@ pub(crate) fn transfer(root: &Path, destination: Option<&str>) -> Result<Value, 
         .ok_or("Artifact adapter result missing")?
         .clone();
     if destination.is_some()
+        && extra.is_empty()
         && !["verified", "identical", "uploaded", "replaced", "excluded"]
             .iter()
             .all(|key| value.get(key).and_then(Value::as_u64).is_some())
@@ -627,6 +949,219 @@ pub(crate) fn save(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn authentication_eligibility_is_structured_allowlisted_and_never_error_text() {
+        for stage in ["discovery", "comparison", "copy", "verification"] {
+            let value = serde_json::json!({"diagnostic":{"code":"authentication-rejected","stage":stage},"error":"SECRET"});
+            assert!(adapter_auth_rejected(&value));
+            let text = adapter_failure(&value);
+            assert!(text.contains("authentication was rejected"));
+            assert!(!text.contains("SECRET"));
+        }
+        for value in [
+            serde_json::json!({"error":"couldn't fetch token: invalid_grant"}),
+            serde_json::json!({"diagnostic":{"code":"authentication-rejected","stage":"configuration"}}),
+            serde_json::json!({"diagnostic":{"code":"authentication-rejected","stage":1}}),
+        ] {
+            assert!(!adapter_auth_rejected(&value));
+            assert!(adapter_failure(&value).contains("unknown / unknown"));
+        }
+        assert_eq!(shell_word("a'b $(secret)"), "'a'\\''b $(secret)'");
+    }
+
+    #[test]
+    fn completed_backup_retires_prior_access_verification_for_recurring_auth_failure() {
+        let mut snapshot = State::default().snapshot;
+        snapshot.recovery = Some(Recovery {
+            id: 1,
+            revision: 1,
+            target: "drive:folder".into(),
+            status: "verified".into(),
+            command: None,
+            error: None,
+        });
+        snapshot.backup_completed(Outcome {
+            run: Run {
+                id: 2,
+                workspace_root: "/fixture".into(),
+                target: "drive:folder".into(),
+                started_at: 1,
+                reason: Reason::Manual,
+            },
+            completed_at: 2,
+            result: None,
+            error: Some("New authentication rejection; earlier effects retained".into()),
+            authentication_rejected: true,
+        });
+        assert!(snapshot.recovery.is_none());
+        let outcome = snapshot.outcome.unwrap();
+        assert_eq!(outcome.run.id, 2);
+        assert!(outcome.authentication_rejected);
+        assert!(outcome.error.unwrap().contains("earlier effects retained"));
+    }
+
+    #[test]
+    fn recovery_release_preserves_manual_intent_cooldown_and_prior_outcome() {
+        let mut state = State::default();
+        state.schedule.last_start = Some(123);
+        state.schedule.hint(Reason::Event);
+        rebase_after_recovery(&mut state, 200);
+        assert_eq!(state.schedule.pending, None);
+        assert_eq!(state.schedule.last_start, Some(123));
+        state.schedule.hint(Reason::Manual);
+        rebase_after_recovery(&mut state, 300);
+        assert_eq!(state.schedule.pending, Some(Reason::Manual));
+        assert_eq!(state.schedule.due(400, false), None);
+        assert_eq!(state.schedule.due(300_123, true), None);
+        assert_eq!(state.schedule.due(300_123, false), Some(Reason::Manual));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn identity_bound_recovery_finish_cancel_and_single_flight_preserve_backup_facts() {
+        use std::os::unix::fs::PermissionsExt;
+        let _env = crate::test_support::env_guard();
+        let home = tempfile::tempdir().unwrap();
+        let workspace = tempfile::tempdir().unwrap();
+        let root = workspace.path().canonicalize().unwrap();
+        std::fs::write(root.join("README.md"), "# Fixture").unwrap();
+        std::fs::write(root.join("AGENTS.md"), "# Fixture").unwrap();
+        std::fs::create_dir_all(root.join("epics")).unwrap();
+        std::fs::create_dir_all(root.join(".agents/skills")).unwrap();
+        let _isolation = crate::test_support::IsolatedWorkspaceRootGuard::set(&root, home.path());
+        let root = root.to_str().unwrap();
+        let fresh = preferences::get(root).unwrap();
+        let preference = preferences::save(
+            root,
+            Configuration {
+                enabled: false,
+                remote: "fixture".into(),
+                folder: "folder".into(),
+            },
+            fresh.revision,
+        )
+        .unwrap();
+        let runtime = Runtime::default();
+        runtime
+            .reconcile(Some(root.into()), Ok(preference.clone()))
+            .unwrap();
+        let run = Run {
+            id: 1,
+            workspace_root: root.into(),
+            target: preference.configuration.target(),
+            started_at: 1,
+            reason: Reason::Manual,
+        };
+        {
+            let mut state = runtime.lock().unwrap();
+            state.snapshot.outcome = Some(Outcome {
+                run: run.clone(),
+                completed_at: 2,
+                result: None,
+                error: Some("Original failure; uploaded=1".into()),
+                authentication_rejected: true,
+            });
+            state.schedule.last_start = Some(10);
+        }
+        let bin = Path::new(root).join(".test-bin");
+        std::fs::create_dir(&bin).unwrap();
+        let helper = bin.join("pivan-harness");
+        std::fs::write(&helper, r#"#!/usr/bin/env python3
+import json, os, stat, sys
+path = sys.argv[sys.argv.index('--recovery-directory') + 1]
+private = stat.S_IMODE(os.stat(path).st_mode) == 0o700
+print(json.dumps({'ok': private, 'result': {'prepared': private, 'accessVerified': private}, 'diagnostic': {'code':'configuration', 'stage':'configuration'}}))
+"#).unwrap();
+        std::fs::set_permissions(&helper, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let generation = runtime.snapshot().unwrap().generation;
+        assert!(runtime
+            .recover(root, preference.revision + 1, generation, "begin", None)
+            .is_err());
+        assert!(runtime
+            .recover(root, preference.revision, generation + 1, "begin", None)
+            .is_err());
+        runtime.lock().unwrap().snapshot.running = Some(run);
+        assert!(runtime
+            .recover(root, preference.revision, generation, "begin", None)
+            .is_err());
+        runtime.lock().unwrap().snapshot.running = None;
+        let guided = runtime
+            .recover(root, preference.revision, generation, "begin", None)
+            .unwrap();
+        let operation = guided.recovery.as_ref().unwrap().id;
+        assert_eq!(guided.recovery.as_ref().unwrap().status, "guided");
+        assert!(guided
+            .recovery
+            .as_ref()
+            .unwrap()
+            .command
+            .as_ref()
+            .unwrap()
+            .contains("'authenticate'"));
+        assert!(runtime
+            .recover(root, preference.revision, generation, "begin", None)
+            .is_err());
+        assert!(runtime
+            .recover(
+                root,
+                preference.revision,
+                generation,
+                "finish",
+                Some(operation + 1)
+            )
+            .is_err());
+        runtime.manual(root, preference.revision).unwrap();
+        assert!(runtime.lock().unwrap().recovery_lease.is_some());
+        let verified = runtime
+            .recover(
+                root,
+                preference.revision,
+                generation,
+                "finish",
+                Some(operation),
+            )
+            .unwrap();
+        assert_eq!(verified.recovery.unwrap().status, "verified");
+        assert_eq!(verified.queued, Some(Reason::Manual));
+        assert_eq!(
+            verified.outcome.unwrap().error.as_deref(),
+            Some("Original failure; uploaded=1")
+        );
+        assert_eq!(verified.preference.unwrap().last_success_at, None);
+        assert_eq!(runtime.lock().unwrap().schedule.last_start, Some(10));
+        let guided = runtime
+            .recover(root, preference.revision, generation, "begin", None)
+            .unwrap();
+        let cancelled = runtime
+            .recover(
+                root,
+                preference.revision,
+                generation,
+                "cancel",
+                Some(guided.recovery.unwrap().id),
+            )
+            .unwrap();
+        assert_eq!(cancelled.recovery.unwrap().status, "cancelled");
+        assert!(runtime.lock().unwrap().recovery_lease.is_none());
+        let guided = runtime
+            .recover(root, preference.revision, generation, "begin", None)
+            .unwrap();
+        runtime.clear();
+        runtime
+            .reconcile(Some(root.into()), Ok(preference.clone()))
+            .unwrap();
+        assert!(runtime
+            .recover(
+                root,
+                preference.revision,
+                generation,
+                "finish",
+                Some(guided.recovery.unwrap().id)
+            )
+            .is_err());
+        assert!(runtime.lock().unwrap().recovery_lease.is_none());
+    }
 
     #[test]
     fn shared_deferral_keeps_manual_intent_and_does_not_restart_local_cooldown() {

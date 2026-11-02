@@ -17,6 +17,9 @@ _spec = importlib.util.spec_from_file_location("immutable_backup", Path(__file__
 legacy = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(legacy)
 BackupError = legacy.BackupError
+_credentials_spec = importlib.util.spec_from_file_location("folder_credentials", Path(__file__).with_name("rh-artifact-folder-credentials.py"))
+credentials = importlib.util.module_from_spec(_credentials_spec)
+_credentials_spec.loader.exec_module(credentials)
 
 
 class DiagnosticError(BackupError):
@@ -38,7 +41,7 @@ def diagnose(stage, fallback):
     except (BackupError, OSError, ValueError, TypeError, legacy.subprocess.SubprocessError) as exc:
         # Trusted immutable-helper assertions, never provider strings.
         mutation = isinstance(exc, BackupError) and str(exc).startswith(("Local content changed while reading", "Local size/SHA-256 changed:"))
-        code = "local-mutation" if mutation else "malformed" if isinstance(exc, (ValueError, TypeError)) else fallback
+        code = "capacity" if isinstance(exc, credentials.CapacityError) else "local-mutation" if mutation else "malformed" if stage != "configuration" and isinstance(exc, (ValueError, TypeError)) else fallback
         raise DiagnosticError(code, str(exc), stage) from exc
 
 
@@ -57,6 +60,34 @@ def target(value):
     return alias, parts
 
 
+class AuthEvidence:
+    """Bounded ephemeral complete-line recognizer; never exposes provider bytes."""
+    pattern = re.compile(rb"couldn't fetch token: (?:oauth2: )?\"?invalid_grant(?:\"|:| |$)")
+
+    def __init__(self):
+        self.pending = bytearray()
+        self.discarding = False
+        self.rejected = False
+
+    def feed(self, block):
+        for part in block.splitlines(keepends=True):
+            complete = part.endswith(b"\n")
+            if len(self.pending) + len(part) > 8192:
+                self.pending.clear()
+                self.discarding = True
+            if not self.discarding:
+                self.pending.extend(part)
+            if complete:
+                if not self.discarding:
+                    try:
+                        self.pending.decode("utf-8", errors="strict")
+                        self.rejected |= self.pattern.search(self.pending.rstrip(b"\r\n")) is not None
+                    except UnicodeDecodeError:
+                        pass
+                self.pending.clear()
+                self.discarding = False
+
+
 class FolderRclone(legacy.Rclone):
     def run(self, *args):
         # Bound both streams while draining them; never retain provider stderr.
@@ -65,6 +96,7 @@ class FolderRclone(legacy.Rclone):
         process = legacy.subprocess.Popen(argv, stdout=legacy.subprocess.PIPE, stderr=legacy.subprocess.PIPE, env=self.environment)
         exceeded = threading.Event()
         output = bytearray()
+        auth = AuthEvidence()
         def drain(stream, capture):
             count = 0
             with stream:
@@ -76,6 +108,8 @@ class FolderRclone(legacy.Rclone):
                         break
                     if capture:
                         output.extend(block)
+                    else:
+                        auth.feed(block)
         readers = [threading.Thread(target=drain, args=(process.stdout, True)), threading.Thread(target=drain, args=(process.stderr, False))]
         for reader in readers:
             reader.start()
@@ -88,10 +122,13 @@ class FolderRclone(legacy.Rclone):
         finally:
             for reader in readers:
                 reader.join()
+            if getattr(self, "persist", None):
+                with diagnose("configuration", "configuration"):
+                    self.persist()
         if exceeded.is_set():
             raise DiagnosticError("capacity", "rclone exceeded diagnostic capacity; partial effects retained")
         if code:
-            raise DiagnosticError("remote-operation", "rclone operation failed; partial effects retained")
+            raise DiagnosticError("authentication-rejected" if auth.rejected else "remote-operation", "rclone operation failed; partial effects retained")
         return output.decode("utf-8")
 
 
@@ -114,30 +151,70 @@ class FolderInventory(legacy.Rclone):
         return self.directories[remote]
 
 
+def supported_client(config, recovery=False):
+    with diagnose("dependency", "dependency"):
+        client = FolderRclone(config)
+        versions = client.run("version").splitlines()
+        pattern = r"rclone v1\.75\.2(?: .*)?" if recovery else r"rclone v1\.(?:[7-9]\d|[1-9]\d{2,})\.\d+.*"
+        if not versions or not re.fullmatch(pattern, versions[0]):
+            raise DiagnosticError("dependency", "Supported rclone version required")
+        return client
+
+
 @legacy.contextmanager
-def client_for(workspace):
-    with diagnose("configuration", "configuration"):
-        config = legacy.private_config(workspace, str(workspace / ".pivan/artifact-backup/rclone.conf"))
-    # Pin the dedicated config too: rclone must not follow a later symlink swap
-    # or consume unrelated defaults. Never print or persist credential bytes.
+def client_for(workspace, remote=None):
     with tempfile.TemporaryDirectory(prefix="pivan-artifact-config-") as temporary:
-        snapshot = Path(temporary) / "rclone.conf"
         with diagnose("configuration", "configuration"):
-            with legacy.open_artifact(workspace, ".pivan/artifact-backup/rclone.conf") as source:
-                contents = source.read(1024 * 1024 + 1)
-                if len(contents) > 1024 * 1024:
-                    raise DiagnosticError("capacity", "Dedicated rclone config exceeds 1 MiB capacity")
-        fd = os.open(snapshot, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        with os.fdopen(fd, "wb") as output:
-            output.write(contents)
-        # The fixture explicitly binds its state to the dedicated config path;
-        # production rclone needs only the pinned snapshot, not that directory.
-        with diagnose("dependency", "dependency"):
-            client = FolderRclone(snapshot)
-            versions = client.run("version").splitlines()
-            if not versions or not re.fullmatch(r"rclone v1\.(?:[7-9]\d|[1-9]\d{2,})\.\d+.*", versions[0]):
-                raise DiagnosticError("dependency", "rclone 1.70+ required")
+            pin = credentials.Pin(legacy, workspace, Path(temporary))
+            pin.prepare()
+        client = supported_client(pin.config)
+        client.persist = lambda: pin.persist(remote)
         yield client
+
+
+def recovery(workspace, args):
+    """Native owns directory/lifetime; only the operator runs interactive auth."""
+    with diagnose("configuration", "configuration"):
+        remote, _ = target(args.destination or "")
+        directory = Path(args.recovery_directory or "")
+        if not directory.is_absolute() or directory.resolve() != directory:
+            raise BackupError("Canonical recovery directory required")
+        pin = credentials.Pin(legacy, workspace, directory)
+        binding = {"workspace": str(workspace), "target": args.destination}
+        if args.recovery == "prepare":
+            pin.prepare(remote)
+            client = supported_client(pin.config, recovery=True)
+            if remote not in aliases(client):
+                raise BackupError("Dedicated Drive alias required")
+            credentials.private_write(directory / "binding.json", json.dumps(binding).encode())
+            return {"prepared": True}
+        if json.loads(credentials.private_read(directory / "binding.json")) != binding:
+            raise BackupError("Recovery binding changed")
+    if args.recovery == "authenticate":
+        # stdout/stderr belong solely to the operator's private Terminal. Neither
+        # stream is captured, logged or passed to the UI/AI. A receipt requires
+        # complete successful PostConfig exit, not browser completion alone.
+        client = supported_client(pin.config, recovery=True)
+        code = legacy.subprocess.run([client.executable, "config", "reconnect", remote + ":", "--config", str(pin.config), "--ask-password=false"], env=client.environment, timeout=900).returncode
+        if code:
+            raise DiagnosticError("authentication-rejected", "Reconnect did not complete", "configuration")
+        with diagnose("configuration", "configuration"):
+            credentials.private_write(directory / "completed", b"completed\n")
+        return {"completed": True}
+    with diagnose("configuration", "configuration"):
+        if credentials.private_read(directory / "completed") != b"completed\n":
+            raise BackupError("Complete private reconnect before verification")
+        pin.persist(remote)
+    # Fresh process reads a new dedicated-config pin after save. Stat plus exact
+    # ancestor lookup rejects missing, ambiguous and case-colliding directories.
+    with client_for(workspace, remote) as client:
+        with diagnose("verification", "verification"):
+            alias, parts = target(args.destination)
+            row = client.lookup(alias, parts)
+            metadata = json.loads(client.run("lsjson", args.destination, "--stat"))
+            if not row or row.get("IsDir") is not True or not isinstance(metadata, dict) or metadata.get("IsDir") is not True or not isinstance(metadata.get("ID"), str) or not metadata["ID"] or row.get("ID") != metadata["ID"]:
+                raise BackupError("Destination directory access not verified")
+    return {"accessVerified": True}
 
 
 def aliases(client):
@@ -327,12 +404,18 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--destination")
     parser.add_argument("--list-remotes", action="store_true")
+    parser.add_argument("--recovery", choices=("prepare", "authenticate", "finish"))
+    parser.add_argument("--recovery-directory")
     args = parser.parse_args(argv)
     try:
         workspace = Path(os.environ["PIVAN_WORKSPACE_ROOT"])
         if not workspace.is_absolute() or workspace.is_symlink() or workspace.resolve() != workspace:
             raise DiagnosticError("configuration", "Workspace must be the selected canonical non-aliased root", "configuration")
-        with client_for(workspace) as client:
+        if args.recovery:
+            result = recovery(workspace, args)
+            print(json.dumps({"ok": True, "result": result}))
+            return 0
+        with client_for(workspace, target(args.destination)[0] if args.destination else None) as client:
             if args.list_remotes:
                 with diagnose("discovery", "configuration"):
                     result = {"aliases": aliases(client)}
