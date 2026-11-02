@@ -3,8 +3,8 @@ use serde::Serialize;
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-const WINDOW_MS: u64 = 24 * 60 * 60 * 1000;
-const MAX_SAMPLES: usize = 1441;
+const WINDOW_MS: u64 = 6 * 60 * 60 * 1000;
+const MAX_SAMPLES: usize = 361;
 const MAX_RELOADS: usize = 2048;
 const JS_MAX: u64 = (1_u64 << 53) - 1;
 
@@ -179,11 +179,11 @@ mod tests {
                 1
             );
         }
-        assert_eq!(
-            store.observe(None, None, 100_000 + WINDOW_MS).samples.len(),
-            1
-        );
-        let expired = store.observe(None, None, 100_001 + WINDOW_MS);
+        assert_eq!(WINDOW_MS, 21_600_000);
+        let boundary = store.observe(None, None, 100_000 + 21_600_000);
+        assert_eq!(boundary.samples.len(), 1);
+        assert_eq!(boundary.reloads.len(), 1);
+        let expired = store.observe(None, None, 100_001 + 21_600_000);
         assert!(expired.samples.is_empty() && expired.reloads.is_empty());
         assert!(store
             .observe(Some("birth"), Some(point(1, 100_000)), 100_000)
@@ -198,11 +198,13 @@ mod tests {
         for id in 0..1500 {
             store.observe(Some("birth"), Some(point(id, id * 2000)), id * 2000);
         }
-        assert_eq!(store.history.samples.len(), MAX_SAMPLES);
+        assert_eq!(MAX_SAMPLES, 361);
+        assert_eq!(store.history.samples.len(), 361);
+        assert_eq!(store.history.samples.first().unwrap().sample_id, "1139");
         for seq in (1..=2200).rev() {
             store.reload(seq, 3_000_000, 3_000_000);
         }
-        assert_eq!(store.history.reloads.len(), MAX_RELOADS);
+        assert_eq!(store.history.reloads.len(), 2048);
         assert_eq!(store.history.reloads.first().unwrap().sequence, 153);
         let revision = store.history.revision;
         store.reload(2200, 3_000_000, 3_000_000);

@@ -352,6 +352,44 @@ describe("MemoryIndicator", () => {
     expect(details().querySelector("polyline, .memory-reload-marker")).toBeNull();
   });
 
+  it("hydrates 361 six-hour samples and prunes samples and reloads just beyond the cutoff", () => {
+    const now = Date.now();
+    const history = {
+      appIdentity: snapshot().appIdentity,
+      revision: 1,
+      samples: Array.from({ length: 361 }, (_, index) => ({
+        sampleId: `retained-${index}`,
+        valueKb: 1024,
+        collectedAtMs: now - 21_600_000 + index * 60_000,
+      })),
+      reloads: [{ sequence: 1, atMs: now - 21_600_000 }],
+    };
+    // An unavailable current measurement must not promote retained geometry to last-good.
+    const cut = unavailable({ history });
+    const hydrated = acceptMemoryAttempt(emptyMemoryDisplayState(), cut, now);
+    expect(hydrated.trend.samples).toHaveLength(361);
+    expect(hydrated.reloads).toHaveLength(1);
+    expect(hydrated.lastGood).toBeNull();
+    const expired = acceptMemoryAttempt(hydrated, null, now + 1);
+    expect(expired.trend.samples).toHaveLength(360);
+    expect(expired.reloads).toEqual([]);
+    const oversized = acceptMemoryAttempt(
+      emptyMemoryDisplayState(),
+      unavailable({
+        history: {
+          ...history,
+          samples: [
+            { sampleId: "extra", valueKb: 1024, collectedAtMs: now - 21_660_000 },
+            ...history.samples,
+          ],
+        },
+      }),
+      now,
+    );
+    expect(oversized.historyRevision).toBe(-1);
+    expect(oversized.trend.samples).toEqual([]);
+  });
+
   it("rejects older, foreign and malformed native cuts; prunes markers through failed/pending/hidden clocks", () => {
     const current = snapshot();
     const now = current.measuredAtMs!;
@@ -369,7 +407,7 @@ describe("MemoryIndicator", () => {
       { ...history, appIdentity: "foreign" },
       { ...history, revision: NaN },
       { ...history, samples: [{ ...history.samples[0], valueKb: Infinity }] },
-      { ...history, samples: Array(1442).fill(history.samples[0]) },
+      { ...history, samples: Array(362).fill(history.samples[0]) },
       { ...history, reloads: [{ sequence: 0, atMs: now }] },
       { ...history, reloads: [{ sequence: 1, atMs: NaN }] },
       { ...history, reloads: Array(2049).fill(history.reloads[0]) },
@@ -429,7 +467,7 @@ describe("MemoryIndicator", () => {
       }),
     );
     await advance();
-    // Jump the wall clock, then tick pruning once rather than rendering 86,400 clock ticks.
+    // Jump the wall clock, then tick pruning once rather than rendering 21,600 clock ticks.
     vi.setSystemTime(Date.now() + MEMORY_TREND_CONSTANTS.historyWindowMs + 1);
     await advance(1000);
     mounted.rerender(<MemoryIndicator visible />);

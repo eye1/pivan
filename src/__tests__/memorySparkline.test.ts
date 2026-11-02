@@ -22,20 +22,20 @@ describe("memoryHistoryChart", () => {
         0,
       ),
     ).toBeNull();
-    expect(memoryHistoryChart([sample(500, 0)], 86_400_001)).toBeNull();
+    expect(memoryHistoryChart([sample(500, 0)], 21_600_001)).toBeNull();
     expect(memoryHistoryChart([sample(500, 0)], NaN)).toBeNull();
   });
 
-  it("labels 24 hours on the same scale as irregular points, leaving honest space after old samples", () => {
+  it("labels six hours on the same scale as irregular points, leaving honest space after old samples", () => {
     const chart = memoryHistoryChart(
-      [sample(500, 0), sample(500, 21_600), sample(500, 86_340)],
-      86_400_000,
+      [sample(500, 0), sample(500, 5_400), sample(500, 21_540)],
+      21_600_000,
     )!;
-    expect(chart.xTicks.map(({ label }) => label)).toEqual(["24h ago", "12h ago", "now"]);
+    expect(chart.xTicks.map(({ label }) => label)).toEqual(["6h ago", "3h ago", "now"]);
     const width = chart.plot.right - chart.plot.left;
     expect(chart.points[0].x).toBe(chart.plot.left);
     expect(chart.points[1].x).toBe(chart.plot.left + width / 4);
-    expect(chart.points[2].x).toBeCloseTo(chart.plot.right - width / 1440);
+    expect(chart.points[2].x).toBeCloseTo(chart.plot.right - width / 360);
     expect(chart.points.every(({ y }) => y === chart.points[0].y)).toBe(true);
   });
 
@@ -88,9 +88,9 @@ describe("memoryHistoryChart", () => {
       chart.plot.right,
     ]);
     expect(memoryHistoryChart([], 60_000, reloads)).toBeNull();
-    expect(memoryHistoryChart([sample(500, 86_400)], 86_400_000, reloads)!.reloads[0].atMs).toBe(0);
+    expect(memoryHistoryChart([sample(500, 21_600)], 21_600_000, reloads)!.reloads[0].atMs).toBe(0);
     expect(
-      memoryHistoryChart([sample(500, 86_400)], 86_400_001, reloads)!.reloads.some(
+      memoryHistoryChart([sample(500, 21_600)], 21_600_001, reloads)!.reloads.some(
         ({ atMs }) => atMs === 0,
       ),
     ).toBe(false);
