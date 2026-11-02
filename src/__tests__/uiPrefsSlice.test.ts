@@ -39,6 +39,7 @@ function makeUiPrefsState(overrides: Partial<UiPrefsState> = {}): UiPrefsState {
     appSettingsSection: null,
     cockpitAiActivityEnabledCategories: { assistant: true, thinking: false, tool: false },
     cockpitAiSelection: null,
+    smokeScreenshotBySession: {},
     notifications: [],
     workspaceError: null,
     defaultKanbanQaSmokeGate: false,

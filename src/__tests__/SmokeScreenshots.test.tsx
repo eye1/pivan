@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SmokeScreenshots as ScreenshotViewer } from "../features/cockpit/ui/SmokeScreenshots";
@@ -5,7 +6,18 @@ import { useSmokeScreenshotList } from "../features/cockpit/hooks/useSmokeScreen
 
 function SmokeScreenshots(props: { workspaceRoot: string | null; taskPath: string | null }) {
   const metadata = useSmokeScreenshotList(props.workspaceRoot, props.taskPath);
-  return <ScreenshotViewer {...props} metadata={metadata} />;
+  const [selection, setSelection] = useState<{ taskPath: string | null; name: string } | null>(
+    null,
+  );
+  return (
+    <ScreenshotViewer
+      {...props}
+      metadata={metadata}
+      sessionKey="test-session"
+      selectedName={selection?.taskPath === props.taskPath ? selection.name : null}
+      onSelected={(name) => setSelection({ taskPath: props.taskPath, name })}
+    />
+  );
 }
 import { listTaskScreenshots, readTaskScreenshot } from "../services/workspace";
 
@@ -32,6 +44,48 @@ afterEach(() => {
 });
 
 describe("local Smoke Screenshots", () => {
+  it("retains controlled intent across hidden/error/empty metadata, reorder and replacement versions", async () => {
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+    vi.mocked(listTaskScreenshots).mockResolvedValue([image("a.png"), image("b.png")]);
+    render(<SmokeScreenshots {...props} />);
+    await tick();
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    await tick();
+    expect(screen.getByRole("img")).toHaveAttribute("alt", "b.png");
+    visibility.mockReturnValue("hidden");
+    fireEvent(document, new Event("visibilitychange"));
+    await tick(4000);
+    expect(screen.queryByRole("img")).toBeNull();
+    visibility.mockReturnValue("visible");
+    fireEvent(document, new Event("visibilitychange"));
+    await tick();
+    expect(screen.getByRole("img")).toHaveAttribute("alt", "b.png");
+    vi.mocked(listTaskScreenshots).mockRejectedValue(new Error("list unavailable"));
+    await tick(2000);
+    expect(screen.getByRole("alert")).toHaveTextContent("list unavailable");
+    expect(screen.queryByRole("img")).toBeNull();
+    vi.mocked(listTaskScreenshots).mockResolvedValue([
+      image("new.png"),
+      image("b.png", "2"),
+      image("a.png"),
+    ]);
+    await tick(2000);
+    expect(screen.getByRole("img")).toHaveAttribute("alt", "b.png");
+    expect(screen.getByText("2 / 3")).toBeTruthy();
+    expect(readTaskScreenshot).toHaveBeenLastCalledWith(
+      props.workspaceRoot,
+      props.taskPath,
+      "b.png",
+      "2",
+    );
+    vi.mocked(listTaskScreenshots).mockResolvedValue([image("a.png")]);
+    await tick(2000);
+    expect(screen.getByRole("img")).toHaveAttribute("alt", "a.png");
+    vi.mocked(listTaskScreenshots).mockResolvedValue([]);
+    await tick(2000);
+    expect(screen.queryByRole("img")).toBeNull();
+    expect(screen.getByText(/No smoke screenshots yet/)).toBeTruthy();
+  });
   it("does not read screenshots without a Cockpit task", async () => {
     render(<SmokeScreenshots {...props} taskPath={null} />);
     await tick();

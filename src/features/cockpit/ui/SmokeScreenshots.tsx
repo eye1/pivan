@@ -7,18 +7,26 @@ export function SmokeScreenshots({
   workspaceRoot,
   taskPath,
   metadata,
+  sessionKey,
+  selectedName,
+  onSelected,
 }: {
   workspaceRoot: string | null;
   taskPath: string | null;
   metadata: ScreenshotMetadata;
+  sessionKey: string;
+  selectedName: string | null;
+  onSelected: (name: string) => void;
 }) {
   if (!workspaceRoot || !taskPath) return <p>Select a Cockpit task to view smoke screenshots.</p>;
   return (
     <ScreenshotViewer
-      key={`${workspaceRoot}\n${taskPath}`}
+      key={JSON.stringify([sessionKey, workspaceRoot, taskPath])}
       workspaceRoot={workspaceRoot}
       taskPath={taskPath}
       metadata={metadata}
+      selectedName={selectedName}
+      onSelected={onSelected}
     />
   );
 }
@@ -27,12 +35,16 @@ function ScreenshotViewer({
   workspaceRoot,
   taskPath,
   metadata,
+  selectedName,
+  onSelected,
 }: {
   workspaceRoot: string;
   taskPath: string;
   metadata: ScreenshotMetadata;
+  selectedName: string | null;
+  onSelected: (name: string) => void;
 }) {
-  const view = useSmokeScreenshots(workspaceRoot, taskPath, metadata);
+  const view = useSmokeScreenshots(workspaceRoot, taskPath, metadata, selectedName, onSelected);
   return (
     <div className="smoke-screenshots">
       {view.error && <p role="alert">Screenshot unavailable: {view.error}</p>}
