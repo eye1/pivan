@@ -224,7 +224,19 @@ A latest failure remains visible during retries and alongside older verified suc
 a newer error-free outcome can retire it without claiming a no-files result verified.
 Current root/target attribution keeps retired outcomes out of the indicator. Its shared
 copyable tooltip discloses safe known attempt/destination/timing/count context and
-partial-effect qualifications, not navigation, retry or AI launch. Transport exceptions
+partial-effect qualifications, not navigation or AI launch. A structured native-auth
+rejection alone offers an explicit feature-local recovery guide; error text is never
+parsed for authority. The guide's local disclosure/account-intent confirmation is
+UI state, while recovery operation/command/status live only in the native snapshot
+projected through uiPrefs. Typed thunks bind immutable root/revision/generation and
+operation IDs, refuse duplicates/stale requests, and keep the existing status-listener
+reconnect action distinct. Native owns private config pins, reconnect/backup exclusion,
+finish receipts, token-only save and fresh-process read-only directory verification.
+The private Terminal command is deliberate operator participation, not automatic OAuth.
+Verified access offers a separate ordinary retry; it never changes the backup outcome
+or prior verified success. Cancel/expiry/failure retain partial credential effects
+truthfully. See [recovery contract](workspace-artifacts.md#explicit-widget-authentication-recovery-t1504).
+Transport exceptions
 use bounded generic text, never arbitrary exception payloads. Typed services/thunks
 never schedule from a mount or snapshot read. Native `artifact_backup.rs` owns
 all automatic/manual admission, cooldown and single flight independently of dialogs.

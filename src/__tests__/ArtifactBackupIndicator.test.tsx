@@ -24,6 +24,7 @@ vi.mock("../services/artifactBackup", () => ({
   saveArtifactBackup: vi.fn(),
   reloadArtifactBackup: vi.fn(),
   requestArtifactBackup: vi.fn(),
+  recoverArtifactBackup: vi.fn(),
 }));
 const mocks = vi.mocked(service);
 const run = {
@@ -394,5 +395,203 @@ describe("connected passive lifetime and tooltip", () => {
     );
     await waitFor(() => expect(mocks.reloadArtifactBackup).toHaveBeenCalledWith("/A"));
     expect(mocks.onArtifactBackup).toHaveBeenCalledOnce();
+  });
+});
+
+const authFailed = (sequence = 2): ArtifactBackupSnapshot => ({
+  ...failed(sequence),
+  outcome: { ...failed(sequence).outcome!, authenticationRejected: true },
+});
+async function openRecovery() {
+  const trigger = await screen.findByRole("status", { name: "Artifact Drive backup failed" });
+  fireEvent.focusIn(trigger);
+  fireEvent.click(screen.getByRole("button", { name: "Reconnect Drive" }));
+  return screen.getByRole("dialog", { name: "Reconnect Artifact Drive" });
+}
+describe("explicit identity-bound widget authentication recovery", () => {
+  it("does not infer eligibility from error text, legacy or malformed auth fields", async () => {
+    const value = failed();
+    value.outcome!.error = "couldn't fetch token: invalid_grant";
+    mocks.getArtifactBackup.mockResolvedValue(value);
+    renderWithProviders(<Host />, { store: setup() });
+    fireEvent.focusIn(await screen.findByRole("status"));
+    expect(screen.queryByRole("button", { name: "Reconnect Drive" })).not.toBeInTheDocument();
+    expect(
+      isArtifactBackupSnapshot({
+        ...value,
+        outcome: { ...value.outcome, authenticationRejected: "true" },
+      }),
+    ).toBe(false);
+    expect(
+      isArtifactBackupSnapshot({
+        ...value,
+        recovery: { id: 1, revision: 1, target: "drive:folder", status: "unknown", command: null },
+      }),
+    ).toBe(false);
+    expect(mocks.recoverArtifactBackup).not.toHaveBeenCalled();
+  });
+  it("requires private confirmation, finishes access independently and offers a separate ordinary Off/cooldown retry", async () => {
+    mocks.getArtifactBackup.mockResolvedValue(authFailed());
+    mocks.recoverArtifactBackup.mockImplementation(
+      async (_root, _revision, _generation, action) => ({
+        ...authFailed(action === "begin" ? 3 : 4),
+        recovery: {
+          id: 3,
+          revision: 1,
+          target: "drive:folder",
+          status: action === "begin" ? "guided" : "verified",
+          command: action === "begin" ? "'private-helper' 'authenticate'" : null,
+        },
+      }),
+    );
+    const store = setup();
+    renderWithProviders(<Host />, { store });
+    await openRecovery();
+    expect(mocks.recoverArtifactBackup).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Prepare private reconnect" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Close" })).toHaveFocus();
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "Prepare private reconnect" }));
+    await screen.findByRole("textbox", { name: "Private reconnect command" });
+    expect(mocks.recoverArtifactBackup).toHaveBeenCalledWith("/A", 1, 1, "begin", null);
+    expect(screen.getByRole("dialog")).toHaveTextContent("wait for successful command completion");
+    expect(mocks.requestArtifactBackup).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Finish and verify access" }));
+    await screen.findByRole("button", { name: "Retry backup now" });
+    expect(mocks.recoverArtifactBackup).toHaveBeenLastCalledWith("/A", 1, 1, "finish", 3);
+    expect(store.getState().uiPrefs.artifactBackup.snapshot?.outcome?.error).toContain(
+      "Provider cause unknown",
+    );
+    expect(store.getState().uiPrefs.artifactBackup.snapshot?.preference?.lastSuccessAt).toBe(100);
+    expect(mocks.requestArtifactBackup).not.toHaveBeenCalled();
+    mocks.requestArtifactBackup.mockResolvedValue({
+      ...authFailed(5),
+      recovery: { id: 3, revision: 1, target: "drive:folder", status: "verified", command: null },
+      queued: "manual",
+      earliestStartAt: 300000,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Retry backup now" }));
+    await screen.findByRole("button", { name: "Retry queued — ordinary cooldown applies" });
+    expect(mocks.requestArtifactBackup).toHaveBeenCalledWith("/A", 1);
+    expect(store.getState().uiPrefs.artifactBackup.snapshot?.outcome?.authenticationRejected).toBe(
+      true,
+    );
+    expect(mocks.listArtifactBackupRemotes).not.toHaveBeenCalled();
+    expect(mocks.saveArtifactBackup).not.toHaveBeenCalled();
+  });
+  it("a later completed auth failure offers a fresh reconnect instead of reusing old verified access", async () => {
+    mocks.getArtifactBackup.mockResolvedValue({
+      ...authFailed(),
+      recovery: { id: 2, revision: 1, target: "drive:folder", status: "verified", command: null },
+    });
+    renderWithProviders(<Host />, { store: setup() });
+    await openRecovery();
+    expect(screen.getByRole("button", { name: "Retry backup now" })).toBeInTheDocument();
+    await act(async () =>
+      listeners[0]({
+        ...authFailed(5),
+        outcome: { ...authFailed(5).outcome!, run: { ...run, id: 4 } },
+        recovery: null,
+      }),
+    );
+    expect(screen.queryByRole("button", { name: "Retry backup now" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Prepare private reconnect" })).toBeDisabled();
+    expect(mocks.recoverArtifactBackup).not.toHaveBeenCalled();
+    expect(mocks.requestArtifactBackup).not.toHaveBeenCalled();
+  });
+  it("failed or unfinished reconnect never exposes access success or a backup retry", async () => {
+    mocks.getArtifactBackup.mockResolvedValue(authFailed());
+    mocks.recoverArtifactBackup.mockResolvedValue({
+      ...authFailed(3),
+      recovery: { id: 3, revision: 1, target: "drive:folder", status: "failed", command: null },
+    });
+    const store = setup();
+    renderWithProviders(<Host />, { store });
+    await openRecovery();
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "Prepare private reconnect" }));
+    await screen.findByText(/Reconnect did not complete or directory access was not verified/);
+    expect(screen.queryByRole("button", { name: "Retry backup now" })).not.toBeInTheDocument();
+    expect(mocks.requestArtifactBackup).not.toHaveBeenCalled();
+    expect(store.getState().uiPrefs.artifactBackup.snapshot?.preference?.lastSuccessAt).toBe(100);
+  });
+  it("cancel and Escape do not start authentication, retry, AI or status-listener reconnection", async () => {
+    mocks.getArtifactBackup.mockResolvedValue({
+      ...authFailed(),
+      recovery: {
+        id: 2,
+        revision: 1,
+        target: "drive:folder",
+        status: "guided",
+        command: "'private-helper'",
+      },
+    });
+    mocks.recoverArtifactBackup.mockResolvedValue({
+      ...authFailed(3),
+      recovery: { id: 2, revision: 1, target: "drive:folder", status: "cancelled", command: null },
+    });
+    const store = setup();
+    renderWithProviders(<Host />, { store });
+    const dialog = await openRecovery();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel reconnect" }));
+    await waitFor(() =>
+      expect(mocks.recoverArtifactBackup).toHaveBeenCalledWith("/A", 1, 1, "cancel", 2),
+    );
+    expect(store.getState().uiPrefs.artifactBackup.reconnectRevision).toBe(0);
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: "Reconnect Artifact Drive" }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(mocks.requestArtifactBackup).not.toHaveBeenCalled();
+  });
+  it("denies duplicate and stale target/root A→B→A requests and rejects late acknowledgement", async () => {
+    mocks.getArtifactBackup.mockResolvedValue(authFailed());
+    const pending = deferred<ArtifactBackupSnapshot>();
+    mocks.recoverArtifactBackup.mockReturnValue(pending.promise);
+    const store = setup();
+    renderWithProviders(<Host />, { store });
+    await openRecovery();
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "Prepare private reconnect" }));
+    const original = {
+      type: "recover" as const,
+      root: "/A",
+      revision: 1,
+      generation: 1,
+      action: "begin" as const,
+      operation: null,
+    };
+    await act(async () => {
+      await store.dispatch(applyArtifactBackup(original));
+    });
+    expect(mocks.recoverArtifactBackup).toHaveBeenCalledOnce();
+    await act(async () => store.dispatch(workspaceLoaded({ root: "/B", epics: [], repos: [] })));
+    await screen.findByText(
+      "Workspace or configuration changed. Close and reopen recovery for the intended destination.",
+    );
+    await act(async () => store.dispatch(workspaceLoaded({ root: "/A", epics: [], repos: [] })));
+    await act(async () => listeners[listeners.length - 1]({ ...authFailed(10), generation: 3 }));
+    await act(async () =>
+      pending.resolve({
+        ...authFailed(4),
+        recovery: {
+          id: 3,
+          revision: 1,
+          target: "drive:folder",
+          status: "guided",
+          command: "must-not-adopt",
+        },
+      }),
+    );
+    await act(async () => {
+      await store.dispatch(applyArtifactBackup(original));
+    });
+    expect(mocks.recoverArtifactBackup).toHaveBeenCalledOnce();
+    expect(
+      screen.queryByRole("textbox", { name: "Private reconnect command" }),
+    ).not.toBeInTheDocument();
+    expect(store.getState().uiPrefs.artifactBackup.snapshot?.generation).toBe(3);
   });
 });

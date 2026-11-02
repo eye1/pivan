@@ -193,6 +193,7 @@ pub fn run() {
             transport::reload_artifact_backup,
             transport::save_artifact_backup,
             transport::request_artifact_backup,
+            transport::recover_artifact_backup,
             transport::list_artifact_backup_remotes,
             transport::get_workspace_git_background,
             transport::get_workspace_auto_sync,

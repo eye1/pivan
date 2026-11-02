@@ -666,6 +666,23 @@ pub(crate) async fn request_artifact_backup(
     .map_err(|e| e.to_string())?
 }
 #[tauri::command]
+pub(crate) async fn recover_artifact_backup(
+    app: AppHandle,
+    workspace_root: String,
+    revision: u64,
+    generation: u64,
+    action: String,
+    operation: Option<u64>,
+) -> Result<crate::artifact_backup::Snapshot, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<crate::artifact_backup::ArtifactBackupState>()
+            .0
+            .recover(&workspace_root, revision, generation, &action, operation)
+    })
+    .await
+    .map_err(|_| "Artifact recovery worker unavailable".to_string())?
+}
+#[tauri::command]
 pub(crate) async fn list_artifact_backup_remotes(
     workspace_root: String,
 ) -> Result<Vec<String>, String> {

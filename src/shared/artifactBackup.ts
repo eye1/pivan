@@ -17,6 +17,14 @@ interface BackupRun {
   startedAt: number;
   reason: BackupReason;
 }
+interface ArtifactBackupRecovery {
+  id: number;
+  revision: number;
+  target: string;
+  status: "preparing" | "guided" | "verifying" | "verified" | "failed" | "cancelled" | "expired";
+  command: string | null;
+  error?: string | null;
+}
 export interface ArtifactBackupSnapshot {
   workspaceRoot: string | null;
   generation: number;
@@ -26,7 +34,9 @@ export interface ArtifactBackupSnapshot {
   running: BackupRun | null;
   queued: BackupReason | null;
   earliestStartAt: number | null;
+  recovery?: ArtifactBackupRecovery | null;
   outcome: {
+    authenticationRejected?: boolean;
     run: BackupRun;
     completedAt: number;
     result: {
@@ -76,9 +86,30 @@ export function isArtifactBackupSnapshot(value: unknown): value is ArtifactBacku
       typeof p.configuration.folder !== "string")
   )
     return false;
+  const recovery = value.recovery;
+  if (
+    recovery !== undefined &&
+    recovery !== null &&
+    (!record(recovery) ||
+      !integer(recovery.id) ||
+      !integer(recovery.revision) ||
+      typeof recovery.target !== "string" ||
+      !nullableText(recovery.command) ||
+      (recovery.error !== undefined && !nullableText(recovery.error)) ||
+      !["preparing", "guided", "verifying", "verified", "failed", "cancelled", "expired"].includes(
+        String(recovery.status),
+      ))
+  )
+    return false;
   const o = value.outcome;
   if (o !== null) {
-    if (!record(o) || !run(o.run) || !integer(o.completedAt) || !nullableText(o.error))
+    if (
+      !record(o) ||
+      !run(o.run) ||
+      !integer(o.completedAt) ||
+      !nullableText(o.error) ||
+      (o.authenticationRejected !== undefined && typeof o.authenticationRejected !== "boolean")
+    )
       return false;
     if (
       o.result !== null &&
