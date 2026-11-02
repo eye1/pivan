@@ -69,6 +69,40 @@ def verify(root):
     print("PASS: native publication without certification, null scheduler/cost write, artifact updates and Resume replay")
 
 
+def verify_pending(root, stage):
+    home = Path(os.environ.get("PIVAN_TASK_CREATED_SMOKE_HOME", str(root / "home")))
+    channels = home / "Library/Application Support/com.pivan.app/task-created-receipts"
+    found = list(channels.glob("*/pending-smoke-result.json"))
+    assert len(found) == 1, found
+    retained = json.loads(found[0].read_text())
+    channel = found[0].parent
+    context = json.loads((channel / "context.json").read_text())
+    workspace = Path(context["workspaceRoot"])
+    assert (workspace / "AGENTS.md").read_text().startswith("# Disposable task-created smoke")
+    task = workspace / retained["task_dir"]
+    assert len(list(task.parent.glob("T*-smoke-created"))) == 1
+    assert not [p for p in channel.glob("ready-*.json") if p.name != "ready-capability.json"]
+    receipts = list(channel.glob("receipt-*.json"))
+    if stage == "pending":
+        assert not receipts
+        remote = subprocess.run(["git", "rev-parse", "origin/main"], cwd=workspace,
+                                text=True, capture_output=True, check=True).stdout.strip()
+        assert remote != retained["commit"]
+    else:
+        assert stage == "published"
+        assert len(receipts) == 1
+        receipt = json.loads(receipts[0].read_text())
+        assert receipt["eventId"] == receipt["commit"] == retained["commit"]
+        acknowledged = channel / "acknowledged"
+        deadline = time.monotonic() + 10
+        while not acknowledged.exists() and time.monotonic() < deadline:
+            time.sleep(0.1)  # Native acknowledgment arrives on the next bounded snapshot.
+        assert acknowledged.exists(), "native acknowledgment did not arrive within 10 seconds"
+        assert int(acknowledged.read_text()) == receipt["sequence"] == 1
+        assert "Safe preparation before publication" in (task / "plan.md").read_text()
+    print(f"PASS: {stage}; stable task/commit, no duplicate reservation or premature Start; actual helper/native receipt path")
+
+
 def rpc():
     workspace = Path(os.environ["PIVAN_WORKSPACE_ROOT"]).resolve()
     assert (workspace / "AGENTS.md").read_text().startswith("# Disposable task-created smoke"), workspace
@@ -111,7 +145,30 @@ def rpc():
         channel = Path(os.environ["PIVAN_TASK_CREATED_CHANNEL"])
         existing = sorted(channel.glob("receipt-*.json"))
         message = request.get("message", "")
-        if message in {"finalize", "replay", "complete"}:
+        if message in {"prepare-pending", "recover-publication"}:
+            retained = json.loads((channel / "pending-smoke-result.json").read_text())
+            task = workspace / retained["task_dir"]
+            if message == "prepare-pending":
+                for artifact in ("plan.md", "trace.md"):
+                    path = task / artifact
+                    path.write_text(path.read_text() + "\nSafe preparation before publication.\n")
+                assert not list(channel.glob("receipt-*.json"))
+                assert not list(channel.glob("ready-*.json"))
+            else:
+                hook = workspace / ".git/hooks/pre-push"
+                assert hook.read_text() == "#!/bin/sh\\necho 'pending smoke refusal' >&2\\nexit 1\\n".replace("\\n", "\n")
+                hook.unlink()  # Exact disposable fixture hook only.
+                subprocess.run(["git", "push", "origin", retained["commit"] + ":main"], cwd=workspace,
+                               check=True, capture_output=True)
+                result = subprocess.run([sys.executable, str(REPO / "tools/pivan-harness/runtime/agent/rh-create-task-stub.py"),
+                                         "--reconcile", retained["publication"]["requestPath"], "--json"],
+                                        cwd=workspace, env=os.environ.copy(), capture_output=True, text=True, timeout=30)
+                (channel / "pending-recovery.log").write_text(result.stdout + result.stderr)
+                assert result.returncode == 0, result.stderr
+                assert json.loads(result.stdout)["commit"] == retained["commit"]
+                assert "Safe preparation before publication" in (task / "plan.md").read_text()
+                assert not list(channel.glob("ready-*.json"))
+        elif message in {"finalize", "replay", "complete"}:
             receipt = json.loads(existing[-1].read_text())
             if message == "complete":
                 task = workspace / receipt["taskPath"]
@@ -147,9 +204,24 @@ def rpc():
         else:
             env = os.environ.copy()
             env.pop("PIVAN_HARNESS_PYTHON", None)
-            result = subprocess.run([sys.executable, str(REPO / "tools/pivan-harness/runtime/agent/rh-create-task-stub.py"), "epics/E9999-test-epic", "smoke-created", "--title", "Receipt smoke task"], cwd=workspace, env=env, capture_output=True, text=True, timeout=30)
+            pending = "PENDING_PUBLICATION_SMOKE" in message
+            if pending:
+                hook = workspace / ".git/hooks/pre-push"
+                assert not hook.exists()
+                hook.write_text("#!/bin/sh\necho 'pending smoke refusal' >&2\nexit 1\n")
+                hook.chmod(0o755)
+            result = subprocess.run([sys.executable, str(REPO / "tools/pivan-harness/runtime/agent/rh-create-task-stub.py"), "epics/E9999-test-epic", "smoke-created", "--title", "Receipt smoke task"] +
+                                    (["--allow-pending", "--json"] if pending else []),
+                                    cwd=workspace, env=env, capture_output=True, text=True, timeout=30)
             (channel / "producer.log").write_text(result.stdout + result.stderr)
-            if result.returncode:
+            if pending:
+                assert result.returncode == 2, result.stderr
+                retained = json.loads(result.stdout)
+                assert retained["publication"]["state"] == "pending"
+                (channel / "pending-smoke-result.json").write_text(json.dumps(retained))
+                assert not list(channel.glob("receipt-*.json"))
+                assert not list(channel.glob("ready-*.json"))
+            elif result.returncode:
                 raise RuntimeError("Actual helper failed; see origin producer.log")
         # Deliberately no Bash/tool events, task path, or helper output on RPC.
         emit({"type": "agent_end", "messages": []})
@@ -161,6 +233,8 @@ if __name__ == "__main__":
         prepare(Path(sys.argv[2]).resolve())
     elif len(sys.argv) == 3 and sys.argv[1] == "--verify":
         verify(Path(sys.argv[2]).resolve())
+    elif len(sys.argv) == 4 and sys.argv[1] == "--verify-pending":
+        verify_pending(Path(sys.argv[2]).resolve(), sys.argv[3])
     elif len(sys.argv) == 4 and sys.argv[1] == "--session-path":
         matches = [context["sessionPath"] for context, receipt, _ in receipts(Path(sys.argv[2]).resolve()) if receipt["taskId"] == sys.argv[3]]
         assert len(matches) == 1, matches

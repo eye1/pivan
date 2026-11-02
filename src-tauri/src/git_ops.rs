@@ -411,6 +411,35 @@ pub(crate) fn sync_workspace_background_observed(
     Ok(vec![cleanup, pull])
 }
 
+pub(crate) fn reconcile_pending_publication(
+    request: crate::workspace_auto_sync::Preference,
+    publication: &Path,
+    origin: &str,
+    current: impl Fn() -> bool,
+) -> Result<serde_json::Value, String> {
+    let Some(_guard) = sync_guard(false)? else {
+        return Err("publication owner busy; no effect admitted".into());
+    };
+    if !crate::git_background::environment_allowed()
+        || !current()
+        || !crate::workspace_auto_sync::admitted(&request)?
+    {
+        return Err("publication owner unavailable; no effect admitted".into());
+    }
+    let root = Path::new(&request.workspace_root);
+    let _lease = crate::task_resource_fence::admit(root)?;
+    if !current() || !crate::workspace_auto_sync::admitted(&request)? {
+        return Err("publication owner changed; no effect admitted".into());
+    }
+    crate::app_operations::call(
+        root,
+        crate::app_operations::Operation::ReconcilePublication {
+            request: publication,
+            origin,
+        },
+    )
+}
+
 fn sync_pull_rebase(workspace_root: &Path) -> Result<String, String> {
     execution::sync_pull_rebase(&sync::NativeSync, workspace_root)
 }

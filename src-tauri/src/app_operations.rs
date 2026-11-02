@@ -14,6 +14,10 @@ const OUTPUT_LIMIT: usize = 4 * 1024 * 1024;
 pub(crate) enum Operation<'a> {
     Validate,
     VerifyTaskReady(&'a Path),
+    ReconcilePublication {
+        request: &'a Path,
+        origin: &'a str,
+    },
     CheckAndRepair,
     ObserveRemoteCi,
     ExecuteDelegation(&'a Value),
@@ -47,6 +51,11 @@ impl Operation<'_> {
         let (name, payload, seconds) = match self {
             Self::Validate => ("workspace.validate", json!({}), 10),
             Self::VerifyTaskReady(task) => ("task.ready-verify", json!({"taskPath": task}), 10),
+            Self::ReconcilePublication { request, origin } => (
+                "task.publication-reconcile",
+                json!({"requestPath": request, "origin": origin}),
+                120,
+            ),
             Self::CheckAndRepair => ("workspace.check-and-repair", json!({}), 120),
             Self::ObserveRemoteCi => ("remote-ci.observe", json!({}), 180),
             Self::ExecuteDelegation(identity) => {
@@ -187,6 +196,7 @@ fn decode(raw: &[u8], id: &str, operation: &str) -> Result<Value, String> {
         "remote-ci.execute-delegation" => &["checked-pr-merge", "local-ci-evidence"],
         "remote-ci.merge-control" | "remote-ci.merge-handoff" => &["merge-delegation-control"],
         "processes.cleanup-safe" => &["safe-stale-process-termination"],
+        "task.publication-reconcile" => &["exact-task-publication"],
         _ => return Err("Unknown native app operation".to_string()),
     };
     if response.ok && response.effects != expected_effects {
@@ -250,6 +260,14 @@ fn validate_result(operation: &str, value: &Value) -> Result<(), String> {
                 .all(|key| value.get(key).and_then(Value::as_str).is_some())
                 && (state != Some("eligible")
                     || value["token"].as_str().is_some_and(|s| s.len() == 64))
+        }
+        "task.publication-reconcile" => {
+            value.get("commit").and_then(Value::as_str).is_some()
+                && matches!(
+                    value["publication"]["state"].as_str(),
+                    Some("published" | "pending" | "uncertain")
+                )
+                && value["publication"]["requestId"] == value["commit"]
         }
         "task.ready-inspect" => match value.get("ready").and_then(Value::as_bool) {
             Some(true) => true,

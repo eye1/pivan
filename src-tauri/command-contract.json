@@ -93,7 +93,8 @@
     "session_id",
     "acknowledged_origin",
     "acknowledged_event_id",
-    "state"
+    "state",
+    "background"
   ],
   "pi_rpc_task_ready": [
     "session_id",

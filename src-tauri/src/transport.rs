@@ -1177,8 +1177,10 @@ pub(crate) async fn pi_rpc_task_created_snapshot(
     acknowledged_origin: Option<String>,
     acknowledged_event_id: Option<String>,
     state: State<'_, RpcGlobalState>,
+    background: State<'_, crate::git_background::GitBackgroundState>,
 ) -> Result<task_created::Snapshot, String> {
     let sessions = state.0.clone();
+    let background = background.0.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let workspace = workspace_ops::current_workspace_root()?;
         let channel = {
@@ -1190,11 +1192,17 @@ pub(crate) async fn pi_rpc_task_created_snapshot(
                 .clone()
         };
         Ok(match channel {
-            Some(channel) => channel.lock().map_err(|e| e.to_string())?.reconcile(
-                &workspace,
-                acknowledged_origin.as_deref(),
-                acknowledged_event_id.as_deref(),
-            )?,
+            Some(channel) => {
+                let mut channel = channel.lock().map_err(|e| e.to_string())?;
+                channel.reconcile_pending(&workspace, &|request, origin| {
+                    background.reconcile_publication(&workspace, request, origin)
+                })?;
+                channel.reconcile(
+                    &workspace,
+                    acknowledged_origin.as_deref(),
+                    acknowledged_event_id.as_deref(),
+                )?
+            }
             None => task_created::unsupported(),
         })
     })

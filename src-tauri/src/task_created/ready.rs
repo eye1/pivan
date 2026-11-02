@@ -54,7 +54,7 @@ impl ImplementationOverrides {
     }
 }
 
-fn runtime() -> PathBuf {
+pub(super) fn runtime() -> PathBuf {
     std::env::var_os("PIVAN_HARNESS_RUNTIME_ROOT")
         .map(PathBuf::from)
         .unwrap_or_else(|| {

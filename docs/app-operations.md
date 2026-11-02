@@ -134,6 +134,26 @@ transport uncertainty. Repeated submission IDs never replay. Normal worker
 settlement/restart does not cancel acknowledged ownership or claim merge success.
 See [admission, execution and compatibility](monitoring-workflows.md#exact-revocable-unattended-merge-t1230).
 
+## Exact pending task publication
+
+`task.publication-reconcile` accepts only bounded string `requestPath` and `origin`
+and declares `exact-task-publication`. The live native creation channel validates
+its exact immutable pending request and originating workspace/directory before the
+existing workspace Git owner admits it under current root/preference/generation,
+dev gate, resource lease and Git mutex. The helper revalidates request schema,
+origin, local identity/artifacts, fresh remote state, collision/ancestry and saved
+Stop/Pause before a single pinned-SHA push. No staging/reset/rebase, arbitrary Git,
+source delivery, sync enablement, generic queue or Start is available through it.
+
+The result is the additive typed helper outcome, never publication success merely
+because the envelope is `ok`. A durable exact claim precedes the one effect;
+unknown or known-refused effects retain that claim/result and never push again.
+Fresh proof may later recover the original publication receipt. Off/unavailable
+before admission retains creator responsibility. A 120-second native transport
+limit preserves unknown effects for same-request observation, not blind replay.
+Matching app/helper capability is required; unsupported old operations fail without
+agent-CLI fallback. See [pending semantics](pivan-harness-cli.md#opt-in-recoverable-pending-publication).
+
 ## Lifecycle, delivery and rollback
 
 The native boundary owns bounded subprocess lifetime and bounded diagnostics.
