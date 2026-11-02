@@ -37,7 +37,12 @@ function makeUiPrefsState(overrides: Partial<UiPrefsState> = {}): UiPrefsState {
     cockpitVisible: false,
     recentsPickerVisible: false,
     appSettingsSection: null,
-    cockpitAiActivityEnabledCategories: { assistant: true, thinking: false, tool: false },
+    cockpitAiActivityEnabledCategories: {
+      assistant: true,
+      thinking: false,
+      tool: false,
+      operator: false,
+    },
     cockpitAiSelection: null,
     smokeScreenshotBySession: {},
     notifications: [],
@@ -343,6 +348,7 @@ describe("uiPrefsSlice — initial state", () => {
       assistant: true,
       thinking: false,
       tool: false,
+      operator: false,
     });
     expect(state.workspaceError).toBeNull();
     expect(state.defaultKanbanQaSmokeGate).toBe(false);
@@ -516,6 +522,7 @@ describe("uiPrefsSlice — Latest AI category filters", () => {
       assistant: false,
       thinking: true,
       tool: true,
+      operator: false,
     });
     expect(localStorage.setItem).not.toHaveBeenCalledWith(
       expect.stringContaining("cockpit-ai"),
@@ -525,7 +532,12 @@ describe("uiPrefsSlice — Latest AI category filters", () => {
 
   it("keeps at least one Latest AI category enabled", () => {
     const assistantOnly = makeUiPrefsState({
-      cockpitAiActivityEnabledCategories: { assistant: true, thinking: false, tool: false },
+      cockpitAiActivityEnabledCategories: {
+        assistant: true,
+        thinking: false,
+        tool: false,
+        operator: false,
+      },
     });
     const state = reducer(
       assistantOnly,
@@ -536,7 +548,40 @@ describe("uiPrefsSlice — Latest AI category filters", () => {
       assistant: true,
       thinking: false,
       tool: false,
+      operator: false,
     });
+  });
+
+  it("allows operator-only filtering, resets the pin on explicit changes and rejects disabling the last category", () => {
+    const pinned = makeUiPrefsState({
+      cockpitAiSelection: { sessionId: "s", sessionPath: null, itemId: "assistant:first" },
+    });
+    const withOperator = reducer(
+      pinned,
+      actions.cockpitAiActivityCategoryEnabledSet({ category: "operator", enabled: true }),
+    );
+    expect(withOperator.cockpitAiSelection).toBeNull();
+    const operatorOnly = reducer(
+      withOperator,
+      actions.cockpitAiActivityCategoryEnabledSet({ category: "assistant", enabled: false }),
+    );
+    expect(operatorOnly.cockpitAiActivityEnabledCategories).toEqual({
+      assistant: false,
+      thinking: false,
+      tool: false,
+      operator: true,
+    });
+    const stillPinned = { ...operatorOnly, cockpitAiSelection: pinned.cockpitAiSelection };
+    expect(
+      reducer(
+        stillPinned,
+        actions.cockpitAiActivityCategoryEnabledSet({ category: "operator", enabled: false }),
+      ),
+    ).toEqual(stillPinned);
+    expect(localStorage.setItem).not.toHaveBeenCalled();
+    expect(reducer(undefined, { type: "@@INIT" }).cockpitAiActivityEnabledCategories.operator).toBe(
+      false,
+    );
   });
 });
 

@@ -28,7 +28,12 @@ function renderCockpitWithAiActivity(activityLog: PiRpcActivityEntry[]) {
     uiPrefs: {
       ...defaults.uiPrefs,
       cockpitAiSelection: null,
-      cockpitAiActivityEnabledCategories: { assistant: true, thinking: false, tool: false },
+      cockpitAiActivityEnabledCategories: {
+        assistant: true,
+        thinking: false,
+        tool: false,
+        operator: false,
+      },
     },
     piRpc: {
       sessions: {

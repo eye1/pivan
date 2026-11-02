@@ -17,7 +17,8 @@ export function projectAiInspection(input: {
   const lastEntry = activityLog[activityLog.length - 1];
   const latestStreaming = Boolean(
     isRunning &&
-    latest &&
+    latest?.kind === "message" &&
+    (latest.category === "assistant" || latest.category === "thinking") &&
     lastEntry &&
     lastEntry.ts === latest.ts &&
     (lastEntry.type === "text" || (lastEntry.type === "thinking" && !lastEntry.complete)),

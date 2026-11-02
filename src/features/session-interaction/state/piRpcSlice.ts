@@ -38,6 +38,7 @@ import {
 import type { PiRpcDiffPayload } from "../../../types/piRpcDiff";
 import type { ToolLogOrigin } from "../../../shared/toolLogOrigin";
 import type { PiSessionStatusSnapshot } from "../../../shared/piSessionStatus";
+import { isIdentifiableActivityMessage } from "../../../shared/aiActivityMessageIdentity";
 import { finalizeAssistantMessage } from "../../../lib/piRpcAssistantMessage";
 import { sanitizePiDiagnostic } from "../../../lib/piDiagnostic";
 import {
@@ -114,7 +115,7 @@ function identifyMessage(
   session: PiRpcSessionState,
   entry: PiRpcActivityEntry,
 ): PiRpcActivityEntry {
-  if (entry.type !== "text" && entry.type !== "thinking" && entry.type !== "compact") return entry;
+  if (!isIdentifiableActivityMessage(entry)) return entry;
   if (entry.traceId) return entry;
   const sequence = session.nextTraceId ?? 0;
   session.nextTraceId = sequence + 1;
@@ -812,11 +813,13 @@ export const piRpcSlice = createSlice({
       if (!state.sessions[sid]) return;
       state.sessions[sid].activityLog = trimAndCompactActivity(
         entries.map((entry) => {
-          if (entry.type === "text" || entry.type === "thinking" || entry.type === "compact") {
+          if (isIdentifiableActivityMessage(entry)) {
             return identifyMessage(state.sessions[sid], {
               ...entry,
               traceId: undefined,
-              ...(entry.type !== "compact" ? { assistantMessage: { finalized: true } } : {}),
+              ...(entry.type === "text" || entry.type === "thinking"
+                ? { assistantMessage: { finalized: true } }
+                : {}),
             });
           }
           return entry;

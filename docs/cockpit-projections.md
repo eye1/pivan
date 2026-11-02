@@ -81,6 +81,17 @@ single pin; hooks do not mirror it. User commands retain their existing UI inten
 transport/error behavior, including compact hydration's existing no-reference no-op.
 Session dock mounting remains stable across Cockpit tab switches.
 
+Debug's captured-activity browser includes Assistant, Thinking, Tool Calls and
+Operator messages. Only Assistant is enabled by default; these choices are
+session-local and explicit filter changes reset the single pin to Latest. At least
+one category stays enabled, even with no matching records. Counts are independent
+of filters and describe captured activity, not the saved-transcript Indicators total.
+Operator messages include both initial prompts (manual or dispatcher) and follow-up
+user input, with frontend ingestion identities retained through compaction and
+invalidated on history replacement. They never stream or acquire Session inspection
+controls. Compact operator entries explicitly show retained summaries without
+promising original-body hydration; no missing history or attachments are reconstructed.
+
 General's context-read list sorts by aggregate numeric bytes: available sizes first,
 with recency retained for ties and wholly unavailable sizes. A single tool-result
 presentation builder supplies full/compact size and duration rows; correlation order,

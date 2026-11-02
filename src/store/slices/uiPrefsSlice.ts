@@ -31,13 +31,14 @@ export type CockpitRailPanel =
   | "ai"
   | "details";
 
-type CockpitAiActivityCategory = "assistant" | "thinking" | "tool";
+type CockpitAiActivityCategory = "assistant" | "thinking" | "tool" | "operator";
 type CockpitAiActivityEnabledCategories = Record<CockpitAiActivityCategory, boolean>;
 
 const DEFAULT_COCKPIT_AI_ACTIVITY_CATEGORIES: CockpitAiActivityEnabledCategories = {
   assistant: true,
   thinking: false,
   tool: false,
+  operator: false,
 };
 
 export interface CockpitAiSelection {
@@ -575,7 +576,7 @@ export const uiPrefsSlice = createSlice({
         ...state.cockpitAiActivityEnabledCategories,
         [action.payload.category]: action.payload.enabled,
       };
-      if (!next.assistant && !next.thinking && !next.tool) return;
+      if (!Object.values(next).some(Boolean)) return;
       state.cockpitAiActivityEnabledCategories = next;
       state.cockpitAiSelection = null;
     },

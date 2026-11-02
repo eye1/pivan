@@ -223,7 +223,6 @@ function renderCockpit(overrides: Record<string, unknown> = {}) {
     uiPrefs: {
       ...defaults.uiPrefs,
       cockpitAiSelection: null,
-      cockpitAiActivityEnabledCategories: { assistant: true, thinking: false, tool: false },
       ...((overrides.uiPrefs as object) ?? {}),
     },
     piRpc: {

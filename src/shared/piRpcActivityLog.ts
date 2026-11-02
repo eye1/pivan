@@ -212,7 +212,8 @@ function compactActivityEntry(entry: PiRpcActivityEntry): PiRpcActivityEntry {
     case "user-input":
       return {
         type: "compact",
-        id: `user:${entry.ts}`,
+        id: `user:${entry.traceId ?? entry.ts}`,
+        traceId: entry.traceId,
         title: "User",
         detail: textSummary(entry.text),
         meta: lineCharMeta(entry.text),
@@ -222,7 +223,8 @@ function compactActivityEntry(entry: PiRpcActivityEntry): PiRpcActivityEntry {
     case "initial-prompt":
       return {
         type: "compact",
-        id: `initial-prompt:${entry.ts}`,
+        id: `initial-prompt:${entry.traceId ?? entry.ts}`,
+        traceId: entry.traceId,
         title: "Initial prompt",
         detail: textSummary(entry.text),
         meta: lineCharMeta(entry.text),
