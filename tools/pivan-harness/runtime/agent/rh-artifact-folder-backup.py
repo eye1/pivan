@@ -28,6 +28,7 @@ class DiagnosticError(BackupError):
         super().__init__(message)
         self.code = code
         self.stage = stage
+        self.copy_completed = False
 
 
 @legacy.contextmanager
@@ -113,6 +114,7 @@ class FolderRclone(legacy.Rclone):
         readers = [threading.Thread(target=drain, args=(process.stdout, True)), threading.Thread(target=drain, args=(process.stderr, False))]
         for reader in readers:
             reader.start()
+        code = None
         try:
             code = process.wait(timeout=300)
         except legacy.subprocess.TimeoutExpired as exc:
@@ -123,8 +125,15 @@ class FolderRclone(legacy.Rclone):
             for reader in readers:
                 reader.join()
             if getattr(self, "persist", None):
-                with diagnose("configuration", "configuration"):
-                    self.persist()
+                try:
+                    with diagnose("configuration", "configuration"):
+                        self.persist()
+                except DiagnosticError as exc:
+                    # A later local credential-save refusal cannot erase the
+                    # known successful copy process. This internal fact is never
+                    # accepted from provider text or exposed as backup verification.
+                    exc.copy_completed = code == 0 and bool(args) and args[0] == "copyto"
+                    raise
         if exceeded.is_set():
             raise DiagnosticError("capacity", "rclone exceeded diagnostic capacity; partial effects retained")
         if code:
@@ -366,7 +375,12 @@ def transfer_selected(workspace, destination, client, counts):
                 # We reject missing MD5 above and force known-different content;
                 # independent listing below is the success authority.
                 with diagnose("copy", "remote-operation"):
-                    client.run("copyto", str(snapshot), alias + ":" + "/".join(parts), "--checksum", "--ignore-times", "--no-traverse")
+                    try:
+                        client.run("copyto", str(snapshot), alias + ":" + "/".join(parts), "--checksum", "--ignore-times", "--no-traverse")
+                    except DiagnosticError as exc:
+                        if exc.copy_completed:
+                            counts["replaced" if row else "uploaded"] += 1
+                        raise
                 counts["replaced" if row else "uploaded"] += 1
                 # Stop before admitting another copy if this effect observed local
                 # mutation; final verification rechecks content independently.

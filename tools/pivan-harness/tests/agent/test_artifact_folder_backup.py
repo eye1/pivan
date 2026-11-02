@@ -489,6 +489,25 @@ def test_configuration_and_dependency_diagnostics_do_not_disclose_secrets(proces
     assert json.loads(capsys.readouterr().out)["diagnostic"] == {"code": "dependency", "stage": "dependency"}
 
 
+def test_confirmed_copy_counts_survive_later_credential_persistence_refusal(process_case, capsys, monkeypatch):
+    import json
+    _, private = process_case
+    persist = backup.credentials.Pin.persist
+    def refuse_after_copy(pin, remote):
+        calls = [json.loads(line) for line in (private / "fake-calls.jsonl").read_text().splitlines()]
+        if calls and calls[-1][0] == "copyto":
+            raise OSError("SECRET-synthetic-credential-save-failure")
+        return persist(pin, remote)
+    monkeypatch.setattr(backup.credentials.Pin, "persist", refuse_after_copy)
+    assert backup.main(["--destination", "fixture-drive:folder"]) == 1
+    output = capsys.readouterr()
+    assert "SECRET" not in output.out + output.err
+    value = json.loads(output.out)
+    assert value["result"]["uploaded"] == 1
+    assert value["result"]["verified"] == 0
+    assert value["diagnostic"] == {"code":"configuration", "stage":"configuration"}
+
+
 def test_traversal_depth_and_deadline_refuse(tmp_path):
     (tmp_path / "artifacts").mkdir()
     (tmp_path / "artifacts/file").write_bytes(b"new")
