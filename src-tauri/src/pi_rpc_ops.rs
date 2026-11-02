@@ -2667,6 +2667,43 @@ mod tests {
     }
 
     #[test]
+    fn pi_150_additive_metadata_preserves_terminal_and_tool_authority() {
+        for aborted in [false, true] {
+            let raw = serde_json::json!({"type":"agent_settled", "aborted":aborted});
+            assert!(matches!(
+                map_raw_event(&raw.to_string()),
+                PiRpcEvent::AgentSettled
+            ));
+        }
+        let raw = serde_json::json!({
+            "type":"tool_execution_end", "toolCallId":"pi150", "toolName":"read",
+            "durationMs":12, "isError":true,
+            "result":{"content":[{"type":"text", "text":"- path: missing"}]}
+        });
+        match map_raw_event(&raw.to_string()) {
+            PiRpcEvent::ToolResult {
+                tool_use_id,
+                content,
+                is_error,
+                ..
+            } => {
+                assert_eq!(tool_use_id, "pi150");
+                assert_eq!(content, "- path: missing");
+                assert!(is_error);
+            }
+            other => panic!("Expected recoverable tool result, got {other:?}"),
+        }
+        // Acceptance/handled metadata is not whole-run settlement authority.
+        for disposition in ["started", "queued", "handled"] {
+            let raw = serde_json::json!({"type":"response", "id":"input150", "command":"prompt", "success":true, "data":{"disposition":disposition}});
+            assert!(!matches!(
+                map_raw_event(&raw.to_string()),
+                PiRpcEvent::AgentSettled
+            ));
+        }
+    }
+
+    #[test]
     fn test_map_agent_end_is_non_terminal() {
         let raw = r#"{"type":"agent_end","willRetry":true,"messages":[{"role":"assistant","content":[{"type":"text","text":"Done"}]}]}"#;
         match map_raw_event(raw) {

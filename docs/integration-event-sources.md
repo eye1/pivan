@@ -150,9 +150,9 @@ verify safe context without rewriting the original JSONL. Capture and inspect
 the app screenshot.
 This is protocol-fixture evidence, not a reconstruction of an unavailable incident log.
 
-### Pi 0.87.1 RPC conformance matrix
+### Pi 1.5.0 RPC conformance matrix
 
-Pivan's default bundled Pi runtime is `@earendil-works/pi-coding-agent` 0.87.1. GUI RPC sessions execute that bundle with an external Node.js runtime; Node `>=22.19.0` is enforced by readiness/runtime diagnostics before a bundled session starts.
+Pivan's default bundled Pi runtime is `@earendil-works/pi-coding-agent` 1.5.0. GUI RPC sessions execute that bundle with an external Node.js runtime; Node `>=22.19.0` is enforced by readiness/runtime diagnostics before a bundled session starts.
 
 | Pi RPC event family                                                         | Pivan behavior                                                                                                                                                                                                                                                                                                                                                                                                               |
 | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -173,7 +173,43 @@ For successful `edit`, `diffPayload` is built from Pi's own `tool_execution_end.
 
 ---
 
-### Pi 0.86–0.87 upgrade dispositions (T1039)
+### Pi 1.5.0 upgrade dispositions (T1438)
+
+The exact published 1.5.0 package (registry stable on 2026-11-02), its changelog,
+RPC/session/resource documentation and executable probes are the target evidence.
+Pivan remains an external-Node CLI/RPC host, not an SDK or custom-provider host.
+The published entry stays `dist/bundle/cli.js`; Node >=22.19.0 remains sufficient.
+Only the nested bundled-Pi dependency graph changes, not the app's root lock.
+
+| Target change                                                                                     | Consumer / disposition                                                                                                                                                                                                                                                                                                                                                                                       |
+| ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Published shrinkwrap removed; internal Pi versions pinned                                         | Pivan's committed nested lock owns the full graph; cold preparation uses `npm ci`, warm preparation verifies the exact CLI, and physical/alias paths must preserve lock bytes. No floating runtime install or self-update is introduced.                                                                                                                                                                     |
+| `pi-schema` validates tool arguments; TypeBox-only refinements no longer apply                    | The guard consumes JSON inputs without schemas; log-origin delegates to Pi's built-in Bash definition. No custom refinement/codec consumer. Real log-origin smoke and native recoverable validation-error fixtures cover these boundaries; wording is diagnostic, never settlement authority.                                                                                                                |
+| `--no-extensions` now disables built-in MCP/codemode/tool-search/llama.cpp                        | Keep discovery disabled. Guard, bundled skill package and log-origin remain explicit local paths. No MCP connection, classifier/image-generation tool, nested provider host or automatic package update is enabled. Built-in llama.cpp discovery is not implicitly restored.                                                                                                                                 |
+| Per-input `disposition`; `agent_settled.aborted`; tool `durationMs`                               | Preserve correlated response data. Prompt acceptance is not completion; Pivan's explicit extensions do not consume input via an input handler. Additive metadata does not change terminal authority: `agent_settled` settles, tool errors and other boundaries do not. Existing abort/recovery owns cancellation.                                                                                            |
+| v3 sessions, restored active tools, virtual-model state, `responseModel`, provider-reported cost  | Old v3 sessions remain readable/resumable. Preserve raw history and original visible messages, ignoring structural context/router entries. Extra cost/model metadata does not create navigation or lifecycle authority. No virtual-model extension is enabled.                                                                                                                                               |
+| Streaming cache warming still defaults on upstream                                                | Retain the explicit guard's independent veto. The exact-package regression drives the real loader/runner and `CacheWarmer` with positive economics and fake time: missing/malformed/off preferences dispatch zero requests in streaming and idle phases even with filesystem guard disabled; explicit choices pass through without writes.                                                                   |
+| Azure provider renamed to `azure`; Kimi Coding endpoint/API changed; newer model defaults/catalog | No silent credential/settings rewrite. Existing unavailable-saved-model diagnostics remain; Azure users must explicitly migrate old provider keys in their Pi configuration, and custom Kimi endpoints need `/v1`. Saved model/thinking bytes are preserved. Catalog availability remains distinct from non-refreshing auth readiness; old Azure resume may fall back upstream and does not reuse its cache. |
+| Compaction summaries now use the model output limit                                               | Inherit only within existing requested/automatic compaction behavior; `reserveTokens` controls when compaction starts, not a summary output cap. This can change per-compaction cost. No extra background task or Pivan budget UI is added.                                                                                                                                                                  |
+| TUI fullscreen/system theme, OSC status, extension changelogs, self-update/share options          | No Pivan UI or update/upload integration. Do not invoke self-update, login, share, bug reporting or telemetry during verification. Normal prompt caching and existing explicit preferences remain unchanged.                                                                                                                                                                                                 |
+
+Offline reproduction (fresh task-scratch children; no credentials/provider calls):
+
+```bash
+node scripts/smoke-bundled-pi-compatibility.mjs <fresh-fixture> [pi-package]
+node scripts/smoke-bundled-harness-skills.mjs <fresh-fixture>
+node scripts/test-tool-log-origin.mjs <fresh-fixture>
+```
+
+These probes cover actual CLI/RPC loading, correlated failures, CRLF/Unicode,
+old-session prefix preservation, explicit skill precedence, guard/no-spend policy
+and production Bash log-origin behavior. They do not replace the separately
+credentialed live tool/abort/recovery/resume proof or disposable app readiness smoke.
+Source rollback still requires reviewing session/provider compatibility; v3 header
+compatibility alone does not guarantee every new provider configuration works on an
+older runtime. Distribution/install remains separately authorized.
+
+### Pi 0.86–0.87 upgrade dispositions (T1039, historical evidence)
 
 Pivan remains an external-Node JSONL/RPC consumer, not an SDK host or custom provider.
 Target evidence comes from the published 0.87.1 package, not a floating upstream branch.
