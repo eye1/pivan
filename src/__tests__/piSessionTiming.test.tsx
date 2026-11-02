@@ -504,7 +504,9 @@ describe("exclusive current-connection timing", () => {
     const row = screen.getByLabelText("Session call statistics");
     expect(row.textContent).toContain("$0.00");
     expect(row.querySelectorAll("dt")).toHaveLength(10);
-    expect(row.querySelectorAll('[tabindex="0"]')).toHaveLength(12);
+    // Five metrics, chart, Total and four timing entries; no status focus stop.
+    expect(row.querySelectorAll('[tabindex="0"]')).toHaveLength(11);
+    expect(row.querySelector(".cockpit-call-statistics-storage")).toBeNull();
     expect(row.textContent).not.toContain("Current-connection");
     expect(row.querySelector("[aria-live]")).toBeNull();
     act(() => vi.advanceTimersByTime(2000));

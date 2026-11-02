@@ -78,7 +78,7 @@ describe("Cockpit timing presentation", () => {
     expect(widget.querySelector(".cockpit-call-statistics-extra")).toBeNull();
     expect(widget.querySelectorAll("dt")).toHaveLength(10);
   });
-  it("keeps provenance subordinate and toggles the timing note without moving metrics", () => {
+  it("omits provenance and toggles the timing note without moving metrics", () => {
     const statistics = callStatisticsFixture();
     const props = { statistics, compactionCount: 2, userMessageCount: 4 };
     const timing = {
@@ -97,13 +97,12 @@ describe("Cockpit timing presentation", () => {
     );
     const metrics = document.querySelector(".cockpit-call-statistics-metrics")!;
     const originalText = metrics.textContent;
-    const storage = screen.getByText("Restored");
-    expect(storage.parentElement).toBe(metrics);
-    expect(
-      storage.previousElementSibling?.classList.contains("cockpit-call-statistics-extra"),
-    ).toBe(true);
-    storage.focus();
-    expect(document.activeElement).toBe(storage);
+    expect(metrics.children).toHaveLength(2);
+    expect(metrics.lastElementChild?.classList.contains("cockpit-call-statistics-extra")).toBe(
+      true,
+    );
+    expect(metrics.querySelector(".cockpit-call-statistics-storage")).toBeNull();
+    expect(metrics.querySelectorAll('[tabindex="0"]')).toHaveLength(7);
     expect(document.querySelector(".cockpit-timing-note")).toBeNull();
     view.rerender(
       <CockpitCallStatistics {...props} timing={timing} elapsed={{ ms: 90000, label: "1m 30s" }} />,

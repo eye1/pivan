@@ -11,6 +11,18 @@ import {
 } from "../../../shared/piSessionStatus";
 import { projectSessionTiming, type PiSessionTiming } from "../../../shared/piSessionTiming";
 
+/** Avg first alone rounds sub-hour seconds to tenths, carrying before splitting units. */
+function formatAverageFirstMs(ms: number): string {
+  if (ms >= 3_600_000) return formatSessionElapsedMs(ms);
+  const tenths = Math.round(ms / 100);
+  if (tenths >= 36_000) return formatSessionElapsedMs(tenths * 100);
+  const minutes = Math.floor(tenths / 600);
+  const seconds = Math.floor(tenths / 10) % 60;
+  const fraction = tenths % 10 ? `.${tenths % 10}` : "";
+  const label = `${String(seconds).padStart(minutes ? 2 : 1, "0")}${fraction}s`;
+  return minutes ? `${minutes}m ${label}` : label;
+}
+
 /** Scalar projection with a visibility-aware presentation clock; never dispatches facts. */
 export function CockpitCallStatistics({
   statistics,
@@ -63,9 +75,6 @@ export function CockpitCallStatistics({
   const totals = projectSessionTiming(timing, now);
   const cacheHitRate = deriveCacheHitRate(usage);
   const s = statistics?.summary;
-  const provenance = !s
-    ? "Collection unavailable — this runtime has no measured summary."
-    : `Observed attempts since collection began; ${statistics?.restored ? "saved summary restored" : "no historical backfill"}. ${statistics?.persistence === "saved" ? "Saved locally." : statistics?.persistence === "loading" ? "Saving/restoring local summary." : statistics?.persistence === "unavailable" ? "Local persistence unavailable; coverage may be partial." : "Ephemeral (not yet saved)."}`;
   const rows = [
     {
       label: "Cost",
@@ -87,7 +96,7 @@ export function CockpitCallStatistics({
     {
       label: "Avg first",
       value: s?.firstMeasuredCount
-        ? formatSessionElapsedMs(s.firstMsSum / s.firstMeasuredCount)
+        ? formatAverageFirstMs(s.firstMsSum / s.firstMeasuredCount)
         : "—",
       title:
         "Average first-output wait: arithmetic average of known first nonempty output waits, including failed/interrupted attempts.",
@@ -120,17 +129,6 @@ export function CockpitCallStatistics({
         "Saved user messages minus one assumed initial prompt, including retained branches. Origin is not classified: automated user messages count, and plain Pi sessions use the same subtraction. Snapshot refreshed on connection, session changes, completed steps, successful compaction and settlement; not live streaming or display-history length.",
     });
   }
-  const status = !statistics
-    ? "Unavailable"
-    : statistics.persistence === "saved"
-      ? statistics.restored
-        ? "Restored"
-        : "Saved"
-      : statistics.persistence === "loading"
-        ? "Saving…"
-        : statistics.persistence === "unavailable"
-          ? null
-          : "Ephemeral";
   return (
     <section
       ref={element}
@@ -156,11 +154,6 @@ export function CockpitCallStatistics({
                 </div>
               ))}
             </dl>
-          )}
-          {status && (
-            <span className="cockpit-call-statistics-storage" title={provenance} tabIndex={0}>
-              {status}
-            </span>
           )}
         </div>
         <CockpitTimingBreakdown totals={totals} elapsed={elapsed} />
