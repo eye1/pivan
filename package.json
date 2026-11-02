@@ -8,6 +8,7 @@
     "build": "tsc && vite build",
     "bundled-pi:prepare": "bash scripts/prepare-bundled-pi-cli.sh",
     "smoke:bundled-skills": "node scripts/smoke-bundled-harness-skills.mjs",
+    "smoke:bundled-pi": "node scripts/smoke-bundled-pi-compatibility.mjs",
     "smoke:tool-log-origin": "node scripts/test-tool-log-origin.mjs",
     "preview": "vite preview",
     "tauri": "tauri",

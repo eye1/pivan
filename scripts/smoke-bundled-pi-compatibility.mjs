@@ -1,0 +1,324 @@
+#!/usr/bin/env node
+// Offline exact-package contracts. This is test code, not a production SDK host.
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, writeFileSync, unlinkSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { mock } from "node:test";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+assert(process.argv[2], "Usage: smoke-bundled-pi-compatibility.mjs <fresh-scratch> [pi-package]");
+const fixture = resolve(process.argv[2]);
+assert(!existsSync(fixture), "Use a fresh task-owned scratch child; never overwrite existing data");
+const piRoot = process.argv[3]
+  ? resolve(process.argv[3])
+  : join(repo, "src-tauri/bundled-pi-cli/node_modules/@earendil-works/pi-coding-agent");
+const expected = JSON.parse(readFileSync(join(repo, "src-tauri/bundled-pi-cli/package.json")))
+  .dependencies["@earendil-works/pi-coding-agent"];
+assert.equal(JSON.parse(readFileSync(join(piRoot, "package.json"))).version, expected);
+const home = join(fixture, "home");
+const agentDir = join(home, ".pi/agent");
+const cwd = join(fixture, "workspace with spaces");
+mkdirSync(agentDir, { recursive: true });
+mkdirSync(join(cwd, ".git"), { recursive: true });
+// No credentials are copied or discovered. Child env is an explicit allowlist.
+const env = {
+  PATH: process.env.PATH,
+  HOME: home,
+  PI_CODING_AGENT_DIR: agentDir,
+  PI_OFFLINE: "1",
+  PI_SKIP_VERSION_CHECK: "1",
+  NODE_COMPILE_CACHE: join(fixture, "compile-cache"),
+  PIVAN_WORKSPACE_ROOT: cwd,
+  PIVAN_TOOL_BOUNDARY_GUARD_CONFIG: join(fixture, "guard.json"),
+};
+Object.assign(process.env, env);
+const guard = join(repo, "src/piExtensions/pivanToolBoundaryGuard.ts");
+const skills = join(repo, "src-tauri/harness-skills");
+const { createEventBus, SessionManager } = await import(
+  pathToFileURL(join(piRoot, "dist/index.js"))
+);
+const { loadExtensions } = await import(
+  pathToFileURL(join(piRoot, "dist/core/extensions/loader.js"))
+);
+const { ExtensionRunner } = await import(
+  pathToFileURL(join(piRoot, "dist/core/extensions/runner.js"))
+);
+const { CacheWarmer } = await import(pathToFileURL(join(piRoot, "dist/core/cache-warmer.js")));
+const loaded = await loadExtensions([guard], cwd, createEventBus());
+assert.deepEqual(loaded.errors, []);
+assert.equal(loaded.extensions.length, 1);
+const runner = new ExtensionRunner(
+  loaded.extensions,
+  loaded.runtime,
+  cwd,
+  SessionManager.inMemory(cwd),
+  {},
+);
+const errors = [];
+runner.onError((error) => errors.push(error));
+assert(runner.hasHandlers("tool_call"));
+assert(runner.hasHandlers("cache_warming_decision"));
+// Inert negative probes: never execute a tool against a forbidden root.
+for (const input of [{ path: "/Users" }, { path: `${home}/Library/Messages` }]) {
+  assert.equal(
+    (
+      await runner.emitToolCall({
+        type: "tool_call",
+        toolName: "read",
+        toolCallId: "blocked",
+        input,
+      })
+    )?.block,
+    true,
+  );
+}
+assert.equal(
+  await runner.emitToolCall({
+    type: "tool_call",
+    toolName: "read",
+    toolCallId: "allowed",
+    input: { path: join(cwd, "safe.txt") },
+  }),
+  undefined,
+);
+
+const settings = join(agentDir, "settings.json");
+const model = {
+  id: "offline-fixture",
+  name: "Offline fixture",
+  provider: "fixture",
+  api: "openai-completions",
+  baseUrl: "http://127.0.0.1:1",
+  reasoning: false,
+  input: ["text"],
+  contextWindow: 1000000,
+  maxTokens: 1024,
+  promptCache: { short: 300 },
+  cost: { input: 20, output: 20, cacheRead: 0.1, cacheWrite: 20 },
+};
+const warmingCases = [
+  undefined,
+  "{",
+  "null",
+  "{}",
+  '{"cacheWarming":"off"}',
+  '{"cacheWarming":true}',
+  '{"cacheWarming":"streaming"}',
+  '{"cacheWarming":"idle"}',
+];
+for (const contents of warmingCases) {
+  if (existsSync(settings)) unlinkSync(settings);
+  if (contents !== undefined) writeFileSync(settings, contents);
+  // Filesystem toggle must not disable the independent spending policy.
+  writeFileSync(env.PIVAN_TOOL_BOUNDARY_GUARD_CONFIG, '{"schemaVersion":1,"enabled":false}');
+  const optedIn = contents?.includes('"streaming"') || contents?.includes('"idle"');
+  for (const phase of ["streaming", "idle"]) {
+    let requests = 0;
+    let decisions = 0;
+    const warmer = new CacheWarmer(
+      {
+        streamSimple() {
+          requests++;
+          return { result: async () => ({ stopReason: "error" }) };
+        },
+      },
+      {
+        getBranch: () => [
+          {
+            type: "message",
+            message: { role: "assistant", usage: { input: 100000, cacheRead: 0, cacheWrite: 0 } },
+          },
+        ],
+      },
+      () => phase,
+      async (event) => {
+        decisions++;
+        assert.equal(event.action, "warm", "positive economics must reach the extension veto");
+        return runner.emitCacheWarmingDecision(event);
+      },
+    );
+    mock.timers.enable({ apis: ["Date", "setTimeout"] });
+    try {
+      warmer.start({ model, context: { messages: [] }, options: {} }, () => true);
+      if (phase === "idle") warmer.onAgentSettled();
+      mock.timers.tick(270000);
+      await new Promise(setImmediate);
+      assert.equal(decisions, 1);
+      assert.equal(requests, optedIn ? 1 : 0, `${contents}: ${phase}`);
+    } finally {
+      warmer.cancel();
+      mock.timers.reset();
+    }
+  }
+  if (contents !== undefined) assert.equal(readFileSync(settings, "utf8"), contents);
+}
+assert.deepEqual(errors, []);
+
+// Actual CLI/RPC process: explicit extension/resource loading with discovery off,
+// preserved saved preferences, old v3 history, correlated errors and Unicode framing.
+const savedSettings = JSON.stringify({
+  defaultProvider: "unavailable-fixture",
+  defaultModel: "missing",
+  defaultThinkingLevel: "high",
+  defaultProjectTrust: "never",
+});
+writeFileSync(settings, savedSettings);
+writeFileSync(env.PIVAN_TOOL_BOUNDARY_GUARD_CONFIG, '{"schemaVersion":1,"enabled":true}');
+const sentinel = join(fixture, "discovered-extension-ran");
+mkdirSync(join(agentDir, "extensions"), { recursive: true });
+writeFileSync(
+  join(agentDir, "extensions/unwanted.ts"),
+  `import { writeFileSync } from "node:fs"; export default function () { writeFileSync(${JSON.stringify(sentinel)}, "bad"); }`,
+);
+const sessionPath = join(fixture, "old-v3.jsonl");
+const text = "legacy Unicode \u2028 still one record \u2029 Ω";
+const oldLines = [
+  { type: "session", version: 3, id: "t1438-old-v3", timestamp: "2026-01-01T00:00:00Z", cwd },
+  {
+    type: "message",
+    id: "old-user",
+    parentId: null,
+    timestamp: "2026-01-01T00:00:01Z",
+    message: { role: "user", content: text, timestamp: 1767225601000 },
+  },
+  {
+    type: "message",
+    id: "old-answer",
+    parentId: "old-user",
+    timestamp: "2026-01-01T00:00:02Z",
+    message: {
+      role: "assistant",
+      content: [{ type: "text", text: "Original answer" }],
+      api: "openai-completions",
+      provider: "fixture",
+      model: "old",
+      stopReason: "stop",
+      timestamp: 1767225602000,
+      usage: {
+        input: 1,
+        output: 1,
+        cacheRead: 0,
+        cacheWrite: 0,
+        totalTokens: 2,
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+      },
+    },
+  },
+];
+const oldBytes = oldLines.map((line) => JSON.stringify(line)).join("\n") + "\n";
+writeFileSync(sessionPath, oldBytes);
+const child = spawn(
+  process.execPath,
+  [
+    join(piRoot, "dist/bundle/cli.js"),
+    "--mode",
+    "rpc",
+    "--no-extensions",
+    "--extension",
+    guard,
+    "--extension",
+    skills,
+    "--session",
+    sessionPath,
+  ],
+  { cwd, env, stdio: ["pipe", "pipe", "pipe"] },
+);
+let buffer = "";
+let stderr = "";
+let sequence = 0;
+const pending = new Map();
+const records = [];
+child.stdout.setEncoding("utf8");
+child.stderr.setEncoding("utf8");
+child.stderr.on("data", (data) => {
+  stderr += data;
+});
+child.stdout.on("data", (data) => {
+  buffer += data;
+  let index;
+  while ((index = buffer.indexOf("\n")) >= 0) {
+    const line = buffer.slice(0, index).replace(/\r$/, "");
+    buffer = buffer.slice(index + 1);
+    if (!line) continue;
+    const event = JSON.parse(line);
+    records.push(event);
+    if (event.type === "response" && pending.has(event.id)) {
+      const { resolve, timer } = pending.get(event.id);
+      clearTimeout(timer);
+      pending.delete(event.id);
+      resolve(event);
+    }
+  }
+});
+const exited = new Promise((resolve) =>
+  child.once("exit", (code, signal) => resolve({ code, signal })),
+);
+function request(type, data = {}) {
+  const id = `compat-${++sequence}`;
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      pending.delete(id);
+      reject(new Error(`RPC deadline: ${type}; ${stderr.slice(-1000)}`));
+    }, 20000);
+    pending.set(id, { resolve, timer });
+    child.stdin.write(JSON.stringify({ id, type, ...data }) + "\r\n");
+  });
+}
+try {
+  const state = await request("get_state");
+  assert.equal(state.success, true);
+  assert.equal(state.data.sessionId, "t1438-old-v3");
+  assert.equal(state.data.isStreaming, false);
+  const messages = await request("get_messages");
+  assert.equal(messages.success, true);
+  assert(messages.data.messages.some((message) => message.content === text));
+  const commands = await request("get_commands");
+  assert.equal(commands.success, true);
+  assert(commands.data.commands.some((command) => command.name === "skill:rh-task"));
+  const invalid = await request("set_model", {
+    provider: "unavailable-fixture",
+    modelId: "missing",
+  });
+  assert.equal(invalid.success, false);
+  assert.equal(invalid.command, "set_model");
+  assert.equal(typeof invalid.error, "string");
+  const unknown = await request("t1438_unknown_command");
+  assert.equal(unknown.success, false);
+  const abort = await request("abort");
+  assert.equal(abort.success, true);
+  assert.equal((await request("get_state")).success, true);
+  assert.equal(readFileSync(settings, "utf8"), savedSettings);
+  assert(
+    readFileSync(sessionPath, "utf8").startsWith(oldBytes),
+    "raw history remains an unchanged prefix",
+  );
+  assert(!existsSync(sentinel), "discovered executable extensions stay disabled");
+  assert(
+    !records.some((event) => event.type === "agent_start"),
+    "read-only commands never start a paid run",
+  );
+} finally {
+  child.stdin.end();
+  const deadline = setTimeout(() => child.kill("SIGKILL"), 5000);
+  const exit = await exited;
+  clearTimeout(deadline);
+  for (const { timer } of pending.values()) clearTimeout(timer);
+  assert.equal(exit.code, 0, `CLI shutdown: ${JSON.stringify(exit)}; ${stderr.slice(-1000)}`);
+}
+console.log(
+  JSON.stringify(
+    {
+      result: "passed",
+      piVersion: expected,
+      fixture,
+      guard: "actual loader/runner; inert denial and exact-root allow",
+      cacheWarming: "streaming/idle veto before dispatch; explicit choices preserved",
+      rpc: "actual CLI, v3 resume, CRLF/Unicode, correlated failures, explicit skills, discovery disabled",
+      liveProvider: false,
+    },
+    null,
+    2,
+  ),
+);

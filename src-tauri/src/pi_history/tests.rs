@@ -500,6 +500,32 @@ fn pi_087_structural_entries_preserve_raw_history_and_visible_originals() {
 }
 
 #[test]
+fn pi_150_model_and_usage_metadata_do_not_rewrite_original_history() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("pi150.jsonl");
+    let rows = [
+        serde_json::json!({"type":"session", "version":3, "id":"pi150"}),
+        serde_json::json!({"type":"message", "id":"u", "message":{"role":"user", "content":"original Ω", "timestamp":1}}),
+        serde_json::json!({"type":"custom", "id":"router", "parentId":"u", "customType":"pi.virtual-model-state", "data":{"provider":"fixture", "modelId":"router", "state":{}}}),
+        serde_json::json!({"type":"message", "id":"a", "parentId":"router", "message":{"role":"assistant", "content":[{"type":"text", "text":"original response"}], "thinkingLevel":"high", "responseModel":"physical-model", "usage":{"cost":{"total":0.01,"totalFromProvider":true}}, "timestamp":2}}),
+        serde_json::json!({"type":"context_edit", "id":"edit", "parentId":"a", "targetId":"a", "replacement":"future-context-only"}),
+    ];
+    let raw = rows
+        .iter()
+        .map(JsonValue::to_string)
+        .collect::<Vec<_>>()
+        .join("\r\n")
+        + "\r\n";
+    fs::write(&path, &raw).unwrap();
+    let loaded = load_session_activity(&path, 20, None).unwrap();
+    let entries = loaded["entries"].as_array().unwrap();
+    assert_eq!(entries.len(), 2);
+    assert_eq!(entries[0]["text"], "original Ω");
+    assert_eq!(entries[1]["delta"], "original response");
+    assert_eq!(fs::read_to_string(&path).unwrap(), raw);
+}
+
+#[test]
 fn test_load_session_activity_preserves_resume_text_and_tool_calls() {
     let dir = tempdir().unwrap();
     let session_path = dir.path().join("what-this-repo.jsonl");
