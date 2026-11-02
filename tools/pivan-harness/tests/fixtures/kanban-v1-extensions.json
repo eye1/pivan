@@ -1,5 +1,6 @@
 {
   "schemaVersion": 1,
+  "plannerModel": "fixture/model.v2+(preview)/variant:latest",
   "createdWithPivanVersion": "2.6.0-creator",
   "firstImplementationPivanVersion": "2.7.0-app",
   "modeType": "Dispatcher-managed",

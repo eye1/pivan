@@ -20,6 +20,7 @@ import {
   deriveTaskExecutionTimeDurationMs,
   formatExecutionTimeDuration,
 } from "../model/kanbanVelocity";
+import { formatTaskModel } from "../model/modelIdentity";
 import { CardSignalBadges } from "./KanbanCardView";
 import { TaskResourceSection } from "./TaskResourceSection";
 import { currentLaneLabel, metadataText, type ResumeDispatcherHandler } from "./kanbanBoardUi";
@@ -418,8 +419,11 @@ export function KanbanTaskDetailContent({
           <DetailField label="First recorded implementation with Pivan">
             {metadata?.firstImplementationPivanVersion || "Unknown"}
           </DetailField>
+          <DetailField label="Planner model" className="kanban-detail-field-medium">
+            {formatTaskModel(metadata?.plannerModel)}
+          </DetailField>
           <DetailField label="Execution model" className="kanban-detail-field-medium">
-            {metadataText(scheduler?.executionModel)}
+            {formatTaskModel(scheduler?.executionModel)}
           </DetailField>
           <DetailField label="Last outcome" className="kanban-detail-field-wide">
             {metadataText(scheduler?.lastOutcome)}

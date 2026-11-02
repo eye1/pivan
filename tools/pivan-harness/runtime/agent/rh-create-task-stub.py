@@ -660,6 +660,7 @@ def write_stub_files(
     created_at: str,
     status: str = "not-started",
     created_with_pivan_version: str | None = None,
+    planner_model: str | None = None,
 ) -> None:
     task_id = reservation["task_id"]
     task_dir = Path(reservation["task_dir"])
@@ -748,6 +749,7 @@ Created by `pivan-harness create-task-stub`; `**Created by:**` is canonical task
         "handoffNextAction": None, "handoffResumePrompt": None, "handoffEvidence": None,
         "transitions": [], "pushback": None, "scheduler": None, "warnings": [],
         "historicalExecutionEvidence": [], "createdWithPivanVersion": created_with_pivan_version,
+        "plannerModel": planner_model,
     }
     (task_state_dir / "kanban.json").write_text(json.dumps(metadata, indent=2) + "\n")
 
@@ -922,7 +924,8 @@ def reset_unpublished(exc: PushFailed, remote: str, epic_dir: Path) -> None:
 
 def publish_once(epic_dir: Path, slug: str, title: str, creator: str, created_at: str,
                  recovery: IndexLockRecovery, *, status: str = "not-started", allow_pending: bool = False,
-                 created_with_pivan_version: str | None = None) -> dict[str, Any]:
+                 created_with_pivan_version: str | None = None,
+                 planner_model: str | None = None) -> dict[str, Any]:
     reservation_module = load_reservation_module()
     base_sha = fetch_and_fast_forward_main(recovery)
     ensure_worktree_safe_for_stub(epic_dir, slug)
@@ -934,7 +937,7 @@ def publish_once(epic_dir: Path, slug: str, title: str, creator: str, created_at
     try:
         reservation = reservation_module.reserve(epic_dir, slug)
         write_stub_files(epic_dir, reservation, title, slug, creator, created_at, status,
-                         created_with_pivan_version)
+                         created_with_pivan_version, planner_model)
         verify_and_sync(epic_dir, reservation)
         inputs = CommitInputs(publication_paths(epic_dir, reservation))
         if inputs.original[0] != admitted_head:
@@ -1008,6 +1011,105 @@ def create_and_publish(epic_dir: Path, slug: str, title: str, max_retries: int,
             lock.close()
 
 
+def publication_planner_model() -> str | None:
+    """Snapshot only this native origin's current branch, never settings or a later receipt.
+
+    The cut is the original publication attempt. The committed task object carries
+    this observation through Git retries and pending recovery without resampling.
+    """
+    channel = os.environ.get("PIVAN_TASK_CREATED_CHANNEL")
+    if not channel:
+        return None  # Standalone CLI has no guided provenance.
+    try:
+        directory = Path(channel)
+        # Missing optional capability is normal for older/invalidated channels,
+        # not a publication warning (or a reason to alter recovery diagnostics).
+        if not (directory / "planner-history.json").exists():
+            return None
+        if not directory.is_absolute() or directory.resolve() != directory:
+            raise ValueError("noncanonical origin")
+        context = read_publication_json(directory / "context.json")
+        if read_publication_json(directory / "planner-history.json") != context:
+            raise ValueError("unbound history")
+        # The native app holds this origin's exclusive kernel lock for its live
+        # lifetime. A retained context or forged session label is not a live binding.
+        descriptor = os.open(directory / "owner.lock", os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+        with os.fdopen(descriptor, "rb") as owner:
+            if not stat.S_ISREG(os.fstat(owner.fileno()).st_mode):
+                raise ValueError("invalid origin lock")
+            try:
+                fcntl.flock(owner, fcntl.LOCK_SH | fcntl.LOCK_NB)
+            except BlockingIOError:
+                pass
+            else:
+                raise ValueError("inactive origin")
+        origin = context.get("origin")
+        if (context.get("schemaVersion") != 1 or origin != directory.name
+                or not isinstance(origin, str) or not origin.startswith("origin-")
+                or context.get("workspaceRoot") != str(WORKSPACE)):
+            raise ValueError("foreign origin")
+        session = Path(context["sessionPath"])
+        if (not session.is_absolute() or session.resolve() != session
+                or session.name != f"guided-create-{origin}.jsonl"):
+            raise ValueError("foreign session")
+        # O_NOFOLLOW plus fstat rejects replacement by links/FIFOs; a fixed byte
+        # cut excludes later appends. No ancestor/history discovery is performed.
+        descriptor = os.open(session, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+        with os.fdopen(descriptor, "rb") as history:
+            info = os.fstat(history.fileno())
+            if not stat.S_ISREG(info.st_mode) or not 0 < info.st_size <= 32 * 1024 * 1024:
+                raise ValueError("unavailable history")
+            raw = history.read(info.st_size)
+        if len(raw) != info.st_size or not raw.endswith(b"\n"):
+            raise ValueError("incomplete history")
+        lines = raw.splitlines()
+        if len(lines) > 50000:
+            raise ValueError("history capacity")
+        entries = [json.loads(line) for line in lines]
+        if (not entries or any(not isinstance(entry, dict) for entry in entries)
+                or entries[0].get("type") != "session"
+                or entries[0].get("cwd") != str(WORKSPACE)):
+            raise ValueError("foreign history")
+        index = {}
+        for entry in entries[1:]:
+            identity = entry.get("id")
+            if not isinstance(identity, str) or not identity or identity in index:
+                raise ValueError("invalid history identity")
+            index[identity] = entry
+        branch, visited = [], set()
+        entry = entries[-1]
+        while entry.get("type") != "session":
+            identity = entry["id"]
+            if identity in visited:
+                raise ValueError("cyclic history")
+            visited.add(identity)
+            branch.append(entry)
+            parent = entry.get("parentId")
+            if parent is None:
+                break
+            entry = index[parent]  # A truncated/missing parent is not evidence.
+        model = None
+        has_assistant = False
+        for entry in reversed(branch):
+            if entry.get("type") == "model_change":
+                provider, model_id = entry.get("provider"), entry.get("modelId")
+            elif entry.get("type") == "message" and entry.get("message", {}).get("role") == "assistant":
+                has_assistant = True
+                provider, model_id = entry["message"].get("provider"), entry["message"].get("model")
+            else:
+                continue
+            model = (f"{provider}/{model_id}" if isinstance(provider, str) and isinstance(model_id, str)
+                     and re.fullmatch(r"[^\s/]+", provider, flags=re.ASCII)
+                     and re.fullmatch(r"[^\s]+", model_id, flags=re.ASCII)
+                     and all(33 <= ord(c) <= 126 for c in provider + model_id) else None)
+        if read_publication_json(directory / "planner-history.json") != context:
+            raise ValueError("history binding changed")
+        return model if has_assistant else None
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError, StubError):
+        print("planner-model: original guided publication evidence unavailable; retaining Unknown", file=sys.stderr)
+        return None
+
+
 def publish_with_retries(epic_dir: Path, slug: str, title: str, max_retries: int,
                          *, status: str = "not-started", allow_pending: bool = False) -> dict[str, Any]:
     ensure_on_main()
@@ -1017,6 +1119,7 @@ def publish_with_retries(epic_dir: Path, slug: str, title: str, max_retries: int
     # never the selected workspace or arbitrary task checkout's package.json.
     version = os.environ.get("PIVAN_HARNESS_VERSION", "").strip()
     created_with_pivan_version = version if version and version.lower() != "unknown" else None
+    planner_model = publication_planner_model()
     attempts: list[dict[str, Any]] = []
     recovery = IndexLockRecovery()
 
@@ -1024,7 +1127,8 @@ def publish_with_retries(epic_dir: Path, slug: str, title: str, max_retries: int
         try:
             result = publish_once(epic_dir, slug, title, creator, created_at, recovery, status=status,
                                   allow_pending=allow_pending,
-                                  created_with_pivan_version=created_with_pivan_version)
+                                  created_with_pivan_version=created_with_pivan_version,
+                                  planner_model=planner_model)
             result["attempts"] = attempts + [
                 {
                     "attempt": attempt_no,

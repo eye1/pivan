@@ -414,6 +414,8 @@ pub struct KanbanMetadata {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub created_with_pivan_version: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub planner_model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub first_implementation_pivan_version: Option<String>,
     pub warnings: Vec<String>,
     pub historical_execution_evidence: Vec<serde_json::Value>,
@@ -464,6 +466,7 @@ impl KanbanMetadata {
             planning_session_cost_usd: None,
             implementation_started_at: None,
             created_with_pivan_version: None,
+            planner_model: None,
             first_implementation_pivan_version: None,
             warnings: Vec::new(),
             historical_execution_evidence: Vec::new(),
@@ -498,6 +501,15 @@ impl KanbanMetadata {
         if let Some(start) = &self.implementation_started_at {
             if !is_kanban_timestamp(start) || DateTime::parse_from_rfc3339(start).is_err() {
                 return Err("implementationStartedAt is not a valid canonical instant".to_string());
+            }
+        }
+        if let Some(model) = &self.planner_model {
+            if !model.split_once('/').is_some_and(|(provider, id)| {
+                !provider.is_empty()
+                    && !id.is_empty()
+                    && model.bytes().all(|byte| byte.is_ascii_graphic())
+            }) {
+                return Err("plannerModel must be a provider/model identity or null".into());
             }
         }
         for repository in &self.repositories {

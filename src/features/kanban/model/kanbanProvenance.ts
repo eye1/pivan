@@ -1,15 +1,20 @@
 import type { KanbanMetadata } from "../../../shared/kanban";
 import { parseImplementationTimestamp } from "./kanbanImplementationTimestamp";
+import { isModelIdentity } from "./modelIdentity";
 
 type Provenance = Pick<
   KanbanMetadata,
-  "implementationStartedAt" | "createdWithPivanVersion" | "firstImplementationPivanVersion"
+  | "implementationStartedAt"
+  | "createdWithPivanVersion"
+  | "firstImplementationPivanVersion"
+  | "plannerModel"
 >;
 
 /** Optional descriptive fields: no backfill, inference or execution authority. */
 export function parseKanbanProvenance(item: Record<string, unknown>): Provenance {
   const result: Provenance = {};
   for (const key of [
+    "plannerModel",
     "createdWithPivanVersion",
     "firstImplementationPivanVersion",
     "implementationStartedAt",
@@ -28,6 +33,8 @@ export function parseKanbanProvenance(item: Record<string, unknown>): Provenance
         "kanban.json.implementationStartedAt must be a valid calendar instant with timezone.",
       );
     }
+    if (key === "plannerModel" && value !== null && !isModelIdentity(value))
+      throw new Error("kanban.json.plannerModel must be a provider/model identity or null.");
     result[key] = value;
   }
   return result;

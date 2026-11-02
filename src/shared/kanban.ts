@@ -253,6 +253,8 @@ export type KanbanMetadata = {
   implementationStartedAt?: string | null;
   /** Creating harness distribution; absent/null means unavailable, never backfilled. */
   createdWithPivanVersion?: string | null;
+  /** Actual guided model at the original publication attempt; never inferred on read. */
+  plannerModel?: string | null;
   /** First prospectively observed confirmed implementation session, not delivery success. */
   firstImplementationPivanVersion?: string | null;
   planningSessionCostUsd?: number | null;
