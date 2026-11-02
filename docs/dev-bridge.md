@@ -177,6 +177,20 @@ native default insertion. Combine with input/default-insertion regressions and n
 send/source-lifetime fixtures; launch isolation alone proves no Pi/provider behavior. Inspect captured PNGs and retain local textual evidence with the
 compatibility `pr_smoke_assets.sh` helper; never promote new images into Git.
 
+#### Saved operator-message indicator smoke (T1487)
+
+Use `--source-harness --rpc-fixture operator-messages` with a disposable fixture
+whose `AGENTS.md` is exactly `# Disposable operator-message count smoke\n`.
+The source-only driver replaces Pi, not native statistics or frontend state.
+Initial stats include real fixture file/header identity and deliberately omit the
+new scalar, so the native whole-file reader must supply it. Send `initial`,
+`image-only`, and a serialized questionnaire answer through ordinary input:
+U=1 hides the pill, U=2 shows 1, U=3 shows 2. `/compact`, `/new` and the normal
+Resume picker exercise compaction, isolation and reopen without provider calls.
+The image-only payload is synthetic classification evidence, not image decoding
+or provider behavior. Inspect captures and unchanged saved bytes around read-only
+refreshes; stop only the owned supervisor. No live task or operator data is needed.
+
 #### Nonpublishing guided Create capture (T0202)
 
 Use the explicit source-only `--rpc-fixture guided-prompt-capture` for real

@@ -2,11 +2,12 @@ import type { PayloadAction } from "@reduxjs/toolkit";
 import {
   normalizeSessionUsage,
   normalizeSessionCompactionCount,
+  normalizeSessionUserMessageCount,
   type PiSessionStatusSnapshot,
 } from "../../../shared/piSessionStatus";
 import type { PiRpcSessionState, PiRpcState } from "./piRpcSlice";
 import { applyPiRpcStatusSnapshot } from "../../../store/slices/piRpcStatusSnapshot";
-import { observeTiming } from "./piSessionTimingState";
+import { freezeSessionTiming, observeTiming } from "./piSessionTimingState";
 
 const createInitialSessionState = (sessionId: string): PiRpcSessionState => ({
   sessionId,
@@ -22,6 +23,7 @@ const createInitialSessionState = (sessionId: string): PiRpcSessionState => ({
   sessionCost: 0,
   sessionUsage: null,
   sessionCompactionCount: null,
+  sessionUserMessageCount: null,
   activityLog: [],
   activeQuestion: null,
   error: null,
@@ -38,10 +40,26 @@ export function startSessionConnection(state: PiRpcState, action: PayloadAction<
   session.sessionTiming = undefined;
   session.sessionUsage = null;
   session.sessionCompactionCount = null;
+  session.sessionUserMessageCount = null;
   session.status = "connecting";
   session.contextWindow = null;
   session.liveResponse = undefined;
   session.responseMeasurement = undefined;
+}
+
+export function disconnectSession(session: PiRpcSessionState) {
+  session.liveResponse = undefined;
+  session.responseMeasurement = undefined;
+  freezeSessionTiming(session);
+  session.isConnected = false;
+  session.toolBoundaryGuard = undefined;
+  session.sessionUsage = null;
+  session.sessionCompactionCount = null;
+  session.sessionUserMessageCount = null;
+  session.contextWindow = null;
+  session.status = session.error ? "error" : "disconnected";
+  session.isRunning = false;
+  session.thinkingCapabilities = null;
 }
 
 /** Current native facts, not replayed historical start/settlement events. */
@@ -106,6 +124,7 @@ export function replaceSessionPath(session: PiRpcSessionState, sessionPath: stri
     session.contextWindow = null;
     session.sessionUsage = null;
     session.sessionCompactionCount = null;
+    session.sessionUserMessageCount = null;
   }
   if (session.activeSessionPath && session.activeSessionPath !== sessionPath) {
     session.liveResponse = undefined;
@@ -169,12 +188,37 @@ export function receiveSessionCompactionCount(
   session.sessionCompactionCount = count;
 }
 
+/** Path-bound authoritative replacement, never an optimistic increment. */
+export function receiveSessionUserMessageCount(
+  state: PiRpcState,
+  action: PayloadAction<{
+    sessionId: string;
+    sessionUserMessageCount: number | null;
+    sessionPath?: string | null;
+  }>,
+) {
+  const { sessionId, sessionUserMessageCount, sessionPath } = action.payload;
+  const session = state.sessions[sessionId];
+  if (!session) return;
+  if (sessionPath !== undefined && sessionPath !== (session.activeSessionPath ?? null)) return;
+  const count = normalizeSessionUserMessageCount(sessionUserMessageCount);
+  if (
+    count !== null &&
+    (!session.isConnected ||
+      session.isRestoringSession ||
+      sessionPath !== (session.activeSessionPath ?? null))
+  )
+    return;
+  session.sessionUserMessageCount = count;
+}
+
 export function sessionRestorationStarted(state: PiRpcState, action: PayloadAction<string>) {
   if (state.sessions[action.payload]) {
     state.sessions[action.payload].isRestoringSession = true;
     state.sessions[action.payload].contextWindow = null;
     state.sessions[action.payload].sessionUsage = null;
     state.sessions[action.payload].sessionCompactionCount = null;
+    state.sessions[action.payload].sessionUserMessageCount = null;
   }
 }
 

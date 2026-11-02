@@ -217,6 +217,29 @@ the pill; count validity does not depend on token-usage validity. Connection,
 session-change, completed-step, successful-compaction and settlement snapshots
 refresh this observation; it is not a continuously live counter.
 
+## Saved-session operator messages (T1487)
+
+Indicators appends **Operator messages** after the existing descriptors only when
+`sessionUserMessageCount - 1 > 0`. The optional wire scalar is raw **U**, the count
+of distinct saved `type: message` entry IDs with `message.role: user` across the
+entire selected file, including retained branches. Only the shared pill subtracts
+one assumed initial prompt, for every session type including plain Pi. This is an
+arithmetic proxy, not human-origin attribution: automated user messages count too.
+Text, image-only, multiblock and serialized questionnaire answers each count once
+per saved message, not per text block, image or questionnaire field. Extension
+answers without a saved user message do not count.
+
+This scalar shares the bounded read-only native scan/cache and snapshot refresh
+boundaries described above for Compactions. It does not use active-branch Pi totals,
+bounded display history, Calls, optimistic frontend increments or new polling.
+Clearing/trimming display history and compaction do not reset the saved total.
+Malformed message envelopes make this new scalar unavailable without changing the
+existing compaction projection. Missing/invalid/unavailable or legacy omitted values
+hide the pill; only safe nonnegative integers are accepted. Current Pi ID/path and
+Redux path/restoration/disconnection guards reject stale/foreign snapshots; duplicate
+refreshes replace, never accumulate. Reopen and same-native UI recovery obtain new
+authoritative matching saved snapshots rather than persisting a second counter.
+
 ## Current-connection exclusive timing totals (T1292)
 
 Idle, Model wait, Model stream and Tool execute are transient session Redux facts,

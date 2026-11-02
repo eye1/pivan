@@ -175,8 +175,8 @@ pub(super) struct EventLoopEmitter<R: Runtime> {
     pub(super) app: AppHandle<R>,
     pub(super) sid: String,
     pub(super) numeric_id: u32,
-    compaction_count:
-        std::sync::Arc<std::sync::Mutex<crate::pi_history::compactions::SavedCompactionCount>>,
+    saved_counts:
+        std::sync::Arc<std::sync::Mutex<crate::pi_history::compactions::SavedSessionCounts>>,
 }
 
 impl<R: Runtime> Clone for EventLoopEmitter<R> {
@@ -186,7 +186,7 @@ impl<R: Runtime> Clone for EventLoopEmitter<R> {
             app: self.app.clone(),
             sid: self.sid.clone(),
             numeric_id: self.numeric_id,
-            compaction_count: self.compaction_count.clone(),
+            saved_counts: self.saved_counts.clone(),
         }
     }
 }
@@ -198,7 +198,7 @@ impl<R: Runtime> EventLoopEmitter<R> {
             app,
             sid,
             numeric_id,
-            compaction_count: Default::default(),
+            saved_counts: Default::default(),
         }
     }
 
@@ -687,11 +687,11 @@ impl<R: Runtime> EventLoopEmitter<R> {
             .unwrap_or(0.0);
         let context_usage = data.get("contextUsage").cloned();
         let assistant_msgs = data.get("assistantMessages").cloned();
-        let compaction_count = data
+        let saved_counts = data
             .get("sessionFile")
             .and_then(serde_json::Value::as_str)
             .zip(data.get("sessionId").and_then(serde_json::Value::as_str))
-            .and_then(|(path, id)| self.compaction_count.lock().ok()?.read(path, id));
+            .and_then(|(path, id)| self.saved_counts.lock().ok()?.read(path, id));
 
         self.emit(
             "pi-rpc:response",
@@ -708,7 +708,9 @@ impl<R: Runtime> EventLoopEmitter<R> {
                     "cost": cost,
                     "contextUsage": context_usage,
                     "assistantMessages": assistant_msgs,
-                    "sessionCompactionCount": compaction_count,
+                    "sessionCompactionCount": saved_counts.map(|counts| counts.compactions),
+                    // Raw saved U; the shared presentation subtracts one assumed initial prompt.
+                    "sessionUserMessageCount": saved_counts.and_then(|counts| counts.user_messages),
                 })),
                 ..Default::default()
             },

@@ -28,6 +28,7 @@ import {
   sessionConnecting,
   sessionUsageReceived,
   sessionCompactionCountReceived,
+  sessionUserMessageCountReceived,
   sessionStatusSnapshotUpdated,
   sessionRestorationStarted,
   sessionRestorationCompleted,
@@ -165,6 +166,7 @@ function makeSetters(): PiRpcEventSetters {
     setSessionCost: vi.fn(),
     setSessionUsage: vi.fn(),
     setSessionCompactionCount: vi.fn(),
+    setSessionUserMessageCount: vi.fn(),
     setTurnCount: vi.fn(),
     setAvailableModels: vi.fn(),
     setAllCommands: vi.fn(),
@@ -203,6 +205,93 @@ describe("usePiRpcEvents", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     vi.useRealTimers();
+  });
+
+  it("projects raw saved user snapshots through the real workflow without optimistic counting or foreign replies", async () => {
+    const store = configureStore({
+      reducer: { ...syncReducers, piRpc: piRpcSlice.reducer, harness: harnessSlice.reducer },
+    });
+    store.dispatch(sessionConnecting("sid-1"));
+    store.dispatch(sessionConnected("sid-1"));
+    const setters = makeSetters();
+    setters.setSessionUserMessageCount = (sessionUserMessageCount, sessionPath) => {
+      store.dispatch(
+        sessionUserMessageCountReceived({
+          sessionId: "sid-1",
+          sessionUserMessageCount,
+          sessionPath,
+        }),
+      );
+    };
+    const { unmount } = renderHook(() =>
+      usePiRpcEvents("sid-1", null, pendingPromptRef, store.dispatch as never, setters),
+    );
+    await flush();
+    const identity = { sessionId: "plain-pi", sessionFile: "/saved" };
+    const respond = (command: string, data: unknown, success = true) =>
+      act(() => handlers.response?.({ sessionId: "sid-1", command, success, data }));
+    const count = () => store.getState().piRpc.sessions["sid-1"].sessionUserMessageCount;
+    const stats = (sessionUserMessageCount: unknown) =>
+      respond("get_session_stats", { ...identity, sessionUserMessageCount });
+    stats(99);
+    expect(count()).toBeNull();
+    respond("get_state", identity);
+    for (const total of [0, 1, 2, 3]) {
+      stats(total);
+      stats(total);
+      expect(count()).toBe(total); // Raw U stays raw through event/state/selector.
+    }
+    respond("get_session_stats", {
+      sessionId: "foreign",
+      sessionFile: "/other",
+      sessionUserMessageCount: 99,
+    });
+    expect(count()).toBe(3);
+    act(() => handlers.agentStart?.({ sessionId: "sid-1" }));
+    act(() => handlers.compactionEnd?.({ sessionId: "sid-1", reason: "manual" }));
+    expect(refreshPiRpcSessionSnapshot).toHaveBeenCalledWith("sid-1");
+    expect(count()).toBe(3);
+    expect(store.getState().piRpc.sessions["sid-1"].isRunning).toBe(true);
+    for (const invalid of [undefined, "3", -1, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
+      stats(invalid);
+      expect(count()).toBeNull();
+    }
+    stats(3);
+    respond(
+      "get_session_stats",
+      {
+        sessionId: "foreign",
+        sessionFile: "/other",
+        sessionUserMessageCount: 99,
+      },
+      false,
+    );
+    expect(count()).toBe(3); // A known foreign failure cannot clear the current snapshot.
+    respond("get_session_stats", null, false);
+    expect(count()).toBeNull();
+    stats(3);
+    respond("get_state", { sessionId: "new", sessionFile: "/new" });
+    stats(99);
+    expect(count()).toBeNull();
+    respond("get_session_stats", {
+      sessionId: "new",
+      sessionFile: "/new",
+      sessionUserMessageCount: 2,
+    });
+    expect(count()).toBe(2);
+    respond("new_session", {});
+    expect(count()).toBeNull();
+    const retained = handlers.response;
+    unmount();
+    act(() =>
+      retained?.({
+        sessionId: "sid-1",
+        command: "get_session_stats",
+        success: true,
+        data: { sessionId: "new", sessionFile: "/new", sessionUserMessageCount: 99 },
+      }),
+    );
+    expect(count()).toBeNull();
   });
 
   it("refreshes saved totals after successful manual/automatic compaction without incrementing or settling", async () => {
