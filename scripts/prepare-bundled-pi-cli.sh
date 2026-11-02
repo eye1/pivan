@@ -9,7 +9,7 @@ BUNDLE_DIR="$REPO_ROOT/src-tauri/bundled-pi-cli"
 PACKAGE_JSON="$BUNDLE_DIR/package.json"
 PACKAGE_LOCK="$BUNDLE_DIR/package-lock.json"
 CLI_ENTRY="$BUNDLE_DIR/node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js"
-EXPECTED_VERSION="0.87.1"
+EXPECTED_VERSION="1.5.0"
 
 if [ ! -f "$PACKAGE_JSON" ]; then
   echo "Bundled Pi package.json missing: $PACKAGE_JSON" >&2
