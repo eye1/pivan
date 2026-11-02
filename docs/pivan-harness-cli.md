@@ -239,13 +239,15 @@ task/epic/run contract owns authority. The helper contracts below grant none.
 
 `task-source-setup <task-path> [--repo <name>]` resolves catalog/`--repo` source, delegates worktrees, upserts `kanban.json.repositories[]`, appends trace and prints the next command. Aliases are `tmp/<epic-id>/<task-id>/source-worktree` (first/one repo) and `source-worktrees/<repo>` (explicit selection). Pass `--repo <name>` for ambiguous catalogs. Use quoted `$PIVAN_SOURCE_WORKTREE` when set; otherwise select and name a concrete indexed `PIVAN_SOURCE_REPO_<N>_NAME`/`_WORKTREE`, never guess an unset default.
 
+Without `--repo`, inference recognizes legacy `| **Repo** |` rows with a backticked logical name and compact `| Source |` rows whose value is a backticked logical name, a colon, and a separate backticked clone expression. Fenced examples, prose, bare paths/URLs and malformed or unsafe logical names are not declarations. Clone expressions remain inert: setup neither expands them nor infers identity from paths. Repeated identities (including a `.git` suffix) deduplicate; zero or multiple distinct recognized identities require `--repo <name>`. Explicit `--repo` takes precedence.
+
 For an explicitly authorized primary outside the application clone catalog, pass both the logical name and absolute primary path:
 
 ```bash
 pivan-harness task-source-setup "$PIVAN_TASK_PATH" --repo pivan-workspace --repo-path /authorized/selected/workspace
 ```
 
-`--repo-path` requires explicit nonempty `--repo`; it does not infer identity from the path or parse additional catalog formats. The canonical worktree helper validates the primary and retains all safety refusals, without falling back to a same-named application clone. Setup retains existing ownership, aliases and repository metadata behavior; a conflicting named alias is never repointed. Missing/non-Git primaries and empty/relative paths fail. Name-only/default setup is unchanged. A compatible installed helper is required; source delivery alone is not adoption.
+`--repo-path` requires explicit nonempty `--repo`; it does not infer identity from the path or consult catalog declarations. The canonical worktree helper validates the primary and retains all safety refusals, without falling back to a same-named application clone. Setup retains existing ownership, aliases and repository metadata behavior; a conflicting named alias is never repointed. Missing/non-Git primaries and empty/relative paths fail. Explicit selection and delegated worktree safety remain unchanged. A compatible installed helper is required; source delivery alone is not adoption.
 
 `task-worktree` creates/verifies app-owned `<worktrees-root>/<normalized-repo>/<task-or-branch>` from `origin/main`, using canonical catalog clones under `${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}`. It refuses unsafe primaries, normalizes segments collision-safely, creates `.metadata_never_index` at root/repo parent before content, supports `PIVAN_WORKTREE_ROOT`/`--root`, and prints branch/base/path. `scripts/task_worktree.sh` is the GUI compatibility wrapper. Legacy-root scans are bounded migration/cleanup only.
 

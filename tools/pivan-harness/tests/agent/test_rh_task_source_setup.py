@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import runpy
 import stat
 import subprocess
 import sys
@@ -154,6 +155,126 @@ def test_task_source_setup_resolves_repo_creates_alias_and_updates_state(tmp_pat
     assert f"named alias {ws}/tmp/E0005/T0825/source-worktrees/ai-garmin-connect-trainer created alias" in trace
 
 
+COMPACT_ROW = (
+    '| Source | `pivan`: '
+    '`${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/pivan` |\n'
+)
+
+
+@pytest.fixture
+def catalog_parser(monkeypatch):
+    agent = CLI.parent / "runtime/agent"
+    monkeypatch.syspath_prepend(str(agent))
+    return runpy.run_path(str(agent / "rh-task-source-setup.py"))["repos_from_catalog"]
+
+
+@pytest.mark.parametrize("catalog,expected", [
+    (COMPACT_ROW, ["pivan"]),
+    ("  | Source\t| `another-repo.git` : `inert clone expression` |  \n", ["another-repo"]),
+    ("| **Repo** | `legacy.git` |\n", ["legacy"]),
+    (COMPACT_ROW * 2 + "| **Repo** | `pivan.git` |\n", ["pivan"]),
+    ("| Source | `pivan.git`: `/clone` |\n" + COMPACT_ROW, ["pivan"]),
+    (COMPACT_ROW + "| Source | `second`: `/not/read` |\n", ["pivan", "second"]),
+    (COMPACT_ROW + "| **Repo** | `legacy` |\n", ["pivan", "legacy"]),
+    ("```text\n" + COMPACT_ROW + "| **Repo** | `fake` |\n```\n" + COMPACT_ROW, ["pivan"]),
+    ("~~~~markdown\n" + COMPACT_ROW + "~~~\n| **Repo** | `fake` |\n~~~~\n", []),
+    ("```text\n" + COMPACT_ROW, []),
+    ("Source: `pivan`: `/clone`\nhttps://example.com/pivan.git\n/clone/pivan\n", []),
+    ("prose | Source | `pivan`: `/clone` |\n", []),
+    ("prose | **Repo** | `pivan` |\n", []),
+    ("    | Source | `pivan`: `/clone` |\n", []),
+    ("| **Repo** | `pivan` trailing prose |\n", []),
+    ("| Source | `/clone/pivan` |\n", []),
+    ("| Source | `pivan` |\n", []),
+    ("| Source | `pivan`: /clone |\n", []),
+    ("| Source | `pivan`: `` |\n", []),
+    ("| Source | `pivan`: `/clone` prose |\n", []),
+    ("| Source | [pivan](/clone) |\n", []),
+    (None, []),
+])
+def test_catalog_declarations(catalog_parser, tmp_path, catalog, expected):
+    if catalog is not None:
+        (tmp_path / "repos.md").write_text(catalog, encoding="utf-8")
+    assert catalog_parser(tmp_path) == expected
+
+
+@pytest.mark.parametrize("name", [
+    "", " ", ".", "..", ".git", "../pivan", "a/b", "a\\b", "https://host/repo",
+    "$HOME", "${REPO}", "$(touch sentinel)", "two names", "-option", "repo..name",
+])
+@pytest.mark.parametrize("row", ["| Source | `{name}`: `/clone` |\n", "| **Repo** | `{name}` |\n"])
+def test_catalog_unsafe_names_are_not_inferred(catalog_parser, tmp_path, name, row):
+    (tmp_path / "repos.md").write_text(row.format(name=name), encoding="utf-8")
+    assert catalog_parser(tmp_path) == []
+
+
+@pytest.mark.parametrize("explicit", [False, True])
+@pytest.mark.parametrize("shell_clone", [False, True])
+def test_compact_catalog_public_cli_success_and_override(tmp_path, explicit, shell_clone):
+    # Exact current compact format and an executable-looking but inert clone cell.
+    sentinel = tmp_path / "must-not-be-created"
+    catalog = f"| Source | `pivan`: `$(touch {sentinel})` |\n" if shell_clone else COMPACT_ROW
+    catalog += "| **Repo** | `decoy` |\n" if explicit else ""
+    ws, task = workspace(tmp_path / "workspace", repos_md=catalog)
+    write_kanban(task, autonomyLevel="A3", scheduler={"runId": "retained"})
+    worktree = tmp_path / "compact worktree"
+    args_path = tmp_path / "args"
+    env = {**os.environ, "PIVAN_TASK_WORKTREE_HELPER": str(fake_worktree_helper(tmp_path)),
+           "FAKE_WORKTREE_PATH": str(worktree), "FAKE_ARGS_PATH": str(args_path)}
+    result = run_setup(ws, task, env, *(["--repo", "pivan.git"] if explicit else []))
+    assert result.returncode == 0, result.stderr
+    assert "Repository: pivan" in result.stdout
+    assert not sentinel.exists()
+    argv = Path(str(args_path) + ".argv").read_bytes().decode().split("\0")[:-1]
+    assert argv == ["--repo", "pivan", "--harness-root", str(ws), "--base", "origin/main",
+                    "--task", task.name]
+    scratch = ws / "tmp/E0005/T0825"
+    for alias in (scratch / "source-worktree", scratch / "source-worktrees/pivan"):
+        assert alias.resolve(strict=True) == worktree.resolve(strict=True)
+    metadata = json.loads((task / "kanban.json").read_text())
+    assert metadata["repositories"] == [{"name": "pivan", "baseBranch": "origin/main",
+        "featureBranch": "t0825-model-proof-task-source-setup", "deployTarget": None, "pullRequests": []}]
+    assert metadata["scheduler"] == {"runId": "retained"}
+    assert metadata["autonomyLevel"] == "A3"
+    assert "Source setup resolved repo pivan" in (task / "trace.md").read_text()
+
+
+@pytest.mark.parametrize("catalog,diagnostic", [
+    (COMPACT_ROW + "| Source | `second`: `/clone` |\n", "ambiguous"),
+    (COMPACT_ROW + "| **Repo** | `second` |\n", "ambiguous"),
+    ("| Source | `../pivan`: `/clone` |\n", "could not resolve"),
+    ("| Source | `/clone/pivan` |\n", "could not resolve"),
+    ("```\n" + COMPACT_ROW + "```\n", "could not resolve"),
+    (None, "could not resolve"),
+])
+def test_catalog_refusal_does_not_mutate_state_or_aliases(tmp_path, catalog, diagnostic):
+    ws, task = workspace(tmp_path / "workspace", repos_md=catalog or "")
+    if catalog is None:
+        (task.parent / "repos.md").unlink()
+    write_kanban(task, autonomyLevel="A3", scheduler={"runId": "retained"})
+    scratch = ws / "tmp/E0005/T0825"
+    scratch.mkdir(parents=True)
+    target = tmp_path / "retained worktree"
+    target.mkdir()
+    alias = scratch / "source-worktree"
+    alias.symlink_to(target)
+    sentinel = scratch / "sentinel"
+    sentinel.write_bytes(b"retained")
+    before = {p: (p.read_bytes(), preserved_entry_metadata(p)) for p in task.iterdir()}
+    alias_before = preserved_entry_metadata(alias)
+    scratch_before = sorted(scratch.iterdir())
+    env = {**os.environ, "PIVAN_TASK_WORKTREE_HELPER": str(fake_worktree_helper(tmp_path)),
+           "FAKE_WORKTREE_PATH": str(tmp_path / "unused"), "FAKE_ARGS_PATH": str(tmp_path / "args")}
+    result = run_setup(ws, task, env)
+    assert result.returncode == 1
+    assert diagnostic in result.stderr and "pass --repo <name>" in result.stderr
+    assert not (tmp_path / "args.argv").exists()
+    assert not (tmp_path / "unused").exists()
+    assert {p: (p.read_bytes(), preserved_entry_metadata(p)) for p in task.iterdir()} == before
+    assert preserved_entry_metadata(alias) == alias_before and alias.readlink() == target
+    assert sorted(scratch.iterdir()) == scratch_before and sentinel.read_bytes() == b"retained"
+
+
 def preserved_entry_metadata(path: Path):
     status = path.lstat()
     # Resolving/reading an entry may update atime (notably Linux symlinks).
@@ -292,7 +413,8 @@ def test_task_source_setup_fails_closed_for_ambiguous_repos(tmp_path: Path):
     assert not (tmp_path / "fake-args.txt").exists()
 
 
-@pytest.mark.parametrize("catalog", ["unsupported catalog format\n", None])
+@pytest.mark.parametrize("catalog", ["unsupported catalog format\n", None,
+    COMPACT_ROW + "| **Repo** | `decoy` |\n"])
 def test_explicit_primary_delegates_exact_argv_and_preserves_controls(tmp_path, catalog):
     ws, task = workspace(tmp_path / "workspace", repos_md=catalog or "")
     if catalog is None:
