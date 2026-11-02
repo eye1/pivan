@@ -92,12 +92,15 @@ describe("session statistics scalar projection", () => {
       ["Avg first", "1s"],
       ["Output", "14.3 tok/s"],
       ["Idle", "1m 18s"],
+      ["Total", "2m 05s"],
       ["Model wait", "1h 01m"],
       ["Model stream", "37s"],
       ["Tool execute", "0s"],
-      ["Total", "2m 05s"],
     ]);
-    expect(widget.querySelector("p, h3")).toBeNull();
+    expect(widget.querySelector("h3")).toBeNull();
+    expect(widget.querySelector(".cockpit-timing-note")?.textContent).toContain(
+      "Timing breakdown differs from total",
+    );
     expect(widget.textContent).not.toContain("Observed attempts since collection began");
     expect(screen.getByText("Restored").title).toContain("saved summary restored");
     expect(document.querySelector("[aria-live]")).toBeNull();
@@ -169,10 +172,10 @@ describe("session statistics scalar projection", () => {
       "Avg first",
       "Output",
       "Idle",
+      "Total",
       "Model wait",
       "Model stream",
       "Tool execute",
-      "Total",
     ]);
     for (const row of rows) {
       expect(row.querySelector("dd")?.textContent).toBe("—");

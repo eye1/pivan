@@ -1,0 +1,25 @@
+import { formatSessionElapsedMs } from "../../../shared/piSessionStatus";
+
+export type TimingComponents = { wait: number; stream: number; tool: number };
+
+export const validTimingMs = (value: unknown): value is number =>
+  typeof value === "number" &&
+  Number.isFinite(value) &&
+  value >= 0 &&
+  value <= Number.MAX_SAFE_INTEGER;
+
+/** Presentation only: observed components partition their sum, never retained Total. */
+export function timingBreakdown(components: TimingComponents | null | undefined, total: unknown) {
+  const values = [components?.wait, components?.stream, components?.tool];
+  const complete = values.every(validTimingMs);
+  const sum = complete ? values.reduce<number>((result, value) => result + value!, 0) : NaN;
+  const validSum = complete && validTimingMs(sum);
+  const shares = validSum && sum > 0 ? values.map((value) => value! / sum) : null;
+  const delta = validSum && validTimingMs(total) && total > 0 ? Math.abs(sum - total) : null;
+  const fraction = delta !== null && validTimingMs(total) ? delta / total : NaN;
+  const mismatch =
+    Number.isFinite(fraction * 100) && fraction > 0.02
+      ? `Timing breakdown differs from total by ${formatSessionElapsedMs(delta!)} (${(fraction * 100).toFixed(1)}%).`
+      : null;
+  return { shares, mismatch };
+}

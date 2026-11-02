@@ -3,7 +3,7 @@
 Session's CLI status bar retains `ResponseMeasurementIndicators` beside its left
 status label and `SessionIndicatorSet` on the right, with unchanged model/settings,
 context, turns, cost and Elapsed interactions. Cockpit Indicators (formerly General)
-now has one compact statistics row, not the former live-status row. Its `general`
+now has compact statistics with a timing donut/legend, not the former live-status row. Its `general`
 tab identity and widget grid/inspection are unchanged. Cockpit consumes originating
 RPC-session selectors; it never ingests or owns measurements.
 
@@ -99,8 +99,10 @@ Existing model-rate formulas and completed timing statistics are unchanged.
 
 Indicators (not the compact Session status bar) retains three native scalar metrics:
 Calls, Avg first and Output, beside Cost, Cache hit, Total and the four transient phase
-totals described below. The presentation order is Cost → Cache hit → Calls → Avg first →
-Output → Idle → Model wait → Model stream → Tool execute → Total (T1334). Total first and Response remain collected but are no longer
+totals described below. Non-timing pills retain Cost → Cache hit → Calls → Avg first →
+Output → Idle order. The adjacent timing group centers reported Total in a compact
+three-component donut, with Model wait → Model stream → Tool execute duration legend
+(T1488). Positive Compactions follows the group. Total first and Response remain collected but are no longer
 rendered. Metric definitions and persistence provenance remain available by
 pointer/focus; measurement-coverage counts are retained in the summary data but
 not displayed beside Avg first or Output. Pills wrap and provide pointer/focus
@@ -187,7 +189,7 @@ provider benchmark. No extra polling, provider requests or persistence are added
 
 ## Saved-session compactions (T1339)
 
-Indicators appends **Compactions** after Total only for a known positive integer;
+Indicators appends **Compactions** after the timing group only for a known positive integer;
 zero, invalid and unavailable evidence adds no pill. The compact Session bar and
 all existing measurements/storage badges are unchanged. The focusable tooltip
 explains the saved-session lifetime and snapshot freshness.
@@ -276,6 +278,28 @@ Ordinary reconnect, saved-session replacement and full native restart still rese
 these frontend totals. Cost/cache recover only from matching authoritative stats;
 unavailable Cost remains unavailable rather than fabricated zero. Tooltips explain
 the bases and partial coverage; missing epochs render unavailable, measured zeros zero.
+
+### Timing donut presentation (T1488)
+
+Slices normalize the three observed durations to their own sum, not retained Total;
+Idle is separate. The center keeps the reported Total and existing duration format.
+Pointer/focus descriptions explain both measurement bases without persistent prose
+or per-tick live announcements. Legend labels and values remain readable without color.
+
+Only complete valid components and a positive valid Total can show the muted note:
+`abs(wait + stream + tool - total) / total > 0.02`, evaluated before display rounding.
+Exactly 2% and below hide it, in either direction. The note reports the absolute
+difference duration and percentage; a just-above boundary may display 2.0%.
+The supplied 12m 53s / 5m 14s / 4m 50s breakdown versus 22m 45s Total differs by
+12s (~0.879%), so no note appears. Measurements are never adjusted to fit the chart.
+
+Measured zeros remain zero; unavailable/invalid values remain unavailable. All-zero
+or incomplete/invalid components use a neutral ring, with no invented remainder or
+minimum-angle slice. Complete zero components with positive Total correctly show a
+100% mismatch. Zero/missing/invalid Total suppresses the percentage note, but valid
+positive components may still show relative shares. Unsafe derived geometry/ratios
+fall back without changing measurements. Existing projection/visibility clock,
+reconnect/reset and retention semantics are unchanged.
 
 ## Evidence and limitations
 

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { CockpitTimingBreakdown } from "./CockpitTimingBreakdown";
 import type { PiCallStatistics } from "../../../shared/piResponseMeasurement";
 import {
   deriveCacheHitRate,
@@ -105,33 +106,6 @@ export function CockpitCallStatistics({
         "Completed connected operator waits only: between runs on the next run, or exclusive question portions on its matching answer. Excludes initial connection wait and current/final unanswered waits; never inferred from silence." +
         timingBasis,
     },
-    {
-      label: "Model wait",
-      value: totals ? formatSessionElapsedMs(totals.wait) : "—",
-      title:
-        "Known pre-output and response-boundary wait, explicit retry/backoff or compaction; excludes operator wait and confirmed tools." +
-        timingBasis,
-    },
-    {
-      label: "Model stream",
-      value: totals ? formatSessionElapsedMs(totals.stream) : "—",
-      title:
-        "First observed text, visible thinking or tool-argument output to response end, including silent inter-chunk gaps. Empty starts/history are not output." +
-        timingBasis,
-    },
-    {
-      label: "Tool execute",
-      value: totals ? formatSessionElapsedMs(totals.tool) : "—",
-      title:
-        "Wall-clock union with at least one confirmed executing tool. Parallel tools count once; argument preparation/output-only receipts do not start execution." +
-        timingBasis,
-    },
-    {
-      label: "Total",
-      value: elapsed?.label ?? "—",
-      title:
-        "Unchanged activity elapsed interval: first to last reliable retained activity timestamp, not a live execution clock. Timing totals have different coverage and need not sum to this interval.",
-    },
   ];
   const count = normalizeSessionCompactionCount(compactionCount);
   if (count !== null && count > 0) {
@@ -160,13 +134,24 @@ export function CockpitCallStatistics({
       aria-label="Session call statistics"
     >
       <dl className="cockpit-call-statistics-values">
-        {rows.map(({ label, value, title }) => (
+        {rows.slice(0, 6).map(({ label, value, title }) => (
           <div key={label} title={title} tabIndex={0}>
             <dt>{label}</dt>
             <dd>{value}</dd>
           </div>
         ))}
       </dl>
+      <CockpitTimingBreakdown totals={totals} elapsed={elapsed} />
+      {rows.length > 6 && (
+        <dl className="cockpit-call-statistics-values cockpit-call-statistics-extra">
+          {rows.slice(6).map(({ label, value, title }) => (
+            <div key={label} title={title} tabIndex={0}>
+              <dt>{label}</dt>
+              <dd>{value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
       {status && (
         <span className="cockpit-call-statistics-storage" title={provenance} tabIndex={0}>
           {status}
