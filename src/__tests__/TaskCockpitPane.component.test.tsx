@@ -341,11 +341,11 @@ it("forwards session-owned response measurements through the connected General w
     "Calls",
     "Avg first",
     "Output",
-    "Idle",
     "Total",
     "Model wait",
     "Model stream",
     "Tool execute",
+    "Idle",
   ]);
   expect(statistics.querySelector("dl > div > dt")?.textContent).toBe("Cost");
   expect(within(statistics).getByText("Calls").parentElement?.textContent).toBe("Calls5");
