@@ -2,6 +2,7 @@ import { sanitizePiDiagnostic } from "../../../lib/piDiagnostic";
 import { confirmedPiSessionName } from "../../../lib/piSessionName";
 import {
   normalizeContextWindow,
+  normalizeContextPct,
   normalizeSessionUsage,
   normalizeSessionCompactionCount,
   normalizeSessionUserMessageCount,
@@ -19,6 +20,30 @@ function usageIdentity(data: unknown) {
   const fields = isRecord(data) ? data : {};
   const literal = (value: unknown) => (typeof value === "string" && value.trim() ? value : null);
   return { id: literal(fields.sessionId), path: literal(fields.sessionFile) };
+}
+
+/** Update correlation only; percentage remains solely in the session Redux owner. */
+function updateResponseIdentity(
+  data: unknown,
+  state: SessionRoutingState,
+  present: SessionEventContext["present"],
+): boolean {
+  if (!isRecord(data) || !("sessionId" in data || "sessionFile" in data)) return false;
+  const previous = state.usageIdentity;
+  const next = usageIdentity(data);
+  // Partial metadata does not revoke a previously confirmed identity component.
+  if (!("sessionId" in data) && previous?.path === next.path) next.id = previous.id;
+  if (!("sessionFile" in data) && previous?.id === next.id) next.path = previous.path;
+  state.contextIdentityPending = false;
+  // First identity/path discovery is not replacement of the same live session.
+  if (
+    (previous?.id && next.id && previous.id !== next.id) ||
+    (previous?.path && "sessionFile" in data && previous.path !== next.path)
+  ) {
+    present({ kind: "contextPct", value: 0 });
+  }
+  state.usageIdentity = next;
+  return previous?.id !== next.id || previous?.path !== next.path;
 }
 
 /** Correlation metadata only; Redux is the sole owner of usage totals. */
@@ -46,17 +71,17 @@ function projectSessionUsageResponse(
     return;
   }
   if (["new_session", "switch_session", "resume_session", "fork", "clone"].includes(command)) {
-    if (state) state.usageIdentity = null;
+    if (state) {
+      state.usageIdentity = null;
+      state.contextIdentityPending = true;
+    }
+    present({ kind: "contextPct", value: 0 });
     clear();
     return;
   }
   if (!state || state.usageDisconnected) return;
   if (command === "get_state") {
-    const next = usageIdentity(data);
-    if (state.usageIdentity?.id !== next.id || state.usageIdentity?.path !== next.path) {
-      clear();
-    }
-    state.usageIdentity = next;
+    if (updateResponseIdentity(data, state, present)) clear();
     return;
   }
   if (command !== "get_session_stats" || !state.usageIdentity) return;
@@ -111,11 +136,13 @@ function publishStatsResponse(
     return;
   const stats = data as {
     cost?: number;
-    contextUsage?: { percent?: number };
+    contextUsage?: { percent?: unknown };
     assistantMessages?: number;
   };
   if (typeof stats?.cost === "number") present({ kind: "sessionCost", value: stats.cost });
-  present({ kind: "contextPct", value: stats?.contextUsage?.percent ?? 0 });
+  const contextPct = normalizeContextPct(stats?.contextUsage?.percent);
+  if (contextPct !== null && !state?.contextIdentityPending)
+    present({ kind: "contextPct", value: contextPct });
   if (typeof stats?.assistantMessages === "number")
     present({ kind: "turnCount", value: stats.assistantMessages });
 }
@@ -252,8 +279,8 @@ function publishStateResponse(
   const state = data as {
     model?: { provider?: string; id?: string; modelId?: string; contextWindow?: unknown } | null;
     thinkingLevel?: unknown;
-    tokensUsed?: number;
-    contextWindow?: number;
+    tokensUsed?: unknown;
+    contextWindow?: unknown;
     cost?: number;
     messageCount?: number;
     sessionName?: string;
@@ -264,11 +291,15 @@ function publishStateResponse(
   };
   // Pi owns this reference, including absence for an ephemeral/new session.
   // Preserve literal path characters; recording metadata is not an access check.
-  facts.sessionPathUpdated({
-    sessionId,
-    sessionPath:
-      typeof state?.sessionFile === "string" && state.sessionFile.trim() ? state.sessionFile : null,
-  });
+  if (isRecord(data) && "sessionFile" in data) {
+    facts.sessionPathUpdated({
+      sessionId,
+      sessionPath:
+        typeof state?.sessionFile === "string" && state.sessionFile.trim()
+          ? state.sessionFile
+          : null,
+    });
+  }
   publishCurrentModel(state?.model, present);
   if (typeof state?.thinkingLevel === "string") {
     present({ kind: "currentThinkingLevel", value: normalizeThinkingLevel(state.thinkingLevel) });
@@ -276,9 +307,12 @@ function publishStateResponse(
   if (typeof state?.cost === "number") present({ kind: "sessionCost", value: state.cost });
   if (typeof state?.messageCount === "number")
     present({ kind: "turnCount", value: state.messageCount });
-  const used = state?.tokensUsed ?? 0;
-  const ctx = state?.contextWindow ?? 0;
-  present({ kind: "contextPct", value: ctx > 0 ? Math.round((used / ctx) * 100) : 0 });
+  const used = normalizeContextPct(state?.tokensUsed);
+  const ctx = state?.contextWindow;
+  if (used !== null && typeof ctx === "number" && Number.isFinite(ctx) && ctx > 0) {
+    const contextPct = normalizeContextPct(Math.round((used / ctx) * 100));
+    if (contextPct !== null) present({ kind: "contextPct", value: contextPct });
+  }
   present({ kind: "confirmedSessionName", value: confirmedPiSessionName(state) });
   if (state?.isStreaming || state?.isCompacting || (state?.pendingMessageCount ?? 0) > 0) {
     facts.statusReceived({
@@ -309,6 +343,8 @@ export function handlePiRpcResponse({
   state?: SessionRoutingState;
 }): void {
   const { command, data } = payload;
+  // Late successful snapshots cannot revive facts for a disconnected identity.
+  if (state?.usageDisconnected && payload.success !== false) return;
   projectSessionUsageResponse(payload, state, present);
 
   if (payload.success === false) {

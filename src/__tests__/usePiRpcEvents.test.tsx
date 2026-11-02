@@ -20,6 +20,7 @@ function makeDispatch() {
   );
   return dispatch;
 }
+import { SessionIndicatorSet } from "../features/session-interaction/ui/SessionIndicatorSet";
 import { ActivityFeed } from "../features/session-interaction/ui/ActivityFeed";
 import { ActivityEntry } from "../features/session-interaction/ui/PiActivityEntry";
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
@@ -565,6 +566,116 @@ describe("usePiRpcEvents", () => {
       }),
     );
     expect(value("Cache hit")).toBe("60.0%");
+    view.unmount();
+  });
+
+  it("retains rendered context across refresh order, wait/tool/idle and rejects foreign or disconnected replies", async () => {
+    const store = configureStore({
+      reducer: {
+        ...syncReducers,
+        piRpc: piRpcSlice.reducer,
+        harness: harnessSlice.reducer,
+        selection: selectionSlice.reducer,
+        tabs: tabsSlice.reducer,
+      },
+    });
+    for (const sessionId of ["sid-1", "sid-2"]) {
+      store.dispatch(sessionConnecting(sessionId));
+      store.dispatch(sessionConnected(sessionId));
+    }
+    store.dispatch(sessionStatusSnapshotUpdated({ sessionId: "sid-2", contextPct: 73 }));
+    const setters = makeSetters();
+    setters.setContextPct = (contextPct) =>
+      void store.dispatch(sessionStatusSnapshotUpdated({ sessionId: "sid-1", contextPct }));
+    setters.setCurrentModel = (currentModel, contextWindow) =>
+      void store.dispatch(
+        sessionStatusSnapshotUpdated({ sessionId: "sid-1", currentModel, contextWindow }),
+      );
+    const subscription = renderHook(() =>
+      usePiRpcEvents("sid-1", null, pendingPromptRef, store.dispatch as never, setters),
+    );
+    await flush();
+    function Indicators({ sessionId }: { sessionId: string }) {
+      const snapshot = useSelector((state: RootState) =>
+        selectPiSessionStatusSnapshotForSession(state, sessionId),
+      );
+      return <SessionIndicatorSet {...snapshot} elapsed={null} variant="status-bar" />;
+    }
+    const view = render(
+      <Provider store={store}>
+        <Indicators sessionId="sid-1" />
+      </Provider>,
+    );
+    const before = store.getState();
+    const identity = { sessionId: "pi-A", sessionFile: "/A.jsonl" };
+    const model = { provider: "p", id: "A", contextWindow: 500000 };
+    const respond = (command: string, data: unknown, success = true, sessionId = "sid-1") =>
+      act(() => handlers.response?.({ sessionId, command, data, success }));
+    const check = (percent: number) => {
+      const bar = view.getByRole("progressbar", { name: "Context used" });
+      expect(bar).toHaveAttribute("title", `Context used: ${percent}%`);
+      expect(bar).toHaveAttribute("aria-valuenow", String(percent));
+      expect(bar.querySelector(".pi-context-fill")).toHaveStyle({ width: `${percent}%` });
+    };
+    respond("get_state", { ...identity, model });
+    for (const phase of ["wait", "tool", "idle"]) {
+      if (phase === "wait") act(() => handlers.agentStart?.({ sessionId: "sid-1" }));
+      if (phase === "tool")
+        act(() =>
+          handlers.toolUse?.({ sessionId: "sid-1", toolId: "tool", name: "bash", input: {} }),
+        );
+      if (phase === "idle") act(() => handlers.done?.({ sessionId: "sid-1" }));
+      // Valid stats then unavailable state; valid state then unavailable stats.
+      respond("get_session_stats", { ...identity, contextUsage: { percent: 42 } });
+      respond("get_state", { ...identity, model });
+      check(42);
+      respond("get_state", { ...identity, model, tokensUsed: 17, contextWindow: 100 });
+      respond("get_session_stats", { ...identity, contextUsage: null });
+      check(17);
+      for (const command of ["get_state", "get_session_stats"]) {
+        respond(command, undefined, false);
+        check(17);
+      }
+    }
+    expect(view.getByText("500K")).toBeDefined();
+    respond("get_session_stats", { ...identity, contextUsage: { percent: 0 } });
+    check(0);
+    respond("get_session_stats", { ...identity, contextUsage: { percent: 42 } });
+    respond("get_session_stats", {
+      sessionId: "foreign",
+      sessionFile: "/foreign",
+      contextUsage: { percent: 99 },
+    });
+    respond("get_session_stats", { contextUsage: { percent: 99 } }, true, "sid-2");
+    check(42);
+    view.rerender(
+      <Provider store={store}>
+        <Indicators sessionId="sid-2" />
+      </Provider>,
+    );
+    check(73);
+    view.rerender(
+      <Provider store={store}>
+        <Indicators sessionId="sid-1" />
+      </Provider>,
+    );
+    check(42);
+    respond("get_state", { sessionId: "pi-B", sessionFile: "/B.jsonl", model });
+    check(0);
+    respond("get_session_stats", {
+      sessionId: "pi-B",
+      sessionFile: "/B.jsonl",
+      contextUsage: { percent: 31 },
+    });
+    check(31);
+    act(() => handlers.status?.({ sessionId: "sid-1", status: "disconnected" }));
+    check(0);
+    respond("get_session_stats", { contextUsage: { percent: 99 } });
+    respond("get_state", { tokensUsed: 99, contextWindow: 100 });
+    check(0);
+    expect(store.getState().selection).toEqual(before.selection);
+    expect(store.getState().tabs).toEqual(before.tabs);
+    subscription.unmount();
     view.unmount();
   });
 

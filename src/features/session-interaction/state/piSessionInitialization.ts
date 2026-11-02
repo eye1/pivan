@@ -42,6 +42,7 @@ export function startSessionConnection(state: PiRpcState, action: PayloadAction<
   session.sessionCompactionCount = null;
   session.sessionUserMessageCount = null;
   session.status = "connecting";
+  session.contextPct = 0;
   session.contextWindow = null;
   session.liveResponse = undefined;
   session.responseMeasurement = undefined;
@@ -57,6 +58,7 @@ export function disconnectSession(session: PiRpcSessionState) {
   session.sessionCompactionCount = null;
   session.sessionUserMessageCount = null;
   session.contextWindow = null;
+  session.contextPct = 0;
   session.status = session.error ? "error" : "disconnected";
   session.isRunning = false;
   session.thinkingCapabilities = null;
@@ -127,6 +129,7 @@ export function replaceSessionPath(session: PiRpcSessionState, sessionPath: stri
     session.sessionUserMessageCount = null;
   }
   if (session.activeSessionPath && session.activeSessionPath !== sessionPath) {
+    session.contextPct = 0;
     session.liveResponse = undefined;
     session.sessionTiming = undefined;
   }
@@ -215,6 +218,7 @@ export function receiveSessionUserMessageCount(
 export function sessionRestorationStarted(state: PiRpcState, action: PayloadAction<string>) {
   if (state.sessions[action.payload]) {
     state.sessions[action.payload].isRestoringSession = true;
+    state.sessions[action.payload].contextPct = 0;
     state.sessions[action.payload].contextWindow = null;
     state.sessions[action.payload].sessionUsage = null;
     state.sessions[action.payload].sessionCompactionCount = null;

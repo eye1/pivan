@@ -1,5 +1,6 @@
 import {
   normalizeContextWindow,
+  normalizeContextPct,
   normalizeSessionUsage,
   type PiSessionStatusSnapshot,
 } from "../../shared/piSessionStatus";
@@ -26,7 +27,8 @@ export function applyPiRpcStatusSnapshot(
   if ("currentThinkingLevel" in snapshot) {
     session.currentThinkingLevel = snapshot.currentThinkingLevel ?? null;
   }
-  if ("contextPct" in snapshot) session.contextPct = snapshot.contextPct ?? 0;
+  const contextPct = normalizeContextPct(snapshot.contextPct);
+  if (contextPct !== null) session.contextPct = contextPct;
   if ("turnCount" in snapshot) session.turnCount = snapshot.turnCount ?? 0;
   if ("sessionCost" in snapshot) session.sessionCost = snapshot.sessionCost ?? null;
   if ("sessionUsage" in snapshot)
