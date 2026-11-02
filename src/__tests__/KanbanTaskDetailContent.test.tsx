@@ -20,6 +20,68 @@ function detailCard(kanban = makeKanbanMetadata(), statusText = "🟡 In progres
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
 describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
+  it.each([
+    [undefined, undefined, "Unknown", "Unknown"],
+    [null, "Pi default/configured model — unresolved (no model)", "Unknown", "Unknown"],
+    [
+      "p/model.v2+(preview)/variant:latest",
+      "q/model (App Settings default)",
+      "p/model.v2+(preview)/variant:latest",
+      "q/model",
+    ],
+    [
+      "p/" + "long".repeat(80),
+      "q/model (explicit Start override)",
+      "p/" + "long".repeat(80),
+      "q/model",
+    ],
+    ["p/model", "q/model(foo) (Pi current model)", "p/model", "q/model(foo)"],
+    ["p/model", "q/model(foo)", "p/model", "q/model(foo)"],
+    [null, "q/model (unrecognized diagnostic)", "Unknown", "Unknown"],
+  ])(
+    "projects clean models without mutating raw facts",
+    (planner, execution, plannerText, executionText) => {
+      const metadata = makeKanbanMetadata({ plannerModel: planner });
+      metadata.scheduler = {
+        runState: "running",
+        runId: "models",
+        attempt: 1,
+        controller: null,
+        taskPath: null,
+        version: null,
+        piSession: null,
+        piSessionName: null,
+        piSessionPath: null,
+        continuationOf: null,
+        executionModel: execution ?? null,
+        sessionCostUsd: null,
+        started: null,
+        lastHeartbeat: null,
+        pauseRequested: null,
+        stopRequested: null,
+        stopReason: null,
+        lastOutcome: null,
+      };
+      const card = detailCard(metadata);
+      renderWithProviders(
+        <KanbanTaskDetailContent card={card} mode={mode} onOpenArtifact={vi.fn()} />,
+      );
+      const general = screen.getByRole("heading", { name: "General info" }).closest("section")!;
+      for (const [label, expected] of [
+        ["Planner model", plannerText],
+        ["Execution model", executionText],
+      ]) {
+        expect(
+          within(general).getByText(label!, { selector: "dt" }).nextElementSibling?.textContent,
+        ).toBe(expected);
+      }
+      expect(metadata.scheduler?.executionModel).toBe(execution ?? null);
+      expect(
+        within(general).getByText("Planner model", { selector: "dt" }).parentElement,
+      ).toHaveClass("kanban-detail-field-medium");
+    },
+  );
+
   it.each([undefined, null, "2.7.0", "2.7.0-preview+" + "x".repeat(250)])(
     "shows truthful version provenance %s with resources adjacent to context",
     (version) => {

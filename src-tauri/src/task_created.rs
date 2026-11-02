@@ -70,6 +70,22 @@ fn now() -> u64 {
         .as_secs()
 }
 
+// Optional observation binding, not publication/start authority. Old channels
+// without this marker remain usable but cannot supply planner-model evidence.
+fn bind_planner_history(directory: &Path, context: &Context) {
+    let result = (|| -> Result<(), String> {
+        let mut file = tempfile::NamedTempFile::new_in(directory).map_err(|e| e.to_string())?;
+        file.write_all(&serde_json::to_vec(context).map_err(|e| e.to_string())?)
+            .map_err(|e| e.to_string())?;
+        file.persist(directory.join("planner-history.json"))
+            .map_err(|e| e.to_string())?;
+        Ok(())
+    })();
+    if result.is_err() {
+        eprintln!("planner-model: live history binding unavailable; provenance remains Unknown");
+    }
+}
+
 fn claim(directory: &Path) -> Result<fs::File, String> {
     let file = fs::OpenOptions::new()
         .create(true)
@@ -156,6 +172,7 @@ impl Channel {
                     Err(e) if e.kind() == std::io::ErrorKind::NotFound => 0,
                     Err(e) => return Err(format!("task-created acknowledgment unavailable: {e}")),
                 };
+                bind_planner_history(&directory, &context);
                 return Ok(Some(Self {
                     session_path: context.session_path.clone(),
                     directory,
@@ -208,6 +225,7 @@ impl Channel {
         )
         .map_err(|e| e.to_string())?;
         let owner = claim(&directory)?;
+        bind_planner_history(&directory, &context);
         Ok(Some(Self {
             directory,
             session_path,
@@ -296,8 +314,13 @@ impl Channel {
         !self.invalidated
     }
 
-    pub(crate) fn invalidate(&mut self) {
+    pub(crate) fn invalidate(&mut self) -> Result<(), String> {
         self.invalidated = true;
+        match fs::remove_file(self.directory.join("planner-history.json")) {
+            Ok(()) => Ok(()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(_) => Err("planner-model history binding could not be invalidated".into()),
+        }
     }
 
     pub(crate) fn snapshot(&mut self, workspace: &Path) -> Snapshot {
@@ -524,6 +547,10 @@ mod tests {
         .unwrap()
         .unwrap();
         assert_ne!(a.context.origin, b.context.origin);
+        assert_eq!(
+            fs::read(a.directory.join("planner-history.json")).unwrap(),
+            fs::read(a.directory.join("context.json")).unwrap()
+        );
         assert!(Channel::provision(
             &root,
             temp.path(),
@@ -545,6 +572,7 @@ mod tests {
         .unwrap()
         .unwrap();
         assert_eq!(origin, resumed.context.origin);
+        assert!(resumed.directory.join("planner-history.json").is_file());
         assert!(Channel::provision(
             &root,
             temp.path(),
@@ -786,7 +814,9 @@ mod tests {
             );
         }
         assert!(channel.is_live_planner());
-        channel.invalidate();
+        assert!(channel.directory.join("planner-history.json").is_file());
+        channel.invalidate().unwrap();
+        assert!(!channel.directory.join("planner-history.json").exists());
         assert!(!channel.is_live_planner());
         assert!(channel.snapshot(&workspace).receipts.is_empty());
     }

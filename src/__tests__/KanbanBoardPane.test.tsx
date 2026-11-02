@@ -1369,7 +1369,11 @@ describe("KanbanBoardPane", () => {
     expect(indicatorGroup!.textContent).toContain("running");
     expect(indicatorGroup!.textContent).toContain("not recorded");
     expect(executionModelField.closest(".kanban-detail-indicator-group")).toBeNull();
-    expect(within(detail).getByText("openai/gpt-5 (explicit Start override)")).toBeDefined();
+    expect(within(detail).getByText("openai/gpt-5")).toBeDefined();
+    expect(
+      within(detail).getByText("Planner model", { selector: "dt" }).nextElementSibling?.textContent,
+    ).toBe("Unknown");
+    expect(within(detail).queryByText("openai/gpt-5 (explicit Start override)")).toBeNull();
     expect(within(detail).queryByText("Substate")).toBeNull();
     expect(within(detail).queryByText("Guardrails and blockers")).toBeNull();
     const workspaceContextHeading = within(detail).getByText("Workspace context");
@@ -1640,7 +1644,7 @@ describe("KanbanBoardPane", () => {
     const executionModelField = within(detail)
       .getByText("Execution model")
       .closest(".kanban-detail-field") as HTMLElement;
-    expect(within(executionModelField).getByText("—")).toBeDefined();
+    expect(within(executionModelField).getByText("Unknown")).toBeDefined();
   });
 
   it("starts one task session for an existing eligible card", () => {

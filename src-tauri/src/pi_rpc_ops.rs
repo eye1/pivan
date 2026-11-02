@@ -209,7 +209,7 @@ impl pi_live::CommandChannel for NativeCommand<'_> {
             channel
                 .lock()
                 .map_err(|error| error.to_string())?
-                .invalidate();
+                .invalidate()?;
         }
         Ok(())
     }
