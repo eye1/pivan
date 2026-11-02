@@ -102,9 +102,7 @@ fn acquire(directory: &Path) -> Result<Guard, String> {
         }
         #[cfg(test)]
         if !waiting_reported {
-            use std::io::Write;
-            println!("WAITING");
-            std::io::stdout().flush().unwrap();
+            tests::report("WAITING");
             waiting_reported = true;
         }
         std::thread::sleep(Duration::from_millis(20));

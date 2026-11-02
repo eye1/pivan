@@ -1,51 +1,222 @@
 use super::*;
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{BufReader, Read, Write};
 use std::process::{Child, Stdio};
 
-fn child(path: &Path, action: &str) -> Child {
-    replacement_command(&std::env::current_exe().unwrap(), std::iter::empty())
-        .args([
-            "--exact",
-            "single_instance::tests::process_fixture",
-            "--nocapture",
-        ])
-        .env("PIVAN_SINGLETON_TEST_PATH", path)
-        .env("PIVAN_SINGLETON_TEST_ACTION", action)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::inherit())
-        .spawn()
-        .unwrap()
+struct OwnedChild(Child);
+
+impl std::ops::Deref for OwnedChild {
+    type Target = Child;
+    fn deref(&self) -> &Child {
+        &self.0
+    }
 }
 
-fn decision(reader: &mut BufReader<std::process::ChildStdout>) -> String {
-    let deadline = Instant::now() + Duration::from_secs(10);
+impl std::ops::DerefMut for OwnedChild {
+    fn deref_mut(&mut self) -> &mut Child {
+        &mut self.0
+    }
+}
+
+impl Drop for OwnedChild {
+    fn drop(&mut self) {
+        if !matches!(self.0.try_wait(), Ok(Some(_))) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+}
+
+fn child(path: &Path, action: &str) -> OwnedChild {
+    OwnedChild(
+        replacement_command(&std::env::current_exe().unwrap(), std::iter::empty())
+            .args([
+                "--exact",
+                "single_instance::tests::process_fixture",
+                "--nocapture",
+            ])
+            .env("PIVAN_SINGLETON_TEST_PATH", path)
+            .env("PIVAN_SINGLETON_TEST_ACTION", action)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::inherit())
+            .spawn()
+            .unwrap(),
+    )
+}
+
+const FRAME: &str = "PIVAN_SINGLETON_FIXTURE:";
+
+pub(super) fn report(message: &str) {
+    // Serial libtest writes its banner without a newline before invoking us.
+    // Start a fresh line rather than letting that banner swallow START.
+    println!("\n{FRAME}{message}");
+    std::io::stdout().flush().unwrap();
+}
+
+fn read_decision<R: Read + AsRawFd>(
+    reader: &mut BufReader<R>,
+    timeout: Duration,
+) -> Result<String, String> {
+    let deadline = Instant::now() + timeout;
+    let mut transcript = Vec::new();
+    let mut line_start = 0;
+    let failure = |reason: &str, bytes: &[u8]| {
+        format!(
+            "{reason}; fixture transcript: {:?}",
+            String::from_utf8_lossy(bytes)
+        )
+    };
     loop {
-        assert!(Instant::now() < deadline, "fixture handshake deadline");
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            return Err(failure("fixture handshake deadline", &transcript));
+        }
+        if transcript.len() >= 8192 {
+            return Err(failure("fixture output bound", &transcript));
+        }
         if reader.buffer().is_empty() {
             let mut poll = libc::pollfd {
                 fd: reader.get_ref().as_raw_fd(),
                 events: libc::POLLIN,
                 revents: 0,
             };
-            assert!(
-                unsafe { libc::poll(&mut poll, 1, 10_000) } > 0,
-                "fixture handshake deadline"
-            );
+            let milliseconds = remaining.as_millis().clamp(1, i32::MAX as u128) as i32;
+            let ready = unsafe { libc::poll(&mut poll, 1, milliseconds) };
+            if ready < 0
+                && std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted
+            {
+                continue;
+            }
+            if ready <= 0 {
+                return Err(failure(
+                    "fixture handshake deadline/poll failure",
+                    &transcript,
+                ));
+            }
         }
-        let mut line = String::new();
-        assert!(
-            reader.read_line(&mut line).unwrap() > 0,
-            "fixture exited before decision"
-        );
-        if line.starts_with("ADMITTED")
-            || line.starts_with("REFUSED")
-            || line.starts_with("START")
-            || line.starts_with("WAITING")
-        {
-            return line.trim().into();
+        // Read only one buffered byte after readiness: read_line could block
+        // forever on a partial frame, defeating the handshake deadline.
+        let mut byte = [0];
+        if reader.read(&mut byte).map_err(|error| error.to_string())? == 0 {
+            return Err(failure("fixture exited before decision", &transcript));
         }
+        transcript.push(byte[0]);
+        if byte[0] != b'\n' {
+            continue;
+        }
+        let line = String::from_utf8_lossy(&transcript[line_start..transcript.len() - 1]);
+        if let Some(message) = line.strip_prefix(FRAME) {
+            if matches!(message, "START" | "ADMITTED" | "WAITING")
+                || message
+                    .strip_prefix("REFUSED: ")
+                    .is_some_and(|reason| !reason.is_empty())
+            {
+                return Ok(message.into());
+            }
+            return Err(failure("malformed fixture frame", &transcript));
+        }
+        line_start = transcript.len();
     }
+}
+
+fn decision(reader: &mut BufReader<std::process::ChildStdout>) -> String {
+    read_decision(reader, Duration::from_secs(10)).unwrap()
+}
+
+#[test]
+fn fixture_protocol_preserves_frames_with_serial_libtest_banners() {
+    use std::os::unix::net::UnixStream;
+    for banner in [
+        "running 1 test\n",
+        "test single_instance::tests::process_fixture ... ",
+    ] {
+        let (mut writer, socket) = UnixStream::pair().unwrap();
+        write!(
+            writer,
+            "{banner}\n{FRAME}START\n\n{FRAME}WAITING\n\n{FRAME}ADMITTED\n"
+        )
+        .unwrap();
+        let mut reader = BufReader::new(socket);
+        expect_start(&read_decision(&mut reader, Duration::from_secs(1)).unwrap());
+        assert_eq!(
+            read_decision(&mut reader, Duration::from_secs(1)).unwrap(),
+            "WAITING"
+        );
+        assert_eq!(
+            read_decision(&mut reader, Duration::from_secs(1)).unwrap(),
+            "ADMITTED"
+        );
+    }
+}
+
+#[test]
+fn fixture_protocol_rejects_malformed_eof_partial_and_unbounded_output() {
+    use std::os::unix::net::UnixStream;
+    for (output, expected, close) in [
+        (
+            format!("{FRAME}ADMITTEDextra\n"),
+            "malformed fixture frame",
+            true,
+        ),
+        (
+            format!("{FRAME}REFUSED: \n"),
+            "malformed fixture frame",
+            true,
+        ),
+        ("ADMITTED\n".into(), "fixture exited before decision", true),
+        (
+            format!("{FRAME}START"),
+            "fixture exited before decision",
+            true,
+        ),
+        (format!("{FRAME}START"), "fixture handshake deadline", false),
+    ] {
+        let (mut writer, socket) = UnixStream::pair().unwrap();
+        writer.write_all(output.as_bytes()).unwrap();
+        if close {
+            writer.shutdown(std::net::Shutdown::Write).unwrap();
+        }
+        let error =
+            read_decision(&mut BufReader::new(socket), Duration::from_millis(100)).unwrap_err();
+        assert!(error.contains(expected), "{error}");
+        assert!(error.contains("fixture transcript:"), "{error}");
+    }
+    let (mut writer, socket) = UnixStream::pair().unwrap();
+    // Write concurrently: macOS socket capacity can be smaller than this frame.
+    let flood = std::thread::spawn(move || writer.write_all(&[b'x'; 8193]));
+    let error = read_decision(&mut BufReader::new(socket), Duration::from_secs(1)).unwrap_err();
+    assert!(error.contains("fixture output bound"), "{error}");
+    let _ = flood.join().unwrap(); // Early reader closure may refuse the final byte.
+    let (mut writer, socket) = UnixStream::pair().unwrap();
+    writeln!(writer, "{FRAME}REFUSED: unsafe inode").unwrap();
+    assert_eq!(
+        read_decision(&mut BufReader::new(socket), Duration::from_secs(1)).unwrap(),
+        "REFUSED: unsafe inode"
+    );
+}
+
+#[test]
+#[should_panic(expected = "fixture must start before any decision")]
+fn fixture_protocol_rejects_out_of_order_admission() {
+    expect_start("ADMITTED");
+}
+
+#[test]
+fn fixture_child_is_reaped_on_early_drop() {
+    let root = tempfile::tempdir().unwrap();
+    let mut process = child(&root.path().join("production"), "hold");
+    let (_reader, result) = admitted(&mut process);
+    assert_eq!(result, "ADMITTED");
+    let pid = process.id() as libc::pid_t;
+    drop(process);
+    assert_eq!(
+        unsafe { libc::waitpid(pid, std::ptr::null_mut(), libc::WNOHANG) },
+        -1
+    );
+    assert_eq!(
+        std::io::Error::last_os_error().raw_os_error(),
+        Some(libc::ECHILD)
+    );
 }
 
 #[test]
@@ -59,21 +230,19 @@ fn process_fixture() {
         std::process::id() as libc::pid_t
     );
     let action = std::env::var("PIVAN_SINGLETON_TEST_ACTION").unwrap();
-    println!("START");
-    std::io::stdout().flush().unwrap();
+    report("START");
     let guard = match acquire(&path) {
         Ok(guard) => guard,
         Err(error) => {
-            println!("REFUSED: {error}");
+            report(&format!("REFUSED: {error}"));
             return;
         }
     };
-    println!("ADMITTED");
-    std::io::stdout().flush().unwrap();
+    report("ADMITTED");
     if action == "restart" || action == "live-parent" {
         let mut replacement = child(&path, "try");
         let mut reader = BufReader::new(replacement.stdout.take().unwrap());
-        assert_eq!(decision(&mut reader), "START");
+        expect_start(&decision(&mut reader));
         assert_eq!(decision(&mut reader), "WAITING");
         if action == "restart" {
             drop(guard);
@@ -104,9 +273,13 @@ fn wait(child: &mut Child) -> std::process::ExitStatus {
     }
 }
 
+fn expect_start(message: &str) {
+    assert_eq!(message, "START", "fixture must start before any decision");
+}
+
 fn admitted(child: &mut Child) -> (BufReader<std::process::ChildStdout>, String) {
     let mut reader = BufReader::new(child.stdout.take().unwrap());
-    assert_eq!(decision(&mut reader), "START");
+    expect_start(&decision(&mut reader));
     let result = decision(&mut reader);
     (reader, result)
 }
