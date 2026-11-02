@@ -15,6 +15,8 @@ const template = {
   path: "pivan-bundled://harness-prompts/kanban-dispatcher.md",
   content: readFileSync("src-tauri/harness-prompts/kanban-dispatcher.md", "utf8"),
 };
+const scopeApprovalRoute = "rh-task/SKILL.md#material-scope-changes-require-operator-approval";
+const taskSkill = readFileSync("src-tauri/harness-skills/.agents/skills/rh-task/SKILL.md", "utf8");
 const stages = [
   "## 1. Current run and controls",
   "## 2. Read the packet and start work",
@@ -61,6 +63,15 @@ describe("dispatcher stage hierarchy and controls", () => {
     expect(stage(bundled, 1)).toContain(`${task.path}/tech-spec.md`);
     expect(stage(bundled, 1)).toContain("not a mechanical launch veto or invented exemption");
     expect(stage(bundled, 1)).toContain("not fresh task/control reads");
+    // The actual asset and compatibility shell both reach the canonical boundary
+    // before ordinary work, independently of selected HITL controls.
+    expect(bundled.split(scopeApprovalRoute)).toHaveLength(2);
+    expect(stage(bundled, 1)).toContain(scopeApprovalRoute);
+    expect(bundled.indexOf(scopeApprovalRoute)).toBeLessThan(
+      bundled.indexOf("- Execute the next unfinished"),
+    );
+    expect(stage(bundled, 1)).toContain("wait for actual scoped operator approval");
+    expect(stage(bundled, 1)).toContain("bounded necessary repairs remain autonomous");
     expect(stage(bundled, 1)).toContain("pivan-harness task-source-setup");
     expect(stage(bundled, 1)).toContain("Lane/state:");
     expect(stage(bundled, 1)).toContain("schema-v1 repository records");
@@ -135,6 +146,30 @@ describe("dispatcher stage hierarchy and controls", () => {
       expect(stage(prompt, 3)).toContain("Changed head/base requires fresh scope");
       expect(stage(prompt, 3)).toContain("in-flight revocation is not rollback");
     }
+  });
+
+  it("delivers a resolving scope route without replacing repair or independent controls", () => {
+    const anchor = scopeApprovalRoute.split("#")[1];
+    const sectionHeading = taskSkill
+      .split("\n")
+      .find(
+        (line) =>
+          line.startsWith("### ") && line.slice(4).toLowerCase().replace(/ /g, "-") === anchor,
+      );
+    expect(sectionHeading).toBeDefined();
+    const boundary = taskSkill.split(`${sectionHeading}\n`)[1].split("\n### ")[0];
+    // Selected authority boundaries, not an editorial snapshot or model classifier.
+    expect(boundary).toMatch(/Before implementing affected material expansion, stop/);
+    expect(boundary).toMatch(/Wait for genuine operator approval of that specific delta/);
+    expect(boundary).toMatch(/Silence, denial, ambiguous consent[\s\S]*do not authorize expansion/);
+    expect(boundary).toMatch(/Narrow permission[\s\S]*covers only that named work/);
+    expect(boundary).toMatch(/Small localized task-needed adaptations[\s\S]*remain autonomous/);
+    expect(boundary).toMatch(
+      /Current Stop\/Pause, ownership and independent safety\/human gates still bind/,
+    );
+    expect(taskSkill).toContain("Outside the initial file list alone is not an approval gate");
+    expect(taskSkill).toContain("documenting a delta is not operator approval for it");
+    expect(taskSkill.match(new RegExp(`\\]\\(#${anchor}\\)`, "g"))).toHaveLength(2);
   });
 
   it("uses only current canonical closure age and retains invalid/absent evidence", () => {
