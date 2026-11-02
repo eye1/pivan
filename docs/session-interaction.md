@@ -113,8 +113,9 @@ submitted images separate from smoke `screenshots/`.
 
 ## Per-session tool-boundary guard (T1486)
 
-The checkbox at the far right of the outer Cockpit header controls only the
-originating live string RPC identity, including taskless sessions. Hover/focus
+The visibly labeled **Tool-boundary guard** checkbox at the far right of the outer
+Cockpit header controls only the originating live string RPC identity, including
+taskless sessions. Its native label also activates the enabled checkbox. Hover/focus
 help explains next-tool-call effect, macOS privacy prompts and unchanged other
 permissions. Unknown/disconnected targets are disabled. The session Redux owner
 projects confirmed native state, pending desired value and retryable error; a

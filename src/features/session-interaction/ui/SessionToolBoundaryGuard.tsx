@@ -39,17 +39,22 @@ export function SessionToolBoundaryGuard({
         {HELP}
       </span>
       <CopyableStatusTooltip tooltip={HELP}>
-        <input
-          type="checkbox"
-          aria-label="Tool-boundary guard"
-          aria-describedby={helpId}
-          aria-busy={busy}
-          checked={guard?.enabled ?? true}
-          disabled={!connected || busy || guard?.enabled == null}
-          onChange={(event) =>
-            void dispatch(applyToolBoundaryGuard(sessionId, cockpitSessionId, event.target.checked))
-          }
-        />
+        <label className="session-tool-boundary-guard-label" tabIndex={-1}>
+          <input
+            type="checkbox"
+            aria-label="Tool-boundary guard"
+            aria-describedby={helpId}
+            aria-busy={busy}
+            checked={guard?.enabled ?? true}
+            disabled={!connected || busy || guard?.enabled == null}
+            onChange={(event) =>
+              void dispatch(
+                applyToolBoundaryGuard(sessionId, cockpitSessionId, event.target.checked),
+              )
+            }
+          />
+          <span>Tool-boundary guard</span>
+        </label>
       </CopyableStatusTooltip>
       {guard?.error && (
         <div role="alert" className="session-tool-boundary-guard-error">

@@ -283,6 +283,7 @@ button.task-inline-link {
 
 .task-cockpit-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
@@ -293,13 +294,23 @@ button.task-inline-link {
 }
 
 .task-cockpit-title-block {
+  flex: 1 1 240px;
   min-width: 0;
 }
 
 .session-tool-boundary-guard {
   margin-left: auto;
-  flex-shrink: 0;
+  max-width: 100%;
   position: relative;
+}
+
+.session-tool-boundary-guard-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-heading);
+  cursor: pointer;
 }
 
 .session-tool-boundary-guard-help {
@@ -311,8 +322,14 @@ button.task-inline-link {
 }
 
 .session-tool-boundary-guard input {
+  flex-shrink: 0;
   cursor: pointer;
   accent-color: var(--text-heading);
+}
+
+.session-tool-boundary-guard input:disabled {
+  color: var(--text-muted);
+  cursor: not-allowed;
 }
 
 .session-tool-boundary-guard-error {
