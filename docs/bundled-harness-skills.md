@@ -118,6 +118,10 @@ are unchanged. New context bytes create a new immutable generation; old sessions
 legacy copies and installed generations are not rewritten. Packaged adoption needs
 a later compatible app build/install; source delivery authorizes no install/restart.
 
+## Shared resource guidance
+
+App-owned rh-task carries the concise cross-epic smoke/resource contract, including E0005: tool-resolved evidence/disposable paths, identity-verified artifact reuse, isolated mutable build state, explicit toolchain-local exceptions and truthful evidence/disposition. Source [task scratch](task-scratch.md#explicit-recovery-and-disposable-categories) owns detailed protocols and the temporary explicit-request-only cleanup agreement. Source delivery does not update installed helpers/generations, historical packets or legacy workspace skill copies.
+
 ## Reads and optional plugins
 
 Use the advertised native Pi `SKILL.md` location; resolve helpers relative to its

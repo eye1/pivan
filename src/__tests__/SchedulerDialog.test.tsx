@@ -244,7 +244,7 @@ it("distinguishes workspace-state validation from safe cleanup without claiming 
   );
   expect(
     cleanup.getByText(
-      /source worktrees six hours after latest task closure and task scratch after 48 hours/i,
+      /source worktrees and positively registered disposable scratch six hours after latest task closure; evidence, default and unclassified scratch retain seven days/i,
     ),
   ).toBeInTheDocument();
   expect(cleanup.getByText(/independent safety rules/i)).toBeInTheDocument();

@@ -18,8 +18,10 @@ def record():
             "inspectedAt": "2026-10-06T08:00:00Z", "temporary": True}
 
 
-def test_accepts_inspected_local_report_after_expiration(tmp_path):
+@pytest.mark.parametrize("folder", ["screenshots", "evidence/screenshots"])
+def test_accepts_inspected_local_report_after_expiration(tmp_path, folder):
     proof = record()
+    proof["screenshot"] = f"tmp/E9999/T0999/{folder}/proof.png"
     assert reports.accepted("Local smoke evidence: " + json.dumps(proof), proof["task"])
     assert not (tmp_path / proof["screenshot"]).exists()
 
@@ -29,6 +31,8 @@ def test_accepts_inspected_local_report_after_expiration(tmp_path):
     ("screenshot", "tmp/E0005/T0999/screenshots/proof.png"),
     ("screenshot", "tmp/E9999/T0999/screenshots/../proof.png"),
     ("screenshot", "tmp/E9999/T0999/screenshots/proof.svg"),
+    ("screenshot", "tmp/E9999/T0999/disposable/screenshots/proof.png"),
+    ("screenshot", "tmp/E9999/T0999/evidence/../screenshots/proof.png"),
     ("capture", "failed"), ("inspection", "failed"), ("analysis", ""),
     ("scenario", ""), ("sourceRevision", "unknown"), ("sha256", ""),
     ("bytes", 0), ("bytes", True), ("bytes", 17 * 1024 * 1024),

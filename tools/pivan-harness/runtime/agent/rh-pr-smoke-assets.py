@@ -55,7 +55,7 @@ def main(argv=None):
             raise ValueError("task ID/context mismatch or missing scenario/visual analysis")
         revision = git(source, "rev-parse", "HEAD")
         dirty = bool(git(source, "status", "--porcelain"))
-        folder = scratch / "screenshots"
+        folder = scratch / "evidence/screenshots"
         no_symlink_components(folder, workspace)
         prepared = []
         # Validate every input before creating/copying anything; bounded and no-follow.
@@ -81,8 +81,9 @@ def main(argv=None):
         print("## Local smoke screenshots\n\nImages are local-only, temporary, not remotely viewable, and expire with task scratch cleanup.")
         if args.repo or args.head or args.durable_ref:
             print("Deprecated remote-ref options ignored: no Git assets or links are generated.", file=sys.stderr)
+        evidence = task_scratch_path(task, workspace, create=not args.dry_run, category="evidence")
         if not args.dry_run:
-            folder.mkdir(parents=True, exist_ok=True)
+            (evidence / "screenshots").mkdir(mode=0o700, exist_ok=True)
             no_symlink_components(folder, workspace)
         for path, data in prepared:
             local = path if path.parent == folder else folder / (datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ") + "-" + uuid.uuid4().hex + path.suffix.lower())

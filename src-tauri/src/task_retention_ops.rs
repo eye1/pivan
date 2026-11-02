@@ -417,7 +417,7 @@ mod tests {
         .unwrap();
         assert_eq!(reports.len(), 2);
         assert_eq!(reports[0]["nextSweepSeconds"], 3600);
-        assert_eq!(reports[0]["counts"]["deleted"], 5, "{reports:?}");
+        assert_eq!(reports[0]["counts"]["deleted"], 8, "{reports:?}");
         assert_eq!(reports[0]["counts"]["failed"], 2, "{reports:?}");
         assert_eq!(reports[1]["counts"]["deleted"], 2, "{reports:?}");
         assert!(
@@ -439,6 +439,40 @@ mod tests {
             "nonkanban-reopened",
         ] {
             assert!(Path::new(before["paths"][label].as_str().unwrap()).exists());
+        }
+        for label in ["category-six-hour", "category-48-hour"] {
+            assert!(Path::new(before["paths"][label].as_str().unwrap()).exists());
+            assert!(Path::new(
+                before["paths"][format!("{label}-evidence")]
+                    .as_str()
+                    .unwrap()
+            )
+            .exists());
+            assert!(!Path::new(
+                before["paths"][format!("{label}-disposable")]
+                    .as_str()
+                    .unwrap()
+            )
+            .exists());
+        }
+        assert!(!Path::new(before["paths"]["category-expired"].as_str().unwrap()).exists());
+        for label in [
+            "category-unclassified",
+            "category-reopened",
+            "category-held",
+        ] {
+            assert!(Path::new(
+                before["paths"][format!("{label}-evidence")]
+                    .as_str()
+                    .unwrap()
+            )
+            .exists());
+            assert!(Path::new(
+                before["paths"][format!("{label}-disposable")]
+                    .as_str()
+                    .unwrap()
+            )
+            .exists());
         }
         for (number, label) in [(12, "expired"), (13, "recent"), (14, "reopened")] {
             assert!(!workspace

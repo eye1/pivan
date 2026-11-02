@@ -129,9 +129,9 @@ def test_closure_then_expiry_preserves_durable_documents_and_branches(workspace)
     proven_close(root, task)
     branches = git(root, "show-ref")
     retention.sweep(root, apply=True, now=NOW)
-    before = retention.sweep(root, apply=True, now=NOW + timedelta(hours=48, microseconds=-1))
+    before = retention.sweep(root, apply=True, now=NOW + timedelta(days=7, microseconds=-1))
     assert before["counts"]["deleted"] == 0
-    result = retention.sweep(root, apply=True, now=NOW + timedelta(hours=48))
+    result = retention.sweep(root, apply=True, now=NOW + timedelta(days=7))
     assert result["counts"]["deleted"] == 1
     assert not scratch.exists()
     assert (task / "checklist.md").is_file()
@@ -181,7 +181,7 @@ def test_expired_scratch_ignores_removed_activity_content_vetoes(workspace, monk
         git(root, "commit", "-m", "durable evidence")
     else:
         monkeypatch.setattr(retention, "live_use", lambda *_args: "active process")
-    result = retention.sweep(root, apply=True, now=NOW + timedelta(hours=48))
+    result = retention.sweep(root, apply=True, now=NOW + timedelta(days=7))
     assert result["counts"]["deleted"] == 1, result
     assert not scratch.exists()
 
@@ -195,7 +195,7 @@ def test_aliases_unlinked_without_following_targets(workspace):
     sentinel.write_text("preserve")
     (scratch / "temporary-alias").symlink_to(outside, target_is_directory=True)
     retention.sweep(root, apply=True, now=NOW)
-    result = retention.sweep(root, apply=True, now=NOW + timedelta(hours=48))
+    result = retention.sweep(root, apply=True, now=NOW + timedelta(days=7))
     assert result["counts"]["deleted"] == 1
     assert sentinel.read_text() == "preserve"
 

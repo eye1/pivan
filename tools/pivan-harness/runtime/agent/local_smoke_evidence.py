@@ -41,8 +41,9 @@ def valid(record, task_relative):
             or not re.fullmatch(r"T(?!0000)[0-9]{4}-.+", task.parts[2])):
         return False
     screenshot = PurePosixPath(str(record.get("screenshot", "")))
-    expected = PurePosixPath("tmp", task.parts[1][:5], task.parts[2][:5], "screenshots")
-    if (record.get("task") != str(task) or screenshot.parent != expected
+    root = PurePosixPath("tmp", task.parts[1][:5], task.parts[2][:5])
+    expected = (root / "screenshots", root / "evidence/screenshots")
+    if (record.get("task") != str(task) or screenshot.parent not in expected
             or screenshot.name.startswith(".") or screenshot.suffix.lower() not in (".png", ".jpg", ".jpeg", ".webp", ".gif")
             or ".." in screenshot.parts or "\\" in str(screenshot) or str(screenshot) != record.get("screenshot")):
         return False

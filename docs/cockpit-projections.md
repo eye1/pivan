@@ -138,9 +138,13 @@ Typed `list_task_screenshots` / `read_task_screenshot` transport runs blocking n
 work off the UI thread. Each request checks the selected workspace and canonical
 `epics/Edddd-slug/Tdddd-slug` identity, validates a regular task checklist and opens
 scratch components/files descriptor-relative with no-follow flags. Only the task's
-`tmp/Edddd/Tdddd/screenshots/` directory is enumerated, never source aliases.
-Missing folder is empty; permission/symlink/invalid roots are errors. Limits fail
-visibly: 512 directory entries, 16 MiB selected bytes, 8192 pixels per dimension,
+legacy `tmp/Edddd/Tdddd/screenshots/` and categorized `evidence/screenshots/`
+directories are enumerated, never source aliases or disposable runtime folders.
+Categorized list/read names use the finite `evidence/screenshots/<filename>`
+namespace; legacy names/bookmarks remain unchanged and equal basenames cannot
+collide. No transport field or arbitrary nested path is added. Missing folders
+are empty; permission/symlink/invalid roots are errors. Limits fail
+visibly: 512 combined directory entries, 16 MiB selected bytes, 8192 pixels per dimension,
 40 million pixels and 160 MB native decode allocation. PNG/JPEG/WebP/GIF only;
 hidden temporary files are excluded. Size/inode/nanosecond-mtime versions reject
 changed/replaced/deleted reads; native decoding rejects partial/corrupt payloads.

@@ -223,6 +223,39 @@ else:
                 self.invoke("stop", "--run-dir", str(run))
         self.temp.cleanup()
 
+    def test_managed_categories_separate_build_runtime_and_persisted_evidence(self):
+        agent = SOURCE / 'tools/pivan-harness/runtime/agent'
+        sys.path.insert(0, str(agent))
+        from task_scratch import task_scratch_path
+        workspace = self.root / 'managed'
+        task = workspace / 'epics/E0005-epic/T0001-task'
+        task.mkdir(parents=True)
+        (task / 'checklist.md').write_text('## Status: 🟡 In progress\n')
+        self.scratch = task_scratch_path(task, create=True)
+        disposable = task_scratch_path(task, category='disposable', create=True)
+        self.fixture.rename(disposable / 'fixture')
+        self.fixture = disposable / 'fixture'
+        packaged = self.repo / 'tools/pivan-harness/runtime/agent'
+        packaged.mkdir(parents=True)
+        for name in ('task_scratch.py', 'task_scratch_categories.py', 'task_retention_identity.py', 'task_resource_fence.py'):
+            shutil.copy2(agent / name, packaged / name)
+        result = self.start(extra=('--task-path', str(task)))
+        run = disposable / 'one'
+        self.runs.append(run)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        receipt = launcher.read_receipt(run)
+        evidence = self.scratch / 'evidence/one'
+        self.assertEqual(receipt['evidenceDir'], str(evidence))
+        env = json.loads((run / 'child-env.json').read_text())
+        self.assertTrue(Path(env['CARGO_TARGET_DIR']).is_relative_to(disposable))
+        self.assertEqual(env['PIVAN_STATE_LOG_DIR'], str(evidence / 'state-log'))
+        self.assertTrue((evidence / 'launch.log').exists())
+        self.assertFalse((run / 'launch.log').exists())
+        self.assertTrue((evidence / 'about.json').exists())
+        result = self.invoke('stop', '--run-dir', str(run))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads((evidence / 'receipt.json').read_text())['status'], 'stopped')
+
     def test_isolated_environment_selection_alias_and_owned_cleanup(self):
         alias = self.root / "scratch alias"
         alias.symlink_to(self.scratch, target_is_directory=True)

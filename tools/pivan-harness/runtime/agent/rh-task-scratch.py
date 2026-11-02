@@ -242,15 +242,16 @@ def apply_cleanup(root, manifest):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("path", "inventory", "check", "register-exceptions", "cleanup"))
+    parser.add_argument("command", choices=("path", "preserve", "inventory", "check", "register-exceptions", "cleanup"))
     parser.add_argument("task", nargs="?")
     parser.add_argument("--inventory", type=Path)
-    parser.add_argument("--create", action="store_true", help="create the resolved root scratch directory for path")
+    parser.add_argument("--create", action="store_true", help="create root or exclusively classified category for path")
+    parser.add_argument("--category", choices=("evidence", "disposable"), help="finite canonical scratch category (path only)")
     parser.add_argument("--apply", action="store_true", help="explicitly remove candidates after fresh safety checks")
     args = parser.parse_args()
     try:
         selected = os.environ.get("PIVAN_WORKSPACE_ROOT")
-        if args.command == "path" and args.task:
+        if args.command in ("path", "preserve") and args.task:
             root = task_workspace(args.task, selected)
         elif selected:
             root = Path(selected).absolute()
@@ -259,8 +260,16 @@ def main():
         if args.command == "path":
             if not args.task:
                 parser.error("path requires a canonical task path")
-            print(task_scratch_path(args.task, root, create=args.create))
+            print(task_scratch_path(args.task, root, create=args.create, category=args.category))
             return 0
+        if args.command == "preserve":
+            if not args.task or args.category != "disposable" or args.create or args.apply:
+                parser.error("preserve requires a canonical task and --category disposable; no create/apply")
+            from task_scratch_categories import preserve
+            print(preserve(args.task, root))
+            return 0
+        if args.category:
+            parser.error("--category is supported only by path or preserve")
         if args.command == "check":
             errors = [error for task in tasks(root) for error in legacy_scratch_diagnostics(task)]
             for error in errors:

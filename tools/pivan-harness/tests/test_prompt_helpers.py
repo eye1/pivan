@@ -207,7 +207,7 @@ def test_packaged_assets_use_canonical_local_storage_and_unique_runs(installed, 
         assert result.returncode == 0, result.stderr
         record = json.loads(next(line.split(": ", 1)[1] for line in result.stdout.splitlines() if line.startswith("Local smoke evidence: ")))
         image = installed[1] / record["screenshot"]
-        assert image.parent == installed[1] / "tmp/E9999/T0999/screenshots"
+        assert image.parent == installed[1] / "tmp/E9999/T0999/evidence/screenshots"
         assert image.read_bytes() == (source / "screen shot.png").read_bytes()
         assert record["task"] == "epics/E9999-fixture/T0999-fixture"
         assert record["inspection"] == "passed" and record["sha256"]
@@ -226,7 +226,7 @@ def test_packaged_assets_dry_run_and_repo_slug(installed, source):
     assert "Deprecated remote-ref options ignored" in result.stderr
     assert "Local smoke evidence:" not in result.stdout
     assert not (source / ".github").exists()
-    assert not (installed[1] / "tmp/E9999/T0999/screenshots").exists()
+    assert not (installed[1] / "tmp/E9999/T0999/evidence").exists()
 
 
 @pytest.mark.parametrize("case", ["unset", "missing", "relative", "nested", "workspace", "bad-id", "missing-image", "extension", "dangling-label"])
@@ -264,7 +264,9 @@ def test_assets_refuse_symlink_output(installed, source, tmp_path, redirect):
     scratch = installed[1] / "tmp/E9999/T0999"
     scratch.mkdir(parents=True)
     if redirect == "directory":
-        (scratch / "screenshots").symlink_to(outside, target_is_directory=True)
+        allocated = command(installed, "task-scratch", "path", installed[2], "--category", "evidence", "--create")
+        assert allocated.returncode == 0, allocated.stderr
+        (scratch / "evidence/screenshots").symlink_to(outside, target_is_directory=True)
     else:
         target = outside / "keep.png"
         target.write_bytes(b"untouched")

@@ -89,7 +89,7 @@ If `gh pr merge --delete-branch` was already run and returned the worktree colli
 
 ## Automatic visual smoke screenshot evidence
 
-Automatic screenshots belong in canonical task scratch `screenshots/`, never tracked Git assets or remote uploads. Inspect the actual image and record visible state, changed/adjacent behavior and pass/fail rationale.
+Automatic screenshots belong in tooling-resolved canonical task scratch `evidence/screenshots/` (saved legacy root `screenshots/` records remain valid), never tracked Git assets or remote uploads. Inspect the actual image and record visible state, changed/adjacent behavior and pass/fail rationale.
 
 Run `pivan-harness pr-smoke-assets --source-worktree "$PIVAN_SOURCE_WORKTREE" --task <TNNNN> --task-path "$PIVAN_TASK_PATH" --label "<scenario>" --screenshot <absolute-local-path> --analysis "<actual visual inspection result>"`. The compatibility command name now produces local evidence only. Select a concrete indexed source worktree for multi-repo tasks.
 

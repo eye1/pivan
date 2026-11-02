@@ -37,7 +37,10 @@ def task_workspace(task, workspace=None):
     return root
 
 
-def task_scratch_path(task, workspace=None, create=False):
+def task_scratch_path(task, workspace=None, create=False, *, category=None):
+    if category is not None:
+        from task_scratch_categories import resolve
+        return resolve(task, category, workspace, create=create)
     task = Path(os.path.abspath(task))
     root = task_workspace(task, workspace)
     scratch = root / "tmp" / task.parent.name[:5] / task.name[:5]

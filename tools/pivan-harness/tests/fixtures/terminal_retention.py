@@ -119,16 +119,16 @@ def prepare(root):
             os.chflags(path / "source.txt", stat.UF_IMMUTABLE)
         scratch = workspace / f"tmp/E0005/T{number:04d}"
         scratch.mkdir(parents=True)
-        (scratch / "evidence.txt").write_text("scratch younger than 48 hours preserved\n")
+        (scratch / "evidence.txt").write_text("scratch younger than seven days preserved\n")
         (scratch / "source-worktree").symlink_to(path)
         paths[label] = str(path)
     # Dedicated scratch controls keep the worktree-only tasks' seven-hour
     # closures unchanged. Native dispatch, not this preparer, performs deletion.
-    # Three-day positives distinguish the 48-hour policy from the old seven days.
-    for number, label, hours in [(7, "scratch-expired", 72), (8, "scratch-recent", 47),
-                                  (9, "scratch-reopened", 72), (10, "scratch-cancelled", 72),
-                                  (11, "scratch-failure", 72), (12, "nonkanban-expired", 72),
-                                  (13, "nonkanban-recent", 47), (14, "nonkanban-reopened", 72)]:
+    # Root/default expiry is seven days; 48-hour evidence must survive.
+    for number, label, hours in [(7, "scratch-expired", 192), (8, "scratch-recent", 48),
+                                  (9, "scratch-reopened", 192), (10, "scratch-cancelled", 192),
+                                  (11, "scratch-failure", 192), (12, "nonkanban-expired", 192),
+                                  (13, "nonkanban-recent", 48), (14, "nonkanban-reopened", 192)]:
         task = workspace / f"epics/E0005-fixture/T{number:04d}-{label}"
         task.mkdir()
         metadata = canonical()
@@ -181,6 +181,33 @@ def prepare(root):
         if number == 11:
             os.chflags(scratch / "evidence.txt", stat.UF_IMMUTABLE)
         paths[label] = str(scratch)
+    # T1492: native dispatch exercises genuine category allocation and independent
+    # effects, not a Python-only policy mock. Every object is new fixture data.
+    from task_scratch_categories import resolve, preserve
+    for number, label, hours in ((17, "category-six-hour", 7), (18, "category-48-hour", 48),
+                                  (19, "category-expired", 192), (20, "category-unclassified", 48),
+                                  (21, "category-reopened", 192), (22, "category-held", 48)):
+        task = workspace / f"epics/E0005-fixture/T{number:04d}-{label}"
+        task.mkdir()
+        (task / "checklist.md").write_text("## Status: ✅ Done\n**Closed at:** " + iso(now - timedelta(hours=hours)) + "\n")
+        scratch = workspace / f"tmp/E0005/T{number:04d}"
+        scratch.mkdir(parents=True, mode=0o700)
+        evidence = resolve(task, "evidence", create=True)
+        if number == 20:
+            disposable = scratch / "disposable"
+            disposable.mkdir(mode=0o700)  # Old named data is never auto-adopted.
+        else:
+            disposable = resolve(task, "disposable", create=True)
+        (evidence / "recovery.log").write_text("seven-day recovery\n")
+        (disposable / "binary").write_text("rebuildable fixture\n")
+        (disposable / "outside").symlink_to(root / "outside.txt")
+        if number == 21:
+            (task / "checklist.md").write_text("## Status: 🟡 In progress\n")
+        if number == 22:
+            preserve(task)
+        paths[label] = str(scratch)
+        paths[label + "-evidence"] = str(evidence)
+        paths[label + "-disposable"] = str(disposable)
     # T1475: native transport must retain actual replacements/wrong Git targets,
     # paired with the complete legacy device-only positive controls above.
     for number, label in ((15, "replacement"), (16, "wrong-target")):

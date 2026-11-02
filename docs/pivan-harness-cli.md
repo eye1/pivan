@@ -507,7 +507,7 @@ root and full canonical task/workspace identity are required; task-ID lookup is
 forbidden. Relative inputs resolve in the source worktree. Inputs must be regular,
 non-symlink PNG/JPEG/WebP/GIF files (16 MiB maximum) inside that worktree or task
 scratch. Noncanonical inputs are copied atomically to unique canonical task scratch
-`screenshots/` filenames; canonical images are reused without overwriting.
+`evidence/screenshots/` filenames through the finite category resolver; canonical images are reused without overwriting. Saved legacy root `screenshots/` records remain valid without backfill.
 
 Inspect the image before supplying `--analysis`. Copy the printed `Local smoke
 evidence: {...}` records verbatim into durable task/PR text. Records contain full
@@ -1249,6 +1249,12 @@ Matching installation is required. Source/package tests do not upgrade the app;
 contributors can use `python3 <source>/tools/pivan-harness/cli.py --workspace
 <workspace> task-content ...` on disposable fixtures. Do not patch installed bytes,
 rewrite historical packets, or infer install/restart/release authority.
+
+## Categorized task scratch
+
+`task-scratch path <task> [--create]` and root exports/source aliases stay compatible. Add `--category evidence|disposable` for finite canonical children. Creation exclusively registers new private directories with exact scoped inode/type/birth and marker proof; existing unclassified named data refuses adoption. Read-only resolution never creates metadata. Unknown categories/escapes/foreign or redirected identities refuse.
+
+`task-scratch preserve <task> --category disposable` is a conservative producer failure safeguard, not cleanup: mark the genuine current allocation as unclassified seven-day recovery, retaining data/registration/closure. Later resolution never silently restores six-hour expiry. The scheduler distinguishes six-hour positively registered disposable effects from seven-day evidence/root/default/unclassified expiry. [Full policy and compatibility](task-scratch.md#explicit-recovery-and-disposable-categories) includes reuse, concrete toolchain exceptions and the transitional explicit-request cleanup agreement. These commands grant no install, historical migration or arbitrary deletion.
 
 ## Attributed task completion
 

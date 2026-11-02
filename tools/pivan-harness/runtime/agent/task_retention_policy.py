@@ -7,7 +7,8 @@ import json
 import re
 
 RETENTION = timedelta(days=7)
-SCRATCH_RETENTION = timedelta(hours=48)
+SCRATCH_RETENTION = timedelta(days=7)
+DISPOSABLE_SCRATCH_RETENTION = timedelta(hours=6)
 WORKTREE_RETENTION = timedelta(hours=6)
 TERMINAL = {"✅ Done": "Done", "❌ Cancelled": "Cancelled"}
 
@@ -102,8 +103,11 @@ def current_closure(checklist, now, seconds):
             "eligibleAt": iso(eligible), "generation": generation}
 
 
-def plan_scratch(checklist, metadata, revision, now):
-    return current_closure(checklist, now, int(SCRATCH_RETENTION.total_seconds()))
+def plan_scratch(checklist, metadata, revision, now, *, category=None):
+    if category not in (None, "evidence", "disposable"):
+        raise ValueError("unknown scratch category")
+    duration = DISPOSABLE_SCRATCH_RETENTION if category == "disposable" else SCRATCH_RETENTION
+    return current_closure(checklist, now, int(duration.total_seconds()))
 
 
 def validate_legacy_worktree_clock(record):
