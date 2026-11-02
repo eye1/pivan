@@ -657,7 +657,7 @@ describe("KanbanBoardPane", () => {
       expect(screen.getByLabelText(`${expectedLane} lane`)).toContainElement(card);
       fireEvent.click(within(card).getByRole("button", { name: "Details" }));
       expect(
-        screen.getByRole("heading", { name: "Operator next step" }).closest("section"),
+        screen.getByRole("heading", { name: "General info" }).closest("section"),
       ).toHaveTextContent(nextAction);
     },
   );
@@ -1321,7 +1321,7 @@ describe("KanbanBoardPane", () => {
     expect(within(detail).queryByText(/Phase 4 — Open PR and capture smoke evidence\./)).toBeNull();
     expect(within(detail).queryByText(/Summary source:/)).toBeNull();
     const taskFilesHeading = within(detail).getByText("Task files");
-    const nextStepHeading = within(detail).getByText("Operator next step");
+    const nextStepHeading = within(detail).getByText("General info");
     expect(
       Boolean(
         taskFilesHeading.compareDocumentPosition(nextStepHeading) &

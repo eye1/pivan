@@ -29,6 +29,8 @@ SCRIPT_NAMES = [
     "rh-checklist.py",
     "rh-sync-progress.py",
     "pr_delivery_feedback.py",
+    "kanban_transition.py",
+    "rh-kanban-json-validate.py",
 ]
 
 
@@ -341,6 +343,8 @@ class TestIndexLockRecovery(unittest.TestCase):
         reservation = {"task_id": "T0001"}
         def publish(*args, **kwargs):
             self.assertEqual(kwargs["status"], "not-started")
+            self.assertEqual(kwargs["created_with_pivan_version"], "2.7.0")
+            os.environ["PIVAN_HARNESS_VERSION"] = "9.0.0"
             recovery = args[-1]
             seen.append(recovery)
             if len(seen) == 1:
@@ -348,7 +352,8 @@ class TestIndexLockRecovery(unittest.TestCase):
                 raise self.stub.PushFailed(base_sha="old", reservation=reservation, commit_sha="commit", push=self.lock)
             self.assertEqual(recovery.remaining, 0.5)
             return {"task_id": "T0002", "commit": "published"}
-        with mock.patch.object(self.stub, "ensure_on_main"), \
+        with mock.patch.dict(os.environ, {"PIVAN_HARNESS_VERSION": "2.7.0"}), \
+             mock.patch.object(self.stub, "ensure_on_main"), \
              mock.patch.object(self.stub, "creator_name_from_git_config", return_value="Test"), \
              mock.patch.object(self.stub, "publish_once", side_effect=publish), \
              mock.patch.object(self.stub, "run", return_value=self.stub.CommandResult([], 0, "new", "")), \
@@ -484,6 +489,7 @@ class TestCreateTaskStub(unittest.TestCase):
                 ws, _ = init_repo_with_remote(root, epic)
                 env = publication_race_environment(root, ws, "ordinary")
                 env["PATH"] = os.environ["PATH"]
+                env["PIVAN_HARNESS_VERSION"] = "2.7.0-creator"
                 result = create_stub(ws, env=env, epic=epic, status=status)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 payload = json.loads(result.stdout)
@@ -509,7 +515,18 @@ class TestCreateTaskStub(unittest.TestCase):
                 self.assertEqual(receipts[0]["eventId"], payload["commit"])
                 self.assertEqual(set(payload), {"task_id", "task_dir", "version", "version_dir",
                                                 "commit", "push_status", "base_sha", "attempts"})
-                self.assertEqual({p.name for p in task.iterdir()}, {"checklist.md", "plan.md", "trace.md"})
+                self.assertEqual({p.name for p in task.iterdir()}, {"checklist.md", "plan.md", "trace.md", "kanban.json"})
+                metadata = json.loads((task / "kanban.json").read_text())
+                self.assertEqual(metadata["createdWithPivanVersion"], "2.7.0-creator")
+                self.assertNotIn("firstImplementationPivanVersion", metadata)
+                self.assertEqual((metadata["modeType"], metadata["autonomyLevel"], metadata["currentLane"], metadata["substate"]),
+                                 ("Dispatcher-managed", "A3", "Intake", "Ready"))
+                self.assertIsNone(metadata["scheduler"])
+                self.assertIsNone(metadata["ownerSession"])
+                self.assertEqual(json.loads(git(ws, "show", f"origin/main:{task_relative}/kanban.json").stdout), metadata)
+                validated = run([sys.executable, str(HARNESS_ROOT / "runtime/agent/rh-kanban-json-validate.py"),
+                                 str(task / "kanban.json")], cwd=ws, env=env)
+                self.assertEqual(validated.returncode, 0, validated.stdout + validated.stderr)
                 self.assertFalse((ws / ".pivan").exists())
                 self.assertFalse(list((root / "channel").glob("ready-*.json")))
 
@@ -1293,22 +1310,22 @@ class TestCreateTaskStub(unittest.TestCase):
                 cwd=ws,
             )
             self.assertEqual(first.returncode, 0, first.stderr)
-            # Untracked task-state file (e.g. a kanban.json written by another live
-            # session) under an existing, committed, unrelated task folder.
-            kanban = ws / "epics" / "E9999-test-epic" / "T0001-existing-task" / "kanban.json"
-            kanban.write_text("# Kanban — local untracked task-state noise\n")
+            # Creation now tracks kanban.json; use optional friction.md to keep
+            # exercising an actually untracked unrelated task-state file.
+            friction = ws / "epics" / "E9999-test-epic" / "T0001-existing-task" / "friction.md"
+            friction.write_text("# Friction — local untracked task-state noise\n")
 
             result = create_stub(ws)
 
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("leaving unrelated untracked paths", result.stderr)
-            self.assertIn("epics/E9999-test-epic/T0001-existing-task/kanban.json", result.stderr)
-            self.assertTrue(kanban.is_file())
-            self.assertEqual(kanban.read_text(), "# Kanban — local untracked task-state noise\n")
+            self.assertIn("epics/E9999-test-epic/T0001-existing-task/friction.md", result.stderr)
+            self.assertTrue(friction.is_file())
+            self.assertEqual(friction.read_text(), "# Friction — local untracked task-state noise\n")
             payload = json.loads(result.stdout)
             self.assertEqual(payload["task_id"], "T0002")
             commit_paths = git(ws, "show", "--format=", "--name-only", "HEAD").stdout.splitlines()
-            self.assertNotIn("epics/E9999-test-epic/T0001-existing-task/kanban.json", commit_paths)
+            self.assertNotIn("epics/E9999-test-epic/T0001-existing-task/friction.md", commit_paths)
 
     def test_allows_unrelated_untracked_task_state_under_existing_task_other_epic(self):
         with tempfile.TemporaryDirectory() as tmp_name:

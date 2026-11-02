@@ -20,6 +20,36 @@ function detailCard(kanban = makeKanbanMetadata(), statusText = "🟡 In progres
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
 describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
+  it.each([undefined, null, "2.7.0", "2.7.0-preview+" + "x".repeat(250)])(
+    "shows truthful version provenance %s with resources adjacent to context",
+    (version) => {
+      const card = detailCard(
+        makeKanbanMetadata({
+          createdWithPivanVersion: version,
+          firstImplementationPivanVersion: version,
+        }),
+      );
+      renderWithProviders(
+        <KanbanTaskDetailContent card={card} mode={mode} onOpenArtifact={vi.fn()} />,
+      );
+      const general = screen.getByRole("heading", { name: "General info" }).closest("section")!;
+      for (const label of ["Created with Pivan", "First recorded implementation with Pivan"]) {
+        expect(
+          within(general).getByText(label, { selector: "dt" }).nextElementSibling?.textContent,
+        ).toBe(version ?? "Unknown");
+      }
+      expect(screen.queryByRole("heading", { name: "Operator next step" })).toBeNull();
+      const resources = screen.getByRole("region", { name: "Task resources" });
+      expect(general.nextElementSibling).toBe(resources);
+      expect(resources.nextElementSibling).toBe(
+        screen.getByRole("region", { name: "Workspace context" }),
+      );
+      expect(
+        screen.getByRole("button", { name: "Refresh workspace Git context" }),
+      ).toBeInTheDocument();
+    },
+  );
+
   it.each([
     {
       name: "missing metadata",
@@ -97,9 +127,7 @@ describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
         <KanbanTaskDetailContent card={card} mode={mode} onOpenArtifact={vi.fn()} />,
       );
       const brief = screen.getByRole("heading", { name: "Task brief" }).closest("section")!;
-      const nextStep = screen
-        .getByRole("heading", { name: "Operator next step" })
-        .closest("section")!;
+      const nextStep = screen.getByRole("heading", { name: "General info" }).closest("section")!;
       const groups = container.querySelectorAll(".kanban-detail-indicator-group");
       expect(groups).toHaveLength(1);
       const group = groups[0];
@@ -158,9 +186,7 @@ describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
           dispatcherError="Fixture dispatcher error."
         />,
       );
-      const section = screen
-        .getByRole("heading", { name: "Operator next step" })
-        .closest("section")!;
+      const section = screen.getByRole("heading", { name: "General info" }).closest("section")!;
       const nextAction = section.querySelector("p")!;
       expect(nextAction).toHaveClass("kanban-detail-field", "kanban-detail-value");
       expect(nextAction).not.toHaveClass("kanban-next-action-callout");
@@ -174,7 +200,7 @@ describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
   );
 
   it.each(["🟡 In progress", "✅ Done"])(
-    "preserves the full long Operator next step for %s",
+    "preserves the full long next action in General info for %s",
     (statusText) => {
       const nextAction =
         "Inspect the long next step without board-card truncation. ".repeat(20) + "x".repeat(300);
@@ -182,9 +208,7 @@ describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
       renderWithProviders(
         <KanbanTaskDetailContent card={card} mode={mode} onOpenArtifact={vi.fn()} />,
       );
-      const nextStep = screen
-        .getByRole("heading", { name: "Operator next step" })
-        .closest("section")!;
+      const nextStep = screen.getByRole("heading", { name: "General info" }).closest("section")!;
       expect(nextStep.querySelector(".kanban-detail-value")?.textContent).toBe(nextAction);
       expect(card.nextAction).toBe(nextAction);
       expect(card.tooltip.split("\n").find((line) => line.startsWith("Next: "))).toBe(
@@ -453,7 +477,7 @@ describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
         "Autonomy level must be A1 or higher.",
       ),
     ).toBeVisible();
-    const section = screen.getByRole("heading", { name: "Operator next step" }).closest("section")!;
+    const section = screen.getByRole("heading", { name: "General info" }).closest("section")!;
     expect(section.querySelector(".kanban-detail-value")).not.toHaveClass("warning");
   });
 

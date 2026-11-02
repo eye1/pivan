@@ -12,6 +12,7 @@ import {
 } from "../features/session-launch/adapters/defaultThinking";
 import { makeKanbanMetadata, makeTaskSummary } from "./factories";
 import { formatError } from "../lib/format";
+import type { PiRpcActivityEntry } from "../shared/piActivity";
 import { PiRpcPreSpawnRejection } from "../shared/piRpcStartup";
 import { readWorkspacePromptTemplate } from "../services/promptTemplates";
 
@@ -183,6 +184,7 @@ function fixture(failure?: string) {
         events.push("error");
       },
     },
+    runtimeVersion: vi.fn(async () => "2.7.0"),
     clock: {
       timestamp: () => "2026-09-22 19:00",
       runId: () => "workflow-fixture",
@@ -201,6 +203,61 @@ function fixture(failure?: string) {
   };
 }
 describe("Kanban Start/Resume application contracts", () => {
+  it("captures first confirmed version and preserves it across newer Start and Resume", async () => {
+    const f = fixture();
+    await f.workflow.start({ task: f.task });
+    expect(f.metadata().firstImplementationPivanVersion).toBe("2.7.0");
+    f.ports.runtimeVersion = async () => "9.0.0";
+    await f.workflow.resume({ task: f.task });
+    await f.workflow.start({ task: f.task });
+    expect(f.metadata().firstImplementationPivanVersion).toBe("2.7.0");
+    expect(f.metadata().createdWithPivanVersion).toBeUndefined();
+  });
+
+  it.each([true, false])(
+    "prospectively captures legacy exact-session Resume (auto input %s)",
+    async (autoInput) => {
+      const f = fixture();
+      await f.workflow.start({ task: f.task });
+      const metadata = f.metadata();
+      metadata.firstImplementationPivanVersion = null;
+      metadata.createdWithPivanVersion = "1.0.0";
+      f.files.set(`${f.task.path}/kanban.json`, JSON.stringify(metadata));
+      if (!autoInput)
+        f.ports.sessions.loadActivity = async () => ({
+          entries: [{ type: "text", delta: "Awaiting operator" }] as PiRpcActivityEntry[],
+        });
+      f.ports.runtimeVersion = async () => "3.0.0";
+      await f.workflow.resume({ task: f.task });
+      expect(f.metadata().firstImplementationPivanVersion).toBe("3.0.0");
+      expect(f.metadata().createdWithPivanVersion).toBe("1.0.0");
+    },
+  );
+
+  it.each([null, "unknown", "", "  "])("leaves unavailable runtime %s unknown", async (version) => {
+    const f = fixture();
+    f.ports.runtimeVersion = async () => version;
+    await f.workflow.start({ task: f.task });
+    expect(f.metadata().firstImplementationPivanVersion).toBeUndefined();
+  });
+
+  it("does not stamp rejected Start or failed exact-session Resume", async () => {
+    const rejected = fixture("input:1");
+    await expect(rejected.workflow.start({ task: rejected.task })).rejects.toBeDefined();
+    expect(rejected.metadata().firstImplementationPivanVersion).toBeUndefined();
+    expect(rejected.ports.runtimeVersion).not.toHaveBeenCalled();
+    const f = fixture();
+    await f.workflow.start({ task: f.task });
+    const metadata = f.metadata();
+    delete metadata.firstImplementationPivanVersion;
+    f.files.set(`${f.task.path}/kanban.json`, JSON.stringify(metadata));
+    f.ports.sessions.start = async () => {
+      throw new Error("resume failed");
+    };
+    await expect(createKanbanRunWorkflows(f.ports).resume({ task: f.task })).rejects.toBeDefined();
+    expect(f.metadata().firstImplementationPivanVersion).toBeUndefined();
+  });
+
   it.each([
     {},
     { guidedReady: { rpcSessionId: "creator", eventId: "event" } },
@@ -214,6 +271,7 @@ describe("Kanban Start/Resume application contracts", () => {
       const original = f.files.get(path)!;
       await f.workflow.start({ task: f.task, ...origin });
       expect(f.files.get(path)).toBe(original.replace("🟡 Not started", "🟡 In progress"));
+      expect(f.metadata().firstImplementationPivanVersion).toBe("2.7.0");
       expect(f.events.indexOf("write:checklist.md")).toBeGreaterThan(f.events.indexOf("input"));
       expect(f.events.indexOf("write:checklist.md")).toBeLessThan(
         f.events.lastIndexOf("write:kanban.json"),

@@ -81,6 +81,16 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
     }
   }
 
+  async function observedRuntimeVersion() {
+    try {
+      const version = (await ports.runtimeVersion())?.trim();
+      return version && version.toLowerCase() !== "unknown" ? version : null;
+    } catch {
+      // Optional provenance cannot invent a version or change launch authority.
+      return null;
+    }
+  }
+
   async function resolveCurrentPiExecutionModel(sessionId: string, fallbackReason: string) {
     try {
       const model = await sessions.readCurrentModel(sessionId);
@@ -529,6 +539,7 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
         cockpitSessionId,
       );
 
+      const firstImplementationPivanVersion = await observedRuntimeVersion();
       const persistedSessionPath = deterministicSessionPath;
       const { content: latestKanbanContent } = await currentRun(
         task,
@@ -552,6 +563,7 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
           piSessionName: sessionName,
           piSessionPath: persistedSessionPath,
           implementationStartedAt,
+          firstImplementationPivanVersion,
           executionModel,
           lastOutcome:
             overrideWarnings.length > 0
@@ -695,6 +707,7 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
         await piRpcSendInput(rpcSessionId, resumeInput);
       }
 
+      const firstImplementationPivanVersion = await observedRuntimeVersion();
       const latest = await currentRun(task, runId, previousPiSession, scheduler.piSessionPath);
       const built = buildKanbanSchedulerFiles({
         task,
@@ -711,6 +724,7 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
           piSessionName: sessionName,
           piSessionPath: sessionPath,
           continuationOf: previousPiSession,
+          firstImplementationPivanVersion,
           // No gate override: the latest saved controls remain authoritative.
           executionModel: scheduler.executionModel,
           stopReason: reconciliationRequest?.lastOutcome ?? scheduler.stopReason,

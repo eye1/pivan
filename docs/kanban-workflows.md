@@ -73,6 +73,12 @@ serializers may discard them: installation is separately authorized, and rollbac
 needs inspected persisted state plus a reviewed compatible strategy. Never delete
 unknown data automatically or patch installed runtimes to force compatibility.
 
+## Task Details and version provenance (T1502)
+
+Both Kanban and Cockpit use the shared Details renderer: **General info** retains the former Operator next step contents and adds **Created with Pivan** and **First recorded implementation with Pivan**. The unchanged Task resources section now immediately precedes Workspace context. Missing version evidence displays Unknown; there is no read-time mutation or historical backfill.
+
+The [schema contract](../tools/pivan-harness/references/kanban-json-schema.md#pivan-version-provenance-t1502) owns both optional nullable root strings. Creation captures the creating harness distribution once; confirmed Start and successful explicit exact-session Resume obtain the running app's native About.version through the existing outer service composition. First known values survive later runs and ordinary writers. A newly observed legacy Resume is prospective provenance, not proof of its original historical implementation. These facts grant no lifecycle/start/merge authority; existing ownership, controls, expected-content and partial-write semantics remain unchanged.
+
 ## New-task configuration validation (T1469)
 
 Generic schema validation intentionally accepts nullable historical workflow and

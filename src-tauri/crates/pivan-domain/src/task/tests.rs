@@ -1,6 +1,47 @@
 use super::{identity::*, metadata::*};
 
 #[test]
+fn version_provenance_is_optional_typed_and_lossless() {
+    let base = serde_json::to_value(KanbanMetadata {
+        schema_version: 1,
+        current_lane: Some("Intake".into()),
+        substate: Some("Ready".into()),
+        ..Default::default()
+    })
+    .unwrap();
+    assert!(parse_kanban_metadata(&base.to_string())
+        .created_with_pivan_version
+        .is_none());
+    for key in ["createdWithPivanVersion", "firstImplementationPivanVersion"] {
+        for version in [
+            serde_json::Value::Null,
+            serde_json::json!("2.7.0-preview+build"),
+        ] {
+            let mut value = base.clone();
+            value[key] = version.clone();
+            value["opaque"] = serde_json::json!({"future": [1, false]});
+            let parsed = parse_kanban_metadata(&value.to_string());
+            assert!(parsed.warnings.is_empty(), "{:?}", parsed.warnings);
+            let roundtrip = serde_json::to_value(parsed).unwrap();
+            assert_eq!(roundtrip[key], version);
+            assert_eq!(roundtrip["opaque"], value["opaque"]);
+        }
+        for bad in [
+            serde_json::json!(3),
+            serde_json::json!(false),
+            serde_json::json!([]),
+            serde_json::json!({}),
+        ] {
+            let mut value = base.clone();
+            value[key] = bad;
+            assert!(!parse_kanban_metadata(&value.to_string())
+                .warnings
+                .is_empty());
+        }
+    }
+}
+
+#[test]
 fn delivery_disposition_is_known_validated_and_retained() {
     let mut value = serde_json::to_value(KanbanMetadata {
         schema_version: 1,

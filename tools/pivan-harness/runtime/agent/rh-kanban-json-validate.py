@@ -243,6 +243,9 @@ def validate(
     data = required_object(data, TOP_LEVEL_FIELDS, "top-level")
     active_local_check = local_check_noise_policy and profile == "active"
 
+    for key in ("createdWithPivanVersion", "firstImplementationPivanVersion"):
+        if key in data:
+            nullable_string(data[key], key)
     if "implementationStartedAt" in data:
         start = data["implementationStartedAt"]
         nullable_timestamp(start, "implementationStartedAt")

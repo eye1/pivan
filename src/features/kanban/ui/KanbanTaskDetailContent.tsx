@@ -300,14 +300,6 @@ export function KanbanTaskDetailContent({
         </p>
       </section>
 
-      <TaskResourceSection
-        key={task.path}
-        task={task}
-        repositories={metadata?.repositories ?? []}
-        inventory={inventory}
-        onRefreshInventory={refresh}
-      />
-
       <section className="kanban-detail-section kanban-pr-ci-section" aria-label="PR/CI section">
         <h3>PR/CI</h3>
         {hasRecordedPullRequests ? (
@@ -417,9 +409,15 @@ export function KanbanTaskDetailContent({
       </section>
 
       <section className="kanban-detail-section">
-        <h3>Operator next step</h3>
+        <h3>General info</h3>
         <p className="kanban-detail-field kanban-detail-value">{nextActionText}</p>
         <dl className="kanban-detail-grid kanban-detail-metadata-grid">
+          <DetailField label="Created with Pivan">
+            {metadata?.createdWithPivanVersion || "Unknown"}
+          </DetailField>
+          <DetailField label="First recorded implementation with Pivan">
+            {metadata?.firstImplementationPivanVersion || "Unknown"}
+          </DetailField>
           <DetailField label="Execution model" className="kanban-detail-field-medium">
             {metadataText(scheduler?.executionModel)}
           </DetailField>
@@ -483,6 +481,14 @@ export function KanbanTaskDetailContent({
         ) : null}
         {dispatcherError ? <p className="kanban-error-text">{dispatcherError}</p> : null}
       </section>
+
+      <TaskResourceSection
+        key={task.path}
+        task={task}
+        repositories={metadata?.repositories ?? []}
+        inventory={inventory}
+        onRefreshInventory={refresh}
+      />
 
       <section className="kanban-detail-section" aria-label="Workspace context">
         <h3>Workspace context</h3>

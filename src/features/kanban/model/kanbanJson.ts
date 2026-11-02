@@ -1,6 +1,7 @@
 import type { KanbanTask as TaskSummary } from "../domain/runContract";
 import { isCanonicalTaskId } from "../../../lib/taskIdentity";
 import { parseImplementationTimestamp } from "./kanbanImplementationTimestamp";
+import { parseKanbanProvenance } from "./kanbanProvenance";
 import { parseMergeHandoffSession } from "./mergeHandoffSession";
 import type {
   KanbanGuardrail,
@@ -214,14 +215,6 @@ function timestamp(value: unknown, path: string): string | null {
     throw new Error(`${path} must be an ISO-8601 timestamp with timezone.`);
   }
   return text;
-}
-
-function implementationTimestamp(value: unknown): string | null {
-  const at = timestamp(value, "kanban.json.implementationStartedAt");
-  if (at !== null && parseImplementationTimestamp(at) === null) {
-    throw new Error("kanban.json.implementationStartedAt must be a valid calendar instant.");
-  }
-  return at;
 }
 
 export function toKanbanTimestamp(value: string | null | undefined): string | null {
@@ -857,9 +850,7 @@ function validateKanbanMetadata(value: unknown): KanbanMetadata {
       : null,
     warnings: strings(item.warnings, "kanban.json.warnings"),
     historicalExecutionEvidence: historical,
-    ...(item.implementationStartedAt === undefined
-      ? {}
-      : { implementationStartedAt: implementationTimestamp(item.implementationStartedAt) }),
+    ...parseKanbanProvenance(item),
     ...(item.successor === undefined ? {} : { successor: successorReference(item.successor) }),
     ...(item.planningSessionCostUsd === undefined
       ? {}

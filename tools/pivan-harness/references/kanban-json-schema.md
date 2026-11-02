@@ -40,6 +40,16 @@ Validation never writes task state. It prints bounded file, valid, warning, and 
 | `remoteCi.activeRequests[]`                            | PR handoff/finalizer/remote-CI worker        | terminal verifier, remote-CI worker/UI     | optional required-known records for registered pending/failed/unavailable feature/base CI requests with task/epic/repo/workflow/ref/SHA provenance |
 | `remoteCi.runHistory[]`                                | remote-CI worker                             | remote-CI UI/repair prompts/audit          | optional bounded known run evidence with retained extensions; success clears active requests but retains task-linked history                       |
 
+## Pivan version provenance (T1502)
+
+Optional nullable strings `createdWithPivanVersion` and `firstImplementationPivanVersion` describe producer versions, never permissions, historical inference, delivery success or the release containing the feature. Missing/null displays **Unknown** in shared Kanban/Cockpit General info; reading/rendering never backfills.
+
+Canonical task creation snapshots the creating harness distribution's `PIVAN_HARNESS_VERSION` once before publication attempts. The CLI supplies its packaged VERSION (or source distribution package version); direct helper invocation without that runtime evidence records null. Complete new records use Dispatcher-managed/A3 Intake/Ready defaults without scheduler/owner identity. Publication retries retain the invocation snapshot; exact pending reconciliation publishes the original Git object, never restamps from a newer runtime. GUI planning-cost enrichment preserves it.
+
+The shared Start workflow supplies native About.version only after positive correlated initial-prompt acceptance. Explicit exact-session Resume may populate an absent/null implementation slot prospectively, including when preserved assistant history suppresses continuation input. It describes that observed session, not an unavailable original historical start. Rejected/unconfirmed starts, creation, planning, passive transitions and scans cannot populate it. An unavailable version source leaves Unknown; no task checkout/latest-release guess is used. Once known, ordinary cost/scheduler/lane/finalization writes and later Start/Resume/reopen preserve both values. Existing expected-content writes and failure/claim semantics remain unchanged; this adds no transaction or recovery protocol.
+
+The fields retain version strings verbatim across TypeScript/Python/native/schema readers, reject non-string/non-null recognized values and preserve unrelated extensions. Matching app/helper adoption is separate from source delivery; no bulk migration or installed runtime patch is authorized.
+
 ## Successor declarations
 
 The optional `successor` string is preserved by all schema-v1 writers. Absolute paths, traversal, null, malformed IDs/slugs and whitespace are invalid. Native chain resolution additionally rejects missing/replaced directories, cycles and foreign-workspace targets. Approval is separately bound to the exact links and directory identities; writing metadata or a blocker does not authorize a start. Task readiness and saved HITL gates are evaluated again at execution.

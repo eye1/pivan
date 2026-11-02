@@ -24,6 +24,8 @@ SCRIPT_NAMES = [
     "rh-checklist.py",
     "rh-sync-progress.py",
     "pr_delivery_feedback.py",
+    "kanban_transition.py",
+    "rh-kanban-json-validate.py",
 ]
 PIVAN_ROOT_ENV_KEYS = (
     "PIVAN_WORKSPACE_ROOT",

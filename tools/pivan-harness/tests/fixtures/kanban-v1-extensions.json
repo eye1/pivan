@@ -1,5 +1,7 @@
 {
   "schemaVersion": 1,
+  "createdWithPivanVersion": "2.6.0-creator",
+  "firstImplementationPivanVersion": "2.7.0-app",
   "modeType": "Dispatcher-managed",
   "autonomyLevel": "A3",
   "ownerSession": null,

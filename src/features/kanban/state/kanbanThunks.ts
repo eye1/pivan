@@ -1,3 +1,4 @@
+import { getAboutInfo } from "../../../services/about";
 import { kanbanRunCodecs } from "../adapters/runCodecs";
 import { kanbanSessionOperations } from "../adapters/sessionOperations";
 import { createAsyncThunk } from "@reduxjs/toolkit";
@@ -163,6 +164,7 @@ function createRunCapabilities(
         dispatch(workspaceErrorSet(message));
       },
     },
+    runtimeVersion: async () => (await getAboutInfo()).version,
     clock: {
       timestamp: formatTimestamp,
       runId: createSchedulerRunId,

@@ -976,6 +976,14 @@ explicit `--status not-started` are equivalent. New Proposed publication is reti
 `--status proposed` and other unsupported values reject before publication locking,
 reservation, fetch, filesystem/Git writes or receipt effects, even in E0001.
 
+Creation also writes a complete schema-v1 `kanban.json` with Dispatcher-managed/A3
+Intake/Ready defaults, null scheduler/owner and the creating distribution's optional
+`createdWithPivanVersion`. It is enrolled with the task directory before publication;
+planning-cost enrichment and exact publication retries/reconciliation preserve it.
+No implementation version is inferred at creation. See
+[Pivan version provenance](../tools/pivan-harness/references/kanban-json-schema.md#pivan-version-provenance-t1502)
+for deterministic version sources, Unknown and first confirmed implementation capture.
+
 Ordinary publication retains helper-owned creator/UTC timestamp/navigation,
 creating-to-finalized expansion, existing JSON result keys, receipts, retry budgets,
 identity/recovery and unrelated-state protections. A receipt is publication, not

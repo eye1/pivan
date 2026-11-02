@@ -251,6 +251,10 @@ export type KanbanMetadata = {
   scheduler: KanbanSchedulerMetadata | null;
   /** Sole persisted execution-start instant; absent/null means unknown legacy history. */
   implementationStartedAt?: string | null;
+  /** Creating harness distribution; absent/null means unavailable, never backfilled. */
+  createdWithPivanVersion?: string | null;
+  /** First prospectively observed confirmed implementation session, not delivery success. */
+  firstImplementationPivanVersion?: string | null;
   planningSessionCostUsd?: number | null;
   warnings: string[];
   historicalExecutionEvidence: KanbanHistoricalExecutionEvidence[];

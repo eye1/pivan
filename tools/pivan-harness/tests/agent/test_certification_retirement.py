@@ -45,7 +45,12 @@ def publish(tmp_path, route="command"):
         listed = git(remote, "ls-tree", "--name-only", publication["commit"],
                      "--", str(task.relative_to(workspace) / name))
         assert listed.stdout == ""
-    assert not (task / "kanban.json").exists()
+    # Descriptive provenance is ordinary metadata, never an evidence participant.
+    metadata = json.loads((task / "kanban.json").read_text())
+    assert metadata["createdWithPivanVersion"]
+    assert "firstImplementationPivanVersion" not in metadata
+    assert metadata["scheduler"] is None and metadata["ownerSession"] is None
+    assert metadata["currentLane"] == "Intake"
     assert not (task / ".lock").exists()
     return workspace, task
 
@@ -62,8 +67,9 @@ def test_ordinary_public_creation_work_completion_preserves_optional_records(tmp
     checklist.write_text(checklist.read_text().replace("creation state:** creating", "creation state:** finalized")
                          .replace("## Status: 🟡 Not started", "## Status: 🟡 In progress")
                          + "\nAccepted fixture completion; tests did not fail. No protected bypass performed.\n")
+    created = json.loads((task / "kanban.json").read_text())
     if dispatcher:
-        metadata = gates.owner("kanban_transition").empty_metadata()
+        metadata = {**gates.owner("kanban_transition").empty_metadata(), **created}
         metadata.update(currentLane="Coding", substate="Running")
         metadata["scheduler"] = gates.owner("kanban_transition").empty_scheduler()
         metadata["scheduler"].update(runState="failed", lastOutcome="Original failed engineering observation")
@@ -85,7 +91,11 @@ def test_ordinary_public_creation_work_completion_preserves_optional_records(tmp
         assert after["currentLane"] == "Done"
         assert after["scheduler"] == metadata["scheduler"]
     else:
-        assert not (task / "kanban.json").exists()
+        after = json.loads((task / "kanban.json").read_text())
+        assert after["currentLane"] == "Done"
+        assert after["scheduler"] is None
+    assert after["createdWithPivanVersion"] == created["createdWithPivanVersion"]
+    assert "firstImplementationPivanVersion" not in after
 
 
 def test_new_task_foreign_writer_refusal_preserves_reports_and_packet(tmp_path):

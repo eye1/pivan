@@ -49,6 +49,31 @@ const repositories = [
 ];
 
 describe("kanban JSON schema v1", () => {
+  it.each([undefined, null, "2.7.0-preview+build"])(
+    "preserves optional version strings %s through cost enrichment",
+    (version) => {
+      const metadata = makeKanbanMetadata({
+        createdWithPivanVersion: version,
+        firstImplementationPivanVersion: version,
+      });
+      const content = validate(metadata);
+      const updated = updateKanbanPlanningSessionCostContent({
+        existingKanbanContent: content,
+        cost: 0.25,
+        timestamp: "2026-11-02T10:00:00Z",
+      });
+      const parsed = parseKanbanJsonContent(updated);
+      expect(parsed?.createdWithPivanVersion).toBe(version);
+      expect(parsed?.firstImplementationPivanVersion).toBe(version);
+    },
+  );
+  it.each(["createdWithPivanVersion", "firstImplementationPivanVersion"])(
+    "rejects malformed known %s",
+    (key) => {
+      for (const value of [3, false, [], {}])
+        expect(() => validate({ ...makeKanbanMetadata(), [key]: value })).toThrow(key);
+    },
+  );
   it.each([
     null,
     { kind: "accepted-unmerged" as const, reason: "Keep open for separate review", future: 3 },

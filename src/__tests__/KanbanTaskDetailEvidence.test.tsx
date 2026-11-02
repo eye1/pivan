@@ -147,7 +147,7 @@ describe.each(["kanban", "cockpit"] as const)("%s shared PR/CI evidence", (mode)
       );
     }
     expect(screen.getByRole("heading", { name: "Task brief" })).toBeDefined();
-    expect(screen.getByRole("heading", { name: "Operator next step" })).toBeDefined();
+    expect(screen.getByRole("heading", { name: "General info" })).toBeDefined();
   });
 
   it.each(["passed", "failed", "unavailable"] as const)(

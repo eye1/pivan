@@ -1146,7 +1146,7 @@ describe("TaskCockpitPane — with data", () => {
     const piSessionField = field("AI session");
     expect(executionModelField.classList.contains("kanban-detail-field-medium")).toBe(true);
     expect(executionModelField.classList.contains("kanban-detail-field-wide")).toBe(false);
-    // Task brief owns the run/cost group; remaining Operator next step metadata
+    // Task brief owns the run/cost group; remaining General info metadata
     // keeps its independent medium-span layout.
     const indicatorGroup = planningCostField.closest(
       ".kanban-detail-indicator-group",
@@ -1207,7 +1207,7 @@ describe("TaskCockpitPane — with data", () => {
     expect(within(detail).getByRole("button", { name: "Plan" })).toBeTruthy();
     expect(within(detail).getByRole("button", { name: "Trace" })).toBeTruthy();
     expect(within(detail).getByRole("button", { name: "kanban.json" })).toBeTruthy();
-    const nextStepHeading = within(detail).getByText("Operator next step");
+    const nextStepHeading = within(detail).getByText("General info");
     expect(detail.textContent).toContain("Keep implementing the Cockpit Details tab.");
     const workspaceContextHeading = within(detail).getByText("Workspace context");
     expect(

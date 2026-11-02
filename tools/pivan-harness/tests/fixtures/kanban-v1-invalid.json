@@ -1,5 +1,7 @@
 [
   { "pointer": "/schemaVersion", "value": 2 },
+  { "pointer": "/createdWithPivanVersion", "value": 3 },
+  { "pointer": "/firstImplementationPivanVersion", "value": {} },
   { "pointer": "/ownerSession", "remove": true },
   { "pointer": "/ownerSession", "value": 3 },
   { "pointer": "/currentLane", "value": "Future lane" },
