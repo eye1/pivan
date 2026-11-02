@@ -28,6 +28,7 @@ function makeSetters(): PiRpcEventSetters {
     setSessionCost: vi.fn(),
     setSessionUsage: vi.fn(),
     setSessionCompactionCount: vi.fn(),
+    setSessionUserMessageCount: vi.fn(),
     setTurnCount: vi.fn(),
     setAvailableModels: vi.fn(),
     setAllCommands: vi.fn(),

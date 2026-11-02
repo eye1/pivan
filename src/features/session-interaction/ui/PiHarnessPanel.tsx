@@ -41,6 +41,7 @@ import {
   sessionStatusSnapshotUpdated,
   sessionUsageReceived,
   sessionCompactionCountReceived,
+  sessionUserMessageCountReceived,
   type PiRpcActivityEntry,
 } from "../state/piRpcSlice";
 
@@ -501,6 +502,10 @@ export function PiHarnessPanel({
       setSessionCompactionCount: (sessionCompactionCount, sessionPath) =>
         dispatch(
           sessionCompactionCountReceived({ sessionId, sessionCompactionCount, sessionPath }),
+        ),
+      setSessionUserMessageCount: (sessionUserMessageCount, sessionPath) =>
+        dispatch(
+          sessionUserMessageCountReceived({ sessionId, sessionUserMessageCount, sessionPath }),
         ),
       setTurnCount: (turnCount) => dispatch(sessionStatusSnapshotUpdated({ sessionId, turnCount })),
       setAvailableModels: (models) => {

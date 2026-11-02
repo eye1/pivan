@@ -4,6 +4,7 @@ import {
   normalizeContextWindow,
   normalizeSessionUsage,
   normalizeSessionCompactionCount,
+  normalizeSessionUserMessageCount,
 } from "../../../shared/piSessionStatus";
 import { normalizeThinkingLevel } from "../../../shared/piThinkingLevel";
 import type {
@@ -30,8 +31,17 @@ function projectSessionUsageResponse(
   const clear = () => {
     present({ kind: "sessionUsage", value: null });
     present({ kind: "sessionCompactionCount", value: null });
+    present({ kind: "sessionUserMessageCount", value: null });
   };
   if (payload.success === false) {
+    const received = usageIdentity(data);
+    const expected = state?.usageIdentity;
+    if (
+      expected &&
+      ((received.id && expected.id && received.id !== expected.id) ||
+        (received.path && expected.path && received.path !== expected.path))
+    )
+      return;
     if (command === "get_session_stats") clear();
     return;
   }
@@ -73,6 +83,14 @@ function projectSessionUsageResponse(
     value:
       matches && isRecord(data)
         ? normalizeSessionCompactionCount(data.sessionCompactionCount)
+        : null,
+  });
+  present({
+    kind: "sessionUserMessageCount",
+    sessionPath: expected.path,
+    value:
+      matches && isRecord(data)
+        ? normalizeSessionUserMessageCount(data.sessionUserMessageCount)
         : null,
   });
 }

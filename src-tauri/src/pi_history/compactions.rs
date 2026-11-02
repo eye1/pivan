@@ -1,6 +1,6 @@
 //! Bounded exact-file observation; no discovery, transcript writes or live authority.
 use super::resolve_session_path;
-use pivan_domain::pi_history::compactions::CompactionProjection;
+use pivan_domain::pi_history::compactions::{CompactionProjection, UserMessageProjection};
 use std::fs::{self, Metadata};
 use std::io::{BufRead, BufReader, Read};
 use std::path::Path;
@@ -38,13 +38,19 @@ impl Stamp {
     }
 }
 
-/// One scalar cache per RPC worker; clones share it, disposal releases it.
-#[derive(Default)]
-pub(crate) struct SavedCompactionCount {
-    cached: Option<(String, String, Stamp, usize)>,
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct SessionCounts {
+    pub(crate) compactions: usize,
+    pub(crate) user_messages: Option<usize>,
 }
-impl SavedCompactionCount {
-    pub(crate) fn read(&mut self, path: &str, session_id: &str) -> Option<usize> {
+
+/// One bounded whole-file scan/cache per RPC worker; clones share it, disposal releases it.
+#[derive(Default)]
+pub(crate) struct SavedSessionCounts {
+    cached: Option<(String, String, Stamp, SessionCounts)>,
+}
+impl SavedSessionCounts {
+    pub(crate) fn read(&mut self, path: &str, session_id: &str) -> Option<SessionCounts> {
         if session_id.trim().is_empty() || resolve_session_path(Some(path)).ok()?? != path {
             self.cached = None;
             return None;
@@ -62,13 +68,14 @@ impl SavedCompactionCount {
     }
 }
 
-fn read_complete_count(path: &Path, session_id: &str, stamp: &Stamp) -> Option<usize> {
+fn read_complete_count(path: &Path, session_id: &str, stamp: &Stamp) -> Option<SessionCounts> {
     let file = fs::File::open(path).ok()?;
     if Stamp::of(file.metadata().ok()?)? != *stamp {
         return None;
     }
     let mut reader = BufReader::new(file);
     let mut projection = CompactionProjection::default();
+    let mut user_messages = Some(UserMessageProjection::default());
     let mut line = Vec::new();
     let mut bytes = 0;
     loop {
@@ -87,6 +94,12 @@ fn read_complete_count(path: &Path, session_id: &str, stamp: &Stamp) -> Option<u
             return None;
         }
         projection.observe(&line, session_id)?;
+        if user_messages
+            .as_mut()
+            .is_some_and(|p| p.observe(&line).is_none())
+        {
+            user_messages = None;
+        }
     }
     if bytes != stamp.len
         || Stamp::of(reader.get_ref().metadata().ok()?)? != *stamp
@@ -94,7 +107,10 @@ fn read_complete_count(path: &Path, session_id: &str, stamp: &Stamp) -> Option<u
     {
         return None;
     }
-    projection.count()
+    Some(SessionCounts {
+        compactions: projection.count()?,
+        user_messages: user_messages.map(|p| p.count()),
+    })
 }
 
 #[cfg(test)]
@@ -109,9 +125,15 @@ mod tests {
         let header = "{\"type\":\"session\",\"id\":\"saved\",\"version\":3}\n";
         let compaction = "{\"type\":\"compaction\",\"id\":\"a\",\"summary\":\"short\",\"firstKeptEntryId\":\"m\",\"tokensBefore\":100}\n";
         fs::write(&path, header).unwrap();
-        let mut cache = SavedCompactionCount::default();
+        let mut cache = SavedSessionCounts::default();
         let p = path.to_str().unwrap();
-        assert_eq!(cache.read(p, "saved"), Some(0));
+        let counts = |compactions| {
+            Some(SessionCounts {
+                compactions,
+                user_messages: Some(0),
+            })
+        };
+        assert_eq!(cache.read(p, "saved"), counts(0));
         fs::OpenOptions::new()
             .append(true)
             .open(&path)
@@ -119,24 +141,71 @@ mod tests {
             .write_all(compaction.as_bytes())
             .unwrap();
         let bytes = fs::read(&path).unwrap();
-        assert_eq!(cache.read(p, "saved"), Some(1));
-        assert_eq!(cache.read(p, "saved"), Some(1));
+        assert_eq!(cache.read(p, "saved"), counts(1));
+        assert_eq!(cache.read(p, "saved"), counts(1));
         assert_eq!(fs::read(&path).unwrap(), bytes);
         assert_eq!(cache.read(p, "foreign"), None);
-        assert_eq!(cache.read(p, "saved"), Some(1));
+        assert_eq!(cache.read(p, "saved"), counts(1));
         fs::write(&path, header).unwrap();
-        assert_eq!(cache.read(p, "saved"), Some(0));
+        assert_eq!(cache.read(p, "saved"), counts(0));
         let replacement = dir.path().join("replacement");
         fs::write(&replacement, format!("{header}{compaction}")).unwrap();
         fs::rename(replacement, &path).unwrap();
-        assert_eq!(cache.read(p, "saved"), Some(1));
+        assert_eq!(cache.read(p, "saved"), counts(1));
+    }
+
+    #[test]
+    fn saved_users_share_bounded_read_only_scan_and_refresh_exact_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("users.jsonl");
+        let p = path.to_str().unwrap();
+        let header = "{\"type\":\"session\",\"id\":\"saved\",\"version\":3}\n";
+        let user =
+            "{\"type\":\"message\",\"id\":\"u\",\"message\":{\"role\":\"user\",\"content\":[]}}\n";
+        let mut cache = SavedSessionCounts::default();
+        fs::write(&path, header).unwrap();
+        assert_eq!(cache.read(p, "saved").unwrap().user_messages, Some(0));
+        fs::write(&path, format!("{header}{user}{user}")).unwrap();
+        let original = fs::read(&path).unwrap();
+        assert_eq!(cache.read(p, "saved").unwrap().user_messages, Some(1));
+        assert_eq!(cache.read(p, "saved").unwrap().user_messages, Some(1));
+        assert_eq!(fs::read(&path).unwrap(), original);
+        let stamp = Stamp::of(fs::metadata(&path).unwrap()).unwrap();
+        fs::OpenOptions::new()
+            .append(true)
+            .open(&path)
+            .unwrap()
+            .write_all(user.replace("\"u\"", "\"v\"").as_bytes())
+            .unwrap();
+        assert_eq!(read_complete_count(&path, "saved", &stamp), None);
+        assert_eq!(cache.read(p, "saved").unwrap().user_messages, Some(2));
+        assert_eq!(cache.read(p, "foreign"), None);
+        let replacement = dir.path().join("replacement");
+        fs::write(&replacement, format!("{header}{user}")).unwrap();
+        fs::rename(replacement, &path).unwrap();
+        assert_eq!(cache.read(p, "saved").unwrap().user_messages, Some(1));
+        fs::write(&path, header).unwrap();
+        assert_eq!(cache.read(p, "saved").unwrap().user_messages, Some(0));
+        // A malformed message does not change the established compaction contract.
+        fs::write(
+            &path,
+            format!("{header}{{\"type\":\"message\",\"id\":\"bad\"}}\n"),
+        )
+        .unwrap();
+        assert_eq!(
+            cache.read(p, "saved"),
+            Some(SessionCounts {
+                compactions: 0,
+                user_messages: None
+            })
+        );
     }
 
     #[test]
     fn saved_compaction_count_never_certifies_partial_invalid_or_unreadable_totals() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("saved.jsonl");
-        let mut cache = SavedCompactionCount::default();
+        let mut cache = SavedSessionCounts::default();
         let p = path.to_str().unwrap();
         assert_eq!(cache.read(p, "saved"), None);
         for body in [

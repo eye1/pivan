@@ -48,9 +48,89 @@ impl CompactionProjection {
     }
 }
 
+/// Counts user message records across all retained branches, independently of display text.
+/// Message bodies are ignored; malformed message envelopes make this scalar unavailable.
+#[derive(Default)]
+pub struct UserMessageProjection {
+    ids: HashSet<String>,
+}
+
+#[derive(Deserialize)]
+struct RecordKind {
+    #[serde(rename = "type")]
+    kind: String,
+}
+
+#[derive(Deserialize)]
+struct MessageEntry {
+    id: String,
+    message: MessageRole,
+}
+
+#[derive(Deserialize)]
+struct MessageRole {
+    role: String,
+}
+
+impl UserMessageProjection {
+    // Header identity/completeness is checked by the companion CompactionProjection.
+    pub fn observe(&mut self, line: &[u8]) -> Option<()> {
+        let record: RecordKind = serde_json::from_slice(line).ok()?;
+        if record.kind == "message" {
+            let MessageEntry { id, message } = serde_json::from_slice(line).ok()?;
+            if id.trim().is_empty() {
+                return None;
+            }
+            if message.role.trim().is_empty() {
+                return None;
+            }
+            if message.role == "user" {
+                self.ids.insert(id);
+            }
+        }
+        Some(())
+    }
+
+    pub fn count(&self) -> usize {
+        self.ids.len()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn saved_user_messages_count_records_not_content_fields_or_origin() {
+        let mut projection = UserMessageProjection::default();
+        for line in [
+            r#"{"type":"session","id":"saved","version":3}"#,
+            r#"{"type":"message","id":"initial","message":{"role":"user","content":"same"}}"#,
+            r#"{"type":"message","id":"image","parentId":"other-branch","message":{"role":"user","content":[{"type":"image","data":"ignored"}]}}"#,
+            r#"{"type":"message","id":"questionnaire","message":{"role":"user","content":[{"type":"text","text":"Questionnaire answers: a b"},{"type":"text","text":"comment"}]}}"#,
+            r#"{"type":"message","id":"automated","message":{"role":"user","content":"same"}}"#,
+            r#"{"type":"message","id":"automated","message":{"role":"user","content":"same"}}"#,
+            r#"{"type":"message","id":"empty","message":{"role":"user","content":[]}}"#,
+            r#"{"type":"message","id":"a","message":{"role":"assistant"}}"#,
+            r#"{"type":"message","id":"t","message":{"role":"toolResult"}}"#,
+            r#"{"type":"message","id":"t2","message":{"role":"tool_result"}}"#,
+            r#"{"type":"message","id":"s","message":{"role":"system"}}"#,
+            r#"{"type":"custom","id":"control","message":"answer without user record"}"#,
+            r#"{"type":"compaction","id":"c"}"#,
+        ] {
+            assert_eq!(projection.observe(line.as_bytes()), Some(()));
+        }
+        assert_eq!(projection.count(), 5);
+        for line in [
+            r#"{"type":"message","id":"missing"}"#,
+            r#"{"type":"message","id":"missing","message":{}}"#,
+            r#"{"type":"message","id":"bad","message":{"role":5}}"#,
+            r#"{"type":"message","id":"bad","message":{"role":""}}"#,
+            r#"{"type":"message","id":" ","message":{"role":"user"}}"#,
+        ] {
+            assert!(projection.observe(line.as_bytes()).is_none());
+        }
+    }
 
     #[test]
     fn structural_count_includes_retained_branches_and_deduplicates_ids() {

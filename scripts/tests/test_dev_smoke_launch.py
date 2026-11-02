@@ -489,6 +489,7 @@ else:
         self.source_package()
         for kind, filename, marker in (
             ('simple-kanban', 'simple_kanban_rpc_driver.py', '# Disposable simple Kanban rollback smoke\n'),
+            ('operator-messages', 'operator_messages_rpc_driver.py', '# Disposable operator-message count smoke\n'),
             ('guided-prompt-capture', 'guided_prompt_capture_rpc_driver.py', '# Disposable guided-prompt capture workspace\n'),
             ('task-created', 'task_created_rpc_driver.py', '# Disposable task-created smoke workspace\n'),
             ('task-ready', 'task_ready_rpc_driver.py', '# Disposable task-created smoke workspace\n'),
