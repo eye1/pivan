@@ -8,13 +8,20 @@ import { workspaceLoaded, summaryRefreshed } from "../../workspace/state/workspa
 import type { GitSyncDiagnostic } from "../../../shared/git";
 import { workspaceAutoSyncRequested } from "../../../store/slices/uiPrefsSlice";
 
+interface DetailsGitObservation {
+  inventory: GitStatusInventory;
+  associationKey: string;
+  requestId: string | null;
+}
+
 /** @public Redux slice state — public API contract */
 export interface GitState {
   nativeBackground: WorkspaceGitBackgroundSnapshot | null;
   inventory: GitStatusInventory;
   workspaceRoot: string | null;
   workspaceGeneration: number;
-  detailsConsumers: number;
+  /** Only mounted Details contexts; not a cache or automatic Git interest. */
+  detailsObservations: Record<string, DetailsGitObservation>;
   allReposGitStatus: MultiRepoGitStatus | null;
   selectedDiffPath: string | null;
   diffOriginalContent: string | null;
@@ -35,7 +42,7 @@ const initialState: GitState = {
   inventory: { statuses: null, phase: "unknown", error: null },
   workspaceRoot: null,
   workspaceGeneration: 0,
-  detailsConsumers: 0,
+  detailsObservations: {},
   allReposGitStatus: null,
   selectedDiffPath: null,
   diffOriginalContent: null,
@@ -135,11 +142,57 @@ export const gitSlice = createSlice({
       if (next.lastAttemptAt !== null)
         state.lastGitSyncAttemptAt = Math.max(state.lastGitSyncAttemptAt ?? 0, next.lastAttemptAt);
     },
-    gitDetailsMounted(state) {
-      state.detailsConsumers += 1;
+    gitDetailsOpened(state, action: PayloadAction<string>) {
+      state.detailsObservations[action.payload] = {
+        inventory: { statuses: null, phase: "unknown", error: null },
+        associationKey: "",
+        requestId: null,
+      };
     },
-    gitDetailsUnmounted(state) {
-      state.detailsConsumers = Math.max(0, state.detailsConsumers - 1);
+    gitDetailsClosed(state, action: PayloadAction<string>) {
+      delete state.detailsObservations[action.payload];
+    },
+    gitDetailsAssociationChanged(
+      state,
+      action: PayloadAction<{ contextId: string; associationKey: string }>,
+    ) {
+      const observation = state.detailsObservations[action.payload.contextId];
+      if (!observation || observation.associationKey === action.payload.associationKey) return;
+      observation.associationKey = action.payload.associationKey;
+      observation.requestId = null;
+      observation.inventory = { statuses: null, phase: "unknown", error: null };
+    },
+    gitDetailsReadStarted(
+      state,
+      action: PayloadAction<{ contextId: string; requestId: string; associationKey: string }>,
+    ) {
+      const observation = state.detailsObservations[action.payload.contextId];
+      if (!observation) return;
+      if (observation.associationKey !== action.payload.associationKey)
+        observation.inventory.statuses = null;
+      observation.associationKey = action.payload.associationKey;
+      observation.requestId = action.payload.requestId;
+      observation.inventory.phase = "loading";
+      observation.inventory.error = null;
+    },
+    gitDetailsReadFinished(
+      state,
+      action: PayloadAction<{
+        contextId: string;
+        requestId: string;
+        statuses?: MultiRepoGitStatus;
+        error?: string;
+      }>,
+    ) {
+      const observation = state.detailsObservations[action.payload.contextId];
+      if (!observation || observation.requestId !== action.payload.requestId) return;
+      observation.requestId = null;
+      if (action.payload.statuses) {
+        observation.inventory = { statuses: action.payload.statuses, phase: "ready", error: null };
+      } else {
+        observation.inventory.phase = "failed";
+        observation.inventory.error = action.payload.error ?? "Git status scan failed";
+      }
     },
     gitInventoryLoadStarted(state) {
       state.inventory.phase = "loading";
@@ -296,6 +349,7 @@ export const gitSlice = createSlice({
       state.currentGitSyncDiagnostic = null;
       selectDiffPath(state, null);
       state.inventory = { statuses: null, phase: "unknown", error: null };
+      state.detailsObservations = {};
       state.allReposGitStatus = null;
       state.isLoadingAllReposGitStatus = false;
     };
@@ -312,8 +366,11 @@ export const gitSlice = createSlice({
 
 export const {
   nativeBackgroundReceived,
-  gitDetailsMounted,
-  gitDetailsUnmounted,
+  gitDetailsOpened,
+  gitDetailsClosed,
+  gitDetailsAssociationChanged,
+  gitDetailsReadStarted,
+  gitDetailsReadFinished,
   gitInventoryLoadStarted,
   allReposGitLoadStarted,
   allReposGitStatusLoaded,

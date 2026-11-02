@@ -38,6 +38,21 @@ edges assigned to T1003, not hidden cross-feature exemptions.
 
 ## Runtime contracts
 
+Kanban and Cockpit Details keep a bounded Redux observation per mounted task/workspace
+context, separate from live inventory. Opening loads once; only **Refresh Git context**
+accepts another observation. Focus, elapsed time, watcher events, PR/CI/base bookkeeping
+and independent scans do not refresh it. Pending refresh retains prior facts; failure
+retains explicitly last-known/unconfirmed facts without clean/current styling. Task,
+workspace-generation, close/reopen and request identities reject late completions.
+Repository association changes invalidate confidence without automatically reading.
+No persistent cache or native wire change is involved. Details reads have their own
+completion rather than treating the live runtime's immediate coalesced return as data.
+They warm live facts only if that inventory has not changed during the read.
+Resources consumes live inventory and its own explicit refresh, never implicitly
+advancing Workspace context. Details alone requests no automatic Git metadata interest;
+Sidebar Diff and open git-diff tabs retain their existing live routes. Native automatic
+workspace sync remains independent.
+
 `application/statusRuntime.ts` accepts native inventory reads, clock/timer/trace
 capabilities and narrow generation/fact publication callbacks. It accepts no Redux
 store, React state or service import. Production creates one app-session instance:
