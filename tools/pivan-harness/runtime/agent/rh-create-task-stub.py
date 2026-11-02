@@ -659,6 +659,7 @@ def write_stub_files(
     creator: str,
     created_at: str,
     status: str = "not-started",
+    created_with_pivan_version: str | None = None,
 ) -> None:
     task_id = reservation["task_id"]
     task_dir = Path(reservation["task_dir"])
@@ -735,6 +736,20 @@ Created by `pivan-harness create-task-stub`; `**Created by:**` is canonical task
     (task_state_dir / "plan.md").write_text(plan)
     (task_state_dir / "checklist.md").write_text(checklist)
     (task_state_dir / "trace.md").write_text(trace)
+    # Canonical creation owns this snapshot; later GUI cost enrichment must retain it.
+    metadata = {
+        "schemaVersion": 1, "modeType": "Dispatcher-managed", "autonomyLevel": "A3",
+        "ownerSession": None, "lastUpdated": created_at,
+        "allowedActions": [], "forbiddenActions": [], "timeBudget": None,
+        "stopConditions": [], "lanePersona": None,
+        "hitlGates": {"qaManualSmoke": False, "reviewPr": False, "deployRelease": False},
+        "currentLane": "Intake", "substate": "Ready", "returnCount": 0,
+        "targetReturnLane": None, "repositories": [], "guardrails": [],
+        "handoffNextAction": None, "handoffResumePrompt": None, "handoffEvidence": None,
+        "transitions": [], "pushback": None, "scheduler": None, "warnings": [],
+        "historicalExecutionEvidence": [], "createdWithPivanVersion": created_with_pivan_version,
+    }
+    (task_state_dir / "kanban.json").write_text(json.dumps(metadata, indent=2) + "\n")
 
 
 def harness_python() -> str:
@@ -906,7 +921,8 @@ def reset_unpublished(exc: PushFailed, remote: str, epic_dir: Path) -> None:
 
 
 def publish_once(epic_dir: Path, slug: str, title: str, creator: str, created_at: str,
-                 recovery: IndexLockRecovery, *, status: str = "not-started", allow_pending: bool = False) -> dict[str, Any]:
+                 recovery: IndexLockRecovery, *, status: str = "not-started", allow_pending: bool = False,
+                 created_with_pivan_version: str | None = None) -> dict[str, Any]:
     reservation_module = load_reservation_module()
     base_sha = fetch_and_fast_forward_main(recovery)
     ensure_worktree_safe_for_stub(epic_dir, slug)
@@ -917,7 +933,8 @@ def publish_once(epic_dir: Path, slug: str, title: str, creator: str, created_at
     commit_sha: str | None = None
     try:
         reservation = reservation_module.reserve(epic_dir, slug)
-        write_stub_files(epic_dir, reservation, title, slug, creator, created_at, status)
+        write_stub_files(epic_dir, reservation, title, slug, creator, created_at, status,
+                         created_with_pivan_version)
         verify_and_sync(epic_dir, reservation)
         inputs = CommitInputs(publication_paths(epic_dir, reservation))
         if inputs.original[0] != admitted_head:
@@ -996,13 +1013,18 @@ def publish_with_retries(epic_dir: Path, slug: str, title: str, max_retries: int
     ensure_on_main()
     creator = creator_name_from_git_config()
     created_at = created_at_timestamp()
+    # CLI execution_environment supplies its packaged/source distribution version,
+    # never the selected workspace or arbitrary task checkout's package.json.
+    version = os.environ.get("PIVAN_HARNESS_VERSION", "").strip()
+    created_with_pivan_version = version if version and version.lower() != "unknown" else None
     attempts: list[dict[str, Any]] = []
     recovery = IndexLockRecovery()
 
     for attempt_no in range(1, max_retries + 1):
         try:
             result = publish_once(epic_dir, slug, title, creator, created_at, recovery, status=status,
-                                  allow_pending=allow_pending)
+                                  allow_pending=allow_pending,
+                                  created_with_pivan_version=created_with_pivan_version)
             result["attempts"] = attempts + [
                 {
                     "attempt": attempt_no,

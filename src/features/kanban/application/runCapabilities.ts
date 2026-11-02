@@ -176,6 +176,8 @@ export type KanbanRunCapabilities = {
     userInput(rpcSessionId: string, text: string): void;
     error(message: string | null): void;
   };
+  /** Version of the running operator app, not a task source checkout. */
+  runtimeVersion(): Promise<string | null>;
   clock: {
     timestamp(): string;
     runId(): string;

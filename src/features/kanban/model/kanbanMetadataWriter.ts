@@ -144,7 +144,8 @@ export function assertKanbanImplementationStartPersisted(content: string, expect
     !expected?.scheduler?.runId ||
     actual.scheduler?.runId !== expected.scheduler.runId ||
     parseImplementationTimestamp(expectedStart) === null ||
-    actual.implementationStartedAt !== expectedStart
+    actual.implementationStartedAt !== expectedStart ||
+    actual.firstImplementationPivanVersion !== expected.firstImplementationPivanVersion
   ) {
     throw new Error(
       "Implementation-start persistence invariant failed. Startup may already be active; preserve its claim and session and use Resume, never blind retry.",
@@ -320,6 +321,9 @@ export function buildKanbanSchedulerFiles({
       ...metadata.hitlGates,
       ...normalizedHitlGates(effectiveRequest.hitlGates),
     };
+  if (effectiveRequest.runState === "running" && effectiveRequest.firstImplementationPivanVersion) {
+    metadata.firstImplementationPivanVersion ??= effectiveRequest.firstImplementationPivanVersion;
+  }
   // Worker observations never normalize or replace current operator controls.
   if (effectiveRequest.implementationStartedAt && effectiveRequest.runState === "running") {
     const first =

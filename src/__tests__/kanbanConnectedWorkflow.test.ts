@@ -51,7 +51,11 @@ const task = makeTaskSummary({
     successor: "epics/E0005-fixture/T0996-fixture",
   }),
 });
-vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => null) }));
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: vi.fn(async (command: string) =>
+    command === "get_about_info" ? { version: "2.7.0" } : null,
+  ),
+}));
 vi.mock("../services/taskReady", () => ({
   kanbanStartClaim: vi.fn(async (_path: string, token?: string) => {
     boundary.order.push(token ? "release" : "claim");
@@ -222,6 +226,8 @@ describe("connected Kanban workflow baseline", () => {
     expect(store.getState().sessions.byId[12]?.taskPath).toBe(task.path);
     expect(store.getState().uiPrefs.sidebarView).toBe("pi-sessions");
     expect(persisted().scheduler?.piSessionName).toBe("Fixture retained name");
+    expect(persisted().firstImplementationPivanVersion).toBe("2.7.0");
+    expect(running.firstImplementationPivanVersion).toBe("2.7.0");
     expect(persisted().successor).toBe(running.successor);
     expect(persisted().hitlGates).toEqual(running.hitlGates);
     expect(piRpcSendInput).toHaveBeenLastCalledWith(expect.any(String), "resume work");

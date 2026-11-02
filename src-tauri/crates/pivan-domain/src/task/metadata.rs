@@ -411,6 +411,10 @@ pub struct KanbanMetadata {
     pub planning_session_cost_usd: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub implementation_started_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub created_with_pivan_version: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first_implementation_pivan_version: Option<String>,
     pub warnings: Vec<String>,
     pub historical_execution_evidence: Vec<serde_json::Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -459,6 +463,8 @@ impl KanbanMetadata {
             scheduler: None,
             planning_session_cost_usd: None,
             implementation_started_at: None,
+            created_with_pivan_version: None,
+            first_implementation_pivan_version: None,
             warnings: Vec::new(),
             historical_execution_evidence: Vec::new(),
             remote_ci: None,

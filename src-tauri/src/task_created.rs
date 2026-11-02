@@ -665,6 +665,7 @@ mod tests {
                 "--title",
                 "Actual helper publication",
             ])
+            .env("PIVAN_HARNESS_VERSION", "2.7.0-native-fixture")
             .env(
                 "PIVAN_TERMINAL_READINESS_CAPABILITY",
                 "{obsolete malformed report capability",
@@ -691,14 +692,20 @@ mod tests {
         let receipt = &snapshot.receipts[0];
         assert_eq!(receipt.task_id, "T0001");
         let task = workspace.join(&receipt.task_path);
-        for name in [
-            "terminal-evidence.json",
-            "terminal-readiness.json",
-            "kanban.json",
-            ".lock",
-        ] {
+        for name in ["terminal-evidence.json", "terminal-readiness.json", ".lock"] {
             assert!(!task.join(name).exists(), "Publication created {name}");
         }
+        let metadata = pivan_domain::task::metadata::parse_kanban_metadata(
+            &fs::read_to_string(task.join("kanban.json")).unwrap(),
+        );
+        assert!(metadata.warnings.is_empty());
+        assert_eq!(
+            metadata.created_with_pivan_version.as_deref(),
+            Some("2.7.0-native-fixture")
+        );
+        assert!(metadata.first_implementation_pivan_version.is_none());
+        assert!(metadata.scheduler.is_none());
+        assert!(metadata.owner_session.is_none());
         assert_eq!(
             channel.snapshot(&workspace).receipts[0].event_id,
             receipt.event_id

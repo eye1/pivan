@@ -36,6 +36,8 @@ type KanbanSchedulerUpdateRequest = {
   piSession?: string | null;
   /** Explicit launch fact, not a generic scheduler update or session resume. */
   implementationStartedAt?: string;
+  /** Supplied only by confirmed Start or explicit exact-session Resume. */
+  firstImplementationPivanVersion?: string | null;
   piSessionName?: string | null;
   piSessionPath?: string | null;
   continuationOf?: string | null;

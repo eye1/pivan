@@ -69,6 +69,7 @@ def test_failed_push_retains_typed_safe_local_identity_without_success_receipt(p
 def test_native_single_effect_preserves_preparation_and_reconciles_same_request(pending_workspace):
     root, ws, remote = pending_workspace
     env = publication_race_environment(root, ws, "rejected")
+    env["PIVAN_HARNESS_VERSION"] = "2.7.0-creator"
     (root / "channel/pending-capability.json").write_text(json.dumps({"schemaVersion": 1, "pendingPublication": 1}))
     process = create(ws, env)
     assert process.returncode == 2, process.stderr
@@ -83,7 +84,8 @@ def test_native_single_effect_preserves_preparation_and_reconciles_same_request(
     git(ws, "commit", "-m", "concurrent operational preparation")
     head = git(ws, "rev-parse", "HEAD").stdout
     stub = load_stub_module()
-    with mock.patch.object(stub, "WORKSPACE", ws), mock.patch.object(stub, "README", ws / "README.md"):
+    with mock.patch.dict(os.environ, {"PIVAN_HARNESS_VERSION": "9.0.0"}), \
+         mock.patch.object(stub, "WORKSPACE", ws), mock.patch.object(stub, "README", ws / "README.md"):
         observed = stub.reconcile_pending(path)
         assert observed["publication"]["state"] == "pending"
         published = stub.reconcile_pending(path, publish=True, native_origin="publication-race")
@@ -94,6 +96,10 @@ def test_native_single_effect_preserves_preparation_and_reconciles_same_request(
         assert path.read_bytes() == original_request
         replay = stub.reconcile_pending(path, publish=True, native_origin="publication-race")
         assert replay["commit"] == published["commit"]
+        assert json.loads((task / "kanban.json").read_text())["createdWithPivanVersion"] == "2.7.0-creator"
+        remote_metadata = json.loads(git(remote, "show", f"main:{task.relative_to(ws).as_posix()}/kanban.json").stdout)
+        assert remote_metadata["createdWithPivanVersion"] == "2.7.0-creator"
+        assert "firstImplementationPivanVersion" not in remote_metadata
     receipts = [json.loads(p.read_text()) for p in (root / "channel").glob("receipt-*.json")]
     assert [r["eventId"] for r in receipts] == [result["commit"]]
     assert len(list((root / "channel").glob("pending-claim-*.json"))) == 1

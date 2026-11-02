@@ -65,6 +65,8 @@
     "pushback": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/pushback" }] },
     "scheduler": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/scheduler" }] },
     "implementationStartedAt": { "$ref": "#/$defs/nullableTimestamp" },
+    "createdWithPivanVersion": { "type": ["string", "null"] },
+    "firstImplementationPivanVersion": { "type": ["string", "null"] },
     "planningSessionCostUsd": { "type": ["number", "null"], "minimum": 0 },
     "warnings": { "$ref": "#/$defs/stringArray" },
     "historicalExecutionEvidence": {
@@ -420,7 +422,14 @@
     "mergeSession": {
       "type": "object",
       "additionalProperties": true,
-      "required": ["rpcSessionId", "runId", "sessionPath", "taskIdentity", "submissionId", "pendingRefusal"],
+      "required": [
+        "rpcSessionId",
+        "runId",
+        "sessionPath",
+        "taskIdentity",
+        "submissionId",
+        "pendingRefusal"
+      ],
       "properties": {
         "rpcSessionId": { "type": "string", "minLength": 1, "maxLength": 4096 },
         "runId": { "type": "string", "minLength": 1, "maxLength": 4096 },
@@ -457,17 +466,19 @@
             "type": "object",
             "additionalProperties": true,
             "required": ["generation", "action", "origin", "messageId", "at"],
-            "allOf": [{
-              "if": { "properties": { "action": { "const": "handoff" } } },
-              "then": {
-                "required": ["session"],
-                "properties": {
-                  "origin": { "const": "task-session" },
-                  "messageId": { "type": "null" },
-                  "session": { "$ref": "#/$defs/mergeSession" }
+            "allOf": [
+              {
+                "if": { "properties": { "action": { "const": "handoff" } } },
+                "then": {
+                  "required": ["session"],
+                  "properties": {
+                    "origin": { "const": "task-session" },
+                    "messageId": { "type": "null" },
+                    "session": { "$ref": "#/$defs/mergeSession" }
+                  }
                 }
               }
-            }],
+            ],
             "properties": {
               "generation": { "type": "integer", "minimum": 1 },
               "action": { "enum": ["grant", "revoke", "handoff"] },
