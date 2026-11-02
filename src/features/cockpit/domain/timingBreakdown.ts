@@ -18,7 +18,7 @@ export function timingBreakdown(components: TimingComponents | null | undefined,
   const delta = validSum && validTimingMs(total) && total > 0 ? Math.abs(sum - total) : null;
   const fraction = delta !== null && validTimingMs(total) ? delta / total : NaN;
   const mismatch =
-    Number.isFinite(fraction * 100) && fraction > 0.02
+    delta !== null && delta >= 60_000 && Number.isFinite(fraction * 100) && fraction > 0.02
       ? `Timing breakdown differs from total by ${formatSessionElapsedMs(delta!)} (${(fraction * 100).toFixed(1)}%).`
       : null;
   return { shares, mismatch };

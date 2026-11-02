@@ -103,14 +103,25 @@ describe("Cockpit timing presentation", () => {
     );
     expect(metrics.querySelector(".cockpit-call-statistics-storage")).toBeNull();
     expect(metrics.querySelectorAll('[tabindex="0"]')).toHaveLength(7);
-    expect(document.querySelector(".cockpit-timing-note")).toBeNull();
+    const note = document.querySelector(".cockpit-timing-note")!;
+    expect(note.textContent).toBe("");
     view.rerender(
-      <CockpitCallStatistics {...props} timing={timing} elapsed={{ ms: 90000, label: "1m 30s" }} />,
+      <CockpitCallStatistics {...props} timing={timing} elapsed={{ ms: 40000, label: "40s" }} />,
     );
     expect(metrics.textContent).toBe(originalText);
-    expect(
-      screen.getByLabelText("Timing breakdown").querySelector(".cockpit-timing-note"),
-    ).not.toBeNull();
+    expect(screen.getByLabelText("Timing breakdown").querySelector(".cockpit-timing-note")).toBe(
+      note,
+    );
+    expect(note.textContent).toBe("Timing breakdown differs from total by 1m 00s (150.0%).");
+    view.rerender(
+      <CockpitCallStatistics
+        {...props}
+        timing={timing}
+        elapsed={{ ms: 100000, label: "1m 40s" }}
+      />,
+    );
+    expect(document.querySelector(".cockpit-timing-note")).toBe(note);
+    expect(note.textContent).toBe("");
     view.rerender(
       <CockpitCallStatistics
         {...props}
@@ -137,7 +148,8 @@ describe("Cockpit timing presentation", () => {
       expect(screen.getByText(label).nextElementSibling?.textContent).toBe(value);
     }
     expect(document.querySelectorAll(".cockpit-timing-slice")).toHaveLength(3);
-    expect(document.querySelector("p, [aria-live]")).toBeNull();
+    expect(document.querySelector(".cockpit-timing-note")?.textContent).toBe("");
+    expect(document.querySelector("[aria-live]")).toBeNull();
     const chart = document.querySelector<HTMLElement>(".cockpit-timing-chart")!;
     chart.focus();
     expect(document.activeElement).toBe(chart);
@@ -147,17 +159,36 @@ describe("Cockpit timing presentation", () => {
     expect(totals).toEqual(components(773000, 314000, 290000));
   });
   it.each([
-    [97999, true],
-    [98000, false],
-    [98001, false],
-    [101999, false],
-    [102000, false],
-    [102001, true],
-  ])("uses raw strict absolute threshold for sum %s", (sum, visible) => {
-    const note = timingBreakdown(components(sum - 10000, 0, 0, 10000), 100000).mismatch;
+    [2939999, true],
+    [2940000, false],
+    [2940001, false],
+    [3059999, false],
+    [3060000, false],
+    [3060001, true],
+  ])("uses raw strict relative threshold with the absolute floor for sum %s", (sum, visible) => {
+    const note = timingBreakdown(components(sum - 10000, 0, 0, 10000), 3000000).mismatch;
     expect(Boolean(note)).toBe(visible);
     if (visible) expect(note).toContain("(2.0%)");
   });
+  it.each([-1, 1])("uses the unrounded inclusive 60s floor in direction %s", (direction) => {
+    for (const [difference, visible] of [
+      [59999, false],
+      [60000, true],
+      [60001, true],
+    ] as const) {
+      expect(
+        Boolean(timingBreakdown(components(1000000 + direction * difference), 1000000).mismatch),
+      ).toBe(visible);
+    }
+    // Short sessions are eligible; the floor applies to difference, not session age.
+    expect(timingBreakdown(components(90000), 30000).mismatch).toContain("1m 00s (200.0%)");
+  });
+  it.each([97999, 98000, 102000, 102001, 145000])(
+    "suppresses small absolute differences even above 2%% (%s)",
+    (sum) => {
+      expect(timingBreakdown(components(sum), 100000).mismatch).toBeNull();
+    },
+  );
   it("includes positive Idle in shares and mismatch, keeping supplied Total and accessible bases", () => {
     const totals = components(773000, 314000, 290000, 78000);
     const original = { ...totals };
@@ -235,12 +266,14 @@ describe("Cockpit timing presentation", () => {
       render(<CockpitTimingBreakdown totals={totals} elapsed={{ ms: 6, label: "0s" }} />);
       expect(screen.getByText("Idle").nextElementSibling?.textContent).toBe("—");
       expect(screen.getByText("Model wait").nextElementSibling?.textContent).toBe("0s");
-      expect(document.querySelector(".cockpit-timing-slice, p")).toBeNull();
+      expect(
+        document.querySelector(".cockpit-timing-slice, .cockpit-timing-note:not(:empty)"),
+      ).toBeNull();
     },
   );
   it("shows the absolute duration and percentage for the example note", () => {
-    expect(timingBreakdown(components(1000000, 300000, 95000), 1350000).mismatch).toBe(
-      "Timing breakdown differs from total by 45s (3.3%).",
+    expect(timingBreakdown(components(1000000, 300000, 140000), 1350000).mismatch).toBe(
+      "Timing breakdown differs from total by 1m 30s (6.7%).",
     );
   });
   it("does not invent minimum-angle slices or a remainder", () => {
@@ -254,9 +287,11 @@ describe("Cockpit timing presentation", () => {
   });
   it("distinguishes zero components from missing observations", () => {
     expect(timingBreakdown(components(0), 0)).toEqual({ shares: null, mismatch: null });
-    expect(timingBreakdown(components(0), 1000)).toEqual({
+    expect(timingBreakdown(components(0), 1000)).toEqual({ shares: null, mismatch: null });
+    expect(timingBreakdown(components(0), 59999).mismatch).toBeNull();
+    expect(timingBreakdown(components(0), 60000)).toEqual({
       shares: null,
-      mismatch: "Timing breakdown differs from total by 1s (100.0%).",
+      mismatch: "Timing breakdown differs from total by 1m 00s (100.0%).",
     });
     const view = render(
       <CockpitTimingBreakdown totals={components(0)} elapsed={{ ms: 0, label: "0s" }} />,
@@ -266,7 +301,9 @@ describe("Cockpit timing presentation", () => {
     view.rerender(<CockpitTimingBreakdown totals={null} elapsed={{ ms: 1000, label: "1s" }} />);
     expect(screen.getAllByText("—")).toHaveLength(4);
     expect(screen.getByText("Total").nextElementSibling?.textContent).toBe("1s");
-    expect(document.querySelector("p, .cockpit-timing-slice")).toBeNull();
+    expect(
+      document.querySelector(".cockpit-timing-note:not(:empty), .cockpit-timing-slice"),
+    ).toBeNull();
   });
   it.each([undefined, null, -1, NaN, Infinity, Number.MAX_VALUE])(
     "suppresses note for invalid/missing Total %s but retains valid component shares",
@@ -285,7 +322,9 @@ describe("Cockpit timing presentation", () => {
       render(<CockpitTimingBreakdown totals={totals} elapsed={{ ms: NaN, label: "NaN" }} />);
       expect(screen.getByText("Model wait").nextElementSibling?.textContent).toBe("—");
       expect(screen.getByText("Total").nextElementSibling?.textContent).toBe("—");
-      expect(document.querySelector(".cockpit-timing-slice, p")).toBeNull();
+      expect(
+        document.querySelector(".cockpit-timing-slice, .cockpit-timing-note:not(:empty)"),
+      ).toBeNull();
       expect(screen.getByLabelText("Timing breakdown").textContent).not.toMatch(/NaN|Infinity/);
     },
   );
@@ -294,7 +333,7 @@ describe("Cockpit timing presentation", () => {
       shares: null,
       mismatch: null,
     });
-    expect(timingBreakdown(components(1), Number.MIN_VALUE).mismatch).toBeNull();
-    expect(timingBreakdown(components(1), 1e-308).mismatch).toBeNull();
+    expect(timingBreakdown(components(60000), Number.MIN_VALUE).mismatch).toBeNull();
+    expect(timingBreakdown(components(60000), 1e-308).mismatch).toBeNull();
   });
 });
