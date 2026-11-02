@@ -119,15 +119,16 @@ def prepare(root):
             os.chflags(path / "source.txt", stat.UF_IMMUTABLE)
         scratch = workspace / f"tmp/E0005/T{number:04d}"
         scratch.mkdir(parents=True)
-        (scratch / "evidence.txt").write_text("seven-day scratch preserved\n")
+        (scratch / "evidence.txt").write_text("scratch younger than 48 hours preserved\n")
         (scratch / "source-worktree").symlink_to(path)
         paths[label] = str(path)
     # Dedicated scratch controls keep the worktree-only tasks' seven-hour
     # closures unchanged. Native dispatch, not this preparer, performs deletion.
-    for number, label, days in [(7, "scratch-expired", 8), (8, "scratch-recent", 6),
-                                 (9, "scratch-reopened", 8), (10, "scratch-cancelled", 8),
-                                 (11, "scratch-failure", 8), (12, "nonkanban-expired", 8),
-                                 (13, "nonkanban-recent", 6), (14, "nonkanban-reopened", 8)]:
+    # Three-day positives distinguish the 48-hour policy from the old seven days.
+    for number, label, hours in [(7, "scratch-expired", 72), (8, "scratch-recent", 47),
+                                  (9, "scratch-reopened", 72), (10, "scratch-cancelled", 72),
+                                  (11, "scratch-failure", 72), (12, "nonkanban-expired", 72),
+                                  (13, "nonkanban-recent", 47), (14, "nonkanban-reopened", 72)]:
         task = workspace / f"epics/E0005-fixture/T{number:04d}-{label}"
         task.mkdir()
         metadata = canonical()
@@ -140,7 +141,7 @@ def prepare(root):
         status = "❌ Cancelled" if number == 10 else "✅ Done"
         metadata["currentLane"] = lane
         metadata["transitions"] = [{"fromLane": "Coding", "toLane": lane,
-            "at": iso(now - timedelta(days=days)), "reason": "finalize helper — task closed"}]
+            "at": iso(now - timedelta(hours=hours)), "reason": "finalize helper — task closed"}]
         # Model real asynchronous persistence/auto-sync, not only simultaneous
         # fixture writes. Non-Kanban uses the same checklist-owned fact renderer.
         if number in (8, 9):
@@ -148,7 +149,7 @@ def prepare(root):
             git(workspace, "add", ".")
             git(workspace, "commit", "-m", f"{label} board before status")
         text = f"## Status: {status}\n"
-        text = record(text, (iso(now - timedelta(days=days)), f"{number:032x}"))
+        text = record(text, (iso(now - timedelta(hours=hours)), f"{number:032x}"))
         (task / "checklist.md").write_text(text)
         if number == 7:
             git(workspace, "add", ".")

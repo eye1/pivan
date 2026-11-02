@@ -22,7 +22,9 @@ def closed(workspace, at=None, status="✅ Done"):
 
 
 @pytest.mark.parametrize("status", ["✅ Done", "❌ Cancelled"])
-@pytest.mark.parametrize("seconds,state", [(604799, "retained"), (604799.999999, "retained"), (604800, "deleted")])
+@pytest.mark.parametrize("seconds,state", [(172799, "retained"), (172799.999999, "retained"),
+                                         (172800, "deleted"), (172800.000001, "deleted"),
+                                         (259200, "deleted")])
 def test_exact_latest_closure_boundary(workspace, status, seconds, state):
     root, task, scratch, _ = closed(workspace, NOW, status)
     result = retention.sweep(root, apply=True, now=NOW + timedelta(seconds=seconds))
@@ -116,8 +118,9 @@ def test_disposable_contents_and_aliases_do_not_protect_scratch(workspace):
 
 
 def test_bookkeeping_and_old_ledger_never_renew_proven_closure(workspace):
-    root, task, scratch, metadata = closed(workspace)
-    retention.sweep(root, apply=True, now=NOW - timedelta(days=2))
+    root, task, scratch, metadata = closed(workspace, NOW - timedelta(days=3))
+    before = retention.sweep(root, apply=True, now=NOW - timedelta(days=2))
+    assert before["counts"]["retained"] == 1 and scratch.exists(), before
     # Fresh scratch contents and a same-lane transition after the true close.
     (scratch / "new").write_text("new temporary evidence")
     metadata["transitions"].append({"fromLane": "Done", "toLane": "Done", "at": retention.iso(NOW), "reason": "observation"})
@@ -148,9 +151,9 @@ def test_recreated_scratch_under_old_closure_has_no_new_grace(workspace):
 def test_reclose_before_first_observation_and_restart(workspace):
     root, task, scratch, metadata = closed(workspace)
     close(root, task, metadata, NOW)
-    result = retention.sweep(root, apply=True, now=NOW + timedelta(days=6))
+    result = retention.sweep(root, apply=True, now=NOW + timedelta(hours=47))
     assert scratch.exists() and result["counts"]["deleted"] == 0
-    result = retention.sweep(root, apply=True, now=NOW + timedelta(days=7))
+    result = retention.sweep(root, apply=True, now=NOW + timedelta(hours=48))
     assert result["counts"]["deleted"] == 1, result
 
 
@@ -261,13 +264,13 @@ def test_actual_close_after_preclose_done_lane_not_later_same_lane_update(worksp
     (task / "kanban.json").write_text(json.dumps(metadata))
     git(root, "add", ".")
     git(root, "commit", "-m", "actual status boundary")
-    before = retention.sweep(root, apply=True, now=NOW + timedelta(days=6))
+    before = retention.sweep(root, apply=True, now=NOW + timedelta(hours=47))
     assert before["counts"]["retained"] == 1 and scratch.exists(), before
-    metadata["transitions"].append({"fromLane": "Done", "toLane": "Done", "at": retention.iso(NOW + timedelta(days=6)), "reason": "later bookkeeping"})
+    metadata["transitions"].append({"fromLane": "Done", "toLane": "Done", "at": retention.iso(NOW + timedelta(hours=47)), "reason": "later bookkeeping"})
     (task / "kanban.json").write_text(json.dumps(metadata))
     git(root, "add", ".")
     git(root, "commit", "-m", "same lane bookkeeping")
-    result = retention.sweep(root, apply=True, now=NOW + timedelta(days=7))
+    result = retention.sweep(root, apply=True, now=NOW + timedelta(hours=48))
     assert result["counts"]["deleted"] == 1 and not scratch.exists(), result
 
 

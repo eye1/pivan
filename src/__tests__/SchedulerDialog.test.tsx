@@ -244,7 +244,7 @@ it("distinguishes workspace-state validation from safe cleanup without claiming 
   );
   expect(
     cleanup.getByText(
-      /source worktrees six hours after latest task closure and task scratch after seven days/i,
+      /source worktrees six hours after latest task closure and task scratch after 48 hours/i,
     ),
   ).toBeInTheDocument();
   expect(cleanup.getByText(/independent safety rules/i)).toBeInTheDocument();
@@ -252,8 +252,12 @@ it("distinguishes workspace-state validation from safe cleanup without claiming 
     cleanup.getByText(/Immediate at open\/resume; hourly after completion/i),
   ).toBeInTheDocument();
   expect(cleanup.getByText(/origin-only feature branches/i)).toBeInTheDocument();
-  expect(cleanup.getByText(/seven full days of current commit-tip age/i)).toBeInTheDocument();
-  expect(cleanup.getByText(/fresh delivery and protection checks/i)).toBeInTheDocument();
+  expect(
+    cleanup.getByText(/seven full days from current canonical Closed at/i),
+  ).toBeInTheDocument();
+  expect(
+    cleanup.getByText(/missing or invalid closure dates retain resources/i),
+  ).toBeInTheDocument();
   expect(
     cleanup.getByText(/local branch refs and whole workspace folders are preserved/i),
   ).toBeInTheDocument();
