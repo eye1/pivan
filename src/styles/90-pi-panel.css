@@ -1086,6 +1086,8 @@
 /* ── Console-style markdown ── */
 
 .pi-entry-markdown {
+  min-width: 0;
+  max-width: 100%;
   font-size: 13px;
   line-height: 1.2;
   font-family: "SFMono-Regular", ui-monospace, Menlo, monospace;
@@ -1247,18 +1249,27 @@
   border-top: 1px solid rgba(255, 255, 255, 0.06);
 }
 
-/* Tables */
-.pi-entry-markdown table {
+/* Tables stay inside their message; keyboard users can scroll wide columns locally. */
+.pi-entry-markdown .pi-markdown-table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
   margin: 3px 0;
+}
+
+.pi-entry-markdown table {
+  width: 100%;
   border-collapse: collapse;
   font-size: 11px;
 }
 
 .pi-entry-markdown th,
 .pi-entry-markdown td {
+  min-width: 8ch;
   padding: 2px 6px;
   border: 1px solid rgba(255, 255, 255, 0.08);
   text-align: left;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .pi-entry-markdown th {

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import { createTestStore } from "./factories/index";
+import piMarkdownTables from "./fixtures/piMarkdownTables.md?raw";
 import { ActivityFeed } from "../features/session-interaction/ui/ActivityFeed";
 import { createPiMarkdownFileReferenceResolver } from "../features/session-interaction/domain/piMarkdown";
 import { buildActivityFeedRenderPlan } from "../features/session-interaction/domain/piRpcActivityFeedPlan";
@@ -79,6 +80,15 @@ afterEach(() => {
 });
 
 describe("ActivityFeed", () => {
+  it("renders completed table messages through the real Session body but leaves running text literal", () => {
+    const completed = renderFeed([{ type: "text", delta: piMarkdownTables, ts: 1 }]);
+    expect(screen.getAllByRole("table")).toHaveLength(2);
+    expect(screen.getByRole("cell", { name: "16.1 GiB" })).toHaveStyle({ textAlign: "right" });
+    completed.unmount();
+    const running = renderFeed([{ type: "text", delta: piMarkdownTables, ts: 1 }], true);
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(running.container.querySelector("pre")?.textContent).toBe(piMarkdownTables);
+  });
   it("keeps unknown file-reference samples inert in the Session feed", () => {
     const onOpenMarkdownLink = vi.fn();
     renderFeed(

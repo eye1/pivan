@@ -1,6 +1,7 @@
 import React from "react";
 import {
   hasUnsafePiMarkdownProtocol,
+  parsePiMarkdownTable,
   splitRawPiMarkdownUrlMatch,
   type PiMarkdownFileReferenceResolver,
 } from "../domain/piMarkdown";
@@ -97,6 +98,7 @@ function SimplePiMarkdown({
   const blocks: React.ReactNode[] = [];
   let listItems: React.ReactNode[][] = [];
   let codeBlock: string[] | null = null;
+  let codeFence = "";
 
   function flushList() {
     if (listItems.length === 0) return;
@@ -122,27 +124,70 @@ function SimplePiMarkdown({
     codeBlock = null;
   }
 
-  lines.forEach((line, index) => {
-    if (/^\s*```/.test(line)) {
-      flushList();
-      if (codeBlock) flushCodeBlock();
-      else codeBlock = [];
-      return;
-    }
-
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index];
+    const fence = /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
     if (codeBlock) {
-      codeBlock.push(line);
-      return;
+      if (
+        fence?.[0] === codeFence[0] &&
+        fence.length >= codeFence.length &&
+        line.trim() === fence
+      ) {
+        flushCodeBlock();
+      } else {
+        codeBlock.push(line);
+      }
+      continue;
+    }
+    if (fence) {
+      flushList();
+      codeFence = fence;
+      codeBlock = [];
+      continue;
     }
 
     const heading = /^(#{1,3})\s+(.+)$/.exec(line);
     const bullet = /^\s*[-*+]\s+(.+)$/.exec(line);
     if (bullet) {
       listItems.push(renderInlineMarkdown(bullet[1], onOpenMarkdownLink, resolveFileReference));
-      return;
+      continue;
     }
     flushList();
-    if (heading) {
+    const table = parsePiMarkdownTable(lines, index);
+    if (table) {
+      blocks.push(
+        <div
+          key={index}
+          className="pi-markdown-table-scroll"
+          tabIndex={0}
+          aria-label="Scrollable Markdown table"
+        >
+          <table>
+            <thead>
+              <tr>
+                {table.headers.map((cell, column) => (
+                  <th key={column} scope="col" style={{ textAlign: table.alignments[column] }}>
+                    {renderInlineMarkdown(cell, onOpenMarkdownLink, resolveFileReference)}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {table.rows.map((row, rowIndex) => (
+                <tr key={rowIndex}>
+                  {row.map((cell, column) => (
+                    <td key={column} style={{ textAlign: table.alignments[column] }}>
+                      {renderInlineMarkdown(cell, onOpenMarkdownLink, resolveFileReference)}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>,
+      );
+      index = table.nextLine - 1;
+    } else if (heading) {
       const Tag = heading[1].length === 1 ? "h3" : heading[1].length === 2 ? "h4" : "h5";
       blocks.push(
         React.createElement(
@@ -158,7 +203,7 @@ function SimplePiMarkdown({
         <p key={index}>{renderInlineMarkdown(line, onOpenMarkdownLink, resolveFileReference)}</p>,
       );
     }
-  });
+  }
   flushList();
   flushCodeBlock();
   return <>{blocks}</>;
