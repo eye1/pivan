@@ -110,9 +110,10 @@ export function CockpitCallStatistics({
         timingBasis,
     },
   ];
+  const trailingRows: { label: string; value: string; title: string }[] = [];
   const count = normalizeSessionCompactionCount(compactionCount);
   if (count !== null && count > 0) {
-    rows.push({
+    trailingRows.push({
       label: "Compactions",
       value: String(count),
       title:
@@ -121,7 +122,7 @@ export function CockpitCallStatistics({
   }
   const savedUsers = normalizeSessionUserMessageCount(userMessageCount);
   if (savedUsers !== null && savedUsers > 1) {
-    rows.push({
+    trailingRows.push({
       label: "Operator messages",
       value: String(savedUsers - 1),
       title:
@@ -146,7 +147,7 @@ export function CockpitCallStatistics({
       aria-label="Session call statistics"
     >
       <dl className="cockpit-call-statistics-values">
-        {rows.slice(0, 6).map(({ label, value, title }) => (
+        {rows.map(({ label, value, title }) => (
           <div key={label} title={title} tabIndex={0}>
             <dt>{label}</dt>
             <dd>{value}</dd>
@@ -154,9 +155,9 @@ export function CockpitCallStatistics({
         ))}
       </dl>
       <CockpitTimingBreakdown totals={totals} elapsed={elapsed} />
-      {rows.length > 6 && (
+      {trailingRows.length > 0 && (
         <dl className="cockpit-call-statistics-values cockpit-call-statistics-extra">
-          {rows.slice(6).map(({ label, value, title }) => (
+          {trailingRows.map(({ label, value, title }) => (
             <div key={label} title={title} tabIndex={0}>
               <dt>{label}</dt>
               <dd>{value}</dd>

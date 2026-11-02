@@ -2,11 +2,48 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { timingBreakdown } from "../features/cockpit/domain/timingBreakdown";
 import { CockpitTimingBreakdown } from "../features/cockpit/ui/CockpitTimingBreakdown";
+import { CockpitCallStatistics } from "../features/cockpit/ui/CockpitCallStatistics";
 
 afterEach(cleanup);
 const components = (wait: number, stream = 0, tool = 0) => ({ wait, stream, tool });
 
 describe("Cockpit timing presentation", () => {
+  it("preserves incoming saved counters after the timing group without changing their values", () => {
+    render(
+      <CockpitCallStatistics
+        userMessageCount={4}
+        compactionCount={2}
+        cost={1.25}
+        usage={{ input: 100, cacheRead: 300, cacheWrite: 100 }}
+      />,
+    );
+    expect(
+      [...screen.getByLabelText("Session call statistics").querySelectorAll("dt")].map(
+        (dt) => dt.textContent,
+      ),
+    ).toEqual([
+      "Cost",
+      "Cache hit",
+      "Calls",
+      "Avg first",
+      "Output",
+      "Idle",
+      "Total",
+      "Model wait",
+      "Model stream",
+      "Tool execute",
+      "Compactions",
+      "Operator messages",
+    ]);
+    for (const [label, value] of [
+      ["Cost", "$1.25"],
+      ["Cache hit", "60.0%"],
+      ["Compactions", "2"],
+      ["Operator messages", "3"],
+    ]) {
+      expect(screen.getByText(label).nextElementSibling?.textContent).toBe(value);
+    }
+  });
   it("normalizes the supplied sample to its own sum and preserves reported Total without a note", () => {
     const totals = components(773000, 314000, 290000);
     const result = timingBreakdown(totals, 1365000);
