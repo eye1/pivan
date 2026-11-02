@@ -14,6 +14,49 @@ import {
 } from "../features/session-interaction/state/piRpcSlice";
 
 describe("originating-session context capacity", () => {
+  it("retains valid context samples, including zero/decreases, without leaking replacement lifetimes", () => {
+    const store = createTestStore();
+    const snapshot = (id = "A") => selectPiSessionStatusSnapshotForSession(store.getState(), id);
+    const known = (contextPct = 42) =>
+      store.dispatch(sessionStatusSnapshotUpdated({ sessionId: "A", contextPct }));
+    store.dispatch(sessionConnecting("A"));
+    store.dispatch(sessionConnected("A"));
+    known();
+    for (const contextPct of [undefined, NaN, Infinity, -1]) {
+      store.dispatch(sessionStatusSnapshotUpdated({ sessionId: "A", contextPct }));
+      expect(snapshot().contextPct).toBe(42);
+    }
+    // Defensive boundary checks model malformed external data without weakening action types.
+    for (const contextPct of [null, "42"]) {
+      store.dispatch({
+        type: sessionStatusSnapshotUpdated.type,
+        payload: { sessionId: "A", contextPct },
+      });
+      expect(snapshot().contextPct).toBe(42);
+    }
+    for (const percent of [17, 0, 150]) {
+      known(percent);
+      expect(snapshot().contextPct).toBe(percent); // Rendering alone clamps values above 100.
+    }
+    store.dispatch(sessionStatusSnapshotUpdated({ sessionId: "B", contextPct: 73 }));
+    known();
+    store.dispatch(sessionPathUpdated({ sessionId: "A", sessionPath: "/A.jsonl" }));
+    expect(snapshot().contextPct).toBe(42); // First saved path is the same logical session.
+    store.dispatch(sessionPathUpdated({ sessionId: "A", sessionPath: "/B.jsonl" }));
+    expect(snapshot().contextPct).toBe(0);
+    known();
+    store.dispatch(sessionDisconnected("A"));
+    expect(snapshot().contextPct).toBe(0);
+    known();
+    store.dispatch(sessionConnecting("A"));
+    expect(snapshot().contextPct).toBe(0);
+    known();
+    store.dispatch(sessionRestorationStarted("A"));
+    expect(snapshot().contextPct).toBe(0);
+    expect(snapshot("B").contextPct).toBe(73);
+    expect(snapshot("missing").contextPct).toBe(0);
+  });
+
   it("publishes capacity-only updates, preserves lifecycle and isolates model/session replacement", () => {
     const store = createTestStore();
     for (const sessionId of ["A", "B"]) {

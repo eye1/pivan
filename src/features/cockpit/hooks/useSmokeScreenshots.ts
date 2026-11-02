@@ -7,9 +7,10 @@ export function useSmokeScreenshots(
   workspaceRoot: string,
   taskPath: string,
   metadata: { files: TaskScreenshot[]; error: string | null },
+  selectedName: string | null,
+  onSelected: (name: string) => void,
 ) {
   const { files } = metadata;
-  const [selection, setSelection] = useState({ files, name: files[0]?.name ?? null });
   const [image, setImage] = useState<{
     request: string;
     files: TaskScreenshot[];
@@ -19,21 +20,10 @@ export function useSmokeScreenshots(
   const pendingRead = useRef<{ request: string; promise: Promise<string> } | null>(null);
   const context = `${workspaceRoot}\n${taskPath}`;
 
-  // Adjust local selection/resources to changed metadata before rendering stale evidence.
-  if (selection.files !== files) {
-    setSelection({
-      files,
-      name: files.some((file) => file.name === selection.name)
-        ? selection.name
-        : (files[0]?.name ?? null),
-    });
-    if (
-      image &&
-      !files.some((file) => image.request === `${context}\n${file.name}\n${file.version}`)
-    )
-      setImage(null);
-  }
-  const current = files.find((file) => file.name === selection.name) ?? files[0] ?? null;
+  // Fallback is a projection, not a gesture: hidden/loading/error lists never erase intent.
+  if (image && !files.some((file) => image.request === `${context}\n${file.name}\n${file.version}`))
+    setImage(null);
+  const current = files.find((file) => file.name === selectedName) ?? files[0] ?? null;
   const name = current?.name ?? null;
   const version = current?.version ?? null;
   const request = `${context}\n${name}\n${version}`;
@@ -81,7 +71,7 @@ export function useSmokeScreenshots(
       const next = files[index + offset];
       if (next) {
         setImage(null);
-        setSelection({ files, name: next.name });
+        onSelected(next.name);
       }
     },
     decodeFailed: () => {

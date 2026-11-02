@@ -256,6 +256,61 @@ function reply(f: ReturnType<typeof fixture>, responseId: unknown, data: unknown
 }
 
 describe("session event application workflow", () => {
+  it.each(["new_session", "switch_session", "resume_session", "fork", "clone"])(
+    "clears context on %s and explicit same-path logical identity replacement",
+    async (command) => {
+      const f = fixture();
+      const workflow = f.start();
+      await workflow.ready;
+      const respond = (command: string, data: unknown, success = true) =>
+        f.handlers.handleResponse!({ sessionId: "s1", command, data, success });
+      const samples = () => f.present.filter((event) => event.kind === "contextPct");
+      respond("get_state", { sessionId: "A", sessionFile: "/same" });
+      respond("get_session_stats", { contextUsage: { percent: 42 } });
+      respond(command, {}, false);
+      expect(samples()).toEqual([{ kind: "contextPct", value: 42 }]);
+      respond(command, {});
+      expect(samples().at(-1)).toEqual({ kind: "contextPct", value: 0 });
+      // A late pre-switch sample cannot seed the replacement before identity refresh.
+      respond("get_session_stats", {
+        sessionId: "A",
+        sessionFile: "/same",
+        contextUsage: { percent: 99 },
+      });
+      respond("get_state", undefined);
+      respond("get_session_stats", { contextUsage: { percent: 99 } });
+      expect(samples().at(-1)).toEqual({ kind: "contextPct", value: 0 });
+      respond("get_state", { sessionId: "A", sessionFile: "/same" });
+      respond("get_session_stats", { contextUsage: { percent: 42 } });
+      respond("get_state", { sessionId: "B", sessionFile: "/same" });
+      expect(samples().at(-1)).toEqual({ kind: "contextPct", value: 0 });
+      workflow.dispose();
+    },
+  );
+
+  it("retains a stats-first sample through initial identity discovery and partial state refresh", async () => {
+    const f = fixture();
+    const workflow = f.start();
+    await workflow.ready;
+    const respond = (command: string, data: unknown) =>
+      f.handlers.handleResponse!({ sessionId: "s1", command, data, success: true });
+    respond("get_session_stats", { contextUsage: { percent: 42 } });
+    respond("get_state", { sessionId: "A", sessionFile: "/A" });
+    respond("get_state", undefined);
+    respond("get_state", { sessionId: "A" });
+    respond("get_state", { sessionFile: "/A" });
+    respond("get_session_stats", {
+      sessionId: "foreign",
+      sessionFile: "/A",
+      contextUsage: { percent: 99 },
+    });
+    respond("get_session_stats", undefined);
+    expect(f.present.filter((event) => event.kind === "contextPct")).toEqual([
+      { kind: "contextPct", value: 42 },
+    ]);
+    workflow.dispose();
+  });
+
   it("waits for every listener and attachment before receipt effects, with retained baseline exclusions", async () => {
     const f = fixture({ reconcileReceipts: vi.fn(async () => true) }, 24);
     const seed = {

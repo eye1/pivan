@@ -112,16 +112,26 @@ of production multi-GiB growth or prevention of every WebKit termination.
 ## Local smoke screenshot projection (T1180)
 
 Smoke is always available after Friction, including for empty tasks.
-It projects the Cockpit task identity, not Sidebar selection. A context-keyed,
-viewer owns transient selection/selected bytes; a single Cockpit-local metadata
-hook supplies both the positive-only Smoke total badge and the viewer (T1195).
+It projects the Cockpit task identity, not Sidebar selection. Nonpersisted `uiPrefs`
+remembers a selected filename per open numeric Cockpit session, guarded by its RPC,
+workspace and task identity (T1494). User navigation writes that single owner through
+a current-registration/context check; removal, unregister, remapping and task/workspace
+replacement invalidate affected bookmarks. Idle and artifact clearing are not closure.
+Rail switches, Cockpit unmount and switching still-open sessions preserve independent
+positions, even on the same task. There is no disk or frontend-reset recovery contract.
+A session/context-keyed active viewer owns only disposable image resources; a single
+Cockpit-local metadata hook supplies both the positive-only Smoke total badge and the
+viewer (T1195).
 Serialized discovery refreshes 2 seconds after settlement across selected tabs
 while the Cockpit is mounted and document-visible. Missing/changed context,
 listing failure and hiding clear the count; late or hidden results are rejected.
 Only active Smoke mounts the image reader/viewer; background counts never read
 or decode image bytes. No persisted image cache or Session lifecycle change. Filename identity stays selected on arrival;
 mtime/name order, Previous/Next boundaries, unavailable/deleted/error/empty states
-are explicit. Reopening reads fresh facts. Late context/read completions cannot
+are explicit. Missing filenames derive the first-available fallback; no metadata
+completion writes UI intent, so transient loading/hidden/error lists never erase a
+bookmark. A filename that reappears can resume until another gesture replaces it.
+Reopening reads fresh facts and resolves the remembered name against current metadata. Late context/read completions cannot
 publish into a different task, and unchanged versions reuse decoded evidence.
 
 Typed `list_task_screenshots` / `read_task_screenshot` transport runs blocking native

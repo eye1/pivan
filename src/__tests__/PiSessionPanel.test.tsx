@@ -108,19 +108,7 @@ function createStore(overrides: Record<string, unknown> = {}) {
         markdownModeByTabId: {},
         cockpitVisible: false,
       },
-      uiPrefs: {
-        sidebarView: "tasks",
-        sidebarWidth: 280,
-        hideDone: false,
-        activeCockpitRailPanel: "session",
-        notifications: [],
-        workspaceError: null,
-        sidebarHidden: false,
-        defaultPiModel: null,
-        defaultPiThinkingLevel: null,
-        cockpitVisible: false,
-        recentsPickerVisible: false,
-      },
+
       harness: {
         sessionStatuses: {},
         sessionActivity: {},
@@ -145,6 +133,11 @@ function createStore(overrides: Record<string, unknown> = {}) {
       piRpc: { sessions: {} },
       diffRecords: { byId: {}, order: [], bySessionId: {}, byPath: {} },
       ...overrides,
+      uiPrefs: {
+        ...uiPrefsSlice.reducer(undefined, { type: "@@INIT" }),
+        sidebarWidth: 280,
+        ...((overrides.uiPrefs as object) ?? {}),
+      },
     } as any,
   });
 }

@@ -49,6 +49,72 @@ describe("handlePiRpcResponse extra branches", () => {
     vi.clearAllMocks();
   });
 
+  it.each([
+    undefined,
+    null,
+    {},
+    { contextUsage: null },
+    ...[undefined, null, "42", -1, NaN, Infinity, -Infinity].map((percent) => ({
+      contextUsage: { percent },
+    })),
+  ])("omits unavailable stats context samples: %j", (data) => {
+    const setters = makeSetters();
+    handlePiRpcResponse({
+      payload: { sessionId: "sid-1", command: "get_session_stats", data },
+      sessionId: "sid-1",
+      dispatch: vi.fn(),
+      setters,
+      setRpcCommands: vi.fn(),
+    });
+    expect(setters.setContextPct).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    undefined,
+    null,
+    {},
+    { contextWindow: 100 },
+    { tokensUsed: 42 },
+    ...[null, "42", -1, NaN, Infinity].map((tokensUsed) => ({ tokensUsed, contextWindow: 100 })),
+    ...[null, "100", 0, -1, NaN, Infinity].map((contextWindow) => ({
+      tokensUsed: 42,
+      contextWindow,
+    })),
+    { tokensUsed: Number.MAX_VALUE, contextWindow: Number.MIN_VALUE },
+  ])("omits unavailable state context samples: %j", (data) => {
+    const setters = makeSetters();
+    handlePiRpcResponse({
+      payload: { sessionId: "sid-1", command: "get_state", data },
+      sessionId: "sid-1",
+      dispatch: vi.fn(),
+      setters,
+      setRpcCommands: vi.fn(),
+    });
+    expect(setters.setContextPct).not.toHaveBeenCalled();
+  });
+
+  it.each([0, 17, 42, 150])(
+    "accepts valid %s percent while preserving independent stats",
+    (percent) => {
+      const setters = makeSetters();
+      for (const [command, data] of [
+        ["get_session_stats", { contextUsage: { percent }, cost: 1.25, assistantMessages: 7 }],
+        ["get_state", { tokensUsed: percent, contextWindow: 100 }],
+      ] as const) {
+        handlePiRpcResponse({
+          payload: { sessionId: "sid-1", command, data },
+          sessionId: "sid-1",
+          dispatch: vi.fn(),
+          setters,
+          setRpcCommands: vi.fn(),
+        });
+        expect(setters.setContextPct).toHaveBeenLastCalledWith(percent);
+      }
+      expect(setters.setSessionCost).toHaveBeenCalledWith(1.25);
+      expect(setters.setTurnCount).toHaveBeenCalledWith(7);
+    },
+  );
+
   it("projects confirmed resumed thinking including off, never substituting a capability list", () => {
     const setters = makeSetters();
     for (const thinkingLevel of ["high", "off"]) {

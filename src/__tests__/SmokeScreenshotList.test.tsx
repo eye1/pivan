@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useSmokeScreenshotList } from "../features/cockpit/hooks/useSmokeScreenshotList";
@@ -31,6 +32,7 @@ function Surface({
   tab?: CockpitTabId;
 }) {
   const metadata = useSmokeScreenshotList(workspaceRoot, taskPath);
+  const [selectedName, onSelected] = useState<string | null>(null);
   return (
     <>
       <TaskCockpitTabs
@@ -44,7 +46,14 @@ function Surface({
         onSelectTab={() => {}}
       />
       {tab === "smoke-screenshots" && (
-        <SmokeScreenshots workspaceRoot={workspaceRoot} taskPath={taskPath} metadata={metadata} />
+        <SmokeScreenshots
+          workspaceRoot={workspaceRoot}
+          taskPath={taskPath}
+          metadata={metadata}
+          sessionKey="test-session"
+          selectedName={selectedName}
+          onSelected={onSelected}
+        />
       )}
     </>
   );
