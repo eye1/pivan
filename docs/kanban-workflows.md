@@ -173,6 +173,14 @@ win; headings grant no action authority. The exact pending-only merge handoff st
 in delivery, while optional reports, attributed completion and scheduler-owned
 resources are finishing guidance, not startup checkpoints.
 
+Normal execution routes cumulative scope/workflow decisions to the already-required
+[rh-task material-scope boundary](../src-tauri/harness-skills/.agents/skills/rh-task/SKILL.md#material-scope-changes-require-operator-approval).
+The session judges materiality and obtains scoped operator consent through existing
+operator input/needs-operator controls; there is no new classifier, schema or approval
+state machine. Bounded adaptation/diagnosis/necessary repair remains autonomous inside
+the approved outcome and independent gates. Rendered-contract tests prove routing and
+compatibility, not future model obedience or installed adoption.
+
 `prompts/kanbanDispatcherPrompt.ts` owns feature-local context and stage guidance.
 The native corpus supplies `src-tauri/harness-prompts/kanban-dispatcher.md` for actual
 Start dispatch. The synchronous compatibility renderer keeps a feature-local fixed shell to
