@@ -331,9 +331,8 @@ it("forwards session-owned response measurements through the connected General w
   expect(screen.getByLabelText("Session call statistics").textContent).not.toContain("Retrying");
   const statistics = screen.getByLabelText("Session call statistics");
   expect(statistics.textContent).toMatch(/Avg first1s.*Output14\.3 tok\/s/);
-  expect(
-    statistics.querySelector(".cockpit-call-statistics-storage")?.getAttribute("title"),
-  ).toContain("saved summary restored");
+  expect(statistics.querySelector(".cockpit-call-statistics-storage")).toBeNull();
+  expect(statistics.textContent).not.toMatch(/Saved|Restored|Saving|Ephemeral|Unavailable/);
   expect(statistics.textContent).not.toMatch(/\b2\/[24]\b/);
   expect(Array.from(statistics.querySelectorAll("dt"), (entry) => entry.textContent)).toEqual([
     "Cost",
@@ -1913,7 +1912,7 @@ describe("TaskCockpitPane — with data", () => {
     expect(row.textContent).toContain("Cost$0.21");
     expect(row.textContent).toContain("Total2m 05s");
     for (const [field, label] of [
-      ["Avg first", "1s"],
+      ["Avg first", "1.3s"],
       ["Idle", "1m 18s"],
       ["Model wait", "1h 01m"],
       ["Model stream", "37s"],

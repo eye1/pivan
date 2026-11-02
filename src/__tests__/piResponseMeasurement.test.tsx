@@ -102,7 +102,7 @@ describe("session statistics scalar projection", () => {
       "Timing breakdown differs from total",
     );
     expect(widget.textContent).not.toContain("Observed attempts since collection began");
-    expect(screen.getByText("Restored").title).toContain("saved summary restored");
+    expect(widget.querySelector(".cockpit-call-statistics-storage")).toBeNull();
     expect(document.querySelector("[aria-live]")).toBeNull();
   });
   it.each([
@@ -117,7 +117,7 @@ describe("session statistics scalar projection", () => {
     [3_599_999, "59m 59s"],
     [3_600_000, "1h 00m"],
     [3_660_000, "1h 01m"],
-  ])("renders all six duration fields for %i ms as %s without changing raw values", (ms, label) => {
+  ])("retains the five timing/Total formats for %i ms as %s", (ms, label) => {
     const fixture = callStatisticsFixture();
     const statistics = {
       ...fixture,
@@ -142,14 +142,7 @@ describe("session statistics scalar projection", () => {
         cost={0.21}
       />,
     );
-    for (const field of [
-      "Avg first",
-      "Total",
-      "Idle",
-      "Model wait",
-      "Model stream",
-      "Tool execute",
-    ]) {
+    for (const field of ["Total", "Idle", "Model wait", "Model stream", "Tool execute"]) {
       expect(screen.getByText(field).nextElementSibling?.textContent).toBe(label);
     }
     expect(statistics.summary.firstMsSum / statistics.summary.firstMeasuredCount).toBe(ms);
@@ -158,9 +151,67 @@ describe("session statistics scalar projection", () => {
     expect(screen.getByText("14.3 tok/s")).toBeTruthy();
     expect(screen.getByText("$0.21")).toBeTruthy();
     expect(screen.getByText("Calls").nextElementSibling?.textContent).toBe("5");
-    expect(screen.getByText("Avg first").parentElement?.textContent).toBe(`Avg first${label}`);
     expect(screen.getByText("Output").parentElement?.textContent).toBe("Output14.3 tok/s");
-    expect(screen.getByText("Restored")).toBeTruthy();
+    expect(document.querySelector(".cockpit-call-statistics-storage")).toBeNull();
+  });
+  it.each([
+    [0, "0s"],
+    [49, "0s"],
+    [50, "0.1s"],
+    [999, "1s"],
+    [1000, "1s"],
+    [1250, "1.3s"],
+    [37_600, "37.6s"],
+    [59_949, "59.9s"],
+    [59_950, "1m 00s"],
+    [60_000, "1m 00s"],
+    [68_400, "1m 08.4s"],
+    [78_400, "1m 18.4s"],
+    [3_599_949, "59m 59.9s"],
+    [3_599_950, "1h 00m"],
+    [3_600_000, "1h 00m"],
+    [3_630_000, "1h 00m"],
+    [3_660_000, "1h 01m"],
+    [36_660_000, "10h 11m"],
+  ])("renders Avg first %i ms as %s without mutating measurements", (ms, label) => {
+    const fixture = callStatisticsFixture();
+    const statistics = {
+      ...fixture,
+      summary: {
+        ...fixture.summary,
+        firstMsSum: ms * 2,
+        firstMeasuredCount: 2,
+        durationMsSum: Math.max(fixture.summary.durationMsSum, ms * 3),
+      },
+    };
+    const before = structuredClone(statistics);
+    render(<CockpitCallStatistics statistics={statistics} />);
+    expect(screen.getByText("Avg first").nextElementSibling?.textContent).toBe(label);
+    expect(statistics).toEqual(before);
+  });
+  it("rounds the arithmetic average, not individual samples, and distinguishes measured zero", () => {
+    const fixture = callStatisticsFixture();
+    const view = render(
+      <CockpitCallStatistics
+        statistics={{ ...fixture, summary: { ...fixture.summary, firstMsSum: 2501 } }}
+      />,
+    );
+    expect(screen.getByText("Avg first").nextElementSibling?.textContent).toBe("1.3s");
+    view.rerender(
+      <CockpitCallStatistics
+        statistics={{ ...fixture, summary: { ...fixture.summary, firstMsSum: 0 } }}
+      />,
+    );
+    expect(screen.getByText("Avg first").nextElementSibling?.textContent).toBe("0s");
+    view.rerender(
+      <CockpitCallStatistics
+        statistics={{
+          ...fixture,
+          summary: { ...fixture.summary, firstMsSum: 0, firstMeasuredCount: 0 },
+        }}
+      />,
+    );
+    expect(screen.getByText("Avg first").nextElementSibling?.textContent).toBe("—");
   });
   it("keeps every descriptor in order with unavailable values", () => {
     render(<CockpitCallStatistics />);
@@ -187,13 +238,13 @@ describe("session statistics scalar projection", () => {
   it("never projects coverage counts across partial, full, zero and missing measurement states or rerenders", () => {
     const fixture = callStatisticsFixture();
     const view = render(<CockpitCallStatistics statistics={fixture} />);
-    const assertNoCoverage = () => {
+    const assertNoCoverage = (average: string) => {
       const widget = screen.getByLabelText("Session call statistics");
       expect(widget.textContent).not.toMatch(/\b2\/[45]\b/);
-      expect(screen.getByText("Avg first").parentElement?.textContent).toBe("Avg first1s");
+      expect(screen.getByText("Avg first").parentElement?.textContent).toBe(`Avg first${average}`);
       expect(screen.getByText("Output").parentElement?.textContent).toBe("Output14.3 tok/s");
     };
-    assertNoCoverage();
+    assertNoCoverage("1.3s");
     const partial = {
       ...fixture,
       summary: {
@@ -209,7 +260,7 @@ describe("session statistics scalar projection", () => {
       },
     };
     view.rerender(<CockpitCallStatistics statistics={partial} />);
-    assertNoCoverage();
+    assertNoCoverage("1s");
     view.rerender(
       <CockpitCallStatistics
         statistics={{
@@ -246,7 +297,7 @@ describe("session statistics scalar projection", () => {
     expect(screen.getByText("Avg first").parentElement?.textContent).toBe("Avg first—");
     expect(screen.getByText("Output").parentElement?.textContent).toBe("Output—");
   });
-  it("keeps empty, missing and valid zero usage distinct and reports unavailable persistence", () => {
+  it("keeps empty, missing and valid zero usage distinct without a persistence caption", () => {
     const fixture = callStatisticsFixture();
     const empty = { ...fixture, summary: { ...fixture.summary, outputTokensSum: 0 } };
     const view = render(<CockpitCallStatistics statistics={empty} />);
@@ -270,32 +321,52 @@ describe("session statistics scalar projection", () => {
     expect(document.querySelector(".cockpit-call-statistics-storage")).toBeNull();
     expect(screen.getByText("Calls").parentElement?.textContent).toBe("Calls5");
     view.rerender(<CockpitCallStatistics />);
-    expect(screen.getByText("Unavailable").title).toContain("Collection unavailable");
+    expect(screen.queryByText("Unavailable")).toBeNull();
+    expect(screen.getByText("Calls").nextElementSibling?.textContent).toBe("—");
   });
-  it.each([
-    ["saved", false, "Saved", "Saved locally."],
-    ["saved", true, "Restored", "saved summary restored"],
-    ["loading", false, "Saving…", "Saving/restoring local summary."],
-    ["ephemeral", false, "Ephemeral", "Ephemeral (not yet saved)."],
-  ] as const)(
-    "retains %s persistence status and provenance",
-    (persistence, restored, label, title) => {
-      render(
-        <CockpitCallStatistics statistics={callStatisticsFixture({ persistence, restored })} />,
-      );
-      expect(screen.getByText(label).title).toContain(title);
-      expect(document.querySelectorAll(".cockpit-call-statistics-storage")).toHaveLength(1);
+  it.each(["saved", "loading", "ephemeral", "unavailable"] as const)(
+    "omits status markup, tooltip and focus target across %s/restored transitions",
+    (persistence) => {
+      const view = render(<CockpitCallStatistics />);
+      const assertMetricsOnly = (calls: string) => {
+        const metrics = document.querySelector(".cockpit-call-statistics-metrics")!;
+        expect(metrics.children).toHaveLength(1);
+        const primary = metrics.querySelector("dl")!;
+        expect(primary.children).toHaveLength(5);
+        expect(Array.from(primary.querySelectorAll("dt"), (entry) => entry.textContent)).toEqual([
+          "Cost",
+          "Cache hit",
+          "Calls",
+          "Avg first",
+          "Output",
+        ]);
+        expect(metrics.querySelectorAll('[tabindex="0"]')).toHaveLength(5);
+        expect(metrics.querySelector(".cockpit-call-statistics-storage")).toBeNull();
+        expect(metrics.textContent).not.toMatch(/Saved|Restored|Saving|Ephemeral|Unavailable/);
+        expect(
+          metrics.querySelector('[title*="saved summary"], [title*="Collection unavailable"]'),
+        ).toBeNull();
+        expect(screen.getByText("Calls").nextElementSibling?.textContent).toBe(calls);
+      };
+      assertMetricsOnly("—");
+      for (const restored of [false, true]) {
+        const statistics = callStatisticsFixture({ persistence, restored });
+        const before = structuredClone(statistics);
+        view.rerender(<CockpitCallStatistics statistics={statistics} />);
+        assertMetricsOnly("5");
+        expect(statistics).toEqual(before);
+        for (const row of document.querySelectorAll<HTMLElement>(
+          '.cockpit-call-statistics-metrics [tabindex="0"]',
+        )) {
+          row.focus();
+          expect(document.activeElement).toBe(row);
+          expect(row.title).not.toBe("");
+        }
+        view.rerender(<CockpitCallStatistics />);
+        assertMetricsOnly("—");
+      }
     },
   );
-  it("updates the storage badge across unavailable and retained status transitions", () => {
-    const fixture = callStatisticsFixture({ persistence: "unavailable", restored: false });
-    const view = render(<CockpitCallStatistics statistics={fixture} />);
-    expect(document.querySelector(".cockpit-call-statistics-storage")).toBeNull();
-    view.rerender(<CockpitCallStatistics statistics={{ ...fixture, persistence: "saved" }} />);
-    expect(screen.getByText("Saved")).toBeTruthy();
-    view.rerender(<CockpitCallStatistics statistics={fixture} />);
-    expect(document.querySelector(".cockpit-call-statistics-storage")).toBeNull();
-  });
   it("rejects malformed/inconsistent scalars, preserves legacy live facts and isolates session identity", () => {
     const good = callStatisticsFixture();
     expect(validResponseMeasurement(measurementFixture({ callStatistics: good }))).toBe(true);

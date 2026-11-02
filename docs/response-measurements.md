@@ -100,20 +100,26 @@ Existing model-rate formulas and completed timing statistics are unchanged.
 Indicators (not the compact Session status bar) retains three native scalar metrics:
 Calls, Avg first and Output, beside Cost, Cache hit, Total and the four transient phase
 totals described below. The summary's metrics region retains Cost → Cache hit → Calls →
-Avg first → Output reading order in a filled three-plus-two grid, followed by optional
-Compactions and Operator messages and subordinate storage provenance. Its coordinated
+Avg first → Output reading order in equal three-column tracks: Cost/Cache hit/Calls,
+then Avg first/Output/empty, without a sixth metric or focus stop (T1496). Optional
+Compactions and Operator messages follow; no storage-status caption is rendered. Its coordinated
 timing region centers reported Total in a four-category donut, with Model wait →
 Model stream → Tool execute → Idle duration legend (T1495). The regions sit alongside
 one another when panel width permits, then reflow as whole regions before squeezing
 metric columns. Idle is shown only in timing, not duplicated as a scalar. Total first and Response remain collected but are no longer
-rendered. Metric definitions and persistence provenance remain available by
-pointer/focus; measurement-coverage counts are retained in the summary data but
+rendered. Metric definitions remain available by pointer/focus;
+measurement-coverage counts are retained in the summary data but
 not displayed beside Avg first or Output. Metric entries wrap and provide pointer/focus
 access without per-tick live announcements. Calls are distinct observed
 response attempts, including pending work, without a pending suffix. Pending,
 retry, failure, cancelled, interrupted and incomplete counters remain collected,
 but pending annotations and Retries/Failures entries are not displayed in this row.
 First-output average is the sum of known waits divided by their measured count.
+Avg first alone rounds sub-hour seconds to the nearest tenth (positive ties upward),
+omits trailing `.0` and carries into minutes/hours before rendering, e.g. `37.6s`,
+`1m 08.4s`, `1h 00m`. At/above one hour the existing whole-minute format is unchanged.
+Measured zero renders `0s`; no measured first output renders `—`. Total and timing
+retain their existing whole-second/hour-minute formatting.
 Total first-output wait is a **subset** of total model-response time, not another
 duration to add. Total response time includes reliably observed finalized attempts
 regardless of success, stopping before tools, backoff, questions or compaction.
@@ -144,9 +150,10 @@ ID. No transcript, UI preference or task-folder writes occur. Only explicit runt
 saved-session associations trigger restore; paths/header/workspace, schema, byte and
 record bounds, numeric ranges and contribution consistency are validated. Invalid
 or unsupported storage remains unavailable and is never overwritten by delivery.
-Legacy/unsaved sessions have no invented historical timings. Summary provenance
-says whether it was restored, ephemeral, saving/restoring or unavailable; all counts
-are observations since collection began, not a claim to cover the whole transcript.
+Legacy/unsaved sessions have no invented historical timings. Summary data retains
+restored, ephemeral, saving/restoring and unavailable persistence provenance without
+a visible status caption or status-only tooltip/focus target. All counts are
+observations since collection began, not a claim to cover the whole transcript.
 
 One native worker serializes asynchronous restore and coalesced atomic replacement
 at semantic boundaries, without holding the receipt lock during IO. Epoch checks
