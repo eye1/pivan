@@ -151,7 +151,7 @@ function labeledValues(
 export function buildKanbanBranchPrSnapshot(
   metadata: Pick<KanbanMetadata, "repositories"> | null,
   allReposGitStatus: MultiRepoGitStatus | null | undefined,
-  scan: Pick<GitStatusInventory, "phase" | "error"> = {
+  scan: Pick<GitStatusInventory, "phase" | "error"> & { retainObserved?: boolean } = {
     phase: allReposGitStatus == null ? "unknown" : "ready",
     error: null,
   },
@@ -162,7 +162,8 @@ export function buildKanbanBranchPrSnapshot(
     repo.pullRequests.map((pr) => ({ repo: repo.name, pr })),
   );
   const match = matchTaskRoot(repositories, allReposGitStatus ?? []);
-  const status = scan.phase === "ready" ? match.status : null;
+  const retained = Boolean(scan.retainObserved && allReposGitStatus != null);
+  const status = scan.phase === "ready" || retained ? match.status : null;
   const uncertainty =
     scan.phase === "loading"
       ? "Checking Git status…"
@@ -172,12 +173,18 @@ export function buildKanbanBranchPrSnapshot(
           ? "Git status not yet scanned"
           : match.label;
   const dirtyFileCount = status?.files.length ?? null;
-  const dirtyTone = status ? (status.files.length ? "dirty" : "clean") : "unknown";
-  const dirtyStateLabel = status
+  const failedObservation = scan.phase === "failed" && retained;
+  const dirtyTone =
+    status && !failedObservation ? (status.files.length ? "dirty" : "clean") : "unknown";
+  const observedStateLabel = status
     ? status.files.length
       ? `${status.files.length} dirty ${status.files.length === 1 ? "file" : "files"}`
       : "Working tree clean"
     : uncertainty;
+  const dirtyStateLabel =
+    failedObservation && status
+      ? `Last known: ${observedStateLabel.toLowerCase()}`
+      : observedStateLabel;
   const singlePr = pullRequests.length === 1 ? pullRequests[0].pr : null;
 
   return {
