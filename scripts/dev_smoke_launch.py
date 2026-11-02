@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -23,6 +24,11 @@ def write_receipt(run: Path, receipt: dict) -> None:
     pending = run / "receipt.pending"
     pending.write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
     pending.replace(run / "receipt.json")
+    if receipt.get("evidenceDir"):
+        evidence = Path(receipt["evidenceDir"])
+        pending = evidence / "receipt.pending"
+        pending.write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
+        pending.replace(evidence / "receipt.json")
 
 
 def read_receipt(run: Path) -> dict:
@@ -273,8 +279,9 @@ def supervise(run: Path, timeout: float) -> int:
     signal.signal(signal.SIGINT, request_stop)
     receipt["supervisorPid"] = os.getpid()
     write_receipt(run, receipt)
+    evidence = Path(receipt.get("evidenceDir", run))
     try:
-        with (run / "launch.log").open("w") as launch_log, (run / "readiness.log").open("w") as health_log:
+        with (evidence / "launch.log").open("w") as launch_log, (evidence / "readiness.log").open("w") as health_log:
             child = subprocess.Popen(["/bin/bash", str(REPO / "launch-dev.sh"), "--foreground"], cwd=REPO, env=env, stdout=launch_log, stderr=subprocess.STDOUT)
             receipt["launchPid"] = child.pid
             write_receipt(run, receipt)
@@ -294,7 +301,7 @@ def supervise(run: Path, timeout: float) -> int:
                 raise RuntimeError("bridge/frontend readiness failed; see readiness.log")
             identity = subprocess.run(bridge + ["get-about-info"], env=env, capture_output=True, text=True, timeout=15, check=True)
             payload = json.loads(identity.stdout)
-            (run / "about.json").write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+            (evidence / "about.json").write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
             receipt["appPid"] = checked_about(payload, receipt)["pid"]
             receipt["status"] = "ready"
             write_receipt(run, receipt)
@@ -310,11 +317,36 @@ def supervise(run: Path, timeout: float) -> int:
             cleanup(child, receipt)
         except Exception as error:
             receipt.update(status="failed", cleanup=str(error))
+        if receipt["status"] == "failed" and receipt.get("taskPath"):
+            sys.path.insert(0, str(REPO / "tools/pivan-harness/runtime/agent"))
+            from task_scratch_categories import preserve
+            try:
+                preserve(receipt["taskPath"])
+                receipt["recoveryHold"] = "original disposable allocation retained as unclassified seven-day recovery"
+            except Exception as error:
+                receipt["recoveryHoldError"] = str(error)[:500]
         write_receipt(run, receipt)
     return 0 if receipt["status"] == "stopped" else 1
 
 
+def managed_paths(args):
+    """Explicit task mode; standalone --scratch never infers a task from ambient env."""
+    task = getattr(args, "task_path", None)
+    if not task:
+        return None
+    sys.path.insert(0, str(REPO / "tools/pivan-harness/runtime/agent"))
+    from task_scratch import task_scratch_path
+    root = task_scratch_path(task)
+    if Path(args.scratch) != root:
+        raise ValueError("managed --scratch must be the canonical task root")
+    disposable = task_scratch_path(task, category="disposable", create=True)
+    evidence = task_scratch_path(task, category="evidence", create=True)
+    args.scratch = str(disposable)
+    return evidence
+
+
 def start(args) -> int:
+    evidence_root = managed_paths(args)
     fixture, run = validate_paths(args.workspace, args.scratch, args.instance)
     ports = [args.port, args.hmr_port or args.port + 1, args.bridge_port]
     check_ports(ports)
@@ -338,6 +370,20 @@ def start(args) -> int:
             raise ValueError(f"{fixture_name} requires its disposable fixture and --source-harness")
         env["PIVAN_PI_RPC_SOURCE"] = "system"
     harness = source_harness_probe(env) if args.source_harness else None
+    evidence = evidence_root / args.instance if evidence_root else run
+    if evidence_root:
+        evidence.mkdir(mode=0o700)  # Fresh exclusive evidence namespace; never adopt.
+        # Cargo's supported target-dir control retains worktree/task-local mutable
+        # reuse without hiding generated bulk in the source checkout.
+        source = REPO.resolve(strict=True)
+        info = source.stat()
+        key = hashlib.sha256(json.dumps([str(source), info.st_ino, getattr(info, "st_birthtime", None)]).encode()).hexdigest()[:24]
+        build = Path(args.scratch) / ("pivan-build-" + key)
+        if build.is_symlink():
+            raise ValueError("managed build directory must not be an alias")
+        build.mkdir(mode=0o700, exist_ok=True)
+        env["CARGO_TARGET_DIR"] = str(build)
+        env["PIVAN_STATE_LOG_DIR"] = str(evidence / "state-log")
     run.mkdir(mode=0o700)
     for name in ("home", "tmp", "bin", "repositories", "worktrees"):
         (run / name).mkdir()
@@ -352,12 +398,15 @@ def start(args) -> int:
     selection = run / "home/Library/Application Support/com.pivan.app/workspace.json"
     selection.parent.mkdir(parents=True)
     selection.write_text(json.dumps({"workspaceRoot": str(fixture)}) + "\n", encoding="utf-8")
-    receipt = {"schema": SCHEMA, "status": "starting", "workspace": str(fixture), "runDir": str(run), "home": env["HOME"], "instance": args.instance, "ports": ports, "launchLog": str(run / "launch.log")}
+    receipt = {"schema": SCHEMA, "status": "starting", "workspace": str(fixture), "runDir": str(run), "home": env["HOME"], "instance": args.instance, "ports": ports, "launchLog": str(evidence / "launch.log")}
+    if evidence_root:
+        receipt.update(evidenceDir=str(evidence), disposableDir=str(run), buildDir=env["CARGO_TARGET_DIR"], taskPath=str(args.task_path),
+                       resourcePolicy="compact evidence seven days; registered runtime/build six hours after canonical closure; Cargo validates incremental inputs; npm/Pi dependencies remain checkout-local")
     if harness is not None:
         receipt["harness"] = harness
         print(f"Source harness probe passed: {harness['cli']} (Python {harness['python']}); native invocation not yet proven", flush=True)
     write_receipt(run, receipt)
-    with (run / "supervisor.log").open("w") as log:
+    with (evidence / "supervisor.log").open("w") as log:
         supervisor = subprocess.Popen([sys.executable, "-I", "-B", str(Path(__file__).resolve()), "_supervise", str(run), str(args.timeout)], env=env, cwd=REPO, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
     print(f"Launch initiated; receipt: {run / 'receipt.json'}", flush=True)
     deadline = time.monotonic() + args.timeout + 35
@@ -400,6 +449,7 @@ def main() -> int:
     launch = commands.add_parser("start", help="launch and return only after matching app readiness")
     for name in ("workspace", "scratch", "instance"):
         launch.add_argument("--" + name, required=True)
+    launch.add_argument("--task-path", help="explicit managed task identity; resolve evidence/disposable with source tooling")
     launch.add_argument("--source-harness", action="store_true", help="use and probe only this checkout's source harness (no installed fallback)")
     launch.add_argument("--rpc-fixture", choices=("simple-kanban", "operator-messages", "guided-prompt-capture", "task-created", "task-ready", "task-create-session"), help="explicit disposable provider-free fixture; never inherited")
     launch.add_argument("--port", type=int, required=True)

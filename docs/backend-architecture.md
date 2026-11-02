@@ -1080,7 +1080,7 @@ moved, not copied; command names, field omission/nulls and JSONL schema-v1 stay 
   sweeps run one hour after completion, independently of Pi and Remote CI. CI/lifecycle
   events, helper deadlines, skips and failures cannot accelerate cleanup. The helper
   owns current canonical status/`Closed at` eligibility: six hours for physical
-  worktrees/registrations, 48 elapsed hours for scratch and seven days for associated origin refs.
+  worktrees/registrations and positively registered disposable scratch; seven days for evidence/default/unclassified scratch and associated origin refs. Category proof failure retains the shorter target; seven-day root expiry keeps its existing concrete safeguards. Producer recovery holds only downgrade genuine disposable allocations to the default, without changing closure age or upgrading on reuse.
   T1459 replaces scheduled Git lifecycle/history/committedness, board corroboration,
   first-observed grace and origin committer-tip clocks with that one owner-written
   instant. Missing/duplicate/malformed/future essential state retains; no automatic

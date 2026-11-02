@@ -120,8 +120,7 @@ env -u BASH_ENV -u ENV scripts/launch_dev_smoke.sh stop \
 ```
 
 The scratch root is explicit existing input, not necessarily Pivan task scratch.
-For managed sessions use `pivan-harness task-scratch path "$PIVAN_TASK_PATH" --create`
-instead of `mktemp`; no fixture requires managing the contribution through Pivan.
+For managed sessions resolve canonical root and both [categories](task-scratch.md#explicit-recovery-and-disposable-categories) with compatible tooling; put the fixture inside the resolved disposable category. Add `--task-path "$PIVAN_TASK_PATH"` and pass the canonical root as `--scratch`. The launcher verifies that exact identity and resolves category paths itself: runtime/HOME/temporary copies and isolated per-worktree Cargo target output go to disposable, compact logs/receipt/about/state logs directly to evidence. Its receipt reports both roots and the build location. Failure conservatively holds the current disposable allocation as seven-day recovery, retaining original bytes rather than copying a bulky run. No closure clock is renewed. Standalone explicit-scratch mode and fixture independence remain unchanged.
 If the fixture is inside a repository (including canonical task scratch), initialize
 its own disposable Git repository and local bare origin before app launch, and verify
 `git -C <fixture> rev-parse --show-toplevel` equals that fixture. Otherwise native Git
@@ -139,8 +138,7 @@ state logs, repository/worktree roots and a `receipt.json` under that instance.
 No operator settings, Pi sessions or credentials are copied. Child environment is
 allowlisted: executable PATH, locale and selected Apple SDK settings are retained;
 Cargo/Rustup roots are resolved before HOME changes, and a python3-only adapter
-retains the interpreter selected by `python_runtime.sh`. Checkout build/dependency
-caches and those explicit toolchain roots remain shared prerequisites. Missing tools
+retains the interpreter selected by `python_runtime.sh`. The explicit Cargo/Rustup toolchain roots remain prerequisites. Managed Cargo outputs are task/worktree-isolated in disposable storage; standalone mode preserves checkout defaults. Checkout-local npm/bundled-Pi dependencies remain concrete package-resolution exceptions, not blanket permission for all build/smoke bulk; [resource placement](task-scratch.md#explicit-recovery-and-disposable-categories) owns exception/reuse limits. Missing tools
 fail with diagnostics; prepare dependencies first. This is routing/state isolation,
 **not a security sandbox** for arbitrary fixture code, toolchain config or executables.
 Never supply live task content for execution or interact with the operator app.
@@ -378,7 +376,7 @@ Use Pivan's in-app self-snapshot bridge for normal task screenshots. It renders 
 SCREENSHOT=$(PIVAN_CAPTURE_BRIDGE_PORT=17654 scripts/capture_app_window.sh)
 ```
 
-Without an output argument, the helper creates a unique timestamp/UUID PNG under canonical task scratch `screenshots/`; full task/workspace context is required. Explicit output paths remain supported for generic captures. Native capture publishes a validated hidden temporary with atomic rename so partial files do not appear in the viewer. The helper captures the Pivan app instance that owns the selected bridge port. The optional second argument is retained only for backwards compatibility and is ignored; pass a CSS selector as the third argument to capture a specific DOM subtree.
+Without an output argument, the helper creates a unique timestamp/UUID PNG under tooling-resolved canonical task scratch `evidence/screenshots/`; full task/workspace context is required. Explicit output paths remain supported for generic captures. Native capture publishes a validated hidden temporary with atomic rename so partial files do not appear in the viewer. The helper captures the Pivan app instance that owns the selected bridge port. The optional second argument is retained only for backwards compatibility and is ignored; pass a CSS selector as the third argument to capture a specific DOM subtree.
 
 `capture_app_window.sh`:
 
@@ -396,7 +394,7 @@ Smoke should prove the changed behavior and adjacent affected surfaces; a clean
 build alone is not smoke. Task-managed work additionally follows its own workspace/
 epic smoke and approval policy; this mechanics guide does not define an epic gate.
 
-- **Visual UI behavior:** launch the app, exercise the changed behavior end to end and adjacent surfaces likely to regress, save a unique completed screenshot under canonical task scratch `screenshots/`, inspect it and record exact local reference plus visible state and pass/fail rationale.
+- **Visual UI behavior:** launch the app, exercise the changed behavior end to end and adjacent surfaces likely to regress, save a unique completed screenshot under canonical task scratch `evidence/screenshots/` (saved legacy root screenshot records remain valid), inspect it and record exact local reference plus visible state and pass/fail rationale.
 - **Non-visual or docs-only behavior:** screenshots can be omitted only when they would not prove the change better than textual evidence. Record `Screenshot: not applicable — <reason>` and alternate evidence such as link checks, grep output, rendered-doc inspection, bridge assertions, DOM snapshots, memory output, or command logs.
 - **Capture failures:** repeated screenshot failure is not completion evidence by itself. Record a valid PNG path or an explicit operator-accepted blocker/fallback with `capture_app_window.sh` and `prod_app_identity.sh` diagnostics.
 - **Optional managed task evidence:** after inspecting automatic captures, run `pivan-harness pr-smoke-assets --source-worktree "/absolute/source-worktree" --task <TNNNN> --task-path "$PIVAN_TASK_PATH" --label "<scenario>" --screenshot <absolute-path> --analysis "<actual visual inspection result>"`. See [CLI inputs and records](pivan-harness-cli.md#gui-prompt-helper-commands). Standalone contributors record the same scenario, tested revision, capture and actual inspection outcome in PR text without needing this task helper. Copy printed `Local smoke evidence: {...}` records into durable task/PR text. Images are local-only, temporary, not remotely viewable and expire with unchanged scratch retention; never commit/upload new screenshots. Records preserve scenario, source, task-confined reference, capture/inspection outcomes, analysis and inspection timestamp/hash after expiration. Historical GitHub assets remain unchanged; failure/fallback and unrelated delivery gates still bind.

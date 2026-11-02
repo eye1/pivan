@@ -304,7 +304,13 @@ def scratch_preflight(root, scratch, safety):
         raise ValueError("scratch mount/device boundary")
     if identity[2] != stat.S_IFDIR:
         raise ValueError("root task scratch is not a physical directory")
-    return identities.current(scratch), [identities.current(path) for path in (root, root / "tmp", scratch.parent)]
+    parents = [root]
+    for part in scratch.relative_to(root).parts[:-1]:
+        parents.append(parents[-1] / part)
+    for path in parents:
+        if path_identity(path)[0] != identity[0]:
+            raise ValueError("scratch ancestor mount/device boundary")
+    return identities.current(scratch), [identities.current(path) for path in parents]
 
 
 def scratch_candidates(root, tasks):
@@ -360,6 +366,24 @@ def inspect(root, now, ledger, app_pid=None, parent_stream=None, *, tasks=None, 
         rows.append(row)
         if on_row:
             on_row(row)
+        # Once the seven-day whole root is eligible it subsumes categories. At
+        # earlier opportunities only positive disposable allocation can shorten
+        # age; an old directory bearing that name remains unclassified.
+        if task is not None and row["state"] in ("retained", "nonterminal"):
+            target = task_scratch_path(task, root) / "disposable"
+            if not os.path.lexists(target):
+                continue
+            category_row = {"task": row["task"], "category": "disposable", "target": str(target), "state": "skipped"}
+            try:
+                from task_scratch_categories import verify
+                with planning():
+                    category_row["categoryProof"] = verify(task, "disposable", root)
+                    category_row.update(plan_scratch(checklist, metadata, revision, now, category="disposable"))
+            except (OSError, ValueError, TypeError, KeyError) as exc:
+                category_row["reason"] = "unclassified disposable preserved: " + str(exc)[:400]
+            rows.append(category_row)
+            if on_row:
+                on_row(category_row)
     return rows, records
 
 
@@ -369,22 +393,35 @@ def apply_candidate(root, root_fd, fd, ledger, row, record, now, app_pid, parent
     mutation_started = False
     try:
         scratch = task_scratch_path(task, root)
+        category = row.get("category")
+        if category is not None:
+            if category != "disposable":
+                raise ValueError("unsupported scratch effect category")
+            from task_scratch_categories import verify
+            proof = verify(task, category, root)
+            if proof != row.get("categoryProof"):
+                raise ValueError("category allocation changed since observation; preserve")
+            scratch = scratch / category
         safety = legacy_safety()
         scratch_proof = scratch_preflight(root, scratch, safety) if os.path.lexists(scratch) else None
         if scratch_proof is None:
             row.update(state="retained", reason="task resources already absent")
             return
+        if category and not identities.same(scratch_proof[0], proof["identities"]["target"]):
+            raise ValueError("category target changed before effect")
         def recheck():
             if cancelled(app_pid, parent_stream):
                 raise ValueError("workspace sweep cancelled before scratch deletion")
             verify_admission(root, root_fd)
             verify_maintenance(root, fd)
+            if category and verify(task, category, root) != proof:
+                raise ValueError("category allocation changed before deletion")
         recheck()
         ledger["reports"] = (ledger["reports"] + [{"at": iso(now), "task": row["task"], "state": "started", "resource": str(scratch)[:512]}])[-REPORT_LIMIT:]
         persist(fd, ledger)
         mutation_started = True
         remove_scratch(root, scratch, *scratch_proof, safety, before_remove=recheck)
-        row.update(state="deleted", reason="expired canonical scratch removed independently of activity/content")
+        row.update(state="deleted", reason="expired canonical " + ("disposable category" if category else "scratch") + " removed independently of activity/content")
     except (OSError, ValueError, RuntimeError, TypeError, KeyError, subprocess.SubprocessError) as exc:
         row.update(state="failed" if mutation_started else "skipped", reason=str(exc)[:500])
     ledger["reports"] = (ledger["reports"] + [{"at": iso(now), **row}])[-REPORT_LIMIT:]
@@ -551,4 +588,4 @@ def report(root, rows, now, applied):
             "nextSweepSeconds": next_seconds,
             "counts": {state: sum(row["state"] == state for row in rows) for state in states},
             "items": rows[-REPORT_LIMIT:], "omitted": max(0, len(rows) - REPORT_LIMIT),
-            "eligibility": "current canonical status/Closed at: scratch 48 hours; physical worktrees six hours; origin seven days; concrete target safeguards on apply"}
+            "eligibility": "current canonical status/Closed at: registered disposable scratch six hours; evidence/default/unclassified scratch seven days; physical worktrees six hours; origin seven days; concrete target safeguards on apply"}

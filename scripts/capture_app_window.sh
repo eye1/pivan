@@ -25,10 +25,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 sys.path.insert(0, str(Path(sys.argv[1]) / "tools/pivan-harness/runtime/agent"))
 from task_scratch import task_scratch_path, no_symlink_components
-scratch = task_scratch_path(os.environ["PIVAN_TASK_PATH"], os.environ["PIVAN_WORKSPACE_ROOT"], create=True)
+scratch = task_scratch_path(os.environ["PIVAN_TASK_PATH"], os.environ["PIVAN_WORKSPACE_ROOT"], create=True, category="evidence")
 folder = scratch / "screenshots"
 no_symlink_components(folder, scratch)
-folder.mkdir(exist_ok=True)
+folder.mkdir(mode=0o700, exist_ok=True)
 print(folder / (datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ") + "-" + uuid.uuid4().hex + ".png"))
 PY
   )
