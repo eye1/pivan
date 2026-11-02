@@ -69,6 +69,8 @@ import {
   TaskCockpitTraceTab,
 } from "./TaskCockpitArtifactPanes";
 import { SmokeScreenshots } from "./SmokeScreenshots";
+import { selectSmokeScreenshotName } from "../../../store/selectors/uiPrefsSelectors";
+import { chooseSmokeScreenshot } from "../../../store/thunks/smokeScreenshotThunks";
 import { useSmokeScreenshotList } from "../hooks/useSmokeScreenshotList";
 import { TaskCockpitDiffTab } from "./TaskCockpitDiffTab";
 import { TaskCockpitGitStateTab } from "./TaskCockpitGitStateTab";
@@ -213,6 +215,15 @@ export function TaskCockpitPane() {
   const [dispatcherError, setDispatcherError] = useState<string | null>(null);
   const workspaceRoot = workspace?.root ?? null;
   const smokeMetadata = useSmokeScreenshotList(workspaceRoot, cockpitTaskPath);
+  const selectedSmokeName = useAppSelector((state) =>
+    selectSmokeScreenshotName(
+      state,
+      liveCockpitSessionId,
+      livePiRpcSessionId,
+      workspaceRoot,
+      cockpitTaskPath,
+    ),
+  );
   const cockpitSessionFiles = includeHarnessDiffFiles
     ? cockpitSessionFilesIncludingHarness
     : defaultCockpitSessionFiles;
@@ -448,6 +459,26 @@ export function TaskCockpitPane() {
             workspaceRoot={workspaceRoot}
             taskPath={cockpitTaskPath}
             metadata={smokeMetadata}
+            sessionKey={JSON.stringify([liveCockpitSessionId, livePiRpcSessionId])}
+            selectedName={selectedSmokeName}
+            onSelected={(name) => {
+              if (
+                liveCockpitSessionId === null ||
+                !livePiRpcSessionId ||
+                !workspaceRoot ||
+                !cockpitTaskPath
+              )
+                return;
+              dispatch(
+                chooseSmokeScreenshot({
+                  cockpitSessionId: liveCockpitSessionId,
+                  rpcSessionId: livePiRpcSessionId,
+                  workspaceRoot,
+                  taskPath: cockpitTaskPath,
+                  name,
+                }),
+              );
+            }}
           />
         );
       case "diff":

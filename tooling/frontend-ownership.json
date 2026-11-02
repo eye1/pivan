@@ -570,6 +570,7 @@
         "src/store/slices/sessionsSlice.ts",
         "src/store/slices/uiPrefsSlice.ts",
         "src/store/thunks/artifactBackupThunks.ts",
+        "src/store/thunks/smokeScreenshotThunks.ts",
         "src/store/thunks/workspaceAutoSyncThunks.ts",
         "src/styles/20-shared-controls.css",
         "src/styles/80-pickers.css",

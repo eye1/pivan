@@ -1,4 +1,6 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
+import { piRpcSessionRegistered, piRpcSessionUnregistered } from "./harnessSlice";
+import { sessionRemoved, taskRemembered } from "./sessionsSlice";
 import type { SidebarView, WorkspaceSummary } from "../../types";
 import type { ArtifactBackupProjection, ArtifactBackupSnapshot } from "../../shared/artifactBackup";
 import type { WorkspaceAutoSyncPreference } from "../../shared/workspaceAutoSync";
@@ -42,6 +44,13 @@ export interface CockpitAiSelection {
   sessionId: string;
   sessionPath: string | null;
   itemId: string;
+}
+
+export interface SmokeScreenshotSelection {
+  rpcSessionId: string;
+  workspaceRoot: string;
+  taskPath: string;
+  name: string;
 }
 
 export interface Notification {
@@ -120,6 +129,8 @@ export interface UiPrefsState {
   cockpitAiActivityEnabledCategories: CockpitAiActivityEnabledCategories;
   /** Exact inspection pin; null follows Latest. One bounded, nonpersisted UI intent. */
   cockpitAiSelection: CockpitAiSelection | null;
+  /** Lightweight per-open-session intent only; image resources stay in the active viewer. */
+  smokeScreenshotBySession: Record<number, SmokeScreenshotSelection>;
   /** T084/T377 — notifications; `autoDismissMs` makes low-severity notices transient. */
   notifications: Notification[];
   workspaceError: string | null;
@@ -146,6 +157,9 @@ function clearMismatchedWorkspaceIntent(
   // Authoritative root facts, including initial hydration, own invalidation.
   // Loading/no summary and same-root catalog refresh never delete the default.
   const root = action.payload.root;
+  for (const [id, selection] of Object.entries(state.smokeScreenshotBySession)) {
+    if (root && selection.workspaceRoot !== root) delete state.smokeScreenshotBySession[Number(id)];
+  }
   if (state.gitRepositoryReveal?.workspaceRoot !== root) state.gitRepositoryReveal = null;
   if (root && state.kanbanDetailTarget?.workspaceRoot !== root) state.kanbanDetailTarget = null;
   if (root && state.newSessionEpic && state.newSessionEpic.workspaceRoot !== root) {
@@ -206,6 +220,7 @@ const initialState: UiPrefsState = {
   appSettingsSection: null,
   cockpitAiActivityEnabledCategories: DEFAULT_COCKPIT_AI_ACTIVITY_CATEGORIES, // not persisted — reset on app restart
   cockpitAiSelection: null,
+  smokeScreenshotBySession: {},
   notifications: [],
   workspaceError: null,
   defaultKanbanQaSmokeGate: loadPref<boolean>("kanban-default-qa-smoke-gate", false),
@@ -544,6 +559,13 @@ export const uiPrefsSlice = createSlice({
     cockpitAiSelectionChanged(state, action: PayloadAction<CockpitAiSelection | null>) {
       state.cockpitAiSelection = action.payload;
     },
+    smokeScreenshotSelected(
+      state,
+      action: PayloadAction<SmokeScreenshotSelection & { cockpitSessionId: number }>,
+    ) {
+      const { cockpitSessionId, ...selection } = action.payload;
+      state.smokeScreenshotBySession[cockpitSessionId] = selection;
+    },
     /** T379 — user toggles Latest AI category filters; keep at least one category enabled. */
     cockpitAiActivityCategoryEnabledSet(
       state,
@@ -590,6 +612,25 @@ export const uiPrefsSlice = createSlice({
       state.fileBrowserIntentGeneration += 1;
       state.gitRepositoryReveal = null;
       state.sidebarView = "tasks";
+    });
+    // Invalidate intent from public lifecycle facts; Idle/artifact clear are not close.
+    builder.addCase(sessionRemoved, (state, action) => {
+      delete state.smokeScreenshotBySession[action.payload];
+    });
+    builder.addCase(piRpcSessionUnregistered, (state, action) => {
+      delete state.smokeScreenshotBySession[action.payload];
+    });
+    builder.addCase(piRpcSessionRegistered, (state, action) => {
+      const payload = action.payload;
+      if (typeof payload === "number") return;
+      const selection = state.smokeScreenshotBySession[payload.cockpitSessionId];
+      if (selection && selection.rpcSessionId !== payload.rpcSessionId)
+        delete state.smokeScreenshotBySession[payload.cockpitSessionId];
+    });
+    builder.addCase(taskRemembered, (state, action) => {
+      const selection = state.smokeScreenshotBySession[action.payload.sessionId];
+      if (selection && selection.taskPath !== action.payload.taskPath)
+        delete state.smokeScreenshotBySession[action.payload.sessionId];
     });
     // Public fact names avoid importing a feature into the shared preference owner.
     builder.addMatcher(
@@ -641,6 +682,7 @@ export const {
   cockpitAiToolInspected,
   cockpitAiMessageInspected,
   cockpitAiSelectionChanged,
+  smokeScreenshotSelected,
   notificationPush,
   notificationDismiss,
   workspaceErrorSet,
