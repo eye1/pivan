@@ -1,5 +1,6 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import piMarkdownTables from "./fixtures/piMarkdownTables.md?raw";
 import { PiTextBody } from "../features/session-interaction/ui/PiMarkdown";
 import {
   createPiMarkdownFileReferenceResolver,
@@ -8,6 +9,94 @@ import {
 } from "../features/session-interaction/domain/piMarkdown";
 
 describe("PiMarkdown", () => {
+  it("renders submitted tables with semantic headers, aligned cells and adjacent headings", () => {
+    const { container } = render(<PiTextBody text={piMarkdownTables} renderMarkdown />);
+    const tables = screen.getAllByRole("table");
+    expect(tables).toHaveLength(2);
+    expect(within(tables[0]).getAllByRole("columnheader")).toHaveLength(3);
+    expect(within(tables[0]).getAllByRole("row")).toHaveLength(5);
+    expect(within(tables[1]).getAllByRole("row")).toHaveLength(4);
+    expect(screen.getByRole("cell", { name: "16.1 GiB" })).toHaveStyle({ textAlign: "right" });
+    expect(screen.getByText("16.1 GiB").tagName).toBe("STRONG");
+    expect(screen.getByText(".pcm").tagName).toBe("CODE");
+    expect(screen.getByRole("heading", { name: "Why worktrees are large" })).toBeInTheDocument();
+    expect(container.textContent).not.toContain("---");
+  });
+
+  it("handles unframed, empty, ragged and header-only tables without consuming adjacent blocks", () => {
+    render(
+      <PiTextBody
+        renderMarkdown
+        text={
+          "Left | Middle | Right | Default\n:--- | :---: | ---: | ---\nα | | γ\n1 | 2 | 3 | 4 | ignored\n# After | heading\n- List | item\n\n| Header | Only |\n| --- | --- |"
+        }
+      />,
+    );
+    const tables = screen.getAllByRole("table");
+    const headers = within(tables[0]).getAllByRole("columnheader");
+    expect(headers.map((cell) => cell.style.textAlign)).toEqual(["left", "center", "right", ""]);
+    const rows = within(tables[0]).getAllByRole("row");
+    expect(
+      within(rows[1])
+        .getAllByRole("cell")
+        .map((cell) => cell.textContent),
+    ).toEqual(["α", "", "γ", ""]);
+    expect(
+      within(rows[2])
+        .getAllByRole("cell")
+        .map((cell) => cell.textContent),
+    ).toEqual(["1", "2", "3", "4"]);
+    expect(screen.queryByText("ignored")).toBeNull();
+    expect(within(tables[1]).queryAllByRole("cell")).toHaveLength(0);
+    expect(screen.getByRole("heading", { name: "After | heading" })).toBeInTheDocument();
+    expect(screen.getByRole("listitem")).toHaveTextContent("List | item");
+  });
+
+  it("keeps escaped and code-span pipes in a single cell and uses the existing safe-link boundary", () => {
+    const onOpen = vi.fn();
+    render(
+      <PiTextBody
+        renderMarkdown
+        onOpenMarkdownLink={onOpen}
+        resolveFileReference={createPiMarkdownFileReferenceResolver(["/fixture/checklist.md"])}
+        text={
+          "| Content | Link |\n| --- | --- |\n| a\\|b | [safe](https://example.com) |\n| `x|y` | https://example.org. |\n| checklist.md | unknown.md |\n| [bad](javascript:evil) | [data](data:text/html,bad) |"
+        }
+      />,
+    );
+    expect(screen.getByRole("cell", { name: "a|b" })).toBeInTheDocument();
+    expect(screen.getByText("x|y").tagName).toBe("CODE");
+    for (const name of ["safe", "https://example.org", "checklist.md"]) {
+      fireEvent.click(screen.getByRole("button", { name }));
+    }
+    expect(onOpen.mock.calls).toEqual([
+      ["https://example.com"],
+      ["https://example.org"],
+      ["/fixture/checklist.md"],
+    ]);
+    expect(screen.queryByRole("button", { name: /bad|data|unknown.md/ })).toBeNull();
+  });
+
+  it.each([
+    "ordinary | prose",
+    "a | b\n-- | ---\nkept | literal",
+    "a | b\n--- | --- | ---",
+    "```md\n| a | b |\n| --- | --- |\n| c | d |\n```",
+    "~~~md\n| a | b |\n| --- | --- |\n| c | d |\n~~~",
+    "````md\n```\n| a | b |\n| --- | --- |\n````",
+  ])("preserves invalid candidates and fenced examples: %s", (text) => {
+    const { container } = render(<PiTextBody text={text} renderMarkdown />);
+    expect(screen.queryByRole("table")).toBeNull();
+    for (const line of text.split("\n").filter((line) => !/^(`{3,}|~{3,})/.test(line))) {
+      expect(container.textContent).toContain(line);
+    }
+  });
+
+  it("keeps raw table Markdown literal", () => {
+    const { container } = render(<PiTextBody text={piMarkdownTables} renderMarkdown={false} />);
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(container.querySelector("pre")?.textContent).toBe(piMarkdownTables);
+  });
   it("renders raw URLs without trailing punctuation in the link target", () => {
     const onOpen = vi.fn();
     render(

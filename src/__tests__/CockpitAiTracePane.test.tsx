@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import type { ComponentProps } from "react";
 import { fireEvent, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import piMarkdownTables from "./fixtures/piMarkdownTables.md?raw";
 import { CockpitAiTracePane } from "../features/cockpit/ui/CockpitAiTracePane";
 import { createPiMarkdownFileReferenceResolver } from "../features/session-interaction/domain/piMarkdown";
 import { deriveAiActivityBrowser } from "../features/cockpit/domain/aiActivityBrowser";
@@ -55,6 +56,21 @@ function renderAiTracePane({
 }
 
 describe("CockpitAiTracePane", () => {
+  it("renders completed tables through the real Debug body while preserving filters and streaming text", () => {
+    const completed = renderAiTracePane({
+      activityLog: [{ type: "text", delta: piMarkdownTables, ts: 1 }],
+    });
+    expect(screen.getAllByRole("table")).toHaveLength(2);
+    expect(screen.getByRole("cell", { name: "16.1 GiB" })).toHaveStyle({ textAlign: "right" });
+    expect(screen.getByRole("checkbox", { name: /Assistant/ })).toBeChecked();
+    completed.unmount();
+    const streaming = renderAiTracePane({
+      activityLog: [{ type: "text", delta: piMarkdownTables, ts: 1 }],
+      overrides: { selectedAiMessageIsStreaming: true, isLivePiRpcRunning: true },
+    });
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(streaming.container.querySelector("pre")?.textContent).toBe(piMarkdownTables);
+  });
   it("shows the fourth unchecked control with no activity and permits an operator-only empty view", () => {
     const { props } = renderAiTracePane({ activityLog: [] });
     expect(screen.getByRole("checkbox", { name: "Operator messages 0" })).not.toBeChecked();

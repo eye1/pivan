@@ -14,6 +14,83 @@ export function createPiMarkdownFileReferenceResolver(
   return (token) => knownPaths.get(token) ?? null;
 }
 
+type TableAlignment = "left" | "center" | "right" | undefined;
+
+// Split only structural pipes. Escaped pipes and matched code spans stay in their cell.
+function splitTableRow(line: string): string[] | null {
+  const cells: string[] = [];
+  let cell = "";
+  let hasPipe = false;
+  let startsWithPipe = false;
+  let endsWithPipe = false;
+  const text = line.trim();
+  for (let index = 0; index < text.length; index += 1) {
+    const char = text[index];
+    if (char === "\\" && index + 1 < text.length) {
+      const next = text[++index];
+      cell += next === "|" ? next : `\\${next}`;
+      endsWithPipe = false;
+    } else if (char === "`") {
+      let end = index + 1;
+      while (text[end] === "`") end += 1;
+      const marker = text.slice(index, end);
+      const close = text.indexOf(marker, end);
+      if (close !== -1) {
+        cell += text.slice(index, close + marker.length);
+        index = close + marker.length - 1;
+      } else {
+        cell += marker;
+        index = end - 1;
+      }
+      endsWithPipe = false;
+    } else if (char === "|") {
+      hasPipe = true;
+      if (index === 0) startsWithPipe = true;
+      cells.push(cell.trim());
+      cell = "";
+      endsWithPipe = true;
+    } else {
+      cell += char;
+      endsWithPipe = false;
+    }
+  }
+  if (!hasPipe) return null;
+  cells.push(cell.trim());
+  if (startsWithPipe) cells.shift();
+  if (endsWithPipe) cells.pop();
+  return cells.length ? cells : null;
+}
+
+function isTableBlockBoundary(line: string): boolean {
+  return /^\s*(?:$|`{3,}|~{3,}|#{1,6}\s|[-*+]\s|\d+[.)]\s|>)/.test(line);
+}
+
+export function parsePiMarkdownTable(lines: readonly string[], start: number) {
+  if (isTableBlockBoundary(lines[start])) return null;
+  const headers = splitTableRow(lines[start]);
+  const delimiters = splitTableRow(lines[start + 1] ?? "");
+  if (!headers || !delimiters || headers.length !== delimiters.length) return null;
+  if (!delimiters.every((cell) => /^:?-{3,}:?$/.test(cell))) return null;
+  const alignments: TableAlignment[] = delimiters.map((cell) =>
+    cell.endsWith(":")
+      ? cell.startsWith(":")
+        ? "center"
+        : "right"
+      : cell.startsWith(":")
+        ? "left"
+        : undefined,
+  );
+  const rows: string[][] = [];
+  let nextLine = start + 2;
+  while (nextLine < lines.length && !isTableBlockBoundary(lines[nextLine])) {
+    const cells = splitTableRow(lines[nextLine]);
+    if (!cells) break;
+    rows.push(headers.map((_, column) => cells[column] ?? ""));
+    nextLine += 1;
+  }
+  return { headers, alignments, rows, nextLine };
+}
+
 export function hasUnsafePiMarkdownProtocol(href: string) {
   return (
     /^[a-z][a-z0-9+.-]*:/i.test(href) && !/^https?:\/\//i.test(href) && !/^file:\/\//i.test(href)
