@@ -112,6 +112,7 @@ export function createSessionRoutingState(memory = createSessionEventMemory()) {
     compactionActive: false,
     usageIdentity: null as { id: string | null; path: string | null } | null,
     usageDisconnected: false,
+    contextIdentityPending: false,
   };
 }
 export type SessionRoutingState = ReturnType<typeof createSessionRoutingState>;

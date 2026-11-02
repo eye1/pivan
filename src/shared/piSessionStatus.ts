@@ -88,6 +88,11 @@ export function formatContextWindow(value: unknown): string | null {
   return String(tokens);
 }
 
+/** An unavailable reading is not zero; valid values retain the existing render clamp. */
+export function normalizeContextPct(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
+}
+
 /** Clamp context % to [0, 100]; non-finite values render as 0 (General-tab semantics). */
 export function clampContextPct(contextPct: number): number {
   if (!Number.isFinite(contextPct)) return 0;
