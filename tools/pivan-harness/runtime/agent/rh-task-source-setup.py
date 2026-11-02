@@ -18,7 +18,10 @@ from task_scratch import task_scratch_path, no_symlink_components
 CLI = "pivan-harness task-source-setup"
 TASK_RE = re.compile(r"^T(?!0000)[0-9]{4}-")
 EPIC_RE = re.compile(r"^E\d{4}-")
-REPO_ROW_RE = re.compile(r"\|\s*\*\*Repo\*\*\s*\|\s*`([^`]+)`")
+REPO_ROW_RE = re.compile(r"^ {0,3}\|\s*\*\*Repo\*\*\s*\|\s*`([^`]+)`\s*\|.*$")
+SOURCE_ROW_RE = re.compile(r"^ {0,3}\|\s*Source\s*\|\s*`([^`]+)`\s*:\s*`[^`]+`\s*\|\s*$")
+REPO_NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 OUTPUT_FIELD_RE = re.compile(r"^\s*(Branch|Base|Worktree|HEAD|Created):\s+(.+?)\s*$")
 
 
@@ -71,11 +74,21 @@ def repos_from_catalog(epic_path: Path) -> list[str]:
     if not catalog.is_file():
         return []
     repos: list[str] = []
+    fence: str | None = None
     for line in catalog.read_text(encoding="utf-8").splitlines():
-        match = REPO_ROW_RE.search(line)
+        if fence is not None:
+            if re.fullmatch(r" {0,3}" + re.escape(fence[0]) + "{" + str(len(fence)) + r",}\s*", line):
+                fence = None
+            continue
+        opening = FENCE_RE.match(line)
+        if opening:
+            fence = opening.group(1)
+            continue
+        # Only declared logical identities count; the compact clone cell is inert.
+        match = REPO_ROW_RE.fullmatch(line) or SOURCE_ROW_RE.fullmatch(line)
         if match:
             repo = match.group(1).strip().removesuffix(".git")
-            if repo and repo not in repos:
+            if REPO_NAME_RE.fullmatch(repo) and ".." not in repo and repo not in repos:
                 repos.append(repo)
     return repos
 
