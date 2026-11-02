@@ -5,7 +5,7 @@ import { createTestStore } from "./factories/store";
 import { makeWorkspaceSummary } from "./factories/workspace";
 import { makeGitDiffTab, makeProjectFileTab } from "./factories/tab";
 import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
-import { gitDetailsMounted, gitDetailsUnmounted } from "../features/git/state/gitSlice";
+import { gitDetailsOpened, gitDetailsClosed } from "../features/git/state/gitSlice";
 import {
   sidebarViewChanged,
   filesSubtabChanged,
@@ -54,18 +54,15 @@ it("derives balanced shared Git ownership without Sources observation or UI inte
   store.dispatch(filesSubtabChanged("sources"));
   await settle();
   expect(invoke).toHaveBeenCalledTimes(1);
-  store.dispatch(gitDetailsMounted());
-  store.dispatch(gitDetailsMounted());
+  store.dispatch(gitDetailsOpened("kanban"));
+  store.dispatch(gitDetailsOpened("cockpit"));
   await settle();
-  expect(lastInterests()).toEqual({
-    workspaceRoot: "/ws",
-    interests: { gitLive: true, liveWorkspaceFiles: [] },
-  });
-  store.dispatch(gitDetailsUnmounted());
+  expect(invoke).toHaveBeenCalledTimes(1);
+  store.dispatch(gitDetailsClosed("kanban"));
   await settle();
-  expect(invoke).toHaveBeenCalledTimes(2);
+  expect(invoke).toHaveBeenCalledTimes(1);
   store.dispatch(tabOpened(makeGitDiffTab()));
-  store.dispatch(gitDetailsUnmounted());
+  store.dispatch(gitDetailsClosed("cockpit"));
   await settle();
   expect(invoke).toHaveBeenCalledTimes(2);
   store.dispatch(userTabClosed("git-diff:/src/file.ts"));
@@ -110,7 +107,7 @@ it("serializes admitted updates and discards obsolete A/B/A requests and stale c
   );
   const { store, stop } = fixture();
   await settle();
-  store.dispatch(gitDetailsMounted());
+  store.dispatch(sidebarViewChanged("diff"));
   store.dispatch(workspaceLoaded(makeWorkspaceSummary({ root: "/ws-b" })));
   store.dispatch(workspaceLoaded(makeWorkspaceSummary()));
   stop();
@@ -154,7 +151,7 @@ it("bounds a rejected episode across 1,000 connected updates and dismissal, with
   expect(invoke).toHaveBeenCalledTimes(1);
   expect(store.getState().uiPrefs.notifications).toHaveLength(0);
   vi.mocked(invoke).mockResolvedValue(undefined);
-  store.dispatch(gitDetailsMounted());
+  store.dispatch(sidebarViewChanged("diff"));
   await settle();
   expect(invoke).toHaveBeenCalledTimes(2);
   stop();
@@ -176,7 +173,7 @@ it("does not publish an older same-root rejection after a newer desired scope", 
   );
   const { store } = fixture(true);
   await settle();
-  store.dispatch(gitDetailsMounted());
+  store.dispatch(sidebarViewChanged("diff"));
   reject(new Error("obsolete failure"));
   await settle();
   expect(store.getState().uiPrefs.notifications).toHaveLength(0);
@@ -242,7 +239,7 @@ it("reports rejected candidates once while retaining meaningful changed-scope re
   await settle();
   expect(invoke).toHaveBeenCalledTimes(1);
   vi.mocked(invoke).mockResolvedValue({ previewOnlyFiles: [], rejectedWorkspaceFiles: [] });
-  store.dispatch(gitDetailsMounted());
+  store.dispatch(sidebarViewChanged("diff"));
   await settle();
   expect(invoke).toHaveBeenCalledTimes(2);
   expect(store.getState().uiPrefs.notifications).toHaveLength(0);

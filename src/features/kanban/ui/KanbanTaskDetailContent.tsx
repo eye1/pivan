@@ -142,11 +142,20 @@ export function KanbanTaskDetailContent({
   const task = card.task;
   const metadata = card.metadata;
   const repositoryDisplay = metadata;
-  const { inventory, refresh } = useTaskGitInventory(
-    task.path,
-    JSON.stringify(repositoryDisplay?.repositories ?? []),
-  );
-  const branchPr = buildKanbanBranchPrSnapshot(repositoryDisplay, inventory.statuses, inventory);
+  const { inventory, refresh, refreshing, resourceInventory, refreshResources } =
+    useTaskGitInventory(
+      task.path,
+      JSON.stringify(
+        (repositoryDisplay?.repositories ?? []).map(({ name, featureBranch }) => ({
+          name,
+          featureBranch,
+        })),
+      ),
+    );
+  const branchPr = buildKanbanBranchPrSnapshot(repositoryDisplay, inventory.statuses, {
+    ...inventory,
+    retainObserved: true,
+  });
   const hasRecordedPullRequests = branchPr.repositoryRecords.some(
     (repo) => repo.pullRequests.length > 0,
   );
@@ -486,8 +495,8 @@ export function KanbanTaskDetailContent({
         key={task.path}
         task={task}
         repositories={metadata?.repositories ?? []}
-        inventory={inventory}
-        onRefreshInventory={refresh}
+        inventory={resourceInventory}
+        onRefreshInventory={refreshResources}
       />
 
       <section className="kanban-detail-section" aria-label="Workspace context">
@@ -496,11 +505,22 @@ export function KanbanTaskDetailContent({
           type="button"
           className="secondary-button compact-button kanban-git-context-refresh"
           onClick={refresh}
-          disabled={inventory.phase === "loading"}
+          disabled={refreshing}
           aria-label="Refresh workspace Git context"
         >
           Refresh Git context
         </button>
+        <p className="kanban-branch-muted" role="status">
+          {inventory.phase === "loading"
+            ? inventory.statuses
+              ? "Refreshing Git context… Last observation retained."
+              : "Checking Git status…"
+            : inventory.phase === "failed"
+              ? `Git status unavailable — scan failed. ${inventory.error ?? "Retry with Refresh Git context."} ${inventory.statuses ? "Last-known facts are unconfirmed." : "No observation available."}`
+              : inventory.phase === "ready"
+                ? "Last observed Git context. Refresh to check again."
+                : "Git context unconfirmed. Refresh to check repository association."}
+        </p>
         <dl
           className="kanban-detail-grid kanban-detail-metadata-grid"
           aria-label="Workspace context indicators"
@@ -511,7 +531,8 @@ export function KanbanTaskDetailContent({
           <DetailField label="Git root" className="kanban-detail-field-medium">
             {[branchPr.matchedRootLabel, branchPr.matchedRootKindLabel]
               .filter(Boolean)
-              .join(" · ") || "No matching git root"}
+              .join(" · ") ||
+              (inventory.phase === "ready" ? "No matching git root" : "Git root unconfirmed")}
           </DetailField>
           <DetailField label="Branch confidence" className="kanban-detail-field-wide">
             {[branchPr.branchLabel, branchPr.targetConfidenceLabel].filter(Boolean).join(" · ")}

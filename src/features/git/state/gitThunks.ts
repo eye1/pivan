@@ -15,6 +15,8 @@ import type { WorkspaceAutoSyncPreference } from "../../../shared/workspaceAutoS
 import type { AppDispatch, RootState } from "../../../store/store";
 import {
   gitInventoryLoadStarted,
+  gitDetailsReadStarted,
+  gitDetailsReadFinished,
   allReposGitLoadStarted,
   allReposGitStatusLoaded,
   allReposGitStatusRefreshed,
@@ -83,6 +85,53 @@ export const loadAllGitStatus = createAsyncThunk<void, StatusRequest>(
         void dispatch(loadAllGitStatus(request));
       },
     }),
+);
+
+/** An explicit Details read has its own completion, never a coalesced live-runtime
+ * acknowledgment. Native reads are read-only; closing invalidates publication,
+ * not admitted IO. Successful current reads also warm Resources/Diff facts.
+ */
+export const readDetailsGitInventory = createAsyncThunk<
+  void,
+  { contextId: string; associationKey: string },
+  { state: RootState }
+>(
+  "git/readDetailsInventory",
+  async ({ contextId, associationKey }, { dispatch, getState, requestId }) => {
+    const generation = getState().git.workspaceGeneration;
+    const liveInventoryAtStart = getState().git.inventory;
+    dispatch(gitDetailsReadStarted({ contextId, associationKey, requestId }));
+    const current = () => {
+      const git = getState().git;
+      return (
+        git.workspaceGeneration === generation &&
+        git.detailsObservations[contextId]?.requestId === requestId
+      );
+    };
+    try {
+      const statuses = await listAllGitChanges(true);
+      if (!current()) return;
+      dispatch(gitDetailsReadFinished({ contextId, requestId, statuses }));
+      // Never overwrite a live scan that started/published while this read ran.
+      if (getState().git.inventory === liveInventoryAtStart)
+        dispatch(allReposGitStatusRefreshed(statuses));
+    } catch (error) {
+      if (current())
+        dispatch(
+          gitDetailsReadFinished({
+            contextId,
+            requestId,
+            error: formatError(error, "read Details Git context"),
+          }),
+        );
+    }
+  },
+  {
+    condition: ({ contextId }, { getState }) => {
+      const observation = getState().git.detailsObservations[contextId];
+      return Boolean(observation && !observation.requestId && getState().workspace.summary?.root);
+    },
+  },
 );
 
 export const loadDiff = createAsyncThunk<void, { path: string; openTabs?: OpenTab[] }>(

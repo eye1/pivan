@@ -1237,7 +1237,7 @@ describe("TaskCockpitPane — with data", () => {
     const workspaceContext = within(detail).getByLabelText("Workspace context indicators");
     expect(within(workspaceContext).getByText("Working tree")).toBeTruthy();
     expect(within(workspaceContext).getByText("Git root")).toBeTruthy();
-    expect(within(workspaceContext).getByText("Checking Git status…")).toBeTruthy();
+    expect(await within(workspaceContext).findByText("Task worktree unavailable")).toBeTruthy();
     expect(within(workspaceContext).getByText("Branch confidence")).toBeTruthy();
     const rawDisclosure = within(detail)
       .getByText("Raw transitions and warnings")

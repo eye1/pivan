@@ -19,7 +19,6 @@ export interface FileWatchRoutes {
 }
 
 export interface FileWatchRouterState {
-  git?: { detailsConsumers?: number };
   tabs: { byId: Record<string, { kind: string; path: string }> };
   workspace: {
     summary: { root: string; repositoriesRoot?: string } | null;
@@ -139,13 +138,9 @@ function hasOpenGitDiffTab(state: FileWatchRouterState): boolean {
   return Object.values(state.tabs.byId).some((tab) => tab.kind === "git-diff");
 }
 
-/** Keep the coalesced scan live only while a Git-consuming surface is mounted. */
+/** Details is a manual observation, not an automatic Git consumer. */
 export function isGitSurfaceLive(state: FileWatchRouterState): boolean {
-  return (
-    (state.git?.detailsConsumers ?? 0) > 0 ||
-    state.uiPrefs?.sidebarView === "diff" ||
-    hasOpenGitDiffTab(state)
-  );
+  return state.uiPrefs?.sidebarView === "diff" || hasOpenGitDiffTab(state);
 }
 
 /** Pure routing: maps a filesystem event to the set of thunks to dispatch. */
