@@ -675,7 +675,7 @@ def write_stub_files(
 
 ## Stub notice
 
-This is a remote-published Pivan task stub. It exists to reserve `{task_id}` and make the ID visible on `origin/main` before the LLM expands the task details.
+This is a locally created Pivan task stub for `{task_id}`. Publication is a separate helper result: only verified publication makes this identity visible on `origin/main`. Safe preparation may continue while publication is pending; implementation Start remains separate.
 
 ## Goal
 
@@ -709,7 +709,7 @@ Expand this stub into the full task plan before any execution starts.
 
 ## Goal
 
-Remote-published stub for `{slug}`. Expand this section with the real task goal before work begins.
+Task stub for `{slug}`. Expand this section with the real task goal before work begins; local creation is not publication or Start authority.
 
 ## Phases
 
@@ -842,6 +842,9 @@ def fresh_remote_publication(exc: PushFailed) -> tuple[str, bool]:
 def verify_retained_identity(exc: PushFailed, remote: str, epic_dir: Path) -> None:
     task = rel(Path(exc.reservation["task_dir"]))
     checklist = task + "/checklist.md"
+    listing = run(["git", "ls-tree", "-d", "--name-only", f"{remote}:{rel(epic_dir)}"]).stdout.splitlines()
+    if [name for name in listing if name.startswith(exc.reservation["task_id"] + "-")] != [Path(task).name]:
+        raise StubError("remote task ID is missing or collides with a different identity")
     original = run(["git", "show", f"{exc.commit_sha}:{checklist}"]).stdout
     current = run(["git", "show", f"{remote}:{checklist}"]).stdout
     for field in ("**Created by:**", "**Created at:**"):
@@ -865,8 +868,16 @@ def verify_retained_identity(exc: PushFailed, remote: str, epic_dir: Path) -> No
         raise StubError("remote task generated row is missing or ambiguous")
 
 
-def recover_published(exc: PushFailed, remote: str, epic_dir: Path) -> dict[str, Any]:
+def recover_published(exc: PushFailed, remote: str, epic_dir: Path, *, observation_only: bool = False) -> dict[str, Any]:
     verify_retained_identity(exc, remote, epic_dir)
+    if observation_only:
+        verify_local_preparation(exc)
+        # Remote proof is independent of local alignment. Never overwrite concurrent
+        # preparation or advance a separately changed HEAD to report that proof.
+        return {**exc.reservation, "commit": exc.commit_sha, "push_status": "pushed", "base_sha": exc.base_sha,
+                "publication": {"state": "published", "requestId": exc.commit_sha, "owner": "none",
+                                "remoteCommit": remote, "localAlignment": "preserved",
+                                "failure": (exc.push.stderr or exc.push.stdout).strip()}}
     verify_recovery_inputs(exc, epic_dir)
     # Git's ordinary fast-forward protects local edits/index; never resync over newer task state.
     run(["git", "merge", "--ff-only", remote])
@@ -895,7 +906,7 @@ def reset_unpublished(exc: PushFailed, remote: str, epic_dir: Path) -> None:
 
 
 def publish_once(epic_dir: Path, slug: str, title: str, creator: str, created_at: str,
-                 recovery: IndexLockRecovery, *, status: str = "not-started") -> dict[str, Any]:
+                 recovery: IndexLockRecovery, *, status: str = "not-started", allow_pending: bool = False) -> dict[str, Any]:
     reservation_module = load_reservation_module()
     base_sha = fetch_and_fast_forward_main(recovery)
     ensure_worktree_safe_for_stub(epic_dir, slug)
@@ -903,6 +914,7 @@ def publish_once(epic_dir: Path, slug: str, title: str, creator: str, created_at
     require_publication_ancestry(base_sha, admitted_head)
     reservation: dict[str, str] | None = None
     inputs: CommitInputs | None = None
+    commit_sha: str | None = None
     try:
         reservation = reservation_module.reserve(epic_dir, slug)
         write_stub_files(epic_dir, reservation, title, slug, creator, created_at, status)
@@ -917,6 +929,10 @@ def publish_once(epic_dir: Path, slug: str, title: str, creator: str, created_at
             # cannot publish its commit through this push.
             push = run(["git", "push", "origin", f"{commit_sha}:main"], check=False)
         except Exception as exc:
+            if allow_pending:
+                raise PushFailed(base_sha=base_sha, reservation=reservation, commit_sha=commit_sha,
+                                 push=CommandResult(["git", "push", "origin", f"{commit_sha}:main"], -1, "",
+                                                    f"push outcome could not be observed: {type(exc).__name__}")) from exc
             raise CommitSafetyError(f"push outcome could not be observed; commit={commit_sha}: {exc}") from exc
         if push.returncode != 0:
             raise PushFailed(base_sha=base_sha, reservation=reservation, commit_sha=commit_sha, push=push)
@@ -928,7 +944,9 @@ def publish_once(epic_dir: Path, slug: str, title: str, creator: str, created_at
         }
     except PushFailed:
         raise
-    except CommitSafetyError:
+    except CommitSafetyError as exc:
+        exc.reservation = reservation
+        exc.commit_sha = commit_sha
         print("warning: task-stub helper files retained for inspection; uncertain commit or changed inputs; "
               "cleanup not attempted. Inspect HEAD, index and task files before retrying; no Git lock was removed.",
               file=sys.stderr)
@@ -952,7 +970,7 @@ class PushFailed(StubError):
 
 
 def create_and_publish(epic_dir: Path, slug: str, title: str, max_retries: int,
-                       *, status: str = "not-started") -> dict[str, Any]:
+                       *, status: str = "not-started", allow_pending: bool = False) -> dict[str, Any]:
     if status != "not-started":
         raise StubError("--status must be not-started; new Proposed publication is retired")
     # Serialize this origin's publications, not merely notification arrival order.
@@ -967,14 +985,14 @@ def create_and_publish(epic_dir: Path, slug: str, title: str, max_retries: int,
                 lock.close()
             lock = None  # Publication remains usable; notify reports the channel failure.
     try:
-        return publish_with_retries(epic_dir, slug, title, max_retries, status=status)
+        return publish_with_retries(epic_dir, slug, title, max_retries, status=status, allow_pending=allow_pending)
     finally:
         if lock:
             lock.close()
 
 
 def publish_with_retries(epic_dir: Path, slug: str, title: str, max_retries: int,
-                         *, status: str = "not-started") -> dict[str, Any]:
+                         *, status: str = "not-started", allow_pending: bool = False) -> dict[str, Any]:
     ensure_on_main()
     creator = creator_name_from_git_config()
     created_at = created_at_timestamp()
@@ -983,7 +1001,8 @@ def publish_with_retries(epic_dir: Path, slug: str, title: str, max_retries: int
 
     for attempt_no in range(1, max_retries + 1):
         try:
-            result = publish_once(epic_dir, slug, title, creator, created_at, recovery, status=status)
+            result = publish_once(epic_dir, slug, title, creator, created_at, recovery, status=status,
+                                  allow_pending=allow_pending)
             result["attempts"] = attempts + [
                 {
                     "attempt": attempt_no,
@@ -992,14 +1011,24 @@ def publish_with_retries(epic_dir: Path, slug: str, title: str, max_retries: int
                     "result": "pushed",
                 }
             ]
+            if allow_pending:
+                result["publication"] = {"state": "published", "requestId": result["commit"], "owner": "none",
+                                         "remoteCommit": result["commit"], "localAlignment": "unchanged", "failure": None}
             notify_task_created(result)
             return result
+        except CommitSafetyError as exc:
+            if not allow_pending:
+                raise
+            known_commit = getattr(exc, "commit_sha", None)
+            return {**(getattr(exc, "reservation", None) or {}), "commit": known_commit, "push_status": "unknown",
+                    "attempts": attempts, "publication": {"state": "uncertain", "requestId": known_commit,
+                    "owner": "creator", "failure": str(exc), "nextAction": "Inspect retained HEAD/index/task; do not reserve again"}}
         except PushFailed as exc:
             remote_sha = "unknown"
             try:
                 remote_sha, published = fresh_remote_publication(exc)
                 if published:
-                    result = recover_published(exc, remote_sha, epic_dir)
+                    result = recover_published(exc, remote_sha, epic_dir, observation_only=allow_pending)
                     result["attempts"] = attempts + [{
                         "attempt": attempt_no, "task_id": result["task_id"], "commit": exc.commit_sha,
                         "result": "already-published", "remote_commit": remote_sha,
@@ -1015,10 +1044,18 @@ def publish_with_retries(epic_dir: Path, slug: str, title: str, max_retries: int
                     "result": "push-failed-remote-moved", "remote_commit": remote_sha,
                     "remote_task_id_conflict": conflict, "stderr": exc.push.stderr.strip(),
                 })
+                if allow_pending and (not conflict or attempt_no >= max_retries):
+                    return pending_result(exc, remote_sha, epic_dir, attempts, conflict=conflict)
                 if remote_sha == exc.base_sha or attempt_no >= max_retries:
                     raise StubError("push failed and automatic retry is not safe or retries are exhausted")
                 reset_unpublished(exc, remote_sha, epic_dir)
             except (StubError, OSError, UnicodeError) as recovery_error:
+                if allow_pending:
+                    return {**exc.reservation, "commit": exc.commit_sha, "push_status": "unknown", "attempts": attempts,
+                            "publication": {"state": "uncertain", "requestId": exc.commit_sha, "owner": "creator",
+                                            "remoteCommit": remote_sha, "failure": str(recovery_error),
+                                            "originalFailure": (exc.push.stderr or exc.push.stdout).strip(),
+                                            "nextAction": "Reconcile this exact identity; do not reserve again"}}
                 raise StubError(
                     f"publication recovery stopped at reconciliation: {recovery_error}; original push command "
                     f"{' '.join(exc.push.args)} failed ({exc.push.returncode}): "
@@ -1084,11 +1121,230 @@ def notify_task_created(result: dict[str, Any]) -> None:
               f"task={result['task_id']} commit={result['commit']}", file=sys.stderr)
 
 
+def read_publication_json(path: Path) -> dict[str, Any]:
+    if not path.is_absolute() or path.is_symlink() or not path.is_file() or path.stat().st_size > 16384:
+        raise StubError("invalid publication record path/type/size")
+    with path.open() as handle:
+        value = json.load(handle)
+    if not isinstance(value, dict):
+        raise StubError("invalid publication record")
+    return value
+
+
+def retain_publication_json(path: Path, value: dict[str, Any]) -> None:
+    # Immutable requests/claims: unknown persistence never permits a second effect.
+    raw = json.dumps(value, sort_keys=True).encode()
+    if len(raw) > 16384:
+        raise StubError("publication record capacity exceeded")
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as temporary:
+        temporary.write(raw)
+        temporary.flush()
+        os.fsync(temporary.fileno())
+        name = Path(temporary.name)
+    try:
+        os.link(name, path)
+        descriptor = os.open(path.parent, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+        try:
+            os.fsync(descriptor)  # The claim name must be durable before the pinned effect.
+        finally:
+            os.close(descriptor)
+    finally:
+        name.unlink()
+
+
+def verify_local_preparation(exc: PushFailed) -> tuple[int, int]:
+    task = Path(exc.reservation["task_dir"])
+    if not task.is_absolute():
+        task = WORKSPACE / task
+    relative = task.relative_to(WORKSPACE)
+    if (not re.fullmatch(r"epics/E[0-9]{4}-[^/]+/T[0-9]{4}-[^/]+", relative.as_posix())
+            or any((WORKSPACE.joinpath(*relative.parts[:i])).is_symlink() for i in range(1, 4))):
+        raise StubError("local task identity/path changed")
+    original = run(["git", "show", f"{exc.commit_sha}:{relative.as_posix()}/checklist.md"]).stdout
+    for name in ("checklist.md", "plan.md", "trace.md"):
+        path = task / name
+        if path.is_symlink() or not path.is_file() or path.stat().st_size > 1024 * 1024:
+            raise StubError(f"local preparation artifact unavailable: {name}")
+    current = (task / "checklist.md").read_text()
+    for field in ("**Created by:**", "**Created at:**"):
+        before = [line for line in original.splitlines() if line.startswith(field)]
+        if len(before) != 1 or [line for line in current.splitlines() if line.startswith(field)] != before:
+            raise StubError("local task creation identity changed")
+    if not current.startswith(f"# Task {exc.reservation['task_id']} — "):
+        raise StubError("local task ID changed")
+    run([harness_python(), str(CHECKLIST_SCRIPT), "verify", str(task / "checklist.md")])
+    info = task.stat()
+    return info.st_dev, info.st_ino
+
+
+def pending_result(exc: PushFailed, remote: str, epic_dir: Path, attempts: list[dict[str, Any]],
+                   *, conflict: bool = False) -> dict[str, Any]:
+    if conflict:
+        raise StubError("remote task ID collision; exposed identity must not be renumbered")
+    identity = verify_local_preparation(exc)
+    require_publication_ancestry(exc.base_sha, exc.commit_sha)
+    channel = os.environ.get("PIVAN_TASK_CREATED_CHANNEL")
+    origin = None
+    disposition = "unavailable"
+    if channel:
+        directory = Path(channel)
+        context = read_publication_json(directory / "context.json")
+        if context.get("schemaVersion") != 1 or Path(context.get("workspaceRoot", "")).resolve() != WORKSPACE:
+            raise StubError("pending origin workspace/version mismatch")
+        origin = context["origin"]
+        try:
+            capability = directory / "pending-capability.json"
+            if not capability.exists():
+                raise FileNotFoundError("pending publication unsupported")
+            capable = read_publication_json(capability)
+            if capable != {"schemaVersion": 1, "pendingPublication": 1}:
+                raise StubError("unsupported pending publication capability")
+            disposition = "unknown"  # Submission is not native acknowledgment.
+        except FileNotFoundError:
+            disposition = "unsupported"
+    else:
+        directory = Path(run(["git", "rev-parse", "--path-format=absolute", "--git-path",
+                              "pivan-pending-publications"]).stdout.strip())
+        directory.mkdir(mode=0o700, exist_ok=True)
+    result = {**exc.reservation, "commit": exc.commit_sha, "push_status": "pending", "base_sha": exc.base_sha,
+              "attempts": attempts}
+    request = {"schemaVersion": 1, "type": "task-publication-pending", "requestId": exc.commit_sha,
+               "origin": origin, "workspaceRoot": str(WORKSPACE), "taskIdentity": list(identity), "result": result,
+               "failure": (exc.push.stderr or exc.push.stdout).strip()[:2000]}
+    count = 0
+    for retained in directory.glob("pending-*.json"):
+        if re.fullmatch(r"pending-(?:[0-9a-f]{40}|[0-9a-f]{64})\.json", retained.name):
+            count += 1
+            if count >= 64:
+                raise StubError("pending publication retention limit reached; creator retains exact local identity")
+    path = directory / f"pending-{exc.commit_sha}.json"
+    retain_publication_json(path, request)
+    result["publication"] = {"state": "pending", "requestId": exc.commit_sha, "requestPath": str(path),
+                             "owner": "creator", "handoff": disposition, "remoteCommit": remote,
+                             "failure": request["failure"], "localAlignment": "preserved",
+                             "nextAction": "Continue safe preparation; reconcile this request before publication success or Start"}
+    return result
+
+
+def reconcile_pending(path: Path, *, publish: bool = False, native_origin: str | None = None) -> dict[str, Any]:
+    request = read_publication_json(path)
+    if set(request) != {"schemaVersion", "type", "requestId", "origin", "workspaceRoot", "taskIdentity", "result", "failure"}:
+        raise StubError("unsupported pending publication record")
+    commit = request["requestId"]
+    if (request["schemaVersion"] != 1 or request["type"] != "task-publication-pending"
+            or not isinstance(commit, str) or not re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", commit)
+            or path.name != f"pending-{commit}.json" or request["workspaceRoot"] != str(WORKSPACE)):
+        raise StubError("pending publication identity mismatch")
+    if native_origin is not None:
+        context = read_publication_json(path.parent / "context.json")
+        if (request["origin"] != native_origin or context.get("origin") != native_origin
+                or context.get("workspaceRoot") != str(WORKSPACE)):
+            raise StubError("pending publication origin mismatch")
+    result = request["result"]
+    if (not isinstance(result, dict) or set(result) != {"task_id", "task_dir", "version", "version_dir", "commit", "push_status", "base_sha", "attempts"}
+            or result.get("commit") != commit or not isinstance(result.get("base_sha"), str)
+            or not re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", result["base_sha"])):
+        raise StubError("pending publication commit/result mismatch")
+    if result["version"] is not None or result["version_dir"] != result["task_dir"]:
+        raise StubError("pending publication requires canonical root task state")
+    task = Path(result["task_dir"])
+    if not task.is_absolute():
+        task = WORKSPACE / task
+    exc = PushFailed(base_sha=result["base_sha"], reservation={key: result[key] for key in
+                    ("task_id", "task_dir", "version", "version_dir")}, commit_sha=commit,
+                    push=CommandResult(["git", "push", "origin", f"{commit}:main"], 1, "", request["failure"]))
+    # One shared producer lock, not a second publisher or a generic queue.
+    with (path.parent / "publication.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        identity = verify_local_preparation(exc)
+        if list(identity) != request["taskIdentity"]:
+            raise StubError("pending task directory replaced")
+        remote, published = fresh_remote_publication(exc)
+        if published:
+            recovered = recover_published(exc, remote, task.parent, observation_only=True)
+            recovered["attempts"] = result["attempts"]
+            previous = os.environ.get("PIVAN_TASK_CREATED_CHANNEL")
+            try:
+                if request["origin"]:
+                    os.environ["PIVAN_TASK_CREATED_CHANNEL"] = str(path.parent)
+                else:
+                    os.environ.pop("PIVAN_TASK_CREATED_CHANNEL", None)
+                notify_task_created(recovered)
+            finally:
+                if previous is None:
+                    os.environ.pop("PIVAN_TASK_CREATED_CHANNEL", None)
+                else:
+                    os.environ["PIVAN_TASK_CREATED_CHANNEL"] = previous
+            return recovered
+        listing = run(["git", "ls-tree", "-d", "--name-only", f"{remote}:{rel(task.parent)}"]).stdout.splitlines()
+        if any(name.startswith(result["task_id"] + "-") for name in listing):
+            raise StubError("remote task ID collision; retain exposed identity for explicit reconciliation")
+        state = {**result, "publication": {"state": "pending", "requestId": commit, "requestPath": str(path),
+                 "owner": "creator", "handoff": "unavailable", "remoteCommit": remote,
+                 "failure": request["failure"], "localAlignment": "preserved"}}
+        claim = path.with_name(f"pending-claim-{commit}.json")
+        outcome = path.with_name(f"pending-outcome-{commit}.json")
+        if outcome.exists():
+            saved = read_publication_json(outcome)
+            if saved.get("commit") != commit or saved.get("publication", {}).get("requestId") != commit:
+                raise StubError("pending effect outcome identity mismatch")
+            saved["publication"]["remoteCommit"] = remote
+            return saved
+        if claim.exists():
+            state["publication"].update(owner="creator", handoff="unknown",
+                                         nextAction="Observe this exact request; do not replay its effect")
+            return state
+        if not publish:
+            return state
+        ensure_on_main()
+        require_publication_ancestry(remote, commit)
+        if run(["git", "merge-base", "--is-ancestor", remote, commit], check=False).returncode != 0:
+            raise StubError("remote diverged; exact publication cannot fast-forward; explicit reconciliation required")
+        controls = task / "kanban.json"
+        if controls.exists():
+            saved = read_publication_json(controls)
+            scheduler = saved.get("scheduler") or {}
+            if scheduler.get("pauseRequested") or scheduler.get("stopRequested") or scheduler.get("runState") in ("paused", "stopped"):
+                raise StubError("pending publication paused/stopped")
+        if request["origin"] and native_origin is None:
+            raise StubError("native origin owns submission; use observation-only reconciliation")
+        retain_publication_json(claim, {"requestId": commit, "origin": request["origin"], "state": "acknowledged"})
+        # Never push mutable HEAD, rebase, stage, reset or replace prepared files.
+        push = run(["git", "push", "origin", f"{commit}:main"], check=False)
+        remote, published = fresh_remote_publication(exc)
+        if not published:
+            if push.returncode:
+                state["publication"].update(handoff="refused", owner="creator", remoteCommit=remote,
+                                             failure=(push.stderr or push.stdout).strip()[:2000])
+                retain_publication_json(outcome, state)
+                return state
+            raise StubError("pending push returned success without fresh remote proof")
+        recovered = recover_published(exc, remote, task.parent, observation_only=True)
+        recovered["attempts"] = result["attempts"]
+        recovered["publication"]["reconciliationFailure"] = (push.stderr or push.stdout).strip() if push.returncode else None
+        previous = os.environ.get("PIVAN_TASK_CREATED_CHANNEL")
+        try:
+            if request["origin"]:
+                os.environ["PIVAN_TASK_CREATED_CHANNEL"] = str(path.parent)
+            else:
+                os.environ.pop("PIVAN_TASK_CREATED_CHANNEL", None)
+            notify_task_created(recovered)
+        finally:
+            if previous is None:
+                os.environ.pop("PIVAN_TASK_CREATED_CHANNEL", None)
+            else:
+                os.environ["PIVAN_TASK_CREATED_CHANNEL"] = previous
+        return recovered
+
+
 def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Create and publish a minimal Pivan task stub to origin/main")
-    parser.add_argument("epic_path", help="Path to an E000N-* epic directory under epics/")
-    parser.add_argument("slug", help="Task slug to append after the reserved TNNNN")
-    parser.add_argument("--title", required=True, help="Human-readable task title")
+    parser.add_argument("epic_path", nargs="?", help="Path to an E000N-* epic directory under epics/")
+    parser.add_argument("slug", nargs="?", help="Task slug to append after the reserved TNNNN")
+    parser.add_argument("--title", help="Human-readable task title")
+    parser.add_argument("--allow-pending", action="store_true", help="Typed publication result: 0 published, 2 verified local pending, 3 uncertain")
+    parser.add_argument("--reconcile", type=Path, help="Observe an exact retained pending request; never reserve another ID")
+    parser.add_argument("--publish-pending", action="store_true", help="Single creator-owned CLI publication attempt (no native origin)")
     parser.add_argument("--status", choices=("not-started",), default="not-started",
                         help="Initial stub status (default: not-started; new Proposed publication is retired)")
     parser.add_argument("--json", action="store_true", help="Print machine-readable JSON")
@@ -1100,9 +1356,9 @@ def print_result(result: dict[str, Any], as_json: bool) -> None:
     if as_json:
         print(json.dumps(result, sort_keys=True))
         return
-    print(f"TASK_ID={result['task_id']}")
-    print(f"TASK_DIR={result['task_dir']}")
-    print(f"TASK_STATE_DIR={result['version_dir']}")
+    print(f"TASK_ID={result.get('task_id', 'unknown')}")
+    print(f"TASK_DIR={result.get('task_dir', 'unknown')}")
+    print(f"TASK_STATE_DIR={result.get('version_dir', 'unknown')}")
     print(f"COMMIT={result['commit']}")
     print(f"PUSH_STATUS={result['push_status']}")
 
@@ -1112,13 +1368,21 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.max_retries < 1:
             raise StubError("--max-retries must be at least 1")
-        epic_dir = validate_epic_in_workspace(Path(args.epic_path))
-        result = create_and_publish(epic_dir, args.slug, args.title, args.max_retries, status=args.status)
+        if args.reconcile:
+            if args.epic_path or args.slug or args.title or args.allow_pending:
+                raise StubError("--reconcile cannot create a task")
+            result = reconcile_pending(args.reconcile, publish=args.publish_pending)
+        else:
+            if not args.epic_path or not args.slug or not args.title or args.publish_pending:
+                raise StubError("creation requires epic, slug and --title; --publish-pending requires --reconcile")
+            epic_dir = validate_epic_in_workspace(Path(args.epic_path))
+            result = create_and_publish(epic_dir, args.slug, args.title, args.max_retries, status=args.status,
+                                        allow_pending=args.allow_pending)
     except Exception as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
     print_result(result, args.json)
-    return 0
+    return {"pending": 2, "uncertain": 3}.get(result.get("publication", {}).get("state"), 0)
 
 
 if __name__ == "__main__":

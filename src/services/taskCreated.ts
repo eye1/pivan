@@ -14,11 +14,21 @@ export interface TaskCreatedReceipt {
   publishedAt: number;
 }
 
+interface PendingTaskPublication {
+  requestId: string;
+  taskPath: string;
+  state: "pending" | "published" | "uncertain";
+  owner: string;
+  handoff: "refused" | "unknown" | "acknowledged" | "unavailable";
+  message: string;
+}
+
 export interface TaskCreatedSnapshot {
   capable: boolean;
   origin: string | null;
   acknowledgedSequence: number;
   receipts: TaskCreatedReceipt[];
+  pendingPublications?: PendingTaskPublication[];
   diagnostics: string[];
 }
 

@@ -354,6 +354,35 @@ impl Runtime {
             && state.snapshot.workspace_root.as_deref() == Some(&request.workspace_root)
             && state.snapshot.revision == Some(request.revision)
     }
+    /// A live creator may submit one exact publication to this existing owner.
+    /// This is not a watcher hint and never invokes broad cleanup/rebase/push.
+    pub(crate) fn reconcile_publication(
+        self: &Arc<Self>,
+        root: &Path,
+        publication: &Path,
+        origin: &str,
+    ) -> Result<serde_json::Value, String> {
+        let (generation, request) = {
+            let state = self.lock_state();
+            if state.poisoned
+                || !state.snapshot.enabled
+                || state.snapshot.workspace_root.as_deref() != root.to_str()
+            {
+                return Err("publication owner unavailable: workspace sync Off, dev-disabled or workspace changed".into());
+            }
+            (
+                state.snapshot.generation,
+                state
+                    .request
+                    .clone()
+                    .ok_or("publication owner unavailable")?,
+            )
+        };
+        let _attempt = self.external_started(&request);
+        crate::git_ops::reconcile_pending_publication(request.clone(), publication, origin, || {
+            self.current(generation, &request)
+        })
+    }
     pub(crate) fn external_started(self: &Arc<Self>, request: &Preference) -> ExternalAttempt {
         let mut state = self.lock_state();
         let generation = state.snapshot.generation;

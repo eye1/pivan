@@ -11,13 +11,17 @@ Read only the active epic's `INDEX.md`. Print its table as-is. No checklist read
 Explicit task intake, including E0001 improvement and operator-invoked friction scans, uses the ordinary remote-visible stub helper. Implementation-session friction sweeps only record evidence; they never invoke creation. No new Proposed-ticket lifecycle exists.
 
 1. Ask the user to describe the task. Do not create files until there is enough context for a title and slug.
-2. Publish a remote-visible minimal stub:
+2. Create a minimal stub with bounded prompt publication:
 
    ```bash
-   pivan-harness create-task-stub epics/E000N-<epic-name> <slug> --title "<Task title>" --json
+   pivan-harness create-task-stub epics/E000N-<epic-name> <slug> --title "<Task title>" --json --allow-pending
    ```
 
    The helper fetches/pulls `origin/main`, reserves the ID, writes only root `plan.md`, `checklist.md` and `trace.md` stubs (no terminal report or selector), records `**Created by:** <git config user.name>` from the workspace Git config (failing instead of guessing when unavailable), verifies the checklist, syncs generated summaries, commits only the stub/generated summary paths, and pushes to `origin/main`.
+
+   Interpret the typed `publication` result separately from local preparation: exit 0 / `published` has fresh remote proof; exit 2 / `pending` has independently verified local files/identity and permits the expansion below, not publication success or Start. Preserve ID/path/requestPath, creator/time, exact commit and original failure; never rerun reservation, renumber or discard safe planning. Exit 3 / `uncertain` stops affected effects for exact reconciliation; ordinary pre-creation failures remain exit 1. Unsupported flags/capabilities require matching app/runtime/guidance, never installed patches or another writer.
+
+   Native handoff is one exact pinned effect through the existing admitted workspace Git owner, not a watcher hint or sync enablement. Submission/unknown is creator-owned until actual acknowledgment; Off/unavailable/refused remains creator-owned. Use `pivan-harness create-task-stub --reconcile <absolute-requestPath> --json` after safe preparation to obtain fresh remote proof and the original same-origin publication receipt. Unknown claims only observe; never replay their push. Persistent failure, divergence, collision, replaced identity or protection/auth/network refusal must stay visible with the exact retained request and owner. Finalize safe preparation without claiming published/created-success or invoking task-start until publication is genuinely verified; a pending ticket has no publication-v1 receipt or premature Start authority.
 
    Terminal report capture/storage/history tools remain optional. No record/validate/assess, selector activation or report-capability handshake is a creation, Start or completion prerequisite. Preserve historical report/selector bytes and adverse facts; do not manufacture certificates for older consumers. Actual identity/publication/Start/transport compatibility and target/write/worker controls remain operation-specific; source delivery does not install matching participants.
 

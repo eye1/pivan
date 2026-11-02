@@ -350,7 +350,15 @@ export const reconcileTaskCreatedReceipts = createAsyncThunk<
     if (state.harness.piRpcSessionIdByCockpitId[sessionId] !== rpcSessionId) return true;
     const retained = state.sessions.taskCreationByRpcId?.[rpcSessionId];
     const previous = retained?.origin && retained.origin !== snapshot.origin ? undefined : retained;
-    const channelDiagnostic = snapshot.diagnostics.join("; ") || undefined;
+    const published = new Set(snapshot.receipts.map((receipt) => receipt.eventId));
+    const pendingDiagnostics = (snapshot.pendingPublications ?? [])
+      .filter((pending) => pending.state !== "published" && !published.has(pending.requestId))
+      .map(
+        (pending) =>
+          `Publication ${pending.state}: ${pending.taskPath} (${pending.requestId.slice(0, 12)}); owner ${pending.owner}, handoff ${pending.handoff}. Safe preparation is not publication or Start. ${pending.message}`,
+      );
+    const channelDiagnostic =
+      [...snapshot.diagnostics, ...pendingDiagnostics].join("; ") || undefined;
     const status = previous?.status ?? "awaiting-publication";
     if (
       !previous ||
