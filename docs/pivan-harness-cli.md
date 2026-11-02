@@ -282,7 +282,11 @@ repository/task is warning-success, provided no existing enrollment/workflow
 contract or explicit structured hosted-CI gate requires registration. This means
 **PR operation succeeded; remote CI not enrolled/unavailable**, not CI passed.
 Other skips, malformed/mixed results, missing persisted request evidence, or a
-nonzero registrar exit remain hard failures. If registration fails after a PR
+nonzero registrar exit remain hard failures. Registrar `register`/`register-pr-json`
+exit 2 with `{ "outcome": "busy", "reason": "remote-ci-lock-held", "kanban":
+"<canonical path>", "lock": "<operation/control lock name>" }` reports only actual
+flock contention, without a traceback or success receipt. Inspect saved state (earlier
+items in a multi-PR invocation may have completed); do not remove the lock or loop. If registration fails after a PR
 exists, use the printed URL to inspect/update that PR; do not repeat creation
 blindly. The helper neither enrolls repositories automatically nor waives close,
 merge, or hosted-CI policy gates.
@@ -1309,7 +1313,13 @@ retry; preserve worktrees and actual failure history. Done grants no merge/start
 Already-Done recovery uses the same explicit `task-finalize <exact-task> --close-authorized`
 operation after the reported refusal is resolved under current controls/ownership.
 It retains original acceptance and reports `Lifecycle preexisting`, newly written
-lifecycle, completed tails and the pending/refused tail separately. A recovery refusal
+lifecycle, completed tails and the pending/refused tail separately. Typed remote-CI
+lock busy retains `finalized-partial`/exit 2 and prints the exact recovery command,
+including supplied PR metadata. Wait for the holder to release, inspect current
+controls/ownership, then explicitly recover; there is no automatic retry or lock
+replacement. Recovery preserves closure ID/time and immutable request identity.
+Base enrollment alone never retires an observed queued/running feature contract;
+provider-proven successful retirement remains separate. A recovery refusal
 never reports the prior accepted lifecycle as absent. Repeated completion does not
 append another acceptance/current-lifecycle close or rewrite completed native publications;
 a missing/foreign native binding remains a separately refused tail, never backfilled.

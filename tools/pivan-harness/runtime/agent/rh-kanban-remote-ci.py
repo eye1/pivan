@@ -748,11 +748,7 @@ def remove_superseded_feature_requests(
             # Keep the registered contract inspectable while its replacement is
             # pending; base registration alone cannot prove stale feature CI.
             observation = request.get("lastObservation") or {}
-            if request.get("state") == "pending" and str(observation.get("status") or "").lower() in PENDING_STATUSES and any(
-                request.get("requestId") in (entry.get("requestIds") or [])
-                and entry.get("conclusion") == "cancelled"
-                for entry in history or [] if isinstance(entry, dict)
-            ):
+            if request.get("state") == "pending" and str(observation.get("status") or "").lower() in PENDING_STATUSES:
                 filtered.append(request)
                 continue
             if request.get("state") == "failed":
@@ -2320,6 +2316,19 @@ def merge_control(path: Path, request_id: str, action: str, expected_head: str,
                 "control": control}
 
 
+class RemoteCiBusy(RuntimeError):
+    """Only an actual nonblocking remote-CI flock refusal, never a provider error."""
+
+    def __init__(self, path: Path, name: str):
+        super().__init__("remote CI operation already in progress; retry observation before mutation")
+        self.path = path
+        self.name = name
+
+    def diagnostic(self) -> dict[str, str]:
+        return {"outcome": "busy", "reason": "remote-ci-lock-held",
+                "kanban": str(self.path), "lock": self.name}
+
+
 @contextmanager
 def operation_lock(path: Path, *, name: str = "remote-ci-operation.lock"):
     # Shared by legacy CLI, observation and explicit app mutation. Never unlink
@@ -2339,7 +2348,7 @@ def operation_lock(path: Path, *, name: str = "remote-ci-operation.lock"):
             try:
                 fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError as exc:
-                raise RuntimeError("remote CI operation already in progress; retry observation before mutation") from exc
+                raise RemoteCiBusy(path, name) from exc
             try:
                 yield
             finally:
@@ -2703,7 +2712,13 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    return args.func(args)
+    try:
+        return args.func(args)
+    except RemoteCiBusy as exc:
+        if args.command not in {"register", "register-pr-json"}:
+            raise  # Other command/observer error contracts remain unchanged.
+        print(json.dumps(exc.diagnostic(), sort_keys=True))
+        return 2
 
 
 if __name__ == "__main__":

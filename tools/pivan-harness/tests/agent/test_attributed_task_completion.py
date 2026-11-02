@@ -5,6 +5,8 @@ certificate. Public CLI fixtures are disposable; no installed runtime or live
 task is mutated. Existing ownership/refusal tests remain in their original suites.
 """
 from copy import deepcopy
+import fcntl
+import shlex
 import shutil
 import json
 import os
@@ -295,6 +297,75 @@ def test_public_large_history_refusal_preserves_facts(completion_task, case):
         assert after["currentLane"] == "Done" and after["substate"] == "Complete"
         assert after["scheduler"] == metadata["scheduler"]
         assert after["transitions"][:len(metadata["transitions"])] == metadata["transitions"]
+
+
+@pytest.mark.parametrize("lock_name", ["remote-ci-operation.lock", "remote-ci-control.lock"])
+def test_busy_enrollment_public_close_and_explicit_recovery(completion_task, lock_name):
+    workspace, task = completion_task
+    path = task / "kanban.json"
+    before = json.loads(path.read_text())
+    before["futureField"] = {"opaque": ["retain"]}
+    path.write_text(json.dumps(before))
+    pr = workspace / "merged-pr.json"
+    pr.write_text(json.dumps({
+        "number": 12, "url": "https://github.com/fixture/repo/pull/12", "state": "MERGED",
+        "headRefName": "feature", "headRefOid": "a" * 40, "baseRefName": "main",
+        "mergeCommit": {"oid": "b" * 40},
+        "statusCheckRollup": [{"name": "tests", "workflowName": "CI"}],
+    }))
+    # Disposable native binding only; never inherit this session's channel.
+    channel = workspace / "synthetic-channel"
+    channel.mkdir()
+    binding = {"schemaVersion": 1, "workspaceRoot": str(workspace), "rpcSessionId": "synthetic-rpc",
+               "taskPath": str(task), "runId": before["scheduler"]["runId"], "sessionPath": "/synthetic/session.jsonl"}
+    before["scheduler"]["piSessionPath"] = binding["sessionPath"]
+    path.write_text(json.dumps(before))
+    (channel / "start-context.json").write_text(json.dumps(binding))
+    env = {"PIVAN_TASK_START_CHANNEL": str(channel)}
+    scratch = workspace / "tmp/E9999/T0999"
+    scratch.mkdir(parents=True, exist_ok=True)
+    lock = scratch / lock_name
+    with lock.open("a+") as holder:
+        fcntl.flock(holder, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        inode = lock.stat().st_ino
+        result = public_finalize(workspace, task, "--close-authorized", "--pr-json", str(pr), synthetic_channels=env)
+        assert result.returncode == 2, result.stdout + result.stderr
+        assert "RESULT: finalized-partial" in result.stdout
+        assert "Pending/refused tail: remote-CI enrollment" in result.stdout
+        assert "remote CI enrollment busy" in result.stdout
+        assert "Traceback" not in result.stdout + result.stderr
+        assert "holder releases" in result.stdout and "current" in result.stdout
+        recovery = f"pivan-harness task-finalize {shlex.quote(str(task))} --close-authorized --pr-json {shlex.quote(str(pr))}"
+        assert recovery in result.stdout
+        closed = (task / "checklist.md").read_bytes()
+        after = json.loads(path.read_text())
+        assert "remoteCi" not in after
+        assert (task / ".lock").exists()
+        assert lock.stat().st_ino == inode
+        assert not (channel / "start-completion.json").exists()
+    for key in ("scheduler", "hitlGates", "repositories", "futureField", "historicalExecutionEvidence"):
+        assert after[key] == before[key]
+    assert after["currentLane"] == "Done" and after["substate"] == "Complete"
+    recovered = public_finalize(workspace, task, "--close-authorized", "--pr-json", str(pr), synthetic_channels=env)
+    assert recovered.returncode == 0, recovered.stdout + recovered.stderr
+    assert "Lifecycle preexisting: yes" in recovered.stdout
+    assert "Lifecycle written this invocation: no" in recovered.stdout
+    assert (task / "checklist.md").read_bytes() == closed  # includes closure ID/time and attribution
+    assert not (task / ".lock").exists()
+    saved = json.loads(path.read_text())
+    assert len(saved["remoteCi"]["activeRequests"]) == 1
+    assert saved["remoteCi"]["activeRequests"][0]["kind"] == "base"
+    assert saved["remoteCi"]["activeRequests"][0]["state"] == "pending"
+    assert saved["remoteCi"]["runHistory"] == []
+    assert saved["transitions"] == after["transitions"]
+    publication = channel / "start-completion.json"
+    original = (publication.read_bytes(), publication.stat().st_ino)
+    repeated = public_finalize(workspace, task, "--close-authorized", "--pr-json", str(pr), synthetic_channels=env)
+    assert repeated.returncode == 0, repeated.stdout + repeated.stderr
+    assert json.loads(path.read_text()) == saved
+    assert (task / "checklist.md").read_bytes() == closed
+    assert (publication.read_bytes(), publication.stat().st_ino) == original
+    assert lock.stat().st_ino == inode
 
 
 def test_failed_tail_reports_persisted_completion_not_failed_lifecycle(completion_task):

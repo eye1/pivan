@@ -393,8 +393,20 @@ def register_base_remote_ci(ctx: FinalizeContext, pr_json: Path | None, result: 
     )
     result.commands.append(command)
     if command.returncode != 0:
-        detail = (command.stderr or command.stdout).strip() or "base remote CI registration failed"
-        result.blockers.append(detail)
+        try:
+            diagnostic = json.loads(command.stdout) if command.returncode == 2 and not command.stderr.strip() else None
+        except ValueError:
+            diagnostic = None
+        if isinstance(diagnostic, dict) and diagnostic == {
+            "outcome": "busy", "reason": "remote-ci-lock-held", "kanban": str(ctx.kanban_path.resolve()),
+            "lock": diagnostic.get("lock"),
+        } and isinstance(diagnostic["lock"], str) and diagnostic["lock"] in {"remote-ci-operation.lock", "remote-ci-control.lock"}:
+            result.blockers.append(f"remote CI enrollment busy: {diagnostic['lock']} is held; enrollment did not complete")
+            result.next_action = ("Completion persisted; after the lock holder releases, inspect current controls/ownership "
+                                  "before explicitly recovering the enrollment tail. Do not remove the lock or replay lifecycle acceptance.")
+        else:
+            detail = (command.stderr or command.stdout).strip() or "base remote CI registration failed"
+            result.blockers.append(detail)
         return False
     result.changed.append("registered base remote CI request")
     return True
@@ -633,7 +645,8 @@ def finalize(
                 closed = json.loads(task_completion.read_regular(ctx.kanban_path)) if ctx.kanban_path else None
             result.pending_tail = "remote-CI enrollment"
             if not register_base_remote_ci(ctx, pr_json, result):
-                result.next_action = "Completion persisted; repair the separate remote-CI enrollment tail. No merge was authorized."
+                if not result.next_action:
+                    result.next_action = "Completion persisted; repair the separate remote-CI enrollment tail. No merge was authorized."
                 return result
             result.completed_tails.append("remote-CI enrollment")
             result.pending_tail = "dependent summaries/unblock"

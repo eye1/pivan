@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import importlib.util
 import hashlib
+import fcntl
 import io
 import json
 import os
@@ -461,6 +462,76 @@ class RemoteCiRegistrationTests(unittest.TestCase):
             base = next(request for request in requests if request["kind"] == "base")
             self.assertEqual(base["workflow"]["name"], "CI")
             self.assertEqual(base["requiredSha"], "def456")
+
+    def test_base_registration_retains_observed_pending_feature_until_success(self):
+        for status in ("queued", "in_progress"):
+            for cancelled in (False, True):
+                with self.subTest(status=status, cancelled=cancelled), tempfile.TemporaryDirectory() as tmp:
+                    task = self.make_task(Path(tmp))
+                    self.assertEqual(mod.main(self.register_args(task)), 0)
+                    path = task / "kanban.json"
+                    metadata = json.loads(path.read_text())
+                    feature = metadata["remoteCi"]["activeRequests"][0]
+                    run = self.replacement_runs("feature", "abc123", status)[1]
+                    feature["lastObservation"] = mod.observation_from_run(feature, run, [])
+                    history = metadata["remoteCi"]["runHistory"]
+                    if cancelled:
+                        history.append(mod.history_from_observation(feature, mod.observation_from_run(
+                            feature, self.replacement_runs("feature")[0], [])))
+                    metadata["futureField"] = {"opaque": ["preserve"]}
+                    path.write_text(json.dumps(metadata))
+                    base = self.make_base_request(task, state="pending", required_sha="def456",
+                                                  required_checks=feature["requiredChecks"])
+                    base["pullRequest"] = feature["pullRequest"]
+                    base["requestId"] = mod.deterministic_request_id(base)
+                    for _ in range(2):
+                        mod.upsert_request(path, base)
+                        saved = json.loads(path.read_text())
+                        self.assertIn(feature, saved["remoteCi"]["activeRequests"])
+                        self.assertEqual(len(saved["remoteCi"]["activeRequests"]), 2)
+                        self.assertEqual(saved["remoteCi"]["runHistory"], history)
+                        self.assertEqual({k: v for k, v in saved.items() if k != "remoteCi"},
+                                         {k: v for k, v in metadata.items() if k != "remoteCi"})
+                    # Actual observed feature success still retires the contract
+                    # and retains its attributed success receipt, not base identity.
+                    run.update(status="completed", conclusion="success")
+                    jobs = [{"name": feature["requiredChecks"][0], "status": "completed",
+                             "conclusion": "success", "detailsUrl": None}]
+                    with patch.object(mod, "candidate_runs", side_effect=lambda request: [run] if request["kind"] == "feature" else []), patch.object(mod, "relevant_checks", return_value=jobs):
+                        mod.observe_kanban(path)
+                    saved = json.loads(path.read_text())["remoteCi"]
+                    self.assertNotIn(feature["requestId"], [r["requestId"] for r in saved["activeRequests"]])
+                    self.assertTrue(any(feature["requestId"] in e["requestIds"] and e["conclusion"] == "success"
+                                        for e in saved["runHistory"]))
+
+    def test_public_registration_reports_only_actual_lock_contention_as_busy(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            task = self.make_task(root)
+            path = task / "kanban.json"
+            before = path.read_bytes()
+            scratch = root / "tmp/E0007/T0679"
+            scratch.mkdir(parents=True)
+            for name in ("remote-ci-operation.lock", "remote-ci-control.lock"):
+                lock = scratch / name
+                with lock.open("a+") as holder:
+                    fcntl.flock(holder, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    inode = lock.stat().st_ino
+                    output = io.StringIO()
+                    with redirect_stdout(output):
+                        self.assertEqual(mod.main(self.register_args(task)), 2)
+                    self.assertEqual(json.loads(output.getvalue()), {
+                        "outcome": "busy", "reason": "remote-ci-lock-held",
+                        "kanban": str(path.resolve()), "lock": name,
+                    })
+                    self.assertEqual(path.read_bytes(), before)
+                    self.assertEqual(lock.stat().st_ino, inode)
+            with patch.object(mod, "upsert_request", side_effect=RuntimeError("provider failure")):
+                with self.assertRaisesRegex(RuntimeError, "provider failure"):
+                    mod.main(self.register_args(task))
+            with patch.object(mod, "upsert_request", side_effect=PermissionError("permission denied")):
+                with self.assertRaises(PermissionError):
+                    mod.main(self.register_args(task))
 
     def test_base_registration_removes_matching_feature_active_request(self):
         with tempfile.TemporaryDirectory() as tmp:
