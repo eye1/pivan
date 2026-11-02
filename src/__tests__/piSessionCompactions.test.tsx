@@ -47,7 +47,9 @@ it.each([1, 12])(
     );
     const pill = screen.getByText("Compactions").parentElement!;
     expect(pill.querySelector("dd")?.textContent).toBe(String(count));
-    expect(pill.previousElementSibling?.textContent).toBe("Total—");
+    expect(pill.parentElement?.previousElementSibling?.getAttribute("aria-label")).toBe(
+      "Timing breakdown",
+    );
     expect([...document.querySelectorAll("dt")].map((e) => e.textContent)).toEqual([
       "Cost",
       "Cache hit",
@@ -55,10 +57,10 @@ it.each([1, 12])(
       "Avg first",
       "Output",
       "Idle",
+      "Total",
       "Model wait",
       "Model stream",
       "Tool execute",
-      "Total",
       "Compactions",
     ]);
     expect(screen.getByText("Cost").parentElement?.textContent).toBe("Cost$1.25");
