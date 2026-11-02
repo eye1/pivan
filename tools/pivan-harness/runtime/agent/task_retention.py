@@ -551,4 +551,4 @@ def report(root, rows, now, applied):
             "nextSweepSeconds": next_seconds,
             "counts": {state: sum(row["state"] == state for row in rows) for state in states},
             "items": rows[-REPORT_LIMIT:], "omitted": max(0, len(rows) - REPORT_LIMIT),
-            "eligibility": "current canonical status/Closed at: scratch and origin seven days; physical worktrees six hours; concrete target safeguards on apply"}
+            "eligibility": "current canonical status/Closed at: scratch 48 hours; physical worktrees six hours; origin seven days; concrete target safeguards on apply"}

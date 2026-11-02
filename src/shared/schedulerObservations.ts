@@ -185,7 +185,7 @@ export const SCHEDULER_JOBS = [
     owner: "native",
     schedule: "Immediate at open/resume; hourly after completion",
     description:
-      "Automatically removes source worktrees six hours after latest task closure and task scratch after seven days, under independent safety rules. Independently eligible origin-only feature branches require seven full days of current commit-tip age and fresh delivery and protection checks. Local branch refs and whole workspace folders are preserved. Success may mean nothing was eligible to remove.",
+      "Automatically removes source worktrees six hours after latest task closure and task scratch after 48 hours, under independent safety rules. Independently eligible origin-only feature branches require seven full days from current canonical Closed at. Missing or invalid closure dates retain resources. Local branch refs and whole workspace folders are preserved. Success may mean nothing was eligible to remove.",
   },
   {
     id: "process-cleanup",

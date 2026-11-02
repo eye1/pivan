@@ -23,10 +23,12 @@ All three resource types use exactly one age authority: the current canonical ch
 | Disposable resource                                   | Inclusive elapsed threshold from Closed at |
 | ----------------------------------------------------- | ------------------------------------------ |
 | Physical source worktree or exact absent registration | 21,600 seconds (six full hours)            |
-| Canonical root task scratch                           | 604,800 seconds (seven full days)          |
+| Canonical root task scratch                           | 172,800 seconds (48 elapsed hours)         |
 | Associated task origin feature ref                    | 604,800 seconds (seven full days)          |
 
 No Git lifecycle history, committedness, board corroboration, tip committer time, physical creation/mtime or first-observed grace supplies permission. An uncommitted current owner write is usable. Missing legacy dates are retained without automatic migration or fallback grace. Lifecycle writers continue to preserve the date on reaffirmation and replace it on genuine reopen/reclose; Notes, same-lane, CI and session bookkeeping do not renew it. Reopen before expiry to protect resources. Retention intentionally accepts a rare reopen/reclose racing deletion after the sweep's one current observation; it does not repeatedly reread task bytes or acquire a task-writer lock to eliminate that race.
+
+With a separately authorized compatible runtime update, scratch already aged between 48 hours and seven days becomes eligible at the next ordinary scheduler opportunity. There is no new installation/request-time grace and no manual acceleration implied.
 
 **Recovery risk is explicit:** closed-task scratch, dirty/untracked/ignored/uncommitted/unmerged/unpushed worktrees and remote-only or undelivered origin content are disposable. Remote refs may be deleted despite an open PR, local-ahead commits or checked-out source. Recovery can require a follow-up task and recreated worktree; discarded content is not guaranteed recoverable. Rollback cannot recover already deleted content.
 
