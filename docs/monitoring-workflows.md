@@ -110,6 +110,27 @@ exception. Explicit control/delegation/registration writes retain strict compare
 Newer observations, raw failures/history, scheduler fields (including legacy opaque
 inputs) and unknown extensions are not normalized away by the commit helper.
 
+Base enrollment retains ordinary observed queued/running feature contracts and their
+last observation, as well as cancellation-backed pending and failed contracts. A matching
+base registration is not provider completion evidence. Existing proven successful
+retirement still applies; unobserved matching feature enrollment keeps its prior behavior.
+Repeated registration reuses immutable request identity without duplicating history.
+
+Actual operation/control flock contention at `register` or `register-pr-json` returns
+exit 2 and one JSON diagnostic on stdout: `outcome: "busy"`,
+`reason: "remote-ci-lock-held"`, the canonical `kanban` path and `lock` name
+(`remote-ci-operation.lock` or `remote-ci-control.lock`). It is not an enrollment
+receipt or green CI. Permission, schema, provider and concurrent-control errors are
+not busy. A multi-PR invocation may have registered earlier items before a refusal;
+inspect saved requests rather than replaying accepted effects blindly.
+
+The finalizer preserves accepted completion and reports `finalized-partial` with the
+remote-CI enrollment tail unresolved. After the holder releases, inspect current
+controls/ownership and explicitly invoke its printed exact `task-finalize ...
+--close-authorized [--pr-json ...]` recovery command. Do not unlink the lock, poll,
+automatically retry or reaccept the lifecycle. Recovery preserves closure ID/time,
+attribution, observations and completed native publications.
+
 This is per-file atomic persistence, not a multi-file transaction, automatic recovery,
 worker settlement or a merge grant. Existing native contention/error handling remains.
 A matching runtime is required for all writers; old/noncooperating writers may still
