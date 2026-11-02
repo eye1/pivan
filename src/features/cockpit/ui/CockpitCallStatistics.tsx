@@ -146,25 +146,29 @@ export function CockpitCallStatistics({
       className="cockpit-session-widget cockpit-call-statistics"
       aria-label="Session call statistics"
     >
-      <dl className="cockpit-call-statistics-values">
-        {rows.map(({ label, value, title }) => (
-          <div key={label} title={title} tabIndex={0}>
-            <dt>{label}</dt>
-            <dd>{value}</dd>
-          </div>
-        ))}
-      </dl>
-      <CockpitTimingBreakdown totals={totals} elapsed={elapsed} />
-      {trailingRows.length > 0 && (
-        <dl className="cockpit-call-statistics-values cockpit-call-statistics-extra">
-          {trailingRows.map(({ label, value, title }) => (
-            <div key={label} title={title} tabIndex={0}>
-              <dt>{label}</dt>
-              <dd>{value}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
+      <div className="cockpit-call-statistics-layout">
+        <div className="cockpit-call-statistics-metrics">
+          <dl className="cockpit-call-statistics-values">
+            {rows.map(({ label, value, title }) => (
+              <div key={label} title={title} tabIndex={0}>
+                <dt>{label}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+          </dl>
+          {trailingRows.length > 0 && (
+            <dl className="cockpit-call-statistics-values cockpit-call-statistics-extra">
+              {trailingRows.map(({ label, value, title }) => (
+                <div key={label} title={title} tabIndex={0}>
+                  <dt>{label}</dt>
+                  <dd>{value}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+        </div>
+        <CockpitTimingBreakdown totals={totals} elapsed={elapsed} />
+      </div>
       {status && (
         <span className="cockpit-call-statistics-storage" title={provenance} tabIndex={0}>
           {status}

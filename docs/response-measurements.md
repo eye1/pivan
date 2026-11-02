@@ -99,13 +99,16 @@ Existing model-rate formulas and completed timing statistics are unchanged.
 
 Indicators (not the compact Session status bar) retains three native scalar metrics:
 Calls, Avg first and Output, beside Cost, Cache hit, Total and the four transient phase
-totals described below. Non-timing pills retain Cost → Cache hit → Calls → Avg first →
-Output → Idle order. The adjacent timing group centers reported Total in a compact
-three-component donut, with Model wait → Model stream → Tool execute duration legend
-(T1488). Positive Compactions follows the group. Total first and Response remain collected but are no longer
+totals described below. The summary's metrics region retains Cost → Cache hit → Calls →
+Avg first → Output → Idle reading order in an aligned grid, followed by optional
+Compactions and Operator messages. Its coordinated timing region centers reported
+Total in a compact three-component donut, with Model wait → Model stream → Tool execute
+duration legend (T1488). The regions sit alongside one another when panel width permits,
+then reflow as whole regions before squeezing metric columns; storage provenance is
+subordinate below them (T1490). Total first and Response remain collected but are no longer
 rendered. Metric definitions and persistence provenance remain available by
 pointer/focus; measurement-coverage counts are retained in the summary data but
-not displayed beside Avg first or Output. Pills wrap and provide pointer/focus
+not displayed beside Avg first or Output. Metric entries wrap and provide pointer/focus
 access without per-tick live announcements. Calls are distinct observed
 response attempts, including pending work, without a pending suffix. Pending,
 retry, failure, cancelled, interrupted and incomplete counters remain collected,
@@ -189,8 +192,8 @@ provider benchmark. No extra polling, provider requests or persistence are added
 
 ## Saved-session compactions (T1339)
 
-Indicators appends **Compactions** after the timing group only for a known positive integer;
-zero, invalid and unavailable evidence adds no pill. The compact Session bar and
+Indicators groups **Compactions** with the scalar metrics, before timing, only for a known positive integer;
+zero, invalid and unavailable evidence adds no entry. The compact Session bar and
 all existing measurements/storage badges are unchanged. The focusable tooltip
 explains the saved-session lifetime and snapshot freshness.
 
@@ -219,7 +222,7 @@ refresh this observation; it is not a continuously live counter.
 
 ## Saved-session operator messages (T1487)
 
-Indicators appends **Operator messages** after the existing descriptors only when
+Indicators groups **Operator messages** with the scalar metrics, after Compactions when present, only when
 `sessionUserMessageCount - 1 > 0`. The optional wire scalar is raw **U**, the count
 of distinct saved `type: message` entry IDs with `message.role: user` across the
 entire selected file, including retained branches. Only the shared pill subtracts
