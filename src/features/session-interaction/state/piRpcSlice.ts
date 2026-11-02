@@ -14,6 +14,7 @@ import {
   sessionRestorationCompleted as completeSessionRestoration,
 } from "./piSessionInitialization";
 import { endResponseMeasurement } from "./piResponseMeasurementState";
+import { receiveContextComposition, type ContextFacts } from "./piContextCompositionState";
 import {
   requestToolBoundaryGuard,
   settleToolBoundaryGuard,
@@ -55,7 +56,7 @@ import {
 import type { PiRpcHydratableActivityEntry, PiRpcActivityEntry } from "../../../shared/piActivity";
 export type { PiRpcHydratableActivityEntry, PiRpcActivityEntry } from "../../../shared/piActivity";
 
-export type PiRpcSessionState = {
+export type PiRpcSessionState = ContextFacts & {
   sessionId: string;
   connectionGeneration?: number;
   toolBoundaryGuard?: PiToolBoundaryGuardState;
@@ -153,6 +154,7 @@ export const piRpcSlice = createSlice({
     toolBoundaryGuardSettled: settleToolBoundaryGuard,
 
     sessionStatusSnapshotUpdated: receiveStatusSnapshot,
+    contextCompositionReceived: receiveContextComposition,
 
     sessionUsageReceived: receiveSessionUsage,
     sessionCompactionCountReceived: receiveSessionCompactionCount,
@@ -930,6 +932,7 @@ export const piRpcSlice = createSlice({
 export const {
   responseMeasurementReceived,
   sessionStatusSnapshotUpdated,
+  contextCompositionReceived,
   sessionUsageReceived,
   sessionCompactionCountReceived,
   sessionUserMessageCountReceived,

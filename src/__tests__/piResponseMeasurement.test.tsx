@@ -81,10 +81,12 @@ describe("session statistics scalar projection", () => {
     );
     expect(widget.textContent).not.toMatch(/\b2\/[45]\b/);
     expect(
-      Array.from(widget.querySelectorAll("dl > div"), (row) => [
-        row.querySelector("dt")?.textContent,
-        row.querySelector("dd")?.textContent,
-      ]),
+      Array.from(
+        widget.querySelectorAll(
+          ".cockpit-call-statistics-metrics dl > div, .cockpit-timing dl > div",
+        ),
+        (row) => [row.querySelector("dt")?.textContent, row.querySelector("dd")?.textContent],
+      ),
     ).toEqual([
       ["Cost", "$0.10"],
       ["Cache hit", "60.0%"],
@@ -97,7 +99,12 @@ describe("session statistics scalar projection", () => {
       ["Tool execute", "0s"],
       ["Idle", "1m 18s"],
     ]);
-    expect(widget.querySelector("h3")).toBeNull();
+    expect(
+      widget.querySelector(".cockpit-call-statistics-metrics h3, .cockpit-timing h3"),
+    ).toBeNull();
+    expect(widget.querySelector(".cockpit-context-composition h3")).toHaveTextContent(
+      "Context composition",
+    );
     expect(widget.querySelector(".cockpit-timing-note")?.textContent).toContain(
       "Timing breakdown differs from total",
     );
@@ -215,7 +222,9 @@ describe("session statistics scalar projection", () => {
   });
   it("keeps every descriptor in order with unavailable values", () => {
     render(<CockpitCallStatistics />);
-    const rows = screen.getByLabelText("Session call statistics").querySelectorAll("dl > div");
+    const rows = screen
+      .getByLabelText("Session call statistics")
+      .querySelectorAll(".cockpit-call-statistics-metrics dl > div, .cockpit-timing dl > div");
     expect(Array.from(rows, (row) => row.querySelector("dt")?.textContent)).toEqual([
       "Cost",
       "Cache hit",
@@ -321,7 +330,12 @@ describe("session statistics scalar projection", () => {
     expect(document.querySelector(".cockpit-call-statistics-storage")).toBeNull();
     expect(screen.getByText("Calls").parentElement?.textContent).toBe("Calls5");
     view.rerender(<CockpitCallStatistics />);
-    expect(screen.queryByText("Unavailable")).toBeNull();
+    expect(document.querySelector(".cockpit-call-statistics-metrics")).not.toHaveTextContent(
+      "Unavailable",
+    );
+    expect(screen.getByRole("region", { name: "Context composition" })).toHaveTextContent(
+      "Unavailable",
+    );
     expect(screen.getByText("Calls").nextElementSibling?.textContent).toBe("—");
   });
   it.each(["saved", "loading", "ephemeral", "unavailable"] as const)(

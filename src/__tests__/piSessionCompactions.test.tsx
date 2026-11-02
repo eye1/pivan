@@ -52,7 +52,11 @@ it.each([1, 12])(
         .closest(".cockpit-call-statistics-metrics")
         ?.nextElementSibling?.getAttribute("aria-label"),
     ).toBe("Timing breakdown");
-    expect([...document.querySelectorAll("dt")].map((e) => e.textContent)).toEqual([
+    expect(
+      [...document.querySelectorAll(".cockpit-call-statistics-metrics dt, .cockpit-timing dt")].map(
+        (e) => e.textContent,
+      ),
+    ).toEqual([
       "Cost",
       "Cache hit",
       "Calls",

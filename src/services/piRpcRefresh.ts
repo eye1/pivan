@@ -25,6 +25,15 @@ export function probePiRpcState(sessionId: string): {
   };
 }
 
+/** Correlated read-only context commands. Never requests a provider or mutates context. */
+export function sendPiContextRead(
+  sessionId: string,
+  command: "get_state" | "get_messages" | "get_session_stats",
+  requestId: string,
+): Promise<void> {
+  return piRpcSendRaw(sessionId, JSON.stringify({ type: command, id: requestId }));
+}
+
 function refreshPiRpcState(sessionId: string): void {
   sendPiRpcRequest(sessionId, PI_RPC_REQUESTS.getState);
 }

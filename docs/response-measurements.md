@@ -346,6 +346,54 @@ positive components may still show relative shares. Unsafe derived geometry/rati
 fall back without changing measurements. Existing projection/visibility clock,
 reconnect/reset and retention semantics are unchanged.
 
+## Estimated current-context composition (T1510)
+
+Indicators adds Context composition beside the existing metrics and timing regions;
+all three reflow without changing the Session usage bar. It follows the selected
+Cockpit RPC identity, including taskless sessions, not Sidebar task selection.
+Every in-range numeric share uses **total model capacity** as denominator. Pi's
+current `contextUsage.tokens` supplies occupied space; cumulative usage/cost never
+does. Empty is capacity minus fresh occupied space. Missing/null post-compaction,
+stale, disconnected and mismatched snapshots show unavailable shares, never a
+fresh 100% Empty. A confirmed consistent zero is distinct.
+
+The read-only visible consumer coalesces completed message/tool, compaction,
+model/session and settlement boundaries with a 150ms delay and a five-second
+batch deadline. It reads correlated state → messages/stats → confirming state,
+rejecting observed intervening context or identity/model/capacity changes.
+Connection and context generations fence reconnect and model/path ABA changes.
+Hidden/unmounted consumers stop work; streaming deltas invalidate without fetching
+full messages. Failure/timeout waits for the next legitimate boundary, not a retry
+loop. These separate RPC reads form an observed snapshot, not an atomic provider
+request. There is no provider probe, navigation, context mutation or settlement effect.
+
+Category estimates use characters ÷ 4 (JSON/schema structural overhead is also
+heuristic), with 1,200 tokens per image regardless of base64 size. Effective system
+content/sections are Instructions; effective declared tool schemas are Tool
+definitions. Conversation contains text/visible thinking, not tool-call arguments
+or images. Tool activity contains tool calls and non-read results; returned canonical
+`read` text is exclusively Read material, including surviving skill reads. Included
+direct-shell wrappers/output and custom extension messages are Injected context.
+Current compaction/branch summary wrappers/text are Summaries, never the original
+read bytes. Images from all included roles are Images/attachments. Excluded shell,
+state-only entries, details/usage/signatures, available-but-unread resources and
+pre-compaction/omitted history are not counted. Unknown roles/content and missing
+system/tool declarations disclose partial attribution; unobserved loadout categories
+show a dash rather than claiming zero. Verified Pi 1.5.0 and legacy 0.87.1 replay
+support append/section/tool deltas, not a reset flag: encountered unknown resets
+make effective loadout attribution unavailable. Pi already projects checkpoints and
+context edits; Pivan does not replay raw history to reconstruct them.
+
+Positive gaps become Unattributed occupied. Overestimates are proportionally scaled
+to Pi occupancy with a visible disclosure, without changing Empty. Stable largest-
+remainder rounding conserves 100% at tenths precision. Positive content with zero
+occupancy is inconsistent and unavailable. Overflow keeps true used percentage and
+zero Empty, explicitly labeling the chart's occupied-total clamp. Estimates are
+bounded to 50,000 visited nodes and 32 nested JSON levels; incomplete processing is
+partial. Provider conversion/formatting, opaque thinking and image normalization
+remain uncertain. Redux retains aggregate weights, freshness and compact reason
+codes only, never another message list, schema body or image payload.
+
 ## Evidence and limitations
 
 Deterministic domain/native tests protect formulas, exclusions, bounded memory,

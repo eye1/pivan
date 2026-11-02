@@ -1,0 +1,324 @@
+import { act, render, screen, within } from "@testing-library/react";
+import { Provider } from "react-redux";
+import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
+import { createTestStore } from "./factories/store";
+import { useAppSelector } from "../store/hooks";
+import { selectLivePiRpcSessionId } from "../store/selectors/harnessSelectors";
+import { useContextComposition } from "../features/session-interaction/hooks/useContextComposition";
+import { CockpitCallStatistics } from "../features/cockpit/ui/CockpitCallStatistics";
+import {
+  sessionConnecting,
+  sessionConnected,
+  sessionDisconnected,
+  sessionStatusSnapshotUpdated,
+  sessionPathUpdated,
+  sessionRemoved,
+  contextCompositionReceived,
+} from "../features/session-interaction/state/piRpcSlice";
+import { estimateContext } from "../shared/contextComposition";
+
+const transport = vi.hoisted(() => ({
+  send: vi.fn<(sessionId: string, command: string, id: string) => Promise<void>>(),
+  handlers: new Map<string, Set<{ sid: string; callback: (payload: unknown) => void }>>(),
+}));
+vi.mock("../services/piRpcRefresh", () => ({ sendPiContextRead: transport.send }));
+vi.mock("../services/piRpcEvents", () => {
+  const names = [
+    "Response",
+    "AgentStart",
+    "Text",
+    "Thinking",
+    "ToolUse",
+    "MessageEnd",
+    "ToolResult",
+    "Done",
+    "CompactionStart",
+    "CompactionEnd",
+    "Error",
+  ];
+  return Object.fromEntries(
+    names.map((name) => [
+      `onPiRpc${name}`,
+      async (callback: (payload: unknown) => void, sid: string) => {
+        const group = transport.handlers.get(name) ?? new Set();
+        transport.handlers.set(name, group);
+        const registration = { sid, callback };
+        group.add(registration);
+        return () => group.delete(registration);
+      },
+    ]),
+  );
+});
+function emit(name: string, sid: string, payload: Record<string, unknown> = {}) {
+  for (const handler of [...(transport.handlers.get(name) ?? [])]) {
+    if (handler.sid === sid) handler.callback({ sessionId: sid, ...payload });
+  }
+}
+function Consumer({ visible = true }: { visible?: boolean }) {
+  const sid = useAppSelector(selectLivePiRpcSessionId);
+  const sample = useContextComposition(sid, visible);
+  return <CockpitCallStatistics cost={1.59} contextComposition={sample} />;
+}
+function connect(store: ReturnType<typeof createTestStore>, sid: string) {
+  store.dispatch(sessionConnecting(sid));
+  store.dispatch(sessionConnected(sid));
+  store.dispatch(sessionPathUpdated({ sessionId: sid, sessionPath: `/fixture/${sid}` }));
+  store.dispatch(
+    sessionStatusSnapshotUpdated({
+      sessionId: sid,
+      currentModel: "fixture/model",
+      contextWindow: 100000,
+      contextPct: 42,
+    }),
+  );
+}
+async function tick() {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(150);
+  });
+}
+function complete(sid: string, occupied = 25000) {
+  const state = {
+    sessionId: sid,
+    sessionFile: `/fixture/${sid}`,
+    model: { provider: "fixture", id: "model", contextWindow: 100000 },
+    messageCount: 1,
+  };
+  const latest = (command: string) =>
+    transport.send.mock.calls.filter((call) => call[0] === sid && call[1] === command).at(-1)![2];
+  emit("Response", sid, { command: "get_state", responseId: latest("get_state"), data: state });
+  emit("Response", sid, {
+    command: "get_messages",
+    responseId: latest("get_messages"),
+    data: {
+      messages: [
+        { role: "system", content: "fixture", toolsAdded: [] },
+        {
+          role: "toolResult",
+          toolName: "read",
+          content: [{ type: "text", text: "skill returned text" }],
+        },
+      ],
+    },
+  });
+  emit("Response", sid, {
+    command: "get_session_stats",
+    responseId: latest("get_session_stats"),
+    data: {
+      sessionId: sid,
+      sessionFile: `/fixture/${sid}`,
+      contextUsage: { tokens: occupied, contextWindow: 100000 },
+    },
+  });
+  emit("Response", sid, { command: "get_state", responseId: latest("get_state"), data: state });
+}
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  transport.send.mockReset().mockResolvedValue();
+  transport.handlers.clear();
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+describe("selected-session context data and presentation", () => {
+  it("follows Cockpit identity, not Sidebar; refreshes boundaries without changing navigation or status retention", async () => {
+    const store = createTestStore();
+    connect(store, "A");
+    connect(store, "B");
+    store.dispatch({
+      type: "selection/taskOpened",
+      payload: { epicId: "E0001", taskPath: "/fixture/sidebar-unrelated-task" },
+    });
+    for (const [id, sid] of [
+      [1, "A"],
+      [2, "B"],
+    ] as const)
+      store.dispatch({
+        type: "harness/piRpcSessionRegistered",
+        payload: { cockpitSessionId: id, rpcSessionId: sid },
+      });
+    store.dispatch({ type: "harness/liveSessionChanged", payload: 1 });
+    const navigation = { selection: store.getState().selection, ui: store.getState().uiPrefs };
+    const view = render(
+      <Provider store={store}>
+        <Consumer />
+      </Provider>,
+    );
+    await tick();
+    act(() => complete("A"));
+    const widget = screen.getByRole("region", { name: "Context composition" });
+    expect(widget).toHaveTextContent("25.0%");
+    expect(within(widget).getByText("Empty / remaining").parentElement).toHaveTextContent("75.0%");
+    expect(screen.getByRole("region", { name: "Session call statistics" })).toHaveTextContent(
+      "$1.59",
+    );
+    expect(store.getState().piRpc.sessions.A.contextPct).toBe(42);
+    expect(store.getState().selection).toEqual(navigation.selection);
+    expect(store.getState().uiPrefs).toEqual(navigation.ui);
+    act(() => {
+      for (let i = 0; i < 20; i++) emit("Text", "A");
+    });
+    expect(widget).toHaveTextContent("Stale");
+    expect(widget).not.toHaveTextContent("75.0%");
+    expect(transport.send).toHaveBeenCalledTimes(4);
+    act(() => {
+      emit("ToolResult", "A");
+      emit("Done", "A");
+    });
+    await tick();
+    act(() => complete("A", 50000));
+    expect(widget).toHaveTextContent("50.0%");
+    act(() => store.dispatch({ type: "harness/liveSessionChanged", payload: 2 }));
+    await tick();
+    expect(widget).not.toHaveTextContent("50.0%");
+    act(() => complete("B", 10000));
+    expect(widget).toHaveTextContent("10.0%");
+    expect(store.getState().piRpc.sessions.A.contextComposition?.state).toBe("stale");
+    view.unmount();
+    expect([...transport.handlers.values()].reduce((sum, handlers) => sum + handlers.size, 0)).toBe(
+      0,
+    );
+  });
+  it("does not fetch hidden context from ordinary background state observations", async () => {
+    const store = createTestStore();
+    connect(store, "A");
+    store.dispatch({
+      type: "harness/piRpcSessionRegistered",
+      payload: { cockpitSessionId: 1, rpcSessionId: "A" },
+    });
+    store.dispatch({ type: "harness/liveSessionChanged", payload: 1 });
+    const view = render(
+      <Provider store={store}>
+        <Consumer />
+      </Provider>,
+    );
+    await tick();
+    act(() => complete("A"));
+    expect(transport.send).toHaveBeenCalledTimes(4);
+    vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+      emit("Response", "A", {
+        command: "get_state",
+        responseId: "background",
+        data: {
+          sessionId: "A",
+          sessionFile: "/fixture/A",
+          model: { provider: "fixture", id: "model", contextWindow: 100000 },
+          messageCount: 3,
+        },
+      });
+      emit("Done", "A");
+    });
+    await tick();
+    expect(transport.send).toHaveBeenCalledTimes(4);
+    expect(screen.getByRole("region", { name: "Context composition" })).toHaveTextContent("Stale");
+    vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+    act(() => document.dispatchEvent(new Event("visibilitychange")));
+    await tick();
+    expect(transport.send).toHaveBeenCalledTimes(5);
+    view.unmount();
+  });
+
+  it("disposes late listeners/reads on hide, model switch, reconnect and removal", async () => {
+    const store = createTestStore();
+    connect(store, "A");
+    store.dispatch({
+      type: "harness/piRpcSessionRegistered",
+      payload: { cockpitSessionId: 1, rpcSessionId: "A" },
+    });
+    store.dispatch({ type: "harness/liveSessionChanged", payload: 1 });
+    const view = render(
+      <Provider store={store}>
+        <Consumer />
+      </Provider>,
+    );
+    await tick();
+    act(() => complete("A"));
+    view.rerender(
+      <Provider store={store}>
+        <Consumer visible={false} />
+      </Provider>,
+    );
+    expect(store.getState().piRpc.sessions.A.contextComposition?.state).toBe("stale");
+    const count = transport.send.mock.calls.length;
+    await tick();
+    expect(transport.send).toHaveBeenCalledTimes(count);
+    view.rerender(
+      <Provider store={store}>
+        <Consumer />
+      </Provider>,
+    );
+    await tick();
+    act(() =>
+      store.dispatch(
+        sessionStatusSnapshotUpdated({
+          sessionId: "A",
+          currentModel: "fixture/new",
+          contextWindow: 200000,
+        }),
+      ),
+    );
+    expect(screen.getByRole("region", { name: "Context composition" })).not.toHaveTextContent(
+      "25.0%",
+    );
+    act(() => {
+      store.dispatch(sessionDisconnected("A"));
+      store.dispatch(sessionRemoved("A"));
+    });
+    await tick();
+    expect(screen.getByRole("region", { name: "Context composition" })).toHaveTextContent(
+      "Unavailable",
+    );
+    expect(store.getState().piRpc.sessions.A).toBeUndefined();
+    view.unmount();
+  });
+  it("Redux rejects model/path and reconnect ABA, removed sessions and foreign capacity; keeps only aggregates", () => {
+    const store = createTestStore();
+    connect(store, "A");
+    const capture = () => {
+      const s = store.getState().piRpc.sessions.A;
+      return {
+        sessionId: "A",
+        connectionGeneration: s.connectionGeneration,
+        contextGeneration: s.contextGeneration,
+      };
+    };
+    const old = capture();
+    const value = {
+      state: "known" as const,
+      capacity: 100000,
+      occupied: 25000,
+      estimate: estimateContext([{ role: "user", content: "private transcript" }]),
+    };
+    store.dispatch(contextCompositionReceived({ ...old, value }));
+    expect(JSON.stringify(store.getState().piRpc.sessions.A.contextComposition)).not.toContain(
+      "private transcript",
+    );
+    for (const currentModel of ["fixture/new", "fixture/model"])
+      store.dispatch(
+        sessionStatusSnapshotUpdated({ sessionId: "A", currentModel, contextWindow: 100000 }),
+      );
+    store.dispatch(contextCompositionReceived({ ...old, value }));
+    expect(store.getState().piRpc.sessions.A.contextComposition).toBeUndefined();
+    const path = capture();
+    for (const sessionPath of ["/fixture/B", "/fixture/A"])
+      store.dispatch(sessionPathUpdated({ sessionId: "A", sessionPath }));
+    store.dispatch(contextCompositionReceived({ ...path, value }));
+    expect(store.getState().piRpc.sessions.A.contextComposition).toBeUndefined();
+    const connection = capture();
+    connect(store, "A");
+    store.dispatch(contextCompositionReceived({ ...connection, value }));
+    store.dispatch(
+      contextCompositionReceived({ ...capture(), value: { ...value, capacity: 200000 } }),
+    );
+    expect(store.getState().piRpc.sessions.A.contextComposition).toBeUndefined();
+    const removed = capture();
+    store.dispatch(sessionRemoved("A"));
+    store.dispatch(contextCompositionReceived({ ...removed, value }));
+    expect(store.getState().piRpc.sessions.A).toBeUndefined();
+  });
+});
