@@ -26,7 +26,12 @@ fn child(parent: &File, name: &str, directory: bool) -> std::io::Result<File> {
     Ok(unsafe { File::from_raw_fd(fd) })
 }
 
-fn folder(root: &Path, workspace: &str, task: &str) -> Result<Option<File>, String> {
+fn folder(
+    root: &Path,
+    workspace: &str,
+    task: &str,
+    evidence: bool,
+) -> Result<Option<File>, String> {
     if Path::new(workspace) != root {
         return Err("Selected workspace changed".into());
     }
@@ -52,7 +57,12 @@ fn folder(root: &Path, workspace: &str, task: &str) -> Result<Option<File>, Stri
         return Err("Task checklist is not a regular file".into());
     }
     let mut current = root;
-    for name in ["tmp", &epic[..5], &task[..5], "screenshots"] {
+    let mut parts = vec!["tmp", &epic[..5], &task[..5]];
+    if evidence {
+        parts.push("evidence");
+    }
+    parts.push("screenshots");
+    for name in parts {
         match child(&current, name, true) {
             Ok(next) => current = next,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
@@ -126,22 +136,37 @@ pub(super) fn list(
     workspace: &str,
     task: &str,
 ) -> Result<Vec<TaskScreenshot>, String> {
-    let Some(folder) = folder(root, workspace, task)? else {
-        return Ok(Vec::new());
-    };
     let mut result = Vec::new();
-    for name in names(&folder)? {
-        if screenshot_mime(&name).is_none() {
+    let mut count = 0;
+    for evidence in [false, true] {
+        let Some(folder) = folder(root, workspace, task, evidence)? else {
             continue;
+        };
+        let selected = names(&folder)?;
+        count += selected.len();
+        if count > MAX_SCREENSHOT_ENTRIES {
+            return Err("Screenshot directories exceed combined 512-entry limit".into());
         }
-        match child(&folder, &name, false) {
-            Ok(file) => {
-                if file.metadata().map_err(|e| e.to_string())?.is_file() {
-                    result.push(entry(&file, name)?);
-                }
+        for name in selected {
+            if screenshot_mime(&name).is_none() {
+                continue;
             }
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(e) => return Err(format!("Screenshot {name} unavailable: {e}")),
+            match child(&folder, &name, false) {
+                Ok(file) => {
+                    if file.metadata().map_err(|e| e.to_string())?.is_file() {
+                        // Finite namespacing preserves legacy bookmarks and two
+                        // same-named captures without adding a transport field.
+                        let name = if evidence {
+                            format!("evidence/screenshots/{name}")
+                        } else {
+                            name
+                        };
+                        result.push(entry(&file, name)?);
+                    }
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) => return Err(format!("Screenshot {name} unavailable: {e}")),
+            }
         }
     }
     result.sort_by(|a, b| a.modified_ms.cmp(&b.modified_ms).then(a.name.cmp(&b.name)));
@@ -155,8 +180,12 @@ pub(super) fn read(
     name: &str,
     version: &str,
 ) -> Result<String, String> {
+    let (evidence, name) = name
+        .strip_prefix("evidence/screenshots/")
+        .map_or((false, name), |name| (true, name));
     let mime = screenshot_mime(name).ok_or("Unsupported screenshot filename")?;
-    let folder = folder(root, workspace, task)?.ok_or("Screenshot directory no longer exists")?;
+    let folder =
+        folder(root, workspace, task, evidence)?.ok_or("Screenshot directory no longer exists")?;
     let file = child(&folder, name, false).map_err(|e| e.to_string())?;
     let before = entry(&file, name.into())?;
     if before.version != version {
@@ -261,6 +290,46 @@ mod tests {
         assert!(read(root, workspace, &task, &items[0].name, &items[0].version).is_err());
         assert!(list(root, workspace, &task).unwrap().is_empty());
     }
+    #[test]
+    fn categorized_and_legacy_names_are_distinct_confined_and_bounded() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let workspace = root.to_str().unwrap();
+        let (task, legacy) = fixture(root);
+        let evidence = legacy.parent().unwrap().join("evidence/screenshots");
+        for folder in [&legacy, &evidence] {
+            std::fs::create_dir_all(folder).unwrap();
+            image::RgbaImage::new(2, 2)
+                .save(folder.join("same.png"))
+                .unwrap();
+        }
+        let items = list(root, workspace, &task).unwrap();
+        assert_eq!(items.len(), 2);
+        assert!(items.iter().any(|item| item.name == "same.png"));
+        assert!(items
+            .iter()
+            .any(|item| item.name == "evidence/screenshots/same.png"));
+        for item in &items {
+            assert!(read(root, workspace, &task, &item.name, &item.version).is_ok());
+        }
+        for name in [
+            "evidence/screenshots/../same.png",
+            "disposable/screenshots/same.png",
+            "evidence/screenshots/sub/same.png",
+        ] {
+            assert!(read(root, workspace, &task, name, &items[0].version).is_err());
+        }
+        for n in 0..511 {
+            std::fs::write(evidence.join(format!("{n}.txt")), "").unwrap();
+        }
+        assert!(list(root, workspace, &task)
+            .unwrap_err()
+            .contains("combined 512"));
+        std::fs::remove_dir_all(evidence.parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink(root, legacy.parent().unwrap().join("evidence")).unwrap();
+        assert!(list(root, workspace, &task).is_err());
+    }
+
     #[test]
     fn raster_formats_partial_and_dimension_bounds() {
         let dir = tempfile::tempdir().unwrap();
