@@ -2,11 +2,11 @@ import { aiActivityMessageTarget } from "../../../shared/aiActivityMessageIdenti
 import type { PiRpcActivityEntry, PiRpcActivityHydrateRef } from "../../../shared/piActivity";
 import { toolKeyFromCompact } from "../../../shared/piToolIdentity";
 
-export type AiActivityCategory = "assistant" | "thinking" | "tool";
+export type AiActivityCategory = "assistant" | "thinking" | "tool" | "operator";
 
 interface AiActivityMessageItem {
   kind: "message";
-  category: "assistant" | "thinking";
+  category: "assistant" | "thinking" | "operator";
   id: string;
   label: string;
   body: string;
@@ -123,6 +123,31 @@ function resultPreview(result?: ToolResultEntry, compact?: CompactEntry): string
 }
 
 function messageFromEntry(entry: PiRpcActivityEntry, index: number): AiActivityMessageItem | null {
+  if (
+    entry.type === "user-input" ||
+    entry.type === "initial-prompt" ||
+    (entry.type === "compact" &&
+      (entry.originalType === "user-input" || entry.originalType === "initial-prompt"))
+  ) {
+    const isCompacted = entry.type === "compact";
+    const body = isCompacted ? (entry.detail ?? entry.title) : entry.text;
+    return {
+      kind: "message",
+      category: "operator",
+      id: entry.traceId
+        ? `operator:${entry.traceId}`
+        : isCompacted
+          ? `operator:compact:${entry.id}:${index}`
+          : `operator:${entry.ts}:${index}`,
+      label: "Operator message",
+      body,
+      preview: previewText(body),
+      ts: entry.ts,
+      isCompacted,
+      originalType: isCompacted ? entry.originalType : entry.type,
+      ...(isCompacted ? { compactId: entry.id } : {}),
+    };
+  }
   if (entry.type === "text") {
     return {
       kind: "message",
@@ -306,6 +331,7 @@ export function deriveAiActivityBrowser(activityLog: PiRpcActivityEntry[]): AiAc
       assistant: messages.filter((item) => item.category === "assistant").length,
       thinking: messages.filter((item) => item.category === "thinking").length,
       tool: toolCalls.length,
+      operator: messages.filter((item) => item.category === "operator").length,
     },
   };
 }

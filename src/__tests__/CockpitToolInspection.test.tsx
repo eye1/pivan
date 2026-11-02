@@ -68,6 +68,65 @@ function inspect(store: ReturnType<typeof createTestStore>, toolId: string) {
 }
 
 describe("Session tool inspection", () => {
+  it("browses operator-only and mixed activity with one pin, stable compact selection and explicit Latest/filter reset", () => {
+    const store = createTestStore();
+    const log: PiRpcActivityEntry[] = [
+      {
+        type: "initial-prompt",
+        source: "kanban-dispatcher",
+        traceId: "initial",
+        text: "Initial operator prompt",
+        ts: 1,
+      },
+      { type: "thinking", traceId: "reason", delta: "adjacent reasoning", complete: true, ts: 2 },
+      { type: "text", traceId: "answer", delta: "adjacent answer", ts: 3 },
+      { type: "user-input", traceId: "follow-up", text: "Follow-up operator prompt", ts: 4 },
+    ];
+    const view = renderWithProviders(<Browser log={log} />, { store });
+    expect(screen.getByRole("checkbox", { name: "Operator messages 2" })).not.toBeChecked();
+    expect(screen.getByText("adjacent answer")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Operator messages 2" }));
+    expect(screen.getByText("Follow-up operator prompt")).toBeInTheDocument();
+    expect(screen.getByText("Message 1 of 3")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Assistant 1" }));
+    fireEvent.click(screen.getByRole("button", { name: "Previous AI message" }));
+    expect(screen.getByText("Initial operator prompt")).toBeInTheDocument();
+    expect(screen.getByText("Message 2 of 2")).toBeInTheDocument();
+    const pin = store.getState().uiPrefs.cockpitAiSelection;
+    const updated: PiRpcActivityEntry[] = [
+      {
+        type: "compact",
+        originalType: "initial-prompt",
+        traceId: "initial",
+        id: "initial-summary",
+        title: "Initial prompt",
+        detail: "Retained initial operator summary",
+        ts: 1,
+      },
+      ...log.slice(1),
+      { type: "user-input", traceId: "newest", text: "Newest operator prompt", ts: 5 },
+    ];
+    view.rerender(<Browser log={updated} />);
+    expect(store.getState().uiPrefs.cockpitAiSelection).toEqual(pin);
+    expect(screen.getByText("Retained initial operator summary")).toBeInTheDocument();
+    expect(screen.getByText("Message 3 of 3")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Expand original" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Live preview")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Next AI message" }));
+    expect(screen.getByText("Follow-up operator prompt")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show latest AI message" }));
+    expect(screen.getByText("Newest operator prompt")).toBeInTheDocument();
+    expect(store.getState().uiPrefs.cockpitAiSelection).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Previous AI message" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Thinking 1" }));
+    expect(store.getState().uiPrefs.cockpitAiSelection).toBeNull();
+    expect(screen.getByText("Message 1 of 4")).toBeInTheDocument();
+    view.rerender(<Browser log={updated} sessionId="foreign" />);
+    fireEvent.click(screen.getByRole("button", { name: "Previous AI message" }));
+    view.rerender(<Browser log={updated} />);
+    expect(screen.getByText(/Selected activity is unavailable/)).toBeInTheDocument();
+  });
+
   it.each(["text", "thinking"] as const)(
     "pins exact %s through stream updates and rejects missing/foreign targets",
     (type) => {
@@ -194,6 +253,7 @@ describe("Session tool inspection", () => {
       assistant: true,
       thinking: true,
       tool: true,
+      operator: false,
     });
     expect(view.container.querySelector("[data-ai-item-id]")).toHaveAttribute(
       "data-ai-item-id",

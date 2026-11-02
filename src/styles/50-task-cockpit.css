@@ -1096,6 +1096,19 @@ button.task-inline-link {
   overflow: hidden;
 }
 
+.task-cockpit-ai-message-tab-widget > .cockpit-session-widget-header {
+  flex-wrap: wrap;
+}
+
+.task-cockpit-ai-message-tab-widget > .cockpit-session-widget-header > div:first-child {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.task-cockpit-ai-message-tab-widget .cockpit-session-widget-count-group {
+  max-width: 100%;
+}
+
 .task-cockpit-ai-message-card {
   flex: 1;
   display: flex;
@@ -1161,6 +1174,7 @@ button.task-inline-link {
 .task-cockpit-ai-message-actions {
   flex: 0 0 auto;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;

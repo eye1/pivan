@@ -18,7 +18,7 @@ vi.mock("../features/editor/commands", () => ({
 function renderAiTracePane({
   activityLog,
   selectedIndex = 0,
-  enabledCategories = { assistant: true, thinking: true, tool: true },
+  enabledCategories = { assistant: true, thinking: true, tool: true, operator: false },
   overrides = {},
 }: {
   activityLog: PiRpcActivityEntry[];
@@ -55,6 +55,73 @@ function renderAiTracePane({
 }
 
 describe("CockpitAiTracePane", () => {
+  it("shows the fourth unchecked control with no activity and permits an operator-only empty view", () => {
+    const { props } = renderAiTracePane({ activityLog: [] });
+    expect(screen.getByRole("checkbox", { name: "Operator messages 0" })).not.toBeChecked();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Operator messages 0" }));
+    expect(props.setAiActivityCategoryEnabled).toHaveBeenCalledWith("operator", true);
+    expect(screen.getByText(/No activity captured/)).toBeInTheDocument();
+  });
+
+  it.each([false, true])(
+    "presents captured operator text as nonstreaming and labels prior=%s correctly",
+    (prior) => {
+      const { container } = renderAiTracePane({
+        activityLog: [
+          {
+            type: "initial-prompt",
+            source: "manual",
+            text: "# Initial 🧭\n\n**Multiline** operator text",
+            ts: 1,
+          },
+          { type: "user-input", text: "Follow-up operator text", ts: 2 },
+        ],
+        selectedIndex: prior ? 1 : 0,
+        enabledCategories: { assistant: false, thinking: false, tool: false, operator: true },
+        overrides: { isLivePiRpcRunning: true },
+      });
+      expect(
+        screen.getByText(
+          prior ? /Browsing a prior captured operator message/ : /Newest captured operator message/,
+        ),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/thinking output|Live preview/)).not.toBeInTheDocument();
+      expect(container.querySelector(".task-cockpit-ai-message-rich")).not.toBeNull();
+      expect(screen.getByRole("checkbox", { name: "Operator messages 2" })).toBeChecked();
+      if (prior) expect(screen.getByRole("heading", { name: "Initial 🧭" })).toBeInTheDocument();
+    },
+  );
+
+  it("identifies compact operator summaries without unsupported hydration and handles empty captured bodies", () => {
+    const enabledCategories = { assistant: false, thinking: false, tool: false, operator: true };
+    const view = renderAiTracePane({
+      activityLog: [
+        {
+          type: "compact",
+          originalType: "user-input",
+          id: "summary",
+          title: "User",
+          detail: "Retained summary…",
+          ts: 1,
+        },
+      ],
+      enabledCategories,
+    });
+    expect(
+      screen.getByText("Retained compact summary of a captured operator message."),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Summary retained")).toBeInTheDocument();
+    expect(screen.getByText("Retained summary…")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Expand original" })).not.toBeInTheDocument();
+    view.unmount();
+    renderAiTracePane({
+      activityLog: [{ type: "user-input", text: "", ts: 2 }],
+      enabledCategories,
+    });
+    expect(screen.getByText("(Empty captured operator message)")).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Operator messages 1" })).toBeChecked();
+  });
+
   it("shows a static successful Read Result while retaining raw Input and browser controls", () => {
     const path = "/fixture/plan.md";
     const { container, props } = renderAiTracePane({
@@ -310,7 +377,7 @@ describe("CockpitAiTracePane", () => {
           ts: 1001,
         },
       ],
-      enabledCategories: { assistant: false, thinking: false, tool: true },
+      enabledCategories: { assistant: false, thinking: false, tool: true, operator: false },
     });
 
     const card = document.querySelector(".task-cockpit-ai-message-card");
@@ -355,7 +422,7 @@ describe("CockpitAiTracePane", () => {
           ts: 1001,
         },
       ],
-      enabledCategories: { assistant: false, thinking: false, tool: true },
+      enabledCategories: { assistant: false, thinking: false, tool: true, operator: false },
     });
 
     const toolBrowser = document.querySelector(".task-cockpit-ai-tool-call-browser");
@@ -397,7 +464,7 @@ describe("CockpitAiTracePane", () => {
           ts: 1001,
         },
       ],
-      enabledCategories: { assistant: false, thinking: false, tool: true },
+      enabledCategories: { assistant: false, thinking: false, tool: true, operator: false },
     });
 
     const resultScroll = screen.getByTestId("task-cockpit-tool-call-result-scroll");

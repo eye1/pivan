@@ -84,6 +84,7 @@ export function CockpitAiTracePane({
         {renderAiActivityToggle("assistant", "Assistant", aiMessageCounts.assistant)}
         {renderAiActivityToggle("thinking", "Thinking", aiMessageCounts.thinking)}
         {renderAiActivityToggle("tool", "Tool Calls", aiMessageCounts.tool)}
+        {renderAiActivityToggle("operator", "Operator messages", aiMessageCounts.operator)}
       </div>
     );
   }
@@ -188,12 +189,18 @@ export function CockpitAiTracePane({
                 ? "Live preview from the current Pi response."
                 : selectedIsTool
                   ? `Browsing ${selectedAiMessage.name} tool-call activity from the live AI session.`
-                  : isShowingLatestAiMessage
-                    ? selectedAiMessage.category === "assistant"
-                      ? "Newest completed assistant output from the live AI session."
-                      : "Newest completed thinking output from the live AI session."
-                    : `Browsing prior ${selectedAiMessage.label.toLowerCase()} output from the live AI session.`
-              : "Assistant, thinking, or tool-call activity appears here when enabled and captured."}
+                  : selectedAiMessage.category === "operator"
+                    ? selectedAiMessage.isCompacted
+                      ? "Retained compact summary of a captured operator message."
+                      : isShowingLatestAiMessage
+                        ? "Newest captured operator message from the live AI session."
+                        : "Browsing a prior captured operator message from the live AI session."
+                    : isShowingLatestAiMessage
+                      ? selectedAiMessage.category === "assistant"
+                        ? "Newest completed assistant output from the live AI session."
+                        : "Newest completed thinking output from the live AI session."
+                      : `Browsing prior ${selectedAiMessage.label.toLowerCase()} output from the live AI session.`
+              : "Assistant, thinking, tool-call, or operator activity appears here when enabled and captured."}
           </p>
         </div>
         {aiActivityBrowser.items.length > 0 ? (
@@ -205,6 +212,9 @@ export function CockpitAiTracePane({
               Thinking {aiMessageCounts.thinking}
             </span>
             <span className="cockpit-session-widget-count">Tool Calls {aiMessageCounts.tool}</span>
+            <span className="cockpit-session-widget-count">
+              Operator messages {aiMessageCounts.operator}
+            </span>
           </div>
         ) : null}
       </div>
@@ -224,12 +234,17 @@ export function CockpitAiTracePane({
                 ) : (
                   <div className="task-cockpit-ai-message-rich pi-entry-markdown">
                     <PiTextBody
-                      text={selectedAiMessage.body}
+                      text={
+                        selectedAiMessage.body ||
+                        (selectedAiMessage.category === "operator"
+                          ? "(Empty captured operator message)"
+                          : "")
+                      }
                       renderMarkdown={true}
                       onOpenMarkdownLink={onOpenMarkdownLink}
                       resolveFileReference={resolveFileReference}
                     />
-                    {selectedAiMessage.compactId
+                    {selectedAiMessage.category !== "operator" && selectedAiMessage.compactId
                       ? renderCompactHydrationAction(
                           compactActivityEntryById(piRpcActivityLog, selectedAiMessage.compactId),
                         )

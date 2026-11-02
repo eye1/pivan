@@ -1,5 +1,20 @@
 import type { PiRpcActivityEntry } from "./piActivity";
 
+export function isIdentifiableActivityMessage(
+  entry: PiRpcActivityEntry,
+): entry is Extract<
+  PiRpcActivityEntry,
+  { type: "text" | "thinking" | "user-input" | "initial-prompt" | "compact" }
+> {
+  return (
+    entry.type === "text" ||
+    entry.type === "thinking" ||
+    entry.type === "user-input" ||
+    entry.type === "initial-prompt" ||
+    entry.type === "compact"
+  );
+}
+
 export interface AiActivityMessageTarget {
   itemId: string;
   category: "assistant" | "thinking";
