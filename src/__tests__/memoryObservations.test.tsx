@@ -4,6 +4,10 @@ import { createRoot, type Root } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import { memorySnapshot, footprintBucket } from "./factories/memorySnapshot";
 import type { PiRpcSessionState } from "../features/session-interaction/state/piRpcSlice";
+import { Provider } from "react-redux";
+import { store } from "../store/store";
+import { workspaceSlice } from "../features/workspace/state/workspaceSlice";
+import App from "../App";
 
 const ports = vi.hoisted(() => ({
   invoke: vi.fn(),
@@ -84,8 +88,8 @@ it("bootstrap treats repeated threshold, invalid and hidden collector responses 
     if (command === "frontend_recovery_memory_attempt") return true;
     return [];
   });
-  const { store } = await import("../store/store");
-  const { workspaceSlice } = await import("../features/workspace/state/workspaceSlice");
+  // Load fixture dependencies before entering the fake-clock exercise; cold module
+  // transformation must not consume the collector scenario's five-second deadline.
   store.dispatch(
     workspaceSlice.actions.workspaceLoaded({ root: "/fixture", repos: [], epics: [] }),
   );
@@ -106,8 +110,6 @@ it("bootstrap treats repeated threshold, invalid and hidden collector responses 
     for (const visible of [true, false]) {
       ports.visible = visible;
       // Re-render the existing tree, without restarting the app lifetime/collector.
-      const { default: App } = await import("../App");
-      const { Provider } = await import("react-redux");
       await act(async () => {
         ports.roots[0].render(
           <StrictMode>

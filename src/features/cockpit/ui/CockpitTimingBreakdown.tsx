@@ -26,6 +26,13 @@ const components = [
     title:
       "Wall-clock union with at least one confirmed executing tool. Parallel tools count once; argument preparation/output-only receipts do not start execution.",
   },
+  {
+    key: "idle",
+    colorClass: "cockpit-timing-idle",
+    label: "Idle",
+    title:
+      "Completed connected operator waits only: between runs on the next run, or exclusive question portions on its matching answer. Excludes initial connection wait and current/final unanswered waits; never inferred from silence.",
+  },
 ] as const;
 const totalBasis =
   "Unchanged activity elapsed interval: first to last reliable retained activity timestamp, not a live execution clock. Timing totals have different coverage and need not sum to this interval.";
@@ -46,11 +53,11 @@ export function CockpitTimingBreakdown({
         className="cockpit-timing-chart"
         tabIndex={0}
         aria-describedby={descriptionId}
-        title="Slices show relative shares of the observed three-component breakdown, normalized to their own sum, not reported Total."
+        title="Slices show relative shares of four observed categories, normalized to their own sum, not reported Total."
       >
         <span id={descriptionId} className="cockpit-timing-description">
-          Slices show relative shares of the observed three-component breakdown, normalized to their
-          own sum, not reported Total. {shares ? "" : "No complete positive breakdown to draw."}
+          Slices show relative shares of four observed categories, normalized to their own sum, not
+          reported Total. {shares ? "" : "No complete positive breakdown to draw."}
         </span>
         <svg viewBox="0 0 100 100" aria-hidden="true">
           <circle className="cockpit-timing-track" cx="50" cy="50" r="44" />

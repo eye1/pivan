@@ -66,8 +66,6 @@ export function CockpitCallStatistics({
   const provenance = !s
     ? "Collection unavailable — this runtime has no measured summary."
     : `Observed attempts since collection began; ${statistics?.restored ? "saved summary restored" : "no historical backfill"}. ${statistics?.persistence === "saved" ? "Saved locally." : statistics?.persistence === "loading" ? "Saving/restoring local summary." : statistics?.persistence === "unavailable" ? "Local persistence unavailable; coverage may be partial." : "Ephemeral (not yet saved)."}`;
-  const timingBasis =
-    " Current-connection frontend-observed wall time, not provider/CPU compute; exclusive known phases only. Unknown/disconnected intervals are unmeasured. Resets on reconnect/session replacement. Same-native UI reset retains captured observations only, excluding the reset gap. May not sum to retained activity Total time or saved call statistics.";
   const rows = [
     {
       label: "Cost",
@@ -101,13 +99,6 @@ export function CockpitCallStatistics({
         : "—",
       title:
         "Effective output: summed provider-reported output / summed full observed durations of exactly the same eligible successful attempts. Includes initial wait and gaps; not an average of rates or a provider benchmark.",
-    },
-    {
-      label: "Idle",
-      value: totals ? formatSessionElapsedMs(totals.idle) : "—",
-      title:
-        "Completed connected operator waits only: between runs on the next run, or exclusive question portions on its matching answer. Excludes initial connection wait and current/final unanswered waits; never inferred from silence." +
-        timingBasis,
     },
   ];
   const trailingRows: { label: string; value: string; title: string }[] = [];
@@ -166,14 +157,14 @@ export function CockpitCallStatistics({
               ))}
             </dl>
           )}
+          {status && (
+            <span className="cockpit-call-statistics-storage" title={provenance} tabIndex={0}>
+              {status}
+            </span>
+          )}
         </div>
         <CockpitTimingBreakdown totals={totals} elapsed={elapsed} />
       </div>
-      {status && (
-        <span className="cockpit-call-statistics-storage" title={provenance} tabIndex={0}>
-          {status}
-        </span>
-      )}
     </section>
   );
 }

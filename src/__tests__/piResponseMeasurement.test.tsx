@@ -91,11 +91,11 @@ describe("session statistics scalar projection", () => {
       ["Calls", "5"],
       ["Avg first", "1s"],
       ["Output", "14.3 tok/s"],
-      ["Idle", "1m 18s"],
       ["Total", "2m 05s"],
       ["Model wait", "1h 01m"],
       ["Model stream", "37s"],
       ["Tool execute", "0s"],
+      ["Idle", "1m 18s"],
     ]);
     expect(widget.querySelector("h3")).toBeNull();
     expect(widget.querySelector(".cockpit-timing-note")?.textContent).toContain(
@@ -171,11 +171,11 @@ describe("session statistics scalar projection", () => {
       "Calls",
       "Avg first",
       "Output",
-      "Idle",
       "Total",
       "Model wait",
       "Model stream",
       "Tool execute",
+      "Idle",
     ]);
     for (const row of rows) {
       expect(row.querySelector("dd")?.textContent).toBe("—");

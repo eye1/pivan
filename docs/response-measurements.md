@@ -100,12 +100,12 @@ Existing model-rate formulas and completed timing statistics are unchanged.
 Indicators (not the compact Session status bar) retains three native scalar metrics:
 Calls, Avg first and Output, beside Cost, Cache hit, Total and the four transient phase
 totals described below. The summary's metrics region retains Cost → Cache hit → Calls →
-Avg first → Output → Idle reading order in an aligned grid, followed by optional
-Compactions and Operator messages. Its coordinated timing region centers reported
-Total in a compact three-component donut, with Model wait → Model stream → Tool execute
-duration legend (T1488). The regions sit alongside one another when panel width permits,
-then reflow as whole regions before squeezing metric columns; storage provenance is
-subordinate below them (T1490). Total first and Response remain collected but are no longer
+Avg first → Output reading order in a filled three-plus-two grid, followed by optional
+Compactions and Operator messages and subordinate storage provenance. Its coordinated
+timing region centers reported Total in a four-category donut, with Model wait →
+Model stream → Tool execute → Idle duration legend (T1495). The regions sit alongside
+one another when panel width permits, then reflow as whole regions before squeezing
+metric columns. Idle is shown only in timing, not duplicated as a scalar. Total first and Response remain collected but are no longer
 rendered. Metric definitions and persistence provenance remain available by
 pointer/focus; measurement-coverage counts are retained in the summary data but
 not displayed beside Avg first or Output. Metric entries wrap and provide pointer/focus
@@ -307,20 +307,24 @@ the bases and partial coverage; missing epochs render unavailable, measured zero
 
 ### Timing donut presentation (T1488)
 
-Slices normalize the three observed durations to their own sum, not retained Total;
-Idle is separate. The center keeps the reported Total and existing duration format.
+Slices normalize all four observed durations (Model wait, Model stream, Tool execute,
+Idle) to their own sum, not retained Total (T1495). Idle includes completed connected
+operator waits only; a pending wait never grows the Idle value or slice. The center keeps the reported Total and existing duration format.
 Pointer/focus descriptions explain both measurement bases without persistent prose
 or per-tick live announcements. Legend labels and values remain readable without color.
 
 Only complete valid components and a positive valid Total can show the muted note:
-`abs(wait + stream + tool - total) / total > 0.02`, evaluated before display rounding.
+`abs(wait + stream + tool + idle - total) / total > 0.02`, evaluated before display rounding.
 Exactly 2% and below hide it, in either direction. The note reports the absolute
 difference duration and percentage; a just-above boundary may display 2.0%.
-The supplied 12m 53s / 5m 14s / 4m 50s breakdown versus 22m 45s Total differs by
-12s (~0.879%), so no note appears. Measurements are never adjusted to fit the chart.
+The supplied 12m 53s / 5m 14s / 4m 50s breakdown with zero Idle versus 22m 45s Total
+differs by 12s (~0.879%), so no note appears. With 1m 18s completed Idle, shares use
+the four-category sum of 24m 15s and the note reports 1m 30s (6.6%); reported Total
+stays 22m 45s. Measurements are never adjusted to fit the chart.
 
-Measured zeros remain zero; unavailable/invalid values remain unavailable. All-zero
-or incomplete/invalid components use a neutral ring, with no invented remainder or
+Measured zeros remain zero; unavailable/invalid values remain unavailable. Positive
+Idle alone draws a real 100% slice. All-zero or incomplete/invalid components (including
+missing Idle) use a neutral ring, with no invented remainder or
 minimum-angle slice. Complete zero components with positive Total correctly show a
 100% mismatch. Zero/missing/invalid Total suppresses the percentage note, but valid
 positive components may still show relative shares. Unsafe derived geometry/ratios

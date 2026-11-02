@@ -58,12 +58,12 @@ it.each([1, 12])(
       "Calls",
       "Avg first",
       "Output",
-      "Idle",
       "Compactions",
       "Total",
       "Model wait",
       "Model stream",
       "Tool execute",
+      "Idle",
     ]);
     expect(screen.getByText("Cost").parentElement?.textContent).toBe("Cost$1.25");
     expect(screen.getByText("Cache hit").parentElement?.textContent).toBe("Cache hit50.0%");
