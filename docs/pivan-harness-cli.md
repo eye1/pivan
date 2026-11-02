@@ -1061,6 +1061,46 @@ released installer/reinstall, not a source merge alone.
 
 ## Task publication recovery
 
+### Opt-in recoverable pending publication
+
+`create-task-stub ... --json --allow-pending` preserves the legacy invocation by
+opting into an additive `publication` result. Exit 0 / `published` is verified
+remote publication; exit 2 / `pending` is independently verified local preparation,
+not success or Start; exit 3 / `uncertain` retains unknown effects/identity for
+reconciliation. Pre-creation errors remain exit 1. Legacy calls keep their existing
+result keys and behavior below. Older helpers reject the flag before task effects;
+upgrade app/runtime/guidance together, never patch an installed participant.
+
+The result retains exact task ID/path, creator/time, known commit, original failure,
+remote observation and separate local alignment. Remote proof never requires
+resetting an independently advanced HEAD, staging concurrent work or overwriting
+preparation. Unknown commits are not safe pending. Exposed pending IDs never get
+silently re-reserved or renumbered; collisions/divergence require explicit repair.
+
+An immutable `pending-<commit>.json` request binds workspace/origin, task directory
+identity and original result. Live native channels advertise a separate
+`pending-capability.json`; standalone CLI retains requests in Git-local private
+storage. Submission/unknown is creator-owned, not acknowledged delivery. Native
+receipt reconciliation can submit one exact effect to the existing selected-root,
+preference/generation/dev-gated Git owner and shared mutex. It never enables sync,
+uses a second scheduler, rebases mutable main or pushes unrelated local descendants.
+Off/unavailable/refused remains creator-owned and visible. A fsynced exact claim
+precedes the push; unknown effects only observe the same request, never replay it.
+Known refusal retains its result even if the provider later recovers.
+
+Continue safe plan/spec/checklist preparation after exit 2, retaining `requestPath`.
+After preparation use `create-task-stub --reconcile <absolute-requestPath> --json`
+for fresh remote proof. Standalone CLI (no native origin) may explicitly request
+one effect with `--publish-pending`; native-origin requests must use their existing
+admitted native owner, not that flag. Reconciliation never allocates an ID, resets
+files or creates a worker. Only fresh exact-commit ancestry plus retained identity,
+regular artifacts and a unique INDEX row emits the original publication-v1 receipt.
+A pending request/claim is never that receipt, a success notice or task-start consent.
+Persistent provider/protection/identity problems remain affected-action gates;
+retain safe planning and report the exact owner/request and next action.
+
+### Legacy failed-push recovery
+
 After a failed push, `create-task-stub` fetches fresh `origin/main` and checks
 whether it contains the exact attempted commit. If the task still retains its
 creation identity, required artifacts and generated INDEX row, recovery returns

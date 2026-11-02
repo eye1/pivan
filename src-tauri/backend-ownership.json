@@ -440,6 +440,7 @@
       "paths": [
         "src/kanban_start.rs",
         "src/task_created/publication.rs",
+        "src/task_created/pending.rs",
         "src/task_created/ready.rs",
         "src/task_created.rs",
         "src/task_resource_fence.rs",
@@ -461,6 +462,7 @@
       "role": "Live provenance, fsynced ledger, inode/lock/admission and dispatcher adapters; core owns evidence decisions.",
       "paths": [
         "src/task_created/ready_tests.rs",
+        "src/task_created/pending/tests.rs",
         "src/task_start_tests.rs",
         "src/task_start/retention_tests.rs",
         "src/task_start/creation/tests.rs",
@@ -1654,6 +1656,12 @@
       "crates/pivan-domain/src/task_authority.rs": {
         "owner": "domain:task_authority",
         "reason": "Consume pure task_authority values/policy at their domain owner; no native effect authority flows inward."
+      }
+    },
+    "src/task_created/pending.rs": {
+      "crates/pivan-domain/src/task_authority.rs": {
+        "owner": "domain:task_authority",
+        "reason": "Decode strict pending publication evidence and pure origin/identity matching; native channel owns IO and transport composes existing Git admission."
       }
     },
     "src/task_created/publication.rs": {

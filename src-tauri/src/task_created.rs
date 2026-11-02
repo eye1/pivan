@@ -10,6 +10,7 @@ use std::{
 #[cfg(test)]
 use std::process::Command;
 
+mod pending;
 mod publication;
 mod ready;
 
@@ -44,6 +45,7 @@ pub(crate) struct Snapshot {
     origin: Option<String>,
     acknowledged_sequence: u64,
     receipts: Vec<Receipt>,
+    pending_publications: Vec<pending::PendingPublication>,
     diagnostics: Vec<String>,
 }
 
@@ -52,6 +54,7 @@ pub(crate) struct Channel {
     pub(crate) session_path: PathBuf,
     context: Context,
     accepted: std::collections::HashMap<PathBuf, Receipt>,
+    pending_publications: std::collections::HashMap<PathBuf, pending::PendingPublication>,
     _owner: fs::File,
     attempts: std::collections::HashMap<PathBuf, u8>,
     acknowledged_sequence: u64,
@@ -158,6 +161,7 @@ impl Channel {
                     directory,
                     context,
                     accepted: Default::default(),
+                    pending_publications: Default::default(),
                     _owner: owner,
                     attempts: Default::default(),
                     acknowledged_sequence,
@@ -209,6 +213,7 @@ impl Channel {
             session_path,
             context,
             accepted: Default::default(),
+            pending_publications: Default::default(),
             _owner: owner,
             attempts: Default::default(),
             acknowledged_sequence: 0,
@@ -301,6 +306,7 @@ impl Channel {
             origin: Some(self.context.origin.clone()),
             acknowledged_sequence: self.acknowledged_sequence,
             receipts: vec![],
+            pending_publications: self.pending_publications.values().cloned().collect(),
             diagnostics: vec![],
         };
         if self.invalidated {
@@ -396,6 +402,7 @@ pub(crate) fn unsupported() -> Snapshot {
         origin: None,
         acknowledged_sequence: 0,
         receipts: vec![],
+        pending_publications: vec![],
         diagnostics: vec![],
     }
 }

@@ -73,6 +73,11 @@ def main():
             path.write_text("concurrent task work\n")
             if mode == "local-staged":
                 git("add", str(path))
+        if mode == "local-head":
+            task = Path("epics/E9999-test-epic/T0001-new-task/trace.md")
+            task.write_text(task.read_text() + "\nconcurrent operational progress\n")
+            git("add", str(task))
+            git("commit", "-m", "concurrent operational progress")
         if mode == "local-summary":
             Path("epics/E9999-test-epic/INDEX.md").write_text("concurrent summary work\n")
         if mode == "local-ignored":

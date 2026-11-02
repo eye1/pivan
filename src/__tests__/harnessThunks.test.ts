@@ -146,6 +146,45 @@ describe("explicit task-created delivery", () => {
     return store;
   }
   const payload = { sessionId: 2, rpcSessionId: "guided-create-task-current", receipt: RECEIPT };
+  it("keeps typed pending publication separate from assignment, cost, naming and Start", async () => {
+    const store = setup();
+    const before = store.getState();
+    vi.mocked(taskCreatedSnapshot).mockResolvedValueOnce({
+      capable: true,
+      origin: RECEIPT.origin,
+      acknowledgedSequence: 0,
+      receipts: [],
+      diagnostics: [],
+      pendingPublications: [
+        {
+          requestId: RECEIPT.eventId,
+          taskPath: RECEIPT.taskPath,
+          state: "pending",
+          owner: "creator",
+          handoff: "refused",
+          message: "workspace sync Off",
+        },
+      ],
+    });
+    await store.dispatch(reconcileTaskCreatedReceipts(payload)).unwrap();
+    expect(store.getState().sessions.byId[2]?.taskPath).toBe(before.sessions.byId[2]?.taskPath);
+    const delivery = store.getState().sessions.taskCreationByRpcId?.[payload.rpcSessionId];
+    expect(delivery?.status).toBe("awaiting-publication");
+    expect(delivery?.channelDiagnostic).toContain("workspace sync Off");
+    expect(store.getState().uiPrefs).toEqual({
+      ...before.uiPrefs,
+      notifications: [
+        expect.objectContaining({
+          type: "warning",
+          message: expect.stringContaining("Publication pending"),
+        }),
+      ],
+    });
+    expect(store.getState().harness.liveCockpitSessionId).toBe(before.harness.liveCockpitSessionId);
+    expect(mockWriteFile).not.toHaveBeenCalled();
+    expect(mockUpdateShellContext).not.toHaveBeenCalled();
+    expect(mockStatsResponse).not.toHaveBeenCalled();
+  });
   async function namingSetup() {
     const store = setup();
     let name = "Create task · Feature · E0001";

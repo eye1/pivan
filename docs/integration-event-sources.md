@@ -268,6 +268,33 @@ The task-owned one-time workspace conversion records [historical task identity a
 
 Accepted explicit assignment also updates a provably app-owned guided Create name to `Create task · <epic>/<ticket> · <slug>`. Startup establishes authority only after Pi confirms the initial name and session file; prefix resemblance alone grants no authority. Naming checks the accepted event, workspace, task and session identity across awaits, persists through correlated Pi RPC, then projects the confirmed registered label even for background sessions. Operator `/name` revokes automatic authority immediately and is serialized after any already-issued automatic write; underlying session changes invalidate pending naming. Duplicate receipts do not retry names or notifications. Naming failure leaves assignment/artifacts and acknowledgment intact and emits a bounded warning. Reopened/unknown ownership is preserved rather than backfilled; the already saved name survives Resume.
 
+### Recoverable pending publication
+
+The helper's opt-in [typed pending contract](pivan-harness-cli.md#opt-in-recoverable-pending-publication)
+is separate from publication-v1 receipts. Immutable exact requests in the live
+creation origin bind original commit/task/directory identity; they permit safe
+preparation only. Native `pendingPublication: 1` capability and
+`pending-capability.json` explicitly negotiate the new path. No old receipt or
+sequence is reused for pending success.
+
+The existing single-flight native snapshot reconciliation admits at most one
+bounded effect per exact request through the existing workspace Git owner/mutex,
+selected-root/preference/generation/resource/dev controls. It does not run broad
+cleanup or a second queue/retry scheduler. Off/unavailable is creator-owned refusal;
+submission/unknown is not acknowledgment. A fsynced exact claim precedes one pinned
+push and is never cleared to retry an unknown effect. Reopened origins reconcile
+that same claim; ordinary provider failure stays visible with retained ownership.
+The app operation is `task.publication-reconcile`, not an arbitrary Git executor.
+
+Snapshots expose typed `pendingPublications` as diagnostic facts. Frontend
+consumption may warn about pending/uncertain delivery, but never assigns a task,
+records planning cost, renames a session, selects UI or starts implementation from
+pending evidence. Genuine fresh publication still emits and follows the unchanged
+same-origin receipt/acknowledgment and separately consent-gated Start path. Creator
+reconciliation after safe preparation can observe later ordinary sync publication;
+no request is resubmitted or task ID reallocated to recover it. Source fixtures do
+not establish historical root cause or installed adoption.
+
 ### Opt-in verified implementation handoff
 
 Guided Create offers **Autostart implementation**, unchecked by default and remembered immediately as one app-wide local preference across workspaces and restarts. Only a stored literal Boolean `true` restores the checked choice; restoring the preference never launches work. Create task also exposes independent **Planning session overrides** and **Implementation autostart overrides**. The implementation controls are disabled until autostart is checked; fresh dialogs begin unset. Each launch captures its own consent and strictly validated optional implementation selection in the live native origin before the creator prompt. Neither planning choices nor later checkbox/dialog changes affect that selection; it is not persisted or restored. Legacy or reopened channels without live captured consent cannot acquire new launch authority.

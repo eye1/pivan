@@ -22,6 +22,7 @@ OPERATIONS = {
     "workspace.validate": [],
     "task.ready-verify": [],
     "task.ready-inspect": [],
+    "task.publication-reconcile": ["exact-task-publication"],
     "workspace.check-and-repair": ["generated-summaries"],
     "remote-ci.observe": ["local-ci-evidence"],
     "remote-ci.execute-delegation": ["checked-pr-merge", "local-ci-evidence"],
@@ -44,6 +45,7 @@ PAYLOAD_KEYS = {
     "source-worktree.remove-destructive": {"parentPid", "checkout", "expected", "confirmation"},
     "task.ready-verify": {"taskPath"},
     "task.ready-inspect": {"taskPath"},
+    "task.publication-reconcile": {"requestPath", "origin"},
     "summaries.regenerate": {"epic", "task"},
     "remote-ci.execute-delegation": {"taskPath", "requestId", "expectedHead", "expectedGeneration"},
     "remote-ci.merge-control": {"taskPath", "requestId", "action", "expectedHead", "baseBranch", "generation", "origin", "messageId"},
@@ -174,6 +176,11 @@ def execute(operation: str, workspace: Path, payload: dict, parent_stream=None) 
                                 parent_stream=parent_stream, smoke_scope=scope)
         finally:
             signal.signal(signal.SIGTERM, previous)
+    if operation == "task.publication-reconcile":
+        domain = load_domain("agent/rh-create-task-stub.py")
+        # stdout remains the app envelope; post-publication notification is stderr.
+        with redirect_stdout(io.StringIO()):
+            return domain.reconcile_pending(Path(payload["requestPath"]), publish=True, native_origin=payload["origin"])
     if operation == "task.ready-inspect":
         verifier = load_domain("agent/rh-task-ready.py")
         try:
