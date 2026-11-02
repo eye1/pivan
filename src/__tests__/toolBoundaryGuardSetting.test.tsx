@@ -73,7 +73,7 @@ describe("session tool-boundary guard", () => {
     expect(localStorage.getItem("pivan.tool-boundary-guard-enabled")).toBe("false");
   });
 
-  it("places a checkbox after the title even for taskless sessions, with focus help and no visible label", async () => {
+  it("places a visibly labeled checkbox after the taskless title, with focus help and one native label toggle", async () => {
     const store = connectedStore();
     const view = renderWithProviders(control(), { store });
     const toggle = screen.getByRole("checkbox", { name: "Tool-boundary guard" });
@@ -83,6 +83,14 @@ describe("session tool-boundary guard", () => {
       "session-tool-boundary-guard",
     );
     expect(toggle).toBeChecked();
+    expect(screen.getAllByRole("checkbox")).toHaveLength(1);
+    expect(screen.getByLabelText("Tool-boundary guard", { selector: "input" })).toBe(toggle);
+    const label = screen.getByText("Tool-boundary guard", { selector: "label span" });
+    expect(label).toBeVisible();
+    expect(label.closest("label")).toContainElement(toggle);
+    // The native checkbox remains the only sequential keyboard stop in the label.
+    expect(toggle).not.toHaveAttribute("tabindex", "-1");
+    expect(label.closest("label")).toHaveAttribute("tabindex", "-1");
     expect(toggle).toHaveAccessibleDescription(
       /this session.*next tool call.*macOS privacy prompts.*other policies.*start or resume; not saved/,
     );
@@ -90,11 +98,61 @@ describe("session tool-boundary guard", () => {
     expect(
       await screen.findByText(/Tool-boundary guard: blocks/, { selector: ".status-details-line" }),
     ).toBeInTheDocument();
-    fireEvent.click(toggle);
+    fireEvent.click(label);
     await waitFor(() => expect(toggle).not.toBeChecked());
-    expect(publish).toHaveBeenCalledWith("A", false);
+    expect(publish).toHaveBeenCalledExactlyOnceWith("A", false);
     expect(localStorage.getItem("pivan.tool-boundary-guard-enabled")).toBeNull();
   });
+
+  it("copies focus help without toggling and dismisses it with Escape", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    const store = connectedStore();
+    renderWithProviders(control(), { store });
+    const toggle = screen.getByRole("checkbox", { name: "Tool-boundary guard" });
+    await waitFor(() => expect(toggle).toBeEnabled());
+    fireEvent.focus(toggle);
+    const copy = await screen.findByRole("button", { name: "Copy details" });
+    expect(copy.closest("label")).toBeNull();
+    fireEvent.click(copy);
+    expect(await screen.findByRole("button", { name: "Copied" })).toBeInTheDocument();
+    expect(writeText).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("next tool call"));
+    expect(publish).not.toHaveBeenCalled();
+    expect(toggle).toBeChecked();
+    fireEvent.keyDown(copy, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it.each(["unknown", "connecting", "disconnected", "foreign", "pending"])(
+    "does not write through the visible label while %s",
+    async (state) => {
+      const store = connectedStore();
+      const pending = deferred();
+      if (state === "unknown") read.mockReturnValueOnce(pending.promise);
+      else await store.dispatch(applyToolBoundaryGuard("A", 1));
+      if (state === "connecting") store.dispatch(piRpcSlice.actions.sessionConnecting("A"));
+      if (state === "disconnected") store.dispatch(piRpcSlice.actions.sessionDisconnected("A"));
+      if (state === "foreign")
+        store.dispatch(
+          harnessSlice.actions.piRpcSessionRegistered({ cockpitSessionId: 1, rpcSessionId: "B" }),
+        );
+      const view = renderWithProviders(control(), { store });
+      const toggle = screen.getByRole("checkbox", { name: "Tool-boundary guard" });
+      if (state === "pending") {
+        publish.mockReturnValueOnce(pending.promise);
+        fireEvent.click(screen.getByText("Tool-boundary guard", { selector: "label span" }));
+        expect(publish).toHaveBeenCalledExactlyOnceWith("A", false);
+        expect(toggle).toHaveAttribute("aria-busy", "true");
+      }
+      expect(toggle).toBeDisabled();
+      const writes = publish.mock.calls.length;
+      fireEvent.click(screen.getByText("Tool-boundary guard", { selector: "label span" }));
+      expect(publish).toHaveBeenCalledTimes(writes);
+      expect(toggle).toBeChecked();
+      view.unmount();
+      pending.resolve(false);
+    },
+  );
 
   it("serializes A while allowing B and commits only native confirmation", async () => {
     const store = connectedStore();
@@ -124,9 +182,14 @@ describe("session tool-boundary guard", () => {
     fireEvent.click(toggle);
     expect(await screen.findByRole("alert")).toHaveTextContent("publication failed");
     expect(toggle).toBeChecked();
-    fireEvent.click(screen.getByRole("button", { name: "Retry guard update" }));
+    const retry = screen.getByRole("button", { name: "Retry guard update" });
+    expect(retry.closest("label")).toBeNull();
+    fireEvent.click(retry);
     await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
-    expect(publish).toHaveBeenLastCalledWith("A", false);
+    expect(publish.mock.calls).toEqual([
+      ["A", false],
+      ["A", false],
+    ]);
     expect(toggle).not.toBeChecked();
   });
 
