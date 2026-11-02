@@ -3,12 +3,13 @@ import { afterEach, describe, expect, it } from "vitest";
 import { timingBreakdown } from "../features/cockpit/domain/timingBreakdown";
 import { CockpitTimingBreakdown } from "../features/cockpit/ui/CockpitTimingBreakdown";
 import { CockpitCallStatistics } from "../features/cockpit/ui/CockpitCallStatistics";
+import { callStatisticsFixture } from "./factories/piResponseMeasurement";
 
 afterEach(cleanup);
 const components = (wait: number, stream = 0, tool = 0) => ({ wait, stream, tool });
 
 describe("Cockpit timing presentation", () => {
-  it("preserves incoming saved counters after the timing group without changing their values", () => {
+  it("groups saved counters with metrics before timing without changing their values", () => {
     render(
       <CockpitCallStatistics
         userMessageCount={4}
@@ -28,12 +29,12 @@ describe("Cockpit timing presentation", () => {
       "Avg first",
       "Output",
       "Idle",
+      "Compactions",
+      "Operator messages",
       "Total",
       "Model wait",
       "Model stream",
       "Tool execute",
-      "Compactions",
-      "Operator messages",
     ]);
     for (const [label, value] of [
       ["Cost", "$1.25"],
@@ -43,6 +44,81 @@ describe("Cockpit timing presentation", () => {
     ]) {
       expect(screen.getByText(label).nextElementSibling?.textContent).toBe(value);
     }
+  });
+  it.each([
+    [0, 1, []],
+    [2, 1, ["Compactions"]],
+    [0, 4, ["Operator messages"]],
+    [2, 4, ["Compactions", "Operator messages"]],
+  ])("keeps conditional counters in the metrics region (%s, %s)", (compactions, users, labels) => {
+    const view = render(
+      <CockpitCallStatistics compactionCount={compactions} userMessageCount={users} />,
+    );
+    const widget = screen.getByLabelText("Session call statistics");
+    const metrics = widget.querySelector(".cockpit-call-statistics-metrics")!;
+    expect(Array.from(metrics.querySelectorAll("dt"), (dt) => dt.textContent)).toEqual([
+      "Cost",
+      "Cache hit",
+      "Calls",
+      "Avg first",
+      "Output",
+      "Idle",
+      ...labels,
+    ]);
+    expect(metrics.querySelectorAll(".cockpit-call-statistics-extra")).toHaveLength(
+      labels.length ? 1 : 0,
+    );
+    expect(metrics.nextElementSibling).toBe(screen.getByLabelText("Timing breakdown"));
+    for (const label of labels) {
+      const row = screen.getByText(label).parentElement!;
+      row.focus();
+      expect(document.activeElement).toBe(row);
+      expect(row.title).toMatch(/snapshot/i);
+    }
+    view.rerender(<CockpitCallStatistics />);
+    expect(widget.querySelector(".cockpit-call-statistics-extra")).toBeNull();
+    expect(widget.querySelectorAll("dt")).toHaveLength(10);
+  });
+  it("keeps provenance subordinate and toggles the timing note without moving metrics", () => {
+    const statistics = callStatisticsFixture();
+    const props = { statistics, compactionCount: 2, userMessageCount: 4 };
+    const timing = {
+      totals: { idle: 0, wait: 100000, stream: 0, tool: 0 },
+      phase: null,
+      boundaryAt: 0,
+      modelPhase: null,
+      pendingIdle: null,
+    };
+    const view = render(
+      <CockpitCallStatistics
+        {...props}
+        timing={timing}
+        elapsed={{ ms: 100000, label: "1m 40s" }}
+      />,
+    );
+    const metrics = document.querySelector(".cockpit-call-statistics-metrics")!;
+    const originalText = metrics.textContent;
+    const storage = screen.getByText("Restored");
+    expect(storage.previousElementSibling?.className).toBe("cockpit-call-statistics-layout");
+    storage.focus();
+    expect(document.activeElement).toBe(storage);
+    expect(document.querySelector(".cockpit-timing-note")).toBeNull();
+    view.rerender(
+      <CockpitCallStatistics {...props} timing={timing} elapsed={{ ms: 90000, label: "1m 30s" }} />,
+    );
+    expect(metrics.textContent).toBe(originalText);
+    expect(
+      screen.getByLabelText("Timing breakdown").querySelector(".cockpit-timing-note"),
+    ).not.toBeNull();
+    view.rerender(
+      <CockpitCallStatistics
+        {...props}
+        statistics={{ ...statistics, persistence: "unavailable" }}
+      />,
+    );
+    expect(document.querySelector(".cockpit-call-statistics-storage")).toBeNull();
+    expect(document.querySelectorAll(".cockpit-call-statistics-layout")).toHaveLength(1);
+    expect(document.querySelector("[aria-live]")).toBeNull();
   });
   it("normalizes the supplied sample to its own sum and preserves reported Total without a note", () => {
     const totals = components(773000, 314000, 290000);
