@@ -6,6 +6,7 @@ import {
   normalizeContextWindow,
   normalizeSessionUsage,
   normalizeSessionCompactionCount,
+  normalizeSessionUserMessageCount,
   type PiSessionStatusSnapshot,
 } from "../../../shared/piSessionStatus";
 import type { PiRpcActivityEntry } from "./piRpcSlice";
@@ -75,7 +76,8 @@ function samePiSessionStatusSnapshot(
     a.sessionUsage?.input === b.sessionUsage?.input &&
     a.sessionUsage?.cacheRead === b.sessionUsage?.cacheRead &&
     a.sessionUsage?.cacheWrite === b.sessionUsage?.cacheWrite &&
-    a.sessionCompactionCount === b.sessionCompactionCount
+    a.sessionCompactionCount === b.sessionCompactionCount &&
+    a.sessionUserMessageCount === b.sessionUserMessageCount
   );
 }
 
@@ -164,6 +166,7 @@ export function selectPiSessionStatusSnapshotForSession(
     sessionCost: session.sessionCost === null ? null : normalizedNumber(session.sessionCost),
     sessionUsage: normalizeSessionUsage(session.sessionUsage),
     sessionCompactionCount: normalizeSessionCompactionCount(session.sessionCompactionCount),
+    sessionUserMessageCount: normalizeSessionUserMessageCount(session.sessionUserMessageCount),
   };
   const previous = lastPiSessionStatusSnapshotsBySessionId.get(sessionId);
   if (previous && samePiSessionStatusSnapshot(previous, snapshot)) return previous;

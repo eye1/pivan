@@ -10,6 +10,7 @@ export interface PiRpcEventSetters {
   setSessionCost: (cost: number) => void;
   setSessionUsage: (usage: PiSessionUsage | null, sessionPath?: string | null) => void;
   setSessionCompactionCount: (count: number | null, sessionPath?: string | null) => void;
+  setSessionUserMessageCount: (count: number | null, sessionPath?: string | null) => void;
   setTurnCount: (count: number) => void;
   setAvailableModels: (models: AvailableModel[]) => void;
   refreshThinkingCapabilities?: (model: string | null) => void;
@@ -55,6 +56,9 @@ export function createSessionPresentation(
         return;
       case "sessionCompactionCount":
         setters.setSessionCompactionCount(fact.value, fact.sessionPath);
+        return;
+      case "sessionUserMessageCount":
+        setters.setSessionUserMessageCount(fact.value, fact.sessionPath);
         return;
       case "turnCount":
         setters.setTurnCount(fact.value);

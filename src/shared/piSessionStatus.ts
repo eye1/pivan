@@ -31,6 +31,11 @@ export function normalizeSessionCompactionCount(value: unknown): number | null {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
 }
 
+/** Raw whole-saved-file user-message total, before the presentation's one subtraction. */
+export function normalizeSessionUserMessageCount(value: unknown): number | null {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
+}
+
 export interface PiSessionStatusSnapshot {
   status: PiSessionRuntimeStatus;
   /** Absent for legacy/history-only snapshots; never inferred from silence. */
@@ -45,6 +50,7 @@ export interface PiSessionStatusSnapshot {
   /** Authoritative aggregate usage from the selected Pi session, not display activity. */
   sessionUsage?: PiSessionUsage | null;
   sessionCompactionCount?: number | null;
+  sessionUserMessageCount?: number | null;
 }
 
 export const MODEL_WAIT_LABEL = "Waiting for model…";
@@ -64,6 +70,7 @@ export const EMPTY_PI_SESSION_STATUS_SNAPSHOT: PiSessionStatusSnapshot = {
   sessionCost: 0,
   sessionUsage: null,
   sessionCompactionCount: null,
+  sessionUserMessageCount: null,
 };
 
 /** Validate untrusted model metadata without coercing strings or guessing from usage. */

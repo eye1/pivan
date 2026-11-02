@@ -77,6 +77,7 @@ export function CockpitGeneralWidgets({
         cost={piSessionStatusSnapshot.sessionCost}
         usage={piSessionStatusSnapshot.sessionUsage}
         compactionCount={piSessionStatusSnapshot.sessionCompactionCount}
+        userMessageCount={piSessionStatusSnapshot.sessionUserMessageCount}
         elapsed={sessionElapsed}
         timing={timing}
       />

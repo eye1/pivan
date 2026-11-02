@@ -35,6 +35,7 @@ fn session_stats_preserve_usage_identity_and_response_correlation() {
         assert_eq!(response["sessionId"], "rpc-A");
         let mut expected = data;
         expected["sessionCompactionCount"] = JsonValue::Null;
+        expected["sessionUserMessageCount"] = JsonValue::Null;
         assert_eq!(response["data"], expected);
         assert_eq!(response["responseId"], "step-stats");
         assert_eq!(response["success"], true);
@@ -47,6 +48,8 @@ fn session_stats_add_saved_compactions_without_transcript_bodies_or_identity_cha
     let path = dir.path().join("saved.jsonl");
     let original = concat!(
         "{\"type\":\"session\",\"id\":\"saved\",\"version\":3}\n",
+        "{\"type\":\"message\",\"id\":\"initial\",\"message\":{\"role\":\"user\",\"content\":\"secret initial\"}}\n",
+        "{\"type\":\"message\",\"id\":\"image\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"image\",\"data\":\"private image\"}]}}\n",
         "{\"type\":\"compaction\",\"id\":\"a\",\"summary\":\"secret summary\",\"firstKeptEntryId\":\"m\",\"tokensBefore\":10}\n"
     );
     fs::write(&path, original).unwrap();
@@ -75,6 +78,12 @@ fn session_stats_add_saved_compactions_without_transcript_bodies_or_identity_cha
             response["data"]["sessionCompactionCount"],
             serde_json::json!(expected)
         );
+        assert_eq!(
+            response["data"]["sessionUserMessageCount"],
+            serde_json::json!(expected.map(|_| 2))
+        );
+        assert!(!response.to_string().contains("secret initial"));
+        assert!(!response.to_string().contains("private image"));
         assert_eq!(response["data"]["cost"], 0.5);
         assert_eq!(response["responseId"], "stats");
         assert!(!response.to_string().contains("secret summary"));

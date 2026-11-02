@@ -3,6 +3,7 @@ import type { PiCallStatistics } from "../../../shared/piResponseMeasurement";
 import {
   deriveCacheHitRate,
   normalizeSessionCompactionCount,
+  normalizeSessionUserMessageCount,
   formatSessionElapsedMs,
   type PiSessionElapsed,
   type PiSessionUsage,
@@ -15,6 +16,7 @@ export function CockpitCallStatistics({
   cost,
   usage,
   compactionCount,
+  userMessageCount,
   elapsed,
   timing,
 }: {
@@ -22,6 +24,7 @@ export function CockpitCallStatistics({
   cost?: number | null;
   usage?: PiSessionUsage | null;
   compactionCount?: number | null;
+  userMessageCount?: number | null;
   elapsed?: PiSessionElapsed | null;
   timing?: PiSessionTiming | null;
 }) {
@@ -140,6 +143,15 @@ export function CockpitCallStatistics({
       value: String(count),
       title:
         "Successful manual and automatic compactions persisted across the entire selected saved Pi session, including retained branches and previous connections. Authoritative snapshot refreshed on connection, session changes, completed steps, successful compaction and settlement; not a live attempt counter.",
+    });
+  }
+  const savedUsers = normalizeSessionUserMessageCount(userMessageCount);
+  if (savedUsers !== null && savedUsers > 1) {
+    rows.push({
+      label: "Operator messages",
+      value: String(savedUsers - 1),
+      title:
+        "Saved user messages minus one assumed initial prompt, including retained branches. Origin is not classified: automated user messages count, and plain Pi sessions use the same subtraction. Snapshot refreshed on connection, session changes, completed steps, successful compaction and settlement; not live streaming or display-history length.",
     });
   }
   const status = !statistics

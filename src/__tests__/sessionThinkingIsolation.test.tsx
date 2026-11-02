@@ -47,6 +47,7 @@ it("keeps two real session state owners isolated across global replies, ack, cla
       setSessionCost: vi.fn(),
       setSessionUsage: vi.fn(),
       setSessionCompactionCount: vi.fn(),
+      setSessionUserMessageCount: vi.fn(),
       setTurnCount: vi.fn(),
       setAvailableModels: vi.fn(),
       setAllCommands: vi.fn(),
