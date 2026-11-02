@@ -57,8 +57,8 @@ polls. Hiding disposes the tooltip and its focus target; re-showing starts close
 Completed samples are diagnostic facts only, independent of visibility. Neither
 sampling nor presentation/history authorizes a reset or substitutes stale last-good values.
 
-History is memory-only for the current app run: up to a rolling 24 hours, inclusive
-at the cutoff, capped at 1,441 minute-cadence points. Slow collection, failures and
+History is memory-only for the current app run: up to a rolling six hours, inclusive
+at the cutoff, capped at 361 minute-cadence points. Slow collection, failures and
 sleep can produce fewer points; no catch-up values are fabricated. Expiry continues
 while hidden, failed or pending. Cache/collection-time provenance, birth-identity
 reset, last-good values, stale graph suppression and recovery remain unchanged.
@@ -69,19 +69,19 @@ markers are written to disk/localStorage; only visibility persists. An additive
 bounded cut carries birth identity and revision, with malformed/foreign/older cuts
 rejected. Retained points seed only chart geometry, never last-good display or
 effect requests; there is no second collector or hydration timer.
-The chart uses actual available timestamps (24h/12h/now for a full day), preserving
+The chart uses actual available timestamps (6h/3h/now for a full window), preserving
 short-run scales and MB/GB values. Dashed vertical **UI reload** lines mark actual
 main-document starts after initial startup, with accessible names/times, on the same
-scale. Markers are retained for the inclusive 24h window, capped at the newest 2,048
+scale. Markers are retained for the inclusive six-hour window, capped at the newest 2,048
 reload sequences; overflow/expiry never reduces About's cumulative count. An event
 can extend a short-run axis earlier but never fabricates measurements: empty or stale
 sample geometry remains suppressed. Native read/write and frontend age ticks prune
 both sets even when presentation is hidden or collection is failed/pending.
 
-Deterministic trend/chart tests prove day boundaries, +1ms expiry and cap. Connected
+Deterministic native/trend/chart/hydration tests prove six-hour boundaries, +1ms expiry and cap. Connected
 indicator/Settings/EditorArea tests prove hidden startup, pending success/failure,
 repeated toggles, no sample storage, tooltip disposal, copy/Escape and navigation.
-Short isolated live smoke verifies presentation, not a real-time 24-hour soak.
+Short isolated live smoke verifies presentation, not a real-time six-hour soak.
 
 ## Scheduler execution visibility (T1247)
 
