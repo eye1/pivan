@@ -19,9 +19,11 @@ describe("Cockpit timing presentation", () => {
       />,
     );
     expect(
-      [...screen.getByLabelText("Session call statistics").querySelectorAll("dt")].map(
-        (dt) => dt.textContent,
-      ),
+      [
+        ...screen
+          .getByLabelText("Session call statistics")
+          .querySelectorAll(".cockpit-call-statistics-metrics dt, .cockpit-timing dt"),
+      ].map((dt) => dt.textContent),
     ).toEqual([
       "Cost",
       "Cache hit",
@@ -76,7 +78,10 @@ describe("Cockpit timing presentation", () => {
     }
     view.rerender(<CockpitCallStatistics />);
     expect(widget.querySelector(".cockpit-call-statistics-extra")).toBeNull();
-    expect(widget.querySelectorAll("dt")).toHaveLength(10);
+    expect(
+      widget.querySelectorAll(".cockpit-call-statistics-metrics dt, .cockpit-timing dt"),
+    ).toHaveLength(10);
+    expect(widget.querySelectorAll(".cockpit-context-composition dt")).toHaveLength(10);
   });
   it("omits provenance and toggles the timing note without moving metrics", () => {
     const statistics = callStatisticsFixture();

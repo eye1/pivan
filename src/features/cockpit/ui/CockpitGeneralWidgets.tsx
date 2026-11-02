@@ -35,6 +35,7 @@ export function CockpitGeneralWidgets({
   piRpcActivityLog,
   piSessionStatusSnapshot,
   responseMeasurement,
+  contextComposition,
   timing,
   aiSessionContext,
   workspaceRoot,
@@ -44,6 +45,7 @@ export function CockpitGeneralWidgets({
   piRpcActivityLog: PiRpcActivityEntry[];
   piSessionStatusSnapshot: PiSessionStatusSnapshot;
   responseMeasurement?: PiResponseObservation | null;
+  contextComposition?: import("../../../shared/contextComposition").ContextComposition | null;
   timing?: PiSessionTiming | null;
   aiSessionContext: AiSessionContext;
   workspaceRoot: string | null;
@@ -80,6 +82,7 @@ export function CockpitGeneralWidgets({
         userMessageCount={piSessionStatusSnapshot.sessionUserMessageCount}
         elapsed={sessionElapsed}
         timing={timing}
+        contextComposition={contextComposition}
       />
       <div className="task-cockpit-general-grid" aria-label="General tab grouped session overview">
         <div

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { CockpitTimingBreakdown } from "./CockpitTimingBreakdown";
+import { CockpitContextComposition } from "./CockpitContextComposition";
 import type { PiCallStatistics } from "../../../shared/piResponseMeasurement";
 import {
   deriveCacheHitRate,
@@ -32,6 +33,7 @@ export function CockpitCallStatistics({
   userMessageCount,
   elapsed,
   timing,
+  contextComposition,
 }: {
   statistics?: PiCallStatistics;
   cost?: number | null;
@@ -40,6 +42,7 @@ export function CockpitCallStatistics({
   userMessageCount?: number | null;
   elapsed?: PiSessionElapsed | null;
   timing?: PiSessionTiming | null;
+  contextComposition?: import("../../../shared/contextComposition").ContextComposition | null;
 }) {
   const element = useRef<HTMLElement>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -157,6 +160,7 @@ export function CockpitCallStatistics({
           )}
         </div>
         <CockpitTimingBreakdown totals={totals} elapsed={elapsed} />
+        <CockpitContextComposition sample={contextComposition} />
       </div>
     </section>
   );

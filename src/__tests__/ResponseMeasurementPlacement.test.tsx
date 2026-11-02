@@ -233,7 +233,10 @@ it("removes Indicators live signals while retaining cost and Total", () => {
       { toolId: "one", name: "bash", startedAt: Date.now() },
     ),
   );
-  expect(container.querySelectorAll("dt")).toHaveLength(10);
+  expect(
+    container.querySelectorAll(".cockpit-call-statistics-metrics dt, .cockpit-timing dt"),
+  ).toHaveLength(10);
+  expect(container.querySelectorAll(".cockpit-context-composition dt")).toHaveLength(10);
   expect(screen.queryByLabelText("Response delivery measurements")).toBeNull();
   expect(screen.queryByText(/Executing/)).toBeNull();
   expect(screen.queryByText("fixture/model")).toBeNull();

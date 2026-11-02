@@ -47,6 +47,7 @@ import { EmptyState } from "../../../sharedComponents";
 import { CockpitAiTracePane } from "./CockpitAiTracePane";
 import { createPiMarkdownFileReferenceResolver } from "../../session-interaction/domain/piMarkdown";
 import { CockpitGeneralWidgets } from "./CockpitGeneralWidgets";
+import { useContextComposition } from "../../session-interaction/hooks/useContextComposition";
 import { KanbanTaskDetailContent } from "../../kanban/ui/KanbanTaskDetailContent";
 import { PiSessionHarnessDock } from "../../../surfaces/PiSessionPanel";
 import { deriveAiSessionContext } from "../../../shared/aiSessionContext";
@@ -184,6 +185,10 @@ export function TaskCockpitPane() {
 
   const liveCockpitSessionId = useAppSelector(selectLiveCockpitSessionId);
   const livePiRpcSessionId = useAppSelector(selectLivePiRpcSessionId);
+  const contextComposition = useContextComposition(
+    livePiRpcSessionId,
+    activeCockpitTab === "general",
+  );
   const inspectionSessionPath = useAppSelector((s) =>
     livePiRpcSessionId ? (s.piRpc.sessions[livePiRpcSessionId]?.activeSessionPath ?? null) : null,
   );
@@ -343,6 +348,7 @@ export function TaskCockpitPane() {
   function renderGeneralTab() {
     return (
       <CockpitGeneralWidgets
+        contextComposition={contextComposition}
         piRpcActivityLog={piRpcActivityLog}
         piSessionStatusSnapshot={piSessionStatusSnapshot}
         responseMeasurement={responseMeasurement}

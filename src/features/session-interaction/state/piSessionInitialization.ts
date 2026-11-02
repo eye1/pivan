@@ -36,6 +36,8 @@ export function startSessionConnection(state: PiRpcState, action: PayloadAction<
   const session = state.sessions[sid];
   state.connectionSequence = (state.connectionSequence ?? 0) + 1;
   session.connectionGeneration = state.connectionSequence;
+  session.contextGeneration = (session.contextGeneration ?? 0) + 1;
+  session.contextComposition = undefined;
   session.toolBoundaryGuard = undefined;
   session.sessionTiming = undefined;
   session.sessionUsage = null;
@@ -49,6 +51,8 @@ export function startSessionConnection(state: PiRpcState, action: PayloadAction<
 }
 
 export function disconnectSession(session: PiRpcSessionState) {
+  session.contextGeneration = (session.contextGeneration ?? 0) + 1;
+  session.contextComposition = undefined;
   session.liveResponse = undefined;
   session.responseMeasurement = undefined;
   freezeSessionTiming(session);
@@ -123,6 +127,8 @@ export function recoverLiveFacts(
 /** History representation may change without changing the live RPC identity. */
 export function replaceSessionPath(session: PiRpcSessionState, sessionPath: string | null) {
   if (session.activeSessionPath !== sessionPath) {
+    session.contextGeneration = (session.contextGeneration ?? 0) + 1;
+    session.contextComposition = undefined;
     session.contextWindow = null;
     session.sessionUsage = null;
     session.sessionCompactionCount = null;
@@ -142,7 +148,14 @@ export function receiveStatusSnapshot(
 ) {
   const { sessionId, ...snapshot } = action.payload;
   state.sessions[sessionId] ??= createInitialSessionState(sessionId);
-  applyPiRpcStatusSnapshot(state.sessions[sessionId], snapshot);
+  const session = state.sessions[sessionId];
+  const model = session.currentModel;
+  const capacity = session.contextWindow;
+  applyPiRpcStatusSnapshot(session, snapshot);
+  if (model !== session.currentModel || capacity !== session.contextWindow) {
+    session.contextGeneration = (session.contextGeneration ?? 0) + 1;
+    session.contextComposition = undefined;
+  }
 }
 
 export function receiveSessionUsage(
@@ -218,6 +231,9 @@ export function receiveSessionUserMessageCount(
 export function sessionRestorationStarted(state: PiRpcState, action: PayloadAction<string>) {
   if (state.sessions[action.payload]) {
     state.sessions[action.payload].isRestoringSession = true;
+    state.sessions[action.payload].contextGeneration =
+      (state.sessions[action.payload].contextGeneration ?? 0) + 1;
+    state.sessions[action.payload].contextComposition = undefined;
     state.sessions[action.payload].contextPct = 0;
     state.sessions[action.payload].contextWindow = null;
     state.sessions[action.payload].sessionUsage = null;

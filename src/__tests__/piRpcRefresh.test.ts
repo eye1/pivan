@@ -5,6 +5,7 @@ import {
   refreshPiRpcSessionSnapshot,
   refreshPiRpcStats,
   probePiRpcState,
+  sendPiContextRead,
 } from "../services/piRpcRefresh";
 
 const { mockSendRaw } = vi.hoisted(() => ({
@@ -38,6 +39,21 @@ describe("piRpcRefresh helpers", () => {
     });
     await expect(first.sent).resolves.toBeUndefined();
     await expect(second.sent).rejects.toThrow("disconnected");
+  });
+
+  it("serializes correlated context reads without provider commands and preserves failures", async () => {
+    for (const command of ["get_state", "get_messages", "get_session_stats"] as const) {
+      mockSendRaw.mockResolvedValueOnce(undefined);
+      await sendPiContextRead("origin", command, `context-${command}`);
+      expect(mockSendRaw).toHaveBeenLastCalledWith(
+        "origin",
+        JSON.stringify({ type: command, id: `context-${command}` }),
+      );
+    }
+    mockSendRaw.mockRejectedValueOnce(new Error("disconnected"));
+    await expect(sendPiContextRead("origin", "get_messages", "failed")).rejects.toThrow(
+      "disconnected",
+    );
   });
 
   it("requests session stats", () => {
