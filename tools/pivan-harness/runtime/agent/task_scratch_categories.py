@@ -29,10 +29,10 @@ def paths(task, category, workspace=None):
                 tmp=workspace / "tmp", epic=root.parent)
 
 
-def private_directory(path):
+def private_directory(path, *, container=False):
     info = path.lstat()
     if (not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid()
-            or info.st_mode & 0o077):
+            or info.st_mode & (0o022 if container else 0o077)):
         raise ValueError("scratch category requires an owner-private physical directory")
     return info
 
@@ -48,7 +48,10 @@ def read_receipt(fd, name):
         if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid()
                 or info.st_mode & 0o077 or info.st_nlink != 1 or info.st_size > 16384):
             raise ValueError("unsafe category registration; preserve")
-        return json.load(stream)
+        raw = stream.read(16385)
+        if len(raw) > 16384:
+            raise ValueError("oversized category registration; preserve")
+        return json.loads(raw)
 
 
 def check_receipt(data, selected, category, *, target=True):
@@ -74,7 +77,7 @@ def verify(task, category, workspace=None, *, allow_preserved=False):
     selected = paths(task, category, workspace)
     root, target = selected["root"], selected["target"]
     no_symlink_components(target, selected["workspace"])
-    root_info, info = private_directory(root), private_directory(target)
+    root_info, info = private_directory(root, container=True), private_directory(target)
     if info.st_dev != root_info.st_dev:
         raise ValueError("category mount/device boundary; preserve")
     with state_directory(selected["workspace"]) as fd:
@@ -105,7 +108,7 @@ def resolve(task, category, workspace=None, *, create=False):
             verify(task, category, selected["workspace"], allow_preserved=True)
         return target
     task_scratch_path(selected["task"], selected["workspace"], create=True)
-    private_directory(root)
+    private_directory(root, container=True)
     # Serialize cooperating allocation with the existing maintenance owner. Never
     # upgrade an old named directory, even after a crashed partial publication.
     with admission(selected["workspace"]), state_directory(selected["workspace"], create=True) as fd:

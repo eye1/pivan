@@ -105,9 +105,13 @@ def test_named_collision_and_nonprivate_root_preserved(workspace):
         resolve(task, "disposable", create=True)
     assert (target / "old").read_text() == "unclassified"
     scratch.chmod(0o755)
+    evidence = resolve(task, "evidence", create=True)
+    assert stat.S_IMODE(evidence.stat().st_mode) == 0o700
+    assert stat.S_IMODE(scratch.stat().st_mode) == 0o755
+    scratch.chmod(0o777)
     with pytest.raises(ValueError, match="private"):
         resolve(task, "evidence", create=True)
-    assert stat.S_IMODE(scratch.stat().st_mode) == 0o755
+    assert stat.S_IMODE(scratch.stat().st_mode) == 0o777
 
 
 def test_observed_category_replacement_retained(workspace, monkeypatch):

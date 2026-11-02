@@ -99,12 +99,12 @@ def test_nonkanban_positive_controls_exact_subsecond_boundary(workspace, status,
     root, task, scratch = workspace
     epoch = retention.instant(at)
     modern_close(root, task, epoch, status)
-    # These historical instants now fall inside the newly eligible 48h–7d window.
+    # Unclassified historical evidence remains protected between48h and7days.
     audit = retention.sweep(root, now=retention.instant("2026-10-28T18:00:00Z"))
-    assert audit["counts"]["eligible"] == 1 and scratch.exists(), audit
-    before = retention.sweep(root, apply=True, now=epoch + timedelta(hours=48, microseconds=-1))
+    assert audit["counts"]["retained"] == 1 and scratch.exists(), audit
+    before = retention.sweep(root, apply=True, now=epoch + timedelta(days=7, microseconds=-1))
     assert before["counts"]["retained"] == 1 and scratch.exists(), before
-    result = retention.sweep(root, apply=True, now=epoch + timedelta(hours=48))
+    result = retention.sweep(root, apply=True, now=epoch + timedelta(days=7))
     assert result["counts"]["deleted"] == 1 and not scratch.exists(), result
 
 
@@ -384,7 +384,7 @@ def test_unavailable_committed_board_object_is_history_not_absence(workspace, mo
     assert "Closed at" in result["items"][0]["reason"] and scratch.exists(), result
 
 
-def test_real_owner_reopen_reclose_gets_new_48_hours(workspace, monkeypatch):
+def test_real_owner_reopen_reclose_gets_new_seven_days(workspace, monkeypatch):
     import task_closure
     from datetime import datetime, timezone
     root, task, scratch = workspace
@@ -399,8 +399,8 @@ def test_real_owner_reopen_reclose_gets_new_48_hours(workspace, monkeypatch):
     finalizer.set_checklist_done(task / "checklist.md", actor="fixture")
     commit(root, "genuine owned reclose")
     assert task_closure.fact((task / "checklist.md").read_text())[0] == retention.iso(NOW)
-    assert retention.sweep(root, now=NOW + timedelta(hours=48, microseconds=-1))["counts"]["retained"] == 1
-    assert retention.sweep(root, apply=True, now=NOW + timedelta(hours=48))["counts"]["deleted"] == 1
+    assert retention.sweep(root, now=NOW + timedelta(days=7, microseconds=-1))["counts"]["retained"] == 1
+    assert retention.sweep(root, apply=True, now=NOW + timedelta(days=7))["counts"]["deleted"] == 1
     assert not scratch.exists()
 
 

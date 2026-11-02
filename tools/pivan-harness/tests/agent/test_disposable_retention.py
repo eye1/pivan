@@ -61,19 +61,22 @@ def test_delimited_task_name(name, expected):
 
 
 @pytest.mark.parametrize("status", ["✅ Done", "❌ Cancelled"])
-@pytest.mark.parametrize("age", [172799.999999, 172800, 172800.000001, 259200])
+@pytest.mark.parametrize("age", [172800, 604799.999999, 604800, 604800.000001])
 def test_scratch_specific_duration_preserves_adjacent_policies(status, age):
     text = closed(NOW, status)
     now = NOW + timedelta(seconds=age)
     decision = policy.plan_scratch(text, None, "unused", now)
-    assert decision["state"] == ("eligible" if age >= 172800 else "retained")
-    assert decision["eligibleAt"] == policy.iso(NOW + timedelta(hours=48))
+    assert decision["state"] == ("eligible" if age >= 604800 else "retained")
+    assert decision["eligibleAt"] == policy.iso(NOW + timedelta(days=7))
+    disposable = policy.plan_scratch(text, None, "unused", now, category="disposable")
+    assert disposable["state"] == "eligible"
+    assert disposable["eligibleAt"] == policy.iso(NOW + timedelta(hours=6))
     assert policy.plan_worktree(text, None, "unused", None, now)[0]["state"] == "eligible"
     assert policy.WORKTREE_RETENTION.total_seconds() == 21600
     assert branches.AGE_SECONDS == 604800
     assert policy.RETENTION.total_seconds() == 604800
     assert policy.plan_clock.__kwdefaults__["retention"] == timedelta(days=7)
-    assert policy.current_closure(text, now, branches.AGE_SECONDS)["state"] == "retained"
+    assert policy.current_closure(text, now, branches.AGE_SECONDS)["state"] == ("eligible" if age >= 604800 else "retained")
 
 
 @pytest.mark.parametrize("status", ["🟡 Not started", "🟡 In progress", "🔴 Blocked"])
@@ -88,19 +91,22 @@ def test_scratch_missing_malformed_duplicate_future_date_retains(suffix):
         policy.plan_scratch("## Status: ✅ Done\n" + suffix, None, None, NOW)
 
 
-def test_48_hour_scratch_expiry_does_not_expire_origin(branch_fixture):
+def test_six_hour_disposable_expiry_preserves_default_and_origin(branch_fixture):
     _, root, task, primary, _, _, _ = branch_fixture
     from test_task_retention import git
-    (task / "checklist.md").write_text(closed(NOW - timedelta(hours=48)))
+    (task / "checklist.md").write_text(closed(NOW - timedelta(hours=6)))
+    from task_scratch_categories import resolve
+    disposable = resolve(task, "disposable", create=True)
     refs = git(primary, "show-ref")
     result = retention.sweep(root, apply=True, now=NOW)
-    assert not (root / "tmp/E0005/T0001").exists(), result
+    assert (root / "tmp/E0005/T0001").exists() and not disposable.exists(), result
     origin = [row for row in result["items"] if row.get("resource") == "origin-branch"]
     assert len(origin) == 1 and origin[0]["state"] == "retained", result
     assert git(primary, "ls-remote", "origin", "refs/heads/t0001-feature")
     assert git(primary, "show-ref") == refs
     assert result["nextSweepSeconds"] == 3600
-    assert "scratch 48 hours" in result["eligibility"]
+    assert "disposable scratch six hours" in result["eligibility"]
+    assert "unclassified scratch seven days" in result["eligibility"]
     assert "origin seven days" in result["eligibility"]
     assert "worktrees six hours" in result["eligibility"]
 

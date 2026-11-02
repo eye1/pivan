@@ -40,7 +40,9 @@ def test_owner_reclose_replaces_date_and_preserves_different_resource_thresholds
     result, _ = policy.plan_worktree(new, None, None, tombstone, NOW + timedelta(hours=6))
     scratch = policy.plan_scratch(new, None, None, NOW + timedelta(hours=6))
     assert result["state"] == "eligible" and scratch["state"] == "retained"
-    assert scratch["eligibleAt"] == policy.iso(NOW + timedelta(hours=48))
+    assert scratch["eligibleAt"] == policy.iso(NOW + timedelta(days=7))
+    disposable = policy.plan_scratch(new, None, None, NOW + timedelta(hours=6), category="disposable")
+    assert disposable["state"] == "eligible"
 
 
 @pytest.mark.parametrize("state", ["failed", "skipped", "retained", "eligible"])
