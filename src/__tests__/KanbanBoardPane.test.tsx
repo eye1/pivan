@@ -10,7 +10,7 @@ import { loadKanbanFilterPrefs } from "../features/kanban/ui/kanbanBoardUi";
 import { workspaceLoaded, summaryRefreshed } from "../features/workspace/state/workspaceSlice";
 import { useAppSelector } from "../store/hooks";
 import { piRpcSessionRegistered } from "../store/slices/harnessSlice";
-import { gitSlice } from "../features/git/state/gitSlice";
+import { listAllGitChanges } from "../services/git";
 import {
   createTestStore,
   makeEpicSummary,
@@ -26,6 +26,8 @@ import {
   piRpcGetSettingsSnapshot,
   piRpcResolveSessionPath,
 } from "../services/piRpc";
+
+vi.mock("../services/git", () => ({ listAllGitChanges: vi.fn(async () => []) }));
 
 vi.mock("../services/workspace", () => ({
   readWorkspaceFile: vi.fn(async (path: string) => `disk:${path}`),
@@ -2865,7 +2867,7 @@ describe("KanbanBoardPane", () => {
     expect(within(detail).queryByRole("button", { name: "Record failure" })).toBeNull();
   });
 
-  it("renders read-only branch and PR status from git root metadata", () => {
+  it("renders read-only branch and PR status from its opening Git read", async () => {
     const workspace = makePivanWorkspaceWithTasks([
       makeTaskSummary({
         id: "T0145",
@@ -2908,6 +2910,9 @@ describe("KanbanBoardPane", () => {
       files: [{ path: "/ws/src/file.ts", repoRelativePath: "src/file.ts", status: "M" }],
     };
 
+    vi.mocked(listAllGitChanges).mockResolvedValueOnce([gitStatus]);
+    const store = createTestStore();
+    store.dispatch(workspaceLoaded(workspace));
     renderWithProviders(
       <KanbanBoardPane
         workspace={workspace}
@@ -2915,14 +2920,7 @@ describe("KanbanBoardPane", () => {
         onOpenTask={onOpenTask}
         onOpenArtifact={onOpenArtifact}
       />,
-      {
-        preloadedState: {
-          git: {
-            ...gitSlice.getInitialState(),
-            inventory: { statuses: [gitStatus], phase: "ready", error: null },
-          },
-        },
-      },
+      { store },
     );
 
     const card = screen.getByText("branch-pr").closest("article")!;
@@ -2953,7 +2951,7 @@ describe("KanbanBoardPane", () => {
     expect(within(detail).queryByLabelText("Current blockers and gates")).toBeNull();
     const workspaceContext = within(detail).getByLabelText("Workspace context indicators");
     expect(within(workspaceContext).getByText("Working tree")).toBeDefined();
-    expect(within(workspaceContext).getByText("1 dirty file")).toBeDefined();
+    expect(await within(workspaceContext).findByText("1 dirty file")).toBeDefined();
     expect(within(workspaceContext).getByText("Git root")).toBeDefined();
     expect(
       within(workspaceContext).getByText(/repohub-gui \/ e0007-t0145 · Feature worktree/),
