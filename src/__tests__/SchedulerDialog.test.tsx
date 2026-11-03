@@ -86,6 +86,77 @@ it("renders all definitions and actual facts collected with the modal closed; re
   );
   observer.dispose();
 });
+it.each(["storage-usage", "retention"])(
+  "colors only the Failure heading for %s and clears styling on refresh/reopen",
+  async (jobId) => {
+    vi.useFakeTimers();
+    const observation: JobObservation = {
+      ...native[0],
+      jobId,
+      current: null,
+      latest: { ...native[0].latest!, outcome: "failure" },
+    };
+    invoke.mockResolvedValue([observation]);
+    const view = renderDialog();
+    const label =
+      jobId === "storage-usage"
+        ? "Storage usage estimates"
+        : "Task worktree, scratch and origin cleanup";
+    const assertHeading = (state: string) => {
+      const article = screen.getByRole("article", { name: label });
+      const heading = article.querySelector(".scheduler-job-heading > strong")!;
+      expect(heading).toHaveTextContent(new RegExp(`^${state}$`));
+      expect(heading.classList.contains("scheduler-result--failure")).toBe(state === "Failure");
+      expect(heading).not.toHaveClass("scheduler-result");
+      return within(article);
+    };
+    const refresh = async () => {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2000);
+      });
+    };
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(assertHeading("Failure").getByText("failure")).toHaveClass("scheduler-result--failure");
+    observation.current = native[0].current;
+    await refresh();
+    expect(assertHeading("Running").getByText("failure")).toHaveClass("scheduler-result--failure");
+    observation.current = null;
+    observation.active = false;
+    await refresh();
+    expect(assertHeading("Inactive").getByText("failure")).toHaveClass("scheduler-result--failure");
+    observation.active = true;
+    for (const [outcome, state] of [
+      ["success", "Success"],
+      ["cancelled", "Cancelled"],
+      ["unavailable", "Unavailable"],
+      ["failure", "Failure"],
+    ] as const) {
+      observation.latest = { ...observation.latest!, outcome };
+      await refresh();
+      assertHeading(state);
+    }
+    observation.latest = null;
+    await refresh();
+    assertHeading("Never run");
+    invoke.mockRejectedValue(new Error("collection unavailable"));
+    await refresh();
+    assertHeading("Unavailable");
+    view.unmount();
+    observation.latest = { ...native[0].latest!, outcome: "success" };
+    invoke.mockResolvedValue([observation]);
+    const reopened = renderDialog();
+    await act(async () => {
+      await Promise.resolve();
+    });
+    assertHeading("Success");
+    reopened.unmount();
+    expect(invoke.mock.calls.every(([command]) => command === "get_scheduler_observations")).toBe(
+      true,
+    );
+  },
+);
 it("shows the captured backup attempt detail while a different attempt runs; reopen remains read-only", async () => {
   invoke.mockResolvedValue([
     {

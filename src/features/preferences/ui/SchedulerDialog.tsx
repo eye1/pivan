@@ -40,7 +40,9 @@ function JobRow({ row }: { row: SchedulerRow }) {
     <article className="scheduler-job" aria-label={row.label}>
       <div className="scheduler-job-heading">
         <h3>{row.label}</h3>
-        <strong>{row.state}</strong>
+        <strong className={row.state === "Failure" ? "scheduler-result--failure" : undefined}>
+          {row.state}
+        </strong>
       </div>
       <p>{row.description}</p>
       <dl>
