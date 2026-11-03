@@ -965,50 +965,31 @@ button.task-inline-link {
   margin-bottom: 8px;
 }
 
-.cockpit-context-composition h3 {
-  margin: 0;
-  color: var(--text-heading);
-  font-size: 11px;
-}
-
 .cockpit-context-composition-body {
   display: grid;
-  grid-template-columns: 80px minmax(0, 420px);
+  grid-template-columns: minmax(0, min(120px, 32%)) minmax(0, 420px);
   gap: 12px;
   align-items: center;
 }
 
-.cockpit-context-donut {
-  position: relative;
-  width: 80px;
-  height: 80px;
-  display: grid;
-  place-items: center;
-}
-
-.cockpit-context-donut svg {
-  position: absolute;
-  inset: 0;
+.cockpit-context-treemap {
+  display: block;
   width: 100%;
-  height: 100%;
-  fill: none;
-  stroke-width: 12;
+  aspect-ratio: 6 / 5;
 }
 
-.cockpit-context-donut > div {
-  position: relative;
-  width: 62px;
-  height: 62px;
-  border-radius: 50%;
-  background: #25272b;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
+.cockpit-context-treemap rect {
+  stroke: #25272b;
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
 }
 
-.cockpit-context-donut strong {
+.cockpit-context-treemap .cockpit-context-placeholder {
+  fill: #34383f;
+  stroke: #555b65;
+}
+
+.cockpit-context-used strong {
   color: var(--text-heading);
   font-variant-numeric: tabular-nums;
 }

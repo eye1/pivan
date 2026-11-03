@@ -402,6 +402,15 @@ partial. Provider conversion/formatting, opaque thinking and image normalization
 remain uncertain. Redux retains aggregate weights, freshness and compact reason
 codes only, never another message list, schema body or image payload.
 
+T1519 replaces the context donut with a deterministic squarified treemap of the
+existing rounded capacity shares and removes only its visible heading. Positive
+categories receive proportional rectangle areas with stable category colors and
+thin separators; zero categories receive no invented area. The complete ten-row
+text legend remains the chart equivalent, Used is visible beside freshness, and
+unavailable data uses a neutral nonnumeric placeholder rather than fabricated Empty.
+Tiny tiles rely on the legend instead of crowded in-tile labels. The region retains
+its accessible Context composition name; adjacent timing keeps its donut.
+
 T1515 removes the persistent heuristic paragraph, retaining concise accessible
 freshness, partial, scaling and overflow labels. The heuristic details remain here,
 not in a replacement tooltip. Timing's chart/legend uses intrinsic column sizing

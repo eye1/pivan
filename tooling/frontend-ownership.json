@@ -199,6 +199,7 @@
         "src/features/cockpit/domain/artifactProjection.ts",
         "src/features/cockpit/domain/cockpit.ts",
         "src/features/cockpit/domain/cockpitGeneral.ts",
+        "src/features/cockpit/domain/contextTreemap.ts",
         "src/features/cockpit/domain/diffSelection.ts",
         "src/features/cockpit/domain/friction-parser.ts",
         "src/features/cockpit/domain/taskCockpitShell.ts",

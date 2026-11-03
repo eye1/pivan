@@ -102,9 +102,9 @@ describe("session statistics scalar projection", () => {
     expect(
       widget.querySelector(".cockpit-call-statistics-metrics h3, .cockpit-timing h3"),
     ).toBeNull();
-    expect(widget.querySelector(".cockpit-context-composition h3")).toHaveTextContent(
-      "Context composition",
-    );
+    expect(widget.querySelector(".cockpit-context-composition h3")).toBeNull();
+    expect(screen.getByRole("region", { name: "Context composition" })).toBeInTheDocument();
+    expect(widget.querySelector(".cockpit-context-used")).toHaveTextContent("Used —");
     expect(widget.querySelector(".cockpit-timing-note")?.textContent).toContain(
       "Timing breakdown differs from total",
     );
