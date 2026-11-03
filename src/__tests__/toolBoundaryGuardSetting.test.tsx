@@ -4,7 +4,7 @@ import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { AppSettingsModal } from "../features/preferences/ui/AppSettingsModal";
 import { TaskCockpitHeader } from "../features/cockpit/ui/TaskCockpitShell";
 import { SessionToolBoundaryGuard } from "../features/session-interaction/ui/SessionToolBoundaryGuard";
-import { renderWithProviders } from "./test-utils";
+import { openIndicatorDetails, renderWithProviders } from "./test-utils";
 import { createTestStore } from "./factories/store";
 import { applyToolBoundaryGuard } from "../store/thunks/toolBoundaryGuardThunks";
 import { piRpcSlice } from "../features/session-interaction/state/piRpcSlice";
@@ -112,6 +112,8 @@ describe("session tool-boundary guard", () => {
       /this session.*next tool call.*macOS privacy prompts.*other policies.*start or resume; not saved/,
     );
     fireEvent.focus(toggle);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    openIndicatorDetails(toggle);
     expect(
       await screen.findByText(/Tool-boundary guard: blocks/, { selector: ".status-details-line" }),
     ).toBeInTheDocument();
@@ -129,6 +131,8 @@ describe("session tool-boundary guard", () => {
     const toggle = screen.getByRole("checkbox", { name: "Tool-boundary guard" });
     await waitFor(() => expect(toggle).toBeEnabled());
     fireEvent.focus(toggle);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    openIndicatorDetails(toggle);
     const copy = await screen.findByRole("button", { name: "Copy details" });
     expect(copy.closest("label")).toBeNull();
     fireEvent.click(copy);

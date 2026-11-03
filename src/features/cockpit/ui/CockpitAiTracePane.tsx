@@ -32,6 +32,7 @@ interface CockpitAiTracePaneProps {
   isLivePiRpcRunning: boolean;
   piRpcActivityLog: PiRpcActivityEntry[];
   onHydrateCompactEntry: (compactId: string) => void;
+  durableSessionPath?: string | null;
   onOpenMarkdownLink: PiMarkdownLinkHandler;
   resolveFileReference?: PiMarkdownFileReferenceResolver;
 }
@@ -60,6 +61,7 @@ export function CockpitAiTracePane({
   isLivePiRpcRunning,
   piRpcActivityLog,
   onHydrateCompactEntry,
+  durableSessionPath = null,
   onOpenMarkdownLink,
   resolveFileReference,
 }: CockpitAiTracePaneProps) {
@@ -90,16 +92,43 @@ export function CockpitAiTracePane({
   }
 
   function renderCompactHydrationAction(entry: CompactEntry | undefined) {
-    if (!entry?.hydrateRef || entry.hydratedEntry) return null;
+    if (!entry || entry.hydratedEntry) return null;
+    const supported = ["text", "thinking", "tool-use", "tool-result"].includes(entry.originalType);
+    const foreignRef =
+      entry.hydrateRef && durableSessionPath && entry.hydrateRef.sessionPath !== durableSessionPath;
+    const available = supported && !foreignRef && Boolean(entry.hydrateRef || durableSessionPath);
+    if (!available)
+      return (
+        <p className="pi-entry-meta">
+          Original unavailable —{" "}
+          {foreignRef
+            ? "reference belongs to another session"
+            : supported
+              ? "no saved session path"
+              : "unsupported activity type"}
+          .
+        </p>
+      );
     return (
-      <button
-        type="button"
-        className="secondary-button compact-button"
-        disabled={entry.hydrateStatus === "loading"}
-        onClick={() => onHydrateCompactEntry(entry.id)}
-      >
-        {entry.hydrateStatus === "loading" ? "Loading original…" : "Expand original"}
-      </button>
+      <>
+        <button
+          type="button"
+          className="secondary-button compact-button"
+          disabled={entry.hydrateStatus === "loading"}
+          onClick={() => onHydrateCompactEntry(entry.id)}
+        >
+          {entry.hydrateStatus === "loading"
+            ? "Loading original…"
+            : entry.hydrateStatus === "error"
+              ? "Retry original"
+              : "Expand original"}
+        </button>
+        {entry.hydrateStatus === "error" ? (
+          <p role="alert">
+            Original unavailable: {entry.hydrateError || "Could not load saved output."}
+          </p>
+        ) : null}
+      </>
     );
   }
 
@@ -157,6 +186,11 @@ export function CockpitAiTracePane({
             ) : item.resultCompactEntry ? (
               <>
                 <pre className="pi-entry-pre">{item.resultPreview}</pre>
+                {item.resultCompactEntry.resultMeta || item.resultCompactEntry.meta ? (
+                  <p className="pi-entry-meta">
+                    {item.resultCompactEntry.meta ?? item.resultCompactEntry.resultMeta}
+                  </p>
+                ) : null}
                 {renderCompactHydrationAction(item.resultCompactEntry)}
               </>
             ) : item.outputStreamingEntry ? (

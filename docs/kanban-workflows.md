@@ -73,6 +73,15 @@ serializers may discard them: installation is separately authorized, and rollbac
 needs inspected persisted state plus a reviewed compatible strategy. Never delete
 unknown data automatically or patch installed runtimes to force compatibility.
 
+## Card hints and deliberate details (T1530)
+
+Cards use the concise **Open task details.** hint instead of concatenating Goal,
+Notes, next action, lane/status or internal paths into hover prose. Nested slug and
+lock/open-PR hints do not restore the dump; full ownership and delivery facts remain
+in accessible status text and the existing Details/artifact route. The task-specific
+card summary and its source projections are unchanged. Card opening, independent
+Start/Resume/Review controls and their safety gates retain their owners and behavior.
+
 ## Task Details and version provenance (T1502)
 
 Both Kanban and Cockpit use the shared Details renderer: **General info** retains the former Operator next step contents and adds **Created with Pivan** and **Implemented with Pivan**. The unchanged Task resources section now immediately precedes Workspace context. Missing version evidence displays Unknown; there is no read-time mutation or historical backfill.

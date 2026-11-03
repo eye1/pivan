@@ -81,8 +81,11 @@ retainer census or proof that the background-memory termination is fixed.
 Redux retains session facts and hydration settlement. React retains focus/scroll,
 local disclosure, transient credential input and draft callbacks. The launch provider
 remains the single per-session draft owner; component keys and lifetime are unchanged.
-A released compact entry rejects late hydration through existing reducer guards; no
-new request-generation policy or native cancellation semantics are introduced.
+A released compact entry rejects late hydration through reducer guards. Transient
+Session/Debug disclosure leases keep the body until the last active consumer releases
+it; claiming an existing original does not duplicate IO. Debug requests additionally
+bind history/connection/path and selected-entry lifetime. These are publication and
+retention guards, not native IO cancellation guarantees.
 
 ## Screenshot paste and readable sources (T1383)
 
@@ -118,9 +121,11 @@ submitted images separate from smoke `screenshots/`.
 
 The visibly labeled **Tool-boundary guard** checkbox at the far right of the outer
 Cockpit header controls only the originating live string RPC identity, including
-taskless sessions. Its native label also activates the enabled checkbox. Hover/focus
-help explains next-tool-call effect, macOS privacy prompts and unchanged other
-permissions. Unknown/disconnected targets are disabled. The session Redux owner
+taskless sessions. Its native label also activates the enabled checkbox. A concise hover/focus hint
+warns of next-call effects and possible macOS privacy prompts; the separate **ⓘ Details**
+button deliberately opens complete help and Copy without toggling the checkbox.
+The checkbox's full accessible description retains next-call effects, macOS privacy
+prompts and unchanged other permissions. Unknown/disconnected targets are disabled. The session Redux owner
 projects confirmed native state, pending desired value and retryable error; a
 connection generation and originating cockpit mapping reject late results after
 close, reconnect or remapping. Selection/task changes never write configuration.
@@ -190,7 +195,9 @@ settlement authority. This reduces the reasoning boundary, not runtime cost.
   Prompt rejection remains visible through the original caller policy; the extraction
   does not silently alter questionnaire transport failure behavior.
 - `application/hydrateActivity.ts`: reference recovery → publish recovered references →
-  hydrate; preserves original errors. Caller/reducer retains loading/release settlement.
+  hydrate; named public workflow reused by Session and Debug. It validates durable
+  path/type/tool identity and admits an optional caller-current guard around async
+  boundaries. Caller/reducer retains loading/release settlement.
 - `state/`: original session slice and selectors, moved without state/schema changes.
 - `adapters/piAuth.ts`: unchanged native names/payloads; inward types in `domain/authTypes`.
   `adapters/piImageAttachments.ts` remains effectful clipboard/native preparation, not

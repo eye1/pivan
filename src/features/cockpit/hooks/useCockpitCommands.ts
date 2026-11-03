@@ -9,15 +9,8 @@ import { selectLivePiRpcSessionId } from "../../../store/selectors/harnessSelect
 import { formatError } from "../../../lib/format";
 import { normalizePath } from "../../../parsers/path-helpers";
 import { resolveMarkdownLinkTarget } from "../../editor/domain/markdownLinks";
-import { piRpcHydrateActivityEntry } from "../../../services/piRpc";
-import {
-  compactHydrationStarted,
-  compactHydrationSucceeded,
-  compactHydrationFailed,
-} from "../../session-interaction/state/piRpcSlice";
 import { loadDiff } from "../../git/commands";
 import type { CockpitDiffSelection } from "../../../shared/cockpitFacts";
-import type { PiRpcActivityEntry } from "../../../shared/piActivity";
 import type { GitChangedFile } from "../../../shared/git";
 import type { OpenTab } from "../../../shared/editorTabs";
 
@@ -25,13 +18,11 @@ export function useCockpitCommands({
   livePiRpcSessionId,
   liveCockpitSessionId,
   inspectionSessionPath,
-  piRpcActivityLog,
   visibleTabs,
 }: {
   livePiRpcSessionId: string | null;
   liveCockpitSessionId: number | null;
   inspectionSessionPath: string | null;
-  piRpcActivityLog: PiRpcActivityEntry[];
   visibleTabs: OpenTab[];
 }) {
   const dispatch = useAppDispatch();
@@ -106,28 +97,6 @@ export function useCockpitCommands({
     [dispatch],
   );
 
-  const hydrateCompactActivityEntry = useCallback(
-    (compactId: string) => {
-      if (!livePiRpcSessionId) return;
-      const compactEntry = piRpcActivityLog.find(
-        (entry) => entry.type === "compact" && entry.id === compactId,
-      );
-      if (!compactEntry || compactEntry.type !== "compact" || !compactEntry.hydrateRef) return;
-      dispatch(compactHydrationStarted({ sessionId: livePiRpcSessionId, compactId }));
-      void piRpcHydrateActivityEntry(compactEntry.hydrateRef, compactEntry.originalType)
-        .then(({ entry }) => {
-          dispatch(compactHydrationSucceeded({ sessionId: livePiRpcSessionId, compactId, entry }));
-        })
-        .catch((error: unknown) => {
-          const message = error instanceof Error ? error.message : String(error);
-          dispatch(
-            compactHydrationFailed({ sessionId: livePiRpcSessionId, compactId, error: message }),
-          );
-        });
-    },
-    [dispatch, livePiRpcSessionId, piRpcActivityLog],
-  );
-
   function selectDiff(selection: CockpitDiffSelection | null) {
     if (liveCockpitSessionId !== null) {
       dispatch(cockpitDiffSelected({ sessionId: liveCockpitSessionId, selection, source: "user" }));
@@ -143,7 +112,6 @@ export function useCockpitCommands({
     handleInspectTool,
     handleReadFileOpen,
     handleMarkdownLinkClick,
-    hydrateCompactActivityEntry,
     selectDiff,
     openGitDiff,
   };

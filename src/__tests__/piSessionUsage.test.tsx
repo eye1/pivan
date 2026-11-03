@@ -59,8 +59,11 @@ describe("Pi aggregate session usage", () => {
       expect(pill.querySelector("dd")?.textContent).toBe(expected);
       expect(pill.previousElementSibling?.textContent).toBe("Cost$1.25");
       expect(pill.tabIndex).toBe(0);
-      expect(pill.title).toContain("Full selected-session recorded usage from Pi");
-      expect(pill.title).toContain("cacheRead + cacheWrite");
+      expect(pill.title).toBe("Percentage of recorded input tokens read from cache.");
+      const help = screen.getByText("Measurement details").closest("details")!;
+      expect(help.open).toBe(false);
+      expect(help).toHaveTextContent("Full selected-session recorded usage from Pi");
+      expect(help).toHaveTextContent("cacheRead + cacheWrite");
       pill.focus();
       expect(document.activeElement).toBe(pill);
       expect(screen.getByText("Output").parentElement?.textContent).toBe("Output—");

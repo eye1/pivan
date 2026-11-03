@@ -38,7 +38,10 @@ export function SessionToolBoundaryGuard({
       <span id={helpId} className="session-tool-boundary-guard-help">
         {HELP}
       </span>
-      <CopyableStatusTooltip tooltip={HELP}>
+      <CopyableStatusTooltip
+        hint="Next-call guard; turning off may cause macOS privacy prompts."
+        tooltip={HELP}
+      >
         <label className="session-tool-boundary-guard-label" tabIndex={-1}>
           <input
             type="checkbox"

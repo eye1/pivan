@@ -390,11 +390,10 @@ export function PiHarnessPanel({
         (entry): entry is Extract<(typeof activityLog)[number], { type: "compact" }> =>
           entry.type === "compact" && entry.id === compactId,
       );
-      if (!compactEntry || compactEntry.hydrateStatus === "loading" || compactEntry.hydratedEntry) {
-        return;
-      }
-
+      if (!compactEntry) return;
+      // Opening an already-loaded Debug disclosure acquires the Session lease too.
       dispatch(compactHydrationStarted({ sessionId, compactId }));
+      if (compactEntry.hydrateStatus === "loading" || compactEntry.hydratedEntry) return;
       void (async () => {
         const entry = await hydrateCompactActivity(
           { compactId, activityLog, sessionPath: durableSessionPath },

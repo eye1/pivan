@@ -117,8 +117,15 @@ function resultPreview(result?: ToolResultEntry, compact?: CompactEntry): string
     const value = result.resultMeta ?? result.content ?? (result.isError ? "error" : "completed");
     return previewText(value, 240);
   }
-  if (compact)
-    return previewText(compact.resultMeta ?? compact.meta ?? compact.detail ?? "completed", 240);
+  if (compact) {
+    // File details can be paths rather than captured output. Preserve read/file semantics.
+    if (compact.filePath)
+      return previewText(compact.resultMeta ?? compact.meta ?? compact.detail ?? "", 240);
+    return previewText(
+      compact.detail?.trim() ? compact.detail : "(No output preview retained)",
+      240,
+    );
+  }
   return "Still running";
 }
 

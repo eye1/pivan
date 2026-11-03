@@ -15,7 +15,7 @@ export function NetworkAvailabilityIndicator() {
     view.status === "checking" ? NETWORK_STATUS_CLASS.checking : NETWORK_STATUS_CLASS.offline;
 
   return (
-    <CopyableStatusTooltip tooltip={view.tooltip}>
+    <CopyableStatusTooltip hint="Network availability and recovery status." tooltip={view.tooltip}>
       <span
         className={`network-availability-indicator ${statusClass}`}
         role="status"

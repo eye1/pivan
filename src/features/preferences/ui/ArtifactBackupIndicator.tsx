@@ -23,6 +23,7 @@ export function ArtifactBackupIndicator() {
     <>
       {view && (
         <CopyableStatusTooltip
+          hint="Artifact backup needs attention."
           tooltip={view.tooltip}
           footerAction={
             view.recoveryScope

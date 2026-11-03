@@ -78,7 +78,20 @@ AI inspection accepts narrow log/browser/session/pin snapshots. Missing, filtere
 foreign-session and changed-session-path pins remain unavailable; they never silently
 select another record. Only Latest follows the live stream. Redux `uiPrefs` keeps the
 single pin; hooks do not mirror it. User commands retain their existing UI intent and
-transport/error behavior, including compact hydration's existing no-reference no-op.
+transport/error behavior. Compact originals load only on an explicit expansion: an
+existing reference is used directly, or a known durable session path recovers a
+matching reference through the Session hydration workflow. Missing/outside-tail,
+ambiguous, foreign and unsupported originals stay unavailable; failures retain the
+preview and expose retry. Compact Bash previews prefer retained content, with size
+metadata secondary; file-path details retain their specialized semantics.
+
+Debug original reads bind the selected compact IDs, RPC connection, durable path,
+history generation and request. Browsing away, history replacement, path changes,
+unmount and removal reject late publication without navigation. Transient Redux
+disclosure leases keep only active originals: leaving Debug releases its own lease,
+not an open Session disclosure. Native history replacement invalidates in-flight
+reads and replaces obsolete original bodies with the new projection.
+Optional byte/timing measurements are not durable reference-matching identity.
 Session dock mounting remains stable across Cockpit tab switches.
 
 Debug's captured-activity browser includes Assistant, Thinking, Tool Calls and

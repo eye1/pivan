@@ -5,6 +5,7 @@ import { usePiSessionShell } from "../../session-launch/hooks/usePiSessionShell"
 import { useCockpitAiMessageBrowser } from "../hooks/useCockpitAiMessageBrowser";
 import { useAppDispatch, useAppSelector } from "../../../store/hooks";
 import { useCockpitCommands } from "../hooks/useCockpitCommands";
+import { useCockpitActivityHydration } from "../hooks/useCockpitActivityHydration";
 import type { RootState } from "../../../store/store";
 import {
   selectCockpitTaskPath,
@@ -286,15 +287,30 @@ export function TaskCockpitPane() {
     handleInspectTool,
     handleReadFileOpen,
     handleMarkdownLinkClick,
-    hydrateCompactActivityEntry,
     selectDiff,
     openGitDiff,
   } = useCockpitCommands({
     livePiRpcSessionId,
     liveCockpitSessionId,
     inspectionSessionPath,
-    piRpcActivityLog,
     visibleTabs,
+  });
+
+  const selectedCompactIds =
+    activeCockpitTab !== "ai"
+      ? []
+      : selectedAiMessage?.kind === "tool"
+        ? [
+            selectedAiMessage.inputCompactEntry?.id,
+            selectedAiMessage.resultCompactEntry?.id,
+          ].filter((id): id is string => Boolean(id))
+        : selectedAiMessage?.compactId
+          ? [selectedAiMessage.compactId]
+          : [];
+  const hydrateCompactActivityEntry = useCockpitActivityHydration({
+    sessionId: livePiRpcSessionId,
+    sessionPath: inspectionSessionPath,
+    compactIds: selectedCompactIds,
   });
 
   async function resumeDetailsDispatcher(nextTask: TaskSummary) {
@@ -329,6 +345,7 @@ export function TaskCockpitPane() {
         isLivePiRpcRunning={isLivePiRpcRunning}
         piRpcActivityLog={piRpcActivityLog}
         onHydrateCompactEntry={hydrateCompactActivityEntry}
+        durableSessionPath={inspectionSessionPath}
         onOpenMarkdownLink={(href) =>
           void handleMarkdownLinkClick(`${workspaceRoot ?? ""}/__pi_rpc_activity__.md`, href)
         }

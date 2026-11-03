@@ -1,45 +1,40 @@
 import {
   cloneElement,
-  useCallback,
   isValidElement,
+  useCallback,
   useEffect,
+  useId,
+  useLayoutEffect,
   useRef,
   useState,
   type ReactElement,
   type ReactNode,
 } from "react";
+import { createPortal } from "react-dom";
 
-const HOVER_OPEN_DELAY_MS = 1000;
 const DEFAULT_CLOSE_DELAY_MS = 1200;
 const COPY_FEEDBACK_RESET_MS = 1600;
-
 type CopyFeedbackState = "idle" | "copied" | "failed";
 
 type CopyableStatusTooltipProps = {
-  /** Raw multiline diagnostic string shown in the details surface and written to the clipboard. */
+  /** Short authored hint; never derived by clipping diagnostic text. */
+  hint: string;
+  /** Complete diagnostic text, also the exact appropriate clipboard payload. */
   tooltip: string;
-  /** The single status-indicator trigger element; its native `title` is replaced by the details surface. */
   children: ReactElement;
-  /** Optional visual presentation; tooltip remains the exact clipboard text. */
   content?: ReactNode;
   surfaceClassName?: string;
   copyLabel?: string;
-  /** Optional action outside the diagnostic scroll region; activation dismisses the surface. */
   footerAction?: { label: string; onClick: () => void };
   closeDelayMs?: number;
 };
 
-/**
- * Shared hover/focus details surface for Editor toolbar status indicators.
- *
- * Keeps the wrapped trigger's label, ARIA attributes, and click handlers intact while
- * replacing its native tooltip with an interactive surface that can copy the exact
- * raw diagnostic text. The surface stays open while the pointer or focus is anywhere
- * inside the wrapper and closes after a grace period once both trigger and surface
- * are left. Hover/focus transitions are tracked with capture-phase listeners on the
- * wrapper so moving between the trigger and the surface never flickers.
+/** Short native hint plus deliberately opened existing status details.
+ * The sibling Details button never intercepts repair, link or checkbox gestures.
+ * Local disclosure mechanics only; diagnostics and consumer actions retain their owners.
  */
 export function CopyableStatusTooltip({
+  hint,
   tooltip,
   children,
   content,
@@ -50,195 +45,217 @@ export function CopyableStatusTooltip({
 }: CopyableStatusTooltipProps) {
   const [open, setOpen] = useState(false);
   const [feedback, setFeedback] = useState<CopyFeedbackState>("idle");
-  const openRef = useRef(false);
-  const openTimerRef = useRef<number | null>(null);
-  const closeTimerRef = useRef<number | null>(null);
-  const feedbackTimerRef = useRef<number | null>(null);
-  const wrapperRef = useRef<HTMLSpanElement | null>(null);
-
-  const hasDetails = isValidElement(children) && Boolean(tooltip.trim());
-  const childProps = children.props as Record<string, unknown>;
-  const hasClickAction = childProps.onClick !== undefined;
-
-  const cancelScheduledOpen = useCallback(() => {
-    if (openTimerRef.current !== null) {
-      window.clearTimeout(openTimerRef.current);
-      openTimerRef.current = null;
-    }
+  const [position, setPosition] = useState({ left: 8, top: 8, maxHeight: 240 });
+  const wrapperRef = useRef<HTMLSpanElement>(null);
+  const surfaceRef = useRef<HTMLSpanElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const id = useId();
+  const mountedRef = useRef(true);
+  const hasDetails = Boolean(tooltip.trim());
+  const cancelClose = useCallback(() => {
+    if (closeTimerRef.current !== null) clearTimeout(closeTimerRef.current);
+    closeTimerRef.current = null;
   }, []);
-
-  const cancelScheduledClose = useCallback(() => {
-    if (closeTimerRef.current !== null) {
-      window.clearTimeout(closeTimerRef.current);
-      closeTimerRef.current = null;
-    }
-  }, []);
-
-  const reveal = useCallback(() => {
-    cancelScheduledOpen();
-    cancelScheduledClose();
-    openRef.current = true;
-    setOpen(true);
-  }, [cancelScheduledOpen, cancelScheduledClose]);
-
   const dismiss = useCallback(() => {
-    cancelScheduledOpen();
-    cancelScheduledClose();
-    openRef.current = false;
+    cancelClose();
     setOpen(false);
-  }, [cancelScheduledOpen, cancelScheduledClose]);
+  }, [cancelClose]);
+  const contains = (target: EventTarget | null) =>
+    target instanceof Node &&
+    (wrapperRef.current?.contains(target) || surfaceRef.current?.contains(target));
+  const scheduleClose = () => {
+    cancelClose();
+    if (!contains(document.activeElement)) {
+      closeTimerRef.current = setTimeout(dismiss, closeDelayMs);
+    }
+  };
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    const update = () => {
+      const rect = wrapperRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      const width = Math.min(440, window.innerWidth - 16);
+      const above = rect.bottom + 200 > window.innerHeight && rect.top > window.innerHeight / 2;
+      const available = Math.max(
+        0,
+        Math.min(
+          window.innerHeight - 16,
+          above ? rect.top - 14 : window.innerHeight - rect.bottom - 14,
+        ),
+      );
+      const height = Math.min(surfaceRef.current?.offsetHeight ?? 0, available);
+      setPosition({
+        left: Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8)),
+        top: Math.max(
+          8,
+          Math.min(
+            above ? rect.top - height - 6 : rect.bottom + 6,
+            window.innerHeight - height - 8,
+          ),
+        ),
+        maxHeight: available,
+      });
+    };
+    update();
+    surfaceRef.current?.focus({ preventScroll: true });
+    window.addEventListener("resize", update);
+    window.addEventListener("scroll", update, true);
+    return () => {
+      window.removeEventListener("resize", update);
+      window.removeEventListener("scroll", update, true);
+    };
+  }, [open]);
 
   useEffect(() => {
-    const wrapper = wrapperRef.current;
-    if (!wrapper) return;
-
-    let hovered = false;
-    let focused = wrapper.contains(document.activeElement);
-    const isInside = (target: EventTarget | null) =>
-      target instanceof Node && wrapper.contains(target);
-
-    const scheduleClose = () => {
-      cancelScheduledClose();
-      if (!hovered && !focused && openRef.current) {
-        closeTimerRef.current = window.setTimeout(dismiss, closeDelayMs);
-      }
+    if (!open) return;
+    const outside = (event: PointerEvent) => {
+      const target = event.target;
+      if (
+        target instanceof Node &&
+        !wrapperRef.current?.contains(target) &&
+        !surfaceRef.current?.contains(target)
+      )
+        dismiss();
     };
-
-    const handleMouseEnter = (event: MouseEvent) => {
-      cancelScheduledClose();
-      // Native capture receives entries for nested controls too. Internal travel
-      // must neither restart a pending delay nor reopen an explicitly dismissed UI.
-      if (isInside(event.relatedTarget)) return;
-      hovered = true;
-      if (!openRef.current && openTimerRef.current === null) {
-        openTimerRef.current = window.setTimeout(reveal, HOVER_OPEN_DELAY_MS);
-      }
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.stopPropagation();
+      if (surfaceRef.current?.contains(document.activeElement)) toggleRef.current?.focus();
+      dismiss();
     };
-    const handleMouseLeave = (event: MouseEvent) => {
-      if (isInside(event.relatedTarget)) return;
-      hovered = false;
-      cancelScheduledOpen();
-      scheduleClose();
-    };
-    const handleFocusIn = () => {
-      focused = true;
-      reveal();
-    };
-    const handleFocusOut = (event: FocusEvent) => {
-      if (isInside(event.relatedTarget)) return;
-      focused = false;
-      scheduleClose();
-    };
-
-    // Attach only to the cloned trigger, never the wrapper/footer. Consumers'
-    // existing React click actions stay authoritative and are not intercepted.
-    const trigger = wrapper.firstElementChild;
-    if (!hasClickAction) trigger?.addEventListener("click", reveal);
-    wrapper.addEventListener("mouseenter", handleMouseEnter, true);
-    wrapper.addEventListener("mouseleave", handleMouseLeave, true);
-    wrapper.addEventListener("focusin", handleFocusIn, true);
-    wrapper.addEventListener("focusout", handleFocusOut, true);
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", escape, true);
     return () => {
-      if (!hasClickAction) trigger?.removeEventListener("click", reveal);
-      wrapper.removeEventListener("mouseenter", handleMouseEnter, true);
-      wrapper.removeEventListener("mouseleave", handleMouseLeave, true);
-      wrapper.removeEventListener("focusin", handleFocusIn, true);
-      wrapper.removeEventListener("focusout", handleFocusOut, true);
-      cancelScheduledOpen();
-      cancelScheduledClose();
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("keydown", escape, true);
     };
-  }, [
-    closeDelayMs,
-    hasDetails,
-    hasClickAction,
-    children.type,
-    reveal,
-    dismiss,
-    cancelScheduledOpen,
-    cancelScheduledClose,
-  ]);
+  }, [open, dismiss]);
 
-  useEffect(
-    () => () => {
-      if (feedbackTimerRef.current !== null) window.clearTimeout(feedbackTimerRef.current);
-    },
-    [],
-  );
+  useEffect(() => {
+    if (!hasDetails) dismiss();
+  }, [hasDetails, dismiss]);
 
-  // Empty diagnostics keep the plain trigger (and its native title) unchanged.
-  // Hooks above must run unconditionally; this early return skips only rendering.
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      cancelClose();
+      if (feedbackTimerRef.current !== null) clearTimeout(feedbackTimerRef.current);
+    };
+  }, [cancelClose]);
+
   if (!isValidElement(children) || !tooltip.trim()) return children;
-
+  const childProps = children.props as Record<string, unknown>;
+  const triggerProps: Record<string, unknown> = { title: hint };
+  if (childProps.type !== "button" && childProps.tabIndex === undefined) triggerProps.tabIndex = 0;
   const handleCopy = async () => {
     try {
       if (!navigator.clipboard?.writeText) throw new Error("Clipboard unavailable");
       await navigator.clipboard.writeText(tooltip);
+      if (!mountedRef.current) return;
       setFeedback("copied");
     } catch {
+      if (!mountedRef.current) return;
       setFeedback("failed");
     }
-    if (feedbackTimerRef.current !== null) window.clearTimeout(feedbackTimerRef.current);
-    feedbackTimerRef.current = window.setTimeout(() => setFeedback("idle"), COPY_FEEDBACK_RESET_MS);
+    if (feedbackTimerRef.current !== null) clearTimeout(feedbackTimerRef.current);
+    feedbackTimerRef.current = setTimeout(() => setFeedback("idle"), COPY_FEEDBACK_RESET_MS);
   };
-
-  const isButtonTrigger = childProps.type === "button";
-  const triggerProps: Record<string, unknown> = { title: undefined };
-  if (!isButtonTrigger && childProps.tabIndex === undefined) triggerProps.tabIndex = 0;
-  if (childProps["aria-haspopup"] === undefined) triggerProps["aria-haspopup"] = "dialog";
-  if (childProps["aria-expanded"] === undefined) triggerProps["aria-expanded"] = open;
-
+  const interaction = {
+    onMouseEnter: cancelClose,
+    onMouseLeave: scheduleClose,
+    onFocus: cancelClose,
+    onBlur: (event: React.FocusEvent) => {
+      if (!contains(event.relatedTarget)) {
+        cancelClose();
+        closeTimerRef.current = setTimeout(dismiss, closeDelayMs);
+      }
+    },
+  };
   return (
-    <span
-      className="status-copyable-details"
-      ref={wrapperRef}
-      onKeyDown={(event) => {
-        if (event.key === "Escape") dismiss();
-      }}
-    >
+    <span className="status-copyable-details" ref={wrapperRef} {...interaction}>
       {cloneElement(children, triggerProps)}
-      {open && (
-        <span
-          className={`status-details-surface${surfaceClassName ? ` ${surfaceClassName}` : ""}`}
-          role="dialog"
-          aria-label="Status indicator details"
-        >
-          <span className="status-details-text">
-            {content ??
-              tooltip.split("\n").map((line, index) =>
-                line ? (
-                  <span className="status-details-line" key={index}>
-                    {line}
+      <button
+        type="button"
+        ref={toggleRef}
+        className="status-details-toggle"
+        title="Open details"
+        aria-label={`${hint} Details`}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-controls={open ? id : undefined}
+        onClick={() => {
+          cancelClose();
+          setOpen(!open);
+        }}
+      >
+        ⓘ
+      </button>
+      {open &&
+        createPortal(
+          <span
+            id={id}
+            ref={surfaceRef}
+            className={`status-details-surface${surfaceClassName ? ` ${surfaceClassName}` : ""}`}
+            role="dialog"
+            tabIndex={-1}
+            aria-label="Status indicator details"
+            style={{ left: position.left, top: position.top, maxHeight: position.maxHeight }}
+            {...interaction}
+          >
+            <span className="status-details-text">
+              {content ??
+                tooltip.split("\n").map((line, index) => (
+                  <span
+                    className="status-details-line"
+                    key={index}
+                    aria-hidden={line ? undefined : true}
+                  >
+                    {line || "\u00a0"}
                   </span>
-                ) : (
-                  <span className="status-details-line" key={index} aria-hidden="true">
-                    &nbsp;
-                  </span>
-                ),
-              )}
-          </span>
-          <span className="status-details-footer">
-            <button
-              type="button"
-              className="status-details-copy-btn"
-              onClick={() => void handleCopy()}
-            >
-              {feedback === "copied" ? "Copied" : feedback === "failed" ? "Copy failed" : copyLabel}
-            </button>
-            {footerAction && (
+                ))}
+            </span>
+            <span className="status-details-footer">
               <button
                 type="button"
-                className="status-details-action-btn"
+                className="status-details-copy-btn"
+                onClick={() => void handleCopy()}
+              >
+                {feedback === "copied"
+                  ? "Copied"
+                  : feedback === "failed"
+                    ? "Copy failed"
+                    : copyLabel}
+              </button>
+              {footerAction && (
+                <button
+                  type="button"
+                  className="status-details-action-btn"
+                  onClick={() => {
+                    dismiss();
+                    footerAction.onClick();
+                  }}
+                >
+                  {footerAction.label}
+                </button>
+              )}
+              <button
+                type="button"
+                className="status-details-copy-btn"
                 onClick={() => {
+                  toggleRef.current?.focus();
                   dismiss();
-                  footerAction.onClick();
                 }}
               >
-                {footerAction.label}
+                Close
               </button>
-            )}
-          </span>
-        </span>
-      )}
+            </span>
+          </span>,
+          document.body,
+        )}
     </span>
   );
 }

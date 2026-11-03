@@ -69,7 +69,11 @@ function DelayedWorkspaceCiIndicatorView({
 
   if (view.repairTarget && onRequestRepairSession) {
     return (
-      <CopyableStatusTooltip tooltip={view.tooltip} content={content}>
+      <CopyableStatusTooltip
+        hint="Local checks need attention."
+        tooltip={view.tooltip}
+        content={content}
+      >
         <button
           type="button"
           className={className}
@@ -84,7 +88,7 @@ function DelayedWorkspaceCiIndicatorView({
 
   if (view.navigationTarget) {
     return (
-      <CopyableStatusTooltip tooltip={view.tooltip}>
+      <CopyableStatusTooltip hint="Open local check result." tooltip={view.tooltip}>
         <button
           type="button"
           className={className}
@@ -98,7 +102,11 @@ function DelayedWorkspaceCiIndicatorView({
   }
 
   return (
-    <CopyableStatusTooltip tooltip={view.tooltip} content={content}>
+    <CopyableStatusTooltip
+      hint="Local checks need attention."
+      tooltip={view.tooltip}
+      content={content}
+    >
       <span
         className={className}
         role="status"

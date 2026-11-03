@@ -1,4 +1,10 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
+import {
+  startCompactHydration,
+  succeedCompactHydration,
+  releaseCompactHydration,
+  failCompactHydration,
+} from "./piActivityHydrationState";
 import type { PiResponseObservation } from "../../../shared/piResponseMeasurement";
 import {
   startSessionConnection,
@@ -50,8 +56,8 @@ import {
 
 // ── Types ──
 
-import type { PiRpcHydratableActivityEntry, PiRpcActivityEntry } from "../../../shared/piActivity";
-export type { PiRpcHydratableActivityEntry, PiRpcActivityEntry } from "../../../shared/piActivity";
+import type { PiRpcActivityEntry } from "../../../shared/piActivity";
+export type { PiRpcActivityEntry } from "../../../shared/piActivity";
 
 type UserInputPayload = { sessionId: string; text: string; imageCount?: number };
 
@@ -80,6 +86,8 @@ export type PiRpcSessionState = ContextFacts &
     activityLog: PiRpcActivityEntry[];
     /** Monotonic across history reloads/clears so stale inspection pins never alias. */
     nextTraceId?: number;
+    /** Invalidates asynchronous original reads even when a reload reuses compact IDs. */
+    activityGeneration?: number;
     activeQuestion: { id: string; method: string; params: unknown } | null;
     error: string | null;
     lastAssistantOutcomeKey?: string;
@@ -126,18 +134,6 @@ function identifyMessage(
 function addActivity(session: PiRpcSessionState, entry: PiRpcActivityEntry): void {
   session.activityLog.push(identifyMessage(session, entry));
   session.activityLog = trimAndCompactActivity(session.activityLog);
-}
-
-function findCompactEntry(
-  session: PiRpcSessionState,
-  compactId: string,
-): Extract<PiRpcActivityEntry, { type: "compact" }> | null {
-  return (
-    session.activityLog.find(
-      (entry): entry is Extract<PiRpcActivityEntry, { type: "compact" }> =>
-        entry.type === "compact" && entry.id === compactId,
-    ) ?? null
-  );
 }
 
 // ── Slice ──
@@ -773,6 +769,7 @@ export const piRpcSlice = createSlice({
     ) {
       const { sessionId: sid, entries, sessionPath } = action.payload;
       if (!state.sessions[sid]) return;
+      state.sessions[sid].activityGeneration = (state.sessions[sid].activityGeneration ?? 0) + 1;
       const retainedNative = new Map<string, number>();
       if (
         !sessionPath ||
@@ -835,73 +832,10 @@ export const piRpcSlice = createSlice({
       if (sessionPath) replaceSessionPath(session, sessionPath);
     },
 
-    compactHydrationStarted(
-      state,
-      action: PayloadAction<{ sessionId: string; compactId: string }>,
-    ) {
-      const { sessionId: sid, compactId } = action.payload;
-      const session = state.sessions[sid];
-      if (!session) return;
-      const entry = findCompactEntry(session, compactId);
-      if (!entry || entry.hydrateStatus === "loaded") return;
-      entry.hydrateStatus = "loading";
-      entry.hydrateError = undefined;
-    },
-
-    compactHydrationSucceeded(
-      state,
-      action: PayloadAction<{
-        sessionId: string;
-        compactId: string;
-        entry: PiRpcHydratableActivityEntry;
-      }>,
-    ) {
-      const { sessionId: sid, compactId, entry: hydratedEntry } = action.payload;
-      const session = state.sessions[sid];
-      if (!session) return;
-      const entry = findCompactEntry(session, compactId);
-      if (!entry || entry.hydrateStatus !== "loading") return;
-      entry.hydrateStatus = "loaded";
-      entry.hydrateError = undefined;
-      entry.hydratedEntry = hydratedEntry;
-      if (
-        hydratedEntry.type === "tool-result" &&
-        hydratedEntry.durationBasis === "native-execution" &&
-        normalizeToolDurationMs(hydratedEntry.durationMs) !== null &&
-        (entry.durationBasis !== "native-execution" ||
-          normalizeToolDurationMs(entry.durationMs) === null)
-      ) {
-        entry.durationMs = hydratedEntry.durationMs;
-        entry.durationBasis = "native-execution";
-      }
-    },
-
-    compactHydrationReleased(
-      state,
-      action: PayloadAction<{ sessionId: string; compactId: string }>,
-    ) {
-      const { sessionId: sid, compactId } = action.payload;
-      const session = state.sessions[sid];
-      if (!session) return;
-      const entry = findCompactEntry(session, compactId);
-      if (!entry) return;
-      entry.hydrateStatus = undefined;
-      entry.hydrateError = undefined;
-      entry.hydratedEntry = undefined;
-    },
-
-    compactHydrationFailed(
-      state,
-      action: PayloadAction<{ sessionId: string; compactId: string; error: string }>,
-    ) {
-      const { sessionId: sid, compactId, error } = action.payload;
-      const session = state.sessions[sid];
-      if (!session) return;
-      const entry = findCompactEntry(session, compactId);
-      if (!entry || entry.hydrateStatus !== "loading") return;
-      entry.hydrateStatus = "error";
-      entry.hydrateError = error;
-    },
+    compactHydrationStarted: startCompactHydration,
+    compactHydrationSucceeded: succeedCompactHydration,
+    compactHydrationReleased: releaseCompactHydration,
+    compactHydrationFailed: failCompactHydration,
 
     thinkingCapabilitiesRequested: requestThinkingCapabilities,
     thinkingCapabilitiesReceived: receiveThinkingCapabilities,
@@ -910,6 +844,7 @@ export const piRpcSlice = createSlice({
     clearActivity(state, action: PayloadAction<string>) {
       const sid = action.payload;
       if (!state.sessions[sid]) return;
+      state.sessions[sid].activityGeneration = (state.sessions[sid].activityGeneration ?? 0) + 1;
       state.sessions[sid].activityLog = [];
       state.sessions[sid].error = null;
     },

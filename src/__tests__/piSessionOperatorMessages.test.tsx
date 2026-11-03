@@ -49,10 +49,16 @@ it.each([2, 3, Number.MAX_SAFE_INTEGER])("subtracts exactly once for U=%s", (raw
   expect(pill.querySelector("dd")?.textContent).toBe(String(raw - 1));
   expect(pill.previousElementSibling?.textContent).toBe("Compactions2");
   expect(pill.nextElementSibling).toBeNull();
-  expect(pill.title).toContain("minus one assumed initial prompt");
-  expect(pill.title).toContain("Origin is not classified");
-  expect(pill.title).toContain("plain Pi sessions use the same subtraction");
-  expect(pill.title).toContain("Snapshot refreshed on connection");
+  expect(pill.title).toBe("Saved user messages minus the assumed initial prompt.");
+  const help = screen.getByText("Measurement details").closest("details")!;
+  expect(help.open).toBe(false);
+  for (const fact of [
+    "minus one assumed initial prompt",
+    "Origin is not classified",
+    "plain Pi sessions use the same subtraction",
+    "Snapshot refreshed on connection",
+  ])
+    expect(help).toHaveTextContent(fact);
   expect(pill.tabIndex).toBe(0);
   pill.focus();
   expect(document.activeElement).toBe(pill);

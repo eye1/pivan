@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { PiToolExecution } from "../../../shared/piActivity";
 import {
   responseMeasurementLabels,
@@ -14,6 +14,7 @@ export function ResponseMeasurementIndicators({
   execution?: PiToolExecution | null;
 }) {
   const element = useRef<HTMLSpanElement>(null);
+  const disclosureGroup = useId();
   const [now, setNow] = useState(() => Date.now());
   const executionStart =
     execution && Number.isFinite(execution.startedAt) ? execution.startedAt : null;
@@ -54,22 +55,44 @@ export function ResponseMeasurementIndicators({
     <span
       ref={element}
       className="pi-response-measurements"
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && event.target instanceof Element) {
+          event.target.closest("details")?.removeAttribute("open");
+        }
+      }}
       aria-label={observation ? "Response delivery measurements" : "Tool execution timing"}
     >
       {execution && executionStart !== null ? (
-        <span
-          className="cockpit-general-session-status-value"
-          title={`Frontend-observed elapsed execution of longest-running tool: ${execution.name} (${execution.toolId}). Excludes argument preparation; not CPU or provider compute time.`}
+        <details
+          className="measurement-details response-measurement-details"
+          name={disclosureGroup}
+          key={execution.toolId}
         >
-          Executing {Math.max(0, Math.floor((now - executionStart) / 1000))}s
-        </span>
+          <summary
+            className="cockpit-general-session-status-value"
+            title="Elapsed execution of the longest-running tool; open for details."
+          >
+            Executing {Math.max(0, Math.floor((now - executionStart) / 1000))}s
+          </summary>
+          <span className="measurement-details-content">
+            Frontend-observed elapsed execution of longest-running tool: {execution.name} (
+            {execution.toolId}). Excludes argument preparation; not CPU or provider compute time.
+          </span>
+        </details>
       ) : null}
       {observation &&
         responseMeasurementLabels(observation, Math.max(now, observation.receivedAt)).map(
-          ({ text, title }, index) => (
-            <span className="cockpit-general-session-status-value" key={index} title={title}>
-              {text}
-            </span>
+          ({ text, title, detail }, index) => (
+            <details
+              className="measurement-details response-measurement-details"
+              name={disclosureGroup}
+              key={index}
+            >
+              <summary className="cockpit-general-session-status-value" title={title}>
+                {text}
+              </summary>
+              <span className="measurement-details-content">{detail}</span>
+            </details>
           ),
         )}
     </span>
