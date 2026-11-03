@@ -377,7 +377,7 @@ current `contextUsage.tokens` supplies occupied space; cumulative usage/cost nev
 does. Empty is capacity minus occupied space in the last validated observation.
 T1515 retains that aggregate and its original sampling time during activity,
 refresh, missing/null post-compaction usage, failure and timeout, with concise
-Estimated plus Stale/Updating/read-unavailable labels. Retained Empty is the old
+Stale/Updating/read-unavailable labels and header estimation disclosure. Retained Empty is the old
 sample's remainder, not a new measurement. Before any accepted sample, shares
 remain unavailable, never fabricated 100% Empty. A confirmed consistent zero or
 valid decrease replaces the old sample normally. Identity/model/capacity removal
@@ -414,7 +414,7 @@ make effective loadout attribution unavailable. Pi already projects checkpoints 
 context edits; Pivan does not replay raw history to reconstruct them.
 
 Positive gaps become Unattributed occupied. Overestimates are proportionally scaled
-to Pi occupancy with a visible disclosure, without changing Empty. Stable largest-
+to Pi occupancy with a header tooltip disclosure, without changing Empty. Stable largest-
 remainder rounding conserves 100% at tenths precision. Positive content with zero
 occupancy is inconsistent and unavailable. Overflow keeps true used percentage and
 zero Empty, explicitly labeling the chart's occupied-total clamp. Estimates are
@@ -432,9 +432,16 @@ unavailable data uses a neutral nonnumeric placeholder rather than fabricated Em
 Tiny tiles rely on the legend instead of crowded in-tile labels. The region retains
 its accessible Context composition name; adjacent timing keeps its donut.
 
-T1515 removes the persistent heuristic paragraph, retaining concise accessible
-freshness, partial, scaling and overflow labels. The heuristic details remain here,
-not in a replacement tooltip. Timing's chart/legend uses intrinsic column sizing
+T1526 keeps Used visible and moves the concise estimated/partial qualifier and
+occupancy-scaling meaning into its hover/focus tooltip; Stale/Updating/unavailable
+signals and overflow/loadout exceptions remain visible. The inherited observation
+metadata tooltip and standalone scaling caption are removed. Each positive tile and
+matching legend row discloses the category and the same one-decimal capacity share
+(or unknown dash). All ten definition-list rows remain keyboard-focusable chart
+equivalents, including zero/tiny categories; descriptions remain available without
+hover, Escape dismisses the short tooltip, and changed samples dismiss old details.
+T1515's removed persistent heuristic paragraph stays removed; detailed heuristics
+remain here, not in a replacement tooltip. Timing's chart/legend uses intrinsic column sizing
 beside context; constrained summaries reflow/stack without hiding values or changing
 timing/counter/Session usage-bar semantics.
 

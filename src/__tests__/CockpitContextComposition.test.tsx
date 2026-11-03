@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { CockpitContextComposition } from "../features/cockpit/ui/CockpitContextComposition";
 import { estimateContext, type ContextComposition } from "../shared/contextComposition";
@@ -11,10 +11,99 @@ const known = (occupied: number, content = ""): ContextComposition => ({
 });
 
 describe("accessible capacity composition", () => {
+  it("discloses the quiet header on pointer and keyboard focus with Escape/blur cleanup", async () => {
+    const view = render(<CockpitContextComposition sample={known(10000, "x".repeat(80000))} />);
+    const header = document.querySelector<HTMLElement>(".cockpit-context-used")!;
+    expect(header).not.toHaveAttribute("title");
+    fireEvent.mouseEnter(header);
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Estimated context composition.");
+    expect(screen.getByRole("tooltip")).toHaveTextContent("scaled to observed occupancy");
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+    fireEvent.focus(header);
+    expect(screen.getByRole("tooltip")).toHaveAttribute(
+      "id",
+      header.getAttribute("aria-describedby"),
+    );
+    fireEvent.blur(header);
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+    fireEvent.mouseEnter(header);
+    fireEvent.mouseLeave(header);
+    await waitFor(() => expect(screen.queryByRole("tooltip")).not.toBeInTheDocument());
+    fireEvent.mouseEnter(header);
+    view.unmount();
+    expect(screen.queryByRole("tooltip", { hidden: true })).not.toBeInTheDocument();
+  });
+
+  it("uses category IDs, not sorted tile indices or pixel areas, for matching tile/legend disclosure", async () => {
+    render(<CockpitContextComposition sample={known(25000, "x".repeat(80000))} />);
+    const legend = screen.getByLabelText("Estimated shares of total model capacity");
+    for (const [id, label, value] of [
+      ["empty", "Empty / remaining", "75.0%"],
+      ["instructions", "Instructions", "20.0%"],
+      ["unattributed", "Unattributed occupied", "5.0%"],
+    ]) {
+      const tile = document.querySelector(`rect[data-category='${id}']`)!;
+      const row = screen.getByText(label).parentElement!;
+      expect(tile).not.toHaveAttribute("tabindex");
+      expect(tile).not.toHaveAttribute("title");
+      fireEvent.mouseEnter(tile);
+      expect(screen.getByRole("tooltip")).toHaveTextContent(`${label} · ${value}`);
+      fireEvent.mouseEnter(row);
+      expect(screen.getByRole("tooltip")).toHaveTextContent(`${label} · ${value}`);
+      expect(row).toHaveAccessibleDescription(`${label} · ${value}`);
+      expect(row).not.toHaveAttribute("role", "button");
+      fireEvent.focus(row);
+      expect(screen.getByRole("tooltip")).toHaveAttribute(
+        "id",
+        row.getAttribute("aria-describedby"),
+      );
+      fireEvent.keyDown(row, { key: "Escape" });
+      expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+    }
+    expect(legend.querySelectorAll("[tabindex='0']")).toHaveLength(10);
+    fireEvent.mouseEnter(screen.getByText("Conversation").parentElement!);
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Conversation · 0.0%");
+    fireEvent.mouseLeave(screen.getByText("Conversation").parentElement!);
+    // The short disclosure remains reachable while moving from its trigger onto it.
+    fireEvent.mouseEnter(screen.getByRole("tooltip"));
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Conversation · 0.0%");
+    fireEvent.mouseLeave(screen.getByRole("tooltip"));
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+  });
+
+  it("supports tiny/zero/unknown categories and drops open disclosure on changed data or identity", () => {
+    const sample = known(1, "tiny");
+    const view = render(<CockpitContextComposition sample={sample} />);
+    const instructions = screen.getByText("Instructions").parentElement!;
+    expect(document.querySelector("rect[data-category='instructions']")).toBeNull();
+    fireEvent.focus(instructions);
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Instructions · 0.0%");
+    view.rerender(<CockpitContextComposition sample={known(25000, "x".repeat(80000))} />);
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+    expect(instructions).toHaveAccessibleDescription("Instructions · 20.0%");
+    fireEvent.mouseEnter(document.querySelector("rect[data-category='instructions']")!);
+    view.rerender(<CockpitContextComposition sample={{ state: "unavailable" }} />);
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+    expect(instructions).toHaveAccessibleDescription("Instructions · —");
+    fireEvent.focus(instructions);
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Instructions · —");
+    view.rerender(
+      <CockpitContextComposition sample={{ ...known(25000), estimate: estimateContext([]) }} />,
+    );
+    expect(instructions).toHaveAccessibleDescription("Instructions · —");
+    expect(screen.getByText("Tool definitions").parentElement).toHaveAccessibleDescription(
+      "Tool definitions · —",
+    );
+    view.unmount();
+    expect(screen.queryByRole("tooltip", { hidden: true })).not.toBeInTheDocument();
+  });
   it("labels every exclusive category and basis; not a used-token-normalized chart", () => {
     render(<CockpitContextComposition sample={known(25000, "x".repeat(80000))} />);
     const widget = screen.getByRole("region", { name: "Context composition" });
-    expect(widget).toHaveTextContent("Estimated");
+    expect(widget).not.toHaveTextContent("Estimated");
+    expect(widget).not.toHaveAttribute("title");
     expect(screen.getByText("Instructions").parentElement).toHaveTextContent("20.0%");
     expect(screen.getByText("Unattributed occupied").parentElement).toHaveTextContent("5.0%");
     expect(screen.getByText("Empty / remaining").parentElement).toHaveTextContent("75.0%");
@@ -23,7 +112,10 @@ describe("accessible capacity composition", () => {
     );
     expect(widget.querySelector(".cockpit-context-basis")).toBeNull();
     expect(screen.queryByRole("heading", { name: "Context composition" })).toBeNull();
-    expect(screen.getByLabelText("Context freshness: Estimated")).toBeInTheDocument();
+    const header = widget.querySelector(".cockpit-context-used")!;
+    expect(header).toHaveAttribute("tabindex", "0");
+    expect(header).toHaveAccessibleDescription("Estimated context composition.");
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
     expect(widget.querySelector(".cockpit-context-used")).toHaveTextContent("Used 25.0%");
     expect(widget.querySelectorAll("circle")).toHaveLength(0);
     const tiles = Array.from(widget.querySelectorAll<SVGRectElement>("rect[data-category]"));
@@ -56,7 +148,9 @@ describe("accessible capacity composition", () => {
       expect(screen.getByRole("region")).toHaveTextContent(
         state === "updating" ? "Updating" : "Stale",
       );
-      expect(screen.getByRole("region")).toHaveTextContent("Estimated");
+      expect(document.querySelector(".cockpit-context-used")).toHaveAccessibleDescription(
+        `Estimated context composition. ${state === "updating" ? "Updating" : state === "unavailable" ? "Stale · read unavailable" : "Stale"}.`,
+      );
       const initial = Array.from(
         document.querySelectorAll("rect[data-category]"),
         (tile) => tile.outerHTML,
@@ -83,7 +177,11 @@ describe("accessible capacity composition", () => {
     expect(document.querySelector("rect[data-category='empty']")).toHaveAttribute("width", "120");
     expect(document.querySelector("rect[data-category='empty']")).toHaveAttribute("height", "100");
     view.rerender(<CockpitContextComposition sample={known(10000, "x".repeat(80000))} />);
-    expect(screen.getByRole("region")).toHaveTextContent("Scaled to occupancy");
+    expect(screen.getByRole("region")).not.toHaveTextContent("Scaled to occupancy");
+    expect(document.querySelector(".cockpit-context-exception")).toBeNull();
+    expect(document.querySelector(".cockpit-context-used")).toHaveAccessibleDescription(
+      "Estimated context composition. Category estimates scaled to observed occupancy; Empty unchanged.",
+    );
     view.rerender(<CockpitContextComposition sample={known(150000)} />);
     expect(screen.getByRole("region")).toHaveTextContent("150.0%");
     expect(screen.getByRole("region")).toHaveTextContent("Over capacity · chart clamped");
@@ -115,7 +213,10 @@ describe("accessible capacity composition", () => {
     );
     expect(screen.getByText("Instructions").parentElement).toHaveTextContent("—");
     expect(screen.getByText("Tool definitions").parentElement).toHaveTextContent("—");
-    expect(screen.getByRole("region")).toHaveTextContent("partial attribution");
+    expect(screen.getByRole("region")).not.toHaveTextContent("partial attribution");
+    expect(document.querySelector(".cockpit-context-used")).toHaveAccessibleDescription(
+      "Estimated context composition. Partial attribution.",
+    );
     view.rerender(
       <CockpitContextComposition
         sample={{
