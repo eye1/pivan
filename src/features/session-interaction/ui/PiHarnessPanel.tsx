@@ -562,6 +562,7 @@ export function PiHarnessPanel({
     activityFeedRef,
     activityFeedContentRef,
     activityFeedBottomRef,
+    resumeActivityFollow,
     handleScroll,
     handleActivityWheel,
     handleActivityPointerDown,
@@ -625,6 +626,7 @@ export function PiHarnessPanel({
     promptHistoryEntries,
     onRename: onCommandRename ?? onRename,
     onRequestSettings: openSettings,
+    onPromptSubmit: resumeActivityFollow,
     onAuthCommand: setAuthDialogRequest,
   });
 

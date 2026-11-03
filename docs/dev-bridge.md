@@ -332,6 +332,7 @@ Core commands by category:
 - DOM assertions: `assert-selector`, `wait-for-selector`, `assert-text`, `wait-for-text` (failures return HTTP `409`).
 - DOM interactions: `click-selector`, `contextmenu-selector`, `focus-selector`, `press-escape-selector`, `set-input-value`, `scroll-selector`.
 - `set-input-value` supports inputs/textareas and explicitly available options of enabled HTML selects (T1357). Disabled selects and disabled/unknown options refuse without dispatching change. It uses ordinary synthetic input/change delivery, never native keyboard or upload authority.
+- `scroll-selector` also accepts raw `wheelDeltaY` to dispatch a synthetic wheel before setting the offset, and returns viewport/content metrics plus document visibility. Omit offsets and wheel intent to inspect geometry (the existing synthetic scroll event still fires). This proves frontend gesture routing, not trusted/native wheel input.
 - State setup/debug: `dispatch`; prefer semantic commands for happy-path smoke.
 - Screenshot internals: `capture-self` (called by `capture_app_window.sh`).
 - Raw/debug: `raw`.

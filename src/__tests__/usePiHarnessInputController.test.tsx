@@ -41,12 +41,20 @@ function renderController({
   promptHistoryEntries = [],
   autocomplete = { handleAutocompleteKeyDown: vi.fn(() => false) },
   dispatch = vi.fn(),
+  onPromptSubmit = vi.fn(),
+  isRunning = false,
+  isCompacting = false,
+  canSend = true,
 }: {
   sessionId?: string;
   initialInput?: string;
   promptHistoryEntries?: readonly string[];
   autocomplete?: { handleAutocompleteKeyDown: ReturnType<typeof vi.fn> };
   dispatch?: ReturnType<typeof vi.fn>;
+  onPromptSubmit?: () => void;
+  isRunning?: boolean;
+  isCompacting?: boolean;
+  canSend?: boolean;
 } = {}) {
   const textarea = document.createElement("textarea");
   return renderHook(
@@ -60,8 +68,10 @@ function renderController({
         setInputText,
         inputRef,
         pendingCockpitPromptRef,
-        isRunning: false,
-        isCompacting: false,
+        isRunning,
+        isCompacting,
+        canSend,
+        onPromptSubmit,
         setIsCompacting: vi.fn(),
         setCompactionLabel: vi.fn(),
         dispatch: dispatch as unknown as ControllerArgs["dispatch"],
@@ -91,6 +101,44 @@ describe("usePiHarnessInputController", () => {
       configurable: true,
       value: vi.fn(),
     });
+  });
+
+  it.each([
+    { initialInput: "" },
+    { initialInput: "   " },
+    { initialInput: "hello", canSend: false },
+    { initialInput: "hello", isRunning: true },
+    { initialInput: "hello", isCompacting: true },
+    { initialInput: "/settings" },
+    { initialInput: "/compact" },
+    { initialInput: "/name renamed" },
+  ])("does not resume follow for blocked input or commands: %j", (options) => {
+    const onPromptSubmit = vi.fn();
+    const { result } = renderController({ ...options, onPromptSubmit });
+    act(() => result.current.handleSend());
+    expect(onPromptSubmit).not.toHaveBeenCalled();
+    expect(mockSendInput).not.toHaveBeenCalled();
+  });
+
+  it("resumes follow before recording/sending once, retaining later transport failure", async () => {
+    const onPromptSubmit = vi.fn();
+    const dispatch = vi.fn();
+    mockSendInput.mockRejectedValueOnce(new Error("transport unavailable"));
+    const { result } = renderController({ initialInput: "hello", onPromptSubmit, dispatch });
+    await act(async () => {
+      result.current.handleSend();
+    });
+    expect(onPromptSubmit).toHaveBeenCalledTimes(1);
+    expect(onPromptSubmit.mock.invocationCallOrder[0]).toBeLessThan(
+      dispatch.mock.invocationCallOrder[0],
+    );
+    expect(onPromptSubmit.mock.invocationCallOrder[0]).toBeLessThan(
+      mockSendInput.mock.invocationCallOrder[0],
+    );
+    expect(mockSendInput).toHaveBeenCalledTimes(1);
+    expect(dispatch).toHaveBeenCalledWith(
+      sessionError({ sessionId: "s1", message: "Failed to send Pi input: transport unavailable" }),
+    );
   });
 
   it("navigates multiple context-derived prompts with ArrowUp and ArrowDown", () => {
@@ -464,7 +512,8 @@ describe("usePiHarnessInputController", () => {
       byteSize: 3,
       tempPath: "/tmp/pivan/clip.png",
     });
-    const { result } = renderController();
+    const onPromptSubmit = vi.fn();
+    const { result } = renderController({ onPromptSubmit });
     const file = new File(["abc"], "clip.png", { type: "image/png" });
 
     act(() => {
@@ -495,6 +544,7 @@ describe("usePiHarnessInputController", () => {
     await waitFor(() =>
       expect(mockDeleteTempImageAttachment).toHaveBeenCalledWith("/tmp/pivan/clip.png"),
     );
+    expect(onPromptSubmit).toHaveBeenCalledTimes(1);
   });
 
   it("blocks slash commands while image attachments are pending without dropping them", async () => {
