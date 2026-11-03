@@ -96,7 +96,7 @@ sweeps in one cycle; larger scopes continue at the same completion-delayed caden
 There is no manual refresh, catch-up queue or durable measurement history.
 
 Canonical transport category order: **Main repos**, **Worktrees**, **Task files**
-(`epics/`), **Artifacts** (`artifacts/`), **Disposable scratches**, **Evidence scratches**.
+(`epics/`), **Artifacts** (`artifacts/`), **Disposable scratches**, **Other scratches**.
 The footer sorts complete normalized display rows by observed numeric bytes descending,
 including partial, retained and stale readings; unknown/invalid/unobserved readings
 follow measured zero. Equal sizes and unknowns retain canonical category order.
@@ -104,11 +104,19 @@ Each accepted snapshot reprojects the order without mutating the transport tuple
 requesting a scan or changing navigation. Labels, quality, accessible reasons and
 common-scale bars stay attached to their category; formatted units are not sort keys.
 Configured admitted source checkouts are app-wide; the other four rows cover only
-the selected workspace. Evidence includes root/default, legacy, orphan,
-unclassified and recovery-held scratch. The existing read-only category proof,
-not directory names, admits disposable carving; unavailable proof keeps all tmp
-allocation in evidence and marks the split incomplete. No adoption/receipt write,
-retention, backup, Git mutation, permission escalation or source watcher is involved.
+the selected workspace. Disposable includes all safe physical directories at exact
+`tmp/E[0-9]{4}/T[0-9]{4}/disposable` depth/case (ASCII digits) and their descendants,
+regardless of registration, marker, task metadata, closure, age or recovery hold.
+Other is the complement: root/container/default, evidence, legacy, orphan and
+noncanonical lookalikes. Recognition happens only after opening the directory
+through the existing pinned no-follow tmp traversal; aliases never grant membership.
+This observation does not establish deletion eligibility: positive registration,
+holds and six-hour/seven-day cleanup safeguards remain unchanged. No adoption/receipt
+write, retention, backup, Git mutation, permission escalation or source watcher is involved.
+The native snapshot marks scratch semantics `scratchDefinition: physical-v1`;
+missing/unknown legacy definitions display unknown scratch rows until compatible
+samples arrive, without relabeling old proof-based values. Retained means an older
+measurement, not a recovery hold; mixed-age values are not summed into a fresh total.
 
 The scanner pins physical roots/ancestors and descends descriptor-relatively with
 no-follow/device checks. It reuses source-browser checkout-depth policy and requires
@@ -117,7 +125,7 @@ unlike ordinary browsing admission it never tests alias-target existence. Symlin
 entries may contribute their own blocks, never target data. It counts directories,
 hidden/ignored/build/dependency data using `st_blocks * 512`, deduplicating device+
 inode across the observation. Multi-link non-directory blocks use a bounded ledger
-and the earliest canonical category (evidence before disposable within tmp), independent
+and the earliest canonical category (Disposable before Other within tmp), independent
 of work priority or filesystem entry order. Shared allocation is published only after
 its row and relevant higher-priority coverage are verified; an unrelated later unit's
 budget exhaustion need not make an already-proven owner partial. Unresolved shared
@@ -130,7 +138,7 @@ stamps, including catalog discovery. This detects descendant allocation changes 
 when parent directory mtime stays unchanged, without a per-file cache. Live directory
 metadata, physical root placement and retained parent-child links are revalidated
 between yields and at stream completion; no seek cookie alone establishes correctness.
-Changed coverage or changed scratch proof discards the epoch and releases its streams.
+Changed physical coverage discards the epoch and releases its streams.
 Stable inputs converge; arbitrary continuous churn need not. Agreement describes an
 interval estimate, not an atomic snapshot or adversarial same-user filesystem proof. Retained mixed-age readings are not summed
 or presented as one contemporaneous total. This is not exclusive APFS
@@ -142,13 +150,13 @@ larger than one cycle, not arbitrarily large trees. Retained resources are cappe
 160 directory streams, 4096-byte paths, 262,144 directory identities and 262,144 shared
 non-directory identities; ordinary single-link files add no retained per-file state.
 The shared table's measured maximum allocation envelope is under 57 MiB, plus a
-bounded directory set, path frontier and at most 16,384 proof targets. Proof replacement
-can transiently retain both bounded inventories. Resource/depth/allocation/admission
+bounded directory set and path frontier. Physical scratch recognition adds no
+proof inventory, pre-scan or retained per-path membership ledger. Resource/depth/allocation/admission
 failures stay explicit errors, not complete totals or unlimited queues. OS descriptor
 limits can refuse an otherwise admitted deep scope. Reasons distinguish time/entry
-limits, verification, churn, proof/split, shared uncertainty and genuine errors. Proof retains its
-separate five-second inventory/ten-second transport limits; 60 seconds is not a
-hard end-to-end deadline. A filesystem call already in progress may finish before
+limits, verification, churn, split/shared uncertainty and genuine errors. The display
+no longer invokes the separate proof transport; 60 seconds is still a cooperative
+cycle limit, not a hard end-to-end deadline. A filesystem call already in progress may finish before
 cancellation. Results are transient, not a durable disk history.
 
 Six decorative bars share a finite linear scale based on the largest displayed
@@ -159,8 +167,8 @@ rendered timestamp history or prose tooltips. The former About disclosure is rem
 without replacement help UI (T1538); per-row accessible values retain quality and
 bounded reason labels. The scope, scale and accounting definitions above still apply.
 
-Direct fixtures cover allocation/sparse files/hard links/aliases, disjoint proof
-fallback and read-only bytes; injected clocks and blocked scans exercise the real
+Direct fixtures cover allocation/sparse files/hard links/aliases, disjoint physical
+partition, held/unregistered/stale proof independence and read-only bytes; injected clocks and blocked scans exercise the real
 serial owner. Reducer/hook/footer and adjacent Files/Scheduler regressions protect
 fact ownership and passive reads. Isolated macOS captures remain separate current
 UI evidence; source delivery does not install the matching runtime.

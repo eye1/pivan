@@ -1,5 +1,4 @@
 use super::*;
-use crate::storage_usage::scan::ProofTarget;
 use std::fs;
 use std::os::unix::fs::{symlink, MetadataExt};
 
@@ -29,19 +28,12 @@ impl Fixture {
         }
         f
     }
-    fn proof(&self) -> Result<Proof, String> {
-        Ok(Proof {
-            targets: vec![],
-            complete: true,
-        })
-    }
     fn cycle(&self, session: &mut Session, budget: usize) -> Cycle {
         session.cycle_with_budget(
             &self.workspace,
             1,
             Some(&self.repos),
             Some(&self.trees),
-            self.proof(),
             &AtomicBool::new(false),
             budget,
             MAX_TIME,
@@ -65,7 +57,7 @@ impl Fixture {
             &self.workspace,
             Some(&self.repos),
             Some(&self.trees),
-            self.proof(),
+            Err("No deletion proof required for physical observation".into()),
             &AtomicBool::new(false),
         )
     }
@@ -180,38 +172,10 @@ fn churn_at_live_cursor_and_completed_file_allocation_is_invalidated_then_stabil
 }
 
 #[test]
-fn proof_changes_rebind_generation_cancel_and_replaced_ancestors_release_streams() {
+fn rebind_generation_cancel_and_replaced_ancestors_release_streams() {
     let f = Fixture::new();
-    let target = f.workspace.join("tmp/disposable");
-    fs::create_dir(&target).unwrap();
-    fs::write(target.join("build"), vec![3; 8192]).unwrap();
-    let info = fs::metadata(&target).unwrap();
-    let proof = || {
-        Ok(Proof {
-            complete: true,
-            targets: vec![ProofTarget {
-                path: target.clone(),
-                device: info.dev(),
-                inode: info.ino(),
-            }],
-        })
-    };
     let mut session = Session::default();
     let cancel = AtomicBool::new(false);
-    session.cycle_with_budget(
-        &f.workspace,
-        1,
-        Some(&f.repos),
-        Some(&f.trees),
-        proof(),
-        &cancel,
-        7,
-        MAX_TIME,
-    );
-    let changed = f.cycle(&mut session, 7);
-    assert_eq!(changed.cause, "proof-changed");
-    assert_eq!(session.frame_count(), 0);
-    f.finish(&mut session, 7);
     f.cycle(&mut session, 7);
     fs::rename(f.workspace.join("epics"), f.workspace.join("old-epics")).unwrap();
     symlink(f._temp.path(), f.workspace.join("epics")).unwrap();
@@ -223,7 +187,6 @@ fn proof_changes_rebind_generation_cancel_and_replaced_ancestors_release_streams
         1,
         Some(&f.repos),
         Some(&f.trees),
-        f.proof(),
         &cancel,
         7,
         MAX_TIME,
@@ -236,7 +199,6 @@ fn proof_changes_rebind_generation_cancel_and_replaced_ancestors_release_streams
         2,
         Some(&f.repos),
         Some(&f.trees),
-        f.proof(),
         &AtomicBool::new(false),
         0,
         MAX_TIME,
@@ -246,7 +208,7 @@ fn proof_changes_rebind_generation_cancel_and_replaced_ancestors_release_streams
 }
 
 #[test]
-fn zero_time_zero_entries_unsafe_roots_and_proof_fallback_are_truthful() {
+fn zero_time_zero_entries_and_unsafe_roots_are_truthful() {
     let f = Fixture::new();
     let mut session = Session::default();
     let zero = f.cycle(&mut session, 0);
@@ -260,7 +222,6 @@ fn zero_time_zero_entries_unsafe_roots_and_proof_fallback_are_truthful() {
         1,
         Some(&f.repos),
         Some(&f.trees),
-        f.proof(),
         &AtomicBool::new(false),
         10,
         Duration::ZERO,
@@ -272,31 +233,14 @@ fn zero_time_zero_entries_unsafe_roots_and_proof_fallback_are_truthful() {
         1,
         Some(&f.workspace),
         Some(&f.trees),
-        f.proof(),
         &AtomicBool::new(false),
         10,
         MAX_TIME,
     );
     assert_eq!(unsafe_scope.outcome, "failure");
-    for _ in 0..10 {
-        let cycle = session.cycle_with_budget(
-            &f.workspace,
-            3,
-            Some(&f.repos),
-            Some(&f.trees),
-            Err("unavailable".into()),
-            &AtomicBool::new(false),
-            100,
-            MAX_TIME,
-        );
-        assert_eq!(cycle.outcome, "unavailable");
-        assert!(cycle.rows[4].allocated_bytes.is_none());
-        if cycle.rows[0].status == "complete" {
-            assert_eq!(cycle.rows[5].status, "partial");
-            return;
-        }
-    }
-    panic!("unrelated rows failed to complete under proof fallback");
+    let (complete, _) = f.finish(&mut session, 100);
+    assert!(complete.rows.iter().all(|r| r.status == "complete"));
+    assert_eq!(complete.rows[4].allocated_bytes, Some(0));
 }
 
 #[test]
@@ -310,7 +254,6 @@ fn same_cycle_verification_clock_yields_and_session_envelope_are_bounded() {
         1,
         Some(&f.repos),
         Some(&f.trees),
-        f.proof(),
         &AtomicBool::new(false),
         1000,
         Duration::from_millis(4),
@@ -333,10 +276,10 @@ fn same_cycle_verification_clock_yields_and_session_envelope_are_bounded() {
 }
 
 #[test]
-fn verified_proof_carving_and_cross_scratch_links_match_reference_across_cycles() {
+fn physical_carving_and_cross_scratch_links_match_reference_across_cycles() {
     let f = Fixture::new();
-    let target = f.workspace.join("tmp/disposable");
-    fs::create_dir(&target).unwrap();
+    let target = f.workspace.join("tmp/E0005/T0001/disposable");
+    fs::create_dir_all(&target).unwrap();
     for i in 0..40 {
         fs::write(target.join(format!("build-{i}")), b"x").unwrap();
     }
@@ -345,24 +288,17 @@ fn verified_proof_carving_and_cross_scratch_links_match_reference_across_cycles(
         f.workspace.join("tmp/evidence-link"),
     )
     .unwrap();
-    let info = fs::metadata(&target).unwrap();
-    let proof = || {
-        Ok(Proof {
-            complete: true,
-            targets: vec![ProofTarget {
-                path: target.clone(),
-                device: info.dev(),
-                inode: info.ino(),
-            }],
-        })
-    };
-    let reference = crate::storage_usage::scan::measure(
-        &f.workspace,
-        Some(&f.repos),
-        Some(&f.trees),
-        proof(),
-        &AtomicBool::new(false),
-    );
+    let reference = f.reference();
+    let expected = fs::metadata(&target).unwrap().blocks() * 512
+        + (0..40)
+            .map(|i| {
+                fs::metadata(target.join(format!("build-{i}")))
+                    .unwrap()
+                    .blocks()
+                    * 512
+            })
+            .sum::<u64>();
+    assert_eq!(reference[4].allocated_bytes, Some(expected));
     let mut session = Session::default();
     for _ in 0..1000 {
         let cycle = session.cycle_with_budget(
@@ -370,7 +306,6 @@ fn verified_proof_carving_and_cross_scratch_links_match_reference_across_cycles(
             1,
             Some(&f.repos),
             Some(&f.trees),
-            proof(),
             &AtomicBool::new(false),
             7,
             MAX_TIME,
@@ -380,7 +315,98 @@ fn verified_proof_carving_and_cross_scratch_links_match_reference_across_cycles(
             return;
         }
     }
-    panic!("proof-carved stable scope did not converge");
+    panic!("physical scratch scope did not converge");
+}
+
+#[test]
+fn physical_partition_ignores_receipts_holds_and_lookalikes_without_writes() {
+    let f = Fixture::new();
+    let tmp = f.workspace.join("tmp");
+    let canonical = tmp.join("E0005/T0001/disposable");
+    fs::create_dir_all(canonical.join("nested")).unwrap();
+    let data = canonical.join("nested/build");
+    fs::write(&data, vec![7; 16384]).unwrap();
+    let marker = canonical.join(".pivan-category-synthetic");
+    fs::write(&marker, b"preserve-recovery-v1\n").unwrap();
+    let receipt = f.workspace.join("synthetic-registration.json");
+    fs::write(&receipt, b"{malformed stale foreign proof}").unwrap();
+    let lookalikes = [
+        "orphan/disposable",
+        "disposable",
+        "E0005/T0001/nested/disposable",
+        "e0105/T0021/disposable",
+        "E0005/t0022/disposable",
+        "E00005/T0002/disposable",
+        "E0005/T002/disposable",
+        "E0005/T0002/disposable-extra",
+        "E0005/T０００３/disposable",
+        "E0005/T0002/evidence",
+    ];
+    for path in lookalikes {
+        fs::create_dir_all(tmp.join(path)).unwrap();
+        fs::write(tmp.join(path).join("other"), b"not disposable").unwrap();
+    }
+    // Aliases at every boundary (including a dangling root source alias) never
+    // turn the target's blocks into either partition's data.
+    let outside = f._temp.path().join("outside");
+    fs::create_dir(&outside).unwrap();
+    fs::write(outside.join("sentinel"), vec![5; 32768]).unwrap();
+    symlink(&outside, tmp.join("E0006")).unwrap();
+    symlink(&outside, tmp.join("E0005/T0003")).unwrap();
+    fs::create_dir(tmp.join("E0005/T0004")).unwrap();
+    symlink(&outside, tmp.join("E0005/T0004/disposable")).unwrap();
+    symlink("missing-worktree", tmp.join("source-worktree")).unwrap();
+    fs::hard_link(&data, tmp.join("other-link")).unwrap();
+    // Non-scratch ownership wins over both scratch occurrences.
+    let earlier = f.repos.join("main/shared");
+    fs::write(&earlier, vec![2; 8192]).unwrap();
+    fs::hard_link(&earlier, canonical.join("earlier-link")).unwrap();
+    fs::hard_link(&earlier, tmp.join("earlier-link")).unwrap();
+    let blocks = |p: &Path| fs::symlink_metadata(p).unwrap().blocks() * 512;
+    let expected_disposable =
+        blocks(&canonical) + blocks(&canonical.join("nested")) + blocks(&data) + blocks(&marker);
+    // Independent physical reference for this synthetic admitted tree only.
+    fn unique_blocks(path: &Path, seen: &mut HashSet<(u64, u64)>) -> u64 {
+        let m = fs::symlink_metadata(path).unwrap();
+        let mut total = if seen.insert((m.dev(), m.ino())) {
+            m.blocks() * 512
+        } else {
+            0
+        };
+        if m.is_dir() {
+            for child in fs::read_dir(path).unwrap() {
+                total += unique_blocks(&child.unwrap().path(), seen);
+            }
+        }
+        total
+    }
+    let total = unique_blocks(&tmp, &mut HashSet::new());
+    for budget in [1, 7, 1000] {
+        let mut session = Session::default();
+        f.cycle(&mut session, 0);
+        session.next_unit = if budget == 7 { 4 } else { 0 };
+        let (complete, _) = f.finish(&mut session, budget);
+        assert_eq!(complete.rows[4].allocated_bytes, Some(expected_disposable));
+        assert_eq!(
+            complete.rows[5].allocated_bytes,
+            Some(total - expected_disposable - blocks(&earlier))
+        );
+        assert_eq!(fs::read(&marker).unwrap(), b"preserve-recovery-v1\n");
+        assert_eq!(
+            fs::read(&receipt).unwrap(),
+            b"{malformed stale foreign proof}"
+        );
+        assert_eq!(fs::read(outside.join("sentinel")).unwrap(), vec![5; 32768]);
+    }
+    // Same physical location stays Disposable after removing the synthetic hold
+    // and receipt: only their own physical blocks can change, never the payload.
+    fs::remove_file(&marker).unwrap();
+    fs::remove_file(&receipt).unwrap();
+    let (normal, _) = f.finish(&mut Session::default(), 7);
+    assert_eq!(
+        normal.rows[4].allocated_bytes,
+        Some(blocks(&canonical) + blocks(&canonical.join("nested")) + blocks(&data))
+    );
 }
 
 #[test]

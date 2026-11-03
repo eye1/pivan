@@ -124,6 +124,8 @@ pub(crate) struct Snapshot {
     refreshing: bool,
     stale: bool,
     duration_ms: u64,
+    // Transient sample semantics, not retention registration or a durable schema.
+    scratch_definition: &'static str,
     categories: [Category; 6],
     error: Option<String>,
 }
@@ -163,6 +165,7 @@ impl StorageUsageState {
             refreshing: true,
             stale: false,
             duration_ms: 0,
+            scratch_definition: "physical-v1",
             categories: std::array::from_fn(|_| Category::unknown()),
             error: None,
         });
@@ -240,21 +243,11 @@ fn run(owner: Arc<Owner>) {
         |root, cancelled, _order, generation| {
             let repositories = crate::workspace_ops::pivan_repositories_root();
             let worktrees = crate::workspace_ops::pivan_worktrees_root();
-            let proof = crate::app_operations::call_cancellable(
-                root,
-                crate::app_operations::Operation::StorageDisposableInventory,
-                Some(cancelled),
-            )
-            .and_then(|value| {
-                serde_json::from_value::<scan::Proof>(value)
-                    .map_err(|e| format!("Disposable proof unavailable: {e}"))
-            });
             session.borrow_mut().cycle(
                 root,
                 generation,
                 repositories.as_deref(),
                 worktrees.as_deref(),
-                proof,
                 cancelled,
             )
         },
@@ -348,6 +341,7 @@ fn run_with<R: Into<scan::Cycle>>(
             workspace_root: root.to_string_lossy().into_owned(), generation,
             observed_at: Some(observed_at), refreshing: false, stale: false,
             duration_ms: started.elapsed().as_millis().min(u64::MAX as u128) as u64,
+            scratch_definition: "physical-v1",
             error: (!complete).then(|| "Some allocated usage is incomplete or unavailable; estimates are not complete totals.".into()),
             categories,
         });

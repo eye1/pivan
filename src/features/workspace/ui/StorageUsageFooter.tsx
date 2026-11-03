@@ -6,7 +6,7 @@ const ROWS = [
   "Task files",
   "Artifacts",
   "Disposable scratches",
-  "Evidence scratches",
+  "Other scratches",
 ] as const;
 const REASONS: Record<string, string> = {
   "time-budget": "Time limit",
@@ -41,7 +41,12 @@ export function StorageUsageFooter() {
   const snapshot = facts?.snapshot?.workspaceRoot === root ? facts.snapshot : null;
   const stale = Boolean(facts?.error || snapshot?.stale);
   const rows = ROWS.map((label, index) => {
-    const row = snapshot?.categories[index];
+    // Legacy proof-based samples have incompatible partition semantics. Keep
+    // non-scratch facts, but wait for physical samples instead of relabeling them.
+    const row =
+      index < 4 || snapshot?.scratchDefinition === "physical-v1"
+        ? snapshot?.categories[index]
+        : undefined;
     // Timestamps establish known values internally, never refresh labels or tooltips.
     // Legacy incomplete initialized zeros remain unknown.
     const observed =
