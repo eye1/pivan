@@ -96,8 +96,14 @@ unvisited rows gain neither an attempt nor an observation timestamp. Repeated
 unavailable roots rotate behind equally needy unattempted roots. There is still
 one serialized native owner and no manual refresh or durable measurement history.
 
-Rows, in order: **Main repos**, **Worktrees**, **Task files** (`epics/`),
-**Artifacts** (`artifacts/`), **Disposable scratches**, **Evidence scratches**.
+Canonical transport category order: **Main repos**, **Worktrees**, **Task files**
+(`epics/`), **Artifacts** (`artifacts/`), **Disposable scratches**, **Evidence scratches**.
+The footer sorts complete normalized display rows by observed numeric bytes descending,
+including partial, retained and stale readings; unknown/invalid/unobserved readings
+follow measured zero. Equal sizes and unknowns retain canonical category order.
+Each accepted snapshot reprojects the order without mutating the transport tuple,
+requesting a scan or changing navigation. Labels, quality, accessible reasons and
+common-scale bars stay attached to their category; formatted units are not sort keys.
 Configured admitted source checkouts are app-wide; the other four rows cover only
 the selected workspace. Evidence includes root/default, legacy, orphan,
 unclassified and recovery-held scratch. The existing read-only category proof,
