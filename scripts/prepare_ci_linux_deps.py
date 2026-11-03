@@ -20,7 +20,12 @@ PACKAGES = (
 TOTAL_SECONDS = 360
 ATTEMPT_SECONDS = (120, 180)
 CLEANUP_SECONDS = 5
-HOSTS = {"azure.archive.ubuntu.com", "archive.ubuntu.com", "security.ubuntu.com"}
+# Include the official regional archive used by GitHub's us-east-1 AWS runners;
+# do not accept arbitrary ubuntu.com subdomains or caller-selected mirrors.
+HOSTS = {
+    "azure.archive.ubuntu.com", "archive.ubuntu.com", "security.ubuntu.com",
+    "us-east-1.ec2.archive.ubuntu.com",
+}
 FATAL = re.compile(
     r"NO_PUBKEY|BADSIG|EXPKEYSIG|not signed|signature|Hash Sum mismatch|"
     r"401|403|404|Release file|Unable to locate package|has no installation candidate|"

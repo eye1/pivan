@@ -154,8 +154,10 @@ update, package download, package mutation and verification, not just connection
 The helper copies recognized Ubuntu `.list`/deb822 `.sources` entries into private
 sources/index/archive directories. Original `/etc/apt` files and third-party sources
 remain untouched; third-party repositories are not needed or selected for these
-Ubuntu packages. Suite/component/signing fields (including multiline `Signed-By`)
-are preserved. The current runner's `mirror+file:/etc/apt/apt-mirrors.txt` layout
+Ubuntu packages. The exact host allowlist includes Azure's archive, the official
+archive/security hosts and `us-east-1.ec2.archive.ubuntu.com` for AWS-hosted runners;
+other Ubuntu subdomains still fail closed. Suite/component/signing fields
+(including multiline `Signed-By`) are preserved. The current runner's `mirror+file:/etc/apt/apt-mirrors.txt` layout
 is resolved from that exact local manifest only: all URLs/priorities are validated
 and its highest-priority official host becomes the explicit primary URI. This
 prevents APT's mirror method from silently adding extra fallback attempts; neither

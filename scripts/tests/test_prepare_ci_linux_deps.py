@@ -44,7 +44,7 @@ for arg in args:
         source = '\\n'.join(p.read_text() for p in Path(arg.split('=', 1)[1]).glob('*'))
 with (root / 'calls').open('a') as log:
     log.write(json.dumps({'name': name, 'args': args, 'source': source}) + '\\n')
-primary = 'azure.archive.ubuntu.com' in source
+primary = any(host in source for host in ('azure.archive.ubuntu.com', 'us-east-1.ec2.archive.ubuntu.com'))
 ready = Path(os.environ['FAKE_READY'])
 child_hang = scenario == 'child-hang' and primary and name == 'apt-get'
 if not child_hang:
@@ -130,6 +130,23 @@ class SourceCopyTests(unittest.TestCase):
         classic = 'deb [signed-by=/key] mirror+file:/etc/apt/apt-mirrors.txt noble-security main\n'
         self.assertIn('security.ubuntu.com', self.copy(classic, '.list', mirrors=MIRRORS))
         self.assertIn('azure.archive.ubuntu.com', self.copy(classic, '.list', False, MIRRORS))
+
+    def test_aws_regional_archive_preserves_primary_and_signed_fallback(self):
+        primary = SOURCE.replace('azure.archive.ubuntu.com', 'us-east-1.ec2.archive.ubuntu.com')
+        self.assertEqual(self.copy(primary, fallback=False), primary)
+        self.assertEqual(self.copy(primary), self.copy())
+        classic = 'deb [signed-by=/key] http://us-east-1.ec2.archive.ubuntu.com/ubuntu/ noble-security main\n'
+        self.assertEqual(self.copy(classic, '.list', fallback=False), classic)
+        self.assertIn('http://security.ubuntu.com/ubuntu/ noble-security main',
+                      self.copy(classic, '.list'))
+        for host in ('us-east-1.ec2.archive.ubuntu.com.example.org',
+                     'us-east-1.ec2.ports.ubuntu.com', 'arbitrary.ubuntu.com'):
+            with self.subTest(host=host):
+                if host.endswith('.ubuntu.com'):
+                    with self.assertRaises(deps.SetupError):
+                        self.copy(SOURCE.replace('azure.archive.ubuntu.com', host))
+                else:
+                    self.assertEqual(self.copy(SOURCE.replace('azure.archive.ubuntu.com', host)), '')
 
     def test_mirror_file_cannot_select_arbitrary_paths_hosts_or_priorities(self):
         cases = [(MIRROR_SOURCE.replace('apt-mirrors.txt', 'other-file'), MIRRORS),
@@ -310,6 +327,30 @@ class DependencySetupTests(unittest.TestCase):
         self.assertNotIn('mirror+file:', ''.join(row['source'] for row in self.calls()))
         self.assertEqual(source.read_text(), MIRROR_SOURCE)
         self.assertEqual(mirrors.read_text(), MIRRORS)
+
+    def test_aws_source_acquires_and_verifies_without_mutating_runner(self):
+        source = self.sources / 'sources.list.d/ubuntu.sources'
+        primary = SOURCE.replace('azure.archive.ubuntu.com', 'us-east-1.ec2.archive.ubuntu.com')
+        source.write_text(primary)
+        for scenario in ('', 'fallback'):
+            with self.subTest(scenario=scenario):
+                (self.root / 'calls').unlink(missing_ok=True)
+                self.installer.deadline = self.clock.monotonic() + 10
+                os.environ['FAKE_SCENARIO'] = scenario
+                self.installer.install()
+                calls = self.calls()
+                self.assertEqual(len(calls), 4 if scenario else 3)
+                self.assertIn(primary.strip(), calls[0]['source'])
+                self.assertEqual(sum('update' in row['args'] for row in calls), 2 if scenario else 1)
+                self.assertEqual(sum('--no-download' in row['args'] for row in calls), 1)
+                if scenario:
+                    self.assertIn('http://archive.ubuntu.com/ubuntu/', calls[-1]['source'])
+                    self.assertIn('http://security.ubuntu.com/ubuntu/', calls[-1]['source'])
+                    self.assertNotIn('ec2.archive.ubuntu.com', calls[-1]['source'])
+                self.assertEqual(len(self.calls('dpkg-query')), len(deps.PACKAGES))
+                self.assertEqual(source.read_text(), primary)
+                self.assertEqual((self.sources / 'sources.list.d/thirdparty.list').read_text(),
+                                 'deb https://example.org stable main\n')
 
     def test_transport_fallback_on_update_and_download(self):
         for scenario in ('fallback', 'download-fallback'):
