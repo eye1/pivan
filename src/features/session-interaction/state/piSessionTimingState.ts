@@ -51,7 +51,7 @@ export function observeTiming(
 }
 
 /** Matching same-native observations only; the old open clock is never restored. */
-export function recoverTimingBaseline(state: PiRpcState, action: PayloadAction<PiTimingBaseline>) {
+function recoverTimingBaseline(state: PiRpcState, action: PayloadAction<PiTimingBaseline>) {
   const baseline = action.payload;
   const session = state.sessions[baseline.sessionId];
   const at = Date.now();
@@ -85,7 +85,7 @@ export function recoverTimingBaseline(state: PiRpcState, action: PayloadAction<P
 }
 
 /** Once-only durable baseline plus fresh local contributions; never an offline clock. */
-export function receiveDurableTiming(
+function receiveDurableTiming(
   state: PiRpcState,
   action: PayloadAction<{
     sessionId: string;
@@ -174,7 +174,7 @@ export function observeQuestionAnswer(session: PiRpcSessionState, id: string, ma
     );
 }
 
-export function receiveTimingMeasurement(
+function receiveTimingMeasurement(
   state: PiRpcState,
   action: PayloadAction<{ sessionId: string } & PiResponseObservation>,
 ) {
