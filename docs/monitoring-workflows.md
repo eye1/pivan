@@ -725,6 +725,22 @@ remote results, remaining gate and next action. Do not manually mutate its
 checklist/plan/Kanban/scheduler/terminal reports/lifecycle or run general task-state
 sweep/finalization against it. Done remains Done; app-owned observations continue.
 
+Validation is focused-first and gate-aware, including emergencies: reproduce where
+safe, make the smallest necessary repair, then run the failing test, deterministic
+regression and cheap relevant guards. Before delivery review whole-branch/incoming
+and local/environment impact; distinguish test-only from production/shared/runtime
+changes and retain only source-qualified unchanged evidence. Explain costly
+escalations by affected invariant or explicit requirement/policy owner, not a
+classifier label or main advancement alone. Urgency grants no exemption from full,
+platform, build/artifact or smoke gates, including an applicable native assembly
+rule; a substantive exemption needs scoped approval first. The repository's
+[validation/adaptive policy](development-testing.md#validation) owns requirements;
+focused success is not a final-profile pass. Report source, results, retained basis
+and limits. Independent local sufficiency keeps hosted CI asynchronous; reliance on
+replacement coverage requires actual source-relevant success, never pending/red/
+unknown/skipped/unavailable or a poll loop. Existing task-linked registration and
+the trace-only bookkeeping boundary above remain unchanged.
+
 Prefer safe isolated, non-force direct main delivery only after current repository
 rules and protections positively permit it. Protected/disallowed/unknown permission
 falls back to an isolated feature worktree and normal PR without a routine approval
