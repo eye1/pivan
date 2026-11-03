@@ -199,6 +199,22 @@ fn unsafe_roots_overlap_symlink_ancestors_and_budgets_are_not_complete_zero() {
 }
 
 #[test]
+fn descriptor_stat_identity_matches_standard_metadata_on_each_platform() {
+    let f = Fixture::new();
+    let root = f.repos.join("primary");
+    fs::write(root.join("physical-file"), b"allocated").unwrap();
+    let directory = pin(&root).unwrap();
+    let observed = Node::at(
+        directory.as_raw_fd(),
+        &CString::new("physical-file").unwrap(),
+    )
+    .unwrap();
+    let standard = fs::symlink_metadata(root.join("physical-file")).unwrap();
+    assert_eq!(observed.identity(), (standard.dev(), standard.ino()));
+    assert_eq!(observed.blocks, Some(standard.blocks() * 512));
+}
+
+#[test]
 fn git_pointer_files_and_aliases_never_follow_common_or_outside_data() {
     let f = Fixture::new();
     let pointer = f.trees.join("repo/task/.git");

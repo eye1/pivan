@@ -64,8 +64,14 @@ impl Node {
             return Err(std::io::Error::last_os_error());
         }
         let m = unsafe { raw.assume_init() };
+        // Linux dev_t is already u64; Darwin needs the existing widening cast.
+        // Keep the platform types explicit rather than suppressing Clippy.
+        #[cfg(target_os = "linux")]
+        let device = m.st_dev;
+        #[cfg(not(target_os = "linux"))]
+        let device = m.st_dev as u64;
         Ok(Self {
-            device: m.st_dev as u64,
+            device,
             inode: m.st_ino,
             blocks: u64::try_from(m.st_blocks)
                 .ok()
