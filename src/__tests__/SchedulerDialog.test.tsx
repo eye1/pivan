@@ -86,6 +86,54 @@ it("renders all definitions and actual facts collected with the modal closed; re
   );
   observer.dispose();
 });
+it("shows captured storage progress separately from an unrelated failure and remains passive on reopen", async () => {
+  const storage: JobObservation = {
+    ...native[0],
+    jobId: "storage-usage",
+    current: null,
+    latest: {
+      id: 7,
+      startedAt: 10,
+      finishedAt: 20,
+      outcome: "incomplete",
+      storageUsage: {
+        stage: "verifying",
+        cause: "entry-budget",
+        steps: 11,
+        coveredSteps: 99,
+        sharedInodes: 3,
+        unresolvedShared: 2,
+      },
+    },
+  };
+  invoke.mockResolvedValue([
+    storage,
+    {
+      ...native[0],
+      jobId: "retention",
+      current: null,
+      latest: { ...native[0].latest!, outcome: "failure" },
+    },
+  ]);
+  for (let i = 0; i < 2; i++) {
+    const view = renderDialog();
+    await waitFor(() =>
+      expect(screen.queryByText("Loading native collection…")).not.toBeInTheDocument(),
+    );
+    const row = screen.getByRole("article", { name: "Storage usage estimates" });
+    expect(within(row).getByText("Incomplete")).not.toHaveClass("scheduler-result--failure");
+    expect(row).toHaveTextContent("Entry limit; continuation retained");
+    expect(row).toHaveTextContent("99 in this sweep; 3 shared identities, 2 unresolved");
+    expect(
+      screen.getByRole("article", { name: "Task worktree, scratch and origin cleanup" }),
+    ).toHaveTextContent("Failure");
+    fireEvent.keyDown(window, { key: "Escape" });
+    view.unmount();
+  }
+  expect(invoke.mock.calls.every(([command]) => command === "get_scheduler_observations")).toBe(
+    true,
+  );
+});
 it.each(["storage-usage", "retention"])(
   "colors only the Failure heading for %s and clears styling on refresh/reopen",
   async (jobId) => {

@@ -1,14 +1,20 @@
 //! Read-only allocated-block observation. Every descent is descriptor-relative,
 //! O_NOFOLLOW, identity checked and confined to the selected root's device.
+#[cfg(test)]
 use std::collections::{HashMap, HashSet};
+mod incremental;
+pub(super) use incremental::{Cycle, Session};
 use std::ffi::{CStr, CString, OsString};
 use std::fs::{File, OpenOptions};
 use std::os::fd::{AsRawFd, FromRawFd, RawFd};
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Component, Path, PathBuf};
+#[cfg(test)]
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+#[cfg(test)]
+use std::time::Instant;
 
 use super::Category;
 const MAX_BYTES: u64 = (1 << 53) - 1;
@@ -30,7 +36,7 @@ pub(super) struct Proof {
     pub complete: bool,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Node {
     device: u64,
     inode: u64,
@@ -38,6 +44,7 @@ struct Node {
     directory: bool,
     regular: bool,
     links: u64,
+    stamp: [i64; 5],
 }
 impl Node {
     fn file(file: &File) -> std::io::Result<Self> {
@@ -49,9 +56,16 @@ impl Node {
             directory: m.is_dir(),
             regular: m.is_file(),
             links: m.nlink(),
+            stamp: [
+                m.mtime(),
+                m.mtime_nsec(),
+                m.ctime(),
+                m.ctime_nsec(),
+                i64::try_from(m.size()).unwrap_or(i64::MAX),
+            ],
         })
     }
-    fn at(fd: RawFd, name: &CString) -> std::io::Result<Self> {
+    fn at(fd: RawFd, name: &CStr) -> std::io::Result<Self> {
         let mut raw = std::mem::MaybeUninit::<libc::stat>::uninit();
         // No target is followed, including FIFO/socket/symlink entries.
         if unsafe {
@@ -85,6 +99,13 @@ impl Node {
             directory: m.st_mode & libc::S_IFMT == libc::S_IFDIR,
             regular: m.st_mode & libc::S_IFMT == libc::S_IFREG,
             links,
+            stamp: [
+                m.st_mtime,
+                m.st_mtime_nsec,
+                m.st_ctime,
+                m.st_ctime_nsec,
+                m.st_size,
+            ],
         })
     }
     fn identity(self) -> (u64, u64) {
@@ -171,6 +192,7 @@ impl Drop for Directory {
     }
 }
 
+#[cfg(test)]
 struct Scan<'a> {
     cancelled: &'a AtomicBool,
     started: Instant,
@@ -183,6 +205,7 @@ struct Scan<'a> {
     disposable: HashMap<PathBuf, (u64, u64)>,
     categories: [Category; 6],
 }
+#[cfg(test)]
 impl Scan<'_> {
     fn issue(&mut self, category: usize) {
         self.reason(category, "unsafe-or-unreadable");
@@ -499,24 +522,7 @@ fn measure_with_limit(
     )
 }
 
-pub(super) fn measure_ordered(
-    workspace: &Path,
-    repositories: Option<&Path>,
-    worktrees: Option<&Path>,
-    proof: Result<Proof, String>,
-    cancelled: &AtomicBool,
-    order: [usize; 5],
-) -> [Category; 6] {
-    measure_with_budget(
-        workspace,
-        repositories,
-        worktrees,
-        proof,
-        cancelled,
-        (order, MAX_ENTRIES, MAX_TIME),
-    )
-}
-
+#[cfg(test)]
 fn measure_with_budget(
     workspace: &Path,
     repositories: Option<&Path>,

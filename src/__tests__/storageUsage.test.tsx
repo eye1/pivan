@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { act, cleanup, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestStore, makeWorkspaceSummary } from "./factories/index";
 import { renderHookWithProviders, renderWithProviders } from "./test-utils";
@@ -54,7 +54,28 @@ afterEach(() => {
 });
 
 describe("storage footer facts", () => {
-  it("shows six ordered rows, loading, real empty zeros and accessible scope/recovery/APFS copy", () => {
+  it("keeps bounded progress reasons accessible without restoring explanatory help or triggering work", () => {
+    const store = storeWithRoot();
+    const value = snapshot();
+    value.categories[1] = {
+      allocatedBytes: 4096,
+      status: "partial",
+      issues: 1,
+      observedAt: 1,
+      reasons: ["verification-pending", "filesystem-changed", "proof-changed", "resource-bound"],
+    };
+    receive(store, value);
+    renderWithProviders(<StorageUsageFooter />, { store });
+    expect(
+      screen.getByLabelText(
+        "Worktrees: 4 KiB, Partial, Verifying coverage, Changed; restarting, Scratch proof changed, Resource limit",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("About")).toBeNull();
+    expect(screen.queryByText("Incomplete", { exact: true })).not.toBeInTheDocument();
+    expect(read).not.toHaveBeenCalled();
+  });
+  it("shows six ordered rows, loading and real empty zeros without explanatory help", () => {
     const store = storeWithRoot();
     const view = renderWithProviders(<StorageUsageFooter />, { store });
     expect(screen.getByText("Measuring…")).toBeInTheDocument();
@@ -73,13 +94,9 @@ describe("storage footer facts", () => {
     act(() => receive(store, snapshot()));
     expect(footer.getAllByText("0 B")).toHaveLength(6);
     expect(footer.getByText("Storage")).toBeInTheDocument();
-    const help = footer.getByText("About");
-    help.focus();
-    expect(help).toHaveFocus();
-    fireEvent.click(help);
-    expect(help.parentElement).toHaveAttribute("open");
-    expect(footer.getByText(/APFS blocks/)).toBeInTheDocument();
-    expect(footer.getByText(/including recovery data/)).toBeInTheDocument();
+    expect(footer.queryByText("About")).toBeNull();
+    expect(footer.queryByText(/APFS blocks|including recovery data|Bars: largest/)).toBeNull();
+    expect(view.container.querySelector("details, summary, button, p, ul")).toBeNull();
     expect(view.container.querySelectorAll("[title]")).toHaveLength(0);
     expect(read).not.toHaveBeenCalled();
     view.unmount();
@@ -186,13 +203,8 @@ describe("storage footer facts", () => {
     expect(view.container.textContent).not.toMatch(
       /\d{1,2}:\d{2}|\d{2}\/\d{2}\/\d{4}|Last attempt|Per-row observation/,
     );
-    const help = screen.getByText("About");
-    fireEvent.click(help);
-    expect(help.parentElement).toHaveAttribute("open");
-    expect(view.container.textContent).not.toMatch(
-      /\d{1,2}:\d{2}|\d{2}\/\d{2}\/\d{4}|Last attempt|Per-row observation/,
-    );
-    expect(view.container.querySelectorAll("[title]")).toHaveLength(0);
+    expect(screen.queryByText("About")).toBeNull();
+    expect(view.container.querySelector(".storage-usage-help, details, summary")).toBeNull();
     act(() => receive(store, snapshot()));
     expect(Array.from(fills, (fill) => fill.style.width)).toEqual(Array(6).fill("0%"));
   });

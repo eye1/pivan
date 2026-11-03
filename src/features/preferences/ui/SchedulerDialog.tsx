@@ -12,6 +12,20 @@ import { schedulerExecutionDuration } from "../domain/schedulerExecutionDuration
 import "./SchedulerDialog.css";
 
 type SchedulerRow = ReturnType<typeof projectSchedulerRows>[number];
+const STORAGE_CAUSES = {
+  complete: "Verified coverage complete",
+  "verification-pending": "Metadata verification pending",
+  "entry-budget": "Entry limit; continuation retained",
+  "time-budget": "Time limit; continuation retained",
+  "filesystem-changed": "Filesystem changed; coverage invalidated",
+  "proof-changed": "Scratch proof changed; coverage invalidated",
+  "unsafe-or-unreadable": "Unsafe or unreadable input",
+  "resource-bound": "Retained resource limit",
+  "depth-bound": "Directory depth limit",
+  "numeric-overflow": "Allocation overflow",
+  "proof-unavailable-or-incomplete": "Scratch proof unavailable or incomplete",
+  cancelled: "Cancelled",
+} as const;
 function timestamp(value: number | null | undefined) {
   return value == null ? "—" : new Date(value).toLocaleString();
 }
@@ -81,6 +95,24 @@ function JobRow({ row }: { row: SchedulerRow }) {
           </dd>
         </div>
       </dl>
+      {row.id === "storage-usage" && (
+        <p className="scheduler-attempt-detail">
+          {row.latest?.attempt.storageUsage ? (
+            <>
+              {STORAGE_CAUSES[row.latest.attempt.storageUsage.cause]}. Stage:{" "}
+              {row.latest.attempt.storageUsage.stage};{" "}
+              {row.latest.attempt.storageUsage.steps.toLocaleString()} work steps this cycle,{" "}
+              {row.latest.attempt.storageUsage.coveredSteps.toLocaleString()} in this sweep;{" "}
+              {row.latest.attempt.storageUsage.sharedInodes.toLocaleString()} shared identities,{" "}
+              {row.latest.attempt.storageUsage.unresolvedShared.toLocaleString()} unresolved.
+              {row.latest.attempt.outcome !== "success" &&
+                " Incomplete coverage is not a complete total; Files may retain older readings."}
+            </>
+          ) : (
+            "Storage detail unavailable for this attempt (older or missing observation)."
+          )}
+        </p>
+      )}
       {row.id === "artifact-backup" && row.latest?.attempt.artifactBackup && (
         <p className="scheduler-attempt-detail">
           Backup attempt {row.latest.attempt.artifactBackup.runId} →{" "}

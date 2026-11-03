@@ -4,13 +4,42 @@ import type { JobObservation } from "../shared/schedulerObservations";
 function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
-function attempt(value: unknown, completed: boolean): boolean {
+function storageDetail(value: unknown): boolean {
+  return (
+    record(value) &&
+    ["collecting", "verifying", "complete", "invalidated"].includes(String(value.stage)) &&
+    [
+      "complete",
+      "verification-pending",
+      "entry-budget",
+      "time-budget",
+      "filesystem-changed",
+      "proof-changed",
+      "unsafe-or-unreadable",
+      "resource-bound",
+      "depth-bound",
+      "numeric-overflow",
+      "cancelled",
+      "proof-unavailable-or-incomplete",
+    ].includes(String(value.cause)) &&
+    ["steps", "coveredSteps", "sharedInodes", "unresolvedShared"].every(
+      (key) => Number.isSafeInteger(value[key]) && Number(value[key]) >= 0,
+    ) &&
+    Number(value.steps) <= 2_000_000 &&
+    Number(value.coveredSteps) <= 32_000_000 &&
+    Number(value.sharedInodes) <= 262_144 &&
+    Number(value.unresolvedShared) <= Number(value.sharedInodes)
+  );
+}
+function attempt(value: unknown, completed: boolean, jobId: unknown): boolean {
   if (value === null) return true;
   return (
     record(value) &&
     Number.isSafeInteger(value.id) &&
     typeof value.startedAt === "number" &&
     Number.isFinite(value.startedAt) &&
+    (value.storageUsage === undefined ||
+      (completed && jobId === "storage-usage" && storageDetail(value.storageUsage))) &&
     (value.artifactBackup === undefined ||
       (completed &&
         record(value.artifactBackup) &&
@@ -23,7 +52,10 @@ function attempt(value: unknown, completed: boolean): boolean {
     (completed
       ? typeof value.finishedAt === "number" &&
         Number.isFinite(value.finishedAt) &&
-        ["success", "failure", "cancelled", "unavailable"].includes(String(value.outcome))
+        (["success", "failure", "cancelled", "unavailable"].includes(String(value.outcome)) ||
+          (value.outcome === "incomplete" &&
+            jobId === "storage-usage" &&
+            storageDetail(value.storageUsage)))
       : value.finishedAt === null && value.outcome === null)
   );
 }
@@ -42,8 +74,8 @@ export async function getSchedulerObservations(): Promise<JobObservation[]> {
         Number.isSafeInteger(cell.generation) &&
         typeof cell.active === "boolean" &&
         typeof cell.schedule === "string" &&
-        attempt(cell.current, false) &&
-        attempt(cell.latest, true),
+        attempt(cell.current, false, cell.jobId) &&
+        attempt(cell.latest, true, cell.jobId),
     )
   )
     throw new Error("Native scheduler collection malformed or unavailable");
