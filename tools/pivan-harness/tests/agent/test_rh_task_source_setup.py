@@ -46,7 +46,7 @@ while [ $# -gt 0 ]; do
   shift
 done
 if [ -z "$branch" ]; then
-  branch=$(printf '%s' "$task" | tr '[:upper:]' '[:lower:]')
+  branch=$(printf '%s-%s' "$(basename "$(dirname "$task")" | cut -c 1-5)" "$(basename "$task")" | tr '[:upper:]' '[:lower:]')
 fi
 mkdir -p "$FAKE_WORKTREE_PATH"
 printf '%s\n' "Pivan task worktree ready."
@@ -135,15 +135,15 @@ def test_task_source_setup_resolves_repo_creates_alias_and_updates_state(tmp_pat
     assert (ws / "tmp/E0005/T0825" / "source-worktrees" / "ai-garmin-connect-trainer").resolve(strict=True) == worktree.resolve(strict=True)
     assert args_path.read_text(encoding="utf-8").strip() == (
         "repo=ai-garmin-connect-trainer "
-        "task=T0825-model-proof-task-source-setup "
-        "branch=t0825-model-proof-task-source-setup base=origin/main"
+        f"task={task} "
+        "branch=e0005-t0825-model-proof-task-source-setup base=origin/main"
     )
     kanban = json.loads(task.joinpath("kanban.json").read_text(encoding="utf-8"))
     assert kanban["repositories"] == [
         {
             "name": "ai-garmin-connect-trainer",
             "baseBranch": "origin/main",
-            "featureBranch": "t0825-model-proof-task-source-setup",
+            "featureBranch": "e0005-t0825-model-proof-task-source-setup",
             "deployTarget": None,
             "pullRequests": [],
         }
@@ -227,13 +227,13 @@ def test_compact_catalog_public_cli_success_and_override(tmp_path, explicit, she
     assert not sentinel.exists()
     argv = Path(str(args_path) + ".argv").read_bytes().decode().split("\0")[:-1]
     assert argv == ["--repo", "pivan", "--harness-root", str(ws), "--base", "origin/main",
-                    "--task", task.name]
+                    "--task", str(task)]
     scratch = ws / "tmp/E0005/T0825"
     for alias in (scratch / "source-worktree", scratch / "source-worktrees/pivan"):
         assert alias.resolve(strict=True) == worktree.resolve(strict=True)
     metadata = json.loads((task / "kanban.json").read_text())
     assert metadata["repositories"] == [{"name": "pivan", "baseBranch": "origin/main",
-        "featureBranch": "t0825-model-proof-task-source-setup", "deployTarget": None, "pullRequests": []}]
+        "featureBranch": "e0005-t0825-model-proof-task-source-setup", "deployTarget": None, "pullRequests": []}]
     assert metadata["scheduler"] == {"runId": "retained"}
     assert metadata["autonomyLevel"] == "A3"
     assert "Source setup resolved repo pivan" in (task / "trace.md").read_text()
@@ -440,7 +440,7 @@ def test_explicit_primary_delegates_exact_argv_and_preserves_controls(tmp_path, 
         assert result.returncode == 0, result.stderr
         argv = Path(str(args_path) + ".argv").read_bytes().decode().split("\0")[:-1]
         assert argv == ["--repo", "selected", "--harness-root", str(ws), "--base", "origin/dev",
-                        "--repo-path", str(primary), "--branch", "task/explicit"]
+                        "--repo-path", str(primary), "--task", str(task), "--branch", "task/explicit"]
         assert (scratch / "source-worktree").resolve() == first
         assert (scratch / "source-worktrees/selected").resolve() == worktree
         after = json.loads((task / "kanban.json").read_text())
@@ -495,7 +495,8 @@ def test_explicit_primary_conflicting_named_alias_is_not_repointed(tmp_path):
 
 
 @pytest.mark.parametrize("decoy", [False, True])
-def test_real_explicit_selected_workspace_primary_success_reuse_and_refusals(tmp_path, decoy):
+@pytest.mark.parametrize("initial_branch", [None, "t0825-old-source", "custom/no-task-token"])
+def test_real_explicit_selected_workspace_primary_success_reuse_and_refusals(tmp_path, decoy, initial_branch):
     ws, task = workspace(tmp_path / "selected workspace's (雪)", repos_md="unsupported catalog\n")
     write_kanban(task, modeType="Dispatcher-managed", autonomyLevel="A3")
     env = {key: value for key, value in os.environ.items()
@@ -525,8 +526,10 @@ def test_real_explicit_selected_workspace_primary_success_reuse_and_refusals(tmp
     dirty.write_bytes(b"preserved\0\xff")
     before = (ws / ".git/index").read_bytes(), git("rev-parse", "HEAD").stdout
     args = ("--repo", "selected", "--repo-path", str(ws))
-    for _ in range(2):
-        result = run_setup(ws, task, env, *args)
+    expected_branch = initial_branch or "e0005-" + task.name.lower()
+    for iteration in range(2):
+        choice = ("--branch", initial_branch, "--base", "main") if iteration == 0 and initial_branch else ()
+        result = run_setup(ws, task, env, *args, *choice)
         assert result.returncode == 0, result.stderr
         alias = ws / "tmp/E0005/T0825/source-worktrees/selected"
         assert alias.is_symlink()
@@ -538,8 +541,19 @@ def test_real_explicit_selected_workspace_primary_success_reuse_and_refusals(tmp
         assert git("branch", "--show-current").stdout.strip() == "main"
         metadata = json.loads((task / "kanban.json").read_text())
         assert metadata["repositories"][0]["name"] == "selected"
-        assert metadata["repositories"][0]["featureBranch"] == task.name.lower()
+        assert metadata["repositories"][0]["featureBranch"] == expected_branch
+        assert metadata["repositories"][0]["baseBranch"] == ("main" if initial_branch else "origin/main")
+        if iteration == 0:
+            metadata["repositories"][0]["pullRequests"] = [{"number": 7, "url": "https://github.com/example/selected/pull/7", "state": "OPEN", "ci": "pending", "taskLink": str(task)}]
+            (task / "kanban.json").write_text(json.dumps(metadata))
+            alias_identity = preserved_entry_metadata(alias)
+        else:
+            assert metadata["repositories"][0]["pullRequests"][0]["ci"] == "pending"
+            assert preserved_entry_metadata(alias) == alias_identity
     retained = (task / "kanban.json").read_bytes(), (task / "trace.md").read_bytes(), os.readlink(alias)
+    conflict = run_setup(ws, task, env, *args, "--branch", "competing-source")
+    assert conflict.returncode != 0 and "contradicts established" in conflict.stderr
+    assert ((task / "kanban.json").read_bytes(), (task / "trace.md").read_bytes(), os.readlink(alias)) == retained
     non_git = tmp_path / "not a repository"
     non_git.mkdir()
     for primary in (tmp_path / "missing", non_git):
@@ -596,7 +610,7 @@ def test_real_source_setup_preserves_untracked_and_forwards_preflight_diagnostic
     assert alias.is_symlink()
     assert not (alias / dirty.name).exists()
     assert git("branch", "--show-current").stdout.strip() == "main"
-    assert json.loads((task / "kanban.json").read_text())["repositories"][0]["featureBranch"] == task.name.lower()
+    assert json.loads((task / "kanban.json").read_text())["repositories"][0]["featureBranch"] == "e0005-" + task.name.lower()
 
     # A subsequent tracked ambiguity is actionable and cannot be hidden by setup.
     (repo / "source.txt").write_text("unclassified tracked edit\n")

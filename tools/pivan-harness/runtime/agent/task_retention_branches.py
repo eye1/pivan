@@ -182,6 +182,12 @@ def task_tokens(branch):
     return {"T" + value for value in re.findall(r"(?:^|[^A-Za-z0-9])[tT]([0-9]{4})(?=$|[^A-Za-z0-9])", branch)}
 
 
+def qualified_task_pairs(branch):
+    """Adjacent epic/task tokens only; never combine independent name hints."""
+    return {(epic.upper(), task.upper()) for epic, task in re.findall(
+        r"(?:^|[^A-Za-z0-9])([eE][0-9]{4})[^A-Za-z0-9]+([tT][0-9]{4})(?=$|[^A-Za-z0-9])", branch)}
+
+
 def remote_head(budget, primary, ref, origin="origin"):
     output = git(budget, primary, "ls-remote", "--refs", origin, ref)
     if not output:
@@ -219,10 +225,6 @@ def live_candidates(root, associations, retention, budget, now):
     if len(names) > 64:
         raise ValueError("configured branch repository bound exhausted")
     inventories, candidates, diagnostics, seen = {}, [], [], set()
-    features = {}
-    for _, repo in associations:
-        if isinstance(repo.get("name"), str) and isinstance(repo.get("featureBranch"), str):
-            features.setdefault(repo["name"], set()).add(repo["featureBranch"])
     for name in hourly_rotation(names, now):
         budget.begin()
         try:
@@ -247,11 +249,6 @@ def live_candidates(root, associations, retention, budget, now):
             context["default"] = info["default_branch"]
             heads = context["heads"] = remote_heads(budget, primary)
             inventories[name] = heads
-            for ref in sorted(heads):
-                branch = ref.removeprefix("refs/heads/")
-                exact = branch in features.get(name, set())
-                if exact or task_tokens(branch):
-                    candidates.append((name, ref))
         except ERRORS as exc:
             budget.contexts.pop(name, None)
             diagnostics.append({"task": None, "resource": "origin-branch", "repository": name,
@@ -263,7 +260,7 @@ def live_candidates(root, associations, retention, budget, now):
         name = repo.get("name")
         if name in budget.contexts:
             provider = budget.contexts[name]["provider"].lower()
-            group = budget.groups.setdefault(provider, {"features": {}, "tasks": {}, "hints": {}, "bases": set(), "invalid": False})
+            group = budget.groups.setdefault(provider, {"features": {}, "tasks": {}, "hints": {}, "pairs": {}, "bases": set(), "invalid": False})
             feature, base = repo.get("featureBranch"), base_branch(repo.get("baseBranch"))
             if not isinstance(base, str) or not base or (feature is not None and not isinstance(feature, str)):
                 group["invalid"] = True
@@ -273,10 +270,20 @@ def live_candidates(root, associations, retention, budget, now):
                 group["features"].setdefault(feature, set()).add(task)
             group["tasks"].setdefault(task, []).append(repo)
             group["hints"].setdefault(task.name[:5].upper(), set()).add(task)
+            pair = (task.parent.name[:5].upper(), task.name[:5].upper())
+            group["pairs"].setdefault(pair, set()).add(task)
         else:
             for value in (repo.get("featureBranch"), base_branch(repo.get("baseBranch"))):
                 if isinstance(value, str) and value:
                     budget.unresolved_claims.setdefault(value, set()).add(name)
+    # Discovery uses the complete same-origin group too: a logical alias may
+    # carry the only exact custom-name record for an already inventoried clone.
+    for name, heads in inventories.items():
+        group = budget.groups.get(budget.contexts[name]["provider"].lower(), {})
+        for ref in sorted(heads):
+            branch = ref.removeprefix("refs/heads/")
+            if branch in group.get("features", {}) or task_tokens(branch):
+                candidates.append((name, ref))
     return candidates, inventories, diagnostics
 
 
@@ -290,14 +297,27 @@ def candidate_repository(root, name, ref, associations, budget):
         raise ValueError("default/base/shared branch excluded")
     if branch in group["bases"]:
         raise ValueError("origin branch is a current shared base")
-    tokens = task_tokens(branch)
-    if len(tokens) > 1:
-        raise ValueError("conflicting task-name tokens; preserve")
     exact = group["features"].get(branch, set())
-    named = set().union(*(group["hints"].get(token, set()) for token in tokens))
-    if len(exact) > 1 or (tokens and len(named) != 1) or (exact and named and exact != named):
-        raise ValueError("ambiguous/shared current branch association; preserve")
-    owners = exact or named
+    if len(exact) > 1:
+        raise ValueError("ambiguous/shared current branch association (explicit full owners); preserve")
+    owners = exact
+    if not owners:
+        tokens = task_tokens(branch)
+        pairs = qualified_task_pairs(branch)
+        raw_tokens = re.findall(r"[tT][0-9]+", branch)
+        bounded_tokens = re.findall(r"(?:^|[^A-Za-z0-9])[tT][0-9]{4}(?=$|[^A-Za-z0-9])", branch)
+        if len(tokens) != 1 or len(pairs) > 1 or len(raw_tokens) != len(bounded_tokens):
+            raise ValueError("conflicting/missing task-name tokens; preserve")
+        if re.search(r"[eE][0-9]{4}", branch):
+            # Partial, embedded or competing epic tokens cannot become legacy hints.
+            epics = re.findall(r"[eE][0-9]{4}", branch)
+            if len(pairs) != 1 or len(epics) != 1:
+                raise ValueError("malformed/conflicting epic-qualified association; preserve")
+            owners = group["pairs"].get(next(iter(pairs)), set())
+        else:
+            owners = group["hints"].get(next(iter(tokens)), set())
+        if len(owners) > 1:
+            raise ValueError("ambiguous repository-backed task-name association; preserve")
     if len(owners) != 1:
         raise ValueError("missing current repository/task association; preserve")
     task = next(iter(owners))
