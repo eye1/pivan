@@ -466,26 +466,68 @@ epic smoke and approval policy; this mechanics guide does not define an epic gat
 
 ## Risk-selected smoke recipe
 
-1. Select evidence for the risk before launching. Quiet isolated smoke may suffice
-   for static DOM/layout, read-only diagnostics or nonvisual contracts. A PNG/build
-   alone cannot prove animation, ResizeObserver/follow, timing or native interaction.
-2. Verify exact isolated receipt/About identity and current source/dirty/config/artifact
-   inputs, then collect `get-rendering-status` without events. Backend/frontend
-   readiness and the probe's command completion are independent of scenario success.
-3. Exercise unchanged changed-and-adjacent assertions using deterministic fixtures,
-   no provider workers. For frame-dependent previews, test real width-reflow/growth
-   follow, manual scrollback pause, bottom resume and unchanged outer transcript scroll.
-   A mocked clock is a regression test, not live macOS evidence. `scroll-selector`
-   uses synthetic events, never trusted/native wheel input.
-4. Capture and inspect current DOM appearance. If callbacks or live assertions stall,
-   retain the failure and follow [bounded recovery](#bounded-decision-sequence).
-   Only explicit authorization/coordination for the exact owned dev instance permits
-   disruptive `--present-window`; it may cover other apps and take focus. It is neither
-   universally required nor a guarantee. Recheck the **same assertions**, not visibility
-   alone, and stop through its supervisor. No runtime focus endpoint or permission change.
-5. Report each layer honestly using the summary below, keeping existing local smoke
-   helper records verbatim. Failure/missing required smoke still needs the applicable
-   accepted fallback/blocker; do not silently replace live assertions with static evidence.
+1. Name the changed invariants and adjacent affected surfaces before launching.
+   **Prefer supported quiet programmatic smoke** when actual app assertions and
+   inspected captures prove them: static DOM/layout, native-IO recovery or nonvisual
+   contracts need not require presentation. Docs-only work can use the evidence
+   contract's justified screenshot N/A. A build or PNG alone is not behavior proof.
+2. Review whole-branch and incoming-main impact, including shared consumers,
+   staged/unstaged/untracked/deleted inputs, config/dependencies and environment.
+   Retain prior evidence only for demonstrably unchanged relevant inputs, with its
+   original source and limits; never call an old SHA a new-head pass. Main advancing
+   alone does not require repeating broad unchanged animation/follow scenarios.
+3. Verify exact isolated receipt/About identity and current source/config/artifact
+   inputs. Exercise the required changed-and-adjacent assertions with deterministic
+   fixtures, no provider workers; capture and inspect applicable DOM appearance.
+   Backend/frontend readiness and command acknowledgement are not scenario success.
+   Use `get-rendering-status` **only when actual frame progress is required or a
+   failed invariant makes scheduling a useful diagnostic hypothesis**, against
+   verified identity and without events. Hidden/unfocused, zero or unavailable
+   optional telemetry alone is not a blocker, relaunch reason or presentation question.
+4. For genuinely changed frame-dependent previews, require real callback progress
+   **and** actual width-reflow/growth follow, manual scrollback pause, bottom resume
+   and unchanged outer transcript scroll. A mocked clock or forced offsets are not
+   live macOS evidence. `scroll-selector` emits synthetic events, not trusted wheel
+   input. Native presentation, trusted input and real services need their own evidence
+   when the changed risk or binding policy requires them; DOM captures certify none.
+5. If all required invariants pass quietly, finish smoke and report its exact limits;
+   do not escalate solely to improve unrelated telemetry. If a required static/layout,
+   live or integration assertion fails, retain it and use [bounded recovery](#bounded-decision-sequence)
+   before an applicable gate. Only explicit authorization/coordination for the exact
+   owned dev instance permits disruptive `--present-window`; it may cover other apps
+   and take focus, is not universally required and guarantees no scenario result.
+   Recheck the **same assertions**, not visibility alone, and stop through its supervisor.
+   No runtime focus endpoint, permission change or installed-app action is implied.
+6. Report each layer honestly using the summary below, keeping existing local smoke
+   helper records verbatim. Failed/missing required smoke still needs the applicable
+   accepted fallback/blocker; never silently replace live assertions with static evidence.
+
+Examples of sufficient evidence and its boundary:
+
+- **Static/native-IO recovery:** assert compact output, actual saved-original recovery,
+  missing-file error and file-arrival retry on the owned app; inspect changed captures.
+  Those passing outcomes can finish quietly despite zero optional frame callbacks.
+  They do not certify animation, trusted input or installed-app behavior.
+- **Unchanged live-follow owner:** review source/tests/shared CSS/config/dependencies
+  and incoming consumers. Retain source-qualified prior real-follow evidence only
+  where those relevant inputs are demonstrably unchanged; run current changed-path
+  assertions. Uncertain impact requires fresh affected coverage, not assumed reuse.
+- **Changed frame-dependent follow:** collect identity-bound real callbacks and run
+  the original reflow/growth/pause/resume/outer-scroll assertions. Static captures or
+  nonzero callbacks alone are insufficient; failed required progress warrants diagnosis
+  and, if necessary, explicitly authorized presentation, not a quiet-success claim.
+- **Failed static/layout assertion:** a populated Sources tree with a 1px virtual
+  viewport fails usability even if the footer PNG looks correct. Diagnose actual
+  tree sizing/selection across resize and tab reveal; a later production-observer
+  sizing pass can resolve that invariant independently of optional frame telemetry.
+  Preserve the original failure; do not assume visibility is the cause or the fix.
+
+Pivan's `capture-self` is DOM reconstruction, not a native snapshot. The separate
+[Garmin Trainer (E0007) recipe](https://github.com/codexa-bh/ai-garmin-trainer/blob/main/docs/dev-bridge.md#ordinary-artifact-isolated-scenario)
+delivers nonactivating, hydrated real-app actions and native captures under its own
+admission contract. That supports the quiet-first principle, not Pivan capability
+parity: do not copy its controller commands, infer native proof from a Pivan PNG or
+assume either route proves trusted input, real services or normal installed behavior.
 
 ### Task/PR evidence summary
 
@@ -499,8 +541,9 @@ This is explanatory text, not a new lifecycle certificate or runtime schema:
 - **DOM reconstruction:** `self-dom`/html2canvas capture success, local reference,
   actual inspection/visible state/changed-and-adjacent result; helper records verbatim.
   Temporary images are local-only, not remotely viewable; no new uploads/Git images.
-- **Live behavior:** sample interval/count/visibility/focus/status and actual unchanged
-  scenario assertions separately, including failures, recovery and untested limits.
+- **Live behavior:** actual required scenario assertions and, when applicable,
+  sample interval/count/visibility/focus/status separately; otherwise not tested +
+  risk-based reason. Include failures, recovery and untested limits.
 - **Interaction:** synthetic fixture/events versus trusted/native interaction actually
   exercised. No real provider start unless independently authorized/necessary.
 - **Production artifact/installed app:** tested identity/results or not tested + reason.
@@ -508,7 +551,11 @@ This is explanatory text, not a new lifecycle certificate or runtime schema:
 
 ## Hidden WebView diagnosis and recovery
 
-Use this sequence when static checks work but a live interaction stalls, especially on macOS. Keep the original assertion unchanged: a screenshot or forced layout cannot certify frame-dependent behavior.
+Use this sequence for a failed required invariant, including a live interaction that
+stalls on macOS. First distinguish that failure from an optional hidden/zero-frame
+observation: if the required assertions pass quietly, report the telemetry limit and
+finish without presentation escalation. Keep original assertions unchanged; a screenshot
+or forced layout cannot certify frame-dependent behavior.
 
 ### Evidence layers
 
@@ -523,20 +570,19 @@ CSS/HTML-hidden elements, `document.visibilityState`, `document.hasFocus()`, nat
 
 ### Bounded decision sequence
 
-1. **Bind the failure to one owned instance.** Record source revision and dirty/temporary diagnostic changes, expected scenario and exact failed assertion, workspace/profile, instance, all three ports and receipt/app identity. Use the [disposable launcher](#disposable-development-smoke-recommended-for-task-fixtures) for synthetic fixtures, with task-resolved evidence/disposable storage when managed. Read its receipt, launch/readiness logs and `about.json`. Backend health alone is insufficient. An identity mismatch or occupied port is not a rendering failure: do not drive/kill the occupant; choose a fresh instance and unused port triple only after inspecting the refusal and partial allocation.
+1. **Identify the failed required invariant, then bind its instance.** Apply the [risk-selected recipe](#risk-selected-smoke-recipe): compare changed risks, incoming impact and demonstrably unchanged source-qualified evidence before selecting more smoke. Name the actual failed static/layout, live, identity or integration assertion; optional telemetry alone is not that failure. Record source revision and dirty/temporary diagnostic changes, expected scenario and exact failed assertion, workspace/profile, instance, all three ports and receipt/app identity. Use the [disposable launcher](#disposable-development-smoke-recommended-for-task-fixtures) for synthetic fixtures, with task-resolved evidence/disposable storage when managed. Read its receipt, launch/readiness logs and `about.json`. Backend health alone is insufficient. An identity mismatch or occupied port is not a rendering failure: do not drive/kill the occupant; choose a fresh instance and unused port triple only after inspecting the refusal and partial allocation.
 2. **Use existing commands to isolate the layer.** Against the verified full development bridge, collect bounded state/DOM and preserve original result bodies, status codes and logs in evidence. For example, with `BRIDGE_PORT` set to that instance's bridge port:
    ```bash
    PIVAN_DEV_BRIDGE_PORT="$BRIDGE_PORT" scripts/dev_bridge.sh wait-health 60000
    PIVAN_DEV_BRIDGE_PORT="$BRIDGE_PORT" scripts/dev_bridge.sh get-about-info
    PIVAN_DEV_BRIDGE_PORT="$BRIDGE_PORT" scripts/dev_bridge.sh get-state
    PIVAN_DEV_BRIDGE_PORT="$BRIDGE_PORT" scripts/dev_bridge.sh get-dom-stats
-   PIVAN_DEV_BRIDGE_PORT="$BRIDGE_PORT" scripts/dev_bridge.sh get-rendering-status "$EVIDENCE/expected-about.json" 250
    PIVAN_DEV_BRIDGE_PORT="$BRIDGE_PORT" scripts/dev_bridge.sh raw '{"type":"get-window-bounds"}'
    ```
-   Use semantic commands for the actual interaction, then [capture and inspect](#screenshot-capture) its DOM appearance. With a Session Write preview present, `raw '{"type":"scroll-selector","selector":".pi-code-preview"}'` on the same wrapper/port returns geometry and `documentVisibility` without setting offsets (it still dispatches scroll). Choose the actual scenario's target; a missing selector is not a hidden-document diagnosis. Keep CSS/scroll/layout results separate from the failed live invariant. Use the supported read-only probe for bounded real-frame/focus observations after comparing the saved expected About file to the receipt; retain results with tested source/configuration. On older runtimes record **unavailable**, not inferred values. New instrumentation or native controls remain separately scoped work.
+   Use semantic commands for the actual interaction, then [capture and inspect](#screenshot-capture) its DOM appearance. With a Session Write preview present, `raw '{"type":"scroll-selector","selector":".pi-code-preview"}'` on the same wrapper/port returns geometry and `documentVisibility` without setting offsets (it still dispatches scroll). Choose the actual scenario's target; a missing selector is not a hidden-document diagnosis. Keep CSS/scroll/layout results separate from the failed live invariant. Only when required frame progress or a scheduling hypothesis is relevant, use `PIVAN_DEV_BRIDGE_PORT="$BRIDGE_PORT" scripts/dev_bridge.sh get-rendering-status "$EVIDENCE/expected-about.json" 250` after comparing saved expected About to the receipt; retain bounded real-frame/focus results with tested source/configuration. Observation completion, hidden/zero callbacks and unavailable telemetry do not themselves decide the scenario. On older runtimes record **unavailable**, not inferred values. New instrumentation or native controls remain separately scoped work.
 3. **Separate noise and permission gates.** Provider/model/startup failures need their own original diagnostic; do not start a provider worker merely to seed UI data. Use deterministic synthetic fixtures for UI invariants or a local command such as `/name` when testing that path. Fixture-only banners (for example, missing task-created-channel provenance) are not real task controls or evidence that follow failed; fixtures also cannot authorize a real Start. A mocked frame clock is useful regression coverage, never a replacement for live frame-dependent assertions. A native permission refusal is a separate gate: do not add permissions, change TCC/Accessibility/Screen Recording or switch to an alternate bypass. DOM self-capture does not need Screen Recording.
 4. **Try only supported, hypothesis-driven recovery.** Correct a proven fixture/selector/readiness/identity mistake and re-exercise the unchanged assertion. If launch state is suspect and relaunch is authorized, retain evidence, stop only the owned instance through its live supervisor, then use a fresh disposable instance with distinct free ports and verify readiness/identity again. Never restart the operator app or kill by stored PID/name. Fresh launch is an isolation experiment, not a promised visibility fix. One unchanged retry needs evidence of transient timing/infrastructure; deterministic failures need diagnosis, not reruns to green. Stop unchanged loops and stop when no useful safe hypothesis remains; keep missing frame telemetry and unsupported recovery explicit.
-5. **Handoff precisely only after supported investigation.** If live progress remains unavailable, request manual visibility of the exact owned dev instance or explicitly accepted fallback/blocker under the active task policy. Include instance/workspace/ports and current live ownership (or that it was stopped), tested revision/configuration, failed assertion, attempts/results, original error/log/DOM and inspected capture references, unavailable telemetry and the exact next action. Manual visibility alone is not a pass or an accepted fallback: after it changes, recheck the same real resize/growth/follow, scrollback-pause and bottom-resume assertions, including adjacent outer-scroll behavior. Failed required smoke still blocks delivery unless the applicable authority explicitly accepts a disposition; do not silently substitute static evidence. Retain original failures even after recovery.
+5. **Escalate only the unresolved required invariant after supported investigation.** If required assertions passed, finish quietly with exact limits, not a manual-visibility handoff. Otherwise name the still-failed invariant and why missing live/native evidence is necessary. Request manual visibility of the exact owned dev instance only when that is the supported next hypothesis and current policy permits seeking it, or an explicitly accepted fallback/blocker under the active task policy. Include instance/workspace/ports and current live ownership (or that it was stopped), tested revision/configuration, failed assertion, attempts/results, original error/log/DOM and inspected capture references, unavailable telemetry and the exact next action. Manual visibility alone is not a pass or an accepted fallback: after it changes, recheck the same failed scenario assertions (for changed follow: real resize/growth/follow, scrollback-pause, bottom-resume and adjacent outer-scroll behavior). Failed required smoke still blocks delivery unless the applicable authority explicitly accepts a disposition; do not silently substitute static evidence. Retain original failures even after recovery.
 
 ### Observed macOS case and remaining gap (T1513)
 
