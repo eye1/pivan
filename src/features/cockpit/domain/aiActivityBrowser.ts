@@ -1,6 +1,7 @@
 import { aiActivityMessageTarget } from "../../../shared/aiActivityMessageIdentity";
 import type { PiRpcActivityEntry, PiRpcActivityHydrateRef } from "../../../shared/piActivity";
 import { toolKeyFromCompact } from "../../../shared/piToolIdentity";
+import { normalizeToolDurationMs } from "../../../shared/piRpcActivityLog";
 
 export type AiActivityCategory = "assistant" | "thinking" | "tool" | "operator";
 
@@ -31,6 +32,7 @@ export interface AiActivityToolCallItem {
   input: unknown;
   inputPreview: string;
   resultPreview: string;
+  recordedDuration?: RecordedToolDuration;
   inputEntry?: Extract<PiRpcActivityEntry, { type: "tool-use" }>;
   resultEntry?: Extract<PiRpcActivityEntry, { type: "tool-result" }>;
   streamingEntry?: Extract<PiRpcActivityEntry, { type: "tool-call-streaming" }>;
@@ -52,7 +54,13 @@ type ToolUseEntry = Extract<PiRpcActivityEntry, { type: "tool-use" }>;
 type ToolResultEntry = Extract<PiRpcActivityEntry, { type: "tool-result" }>;
 type StreamingToolEntry = Extract<PiRpcActivityEntry, { type: "tool-call-streaming" }>;
 
+interface RecordedToolDuration {
+  durationMs: number;
+  basis: "native-execution" | "observed";
+}
+
 interface ToolAccumulator {
+  recordedDuration?: RecordedToolDuration;
   id: string;
   name: string;
   ts: number;
@@ -223,6 +231,14 @@ function ensureTool(map: Map<string, ToolAccumulator>, key: string): ToolAccumul
   return created;
 }
 
+function retainRecordedDuration(tool: ToolAccumulator, entry: ToolResultEntry | CompactEntry) {
+  const durationMs = normalizeToolDurationMs(entry.durationMs);
+  if (durationMs === null) return;
+  const basis = entry.durationBasis === "native-execution" ? "native-execution" : "observed";
+  if (tool.recordedDuration?.basis === "native-execution" && basis !== "native-execution") return;
+  tool.recordedDuration = { durationMs, basis };
+}
+
 function toolItemsFromLog(activityLog: PiRpcActivityEntry[]): AiActivityToolCallItem[] {
   const tools = new Map<string, ToolAccumulator>();
 
@@ -258,6 +274,7 @@ function toolItemsFromLog(activityLog: PiRpcActivityEntry[]): AiActivityToolCall
       tool.name = entry.toolName ?? tool.name;
       tool.ts = tool.ts || entry.ts;
       tool.resultEntry = entry;
+      retainRecordedDuration(tool, entry);
       continue;
     }
 
@@ -279,6 +296,8 @@ function toolItemsFromLog(activityLog: PiRpcActivityEntry[]): AiActivityToolCall
       tool.ts = tool.ts || entry.ts;
       tool.resultEntry = hydrated ?? tool.resultEntry;
       tool.resultCompactEntry = entry;
+      retainRecordedDuration(tool, entry);
+      if (hydrated) retainRecordedDuration(tool, hydrated);
     }
   }
 
@@ -311,6 +330,7 @@ function toolItemsFromLog(activityLog: PiRpcActivityEntry[]): AiActivityToolCall
         input: tool.input,
         inputPreview: formatInputPreview(tool.name, tool.input, inputFallback),
         resultPreview: resultPreview(tool.resultEntry, tool.resultCompactEntry),
+        recordedDuration: tool.recordedDuration,
         inputEntry: tool.inputEntry,
         resultEntry: tool.resultEntry,
         streamingEntry: tool.streamingEntry,
