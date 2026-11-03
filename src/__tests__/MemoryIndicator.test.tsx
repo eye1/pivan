@@ -8,7 +8,7 @@ import {
 } from "../shared/diagnostics/memoryDisplay";
 import { MEMORY_TREND_CONSTANTS } from "../shared/diagnostics/memoryTrend";
 import type { MemorySnapshot } from "../services/workspace";
-import { footprintBucket, memorySnapshot as snapshot } from "./factories/memorySnapshot";
+import { footprintBucket, memorySnapshot as snapshot, piMemory } from "./factories/memorySnapshot";
 
 const { mockGetMemorySnapshot } = vi.hoisted(() => ({ mockGetMemorySnapshot: vi.fn() }));
 vi.mock("../services/workspace", () => ({ getMemorySnapshot: mockGetMemorySnapshot }));
@@ -42,8 +42,11 @@ async function expectCompactDetails() {
     (metric) =>
       `${metric.querySelector(".memory-metric-label")!.textContent} ${metric.querySelector(".memory-metric-value")!.textContent}`,
   );
-  const expected = [caption, ...values].join("\n");
-  expect(expected.split("\n")).toHaveLength(3);
+  expect(tooltip.querySelectorAll(".memory-metric")).toHaveLength(2);
+  expect(tooltip.querySelectorAll(".memory-secondary")).toHaveLength(1);
+  const secondary = tooltip.querySelector(".memory-secondary")!.textContent;
+  const expected = [caption, ...values, secondary].join("\n");
+  expect(expected.split("\n")).toHaveLength(4);
   fireEvent.click(screen.getByRole("button", { name: /Copy values|Copied/ }));
   await act(async () => {});
   expect(navigator.clipboard.writeText).toHaveBeenLastCalledWith(expected);
@@ -74,6 +77,157 @@ describe("MemoryIndicator", () => {
     vi.useRealTimers();
     Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
   });
+  it("shows subordinate Pi + tools without adding it to the primary total or chart, copy and ARIA agree", async () => {
+    mockGetMemorySnapshot.mockImplementation(() =>
+      Promise.resolve(snapshot({ piMemory: piMemory() })),
+    );
+    render(<MemoryIndicator />);
+    await act(async () => {});
+    expect(indicator()).toHaveTextContent(/^96M$/);
+    expect(details().querySelector(".memory-secondary")).toHaveTextContent(
+      "Pi + tools 320M · measured 0s ago · not included in total",
+    );
+    const firstY = details().querySelector("circle")!.getAttribute("cy");
+    mockGetMemorySnapshot.mockImplementation(() =>
+      Promise.resolve(snapshot({ piMemory: piMemory({ totalKb: 900 * 1024 }) })),
+    );
+    await advance();
+    expect(indicator()).toHaveTextContent(/^96M$/);
+    expect(details().querySelector("circle")!.getAttribute("cy")).toBe(firstY);
+    expect(details().querySelector(".memory-secondary")).toHaveTextContent("900M");
+    await expectCompactDetails();
+    fireEvent.keyDown(indicator(), { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("admits independent Pi freshness on primary cache replay and primary failure", async () => {
+    const cached = snapshot({ piMemory: piMemory({ measuredAtMs: Date.now() - 20_000 }) });
+    mockGetMemorySnapshot
+      .mockResolvedValueOnce(cached)
+      .mockImplementationOnce(() =>
+        Promise.resolve({ ...cached, piMemory: piMemory({ totalKb: 640 * 1024 }) }),
+      )
+      .mockImplementationOnce(() =>
+        Promise.resolve(unavailable({ piMemory: piMemory({ totalKb: 960 * 1024 }) })),
+      );
+    render(<MemoryIndicator />);
+    await act(async () => {});
+    expect(details().querySelector(".memory-secondary")).toHaveTextContent("measured 20s ago");
+    await advance();
+    expect(details()).toHaveTextContent("Physical footprint — measured 1m 0s ago");
+    expect(details().querySelector(".memory-secondary")).toHaveTextContent(
+      "640M · measured 0s ago",
+    );
+    expect(details().querySelector("polyline")).toBeNull();
+    await advance();
+    expect(indicator()).toHaveTextContent("96Mstale");
+    expect(details().querySelector(".memory-secondary")).toHaveTextContent(
+      "960M · measured 0s ago",
+    );
+    expect(details().querySelector("circle, polyline")).toBeNull();
+    await expectCompactDetails();
+  });
+
+  it.each([
+    undefined,
+    piMemory({ status: "unavailable", totalKb: null }),
+    piMemory({ totalKb: -1 }),
+    piMemory({ totalKb: Number.NaN }),
+    piMemory({ processCount: 129 }),
+    piMemory({ processCount: 0 }),
+    piMemory({ measuredAtMs: null }),
+    piMemory({ measuredAtMs: Number.POSITIVE_INFINITY }),
+    piMemory({ appIdentity: "foreign" }),
+  ])(
+    "projects absent or invalid secondary data as unavailable without affecting primary",
+    async (pi) => {
+      mockGetMemorySnapshot.mockResolvedValue(snapshot({ piMemory: pi }));
+      render(<MemoryIndicator />);
+      await act(async () => {});
+      expect(indicator()).toHaveTextContent(/^96M$/);
+      expect(details().querySelector(".memory-secondary")).toHaveTextContent(
+        "Pi + tools unavailable · not included in total",
+      );
+      await expectCompactDetails();
+    },
+  );
+
+  it("labels verified empty zero and the conditional Pi-only scope truthfully", async () => {
+    mockGetMemorySnapshot
+      .mockResolvedValueOnce(snapshot({ piMemory: piMemory({ totalKb: 0, processCount: 0 }) }))
+      .mockImplementationOnce(() =>
+        Promise.resolve(snapshot({ piMemory: piMemory({ scope: "pi-only" }) })),
+      );
+    render(<MemoryIndicator />);
+    await act(async () => {});
+    expect(details().querySelector(".memory-secondary")).toHaveTextContent("Pi + tools 0M");
+    await advance();
+    expect(details().querySelector(".memory-secondary")).toHaveTextContent("Pi processes 320M");
+    expect(details().querySelector(".memory-secondary")).toHaveTextContent(
+      "not included in total; tools excluded",
+    );
+    await expectCompactDetails();
+  });
+
+  it("exposes independent age while pending/hidden, clears on rejection/identity reset and recovers", async () => {
+    let reject!: (reason: Error) => void;
+    mockGetMemorySnapshot
+      .mockResolvedValueOnce(snapshot({ piMemory: piMemory() }))
+      .mockReturnValueOnce(
+        new Promise<MemorySnapshot>((_, fail) => {
+          reject = fail;
+        }),
+      )
+      .mockImplementationOnce(() => Promise.resolve(snapshot({ piMemory: piMemory() })))
+      .mockImplementationOnce(() => Promise.resolve(unavailable({ appIdentity: "new:birth" })));
+    const mounted = render(<MemoryIndicator />);
+    await act(async () => {});
+    await advance();
+    expect(details().querySelector(".memory-secondary")).toHaveTextContent(
+      "measured 1m 0s ago; collection pending",
+    );
+    mounted.rerender(<MemoryIndicator visible={false} />);
+    await advance(120_000);
+    mounted.rerender(<MemoryIndicator />);
+    expect(details().querySelector(".memory-secondary")).toHaveTextContent(
+      "measured 3m 0s ago; collection pending",
+    );
+    await act(async () => reject(new Error("offline")));
+    expect(details().querySelector(".memory-secondary")).toHaveTextContent("unavailable");
+    await advance();
+    expect(details().querySelector(".memory-secondary")).toHaveTextContent(
+      "320M · measured 0s ago",
+    );
+    await advance();
+    expect(details().querySelector(".memory-secondary")).toHaveTextContent("unavailable");
+    await expectCompactDetails();
+  });
+
+  it("rejects older/future Pi observations and retires unmounted responses without new polls", async () => {
+    const now = Date.now();
+    const good = snapshot({ piMemory: piMemory({ measuredAtMs: now }) });
+    const state = acceptMemoryAttempt(emptyMemoryDisplayState(), good, now);
+    for (const time of [now - 1, now + 1501]) {
+      expect(
+        acceptMemoryAttempt(state, { ...good, piMemory: piMemory({ measuredAtMs: time }) }, now)
+          .piMemory,
+      ).toBeNull();
+    }
+    let resolve!: (value: MemorySnapshot) => void;
+    mockGetMemorySnapshot.mockReturnValue(
+      new Promise<MemorySnapshot>((done) => {
+        resolve = done;
+      }),
+    );
+    const mounted = render(<MemoryIndicator />);
+    expect(details().querySelector(".memory-secondary")).toHaveTextContent("loading");
+    mounted.unmount();
+    await act(async () => resolve(good));
+    await advance(180_000);
+    expect(mockGetMemorySnapshot).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   it("collects from hidden startup and retains fresh hidden samples without storage writes or extra polls", async () => {
     const write = vi.spyOn(Storage.prototype, "setItem");
     mockGetMemorySnapshot.mockImplementation(() => Promise.resolve(snapshot()));

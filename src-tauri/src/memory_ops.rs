@@ -1,5 +1,6 @@
 use pivan_domain::native_diagnostics::{
-    looks_defunct, looks_like_pi_command, stable_values, Measurements, Row,
+    looks_defunct, looks_like_pi_command, pi_tree, stable_pi_total, stable_values, Measurements,
+    Row,
 };
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -74,7 +75,34 @@ pub(crate) struct MemoryProcessDetails {
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+struct PiMemory {
+    scope: &'static str,
+    status: &'static str,
+    total_kb: Option<u64>,
+    process_count: usize,
+    measured_at_ms: Option<u64>,
+    app_identity: Option<String>,
+    duration_ms: u64,
+}
+
+impl PiMemory {
+    fn unavailable() -> Self {
+        Self {
+            scope: "pi-and-tools",
+            status: "unavailable",
+            total_kb: None,
+            process_count: 0,
+            measured_at_ms: None,
+            app_identity: None,
+            duration_ms: 0,
+        }
+    }
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct MemorySnapshot {
+    pi_memory: PiMemory,
     history: Option<crate::memory_history::History>,
     app_pid: u32,
     app_identity: Option<String>,
@@ -256,7 +284,19 @@ fn read_process_rows() -> Result<Vec<Row>, String> {
         Command::new("ps").args(["-axo", "pid=,ppid=,etime=,stat=,command="]),
         footprint::TIMEOUT,
     )?;
-    Ok(parse_ps_rows(&raw))
+    checked_ps_rows(&raw)
+}
+
+fn checked_ps_rows(raw: &str) -> Result<Vec<Row>, String> {
+    let rows = parse_ps_rows(raw);
+    if rows.len() != raw.lines().filter(|line| !line.trim().is_empty()).count()
+        || rows
+            .iter()
+            .any(|row| row.command.is_empty() || row.elapsed_seconds.is_none())
+    {
+        return Err("incomplete process table".into());
+    }
+    Ok(rows)
 }
 
 fn build_memory_snapshot(
@@ -326,6 +366,7 @@ fn build_memory_snapshot(
         .zip(web_content_footprint.total_kb)
         .map(|(app, web)| app + web);
     MemorySnapshot {
+        pi_memory: PiMemory::unavailable(),
         history: None,
         app_pid,
         app_identity,
@@ -381,6 +422,54 @@ fn build_memory_snapshot(
     }
 }
 
+/// One extra bounded table cut and at most 2 * 128 + 1 direct rusage calls.
+/// No cache: each completed request owns a fresh secondary observation, even when
+/// primary attribution fails or its sample ID replays the independent primary cache.
+fn collect_pi_memory(
+    rows: &[Row],
+    app_pid: u32,
+    app_before: &Result<Usage, String>,
+    mut usage: impl FnMut(u32) -> Result<Usage, String>,
+    read_after: impl FnOnce() -> Result<Vec<Row>, String>,
+) -> PiMemory {
+    let started = Instant::now();
+    let result = (|| {
+        let app = app_before.as_ref().map_err(|_| "app birth unavailable")?;
+        let members = pi_tree(rows, app_pid)?;
+        let before: Measurements = std::iter::once((app_pid, Ok(app.clone())))
+            .chain(members.iter().map(|(pid, _)| (*pid, usage(*pid))))
+            .collect();
+        let after_rows = read_after()?;
+        let after_members = pi_tree(&after_rows, app_pid)?;
+        // Reject changed membership before probing, so churn cannot enlarge the budget.
+        if members != after_members {
+            return Err("Pi ancestry changed during collection".into());
+        }
+        let after = std::iter::once(app_pid)
+            .chain(members.iter().map(|(pid, _)| *pid))
+            .map(|pid| (pid, usage(pid)))
+            .collect();
+        let total = stable_pi_total(app_pid, &members, &after_members, &before, &after)?;
+        Ok(PiMemory {
+            scope: "pi-and-tools",
+            status: "available",
+            total_kb: Some(total),
+            process_count: members.len(),
+            measured_at_ms: Some(
+                SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_millis() as u64,
+            ),
+            app_identity: Some(format!("{app_pid}:{}", app.start)),
+            duration_ms: 0,
+        })
+    })();
+    let mut observation = result.unwrap_or_else(|_: String| PiMemory::unavailable());
+    observation.duration_ms = started.elapsed().as_millis() as u64;
+    observation
+}
+
 pub(crate) fn get_memory_snapshot() -> Result<MemorySnapshot, String> {
     // Serialize collection so toolbar/About/bridge requests cannot create a subprocess storm.
     let _guard = COLLECTION
@@ -394,6 +483,13 @@ pub(crate) fn get_memory_snapshot() -> Result<MemorySnapshot, String> {
         .ok()
         .map(|v| format!("{app_pid}:{}", v.start));
     let rows = read_process_rows()?;
+    let pi_memory = collect_pi_memory(&rows, app_pid, &app_before, footprint::usage, || {
+        let raw = footprint::run_bounded(
+            Command::new("ps").args(["-axo", "pid=,ppid=,etime=,stat=,command="]),
+            Duration::from_secs(2),
+        )?;
+        checked_ps_rows(&raw)
+    });
     let result = (|| {
         let cohort = footprint::discover(app_pid)?;
         let observed_at = Instant::now();
@@ -467,6 +563,7 @@ pub(crate) fn get_memory_snapshot() -> Result<MemorySnapshot, String> {
         helpers,
         started.elapsed().as_millis() as u64,
     );
+    snapshot.pi_memory = pi_memory;
     snapshot.history =
         crate::memory_history::observe(snapshot.app_identity.as_deref(), history_point(&snapshot));
     Ok(snapshot)
@@ -492,6 +589,218 @@ fn history_point(snapshot: &MemorySnapshot) -> Option<crate::memory_history::Poi
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn live_pi_tree_uses_native_footprint_without_provider_or_per_pid_commands() {
+        use std::os::unix::process::CommandExt;
+        struct OwnedTree(std::process::Child);
+        impl Drop for OwnedTree {
+            fn drop(&mut self) {
+                // The test created this fresh process group; never signal by name.
+                unsafe {
+                    libc::kill(-(self.0.id() as i32), libc::SIGTERM);
+                }
+                let _ = self.0.wait();
+            }
+        }
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp
+            .path()
+            .join("Application Support/@earendil-works/pi-coding-agent");
+        std::fs::create_dir_all(&dir).unwrap();
+        let script = dir.join("cli.js");
+        let ready = temp.path().join("ready");
+        std::fs::write(&script, "const cp = require('child_process'); const fs = require('fs'); const tool = cp.spawn('/bin/sleep', ['30']); tool.on('spawn', () => fs.writeFileSync(process.argv[3], String(tool.pid)));").unwrap();
+        let child = Command::new("node")
+            .arg(&script)
+            .arg("--fixture")
+            .arg(&ready)
+            .process_group(0)
+            .spawn()
+            .unwrap();
+        let child = OwnedTree(child);
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while !ready.exists() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(ready.exists(), "owned fixture failed to start");
+        let tool_pid: u32 = std::fs::read_to_string(&ready).unwrap().parse().unwrap();
+        let app_pid = std::process::id();
+        let app = footprint::usage(app_pid);
+        let table_started = Instant::now();
+        let rows = read_process_rows().unwrap();
+        let table_ms = table_started.elapsed().as_millis();
+        let members = pi_tree(&rows, app_pid).unwrap();
+        assert!(
+            members.contains(&(child.0.id(), app_pid)),
+            "root with spaced path must be recognized"
+        );
+        assert!(members.contains(&(tool_pid, child.0.id())));
+        let mut calls = 0;
+        let mut table_reads = 0;
+        let pi = collect_pi_memory(
+            &rows,
+            app_pid,
+            &app,
+            |pid| {
+                calls += 1;
+                footprint::usage(pid)
+            },
+            || {
+                table_reads += 1;
+                read_process_rows()
+            },
+        );
+        assert_eq!(pi.status, "available");
+        assert!(pi.total_kb.unwrap() > 0);
+        assert_eq!(calls, 2 * members.len() + 1);
+        assert_eq!(table_reads, 1);
+        println!("Pi native smoke: rows={} members={} extra_rusage_calls={} extra_table_reads={} original_table_ms={} secondary_duration_ms={} total_kb={}", rows.len(), members.len(), calls, table_reads, table_ms, pi.duration_ms, pi.total_kb.unwrap());
+    }
+
+    #[test]
+    fn pi_collection_is_complete_bounded_fresh_and_independent_of_primary() {
+        let app = Ok(Usage {
+            start: 1,
+            footprint_kb: 999,
+        });
+        let rows = parse_ps_rows("10 1 01:00 S Pivan\n20 10 00:30 S pi\n21 20 00:10 S tool\n");
+        let mut calls = Vec::new();
+        let pi = collect_pi_memory(
+            &rows,
+            10,
+            &app,
+            |pid| {
+                calls.push(pid);
+                Ok(Usage {
+                    start: pid as u64,
+                    footprint_kb: 100,
+                })
+            },
+            || Ok(rows.clone()),
+        );
+        // App birth must match the initial proof, not its footprint value.
+        assert_eq!(pi.status, "unavailable");
+        assert_eq!(pi.total_kb, None);
+        let pi = collect_pi_memory(
+            &rows,
+            10,
+            &app,
+            |pid| {
+                Ok(Usage {
+                    start: if pid == 10 { 1 } else { pid as u64 },
+                    footprint_kb: 100,
+                })
+            },
+            || Ok(rows.clone()),
+        );
+        assert_eq!(pi.status, "available");
+        assert_eq!(pi.total_kb, Some(200));
+        assert_eq!(pi.process_count, 2);
+        assert_eq!(pi.app_identity.as_deref(), Some("10:1"));
+        assert_eq!(calls, [20, 21, 10, 20, 21]);
+        let failed = collect_pi_memory(
+            &rows,
+            10,
+            &app,
+            |_| Err("denied".into()),
+            || Ok(rows.clone()),
+        );
+        assert_eq!(failed.total_kb, None);
+        assert_eq!(failed.measured_at_ms, None);
+        let empty = &rows[..1];
+        let zero = collect_pi_memory(
+            empty,
+            10,
+            &app,
+            |_| {
+                Ok(Usage {
+                    start: 1,
+                    footprint_kb: 999,
+                })
+            },
+            || Ok(empty.to_vec()),
+        );
+        assert_eq!(zero.status, "available");
+        assert_eq!(zero.total_kb, Some(0));
+        let over = (100..229).map(|pid| Row {
+            pid,
+            ppid: 10,
+            elapsed_seconds: None,
+            stat: "S".into(),
+            command: "pi".into(),
+        });
+        let over = std::iter::once(rows[0].clone())
+            .chain(over)
+            .collect::<Vec<_>>();
+        let capped = collect_pi_memory(
+            &over,
+            10,
+            &app,
+            |_| panic!("budget must reject before any probe"),
+            || panic!("budget must reject before second table"),
+        );
+        assert_eq!(capped.status, "unavailable");
+        let mut calls = 0;
+        let max = &over[..129];
+        let at_cap = collect_pi_memory(
+            max,
+            10,
+            &app,
+            |pid| {
+                calls += 1;
+                Ok(Usage {
+                    start: if pid == 10 { 1 } else { pid as u64 },
+                    footprint_kb: 1,
+                })
+            },
+            || Ok(max.to_vec()),
+        );
+        assert_eq!(at_cap.status, "available");
+        assert_eq!(calls, 257);
+        let churn = collect_pi_memory(
+            &rows,
+            10,
+            &app,
+            |pid| {
+                Ok(Usage {
+                    start: pid as u64,
+                    footprint_kb: 1,
+                })
+            },
+            || Ok(empty.to_vec()),
+        );
+        assert_eq!(churn.total_kb, None);
+        let timeout = collect_pi_memory(
+            &rows,
+            10,
+            &app,
+            |pid| {
+                Ok(Usage {
+                    start: pid as u64,
+                    footprint_kb: 1,
+                })
+            },
+            || Err("timed out".into()),
+        );
+        assert_eq!(timeout.total_kb, None);
+        assert!(checked_ps_rows("10 1 00:10 S Pivan\nbroken row").is_err());
+        assert!(checked_ps_rows("10 1 00:10 S").is_err());
+        // Additive observation does not affect native history, including failed secondary.
+        let mut snapshot = build_memory_snapshot(
+            &[],
+            10,
+            Some("10:1".into()),
+            &[],
+            Sample::failed("primary unavailable".into()),
+            Sample::failed("helper".into()),
+            0,
+        );
+        snapshot.pi_memory = pi;
+        assert_eq!(snapshot.pi_memory.status, "available");
+        assert!(history_point(&snapshot).is_none());
+    }
+
     #[test]
     fn history_only_accepts_complete_verified_primary_not_helper_failures() {
         let mut snapshot = build_memory_snapshot(
@@ -524,6 +833,19 @@ mod tests {
             Sample::failed("optional helper".into()),
             0,
         );
+        assert_eq!(history_point(&snapshot).unwrap().value_kb, 300);
+        snapshot.pi_memory = PiMemory {
+            scope: "pi-and-tools",
+            status: "available",
+            total_kb: Some(999_999),
+            process_count: 2,
+            measured_at_ms: Some(20_000),
+            app_identity: Some("10:1".into()),
+            duration_ms: 1,
+        };
+        assert_eq!(snapshot.footprint_total_kb, Some(300));
+        assert_eq!(history_point(&snapshot).unwrap().value_kb, 300);
+        snapshot.pi_memory = PiMemory::unavailable();
         assert_eq!(history_point(&snapshot).unwrap().value_kb, 300);
         snapshot.web_content_footprint.count = 0;
         assert!(history_point(&snapshot).is_none());

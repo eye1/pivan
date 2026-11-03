@@ -1211,6 +1211,11 @@ workspace effect coordination remain independently owned; production startup has
   kill/wait, public macOS rusage ABI and unsupported-platform errors. `memory_ops`
   owns collection serialization, real clocks, 30/5-second cache TTLs and timestamped
   wire snapshot assembly. Primary versus optional helper failure remains unchanged.
+  T1525 adds an independent tooltip-only Pi/tools observation: domain `pi_tree` and
+  `stable_pi_total` validate bounded current-app ancestry and birth stability; the
+  native adapter reuses direct rusage and one additional bounded table cut. It is
+  never admitted to primary caches/history and cannot invalidate primary success.
+  See [scope, budgets and UI semantics](preferences-diagnostics.md#separate-pitools-footprint-t1525).
 - **Chart retention:** `memory_history.rs` is the bounded native-process-memory
   helper for existing completed verified primary samples and authoritative
   main-document reload facts. It retains numeric totals/times and safe identities,

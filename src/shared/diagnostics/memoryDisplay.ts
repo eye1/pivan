@@ -1,4 +1,4 @@
-import type { MemoryHistory, MemorySnapshot } from "../diagnostics";
+import type { MemoryHistory, MemorySnapshot, PiMemoryObservation } from "../diagnostics";
 import {
   MEMORY_TREND_CONSTANTS,
   emptyMemoryTrendState,
@@ -39,8 +39,38 @@ export function selectMemoryDisplay(snapshot: MemorySnapshot): MemoryDisplay | n
     : null;
 }
 
+function selectPiMemory(
+  snapshot: MemorySnapshot | null,
+  previous: PiMemoryObservation | null,
+  now: number,
+): PiMemoryObservation | null {
+  const pi = snapshot?.piMemory;
+  if (
+    !pi ||
+    !snapshot?.appIdentity ||
+    pi.appIdentity !== snapshot.appIdentity ||
+    !["pi-and-tools", "pi-only"].includes(pi.scope) ||
+    pi.status !== "available" ||
+    pi.totalKb == null ||
+    !Number.isSafeInteger(pi.totalKb) ||
+    pi.totalKb < 0 ||
+    !Number.isSafeInteger(pi.processCount) ||
+    pi.processCount < 0 ||
+    pi.processCount > 128 ||
+    (pi.processCount === 0 && pi.totalKb !== 0) ||
+    pi.measuredAtMs == null ||
+    !Number.isSafeInteger(pi.measuredAtMs) ||
+    pi.measuredAtMs < 0 ||
+    pi.measuredAtMs > now + 1500 ||
+    (previous?.measuredAtMs != null && pi.measuredAtMs < previous.measuredAtMs)
+  )
+    return null;
+  return pi;
+}
+
 export interface MemoryDisplayState {
   appIdentity: string | null;
+  piMemory: PiMemoryObservation | null;
   lastGood: { display: MemoryDisplay; measuredAtMs: number; sampleId: string } | null;
   failure: string | null;
   settled: boolean;
@@ -52,6 +82,7 @@ export interface MemoryDisplayState {
 export function emptyMemoryDisplayState(): MemoryDisplayState {
   return {
     appIdentity: null,
+    piMemory: null,
     lastGood: null,
     failure: null,
     settled: false,
@@ -140,7 +171,11 @@ export function acceptMemoryAttempt(
     snapshot?.appIdentity && snapshot.appIdentity !== previous.appIdentity
       ? { ...emptyMemoryDisplayState(), appIdentity: snapshot.appIdentity }
       : pruneMemoryDisplay(previous, now);
-  const state = hydrateHistory(base, snapshot, now);
+  // Secondary admission is independent of primary cache replay, freshness and failure.
+  const state = {
+    ...hydrateHistory(base, snapshot, now),
+    piMemory: selectPiMemory(snapshot, base.piMemory, now),
+  };
   const display = snapshot ? selectMemoryDisplay(snapshot) : null;
   const measuredAtMs = snapshot?.measuredAtMs;
   if (
