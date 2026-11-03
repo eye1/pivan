@@ -5,13 +5,17 @@
       "capability": "storage-usage",
       "layer": "outer",
       "role": "Read-only bounded allocated-block observation, physical containment and selected-workspace serial worker; no mutation authority.",
-      "paths": ["src/storage_usage.rs", "src/storage_usage/scan.rs"]
+      "paths": [
+        "src/storage_usage.rs",
+        "src/storage_usage/scan.rs",
+        "src/storage_usage/scan/incremental.rs"
+      ]
     },
     {
       "capability": "storage-usage",
       "layer": "test",
       "role": "Synthetic actual-filesystem allocation and containment regressions.",
-      "paths": ["src/storage_usage/scan/tests.rs"]
+      "paths": ["src/storage_usage/scan/tests.rs", "src/storage_usage/scan/incremental/tests.rs"]
     },
     {
       "capability": "frontend-recovery",
@@ -726,10 +730,10 @@
         "reason": "Publish independent measurement lifetime and actual complete/partial/cancelled outcomes."
       }
     },
-    "src/storage_usage/scan.rs": {
+    "src/storage_usage/scan/incremental.rs": {
       "crates/pivan-domain/src/source_browser.rs": {
         "owner": "domain:source_browser",
-        "reason": "Reuse managed checkout depth policy with stricter pinned no-follow physical Git-entry admission; never follow alias targets for discovery."
+        "reason": "Reuse the same bounded catalog admission depth with descriptor-relative physical Git-entry checks during both metadata sweeps."
       }
     },
     "src/lifecycle_diagnostics.rs": {

@@ -428,6 +428,7 @@ fn checked_allocations_cannot_cross_json_integer_precision() {
             directory: false,
             regular: true,
             links: 1,
+            stamp: [0; 5],
         },
         0,
     );
@@ -439,6 +440,7 @@ fn checked_allocations_cannot_cross_json_integer_precision() {
             directory: false,
             regular: true,
             links: 1,
+            stamp: [0; 5],
         },
         0,
     );

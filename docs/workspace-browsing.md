@@ -87,14 +87,13 @@ retains an earlier complete reading or better partial lower bound with its origi
 observation time; otherwise it publishes the new partial lower bound. Retained or
 ten-minute-old row values are explicitly stale even if another row is recent.
 
-Five traversal units prioritize unknown rows, then oldest observed values, with
-last actual attempt ordinal and stable category order breaking ties. A retained
-reading uses its latest attempt time for scheduling age only, so failed/incomplete
-old work cannot monopolize later cycles; its internal observation time stays
-unchanged. The tmp unit uses its neediest dependent row and measures both scratch categories together;
-unvisited rows gain neither an attempt nor an observation timestamp. Repeated
-unavailable roots rotate behind equally needy unattempted roots. There is still
-one serialized native owner and no manual refresh or durable measurement history.
+Five traversal units advance round-robin within and across bounded cycles, including
+shallow catalog discovery and the interior of one oversized directory. The tmp unit
+measures both scratch categories together. Directory streams stay owned by the
+serialized worker, not passive readers; completed/skipped rows acquire neither a
+new attempt nor an observation timestamp. A small scope can finish both metadata
+sweeps in one cycle; larger scopes continue at the same completion-delayed cadence.
+There is no manual refresh, catch-up queue or durable measurement history.
 
 Rows, in order: **Main repos**, **Worktrees**, **Task files** (`epics/`),
 **Artifacts** (`artifacts/`), **Disposable scratches**, **Evidence scratches**.
@@ -111,18 +110,37 @@ a physical directory/file `.git` entry through the pinned checkout descriptor;
 unlike ordinary browsing admission it never tests alias-target existence. Symlink
 entries may contribute their own blocks, never target data. It counts directories,
 hidden/ignored/build/dependency data using `st_blocks * 512`, deduplicating device+
-inode across the observation. Multi-link non-directory blocks are deferred within
-the entry bound, then assigned once to the earliest canonical category (evidence
-before disposable within tmp) only after complete scope traversal, independent of
-work priority or filesystem entry order. If scope/proof is incomplete, unresolved
-shared-link blocks are omitted with an explicit partial/lower-bound reason; no extra
-paths are discovered to resolve them. Retained mixed-age readings are not summed
+inode across the observation. Multi-link non-directory blocks use a bounded ledger
+and the earliest canonical category (evidence before disposable within tmp), independent
+of work priority or filesystem entry order. Shared allocation is published only after
+its row and relevant higher-priority coverage are verified; an unrelated later unit's
+budget exhaustion need not make an already-proven owner partial. Unresolved shared
+blocks are omitted with an explicit reason; no extra paths are discovered.
+
+Each transient epoch compares two independently reopened metadata sweeps. Per-category
+entry counts and order-independent SHA-256 multiset summaries include full paths,
+physical identity, block allocation, size, link count, type and nanosecond change/modify
+stamps, including catalog discovery. This detects descendant allocation changes even
+when parent directory mtime stays unchanged, without a per-file cache. Live directory
+metadata, physical root placement and retained parent-child links are revalidated
+between yields and at stream completion; no seek cookie alone establishes correctness.
+Changed coverage or changed scratch proof discards the epoch and releases its streams.
+Stable inputs converge; arbitrary continuous churn need not. Agreement describes an
+interval estimate, not an atomic snapshot or adversarial same-user filesystem proof. Retained mixed-age readings are not summed
 or presented as one contemporaneous total. This is not exclusive APFS
 clone/snapshot accounting or a reclaimable-space promise. Overlapping roots are
 unavailable. Missing optional roots are empty; unsafe/unreadable/overflowed roots
-are not zero. Traversal limits are 60 seconds, 2,000,000 entries and depth 128,
-with bounded reasons for time/entry/depth, unsafe/unreadable paths, proof/split,
-shared-link uncertainty, cancellation and numeric overflow. Proof retains its
+are not zero. A cycle allows 60 seconds and 2,000,000 work steps (entries plus root/EOF/discovery
+steps), with depth 128. Each sweep allows 32,000,000 steps: this supports stable scopes
+larger than one cycle, not arbitrarily large trees. Retained resources are capped at
+160 directory streams, 4096-byte paths, 262,144 directory identities and 262,144 shared
+non-directory identities; ordinary single-link files add no retained per-file state.
+The shared table's measured maximum allocation envelope is under 57 MiB, plus a
+bounded directory set, path frontier and at most 16,384 proof targets. Proof replacement
+can transiently retain both bounded inventories. Resource/depth/allocation/admission
+failures stay explicit errors, not complete totals or unlimited queues. OS descriptor
+limits can refuse an otherwise admitted deep scope. Reasons distinguish time/entry
+limits, verification, churn, proof/split, shared uncertainty and genuine errors. Proof retains its
 separate five-second inventory/ten-second transport limits; 60 seconds is not a
 hard end-to-end deadline. A filesystem call already in progress may finish before
 cancellation. Results are transient, not a durable disk history.

@@ -54,6 +54,27 @@ afterEach(() => {
 });
 
 describe("storage footer facts", () => {
+  it("keeps bounded progress reasons accessible without restoring explanatory help or triggering work", () => {
+    const store = storeWithRoot();
+    const value = snapshot();
+    value.categories[1] = {
+      allocatedBytes: 4096,
+      status: "partial",
+      issues: 1,
+      observedAt: 1,
+      reasons: ["verification-pending", "filesystem-changed", "proof-changed", "resource-bound"],
+    };
+    receive(store, value);
+    renderWithProviders(<StorageUsageFooter />, { store });
+    expect(
+      screen.getByLabelText(
+        "Worktrees: 4 KiB, Partial, Verifying coverage, Changed; restarting, Scratch proof changed, Resource limit",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("About")).toBeNull();
+    expect(screen.queryByText("Incomplete", { exact: true })).not.toBeInTheDocument();
+    expect(read).not.toHaveBeenCalled();
+  });
   it("shows six ordered rows, loading and real empty zeros without explanatory help", () => {
     const store = storeWithRoot();
     const view = renderWithProviders(<StorageUsageFooter />, { store });

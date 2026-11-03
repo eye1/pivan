@@ -187,9 +187,16 @@ explanations change presentation only, not either job's execution or safety rule
 
 **Storage usage estimates** (`storage-usage`, T1512) is a distinct native read-only
 job: initial observation, then five minutes after completion, with one cancellable
-scan across workspace generations. Its success requires all six categories complete;
-partial/unavailable results fail only this job's observation, never heartbeat,
-validation or cleanup. Files and Scheduler reads cannot request scans. See
+bounded cycle across workspace generations. Useful budget-limited or verification
+progress is **Incomplete**, not Failure or a complete total. Success requires all six
+raw categories verified complete; IO/admission/resource/depth/numeric errors remain
+Failure, unavailable scratch proof remains Unavailable, and cancellation is neutral.
+Captured `storageUsage` detail belongs to the exact attempt/generation: collection or
+verification stage, primary stopping cause, cycle/sweep work counts, shared identities
+and unresolved ownership count. It is never inferred from elapsed seconds or a later
+Files snapshot. Missing legacy detail stays explicitly unavailable; malformed detail
+is rejected by the typed transport. These storage-only facts do not reclassify
+heartbeat, validation, cleanup or any other job. Files and Scheduler reads cannot request scans. See
 [Files storage estimates](workspace-browsing.md#files-storage-estimates-t1512).
 
 `shared/schedulerObservations.ts` owns the framework-free observation contract, bounded

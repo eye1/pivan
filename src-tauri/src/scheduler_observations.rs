@@ -10,6 +10,17 @@ pub(crate) struct ArtifactAttempt {
     pub(crate) target: String,
     pub(crate) error: Option<String>,
 }
+/// Bounded facts captured from this storage cycle, never a later Files snapshot.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct StorageAttempt {
+    pub(crate) stage: &'static str,
+    pub(crate) cause: &'static str,
+    pub(crate) steps: u64,
+    pub(crate) covered_steps: u64,
+    pub(crate) shared_inodes: usize,
+    pub(crate) unresolved_shared: usize,
+}
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Attempt {
@@ -19,6 +30,8 @@ pub(crate) struct Attempt {
     outcome: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     artifact_backup: Option<ArtifactAttempt>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    storage_usage: Option<StorageAttempt>,
 }
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -111,6 +124,7 @@ impl Registry {
             finished_at: None,
             outcome: None,
             artifact_backup: None,
+            storage_usage: None,
         });
         Some(self.sequence)
     }
@@ -124,6 +138,17 @@ impl Registry {
         outcome: &'static str,
         now: i64,
         artifact: Option<ArtifactAttempt>,
+    ) {
+        self.finish_with_details(generation, id, outcome, now, artifact, None);
+    }
+    fn finish_with_details(
+        &mut self,
+        generation: u64,
+        id: Option<u64>,
+        outcome: &'static str,
+        now: i64,
+        artifact: Option<ArtifactAttempt>,
+        storage: Option<StorageAttempt>,
     ) {
         let Some(cell) = self
             .cells
@@ -148,6 +173,7 @@ impl Registry {
                     .as_ref()
                     .is_none_or(|error| error.len() <= 2048)
         });
+        run.storage_usage = storage.filter(|_| cell.job_id == "storage-usage");
         cell.latest = Some(run);
     }
 }
@@ -221,6 +247,23 @@ impl Observer {
             );
         }
     }
+    pub(crate) fn finish_storage(
+        &self,
+        id: Option<u64>,
+        outcome: &'static str,
+        detail: StorageAttempt,
+    ) {
+        if let Ok(mut state) = registry().lock() {
+            state.finish_with_details(
+                self.generation,
+                id,
+                outcome,
+                chrono::Utc::now().timestamp_millis(),
+                None,
+                Some(detail),
+            );
+        }
+    }
     pub(crate) fn finish(&self, id: Option<u64>, outcome: &'static str) {
         if let Ok(mut state) = registry().lock() {
             state.finish(
@@ -242,6 +285,75 @@ pub(crate) fn snapshot() -> Result<Vec<Observation>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn storage_detail_is_exact_attempt_bound_and_does_not_reclassify_other_jobs() {
+        let mut state = Registry::default();
+        let old = state.observe("storage-usage", Some("A"), true, "cadence".into());
+        let first = state.begin(old.generation, 10);
+        let detail = || {
+            Some(StorageAttempt {
+                stage: "collecting",
+                cause: "entry-budget",
+                steps: 7,
+                covered_steps: 21,
+                shared_inodes: 2,
+                unresolved_shared: 2,
+            })
+        };
+        state.finish_with_details(old.generation, first, "incomplete", 20, None, detail());
+        let next = state.observe("storage-usage", Some("A"), true, "cadence".into());
+        let second = state.begin(next.generation, 30);
+        state.finish_with_details(old.generation, first, "success", 40, None, detail());
+        let cell = &state.cells[0];
+        assert_eq!(cell.latest.as_ref().unwrap().outcome, Some("incomplete"));
+        assert_eq!(
+            cell.latest
+                .as_ref()
+                .unwrap()
+                .storage_usage
+                .as_ref()
+                .unwrap()
+                .covered_steps,
+            21
+        );
+        assert_eq!(cell.current.as_ref().unwrap().id, second.unwrap());
+        state.finish_with_details(
+            next.generation,
+            second,
+            "failure",
+            50,
+            None,
+            Some(StorageAttempt {
+                stage: "verifying",
+                cause: "unsafe-or-unreadable",
+                steps: 1,
+                covered_steps: 1,
+                shared_inodes: 0,
+                unresolved_shared: 0,
+            }),
+        );
+        assert_eq!(
+            state.cells[0]
+                .latest
+                .as_ref()
+                .unwrap()
+                .storage_usage
+                .as_ref()
+                .unwrap()
+                .cause,
+            "unsafe-or-unreadable"
+        );
+        let other = state.observe("retention", Some("A"), true, "cadence".into());
+        let attempt = state.begin(other.generation, 60);
+        state.finish_with_details(other.generation, attempt, "failure", 70, None, detail());
+        let cell = state
+            .cells
+            .iter()
+            .find(|c| c.job_id == "retention")
+            .unwrap();
+        assert_eq!(cell.latest.as_ref().unwrap().outcome, Some("failure"));
+        assert!(cell.latest.as_ref().unwrap().storage_usage.is_none());
+    }
     #[test]
     fn artifact_detail_belongs_to_exact_attempt_not_later_root_or_target() {
         let mut state = Registry::default();
