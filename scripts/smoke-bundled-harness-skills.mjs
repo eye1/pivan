@@ -40,6 +40,7 @@ const names = [
   "rh-gh-git-fleet",
   "rh-resolve-conflicts",
   "rh-task",
+  "smoke-testing",
 ];
 function skill(base, name, bytes) {
   const directory = join(base, name);
@@ -132,7 +133,16 @@ for (const name of names) {
   const selected = result.skills.find((skill) => skill.name === name);
   assert.equal(selected?.filePath, expected, name);
   assert.deepEqual(readFileSync(selected.filePath), readFileSync(expected));
+  assert.deepEqual(
+    readFileSync(selected.filePath),
+    readFileSync(join(repo, "src-tauri/harness-skills/.agents/skills", name, "SKILL.md")),
+    "materialized package must match current source bytes",
+  );
 }
+const smokeSkill = result.skills.find((skill) => skill.name === "smoke-testing");
+assert.match(smokeSkill.description, /new epic/);
+assert.match(smokeSkill.description, /materially adjusted/);
+assert.match(smokeSkill.description, /Ordinary execution/);
 assert(result.skills.some((skill) => skill.filePath === custom));
 assert(result.skills.some((skill) => skill.filePath === plugin));
 const manifest = JSON.parse(readFileSync(join(packageRoot, "package.json")));
@@ -144,6 +154,10 @@ assert(!promptResult.prompts.some((p) => p.filePath.startsWith(`${packageRoot}/`
 assert(promptResult.prompts.some((p) => p.filePath === customPrompt));
 const repeated = await load({ additionalExtensionPaths: [packageRoot] });
 assert(!repeated.getPrompts().prompts.some((p) => p.name === "rh-hygiene"));
+assert.equal(
+  repeated.getSkills().skills.find((skill) => skill.name === "smoke-testing")?.filePath,
+  smokeSkill.filePath,
+);
 // Fresh and resumed loader generations must not depend on a legacy command copy.
 assert(!existsSync(join(cwd, ".agents/commands")));
 const legacyCommand = prompt(join(cwd, ".agents/commands"), "rh-hygiene", "UNCHANGED LEGACY");
@@ -191,6 +205,7 @@ console.log(
       packageRoot,
       fixture,
       bundledNames: names,
+      smokeDesignTrigger: smokeSkill.description,
       selected: result.skills.map((s) => ({ name: s.name, path: s.filePath })),
       collisions: result.diagnostics.filter((d) => d.type === "collision").length,
       customAndLegacyBytes: "unchanged",

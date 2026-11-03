@@ -20,6 +20,7 @@ describe("app-owned harness skill packaging", () => {
       "rh-gh-git-fleet",
       "rh-resolve-conflicts",
       "rh-task",
+      "smoke-testing",
     ]);
     for (const name of names) {
       const path = `.agents/skills/${name}/SKILL.md`;

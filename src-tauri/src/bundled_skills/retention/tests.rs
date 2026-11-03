@@ -28,6 +28,9 @@ fn seed(cache: &Path, serial: usize, legacy: bool, prompt: bool) -> PathBuf {
             )
         })
         .collect();
+    // Every retained fixture predates the ninth skill; old inventory must coexist
+    // without rewriting bytes or weakening exact current-generation validation.
+    assets.retain(|(p, _)| *p != ".agents/skills/smoke-testing/SKILL.md");
     if prompt {
         // Model the pre-removal format independently of the production inventory.
         // Synthetic retained bytes, not a copy of the retired shipped template.
@@ -108,9 +111,13 @@ fn retired_prompt_generations_coexist_with_prompt_free_current_generation() {
     let old_short = seed(&cache, 2, false, true);
     let older_without_prompt = seed(&cache, 3, true, false);
     let before = fs::read(old_long.join("prompts/rh-hygiene.md")).unwrap();
+    assert!(!old_long.join(".agents/skills/smoke-testing").exists());
     let current = materialize(support.path()).unwrap();
     assert_eq!(materialize(support.path()).unwrap(), current);
     assert!(!current.join("prompts").exists());
+    assert!(current
+        .join(".agents/skills/smoke-testing/SKILL.md")
+        .is_file());
     assert_eq!(inventory(&cache).unwrap().len(), 4);
     assert_eq!(
         fs::read(old_long.join("prompts/rh-hygiene.md")).unwrap(),
