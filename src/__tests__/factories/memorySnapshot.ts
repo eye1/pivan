@@ -1,3 +1,4 @@
+import type { PiMemoryObservation } from "../../shared/diagnostics";
 import type { MemorySnapshot } from "../../services/workspace";
 
 export const footprintBucket = (count: number, totalKb: number, largestKb = totalKb) => ({
@@ -5,6 +6,17 @@ export const footprintBucket = (count: number, totalKb: number, largestKb = tota
   totalKb,
   largestKb,
 });
+export function piMemory(overrides: Partial<PiMemoryObservation> = {}): PiMemoryObservation {
+  return {
+    scope: "pi-and-tools",
+    status: "available",
+    totalKb: 320 * 1024,
+    processCount: 3,
+    measuredAtMs: Date.now(),
+    appIdentity: "1234:birth",
+    ...overrides,
+  };
+}
 export function memorySnapshot(overrides: Partial<MemorySnapshot> = {}): MemorySnapshot {
   return {
     appPid: 1234,

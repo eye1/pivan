@@ -201,9 +201,15 @@ button.harness-divergence-indicator--repair:focus-visible {
   white-space: normal;
 }
 
-.memory-details-caption {
+.memory-details-caption,
+.memory-secondary {
   font-size: 11px;
   color: var(--text-soft);
+}
+
+.memory-secondary {
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
 }
 
 .memory-sparkline {
