@@ -863,6 +863,9 @@ button.task-inline-link {
 .cockpit-timing-idle {
   color: #c3a6e8;
 }
+.cockpit-timing-unknown {
+  color: #a6adb7;
+}
 .cockpit-timing-slice {
   stroke: currentColor;
 }

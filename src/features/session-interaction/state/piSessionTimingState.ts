@@ -5,6 +5,8 @@ import {
   type PiSessionTiming,
   type PiTimingBaseline,
   validTimingBaseline,
+  validTimingTotals,
+  type PiTimingPhase,
 } from "../../../shared/piSessionTiming";
 import type { PiResponseObservation } from "../../../shared/piResponseMeasurement";
 import type { PiRpcSessionState, PiRpcState } from "./piRpcSlice";
@@ -59,10 +61,51 @@ export function recoverTimingBaseline(state: PiRpcState, action: PayloadAction<P
       : session.isRunning && session.activeQuestion?.id === pending.questionId);
   session.sessionTiming = {
     totals: { ...baseline.totals },
+    observed: baseline.observed !== false,
+    durableRestored: baseline.durableRestored,
+    durableCovered: baseline.durableRestored ? { ...baseline.totals } : undefined,
     phase: current?.phase ?? null,
     boundaryAt: at,
     modelPhase: current?.modelPhase ?? null,
     pendingIdle: matchingIdle ? { ...pending } : (current?.pendingIdle ?? null),
+  };
+}
+
+/** Once-only durable baseline plus fresh local contributions; never an offline clock. */
+export function receiveDurableTiming(
+  state: PiRpcState,
+  action: PayloadAction<{
+    sessionId: string;
+    sessionPath: string;
+    connectionGeneration: number;
+    totals: Record<PiTimingPhase, number> | null;
+  }>,
+) {
+  const { sessionId, sessionPath, connectionGeneration, totals } = action.payload;
+  const session = state.sessions[sessionId];
+  if (
+    !session?.isConnected ||
+    session.activeSessionPath !== sessionPath ||
+    session.connectionGeneration !== connectionGeneration ||
+    session.timingRestoreApplied ||
+    (totals !== null && !validTimingTotals(totals))
+  )
+    return;
+  if (!session.sessionTiming) observeTiming(session);
+  const current = session.sessionTiming;
+  if (!current) return;
+  const merged = { ...current.totals };
+  if (totals) {
+    for (const key of ["idle", "wait", "stream", "tool"] as const)
+      merged[key] += Math.max(0, totals[key] - (current.durableCovered?.[key] ?? 0));
+    if (!validTimingTotals(merged)) return;
+  }
+  session.timingRestoreApplied = true;
+  session.sessionTiming = {
+    ...current,
+    totals: merged,
+    observed: totals !== null || current.observed !== false,
+    durableRestored: true,
   };
 }
 

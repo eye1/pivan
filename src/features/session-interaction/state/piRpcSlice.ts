@@ -28,6 +28,7 @@ import {
   observeQuestionAnswer,
   receiveTimingMeasurement,
   recoverTimingBaseline,
+  receiveDurableTiming,
 } from "./piSessionTimingState";
 import { recordToolExecution } from "./piToolExecutionState";
 import { receiveToolResult, type CompletedToolResult } from "./piToolResultState";
@@ -83,8 +84,10 @@ export type PiRpcSessionState = ContextFacts & {
   lastAssistantOutcomeKey?: string;
   activeSessionPath?: string | null;
   responseMeasurement?: PiResponseObservation;
-  /** Transient current-connection totals; independent of activity retention and native storage. */
+  /** Canonical observed phase totals; independent of activity retention/call statistics. */
   sessionTiming?: PiSessionTiming;
+  /** Per-connection/path restore fence, consumed by the timing persistence adapter. */
+  timingRestoreApplied?: boolean;
   /** Live-only phase facts; history and transcript clearing never reconstruct these. */
   liveResponse?: {
     phase: "unknown" | "waiting" | "streaming" | "settling" | "paused";
@@ -148,6 +151,7 @@ export const piRpcSlice = createSlice({
   reducers: {
     responseMeasurementReceived: receiveTimingMeasurement,
     recoveryTimingApplied: recoverTimingBaseline,
+    durableTimingReceived: receiveDurableTiming,
     sessionConnecting: startSessionConnection,
 
     toolBoundaryGuardRequested: requestToolBoundaryGuard,

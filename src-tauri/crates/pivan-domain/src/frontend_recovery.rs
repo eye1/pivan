@@ -89,6 +89,10 @@ pub struct TimingBaseline {
     pub generation: u64,
     pub totals: TimingTotals,
     pub pending_idle: Option<PendingIdle>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub durable_restored: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub observed: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

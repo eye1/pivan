@@ -1121,6 +1121,47 @@ pub(crate) fn stop_task_retention_scheduler(
 // ── Pi RPC commands ──
 
 #[tauri::command]
+pub(crate) async fn read_session_timing(
+    session_id: String,
+    session_path: String,
+    state: State<'_, RpcGlobalState>,
+    app: AppHandle,
+) -> Result<pi_rpc_ops::timing_storage::TimingRead, String> {
+    let owner = state.timing_owner(&session_id)?;
+    let root = app
+        .path()
+        .app_data_dir()
+        .map_err(|_| "Timing storage unavailable")?
+        .join("session-timing/v1");
+    tauri::async_runtime::spawn_blocking(move || {
+        pi_rpc_ops::timing_storage::read(owner, &root, &session_path)
+    })
+    .await
+    .map_err(|_| "Timing read interrupted")?
+}
+
+#[tauri::command]
+pub(crate) async fn write_session_timing(
+    session_id: String,
+    session_path: String,
+    snapshot: pi_rpc_ops::timing_storage::TimingWrite,
+    state: State<'_, RpcGlobalState>,
+    app: AppHandle,
+) -> Result<u64, String> {
+    let owner = state.timing_owner(&session_id)?;
+    let root = app
+        .path()
+        .app_data_dir()
+        .map_err(|_| "Timing storage unavailable")?
+        .join("session-timing/v1");
+    tauri::async_runtime::spawn_blocking(move || {
+        pi_rpc_ops::timing_storage::write(owner, &root, &session_path, snapshot)
+    })
+    .await
+    .map_err(|_| "Timing write interrupted")?
+}
+
+#[tauri::command]
 pub(crate) fn set_tool_boundary_guard_enabled(
     session_id: String,
     enabled: bool,

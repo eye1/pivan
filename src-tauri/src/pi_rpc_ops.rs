@@ -56,6 +56,9 @@ pub(crate) struct PiRpcSessionHandle {
 
 impl Drop for PiRpcSessionHandle {
     fn drop(&mut self) {
+        if let Ok(mut recovery) = self.recovery.lock() {
+            recovery.close_timing();
+        }
         if let Some(path) = &self.shell_context_path {
             let _ = fs::remove_file(path);
             crate::managed_python::cleanup(path);
@@ -261,6 +264,15 @@ impl RpcGlobalState {
         Ok(guard.enabled())
     }
 
+    pub(crate) fn timing_owner(&self, session_id: &str) -> Result<recovery::Shared, String> {
+        self.0
+            .lock()
+            .map_err(|_| "Timing registry unavailable")?
+            .get(session_id)
+            .map(|handle| handle.recovery.clone())
+            .ok_or_else(|| "Timing target is not live".into())
+    }
+
     pub(crate) fn new() -> Self {
         RpcGlobalState(Arc::new(Mutex::new(HashMap::new())))
     }
@@ -301,6 +313,8 @@ pub(crate) mod notification;
 mod ownership;
 #[path = "pi_live/recovery.rs"]
 pub(crate) mod recovery;
+#[path = "pi_live/timing_storage.rs"]
+pub(crate) mod timing_storage;
 #[path = "pi_live/wire.rs"]
 mod wire;
 use events::{EventLoopEmitter, PendingFileEditMap, ToolCallAccumulator};
