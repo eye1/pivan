@@ -863,6 +863,9 @@ button.task-inline-link {
 .cockpit-timing-idle {
   color: #c3a6e8;
 }
+.cockpit-timing-unknown {
+  color: #a6adb7;
+}
 .cockpit-timing-slice {
   stroke: currentColor;
 }
@@ -988,6 +991,28 @@ button.task-inline-link {
 .cockpit-context-treemap .cockpit-context-placeholder {
   fill: #34383f;
   stroke: #555b65;
+}
+
+.cockpit-context-used:focus-visible,
+.cockpit-context-composition dl > div:focus-visible {
+  outline: 1px solid var(--text-soft);
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
+.cockpit-context-tooltip {
+  position: fixed;
+  z-index: 1000;
+  max-width: min(280px, calc(100vw - 16px));
+  box-sizing: border-box;
+  padding: 6px 8px;
+  border: 1px solid #555b65;
+  border-radius: 4px;
+  background: #25272b;
+  color: var(--text-heading);
+  font-size: 11px;
+  line-height: 1.4;
+  box-shadow: 0 3px 10px #0006;
 }
 
 .cockpit-context-used strong {

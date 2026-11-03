@@ -4,9 +4,11 @@ import { Provider } from "react-redux";
 import { store } from "./store/store";
 import App from "./App";
 import "./lib/promptTemplateCompatibility";
-import { startFrontendRecovery } from "./app/frontendRecovery";
+import { startFrontendRecovery, sessionRecovery } from "./app/frontendRecovery";
+import { startSessionTimingPersistence } from "./features/session-interaction/state/piTimingPersistence";
 
 startFrontendRecovery(store);
+startSessionTimingPersistence(store, (id) => Boolean(sessionRecovery(id)));
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>

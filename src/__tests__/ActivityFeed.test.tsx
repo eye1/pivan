@@ -80,6 +80,37 @@ afterEach(() => {
 });
 
 describe("ActivityFeed", () => {
+  it.each([1, 2])("renders a mixed input count once beside unchanged text (%i)", (imageCount) => {
+    const { container } = renderFeed([
+      { type: "user-input", text: "Original prompt", imageCount, ts: 1 },
+    ]);
+    expect(screen.getByText("Original prompt")).toBeInTheDocument();
+    const marker = screen.getByText(
+      `${imageCount} ${imageCount === 1 ? "image" : "images"} attached`,
+    );
+    expect(marker.closest(".pi-entry-user")).toHaveTextContent("Original prompt");
+    expect(container.querySelectorAll(".pi-entry-image-count")).toHaveLength(1);
+  });
+
+  it.each([undefined, 0, -1, 1.5, NaN, Infinity])(
+    "does not fabricate a count for absent/invalid metadata (%s)",
+    (imageCount) => {
+      const { container } = renderFeed([
+        { type: "user-input", text: "Legacy text", imageCount, ts: 1 },
+      ]);
+      expect(screen.getByText("Legacy text")).toBeInTheDocument();
+      expect(container.querySelector(".pi-entry-image-count")).toBeNull();
+    },
+  );
+
+  it.each(["1 image attached", "2 images attached"])(
+    "preserves literal/image-only text without duplicate metadata: %s",
+    (text) => {
+      const { container } = renderFeed([{ type: "user-input", text, ts: 1 }]);
+      expect(screen.getAllByText(text)).toHaveLength(1);
+      expect(container.querySelector(".pi-entry-image-count")).toBeNull();
+    },
+  );
   it("renders completed table messages through the real Session body but leaves running text literal", () => {
     const completed = renderFeed([{ type: "text", delta: piMarkdownTables, ts: 1 }]);
     expect(screen.getAllByRole("table")).toHaveLength(2);

@@ -38,13 +38,13 @@ fn generation() -> u64 {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct Identity {
+pub(super) struct Identity {
     transcript: String,
     workspace: String,
     header_id: String,
 }
 impl Identity {
-    fn read(path: &Path, workspace: &Path) -> Result<Self, String> {
+    pub(super) fn read(path: &Path, workspace: &Path) -> Result<Self, String> {
         if !path.is_absolute() || !workspace.is_absolute() {
             return Err("Nonabsolute session identity".into());
         }
@@ -92,7 +92,14 @@ impl Identity {
             header_id: header_id.into(),
         })
     }
-    fn filename(&self) -> String {
+    pub(super) fn revalidate(&self) -> Result<(), String> {
+        if Self::read(Path::new(&self.transcript), Path::new(&self.workspace))? != *self {
+            return Err("Saved session identity changed".into());
+        }
+        Ok(())
+    }
+
+    pub(super) fn filename(&self) -> String {
         let mut hash = Sha256::new();
         for field in [&self.transcript, &self.workspace, &self.header_id] {
             hash.update((field.len() as u64).to_le_bytes());

@@ -223,6 +223,8 @@ pub fn run() {
             transport::pi_rpc_start_session,
             transport::set_tool_boundary_guard_enabled,
             transport::get_tool_boundary_guard_enabled,
+            transport::read_session_timing,
+            transport::write_session_timing,
             transport::pi_rpc_update_session_shell_context,
             transport::pi_rpc_task_created_snapshot,
             transport::pi_rpc_task_ready,

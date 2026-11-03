@@ -274,7 +274,7 @@ it("projects confirmed tool-union timing without the removed live-status row", a
     expect(screen.queryByLabelText("Live AI session status")).toBeNull();
     expect(
       statistics.querySelectorAll(".cockpit-call-statistics-metrics dt, .cockpit-timing dt"),
-    ).toHaveLength(10);
+    ).toHaveLength(11);
     expect(statistics.textContent).toContain("Tool execute0s");
     expect(store.getState().piRpc.sessions["rpc-1"].sessionTiming?.phase).toBe("tool");
 
@@ -1935,7 +1935,7 @@ describe("TaskCockpitPane — with data", () => {
         row.querySelectorAll(".cockpit-call-statistics-metrics, .cockpit-timing"),
         (region) => region.textContent,
       ).join(""),
-    ).not.toContain("Unknown");
+    ).toContain("Unknown");
     expect(row.querySelector(".cockpit-context-composition")).toHaveTextContent("Unavailable");
     expect(row.querySelector(".cockpit-context-basis")).toBeNull();
     expect(row.textContent).not.toContain("N/A");

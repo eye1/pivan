@@ -339,6 +339,12 @@
   max-width: 80%;
 }
 
+.pi-entry-image-count {
+  display: block;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
 /* ── Collapsible entry wrapper ── */
 
 .pi-entry-collapsible {

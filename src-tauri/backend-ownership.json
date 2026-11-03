@@ -279,6 +279,7 @@
         "src/pi_live/events.rs",
         "src/pi_live/measurement.rs",
         "src/pi_live/measurement_storage.rs",
+        "src/pi_live/timing_storage.rs",
         "src/pi_live/wire.rs",
         "src/pi_rpc_ops.rs",
         "src/session_id_ops.rs",
@@ -741,6 +742,12 @@
       "crates/pivan-domain/src/frontend_recovery.rs": {
         "owner": "domain:frontend_recovery",
         "reason": "Keep checkpoint validation and document/workspace stale-write policy in the pure owner."
+      }
+    },
+    "src/pi_live/timing_storage.rs": {
+      "crates/pivan-domain/src/frontend_recovery.rs": {
+        "owner": "domain:frontend_recovery",
+        "reason": "Reuse the validated four-number timing DTO shared with same-native capture; durable storage remains a separate native snapshot adapter with no second phase clock."
       }
     },
     "src/pi_live/recovery.rs": {
@@ -1921,6 +1928,10 @@
       "src/pi_live/recovery.rs": {
         "owner": "outer:pi-live",
         "reason": "Compose read-only current-workspace inventory and attach operations; no start, admission, prompt or configuration capability."
+      },
+      "src/pi_live/timing_storage.rs": {
+        "owner": "outer:pi-live",
+        "reason": "Typed asynchronous numeric timing read/write commands delegate to the live-identity-validated snapshot adapter; no timing clock, navigation or task authority."
       },
       "src/artifact_backup.rs": {
         "owner": "outer:artifact-backup",

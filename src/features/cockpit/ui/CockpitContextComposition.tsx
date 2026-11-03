@@ -1,4 +1,5 @@
-import type { CSSProperties } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
+import { createPortal } from "react-dom";
 import { layoutContextTreemap } from "../domain/contextTreemap";
 import {
   projectContext,
@@ -32,6 +33,76 @@ const COLORS: Record<ContextSegmentId, string> = {
 };
 
 export function CockpitContextComposition({ sample }: { sample?: ContextComposition | null }) {
+  const descriptionId = useId();
+  const [disclosure, setDisclosure] = useState<{
+    id: string;
+    anchor: Element;
+    sample: typeof sample;
+  } | null>(null);
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cancelClose = () => {
+    if (closeTimer.current !== null) clearTimeout(closeTimer.current);
+    closeTimer.current = null;
+  };
+  const dismiss = () => {
+    cancelClose();
+    setDisclosure(null);
+  };
+  const active = disclosure?.sample === sample ? disclosure : null;
+  useEffect(() => {
+    if (!active) return;
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setDisclosure(null);
+    };
+    const close = () => setDisclosure(null);
+    const initial = active.anchor.getBoundingClientRect();
+    const observer =
+      typeof ResizeObserver === "undefined"
+        ? null
+        : new ResizeObserver(() => {
+            const current = active.anchor.getBoundingClientRect();
+            if (
+              current.x !== initial.x ||
+              current.y !== initial.y ||
+              current.width !== initial.width ||
+              current.height !== initial.height
+            )
+              close();
+          });
+    observer?.observe(active.anchor);
+    const section = active.anchor.closest(".cockpit-context-composition");
+    if (section) observer?.observe(section);
+    document.addEventListener("keydown", onEscape);
+    document.addEventListener("scroll", close, true);
+    window.addEventListener("resize", close);
+    return () => {
+      observer?.disconnect();
+      document.removeEventListener("keydown", onEscape);
+      document.removeEventListener("scroll", close, true);
+      window.removeEventListener("resize", close);
+    };
+  }, [active]);
+  useEffect(
+    () => () => {
+      if (closeTimer.current !== null) clearTimeout(closeTimer.current);
+    },
+    [],
+  );
+  const reveal = (event: { currentTarget: Element }) => {
+    cancelClose();
+    const anchor = event.currentTarget;
+    const id = anchor.getAttribute("data-context-disclosure")!;
+    setDisclosure({ id, anchor, sample });
+  };
+  const trigger = {
+    onMouseEnter: reveal,
+    onMouseLeave: () => {
+      cancelClose();
+      closeTimer.current = setTimeout(() => setDisclosure(null), 120);
+    },
+    onFocus: reveal,
+    onBlur: dismiss,
+  };
   const projection = projectContext(sample);
   const reasons = sample?.estimate?.reasons ?? [];
   const unknown = (id: ContextSegmentId) =>
@@ -49,28 +120,56 @@ export function CockpitContextComposition({ sample }: { sample?: ContextComposit
           ? "Stale · read unavailable"
           : null;
   const status = projection
-    ? `Estimated${freshness ? ` · ${freshness}` : ""}`
+    ? freshness
     : sample?.state === "updating"
       ? "Unavailable · Updating"
       : "Unavailable";
-  return (
-    <section
-      className="cockpit-context-composition"
-      aria-label="Context composition"
-      title={
-        sample?.identity
-          ? `Observed ${sample.identity.model} · Pi ${sample.identity.logicalSessionId} · context generation ${sample.identity.requestGeneration}${sample.sampledAt ? ` · ${new Date(sample.sampledAt).toISOString()}` : ""}`
-          : undefined
+  const segments =
+    projection?.segments ??
+    Object.keys(CATEGORY_LABELS).map((id) => ({ id: id as ContextSegmentId, percent: 0 }));
+  const displayValue = (id: ContextSegmentId) => {
+    const percent = projection?.segments.find((segment) => segment.id === id)?.percent;
+    return percent !== undefined && !unknown(id) ? `${percent.toFixed(1)}%` : "—";
+  };
+  const descriptions = [
+    {
+      id: "header",
+      text: projection
+        ? [
+            "Estimated context composition.",
+            sample?.estimate?.partial && "Partial attribution.",
+            projection.scaled &&
+              "Category estimates scaled to observed occupancy; Empty unchanged.",
+            freshness && `${freshness}.`,
+          ]
+            .filter(Boolean)
+            .join(" ")
+        : (status ?? "Unavailable"),
+    },
+    ...segments.map(({ id }) => ({ id, text: `${CATEGORY_LABELS[id]} · ${displayValue(id)}` })),
+  ];
+  const anchor = active?.anchor.getBoundingClientRect();
+  const position: CSSProperties | undefined = anchor
+    ? {
+        left: Math.max(8, Math.min(anchor.left, window.innerWidth - 288)),
+        ...(anchor.bottom + 100 < window.innerHeight
+          ? { top: anchor.bottom + 6 }
+          : { bottom: window.innerHeight - anchor.top + 6 }),
       }
-    >
+    : undefined;
+  return (
+    <section className="cockpit-context-composition" aria-label="Context composition">
       <header>
-        <span className="cockpit-context-used">
+        <span
+          className="cockpit-context-used"
+          tabIndex={0}
+          data-context-disclosure="header"
+          aria-describedby={`${descriptionId}-header`}
+          {...trigger}
+        >
           Used <strong>{projection ? `${projection.usedPercent.toFixed(1)}%` : "—"}</strong>
         </span>
-        <span aria-label={`Context freshness: ${status}`}>
-          {status}
-          {projection && sample?.estimate?.partial ? " · partial attribution" : ""}
-        </span>
+        {status && <span aria-label={`Context freshness: ${status}`}>{status}</span>}
       </header>
       <div className="cockpit-context-composition-body">
         <svg className="cockpit-context-treemap" viewBox="0 0 120 100" aria-hidden="true">
@@ -79,6 +178,8 @@ export function CockpitContextComposition({ sample }: { sample?: ContextComposit
               <rect
                 key={tile.id}
                 data-category={tile.id}
+                data-context-disclosure={tile.id}
+                {...trigger}
                 x={tile.x}
                 y={tile.y}
                 width={tile.width}
@@ -97,29 +198,47 @@ export function CockpitContextComposition({ sample }: { sample?: ContextComposit
               : "Estimated shares of total model capacity"
           }
         >
-          {(
-            projection?.segments ??
-            Object.keys(CATEGORY_LABELS).map((id) => ({ id: id as ContextSegmentId, percent: 0 }))
-          ).map(({ id, percent }) => (
-            <div key={id} style={{ "--context-color": COLORS[id] } as CSSProperties}>
+          {segments.map(({ id }) => (
+            <div
+              key={id}
+              tabIndex={0}
+              data-context-disclosure={id}
+              aria-describedby={`${descriptionId}-${id}`}
+              {...trigger}
+              style={{ "--context-color": COLORS[id] } as CSSProperties}
+            >
               <dt>{CATEGORY_LABELS[id]}</dt>
-              <dd>{projection && !unknown(id) ? `${percent.toFixed(1)}%` : "—"}</dd>
+              <dd>{displayValue(id)}</dd>
             </div>
           ))}
         </dl>
       </div>
-      {(projection?.overflow ||
-        projection?.scaled ||
-        reasons.includes("unsupported-system-reset")) && (
+      {(projection?.overflow || reasons.includes("unsupported-system-reset")) && (
         <span className="cockpit-context-exception">
           {[
             projection?.overflow && "Over capacity · chart clamped",
-            projection?.scaled && "Scaled to occupancy",
             reasons.includes("unsupported-system-reset") && "Loadout unavailable",
           ]
             .filter(Boolean)
             .join(" · ")}
         </span>
+      )}
+      {createPortal(
+        descriptions.map(({ id, text }) => (
+          <span
+            key={id}
+            id={`${descriptionId}-${id}`}
+            role="tooltip"
+            hidden={active?.id !== id}
+            className="cockpit-context-tooltip"
+            style={position}
+            onMouseEnter={cancelClose}
+            onMouseLeave={dismiss}
+          >
+            {text}
+          </span>
+        )),
+        document.body,
       )}
     </section>
   );

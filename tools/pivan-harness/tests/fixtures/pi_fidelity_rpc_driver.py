@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Provider-free Pi 1.5.0 wire-shape fixture; no real execution/timing claims."""
 import json
+from datetime import datetime, timezone
 import os
 from pathlib import Path
 import sys
@@ -29,7 +30,7 @@ def main():
     def persist(message):
         with session.open("a") as file:
             file.write(json.dumps({"type": "message", "id": str(uuid.uuid4()), "parentId": None,
-                                   "timestamp": "2026-11-03T10:00:00Z", "message": message}) + "\n")
+                                   "timestamp": datetime.now(timezone.utc).isoformat(), "message": message}) + "\n")
 
     if not session.exists():
         session.write_text(json.dumps({"type": "session", "version": 3, "id": identity, "cwd": str(workspace)}) + "\n")
@@ -42,6 +43,17 @@ def main():
         data = {}
         if kind == "set_session_name":
             name = request["name"]
+        elif kind in ("switch_session", "resume_session"):
+            candidate = Path(request["sessionPath"]).resolve()
+            candidate.relative_to(folder.resolve())
+            header = json.loads(candidate.read_text().splitlines()[0])
+            if header.get("type") != "session" or header.get("cwd") != str(workspace):
+                raise ValueError("Foreign fidelity saved session")
+            session = candidate
+            identity = header["id"]
+            active = False
+        elif kind == "get_entries":
+            data = {"entries": [json.loads(line) for line in session.read_text().splitlines()[1:]]}
         elif kind == "get_state":
             data = {"sessionId": identity, "sessionFile": str(session), "sessionName": name,
                     "isStreaming": active, "isCompacting": False, "pendingMessageCount": 0,
