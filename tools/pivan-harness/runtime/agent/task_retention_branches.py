@@ -260,11 +260,11 @@ def live_candidates(root, associations, retention, budget, now):
         name = repo.get("name")
         if name in budget.contexts:
             provider = budget.contexts[name]["provider"].lower()
-            group = budget.groups.setdefault(provider, {"features": {}, "tasks": {}, "hints": {}, "pairs": {}, "bases": set(), "invalid": False})
+            group = budget.groups.setdefault(provider, {"features": {}, "tasks": {}, "hints": {}, "pairs": {}, "bases": set()})
             feature, base = repo.get("featureBranch"), base_branch(repo.get("baseBranch"))
-            if not isinstance(base, str) or not base or (feature is not None and not isinstance(feature, str)):
-                group["invalid"] = True
-            if isinstance(base, str):
+            # Keep positive claims even on incomplete rows; unrelated absence
+            # is not a wildcard veto. Validate essentials on the selected owner.
+            if isinstance(base, str) and base:
                 group["bases"].add(base)
             if isinstance(feature, str) and feature:
                 group["features"].setdefault(feature, set()).add(task)
@@ -291,7 +291,7 @@ def candidate_repository(root, name, ref, associations, budget):
     context = budget.contexts[name]
     branch = ref.removeprefix("refs/heads/")
     group = budget.groups[context["provider"].lower()]
-    if group["invalid"] or branch in budget.unresolved_claims:
+    if branch in budget.unresolved_claims:
         raise ValueError("incomplete essential repository/competing identity; preserve")
     if branch == context["default"] or branch.lower().split("/", 1)[0] in SHARED:
         raise ValueError("default/base/shared branch excluded")
@@ -322,8 +322,13 @@ def candidate_repository(root, name, ref, associations, budget):
         raise ValueError("missing current repository/task association; preserve")
     task = next(iter(owners))
     matches = [repo for repo in group["tasks"][task] if (repo.get("featureBranch") == branch if exact else True)]
-    bases = {base_branch(repo.get("baseBranch")) for repo in matches}
-    if len(bases) != 1 or not all(isinstance(base, str) and base for base in bases):
+    if any(not isinstance(base_branch(repo.get("baseBranch")), str)
+           or not base_branch(repo.get("baseBranch"))
+           or (repo.get("featureBranch") is not None and not isinstance(repo["featureBranch"], str))
+           for repo in matches):
+        raise ValueError("malformed essential current repository association; preserve")
+    bases = {base_branch(repo["baseBranch"]) for repo in matches}
+    if len(bases) != 1:
         raise ValueError("malformed essential current repository association; preserve")
     repo = {**matches[0], "name": name, "featureBranch": branch}
     return task, repo

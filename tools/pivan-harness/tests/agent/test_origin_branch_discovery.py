@@ -229,7 +229,7 @@ def test_full_pair_fallback_and_conservative_legacy_collision(branch_fixture, br
     assert any(row["state"] == "eligible" for row in found) == eligible, found
 
 
-@pytest.mark.parametrize("claim", ["same-owner", "explicit-other", "base", "null-base"])
+@pytest.mark.parametrize("claim", ["same-owner", "explicit-other", "base", "null-base", "selected-null-base"])
 def test_same_origin_alias_exact_discovery_and_protective_claims(branch_fixture, monkeypatch, claim):
     branches, root, task, primary, _, metadata, _ = branch_fixture
     original = branches.repository
@@ -250,15 +250,18 @@ def test_same_origin_alias_exact_discovery_and_protective_claims(branch_fixture,
             alias.update(baseBranch="origin/" + branch, featureBranch=None)
         elif claim == "null-base":
             alias.update(baseBranch=None, featureBranch=None)
+        elif claim == "selected-null-base":
+            metadata["repositories"][0]["baseBranch"] = None
+            alias.update(featureBranch=None)
         (other / "kanban.json").write_text(json.dumps({**metadata, "repositories": [alias]}))
     (task / "kanban.json").write_text(json.dumps(metadata))
     before = git(primary, "show-ref"), (primary / ".git/config").read_bytes()
     packet = (task / "kanban.json").read_bytes()
     result = rows(branch_fixture, apply=True)
     found = [row for row in result if row.get("ref") == "refs/heads/" + branch]
-    assert any(row["state"] == "deleted" for row in found) == (claim == "same-owner"), found
-    if claim == "null-base":
-        assert any("incomplete essential" in row.get("reason", "") for row in found)
+    assert any(row["state"] == "deleted" for row in found) == (claim in ("same-owner", "null-base")), found
+    if claim == "selected-null-base":
+        assert any("malformed essential" in row.get("reason", "") for row in found)
     assert before == (git(primary, "show-ref"), (primary / ".git/config").read_bytes())
     assert packet == (task / "kanban.json").read_bytes()
 
