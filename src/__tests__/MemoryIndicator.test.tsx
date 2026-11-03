@@ -78,6 +78,40 @@ describe("MemoryIndicator", () => {
     vi.useRealTimers();
     Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
   });
+  it("opens directly from the native memory button and returns focus without a separate icon", async () => {
+    mockGetMemorySnapshot.mockResolvedValue(snapshot());
+    const view = render(<MemoryIndicator />);
+    await act(async () => {});
+    const button = indicator();
+    expect(button.tagName).toBe("BUTTON");
+    expect(button).toHaveAttribute("type", "button");
+    expect(button).toHaveAttribute("aria-haspopup", "dialog");
+    expect(button).toHaveAttribute("aria-expanded", "false");
+    expect(view.container.querySelector(".status-details-toggle")).toBeNull();
+    expect(button.querySelector("button")).toBeNull();
+    act(() => button.focus());
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(button);
+    expect(screen.getByRole("dialog")).toHaveFocus();
+    expect(button).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("img", { name: /Physical footprint history/ })).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole("button", { name: "Copy values" }), { key: "Escape" });
+    expect(button).toHaveFocus();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(button);
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(button).toHaveFocus();
+    fireEvent.click(button);
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(button);
+    view.rerender(<MemoryIndicator visible={false} />);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    view.rerender(<MemoryIndicator />);
+    expect(indicator()).toHaveAttribute("aria-expanded", "false");
+    expect(mockGetMemorySnapshot).toHaveBeenCalledTimes(1);
+  });
+
   it("shows subordinate Pi + tools without adding it to the primary total or chart, copy and ARIA agree", async () => {
     mockGetMemorySnapshot.mockImplementation(() =>
       Promise.resolve(snapshot({ piMemory: piMemory() })),
@@ -245,7 +279,7 @@ describe("MemoryIndicator", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     mounted.rerender(<MemoryIndicator visible />);
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(screen.getByRole("button", { name: /App memory footprint.*Details/ })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: /^Memory 96M/ })).toHaveAttribute(
       "aria-expanded",
       "false",
     );

@@ -451,7 +451,7 @@ describe("exclusive current-connection timing", () => {
     const view = render(<CockpitCallStatistics timing={finalWait} />);
     expect(screen.getByText("Idle").nextElementSibling?.textContent).toBe("2s");
     expect(screen.getByText("Idle").parentElement?.title).toContain("Completed");
-    expect(screen.getByText("Timing details").closest("details")).toHaveTextContent("initial");
+    expect(screen.queryByText("Timing details")).toBeNull();
     act(() => vi.advanceTimersByTime(90000));
     expect(screen.getByText("Idle").nextElementSibling?.textContent).toBe("2s");
     view.unmount();
@@ -511,10 +511,8 @@ describe("exclusive current-connection timing", () => {
     // unknown context rows; removed Used and freshness add no focus stop.
     expect(row.querySelectorAll('[tabindex="0"]')).toHaveLength(22);
     expect(row.querySelector(".cockpit-call-statistics-storage")).toBeNull();
-    expect(screen.getByText("Timing details").closest("details")).not.toHaveAttribute("open");
-    expect(screen.getByText("Timing details").closest("details")).toHaveTextContent(
-      "Validated numeric checkpoints recover on Resume",
-    );
+    expect(screen.queryByText("Timing details")).toBeNull();
+    expect(row.querySelector("details, summary")).toBeNull();
     expect(row.querySelector("[aria-live]")).toBeNull();
     act(() => vi.advanceTimersByTime(2000));
     expect(screen.getByText("Model stream").nextElementSibling?.textContent).toBe("2s");

@@ -106,33 +106,6 @@ export function StorageUsageFooter() {
           </div>
         ))}
       </dl>
-      <details className="storage-usage-help">
-        <summary>About</summary>
-        <p>Bars: largest reading = full width, not disk capacity. Mixed ages; not a total.</p>
-        <p>
-          Repos/worktrees: app-wide. Other rows: this workspace. Disposable: verified scratch.
-          Evidence: all other scratch, including recovery data.
-        </p>
-        <p>
-          Allocated blocks; hard links counted once; aliases skipped. APFS blocks may be shared—not
-          exclusive or reclaimable.
-        </p>
-        <p>
-          Partial: lower bound; may omit shared links. Retained: last known. Auto refresh: five
-          minutes after completion.
-        </p>
-        {rows.some((row) => row.reasons.length) && (
-          <ul>
-            {rows
-              .filter((row) => row.reasons.length)
-              .map(({ label, reasons }) => (
-                <li key={label}>
-                  {label}: {reasons.join(", ")}
-                </li>
-              ))}
-          </ul>
-        )}
-      </details>
     </section>
   );
 }

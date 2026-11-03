@@ -1170,13 +1170,14 @@ describe("EditorArea component", () => {
       "Scheduler",
       "About Pivan",
       "memory-indicator",
-      "Open details",
     ]);
 
     const groupTitles = Array.from(toolbar?.querySelectorAll(".editor-toolbar-group") ?? []).map(
       (group) =>
-        Array.from(group.querySelectorAll("button[title]")).map(
-          (button) => button.getAttribute("title") ?? "",
+        Array.from(group.querySelectorAll("button[title]")).map((button) =>
+          button.classList.contains("memory-indicator")
+            ? "memory-indicator"
+            : (button.getAttribute("title") ?? ""),
         ),
     );
 
@@ -1184,7 +1185,7 @@ describe("EditorArea component", () => {
       ["New AI Session (⌘⇧N)", "Filters", "Velocity"],
       ["Open live cockpit (⌘5)", "Open Kanban board (⌘6)", "Open Editor (⌘7)"],
       ["App Settings", "Scheduler", "About Pivan"],
-      ["Open details"],
+      ["memory-indicator"],
     ]);
     expect(toolbar?.querySelectorAll(".editor-toolbar-divider")).toHaveLength(3);
 

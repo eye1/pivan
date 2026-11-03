@@ -10,9 +10,9 @@ RPC-session selectors; it never ingests or owns measurements.
 ## Hint and detail presentation (T1530)
 
 Incidental hover hints are short authored explanations, not clipped definitions.
-Indicators keeps complete metric definitions behind **Measurement details**, and
-phase/Total coverage behind **Timing details**. These native disclosures open only
-on activation and can be closed by activating their summary again or Escape.
+Indicators retains concise metric/timing hints, but no Measurement details or Timing
+details disclosure or replacement help control (T1538). Measurement definitions and
+coverage remain documented below.
 Response delivery chips similarly open their full definition deliberately, retaining
 live BPE versus final provider-usage distinctions and the full execution identity.
 No calculation, eligibility, refresh, saved/current-connection lifetime or unavailable
@@ -142,7 +142,7 @@ metric columns. Numeric values stay on one line; the intrinsic-width legend keep
 labels and durations together without stretching them across the panel (T1500).
 Very narrow panels reflow whole groups and use two metric columns.
 Idle is shown only in timing, not duplicated as a scalar. Total first and Response remain collected but are no longer
-rendered. Short hints remain available by pointer/focus, with full definitions behind deliberate help;
+rendered. Short hints remain available by pointer/focus without explanatory disclosures;
 measurement-coverage counts are retained in the summary data but
 not displayed beside Avg first or Output. Metric entries wrap and provide pointer/focus
 access without per-tick live announcements. Calls are distinct observed
@@ -217,7 +217,7 @@ refresh boundaries, including while a multi-step run remains active; this is not
 a streaming counter. All three components must be
 finite nonnegative numbers and their sum finite. A positive denominator with zero
 cache reads shows **0.0%**; missing/invalid usage or a zero denominator shows **—**.
-The focusable pill has a concise cache-input hint; Measurement details retains the formula, basis and refresh cadence.
+The focusable pill has a concise cache-input hint; the formula, basis and refresh cadence remain documented here.
 
 Usage is one transient Redux session fact, independent of display-activity clearing
 and native call-statistics retention. Pi session ID/path checks reject known foreign
@@ -237,7 +237,7 @@ provider benchmark. No extra polling, provider requests or persistence are added
 Indicators groups **Compactions** with the scalar metrics, before timing, only for a known positive integer;
 zero, invalid and unavailable evidence adds no entry. The compact Session bar and
 all existing measurements/storage badges are unchanged. A concise saved-session hint
-leads to Measurement details for lifetime and snapshot freshness.
+remains; lifetime and snapshot freshness are defined here, not in an inline disclosure.
 
 The total counts distinct successfully persisted manual and automatic structural
 `compaction` IDs throughout the exact selected Pi session file, including retained
@@ -358,8 +358,8 @@ offline/reset gaps and failed checkpoints remain uncovered. The same-native chec
 carries numeric coverage provenance to avoid double-adding the durable baseline; it
 retains its existing matching pending-Idle behavior, unlike a native restart.
 Cost/cache recover only from matching authoritative stats;
-unavailable Cost remains unavailable rather than fabricated zero. Timing details explains
-the bases and partial coverage; missing epochs render unavailable, measured zeros zero.
+unavailable Cost remains unavailable rather than fabricated zero. The bases and partial
+coverage are documented here; missing epochs render unavailable, measured zeros zero.
 
 ### Timing donut presentation (T1488)
 
@@ -371,7 +371,7 @@ Legacy/missing coverage shows known categories unavailable and all valid Total a
 Invalid attempted known components or Total leave Unknown unavailable; known overruns
 are never shrunk to fit Total. Unknown is derived, not a fifth live phase or saved value. Idle includes completed connected
 operator waits only; a pending wait never grows the Idle value or slice. The center keeps the reported Total and existing duration format.
-Concise pointer/focus hints and deliberately opened Timing details explain both measurement bases without incidental prose dumps
+Concise pointer/focus hints and the chart's accessible description retain the measurement basis without explanatory disclosures
 or per-tick live announcements. Legend labels and values remain readable without color.
 
 Only complete valid components and a positive valid Total can show the muted note.

@@ -64,9 +64,7 @@ describe("session statistics scalar projection", () => {
       />,
     );
     expect(statistics.summary.firstMsSum / statistics.summary.firstMeasuredCount).toBe(1000);
-    expect(screen.getByText("Measurement details").closest("details")).toHaveTextContent(
-      "summed provider-reported output",
-    );
+    expect(screen.queryByText("Measurement details")).toBeNull();
     expect(screen.getByText("1s")).toBeTruthy();
     expect(screen.queryByText("Total first")).toBeNull();
     expect(screen.queryByText("Response")).toBeNull();

@@ -984,12 +984,6 @@ button.task-inline-link {
   color: var(--text-main);
 }
 
-.cockpit-timing > .measurement-details {
-  grid-column: 1 / -1;
-  contain: inline-size;
-  width: 100%;
-}
-
 .response-measurement-details > .measurement-details-content {
   position: fixed;
   right: 8px;
