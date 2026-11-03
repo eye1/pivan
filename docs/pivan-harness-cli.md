@@ -1316,6 +1316,8 @@ rewrite historical packets, or infer install/restart/release authority.
 
 `task-scratch preserve <task> --category disposable` is a conservative producer failure safeguard, not cleanup: mark the genuine current allocation as unclassified seven-day recovery, retaining data/registration/closure. Later resolution never silently restores six-hour expiry. The scheduler distinguishes six-hour positively registered disposable effects from seven-day evidence/root/default/unclassified expiry. [Full policy and compatibility](task-scratch.md#explicit-recovery-and-disposable-categories) includes reuse, concrete toolchain exceptions and the transitional explicit-request cleanup agreement. These commands grant no install, historical migration or arbitrary deletion.
 
+`task-scratch hygiene <task> [--json] [--recovery-justification <JSON>]` is bounded read-only exact-task inspection. Exit 0 allows warnings, 2 identifies positively proven substantial generated misplacement, and 3 reports unknown/incomplete scope or proof, not a blanket close veto. It never allocates, follows source aliases, clears holds or cleans data. See [warning-first hygiene](task-scratch.md#warning-first-pre-close-hygiene) for signatures, budgets, accounting and exact invocation-scoped recovery bindings.
+
 ## Attributed task completion
 
 `task-finalize --capabilities` reports supported attributed lifecycle semantics.
@@ -1341,6 +1343,8 @@ Shared-start request/snapshot publication retains 262,144 bytes and checks encod
 payload/replay sizes before publication. Actual reads stop at cap plus one sentinel
 and refuse excess before parse; larger histories never manufacture completion authority.
 See [record budgets and matching adoption](task-successors.md#encoded-record-budgets).
+
+For each new close attempt, including dry-run, the finalizer runs [warning-first scratch hygiene](task-scratch.md#warning-first-pre-close-hygiene) once before lifecycle writes. Only positively proven substantial generated misplacement without justified recovery adds a refusal; ordinary warnings, unknown proof and incomplete/failed inspection do not certify or veto completion. Optional `--recovery-justification <JSON>` binds one current reported tree and its retained purpose, not a blanket waiver or persistent bit. Prior accepted Done/tail recovery and `--resolve-closure` skip hygiene; closure clocks and independent gates are unchanged.
 
 The finalizer checks canonical task identity, supported mutation shape, writer ownership
 and concurrent changes. Before its first lifecycle write (and in dry-run), it checks
