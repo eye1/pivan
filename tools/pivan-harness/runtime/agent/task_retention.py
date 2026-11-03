@@ -291,7 +291,8 @@ def remove_scratch(root, scratch, expected, ancestors, safety, *, before_remove=
             raise ValueError("canonical scratch/ancestor changed before traversal")
         safety.remove_tree_at(fd, scratch.name, current.st_dev,
                               allow_repository_markers=True, allow_special_entries=True,
-                              expected_identity=[current.st_dev, current.st_ino])
+                              expected_identity=[current.st_dev, current.st_ino],
+                              prepare_readonly_directories=True)
     finally:
         for fd in reversed(descriptors):
             os.close(fd)
