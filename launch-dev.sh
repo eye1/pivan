@@ -30,6 +30,8 @@ fi
 
 . "$REPO_ROOT/scripts/python_runtime.sh"
 pivan_select_python || exit $?
+. "$REPO_ROOT/scripts/cargo_worktree.sh"
+pivan_cargo_admit "$PYTHON" "$REPO_ROOT" || exit $?
 REPOSITORY_PATH_RESOLVER="$REPO_ROOT/tools/pivan-harness/runtime/repository_paths.py"
 PRIMARY_REPO=${PIVAN_PRIMARY_REPO_PATH:-$("$PYTHON" "$REPOSITORY_PATH_RESOLVER" resolve --repo pivan)}
 

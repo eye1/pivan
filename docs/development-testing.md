@@ -57,6 +57,44 @@ Guidance meaning is reviewed, not sentence-snapshotted. Tests protect machine-ob
 
 Docs-only changes use targeted formatting, `git diff --check`, link/anchor/source checks and fragment validation. Record exempt jobs as not applicable, not passed. Before failure/interruption recovery read [Isolated focused checks and failure recovery](#isolated-focused-checks-and-failure-recovery); before CI implementation/toolchain/isolation changes read the next section plus diagnostics and current source/tests.
 
+### Checkout-local compiler reuse and admission
+
+Supported preparation, non-focused local CI, `launch-dev.sh` and `build-prod.sh`
+serialize mutable checkout work with an exclusive, nonblocking `src-tauri`
+directory-inode lease. Managed smoke holds it until its supervisor settles owned
+processes; a competing writer/run refuses without killing or deleting anything.
+Nested commands reuse shell fd 9. Classification/exempt checks and `--check`
+preparation remain read-only/concurrent. Use a separate source worktree for
+simultaneous builds/runs, never a shared mutable Cargo target.
+
+Validation/build and managed smoke share the verified worktree's ordinary
+`src-tauri/target`. Cargo still validates current source/dirty/deleted/untracked
+native inputs, dependencies/locks, build scripts, features/profile/target/toolchain,
+flags and Tauri/resources. Strict warnings and nightly/stable semantics are
+unchanged; compatible dependencies can be fresh while mode/flag/config differences
+legitimately rebuild. No test or current smoke is replaced by a cache hit. Old
+scratch compiler targets are not copied, migrated or removed. Build receipts
+separate worktree-owned compiler state from run-owned runtime and evidence.
+
+Focused mode deliberately does not acquire another lease: pure/fixture diagnosis
+can run under the final profile without deadlocking its owner. For an isolated
+compiler-writing diagnostic, explicitly admit the command before writing:
+
+```bash
+/bin/bash scripts/local-full-ci.sh --focused -- /bin/bash -ec '
+  . scripts/cargo_worktree.sh
+  pivan_cargo_admit "$(command -v python3)" "$(pwd -P)"
+  cargo test --manifest-path src-tauri/Cargo.toml chosen_test -- --test-threads=1
+'
+```
+
+Admission also detects an existing raw Cargo debug/release writer through its
+output lock. Arbitrary later raw Cargo/npm/source writers are nonparticipants:
+never run them concurrently with an admitted command/smoke. This is bounded
+cooperative checkout coordination, not a scheduler or protection against arbitrary
+same-user mutation. Standalone explicit-scratch smoke keeps its routing/default
+build selection; independent worktrees retain independent runtime/port ownership.
+
 ### Adaptive validation and parallel worktrees
 
 CI cost multiplies across frequent/parallel worktrees. The advertised [delivery-engineering principle](../src-tauri/harness-skills/.agents/skills/delivery-engineering/SKILL.md#treat-ci-capacity-as-a-development-bottleneck) informs judgment, not runner redesign, test cuts, numeric budgets or mandatory benchmarks.
@@ -95,7 +133,7 @@ means source-impacting, not necessarily all jobs). Unknown/similarly named scrip
 classifier/runner changes and discovery failures remain conservative. Fast validation
 is still iteration feedback; final harness/frontend suites prove the script fixtures.
 
-Classification scratch is invocation-owned (portable trailing-X template under the existing temp root), isolated across overlapping/nested runs and cleaned on success/failure/catchable interruption. Child `TMPDIR` is unchanged; no relocation is needed. Concurrent installs/builds in one checkout remain unsafe.
+Classification scratch is invocation-owned (portable trailing-X template under the existing temp root), isolated across overlapping/nested runs and cleaned on success/failure/catchable interruption. Child `TMPDIR` is unchanged; no relocation is needed. Nonparticipating raw installs/builds in one checkout remain unsafe; supported entry points use the cooperative admission above.
 
 Local validation resolves its checkout before clearing inherited Pi routing: workspace/repository/worktree roots, task/epic/repo identity, GUI/task-created-channel routing, harness Python/runtime/package overrides, and every `PIVAN_SOURCE_*` key. It also removes `BASH_ENV` so nested test shells cannot reload session context. The same child boundary wraps test suites; fixtures may still create their own routing environment. TMPDIR, compiler/cache overrides, unrelated `PIVAN_*` build controls and the caller shell remain unchanged. Before scrubbing, the runner captures `PIVAN_HARNESS_PYTHON` when present and creates an invocation-owned `python3`-only PATH adapter. This preserves the managed venv for probes and nested Python commands without exposing session routing or selecting different Node/Git tools. The adapter is removed on exit/interruption; ordinary contributor invocations retain their original PATH. A Bash startup hook may already have executed before the runner starts; this boundary does not undo arbitrary pre-entry side effects.
 

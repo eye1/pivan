@@ -23,6 +23,8 @@ def checkout(tmp_path):
     (repo / "scripts").mkdir(parents=True)
     shutil.copy2(ROOT / "scripts/prepare_dev_checkout.sh", repo / "scripts")
     shutil.copy2(ROOT / "scripts/python_runtime.sh", repo / "scripts")
+    for name in ('cargo_worktree.py', 'cargo_worktree.sh'):
+        shutil.copy2(ROOT / 'scripts' / name, repo / 'scripts')
     runtime = repo / "tools/pivan-harness/runtime"
     runtime.mkdir(parents=True)
     for name in ("repository_paths.py", "worktree_paths.py"):
