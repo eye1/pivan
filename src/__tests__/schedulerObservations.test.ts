@@ -124,6 +124,7 @@ describe("scheduler execution facts", () => {
       ["local-check", "native"],
       ["git-background", "native"],
       ["artifact-backup", "native"],
+      ["storage-usage", "native"],
       ["retention", "native"],
       ["process-cleanup", "frontend"],
       ["heartbeat", "native"],
@@ -134,6 +135,9 @@ describe("scheduler execution facts", () => {
     ]);
     expect(SCHEDULER_JOBS.find(({ id }) => id === "local-check")?.schedule).toBe(
       "Immediate; minimum 3 min between starts",
+    );
+    expect(SCHEDULER_JOBS.find(({ id }) => id === "storage-usage")?.schedule).toBe(
+      "Initial; 5 min after completion",
     );
     expect(SCHEDULER_JOBS.find(({ id }) => id === "retention")?.schedule).toBe(
       "Immediate at open/resume; hourly after completion",
@@ -146,6 +150,7 @@ describe("scheduler execution facts", () => {
       "local-check",
       "git-background",
       "artifact-backup",
+      "storage-usage",
       "retention",
       "process-cleanup",
       "heartbeat",

@@ -74,6 +74,7 @@
   "cleanup_stale_dev_processes": ["workspace_root"],
   "query_pr_ci_status": ["pr_ref", "repo_path"],
   "get_scheduler_observations": [],
+  "get_storage_usage": ["app"],
   "query_ci_monitor_snapshot": ["app", "request"],
   "record_local_ci_history_error": ["state", "request"],
   "start_ci_monitor_scheduler": ["app", "state", "request"],

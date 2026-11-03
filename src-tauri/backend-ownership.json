@@ -2,6 +2,18 @@
   "schemaVersion": 1,
   "owners": [
     {
+      "capability": "storage-usage",
+      "layer": "outer",
+      "role": "Read-only bounded allocated-block observation, physical containment and selected-workspace serial worker; no mutation authority.",
+      "paths": ["src/storage_usage.rs", "src/storage_usage/scan.rs"]
+    },
+    {
+      "capability": "storage-usage",
+      "layer": "test",
+      "role": "Synthetic actual-filesystem allocation and containment regressions.",
+      "paths": ["src/storage_usage/scan/tests.rs"]
+    },
+    {
       "capability": "frontend-recovery",
       "layer": "outer",
       "role": "Native-lifetime UI checkpoint and document/workspace lease adapter; no durable storage or execution authority.",
@@ -600,6 +612,9 @@
     }
   ],
   "nativeOpsEdges": {
+    "src/storage_usage.rs": {
+      "workspace_ops": "Resolve configured managed source roots without frontend path authority."
+    },
     "src/managed_git_tools.rs": {
       "workspace_ops": "Read selected workspace for canonical diagnostic store routing only; no Git mutation or task ownership admission."
     },
@@ -696,6 +711,26 @@
     }
   },
   "capabilityEdges": {
+    "src/storage_usage.rs": {
+      "src/workspace_ops.rs": {
+        "owner": "outer:workspace",
+        "reason": "Resolve current configured managed source roots, never scan ancestors."
+      },
+      "src/app_operations.rs": {
+        "owner": "outer:readiness",
+        "reason": "Call only bounded read-only current disposable proof inventory through versioned transport."
+      },
+      "src/scheduler_observations.rs": {
+        "owner": "outer:native-platform",
+        "reason": "Publish independent measurement lifetime and actual complete/partial/cancelled outcomes."
+      }
+    },
+    "src/storage_usage/scan.rs": {
+      "crates/pivan-domain/src/source_browser.rs": {
+        "owner": "domain:source_browser",
+        "reason": "Reuse managed checkout depth policy with stricter pinned no-follow physical Git-entry admission; never follow alias targets for discovery."
+      }
+    },
     "src/lifecycle_diagnostics.rs": {
       "src/frontend_recovery.rs": {
         "owner": "outer:frontend-recovery",
@@ -1219,6 +1254,10 @@
       }
     },
     "src/lib.rs": {
+      "src/storage_usage.rs": {
+        "owner": "outer:storage-usage",
+        "reason": "Compose selected-workspace measurement lifetime and stop on app exit."
+      },
       "src/artifact_backup.rs": {
         "owner": "outer:artifact-backup",
         "reason": "Static managed-state and selected-workspace start/clear wiring for the native artifact job."
@@ -1859,6 +1898,10 @@
       }
     },
     "src/transport.rs": {
+      "src/storage_usage.rs": {
+        "owner": "outer:storage-usage",
+        "reason": "Expose passive snapshot copies and cancel on workspace clear without accepting scan paths."
+      },
       "src/lifecycle_diagnostics.rs": {
         "owner": "outer:native-platform",
         "reason": "Project the passive native-process UI reload snapshot through the existing About payload without new recovery or logging effects."

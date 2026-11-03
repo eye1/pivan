@@ -180,6 +180,14 @@ export const SCHEDULER_JOBS = [
       "Opt-in selected-workspace folder copy with verified replacement, no remote deletion. Configure in Settings; dialog reads never request a backup.",
   },
   {
+    id: "storage-usage",
+    label: "Storage usage estimates",
+    owner: "native",
+    schedule: "Initial; 5 min after completion",
+    description:
+      "Read-only allocated-block estimates for configured checkouts and selected-workspace data. One cancellable scan at a time; incomplete scans fail this observation, not other jobs. Opening Files or Scheduler never requests a scan.",
+  },
+  {
     id: "retention",
     label: "Task worktree, scratch and origin cleanup",
     owner: "native",

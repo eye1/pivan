@@ -355,6 +355,26 @@ T0980 added inventory (paths relative to src-tauri/src):
 - `../crates/pivan-application/src/source_browser.rs`, `../crates/pivan-application/src/source_browser/tests.rs`.
 - `../crates/pivan-application/src/watching.rs`.
 
+## Read-only storage observation (T1512)
+
+`storage_usage.rs` owns selected-workspace serial scheduling, cancellation,
+monotonic cooldown, generation rejection and bounded in-memory snapshots.
+`storage_usage/scan.rs` owns metadata-only allocated-block traversal, no-follow
+physical containment, mount rejection, disjoint category attribution and physical
+hard-link deduplication. It consumes source-browser domain checkout-depth policy,
+not browser mutation/watch ports. Configured roots come from native composition;
+no frontend path or refresh request is accepted. `transport::get_storage_usage`
+only copies facts. Native start/clear/exit compose its lifetime independently of
+existing jobs. Exact cross-owner edges and tests are enrolled in the backend
+inventory; there is no new domain/application layer solely for effectful traversal.
+
+The read-only app operation reuses Python's category proof without allocating or
+validating all task packets. Failure keeps tmp in evidence and marks the split
+partial. [Storage proof contract](app-operations.md#storage-proof-observation-t1512)
+and [scope, limits and UI ownership](workspace-browsing.md#files-storage-estimates-t1512)
+own details. Source delivery neither installs a compatible runtime nor grants
+cleanup, category adoption or operator-app control.
+
 ## Read-only Git inspection (T0981)
 
 Static wiring remains `lib.rs` → `git_ops` / `git_image` → application

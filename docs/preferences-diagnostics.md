@@ -85,21 +85,21 @@ Short isolated live smoke verifies presentation, not a real-time six-hour soak.
 
 ## Scheduler execution visibility (T1247)
 
-The toolbar Scheduler dialog is observation-only. Twelve fixed logical definitions include
+The toolbar Scheduler dialog is observation-only. Thirteen fixed logical definitions include
 inactive/never-run native and frontend jobs. It reads `get_scheduler_observations` plus
 process-memory frontend facts every two seconds **only while open**, using a completion-delayed
 read loop. Reads, opening, Close and Escape have no scheduler, preference, sync, cleanup,
 merge or worker capability. It never mounts Git's effectful background projection.
 
 Rows use a fixed interest order: task-start/successor reconciliation → Remote CI →
-workspace state validation → automatic workspace Git → artifact Drive backup → task worktree/scratch cleanup →
+workspace state validation → automatic workspace Git → artifact Drive backup → read-only storage estimates → task worktree/scratch cleanup →
 stale dev-process cleanup → native lifecycle heartbeat → memory sampling. Conditional
 session receipt reconciliation and quiet-session liveness appear inside **Session maintenance**,
 followed by outage recovery. Current activity, latest result and timestamps never move or hide
 rows: even a Running conditional job stays in the bottom group across refresh/reopen.
 These groups describe presentation, not changed eligibility, cadence or execution priority.
 
-Session maintenance is an attention-first presentation, not a thirteenth executing job.
+Session maintenance is an attention-first presentation, not an additional executing job.
 Monitoring counts distinct scoped session identities with an eligible owner; executing checks
 and retained latest results are independent. Loading and an empty observation collection do not
 claim zero failures or health. Recorded failures and unavailable results show check type and
@@ -153,6 +153,13 @@ skip active, protected or ambiguous groups; this stops processes, not files or w
 troubleshoot native-app lifecycle gaps. Success means the entry was written, not UI
 responsiveness or task health; it does not restart or recover sessions or jobs. These
 explanations change presentation only, not either job's execution or safety rules.
+
+**Storage usage estimates** (`storage-usage`, T1512) is a distinct native read-only
+job: initial observation, then five minutes after completion, with one cancellable
+scan across workspace generations. Its success requires all six categories complete;
+partial/unavailable results fail only this job's observation, never heartbeat,
+validation or cleanup. Files and Scheduler reads cannot request scans. See
+[Files storage estimates](workspace-browsing.md#files-storage-estimates-t1512).
 
 `shared/schedulerObservations.ts` owns the framework-free observation contract, bounded
 fact registry and pure inventory projection; `lib/schedulerObservations.ts` is the guarded

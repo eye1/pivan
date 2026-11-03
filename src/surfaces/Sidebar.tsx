@@ -39,6 +39,7 @@ import { EmptyState } from "../sharedComponents";
 import { FileSearchResults } from "../features/workspace/ui/FileSearchResults";
 import { ProjectTreePanel } from "../features/workspace/ui/ProjectTreePanel";
 import { SourcesTreePanel } from "../features/workspace/ui/SourcesTreePanel";
+import { StorageUsageFooter } from "../features/workspace/ui/StorageUsageFooter";
 import { EpicTaskGroup } from "../features/workspace/ui/EpicTaskGroup";
 import { DiffRepoGroup } from "../features/git/ui/DiffRepoGroup";
 import {
@@ -503,6 +504,7 @@ export function Sidebar({
             >
               <SourcesTreePanel />
             </div>
+            <StorageUsageFooter />
           </section>
           {sidebarView === "project" ? null : sidebarView === "tasks" && hasWorkspace ? (
             <section className="task-surface">

@@ -15,6 +15,7 @@ import { hydrateSelectedWorkspace } from "./features/workspace";
 
 import { useFileSearch } from "./features/workspace/hooks/useFileSearch";
 import { useWorkspaceAutoRefresh } from "./features/workspace/hooks/useWorkspaceAutoRefresh";
+import { useStorageUsage } from "./features/workspace/hooks/useStorageUsage";
 import { useAppListeners } from "./hooks/useAppListeners";
 import { useGitAutoLoad } from "./features/git/hooks/useGitAutoLoad";
 import { useDiffPathSync } from "./features/git/hooks/useDiffPathSync";
@@ -63,6 +64,7 @@ function App() {
   });
 
   useWorkspaceAutoRefresh();
+  useStorageUsage();
   useAppListeners();
   useGitAutoLoad();
   useDiffPathSync();

@@ -44,6 +44,7 @@ mod session_id_ops;
 pub mod single_instance;
 mod source_browser_ops;
 mod state_log;
+mod storage_usage;
 mod task_created;
 mod task_identity;
 #[cfg(test)]
@@ -94,6 +95,8 @@ fn start_workspace_runtime(
     let backup = &app.state::<artifact_backup::ArtifactBackupState>().0;
     backup.initialize(app.clone());
     backup.reconcile(Some(root.clone()), artifact_backup_preferences::get(&root))?;
+    app.state::<storage_usage::StorageUsageState>()
+        .select(workspace_root.to_path_buf())?;
     app.state::<file_watcher::FileWatcherState>()
         .start_or_replace(workspace_root.to_path_buf(), app.clone())
 }
@@ -123,6 +126,7 @@ pub fn run() {
         .manage(CiMonitorSchedulerState::default())
         .manage(RemoteCiMonitorSchedulerState::default())
         .manage(task_retention_ops::SchedulerState::default())
+        .manage(storage_usage::StorageUsageState::default())
         .manage(Arc::new(LocalCiHistory::default()))
         .manage(RpcGlobalState::new())
         .manage(pi_auth_ops::PiAuthOperationRegistry::default())
@@ -204,6 +208,7 @@ pub fn run() {
             transport::cleanup_stale_dev_processes,
             transport::query_pr_ci_status,
             transport::get_scheduler_observations,
+            transport::get_storage_usage,
             transport::query_ci_monitor_snapshot,
             transport::record_local_ci_history_error,
             transport::start_ci_monitor_scheduler,
@@ -262,6 +267,7 @@ pub fn run() {
                 event,
                 tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit
             ) {
+                app.state::<storage_usage::StorageUsageState>().shutdown();
                 app.state::<git_background::GitBackgroundState>().0.clear();
                 app.state::<artifact_backup::ArtifactBackupState>()
                     .0

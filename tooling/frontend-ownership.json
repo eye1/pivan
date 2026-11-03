@@ -245,6 +245,7 @@
         "src/features/workspace/hooks/useFileSearchAutoFocus.ts",
         "src/features/workspace/hooks/useResolveGitHubUrl.ts",
         "src/features/workspace/hooks/useWorkspaceAutoRefresh.ts",
+        "src/features/workspace/hooks/useStorageUsage.ts",
         "src/features/workspace/index.ts",
         "src/features/workspace/model/project-tree.ts",
         "src/features/workspace/model/sidebarTaskGroups.ts",
@@ -264,6 +265,7 @@
         "src/features/workspace/ui/FileSearchResults.tsx",
         "src/features/workspace/ui/ProjectTreePanel.tsx",
         "src/features/workspace/ui/SourcesTreePanel.tsx",
+        "src/features/workspace/ui/StorageUsageFooter.tsx",
         "src/styles/30-workspace-sidebar.css"
       ]
     },
@@ -473,6 +475,7 @@
         "src/services/promptTemplates.ts",
         "src/services/remoteCiMonitor.ts",
         "src/services/sourceBrowser.ts",
+        "src/services/storageUsage.ts",
         "src/services/stateLog.ts",
         "src/services/taskCreated.ts",
         "src/services/taskReady.ts",
@@ -656,6 +659,7 @@
       "src/features/workspace/hooks/useFileSearch.ts",
       "src/features/workspace/hooks/useFileSearchAutoFocus.ts",
       "src/features/workspace/hooks/useWorkspaceAutoRefresh.ts",
+      "src/features/workspace/hooks/useStorageUsage.ts",
       "src/features/workspace/index.ts",
       "src/features/workspace/model/project-tree.ts",
       "src/features/workspace/model/sidebarTaskGroups.ts",
@@ -671,7 +675,8 @@
       "src/features/workspace/ui/FileContextMenu.tsx",
       "src/features/workspace/ui/FileSearchResults.tsx",
       "src/features/workspace/ui/ProjectTreePanel.tsx",
-      "src/features/workspace/ui/SourcesTreePanel.tsx"
+      "src/features/workspace/ui/SourcesTreePanel.tsx",
+      "src/features/workspace/ui/StorageUsageFooter.tsx"
     ],
     "editor": [
       "src/features/editor/commands.ts",

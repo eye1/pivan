@@ -55,7 +55,10 @@ it("renders all definitions and actual facts collected with the modal closed; re
       screen.getByRole("article", { name: "Task-start / successor reconciliation" }),
     ).getByText("failure"),
   ).toBeInTheDocument();
-  expect(screen.getAllByRole("article")).toHaveLength(11);
+  expect(screen.getAllByRole("article")).toHaveLength(12);
+  expect(screen.getByRole("article", { name: "Storage usage estimates" })).toHaveTextContent(
+    "Opening Files or Scheduler never requests a scan",
+  );
   expect(
     within(screen.getByRole("article", { name: "Artifact Drive backup" })).getByText(
       "Artifacts events + hourly fallback; all starts at least 5 min apart",
@@ -316,7 +319,7 @@ it.each([true, false])(
     expect(screen.queryByText(/^Scope:/)).not.toBeInTheDocument();
     expect(screen.queryByText(/No workspace selected/)).not.toBeInTheDocument();
     expect(dialog.querySelector("#scheduler-description, .scheduler-scope")).toBeNull();
-    expect(screen.getAllByRole("article")).toHaveLength(11);
+    expect(screen.getAllByRole("article")).toHaveLength(12);
     await waitFor(() =>
       expect(screen.queryByText("Loading native collection…")).not.toBeInTheDocument(),
     );
@@ -356,6 +359,7 @@ it("keeps DOM interest order across polling, conditional activity, unavailable c
     "Workspace state validation",
     "Automatic workspace Git",
     "Artifact Drive backup",
+    "Storage usage estimates",
     "Task worktree, scratch and origin cleanup",
     "Stale dev-process cleanup",
     "Native lifecycle heartbeat",
