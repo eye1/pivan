@@ -75,7 +75,7 @@ export function CockpitCallStatistics({
       document.removeEventListener("visibilitychange", update);
     };
   }, [ticking]);
-  const totals = projectSessionTiming(timing, now);
+  const totals = timing?.observed === false ? null : projectSessionTiming(timing, now);
   const cacheHitRate = deriveCacheHitRate(usage);
   const s = statistics?.summary;
   const rows = [

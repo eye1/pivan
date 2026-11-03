@@ -91,6 +91,7 @@ export async function launchOrdinarySession(
 }
 
 export interface CloseSessionCapabilities {
+  preserveTiming?(): Promise<void>;
   clearPresentation(): void;
   clearFacts(): void;
   closeNative(): Promise<void>;
@@ -100,8 +101,10 @@ export async function closeSession(
   lifetime: LaunchLifetime | undefined,
   ports: CloseSessionCapabilities,
 ) {
+  const timing = ports.preserveTiming?.();
   ports.clearPresentation();
   ports.clearFacts();
   lifetime?.cancel();
+  await timing;
   await ports.closeNative();
 }

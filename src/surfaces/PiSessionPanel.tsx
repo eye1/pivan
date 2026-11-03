@@ -1,4 +1,5 @@
 import { isRecoveredSession } from "../app/recoveryIdentity";
+import { flushSessionTiming } from "../features/session-interaction/state/piTimingPersistence";
 import { closeSession, type LaunchLifetime } from "../features/session-launch/application/index";
 import {
   generateDefaultSessionName,
@@ -388,6 +389,7 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
       const closingCockpitSessionId = closingTab?.cockpitSessionId;
 
       await closeSession(responseReadinessBySessionIdRef.current.get(sessionId), {
+        preserveTiming: () => flushSessionTiming(sessionId),
         clearPresentation: () => {
           setPiTabs(remainingLocalTabs);
           setInputDraftForSession(sessionId, "");

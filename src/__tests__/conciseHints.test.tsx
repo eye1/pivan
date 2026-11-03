@@ -43,7 +43,7 @@ it("keeps measurement hints short with complete definitions behind deliberate he
   const timingHelp = screen.getByText("Timing details").closest("details")!;
   fireEvent.click(screen.getByText("Timing details"));
   expect(timingHelp.open).toBe(true);
-  expect(timingHelp).toHaveTextContent("Current-connection");
+  expect(timingHelp).toHaveTextContent("Validated numeric checkpoints");
   expect(timingHelp).toHaveTextContent("unanswered");
 });
 

@@ -96,8 +96,14 @@ original-entry cut, serialized in measurement → recovery lock order without IO
 accumulator/sequence mutation. It neither recounts attempts nor reloads saved metadata.
 Native measurement generations fence timing baselines across same-path identity changes.
 Current confirmed phases resume at attachment time, never at the saved wall-clock
-boundary. No reset-gap duration is charged to any phase; ordinary reconnect, identity
-replacement and full native restart still discard frontend timing.
+boundary. No reset-gap duration is charged to any phase. T1527 separately restores validated
+numeric phase coverage on explicit Resume/reconnect across native restart through
+`session-timing/v1/`; it does not broaden this checkpoint's navigation lifetime.
+An additive numeric observed/durable-restored marker distinguishes unavailable coverage
+and avoids applying saved timing twice after this same-native attachment. Durable
+snapshots never preserve pending Idle or open clock boundaries. Identity replacement
+starts a fresh live epoch and only that exact saved identity may restore prior totals.
+See [timing coverage and Unknown](response-measurements.md#current-connection-exclusive-timing-totals-t1292).
 
 Pinned Pi's `get_entries` command snapshots original SessionManager entries synchronously, including
 unflushed first messages and forked/switched histories. `get_messages` is compacted
