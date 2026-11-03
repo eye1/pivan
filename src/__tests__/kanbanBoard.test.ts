@@ -508,7 +508,7 @@ describe("kanbanBoard derivation", () => {
     expect(card?.summary).toContain("Kanban cards explain what each task is about");
     expect(card?.summarySource).toBe("checklist Goal");
     expect(card?.showNextAction).toBe(false);
-    expect(card?.tooltip).toContain("About (checklist Goal)");
+    expect(card?.tooltip).toBe("Open task details.");
     expect(card?.tooltip).not.toContain("Next: Complete planning and entry criteria.");
   });
 
@@ -531,7 +531,7 @@ describe("kanbanBoard derivation", () => {
 
     expect(card?.summary).toBe("Show the dispatcher prompt on the card.");
     expect(card?.summarySource).toBe("checklist Notes");
-    expect(card?.tooltip).toContain("Show the dispatcher prompt on the card.");
+    expect(card?.tooltip).toBe("Open task details.");
   });
 
   it("matches My tasks by lock owner or creator and current git user", () => {

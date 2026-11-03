@@ -97,7 +97,9 @@ it("forwards session-owned response measurements through the connected General w
   ]);
   expect(statistics.querySelector("dl > div > dt")?.textContent).toBe("Cost");
   expect(within(statistics).getByText("Calls").parentElement?.textContent).toBe("Calls5");
-  expect(statistics.textContent).not.toMatch(/pending|Retries|Failures|other/);
+  expect(statistics.querySelector(".cockpit-call-statistics-metrics")?.textContent).not.toMatch(
+    /pending|Retries|Failures|other/,
+  );
   expect(
     statistics.querySelector(
       ".cockpit-call-statistics-metrics p:not(:empty), .cockpit-call-statistics-metrics h3",

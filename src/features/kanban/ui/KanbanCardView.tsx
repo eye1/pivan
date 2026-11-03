@@ -126,7 +126,7 @@ export function CardSignalBadges({
         <span
           className="kanban-badge warning"
           role="note"
-          title={deliveryExplanation}
+          title="Completion is recorded; a PR is still open. See Details."
           aria-label={deliveryExplanation}
         >
           Done · PR open
@@ -222,16 +222,14 @@ export function KanbanCardView({
           {card.overlays.locked ? (
             <span
               className="task-lock-indicator"
-              title={`Locked by ${task.lock?.owner ?? "unknown"}`}
+              title="Task is locked; see Details for ownership."
               aria-label="Locked task"
             >
               🔒
             </span>
           ) : null}
         </span>
-        <span className="kanban-card-title" title={task.slug}>
-          {task.slug}
-        </span>
+        <span className="kanban-card-title">{task.slug}</span>
         <span className="kanban-card-summary">{card.summary}</span>
       </button>
 
@@ -272,7 +270,7 @@ export function KanbanCardView({
             <button
               type="button"
               className="secondary-button compact-button"
-              title="Continue the existing task run from its preserved AI session"
+              title="Continue the existing task session."
               disabled={dispatcherSaving}
               aria-busy={dispatcherSaving}
               onClick={() => void onResumeDispatcher(task)}
@@ -284,7 +282,7 @@ export function KanbanCardView({
             <button
               type="button"
               className="secondary-button compact-button"
-              title="Start one AI session that tries to complete this task from canonical task files"
+              title="Start one AI session for this task."
               disabled={dispatcherSaving}
               onClick={() => onStartDispatcher?.(task)}
             >

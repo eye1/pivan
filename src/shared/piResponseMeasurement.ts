@@ -142,7 +142,7 @@ export function responseMeasurementLabels(observation: PiResponseObservation, no
   const clockValid = age >= 0 && age <= 60_000;
   const elapsed = m.elapsedMs + (clockValid ? age : 0);
   const seconds = (ms: number) => `${(ms / 1000).toFixed(1)}s`;
-  const labels: Array<{ text: string; title: string }> = [];
+  const labels: Array<{ text: string; title: string; detail: string }> = [];
   let hasLiveRate = false;
   if (m.phase === "waiting" || m.phase === "streaming") {
     const latest = m.samples[m.samples.length - 1];
@@ -157,7 +157,8 @@ export function responseMeasurementLabels(observation: PiResponseObservation, no
       hasLiveRate = true;
       labels.push({
         text: `Live ~${rate.toFixed(0)} tok/s`,
-        title:
+        title: "Approximate visible-output speed over the recent five seconds.",
+        detail:
           "Approximate observed text/thinking/tool-argument output, offline cl100k BPE in bounded blocks; recent 5-second receipt window (100ms buckets). Not provider compute speed or hidden reasoning.",
       });
     }
@@ -166,7 +167,8 @@ export function responseMeasurementLabels(observation: PiResponseObservation, no
         m.firstMs === null
           ? `Wait ${clockValid ? seconds(elapsed) : "—"}`
           : `First ${seconds(m.firstMs)}`,
-      title:
+      title: "Observed wait from request preparation to first output.",
+      detail:
         "Native-observed time from turn_start to first nonempty output; includes app/runtime request preparation, not provider-only latency.",
     });
   } else if (m.phase === "compacting" || m.phase === "retrying") {
@@ -176,7 +178,8 @@ export function responseMeasurementLabels(observation: PiResponseObservation, no
         : `Retrying${m.retryAttempt === null ? "" : ` #${m.retryAttempt}`}${m.retryDelayMs === null ? "" : ` · ${seconds(m.retryDelayMs)}`}${m.rateLimited ? " · Rate limited" : ""}`;
     labels.push({
       text,
-      title:
+      title: "Response rate is unavailable during retry or compaction.",
+      detail:
         "Response timing excluded or unavailable; no tool/backoff/compaction time is counted as model output.",
     });
   }
@@ -189,6 +192,10 @@ export function responseMeasurementLabels(observation: PiResponseObservation, no
   labels.push({
     text: `Last ${rate === null ? "—" : `${rate.toFixed(0)} tok/s`}`,
     title:
+      rate === null
+        ? "Last response speed is unavailable."
+        : "Last response speed, including initial wait and pauses.",
+    detail:
       rate === null
         ? "Last completed response average unavailable: missing final output usage, correlation, or positive observed duration."
         : "Last completed response: reported output tokens / full native-observed response duration, including first-output wait and gaps. Includes provider-reported reasoning, not comparable to live visible-output estimate.",

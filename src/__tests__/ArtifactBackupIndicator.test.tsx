@@ -4,6 +4,7 @@ import { useState } from "react";
 import { createTestStore } from "./factories/store";
 import { renderWithProviders } from "./test-utils";
 import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
+import { openIndicatorDetails } from "./test-utils";
 import { ArtifactBackupIndicator } from "../features/preferences/ui/ArtifactBackupIndicator";
 import { ArtifactBackupSection } from "../features/preferences/ui/ArtifactBackupSection";
 import { useArtifactBackupStatus } from "../features/preferences/hooks/useArtifactBackupStatus";
@@ -218,6 +219,8 @@ describe("connected passive lifetime and tooltip", () => {
     );
     expect(mocks.listArtifactBackupRemotes).not.toHaveBeenCalled();
     fireEvent.focusIn(indicator);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    openIndicatorDetails(indicator);
     expect(screen.getByRole("dialog")).toHaveTextContent("partial remote effects");
     fireEvent.click(screen.getByRole("button", { name: "Copy details" }));
     await waitFor(() =>
@@ -225,7 +228,7 @@ describe("connected passive lifetime and tooltip", () => {
     );
     fireEvent.keyDown(indicator, { key: "Escape" });
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    fireEvent.click(indicator);
+    openIndicatorDetails(indicator);
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     await act(async () =>
       listeners[0]({ ...failed(3), queued: "manual", running: { ...run, id: 3 } }),
@@ -311,7 +314,7 @@ describe("connected passive lifetime and tooltip", () => {
     const store = setup();
     renderWithProviders(<Host />, { store });
     const indicator = await screen.findByRole("status");
-    fireEvent.click(indicator);
+    openIndicatorDetails(indicator);
     expect(screen.getByRole("dialog")).toHaveTextContent("subscription unavailable");
     expect(screen.getByRole("dialog")).not.toHaveTextContent("SECRET");
     await act(async () => {
@@ -326,7 +329,7 @@ describe("connected passive lifetime and tooltip", () => {
     mocks.getArtifactBackup.mockRejectedValueOnce(new Error("SECRET transport"));
     const store = setup();
     renderWithProviders(<Host />, { store });
-    fireEvent.click(await screen.findByRole("status"));
+    openIndicatorDetails(await screen.findByRole("status"));
     expect(screen.getByRole("dialog")).toHaveTextContent("status unavailable");
     expect(screen.getByRole("dialog")).not.toHaveTextContent("SECRET");
     await act(async () => listeners[0](snapshot("/A", 3)));
@@ -404,7 +407,7 @@ const authFailed = (sequence = 2): ArtifactBackupSnapshot => ({
 });
 async function openRecovery() {
   const trigger = await screen.findByRole("status", { name: "Artifact Drive backup failed" });
-  fireEvent.focusIn(trigger);
+  openIndicatorDetails(trigger);
   fireEvent.click(screen.getByRole("button", { name: "Reconnect Drive" }));
   return screen.getByRole("dialog", { name: "Reconnect Artifact Drive" });
 }
@@ -414,7 +417,7 @@ describe("explicit identity-bound widget authentication recovery", () => {
     value.outcome!.error = "couldn't fetch token: invalid_grant";
     mocks.getArtifactBackup.mockResolvedValue(value);
     renderWithProviders(<Host />, { store: setup() });
-    fireEvent.focusIn(await screen.findByRole("status"));
+    openIndicatorDetails(await screen.findByRole("status"));
     expect(screen.queryByRole("button", { name: "Reconnect Drive" })).not.toBeInTheDocument();
     expect(
       isArtifactBackupSnapshot({

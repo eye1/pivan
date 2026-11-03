@@ -297,52 +297,6 @@ function deriveCardSummary(task: TaskSummary, metadata: KanbanMetadata | null) {
   return firstUsefulText(candidates) ?? { text: humanizeTaskSlug(task.slug), source: "task slug" };
 }
 
-function deriveCardDetail(task: TaskSummary, metadata: KanbanMetadata | null, summary: string) {
-  return firstUsefulText(
-    [
-      { text: metadata?.scheduler?.lastOutcome, source: "last outcome" },
-      { text: metadata?.handoffEvidence, source: "handoff evidence" },
-      { text: metadata?.handoffNextAction, source: "next action" },
-      { text: task.notesText, source: "checklist Notes" },
-      { text: task.planSummaryText, source: "plan Approach" },
-      { text: task.planGoalText, source: "plan Goal" },
-    ],
-    summary,
-  );
-}
-
-function buildCardTooltip({
-  task,
-  metadata,
-  laneId,
-  laneReason,
-  epicTag,
-  summary,
-  summarySource,
-  nextAction,
-}: {
-  task: TaskSummary;
-  metadata: KanbanMetadata | null;
-  laneId: KanbanLaneId;
-  laneReason: string;
-  epicTag: string;
-  summary: string;
-  summarySource: string;
-  nextAction: string;
-}) {
-  const detail = deriveCardDetail(task, metadata, summary);
-  const lines = [
-    `${task.id} · ${task.slug}`,
-    `Epic: ${epicTag}`,
-    `About (${summarySource}): ${summary}`,
-    detail ? `Detail (${detail.source}): ${detail.text}` : null,
-    isLowSignalCardText(nextAction) ? null : `Next: ${tidyCardText(nextAction, 190)}`,
-    `Lane: ${getKanbanLaneTitle(laneId)} — ${laneReason}`,
-    task.statusText ? `Status: ${task.statusText}` : null,
-  ];
-  return lines.filter((line): line is string => Boolean(line)).join("\n");
-}
-
 function taskStatusCategory(task: TaskSummary): KanbanCardStatus {
   if (isDoneTask(task)) return "done";
   if (isActiveTask(task)) return "active";
@@ -562,16 +516,9 @@ export function deriveKanbanCards(epics: EpicSummary[]): KanbanCard[] {
         epicTag,
         summary: summary.text,
         summarySource: summary.source,
-        tooltip: buildCardTooltip({
-          task,
-          metadata,
-          laneId,
-          laneReason,
-          epicTag,
-          summary: summary.text,
-          summarySource: summary.source,
-          nextAction,
-        }),
+        // Task text is untrusted and may contain internal paths or whole packet paragraphs.
+        // Keep its complete sources in Details, not in an incidental native hover.
+        tooltip: "Open task details.",
         showNextAction:
           !isLowSignalCardText(nextAction) &&
           normalizeCardText(nextAction) !== normalizeCardText(summary.text),

@@ -102,6 +102,7 @@ export function MemoryIndicator({ visible = true }: { visible?: boolean }) {
 
   return (
     <CopyableStatusTooltip
+      hint="App memory footprint; open details for history and Pi/tools."
       tooltip={title}
       copyLabel="Copy values"
       surfaceClassName="memory-details-surface"

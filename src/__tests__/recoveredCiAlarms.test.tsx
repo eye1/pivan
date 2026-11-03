@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { describeRemoteCiIndicator } from "../features/monitoring/domain/remoteCiIndicator";
+import { openIndicatorDetails } from "./test-utils";
 import { RemoteCiIndicator } from "../features/monitoring/ui/RemoteCiIndicator";
 import type { RemoteCiMonitorSnapshot } from "../shared/monitoring";
 
@@ -115,6 +116,8 @@ describe("recovered CI alarm diagnostics", () => {
       );
       const status = screen.getByRole("status");
       fireEvent.focus(status);
+      expect(screen.queryByRole("dialog")).toBeNull();
+      openIndicatorDetails(status);
       const lines = Array.from(
         document.querySelectorAll(".status-details-line"),
         (line) => line.textContent,

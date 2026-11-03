@@ -33,6 +33,7 @@ export function HarnessDivergenceIndicator({
   if (onRequestRepairSession) {
     return (
       <CopyableStatusTooltip
+        hint="Harness checkout needs attention."
         tooltip={view.tooltip}
         content={
           <>
@@ -58,7 +59,7 @@ export function HarnessDivergenceIndicator({
   }
 
   return (
-    <CopyableStatusTooltip tooltip={view.tooltip}>
+    <CopyableStatusTooltip hint="Harness checkout status." tooltip={view.tooltip}>
       <span className={className} role="status" aria-label={ariaLabel}>
         {content}
       </span>

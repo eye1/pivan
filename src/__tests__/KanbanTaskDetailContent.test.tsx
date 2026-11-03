@@ -279,9 +279,7 @@ describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
       const nextStep = screen.getByRole("heading", { name: "General info" }).closest("section")!;
       expect(nextStep.querySelector(".kanban-detail-value")?.textContent).toBe(nextAction);
       expect(card.nextAction).toBe(nextAction);
-      expect(card.tooltip.split("\n").find((line) => line.startsWith("Next: "))).toBe(
-        `Next: ${nextAction.slice(0, 190).trimEnd()}…`,
-      );
+      expect(card.tooltip).toBe("Open task details.");
     },
   );
 
