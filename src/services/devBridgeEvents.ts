@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import type { RenderingRequest } from "../lib/renderingStatus";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
 export type DevBridgeResult = {
@@ -64,6 +65,7 @@ export type DevBridgeCommand = RequestFields &
     | { type: "get-memory" }
     | { type: "get-dom-stats" }
     | { type: "get-about-info" }
+    | ({ type: "get-rendering-status" } & RenderingRequest)
     | { type: "get-bundled-prompt"; id: string }
     | { type: "open-about" }
     | { type: "memory-diagnostic-export"; limit?: number }

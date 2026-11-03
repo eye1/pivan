@@ -15,6 +15,7 @@ Usage:
   scripts/dev_bridge.sh get-memory
   scripts/dev_bridge.sh get-dom-stats
   scripts/dev_bridge.sh get-about-info
+  scripts/dev_bridge.sh get-rendering-status <expected-about-json-file> [sample-ms]
   scripts/dev_bridge.sh memory-diagnostic-export [profiler-limit]
   scripts/dev_bridge.sh open-about
   scripts/dev_bridge.sh open-cockpit
@@ -180,6 +181,21 @@ case "${1:-}" in
     ;;
   get-state|get-memory|get-dom-stats|get-about-info|open-about|open-cockpit|toggle-cockpit|open-pi-session|close-active-tab|close-all-diff-tabs)
     json_type "$1" | while IFS= read -r json; do post_json "$json"; done
+    ;;
+  get-rendering-status)
+    if [ $# -lt 2 ] || [ $# -gt 3 ]; then usage >&2; exit 2; fi
+    pivan_python -c 'import json,sys
+try:
+    duration = int(sys.argv[2])
+    if not sys.argv[2].isdigit() or not 1 <= duration <= 1000: raise ValueError("sample-ms must be 1..1000")
+    with open(sys.argv[1], encoding="utf-8") as source: saved = json.load(source)
+    identity = saved.get("result", {}).get("about", saved)
+    keys = ("pid", "workspaceRoot", "buildMode", "devInstanceId", "devPort", "devBridgePort", "commitSha")
+    expected = {key: identity[key] for key in keys}
+    print(json.dumps({"type":"get-rendering-status", "sampleMs":duration, "expectedIdentity":expected, "responseTimeoutMs":10000}))
+except (ValueError, TypeError, KeyError, AttributeError, OSError) as error:
+    print("get-rendering-status: invalid duration or expected About identity file: " + str(error), file=sys.stderr)
+    sys.exit(2)' "$2" "${3-250}" | while IFS= read -r json; do post_json "$json"; done
     ;;
   memory-diagnostic-export)
     if [ $# -gt 2 ]; then usage >&2; exit 2; fi

@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { onDevBridgeCommand, type DevBridgeCommand } from "../services/devBridgeEvents";
 import { useDevBridge } from "../hooks/useDevBridge";
 import { readWorkspacePromptTemplate } from "../services/promptTemplates";
+import { getAboutInfo } from "../services/about";
+vi.mock("../services/about", () => ({ getAboutInfo: vi.fn() }));
 vi.mock("../services/promptTemplates", () => ({ readWorkspacePromptTemplate: vi.fn() }));
 
 const bridge = vi.hoisted(() => ({
@@ -50,6 +52,65 @@ afterEach(() => {
 });
 
 describe("full bridge keyboard commands", () => {
+  it("observes frames without DOM/application/window effects, refuses overlap, and cancels on teardown", async () => {
+    const identity = {
+      pid: 42,
+      workspaceRoot: "/fixture",
+      buildMode: "development",
+      devInstanceId: "t1520",
+      devPort: "15200",
+      devBridgePort: "18200",
+      commitSha: null,
+    };
+    vi.mocked(getAboutInfo).mockResolvedValue(identity as Awaited<ReturnType<typeof getAboutInfo>>);
+    vi.useFakeTimers();
+    const request = vi.spyOn(window, "requestAnimationFrame").mockReturnValue(77);
+    const cancel = vi.spyOn(window, "cancelAnimationFrame");
+    const documentEvents = vi.spyOn(document, "dispatchEvent");
+    const windowEvents = vi.spyOn(window, "dispatchEvent");
+    const focus = vi.spyOn(HTMLElement.prototype, "focus");
+    bridge.dispatch.mockClear();
+    bridge.report.mockClear();
+    const payload = {
+      type: "get-rendering-status" as const,
+      expectedIdentity: identity,
+      sampleMs: 100,
+    };
+    try {
+      await act(async () => bridge.handler!({ ...payload, requestId: "first" }));
+      expect(request).toHaveBeenCalledOnce();
+      expect(await command(payload)).toMatchObject({ ok: false, status: "busy" });
+      bridge.report.mockClear();
+      await act(async () => {
+        cleanup();
+      });
+      expect(cancel).toHaveBeenCalledWith(77);
+      expect(vi.getTimerCount()).toBe(0);
+      expect(bridge.report).toHaveBeenCalledWith(
+        "first",
+        expect.objectContaining({ status: "cancelled", ok: false }),
+      );
+      expect(documentEvents).not.toHaveBeenCalled();
+      expect(windowEvents).not.toHaveBeenCalled();
+      expect(focus).not.toHaveBeenCalled();
+      expect(bridge.dispatch).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("refuses rendering probes in production full smoke without reading identity", async () => {
+    vi.stubEnv("DEV", false);
+    vi.mocked(getAboutInfo).mockClear();
+    try {
+      expect(await command({ type: "get-rendering-status" })).toMatchObject({
+        ok: false,
+        status: "unsupported",
+      });
+      expect(getAboutInfo).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
   it("rejects production Git smoke and malformed fixture actions without effects", async () => {
     bridge.dispatch.mockClear();
     vi.stubEnv("DEV", false);
