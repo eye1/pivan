@@ -1,5 +1,5 @@
 type ExecutionOutcome = "success" | "failure" | "cancelled" | "unavailable" | "incomplete";
-export interface StorageAttempt {
+interface StorageAttempt {
   stage: "collecting" | "verifying" | "complete" | "invalidated";
   cause:
     | "complete"
