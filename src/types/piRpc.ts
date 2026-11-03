@@ -36,6 +36,7 @@ export interface PiRpcToolResultPayload {
   toolUseId: string;
   content: string;
   isError: boolean;
+  durationMs?: number;
   diffPayload?: PiRpcDiffPayload;
   origin?: ToolLogOrigin;
 }
@@ -95,6 +96,7 @@ export interface PiRpcErrorPayload {
 
 export interface PiRpcDonePayload {
   sessionId: string;
+  aborted?: boolean;
 }
 
 export interface PiRpcAgentEndPayload {

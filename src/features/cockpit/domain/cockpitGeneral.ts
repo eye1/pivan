@@ -58,6 +58,7 @@ interface LongestToolCallDurationRow extends ToolResultPresentation {
   id: string;
   durationMs: number;
   durationLabel: string;
+  durationBasis: "native-execution" | "observed";
 }
 
 export interface LongestToolCallDurationsModel {
@@ -116,7 +117,10 @@ function validExactBytes(bytes?: number | null): number | null {
 }
 
 function validDurationMs(durationMs?: number | null): number | null {
-  return typeof durationMs === "number" && Number.isFinite(durationMs) && durationMs >= 0
+  return typeof durationMs === "number" &&
+    Number.isFinite(durationMs) &&
+    durationMs >= 0 &&
+    durationMs <= Number.MAX_SAFE_INTEGER
     ? durationMs
     : null;
 }
@@ -473,6 +477,10 @@ function rowFromDurationResult(
   return {
     ...toolResultPresentation(entry, toolUse, name),
     id: `tool-duration:${entry.toolUseId}:${entry.ts}`,
+    durationBasis:
+      retainedDurationMs !== null && entry.durationBasis === "native-execution"
+        ? "native-execution"
+        : "observed",
     durationMs,
     durationLabel: formatDuration(durationMs),
   };
@@ -483,12 +491,20 @@ function rowFromCompactDurationResult(
   toolUse: ToolUseSnapshot | null,
 ): LongestToolCallDurationRow | null {
   const hydrated = entry.hydratedEntry?.type === "tool-result" ? entry.hydratedEntry : null;
-  const durationMs = validDurationMs(entry.durationMs) ?? validDurationMs(hydrated?.durationMs);
+  const preferred =
+    hydrated &&
+    validDurationMs(hydrated.durationMs) !== null &&
+    (validDurationMs(entry.durationMs) === null ||
+      (hydrated.durationBasis === "native-execution" && entry.durationBasis !== "native-execution"))
+      ? hydrated
+      : entry;
+  const durationMs = validDurationMs(preferred.durationMs);
   if (durationMs === null) return null;
   const name = hydrated?.toolName ?? toolUse?.name ?? compactToolName(entry);
   return {
     ...toolResultPresentation(entry, toolUse, name),
     id: `compact-tool-duration:${entry.id}:${entry.ts}`,
+    durationBasis: preferred.durationBasis === "native-execution" ? "native-execution" : "observed",
     durationMs,
     durationLabel: formatDuration(durationMs),
   };
@@ -564,6 +580,22 @@ export function deriveLongestLastingToolCalls(
     }
   }
 
+  // A retained and hydrated/live representation of one tool is one timing contribution.
+  const unique = new Map<string, LongestToolCallDurationRow>();
+  const unidentified: LongestToolCallDurationRow[] = [];
+  for (const row of rows) {
+    if (!row.toolId) {
+      unidentified.push(row);
+      continue;
+    }
+    const prior = unique.get(row.toolId);
+    if (
+      !prior ||
+      (row.durationBasis === "native-execution" && prior.durationBasis !== "native-execution")
+    )
+      unique.set(row.toolId, row);
+  }
+  rows.splice(0, rows.length, ...unique.values(), ...unidentified);
   rows.sort(
     (left, right) =>
       right.durationMs - left.durationMs || right.ts - left.ts || left.id.localeCompare(right.id),

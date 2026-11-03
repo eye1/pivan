@@ -140,7 +140,7 @@ export function buildCockpitOptimizationSessionPrompt(
     `- Count: ${longestToolCalls.eligibleDurationCount} timed calls; ${longestToolCalls.rows.length} shown; ${longestToolCalls.belowThresholdDurationCount} below the 5s display threshold.`,
     ...longestToolCalls.rows.map(
       (row, index) =>
-        `- ${index + 1}. ${row.name} (${row.kind}, ${row.status}) — ${row.durationLabel}; target ${compactPath(row.filePath ?? row.inputSummary, input.workspaceRoot)}; result preview: ${compactText(row.preview)}`,
+        `- ${index + 1}. ${row.name} (${row.kind}, ${row.status}) — ${row.durationLabel} (${row.durationBasis === "native-execution" ? "Pi execution" : "observed preparation-to-result"}); target ${compactPath(row.filePath ?? row.inputSummary, input.workspaceRoot)}; result preview: ${compactText(row.preview)}`,
     ),
   ];
 

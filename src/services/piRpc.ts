@@ -147,12 +147,14 @@ export function piRpcSendInput(
   message: string,
   images?: readonly PiRpcImageAttachmentRef[],
   operatorInput = false,
+  requestId?: string,
 ): Promise<void> {
   return invoke<void>("pi_rpc_send_input", {
     sessionId,
     message,
     images: images && images.length > 0 ? images : null,
     ...(operatorInput ? { operatorInput: true } : {}),
+    ...(requestId ? { requestId } : {}),
   });
 }
 

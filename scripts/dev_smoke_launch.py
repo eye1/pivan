@@ -357,6 +357,7 @@ def start(args) -> int:
     fixture_name = getattr(args, "rpc_fixture", None)
     if fixture_name is not None:
         drivers = {
+            "pi-fidelity": ("pi_fidelity_rpc_driver.py", "# Disposable Pi fidelity smoke\n"),
             "simple-kanban": ("simple_kanban_rpc_driver.py", "# Disposable simple Kanban rollback smoke\n"),
             "operator-messages": ("operator_messages_rpc_driver.py", "# Disposable operator-message count smoke\n"),
             "guided-prompt-capture": ("guided_prompt_capture_rpc_driver.py", "# Disposable guided-prompt capture workspace\n"),
@@ -455,7 +456,7 @@ def main() -> int:
     launch.add_argument("--task-path", help="explicit managed task identity; resolve evidence/disposable with source tooling")
     launch.add_argument("--source-harness", action="store_true", help="use and probe only this checkout's source harness (no installed fallback)")
     launch.add_argument("--present-window", action="store_true", help="opt in to visible/focused/always-on-top dev startup; readiness is not a live-smoke pass")
-    launch.add_argument("--rpc-fixture", choices=("simple-kanban", "operator-messages", "guided-prompt-capture", "task-created", "task-ready", "task-create-session"), help="explicit disposable provider-free fixture; never inherited")
+    launch.add_argument("--rpc-fixture", choices=("pi-fidelity", "simple-kanban", "operator-messages", "guided-prompt-capture", "task-created", "task-ready", "task-create-session"), help="explicit disposable provider-free fixture; never inherited")
     launch.add_argument("--port", type=int, required=True)
     launch.add_argument("--hmr-port", type=int)
     launch.add_argument("--bridge-port", type=int, required=True)

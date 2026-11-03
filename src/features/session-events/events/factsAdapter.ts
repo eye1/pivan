@@ -16,6 +16,8 @@ import {
   toolUseEnded,
   toolUseStarted,
   turnIdle,
+  turnAborted,
+  inputDispositionReceived,
   turnRunning,
   responsePhaseChanged,
   responseMeasurementReceived,
@@ -89,8 +91,11 @@ export function createSessionFacts(dispatch: AppDispatch): SessionFacts {
     responsePhaseChanged: (payload) => {
       dispatch(responsePhaseChanged(payload));
     },
-    turnIdle: (payload) => {
-      dispatch(turnIdle(payload));
+    inputDispositionReceived: (payload) => {
+      dispatch(inputDispositionReceived(payload));
+    },
+    turnIdle: (payload, aborted) => {
+      dispatch(aborted === true ? turnAborted(payload) : turnIdle(payload));
     },
     turnRunning: (payload) => {
       dispatch(turnRunning(payload));

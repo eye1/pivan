@@ -174,18 +174,19 @@ export function createPiRpcEventRouter(
     present({ kind: "compactionLabel", value: null });
   };
 
-  const settleIdleNow = (payloadSessionId: string) => {
+  const settleIdleNow = (payloadSessionId: string, aborted?: boolean) => {
     if (state.turnIdleSettled && !state.turnActive) return;
     state.turnActive = false;
     state.turnIdleSettled = true;
-    facts.turnIdle(payloadSessionId);
+    if (aborted === true) facts.turnIdle(payloadSessionId, true);
+    else facts.turnIdle(payloadSessionId);
     markCockpitIdle();
     effects.refreshSnapshot(payloadSessionId);
   };
 
-  const settleTurnDone = (payloadSessionId: string) => {
+  const settleTurnDone = (payloadSessionId: string, aborted?: boolean) => {
     resetCompactionUi();
-    settleIdleNow(payloadSessionId);
+    settleIdleNow(payloadSessionId, aborted);
   };
 
   return {
@@ -424,6 +425,7 @@ export function createPiRpcEventRouter(
         toolUseId: payload.toolUseId,
         content: payload.content,
         isError: Boolean(payload.isError),
+        ...(payload.durationMs !== undefined ? { durationMs: payload.durationMs } : {}),
         toolName: toolInfo?.name,
         filePath: toolInfo?.filePath,
         diffRecordId,
@@ -503,7 +505,7 @@ export function createPiRpcEventRouter(
       if (!shouldHandle(payload.sessionId)) return;
       state.pendingKanbanCostRefresh = true;
       const wasActive = state.turnActive || !state.turnIdleSettled;
-      settleTurnDone(payload.sessionId);
+      settleTurnDone(payload.sessionId, payload.aborted);
       effects.refreshStats(payload.sessionId);
       if (wasActive) runGitSync("turn-done");
     },

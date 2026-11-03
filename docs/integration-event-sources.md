@@ -173,6 +173,40 @@ For successful `edit`, `diffPayload` is built from Pi's own `tool_execution_end.
 
 ---
 
+### Pi 1.5.0 fact fidelity (T1440)
+
+The published 1.5.0 serializer and producer source are the wire authority. Successful
+input disposition lives in `data.disposition` and already survives the generic
+response adapter. Composer/questionnaire prompts carry unique request IDs through
+native image staging without replacing original operator-input recording. Session
+Redux retains only the pending input ID: matching `handled` releases that input's
+optimistic Running state, not independently observed activity. Confirmed runtime
+activity supersedes optimism; duplicate, foreign, malformed and late acknowledgments
+cannot settle newer work. `started`/`queued` are acceptance, never completion or
+queue arithmetic. Raw steer/follow_up have no pending composer state; existing
+waiters retain exact session/command/ID matching and legacy responses remain valid.
+
+`agent_settled.aborted` is an optional validated boolean through native done and
+application settlement. Confirmed true uses both existing cancellation-aware channel
+ports and the deduplicated frontend abort projection. False/absent follow ordinary
+settlement, not task-success certification. Low-level ends, input replies, tool
+results, retries and compaction remain nonterminal.
+
+Early tool identity prefers the nested `toolcall_start.id/toolName` pair; indexed
+legacy snapshots remain a fallback. Complete canonical `steering`/`followUp` string
+arrays replace queue counts, including empty arrays; valid aliases/counts support
+older producers. Incomplete malformed snapshots are ignored instead of inventing
+zero counts. Bodies never enter the queue projection. Completed tool timing and its
+separate observation bases are described in [response measurements](response-measurements.md#completed-tool-duration-t1440).
+
+For deterministic app smoke, the disposable launcher accepts `--source-harness
+--rpc-fixture pi-fidelity` only with `AGENTS.md` exactly `# Disposable Pi fidelity
+smoke\n`. `/handled` emits no run; `stream` holds early arguments; `hold` holds
+execution for Stop; other input completes a tool with explicitly synthetic 6000ms
+timing. This source-only fixture replaces raw Pi JSONL, not frontend state or native
+admission, and makes no provider calls. Inspect current captures and stop only the
+owned supervisor. Fixture duration is not a live-provider measurement.
+
 ### Pi 1.5.0 upgrade dispositions (T1438)
 
 The exact published 1.5.0 package (registry stable on 2026-11-02), its changelog,

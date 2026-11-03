@@ -36,6 +36,7 @@ pub enum PiRpcEvent {
         content: String,
         is_error: bool,
         details: Option<serde_json::Value>,
+        duration_ms: Option<f64>,
     },
     ToolCallStart {
         content_index: usize,
@@ -63,7 +64,9 @@ pub enum PiRpcEvent {
     AgentEnd {
         will_retry: bool,
     },
-    AgentSettled,
+    AgentSettled {
+        aborted: Option<bool>,
+    },
     TurnStart,
     TurnEnd,
     QueueUpdate {

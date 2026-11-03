@@ -29,14 +29,14 @@ import {
   receiveTimingMeasurement,
   recoverTimingBaseline,
 } from "./piSessionTimingState";
-import { recordToolExecution, completeToolExecution } from "./piToolExecutionState";
+import { recordToolExecution } from "./piToolExecutionState";
+import { receiveToolResult, type CompletedToolResult } from "./piToolResultState";
 import {
   requestThinkingCapabilities,
   receiveThinkingCapabilities,
   thinkingCapabilitiesFailed,
   type PiThinkingCapabilitiesState,
 } from "./piThinkingCapabilitiesState";
-import type { PiRpcDiffPayload } from "../../../types/piRpcDiff";
 import type { ToolLogOrigin } from "../../../shared/toolLogOrigin";
 import type { PiSessionStatusSnapshot } from "../../../shared/piSessionStatus";
 import { isIdentifiableActivityMessage } from "../../../shared/aiActivityMessageIdentity";
@@ -44,10 +44,8 @@ import { finalizeAssistantMessage } from "../../../lib/piRpcAssistantMessage";
 import { sanitizePiDiagnostic } from "../../../lib/piDiagnostic";
 import {
   compactionStatusLabel,
-  measureExactResultBytes,
-  measureReadResultSize,
+  normalizeToolDurationMs,
   restoreHydrateRefsFromDurableActivity,
-  toolInputPath,
   trimAndCompactActivity,
 } from "../../../shared/piRpcActivityLog";
 
@@ -64,6 +62,8 @@ export type PiRpcSessionState = ContextFacts & {
   /** Transient Resume configuration barrier; never persisted or cleared by RPC snapshots. */
   isRestoringSession?: boolean;
   isRunning: boolean;
+  /** Exact unacknowledged composer input; confirmed runtime activity supersedes optimism. */
+  pendingInputId?: string;
   status: PiSessionStatusSnapshot["status"];
   currentModel?: string | null;
   contextWindow?: number | null;
@@ -195,6 +195,7 @@ export const piRpcSlice = createSlice({
       state.sessions[sid].liveResponse = undefined;
       endResponseMeasurement(state.sessions[sid]);
       state.sessions[sid].status = "error";
+      state.sessions[sid].pendingInputId = undefined;
       state.sessions[sid].error = message;
       state.sessions[sid].isRunning = false;
       observeTiming(state.sessions[sid], null, Date.now(), { type: "discard" });
@@ -223,10 +224,36 @@ export const piRpcSlice = createSlice({
         addActivity(session, { type: "status", status: `error: ${message}`, ts: Date.now() });
     },
 
+    promptSubmitted(state, action: PayloadAction<{ sessionId: string; requestId: string }>) {
+      const session = state.sessions[action.payload.sessionId];
+      if (!session || session.isRunning) return;
+      session.pendingInputId = action.payload.requestId;
+      session.isRunning = true;
+      session.status = "running";
+    },
+
+    inputDispositionReceived(
+      state,
+      action: PayloadAction<{
+        sessionId: string;
+        requestId: string;
+        disposition: "started" | "queued" | "handled";
+      }>,
+    ) {
+      const session = state.sessions[action.payload.sessionId];
+      if (!session || session.pendingInputId !== action.payload.requestId) return;
+      session.pendingInputId = undefined;
+      if (action.payload.disposition === "handled") {
+        session.isRunning = false;
+        session.status = session.error ? "error" : "idle";
+      }
+    },
+
     turnRunning(state, action: PayloadAction<string>) {
       const sid = action.payload;
       if (!state.sessions[sid]) return;
-      const newRun = !state.sessions[sid].isRunning;
+      const newRun = !state.sessions[sid].isRunning || !state.sessions[sid].liveResponse;
+      state.sessions[sid].pendingInputId = undefined;
       if (newRun) {
         state.sessions[sid].liveResponse = { phase: "unknown", tools: {}, compacting: false };
         state.sessions[sid].error = null;
@@ -281,6 +308,7 @@ export const piRpcSlice = createSlice({
       state.sessions[sid].liveResponse = undefined;
       state.sessions[sid].isRunning = false;
       state.sessions[sid].status = state.sessions[sid].error ? "error" : "idle";
+      state.sessions[sid].pendingInputId = undefined;
       observeRunSettlement(state.sessions[sid], wasRunning);
     },
 
@@ -292,12 +320,14 @@ export const piRpcSlice = createSlice({
       state.sessions[sid].liveResponse = undefined;
       state.sessions[sid].isRunning = false;
       state.sessions[sid].status = "idle";
+      state.sessions[sid].pendingInputId = undefined;
       observeRunSettlement(state.sessions[sid], wasRunning);
-      addActivity(state.sessions[sid], {
-        type: "status",
-        status: "Operation aborted",
-        ts: Date.now(),
-      });
+      if (wasRunning)
+        addActivity(state.sessions[sid], {
+          type: "status",
+          status: "Operation aborted",
+          ts: Date.now(),
+        });
     },
 
     textReceived(state, action: PayloadAction<{ sessionId: string; delta: string }>) {
@@ -538,6 +568,7 @@ export const piRpcSlice = createSlice({
       const session = state.sessions[sid];
       if (!session) return;
       if (running !== undefined) {
+        session.pendingInputId = undefined;
         session.isRunning = running;
         session.status = running ? "running" : session.status;
       }
@@ -581,78 +612,9 @@ export const piRpcSlice = createSlice({
       });
     },
 
-    toolUseEnded(
-      state,
-      action: PayloadAction<{
-        sessionId: string;
-        toolUseId: string;
-        content: string;
-        isError: boolean;
-        toolName?: string;
-        filePath?: string;
-        diffRecordId?: string;
-        diffPayload?: PiRpcDiffPayload;
-        origin?: ToolLogOrigin;
-      }>,
-    ) {
-      const {
-        sessionId: sid,
-        toolUseId,
-        content,
-        isError,
-        toolName,
-        filePath,
-        diffRecordId,
-        diffPayload,
-        origin,
-      } = action.payload;
-      const session = state.sessions[sid];
-      if (!session) return;
-      const wasExecuting = Boolean(session.liveResponse?.executions?.[toolUseId]);
-      completeToolExecution(session, toolUseId);
-      if (wasExecuting) observeTiming(session, "wait");
-      for (let i = session.activityLog.length - 1; i >= 0; i--) {
-        const entry = session.activityLog[i];
-        if (entry.type === "tool-output-streaming" && entry.toolUseId === toolUseId) {
-          session.activityLog.splice(i, 1);
-        }
-      }
-      const matchingToolUse = [...session.activityLog]
-        .reverse()
-        .find(
-          (entry): entry is Extract<PiRpcActivityEntry, { type: "tool-use" }> =>
-            entry.type === "tool-use" && entry.id === toolUseId,
-        );
-      if (matchingToolUse && origin) matchingToolUse.origin = origin;
-      const resolvedToolName = toolName ?? matchingToolUse?.name;
-      const resolvedFilePath = filePath ?? toolInputPath(matchingToolUse?.input);
-      const omitReadContent = resolvedToolName === "read" && Boolean(resolvedFilePath) && !isError;
-      const readSize = omitReadContent ? measureReadResultSize(content) : null;
-      const exactResultBytes =
-        resolvedToolName?.toLowerCase() === "read" ? null : measureExactResultBytes(content);
-      const completionTs = Date.now();
-      const startedAt = matchingToolUse?.startedAt ?? matchingToolUse?.ts;
-      const durationMs =
-        typeof startedAt === "number" && Number.isFinite(startedAt) && completionTs >= startedAt
-          ? completionTs - startedAt
-          : null;
-      addActivity(session, {
-        type: "tool-result",
-        ...((origin ?? matchingToolUse?.origin)
-          ? { origin: origin ?? matchingToolUse?.origin }
-          : {}),
-        toolUseId,
-        content: omitReadContent ? "" : content,
-        isError,
-        ts: completionTs,
-        ...(resolvedToolName ? { toolName: resolvedToolName } : {}),
-        ...(resolvedFilePath ? { filePath: resolvedFilePath } : {}),
-        ...(diffRecordId ? { diffRecordId } : {}),
-        ...(diffPayload && !diffRecordId ? { diffPayload } : {}),
-        ...(exactResultBytes !== null ? { exactResultBytes } : {}),
-        ...(readSize ? { resultMeta: readSize.label, readSize } : {}),
-        ...(durationMs !== null ? { durationMs } : {}),
-      });
+    toolUseEnded(state, action: PayloadAction<CompletedToolResult>) {
+      const session = state.sessions[action.payload.sessionId];
+      if (session) receiveToolResult(session, action.payload, addActivity, Date.now());
     },
 
     questionReceived(
@@ -813,8 +775,37 @@ export const piRpcSlice = createSlice({
     ) {
       const { sessionId: sid, entries, sessionPath } = action.payload;
       if (!state.sessions[sid]) return;
+      const retainedNative = new Map<string, number>();
+      if (
+        !sessionPath ||
+        !state.sessions[sid].activeSessionPath ||
+        sessionPath === state.sessions[sid].activeSessionPath
+      ) {
+        for (const prior of state.sessions[sid].activityLog) {
+          if (
+            (prior.type === "tool-result" ||
+              (prior.type === "compact" && prior.originalType === "tool-result")) &&
+            prior.toolUseId &&
+            prior.durationBasis === "native-execution"
+          ) {
+            const duration = normalizeToolDurationMs(prior.durationMs);
+            if (duration !== null) retainedNative.set(prior.toolUseId, duration);
+          }
+        }
+      }
       state.sessions[sid].activityLog = trimAndCompactActivity(
         entries.map((entry) => {
+          if (
+            (entry.type === "tool-result" ||
+              (entry.type === "compact" && entry.originalType === "tool-result")) &&
+            entry.toolUseId &&
+            (entry.durationBasis !== "native-execution" ||
+              normalizeToolDurationMs(entry.durationMs) === null)
+          ) {
+            const durationMs = retainedNative.get(entry.toolUseId);
+            if (durationMs !== undefined)
+              return { ...entry, durationMs, durationBasis: "native-execution" as const };
+          }
           if (isIdentifiableActivityMessage(entry)) {
             return identifyMessage(state.sessions[sid], {
               ...entry,
@@ -875,6 +866,16 @@ export const piRpcSlice = createSlice({
       entry.hydrateStatus = "loaded";
       entry.hydrateError = undefined;
       entry.hydratedEntry = hydratedEntry;
+      if (
+        hydratedEntry.type === "tool-result" &&
+        hydratedEntry.durationBasis === "native-execution" &&
+        normalizeToolDurationMs(hydratedEntry.durationMs) !== null &&
+        (entry.durationBasis !== "native-execution" ||
+          normalizeToolDurationMs(entry.durationMs) === null)
+      ) {
+        entry.durationMs = hydratedEntry.durationMs;
+        entry.durationBasis = "native-execution";
+      }
     },
 
     compactHydrationReleased(
@@ -944,6 +945,8 @@ export const {
   sessionError,
   sessionDiagnostic,
   turnRunning,
+  promptSubmitted,
+  inputDispositionReceived,
   responsePhaseChanged,
   turnIdle,
   turnAborted,

@@ -3,6 +3,157 @@ use tauri::test::{mock_builder, mock_context, noop_assets};
 use tauri::Listener;
 
 #[test]
+fn pi150_fidelity_maps_raw_facts_without_inventing_authority() {
+    let app = mock_builder().build(mock_context(noop_assets())).unwrap();
+    let emitter = EventLoopEmitter::new(app.handle().clone(), "fidelity".into(), 42);
+    let observed = Arc::new(Mutex::new(Vec::new()));
+    for name in [
+        "pi-rpc:toolcall-update",
+        "pi-rpc:queue-update",
+        "pi-rpc:tool-result",
+        "pi-rpc:done",
+        "pi-rpc:response",
+    ] {
+        let observed = observed.clone();
+        app.listen(name, move |event| {
+            observed.lock().unwrap().push((
+                name,
+                serde_json::from_str::<JsonValue>(event.payload()).unwrap(),
+            ))
+        });
+    }
+    let mut tools = HashMap::new();
+    let mut edits = HashMap::new();
+    for record in [
+        r#"{"type":"message_update","assistantMessageEvent":{"type":"toolcall_start","contentIndex":0,"id":"a","toolName":"bash"}}"#,
+        r#"{"type":"message_update","assistantMessageEvent":{"type":"toolcall_start","contentIndex":1,"id":"b","toolName":"read"}}"#,
+        r#"{"type":"message_update","assistantMessageEvent":{"type":"toolcall_delta","contentIndex":1,"delta":"{\"path\":\"b\"}"}}"#,
+        r#"{"type":"message_update","assistantMessageEvent":{"type":"toolcall_delta","contentIndex":0,"delta":"{\"command\":\"a\"}"}}"#,
+        r#"{"type":"message_update","assistantMessageEvent":{"type":"toolcall_end","contentIndex":0,"toolCall":{"id":"a","name":"bash","arguments":{"command":"final"}}}}"#,
+        r#"{"type":"queue_update","steering":[],"steeringQueue":["stale"],"followUp":[],"followUpCount":8}"#,
+        r#"{"type":"response","command":"prompt","id":"handled-a","success":true,"data":{"disposition":"handled"}}"#,
+        r#"{"type":"tool_execution_end","toolCallId":"a","isError":true,"durationMs":0,"result":{"content":[{"type":"text","text":"failed"}]}}"#,
+    ] {
+        assert_eq!(
+            handle_stdout_line(record, &emitter, &mut tools, &mut edits),
+            None
+        );
+    }
+    let facts = observed.lock().unwrap();
+    assert_eq!(facts[0].1["id"], "a");
+    assert_eq!(facts[1].1["id"], "b");
+    assert_eq!(facts[2].1["input"], r#"{"path":"b"}"#);
+    assert_eq!(facts[3].1["id"], "a");
+    assert_eq!(facts[4].1["input"], r#"{"command":"final"}"#);
+    assert_eq!(facts[5].1["steeringCount"], 0);
+    assert_eq!(facts[5].1["followUpCount"], 0);
+    assert!(facts[5].1.get("steering").is_none());
+    assert_eq!(facts[6].1["responseId"], "handled-a");
+    assert_eq!(facts[6].1["data"]["disposition"], "handled");
+    assert_eq!(facts[7].1["durationMs"], 0.0);
+    assert!(facts.iter().all(|(_, p)| p["sessionId"] == "fidelity"));
+    drop(facts);
+    for (raw, expected) in [
+        (r#"{"type":"agent_settled","aborted":true}"#, Some(true)),
+        (r#"{"type":"agent_settled","aborted":false}"#, Some(false)),
+        (r#"{"type":"agent_settled","aborted":"true"}"#, None),
+        (r#"{"type":"agent_settled"}"#, None),
+    ] {
+        assert_eq!(
+            handle_stdout_line(raw, &emitter, &mut tools, &mut edits),
+            Some(expected == Some(true))
+        );
+        let facts = observed.lock().unwrap();
+        assert_eq!(
+            facts.last().unwrap().1.get("aborted").cloned(),
+            expected.map(JsonValue::Bool)
+        );
+    }
+}
+
+#[test]
+fn pi150_reused_content_index_never_inherits_interrupted_call_arguments() {
+    let app = mock_builder().build(mock_context(noop_assets())).unwrap();
+    let emitter = EventLoopEmitter::new(app.handle().clone(), "reuse".into(), 42);
+    let mut tools = HashMap::new();
+    let mut edits = HashMap::new();
+    for (id, name, argument) in [
+        ("old", "bash", "old arguments"),
+        ("new", "read", "new arguments"),
+    ] {
+        let start = serde_json::json!({"type":"message_update","assistantMessageEvent":{"type":"toolcall_start","contentIndex":0,"id":id,"toolName":name}}).to_string();
+        handle_stdout_line(&start, &emitter, &mut tools, &mut edits);
+        assert_eq!(tools[&0].tool_call_id, id);
+        assert_eq!(tools[&0].tool_name, name);
+        assert!(tools[&0].args_json.is_empty());
+        assert_eq!(tools[&0].last_emitted_len, None);
+        let delta = serde_json::json!({"type":"message_update","assistantMessageEvent":{"type":"toolcall_delta","contentIndex":0,"delta":argument}}).to_string();
+        handle_stdout_line(&delta, &emitter, &mut tools, &mut edits);
+        handle_stdout_line(&start, &emitter, &mut tools, &mut edits);
+        assert_eq!(tools[&0].args_json, argument); // exact duplicate is non-destructive
+        handle_stdout_line(
+            r#"{"type":"agent_settled","aborted":true}"#,
+            &emitter,
+            &mut tools,
+            &mut edits,
+        );
+    }
+}
+
+#[test]
+fn pi150_invalid_duration_and_queue_compatibility_are_explicit() {
+    for value in [
+        serde_json::json!(null),
+        serde_json::json!("1"),
+        serde_json::json!(true),
+        serde_json::json!(-1),
+        serde_json::json!(1e100),
+    ] {
+        let raw = serde_json::json!({"type":"tool_execution_end", "durationMs":value});
+        assert!(matches!(
+            wire::map_raw_event(&raw.to_string()),
+            PiRpcEvent::ToolResult {
+                duration_ms: None,
+                ..
+            }
+        ));
+    }
+    for raw in [
+        r#"{"type":"queue_update","steeringQueue":[1],"followUps":[1,2]}"#,
+        r#"{"type":"queue_update","steering":null,"steeringCount":1,"followUp":false,"followUpCount":2}"#,
+    ] {
+        assert!(matches!(
+            wire::map_raw_event(raw),
+            PiRpcEvent::QueueUpdate {
+                steering_count: 1,
+                follow_up_count: 2
+            }
+        ));
+    }
+    for raw in [
+        r#"{"type":"queue_update"}"#,
+        r#"{"type":"queue_update","steering":[],"followUp":[null]}"#,
+    ] {
+        assert!(matches!(wire::map_raw_event(raw), PiRpcEvent::Skipped(_)));
+    }
+    for (direct, expected) in [
+        (
+            serde_json::json!({"id":"native", "toolName":"bash"}),
+            "native",
+        ),
+        (serde_json::json!({"id":"", "toolName":false}), "legacy"),
+    ] {
+        let mut nested = direct;
+        nested["type"] = "toolcall_start".into();
+        nested["contentIndex"] = 0.into();
+        let raw = serde_json::json!({"type":"message_update", "assistantMessageEvent":nested,"message":{"content":[{"type":"toolCall","id":"legacy","name":"read"}]}});
+        assert!(
+            matches!(wire::map_raw_event(&raw.to_string()), PiRpcEvent::ToolCallStart { tool_call_id, .. } if tool_call_id == expected)
+        );
+    }
+}
+
+#[test]
 fn session_stats_preserve_usage_identity_and_response_correlation() {
     let app = mock_builder().build(mock_context(noop_assets())).unwrap();
     let emitter = EventLoopEmitter::new(app.handle().clone(), "rpc-A".into(), 1);
@@ -338,6 +489,7 @@ fn native_start_stream_recover_abort_close_story_preserves_resource_ownership() 
         "lifecycle".into(),
         None,
         None,
+        None,
         app.state::<RpcGlobalState>(),
     )
     .unwrap();
@@ -375,6 +527,7 @@ fn native_start_stream_recover_abort_close_story_preserves_resource_ownership() 
     crate::transport::pi_rpc_send_input(
         "story".into(),
         "hold".into(),
+        None,
         None,
         None,
         app.state::<RpcGlobalState>(),
@@ -464,7 +617,7 @@ fn raw_model_wait_boundaries_preserve_identity_and_order_without_settlement() {
         r#"{"type":"turn_start"}"#,
         r#"{"type":"message_update","assistantMessageEvent":{"type":"thinking_start"}}"#,
         r#"{"type":"message_update","assistantMessageEvent":{"type":"text_start"}}"#,
-        r#"{"type":"message_update","message":{"content":[{"type":"tool_use","id":"call-a","name":"bash"}]},"assistantMessageEvent":{"type":"toolcall_start","contentIndex":0}}"#,
+        r#"{"type":"message_update","assistantMessageEvent":{"type":"toolcall_start","contentIndex":0,"id":"call-a","toolName":"bash"}}"#,
     ] {
         assert_eq!(
             handle_stdout_line(record, &emitter, &mut tools, &mut edits),

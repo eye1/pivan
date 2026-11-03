@@ -58,7 +58,9 @@ pub(crate) fn map_raw_event(raw: &str) -> PiRpcEvent {
                 None => PiRpcEvent::AgentEnd { will_retry },
             }
         }
-        "agent_settled" => PiRpcEvent::AgentSettled,
+        "agent_settled" => PiRpcEvent::AgentSettled {
+            aborted: val.get("aborted").and_then(serde_json::Value::as_bool),
+        },
         "turn_start" => PiRpcEvent::TurnStart,
         "turn_end" if val["message"]["role"] == "assistant" => map_message_end_event(&val),
         "turn_end" => PiRpcEvent::TurnEnd,
@@ -209,20 +211,27 @@ pub(super) fn map_toolcall_start_event(
     assistant_event: &serde_json::Value,
 ) -> PiRpcEvent {
     let content_index = message_update_content_index(assistant_event);
-    let (tool_call_id, tool_name) = message_tool_use_at_content_index(val, content_index)
-        .map(|block| {
-            (
-                block
-                    .get("id")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("")
-                    .to_string(),
-                block
-                    .get("name")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("")
-                    .to_string(),
-            )
+    let direct_identity = assistant_event["id"]
+        .as_str()
+        .zip(assistant_event["toolName"].as_str())
+        .filter(|(id, name)| !id.trim().is_empty() && !name.trim().is_empty());
+    let (tool_call_id, tool_name) = direct_identity
+        .map(|(id, name)| (id.to_string(), name.to_string()))
+        .or_else(|| {
+            message_tool_use_at_content_index(val, content_index).map(|block| {
+                (
+                    block
+                        .get("id")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .to_string(),
+                    block
+                        .get("name")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .to_string(),
+                )
+            })
         })
         .unwrap_or_else(|| (String::new(), String::new()));
 
@@ -289,7 +298,7 @@ pub(super) fn message_tool_use_at_content_index(
         .and_then(|m| m.get("content"))
         .and_then(|c| c.as_array())
         .and_then(|blocks| blocks.get(content_index))
-        .filter(|block| block.get("type").and_then(|v| v.as_str()) == Some("tool_use"))
+        .filter(|block| matches!(block["type"].as_str(), Some("tool_use" | "toolCall")))
 }
 
 pub(super) fn map_message_end_event(val: &serde_json::Value) -> PiRpcEvent {
@@ -341,6 +350,9 @@ pub(super) fn map_tool_execution_end_event(val: &serde_json::Value) -> PiRpcEven
     let is_error = val["isError"].as_bool().unwrap_or(false);
     let content = message_content_text(&val["result"]["content"]);
     PiRpcEvent::ToolResult {
+        duration_ms: val["durationMs"]
+            .as_f64()
+            .filter(|n| n.is_finite() && *n >= 0.0 && *n <= 9_007_199_254_740_991.0),
         tool_use_id: val["toolCallId"].as_str().unwrap_or("").to_string(),
         content: if is_error {
             tool_failure_detail(&content)
@@ -356,29 +368,28 @@ pub(super) fn map_tool_execution_end_event(val: &serde_json::Value) -> PiRpcEven
 }
 
 pub(super) fn map_queue_update_event(val: &serde_json::Value) -> PiRpcEvent {
-    PiRpcEvent::QueueUpdate {
-        steering_count: val
-            .get("steeringQueue")
-            .or_else(|| val.get("steering"))
-            .and_then(|v| v.as_array())
+    let count = |canonical: &str, aliases: &[&str], numeric: &str| {
+        val[canonical]
+            .as_array()
+            .filter(|items| items.iter().all(serde_json::Value::is_string))
             .map(Vec::len)
             .or_else(|| {
-                val.get("steeringCount")
-                    .and_then(|v| v.as_u64())
-                    .map(|v| v as usize)
+                aliases
+                    .iter()
+                    .find_map(|key| val[*key].as_array().map(Vec::len))
             })
-            .unwrap_or(0),
-        follow_up_count: val
-            .get("followUpQueue")
-            .or_else(|| val.get("followUps"))
-            .and_then(|v| v.as_array())
-            .map(Vec::len)
-            .or_else(|| {
-                val.get("followUpCount")
-                    .and_then(|v| v.as_u64())
-                    .map(|v| v as usize)
-            })
-            .unwrap_or(0),
+            .or_else(|| val[numeric].as_u64().and_then(|n| usize::try_from(n).ok()))
+    };
+    match (
+        count("steering", &["steeringQueue"], "steeringCount"),
+        count("followUp", &["followUpQueue", "followUps"], "followUpCount"),
+    ) {
+        (Some(steering_count), Some(follow_up_count)) => PiRpcEvent::QueueUpdate {
+            steering_count,
+            follow_up_count,
+        },
+        // A partial/malformed snapshot cannot erase a previously known queue.
+        _ => PiRpcEvent::Skipped(PiRpcSkippedReason::Internal),
     }
 }
 

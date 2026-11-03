@@ -4,7 +4,13 @@ type ImageRef = { tempPath: string; mimeType: string };
 
 /** Publish input facts before transport; sending is not an acknowledgment or settlement. */
 export function submitSessionPrompt(
-  input: { sessionId: string; text: string; displayText: string; images?: ImageRef[] },
+  input: {
+    sessionId: string;
+    text: string;
+    displayText: string;
+    images?: ImageRef[];
+    requestId?: string;
+  },
   ports: {
     recordInput: (displayText: string) => void;
     send: (
@@ -12,11 +18,14 @@ export function submitSessionPrompt(
       text: string,
       images: ImageRef[] | undefined,
       recorded: boolean,
+      requestId?: string,
     ) => Promise<void>;
   },
 ) {
   ports.recordInput(input.displayText);
-  return ports.send(input.sessionId, input.text, input.images, true);
+  return input.requestId
+    ? ports.send(input.sessionId, input.text, input.images, true, input.requestId)
+    : ports.send(input.sessionId, input.text, input.images, true);
 }
 
 type CommandPorts = {
