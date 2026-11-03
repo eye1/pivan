@@ -76,9 +76,15 @@ describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
         ).toBe(expected);
       }
       expect(metadata.scheduler?.executionModel).toBe(execution ?? null);
-      expect(
-        within(general).getByText("Planner model", { selector: "dt" }).parentElement,
-      ).toHaveClass("kanban-detail-field-medium");
+      const plannerField = within(general).getByText("Planner model", {
+        selector: "dt",
+      }).parentElement!;
+      const executionField = within(general).getByText("Execution model", {
+        selector: "dt",
+      }).parentElement!;
+      expect(plannerField.parentElement).toHaveClass("kanban-detail-model-pair");
+      expect(executionField.parentElement).toBe(plannerField.parentElement);
+      expect(plannerField.nextElementSibling).toBe(executionField);
     },
   );
 
@@ -95,7 +101,7 @@ describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
         <KanbanTaskDetailContent card={card} mode={mode} onOpenArtifact={vi.fn()} />,
       );
       const general = screen.getByRole("heading", { name: "General info" }).closest("section")!;
-      for (const label of ["Created with Pivan", "First recorded implementation with Pivan"]) {
+      for (const label of ["Created with Pivan", "Implemented with Pivan"]) {
         expect(
           within(general).getByText(label, { selector: "dt" }).nextElementSibling?.textContent,
         ).toBe(version ?? "Unknown");
