@@ -2,7 +2,17 @@ import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-li
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useRef, useState, type KeyboardEvent } from "react";
 import { usePiHarnessInputController } from "../features/session-interaction/hooks/usePiHarnessInputController";
-import { sessionError } from "../features/session-interaction/state/piRpcSlice";
+import { sessionError, piRpcSlice } from "../features/session-interaction/state/piRpcSlice";
+import { ActivityFeed } from "../features/session-interaction/ui/ActivityFeed";
+import { derivePromptHistoryEntriesFromActivityLog } from "../features/session-interaction/domain/piPromptHistory";
+import { createTestStore } from "./factories/index";
+import { installResizeObserverMock, renderWithProviders } from "./test-utils";
+import { useAppSelector } from "../store/hooks";
+
+function ConnectedFeed({ sessionId }: { sessionId: string }) {
+  const activityLog = useAppSelector((state) => state.piRpc.sessions[sessionId].activityLog);
+  return <ActivityFeed activityLog={activityLog} isRunning={false} />;
+}
 
 const mockCreateTempImageAttachment = vi.fn();
 const mockDeleteTempImageAttachment = vi.fn();
@@ -522,6 +532,87 @@ describe("usePiHarnessInputController", () => {
     );
     expect(result.current.pendingImageAttachments).toEqual([]);
   });
+
+  it.each([
+    { pasted: 1, removed: 0 },
+    { pasted: 2, removed: 0 },
+    { pasted: 3, removed: 1 },
+    { pasted: 1, removed: 1 },
+  ])(
+    "connects submitted counts to the originating store/feed without changing recall: %j",
+    async ({ pasted, removed }) => {
+      installResizeObserverMock();
+      const store = createTestStore();
+      store.dispatch(piRpcSlice.actions.sessionConnecting("s1"));
+      store.dispatch(piRpcSlice.actions.sessionConnecting("s2"));
+      const { result, rerender } = renderController({
+        initialInput: "Describe these images",
+        dispatch: store.dispatch as unknown as ReturnType<typeof vi.fn>,
+      });
+      const feed = renderWithProviders(<ConnectedFeed sessionId="s1" />, { store });
+      for (let i = 0; i < pasted; i++) {
+        mockCreateTempImageAttachment.mockResolvedValueOnce({
+          id: `img-${i}`,
+          tempPath: `/tmp/clip-${i}.png`,
+          mimeType: "image/png",
+          byteSize: 3,
+        });
+        act(() =>
+          result.current.handlePaste({
+            preventDefault: vi.fn(),
+            nativeEvent: {
+              clipboardData: { files: [new File(["png"], "clip.png", { type: "image/png" })] },
+            },
+          } as never),
+        );
+        await waitFor(() => expect(result.current.pendingImageAttachments).toHaveLength(i + 1));
+      }
+      for (let i = 0; i < removed; i++)
+        act(() => result.current.handleRemoveImageAttachment(`img-${i}`));
+      const submitted = pasted - removed;
+      await act(async () => result.current.handleSend());
+      expect(result.current.pendingImageAttachments).toEqual([]);
+      expect(screen.getByText("Describe these images")).toBeInTheDocument();
+      expect(feed.container.querySelectorAll(".pi-entry-image-count")).toHaveLength(
+        submitted ? 1 : 0,
+      );
+      if (submitted)
+        expect(
+          screen.getByText(`${submitted} ${submitted === 1 ? "image" : "images"} attached`),
+        ).toBeInTheDocument();
+      expect(mockSendInput).toHaveBeenLastCalledWith(
+        "s1",
+        "Describe these images",
+        submitted
+          ? Array.from({ length: submitted }, (_, i) => ({
+              tempPath: `/tmp/clip-${i + removed}.png`,
+              mimeType: "image/png",
+            }))
+          : undefined,
+        true,
+        expect.any(String),
+      );
+      const firstEntry = store.getState().piRpc.sessions.s1.activityLog[0];
+      expect(
+        derivePromptHistoryEntriesFromActivityLog(store.getState().piRpc.sessions.s1.activityLog),
+      ).toEqual(["Describe these images"]);
+      await waitFor(() => expect(mockDeleteTempImageAttachment).toHaveBeenCalledTimes(pasted));
+
+      rerender({ sessionId: "s2", promptHistoryEntries: [] });
+      act(() => result.current.setInputText("Text in another session"));
+      await act(async () => result.current.handleSend());
+      expect(store.getState().piRpc.sessions.s2.activityLog[0]).not.toHaveProperty("imageCount");
+      expect(store.getState().piRpc.sessions.s1.activityLog[0]).toEqual(firstEntry);
+      rerender({ sessionId: "s1", promptHistoryEntries: [] });
+      act(() => result.current.setInputText("Later text-only message"));
+      await act(async () => result.current.handleSend());
+      expect(screen.getByText("Later text-only message")).toBeInTheDocument();
+      expect(feed.container.querySelectorAll(".pi-entry-image-count")).toHaveLength(
+        submitted ? 1 : 0,
+      );
+      expect(store.getState().piRpc.sessions.s1.activityLog[1]).not.toHaveProperty("imageCount");
+    },
+  );
 
   it("attaches pasted images and sends an image-only prompt", async () => {
     mockCreateTempImageAttachment.mockResolvedValueOnce({
