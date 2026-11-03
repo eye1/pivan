@@ -43,9 +43,10 @@ export function StorageUsageFooter() {
   const rows = ROWS.map((label, index) => {
     // Legacy proof-based samples have incompatible partition semantics. Keep
     // non-scratch facts, but wait for physical samples instead of relabeling them.
-    const row = index < 4 || snapshot?.scratchDefinition === "physical-v1"
-      ? snapshot?.categories[index]
-      : undefined;
+    const row =
+      index < 4 || snapshot?.scratchDefinition === "physical-v1"
+        ? snapshot?.categories[index]
+        : undefined;
     // Timestamps establish known values internally, never refresh labels or tooltips.
     // Legacy incomplete initialized zeros remain unknown.
     const observed =
@@ -65,7 +66,12 @@ export function StorageUsageFooter() {
       bytes === null ? "" : retained ? "Retained" : old ? "Stale" : partial ? "Partial" : "";
     const reasons = (row?.reasons ?? []).map((reason) => REASONS[reason] ?? "Incomplete");
     const value = bytes === null ? "Not measured" : formatAllocated(bytes);
-    return { label, bytes, partial, retained, old, quality, reasons, value };
+    return { label, index, bytes, partial, retained, old, quality, reasons, value };
+  }).sort((a, b) => {
+    // Order only display rows: native tuple positions remain category identities.
+    if (a.bytes === null) return b.bytes === null ? a.index - b.index : 1;
+    if (b.bytes === null) return -1;
+    return b.bytes - a.bytes || a.index - b.index;
   });
   const scale = Math.max(0, ...rows.map(({ bytes }) => bytes ?? 0));
   const hasObservation = rows.some((row) => row.bytes !== null);

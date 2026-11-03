@@ -54,7 +54,163 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+const labels = [
+  "Main repos",
+  "Worktrees",
+  "Task files",
+  "Artifacts",
+  "Disposable scratches",
+  "Other scratches",
+];
+const displayedLabels = () =>
+  screen.getAllByRole("term").map((row) => row.querySelector("span")?.textContent);
+const categoryDefinition = (label: string) =>
+  screen
+    .getByText(label, { selector: "dt span" })
+    .closest(".storage-usage-row")!
+    .querySelector("dd")!;
+
 describe("storage footer facts", () => {
+  it("sorts numeric bytes across units and qualities without losing category associations", () => {
+    const store = storeWithRoot();
+    const value = snapshot();
+    value.categories = [
+      { allocatedBytes: 24.8 * 1024 ** 3, status: "complete", issues: 0 },
+      { allocatedBytes: 102.1 * 1024 ** 3, status: "complete", issues: 0 },
+      { allocatedBytes: 126.4 * 1024 ** 2, status: "complete", issues: 0 },
+      { allocatedBytes: 458.5 * 1024 ** 2, status: "complete", issues: 0 },
+      { allocatedBytes: 48.2 * 1024 ** 3, status: "complete", issues: 0 },
+      { allocatedBytes: 38.7 * 1024 ** 3, status: "partial", issues: 1 },
+    ];
+    value.categories.forEach((row, index) => {
+      row.allocatedBytes = Math.round(row.allocatedBytes!);
+      row.observedAt = 1000;
+      if ([0, 1, 4].includes(index)) row.retained = true;
+    });
+    value.categories[3].stale = true;
+    value.categories[5].reasons = ["entry-budget"];
+    receive(store, value);
+    renderWithProviders(<StorageUsageFooter />, { store });
+    expect(displayedLabels()).toEqual([
+      "Worktrees",
+      "Disposable scratches",
+      "Other scratches",
+      "Main repos",
+      "Artifacts",
+      "Task files",
+    ]);
+    for (const [index, label] of labels.entries()) {
+      const definition = categoryDefinition(label);
+      const row = value.categories[index];
+      const expectedWidth = (row.allocatedBytes! / value.categories[1].allocatedBytes!) * 100;
+      expect(
+        parseFloat(definition.querySelector<HTMLElement>(".storage-usage-fill")!.style.width),
+      ).toBeCloseTo(expectedWidth);
+      expect(definition.getAttribute("aria-label")).toMatch(new RegExp(`^${label}: `));
+      expect(definition.querySelector(".storage-usage-track")).not.toHaveClass(
+        "storage-usage-unknown",
+      );
+    }
+    expect(categoryDefinition("Main repos")).toHaveAttribute(
+      "aria-label",
+      "Main repos: 24.8 GiB, Retained",
+    );
+    expect(categoryDefinition("Artifacts")).toHaveAttribute(
+      "aria-label",
+      "Artifacts: 458.5 MiB, Stale",
+    );
+    expect(categoryDefinition("Other scratches")).toHaveAttribute(
+      "aria-label",
+      "Other scratches: 38.7 GiB, Partial, Entry limit",
+    );
+    expect(read).not.toHaveBeenCalled();
+  });
+  it("uses underlying bytes before rounded text, stable ties, and reprojects facts without mutation or navigation", () => {
+    const store = storeWithRoot();
+    store.dispatch(workspaceSlice.actions.projectSelectedPathSet("/fixture/A/readme"));
+    const value = snapshot();
+    value.categories = [1024, 1025, 2048, 2048, 0, 0].map((allocatedBytes) => ({
+      allocatedBytes,
+      status: "complete",
+      issues: 0,
+    })) as StorageUsageSnapshot["categories"];
+    receive(store, value);
+    const before = store.getState();
+    const serialized = JSON.stringify(before);
+    const tuple = before.workspace.storageUsage.snapshot!.categories;
+    renderWithProviders(<StorageUsageFooter />, { store });
+    expect(displayedLabels()).toEqual([
+      labels[2],
+      labels[3],
+      labels[1],
+      labels[0],
+      labels[4],
+      labels[5],
+    ]);
+    expect(within(categoryDefinition("Main repos")).getByText("1 KiB")).toBeInTheDocument();
+    expect(within(categoryDefinition("Worktrees")).getByText("1 KiB")).toBeInTheDocument();
+    expect(store.getState()).toBe(before);
+    expect(JSON.stringify(before)).toBe(serialized);
+    expect(value.categories).toBe(tuple);
+    const update = snapshot({ generation: 2 });
+    update.categories[5] = { allocatedBytes: 4096, status: "complete", issues: 0 };
+    act(() => receive(store, update));
+    expect(displayedLabels()).toEqual([labels[5], ...labels.slice(0, 5)]);
+    expect(tuple.map((row) => row.allocatedBytes)).toEqual([1024, 1025, 2048, 2048, 0, 0]);
+    expect(store.getState().workspace.storageUsage.snapshot!.categories).toBe(update.categories);
+    expect(store.getState().workspace.directoryEntries).toBe(before.workspace.directoryEntries);
+    expect(store.getState().workspace.expandedPaths).toBe(before.workspace.expandedPaths);
+    expect(store.getState().workspace.projectSelectedPath).toBe(
+      before.workspace.projectSelectedPath,
+    );
+    expect(read).not.toHaveBeenCalled();
+  });
+  it.each([null, undefined, -1, Number.MAX_SAFE_INTEGER + 1, NaN, Infinity, -Infinity, 1.5])(
+    "puts invalid or absent bytes %s after observed zero with canonical unknown ties",
+    (allocatedBytes) => {
+      const store = storeWithRoot();
+      const value = snapshot();
+      value.categories[0] = {
+        allocatedBytes: allocatedBytes as number | null,
+        status: "complete",
+        issues: 0,
+        observedAt: 1000,
+      };
+      value.categories[1] = { allocatedBytes: 0, status: "partial", issues: 1 }; // unobserved legacy zero
+      value.categories[2] = { allocatedBytes: 0, status: "partial", issues: 1, observedAt: 1000 };
+      value.categories[3] = {
+        allocatedBytes: 4096,
+        status: "partial",
+        issues: 1,
+        observedAt: null,
+      };
+      value.categories[4] = { allocatedBytes: 1, status: "complete", issues: 0 };
+      value.categories[5] = { allocatedBytes: null, status: "unavailable", issues: 1 };
+      receive(store, value);
+      renderWithProviders(<StorageUsageFooter />, { store });
+      expect(displayedLabels()).toEqual([
+        labels[4],
+        labels[2],
+        labels[0],
+        labels[1],
+        labels[3],
+        labels[5],
+      ]);
+      expect(categoryDefinition("Task files")).toHaveAttribute(
+        "aria-label",
+        "Task files: 0 B, Partial",
+      );
+      expect(
+        categoryDefinition("Task files").querySelector(".storage-usage-track"),
+      ).not.toHaveClass("storage-usage-unknown");
+      for (const label of [labels[0], labels[1], labels[3], labels[5]]) {
+        expect(categoryDefinition(label)).toHaveAttribute("aria-label", `${label}: Not measured`);
+        expect(categoryDefinition(label).querySelector(".storage-usage-track")).toHaveClass(
+          "storage-usage-unknown",
+        );
+      }
+    },
+  );
   it("keeps bounded progress reasons accessible without restoring explanatory help or triggering work", () => {
     const store = storeWithRoot();
     const value = snapshot();
@@ -94,6 +250,7 @@ describe("storage footer facts", () => {
     expect(footer.queryByText("0 B")).not.toBeInTheDocument();
     act(() => receive(store, snapshot()));
     expect(footer.getAllByText("0 B")).toHaveLength(6);
+    expect(displayedLabels()).toEqual(labels);
     expect(footer.getByText("Storage")).toBeInTheDocument();
     expect(footer.queryByText("About")).toBeNull();
     expect(footer.queryByText(/APFS blocks|including recovery data|Bars: largest/)).toBeNull();
@@ -181,21 +338,23 @@ describe("storage footer facts", () => {
     const tracks = view.container.querySelectorAll(".storage-usage-track");
     const fills = view.container.querySelectorAll<HTMLElement>(".storage-usage-fill");
     expect(fills).toHaveLength(6);
-    expect(Array.from(fills, (fill) => fill.style.width)).toEqual([
-      "100%",
-      "25%",
-      "0%",
-      "0%",
-      "0%",
-      "0.0244140625%",
-    ]);
+    expect(
+      labels.map(
+        (label) =>
+          categoryDefinition(label).querySelector<HTMLElement>(".storage-usage-fill")!.style.width,
+      ),
+    ).toEqual(["100%", "25%", "0%", "0%", "0%", "0.0244140625%"]);
     for (const track of tracks) {
       expect(track).toHaveAttribute("aria-hidden", "true");
       expect(track.querySelector(".storage-usage-value")).toBeNull();
       expect(track.nextElementSibling).toHaveClass("storage-usage-value");
     }
-    expect(tracks[2]).toHaveClass("storage-usage-unknown");
-    expect(tracks[3]).not.toHaveClass("storage-usage-unknown");
+    expect(categoryDefinition("Task files").querySelector(".storage-usage-track")).toHaveClass(
+      "storage-usage-unknown",
+    );
+    expect(categoryDefinition("Artifacts").querySelector(".storage-usage-track")).not.toHaveClass(
+      "storage-usage-unknown",
+    );
     expect(screen.getAllByText("Not measured")).toHaveLength(2);
     const retained = screen.getByText("4 KiB").parentElement!;
     expect(retained).toHaveAttribute("aria-label", "Main repos: 4 KiB, Retained, Time limit");
@@ -223,6 +382,7 @@ describe("storage footer facts", () => {
     const view = renderWithProviders(<StorageUsageFooter />, { store });
     expect(screen.getAllByText("Not measured").length).toBeGreaterThanOrEqual(6);
     expect(screen.queryByText("0 B")).not.toBeInTheDocument();
+    expect(displayedLabels()).toEqual(labels);
     expect(
       Array.from(
         view.container.querySelectorAll<HTMLElement>(".storage-usage-fill"),
@@ -233,7 +393,13 @@ describe("storage footer facts", () => {
   it("never relabels old proof-based retained samples as fresh physical categories", () => {
     const store = storeWithRoot();
     const value = snapshot({ scratchDefinition: undefined });
-    value.categories[4] = { allocatedBytes: 8192, status: "complete", issues: 0, retained: true, observedAt: 1 };
+    value.categories[4] = {
+      allocatedBytes: 8192,
+      status: "complete",
+      issues: 0,
+      retained: true,
+      observedAt: 1,
+    };
     value.categories[5] = { allocatedBytes: 16384, status: "complete", issues: 0, observedAt: 2 };
     receive(store, value);
     renderWithProviders(<StorageUsageFooter />, { store });
