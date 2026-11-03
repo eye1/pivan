@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { readFileSync } from "node:fs";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { configureStore } from "@reduxjs/toolkit";
@@ -2452,6 +2453,12 @@ describe("EditorArea component", () => {
   );
 
   it("starts a remote CI repair session with selected request and latest matching run evidence", async () => {
+    mockReadWorkspacePromptTemplate.mockResolvedValueOnce({
+      id: "remote-ci-repair",
+      relativePath: "harness-prompts/remote-ci-repair.md",
+      path: "pivan-bundled://harness-prompts/remote-ci-repair.md",
+      content: readFileSync("src-tauri/harness-prompts/remote-ci-repair.md", "utf8"),
+    });
     const state = makeTabStoreState([]);
     state.workspace.summary = { root: "/ws", epics: [], repos: [] };
     const store = createTestStore(state);
@@ -2468,7 +2475,15 @@ describe("EditorArea component", () => {
       }),
     );
     const prompt = mockOpenPiSession.mock.calls[0][0].initialPrompt;
-    expect(prompt).toContain("Pivan remote CI repair Pi session");
+    expect(mockReadWorkspacePromptTemplate).toHaveBeenLastCalledWith("remote-ci-repair");
+    expect(prompt).toMatch(/explicitly operator-launched Pivan Remote CI Repair/);
+    expect(prompt).toMatch(/selected failing test, deterministic new regression[\s\S]*first/);
+    expect(prompt).toMatch(/urgency is never a waiver/);
+    expect(prompt).toMatch(/No wait\/watch\/sleep\/poll loop solely for remote green/);
+    expect(prompt).toMatch(/notification never grants repair consent/);
+    expect(prompt).toMatch(
+      /Do not run the general task-state sweep, lane transition or task finalizer/,
+    );
     expect(prompt).toContain("Request ID: selected-request");
     expect(prompt).toContain("Required checks: 1 total, showing 1, omitted 0");
     expect(prompt).toContain("Required check 1: Lint / Format / TS Build");
