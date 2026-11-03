@@ -235,6 +235,21 @@ def prepare(root):
             "processGroup": os.getpgrp(), "leaderStart": "stale historical leader",
             "idle": True, "tasks": [{"path": "epics/E0005-fixture/T0001-expired",
                                        "identity": path_identity(workspace / "epics/E0005-fixture/T0001-expired")[:2]}]}))
+    # Same producer intent as a read-only copied package probe: real owner-mode
+    # directories, not a mocked PermissionError. Existing native assertions prove
+    # root and six-hour category deletion while preserving outside/task/evidence.
+    readonly_artifacts = []
+    for target in (Path(paths["scratch-expired"]), Path(paths["category-six-hour-disposable"])):
+        package = target / "readonly-bundle/node_modules/jws"
+        package.mkdir(parents=True)
+        license = package / "LICENSE"
+        license.write_text("read-only copied package fixture\n")
+        license.chmod(0o444)
+        for directory in (package, package.parent, package.parent.parent):
+            directory.chmod(0o555)
+        readonly_artifacts.append({"target": str(target), "directory": str(package),
+            "uid": package.stat().st_uid, "directoryMode": oct(stat.S_IMODE(package.stat().st_mode)),
+            "fileMode": oct(stat.S_IMODE(license.stat().st_mode))})
     (root / "outside.txt").write_text("outside protected\n")
     test_bin = workspace / ".test-bin"
     test_bin.mkdir()
@@ -245,7 +260,7 @@ def prepare(root):
         "task": (workspace / "epics/E0005-fixture/T0001-expired/kanban.json").read_text(),
         "taskFiles": {str(path.relative_to(workspace)): path.read_text()
                       for path in (workspace / "epics").rglob("*") if path.is_file()},
-        "source": str(SOURCE), "preparedAt": iso(now),
+        "source": str(SOURCE), "preparedAt": iso(now), "readonlyArtifacts": readonly_artifacts,
         "identityScenarios": ["complete legacy device-only receipt", "new scoped receipt",
                               "actual replaced inode", "wrong Git primary", "scratch and nested aliases"]}
     (root / "before.json").write_text(json.dumps(before))

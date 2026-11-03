@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import argparse
+import ctypes
+import errno
 from datetime import datetime, timezone
 import json
 import os
@@ -152,12 +154,51 @@ def register_exceptions(root, manifest):
 DIRECTORY_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
 
 
+def directory_has_acl(fd):
+    """Inspect the pinned directory, never a pathname or alias; unknown refuses."""
+    if sys.platform == "darwin":
+        libc = ctypes.CDLL(None, use_errno=True)
+        libc.acl_get_fd.argtypes = [ctypes.c_int]
+        libc.acl_get_fd.restype = ctypes.c_void_p
+        libc.acl_free.argtypes = [ctypes.c_void_p]
+        acl = libc.acl_get_fd(fd)
+        if not acl:
+            error = ctypes.get_errno()
+            if error == errno.ENOENT:  # Darwin: no extended ACL attached.
+                return False
+            raise OSError(error, "cannot inspect scheduled directory ACL")
+        # Any attached ACL, including an empty one, is conservatively protected.
+        libc.acl_free(acl)
+        return True
+    if sys.platform.startswith("linux"):
+        return any(name in ("system.posix_acl_access", "system.posix_acl_default")
+                   for name in os.listxattr(fd))
+    raise ValueError("scheduled directory permission preparation unsupported on this platform")
+
+
+def prepare_scheduled_directory(fd, info):
+    """Add only owner-write for a proven same-user disposable directory.
+
+    Not an error fallback: ACLs, flags, foreign owners and special mode bits are
+    independent protections. File write bits do not govern unlink and stay intact.
+    """
+    if info.st_mode & stat.S_IWUSR:
+        return
+    if (info.st_uid != os.geteuid() or getattr(info, "st_flags", 0)
+            or info.st_mode & (stat.S_ISUID | stat.S_ISGID | stat.S_ISVTX)
+            or directory_has_acl(fd)):
+        raise ValueError("protected/foreign read-only directory; scheduled preparation refused")
+    os.fchmod(fd, stat.S_IMODE(info.st_mode) | stat.S_IWUSR)
+
+
 def remove_tree_at(parent_fd, name, expected_device, *, allow_repository_markers=False,
-                   allow_special_entries=False, expected_identity=None):
+                   allow_special_entries=False, expected_identity=None,
+                   prepare_readonly_directories=False):
     """No-follow traversal with explicit scheduled disposable-content modes.
 
     Automatic canonical scratch permits repository markers and non-directories;
-    scheduled worktree residuals permit markers only. Legacy/manual defaults stay
+    scheduled worktree residuals permit markers only. Only scheduled scratch opts
+    into same-owner read-only directory preparation. Legacy/manual defaults stay
     protective. These options grant no target/age authority; callers prove it.
     """
     if name == ".git" and not allow_repository_markers:
@@ -176,10 +217,16 @@ def remove_tree_at(parent_fd, name, expected_device, *, allow_repository_markers
             names = os.listdir(fd)
             if ".git" in names and not allow_repository_markers:
                 raise ValueError("physical repository marker encountered; cleanup stopped")
+            if prepare_readonly_directories:
+                current = os.stat(name, dir_fd=parent_fd, follow_symlinks=False)
+                if (current.st_dev, current.st_ino) != (opened.st_dev, opened.st_ino):
+                    raise ValueError("directory replaced before scheduled preparation")
+                prepare_scheduled_directory(fd, opened)
             for child in names:
                 remove_tree_at(fd, child, expected_device,
                                allow_repository_markers=allow_repository_markers,
-                               allow_special_entries=allow_special_entries)
+                               allow_special_entries=allow_special_entries,
+                               prepare_readonly_directories=prepare_readonly_directories)
             current = os.stat(name, dir_fd=parent_fd, follow_symlinks=False)
             if current.st_ino != info.st_ino or current.st_dev != info.st_dev:
                 raise ValueError("directory replaced during cleanup")
