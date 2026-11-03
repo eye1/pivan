@@ -324,11 +324,17 @@ fn reordered_shared_inodes_and_coupled_scratch_are_disjoint_even_after_partial_c
                 + blocks(&f.workspace.join("tmp/E0005/T0001"))
         )
     );
-    let partial = scan([5, 0, 1, 2, 3], 3);
-    assert!(partial[4].status != "complete" && partial[5].status != "complete");
-    assert!(partial
-        .iter()
-        .any(|c| c.reasons.contains(&"shared-links-unresolved")));
+    // Visit all five tmp entries (E0005, T0001, disposable, shared,
+    // evidence-link), regardless of readdir order. The old budget of three
+    // could stop at the new canonical ancestors before observing any link.
+    // Earlier non-scratch coverage is still unvisited, so sharing is unresolved.
+    let partial = scan([5, 0, 1, 2, 3], 5);
+    for row in &partial[4..6] {
+        assert_ne!(row.status, "complete");
+        assert!(row.reasons.contains(&"shared-links-unresolved"));
+    }
+    assert_eq!(partial[4].allocated_bytes, Some(blocks(&target)));
+    assert_eq!(partial[5].allocated_bytes, normal[5].allocated_bytes);
     let full = scan([2, 1, 0, 3, 5], MAX_ENTRIES);
     for i in 0..6 {
         assert_eq!(full[i].allocated_bytes, normal[i].allocated_bytes);
