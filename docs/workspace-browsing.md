@@ -95,8 +95,14 @@ new attempt nor an observation timestamp. A small scope can finish both metadata
 sweeps in one cycle; larger scopes continue at the same completion-delayed cadence.
 There is no manual refresh, catch-up queue or durable measurement history.
 
-Rows, in order: **Main repos**, **Worktrees**, **Task files** (`epics/`),
-**Artifacts** (`artifacts/`), **Disposable scratches**, **Evidence scratches**.
+Canonical transport category order: **Main repos**, **Worktrees**, **Task files**
+(`epics/`), **Artifacts** (`artifacts/`), **Disposable scratches**, **Evidence scratches**.
+The footer sorts complete normalized display rows by observed numeric bytes descending,
+including partial, retained and stale readings; unknown/invalid/unobserved readings
+follow measured zero. Equal sizes and unknowns retain canonical category order.
+Each accepted snapshot reprojects the order without mutating the transport tuple,
+requesting a scan or changing navigation. Labels, quality, accessible reasons and
+common-scale bars stay attached to their category; formatted units are not sort keys.
 Configured admitted source checkouts are app-wide; the other four rows cover only
 the selected workspace. Evidence includes root/default, legacy, orphan,
 unclassified and recovery-held scratch. The existing read-only category proof,
