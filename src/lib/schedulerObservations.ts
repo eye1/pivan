@@ -24,6 +24,8 @@ export function seedSchedulerSmoke(workspaceRoot: string | null): boolean {
   const failure = observeJob("network-recovery", workspaceRoot, "[fixture] failure / inactive");
   failure.finish(failure.start(), "failure");
   failure.active(false);
+  const activeFailure = observeJob("network-recovery", workspaceRoot, "[fixture] active failure");
+  activeFailure.finish(activeFailure.start(), "failure");
   const running = observeJob("session-liveness", workspaceRoot, "[fixture] running");
   running.finish(running.start(), "failure");
   running.start();

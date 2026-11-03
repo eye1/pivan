@@ -36,7 +36,19 @@ export interface MemoryHistory {
   reloads: { sequence: number; atMs: number }[];
 }
 
+export interface PiMemoryObservation {
+  scope: "pi-and-tools" | "pi-only";
+  status: "available" | "unavailable";
+  totalKb: number | null;
+  processCount: number;
+  measuredAtMs: number | null;
+  appIdentity: string | null;
+  durationMs?: number;
+}
+
 export interface MemorySnapshot {
+  /** Independent tooltip-only observation; never included in primary totals/history. */
+  piMemory?: PiMemoryObservation;
   /** Authoritative current-native cut, not fresh observations for reset policy. */
   history?: MemoryHistory | null;
   appPid: number;

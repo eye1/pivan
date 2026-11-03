@@ -507,8 +507,9 @@ describe("exclusive current-connection timing", () => {
       row.querySelectorAll(".cockpit-call-statistics-metrics dt, .cockpit-timing dt"),
     ).toHaveLength(11);
     expect(row.querySelectorAll(".cockpit-context-composition dt")).toHaveLength(10);
-    // Five metrics, chart, Total and five timing entries; no status focus stop.
-    expect(row.querySelectorAll('[tabindex="0"]')).toHaveLength(12);
+    // Five metrics, chart, Total and five timing entries, plus the context
+    // header and all ten legend categories; no separate status focus stop.
+    expect(row.querySelectorAll('[tabindex="0"]')).toHaveLength(23);
     expect(row.querySelector(".cockpit-call-statistics-storage")).toBeNull();
     expect(row.textContent).not.toContain("Current-connection");
     expect(row.querySelector("[aria-live]")).toBeNull();
