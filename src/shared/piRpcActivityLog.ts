@@ -5,6 +5,15 @@ import type {
 } from "./piActivity";
 import { isReadEquivalentTool } from "./pi";
 
+export function normalizeToolDurationMs(value: unknown): number | null {
+  return typeof value === "number" &&
+    Number.isFinite(value) &&
+    value >= 0 &&
+    value <= Number.MAX_SAFE_INTEGER
+    ? value
+    : null;
+}
+
 const FULL_ACTIVITY_WINDOW = 200;
 const DIFF_ACTIVITY_WINDOW = 1000;
 const FULL_ACTIVITY_BODY_CHAR_BUDGET = 1_000_000;
@@ -191,10 +200,8 @@ function compactActivityEntry(entry: PiRpcActivityEntry): PiRpcActivityEntry {
           ? { exactResultBytes }
           : {}),
         ...(entry.readSize ? { readSize: entry.readSize } : {}),
-        ...(typeof entry.durationMs === "number" &&
-        Number.isFinite(entry.durationMs) &&
-        entry.durationMs >= 0
-          ? { durationMs: entry.durationMs }
+        ...(normalizeToolDurationMs(entry.durationMs) !== null
+          ? { durationMs: entry.durationMs, durationBasis: entry.durationBasis ?? "observed" }
           : {}),
         ...compactHydrationFields(entry),
       };

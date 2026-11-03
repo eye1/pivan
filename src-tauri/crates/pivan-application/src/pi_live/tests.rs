@@ -238,7 +238,7 @@ impl EventSink for Stream {
         match event {
             PiRpcEvent::AgentStart => self.facts.push("start".into()),
             PiRpcEvent::AgentEnd { .. } => self.facts.push("end".into()),
-            PiRpcEvent::AgentSettled => self.facts.push("done".into()),
+            PiRpcEvent::AgentSettled { .. } => self.facts.push("done".into()),
             PiRpcEvent::Error { message, .. } => self.facts.push(message),
             PiRpcEvent::Response { id, success, .. } => self.responses.push((id, success)),
             _ => self.facts.push("activity".into()),
@@ -302,7 +302,7 @@ fn acceptance_rejection_and_agent_end_never_settle_an_active_run() {
                 success: false,
                 error: Some("already active".into()),
             }),
-            event(PiRpcEvent::AgentSettled),
+            event(PiRpcEvent::AgentSettled { aborted: None }),
         ]),
         ..Default::default()
     };
@@ -331,6 +331,22 @@ fn acceptance_rejection_and_agent_end_never_settle_an_active_run() {
             (Some("rejected".into()), false)
         ]
     );
+}
+
+#[test]
+fn settlement_cancellation_preserves_both_channel_attempts() {
+    for aborted in [None, Some(false), Some(true)] {
+        let mut stream = Stream {
+            start_failure: true,
+            input: VecDeque::from([event(PiRpcEvent::AgentSettled { aborted })]),
+            ..Default::default()
+        };
+        run(&mut stream);
+        assert_eq!(&stream.facts[2..4], ["done", "idle"]);
+        let cancelled = aborted == Some(true);
+        assert!(stream.facts.contains(&format!("start settlement {cancelled}")));
+        assert!(stream.facts.contains(&format!("successor settlement {cancelled}")));
+    }
 }
 
 #[test]

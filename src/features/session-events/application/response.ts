@@ -357,6 +357,22 @@ export function handlePiRpcResponse({
     return;
   }
 
+  if (["prompt", "steer", "follow_up"].includes(command)) {
+    const disposition = isRecord(data) ? data.disposition : undefined;
+    if (
+      command === "prompt" &&
+      payload.success === true &&
+      typeof payload.responseId === "string" &&
+      payload.responseId.length > 0 &&
+      (disposition === "handled" ||
+        disposition === "queued" ||
+        (command === "prompt" && disposition === "started"))
+    ) {
+      facts.inputDispositionReceived({ sessionId, requestId: payload.responseId, disposition });
+    }
+    return; // Acceptance is neither run/queue authority nor settlement.
+  }
+
   if (command === "get_state") {
     publishStateResponse(data, sessionId, facts, present);
     return;

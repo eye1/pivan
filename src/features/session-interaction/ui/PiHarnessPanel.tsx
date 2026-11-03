@@ -23,7 +23,7 @@ import {
   piRpcSendRawAndWaitForResponse,
 } from "../../../services/piRpc";
 import {
-  turnRunning,
+  promptSubmitted,
   questionAnswered,
   userInputSent,
   clearActivity,
@@ -634,13 +634,14 @@ export function PiHarnessPanel({
     (message: string) => {
       const text = message.trim();
       if (!text || isRestoringSession || isRunning || isCompacting) return;
+      const requestId = crypto.randomUUID();
       void submitSessionPrompt(
-        { sessionId, text, displayText: text },
+        { sessionId, text, displayText: text, requestId },
         {
           recordInput: (displayText) => {
             pendingCockpitPromptRef.current = displayText;
             dispatch(userInputSent({ sessionId, text: displayText }));
-            dispatch(turnRunning(sessionId));
+            dispatch(promptSubmitted({ sessionId, requestId }));
           },
           send: piRpcSendInput,
         },

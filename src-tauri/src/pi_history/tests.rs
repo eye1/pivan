@@ -3,6 +3,34 @@ use crate::test_support::{env_guard, HomeGuard};
 use tempfile::tempdir;
 
 #[test]
+fn pi150_saved_tool_duration_is_validated_and_read_only() {
+    let directory = tempdir().unwrap();
+    let path = directory.path().join("duration.jsonl");
+    for (value, expected) in [
+        (serde_json::json!(0), Some(0.0)),
+        (serde_json::json!(12.5), Some(12.5)),
+        (serde_json::json!(null), None),
+        (serde_json::json!("12"), None),
+        (serde_json::json!(true), None),
+        (serde_json::json!(-1), None),
+        (serde_json::json!(1e100), None),
+    ] {
+        let message = serde_json::json!({"type":"message", "id":"result", "message":{"role":"toolResult","toolCallId":"a","toolName":"bash","content":[{"type":"text","text":"failure"}],"isError":true,"durationMs":value,"timestamp":1000}});
+        let raw = format!("{message}\n");
+        fs::write(&path, &raw).unwrap();
+        let loaded = load_session_activity(&path, 20, None).unwrap();
+        let result = &loaded["entries"][0];
+        assert_eq!(result["durationMs"].as_f64(), expected);
+        assert_eq!(
+            result.get("durationBasis").and_then(JsonValue::as_str),
+            expected.map(|_| "native-execution")
+        );
+        assert_eq!(result["isError"], true);
+        assert_eq!(fs::read_to_string(&path).unwrap(), raw);
+    }
+}
+
+#[test]
 fn image_source_context_is_model_only_in_history_and_catalog_without_rewriting_transcript() {
     let directory = tempdir().unwrap();
     let path = directory.path().join("image-history.jsonl");

@@ -72,6 +72,7 @@ export type PiRpcHydratableActivityEntry =
       exactResultBytes?: number;
       readSize?: ReadResultSizeMetadata;
       durationMs?: number;
+      durationBasis?: "native-execution" | "observed";
       hydrateRef?: PiRpcActivityHydrateRef;
     };
 
@@ -135,4 +136,5 @@ export type PiRpcActivityEntry =
       exactResultBytes?: number;
       readSize?: ReadResultSizeMetadata;
       durationMs?: number;
+      durationBasis?: "native-execution" | "observed";
     };

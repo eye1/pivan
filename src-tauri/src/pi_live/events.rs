@@ -34,6 +34,8 @@ pub(crate) struct PiRpcEventPayload {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) is_error: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) duration_ms: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) origin: Option<serde_json::Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) method: Option<String>,
@@ -271,9 +273,15 @@ impl<R: Runtime> EventLoopEmitter<R> {
                 content,
                 is_error,
                 details,
-            } => {
-                self.handle_tool_result(tool_use_id, content, is_error, details, pending_file_edits)
-            }
+                duration_ms,
+            } => self.handle_tool_result(
+                tool_use_id,
+                content,
+                is_error,
+                details,
+                duration_ms,
+                pending_file_edits,
+            ),
             PiRpcEvent::Question {
                 id,
                 method,
@@ -284,7 +292,7 @@ impl<R: Runtime> EventLoopEmitter<R> {
             PiRpcEvent::AgentStart => self.handle_agent_start("agent_start"),
             PiRpcEvent::TurnStart => self.handle_agent_start("turn_start"),
             PiRpcEvent::AgentEnd { will_retry } => self.handle_agent_end(will_retry),
-            PiRpcEvent::AgentSettled => self.handle_done(),
+            PiRpcEvent::AgentSettled { aborted } => self.handle_done(aborted),
             PiRpcEvent::TurnEnd => self.handle_progress(
                 "turn_end".to_string(),
                 "Turn ended; awaiting Pi settlement".to_string(),
@@ -448,6 +456,7 @@ impl<R: Runtime> EventLoopEmitter<R> {
         content: String,
         is_error: bool,
         details: Option<serde_json::Value>,
+        duration_ms: Option<f64>,
         pending_file_edits: &mut PendingFileEditMap,
     ) {
         let origin = details.as_ref().and_then(|details| {
@@ -486,6 +495,7 @@ impl<R: Runtime> EventLoopEmitter<R> {
                 tool_use_id: Some(tool_use_id),
                 content: Some(content),
                 is_error: Some(is_error),
+                duration_ms,
                 origin,
                 diff_payload: diff_payload_for_tool_result,
                 ..Default::default()
@@ -536,8 +546,14 @@ impl<R: Runtime> EventLoopEmitter<R> {
         );
     }
 
-    pub(super) fn handle_done(&self) {
-        self.emit("pi-rpc:done", self.session_payload());
+    pub(super) fn handle_done(&self, aborted: Option<bool>) {
+        self.emit(
+            "pi-rpc:done",
+            PiRpcEventPayload {
+                aborted,
+                ..self.session_payload()
+            },
+        );
     }
 
     pub(super) fn handle_queue_update(&self, steering_count: usize, follow_up_count: usize) {
@@ -753,7 +769,9 @@ impl<R: Runtime> EventLoopEmitter<R> {
         pending_file_edits: &mut PendingFileEditMap,
     ) {
         let (final_args, final_tool_name) = final_tool_call_args_and_name(
-            tool_call_acc.remove(&content_index),
+            tool_call_acc.remove(&content_index).filter(|entry| {
+                entry.tool_call_id.is_empty() || entry.tool_call_id == tool_call_id
+            }),
             &tool_name,
             &args_json,
         );

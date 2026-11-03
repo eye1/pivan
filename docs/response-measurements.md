@@ -10,7 +10,7 @@ RPC-session selectors; it never ingests or owns measurements.
 ## Observations, not provider benchmarks
 
 - Native `NativeLiveStream::next` timestamps raw JSONL receipt with `Instant`, before
-  tool-preview accumulation or frontend batching. The selected Pi 0.87.1 runtime
+  tool-preview accumulation or frontend batching. The selected Pi 1.5.0 runtime
   emits `turn_start` before request preparation; this is the observation start.
   Assistant `message_start` may occur only when provider streaming starts and is
   used for correlation, **not** to discard first-output wait.
@@ -94,6 +94,27 @@ whole-turn elapsed or detailed historical tool duration. Tooltips identify the c
 tool and this basis. Feed tool rows have no live timers and no time-based STALE state;
 actual running/streaming/result/error routes and AI Trace inspection remain intact.
 Existing model-rate formulas and completed timing statistics are unchanged.
+
+## Completed tool duration (T1440)
+
+Completed tool rows prefer Pi 1.5.0 `durationMs`: monotonic elapsed time around the
+tool's `execute()` call, including thrown failures but excluding argument preparation
+and before/after hooks. The raw execution-end event and persisted toolResult message
+carry the same optional field. Tool validation/blocked calls may omit it. Only finite,
+nonnegative safe JSON numbers are accepted; zero is meaningful, not missing.
+
+Existing live-result and compact/history projections retain an optional basis.
+Without valid native timing, the existing observed preparation/start-to-result
+interval remains the fallback; missing/backward clocks remain unavailable. The
+Longest lasting tool calls tooltip and optimization evidence identify native versus
+observed timing; neither means CPU time or model time. Legacy retained durations
+remain observed. Hydration can improve observed timing to native, but cannot downgrade
+retained native evidence. Duplicate result representations contribute once to timing.
+
+This does not backdate live executing timers, sum parallel durations into session
+wall-clock totals, replace response measurements, alter ranking thresholds or change
+cost accounting. History reads preserve original transcript bytes. Synthetic fixture
+smoke proves mapping/presentation, not real execution latency or installed adoption.
 
 ## Numbers-only session statistics (T1223)
 
