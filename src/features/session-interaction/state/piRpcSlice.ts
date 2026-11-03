@@ -1,6 +1,5 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import type { PiResponseObservation } from "../../../shared/piResponseMeasurement";
-import type { PiSessionTiming } from "../../../shared/piSessionTiming";
 import {
   startSessionConnection,
   disconnectSession,
@@ -26,9 +25,8 @@ import {
   observeRunSettlement,
   observeQuestionStart,
   observeQuestionAnswer,
-  receiveTimingMeasurement,
-  recoverTimingBaseline,
-  receiveDurableTiming,
+  timingReducers,
+  type PiTimingState,
 } from "./piSessionTimingState";
 import { recordToolExecution } from "./piToolExecutionState";
 import { receiveToolResult, type CompletedToolResult } from "./piToolResultState";
@@ -55,48 +53,45 @@ import {
 import type { PiRpcHydratableActivityEntry, PiRpcActivityEntry } from "../../../shared/piActivity";
 export type { PiRpcHydratableActivityEntry, PiRpcActivityEntry } from "../../../shared/piActivity";
 
-export type PiRpcSessionState = ContextFacts & {
-  sessionId: string;
-  connectionGeneration?: number;
-  toolBoundaryGuard?: PiToolBoundaryGuardState;
-  isConnected: boolean;
-  /** Transient Resume configuration barrier; never persisted or cleared by RPC snapshots. */
-  isRestoringSession?: boolean;
-  isRunning: boolean;
-  /** Exact unacknowledged composer input; confirmed runtime activity supersedes optimism. */
-  pendingInputId?: string;
-  status: PiSessionStatusSnapshot["status"];
-  currentModel?: string | null;
-  contextWindow?: number | null;
-  currentThinkingLevel?: string | null;
-  thinkingCapabilities?: PiThinkingCapabilitiesState | null;
-  contextPct?: number;
-  turnCount?: number;
-  sessionCost?: number | null;
-  sessionUsage?: PiSessionStatusSnapshot["sessionUsage"];
-  sessionCompactionCount?: number | null;
-  sessionUserMessageCount?: number | null;
-  activityLog: PiRpcActivityEntry[];
-  /** Monotonic across history reloads/clears so stale inspection pins never alias. */
-  nextTraceId?: number;
-  activeQuestion: { id: string; method: string; params: unknown } | null;
-  error: string | null;
-  lastAssistantOutcomeKey?: string;
-  activeSessionPath?: string | null;
-  responseMeasurement?: PiResponseObservation;
-  /** Canonical observed phase totals; independent of activity retention/call statistics. */
-  sessionTiming?: PiSessionTiming;
-  /** Per-connection/path restore fence, consumed by the timing persistence adapter. */
-  timingRestoreApplied?: boolean;
-  /** Live-only phase facts; history and transcript clearing never reconstruct these. */
-  liveResponse?: {
-    phase: "unknown" | "waiting" | "streaming" | "settling" | "paused";
-    tools: Record<string, "executing" | "completed">;
-    /** Confirmed execution receipts only; preparation/output timestamps stay in the transcript. */
-    executions?: Record<string, import("../../../shared/piActivity").PiToolExecution>;
-    compacting: boolean;
+export type PiRpcSessionState = ContextFacts &
+  PiTimingState & {
+    sessionId: string;
+    connectionGeneration?: number;
+    toolBoundaryGuard?: PiToolBoundaryGuardState;
+    isConnected: boolean;
+    /** Transient Resume configuration barrier; never persisted or cleared by RPC snapshots. */
+    isRestoringSession?: boolean;
+    isRunning: boolean;
+    /** Exact unacknowledged composer input; confirmed runtime activity supersedes optimism. */
+    pendingInputId?: string;
+    status: PiSessionStatusSnapshot["status"];
+    currentModel?: string | null;
+    contextWindow?: number | null;
+    currentThinkingLevel?: string | null;
+    thinkingCapabilities?: PiThinkingCapabilitiesState | null;
+    contextPct?: number;
+    turnCount?: number;
+    sessionCost?: number | null;
+    sessionUsage?: PiSessionStatusSnapshot["sessionUsage"];
+    sessionCompactionCount?: number | null;
+    sessionUserMessageCount?: number | null;
+    activityLog: PiRpcActivityEntry[];
+    /** Monotonic across history reloads/clears so stale inspection pins never alias. */
+    nextTraceId?: number;
+    activeQuestion: { id: string; method: string; params: unknown } | null;
+    error: string | null;
+    lastAssistantOutcomeKey?: string;
+    activeSessionPath?: string | null;
+    responseMeasurement?: PiResponseObservation;
+    /** Live-only phase facts; history and transcript clearing never reconstruct these. */
+    liveResponse?: {
+      phase: "unknown" | "waiting" | "streaming" | "settling" | "paused";
+      tools: Record<string, "executing" | "completed">;
+      /** Confirmed execution receipts only; preparation/output timestamps stay in the transcript. */
+      executions?: Record<string, import("../../../shared/piActivity").PiToolExecution>;
+      compacting: boolean;
+    };
   };
-};
 
 /** @public */
 export interface PiRpcState {
@@ -149,9 +144,7 @@ export const piRpcSlice = createSlice({
   name: "piRpc",
   initialState,
   reducers: {
-    responseMeasurementReceived: receiveTimingMeasurement,
-    recoveryTimingApplied: recoverTimingBaseline,
-    durableTimingReceived: receiveDurableTiming,
+    ...timingReducers,
     sessionConnecting: startSessionConnection,
 
     toolBoundaryGuardRequested: requestToolBoundaryGuard,

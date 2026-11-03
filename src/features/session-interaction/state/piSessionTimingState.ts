@@ -12,6 +12,19 @@ import type { PiResponseObservation } from "../../../shared/piResponseMeasuremen
 import type { PiRpcSessionState, PiRpcState } from "./piRpcSlice";
 import { receiveResponseMeasurement } from "./piResponseMeasurementState";
 
+export const timingReducers = {
+  responseMeasurementReceived: receiveTimingMeasurement,
+  recoveryTimingApplied: recoverTimingBaseline,
+  durableTimingReceived: receiveDurableTiming,
+};
+
+export interface PiTimingState {
+  /** Canonical observed phase totals; independent of activity retention/call statistics. */
+  sessionTiming?: PiSessionTiming;
+  /** Per-connection/path restore fence, consumed by the timing persistence adapter. */
+  timingRestoreApplied?: boolean;
+}
+
 /** Receipt boundary classification only; never changes liveness or native measurements. */
 export function observeTiming(
   session: PiRpcSessionState,

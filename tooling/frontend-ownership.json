@@ -642,6 +642,7 @@
       "src/features/session-interaction/domain/questionnaire.ts",
       "src/features/session-interaction/state/piRpcSelectors.ts",
       "src/features/session-interaction/state/piRpcSlice.ts",
+      "src/features/session-interaction/state/piTimingPersistence.ts",
       "src/features/session-interaction/ui/PiActivityEntry.tsx",
       "src/features/session-interaction/ui/PiAuthDialog.tsx",
       "src/features/session-interaction/ui/PiHarnessPanel.tsx",
