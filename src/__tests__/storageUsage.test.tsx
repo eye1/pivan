@@ -1,4 +1,4 @@
-import { act, cleanup, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestStore, makeWorkspaceSummary } from "./factories/index";
 import { renderHookWithProviders, renderWithProviders } from "./test-utils";
@@ -59,7 +59,9 @@ describe("storage footer facts", () => {
     const view = renderWithProviders(<StorageUsageFooter />, { store });
     expect(screen.getByText("Measuring…")).toBeInTheDocument();
     const footer = within(screen.getByRole("region", { name: "Storage usage estimates" }));
-    expect(footer.getAllByRole("term").map((row) => row.textContent)).toEqual([
+    expect(
+      footer.getAllByRole("term").map((row) => row.querySelector("span")?.textContent),
+    ).toEqual([
       "Main repos",
       "Worktrees",
       "Task files and content",
@@ -71,9 +73,13 @@ describe("storage footer facts", () => {
     act(() => receive(store, snapshot()));
     expect(footer.getAllByText("0 B")).toHaveLength(6);
     expect(footer.getByText("Allocated estimate")).toBeInTheDocument();
-    const help = footer.getByLabelText(/across workspaces.*recovery-held.*APFS/);
-    expect(help).toHaveAttribute("tabindex", "0");
-    expect(help).toHaveAttribute("title", help.getAttribute("aria-label"));
+    const help = footer.getByText("About these estimates");
+    help.focus();
+    expect(help).toHaveFocus();
+    fireEvent.click(help);
+    expect(help.parentElement).toHaveAttribute("open");
+    expect(footer.getByText(/APFS clones/)).toBeInTheDocument();
+    expect(footer.getByText(/conservative fallback/)).toBeInTheDocument();
     expect(read).not.toHaveBeenCalled();
     view.unmount();
   });
@@ -86,11 +92,11 @@ describe("storage footer facts", () => {
     receive(store, value);
     renderWithProviders(<StorageUsageFooter />, { store });
     expect(screen.getByText("1 TiB")).toBeInTheDocument();
-    expect(screen.getByText("1 KiB *")).toHaveAttribute(
+    expect(screen.getByText("1 KiB *").parentElement).toHaveAttribute(
       "title",
-      expect.stringContaining("partial; 2"),
+      expect.stringContaining("Partial lower bound"),
     );
-    expect(screen.getByText("Unavailable")).toBeInTheDocument();
+    expect(screen.getByText("Not measured")).toBeInTheDocument();
     expect(screen.getByText("Partial estimate")).toBeInTheDocument();
     act(() => receive(store, null, "Transport unavailable"));
     expect(screen.getByText("Stale estimate")).toBeInTheDocument();
@@ -106,13 +112,96 @@ describe("storage footer facts", () => {
     const store = storeWithRoot();
     receive(store, null, "unavailable");
     const view = renderWithProviders(<StorageUsageFooter />, { store });
-    expect(screen.getAllByText("Unavailable")).toHaveLength(7);
+    expect(screen.getByText("Unavailable")).toBeInTheDocument();
+    expect(screen.getAllByText("Not measured")).toHaveLength(6);
     expect(screen.queryByText("0 B")).not.toBeInTheDocument();
     view.unmount();
     renderWithProviders(<StorageUsageFooter />, { store: createTestStore() });
     expect(
       screen.queryByRole("region", { name: "Storage usage estimates" }),
     ).not.toBeInTheDocument();
+  });
+  it("uses a finite common scale with outside values, distinct unknown/zero and retained row freshness", () => {
+    const store = storeWithRoot();
+    const value = snapshot();
+    value.categories[0] = {
+      allocatedBytes: 4096,
+      status: "complete",
+      issues: 0,
+      observedAt: 1000,
+      attemptedAt: 2000,
+      attemptStatus: "partial",
+      retained: true,
+      reasons: ["time-budget"],
+    };
+    value.categories[1] = {
+      allocatedBytes: 1024,
+      status: "partial",
+      issues: 1,
+      observedAt: 2000,
+      reasons: ["entry-budget"],
+    };
+    value.categories[2] = {
+      allocatedBytes: null,
+      status: "unavailable",
+      issues: 1,
+      observedAt: null,
+      attemptStatus: "unvisited",
+    };
+    value.categories[3] = { allocatedBytes: 0, status: "complete", issues: 0, observedAt: 2000 };
+    value.categories[4] = { allocatedBytes: 0, status: "partial", issues: 1 }; // legacy initialized zero is unknown
+    value.categories[5] = { allocatedBytes: 1, status: "complete", issues: 0, observedAt: 2000 };
+    receive(store, value);
+    const view = renderWithProviders(<StorageUsageFooter />, { store });
+    const tracks = view.container.querySelectorAll(".storage-usage-track");
+    const fills = view.container.querySelectorAll<HTMLElement>(".storage-usage-fill");
+    expect(fills).toHaveLength(6);
+    expect(Array.from(fills, (fill) => fill.style.width)).toEqual([
+      "100%",
+      "25%",
+      "0%",
+      "0%",
+      "0%",
+      "0.0244140625%",
+    ]);
+    for (const track of tracks) {
+      expect(track).toHaveAttribute("aria-hidden", "true");
+      expect(track.querySelector(".storage-usage-value")).toBeNull();
+      expect(track.nextElementSibling).toHaveClass("storage-usage-value");
+    }
+    expect(tracks[2]).toHaveClass("storage-usage-unknown");
+    expect(tracks[3]).not.toHaveClass("storage-usage-unknown");
+    expect(screen.getAllByText("Not measured")).toHaveLength(2);
+    const retained = screen.getByText("4 KiB").parentElement!;
+    expect(retained).toHaveAttribute("aria-label", expect.stringContaining("Retained; observed"));
+    expect(retained).toHaveAttribute(
+      "aria-label",
+      expect.stringContaining("60-second traversal limit"),
+    );
+    expect(retained).toHaveAttribute("aria-label", expect.stringContaining("Last attempt"));
+    act(() => receive(store, snapshot()));
+    expect(Array.from(fills, (fill) => fill.style.width)).toEqual(Array(6).fill("0%"));
+  });
+  it("does not fabricate measurements from row timestamps or initial partial zeros", () => {
+    const store = storeWithRoot();
+    const value = snapshot();
+    value.categories = value.categories.map(() => ({
+      allocatedBytes: 0,
+      status: "partial",
+      issues: 1,
+      observedAt: null,
+      reasons: ["time-budget"],
+    })) as StorageUsageSnapshot["categories"];
+    receive(store, value);
+    const view = renderWithProviders(<StorageUsageFooter />, { store });
+    expect(screen.getAllByText("Not measured").length).toBeGreaterThanOrEqual(6);
+    expect(screen.queryByText("0 B")).not.toBeInTheDocument();
+    expect(
+      Array.from(
+        view.container.querySelectorAll<HTMLElement>(".storage-usage-fill"),
+        (fill) => fill.style.width,
+      ),
+    ).toEqual(Array(6).fill("0%"));
   });
   it("rejects foreign/old generations and preserves tree identity/selection on storage refresh", () => {
     const store = storeWithRoot();

@@ -79,7 +79,23 @@ completed read), rejects disposed/foreign/older-generation IO, and writes only
 `workspace.storageUsage`. This is the single frontend fact projection, not another
 scan scheduler or navigation owner. Native passive reads derive staleness after
 ten minutes without a completed observation; transport failure retains prior facts
-with explicit stale treatment.
+with explicit stale treatment. Each row now separates value observation time and
+quality from its latest actual attempt and bounded reasons. Skipped rows remain
+unknown (Not measured), not zero; a successfully measured empty/missing optional
+root is `0 B`. A complete refresh replaces the reading. An incomplete refresh
+retains an earlier complete reading or better partial lower bound with its original
+observation time; otherwise it publishes the new partial lower bound. Retained or
+ten-minute-old row values are explicitly stale even if another row is recent.
+
+Five traversal units prioritize unknown rows, then oldest observed values, with
+last actual attempt ordinal and stable category order breaking ties. A retained
+reading uses its latest attempt time for scheduling age only, so failed/incomplete
+old work cannot monopolize later cycles; its displayed observation time stays
+unchanged. The tmp unit
+uses its neediest dependent row and measures both scratch categories together;
+unvisited rows gain neither an attempt nor an observation timestamp. Repeated
+unavailable roots rotate behind equally needy unattempted roots. There is still
+one serialized native owner and no manual refresh or durable measurement history.
 
 Rows, in order: **Main repos**, **Worktrees**, **Task files and content** (`epics/`),
 **Artifacts** (`artifacts/`), **Scratches — disposable**, **Scratches — evidence**.
@@ -96,13 +112,28 @@ a physical directory/file `.git` entry through the pinned checkout descriptor;
 unlike ordinary browsing admission it never tests alias-target existence. Symlink
 entries may contribute their own blocks, never target data. It counts directories,
 hidden/ignored/build/dependency data using `st_blocks * 512`, deduplicating device+
-inode across the observation. First observation in category order owns shared
-hard-link allocation (within tmp, first traversal encounter); this is not exclusive
-APFS clone/snapshot accounting or a reclaimable-space promise. Overlapping roots
-are unavailable. Missing optional roots are empty; unsafe/unreadable/overflowed
-roots are not zero. Limits are 30 seconds, 2,000,000 entries and depth 128, with
-bounded issue counts and truthful partials. A filesystem call already in progress
-may finish before cancellation. Results are transient, not a durable disk history.
+inode across the observation. Multi-link non-directory blocks are deferred within
+the entry bound, then assigned once to the earliest canonical category (evidence
+before disposable within tmp) only after complete scope traversal, independent of
+work priority or filesystem entry order. If scope/proof is incomplete, unresolved
+shared-link blocks are omitted with an explicit partial/lower-bound reason; no extra
+paths are discovered to resolve them. Retained mixed-age readings are not summed
+or presented as one contemporaneous total. This is not exclusive APFS
+clone/snapshot accounting or a reclaimable-space promise. Overlapping roots are
+unavailable. Missing optional roots are empty; unsafe/unreadable/overflowed roots
+are not zero. Traversal limits are 60 seconds, 2,000,000 entries and depth 128,
+with bounded reasons for time/entry/depth, unsafe/unreadable paths, proof/split,
+shared-link uncertainty, cancellation and numeric overflow. Proof retains its
+separate five-second inventory/ten-second transport limits; 60 seconds is not a
+hard end-to-end deadline. A filesystem call already in progress may finish before
+cancellation. Results are transient, not a durable disk history.
+
+Six decorative bars share a finite linear scale based on the largest displayed
+reading, not disk capacity. Values are right-aligned outside every bar track;
+unknown dashed tracks remain distinct from measured zero. Rows expose their own
+quality/time, and a keyboard-accessible About disclosure explains category scope,
+latest attempts/reasons, retained lower bounds, proof fallback, deduplication and
+APFS limits without a long hover-only caveat.
 
 Direct fixtures cover allocation/sparse files/hard links/aliases, disjoint proof
 fallback and read-only bytes; injected clocks and blocked scans exercise the real
