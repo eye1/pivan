@@ -324,7 +324,6 @@ button.task-inline-link {
 .session-tool-boundary-guard input {
   flex-shrink: 0;
   cursor: pointer;
-  accent-color: var(--text-heading);
 }
 
 .session-tool-boundary-guard input:disabled {

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { AppSettingsModal } from "../features/preferences/ui/AppSettingsModal";
@@ -64,6 +65,22 @@ const control = (sessionId = "A", cockpitSessionId = 1) => (
 );
 
 describe("session tool-boundary guard", () => {
+  it("leaves the guard checkbox accent to the native default", () => {
+    const style = document.createElement("style");
+    style.textContent = readFileSync("src/styles/50-task-cockpit.css", "utf8");
+    document.head.append(style);
+    try {
+      const rules = Array.from(style.sheet!.cssRules).filter(
+        (rule): rule is CSSStyleRule =>
+          "selectorText" in rule && rule.selectorText === ".session-tool-boundary-guard input",
+      );
+      expect(rules).toHaveLength(1);
+      expect(rules[0].style.getPropertyValue("accent-color")).toBe("");
+    } finally {
+      style.remove();
+    }
+  });
+
   it("ignores legacy saved false and removes the Settings control", () => {
     localStorage.setItem("pivan.tool-boundary-guard-enabled", "false");
     expect(uiPrefsSlice.getInitialState()).not.toHaveProperty("toolBoundaryGuardEnabled");
