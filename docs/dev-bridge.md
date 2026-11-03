@@ -53,7 +53,7 @@ owned development instance, not the operator app. For repeatable isolation use t
    PIVAN_DEV_INSTANCE_ID=t0123 PIVAN_DEV_PORT=15123 PIVAN_DEV_BRIDGE_PORT=18123 \
      PIVAN_WORKSPACE_ROOT=/path/to/pivan-workspace ./launch-dev.sh
    ```
-3. **Wait for both bridge layers** before driving the app:
+3. **Wait for both bridge layers** before driving the app (readiness is not a live-rendering check):
    ```bash
    PIVAN_DEV_BRIDGE_PORT=18123 scripts/dev_bridge.sh wait-health 60000
    ```
@@ -67,7 +67,7 @@ owned development instance, not the operator app. For repeatable isolation use t
    - Visual change: save an app self-snapshot PNG under `tmp/screenshots/` using bridge capture.
    - Docs-only/non-visual change: record `Screenshot: not applicable — <reason>` plus alternate evidence such as link checks, grep output, rendered-doc inspection, bridge assertions, DOM snapshots, or command logs.
 
-Do not launch `src-tauri/target/debug/Pivan` directly for dev smoke; Vite will not be running and the webview can be blank.
+Do not launch `src-tauri/target/debug/Pivan` directly for dev smoke; Vite will not be running and the webview can be blank. If DOM/capture works but animation or follow does not, use [Hidden WebView diagnosis and recovery](#hidden-webview-diagnosis-and-recovery) before requesting manual visibility.
 
 ## Launch modes
 
@@ -153,7 +153,8 @@ are unchanged. A failed bundled-Pi preparation retains its exit code and launch 
 absolute workspace/HOME/log paths, instance, ports and supervisor/launch/app PIDs.
 Readiness reuses `wait-health`, then checks `get-about-info.result.about` for the
 exact workspace, development mode, instance/ports and an app PID in the supervisor's
-owned process group. Logs (`launch.log`, `readiness.log`, `supervisor.log`) and
+owned process group. It does not verify document visibility, focus or animation-frame progress.
+Logs (`launch.log`, `readiness.log`, `supervisor.log`) and
 `about.json` remain in the run directory on failure. A bounded timeout is not success.
 
 `stop` requests shutdown via a run-owned file. Only the live supervisor signals its
@@ -366,11 +367,13 @@ Bridge commands are sent as JSON to `POST /command`. Full bridge mode emits the 
 }
 ```
 
-If a smoke assertion fails, the bridge returns HTTP `409` and `curl -f`/the wrapper exits non-zero. If no frontend result arrives before `responseTimeoutMs`/`timeoutMs`, it returns HTTP `504`. `capture-self` is available in production capture-only mode and writes an in-app DOM-rendered PNG without macOS Screen Recording.
+If a smoke assertion fails, the bridge returns HTTP `409` and `curl -f`/the wrapper exits non-zero. Inspect the result error: native permission refusals also surface as command failures, not necessarily failed UI assertions. If no frontend result arrives before `responseTimeoutMs`/`timeoutMs`, it returns HTTP `504`; that is a missing acknowledgement, not proof of an assertion failure or that an effect did not occur. Preserve the original body/log before further commands. `capture-self` is available in production capture-only mode and writes an in-app DOM-rendered PNG without macOS Screen Recording.
+
+`scroll-selector '<css-selector>' <scroll-top> [scroll-left] [index]` sets offsets and dispatches a synthetic scroll event. The raw equivalent uses `scrollTop`/`scrollLeft`, not `top`/`left`. Success proves that mutation/event delivery, not that a later frame-driven follow callback ran. Likewise `focus-selector` targets a DOM element; it is not native window activation.
 
 ## Screenshot capture
 
-Use Pivan's in-app self-snapshot bridge for normal task screenshots. It renders the app DOM to a PNG from inside the frontend and asks the Rust backend to write the file, avoiding macOS Screen Recording/TCC, window IDs, and desktop visibility issues.
+Use Pivan's in-app self-snapshot bridge for normal task screenshots. It renders the app DOM to a PNG from inside the frontend and asks the Rust backend to write the file, avoiding macOS Screen Recording/TCC, window IDs, and desktop visibility issues **for capture**. A successful PNG does not prove the WebView is visible or its animation clock is advancing; see [Hidden WebView diagnosis and recovery](#hidden-webview-diagnosis-and-recovery).
 
 ```bash
 # PIVAN_TASK_PATH and PIVAN_WORKSPACE_ROOT must identify the captured task.
@@ -399,6 +402,45 @@ epic smoke and approval policy; this mechanics guide does not define an epic gat
 - **Non-visual or docs-only behavior:** screenshots can be omitted only when they would not prove the change better than textual evidence. Record `Screenshot: not applicable — <reason>` and alternate evidence such as link checks, grep output, rendered-doc inspection, bridge assertions, DOM snapshots, memory output, or command logs.
 - **Capture failures:** repeated screenshot failure is not completion evidence by itself. Record a valid PNG path or an explicit operator-accepted blocker/fallback with `capture_app_window.sh` and `prod_app_identity.sh` diagnostics.
 - **Optional managed task evidence:** after inspecting automatic captures, run `pivan-harness pr-smoke-assets --source-worktree "/absolute/source-worktree" --task <TNNNN> --task-path "$PIVAN_TASK_PATH" --label "<scenario>" --screenshot <absolute-path> --analysis "<actual visual inspection result>"`. See [CLI inputs and records](pivan-harness-cli.md#gui-prompt-helper-commands). Standalone contributors record the same scenario, tested revision, capture and actual inspection outcome in PR text without needing this task helper. Copy printed `Local smoke evidence: {...}` records into durable task/PR text. Images are local-only, temporary, not remotely viewable and expire with unchanged scratch retention; never commit/upload new screenshots. Records preserve scenario, source, task-confined reference, capture/inspection outcomes, analysis and inspection timestamp/hash after expiration. Historical GitHub assets remain unchanged; failure/fallback and unrelated delivery gates still bind.
+
+## Hidden WebView diagnosis and recovery
+
+Use this sequence when static checks work but a live interaction stalls, especially on macOS. Keep the original assertion unchanged: a screenshot or forced layout cannot certify frame-dependent behavior.
+
+### Evidence layers
+
+| Observation                                                       | Proves                                                                                  | Does not prove                                                      |
+| ----------------------------------------------------------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `health`; `wait-health`; disposable receipt plus `get-about-info` | Transport; frontend command completion; verified instance/workspace/ports and owned PID | Visible or frame-producing WebView                                  |
+| `get-dom-stats`, layout geometry, `dispatch`, `scroll-selector`   | DOM/state, synchronous layout or explicit offset/event mutation                         | A scheduled animation callback or live follow executed              |
+| `capture-self` and inspected PNG                                  | Current DOM-rendered appearance of the targeted app                                     | Native presentation, trusted input or live frame progress           |
+| Real frame callbacks and scenario assertions                      | Observed frame progress and the exercised behavior, such as resize-follow/pause/resume  | Every interaction, or correctness in another instance/configuration |
+
+CSS/HTML-hidden elements, `document.visibilityState`, `document.hasFocus()`, native app-hidden/on-screen facts and actual frame progress are separate observations. Nonzero geometry or an on-screen native window guarantees none of the others. Stock `get-dom-stats` uses element hidden/style checks and DOM counts; its `visible` fields are not document visibility telemetry. Stock `get-window-bounds` reads geometry only. `scroll-selector` now returns `documentVisibility` alongside geometry; it still emits a synthetic scroll even when offsets are omitted. There is no stock bridge native present/show/focus endpoint, arbitrary-JavaScript evaluator or real-frame/focus probe. Do not invent one via `raw`.
+
+### Bounded decision sequence
+
+1. **Bind the failure to one owned instance.** Record source revision and dirty/temporary diagnostic changes, expected scenario and exact failed assertion, workspace/profile, instance, all three ports and receipt/app identity. Use the [disposable launcher](#disposable-development-smoke-recommended-for-task-fixtures) for synthetic fixtures, with task-resolved evidence/disposable storage when managed. Read its receipt, launch/readiness logs and `about.json`. Backend health alone is insufficient. An identity mismatch or occupied port is not a rendering failure: do not drive/kill the occupant; choose a fresh instance and unused port triple only after inspecting the refusal and partial allocation.
+2. **Use existing commands to isolate the layer.** Against the verified full development bridge, collect bounded state/DOM and preserve original result bodies, status codes and logs in evidence. For example, with `BRIDGE_PORT` set to that instance's bridge port:
+   ```bash
+   PIVAN_DEV_BRIDGE_PORT="$BRIDGE_PORT" scripts/dev_bridge.sh wait-health 60000
+   PIVAN_DEV_BRIDGE_PORT="$BRIDGE_PORT" scripts/dev_bridge.sh get-about-info
+   PIVAN_DEV_BRIDGE_PORT="$BRIDGE_PORT" scripts/dev_bridge.sh get-state
+   PIVAN_DEV_BRIDGE_PORT="$BRIDGE_PORT" scripts/dev_bridge.sh get-dom-stats
+   PIVAN_DEV_BRIDGE_PORT="$BRIDGE_PORT" scripts/dev_bridge.sh raw '{"type":"get-window-bounds"}'
+   ```
+   Use semantic commands for the actual interaction, then [capture and inspect](#screenshot-capture) its DOM appearance. With a Session Write preview present, `raw '{"type":"scroll-selector","selector":".pi-code-preview"}'` on the same wrapper/port returns geometry and `documentVisibility` without setting offsets (it still dispatches scroll). Choose the actual scenario's target; a missing selector is not a hidden-document diagnosis. Keep CSS/scroll/layout results separate from the failed live invariant. Where already-authorized diagnostics provide focus and bounded real-frame observations, retain them with the tested source/configuration; otherwise record **unavailable**, not inferred values. Adding instrumentation or native controls is separately scoped work, not a stock recovery command.
+3. **Separate noise and permission gates.** Provider/model/startup failures need their own original diagnostic; do not start a provider worker merely to seed UI data. Use deterministic synthetic fixtures for UI invariants or a local command such as `/name` when testing that path. Fixture-only banners (for example, missing task-created-channel provenance) are not real task controls or evidence that follow failed; fixtures also cannot authorize a real Start. A mocked frame clock is useful regression coverage, never a replacement for live frame-dependent assertions. A native permission refusal is a separate gate: do not add permissions, change TCC/Accessibility/Screen Recording or switch to an alternate bypass. DOM self-capture does not need Screen Recording.
+4. **Try only supported, hypothesis-driven recovery.** Correct a proven fixture/selector/readiness/identity mistake and re-exercise the unchanged assertion. If launch state is suspect and relaunch is authorized, retain evidence, stop only the owned instance through its live supervisor, then use a fresh disposable instance with distinct free ports and verify readiness/identity again. Never restart the operator app or kill by stored PID/name. Fresh launch is an isolation experiment, not a promised visibility fix. One unchanged retry needs evidence of transient timing/infrastructure; deterministic failures need diagnosis, not reruns to green. Stop unchanged loops and stop when no useful safe hypothesis remains; keep missing frame telemetry and unsupported recovery explicit.
+5. **Handoff precisely only after supported investigation.** If live progress remains unavailable, request manual visibility of the exact owned dev instance or explicitly accepted fallback/blocker under the active task policy. Include instance/workspace/ports and current live ownership (or that it was stopped), tested revision/configuration, failed assertion, attempts/results, original error/log/DOM and inspected capture references, unavailable telemetry and the exact next action. Manual visibility alone is not a pass or an accepted fallback: after it changes, recheck the same real resize/growth/follow, scrollback-pause and bottom-resume assertions, including adjacent outer-scroll behavior. Failed required smoke still blocks delivery unless the applicable authority explicitly accepts a disposition; do not silently substitute static evidence. Retain original failures even after recovery.
+
+### Observed macOS case and remaining gap (T1513)
+
+T1513 (2026-11-03) obtained working stock capture/dispatch/scroll/layout while temporary read-only diagnostics reported a hidden, unfocused document with zero animation callbacks. Native inspection separately reported app-hidden false and a main window on-screen; that did not prove WebView visibility. The live follow owner, [`useToolPreviewFollow.ts`](../src/features/session-interaction/hooks/useToolPreviewFollow.ts), schedules `requestAnimationFrame` and reacts to `ResizeObserver`; its [unit tests](../src/__tests__/PiToolPreviewFollow.test.tsx) stub those clocks/metrics and do not certify macOS rendering. A temporary native `window.show` experiment failed with HTTP `409`, `core:window:allow-show`; this was not a stock bounds/capture command, and no permission bypass was used. No operator clicking was established as the cause.
+
+The base [`tauri.conf.json`](../src-tauri/tauri.conf.json) sets `backgroundThrottling: "disabled"`, but [`launch-dev.sh`](../launch-dev.sh) omits it in its generated replacement window array. A fresh diagnostic run explicitly retaining that setting still produced hidden/zero-frame live-follow failure: omission is not a sufficient explanation or proven fix. A later fresh run combining temporary startup `visible=true`, `focus=true`, `alwaysOnTop=true` and disabled throttling reported visible/focused state and **16 real frame callbacks**. Unchanged Edit/Write resize-follow, manual pause and resume assertions then passed without manual operator action; subsequent cap/Debug checks passed too. Original failures were retained and temporary source edits removed.
+
+Those `get-dom-stats` visibility/focus/frame fields and startup edits were **temporary T1513 diagnostics**, not shipped fields on that command or public launcher options. The later `scroll-selector.documentVisibility` readback is supported, but is not a frame-progress probe. The combined result isolates neither a sole causal flag nor a universal fix, and is not a copy-paste recovery step. A supported owned-window startup/visibility path, launch-config parity and bounded frame telemetry remain candidates for separately scoped launcher/bridge work; this recipe grants no code/config/capability changes. Until such support exists, report that boundary honestly rather than promising automated presentation or prematurely requiring manual work. Preserve the source task's durable evidence summary; expiring local logs are not a new smoke pass for this documentation.
 
 ## Smoke helpers
 
@@ -667,4 +709,4 @@ An inventory is not cleanup permission.
 - Full production bridge use remains an explicit smoke opt-in through `PIVAN_SMOKE_BRIDGE=1`; do not use `PIVAN_DEV_BRIDGE` for production full-control smoke.
 - Pi session tab/list state is local React state in `PiSessionShellProvider`, so not every state transition can be driven through Redux alone.
 - `send-pi-input` can depend on model/API availability unless the input is local, such as `/name`.
-- Screenshots review current live Tauri state; browser/Vite preview screenshots are not equivalent.
+- Screenshots review current live Tauri DOM state; browser/Vite preview screenshots are not equivalent. Neither proves animation-frame progress; use the [layered diagnosis](#hidden-webview-diagnosis-and-recovery) for hidden WebViews.
