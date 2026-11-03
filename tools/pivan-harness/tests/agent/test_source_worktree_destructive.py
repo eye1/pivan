@@ -1,4 +1,5 @@
 """Real Git loss acceptance is separate from conservative/manual legacy retention."""
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
@@ -14,6 +15,25 @@ import source_worktree_destructive as destructive
 import source_worktree_lifecycle as legacy
 from task_resource_fence import admission, maintenance
 from task_worktree_owner import registration, NAME
+
+
+INCIDENT_LOCKS = ('pivan-release-packaging.lock', 'pivan-creation-mutation.lock')
+COORDINATION_NAMES = ('pivan-primary-sync.lock', 'pivan-task-id-migration.lock', *INCIDENT_LOCKS)
+
+
+@contextmanager
+def incident_owner(primary, name):
+    if name == 'pivan-creation-mutation.lock':
+        # Exercise canonical creation's actual producer, without publishing a task.
+        owner = runpy.run_path(str(Path(destructive.__file__).with_name('rh-create-task-stub.py')))
+        owner['managed_creation_mutation'].__wrapped__.__globals__['WORKSPACE'] = primary
+        with owner['managed_creation_mutation'](wait=False):
+            yield
+    else:
+        # T1536's evidenced ad-hoc packaging protocol; no maintained API exists.
+        with (primary / '.git' / name).open('a') as stream:
+            destructive.fcntl.flock(stream.fileno(), destructive.fcntl.LOCK_EX | destructive.fcntl.LOCK_NB)
+            yield
 
 
 @pytest.fixture(autouse=True)
@@ -114,6 +134,14 @@ def test_fresh_packaged_cli_process_inspects_and_removes_without_test_import_pat
         assert refused['result']['state'] == 'refused', refused
         assert 'pivan-task-id-migration.lock' in refused['result']['reason']
     migration_identity = migration.stat()
+    for name in INCIDENT_LOCKS:
+        with incident_owner(primary, name):
+            refused = call('source-worktree.inspect-destructive')
+            assert refused['result']['state'] == 'refused', refused
+            assert name in refused['result']['reason']
+        (common / name).write_bytes(b'packaged process sentinel\n')
+    incident_before = {name: ((common / name).stat().st_ino, (common / name).read_bytes())
+                       for name in INCIDENT_LOCKS}
     inspected = call('source-worktree.inspect-destructive')
     assert inspected['result']['state'] == 'eligible', inspected
     with SYNC_OWNER['sync_lock'](common):
@@ -121,6 +149,16 @@ def test_fresh_packaged_cli_process_inspects_and_removes_without_test_import_pat
                        confirmation='discard-worktree')
         assert refused['result']['state'] == 'refused', refused
         assert path.exists()
+    for name in INCIDENT_LOCKS:
+        with incident_owner(primary, name):
+            refused = call('source-worktree.remove-destructive', expected=inspected['result']['token'],
+                           confirmation='discard-worktree')
+            assert refused['result']['state'] == 'refused' and name in refused['result']['reason'], refused
+            assert path.is_dir()
+        inspected = call('source-worktree.inspect-destructive')  # Fresh Recheck, not a held token lease.
+        assert inspected['result']['state'] == 'eligible', inspected
+    refs = git(primary, 'show-ref')
+    task_bytes = (task / 'kanban.json').read_bytes()
     removed = call('source-worktree.remove-destructive', expected=inspected['result']['token'],
                    confirmation='discard-worktree')
     assert removed['result']['state'] == 'removed', removed
@@ -128,6 +166,11 @@ def test_fresh_packaged_cli_process_inspects_and_removes_without_test_import_pat
     assert not path.exists()
     assert marker.stat().st_ino == identity.st_ino
     assert migration.stat().st_ino == migration_identity.st_ino
+    assert {name: ((common / name).stat().st_ino, (common / name).read_bytes())
+            for name in INCIDENT_LOCKS} == incident_before
+    assert git(primary, 'show-ref') == refs
+    assert (task / 'kanban.json').read_bytes() == task_bytes
+    assert (resources[2] / 'evidence.log').exists()
 
 
 def test_persistent_migration_and_primary_markers_preserved(resources):
@@ -265,8 +308,9 @@ def test_git_effect_truth_and_exact_single_force(resources, monkeypatch, effect)
     result = remove(resources, token)
     assert result['state'] == ('removed' if effect == 'cancel-after-effect' else 'failed'), result
     assert scratch.exists()
-    with SYNC_OWNER['sync_lock'](primary / '.git'):
-        pass  # Also release coordination on failure, residue and post-effect cancellation.
+    for name in COORDINATION_NAMES:
+        with destructive.coordination_lock(primary / '.git', name):
+            pass  # Release all descriptors on failure, residue and post-effect cancellation.
     if effect == 'residual':
         assert (path / 'recreated.txt').read_text() == 'external process residue'
 
@@ -309,7 +353,7 @@ def test_active_primary_sync_refuses_inspection_and_confirmed_removal(resources,
     assert inspect(resources)['state'] == 'eligible'
 
 
-@pytest.mark.parametrize('name', ['pivan-primary-sync.lock', 'pivan-task-id-migration.lock'])
+@pytest.mark.parametrize('name', COORDINATION_NAMES)
 @pytest.mark.parametrize('kind', ['symlink', 'dangling', 'hardlink', 'directory', 'fifo'])
 def test_unsafe_coordination_marker_refuses_without_repair(resources, kind, name):
     common = resources[3] / '.git'
@@ -340,6 +384,8 @@ def test_unsafe_coordination_marker_refuses_without_repair(resources, kind, name
     ('common', 'pivan-primary-sync-other.lock'), ('admin', 'index.lock'),
     ('admin', 'pivan-primary-sync.lock'), ('admin', 'pivan-task-id-migration.lock'),
     ('common', 'pivan-task-id-migration-other.lock'),
+    ('common', 'pivan-release-packaging-other.lock'), ('common', 'pivan-creation-mutation-other.lock'),
+    ('admin', 'pivan-release-packaging.lock'), ('admin', 'pivan-creation-mutation.lock'),
 ])
 def test_only_exact_common_coordination_marker_is_special(resources, where, name):
     parent = resources[3] / '.git' if where == 'common' else registration(resources[4])
@@ -352,7 +398,7 @@ def test_only_exact_common_coordination_marker_is_special(resources, where, name
     assert marker.read_text() == 'real Git or unknown operation lock'
 
 
-@pytest.mark.parametrize('name', ['pivan-primary-sync.lock', 'pivan-task-id-migration.lock'])
+@pytest.mark.parametrize('name', COORDINATION_NAMES)
 @pytest.mark.parametrize('change', ['replace', 'hardlink', 'symlink'])
 def test_coordination_marker_change_during_final_probe_refuses(resources, monkeypatch, change, name):
     token = inspect(resources)['token']
@@ -480,7 +526,7 @@ def test_inspection_holds_coordination_until_token_is_built(resources, monkeypat
     assert inspect(resources)['state'] == 'eligible'
 
 
-@pytest.mark.parametrize('name', ['pivan-primary-sync.lock', 'pivan-task-id-migration.lock'])
+@pytest.mark.parametrize('name', COORDINATION_NAMES)
 @pytest.mark.parametrize('operation', ['open', 'flock'])
 def test_coordination_io_errors_refuse_without_removal(resources, monkeypatch, operation, name):
     token = inspect(resources)['token']
@@ -504,3 +550,143 @@ def test_coordination_io_errors_refuse_without_removal(resources, monkeypatch, o
     assert result['state'] == 'refused', result
     assert resources[4].exists()
     assert marker.stat().st_ino == identity.st_ino
+
+
+@pytest.mark.parametrize('names', [(name,) for name in INCIDENT_LOCKS] + [INCIDENT_LOCKS])
+@pytest.mark.parametrize('selected_primary', [False, True])
+def test_incident_persistent_sentinels_allow_removal_and_preserve_resources(resources, names, selected_primary):
+    root, task, scratch, primary, path, metadata = resources
+    unrelated = path
+    if selected_primary:
+        path = path.parent.parent / root.name / 'workspace-feature'
+        path.parent.mkdir()
+        git(root, 'worktree', 'add', '-b', 'workspace-feature', str(path))
+        primary = root
+        resources = root, task, scratch, primary, path, metadata
+    common = primary / '.git'
+    for name in names:
+        with incident_owner(primary, name):
+            pass
+        (common / name).write_bytes(b'persistent sentinel bytes\n')
+    before = {name: ((common / name).stat().st_ino, (common / name).read_bytes()) for name in names}
+    refs = git(primary, 'show-ref')
+    task_bytes = {p.name: p.read_bytes() for p in task.iterdir() if p.is_file()}
+    result = inspect(resources)
+    assert result['state'] == 'eligible', result
+    assert remove(resources, result['token'])['state'] == 'removed'
+    assert {name: ((common / name).stat().st_ino, (common / name).read_bytes()) for name in names} == before
+    assert git(primary, 'show-ref') == refs
+    assert {p.name: p.read_bytes() for p in task.iterdir() if p.is_file()} == task_bytes
+    assert (scratch / 'evidence.log').exists()
+    if selected_primary:
+        assert unrelated.is_dir()
+
+
+@pytest.mark.parametrize('name', INCIDENT_LOCKS)
+@pytest.mark.parametrize('after_inspection', [False, True])
+def test_incident_holder_refuses_then_fresh_recheck_recovers(resources, name, after_inspection):
+    token = inspect(resources)['token'] if after_inspection else None
+    with incident_owner(resources[3], name):
+        result = remove(resources, token) if after_inspection else inspect(resources)
+        assert result['state'] == 'refused' and name in result['reason'] and not result['token'], result
+        assert resources[4].is_dir()
+        # All earlier acquisitions must unwind on partial acquisition failure.
+        for earlier in COORDINATION_NAMES[:COORDINATION_NAMES.index(name)]:
+            with destructive.coordination_lock(resources[3] / '.git', earlier):
+                pass
+    assert inspect(resources)['state'] == 'eligible'
+
+
+@pytest.mark.parametrize('name', INCIDENT_LOCKS)
+def test_incident_absent_marker_excludes_late_holder_through_token_and_effect(resources, monkeypatch, name):
+    marker = resources[3] / '.git' / name
+    assert not marker.exists()
+    probes = []
+    def probe():
+        with pytest.raises((BlockingIOError, RuntimeError), match='busy|temporarily unavailable|would block'):
+            with incident_owner(resources[3], name):
+                pytest.fail('producer entered a protected operation')
+        probes.append(True)
+    real_fingerprint = destructive.fingerprint
+    def fingerprint(proof):
+        probe()
+        return real_fingerprint(proof)
+    monkeypatch.setattr(destructive, 'fingerprint', fingerprint)
+    token = inspect(resources)['token']
+    identity = marker.stat().st_ino
+    real_run = subprocess.run
+    def run(args, **kwargs):
+        if args[:5] == ['git', '-C', str(resources[3]), 'worktree', 'remove']:
+            probe()
+        return real_run(args, **kwargs)
+    monkeypatch.setattr(destructive.subprocess, 'run', run)
+    assert remove(resources, token)['state'] == 'removed'
+    assert probes == [True, True, True]
+    assert marker.stat().st_ino == identity
+    with incident_owner(resources[3], name):
+        pass
+
+
+@pytest.mark.parametrize('name', INCIDENT_LOCKS)
+@pytest.mark.parametrize('change', ['replace', 'unlink'])
+def test_incident_marker_rebound_during_acquisition_refuses(resources, monkeypatch, name, change):
+    marker = resources[3] / '.git' / name
+    marker.write_bytes(b'keep original inode')
+    original = marker.stat().st_ino
+    real = destructive.fcntl.flock
+    def flock(fd, flags):
+        result = real(fd, flags)
+        if os.fstat(fd).st_ino == original:
+            marker.rename(marker.with_name('preserved-original'))
+            if change == 'replace':
+                marker.write_bytes(b'replacement')
+        return result
+    monkeypatch.setattr(destructive.fcntl, 'flock', flock)
+    result = inspect(resources)
+    assert result['state'] == 'refused' and name in result['reason'], result
+    assert resources[4].is_dir()
+    assert marker.with_name('preserved-original').read_bytes() == b'keep original inode'
+
+
+@pytest.mark.parametrize('outcome', ['success', 'cancel', 'exception', 'stale-token'])
+def test_coordination_has_stable_order_and_reverse_release(resources, monkeypatch, outcome):
+    common = resources[3] / '.git'
+    token = inspect(resources)['token']
+    real_lock = destructive.coordination_lock
+    events = []
+    @contextmanager
+    def lock(directory, name):
+        with real_lock(directory, name) as fd:
+            events.append(('acquire', name))
+            try:
+                yield fd
+            finally:
+                events.append(('release', name))
+        # The descriptor is actually closed, not just recorded as released.
+        with real_lock(directory, name):
+            pass
+    monkeypatch.setattr(destructive, 'coordination_lock', lock)
+    if outcome == 'cancel':
+        monkeypatch.setattr(retention, '_CANCELLED', True)
+    elif outcome == 'exception':
+        def fail(_):
+            raise RuntimeError('fixture token construction failed')
+        monkeypatch.setattr(destructive, 'fingerprint', fail)
+    result = remove(resources, 'stale' if outcome == 'stale-token' else token)
+    assert result['state'] == ('removed' if outcome == 'success' else 'refused'), result
+    assert events == ([('acquire', name) for name in COORDINATION_NAMES]
+                      + [('release', name) for name in reversed(COORDINATION_NAMES)])
+    for name in COORDINATION_NAMES:
+        with real_lock(common, name):
+            pass
+
+
+def test_missing_physical_path_is_not_an_absent_registration_api(resources):
+    _, _, _, primary, path, _ = resources
+    # Disposable fixture only: keep registration but remove physical identity via a move.
+    admin = registration(path)
+    path.rename(path.with_name('preserved-physical-checkout'))
+    result = inspect(resources)
+    assert result['state'] == 'refused' and not result['token'], result
+    assert admin.is_dir()
+    assert (primary / '.git').is_dir()
