@@ -346,13 +346,16 @@ impl<R: Runtime> EventLoopEmitter<R> {
                 tool_name,
                 tool_call_id,
             } => {
-                let entry = tool_call_acc.entry(content_index).or_insert_with(|| {
-                    ToolCallAccumulatorEntry {
+                let entry = tool_call_acc.entry(content_index).or_default();
+                // An interrupted call may leave this index occupied. New identity
+                // starts fresh; only an exact identified duplicate preserves args.
+                if tool_call_id.is_empty() || entry.tool_call_id != tool_call_id {
+                    *entry = ToolCallAccumulatorEntry {
                         tool_name,
                         tool_call_id,
                         ..Default::default()
-                    }
-                });
+                    };
+                }
                 // Even an empty argument stream is model output, not model waiting.
                 self.emit(
                     "pi-rpc:toolcall-update",

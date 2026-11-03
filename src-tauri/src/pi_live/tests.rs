@@ -72,6 +72,35 @@ fn pi150_fidelity_maps_raw_facts_without_inventing_authority() {
 }
 
 #[test]
+fn pi150_reused_content_index_never_inherits_interrupted_call_arguments() {
+    let app = mock_builder().build(mock_context(noop_assets())).unwrap();
+    let emitter = EventLoopEmitter::new(app.handle().clone(), "reuse".into(), 42);
+    let mut tools = HashMap::new();
+    let mut edits = HashMap::new();
+    for (id, name, argument) in [
+        ("old", "bash", "old arguments"),
+        ("new", "read", "new arguments"),
+    ] {
+        let start = serde_json::json!({"type":"message_update","assistantMessageEvent":{"type":"toolcall_start","contentIndex":0,"id":id,"toolName":name}}).to_string();
+        handle_stdout_line(&start, &emitter, &mut tools, &mut edits);
+        assert_eq!(tools[&0].tool_call_id, id);
+        assert_eq!(tools[&0].tool_name, name);
+        assert!(tools[&0].args_json.is_empty());
+        assert_eq!(tools[&0].last_emitted_len, None);
+        let delta = serde_json::json!({"type":"message_update","assistantMessageEvent":{"type":"toolcall_delta","contentIndex":0,"delta":argument}}).to_string();
+        handle_stdout_line(&delta, &emitter, &mut tools, &mut edits);
+        handle_stdout_line(&start, &emitter, &mut tools, &mut edits);
+        assert_eq!(tools[&0].args_json, argument); // exact duplicate is non-destructive
+        handle_stdout_line(
+            r#"{"type":"agent_settled","aborted":true}"#,
+            &emitter,
+            &mut tools,
+            &mut edits,
+        );
+    }
+}
+
+#[test]
 fn pi150_invalid_duration_and_queue_compatibility_are_explicit() {
     for value in [
         serde_json::json!(null),
