@@ -143,4 +143,8 @@ if __name__ == "__main__":
         matches = [candidate] if candidate.is_absolute() else list((workspace / "epics").glob("*/" + task_input))
         if len(matches) == 1 and (matches[0] / "checklist.md").is_file():
             task = matches[0]
+    if task is not None and created != "yes":
+        existing = owner(worktree)
+        if not existing.get("exclusive"):
+            raise ValueError("existing worktree has unknown/nonexclusive task ownership; reuse refused")
     bind(worktree, workspace, task, created=created == "yes")

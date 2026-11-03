@@ -187,6 +187,85 @@ def test_real_live_windows_progress_after_inventory_membership_shrinks(branch_fi
     assert git(primary, "ls-remote", "origin", "refs/heads/main")
 
 
+@pytest.mark.parametrize("branch", ["t0001-feature", "custom-t0999-work", "custom-no-token", "custom-t0001-t0999"])
+def test_unique_exact_owner_wins_over_incidental_cross_epic_hints(branch_fixture, branch):
+    _, root, task, primary, _, metadata, _ = branch_fixture
+    other = root / "epics/E0001-tools" / task.name
+    other.mkdir(parents=True)
+    (other / "checklist.md").write_text((task / "checklist.md").read_text())
+    saved = deepcopy(metadata)
+    saved["repositories"][0]["featureBranch"] = "other-branch"
+    (other / "kanban.json").write_text(json.dumps(saved))
+    if branch != "t0001-feature":
+        git(primary, "branch", branch)
+        git(primary, "push", "origin", branch)
+    metadata["repositories"][0]["featureBranch"] = branch
+    (task / "kanban.json").write_text(json.dumps(metadata))
+    before = git(primary, "show-ref"), (primary / ".git/config").read_bytes()
+    result = rows(branch_fixture, apply=True)
+    assert any(row.get("ref") == "refs/heads/" + branch and row["state"] == "deleted" for row in result), result
+    assert before == (git(primary, "show-ref"), (primary / ".git/config").read_bytes())
+
+
+@pytest.mark.parametrize("branch,eligible", [
+    ("e0005-t0001-old", True), ("repair/E0005-T0001/old", True),
+    ("repair-t0001-old", False), ("e0001-t0001-old", True),
+    ("e0005-t00010-old", False), ("xe0005-t0001-old", False),
+    ("e0005-t0001-e0001-t0001", False), ("e0005-t0001-t0002", False),
+    ("e0005-other-t0001", False), ("e9999-t0001-old", False),
+])
+def test_full_pair_fallback_and_conservative_legacy_collision(branch_fixture, branch, eligible):
+    _, root, task, primary, _, metadata, _ = branch_fixture
+    other = root / "epics/E0001-tools" / task.name
+    other.mkdir(parents=True)
+    (other / "checklist.md").write_text((task / "checklist.md").read_text())
+    saved = deepcopy(metadata)
+    saved["repositories"][0]["featureBranch"] = "other-branch"
+    (other / "kanban.json").write_text(json.dumps(saved))
+    git(primary, "branch", branch)
+    git(primary, "push", "origin", branch)
+    result = inspect(branch_fixture)
+    found = [row for row in result if row.get("ref") == "refs/heads/" + branch]
+    assert any(row["state"] == "eligible" for row in found) == eligible, found
+
+
+@pytest.mark.parametrize("claim", ["same-owner", "explicit-other", "base", "null-base", "selected-null-base"])
+def test_same_origin_alias_exact_discovery_and_protective_claims(branch_fixture, monkeypatch, claim):
+    branches, root, task, primary, _, metadata, _ = branch_fixture
+    original = branches.repository
+    monkeypatch.setattr(branches, "repository", lambda budget, name, root: original(budget, "demo" if name == "z-alias" else name, root))
+    branch = "custom-without-id"
+    git(primary, "branch", branch)
+    git(primary, "push", "origin", branch)
+    metadata["repositories"][0]["featureBranch"] = "other-record"
+    alias = {**metadata["repositories"][0], "name": "z-alias", "featureBranch": branch}
+    if claim == "same-owner":
+        metadata["repositories"].append(alias)
+    else:
+        metadata["repositories"][0]["featureBranch"] = branch
+        other = root / "epics/E0001-tools" / task.name
+        other.mkdir(parents=True)
+        (other / "checklist.md").write_text((task / "checklist.md").read_text())
+        if claim == "base":
+            alias.update(baseBranch="origin/" + branch, featureBranch=None)
+        elif claim == "null-base":
+            alias.update(baseBranch=None, featureBranch=None)
+        elif claim == "selected-null-base":
+            metadata["repositories"][0]["baseBranch"] = None
+            alias.update(featureBranch=None)
+        (other / "kanban.json").write_text(json.dumps({**metadata, "repositories": [alias]}))
+    (task / "kanban.json").write_text(json.dumps(metadata))
+    before = git(primary, "show-ref"), (primary / ".git/config").read_bytes()
+    packet = (task / "kanban.json").read_bytes()
+    result = rows(branch_fixture, apply=True)
+    found = [row for row in result if row.get("ref") == "refs/heads/" + branch]
+    assert any(row["state"] == "deleted" for row in found) == (claim in ("same-owner", "null-base")), found
+    if claim == "selected-null-base":
+        assert any("malformed essential" in row.get("reason", "") for row in found)
+    assert before == (git(primary, "show-ref"), (primary / ".git/config").read_bytes())
+    assert packet == (task / "kanban.json").read_bytes()
+
+
 @pytest.mark.parametrize("claim", ["historical-feature", "base", "epic-id-collision"])
 def test_competing_claims_preserve_exact_live_ref(branch_fixture, monkeypatch, claim):
     _, root, task, primary, _, metadata, _ = branch_fixture

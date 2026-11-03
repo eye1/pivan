@@ -6,6 +6,7 @@ original_args=("$@")
 TASK_INPUT=""
 BRANCH=""
 BRANCH_PREFIX=""
+BRANCH_PREFIX_EXPLICIT=0
 BASE_REF="origin/main"
 EXPECTED_PRIMARY_BRANCH=""
 HARNESS_ROOT=""
@@ -48,9 +49,9 @@ Options:
   --repo <name>                Workspace-catalog repository name
   --repo-path <path>           Explicit canonical source clone (strongest override)
   --repositories-root <path>   Canonical primary-clone root override
-  --task <task-id-or-slug>     Task folder/id/slug used to derive the branch name
+  --task <task-path-or-id>     Canonical task path (preferred), or unambiguous selector
   --branch <branch>            Explicit Git branch; path segment is normalized collision-safely
-  --branch-prefix <prefix>     Optional branch prefix, such as e0007-
+  --branch-prefix <prefix>     Explicit prefix; otherwise new canonical defaults include epic ID
   --base <ref>                 Base ref for a new branch (default: origin/main)
   --primary-branch <branch>    Required primary checkout branch (default: branch from origin/<branch>)
   --harness-root <path>        Harness/control workspace root
@@ -113,16 +114,6 @@ sanitize_branch_piece() {
 normalize_path_segment() {
   [ -f "$PATH_RESOLVER" ] || fail "canonical path resolver is unavailable: $PATH_RESOLVER"
   python3 "$PATH_RESOLVER" segment "$1"
-}
-
-derive_branch() {
-  task_name=$(basename "$1")
-  value=$(normalize_path_segment "$task_name")
-  [ -n "$value" ] || fail "task input resolves to an empty branch name"
-  case "$value" in
-    "$BRANCH_PREFIX"*) printf '%s\n' "$value" ;;
-    *) printf '%s%s\n' "$BRANCH_PREFIX" "$value" ;;
-  esac
 }
 
 resolve_existing_dir() {
@@ -268,6 +259,7 @@ while [ $# -gt 0 ]; do
     --branch-prefix)
       [ $# -ge 2 ] || fail "--branch-prefix requires a value"
       BRANCH_PREFIX="$2"
+      BRANCH_PREFIX_EXPLICIT=1
       shift
       ;;
     --base)
@@ -405,8 +397,15 @@ if [ -z "$BRANCH" ]; then
     T[0-9][0-9][0-9][0-9]|T[0-9][0-9][0-9][0-9]-*) ;;
     T*|t[0-9]*) fail "task ID migration required: use T0001-T9999; preserved branch names belong in --branch" ;;
   esac
-  BRANCH=$(derive_branch "$TASK_INPUT")
 fi
+identity_args=(--workspace "$HARNESS_ROOT" --selector "$TASK_INPUT" --context "${PIVAN_TASK_PATH:-}"
+  --repo "$REPO_NAME" --primary "$PRIMARY_REPO" --explicit "$BRANCH")
+if [ "$BRANCH_PREFIX_EXPLICIT" -eq 1 ]; then
+  identity_args+=(--prefix "$BRANCH_PREFIX")
+fi
+resolved_identity=$(python3 "$SCRIPT_DIR/task_source_identity.py" "${identity_args[@]}") || exit 1
+owner_task=${resolved_identity%%$'\n'*}
+BRANCH=${resolved_identity#*$'\n'}
 [ -n "$BRANCH" ] || fail "branch resolved to an empty value"
 if ! git check-ref-format --branch "$BRANCH" >/dev/null 2>&1; then
   fail "invalid Git branch name: $BRANCH"
@@ -440,7 +439,7 @@ if [ -z "$EXPECTED_PRIMARY_BRANCH" ]; then
 fi
 
 if [ "$DRY_RUN" -eq 1 ]; then
-  info "Dry run only; no git commands will be executed."
+  info "Dry run only; identity probes are read-only; no mutating git commands will be executed."
   if [ "$NO_FETCH" -eq 0 ] && [ "$CHECK_ONLY" -eq 0 ]; then
     if [ -n "$FETCH_BRANCH" ]; then
       printf 'Would run: git -C %s fetch origin %s --prune\n' "$PRIMARY_REPO" "$FETCH_BRANCH"
@@ -543,7 +542,6 @@ else
 fi
 
 if [ "$CHECK_ONLY" -eq 0 ]; then
-  owner_task=${TASK_INPUT:-${PIVAN_TASK_PATH:-}}
   python3 "$SCRIPT_DIR/task_worktree_owner.py" "$WORKTREE_PATH" "$HARNESS_ROOT" "$owner_task" "$worktree_created"
 fi
 

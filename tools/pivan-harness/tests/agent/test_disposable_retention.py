@@ -187,13 +187,22 @@ def test_incomplete_current_alias_inventory_preserves_physical_target(resources)
     assert any('source-alias inventory bound exhausted' in row.get('reason', '') for row in result['items']), result
 
 
-def test_exact_record_disagreeing_with_task_name_retains(branch_fixture):
+@pytest.mark.parametrize('competing_explicit', [False, True])
+def test_exact_record_wins_over_incidental_name_not_explicit_claim(branch_fixture, competing_explicit):
     _, _, task, primary, _, metadata, _ = branch_fixture
     from test_task_retention import git
     git(primary, 'branch', 't0002-conflict')
     git(primary, 'push', 'origin', 't0002-conflict')
     metadata['repositories'][0]['featureBranch'] = 't0002-conflict'
     (task / 'kanban.json').write_text(json.dumps(metadata))
+    other = task.parent / 'T0002-named'
+    other.mkdir()
+    (other / 'checklist.md').write_text('## Status: 🟡 In progress\n')
+    # An incidental name is not an owner; an actual competing exact record is.
+    if competing_explicit:
+        (other / 'kanban.json').write_text(json.dumps(metadata))
+    before = git(primary, 'show-ref'), (primary / '.git/config').read_bytes(), (task / 'kanban.json').read_bytes()
     result = rows(branch_fixture, apply=True)
-    assert not any(row.get('ref') == 'refs/heads/t0002-conflict' and row['state'] == 'deleted' for row in result)
-    assert git(primary, 'ls-remote', 'origin', 'refs/heads/t0002-conflict')
+    assert any(row.get('ref') == 'refs/heads/t0002-conflict' and row['state'] == 'deleted' for row in result) is (not competing_explicit), result
+    assert bool(git(primary, 'ls-remote', 'origin', 'refs/heads/t0002-conflict')) is competing_explicit
+    assert before == (git(primary, 'show-ref'), (primary / '.git/config').read_bytes(), (task / 'kanban.json').read_bytes())
