@@ -85,7 +85,16 @@ export function MemoryIndicator({ visible = true }: { visible?: boolean }) {
     : loading
       ? "Loading memory snapshot"
       : `Memory unknown; ${memory.failure ?? "verified footprint unavailable"}.`;
-  const title = `${metricText}\nBackend ${backend}\nFrontend ${frontend}`;
+  const pi = memory.piMemory;
+  const piAge = pi?.measuredAtMs == null ? 0 : Math.max(0, now - pi.measuredAtMs);
+  const piStale = memory.pending || piAge > MEMORY_TREND_CONSTANTS.pollMs;
+  const piValue = pi
+    ? `${formatPart(pi.totalKb ?? undefined)} · measured ${formatMeasurementAge(piAge)} ago${piStale ? (memory.pending ? "; collection pending" : "; stale") : ""}`
+    : memory.settled
+      ? "unavailable"
+      : "loading";
+  const piText = `${pi?.scope === "pi-only" ? "Pi processes" : "Pi + tools"} ${piValue} · not included in total${pi?.scope === "pi-only" ? "; tools excluded" : ""}`;
+  const title = `${metricText}\nBackend ${backend}\nFrontend ${frontend}\n${piText}`;
   const chart = memoryHistoryChart(stale ? [] : memory.trend.samples, now, memory.reloads);
   const points = chart?.points ?? [];
   const latest = points[points.length - 1];
@@ -109,6 +118,7 @@ export function MemoryIndicator({ visible = true }: { visible?: boolean }) {
               <strong className="memory-metric-value">{frontend}</strong>
             </span>
           </span>
+          <span className="memory-secondary">{piText}</span>
           <svg
             className="memory-sparkline"
             viewBox="0 0 300 130"

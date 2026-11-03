@@ -83,6 +83,27 @@ indicator/Settings/EditorArea tests prove hidden startup, pending success/failur
 repeated toggles, no sample storage, tooltip disposal, copy/Escape and navigation.
 Short isolated live smoke verifies presentation, not a real-time six-hour soak.
 
+### Separate Pi/tools footprint (T1525)
+
+The tooltip adds a smaller **Pi + tools** physical-footprint aggregate with its own
+measurement age, explicitly **not included in total**. Copy values and accessible
+text match it; the toolbar and chart remain backend + verified WebContent only.
+It covers this native app's live direct Pi roots and currently attached descendants,
+not other apps, unrelated children, detached tools or historical spawn ownership.
+The sum is per-process footprint, not unique system-wide memory. A verified empty
+tree shows zero; incomplete, denied, changed, over-budget or older/malformed payloads
+show unavailable, never a partial sum. A failed request clears the secondary value;
+a pending/aged retained observation exposes its own age and pending/stale status.
+Primary cache replay/failure does not suppress a fresh independent secondary result.
+
+The existing serialized request/cadence owns collection: one reused table plus one
+additional bounded two-second table cut, capped at 8,192 rows and 128 live members,
+with at most 257 additional direct native rusage calls. Parent edges, cohort and
+birth identities (including the app) must remain stable. No new poller, profiler,
+privilege, disk state, process-management or export-schema change is introduced.
+Native/domain fixtures cover scope, churn and cost; connected MemoryIndicator tests
+protect copy/ARIA, independent freshness, hidden/unmount behavior and primary exclusion.
+
 ## Scheduler execution visibility (T1247)
 
 The toolbar Scheduler dialog is observation-only. Thirteen fixed logical definitions include
