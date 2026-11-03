@@ -49,7 +49,9 @@ export function CockpitContextComposition({ sample }: { sample?: ContextComposit
           : null;
   const status = projection
     ? `Estimated${freshness ? ` · ${freshness}` : ""}`
-    : (freshness ?? "Unavailable");
+    : sample?.state === "updating"
+      ? "Unavailable · Updating"
+      : "Unavailable";
   return (
     <section
       className="cockpit-context-composition"

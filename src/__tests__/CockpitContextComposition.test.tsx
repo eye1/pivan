@@ -44,6 +44,7 @@ describe("accessible capacity composition", () => {
     "keeps never-known %s unavailable, not Empty",
     (state) => {
       render(<CockpitContextComposition sample={{ state }} />);
+      expect(screen.getByRole("region")).toHaveTextContent("Unavailable");
       expect(screen.getByText("Empty / remaining").parentElement).toHaveTextContent("—");
       expect(document.querySelectorAll(".cockpit-context-donut circle")).toHaveLength(1);
     },
