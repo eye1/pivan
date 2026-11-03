@@ -83,6 +83,25 @@ describe("deriveAiActivityBrowser", () => {
     );
   });
 
+  it("shows retained Bash output before size metadata even without a durable ref", () => {
+    const browser = deriveAiActivityBrowser([
+      {
+        type: "compact",
+        id: "tool-result:bash-old:1",
+        originalType: "tool-result",
+        toolUseId: "bash-old",
+        toolName: "bash",
+        title: "Result: bash",
+        ts: 1,
+        detail: "test result: ok. 47 passed 🧭",
+        resultMeta: "47 lines · 1989 chars",
+        meta: "47 lines · 1989 chars",
+      },
+    ]);
+    expect(browser.toolCalls[0].resultPreview).toBe("test result: ok. 47 passed 🧭");
+    expect(browser.toolCalls[0].resultCompactEntry?.hydrateRef).toBeUndefined();
+  });
+
   it("keeps compacted historical summaries hydratable without requiring full bodies", () => {
     const browser = deriveAiActivityBrowser([
       {

@@ -297,8 +297,8 @@ function hydrateRefQueueKey(entry: PiRpcActivityEntry): string | null {
       entry.toolName ?? "",
       entry.filePath ?? "",
       entry.resultMeta ?? "",
-      entry.exactResultBytes ?? "",
-      entry.durationMs ?? "",
+      // Measurements are additive metadata, not durable identity. Older compact
+      // records predate exact byte/timing fields but still match the same original.
     ].join("\u0000");
   }
   return null;

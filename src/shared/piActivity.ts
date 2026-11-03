@@ -125,6 +125,9 @@ export type PiRpcActivityEntry =
       assistantMessage?: PiRpcAssistantMessageBoundary;
       hydrateRef?: PiRpcActivityHydrateRef;
       hydrateStatus?: "loading" | "loaded" | "error";
+      /** Transient disclosure leases; originals are released after the last consumer leaves. */
+      hydrateConsumers?: string[];
+      hydrateRequestId?: string;
       hydrateError?: string;
       hydratedEntry?: PiRpcHydratableActivityEntry;
       toolUseId?: string;
