@@ -131,9 +131,9 @@ Six decorative bars share a finite linear scale based on the largest displayed
 reading, not disk capacity. Values are right-aligned outside every bar track;
 unknown dashed tracks remain distinct from measured zero. Short row markers show
 partial, retained or stale quality; refresh dates/times remain internal, with no
-rendered timestamp history or prose tooltips. A compact keyboard-accessible About
-disclosure holds scope, scale, retained/lower-bound, proof fallback, hard-link and
-APFS caveats plus terse current limit reasons.
+rendered timestamp history or prose tooltips. The former About disclosure is removed
+without replacement help UI (T1538); per-row accessible values retain quality and
+bounded reason labels. The scope, scale and accounting definitions above still apply.
 
 Direct fixtures cover allocation/sparse files/hard links/aliases, disjoint proof
 fallback and read-only bytes; injected clocks and blocked scans exercise the real
