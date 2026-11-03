@@ -293,6 +293,83 @@ describe("CockpitAiTracePane", () => {
     },
   );
 
+  it.each(["write", "edit"] as const)(
+    "preserves long %s Input/Result in full, streaming and hydrated Debug previews",
+    (name) => {
+      const content = `  αβ\t${"long prose ".repeat(60)}\nhttps://example.test/${"token".repeat(150)}`;
+      const input: PiRpcActivityEntry = {
+        type: "tool-use",
+        id: "file",
+        name,
+        ts: 1,
+        input:
+          name === "write"
+            ? { path: "sample.ts", content }
+            : { path: "sample.ts", oldText: "old", newText: content },
+      };
+      const result: PiRpcActivityEntry = {
+        type: "tool-result",
+        toolUseId: "file",
+        toolName: name,
+        ts: 2,
+        filePath: "sample.ts",
+        content: "operation complete",
+        isError: false,
+        diffPayload: { before: name === "write" ? "" : "old", after: content, source: "pi-rpc" },
+      };
+      for (const path of ["full", "streaming", "compact", "hydrated"] as const) {
+        const activityLog: PiRpcActivityEntry[] =
+          path === "streaming"
+            ? [
+                {
+                  type: "tool-call-streaming",
+                  id: "file",
+                  name,
+                  partialArgs: JSON.stringify(input.input),
+                  ts: 1,
+                },
+              ]
+            : path === "full"
+              ? [input, result]
+              : [input, result].map((entry, index) => ({
+                  type: "compact",
+                  id: `${entry.type}:file`,
+                  toolUseId: "file",
+                  toolName: name,
+                  title: "Retained file operation",
+                  detail: "Retained summary only",
+                  originalType: entry.type,
+                  ts: index + 1,
+                  hydrateRef: { sessionPath: "/fixture.jsonl", lineNumber: index + 1 },
+                  ...(path === "hydrated" ? { hydratedEntry: entry } : {}),
+                }));
+        const view = renderAiTracePane({ activityLog });
+        const browser = view.container.querySelector(".task-cockpit-ai-tool-call-browser")!;
+        expect(browser.getAttribute("data-tool-name")).toBe(name);
+        const selector =
+          name === "write"
+            ? ".pi-code-preview-pre"
+            : ".pi-static-diff-line.new .pi-static-diff-text";
+        const bodyText = (section: string) =>
+          Array.from(
+            browser.querySelectorAll(`${section} ${selector}`),
+            (node) => node.textContent,
+          ).join("\n");
+        if (path === "compact") {
+          expect(browser.querySelector(".pi-code-preview, .pi-static-diff")).toBeNull();
+          fireEvent.click(view.getAllByRole("button", { name: "Expand original" })[0]);
+          expect(view.props.onHydrateCompactEntry).toHaveBeenCalledWith("tool-use:file");
+        } else {
+          expect(bodyText(".task-cockpit-tool-call-input-scroll")).toBe(content);
+          if (path !== "streaming")
+            expect(bodyText(".task-cockpit-tool-call-result-scroll")).toBe(content);
+        }
+        expect(view.getByRole("button", { name: "Show latest AI message" })).toBeTruthy();
+        view.unmount();
+      }
+    },
+  );
+
   it.each(["write", "edit", "read", "custom_tool"])(
     "does not opt %s into Bash width rules",
     (name) => {
