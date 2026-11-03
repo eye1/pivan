@@ -22,11 +22,31 @@ describe("accessible capacity composition", () => {
       10,
     );
     expect(widget.querySelector(".cockpit-context-basis")).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Context composition" })).toBeNull();
+    expect(screen.getByLabelText("Context freshness: Estimated")).toBeInTheDocument();
+    expect(widget.querySelector(".cockpit-context-used")).toHaveTextContent("Used 25.0%");
+    expect(widget.querySelectorAll("circle")).toHaveLength(0);
+    const tiles = Array.from(widget.querySelectorAll<SVGRectElement>("rect[data-category]"));
+    expect(tiles.map((tile) => tile.dataset.category)).toEqual([
+      "empty",
+      "instructions",
+      "unattributed",
+    ]);
     expect(
-      Array.from(widget.querySelectorAll("circle[stroke-dasharray]"), (circle) =>
-        circle.getAttribute("stroke-dasharray"),
-      ),
-    ).toEqual(["20 80", "5 95", "75 25"]);
+      tiles.map((tile) => Number(tile.getAttribute("width")) * Number(tile.getAttribute("height"))),
+    ).toEqual([9000, 2400, 600]);
+    for (const tile of tiles) {
+      const label =
+        tile.dataset.category === "empty"
+          ? "Empty / remaining"
+          : tile.dataset.category === "instructions"
+            ? "Instructions"
+            : "Unattributed occupied";
+      expect(screen.getByText(label).parentElement?.style.getPropertyValue("--context-color")).toBe(
+        tile.getAttribute("fill"),
+      );
+    }
+    expect(widget.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
   });
   it.each(["stale", "updating", "unavailable"] as const)(
     "retains accepted percentages with truthful freshness in %s",
@@ -37,7 +57,12 @@ describe("accessible capacity composition", () => {
         state === "updating" ? "Updating" : "Stale",
       );
       expect(screen.getByRole("region")).toHaveTextContent("Estimated");
-      expect(document.querySelectorAll(".cockpit-context-donut circle").length).toBeGreaterThan(1);
+      const initial = Array.from(
+        document.querySelectorAll("rect[data-category]"),
+        (tile) => tile.outerHTML,
+      );
+      expect(initial).toHaveLength(2);
+      expect(screen.getByText("Used").parentElement).toHaveTextContent("25.0%");
     },
   );
   it.each(["stale", "updating", "unavailable"] as const)(
@@ -46,12 +71,17 @@ describe("accessible capacity composition", () => {
       render(<CockpitContextComposition sample={{ state }} />);
       expect(screen.getByRole("region")).toHaveTextContent("Unavailable");
       expect(screen.getByText("Empty / remaining").parentElement).toHaveTextContent("—");
-      expect(document.querySelectorAll(".cockpit-context-donut circle")).toHaveLength(1);
+      expect(document.querySelectorAll("rect[data-category]")).toHaveLength(0);
+      expect(document.querySelectorAll(".cockpit-context-placeholder")).toHaveLength(1);
+      expect(document.querySelector(".cockpit-context-used")).toHaveTextContent("Used —");
     },
   );
   it("shows known zero, scaling and true overflow explicitly", () => {
     const view = render(<CockpitContextComposition sample={known(0)} />);
     expect(screen.getByText("Empty / remaining").parentElement).toHaveTextContent("100.0%");
+    expect(document.querySelectorAll("rect[data-category]")).toHaveLength(1);
+    expect(document.querySelector("rect[data-category='empty']")).toHaveAttribute("width", "120");
+    expect(document.querySelector("rect[data-category='empty']")).toHaveAttribute("height", "100");
     view.rerender(<CockpitContextComposition sample={known(10000, "x".repeat(80000))} />);
     expect(screen.getByRole("region")).toHaveTextContent("Scaled to occupancy");
     view.rerender(<CockpitContextComposition sample={known(150000)} />);
@@ -61,6 +91,23 @@ describe("accessible capacity composition", () => {
       screen.getByLabelText("Clamped shares of occupied total (over capacity)"),
     ).toBeInTheDocument();
     expect(screen.getByText("Empty / remaining").parentElement).toHaveTextContent("0.0%");
+    expect(document.querySelector("rect[data-category='empty']")).toBeNull();
+  });
+  it("preserves geometry across transient states and replaces it on accepted decrease", () => {
+    const sample = known(25000, "x".repeat(80000));
+    const view = render(<CockpitContextComposition sample={sample} />);
+    const geometry = () =>
+      Array.from(document.querySelectorAll("rect[data-category]"), (tile) => tile.outerHTML);
+    const initial = geometry();
+    for (const state of ["stale", "updating", "unavailable"] as const) {
+      view.rerender(<CockpitContextComposition sample={{ ...sample, state }} />);
+      expect(geometry()).toEqual(initial);
+    }
+    view.rerender(<CockpitContextComposition sample={known(10000)} />);
+    expect(geometry()).not.toEqual(initial);
+    expect(document.querySelector(".cockpit-context-used")).toHaveTextContent("10.0%");
+    view.rerender(<CockpitContextComposition sample={{ ...sample, capacity: NaN }} />);
+    expect(document.querySelector(".cockpit-context-placeholder")).toBeInTheDocument();
   });
   it("does not misrepresent unobservable legacy/reset loadout as known zero", () => {
     const view = render(

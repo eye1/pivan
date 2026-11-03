@@ -102,9 +102,11 @@ it("forwards session-owned response measurements through the connected General w
       ".cockpit-call-statistics-metrics p:not(:empty), .cockpit-call-statistics-metrics h3",
     ),
   ).toBeNull();
-  expect(statistics.querySelector(".cockpit-context-composition h3")).toHaveTextContent(
-    "Context composition",
-  );
+  expect(statistics.querySelector(".cockpit-context-composition h3")).toBeNull();
+  expect(
+    within(statistics).getByRole("region", { name: "Context composition" }),
+  ).toBeInTheDocument();
+  expect(statistics.querySelector(".cockpit-context-used")).toHaveTextContent("Used");
   expect(statistics.querySelector(".cockpit-timing-note")?.getAttribute("aria-hidden")).toBe(
     "true",
   );

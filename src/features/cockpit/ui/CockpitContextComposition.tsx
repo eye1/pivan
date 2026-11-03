@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { layoutContextTreemap } from "../domain/contextTreemap";
 import {
   projectContext,
   type ContextComposition,
@@ -17,18 +18,18 @@ const CATEGORY_LABELS: Record<ContextSegmentId, string> = {
   unattributed: "Unattributed occupied",
   empty: "Empty / remaining",
 };
-const COLORS = [
-  "#c3a4e8",
-  "#dd94bd",
-  "#79bcea",
-  "#e8ba67",
-  "#8ec9ac",
-  "#c5cb78",
-  "#9eaeeb",
-  "#e39b77",
-  "#9298a3",
-  "#434951",
-];
+const COLORS: Record<ContextSegmentId, string> = {
+  instructions: "#c3a4e8",
+  tools: "#dd94bd",
+  conversation: "#79bcea",
+  toolActivity: "#e8ba67",
+  readMaterial: "#8ec9ac",
+  injected: "#c5cb78",
+  summaries: "#9eaeeb",
+  images: "#e39b77",
+  unattributed: "#9298a3",
+  empty: "#434951",
+};
 
 export function CockpitContextComposition({ sample }: { sample?: ContextComposition | null }) {
   const projection = projectContext(sample);
@@ -63,39 +64,32 @@ export function CockpitContextComposition({ sample }: { sample?: ContextComposit
       }
     >
       <header>
-        <h3>Context composition</h3>
+        <span className="cockpit-context-used">
+          Used <strong>{projection ? `${projection.usedPercent.toFixed(1)}%` : "—"}</strong>
+        </span>
         <span aria-label={`Context freshness: ${status}`}>
           {status}
           {projection && sample?.estimate?.partial ? " · partial attribution" : ""}
         </span>
       </header>
       <div className="cockpit-context-composition-body">
-        <div className="cockpit-context-donut" aria-hidden="true">
-          <svg viewBox="0 0 100 100">
-            <circle cx="50" cy="50" r="44" stroke="#555b65" />
-            {projection?.segments.map(({ id, percent }, index, segments) =>
-              percent > 0 ? (
-                <circle
-                  key={id}
-                  cx="50"
-                  cy="50"
-                  r="44"
-                  pathLength="100"
-                  stroke={COLORS[index]}
-                  strokeDasharray={`${percent} ${100 - percent}`}
-                  strokeDashoffset={
-                    -segments.slice(0, index).reduce((sum, value) => sum + value.percent, 0)
-                  }
-                  transform="rotate(-90 50 50)"
-                />
-              ) : null,
-            )}
-          </svg>
-          <div>
-            <span>Used</span>
-            <strong>{projection ? `${projection.usedPercent.toFixed(1)}%` : "—"}</strong>
-          </div>
-        </div>
+        <svg className="cockpit-context-treemap" viewBox="0 0 120 100" aria-hidden="true">
+          {projection ? (
+            layoutContextTreemap(projection.segments, 120, 100).map((tile) => (
+              <rect
+                key={tile.id}
+                data-category={tile.id}
+                x={tile.x}
+                y={tile.y}
+                width={tile.width}
+                height={tile.height}
+                fill={COLORS[tile.id]}
+              />
+            ))
+          ) : (
+            <rect className="cockpit-context-placeholder" width="120" height="100" />
+          )}
+        </svg>
         <dl
           aria-label={
             projection?.overflow
@@ -106,8 +100,8 @@ export function CockpitContextComposition({ sample }: { sample?: ContextComposit
           {(
             projection?.segments ??
             Object.keys(CATEGORY_LABELS).map((id) => ({ id: id as ContextSegmentId, percent: 0 }))
-          ).map(({ id, percent }, index) => (
-            <div key={id} style={{ "--context-color": COLORS[index] } as CSSProperties}>
+          ).map(({ id, percent }) => (
+            <div key={id} style={{ "--context-color": COLORS[id] } as CSSProperties}>
               <dt>{CATEGORY_LABELS[id]}</dt>
               <dd>{projection && !unknown(id) ? `${percent.toFixed(1)}%` : "—"}</dd>
             </div>
