@@ -13,6 +13,9 @@ const OUTPUT_LIMIT: usize = 4 * 1024 * 1024;
 
 pub(crate) enum Operation<'a> {
     Validate,
+    // Legacy read-only wire operation remains covered, but storage display no
+    // longer uses deletion permission as physical membership.
+    #[cfg(test)]
     StorageDisposableInventory,
     VerifyTaskReady(&'a Path),
     ReconcilePublication {
@@ -54,6 +57,7 @@ impl Operation<'_> {
     fn contract(&self) -> (&'static str, Value, Duration) {
         let (name, payload, seconds) = match self {
             Self::Validate => ("workspace.validate", json!({}), 10),
+            #[cfg(test)]
             Self::StorageDisposableInventory => ("storage.disposable-inventory", json!({}), 10),
             Self::VerifyTaskReady(task) => ("task.ready-verify", json!({"taskPath": task}), 10),
             Self::ReconcilePublication { request, origin } => (

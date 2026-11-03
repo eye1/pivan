@@ -723,10 +723,6 @@
         "owner": "outer:workspace",
         "reason": "Resolve current configured managed source roots, never scan ancestors."
       },
-      "src/app_operations.rs": {
-        "owner": "outer:readiness",
-        "reason": "Call only bounded read-only current disposable proof inventory through versioned transport."
-      },
       "src/scheduler_observations.rs": {
         "owner": "outer:native-platform",
         "reason": "Publish independent measurement lifetime and actual complete/partial/cancelled outcomes."

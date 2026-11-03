@@ -1,7 +1,8 @@
 //! Bounded transient continuations. Two independently reopened metadata sweeps
 //! must agree; this is an interval estimate, never an atomic filesystem snapshot.
 use super::{
-    open_at, pin, Category, Directory, Node, Proof, MAX_BYTES, MAX_DEPTH, MAX_ENTRIES, MAX_TIME,
+    open_at, physical_disposable, pin, Category, Directory, Node, MAX_BYTES, MAX_DEPTH,
+    MAX_ENTRIES, MAX_TIME,
 };
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
@@ -80,11 +81,7 @@ struct Shared {
     owner: usize,
 }
 fn rank(category: usize) -> usize {
-    match category {
-        4 => 5,
-        5 => 4,
-        _ => category,
-    }
+    category
 }
 
 pub(in super::super) struct Cycle {
@@ -103,8 +100,6 @@ pub(in super::super) struct Cycle {
 #[derive(Default)]
 pub(in super::super) struct Session {
     binding: Option<(PathBuf, u64, Option<PathBuf>, Option<PathBuf>)>,
-    proof: Vec<(PathBuf, (u64, u64))>,
-    proof_complete: bool,
     units: Vec<Unit>,
     rows: [Category; 6],
     summaries: [Summary; 6],
@@ -194,12 +189,14 @@ impl Session {
         let node = Node::file(&file).map_err(|_| "unsafe-or-unreadable")?;
         let stream = Directory::new(&file).map_err(|_| "unsafe-or-unreadable")?;
         // The duplicated descriptor now belongs solely to DIR; file is dropped.
+        // Only an opened physical directory reached through the pinned tmp
+        // traversal can start the disposable partition. Descendants inherit it.
         let category = if levels == 0
             && category == 5
-            && self
-                .proof
-                .binary_search_by(|(p, _)| p.cmp(&path))
-                .is_ok_and(|i| self.proof[i].1 == node.identity())
+            && self.units[unit]
+                .root
+                .as_deref()
+                .is_some_and(|root| physical_disposable(root, &path))
         {
             4
         } else {
@@ -418,7 +415,6 @@ impl Session {
         generation: u64,
         repositories: Option<&Path>,
         worktrees: Option<&Path>,
-        proof: Result<Proof, String>,
         cancelled: &AtomicBool,
     ) -> Cycle {
         self.cycle_with_budget(
@@ -426,7 +422,6 @@ impl Session {
             generation,
             repositories,
             worktrees,
-            proof,
             cancelled,
             MAX_ENTRIES,
             MAX_TIME,
@@ -439,7 +434,6 @@ impl Session {
         generation: u64,
         repositories: Option<&Path>,
         worktrees: Option<&Path>,
-        proof: Result<Proof, String>,
         cancelled: &AtomicBool,
         max_entries: usize,
         max_time: Duration,
@@ -450,7 +444,6 @@ impl Session {
             generation,
             repositories,
             worktrees,
-            proof,
             cancelled,
             max_entries,
             max_time,
@@ -464,7 +457,6 @@ impl Session {
         generation: u64,
         repositories: Option<&Path>,
         worktrees: Option<&Path>,
-        proof: Result<Proof, String>,
         cancelled: &AtomicBool,
         max_entries: usize,
         max_time: Duration,
@@ -476,33 +468,10 @@ impl Session {
             repositories.map(Path::to_owned),
             worktrees.map(Path::to_owned),
         );
-        let proof_complete = matches!(&proof, Ok(p) if p.complete && p.targets.len() <= 16384
-            && p.targets.iter().all(|t| t.path.as_os_str().len() <= MAX_PATH));
-        let mut targets: Vec<_> = proof
-            .ok()
-            .filter(|_| proof_complete)
-            .into_iter()
-            .flat_map(|p| p.targets)
-            .filter(|p| {
-                p.path.starts_with(workspace.join("tmp")) && p.path != workspace.join("tmp")
-            })
-            .map(|p| (p.path, (p.device, p.inode)))
-            .collect();
-        targets.sort();
-        targets.dedup();
-        let rebound = self.binding.as_ref() != Some(&binding);
-        let proof_changed =
-            !rebound && (self.proof != targets || self.proof_complete != proof_complete);
-        if rebound {
+        if self.binding.as_ref() != Some(&binding) {
             *self = Self::default();
             self.binding = Some(binding);
-            self.proof = targets;
-            self.proof_complete = proof_complete;
             self.reset_sweep();
-        } else if proof_changed {
-            self.proof = targets;
-            self.proof_complete = proof_complete;
-            self.invalidate();
         } else if self.restart {
             self.reset_sweep();
         }
@@ -518,11 +487,7 @@ impl Session {
                 .skip(i + 1)
                 .any(|b| a.starts_with(b) || b.starts_with(a))
         });
-        let mut cause = if proof_changed {
-            "proof-changed"
-        } else {
-            "verification-pending"
-        };
+        let mut cause = "verification-pending";
         let mut failure = false;
         let mut steps = 0;
         let mut touched = [false; 6];
@@ -645,14 +610,6 @@ impl Session {
                         row.reasons.push("shared-links-unresolved");
                     }
                 }
-                if i >= 4 && !self.proof_complete {
-                    row.status = "partial";
-                    row.reasons.push("proof-unavailable-or-incomplete");
-                    if i == 4 {
-                        row.allocated_bytes = None;
-                        row.status = "unavailable";
-                    }
-                }
             }
         } else {
             for row in &mut rows {
@@ -712,9 +669,6 @@ impl Session {
                 })
                 .unwrap_or(cause);
         }
-        if !proof_complete && cause == "verification-pending" {
-            cause = "proof-unavailable-or-incomplete";
-        }
         let complete = rows.iter().all(|r| r.status == "complete");
         let outcome = if cause == "cancelled" {
             "cancelled"
@@ -722,8 +676,6 @@ impl Session {
             "failure"
         } else if complete {
             "success"
-        } else if !proof_complete {
-            "unavailable"
         } else {
             "incomplete"
         };

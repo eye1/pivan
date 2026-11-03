@@ -9,7 +9,9 @@ use std::fs::{File, OpenOptions};
 use std::os::fd::{AsRawFd, FromRawFd, RawFd};
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
-use std::path::{Component, Path, PathBuf};
+#[cfg(test)]
+use std::path::PathBuf;
+use std::path::{Component, Path};
 #[cfg(test)]
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -22,18 +24,40 @@ const MAX_ENTRIES: usize = 2_000_000;
 const MAX_DEPTH: usize = 128;
 const MAX_TIME: Duration = Duration::from_secs(60);
 
-#[derive(Clone, Debug, serde::Deserialize)]
-#[serde(deny_unknown_fields)]
+// Test-only legacy proof inputs ensure observation never depends on deletion permission.
+#[cfg(test)]
+#[allow(dead_code)]
+#[derive(Clone, Debug)]
 pub(super) struct ProofTarget {
     path: PathBuf,
     device: u64,
     inode: u64,
 }
-#[derive(serde::Deserialize)]
-#[serde(deny_unknown_fields)]
+#[cfg(test)]
+#[allow(dead_code)]
 pub(super) struct Proof {
     pub targets: Vec<ProofTarget>,
     pub complete: bool,
+}
+
+/// Called only for an opened directory inside the already admitted tmp tree.
+/// The shape is relative to that physical root, never a suffix or alias target.
+fn physical_disposable(tmp: &Path, path: &Path) -> bool {
+    let Ok(relative) = path.strip_prefix(tmp) else {
+        return false;
+    };
+    let mut parts = relative.components();
+    let id = |part: Option<Component<'_>>, prefix: u8| {
+        let Some(Component::Normal(name)) = part else {
+            return false;
+        };
+        let bytes = name.as_bytes();
+        bytes.len() == 5 && bytes[0] == prefix && bytes[1..].iter().all(u8::is_ascii_digit)
+    };
+    id(parts.next(), b'E')
+        && id(parts.next(), b'T')
+        && parts.next() == Some(Component::Normal(std::ffi::OsStr::new("disposable")))
+        && parts.next().is_none()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -202,7 +226,7 @@ struct Scan<'a> {
     shared: HashMap<(u64, u64), (Node, usize, u8)>,
     disposable_visited: bool,
     seen: HashSet<(u64, u64)>,
-    disposable: HashMap<PathBuf, (u64, u64)>,
+    tmp: PathBuf,
     categories: [Category; 6],
 }
 #[cfg(test)]
@@ -244,17 +268,8 @@ impl Scan<'_> {
                 .entry(node.identity())
                 .or_insert((node, category, 0));
             entry.2 |= 1 << category;
-            // Evidence wins over disposable; other categories keep display order.
-            let rank = |i| {
-                if i == 4 {
-                    5
-                } else if i == 5 {
-                    4
-                } else {
-                    i
-                }
-            };
-            if rank(category) < rank(entry.1) {
+            // Display order is canonical: Disposable precedes Other within tmp.
+            if category < entry.1 {
                 entry.1 = category;
             }
             return;
@@ -306,8 +321,7 @@ impl Scan<'_> {
                 return;
             }
         };
-        // A carved subtree must still be the physical target proved this observation.
-        let category = if category == 5 && self.disposable.get(path) == Some(&node.identity()) {
+        let category = if category == 5 && physical_disposable(&self.tmp, path) {
             4
         } else {
             category
@@ -527,7 +541,7 @@ fn measure_with_budget(
     workspace: &Path,
     repositories: Option<&Path>,
     worktrees: Option<&Path>,
-    proof: Result<Proof, String>,
+    _proof: Result<Proof, String>,
     cancelled: &AtomicBool,
     (order, max_entries, max_time): ([usize; 5], usize, Duration),
 ) -> [Category; 6] {
@@ -540,7 +554,7 @@ fn measure_with_budget(
         shared: HashMap::new(),
         disposable_visited: false,
         seen: HashSet::new(),
-        disposable: HashMap::new(),
+        tmp: workspace.join("tmp"),
         categories: std::array::from_fn(|_| Category::unknown()),
     };
     let data = [
@@ -569,18 +583,6 @@ fn measure_with_budget(
             scan.unavailable(i);
         }
         return scan.categories;
-    }
-    let proof_complete = matches!(&proof, Ok(p) if p.complete && p.targets.len() <= 16384);
-    match proof {
-        Ok(proof) if proof_complete => {
-            for target in proof.targets {
-                if target.path.starts_with(&data[2]) && target.path != data[2] {
-                    scan.disposable
-                        .insert(target.path, (target.device, target.inode));
-                }
-            }
-        }
-        _ => (),
     }
     for category in order {
         if !scan.available() {
@@ -612,11 +614,7 @@ fn measure_with_budget(
             _ => unreachable!("native storage work order"),
         }
     }
-    if !proof_complete {
-        scan.reason(4, "proof-unavailable-or-incomplete");
-        scan.reason(5, "proof-unavailable-or-incomplete");
-    }
-    if !proof_complete || (!scan.disposable_visited && scan.categories[5].status != "complete") {
+    if !scan.disposable_visited && scan.categories[5].status != "complete" {
         // No current carve was measured: an incomplete dependency is not a zero reading.
         scan.categories[4].allocated_bytes = None;
         scan.categories[4].status = "unavailable";

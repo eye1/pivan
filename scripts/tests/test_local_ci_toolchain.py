@@ -42,6 +42,8 @@ for failure in scenario.split(","):
             print(f"intentional {failure} failure", file=sys.stderr)
             sys.exit(status)
 if name == "python3":
+    if len(args) > 1 and args[0] == "-B" and args[1].endswith('/cargo_worktree.py'):
+        os.execv(sys.executable, [sys.executable, *args])
     if args and args[0] == "scripts/local_full_ci_applicability.py":
         if os.environ.get("PROBE_PATHS"):
             tier = args[args.index("--tier") + 1]
@@ -123,7 +125,7 @@ class TestLocalCiToolchain(unittest.TestCase):
         (runtime / "fixture.sh").write_text("true\n")
         self.executable(self.repo / "build-prod.sh", '#!/bin/bash\nexec npm fixture-app-build "$@"\n')
         source = Path(__file__).resolve().parents[2]
-        for name in ("local-full-ci.sh", "local_full_ci_applicability.py", "ci_path_classifier.py"):
+        for name in ("local-full-ci.sh", "local_full_ci_applicability.py", "ci_path_classifier.py", "cargo_worktree.py", "cargo_worktree.sh"):
             shutil.copy2(source / "scripts" / name, self.repo / "scripts" / name)
         self.bin = self.root / "bin with spaces"
         self.bin.mkdir()
@@ -469,7 +471,9 @@ class TestLocalCiToolchain(unittest.TestCase):
                 result = subprocess.run(["/bin/bash", "build-prod.sh", *argv], cwd=self.repo,
                                         env=self.env, capture_output=True, text=True)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-                self.assertEqual([(c["name"], c["args"]) for c in self.commands()], [
+                probes = [c for c in self.commands() if c['name'] == 'python3']
+                self.assertEqual([c['args'][-2] for c in probes], ['inherited', 'acquire'])
+                self.assertEqual([(c["name"], c["args"]) for c in self.commands() if c['name'] != 'python3'], [
                     ("npm", ["run", "-s", "version:check"]),
                     ("npx", ["tauri", "build", *forwarded]),
                 ])

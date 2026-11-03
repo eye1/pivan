@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -15,6 +14,10 @@ import subprocess
 import sys
 import tempfile
 import time
+
+# The public wrapper runs Python -I; load only this physical checkout's helper.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from cargo_worktree import FD, acquire, lease
 
 REPO = Path(__file__).resolve().parent.parent
 SCHEMA = "pivan.disposable-dev.v1"
@@ -269,7 +272,12 @@ def checked_about(payload: dict, receipt: dict) -> dict:
     return about
 
 
-def supervise(run: Path, timeout: float) -> int:
+def supervise(run: Path, timeout: float, build_fd: int) -> int:
+    # This is a fresh isolated process: only stdio and this passed lease survive.
+    if build_fd != FD:
+        os.dup2(build_fd, FD)
+        os.close(build_fd)
+    acquire(REPO.resolve(strict=True))
     receipt = read_receipt(run)
     env = dict(os.environ)
     child = None
@@ -285,8 +293,9 @@ def supervise(run: Path, timeout: float) -> int:
     write_receipt(run, receipt)
     evidence = Path(receipt.get("evidenceDir", run))
     try:
+        verify_build_binding(receipt)
         with (evidence / "launch.log").open("w") as launch_log, (evidence / "readiness.log").open("w") as health_log:
-            child = subprocess.Popen(["/bin/bash", str(REPO / "launch-dev.sh"), "--foreground"], cwd=REPO, env=env, stdout=launch_log, stderr=subprocess.STDOUT)
+            child = subprocess.Popen(["/bin/bash", str(REPO / "launch-dev.sh"), "--foreground"], cwd=REPO, env=env, stdout=launch_log, stderr=subprocess.STDOUT, pass_fds=(FD,))
             receipt["launchPid"] = child.pid
             write_receipt(run, receipt)
             bridge = ["/bin/bash", str(REPO / "scripts/dev_bridge.sh")]
@@ -307,6 +316,7 @@ def supervise(run: Path, timeout: float) -> int:
             payload = json.loads(identity.stdout)
             (evidence / "about.json").write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
             receipt["appPid"] = checked_about(payload, receipt)["pid"]
+            verify_build_binding(receipt)
             receipt["status"] = "ready"
             write_receipt(run, receipt)
             while not stopped and not (run / "stop").exists():
@@ -349,7 +359,70 @@ def managed_paths(args):
     return evidence
 
 
+def build_binding(target: Path) -> dict:
+    from task_scratch import path_identity
+    source = REPO.resolve(strict=True)
+    return dict(source=path_identity(source), native=path_identity(target.parent),
+                target=path_identity(target) if target.exists() else None)
+
+
+def verify_build_binding(receipt: dict) -> None:
+    if not receipt.get("buildBinding"):
+        return  # Standalone and saved v1 receipts retain their original contract.
+    target = managed_target(receipt["taskPath"])
+    if str(target) != receipt["buildDir"]:
+        raise ValueError("managed Cargo target changed")
+    expected, current = receipt["buildBinding"], build_binding(target)
+    if (expected["source"] != current["source"] or expected["native"] != current["native"]
+            or expected["target"] is not None and expected["target"] != current["target"]):
+        raise ValueError("managed Cargo source/target identity replaced during launch")
+    # An absent target may be created only by this admitted build. Bind the actual
+    # result before certifying readiness; future checks must see that same inode.
+    receipt["buildBinding"] = current
+
+
+def managed_target(task: str) -> Path:
+    """Read existing task/Git ownership; never adopt a checkout by its basename."""
+    sys.path.insert(0, str(REPO / "tools/pivan-harness/runtime/agent"))
+    from task_scratch import no_symlink_components, path_identity, task_scratch_path, task_workspace
+    from task_worktree_owner import git, owner
+    task_path = Path(os.path.abspath(task))
+    workspace = task_workspace(task_path)
+    source = REPO.resolve(strict=True)
+    receipt = owner(source)  # physical linked registration; primary is refused
+    expected = dict(workspace=str(workspace), task=str(task_path.relative_to(workspace)),
+                    workspaceIdentity=path_identity(workspace), taskIdentity=path_identity(task_path), exclusive=True)
+    if any(receipt.get(key) != value for key, value in expected.items()):
+        raise ValueError("managed source worktree is not exclusively owned by this task")
+    if Path(git(source, "rev-parse", "--show-toplevel")).resolve() != source:
+        raise ValueError("managed source is not the Git checkout root")
+    metadata = json.loads((task_path / "kanban.json").read_text())
+    branch = git(source, "branch", "--show-current")
+    records = [item for item in metadata.get("repositories", [])
+               if item.get("featureBranch") == branch and item.get("name") == "pivan"
+               and item.get("baseBranch") in ("main", "origin/main")]
+    alias = task_scratch_path(task_path) / "source-worktrees/pivan"
+    if len(records) != 1 or not alias.is_symlink() or alias.resolve(strict=True) != source:
+        raise ValueError("managed source does not match the current task repository/alias")
+    target = source / "src-tauri/target"
+    no_symlink_components(target, source)
+    if target.exists() and not target.is_dir():
+        raise ValueError("managed Cargo target must be a physical directory")
+    override = os.environ.get("CARGO_TARGET_DIR")
+    if override is not None and Path(override) != target:
+        raise ValueError("managed smoke refuses a foreign CARGO_TARGET_DIR override")
+    return target
+
+
 def start(args) -> int:
+    # Admit before allocating scratch; transfer the same descriptor to the live
+    # supervisor and Tauri shell so readiness and runtime share one writer lease.
+    target = managed_target(args.task_path) if getattr(args, "task_path", None) else None
+    with lease(REPO.resolve(strict=True)) as build_fd:
+        return start_admitted(args, target, build_fd)
+
+
+def start_admitted(args, target: Path | None, build_fd: int) -> int:
     evidence_root = managed_paths(args)
     fixture, run = validate_paths(args.workspace, args.scratch, args.instance)
     ports = [args.port, args.hmr_port or args.port + 1, args.bridge_port]
@@ -381,16 +454,11 @@ def start(args) -> int:
     evidence = evidence_root / args.instance if evidence_root else run
     if evidence_root:
         evidence.mkdir(mode=0o700)  # Fresh exclusive evidence namespace; never adopt.
-        # Cargo's supported target-dir control retains worktree/task-local mutable
-        # reuse without hiding generated bulk in the source checkout.
-        source = REPO.resolve(strict=True)
-        info = source.stat()
-        key = hashlib.sha256(json.dumps([str(source), info.st_ino, getattr(info, "st_birthtime", None)]).encode()).hexdigest()[:24]
-        build = Path(args.scratch) / ("pivan-build-" + key)
-        if build.is_symlink():
-            raise ValueError("managed build directory must not be an alias")
-        build.mkdir(mode=0o700, exist_ok=True)
-        env["CARGO_TARGET_DIR"] = str(build)
+        # Cargo/Tauri always validate current inputs. This is compiler-state
+        # reuse, never an existence-only runnable-artifact fast path.
+        if managed_target(args.task_path) != target:
+            raise ValueError("managed source ownership changed before launch")
+        env["CARGO_TARGET_DIR"] = str(target)
         env["PIVAN_STATE_LOG_DIR"] = str(evidence / "state-log")
     run.mkdir(mode=0o700)
     for name in ("home", "tmp", "bin", "repositories", "worktrees"):
@@ -413,13 +481,16 @@ def start(args) -> int:
     receipt["presentWindow"] = args.present_window
     if evidence_root:
         receipt.update(evidenceDir=str(evidence), disposableDir=str(run), buildDir=env["CARGO_TARGET_DIR"], taskPath=str(args.task_path),
-                       resourcePolicy="compact evidence seven days; registered runtime/build six hours after canonical closure; Cargo validates incremental inputs; npm/Pi dependencies remain checkout-local")
+                       buildBinding=build_binding(target),
+                       buildOwnership="exclusive source worktree; not run-owned disposable scratch",
+                       buildValidation="Tauri/Cargo validates current inputs on every launch; no skip-build reuse",
+                       resourcePolicy="compact evidence seven days; registered runtime and source-worktree Cargo output separately six hours after canonical closure; no run cleanup of build output; npm/Pi dependencies remain checkout-local")
     if harness is not None:
         receipt["harness"] = harness
         print(f"Source harness probe passed: {harness['cli']} (Python {harness['python']}); native invocation not yet proven", flush=True)
     write_receipt(run, receipt)
     with (evidence / "supervisor.log").open("w") as log:
-        supervisor = subprocess.Popen([sys.executable, "-I", "-B", str(Path(__file__).resolve()), "_supervise", str(run), str(args.timeout)], env=env, cwd=REPO, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+        supervisor = subprocess.Popen([sys.executable, "-I", "-B", str(Path(__file__).resolve()), "_supervise", str(run), str(args.timeout), str(build_fd)], env=env, cwd=REPO, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, start_new_session=True, pass_fds=(build_fd,))
     print(f"Launch initiated; receipt: {run / 'receipt.json'}", flush=True)
     deadline = time.monotonic() + args.timeout + 35
     try:
@@ -454,8 +525,8 @@ def stop(run_dir: str) -> int:
 
 
 def main() -> int:
-    if len(sys.argv) == 4 and sys.argv[1] == "_supervise":
-        return supervise(Path(sys.argv[2]), float(sys.argv[3]))
+    if len(sys.argv) == 5 and sys.argv[1] == "_supervise":
+        return supervise(Path(sys.argv[2]), float(sys.argv[3]), int(sys.argv[4]))
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     launch = commands.add_parser("start", help="launch and return only after matching app readiness")

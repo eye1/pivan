@@ -22,9 +22,15 @@ from task_worktree_owner import git, git_path, registration
 from worktree_paths import canonical_root, normalize_segment
 
 CONFIRMATION = "discard-worktree"
+# Exact common-directory advisory files, in stable acquisition order. All protect
+# shared repository mutation regardless of the linked checkout's task/branch:
+# primary sync, historical ID migration, release packaging (T1536 append/flock),
+# and canonical creation/native managed mutation. Never exempt admin copies.
 COORDINATION_LOCKS = {
     'pivan-primary-sync.lock': 'Primary sync',
     'pivan-task-id-migration.lock': 'Task ID migration',
+    'pivan-release-packaging.lock': 'Release packaging',
+    'pivan-creation-mutation.lock': 'Creation mutation',
 }
 
 
@@ -39,9 +45,9 @@ def verify_coordination_lock(common, name, fd):
 
 @contextmanager
 def coordination_lock(common, name):
-    # rh-task-pr-merge.py and the historical rh-migrate-task-ids.py persist
-    # these exact advisory files after flock closes. Coordinate with both,
-    # including initially absent files, through inspection/removal. This does
+    # Producers persist these exact advisory files after flock closes.
+    # Coordinate with all, including initially absent files, through inspection
+    # and Git completion; ExitStack releases in reverse acquisition order. This does
     # not serialize external Git clients that ignore the advisory protocol.
     fd = None
     try:

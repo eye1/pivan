@@ -534,6 +534,11 @@ case "$profile:$TIER" in
     ;;
 esac
 
+# Read-only classification/exempt checks remain concurrent. Admit before any
+# selected profile installs dependencies, writes compiler state or assembles.
+. "$(pwd -P)/scripts/cargo_worktree.sh"
+pivan_cargo_admit "$(command -v python3)" "$(pwd -P)" || exit $?
+
 case "$profile:$TIER" in
   frontend:fast)
     run_tool_availability frontend

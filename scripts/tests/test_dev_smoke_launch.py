@@ -88,11 +88,11 @@ class SmokeLaunchTests(unittest.TestCase):
         self.repo = self.root / "checkout"
         self.scratch = self.root / "scratch"
         self.fixture = self.scratch / "fixture"
-        for directory in (self.repo / "scripts", self.repo / "bin", self.fixture / "epics", self.fixture / ".agents/skills"):
+        for directory in (self.repo / "scripts", self.repo / "bin", self.repo / "src-tauri", self.fixture / "epics", self.fixture / ".agents/skills"):
             directory.mkdir(parents=True)
         for name in ("README.md", "AGENTS.md"):
             (self.fixture / name).write_text("disposable fixture\n")
-        for name in ("launch-dev.sh", "scripts/launch_dev_smoke.sh", "scripts/dev_smoke_launch.py", "scripts/dev_bridge.sh", "scripts/python_runtime.sh"):
+        for name in ("launch-dev.sh", "scripts/launch_dev_smoke.sh", "scripts/dev_smoke_launch.py", "scripts/dev_bridge.sh", "scripts/python_runtime.sh", "scripts/cargo_worktree.py", "scripts/cargo_worktree.sh"):
             shutil.copy2(SOURCE / name, self.repo / name)
         self.executable("npm", '#!/bin/bash\n[ "$(<mode)" != prep-failure ] || exit 42\necho prepared\n')
         self.executable("npx", f'#!{sys.executable}\n' + FAKE_APP)
@@ -223,7 +223,7 @@ else:
                 self.invoke("stop", "--run-dir", str(run))
         self.temp.cleanup()
 
-    def test_managed_categories_separate_build_runtime_and_persisted_evidence(self):
+    def managed_checkout(self):
         agent = SOURCE / 'tools/pivan-harness/runtime/agent'
         sys.path.insert(0, str(agent))
         from task_scratch import task_scratch_path
@@ -237,8 +237,29 @@ else:
         self.fixture = disposable / 'fixture'
         packaged = self.repo / 'tools/pivan-harness/runtime/agent'
         packaged.mkdir(parents=True)
-        for name in ('task_scratch.py', 'task_scratch_categories.py', 'task_retention_identity.py', 'task_resource_fence.py'):
+        for name in ('task_scratch.py', 'task_scratch_categories.py', 'task_retention_identity.py', 'task_resource_fence.py', 'task_worktree_owner.py', 'task_retention_progress.py'):
             shutil.copy2(agent / name, packaged / name)
+        primary = self.root / 'primary'
+        self.repo.rename(primary)
+        subprocess.run(['git', 'init', '-q', str(primary)], check=True)
+        subprocess.run(['git', '-C', str(primary), '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '--allow-empty', '-qm', 'fixture'], check=True)
+        subprocess.run(['git', '-C', str(primary), 'worktree', 'add', '-qb', 't0001-smoke', str(self.repo)], check=True)
+        for child in primary.iterdir():
+            if child.name != '.git':
+                if child.is_dir():
+                    shutil.copytree(child, self.repo / child.name)
+                else:
+                    shutil.copy2(child, self.repo / child.name)
+        from task_worktree_owner import claim_new
+        claim_new(self.repo, task, created=True)
+        (task / 'kanban.json').write_text(json.dumps(dict(repositories=[dict(name='pivan', baseBranch='main', featureBranch='t0001-smoke')])))
+        aliases = self.scratch / 'source-worktrees'
+        aliases.mkdir()
+        (aliases / 'pivan').symlink_to(self.repo, target_is_directory=True)
+        return task, disposable
+
+    def test_managed_categories_separate_build_runtime_and_persisted_evidence(self):
+        task, disposable = self.managed_checkout()
         result = self.start(extra=('--task-path', str(task)))
         run = disposable / 'one'
         self.runs.append(run)
@@ -247,7 +268,10 @@ else:
         evidence = self.scratch / 'evidence/one'
         self.assertEqual(receipt['evidenceDir'], str(evidence))
         env = json.loads((run / 'child-env.json').read_text())
-        self.assertTrue(Path(env['CARGO_TARGET_DIR']).is_relative_to(disposable))
+        self.assertEqual(Path(env['CARGO_TARGET_DIR']), self.repo / 'src-tauri/target')
+        self.assertEqual(receipt['buildDir'], env['CARGO_TARGET_DIR'])
+        self.assertIn('source worktree', receipt['buildOwnership'])
+        self.assertFalse(list(disposable.glob('pivan-build-*')))
         self.assertEqual(env['PIVAN_STATE_LOG_DIR'], str(evidence / 'state-log'))
         self.assertTrue((evidence / 'launch.log').exists())
         self.assertFalse((run / 'launch.log').exists())
@@ -255,6 +279,125 @@ else:
         result = self.invoke('stop', '--run-dir', str(run))
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads((evidence / 'receipt.json').read_text())['status'], 'stopped')
+
+    def test_managed_repeated_runs_keep_target_and_refuse_competing_run(self):
+        task, disposable = self.managed_checkout()
+        target = self.repo / 'src-tauri/target'
+        target.mkdir()
+        sentinel = target / 'compiled-state'
+        sentinel.write_bytes(b'keep compiler state')
+        flags = ('--task-path', str(task))
+        first = self.start(extra=flags)
+        run = disposable / 'one'
+        self.runs.append(run)
+        self.assertEqual(first.returncode, 0, first.stderr)
+        competing = self.start('competing', extra=flags)
+        self.assertNotEqual(competing.returncode, 0)
+        self.assertIn('writer/run busy', competing.stderr)
+        self.assertFalse((disposable / 'competing').exists())
+        self.assertEqual(self.invoke('stop', '--run-dir', str(run)).returncode, 0)
+        second = self.start('second', extra=flags)
+        self.runs.append(disposable / 'second')
+        self.assertEqual(second.returncode, 0, second.stderr)
+        self.assertEqual(launcher.read_receipt(disposable / 'second')['buildDir'], str(target))
+        self.assertEqual(sentinel.read_bytes(), b'keep compiler state')
+        self.assertFalse(list(disposable.glob('pivan-build-*')))
+
+    def test_managed_foreign_target_override_alias_and_owner_refuse_without_allocating(self):
+        task, disposable = self.managed_checkout()
+        target = self.repo / 'src-tauri/target'
+        foreign = self.root / 'foreign'
+        foreign.mkdir()
+        sentinel = foreign / 'sentinel'
+        sentinel.write_text('unchanged')
+        flags = ('--task-path', str(task))
+        self.env['CARGO_TARGET_DIR'] = str(foreign)
+        result = self.start('override', extra=flags)
+        self.assertIn('CARGO_TARGET_DIR', result.stderr)
+        self.assertFalse((disposable / 'override').exists())
+        self.env.pop('CARGO_TARGET_DIR')
+        target.symlink_to(foreign, target_is_directory=True)
+        result = self.start('alias', extra=flags)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse((disposable / 'alias').exists())
+        target.unlink()
+        # A changed task alias and repository association cannot adopt a target.
+        alias = self.scratch / 'source-worktrees/pivan'
+        alias.unlink()
+        alias.symlink_to(self.root / 'primary', target_is_directory=True)
+        result = self.start('foreign', extra=flags)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse((disposable / 'foreign').exists())
+        self.assertEqual(sentinel.read_text(), 'unchanged')
+        self.assertEqual(list(foreign.iterdir()), [sentinel])
+
+    def test_managed_primary_foreign_owner_and_replaced_identity_refuse(self):
+        task, disposable = self.managed_checkout()
+        from task_worktree_owner import NAME, registration
+        with patch.object(launcher, 'REPO', self.root / 'primary'):
+            with self.assertRaisesRegex(ValueError, 'physical linked worktree'):
+                launcher.managed_target(str(task))
+        owner_path = registration(self.repo) / NAME
+        original = owner_path.read_bytes()
+        for field, value in (('exclusive', False), ('task', 'epics/E0005-epic/T0002-foreign'),
+                             ('identity', ['replaced']), ('taskIdentity', ['replaced'])):
+            with self.subTest(field=field):
+                receipt = json.loads(original)
+                receipt[field] = value
+                owner_path.write_text(json.dumps(receipt))
+                result = self.start('bad' + field, extra=('--task-path', str(task)))
+                self.assertNotEqual(result.returncode, 0)
+                self.assertFalse((disposable / ('bad' + field)).exists())
+                self.assertFalse((self.repo / 'src-tauri/target').exists())
+        owner_path.write_bytes(original)
+        native = self.repo / 'src-tauri'
+        native.rename(self.repo / 'saved-native')
+        native.symlink_to(self.repo / 'saved-native', target_is_directory=True)
+        result = self.start('nativealias', extra=('--task-path', str(task)))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse((disposable / 'nativealias').exists())
+
+    def test_managed_build_binding_detects_target_replacement(self):
+        task, _ = self.managed_checkout()
+        target = self.repo / 'src-tauri/target'
+        target.mkdir()
+        with patch.object(launcher, 'REPO', self.repo):
+            receipt = dict(taskPath=str(task), buildDir=str(target), buildBinding=launcher.build_binding(target))
+            target.rename(target.with_name('saved-target'))
+            target.mkdir()
+            with self.assertRaisesRegex(ValueError, 'identity replaced'):
+                launcher.verify_build_binding(receipt)
+        self.assertTrue(target.with_name('saved-target').is_dir())
+
+    def test_managed_failed_run_preserves_shared_target_and_original_evidence(self):
+        task, disposable = self.managed_checkout()
+        target = self.repo / 'src-tauri/target'
+        target.mkdir()
+        sentinel = target / 'compiler-state'
+        sentinel.write_text('survives failure')
+        result = self.start(mode='prep-failure', extra=('--task-path', str(task)))
+        run = disposable / 'one'
+        self.runs.append(run)
+        self.assertEqual(result.returncode, 42, result.stderr)
+        receipt = launcher.read_receipt(run)
+        self.assertEqual(receipt['status'], 'failed')
+        self.assertIn('recoveryHold', receipt)
+        self.assertEqual(sentinel.read_text(), 'survives failure')
+        self.assertEqual(json.loads((self.scratch / 'evidence/one/receipt.json').read_text())['status'], 'failed')
+        self.assertFalse(list(disposable.glob('pivan-build-*')))
+
+    def test_old_location_receipt_stop_does_not_adopt_or_remove_build(self):
+        run = self.scratch / 'old'
+        run.mkdir()
+        old_target = self.scratch / 'pivan-build-old'
+        old_target.mkdir()
+        (old_target / 'sentinel').write_text('old compiled state')
+        receipt = dict(schema=launcher.SCHEMA, runDir=str(run), status='stopped', buildDir=str(old_target))
+        launcher.write_receipt(run, receipt)
+        result = self.invoke('stop', '--run-dir', str(run))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(launcher.read_receipt(run), receipt)
+        self.assertEqual((old_target / 'sentinel').read_text(), 'old compiled state')
 
     def test_presentation_is_explicit_scrubbed_and_recorded_without_credentials(self):
         self.env['PIVAN_DEV_PRESENT_WINDOW'] = '1'
@@ -267,6 +410,7 @@ else:
         ordinary_config = json.loads((run / 'tmp/pivan-tauri-dev-ordinary.json').read_text())
         for property in ('alwaysOnTop', 'visible', 'focus', 'backgroundThrottling'):
             self.assertNotIn(property, ordinary_config['app']['windows'][0])
+        self.assertEqual(self.invoke('stop', '--run-dir', str(run)).returncode, 0)
         presented = self.start('presented', extra=('--present-window',))
         self.assertEqual(presented.returncode, 0, presented.stderr)
         run = self.scratch / 'presented'
@@ -333,6 +477,11 @@ else:
         self.source_package()
         first = self.start('one', extra=('--source-harness',))
         self.assertEqual(first.returncode, 0, first.stderr)
+        # Independent mutable targets require independent source checkouts.
+        original = self.repo
+        self.repo = self.root / 'checkout2'
+        shutil.copytree(original, self.repo)
+        self.env['PATH'] = str(self.repo / 'bin') + os.pathsep + self.env['PATH']
         second_start = self.start('two')
         self.assertEqual(second_start.returncode, 0, second_start.stderr)
         second = launcher.read_receipt(self.scratch / 'two')
@@ -487,6 +636,11 @@ else:
     def test_two_source_runs_have_independent_adapters_and_evidence(self):
         self.source_package()
         for instance in ('one', 'two'):
+            if instance == 'two':
+                original = self.repo
+                self.repo = self.root / 'checkout2'
+                shutil.copytree(original, self.repo)
+                self.env['PATH'] = str(self.repo / 'bin') + os.pathsep + self.env['PATH']
             result = self.start(instance, mode='source-call', extra=('--source-harness',))
             self.assertEqual(result.returncode, 0, result.stderr)
         first = launcher.read_receipt(self.scratch / 'one')['harness']
@@ -568,6 +722,7 @@ else:
                     env = json.loads((self.scratch / instance / 'child-env.json').read_text())
                     self.assertEqual(env['PIVAN_PI_RPC_SOURCE'], 'system')
                     self.assertTrue((self.scratch / instance / 'bin/pi').is_file())
+                    self.assertEqual(self.invoke('stop', '--run-dir', str(self.scratch / instance)).returncode, 0)
                 else:
                     self.assertNotEqual(result.returncode, 0)
                     self.assertIn('requires its disposable fixture', result.stderr)

@@ -29,6 +29,8 @@ function fixture(useAlias = false) {
     "launch-dev.sh",
     "scripts/prepare-bundled-pi-cli.sh",
     "scripts/python_runtime.sh",
+    "scripts/cargo_worktree.py",
+    "scripts/cargo_worktree.sh",
     "src-tauri/bundled-pi-cli/package.json",
     "src-tauri/bundled-pi-cli/package-lock.json",
   ]) {

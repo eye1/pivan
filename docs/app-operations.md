@@ -29,17 +29,20 @@ production callers. Native Git/file operations remain native.
 
 ## Storage proof observation (T1512)
 
-`storage_usage` calls `storage.disposable-inventory` with an empty payload and no
-permitted effects. It only enumerates the exact selected-workspace private category
+`storage.disposable-inventory` remains a legacy read-only compatibility operation
+with an empty payload and no permitted effects. The native storage display no
+longer calls it (T1543): physical folder membership is observed in its existing
+safe traversal, not inferred from deletion permission. The operation retains its
+original proof semantics. It only enumerates the exact selected-workspace private category
 registration directory (at most 16,384 entries/five seconds), reusing current
 `task_scratch_categories.verify`. It returns `{targets: [{path, device, inode}],
 complete}`; missing state is a complete empty inventory, while unavailable/bounded
 inventory is explicitly incomplete. Stale, foreign, replaced, missing or
 recovery-held registrations yield no disposable target. No task contents/global
 ID validation, allocation, adoption, category/receipt/clock write, retention or
-cleanup occurs. Native carving checks each target's current pinned physical
-identity. Its transport deadline is ten seconds; incompatible old runtimes leave
-the split partial with all tmp allocation in evidence, never name-only fallback.
+cleanup occurs. Its transport deadline remains ten seconds. Older native clients
+may still use these identities for proof-based carving; this operation does not
+certify the new physical display partition or change cleanup eligibility.
 
 ## Wire contract v1
 
