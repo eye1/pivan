@@ -29,14 +29,14 @@ import {
   receiveTimingMeasurement,
   recoverTimingBaseline,
 } from "./piSessionTimingState";
-import { recordToolExecution, completeToolExecution } from "./piToolExecutionState";
+import { recordToolExecution } from "./piToolExecutionState";
+import { receiveToolResult, type CompletedToolResult } from "./piToolResultState";
 import {
   requestThinkingCapabilities,
   receiveThinkingCapabilities,
   thinkingCapabilitiesFailed,
   type PiThinkingCapabilitiesState,
 } from "./piThinkingCapabilitiesState";
-import type { PiRpcDiffPayload } from "../../../types/piRpcDiff";
 import type { ToolLogOrigin } from "../../../shared/toolLogOrigin";
 import type { PiSessionStatusSnapshot } from "../../../shared/piSessionStatus";
 import { isIdentifiableActivityMessage } from "../../../shared/aiActivityMessageIdentity";
@@ -44,11 +44,8 @@ import { finalizeAssistantMessage } from "../../../lib/piRpcAssistantMessage";
 import { sanitizePiDiagnostic } from "../../../lib/piDiagnostic";
 import {
   compactionStatusLabel,
-  measureExactResultBytes,
-  measureReadResultSize,
   normalizeToolDurationMs,
   restoreHydrateRefsFromDurableActivity,
-  toolInputPath,
   trimAndCompactActivity,
 } from "../../../shared/piRpcActivityLog";
 
@@ -615,96 +612,9 @@ export const piRpcSlice = createSlice({
       });
     },
 
-    toolUseEnded(
-      state,
-      action: PayloadAction<{
-        sessionId: string;
-        toolUseId: string;
-        content: string;
-        isError: boolean;
-        durationMs?: number;
-        toolName?: string;
-        filePath?: string;
-        diffRecordId?: string;
-        diffPayload?: PiRpcDiffPayload;
-        origin?: ToolLogOrigin;
-      }>,
-    ) {
-      const {
-        sessionId: sid,
-        toolUseId,
-        content,
-        isError,
-        toolName,
-        filePath,
-        diffRecordId,
-        diffPayload,
-        origin,
-      } = action.payload;
-      const session = state.sessions[sid];
-      if (!session) return;
-      const nativeDuration = normalizeToolDurationMs(action.payload.durationMs);
-      const previous = session.activityLog.find(
-        (entry) =>
-          (entry.type === "tool-result" ||
-            (entry.type === "compact" && entry.originalType === "tool-result")) &&
-          entry.toolUseId === toolUseId,
-      );
-      if (previous && (previous.type === "tool-result" || previous.type === "compact")) {
-        if (nativeDuration !== null && previous.durationBasis !== "native-execution") {
-          previous.durationMs = nativeDuration;
-          previous.durationBasis = "native-execution";
-        }
-        return; // One contribution per logical result, even after compaction.
-      }
-      const wasExecuting = Boolean(session.liveResponse?.executions?.[toolUseId]);
-      completeToolExecution(session, toolUseId);
-      if (wasExecuting) observeTiming(session, "wait");
-      for (let i = session.activityLog.length - 1; i >= 0; i--) {
-        const entry = session.activityLog[i];
-        if (entry.type === "tool-output-streaming" && entry.toolUseId === toolUseId) {
-          session.activityLog.splice(i, 1);
-        }
-      }
-      const matchingToolUse = [...session.activityLog]
-        .reverse()
-        .find(
-          (entry): entry is Extract<PiRpcActivityEntry, { type: "tool-use" }> =>
-            entry.type === "tool-use" && entry.id === toolUseId,
-        );
-      if (matchingToolUse && origin) matchingToolUse.origin = origin;
-      const resolvedToolName = toolName ?? matchingToolUse?.name;
-      const resolvedFilePath = filePath ?? toolInputPath(matchingToolUse?.input);
-      const omitReadContent = resolvedToolName === "read" && Boolean(resolvedFilePath) && !isError;
-      const readSize = omitReadContent ? measureReadResultSize(content) : null;
-      const exactResultBytes =
-        resolvedToolName?.toLowerCase() === "read" ? null : measureExactResultBytes(content);
-      const completionTs = Date.now();
-      const startedAt = matchingToolUse?.startedAt ?? matchingToolUse?.ts;
-      const observedDuration =
-        typeof startedAt === "number" && Number.isFinite(startedAt) && completionTs >= startedAt
-          ? normalizeToolDurationMs(completionTs - startedAt)
-          : null;
-      const durationMs = nativeDuration ?? observedDuration;
-      addActivity(session, {
-        type: "tool-result",
-        ...((origin ?? matchingToolUse?.origin)
-          ? { origin: origin ?? matchingToolUse?.origin }
-          : {}),
-        toolUseId,
-        content: omitReadContent ? "" : content,
-        isError,
-        ts: completionTs,
-        ...(resolvedToolName ? { toolName: resolvedToolName } : {}),
-        ...(resolvedFilePath ? { filePath: resolvedFilePath } : {}),
-        ...(diffRecordId ? { diffRecordId } : {}),
-        ...(diffPayload && !diffRecordId ? { diffPayload } : {}),
-        ...(exactResultBytes !== null ? { exactResultBytes } : {}),
-        ...(readSize ? { resultMeta: readSize.label, readSize } : {}),
-        ...(durationMs !== null
-          ? { durationMs, durationBasis: nativeDuration !== null ? "native-execution" : "observed" }
-          : {}),
-      });
+    toolUseEnded(state, action: PayloadAction<CompletedToolResult>) {
+      const session = state.sessions[action.payload.sessionId];
+      if (session) receiveToolResult(session, action.payload, addActivity, Date.now());
     },
 
     questionReceived(

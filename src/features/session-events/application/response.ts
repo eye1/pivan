@@ -325,6 +325,23 @@ function publishStateResponse(
   }
 }
 
+function publishInputDisposition(
+  payload: PiRpcResponsePayload,
+  sessionId: string,
+  facts: SessionEventContext["facts"],
+) {
+  const disposition = isRecord(payload.data) ? payload.data.disposition : undefined;
+  if (
+    payload.command === "prompt" &&
+    payload.success === true &&
+    typeof payload.responseId === "string" &&
+    payload.responseId.length > 0 &&
+    (disposition === "handled" || disposition === "queued" || disposition === "started")
+  ) {
+    facts.inputDispositionReceived({ sessionId, requestId: payload.responseId, disposition });
+  }
+}
+
 export function handlePiRpcResponse({
   payload,
   sessionId,
@@ -358,18 +375,7 @@ export function handlePiRpcResponse({
   }
 
   if (["prompt", "steer", "follow_up"].includes(command)) {
-    const disposition = isRecord(data) ? data.disposition : undefined;
-    if (
-      command === "prompt" &&
-      payload.success === true &&
-      typeof payload.responseId === "string" &&
-      payload.responseId.length > 0 &&
-      (disposition === "handled" ||
-        disposition === "queued" ||
-        (command === "prompt" && disposition === "started"))
-    ) {
-      facts.inputDispositionReceived({ sessionId, requestId: payload.responseId, disposition });
-    }
+    publishInputDisposition(payload, sessionId, facts);
     return; // Acceptance is neither run/queue authority nor settlement.
   }
 
