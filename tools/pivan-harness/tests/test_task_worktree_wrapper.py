@@ -117,6 +117,70 @@ def test_supported_cli_worktree_records_real_git_without_mutating_primary(fixtur
     assert not (repo / ".git/index.lock").exists()
 
 
+def test_canonical_tasks_with_same_number_allocate_distinct_exclusive_worktrees(fixture):
+    repo, root, _, run, env = fixture
+    workspace = repo.parent.parent
+    tasks = [workspace / f"epics/{epic}/T0208-same-slug" for epic in ("E0001-tools", "E0005-pivan")]
+    for task in tasks:
+        task.mkdir(parents=True)
+        (task / "checklist.md").write_text("## Status: 🟡 In progress\n")
+        result = run("--task", task)
+        assert result.returncode == 0, result.stderr
+        branch = task.parent.name[:5].lower() + "-t0208-same-slug"
+        target = root / "pivan" / branch
+        assert target.is_dir(), result.stdout
+        admin = subprocess.check_output(["git", "-C", str(target), "rev-parse", "--absolute-git-dir"], env=env, text=True).strip()
+        receipt = json.loads((Path(admin) / "pivan-task-owner-v1.json").read_text())
+        assert receipt["task"] == task.relative_to(workspace).as_posix()
+        assert receipt["exclusive"] is True
+        again = run("--task", task)
+        assert again.returncode == 0, again.stderr
+        assert "Created:       no" in again.stdout
+    ambiguous = run("--task", "T0208-same-slug")
+    assert ambiguous.returncode != 0
+    assert "full task path" in ambiguous.stderr
+
+
+@pytest.mark.parametrize("choice,expected", [((), "e0001-t0208-owner"), (("--branch-prefix", "chosen-"), "chosen-t0208-owner"), (("--branch", "custom/old"), "custom/old")])
+def test_canonical_context_and_explicit_choices_reuse_existing_source(fixture, choice, expected):
+    repo, root, git, run, env = fixture
+    workspace = repo.parent.parent
+    task = workspace / "epics/E0001-tools/T0208-owner"
+    task.mkdir(parents=True)
+    (task / "checklist.md").write_text("## Status: 🟡 In progress\n")
+    env["PIVAN_TASK_PATH"] = str(task)
+    first = run("--task", task.name, *choice)
+    assert first.returncode == 0, first.stderr
+    assert "Branch:        " + expected in first.stdout
+    inventory = git("worktree", "list", "--porcelain").stdout
+    again = run("--task", task.name)
+    assert again.returncode == 0, again.stderr
+    assert "Branch:        " + expected in again.stdout
+    assert git("worktree", "list", "--porcelain").stdout == inventory
+    before = git("show-ref").stdout
+    mismatch = run("--task", "T9999-unrelated")
+    assert mismatch.returncode != 0 and "contradicts" in mismatch.stderr
+    assert git("show-ref").stdout == before
+    assert not (root / "pivan/e0007-t9999-unrelated").exists()
+
+
+def test_unbound_worktree_cannot_be_adopted_by_canonical_task(fixture):
+    repo, root, git, run, _ = fixture
+    first = run("--branch", "custom-old")
+    assert first.returncode == 0, first.stderr
+    task = repo.parent.parent / "epics/E0001-tools/T0208-owner"
+    task.mkdir(parents=True)
+    (task / "checklist.md").write_text("## Status: 🟡 In progress\n")
+    before = git("show-ref").stdout
+    reuse = run("--task", task, "--branch", "custom-old")
+    assert reuse.returncode != 0 and "nonexclusive" in reuse.stderr
+    assert git("show-ref").stdout == before
+    admin = git("rev-parse", "--git-common-dir").stdout.strip()
+    receipts = list((repo / admin / "worktrees").glob("*/pivan-task-owner-v1.json"))
+    assert len(receipts) == 1
+    assert json.loads(receipts[0].read_text())["exclusive"] is False
+
+
 def test_explicit_root_overrides_environment(fixture, tmp_path):
     _, _, _, run, env = fixture
     explicit = tmp_path / "explicit worktrees"
@@ -248,8 +312,7 @@ def test_wrapper_helper_boundary_and_argument_forwarding(fixture, tmp_path, help
     if helper_state == "available":
         assert result.returncode == 23
         assert result.stdout.splitlines() == [
-            "--repo", "pivan", "--branch-prefix", "e0007-",
-            "--branch", "feature with spaces", "--dry-run",
+            "--repo", "pivan", "--branch", "feature with spaces", "--dry-run",
         ]
     else:
         assert result.returncode == 1

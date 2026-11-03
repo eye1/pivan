@@ -11,4 +11,6 @@ if [ ! -x "$RUNTIME_HELPER" ]; then
   exit 1
 fi
 
-exec /bin/bash "$RUNTIME_HELPER" --repo pivan --branch-prefix e0007- "$@"
+# Historical unbound compatibility only, never evidence that a task is in E0007.
+export PIVAN_TASK_WORKTREE_DEFAULT_PREFIX=e0007-
+exec /bin/bash "$RUNTIME_HELPER" --repo pivan "$@"

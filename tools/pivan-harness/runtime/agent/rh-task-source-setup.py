@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any, Sequence
 
 from task_scratch import task_scratch_path, no_symlink_components
+from task_source_identity import source_alias_segment
 
 CLI = "pivan-harness task-source-setup"
 TASK_RE = re.compile(r"^T(?!0000)[0-9]{4}-")
@@ -143,10 +144,9 @@ def run_task_worktree(
     command = ["/bin/bash", str(helper), "--repo", repo, "--harness-root", str(workspace), "--base", base]
     if repo_path is not None:
         command.extend(["--repo-path", repo_path])
+    command.extend(["--task", str(task_path)])
     if branch:
         command.extend(["--branch", branch])
-    else:
-        command.extend(["--task", task_path.name])
     completed = subprocess.run(
         command,
         cwd=str(workspace),
@@ -179,18 +179,6 @@ def run_task_worktree(
     if missing:
         fail(f"task-worktree output did not include required fields: {', '.join(missing)}")
     return fields
-
-
-def source_alias_segment(repo: str) -> str:
-    name = repo.strip().removesuffix(".git")
-    lower = name.lower()
-    slug = re.sub(r"[^a-z0-9._-]+", "-", lower).strip(".-_") or "source"
-    if slug == lower:
-        return slug
-    import hashlib
-
-    digest = hashlib.sha1(name.encode("utf-8")).hexdigest()[:8]
-    return f"{slug}-{digest}"
 
 
 def ensure_symlink_alias(alias: Path, target: Path) -> str:
@@ -326,8 +314,8 @@ def parser() -> argparse.ArgumentParser:
     root.add_argument("task_path", help="canonical task directory containing checklist.md")
     root.add_argument("--repo", help="source repository name; required with --repo-path or when repos.md is missing/ambiguous")
     root.add_argument("--repo-path", help="explicit absolute primary checkout; requires --repo and retains task-worktree safeguards")
-    root.add_argument("--branch", help="explicit feature branch; defaults to task-worktree task normalization")
-    root.add_argument("--base", default="origin/main", help="base ref for task-worktree (default: origin/main)")
+    root.add_argument("--branch", help="explicit feature branch; otherwise reuse established identity or derive an epic-qualified new default")
+    root.add_argument("--base", help="base ref for task-worktree (default: saved repository base or origin/main)")
     return root
 
 
@@ -344,22 +332,28 @@ def setup(argv: Sequence[str] | None = None) -> int:
         from task_resource_fence import invalidate
         invalidate(workspace, task_path)
         repo = resolve_repo(task_path, args.repo)
-        branch_override = args.branch
-        associations_file = workspace / ".pivan/task-id-associations.json"
-        if not branch_override and associations_file.is_file():
-            from task_ids import read_historical_paths
-            if task_path.relative_to(workspace).as_posix() in read_historical_paths(workspace).values():
-                kanban_path = task_path / "kanban.json"
-                metadata = json.loads(kanban_path.read_text()) if kanban_path.is_file() else {}
-                matches = [record.get("featureBranch") for record in metadata.get("repositories", []) if record.get("name") == repo]
-                if len(matches) == 1 and isinstance(matches[0], str) and matches[0].strip():
-                    branch_override = matches[0]
+        base = args.base
+        if base is None:
+            metadata_path = task_path / "kanban.json"
+            if metadata_path.is_symlink():
+                fail("redirected source repository metadata")
+            metadata = json.loads(metadata_path.read_text()) if metadata_path.is_file() else {}
+            if not isinstance(metadata, dict):
+                fail("malformed current source repository metadata")
+            records = metadata.get("repositories", [])
+            if not isinstance(records, list) or any(not isinstance(record, dict) for record in records):
+                fail("malformed current source repository metadata")
+            saved_bases = [record.get("baseBranch") for record in records
+                           if record.get("name") == repo and record.get("baseBranch") is not None]
+            if any(not isinstance(value, str) or not value for value in saved_bases) or len(set(saved_bases)) > 1:
+                fail("contradictory/malformed established repository bases; reconcile before allocation")
+            base = saved_bases[0] if saved_bases else "origin/main"
         fields = run_task_worktree(
             task_path=task_path,
             workspace=workspace,
             repo=repo,
-            branch=branch_override,
-            base=args.base,
+            branch=args.branch,
+            base=base,
             repo_path=args.repo_path,
         )
         branch = fields["branch"]
