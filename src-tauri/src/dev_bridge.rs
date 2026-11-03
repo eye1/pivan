@@ -627,6 +627,7 @@ mod tests {
         assert!(is_capture_only_safe_command("ui-profiler-summary"));
         assert!(!is_capture_only_safe_command("dispatch"));
         assert!(!is_capture_only_safe_command("open-cockpit"));
+        assert!(!is_capture_only_safe_command("get-rendering-status"));
         assert!(!is_capture_only_safe_command("focus-selector"));
         assert!(!is_capture_only_safe_command("press-escape-selector"));
     }

@@ -10,6 +10,7 @@ import {
   type DevBridgeResult,
 } from "../services/devBridgeEvents";
 import { getAboutInfo } from "../services/about";
+import { observeRenderingStatus } from "../lib/renderingStatus";
 import { readWorkspacePromptTemplate, type PromptTemplateId } from "../services/promptTemplates";
 import { getMemorySnapshot, selectWorkspaceRoot } from "../services/workspace";
 import { getWorkspaceGitBackground, setWorkspaceAutoSync } from "../services/git";
@@ -349,6 +350,42 @@ async function handleGitBackgroundSmoke(
   };
 }
 
+async function handleRenderingObservation(
+  command: Extract<DevBridgeCommand, { type: "get-rendering-status" }>,
+  slot: { current: AbortController | null },
+): Promise<DevBridgeResult> {
+  if (!import.meta.env.DEV)
+    return fail("Rendering observation is development-only", { status: "unsupported" });
+  if (slot.current) return fail("A rendering observation is already active", { status: "busy" });
+  const controller = new AbortController();
+  slot.current = controller;
+  try {
+    return {
+      ...(await observeRenderingStatus(
+        command,
+        {
+          getIdentity: getAboutInfo,
+          now: () => performance.now(),
+          documentState: () => ({
+            visibility: document.visibilityState,
+            focused: document.hasFocus(),
+          }),
+          requestFrame:
+            typeof window.requestAnimationFrame === "function"
+              ? (callback) => window.requestAnimationFrame(callback)
+              : undefined,
+          cancelFrame: (id) => window.cancelAnimationFrame(id),
+          setTimer: (callback, ms) => window.setTimeout(callback, ms),
+          clearTimer: (id) => window.clearTimeout(id),
+        },
+        controller.signal,
+      )),
+    };
+  } finally {
+    if (slot.current === controller) slot.current = null;
+  }
+}
+
 export function useDevBridge() {
   const store = useAppStore();
   const dispatch = useAppDispatch();
@@ -363,6 +400,7 @@ export function useDevBridge() {
   const diffRecordIds = useAppSelector((state) => state.diffRecords.order);
   const diffSessionIndex = useAppSelector((state) => state.diffRecords.bySessionId);
 
+  const renderingObservation = useRef<AbortController | null>(null);
   const commandHandler = useRef<
     ((command: DevBridgeCommand) => Promise<DevBridgeResult | null>) | null
   >(null);
@@ -592,6 +630,8 @@ export function useDevBridge() {
           };
         case "get-about-info":
           return { ok: true, about: await getAboutInfo() };
+        case "get-rendering-status":
+          return handleRenderingObservation(command, renderingObservation);
         case "get-bundled-prompt":
           // Full bridge only; fixed-ID native validation, no context or launch effects.
           return {
@@ -766,6 +806,7 @@ export function useDevBridge() {
     });
     return () => {
       cancelled = true;
+      renderingObservation.current?.abort();
       unlisten?.();
     };
   }, []);
