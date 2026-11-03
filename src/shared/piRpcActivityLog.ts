@@ -164,6 +164,11 @@ function compactActivityEntry(entry: PiRpcActivityEntry): PiRpcActivityEntry {
         id: `tool-use:${entry.id}`,
         title: `Tool: ${entry.name}`,
         detail: toolInputDetail(entry.input),
+        ...(!toolInputPath(entry.input) &&
+        typeof (entry.input as Record<string, unknown> | null)?.command === "string" &&
+        toolInputDetail(entry.input) === (entry.input as Record<string, unknown>).command
+          ? { toolInputDetailSource: "command" as const }
+          : {}),
         meta: `input ${byteLength(entry.input)} chars`,
         originalType: entry.type,
         ts: entry.ts,

@@ -91,6 +91,7 @@ describe("session statistics scalar projection", () => {
       ["Calls", "5"],
       ["Avg first", "1s"],
       ["Output", "14.3 tok/s"],
+      ["Nohup calls", "—"],
       ["Total", "2m 05s"],
       ["Model wait", "1h 01m"],
       ["Model stream", "37s"],
@@ -233,6 +234,7 @@ describe("session statistics scalar projection", () => {
       "Calls",
       "Avg first",
       "Output",
+      "Nohup calls",
       "Total",
       "Model wait",
       "Model stream",
@@ -349,15 +351,16 @@ describe("session statistics scalar projection", () => {
         const metrics = document.querySelector(".cockpit-call-statistics-metrics")!;
         expect(metrics.children).toHaveLength(1);
         const primary = metrics.querySelector("dl")!;
-        expect(primary.children).toHaveLength(5);
+        expect(primary.children).toHaveLength(6);
         expect(Array.from(primary.querySelectorAll("dt"), (entry) => entry.textContent)).toEqual([
           "Cost",
           "Cache hit",
           "Calls",
           "Avg first",
           "Output",
+          "Nohup calls",
         ]);
-        expect(metrics.querySelectorAll('[tabindex="0"]')).toHaveLength(5);
+        expect(metrics.querySelectorAll('[tabindex="0"]')).toHaveLength(6);
         expect(metrics.querySelector(".cockpit-call-statistics-storage")).toBeNull();
         expect(metrics.textContent).not.toMatch(/Saved|Restored|Saving|Ephemeral|Unavailable/);
         expect(
