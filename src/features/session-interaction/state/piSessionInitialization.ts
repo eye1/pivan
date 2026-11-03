@@ -36,6 +36,7 @@ export function startSessionConnection(state: PiRpcState, action: PayloadAction<
   const session = state.sessions[sid];
   state.connectionSequence = (state.connectionSequence ?? 0) + 1;
   session.connectionGeneration = state.connectionSequence;
+  session.pendingInputId = undefined;
   session.contextGeneration = (session.contextGeneration ?? 0) + 1;
   session.contextComposition = undefined;
   session.toolBoundaryGuard = undefined;
@@ -51,6 +52,7 @@ export function startSessionConnection(state: PiRpcState, action: PayloadAction<
 }
 
 export function disconnectSession(session: PiRpcSessionState) {
+  session.pendingInputId = undefined;
   session.contextGeneration = (session.contextGeneration ?? 0) + 1;
   session.contextComposition = undefined;
   session.liveResponse = undefined;
@@ -100,6 +102,7 @@ export function recoverLiveFacts(
   }
   session.sessionCost = null;
   session.isRunning = running;
+  session.pendingInputId = undefined;
   session.status = running ? "running" : "idle";
   session.liveResponse = {
     phase: question ? "paused" : "unknown",
@@ -135,6 +138,7 @@ export function replaceSessionPath(session: PiRpcSessionState, sessionPath: stri
     session.sessionUserMessageCount = null;
   }
   if (session.activeSessionPath && session.activeSessionPath !== sessionPath) {
+    session.pendingInputId = undefined;
     session.contextPct = 0;
     session.liveResponse = undefined;
     session.sessionTiming = undefined;

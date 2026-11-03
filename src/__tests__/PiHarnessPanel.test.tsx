@@ -1094,8 +1094,22 @@ describe("PiHarnessPanel — input behavior", () => {
     fireEvent.change(textarea, { target: { value: "repeat this again" } });
     fireEvent.keyDown(textarea, { key: "Enter" });
 
-    expect(mockSendInput).toHaveBeenNthCalledWith(1, "s1", "repeat this", undefined, true);
-    expect(mockSendInput).toHaveBeenNthCalledWith(2, "s1", "repeat this again", undefined, true);
+    expect(mockSendInput).toHaveBeenNthCalledWith(
+      1,
+      "s1",
+      "repeat this",
+      undefined,
+      true,
+      expect.any(String),
+    );
+    expect(mockSendInput).toHaveBeenNthCalledWith(
+      2,
+      "s1",
+      "repeat this again",
+      undefined,
+      true,
+      expect.any(String),
+    );
     expect(textarea.value).toBe("");
   });
 
@@ -1611,7 +1625,14 @@ describe("PiHarnessPanel — status bar", () => {
 
     fireEvent.click(sendButton);
 
-    expect(mockSendInput).toHaveBeenCalledWith("s1", "hello pi", undefined, true);
+    expect(mockSendInput).toHaveBeenCalledWith(
+      "s1",
+      "hello pi",
+      undefined,
+      true,
+      store.getState().piRpc.sessions.s1.pendingInputId,
+    );
+    expect(store.getState().piRpc.sessions.s1.pendingInputId).toEqual(expect.any(String));
     expect(store.getState().piRpc.sessions.s1.isRunning).toBe(true);
     expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
   });

@@ -24,7 +24,13 @@ import {
   type PendingPiImageAttachment,
 } from "../../../services/piImageAttachments";
 import type { AppDispatch } from "../../../store/store";
-import { sessionError, turnAborted, turnRunning, userInputSent } from "../state/piRpcSlice";
+import {
+  sessionError,
+  turnAborted,
+  turnRunning,
+  promptSubmitted,
+  userInputSent,
+} from "../state/piRpcSlice";
 
 interface AutocompleteController {
   handleAutocompleteKeyDown: (
@@ -331,9 +337,11 @@ export function usePiHarnessInputController({
 
       onPromptSubmit?.();
       const displayText = text || piImageAttachmentActivityLabel(attachments.length);
+      const requestId = crypto.randomUUID();
       const sendPromise = submitSessionPrompt(
         {
           sessionId,
+          requestId,
           text,
           displayText,
           images: hasAttachments ? piImageAttachmentRefs(attachments) : undefined,
@@ -342,7 +350,7 @@ export function usePiHarnessInputController({
           recordInput: (value) => {
             pendingCockpitPromptRef.current = value;
             dispatch(userInputSent({ sessionId, text: value }));
-            dispatch(turnRunning(sessionId));
+            dispatch(promptSubmitted({ sessionId, requestId }));
           },
           send: piRpcSendInput,
         },

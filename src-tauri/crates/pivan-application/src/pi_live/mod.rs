@@ -81,12 +81,12 @@ pub trait EventSink {
 pub fn project(event: PiRpcEvent, sink: &mut impl EventSink) -> Option<bool> {
     let status = match &event {
         PiRpcEvent::AgentStart | PiRpcEvent::TurnStart => Some("running"),
-        PiRpcEvent::AgentSettled => Some("idle"),
+        PiRpcEvent::AgentSettled { .. } => Some("idle"),
         PiRpcEvent::Error { .. } => Some("error"),
         _ => None,
     };
     let boundary = match &event {
-        PiRpcEvent::AgentSettled => Some(false),
+        PiRpcEvent::AgentSettled { aborted } => Some(*aborted == Some(true)),
         PiRpcEvent::Error { .. } => Some(true),
         _ => None,
     };

@@ -139,7 +139,14 @@ export function CockpitGeneralWidgets({
                         ? workspaceRelativePath(row.filePath, workspaceRoot)
                         : row.inputSummary}
                     </span>
-                    <span className={`task-cockpit-duration-badge${row.isError ? " error" : ""}`}>
+                    <span
+                      className={`task-cockpit-duration-badge${row.isError ? " error" : ""}`}
+                      title={
+                        row.durationBasis === "native-execution"
+                          ? "Pi-measured tool execution (monotonic elapsed time); excludes argument preparation, not CPU time."
+                          : "Observed elapsed time from tool preparation/start to result; may include argument preparation and delivery delay, not CPU time."
+                      }
+                    >
                       {row.durationLabel}
                     </span>
                     <span className={`task-cockpit-tool-call-status${row.isError ? " error" : ""}`}>
