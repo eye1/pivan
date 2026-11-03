@@ -19,7 +19,9 @@ export interface StorageUsageSnapshot {
   refreshing: boolean;
   stale: boolean;
   durationMs: number;
-  /** Native order: main repos, worktrees, epics, artifacts, disposable, evidence. */
+  /** Missing/unknown legacy semantics cannot be relabeled as physical scratch values. */
+  scratchDefinition?: string;
+  /** Native order: main repos, worktrees, epics, artifacts, disposable, other. */
   categories: [
     StorageCategory,
     StorageCategory,

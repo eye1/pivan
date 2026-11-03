@@ -97,7 +97,7 @@ fn allocated_sparse_hidden_ignored_hardlinks_and_no_follow_are_read_only() {
 }
 
 #[test]
-fn proof_identity_carves_disposable_but_orphans_named_disposable_stay_evidence() {
+fn physical_disposable_is_independent_of_absent_stale_or_unavailable_proof() {
     let f = Fixture::new();
     let target = f.workspace.join("tmp/E0005/T0001/disposable");
     let orphan = f.workspace.join("tmp/orphan/disposable");
@@ -126,16 +126,24 @@ fn proof_identity_carves_disposable_but_orphans_named_disposable_stay_evidence()
         }],
         complete: true,
     }));
-    assert_eq!(stale[4].allocated_bytes, Some(0));
-    assert_eq!(
-        result[4].allocated_bytes.unwrap() + result[5].allocated_bytes.unwrap(),
-        stale[5].allocated_bytes.unwrap()
-    );
+    let absent = f.scan(proof());
     let unavailable = f.scan(Err("unsupported proof".into()));
-    assert_eq!(unavailable[4].status, "unavailable");
-    assert!(unavailable[4].allocated_bytes.is_none());
-    assert_eq!(unavailable[5].status, "partial");
-    assert_eq!(unavailable[5].allocated_bytes, stale[5].allocated_bytes);
+    for rows in [stale, absent, unavailable] {
+        assert!(rows.iter().all(|r| r.status == "complete"));
+        assert_eq!(rows[4].allocated_bytes, result[4].allocated_bytes);
+        assert_eq!(rows[5].allocated_bytes, result[5].allocated_bytes);
+    }
+    assert_eq!(
+        result[5].allocated_bytes,
+        Some(
+            blocks(&f.workspace.join("tmp"))
+                + blocks(&f.workspace.join("tmp/E0005"))
+                + blocks(&f.workspace.join("tmp/E0005/T0001"))
+                + blocks(&f.workspace.join("tmp/orphan"))
+                + blocks(&orphan)
+                + blocks(&orphan.join("recovery"))
+        )
+    );
 }
 
 #[test]
@@ -268,8 +276,8 @@ fn reordered_shared_inodes_and_coupled_scratch_are_disjoint_even_after_partial_c
     let source = f.repos.join("primary/shared");
     fs::write(&source, vec![4; 16384]).unwrap();
     fs::hard_link(&source, f.workspace.join("epics/shared")).unwrap();
-    let target = f.workspace.join("tmp/disposable");
-    fs::create_dir(&target).unwrap();
+    let target = f.workspace.join("tmp/E0005/T0001/disposable");
+    fs::create_dir_all(&target).unwrap();
     fs::write(target.join("shared"), vec![3; 8192]).unwrap();
     fs::hard_link(target.join("shared"), f.workspace.join("tmp/evidence-link")).unwrap();
     let metadata = fs::metadata(&target).unwrap();
@@ -304,10 +312,17 @@ fn reordered_shared_inodes_and_coupled_scratch_are_disjoint_even_after_partial_c
         normal[2].allocated_bytes,
         Some(blocks(&f.workspace.join("epics")))
     );
-    assert_eq!(normal[4].allocated_bytes, Some(blocks(&target)));
+    assert_eq!(
+        normal[4].allocated_bytes,
+        Some(blocks(&target) + blocks(&target.join("shared")))
+    );
     assert_eq!(
         normal[5].allocated_bytes,
-        Some(blocks(&f.workspace.join("tmp")) + blocks(&target.join("shared")))
+        Some(
+            blocks(&f.workspace.join("tmp"))
+                + blocks(&f.workspace.join("tmp/E0005"))
+                + blocks(&f.workspace.join("tmp/E0005/T0001"))
+        )
     );
     let partial = scan([5, 0, 1, 2, 3], 3);
     assert!(partial[4].status != "complete" && partial[5].status != "complete");
@@ -388,7 +403,7 @@ fn pinned_directory_replacement_and_device_rejection_never_escape() {
         shared: HashMap::new(),
         disposable_visited: false,
         seen: HashSet::new(),
-        disposable: HashMap::new(),
+        tmp: f.workspace.join("tmp"),
         categories: std::array::from_fn(|_| Category::empty()),
     };
     scan.walk(&pinned, &root, 3, node.device, 0);
@@ -417,7 +432,7 @@ fn checked_allocations_cannot_cross_json_integer_precision() {
         shared: HashMap::new(),
         disposable_visited: false,
         seen: HashSet::new(),
-        disposable: HashMap::new(),
+        tmp: PathBuf::new(),
         categories: std::array::from_fn(|_| Category::empty()),
     };
     scan.count(

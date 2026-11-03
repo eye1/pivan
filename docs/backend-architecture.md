@@ -363,7 +363,7 @@ monotonic cooldown, generation rejection and bounded in-memory snapshots.
 physical containment, mount rejection, disjoint category attribution and physical
 hard-link deduplication. Its `scan/incremental.rs` helper retains bounded fair DFS
 streams and shared/directory identities on the worker, compares two independently
-reopened metadata sweeps and invalidates changed coverage/proof. Generation changes,
+reopened metadata sweeps and invalidates changed physical coverage. Generation changes,
 clear and shutdown discard that state even while the owner is waiting. Passive
 snapshots never contain the frontier or ledger. It consumes source-browser domain checkout-depth policy,
 not browser mutation/watch ports. Configured roots come from native composition;
@@ -372,11 +372,15 @@ only copies facts. Native start/clear/exit compose its lifetime independently of
 existing jobs. Exact cross-owner edges and tests are enrolled in the backend
 inventory; there is no new domain/application layer solely for effectful traversal.
 
-The read-only app operation reuses Python's category proof without allocating or
-validating all task packets. Failure keeps tmp in evidence and marks the split
-partial. [Storage proof contract](app-operations.md#storage-proof-observation-t1512)
-and [scope, limits and UI ownership](workspace-browsing.md#files-storage-estimates-t1512)
-own details. Source delivery neither installs a compatible runtime nor grants
+Scratch display recognizes only opened physical `tmp/Edddd/Tdddd/disposable`
+directories within the admitted tmp traversal, independently of registrations,
+recovery holds or deletion eligibility. Other scratches is the complement;
+shared blocks prefer Disposable over Other after earlier non-scratch categories.
+The worker no longer calls Python's category proof. The legacy read-only
+[proof operation](app-operations.md#storage-proof-observation-t1512) retains its
+unchanged deletion-proof meaning for compatibility, not display membership.
+[Scope, limits and UI ownership](workspace-browsing.md#files-storage-estimates-t1512)
+own accounting and transient sample compatibility. Source delivery neither installs a compatible runtime nor grants
 cleanup, category adoption or operator-app control.
 
 ## Read-only Git inspection (T0981)

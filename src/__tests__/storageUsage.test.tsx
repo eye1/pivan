@@ -22,6 +22,7 @@ function snapshot(overrides: Partial<StorageUsageSnapshot> = {}): StorageUsageSn
     refreshing: false,
     stale: false,
     durationMs: 5,
+    scratchDefinition: "physical-v1",
     categories: [row, row, row, row, row, row],
     error: null,
     ...overrides,
@@ -88,7 +89,7 @@ describe("storage footer facts", () => {
       "Task files",
       "Artifacts",
       "Disposable scratches",
-      "Evidence scratches",
+      "Other scratches",
     ]);
     expect(footer.queryByText("0 B")).not.toBeInTheDocument();
     act(() => receive(store, snapshot()));
@@ -228,6 +229,25 @@ describe("storage footer facts", () => {
         (fill) => fill.style.width,
       ),
     ).toEqual(Array(6).fill("0%"));
+  });
+  it("never relabels old proof-based retained samples as fresh physical categories", () => {
+    const store = storeWithRoot();
+    const value = snapshot({ scratchDefinition: undefined });
+    value.categories[4] = { allocatedBytes: 8192, status: "complete", issues: 0, retained: true, observedAt: 1 };
+    value.categories[5] = { allocatedBytes: 16384, status: "complete", issues: 0, observedAt: 2 };
+    receive(store, value);
+    renderWithProviders(<StorageUsageFooter />, { store });
+    expect(screen.getByLabelText("Disposable scratches: Not measured")).toBeInTheDocument();
+    expect(screen.getByLabelText("Other scratches: Not measured")).toBeInTheDocument();
+    expect(screen.getAllByText("0 B")).toHaveLength(4);
+    act(() => receive(store, { ...value, scratchDefinition: "unknown-future" }));
+    expect(screen.getAllByText("Not measured")).toHaveLength(2);
+    act(() => receive(store, { ...value, scratchDefinition: "physical-v1" }));
+    expect(screen.getByLabelText("Disposable scratches: 8 KiB, Retained")).toBeInTheDocument();
+    expect(screen.getByLabelText("Other scratches: 16 KiB")).toBeInTheDocument();
+    expect(screen.queryByText("Evidence scratches")).toBeNull();
+    expect(screen.queryByText("About")).toBeNull();
+    expect(read).not.toHaveBeenCalled();
   });
   it("rejects foreign/old generations and preserves tree identity/selection on storage refresh", () => {
     const store = storeWithRoot();
