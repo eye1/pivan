@@ -198,6 +198,12 @@ and app composition owns Git/Cockpit/CI effects. Instance disposal cancels queue
 frontend refreshes and cannot stop a replacement; already-started native work is
 not cancelled. Retention stays an app selected-workspace lifetime adapter.
 
+T1512 adds `workspace.storageUsage` as the sole transient frontend projection of
+native read-only storage snapshots and transport errors. The app-lifetime passive
+reader rejects disposed/foreign/old-generation IO; panes only render it. Native
+workspace lifetime, not React mounts or observation reads, owns scans. Details:
+[Files storage estimates](workspace-browsing.md#files-storage-estimates-t1512).
+
 ## Editor document boundary
 
 [Editor documents](editor-documents.md) owns tabs/recents reducers, selectors and public

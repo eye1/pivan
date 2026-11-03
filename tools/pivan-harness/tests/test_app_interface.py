@@ -28,6 +28,18 @@ def request(root, operation, payload=None):
     return dict(version=1, id="test-1", operation=operation, workspace=str(root), payload=payload or {})
 
 
+def test_storage_inventory_is_passive_without_catalog_validation_or_state_allocation(tmp_path):
+    root = workspace(tmp_path)
+    (root / "epics/E0001-demo/T00000-legacy").mkdir(parents=True)
+    before = sorted(str(path.relative_to(root)) for path in root.rglob("*"))
+    result = app.respond(request(root, "storage.disposable-inventory"), "test")
+    assert result["ok"] and result["effects"] == []
+    assert result["result"] == {"targets": [], "complete": True}
+    assert sorted(str(path.relative_to(root)) for path in root.rglob("*")) == before
+    with patch.object(app, "execute", side_effect=AssertionError("must not execute")):
+        assert not app.respond(request(root, "storage.disposable-inventory", {"path": "/elsewhere"}), "test")["ok"]
+
+
 def test_capabilities_and_validation_fail_before_effects(tmp_path):
     root = workspace(tmp_path)
     assert app.respond(request(root, "capabilities"), "test")["result"]["operations"] == list(app.OPERATIONS)

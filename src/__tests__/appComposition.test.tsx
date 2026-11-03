@@ -126,6 +126,9 @@ it("connects the actual shell, settings and lifecycle without replacing feature 
       case "task_create_session_pending":
       case "list_all_git_changes":
         return [];
+      case "get_storage_usage":
+        expect(args).toBeUndefined();
+        return null;
       case "get_memory_snapshot":
         return memorySnapshot();
       case "get_pivan_worktree_root_info":
@@ -373,6 +376,7 @@ it("connects the actual shell, settings and lifecycle without replacing feature 
   fireEvent.mouseDown(document.querySelector(".window-drag-strip")!, { button: 0 });
   expect(native.drag).toHaveBeenCalledOnce();
   await act(async () => mounted.unmount());
+  expect(native.invoke).toHaveBeenCalledWith("get_storage_usage");
   expect(unexpected).toEqual(new Set());
   expect([...native.listeners.values()].every((listeners) => listeners.size === 0)).toBe(true);
 });

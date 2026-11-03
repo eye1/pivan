@@ -129,7 +129,7 @@ function useProjectTreeSize() {
       if (!entry) return;
       setSize({
         width: Math.max(180, Math.floor(entry.contentRect.width)),
-        height: Math.max(180, Math.floor(entry.contentRect.height)),
+        height: Math.max(1, Math.floor(entry.contentRect.height)),
       });
     });
     observer.observe(container);

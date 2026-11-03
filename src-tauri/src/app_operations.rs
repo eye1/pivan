@@ -13,6 +13,7 @@ const OUTPUT_LIMIT: usize = 4 * 1024 * 1024;
 
 pub(crate) enum Operation<'a> {
     Validate,
+    StorageDisposableInventory,
     VerifyTaskReady(&'a Path),
     ReconcilePublication {
         request: &'a Path,
@@ -50,6 +51,7 @@ impl Operation<'_> {
     fn contract(&self) -> (&'static str, Value, Duration) {
         let (name, payload, seconds) = match self {
             Self::Validate => ("workspace.validate", json!({}), 10),
+            Self::StorageDisposableInventory => ("storage.disposable-inventory", json!({}), 10),
             Self::VerifyTaskReady(task) => ("task.ready-verify", json!({"taskPath": task}), 10),
             Self::ReconcilePublication { request, origin } => (
                 "task.publication-reconcile",
@@ -184,9 +186,11 @@ fn decode(raw: &[u8], id: &str, operation: &str) -> Result<Value, String> {
         );
     }
     let expected_effects: &[&str] = match operation {
-        "workspace.validate" | "task.ready-verify" | "task.ready-inspect" | "retention.inspect" => {
-            &[]
-        }
+        "storage.disposable-inventory"
+        | "workspace.validate"
+        | "task.ready-verify"
+        | "task.ready-inspect"
+        | "retention.inspect" => &[],
         "retention.sweep" => &["task-local-resource-deletion", "origin-branch-deletion"],
         "source-worktree.inspect" | "source-worktree.inspect-destructive" => &[],
         "source-worktree.remove" => &["worktree-only-removal"],
@@ -240,6 +244,23 @@ fn validate_result(operation: &str, value: &Value) -> Result<(), String> {
             && item.get("changed").and_then(Value::as_bool).is_some()
     };
     let valid = match operation {
+        "storage.disposable-inventory" => {
+            value.get("complete").and_then(Value::as_bool).is_some()
+                && value
+                    .get("targets")
+                    .and_then(Value::as_array)
+                    .is_some_and(|targets| {
+                        targets.len() <= 16384
+                            && targets.iter().all(|target| {
+                                target
+                                    .get("path")
+                                    .and_then(Value::as_str)
+                                    .is_some_and(|path| path.len() <= 4096)
+                                    && target.get("device").and_then(Value::as_u64).is_some()
+                                    && target.get("inode").and_then(Value::as_u64).is_some()
+                            })
+                    })
+        }
         "source-worktree.inspect"
         | "source-worktree.remove"
         | "source-worktree.inspect-destructive"
@@ -659,6 +680,22 @@ mod tests {
             };
             assert_eq!(payload, expected);
         }
+    }
+
+    #[test]
+    fn storage_inventory_has_no_input_paths_or_mutation_effects() {
+        let (name, payload, deadline) = Operation::StorageDisposableInventory.contract();
+        assert_eq!(name, "storage.disposable-inventory");
+        assert_eq!(payload, json!({}));
+        assert_eq!(deadline, Duration::from_secs(10));
+        let mut envelope = json!({"version": 1, "id": "storage", "operation": name, "ok": true,
+            "result": {"targets": [{"path": "/fixture/tmp/E0005/T0001/disposable", "device": 1, "inode": 2}], "complete": true}, "effects": [], "error": null});
+        assert!(decode(&serde_json::to_vec(&envelope).unwrap(), "storage", name).is_ok());
+        envelope["effects"] = json!(["generated-summaries"]);
+        assert!(decode(&serde_json::to_vec(&envelope).unwrap(), "storage", name).is_err());
+        envelope["effects"] = json!([]);
+        envelope["result"]["targets"][0]["inode"] = json!("unknown");
+        assert!(decode(&serde_json::to_vec(&envelope).unwrap(), "storage", name).is_err());
     }
 
     #[test]

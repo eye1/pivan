@@ -27,6 +27,20 @@ production callers. Native Git/file operations remain native.
 
 `task_retention_ops` additionally owns `retention.sweep` (`task-local-resource-deletion` and `origin-branch-deletion` effects), with `retention.inspect` as a read-only domain operation. They resolve candidates only from the selected workspace, never frontend-supplied deletion paths. See [terminal-task retention](task-scratch.md#automatic-terminal-task-retention) for eligibility, admission, ownership and evidence-expiry rules. Scheduling does not depend on Pi or Remote CI readiness. Open/resume sweeps are immediate; subsequent sweeps run one hour after completion. Lifecycle/CI hints and eligibility deadlines never accelerate cleanup or grant deletion authority.
 
+## Storage proof observation (T1512)
+
+`storage_usage` calls `storage.disposable-inventory` with an empty payload and no
+permitted effects. It only enumerates the exact selected-workspace private category
+registration directory (at most 16,384 entries/five seconds), reusing current
+`task_scratch_categories.verify`. It returns `{targets: [{path, device, inode}],
+complete}`; missing state is a complete empty inventory, while unavailable/bounded
+inventory is explicitly incomplete. Stale, foreign, replaced, missing or
+recovery-held registrations yield no disposable target. No task contents/global
+ID validation, allocation, adoption, category/receipt/clock write, retention or
+cleanup occurs. Native carving checks each target's current pinned physical
+identity. Its transport deadline is ten seconds; incompatible old runtimes leave
+the split partial with all tmp allocation in evidence, never name-only fallback.
+
 ## Wire contract v1
 
 One request on stdin and one response on stdout. Request fields are `version: 1`,

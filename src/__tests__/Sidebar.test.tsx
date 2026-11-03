@@ -293,6 +293,9 @@ describe("Sidebar", () => {
     store.dispatch(workspaceSlice.actions.workspaceLoaded({ root: "/ws", epics: [], repos: [] }));
     store.dispatch(uiPrefsSlice.actions.sidebarViewChanged("project"));
     renderSidebar(store, { isFileSearchVisible: true, fileSearchQuery: "plan" });
+    const footer = screen.getByRole("region", { name: "Storage usage estimates" });
+    expect(footer.querySelectorAll("dt")).toHaveLength(6);
+    expect(footer.parentElement).toHaveClass("project-tree-section");
     const workspace = screen.getByRole("tab", { name: "Workspace" });
     const sources = screen.getByRole("tab", { name: "Sources" });
     expect(workspace).toHaveAttribute("aria-selected", "true");
@@ -301,6 +304,8 @@ describe("Sidebar", () => {
     fireEvent.keyDown(workspace, { key: "ArrowRight" });
     expect(sources).toHaveFocus();
     expect(sources).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("region", { name: "Storage usage estimates" })).toBe(footer);
+    expect(footer.closest('[role="tabpanel"]')).toBeNull();
     expect(workspace.tabIndex).toBe(-1);
     expect(screen.queryByRole("textbox", { name: "Search filenames" })).toBeNull();
     expect(screen.getByRole("tabpanel")).toHaveAttribute(
