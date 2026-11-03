@@ -56,7 +56,7 @@ export interface ContextSnapshotPorts {
 }
 
 /** Full-context reads start at most once per two seconds, including sustained boundaries. */
-export const CONTEXT_MIN_REFRESH_INTERVAL_MS = 2000;
+const CONTEXT_MIN_REFRESH_INTERVAL_MS = 2000;
 const CONTEXT_BOUNDARY_DEBOUNCE_MS = 150;
 
 /** One visible consumer, one in-flight read batch, one coalesced boundary, no automatic retry. */
