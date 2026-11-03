@@ -126,6 +126,7 @@
     "base_branch",
     "generation"
   ],
+  "remote_ci_repair_task": ["task_path", "request_id", "action", "selection"],
   "task_start_pending": ["state"],
   "task_create_session_pending": ["state"],
   "task_create_session_operation": ["session_id", "request_id", "operation", "state"],

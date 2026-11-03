@@ -70,7 +70,7 @@ Repair the verified selected Remote CI failure through an ordinary owning task. 
 
 ### Phase 1 — Establish ownership and diagnose
 
-- [ ] After explicit normal Start, refresh packet, current controls/Stop/Pause/gates and routed epic/repository/skill prerequisites.
+- [ ] After explicit normal Start, refresh this packet and controls/Stop/Pause/gates plus routed prerequisites; read the frozen original task's checklist/plan/latest trace as read-only provenance and current safety/no-touch constraints, never as its lifecycle to activate or rewrite.
 - [ ] Use explicit task-source-setup for this task and tool-resolved evidence/disposable scratch; verify new ownership and refuse nonexclusive reuse without adoption.
 - [ ] Reverify selected failure/run/attempt/head/job and save bounded original logs; isolate cause with safe focused reproduction and record diagnosis or limits.
 
@@ -106,7 +106,7 @@ Diagnosis: unknown. The template does not infer a root cause, edit target, remed
 {literal(facts)}
 ## Execution contract
 
-Follow AGENTS.md and canonical task/epic/repository workflow. Use this task's explicit source setup and own categorized scratch; verify actual ownership before edits, retaining mismatched/nonexclusive resources without upgrades. Select the smallest sufficient focused-first validation while honoring concrete full-profile/platform/build/smoke requirements after current-base impact review. Preserve failed/pending original provider facts; new PR/CI enrollment belongs here. Normal Start owns consent, claim and positive prompt acknowledgment; normal finalization owns only this task. No parallel repair lifecycle or direct-main source bypass.
+Follow AGENTS.md and canonical task/epic/repository workflow. Read the original linked checklist/plan/latest trace as provenance and current constraints only; do not activate or rewrite its lifecycle. Use this task's explicit source setup and own categorized scratch; verify actual ownership before edits, retaining mismatched/nonexclusive resources without upgrades. Select the smallest sufficient focused-first validation while honoring concrete full-profile/platform/build/smoke requirements after current-base impact review. Preserve failed/pending original provider facts; new PR/CI enrollment belongs here. Normal Start owns consent, claim and positive prompt acknowledgment; normal finalization owns only this task. No parallel repair lifecycle or direct-main source bypass.
 
 ## Compatibility and refusal
 
