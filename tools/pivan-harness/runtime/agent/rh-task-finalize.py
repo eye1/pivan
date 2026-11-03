@@ -26,6 +26,7 @@ from pathlib import Path
 from checklist_progress import has_unchecked_phase_items
 import task_completion
 import task_content
+import task_scratch_hygiene
 from terminal_gate_facts import owner as load_owner
 
 DONE_STATUS = "✅ Done"
@@ -67,6 +68,7 @@ class FinalizeResult:
     lifecycle_written: bool = False
     completed_tails: list[str] = field(default_factory=list)
     pending_tail: str | None = "lifecycle"
+    scratch_hygiene: dict | None = None
 
 
 @dataclass
@@ -564,6 +566,7 @@ def finalize(
     current_owner: str | None = None,
     judgment: str | None = None,
     resolve_closure: bool = False,
+    recovery_justification: str | None = None,
 ) -> FinalizeResult:
     result = FinalizeResult(outcome="failed")
     if not close_authorized:
@@ -603,6 +606,15 @@ def finalize(
                 task_completion.unchanged(ctx.task_dir, before, identity=identity)
                 content = task_content.inspect(ctx.task_dir, ctx.workspace, index)
                 task_content.require_clean(content, ctx.task_dir)
+                if not prior and not resolve_closure:
+                    result.scratch_hygiene = task_scratch_hygiene.inspect(
+                        ctx.task_dir, ctx.workspace, recovery_justification=recovery_justification)
+                    task_completion.unchanged(ctx.task_dir, before, identity=identity)
+                    if result.scratch_hygiene["refuseClose"]:
+                        result.outcome = "blocked"
+                        result.blockers.append("Scratch hygiene positively identified substantial generated bulk outside verified disposable storage without justified recovery.")
+                        result.next_action = task_scratch_hygiene.REMEDIATION
+                        return result
                 if dry_run:
                     result.outcome = "finalized"
                     result.next_action = "Dry run only; no lifecycle, monitoring, summary or acknowledgment effects occurred."
@@ -707,6 +719,8 @@ def finalize(
 
 def print_summary(result: FinalizeResult) -> None:
     print(f"RESULT: {result.outcome}")
+    if result.scratch_hygiene is not None:
+        print(task_scratch_hygiene.render(result.scratch_hygiene))
     if result.accepted_by:
         print(f"Accepted by: {result.accepted_by}")
     print(f"Lifecycle persisted: {'yes' if result.lifecycle_persisted else 'no'}")
@@ -750,6 +764,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--resolve-closure", action="store_true", help="explicitly resolve an existing terminal task's historical closure from committed owner evidence only; no synthetic date, tails or cleanup")
     parser.add_argument("--dry-run", action="store_true", help="evaluate without writing final checklist/Kanban/sync/lock changes")
+    parser.add_argument("--recovery-justification", help="bounded invocation-scoped exact-tree recovery JSON for first-close scratch hygiene; no persistent waiver")
     return parser
 
 
@@ -765,7 +780,7 @@ def main(argv: list[str] | None = None) -> int:
         ctx = resolve_context(args.path)
         pr_json = args.pr_json.resolve() if args.pr_json else None
         result = finalize(ctx, close_authorized=args.close_authorized, pr_json=pr_json, dry_run=args.dry_run, judgment=args.judgment,
-                          resolve_closure=args.resolve_closure)
+                          resolve_closure=args.resolve_closure, recovery_justification=args.recovery_justification)
     except Exception as exc:
         result = FinalizeResult(outcome="failed", blockers=[str(exc)], next_action="Fix the reported finalization error, then rerun.")
     print_summary(result)

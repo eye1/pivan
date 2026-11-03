@@ -289,15 +289,26 @@ def apply_cleanup(root, manifest):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("path", "preserve", "inventory", "check", "register-exceptions", "cleanup"))
+    parser.add_argument("command", choices=("path", "preserve", "hygiene", "inventory", "check", "register-exceptions", "cleanup"))
     parser.add_argument("task", nargs="?")
     parser.add_argument("--inventory", type=Path)
     parser.add_argument("--create", action="store_true", help="create root or exclusively classified category for path")
     parser.add_argument("--category", choices=("evidence", "disposable"), help="finite canonical scratch category (path only)")
     parser.add_argument("--apply", action="store_true", help="explicitly remove candidates after fresh safety checks")
+    parser.add_argument("--json", action="store_true", help="structured hygiene report")
+    parser.add_argument("--recovery-justification", help="bounded invocation-scoped exact-tree recovery JSON; hygiene only")
     args = parser.parse_args()
     try:
         selected = os.environ.get("PIVAN_WORKSPACE_ROOT")
+        if args.command == "hygiene":
+            if not args.task or args.create or args.apply or args.category or args.inventory:
+                parser.error("hygiene requires one canonical task; no create/apply/category/inventory")
+            from task_scratch_hygiene import inspect, render, exit_code
+            report = inspect(args.task, selected, recovery_justification=args.recovery_justification)
+            print(json.dumps(report, indent=2, ensure_ascii=True) if args.json else render(report))
+            return exit_code(report)
+        if args.json or args.recovery_justification is not None:
+            parser.error("--json and --recovery-justification are hygiene-only")
         if args.command in ("path", "preserve") and args.task:
             root = task_workspace(args.task, selected)
         elif selected:
