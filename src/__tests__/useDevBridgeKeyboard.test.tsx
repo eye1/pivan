@@ -167,6 +167,47 @@ describe("full bridge keyboard commands", () => {
       value: "existing draft",
     });
   });
+  it("optionally delivers synthetic wheel intent before scrolling and reports geometry", async () => {
+    const target = document.querySelector<HTMLElement>("#plain")!;
+    const wheel = vi.fn((event: WheelEvent) => {
+      expect(event.deltaY).toBe(-120);
+      expect(event.isTrusted).toBe(false);
+      expect(target.scrollTop).toBe(0);
+    });
+    target.addEventListener("wheel", wheel);
+    expect(
+      await command({
+        type: "scroll-selector",
+        selector: "#plain",
+        scrollTop: 40,
+        wheelDeltaY: -120,
+      }),
+    ).toMatchObject({
+      ok: true,
+      scrollTop: 40,
+      scrollHeight: 0,
+      clientHeight: 0,
+      syntheticWheel: true,
+      documentVisibility: document.visibilityState,
+    });
+    expect(wheel).toHaveBeenCalledOnce();
+    expect(await command({ type: "scroll-selector", selector: "#plain" })).toMatchObject({
+      ok: true,
+      scrollTop: 40,
+      syntheticWheel: false,
+    });
+    expect(wheel).toHaveBeenCalledOnce();
+    expect(
+      await command({
+        type: "scroll-selector",
+        selector: "#plain",
+        wheelDeltaY: "bad",
+        scrollTop: 99,
+      }),
+    ).toMatchObject({ ok: false });
+    expect(target.scrollTop).toBe(40);
+  });
+
   it("observes real focus, defaults index to zero, and accepts already-focused targets", async () => {
     const payload = { type: "focus-selector", selector: ".target" };
     expect(await command(payload)).toMatchObject({ ok: true, focused: true, index: 0 });
