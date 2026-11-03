@@ -53,6 +53,8 @@ import {
 import type { PiRpcHydratableActivityEntry, PiRpcActivityEntry } from "../../../shared/piActivity";
 export type { PiRpcHydratableActivityEntry, PiRpcActivityEntry } from "../../../shared/piActivity";
 
+type UserInputPayload = { sessionId: string; text: string; imageCount?: number };
+
 export type PiRpcSessionState = ContextFacts &
   PiTimingState & {
     sessionId: string;
@@ -650,10 +652,9 @@ export const piRpcSlice = createSlice({
       observeQuestionAnswer(state.sessions[sid], id, matched);
     },
 
-    userInputSent(state, action: PayloadAction<{ sessionId: string; text: string }>) {
-      const { sessionId: sid, text } = action.payload;
-      if (!state.sessions[sid]) return;
-      addActivity(state.sessions[sid], { type: "user-input", text, ts: Date.now() });
+    userInputSent({ sessions: byId }, action: PayloadAction<UserInputPayload>) {
+      const { sessionId: sid, ...input } = action.payload;
+      if (byId[sid]) addActivity(byId[sid], { type: "user-input", ...input, ts: Date.now() });
     },
 
     initialPromptSent(

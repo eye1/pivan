@@ -770,6 +770,20 @@ describe("piRpcSlice — user input and activity clear", () => {
     expect((log[0] as { text: string }).text).toBe("hello");
   });
 
+  it("keeps image metadata on only the originating input entry", () => {
+    let state = withSession({ s1: emptySession(), s2: emptySession() });
+    state = reduce(state, userInputSent({ sessionId: "s1", text: "Look", imageCount: 2 }));
+    state = reduce(state, userInputSent({ sessionId: "s1", text: "Next" }));
+    state = reduce(state, userInputSent({ sessionId: "s2", text: "Other" }));
+    expect(state.sessions.s1.activityLog[0]).toMatchObject({
+      type: "user-input",
+      text: "Look",
+      imageCount: 2,
+    });
+    expect(state.sessions.s1.activityLog[1]).not.toHaveProperty("imageCount");
+    expect(state.sessions.s2.activityLog[0]).not.toHaveProperty("imageCount");
+  });
+
   it("userInputSent is no-op for unknown session", () => {
     const state = reduce(emptyState, userInputSent({ sessionId: "nonexistent", text: "x" }));
     expect(state.sessions).toEqual({});
