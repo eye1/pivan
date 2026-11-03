@@ -162,23 +162,6 @@
 .storage-usage-heading {
   margin-bottom: 4px;
 }
-.storage-usage-help:not([open]) > :not(summary) {
-  display: none;
-}
-.storage-usage-help summary {
-  cursor: pointer;
-  margin-top: 5px;
-}
-.storage-usage-help summary:focus-visible {
-  outline: 2px solid var(--accent);
-}
-.storage-usage-help p,
-.storage-usage-help ul {
-  margin: 6px 0;
-}
-.storage-usage-help ul {
-  padding-left: 16px;
-}
 .storage-usage-footer dl {
   margin: 0;
 }

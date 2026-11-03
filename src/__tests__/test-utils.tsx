@@ -79,15 +79,14 @@ export function readAppCssWithImports(): string {
 // DOM helpers
 // ---------------------------------------------------------------------------
 
-/**
- * Stub scrollIntoView for components that focus or reveal picker rows.
- * Returns the vi.fn() so tests can assert calls when needed.
- */
+/** Open an explicitly activatable status disclosure, including the direct memory button. */
 export function openIndicatorDetails(trigger: Element) {
-  const toggle = trigger
-    .closest(".status-copyable-details")
-    ?.querySelector<HTMLButtonElement>(".status-details-toggle");
-  if (!toggle) throw new Error("Expected explicit status Details button");
+  const toggle = trigger.matches('button[aria-haspopup="dialog"]')
+    ? trigger
+    : trigger
+        .closest(".status-copyable-details")
+        ?.querySelector<HTMLButtonElement>(".status-details-toggle");
+  if (!toggle) throw new Error("Expected explicit status disclosure button");
   if (toggle.getAttribute("aria-expanded") !== "true") fireEvent.click(toggle);
 }
 

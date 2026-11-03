@@ -83,21 +83,16 @@ export function CockpitCallStatistics({
       label: "Cost",
       hint: "Recorded session cost in dollars.",
       value: typeof cost === "number" && Number.isFinite(cost) ? `$${cost.toFixed(2)}` : "—",
-      title: "Existing session cost snapshot in dollars.",
     },
     {
       label: "Cache hit",
       hint: "Percentage of recorded input tokens read from cache.",
       value: cacheHitRate === null ? "—" : `${cacheHitRate.toFixed(1)}%`,
-      title:
-        "Full selected-session recorded usage from Pi, including available saved usage: 100 × cacheRead / (uncached input + cacheRead + cacheWrite). Output excluded; ratio of session sums, not average request rates. Snapshot refreshed with Cost on connection, session changes, completed steps during a run and run settlement, not live streaming. Missing/invalid usage or zero input denominator is unavailable (—).",
     },
     {
       label: "Calls",
       hint: "Observed response attempts, including pending work.",
       value: s ? `${s.calls}` : "—",
-      title:
-        "Distinct observed response attempts, including pending work; not user prompts or tools.",
     },
     {
       label: "Avg first",
@@ -105,8 +100,6 @@ export function CockpitCallStatistics({
       value: s?.firstMeasuredCount
         ? formatAverageFirstMs(s.firstMsSum / s.firstMeasuredCount)
         : "—",
-      title:
-        "Average first-output wait: arithmetic average of known first nonempty output waits, including failed/interrupted attempts.",
     },
     {
       label: "Output",
@@ -114,19 +107,15 @@ export function CockpitCallStatistics({
       value: s?.rateMeasuredCount
         ? `${(s.outputTokensSum / (s.rateDurationMsSum / 1000)).toFixed(1)} tok/s`
         : "—",
-      title:
-        "Effective output: summed provider-reported output / summed full observed durations of exactly the same eligible successful attempts. Includes initial wait and gaps; not an average of rates or a provider benchmark.",
     },
   ];
-  const trailingRows: { label: string; value: string; hint: string; title: string }[] = [];
+  const trailingRows: { label: string; value: string; hint: string }[] = [];
   const count = normalizeSessionCompactionCount(compactionCount);
   if (count !== null && count > 0) {
     trailingRows.push({
       label: "Compactions",
       hint: "Successful compactions in the saved session.",
       value: String(count),
-      title:
-        "Successful manual and automatic compactions persisted across the entire selected saved Pi session, including retained branches and previous connections. Authoritative snapshot refreshed on connection, session changes, completed steps, successful compaction and settlement; not a live attempt counter.",
     });
   }
   const savedUsers = normalizeSessionUserMessageCount(userMessageCount);
@@ -135,8 +124,6 @@ export function CockpitCallStatistics({
       label: "Operator messages",
       hint: "Saved user messages minus the assumed initial prompt.",
       value: String(savedUsers - 1),
-      title:
-        "Saved user messages minus one assumed initial prompt, including retained branches. Origin is not classified: automated user messages count, and plain Pi sessions use the same subtraction. Snapshot refreshed on connection, session changes, completed steps, successful compaction and settlement; not live streaming or display-history length.",
     });
   }
   return (
@@ -169,26 +156,6 @@ export function CockpitCallStatistics({
         <CockpitTimingBreakdown totals={totals} elapsed={elapsed} />
         <CockpitContextComposition sample={contextComposition} />
       </div>
-      <details
-        className="measurement-details"
-        onKeyDown={(event) => {
-          if (event.key === "Escape") event.currentTarget.open = false;
-        }}
-      >
-        <summary>Measurement details</summary>
-        <div className="measurement-details-content">
-          <p>
-            Calls, Avg first and Output cover observed attempts since measurement collection began,
-            including available restored statistics; they do not promise complete transcript
-            coverage. Unavailable values show —, not zero.
-          </p>
-          {[...rows, ...trailingRows].map(({ label, title }) => (
-            <p key={label}>
-              <strong>{label}:</strong> {title}
-            </p>
-          ))}
-        </div>
-      </details>
     </section>
   );
 }
