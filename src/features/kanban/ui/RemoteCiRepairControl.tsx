@@ -134,7 +134,7 @@ export function RemoteCiRepairControl({
           Repair task: {result.taskId ?? result.taskPath ?? "identity pending"}. Publication:{" "}
           {result.publication.state}. Start: {result.start.state}.{" "}
           {result.start.message ?? result.nextAction}{" "}
-          {result.taskPath ? <code>{result.taskPath}</code> : null}
+          {result.taskPath ? <code>{result.taskPath}</code> : <code>Request: {result.key}</code>}
         </p>
       ) : null}
     </div>

@@ -37,9 +37,14 @@ def verify(root, output):
     new_error = current_config["remoteCi"]["activeRequests"][0]["lastObservation"].pop("error")
     assert before_config == current_config, "original lifecycle/controls/failure history changed"
     records = [json.loads(path.read_text()) for path in (ws / ".git/pivan-remote-ci-repairs").glob("*.json")]
-    assert len(records) == 2
-    started = next(record for record in records if record["facts"]["jobId"] == 702)
-    created_only = next(record for record in records if record["facts"]["jobId"] == 701)
+    unallocated = [record for record in records if record["taskPath"] is None]
+    assert len(records) == 2 + len(unallocated) and len(unallocated) <= 1
+    if unallocated:
+        assert unallocated[0]["facts"]["attempt"] == 5
+        assert unallocated[0]["start"]["state"] == "not-requested" and not unallocated[0]["result"]
+        assert "main" in unallocated[0]["error"]
+    started = next(record for record in records if record["facts"]["jobId"] == 702 and record["facts"]["attempt"] == 2)
+    created_only = next(record for record in records if record["facts"]["jobId"] == 701 and record["facts"]["attempt"] == 2)
     assert started["facts"]["attempt"] == created_only["facts"]["attempt"] == 2
     assert created_only["start"]["state"] == "not-requested"
     untouched = Path(created_only["taskPath"])
@@ -53,6 +58,7 @@ def verify(root, output):
         "independentObserverDiagnostic": {"before": old_error, "after": new_error},
         "normalScheduler": config["scheduler"], "publication": started["result"]["publication"],
         "nativeCommitment": started["start"], "createOnlyTask": str(untouched),
+        "uncertainAllocationRequest": unallocated[0]["key"] if unallocated else None,
         "limits": "Synthetic provider/Pi only. Actual native/helper/Git publication/normal Start and positive prompt acknowledgment; no live repair, GitHub or disposal."}
     output.write_text(json.dumps(proof, indent=2) + "\n")
     return proof
@@ -130,6 +136,26 @@ def main():
             bridge("wait-for-text", "selected failure changed or is stale", "15000", GROUP)
             bridge("capture-self", str(args.evidence / "stale-refusal.png"), GROUP)
         finally:
+            provider.write_bytes(original_provider)
+        # Real canonical wrong-primary refusal before allocation: no mock writer,
+        # receipt patch or alternate launch. Only this disposable fixture is switched.
+        external["attempt"] = 5
+        provider.write_text(json.dumps(external))
+        workspace = root / "scenario/ws"
+        try:
+            bridge("click-selector", GROUP + " button", "2")  # Cancel stale inspection.
+            bridge("click-selector", GROUP + " button")
+            bridge("wait-for-selector", 'select[aria-label="Failed job"]', "15000")
+            bridge("set-input-value", 'select[aria-label="Failed job"]', "701")
+            subprocess.run(["git", "-C", str(workspace), "switch", "-c", "fixture-unsafe-publication"], check=True, capture_output=True)
+            bridge("click-selector", GROUP + " button", "0")
+            bridge("wait-for-text", "Publication: uncertain", "15000", GROUP)
+            records = [json.loads(path.read_text()) for path in (workspace / ".git/pivan-remote-ci-repairs").glob("*.json")]
+            pending = next(record for record in records if record["taskPath"] is None)
+            bridge("assert-text", "Request: " + pending["key"], GROUP)
+            bridge("capture-self", str(args.evidence / "uncertain-allocation.png"), GROUP)
+        finally:
+            subprocess.run(["git", "-C", str(workspace), "switch", "main"], check=True, capture_output=True)
             provider.write_bytes(original_provider)
     proof = verify(root, args.evidence / "proof.json")
     print(json.dumps({key: proof[key] for key in ("result", "taskPath", "workerCount", "selectedJob", "lifecycle", "limits")}, indent=2))

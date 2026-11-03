@@ -99,6 +99,26 @@ describe("explicit owning repair selection", () => {
     expect(onRepair).not.toHaveBeenCalled();
   });
 
+  it("shows the exact retained logical request when allocation is uncertain", async () => {
+    const onRepair = vi
+      .fn()
+      .mockResolvedValue({
+        ...result,
+        taskId: null,
+        taskPath: null,
+        publication: { state: "uncertain" },
+        nextAction: "Reconcile this exact request; never recreate.",
+      });
+    render(<RemoteCiRepairControl task={task} request={request} onRepair={onRepair} />);
+    fireEvent.click(screen.getByText("Select failed job for repair task"));
+    fireEvent.change(await screen.findByRole("combobox"), { target: { value: "1" } });
+    fireEvent.click(screen.getByText("Create repair task only"));
+    const status = await screen.findByRole("status");
+    expect(status).toHaveTextContent("identity pending. Publication: uncertain");
+    expect(status).toHaveTextContent(`Request: ${result.key}`);
+    expect(onRepair).toHaveBeenCalledTimes(1);
+  });
+
   it("published-but-unstarted outcome remains discoverable without a fallback session", async () => {
     const onRepair = vi.fn().mockResolvedValue({
       ...result,
