@@ -79,7 +79,7 @@ export type PiRpcHydratableActivityEntry =
 export type PiRpcActivityEntry =
   | PiRpcHydratableActivityEntry
   | { type: "question"; id: string; method: string; label: string; options?: string[]; ts: number }
-  | { type: "user-input"; traceId?: string; text: string; ts: number }
+  | { type: "user-input"; traceId?: string; text: string; imageCount?: number; ts: number }
   | {
       type: "initial-prompt";
       traceId?: string;

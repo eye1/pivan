@@ -89,7 +89,10 @@ new request-generation policy or native cancellation semantics are introduced.
 Shared Sidebar/Cockpit chat suppresses accompanying clipboard paths and prose when
 supported images are pasted; existing draft text and text-only paste remain unchanged.
 Partial/late preparation cannot leak attachments into another session. Previews and
-composer files stay disposable after send, including failed sends.
+composer files stay disposable after send, including failed sends. Mixed text/image
+submissions keep a display-only image count on their originating user-input activity;
+prompt text, recall and native image transport stay unchanged. Image-only entries
+retain their existing single count label; legacy/resumed entries need no count metadata.
 
 Native sending creates independent validated source copies before adding structured
 model-only context alongside unchanged inline images. Batches remain readable across
