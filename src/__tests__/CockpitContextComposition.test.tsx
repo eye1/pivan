@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 import { CockpitContextComposition } from "../features/cockpit/ui/CockpitContextComposition";
 import { estimateContext, type ContextComposition } from "../shared/contextComposition";
 
@@ -11,6 +11,48 @@ const known = (occupied: number, content = ""): ContextComposition => ({
 });
 
 describe("accessible capacity composition", () => {
+  it("dismisses detached tooltips on scrolling, window resize and container reflow, cleaning observers on unmount", () => {
+    let observeChange: (() => void) | undefined;
+    const disconnect = vi.fn();
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: () => void) {
+          observeChange = callback;
+        }
+        observe() {}
+        disconnect = disconnect;
+      },
+    );
+    try {
+      const view = render(<CockpitContextComposition sample={known(25000)} />);
+      const header = document.querySelector<HTMLElement>(".cockpit-context-used")!;
+      fireEvent.focus(header);
+      fireEvent.scroll(document);
+      expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+      fireEvent.focus(header);
+      fireEvent.resize(window);
+      expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+      fireEvent.focus(header);
+      act(() => observeChange?.());
+      expect(screen.getByRole("tooltip")).toBeInTheDocument();
+      vi.spyOn(header, "getBoundingClientRect").mockReturnValue({
+        x: 20,
+        y: 40,
+        width: 80,
+        height: 20,
+      } as DOMRect);
+      act(() => observeChange?.());
+      expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+      fireEvent.focus(header);
+      const beforeUnmount = disconnect.mock.calls.length;
+      view.unmount();
+      expect(disconnect.mock.calls.length).toBeGreaterThan(beforeUnmount);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    }
+  });
   it("discloses the quiet header on pointer and keyboard focus with Escape/blur cleanup", async () => {
     const view = render(<CockpitContextComposition sample={known(10000, "x".repeat(80000))} />);
     const header = document.querySelector<HTMLElement>(".cockpit-context-used")!;

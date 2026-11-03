@@ -54,8 +54,33 @@ export function CockpitContextComposition({ sample }: { sample?: ContextComposit
     const onEscape = (event: KeyboardEvent) => {
       if (event.key === "Escape") setDisclosure(null);
     };
+    const close = () => setDisclosure(null);
+    const initial = active.anchor.getBoundingClientRect();
+    const observer =
+      typeof ResizeObserver === "undefined"
+        ? null
+        : new ResizeObserver(() => {
+            const current = active.anchor.getBoundingClientRect();
+            if (
+              current.x !== initial.x ||
+              current.y !== initial.y ||
+              current.width !== initial.width ||
+              current.height !== initial.height
+            )
+              close();
+          });
+    observer?.observe(active.anchor);
+    const section = active.anchor.closest(".cockpit-context-composition");
+    if (section) observer?.observe(section);
     document.addEventListener("keydown", onEscape);
-    return () => document.removeEventListener("keydown", onEscape);
+    document.addEventListener("scroll", close, true);
+    window.addEventListener("resize", close);
+    return () => {
+      observer?.disconnect();
+      document.removeEventListener("keydown", onEscape);
+      document.removeEventListener("scroll", close, true);
+      window.removeEventListener("resize", close);
+    };
   }, [active]);
   useEffect(
     () => () => {
