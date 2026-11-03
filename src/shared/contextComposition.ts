@@ -19,6 +19,7 @@ export interface ContextEstimate {
 }
 export interface ContextComposition {
   state: "known" | "updating" | "stale" | "unavailable";
+  /** Last validated aggregate; transient state/reason changes never resample it. */
   estimate?: ContextEstimate;
   capacity?: number;
   occupied?: number;
@@ -207,8 +208,7 @@ export function projectContext(
   sample: ContextComposition | null | undefined,
 ): ContextProjection | null {
   if (
-    sample?.state !== "known" ||
-    !sample.estimate ||
+    !sample?.estimate ||
     !finiteNonnegative(sample.capacity) ||
     sample.capacity === 0 ||
     !finiteNonnegative(sample.occupied)

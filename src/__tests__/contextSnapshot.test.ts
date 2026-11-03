@@ -88,7 +88,7 @@ describe("finite correlated current-context snapshots", () => {
     expect(s.values.at(-1)?.state).toBe("known");
     s.reply({ command: "get_state", id: "ordinary" }, { ...s.state, messageCount: 3 });
     expect(s.values.at(-1)?.state).toBe("stale");
-    vi.advanceTimersByTime(150);
+    vi.advanceTimersByTime(2000);
     expect(s.reads).toHaveLength(5);
     s.controller.dispose();
   });
@@ -120,7 +120,7 @@ describe("finite correlated current-context snapshots", () => {
     s.controller.refresh();
     s.reply(s.reads[1], s.messages); // releases obsolete batch and schedules one successor
     s.reply(s.reads[2], s.usage);
-    vi.advanceTimersByTime(150);
+    vi.advanceTimersByTime(2000);
     expect(s.reads).toHaveLength(4);
     s.reply(s.reads[3], s.state);
     s.reply(s.reads[4], s.messages);
@@ -163,9 +163,69 @@ describe("finite correlated current-context snapshots", () => {
     expect(s.values.at(-1)).toMatchObject({ reason: "read-failed" });
     s.send.mockRejectedValueOnce(new Error("unavailable"));
     s.controller.refresh();
-    vi.advanceTimersByTime(150);
+    vi.advanceTimersByTime(2000);
     await Promise.resolve();
     expect(s.values.at(-1)).toMatchObject({ reason: "send-failed" });
+  });
+  it("bounds sustained boundaries without postponing demand and never polls idle", () => {
+    const s = setup();
+    const complete = () => {
+      const start = s.reads.length - 1;
+      s.reply(s.reads[start], s.state);
+      s.reply(s.reads[start + 1], s.messages);
+      s.reply(s.reads[start + 2], s.usage);
+      s.reply(s.reads[start + 3], s.state);
+    };
+    s.controller.refresh();
+    vi.advanceTimersByTime(150);
+    complete();
+    for (let i = 0; i < 100; i++) {
+      s.controller.refresh();
+      vi.advanceTimersByTime(100);
+      if (s.reads.at(-1)?.command === "get_state" && s.values.at(-1)?.state === "updating")
+        complete();
+    }
+    expect(s.reads.filter((r) => r.command === "get_messages")).toHaveLength(6);
+    vi.advanceTimersByTime(2000);
+    if (s.values.at(-1)?.state === "updating") complete();
+    const count = s.reads.length;
+    vi.advanceTimersByTime(60000);
+    expect(s.reads).toHaveLength(count);
+    for (let i = 0; i < 100; i++) s.controller.invalidate();
+    vi.advanceTimersByTime(10000);
+    expect(s.reads).toHaveLength(count);
+  });
+  it("keeps only one in-flight batch and one trailing demand, suspended work cannot read", () => {
+    const s = setup();
+    s.begin();
+    for (let i = 0; i < 100; i++) {
+      s.controller.refresh();
+      vi.advanceTimersByTime(10);
+    }
+    expect(s.reads).toHaveLength(3);
+    vi.advanceTimersByTime(4000);
+    expect(s.values.at(-1)?.state).toBe("unavailable");
+    vi.advanceTimersByTime(150);
+    expect(s.reads).toHaveLength(4);
+    s.controller.suspend();
+    s.reply(s.reads[3], s.state);
+    vi.advanceTimersByTime(30000);
+    expect(s.reads).toHaveLength(4);
+    s.controller.refresh();
+    vi.advanceTimersByTime(150);
+    expect(s.reads).toHaveLength(5);
+  });
+  it("dedupes ordinary state observations and clears hard target identity only", () => {
+    const s = setup();
+    s.begin();
+    s.reply(s.reads[1], s.messages);
+    s.reply(s.reads[2], s.usage);
+    s.reply(s.reads[3], s.state);
+    for (let i = 0; i < 20; i++) s.reply({ command: "get_state", id: "ordinary" }, s.state);
+    vi.advanceTimersByTime(5000);
+    expect(s.reads).toHaveLength(4);
+    s.reply({ command: "get_state", id: "ordinary" }, { ...s.state, sessionId: "other" });
+    expect(s.values.some((v) => v.reason === "identity-changed")).toBe(true);
   });
   it("disposal releases pending work and late reads cannot publish", () => {
     const s = setup();
