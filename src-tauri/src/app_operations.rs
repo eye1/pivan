@@ -21,6 +21,9 @@ pub(crate) enum Operation<'a> {
     },
     CheckAndRepair,
     ObserveRemoteCi,
+    InspectRemoteCiRepair(&'a Value),
+    CreateRemoteCiRepair(&'a Value),
+    BeginRemoteCiRepair(&'a Value),
     ExecuteDelegation(&'a Value),
     MergeControl(&'a Value),
     MergeHandoff(&'a Value),
@@ -60,6 +63,15 @@ impl Operation<'_> {
             ),
             Self::CheckAndRepair => ("workspace.check-and-repair", json!({}), 120),
             Self::ObserveRemoteCi => ("remote-ci.observe", json!({}), 180),
+            Self::InspectRemoteCiRepair(selection) => {
+                ("remote-ci.repair-inspect", (*selection).clone(), 180)
+            }
+            Self::CreateRemoteCiRepair(selection) => {
+                ("remote-ci.repair-create", (*selection).clone(), 180)
+            }
+            Self::BeginRemoteCiRepair(binding) => {
+                ("remote-ci.repair-start", (*binding).clone(), 30)
+            }
             Self::ExecuteDelegation(identity) => {
                 ("remote-ci.execute-delegation", (*identity).clone(), 180)
             }
@@ -190,7 +202,10 @@ fn decode(raw: &[u8], id: &str, operation: &str) -> Result<Value, String> {
         | "workspace.validate"
         | "task.ready-verify"
         | "task.ready-inspect"
-        | "retention.inspect" => &[],
+        | "retention.inspect"
+        | "remote-ci.repair-inspect" => &[],
+        "remote-ci.repair-create" => &["exact-task-publication"],
+        "remote-ci.repair-start" => &["repair-start-commitment"],
         "retention.sweep" => &["task-local-resource-deletion", "origin-branch-deletion"],
         "source-worktree.inspect" | "source-worktree.inspect-destructive" => &[],
         "source-worktree.remove" => &["worktree-only-removal"],
@@ -289,6 +304,44 @@ fn validate_result(operation: &str, value: &Value) -> Result<(), String> {
                     Some("published" | "pending" | "uncertain")
                 )
                 && value["publication"]["requestId"] == value["commit"]
+        }
+        "remote-ci.repair-inspect" => {
+            value["runId"].as_u64().is_some_and(|id| id > 0)
+                && value["attempt"].as_u64().is_some_and(|attempt| attempt > 0)
+                && value["headSha"].as_str().is_some_and(|sha| sha.len() == 40)
+                && value["failures"].as_array().is_some_and(|items| {
+                    !items.is_empty()
+                        && items.len() <= 1000
+                        && items.iter().all(|item| {
+                            item["jobId"].as_u64().is_some_and(|id| id > 0)
+                                && item["name"]
+                                    .as_str()
+                                    .is_some_and(|name| !name.is_empty() && name.len() <= 2048)
+                                && item["selection"].as_str().is_some_and(|selection| {
+                                    !selection.is_empty() && selection.len() <= 64000
+                                })
+                        })
+                })
+        }
+        "remote-ci.repair-start" => {
+            value["status"] == "committed"
+                && ["taskPath", "rpcSessionId", "sessionPath"]
+                    .iter()
+                    .all(|key| value[key].as_str().is_some())
+        }
+        "remote-ci.repair-create" => {
+            value["key"].as_str().is_some_and(|key| {
+                key.len() == 64 && key.bytes().all(|byte| byte.is_ascii_hexdigit())
+            }) && matches!(
+                value["publication"]["state"].as_str(),
+                Some("published" | "pending" | "uncertain")
+            ) && matches!(
+                value["start"]["state"].as_str(),
+                Some("authorized" | "not-requested" | "refused" | "uncertain")
+            ) && (value["start"]["state"] != "authorized"
+                || (value["publication"]["state"] == "published"
+                    && value["taskPath"].as_str().is_some()))
+                && value["nextAction"].as_str().is_some()
         }
         "task.ready-inspect" => match value.get("ready").and_then(Value::as_bool) {
             Some(true) => true,

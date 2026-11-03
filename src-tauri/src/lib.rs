@@ -231,6 +231,7 @@ pub fn run() {
             transport::kanban_start_claim,
             transport::task_successor_operation,
             transport::remote_ci_merge_control,
+            transport::remote_ci_repair_task,
             task_start_ops::task_start_pending,
             task_start_ops::task_create_session_pending,
             task_start_ops::task_create_session_operation,

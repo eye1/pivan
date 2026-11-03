@@ -9,7 +9,6 @@ import {
 } from "react";
 import type { CiMonitorRecord } from "../../../shared/monitoring";
 import type { TaskSummary, WorkspaceSummary } from "../../../types";
-import type { KanbanRemoteCiRequest } from "../../../shared/kanban";
 import {
   deriveKanbanCards,
   groupKanbanCardsByLane,
@@ -91,7 +90,7 @@ export function KanbanBoardPane({
   onResumeDispatcher?: ResumeDispatcherHandler;
   liveCockpitSessionIds?: number[];
   ciMonitorRecordsByTaskPath?: Record<string, CiMonitorRecord>;
-  onRemoteCiRepair?: (task: TaskSummary, request: KanbanRemoteCiRequest) => void;
+  onRemoteCiRepair?: import("../../../services/remoteCiRepair").RemoteCiRepairHandler;
   onReviewProposal?: (task: TaskSummary) => Promise<void> | void;
   openProposalReviewTaskPaths?: ReadonlySet<string>;
   onFilterToolbarStateChange?: (state: KanbanFilterToolbarState | null) => void;

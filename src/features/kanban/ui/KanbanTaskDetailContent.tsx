@@ -3,6 +3,7 @@ import { canReviewTaskProposal, isProposedTask } from "../../../shared/taskCreat
 import { useAppSelector } from "../../../store/hooks";
 import type { CiMonitorRecord } from "../../../shared/monitoring";
 import type { TaskSummary } from "../../../types";
+import { RemoteCiRepairControl } from "./RemoteCiRepairControl";
 import type { KanbanRemoteCiRequest } from "../../../shared/kanban";
 import { getKanbanGuardrailStatus, type KanbanCard } from "../model/kanbanBoard";
 import { useTaskGitInventory } from "../../git/hooks/useTaskGitInventory";
@@ -37,7 +38,7 @@ export type KanbanTaskDetailContentProps = {
   liveCockpitSessionIds?: number[];
   localResumeSessionPath?: string | null;
   ciMonitorRecord?: CiMonitorRecord;
-  onRemoteCiRepair?: (task: TaskSummary, request: KanbanRemoteCiRequest) => void;
+  onRemoteCiRepair?: import("../../../services/remoteCiRepair").RemoteCiRepairHandler;
   mode?: KanbanTaskDetailContentMode;
   className?: string;
 };
@@ -370,15 +371,12 @@ export function KanbanTaskDetailContent({
                           Open run
                         </a>
                       ) : null}
-                      {(request.state === "failed" || request.state === "unavailable") &&
-                      onRemoteCiRepair ? (
-                        <button
-                          type="button"
-                          className="secondary-button compact-button"
-                          onClick={() => onRemoteCiRepair(task, request)}
-                        >
-                          Repair remote CI
-                        </button>
+                      {request.state === "failed" && onRemoteCiRepair ? (
+                        <RemoteCiRepairControl
+                          task={task}
+                          request={request}
+                          onRepair={onRemoteCiRepair}
+                        />
                       ) : null}
                     </li>
                   );

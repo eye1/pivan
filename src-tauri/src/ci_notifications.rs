@@ -377,6 +377,7 @@ fn deliver<R: Runtime>(
                     session_file_path: Some(&candidate.history),
                     successor_request_id: None,
                     task_start_claim: None,
+                    repair_start_key: None,
                     notification_only: true,
                     creator_claim: None,
                 },

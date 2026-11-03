@@ -962,7 +962,7 @@ def reset_unpublished(exc: PushFailed, remote: str, epic_dir: Path) -> None:
 def publish_once(epic_dir: Path, slug: str, title: str, creator: str, created_at: str,
                  recovery: IndexLockRecovery, *, status: str = "not-started", allow_pending: bool = False,
                  created_with_pivan_version: str | None = None,
-                 planner_model: str | None = None) -> dict[str, Any]:
+                 planner_model: str | None = None, repair_packet=None) -> dict[str, Any]:
     reservation_module = load_reservation_module()
     base_sha = fetch_and_fast_forward_main(recovery)
     ensure_worktree_safe_for_stub(epic_dir, slug)
@@ -976,6 +976,8 @@ def publish_once(epic_dir: Path, slug: str, title: str, creator: str, created_at
         def bind_allocation(value):
             nonlocal attempt_path
             attempt_path = retain_creation_attempt(value, base_sha, admitted_head, creator, created_at)
+            if repair_packet is not None:
+                repair_packet.bind(value, attempt_path)
         reservation = (reservation_module.reserve(epic_dir, slug, before_create=bind_allocation)
                        if allow_pending else reservation_module.reserve(epic_dir, slug))
         if attempt_path:
@@ -984,12 +986,16 @@ def publish_once(epic_dir: Path, slug: str, title: str, creator: str, created_at
                                     {"taskIdentity": [info.st_dev, info.st_ino]})
         write_stub_files(epic_dir, reservation, title, slug, creator, created_at, status,
                          created_with_pivan_version, planner_model)
+        if repair_packet is not None:
+            repair_packet.expand(Path(reservation["task_dir"]), creator, created_at)
         if attempt_path:
             task = Path(reservation["task_dir"])
             retain_publication_json(attempt_path.with_name(attempt_path.stem + "-prepared.json"),
                                     {"artifacts": {p.name: hashlib.sha256(p.read_bytes()).hexdigest()
                                                    for p in sorted(task.iterdir()) if p.is_file()}})
         verify_and_sync(epic_dir, reservation)
+        if repair_packet is not None:
+            repair_packet.validate(Path(reservation["task_dir"]), harness_python(), run)
         inputs = CommitInputs(publication_paths(epic_dir, reservation))
         if inputs.original[0] != admitted_head:
             raise CommitSafetyError(f"HEAD changed after admission; expected={admitted_head}; observed={inputs.original[0]}")
@@ -1045,15 +1051,15 @@ class PushFailed(StubError):
 
 
 def create_and_publish(epic_dir: Path, slug: str, title: str, max_retries: int,
-                       *, status: str = "not-started", allow_pending: bool = False) -> dict[str, Any]:
+                       *, status: str = "not-started", allow_pending: bool = False, repair_packet=None) -> dict[str, Any]:
     if status != "not-started":
         raise StubError("--status must be not-started; new Proposed publication is retired")
     with managed_creation_mutation():
-        return _create_and_publish(epic_dir, slug, title, max_retries, status=status, allow_pending=allow_pending)
+        return _create_and_publish(epic_dir, slug, title, max_retries, status=status, allow_pending=allow_pending, repair_packet=repair_packet)
 
 
 def _create_and_publish(epic_dir: Path, slug: str, title: str, max_retries: int,
-                        *, status: str, allow_pending: bool) -> dict[str, Any]:
+                        *, status: str, allow_pending: bool, repair_packet=None) -> dict[str, Any]:
     if status != "not-started":
         raise StubError("--status must be not-started; new Proposed publication is retired")
     # Serialize this origin's publications, not merely notification arrival order.
@@ -1068,7 +1074,7 @@ def _create_and_publish(epic_dir: Path, slug: str, title: str, max_retries: int,
                 lock.close()
             lock = None  # Publication remains usable; notify reports the channel failure.
     try:
-        return publish_with_retries(epic_dir, slug, title, max_retries, status=status, allow_pending=allow_pending)
+        return publish_with_retries(epic_dir, slug, title, max_retries, status=status, allow_pending=allow_pending, repair_packet=repair_packet)
     finally:
         if lock:
             lock.close()
@@ -1174,7 +1180,7 @@ def publication_planner_model() -> str | None:
 
 
 def publish_with_retries(epic_dir: Path, slug: str, title: str, max_retries: int,
-                         *, status: str = "not-started", allow_pending: bool = False) -> dict[str, Any]:
+                         *, status: str = "not-started", allow_pending: bool = False, repair_packet=None) -> dict[str, Any]:
     ensure_on_main()
     creator = creator_name_from_git_config()
     created_at = created_at_timestamp()
@@ -1191,7 +1197,7 @@ def publish_with_retries(epic_dir: Path, slug: str, title: str, max_retries: int
             result = publish_once(epic_dir, slug, title, creator, created_at, recovery, status=status,
                                   allow_pending=allow_pending,
                                   created_with_pivan_version=created_with_pivan_version,
-                                  planner_model=planner_model)
+                                  planner_model=planner_model, repair_packet=repair_packet)
             if result.get("publication", {}).get("state") == "uncertain":
                 result["attempts"] = attempts
                 return result
@@ -1391,6 +1397,11 @@ def uncertain_creation_attempt(path, reservation, error) -> dict[str, Any]:
 def reconcile_creation_attempt(path: Path) -> dict[str, Any]:
     """Original-attempt observation, not permission to commit/push unknown history."""
     with managed_creation_mutation():
+        return _reconcile_creation_attempt(path)
+
+
+def _reconcile_creation_attempt(path: Path) -> dict[str, Any]:
+            # Caller owns the canonical creation mutation exclusion, as with _reconcile_pending.
             request = read_publication_json(path)
             directory, origin = creation_attempt_directory()
             fields = {"schemaVersion", "type", "attemptId", "workspaceRoot", "origin", "reservation",

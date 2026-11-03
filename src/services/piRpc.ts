@@ -49,6 +49,7 @@ export function piRpcStartSession(
     sessionPath?: string | null;
     sessionContext?: PiRpcShellContext | null;
     successorRequestId?: string;
+    repairStartKey?: string;
     taskStartClaim?: { sessionId: string; requestId: string };
     creatorClaim?: { sessionId: string; requestId: string };
   },
@@ -58,10 +59,14 @@ export function piRpcStartSession(
     sessionPrompt: sessionPrompt ?? null,
     sessionPath: options?.sessionPath ?? null,
     sessionContext: options?.sessionContext ?? null,
-    ...(options?.successorRequestId || options?.taskStartClaim || options?.creatorClaim
+    ...(options?.successorRequestId ||
+    options?.taskStartClaim ||
+    options?.creatorClaim ||
+    options?.repairStartKey
       ? {
           startAuthority: {
             successorRequestId: options.successorRequestId,
+            repairStartKey: options.repairStartKey,
             taskStartClaim: options.taskStartClaim,
             creatorClaim: options.creatorClaim,
           },

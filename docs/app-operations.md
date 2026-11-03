@@ -148,6 +148,57 @@ transport uncertainty. Repeated submission IDs never replay. Normal worker
 settlement/restart does not cancel acknowledged ownership or claim merge success.
 See [admission, execution and compatibility](monitoring-workflows.md#exact-revocable-unattended-merge-t1230).
 
+## Deterministic owning Remote CI Repair (T1545)
+
+Explicit Task Details intent enters native `remote_ci_repair_task`; observation never
+calls it. `remote-ci.repair-inspect` accepts string `taskPath`/`requestId`, has no
+effects and returns current `runId`, positive `attempt`, `headSha` and bounded
+`failures[]` (`jobId`, authoritative `name`, literal serialized `selection`). Catalog
+clone fetch/push identity and provider repository/workflow/run/head/branch/complete
+attempt jobs must agree. At most 64 failed selections are exposed; duplicate labels
+retain distinct IDs. Missing/nonfailed/unavailable/stale/ambiguous evidence refuses,
+including startup failure without representable jobs. Provider reads reuse the
+bounded query/attempt owner and a 45-second task budget, with no network fallback.
+
+`remote-ci.repair-create` accepts those task/request strings plus the exact bounded
+`selection` (at most 16,000 characters) and `action` (`create-only|create-and-start`).
+Effect: `exact-task-publication`, never a worker. Native shares the existing Git
+mutex; the helper shares canonical creation exclusion/reservation/publication,
+complete packet validators and attempt/pending recovery. The maintained repair
+packet freezes verified provenance while leaving diagnosis/remedy/validation unknown.
+No generic template platform, ID allocator, guided origin or new agent CLI is added.
+
+Git-private schema-v1 logical records bind canonical workspace/original directory,
+repository/run/attempt/job before allocation exposure. Concurrent duplicates and
+restart preserve the same task/attempt/commit/owner and never replay allocation or
+unknown publication effects. Results expose `key`, `taskPath`/`taskId`, separate
+`publication.state` (`published|pending|uncertain`), `start.state`, `replayed` and an
+exact `nextAction`. Creation-only is Not started with null scheduler/owner and no
+source allocation; its next action is ordinary Kanban Start, not an inferred worker.
+
+Only an initial explicit create-and-start gesture may expose `start: authorized`.
+Native captures that exact gesture/key/target in bounded live-only memory; retained
+files cannot restore consent after app restart. That response is not startup: the
+normal dispatcher passes `repairStartKey` in the existing native startup envelope. `remote-ci.repair-start` accepts string `key`,
+`taskPath`, `rpcSessionId`, `sessionPath`; effect `repair-start-commitment` only. Under
+existing native worker/start/resource exclusion, native consumes its live gesture
+once (no retained-file fallback), and the helper verifies the original/current
+controls, published target-directory/readiness digest and normal scheduler/session
+linkage, fsyncs once, then normal native code may spawn. Its result is exact
+`status: committed` plus those three identities, never prompt confirmation. Mixed
+origins refuse; unknown response/spawn retains commitment and cannot replay. The
+existing normal prompt acknowledgment alone promotes lifecycle. No restart queue or
+pending-operation enumeration starts repairs. Old participants reject skew without
+ordinary-session, agent-command or guided-receipt fallback.
+
+Original task lifecycle/controls/failure history and old nonexclusive receipts stay
+unchanged by repair formation/execution; independent observations remain independent.
+New resource/PR/CI/finalization owners are the new task. This same-user local interface
+is not authentication against arbitrary same-user code, and grants no historical
+adoption, retention effect, install/restart or live repair solely for testing. The
+fixed source-only disposable `remote-ci-repair` fixture substitutes provider/Pi
+transport only; actual native/helper/Git/normal-Start owners remain exercised.
+
 ## Exact pending task publication
 
 `task.publication-reconcile` accepts only bounded string `requestPath` and `origin`

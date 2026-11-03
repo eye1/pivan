@@ -51,6 +51,7 @@
         "src/features/kanban/ui/KanbanTaskDetailContent.tsx",
         "src/features/kanban/ui/KanbanVelocityDialog.tsx",
         "src/features/kanban/ui/TaskResourceSection.tsx",
+        "src/features/kanban/ui/RemoteCiRepairControl.tsx",
         "src/features/kanban/ui/kanbanBoardUi.ts",
         "src/styles/100-kanban.css"
       ]
@@ -482,6 +483,7 @@
         "src/services/piRpcRefresh.ts",
         "src/services/promptTemplates.ts",
         "src/services/remoteCiMonitor.ts",
+        "src/services/remoteCiRepair.ts",
         "src/services/sourceBrowser.ts",
         "src/services/storageUsage.ts",
         "src/services/stateLog.ts",
@@ -728,7 +730,6 @@
       "src/features/monitoring/hooks/useNetworkAvailabilityRecovery.ts",
       "src/features/monitoring/hooks/useRemoteCiMonitor.ts",
       "src/features/monitoring/prompts/localHarnessCheckRepairPrompt.ts",
-      "src/features/monitoring/prompts/remoteCiRepairPrompt.ts",
       "src/features/monitoring/state/ciMonitorSelectors.ts",
       "src/features/monitoring/state/ciMonitorSlice.ts",
       "src/features/monitoring/state/networkAvailabilitySlice.ts",

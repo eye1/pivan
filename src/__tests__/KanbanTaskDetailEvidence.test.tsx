@@ -197,38 +197,42 @@ describe.each(["kanban", "cockpit"] as const)("%s shared PR/CI evidence", (mode)
       ["merge-pending", "merge waiting — delivery session owns next action"],
       ["failed", "hosted checks failed"],
       ["unavailable", "remote runner unavailable"],
-    ] as const)("retains compact %s evidence and existing repair eligibility", (state, label) => {
-      const activeRequest = { ...request, state };
-      const card = cardFor(
-        makeKanbanMetadata({ remoteCi: { activeRequests: [activeRequest], runHistory: [] } }),
-      );
-      const repair = vi.fn();
-      renderWithProviders(
-        <KanbanTaskDetailContent
-          card={card}
-          mode={mode}
-          onOpenArtifact={vi.fn()}
-          onRemoteCiRepair={hasRepair ? repair : undefined}
-        />,
-      );
-      const section = screen.getByRole("region", { name: "PR/CI section" });
-      expectNoEmptyGroups(section);
-      const active = within(section).getByRole("list", { name: "Active remote CI requests" });
-      expect(active).toHaveTextContent("base · owner/app · CI");
-      expect(active).toHaveTextContent(label);
-      expect(active).toHaveTextContent("refs/heads/main@abcdef123456");
-      expect(active).toHaveTextContent("Base build failed");
-      expect(within(active).getByRole("link", { name: "Open run" })).toHaveAttribute(
-        "href",
-        request.lastObservation!.runUrl,
-      );
-      const button = within(active).queryByRole("button", { name: "Repair remote CI" });
-      if (hasRepair && (state === "failed" || state === "unavailable")) {
-        expect(button).toBeEnabled();
-        fireEvent.click(button!);
-        expect(repair).toHaveBeenCalledExactlyOnceWith(card.task, activeRequest);
-      } else expect(button).toBeNull();
-    });
+    ] as const)(
+      "retains compact %s evidence and offers selection only for failed requests",
+      (state, label) => {
+        const activeRequest = { ...request, state };
+        const card = cardFor(
+          makeKanbanMetadata({ remoteCi: { activeRequests: [activeRequest], runHistory: [] } }),
+        );
+        const repair = vi.fn();
+        renderWithProviders(
+          <KanbanTaskDetailContent
+            card={card}
+            mode={mode}
+            onOpenArtifact={vi.fn()}
+            onRemoteCiRepair={hasRepair ? repair : undefined}
+          />,
+        );
+        const section = screen.getByRole("region", { name: "PR/CI section" });
+        expectNoEmptyGroups(section);
+        const active = within(section).getByRole("list", { name: "Active remote CI requests" });
+        expect(active).toHaveTextContent("base · owner/app · CI");
+        expect(active).toHaveTextContent(label);
+        expect(active).toHaveTextContent("refs/heads/main@abcdef123456");
+        expect(active).toHaveTextContent("Base build failed");
+        expect(within(active).getByRole("link", { name: "Open run" })).toHaveAttribute(
+          "href",
+          request.lastObservation!.runUrl,
+        );
+        const button = within(active).queryByRole("button", {
+          name: "Select failed job for repair task",
+        });
+        if (hasRepair && state === "failed") {
+          expect(button).toBeEnabled();
+          expect(repair).not.toHaveBeenCalled();
+        } else expect(button).toBeNull();
+      },
+    );
   });
 
   it("retains pending requests without observations or run URLs", () => {

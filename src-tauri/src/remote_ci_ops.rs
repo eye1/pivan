@@ -140,6 +140,14 @@ pub(crate) fn query_remote_ci_monitor_snapshot(
     }
 }
 
+/// Read current provider facts for an explicit repair selection; never dispatch.
+pub(crate) fn inspect_repair(workspace: &Path, payload: &Value) -> Result<Value, String> {
+    crate::app_operations::call(
+        workspace,
+        crate::app_operations::Operation::InspectRemoteCiRepair(payload),
+    )
+}
+
 /// Explicit native operator producer; observation never calls it.
 pub(crate) fn control_merge(workspace: &Path, payload: &Value) -> Result<Value, String> {
     crate::app_operations::call(
@@ -148,5 +156,7 @@ pub(crate) fn control_merge(workspace: &Path, payload: &Value) -> Result<Value, 
     )
 }
 
+#[cfg(test)]
+mod repair_tests;
 #[cfg(test)]
 mod tests;

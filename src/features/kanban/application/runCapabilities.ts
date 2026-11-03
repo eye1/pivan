@@ -18,6 +18,7 @@ export type KanbanStartRequest = {
   navigation?: KanbanStartNavigationOptions;
   guidedReady?: { rpcSessionId: string; eventId: string };
   successorRequestId?: string;
+  repairStartKey?: string;
   taskStartClaim?: TaskStartClaim;
 };
 type AdmissionResult = { status: string; taskPath?: string; message?: string };
@@ -83,6 +84,7 @@ export type KanbanRunCapabilities = {
         sessionPath?: string;
         sessionContext?: ShellContext;
         successorRequestId?: string;
+        repairStartKey?: string;
         taskStartClaim?: TaskStartClaim;
       },
     ): Promise<number>;

@@ -1,5 +1,7 @@
 // @ts-nocheck
 import { readFileSync } from "node:fs";
+import { createRemoteCiRepair } from "../services/remoteCiRepair";
+vi.mock("../services/remoteCiRepair", () => ({ createRemoteCiRepair: vi.fn() }));
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { configureStore } from "@reduxjs/toolkit";
@@ -178,7 +180,12 @@ vi.mock("../features/kanban/ui/KanbanBoardPane", async () => {
       onFilterToolbarStateChange?: (
         state: { filtersCollapsed: boolean; toggleFilters: () => void } | null,
       ) => void;
-      onRemoteCiRepair?: (task: unknown, request: unknown) => void;
+      onRemoteCiRepair?: (
+        task: unknown,
+        request: unknown,
+        selection: string,
+        action: string,
+      ) => void;
     }) => {
       const [filtersCollapsed, setFiltersCollapsed] = React.useState(true);
       const toggleFilters = React.useCallback(() => {
@@ -287,6 +294,8 @@ vi.mock("../features/kanban/ui/KanbanBoardPane", async () => {
                     checks: [],
                   },
                 },
+                "verified-selected-job",
+                "create-only",
               )
             }
           >
@@ -2453,49 +2462,31 @@ describe("EditorArea component", () => {
     },
   );
 
-  it("starts a remote CI repair session with selected request and latest matching run evidence", async () => {
-    mockReadWorkspacePromptTemplate.mockResolvedValueOnce({
-      id: "remote-ci-repair",
-      relativePath: "harness-prompts/remote-ci-repair.md",
-      path: "pivan-bundled://harness-prompts/remote-ci-repair.md",
-      content: readFileSync("src-tauri/harness-prompts/remote-ci-repair.md", "utf8"),
+  it("creates the selected owning repair task without the old ordinary-session bypass", async () => {
+    vi.mocked(createRemoteCiRepair).mockResolvedValue({
+      key: "a".repeat(64),
+      taskPath: "/ws/epics/E0007-repohub-gui/T0999-repair",
+      taskId: "T0999",
+      publication: { state: "published" },
+      start: { state: "not-requested" },
+      replayed: false,
+      nextAction: "Normal Start",
     });
     const state = makeTabStoreState([]);
     state.workspace.summary = { root: "/ws", epics: [], repos: [] };
     const store = createTestStore(state);
     renderEditorArea(store);
-
     fireEvent.click(screen.getByText("Trigger remote CI repair"));
-
-    await waitFor(() => expect(mockOpenPiSession).toHaveBeenCalledTimes(1));
-    expect(mockOpenPiSession).toHaveBeenCalledWith(
-      expect.objectContaining({
-        showCockpit: true,
-        label: "Remote CI repair · T0713",
-        sessionName: "Remote CI repair · T0713",
-      }),
+    await waitFor(() =>
+      expect(createRemoteCiRepair).toHaveBeenCalledWith(
+        "/ws/epics/E0007-repohub-gui/T0713-editor-area-pi-session-launch-boundary-refactor",
+        "selected-request",
+        "verified-selected-job",
+        "create-only",
+      ),
     );
-    const prompt = mockOpenPiSession.mock.calls[0][0].initialPrompt;
-    expect(mockReadWorkspacePromptTemplate).toHaveBeenLastCalledWith("remote-ci-repair");
-    expect(prompt).toMatch(/explicitly operator-launched Pivan Remote CI Repair/);
-    expect(prompt).toMatch(/selected failing test, deterministic new regression[\s\S]*first/);
-    expect(prompt).toMatch(/urgency is never a waiver/);
-    expect(prompt).toMatch(/No wait\/watch\/sleep\/poll loop solely for remote green/);
-    expect(prompt).toMatch(/notification never grants repair consent/);
-    expect(prompt).toMatch(
-      /Do not run the general task-state sweep, lane transition or task finalizer/,
-    );
-    expect(prompt).toContain("Request ID: selected-request");
-    expect(prompt).toContain("Required checks: 1 total, showing 1, omitted 0");
-    expect(prompt).toContain("Required check 1: Lint / Format / TS Build");
-    expect(prompt).toContain("Latest observation conclusion: failure");
-    expect(prompt).toContain("History run: https://github.example/runs/selected");
-    expect(prompt).toContain("History conclusion: failure");
-    expect(prompt).not.toContain("https://github.example/runs/old");
-    expect(store.getState().uiPrefs.sidebarView).toBe("pi-sessions");
-    expect(store.getState().uiPrefs.activeCockpitRailPanel).toBe("session");
-    expect(store.getState().uiPrefs.cockpitVisible).toBe(true);
-    expect(store.getState().tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
+    expect(mockOpenPiSession).not.toHaveBeenCalled();
+    expect(mockReadWorkspacePromptTemplate).not.toHaveBeenCalledWith("remote-ci-repair");
   });
 
   function makeLiveCockpitTab(): OpenTab {

@@ -998,6 +998,52 @@ pub(crate) fn stop_ci_monitor_scheduler(
 }
 
 /// Explicit UI action, distinct from observer facts or foreground session policy.
+/// Only this explicit UI gesture produces deterministic repair formation intent.
+/// No observer, guided receipt, ordinary Pi launch or restart replay enters here.
+#[tauri::command]
+pub(crate) async fn remote_ci_repair_task(
+    task_path: String,
+    request_id: String,
+    action: String,
+    selection: Option<String>,
+) -> Result<serde_json::Value, String> {
+    if !matches!(
+        action.as_str(),
+        "inspect" | "create-only" | "create-and-start"
+    ) {
+        return Err("Unsupported repair intent; no fallback or worker started".into());
+    }
+    if action != "inspect" && selection.as_ref().is_none_or(|value| value.is_empty()) {
+        return Err("select an exact failed job first".into());
+    }
+    let workspace = workspace_ops::current_workspace_root()?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut payload = serde_json::json!({"taskPath": task_path, "requestId": request_id});
+        match action.as_str() {
+            "inspect" if selection.is_none() => remote_ci_ops::inspect_repair(&workspace, &payload),
+            "create-only" | "create-and-start" => {
+                payload["action"] = serde_json::json!(action);
+                payload["selection"] =
+                    serde_json::json!(selection.ok_or("select an exact failed job first")?);
+                let result = git_ops::create_remote_ci_repair(&workspace, &payload)?;
+                if action == "create-and-start" && result["start"]["state"] == "authorized" {
+                    if workspace_ops::current_workspace_root()? != workspace {
+                        return Err(
+                            "Repair task retained; workspace changed before native intent capture"
+                                .into(),
+                        );
+                    }
+                    crate::task_start::capture_repair(&workspace, &result)?;
+                }
+                Ok(result)
+            }
+            _ => Err("Unsupported repair intent; no fallback or worker started".into()),
+        }
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
 #[tauri::command]
 pub(crate) async fn remote_ci_merge_control(
     task_path: String,
@@ -1181,6 +1227,7 @@ pub(crate) fn get_tool_boundary_guard_enabled(
 #[derive(Default, serde::Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct StartAuthority {
+    pub(crate) repair_start_key: Option<String>,
     pub(crate) successor_request_id: Option<String>,
     pub(crate) task_start_claim: Option<crate::task_start::StartClaim>,
     pub(crate) creator_claim: Option<crate::task_start::StartClaim>,
@@ -1206,6 +1253,7 @@ pub(crate) fn pi_rpc_start_session_inner<R: Runtime>(
             session_file_path: session_path.as_deref(),
             successor_request_id: authority.successor_request_id.as_deref(),
             task_start_claim: authority.task_start_claim.as_ref(),
+            repair_start_key: authority.repair_start_key.as_deref(),
             creator_claim: authority.creator_claim.as_ref(),
             notification_only: false,
         },

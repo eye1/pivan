@@ -24,6 +24,9 @@ OPERATIONS = {
     "task.ready-inspect": [],
     "task.publication-reconcile": ["exact-task-publication"],
     "workspace.check-and-repair": ["generated-summaries"],
+    "remote-ci.repair-inspect": [],
+    "remote-ci.repair-create": ["exact-task-publication"],
+    "remote-ci.repair-start": ["repair-start-commitment"],
     "remote-ci.observe": ["local-ci-evidence"],
     "remote-ci.execute-delegation": ["checked-pr-merge", "local-ci-evidence"],
     "remote-ci.merge-control": ["merge-delegation-control"],
@@ -47,6 +50,9 @@ PAYLOAD_KEYS = {
     "task.ready-verify": {"taskPath"},
     "task.ready-inspect": {"taskPath"},
     "task.publication-reconcile": {"requestPath", "origin"},
+    "remote-ci.repair-inspect": {"taskPath", "requestId"},
+    "remote-ci.repair-create": {"taskPath", "requestId", "selection", "action"},
+    "remote-ci.repair-start": {"taskPath", "key", "rpcSessionId", "sessionPath"},
     "summaries.regenerate": {"epic", "task"},
     "remote-ci.execute-delegation": {"taskPath", "requestId", "expectedHead", "expectedGeneration"},
     "remote-ci.merge-control": {"taskPath", "requestId", "action", "expectedHead", "baseBranch", "generation", "origin", "messageId"},
@@ -108,7 +114,8 @@ def validate_request(request: object) -> tuple[str, Path | None, dict]:
     scoped = operation in ("retention.sweep", "retention.inspect") and isinstance(payload, dict) and set(payload) == expected | {"smokeScope"}
     if not isinstance(payload, dict) or (set(payload) != expected and not scoped):
         raise ContractError("invalid-request", "Unexpected or missing operation payload fields")
-    if any(not isinstance(value, str) or not value or len(value) > 4096 for value in payload.values()):
+    if any(not isinstance(value, str) or not value or len(value) > (16000 if key == "selection" else 4096)
+           for key, value in payload.items()):
         raise ContractError("invalid-request", "Operation identity fields must be bounded nonempty strings")
     if operation == "source-worktree.remove-destructive" and payload["confirmation"] != "discard-worktree":
         raise ContractError("invalid-request", "Explicit discard-worktree confirmation required")
@@ -129,7 +136,7 @@ def validate_request(request: object) -> tuple[str, Path | None, dict]:
         epic = workspace / "epics" / payload["epic"]
         if not epic.is_dir() or epic.resolve().parent != workspace / "epics":
             raise ContractError("invalid-request", "Epic is outside the selected workspace or missing")
-    if operation in ("remote-ci.execute-delegation", "remote-ci.merge-control", "remote-ci.merge-handoff", "task.ready-verify", "task.ready-inspect"):
+    if operation in ("remote-ci.repair-inspect", "remote-ci.repair-create", "remote-ci.repair-start", "remote-ci.execute-delegation", "remote-ci.merge-control", "remote-ci.merge-handoff", "task.ready-verify", "task.ready-inspect"):
         task = Path(payload["taskPath"])
         if not task.is_absolute() or task.resolve().parent.parent != workspace / "epics":
             raise ContractError("invalid-request", "Task must belong to the selected workspace")
@@ -195,6 +202,14 @@ def execute(operation: str, workspace: Path, payload: dict, parent_stream=None) 
         return {"digest": load_domain("agent/rh-task-ready.py").verify(Path(payload["taskPath"]), workspace)}
     if operation.startswith("workspace."):
         return validation_pipeline(workspace, operation == "workspace.check-and-repair")
+    if operation in ("remote-ci.repair-inspect", "remote-ci.repair-create", "remote-ci.repair-start"):
+        repair = load_domain("agent/remote_ci_repair_tasks.py")
+        with redirect_stdout(io.StringIO()):
+            if operation == "remote-ci.repair-start":
+                return repair.begin_start(workspace, payload["key"], payload["taskPath"], payload["rpcSessionId"], payload["sessionPath"])
+            if operation == "remote-ci.repair-inspect":
+                return repair.inspect_failure(workspace, payload["taskPath"], payload["requestId"])
+            return repair.create_task(workspace, payload["taskPath"], payload["requestId"], payload["selection"], payload["action"])
     if operation.startswith("remote-ci."):
         remote = load_domain("agent/rh-kanban-remote-ci.py")
         if operation == "remote-ci.observe":

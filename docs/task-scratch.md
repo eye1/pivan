@@ -159,6 +159,14 @@ Source delivery does not repair the installed helper or remove existing incident
 
 Undated terminal scratch is expected to remain retained by scheduled inspection. For a separately authorized exact task, the existing explicit closure-resolution writer above can use bounded committed current-lifecycle owner provenance; creation time, Git commit time, mtime, observation time and worker fields are not substitutes. Split owner writes can be provable, but ambiguous events, unavailable/truncated history or evidence predating a reopen must be reconciled or retained. Reaffirming an undated terminal task must not stamp now. Inspecting historical proof is not writing a recovered clock, and proof for one task never authorizes bulk backfill or cleanup of another.
 
+Forward [Remote CI Repair](monitoring-workflows.md#explicit-remote-ci-repair-t1250)
+now creates an ordinary owning task. Its explicit task-source-setup/categorized
+scratch and own canonical closure use these same rules; original-task closure
+cannot expire a new active repair's allocations. This does not convert historical
+unowned sessions or upgrade nonexclusive receipts through reuse. Exact old owner/
+scratch disposition and any compatible reconciliation operation remain separately
+gated; no association with an expired original or improvement ticket is inferred.
+
 ## Source-first rollout
 
 Category safety requires matching producers/resolver/scheduler/evidence readers/guidance. An old uniform-root runtime can still remove newly categorized evidence at its old threshold: category receipts do not protect against that old reader. Source delivery grants no install/patch/restart. Rollback must preserve survivor evidence expectations rather than automatically reinstalling a shorter uniform-root policy; deleted data cannot be restored.

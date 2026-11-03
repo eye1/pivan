@@ -95,7 +95,8 @@
       "paths": [
         "src/ci_monitor_ops/tests.rs",
         "src/local_ci_history/tests.rs",
-        "src/remote_ci_ops/tests.rs"
+        "src/remote_ci_ops/tests.rs",
+        "src/remote_ci_ops/repair_tests.rs"
       ]
     },
     {
@@ -481,6 +482,7 @@
         "src/task_created/ready_tests.rs",
         "src/task_created/pending/tests.rs",
         "src/task_start_tests.rs",
+        "src/task_start/repair_tests.rs",
         "src/task_start/retention_tests.rs",
         "src/task_start/creation/tests.rs",
         "src/task_successor_tests.rs"

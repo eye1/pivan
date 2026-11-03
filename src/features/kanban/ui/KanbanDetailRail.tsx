@@ -1,6 +1,5 @@
 import type { CiMonitorRecord } from "../../../shared/monitoring";
 import type { TaskSummary } from "../../../types";
-import type { KanbanRemoteCiRequest } from "../../../shared/kanban";
 import type { KanbanCard } from "../model/kanbanBoard";
 import type { ResumeDispatcherHandler } from "./kanbanBoardUi";
 import { KanbanTaskDetailContent } from "./KanbanTaskDetailContent";
@@ -28,7 +27,7 @@ export function KanbanDetailRail({
   liveCockpitSessionIds?: number[];
   localResumeSessionPath?: string | null;
   ciMonitorRecord?: CiMonitorRecord;
-  onRemoteCiRepair?: (task: TaskSummary, request: KanbanRemoteCiRequest) => void;
+  onRemoteCiRepair?: import("../../../services/remoteCiRepair").RemoteCiRepairHandler;
   onReviewProposal?: (task: TaskSummary) => void;
 }) {
   const task = card.task;

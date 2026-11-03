@@ -504,6 +504,22 @@ pub(crate) fn sync_workspace_background_observed(
     Ok(vec![cleanup, pull])
 }
 
+/// Explicit repair formation shares the native Git mutex and canonical helper
+/// exclusion. It neither enables automatic sync nor performs implementation Start.
+pub(crate) fn create_remote_ci_repair(
+    workspace: &Path,
+    payload: &serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    let _guard = sync_guard(true)?.ok_or("workspace Git owner busy")?;
+    if crate::workspace_ops::current_workspace_root()? != workspace {
+        return Err("repair workspace changed before publication; no replay".into());
+    }
+    crate::app_operations::call(
+        workspace,
+        crate::app_operations::Operation::CreateRemoteCiRepair(payload),
+    )
+}
+
 pub(crate) fn reconcile_pending_publication(
     request: crate::workspace_auto_sync::Preference,
     publication: &Path,

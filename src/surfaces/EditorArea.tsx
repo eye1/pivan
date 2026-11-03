@@ -505,7 +505,6 @@ export function EditorArea() {
         {showKanbanBoard ? (
           <EditorKanbanBoard
             hideBoard={hideKanbanBoard}
-            onRemoteCiRepair={piSessionLaunchActions.startRemoteCiRepair}
             onFilterToolbarStateChange={kanban.onFilterToolbarStateChange}
             onReviewProposal={piSessionLaunchActions.reviewTaskProposal}
             openProposalReviewTaskPaths={piSessionLaunchActions.openProposalReviewTaskPaths}
