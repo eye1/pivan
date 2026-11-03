@@ -151,7 +151,7 @@ describe("selected-session context data and presentation", () => {
     act(() => complete("A"));
     const widget = screen.getByRole("region", { name: "Context composition" });
     expect(widget).toHaveTextContent("25.0%");
-    expect(within(widget).getByText("Empty / remaining").parentElement).toHaveTextContent("75.0%");
+    expect(within(widget).getByText("Free").parentElement).toHaveTextContent("75.0%");
     expect(screen.getByRole("region", { name: "Session call statistics" })).toHaveTextContent(
       "$1.59",
     );

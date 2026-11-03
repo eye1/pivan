@@ -409,7 +409,7 @@ current `contextUsage.tokens` supplies occupied space; cumulative usage/cost nev
 does. Empty is capacity minus occupied space in the last validated observation.
 T1515 retains that aggregate and its original sampling time during activity,
 refresh, missing/null post-compaction usage, failure and timeout, with concise
-Stale/Updating/read-unavailable labels and header estimation disclosure. Retained Empty is the old
+Stale/Updating/read-unavailable labels and accessible region estimation description. Retained Empty is the old
 sample's remainder, not a new measurement. Before any accepted sample, shares
 remain unavailable, never fabricated 100% Empty. A confirmed consistent zero or
 valid decrease replaces the old sample normally. Identity/model/capacity removal
@@ -436,7 +436,7 @@ or images. Tool activity contains tool calls and non-read results; returned cano
 `read` text is exclusively Read material, including surviving skill reads. Included
 direct-shell wrappers/output and custom extension messages are Injected context.
 Current compaction/branch summary wrappers/text are Summaries, never the original
-read bytes. Images from all included roles are Images/attachments. Excluded shell,
+read bytes. Images from all included roles are attachments. Excluded shell,
 state-only entries, details/usage/signatures, available-but-unread resources and
 pre-compaction/omitted history are not counted. Unknown roles/content and missing
 system/tool declarations disclose partial attribution; unobserved loadout categories
@@ -445,8 +445,8 @@ support append/section/tool deltas, not a reset flag: encountered unknown resets
 make effective loadout attribution unavailable. Pi already projects checkpoints and
 context edits; Pivan does not replay raw history to reconstruct them.
 
-Positive gaps become Unattributed occupied. Overestimates are proportionally scaled
-to Pi occupancy with a header tooltip disclosure, without changing Empty. Stable largest-
+Positive gaps become Unattributed. Overestimates are proportionally scaled
+to Pi occupancy with an accessible region description, without changing Free (remaining capacity). Stable largest-
 remainder rounding conserves 100% at tenths precision. Positive content with zero
 occupancy is inconsistent and unavailable. Overflow keeps true used percentage and
 zero Empty, explicitly labeling the chart's occupied-total clamp. Estimates are
@@ -458,20 +458,25 @@ codes only, never another message list, schema body or image payload.
 T1519 replaces the context donut with a deterministic squarified treemap of the
 existing rounded capacity shares and removes only its visible heading. Positive
 categories receive proportional rectangle areas with stable category colors and
-thin separators; zero categories receive no invented area. The complete ten-row
-text legend remains the chart equivalent, Used is visible beside freshness, and
-unavailable data uses a neutral nonnumeric placeholder rather than fabricated Empty.
+thin separators; zero categories receive no invented area. T1539 sorts the text
+legend by descending projected share, including Free, with canonical category order
+for ties and unknown dash rows last. Only known projected 0.0% rows are hidden;
+0.1% remains visible. The full unchanged projection still supplies chart geometry.
+Labels use attachments, Free and Unattributed, and legend names/values use larger
+12px text with row-major two-column/one-column reflow at actual context width.
+Unavailable data uses a neutral nonnumeric placeholder rather than fabricated Free.
 Tiny tiles rely on the legend instead of crowded in-tile labels. The region retains
 its accessible Context composition name; adjacent timing keeps its donut.
 
-T1526 keeps Used visible and moves the concise estimated/partial qualifier and
-occupancy-scaling meaning into its hover/focus tooltip; Stale/Updating/unavailable
-signals and overflow/loadout exceptions remain visible. The inherited observation
-metadata tooltip and standalone scaling caption are removed. Each positive tile and
-matching legend row discloses the category and the same one-decimal capacity share
-(or unknown dash). All ten definition-list rows remain keyboard-focusable chart
-equivalents, including zero/tiny categories; descriptions remain available without
-hover, Escape dismisses the short tooltip, and changed samples dismiss old details.
+T1539 removes the visible Used summary and its otherwise empty header. The region's
+accessible description retains the concise estimated/partial qualifier, occupancy-scaling
+meaning and true over-capacity occupancy; Stale/Updating/unavailable signals and
+overflow/loadout exceptions remain visible. No replacement prominent caption is added.
+Each positive tile and surviving legend row retains T1526's category disclosure with
+the same one-decimal capacity share (or unknown dash). Surviving definition-list rows
+remain keyboard-focusable chart equivalents; descriptions remain available without
+hover, Escape dismisses the short tooltip, and changed samples dismiss old details,
+including when a formerly positive row becomes hidden zero.
 T1515's removed persistent heuristic paragraph stays removed; detailed heuristics
 remain here, not in a replacement tooltip. Timing's chart/legend uses intrinsic column sizing
 beside context; constrained summaries reflow/stack without hiding values or changing

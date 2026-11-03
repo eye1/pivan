@@ -1047,7 +1047,6 @@ button.task-inline-link {
   stroke: #555b65;
 }
 
-.cockpit-context-used:focus-visible,
 .cockpit-context-composition dl > div:focus-visible {
   outline: 1px solid var(--text-soft);
   outline-offset: 3px;
@@ -1069,15 +1068,12 @@ button.task-inline-link {
   box-shadow: 0 3px 10px #0006;
 }
 
-.cockpit-context-used strong {
-  color: var(--text-heading);
-  font-variant-numeric: tabular-nums;
-}
-
 .cockpit-context-composition dl {
   margin: 0;
   display: grid;
-  gap: 4px 12px;
+  font-size: 12px;
+  line-height: 1.4;
+  gap: 6px 12px;
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
