@@ -75,6 +75,32 @@ function setInputValue(target: HTMLElement, value: string): boolean {
   return true;
 }
 
+function scrollSelector(
+  command: Extract<DevBridgeCommand, { type: "scroll-selector" }>,
+): DevBridgeResult {
+  if (!command.selector) return fail("scroll-selector requires selector");
+  const index = command.index ?? 0;
+  const target = selectorTarget(command.selector, index);
+  if (!target)
+    return fail("scroll-selector target not found", { selector: command.selector, index });
+  if (command.wheelDeltaY !== undefined) {
+    if (!Number.isFinite(command.wheelDeltaY)) return fail("wheelDeltaY must be finite");
+    target.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: command.wheelDeltaY }));
+  }
+  if (typeof command.scrollTop === "number") target.scrollTop = command.scrollTop;
+  if (typeof command.scrollLeft === "number") target.scrollLeft = command.scrollLeft;
+  target.dispatchEvent(new Event("scroll", { bubbles: true }));
+  return {
+    ok: true,
+    selector: command.selector,
+    index,
+    ...elementBox(target),
+    scrollLeft: target.scrollLeft,
+    syntheticWheel: command.wheelDeltaY !== undefined,
+    documentVisibility: document.visibilityState,
+  };
+}
+
 function bytesFromBase64(dataBase64: string): Uint8Array<ArrayBuffer> {
   const raw = atob(dataBase64);
   const bytes = new Uint8Array(raw.length);
@@ -521,26 +547,8 @@ export function useDevBridge() {
             ...paste,
           };
         }
-        case "scroll-selector": {
-          if (!command.selector) {
-            return fail("scroll-selector requires selector");
-          }
-          const index = command.index ?? 0;
-          const target = selectorTarget(command.selector, index);
-          if (!target) {
-            return fail("scroll-selector target not found", { selector: command.selector, index });
-          }
-          if (typeof command.scrollTop === "number") target.scrollTop = command.scrollTop;
-          if (typeof command.scrollLeft === "number") target.scrollLeft = command.scrollLeft;
-          target.dispatchEvent(new Event("scroll", { bubbles: true }));
-          return {
-            ok: true,
-            selector: command.selector,
-            index,
-            scrollTop: target.scrollTop,
-            scrollLeft: target.scrollLeft,
-          };
-        }
+        case "scroll-selector":
+          return scrollSelector(command);
         case "scheduler-smoke":
           return seedSchedulerSmoke(store.getState().workspace.summary?.root ?? null)
             ? { ok: true, fixture: "Fact-only presentation fixtures; no jobs executed" }

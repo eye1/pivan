@@ -42,6 +42,7 @@ export type DevBridgeCommand = RequestFields &
         index?: number;
         scrollTop?: number;
         scrollLeft?: number;
+        wheelDeltaY?: number;
       }
     | {
         type: "git-background-smoke";

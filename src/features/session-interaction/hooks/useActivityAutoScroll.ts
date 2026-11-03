@@ -34,7 +34,10 @@ export function useActivityAutoScroll({
 }) {
   const [autoScroll, setAutoScroll] = useState(true);
   const activityFeedRef = useRef<HTMLDivElement | null>(null);
-  const activityFeedContentRef = useRef<HTMLDivElement | null>(null);
+  const [feedNode, setFeedNode] = useState<HTMLDivElement | null>(null);
+  const [contentNode, activityFeedContentRef] = useState<HTMLDivElement | null>(null);
+  const readingTopRef = useRef(0);
+  const restoreReadingPositionRef = useRef(false);
   const activityFeedBottomRef = useRef<HTMLDivElement | null>(null);
   const lastActivityScrollTopRef = useRef(0);
   const programmaticActivityScrollRef = useRef(false);
@@ -78,8 +81,11 @@ export function useActivityAutoScroll({
     });
   }, []);
 
-  const scrollActivityFeedToBottom = useCallback(() => {
-    if (!enabledRef.current || !autoScrollRef.current || !documentAllowsAutoFollow()) return;
+  // Follow latest or restore a replaced/hidden feed once usable geometry returns.
+  // Reading position belongs to this panel, not to the disposable transcript DOM.
+  const reconcileActivityFeed = useCallback(() => {
+    if (!enabledRef.current || !documentAllowsAutoFollow()) return;
+    if (!autoScrollRef.current && !restoreReadingPositionRef.current) return;
     const geometry = readActivityFeedGeometry(activityFeedRef.current);
     if (!geometry) return;
 
@@ -87,13 +93,17 @@ export function useActivityAutoScroll({
     lastObservedScrollHeightRef.current = el.scrollHeight;
     lastObservedClientHeightRef.current = el.clientHeight;
 
-    if (Math.abs(maxScrollTop - currentTop) <= 1) {
+    const targetTop = autoScrollRef.current
+      ? maxScrollTop
+      : Math.min(maxScrollTop, Math.max(0, readingTopRef.current));
+    restoreReadingPositionRef.current = false;
+    if (Math.abs(targetTop - currentTop) <= 1) {
       lastActivityScrollTopRef.current = currentTop;
       return;
     }
 
     programmaticActivityScrollRef.current = true;
-    el.scrollTop = maxScrollTop;
+    el.scrollTop = targetTop;
     lastActivityScrollTopRef.current = el.scrollTop;
     clearProgrammaticScrollAfterPaint();
   }, [clearProgrammaticScrollAfterPaint]);
@@ -101,7 +111,7 @@ export function useActivityAutoScroll({
   const scheduleActivityFeedFollow = useCallback(() => {
     if (
       !enabledRef.current ||
-      !autoScrollRef.current ||
+      (!autoScrollRef.current && !restoreReadingPositionRef.current) ||
       !documentAllowsAutoFollow() ||
       pendingAutoScrollFrameRef.current !== null
     ) {
@@ -109,18 +119,22 @@ export function useActivityAutoScroll({
     }
     pendingAutoScrollFrameRef.current = window.requestAnimationFrame(() => {
       pendingAutoScrollFrameRef.current = null;
-      scrollActivityFeedToBottom();
+      reconcileActivityFeed();
       if (!enabledRef.current || !autoScrollRef.current || !documentAllowsAutoFollow()) return;
       pendingAutoScrollSettleFrameRef.current = window.requestAnimationFrame(() => {
         pendingAutoScrollSettleFrameRef.current = null;
-        scrollActivityFeedToBottom();
+        reconcileActivityFeed();
       });
     });
-  }, [scrollActivityFeedToBottom]);
+  }, [reconcileActivityFeed]);
 
   const scheduleActivityFeedFollowForGeometryChange = useCallback(() => {
     const geometry = readActivityFeedGeometry(activityFeedRef.current);
-    if (!geometry) return;
+    if (!geometry) {
+      lastObservedClientHeightRef.current = 0;
+      if (!autoScrollRef.current) restoreReadingPositionRef.current = true;
+      return;
+    }
     const nextScrollHeight = geometry.el.scrollHeight;
     const nextClientHeight = geometry.el.clientHeight;
     if (
@@ -131,6 +145,24 @@ export function useActivityAutoScroll({
     }
     scheduleActivityFeedFollow();
   }, [scheduleActivityFeedFollow]);
+
+  const attachActivityFeed = useCallback(
+    (node: HTMLDivElement | null) => {
+      // Scroll events retain the reading offset. During ref detach, removed
+      // children may already have clamped this disposable DOM node to zero.
+      cancelPendingFollow();
+      programmaticActivityScrollRef.current = false;
+      transientUserScrollIntentRef.current = null;
+      pointerScrollActiveRef.current = false;
+      touchScrollActiveRef.current = false;
+      activityFeedRef.current = node;
+      restoreReadingPositionRef.current = !autoScrollRef.current;
+      lastObservedScrollHeightRef.current = 0;
+      lastObservedClientHeightRef.current = 0;
+      setFeedNode(node);
+    },
+    [cancelPendingFollow],
+  );
 
   useEffect(() => {
     const endPointerScroll = () => {
@@ -168,29 +200,28 @@ export function useActivityAutoScroll({
   }, [cancelPendingFollow, scheduleActivityFeedFollow]);
 
   useLayoutEffect(() => {
-    if (!autoScroll || !enabled) return;
+    if (!enabled) return;
     scheduleActivityFeedFollow();
-  }, [activityVersion, autoScroll, enabled, scheduleActivityFeedFollow]);
+  }, [activityVersion, autoScroll, enabled, feedNode, scheduleActivityFeedFollow]);
 
   useEffect(() => {
-    const content = activityFeedContentRef.current;
-    if (!content || typeof ResizeObserver === "undefined") return;
+    if (!enabled || !feedNode || !contentNode || typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(() => {
       scheduleActivityFeedFollowForGeometryChange();
     });
-    observer.observe(content);
+    observer.observe(contentNode);
+    observer.observe(feedNode);
     return () => observer.disconnect();
-  }, [scheduleActivityFeedFollowForGeometryChange]);
+  }, [contentNode, enabled, feedNode, scheduleActivityFeedFollowForGeometryChange]);
 
   useEffect(() => {
-    const content = activityFeedContentRef.current;
-    if (!content || typeof MutationObserver === "undefined") return;
+    if (!enabled || !contentNode || typeof MutationObserver === "undefined") return;
     const observer = new MutationObserver(() => {
       scheduleActivityFeedFollow();
     });
-    observer.observe(content, { childList: true, characterData: true, subtree: true });
+    observer.observe(contentNode, { childList: true, characterData: true, subtree: true });
     return () => observer.disconnect();
-  }, [scheduleActivityFeedFollow]);
+  }, [contentNode, enabled, scheduleActivityFeedFollow]);
 
   const setAutoScrollMode = useCallback(
     (nextAutoScroll: boolean) => {
@@ -200,6 +231,15 @@ export function useActivityAutoScroll({
     },
     [cancelPendingFollow],
   );
+
+  const resumeActivityFollow = useCallback(() => {
+    restoreReadingPositionRef.current = false;
+    transientUserScrollIntentRef.current = null;
+    pointerScrollActiveRef.current = false;
+    touchScrollActiveRef.current = false;
+    setAutoScrollMode(true);
+    scheduleActivityFeedFollow();
+  }, [scheduleActivityFeedFollow, setAutoScrollMode]);
 
   const handleActivityWheel = useCallback((event: React.WheelEvent<HTMLDivElement>) => {
     if (event.deltaY < 0) transientUserScrollIntentRef.current = "up";
@@ -239,7 +279,16 @@ export function useActivityAutoScroll({
       touchScrollActiveRef.current,
     );
 
+    // Restoration/clamping is not a deliberate return to bottom.
+    if (
+      !hasUserScrollGesture &&
+      !autoScrollRef.current &&
+      (restoreReadingPositionRef.current || programmaticActivityScrollRef.current)
+    )
+      return;
+
     if (isAtBottom) {
+      if (!autoScrollRef.current && !hasUserScrollGesture) return;
       setAutoScrollMode(true);
       transientUserScrollIntentRef.current = null;
       lastActivityScrollTopRef.current = currentTop;
@@ -255,17 +304,20 @@ export function useActivityAutoScroll({
 
     if (hasUserScrollGesture) {
       setAutoScrollMode(false);
+      restoreReadingPositionRef.current = false;
       if (!pointerScrollActiveRef.current && !touchScrollActiveRef.current) {
         transientUserScrollIntentRef.current = null;
       }
     }
 
+    if (!autoScrollRef.current) readingTopRef.current = currentTop;
     lastActivityScrollTopRef.current = currentTop;
   }, [setAutoScrollMode]);
 
   return {
-    activityFeedRef,
+    activityFeedRef: attachActivityFeed,
     activityFeedContentRef,
+    resumeActivityFollow,
     activityFeedBottomRef,
     handleScroll,
     handleActivityWheel,

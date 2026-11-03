@@ -50,6 +50,7 @@ interface UsePiHarnessInputControllerArgs {
   promptHistoryEntries: readonly string[];
   onRename?: (name: string) => void | Promise<void>;
   onRequestSettings: () => void;
+  onPromptSubmit?: () => void;
   onAuthCommand?: (command: { mode: "login" | "logout"; providerRef?: string }) => void;
 }
 
@@ -69,6 +70,7 @@ export function usePiHarnessInputController({
   promptHistoryEntries,
   onRename,
   onRequestSettings,
+  onPromptSubmit,
   onAuthCommand,
 }: UsePiHarnessInputControllerArgs) {
   const promptHistoryCursorRef = useRef<number | null>(null);
@@ -327,6 +329,7 @@ export function usePiHarnessInputController({
       resetPromptHistoryNavigation();
       setPendingImageAttachments([]);
 
+      onPromptSubmit?.();
       const displayText = text || piImageAttachmentActivityLabel(attachments.length);
       const sendPromise = submitSessionPrompt(
         {
@@ -360,6 +363,7 @@ export function usePiHarnessInputController({
       inputText,
       isCompacting,
       isRunning,
+      onPromptSubmit,
       pendingCockpitPromptRef,
       pendingImageAttachments,
       resetPromptHistoryNavigation,
