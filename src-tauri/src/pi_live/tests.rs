@@ -293,6 +293,66 @@ fn prepared_driver_uses_preparation_interpreter_instead_of_child_python_path() {
     assert_eq!(String::from_utf8(output.stdout).unwrap().trim(), "0.85.1");
 }
 
+fn assert_session_settlements(facts: &[(&str, JsonValue)], session_id: &str, expected: usize) {
+    // Separate native stdout workers may interleave events from other sessions.
+    // Within one session, every done must still be immediately followed by idle.
+    let facts: Vec<_> = facts
+        .iter()
+        .filter(|(_, value)| value["sessionId"] == session_id)
+        .collect();
+    assert_eq!(
+        facts
+            .iter()
+            .filter(|(name, _)| *name == "pi-rpc:done")
+            .count(),
+        expected
+    );
+    for (index, (name, _)) in facts.iter().enumerate() {
+        if *name == "pi-rpc:done" {
+            let (next_name, next_value) =
+                facts.get(index + 1).expect("done must be followed by idle");
+            assert_eq!(*next_name, "pi-rpc:status");
+            assert_eq!(next_value["status"], "idle");
+        }
+    }
+}
+
+#[test]
+fn session_settlement_assertions_preserve_order_across_interleaved_workers() {
+    let done = ("pi-rpc:done", serde_json::json!({"sessionId":"story"}));
+    let idle = (
+        "pi-rpc:status",
+        serde_json::json!({"sessionId":"story", "status":"idle"}),
+    );
+    let foreign_response = (
+        "pi-rpc:response",
+        serde_json::json!({"sessionId":"resumed", "success":true}),
+    );
+    let foreign_done = ("pi-rpc:done", serde_json::json!({"sessionId":"resumed"}));
+    let facts = [
+        done.clone(),
+        foreign_response,
+        idle.clone(),
+        foreign_done,
+        done.clone(),
+        idle.clone(),
+    ];
+    assert_session_settlements(&facts, "story", 2);
+    // Filtering unrelated workers must not hide missing, reordered or duplicate
+    // settlement within the selected session.
+    for invalid in [
+        vec![done.clone()],
+        vec![idle.clone(), done.clone()],
+        vec![done.clone(), done.clone(), idle.clone()],
+        vec![done.clone(), idle.clone(), done, idle],
+    ] {
+        assert!(
+            std::panic::catch_unwind(|| { assert_session_settlements(&invalid, "story", 1) })
+                .is_err()
+        );
+    }
+}
+
 #[test]
 fn native_start_stream_recover_abort_close_story_preserves_resource_ownership() {
     use crate::test_support::{env_guard, EnvVarGuard, IsolatedWorkspaceRootGuard};
@@ -577,18 +637,8 @@ fn native_start_stream_recover_abort_close_story_preserves_resource_ownership() 
     assert!(!serde_json::to_string(&history).unwrap().is_empty());
     assert_eq!(fs::read(&session).unwrap(), before);
     let facts = captured.lock().unwrap();
-    assert_eq!(
-        facts
-            .iter()
-            .filter(|(name, _)| *name == "pi-rpc:done")
-            .count(),
-        2
-    );
-    for (index, (name, _)) in facts.iter().enumerate() {
-        if *name == "pi-rpc:done" {
-            assert_eq!(facts[index + 1].1["status"], "idle");
-        }
-    }
+    assert_session_settlements(&facts, "story", 2);
+    assert_session_settlements(&facts, "resumed", 0);
 }
 
 #[test]
