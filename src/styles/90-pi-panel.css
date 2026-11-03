@@ -816,7 +816,8 @@
 .pi-code-preview-pre {
   margin: 0;
   padding: 7px 9px;
-  white-space: pre;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   color: #d8dbe2;
 }
 
@@ -863,6 +864,16 @@
 .pi-static-diff-text {
   white-space: pre;
   padding-right: 10px;
+}
+
+/* File-tool previews wrap logical rows without changing standalone diff policy. */
+.pi-static-diff .pi-static-diff-line {
+  min-width: 0;
+}
+
+.pi-static-diff .pi-static-diff-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .diff-editor-pane > .pi-static-diff,

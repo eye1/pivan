@@ -639,33 +639,190 @@ describe("PiHarnessPanel — scroll policy", () => {
     expect(scrollTop.getValue()).toBe(1300);
   });
 
-  it("preserves manual scrollback when an inactive session becomes active again", async () => {
-    const store = createPanelStore({ sessionStatus: "running", isRunning: true });
+  it.each([false, true])(
+    "restores manual scrollback on a fresh feed (DOM clamps before detach: %s)",
+    async (clampBeforeDetach) => {
+      const store = createPanelStore({ sessionStatus: "running", isRunning: true });
+      const { rerender } = renderWithProviders(<PiHarnessPanel sessionId="s1" isActive />, {
+        store,
+      });
+      const initialFeed = document.querySelector(".pi-activity-feed") as HTMLDivElement;
+      setFeedMetrics(initialFeed, 1000, 500);
+      await act(async () => {
+        await flushAnimationFrames();
+      });
+
+      initialFeed.scrollTop = 500;
+      fireEvent.scroll(initialFeed);
+      fireEvent.wheel(initialFeed, { deltaY: -20 });
+      initialFeed.scrollTop = 300;
+      fireEvent.scroll(initialFeed);
+
+      // WebKit can clamp the old DOM when its children disappear, before the
+      // parent ref detaches and without another deliberate user scroll.
+      if (clampBeforeDetach) initialFeed.scrollTop = 0;
+      rerender(<PiHarnessPanel sessionId="s1" isActive={false} />);
+      rerender(<PiHarnessPanel sessionId="s1" isActive />);
+      const reactivatedFeed = document.querySelector(".pi-activity-feed") as HTMLDivElement;
+      setFeedMetrics(reactivatedFeed, 1600, 500);
+      expect(reactivatedFeed).not.toBe(initialFeed);
+      const scrollTop = trackFeedScrollTop(reactivatedFeed, 0);
+
+      await act(async () => {
+        await flushAnimationFrames();
+      });
+
+      expect(scrollTop.setter).toHaveBeenCalledTimes(1);
+      expect(scrollTop.getValue()).toBe(300);
+    },
+  );
+
+  it("observes replacement content and viewport after activation from zero-size layout", async () => {
+    const observed = new Map<Element, ResizeObserverCallback>();
+    const disconnected: Element[] = [];
+    class Observer implements ResizeObserver {
+      private targets: Element[] = [];
+      constructor(private callback: ResizeObserverCallback) {}
+      observe(target: Element) {
+        this.targets.push(target);
+        observed.set(target, this.callback);
+      }
+      unobserve() {}
+      disconnect() {
+        for (const target of this.targets) {
+          disconnected.push(target);
+          observed.delete(target);
+        }
+      }
+    }
+    vi.stubGlobal("ResizeObserver", Observer);
+    const store = createPanelStore({ sessionStatus: "idle", isRunning: false });
     const { rerender } = renderWithProviders(<PiHarnessPanel sessionId="s1" isActive />, { store });
-    const initialFeed = document.querySelector(".pi-activity-feed") as HTMLDivElement;
-    setFeedMetrics(initialFeed, 1000, 500);
-    await act(async () => {
-      await flushAnimationFrames();
-    });
-
-    initialFeed.scrollTop = 500;
-    fireEvent.scroll(initialFeed);
-    fireEvent.wheel(initialFeed, { deltaY: -20 });
-    initialFeed.scrollTop = 300;
-    fireEvent.scroll(initialFeed);
-
+    const oldContent = document.querySelector(".pi-activity-feed-content")!;
     rerender(<PiHarnessPanel sessionId="s1" isActive={false} />);
+    expect(disconnected).toContain(oldContent);
     rerender(<PiHarnessPanel sessionId="s1" isActive />);
-    const reactivatedFeed = document.querySelector(".pi-activity-feed") as HTMLDivElement;
-    setFeedMetrics(reactivatedFeed, 1600, 500);
-    const scrollTop = trackFeedScrollTop(reactivatedFeed, 300);
-
+    const feed = document.querySelector(".pi-activity-feed") as HTMLDivElement;
+    const content = document.querySelector(".pi-activity-feed-content")!;
+    setFeedMetrics(feed, 1600, 0);
     await act(async () => {
       await flushAnimationFrames();
     });
+    expect(observed.has(content)).toBe(true);
+    expect(observed.has(feed)).toBe(true);
+    setFeedMetrics(feed, 1600, 500);
+    await act(async () => {
+      observed.get(feed)!([], {} as ResizeObserver);
+      await flushAnimationFrames();
+    });
+    expect(feed.scrollTop).toBe(1100);
+    setFeedMetrics(feed, 1800, 500);
+    await act(async () => {
+      observed.get(content)!([], {} as ResizeObserver);
+      await flushAnimationFrames();
+    });
+    expect(feed.scrollTop).toBe(1300);
+    // No new activity: a hide/show with identical final dimensions still reconciles.
+    setFeedMetrics(feed, 1800, 0);
+    observed.get(feed)!([], {} as ResizeObserver);
+    feed.scrollTop = 0;
+    setFeedMetrics(feed, 1800, 500);
+    await act(async () => {
+      observed.get(feed)!([], {} as ResizeObserver);
+      await flushAnimationFrames();
+    });
+    expect(feed.scrollTop).toBe(1300);
+    // The replacement content also owns the live mutation observer.
+    setFeedMetrics(feed, 2000, 500);
+    await act(async () => {
+      content.appendChild(document.createElement("div"));
+      await Promise.resolve();
+      await flushAnimationFrames();
+    });
+    expect(feed.scrollTop).toBe(1500);
+  });
 
-    expect(scrollTop.setter).not.toHaveBeenCalled();
-    expect(scrollTop.getValue()).toBe(300);
+  it.each(["button", "keyboard"])(
+    "resumes follow from scrollback on valid %s prompt send",
+    async (method) => {
+      const { store } = renderPanel({ sessionStatus: "idle", isRunning: false });
+      const feed = document.querySelector(".pi-activity-feed") as HTMLDivElement;
+      setFeedMetrics(feed, 1600, 500);
+      await act(async () => {
+        await flushAnimationFrames();
+      });
+      fireEvent.wheel(feed, { deltaY: -20 });
+      feed.scrollTop = 300;
+      fireEvent.scroll(feed);
+      const input = document.querySelector("textarea")!;
+      fireEvent.change(input, { target: { value: "continue" } });
+      if (method === "keyboard") fireEvent.keyDown(input, { key: "Enter" });
+      else fireEvent.click(screen.getByRole("button", { name: "Send" }));
+      await act(async () => {
+        await flushAnimationFrames();
+      });
+      expect(mockSendInput).toHaveBeenCalledTimes(1);
+      expect(feed.scrollTop).toBe(1100);
+      setFeedMetrics(feed, 1800, 500);
+      act(() => {
+        store.dispatch(textReceived({ sessionId: "s1", delta: "new output" }));
+      });
+      await act(async () => {
+        await flushAnimationFrames();
+      });
+      expect(feed.scrollTop).toBe(1300);
+    },
+  );
+
+  it("keeps reading offsets isolated across repeated A/B switches and clamps without enabling follow", async () => {
+    const panels = (active: string) => (
+      <>
+        <PiHarnessPanel key="s1" sessionId="s1" isActive={active === "s1"} />
+        <PiHarnessPanel key="s2" sessionId="s2" isActive={active === "s2"} />
+      </>
+    );
+    const { rerender, store } = renderWithProviders(panels("s1"), { store: createPanelStore() });
+    const currentFeed = () => document.querySelector(".pi-activity-feed") as HTMLDivElement;
+    const pin = async (top: number) => {
+      const feed = currentFeed();
+      setFeedMetrics(feed, 1600, 500);
+      await act(async () => {
+        await flushAnimationFrames();
+      });
+      fireEvent.keyDown(feed, { key: "PageUp" });
+      feed.scrollTop = top;
+      fireEvent.scroll(feed);
+    };
+    await pin(300);
+    rerender(panels("s2"));
+    await pin(600);
+    for (const [session, expected] of [
+      ["s1", 300],
+      ["s2", 600],
+      ["s1", 300],
+    ] as const) {
+      rerender(panels(session));
+      const feed = currentFeed();
+      expect(document.querySelectorAll(".pi-activity-feed")).toHaveLength(1);
+      expect(feed.scrollTop).toBe(0);
+      setFeedMetrics(feed, 1800, 500);
+      await triggerContentResize();
+      expect(feed.scrollTop).toBe(expected);
+    }
+    rerender(panels("s2"));
+    rerender(panels("s1"));
+    const feed = currentFeed();
+    setFeedMetrics(feed, 600, 500);
+    await triggerContentResize();
+    expect(feed.scrollTop).toBe(100);
+    // Browser scroll delivery after a programmatic clamp must not enable follow.
+    fireEvent.scroll(feed);
+    setFeedMetrics(feed, 1800, 500);
+    act(() => {
+      store.dispatch(textReceived({ sessionId: "s1", delta: "later" }));
+    });
+    await triggerContentResize();
+    expect(feed.scrollTop).toBe(100);
   });
 
   it("does not snap back to bottom after the user scrolls upward near the bottom", async () => {

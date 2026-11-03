@@ -226,6 +226,9 @@ the one evidence-backed same-content transient retry, escalation and lifecycle
 procedure. The active packet/epic/run gates remain binding; this technical guide
 does not grant repairs outside scope, change human gates or certify completion.
 Preserve original adverse facts and unfinished obligations in any handoff.
+For DOM/capture success with stalled macOS animation or follow, use the bridge's
+[hidden-WebView diagnosis and recovery](dev-bridge.md#hidden-webview-diagnosis-and-recovery):
+readiness and screenshots do not prove a live frame clock.
 
 Useful targeted local commands from the repo root:
 
