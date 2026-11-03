@@ -54,11 +54,11 @@ export function useContextComposition(sessionId: string | null, visible: boolean
       if (!document.hidden) controller.refresh();
     };
     const invalidate = () => controller.invalidate();
-    const visibility = () => (document.hidden ? invalidate() : refresh());
+    const visibility = () => (document.hidden ? controller.suspend() : refresh());
     const subscriptions = [
       onPiRpcResponse((payload) => {
         if (document.hidden) {
-          controller.invalidate();
+          controller.suspend();
           return;
         }
         controller.response(payload);

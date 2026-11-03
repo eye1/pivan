@@ -3,11 +3,13 @@
 
 Only disposable, exactly marked workspaces are accepted. Stats deliberately omit
 sessionUserMessageCount: the real native saved-file adapter must supply it.
+Optional context-control.json enables authored T1515 aggregate/lifecycle scenarios.
 """
 import json
 import os
 from pathlib import Path
 import sys
+import threading
 import time
 import uuid
 
@@ -34,8 +36,17 @@ def main():
     def entries():
         return [json.loads(line) for line in session.read_text().splitlines()]
 
+    emit_lock = threading.Lock()
+
     def emit(event):
-        print(json.dumps(event), flush=True)
+        with emit_lock:
+            print(json.dumps(event), flush=True)
+
+    def settle_stale():
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline and not (workspace / 'context-release-stale').exists():
+            time.sleep(0.05)
+        emit({"type": "agent_settled"})
 
     if not session.exists():
         persist({"type": "session", "version": 3, "cwd": str(workspace)})
@@ -44,6 +55,16 @@ def main():
     for line in sys.stdin:
         request = json.loads(line)
         kind = request.get("type")
+        control_path = workspace / "context-control.json"
+        context = json.loads(control_path.read_text()) if control_path.exists() else None
+        if context is not None:
+            with (workspace / "context-reads.jsonl").open("a") as log:
+                log.write(json.dumps({"command": kind, "id": request.get("id"), "at": time.monotonic()}) + "\n")
+            if kind == "get_messages" and context.get("mode") == "timeout":
+                continue
+            if kind == "get_messages" and context.get("mode") == "error":
+                emit({"type": "response", "command": kind, "id": request.get("id"), "success": False, "error": "Synthetic context read failure"})
+                continue
         data = {}
         if kind == "set_session_name":
             name = request["name"]
@@ -78,13 +99,33 @@ def main():
             data = {"cancelled": False}
         elif kind == "compact":
             persist({"type": "compaction", "summary": "synthetic compaction", "firstKeptEntryId": entries()[0]["id"], "tokensBefore": 100})
+        if context is not None:
+            if kind == "get_state":
+                data["messageCount"] = len(entries())
+            elif kind == "get_messages":
+                messages = [{"role": "user", "content": "Synthetic context"}]
+                if context.get("tokens", 50000) == 0:
+                    messages = []
+                elif not context.get("partial"):
+                    messages.insert(0, {"role": "system", "content": "Synthetic instructions", "toolsAdded": []})
+                data = {"messages": messages}
+            elif kind == "get_session_stats":
+                data["contextUsage"] = {"contextWindow": 200000, "tokens": context.get("tokens", 50000)}
         emit({"type": "response", "command": kind, "id": request.get("id"), "success": True, "data": data})
         if kind == "prompt":
             text = request.get("message", "")
             content = [{"type": "image", "mimeType": "image/png", "data": "fixture-only"}] if text == "image-only" else text
             persist({"type": "message", "message": {"role": "user", "content": content, "timestamp": int(time.time() * 1000)}})
             emit({"type": "agent_start"})
-            emit({"type": "agent_settled"})
+            if context is not None and text == "context-stale":
+                emit({"type": "message_update", "assistantMessageEvent": {"type": "text_delta", "delta": "Synthetic activity"}})
+                threading.Thread(target=settle_stale, daemon=True).start()
+            else:
+                if context is not None and text == "context-compaction":
+                    emit({"type": "compaction_start", "reason": "manual"})
+                    persist({"type": "compaction", "summary": "synthetic context compaction", "firstKeptEntryId": entries()[0]["id"], "tokensBefore": 50000})
+                    emit({"type": "compaction_end", "reason": "manual", "result": {"summary": "synthetic context compaction"}, "aborted": False, "willRetry": False})
+                emit({"type": "agent_settled"})
 
 
 if __name__ == "__main__":

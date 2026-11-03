@@ -45,6 +45,37 @@ class OperatorMessageFixtureTests(unittest.TestCase):
             self.assertEqual(users[1]["message"]["content"][0]["type"], "image")
             self.assertEqual(records[-1]["type"], "compaction")
 
+    def test_optional_context_scenarios_preserve_correlation_and_never_call_a_provider(self):
+        for control in ({"tokens": 50000}, {"tokens": None}, {"tokens": 0},
+                        {"tokens": 300000, "partial": True}, {"mode": "error"}, {"mode": "timeout"}):
+            with self.subTest(control=control), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                workspace = root / 'workspace'
+                workspace.mkdir()
+                (workspace / 'AGENTS.md').write_text('# Disposable operator-message count smoke\n')
+                (workspace / 'context-control.json').write_text(json.dumps(control))
+                requests = [{'type': command, 'id': command} for command in ('get_state', 'get_messages', 'get_session_stats')]
+                requests.append({'type': 'prompt', 'id': 'prompt', 'message': 'context-compaction'})
+                result = subprocess.run([sys.executable, str(DRIVER)],
+                    env={**os.environ, 'HOME': str(root / 'home'), 'PIVAN_WORKSPACE_ROOT': str(workspace)},
+                    input=''.join(json.dumps(r) + '\n' for r in requests), capture_output=True, text=True, timeout=10)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                events = list(map(json.loads, result.stdout.splitlines()))
+                responses = {r['id']: r for r in events if r['type'] == 'response'}
+                self.assertEqual([r['type'] for r in events if r['type'].startswith('compaction_')], ['compaction_start', 'compaction_end'])
+                self.assertGreater(responses['get_state']['data']['messageCount'], 0)
+                self.assertEqual(responses['get_session_stats']['data']['contextUsage']['tokens'], control.get('tokens', 50000))
+                if control.get('mode') == 'timeout':
+                    self.assertNotIn('get_messages', responses)
+                elif control.get('mode') == 'error':
+                    self.assertFalse(responses['get_messages']['success'])
+                else:
+                    messages = responses['get_messages']['data']['messages']
+                    self.assertEqual(bool(messages), control.get('tokens') != 0)
+                    if control.get('partial'):
+                        self.assertFalse(any(m['role'] == 'system' for m in messages))
+                self.assertEqual(len((workspace / 'context-reads.jsonl').read_text().splitlines()), 4)
+
     def test_unmarked_workspace_is_rejected(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

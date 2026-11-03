@@ -8,6 +8,9 @@ import { Provider } from "react-redux";
 import { store } from "../store/store";
 import { workspaceSlice } from "../features/workspace/state/workspaceSlice";
 import App from "../App";
+// Resolve the mocked recovery dependency before the scenario's five-second timer.
+// main still starts the real app lifetime inside the assertion boundary below.
+import "../app/frontendRecovery";
 
 const ports = vi.hoisted(() => ({
   invoke: vi.fn(),

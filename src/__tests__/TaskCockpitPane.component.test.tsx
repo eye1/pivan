@@ -1936,9 +1936,8 @@ describe("TaskCockpitPane — with data", () => {
         (region) => region.textContent,
       ).join(""),
     ).not.toContain("Unknown");
-    expect(row.querySelector(".cockpit-context-composition")).toHaveTextContent(
-      "Unknown is not Empty",
-    );
+    expect(row.querySelector(".cockpit-context-composition")).toHaveTextContent("Unavailable");
+    expect(row.querySelector(".cockpit-context-basis")).toBeNull();
     expect(row.textContent).not.toContain("N/A");
   });
 

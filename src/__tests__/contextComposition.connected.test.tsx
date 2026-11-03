@@ -162,13 +162,15 @@ describe("selected-session context data and presentation", () => {
       for (let i = 0; i < 20; i++) emit("Text", "A");
     });
     expect(widget).toHaveTextContent("Stale");
-    expect(widget).not.toHaveTextContent("75.0%");
+    expect(widget).toHaveTextContent("75.0%");
     expect(transport.send).toHaveBeenCalledTimes(4);
     act(() => {
       emit("ToolResult", "A");
       emit("Done", "A");
     });
-    await tick();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
     act(() => complete("A", 50000));
     expect(widget).toHaveTextContent("50.0%");
     act(() => store.dispatch({ type: "harness/liveSessionChanged", payload: 2 }));
@@ -181,6 +183,95 @@ describe("selected-session context data and presentation", () => {
     expect([...transport.handlers.values()].reduce((sum, handlers) => sum + handlers.size, 0)).toBe(
       0,
     );
+  });
+  it("retains the accepted sample through refresh, failure, timeout, null compaction usage and recovery", async () => {
+    const store = createTestStore();
+    connect(store, "A");
+    store.dispatch({
+      type: "harness/piRpcSessionRegistered",
+      payload: { cockpitSessionId: 1, rpcSessionId: "A" },
+    });
+    store.dispatch({ type: "harness/liveSessionChanged", payload: 1 });
+    const view = render(
+      <Provider store={store}>
+        <Consumer />
+      </Provider>,
+    );
+    await tick();
+    act(() => complete("A"));
+    const sampledAt = store.getState().piRpc.sessions.A.contextComposition?.sampledAt;
+    const widget = screen.getByRole("region", { name: "Context composition" });
+    const advance = async () =>
+      act(async () => {
+        await vi.advanceTimersByTimeAsync(2000);
+      });
+    const latest = (command: string) =>
+      transport.send.mock.calls.filter((c) => c[1] === command).at(-1)![2];
+    act(() => emit("ToolResult", "A"));
+    await advance();
+    expect(widget).toHaveTextContent("Updating");
+    expect(widget).toHaveTextContent("25.0%");
+    act(() =>
+      emit("Response", "A", {
+        command: "get_state",
+        responseId: latest("get_state"),
+        success: false,
+      }),
+    );
+    expect(widget).toHaveTextContent("Stale · read unavailable");
+    expect(widget).toHaveTextContent("75.0%");
+    act(() => emit("Done", "A"));
+    await advance();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+    expect(store.getState().piRpc.sessions.A.contextComposition?.reason).toBe("snapshot-timeout");
+    expect(widget).toHaveTextContent("25.0%");
+    act(() => emit("CompactionEnd", "A"));
+    await advance();
+    act(() => {
+      emit("Response", "A", {
+        command: "get_state",
+        responseId: latest("get_state"),
+        data: {
+          sessionId: "A",
+          sessionFile: "/fixture/A",
+          model: { provider: "fixture", id: "model", contextWindow: 100000 },
+          messageCount: 2,
+        },
+      });
+      emit("Response", "A", {
+        command: "get_session_stats",
+        responseId: latest("get_session_stats"),
+        data: {
+          sessionId: "A",
+          sessionFile: "/fixture/A",
+          contextUsage: { tokens: null, contextWindow: 100000 },
+        },
+      });
+    });
+    expect(widget).toHaveTextContent("75.0%");
+    expect(store.getState().piRpc.sessions.A.contextComposition?.sampledAt).toBe(sampledAt);
+    act(() => emit("Done", "A"));
+    await advance();
+    act(() => complete("A", 10000));
+    expect(widget).toHaveTextContent("10.0%");
+    expect(store.getState().piRpc.sessions.A.contextComposition?.sampledAt).not.toBe(sampledAt);
+    view.rerender(
+      <Provider store={store}>
+        <Consumer visible={false} />
+      </Provider>,
+    );
+    expect(widget).toHaveTextContent("10.0%");
+    expect(widget).toHaveTextContent("Stale");
+    view.rerender(
+      <Provider store={store}>
+        <Consumer />
+      </Provider>,
+    );
+    await tick();
+    expect(widget).toHaveTextContent("10.0%");
+    view.unmount();
   });
   it("does not fetch hidden context from ordinary background state observations", async () => {
     const store = createTestStore();
@@ -218,7 +309,9 @@ describe("selected-session context data and presentation", () => {
     expect(screen.getByRole("region", { name: "Context composition" })).toHaveTextContent("Stale");
     vi.spyOn(document, "hidden", "get").mockReturnValue(false);
     act(() => document.dispatchEvent(new Event("visibilitychange")));
-    await tick();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
     expect(transport.send).toHaveBeenCalledTimes(5);
     view.unmount();
   });
@@ -275,6 +368,47 @@ describe("selected-session context data and presentation", () => {
     );
     expect(store.getState().piRpc.sessions.A).toBeUndefined();
     view.unmount();
+  });
+  it("retains only validated aggregates and sampling time across lifecycle/failure, then accepts decreases and zero", () => {
+    const store = createTestStore();
+    connect(store, "A");
+    const s = store.getState().piRpc.sessions.A;
+    const scope = {
+      sessionId: "A",
+      connectionGeneration: s.connectionGeneration,
+      contextGeneration: s.contextGeneration,
+    };
+    const accepted = {
+      state: "known" as const,
+      capacity: 100000,
+      occupied: 25000,
+      sampledAt: 1234,
+      estimate: estimateContext([]),
+    };
+    const receive = (value: Parameters<typeof contextCompositionReceived>[0]["value"]) =>
+      store.dispatch(contextCompositionReceived({ ...scope, value }));
+    receive(accepted);
+    for (const state of ["stale", "updating", "unavailable"] as const) {
+      receive({ state, reason: "synthetic-failure", occupied: 99999, sampledAt: 9999 });
+      expect(store.getState().piRpc.sessions.A.contextComposition).toMatchObject({
+        ...accepted,
+        state,
+      });
+    }
+    receive({ ...accepted, occupied: -1 });
+    expect(store.getState().piRpc.sessions.A.contextComposition).toMatchObject({
+      occupied: 25000,
+      sampledAt: 1234,
+      state: "unavailable",
+    });
+    for (const occupied of [10000, 0]) {
+      receive({ ...accepted, occupied, sampledAt: 2345 });
+      expect(store.getState().piRpc.sessions.A.contextComposition).toMatchObject({
+        occupied,
+        sampledAt: 2345,
+        state: "known",
+      });
+    }
   });
   it("Redux rejects model/path and reconnect ABA, removed sessions and foreign capacity; keeps only aggregates", () => {
     const store = createTestStore();

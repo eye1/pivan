@@ -144,7 +144,10 @@ describe("capacity reconciliation", () => {
       expect(projectContext({ ...sample(100, 0), occupied: value as number })).toBeNull();
       expect(projectContext({ ...sample(100, 0), capacity: value as number })).toBeNull();
     }
-    expect(projectContext({ ...sample(100, 1), state: "stale" })).toBeNull();
+    for (const state of ["stale", "updating", "unavailable"] as const) {
+      expect(projectContext({ ...sample(100, 1), state })).toEqual(projectContext(sample(100, 1)));
+      expect(projectContext({ state })).toBeNull();
+    }
   });
   it("exposes overflow while clamping only the chart", () => {
     const value = projectContext(sample(100, 150))!;
