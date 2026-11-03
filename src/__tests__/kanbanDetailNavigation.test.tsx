@@ -47,7 +47,6 @@ function NavigationComposition() {
         <EditorKanbanBoard
           hideBoard={board.hide}
           onFilterToolbarStateChange={board.onFilterToolbarStateChange}
-          onRemoteCiRepair={noop}
           onReviewProposal={async () => {}}
         />
       ) : (

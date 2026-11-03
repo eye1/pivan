@@ -331,6 +331,7 @@ pub(crate) struct PiRpcStartup<'a> {
     pub(crate) session_file_path: Option<&'a str>,
     pub(crate) successor_request_id: Option<&'a str>,
     pub(crate) task_start_claim: Option<&'a crate::task_start::StartClaim>,
+    pub(crate) repair_start_key: Option<&'a str>,
     pub(crate) notification_only: bool,
     pub(crate) creator_claim: Option<&'a crate::task_start::StartClaim>,
 }
@@ -349,6 +350,7 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
         session_file_path,
         successor_request_id,
         task_start_claim,
+        repair_start_key,
         notification_only,
         creator_claim,
     } = startup;
@@ -356,6 +358,7 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
         && (session_prompt.is_some()
             || successor_request_id.is_some()
             || task_start_claim.is_some()
+            || repair_start_key.is_some()
             || creator_claim.is_some()
             || session_file_path.is_none())
     {
@@ -380,7 +383,7 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
             crate::task_start::check_worker_controls(task)?;
         }
     }
-    if successor_request_id.is_some() || task_start_claim.is_some() {
+    if successor_request_id.is_some() || task_start_claim.is_some() || repair_start_key.is_some() {
         let task = shell_context
             .as_ref()
             .and_then(|context| context.task_path.as_deref())
@@ -414,6 +417,7 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
             session_file_path,
             successor_request_id,
             task_start_claim,
+            repair_start_key,
             notification_only,
             creator_claim,
         },
@@ -659,8 +663,16 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
             session_file_path,
             successor_request_id,
             task_start_claim,
+            repair_start_key,
             ..
         } = self.startup;
+        if repair_start_key.is_some()
+            && (task_start_claim.is_some()
+                || successor_request_id.is_some()
+                || self.startup.creator_claim.is_some())
+        {
+            return Err("Repair Start cannot carry another origin; no authority fallback".into());
+        }
         let state = &self.state;
         let shell_context = &self.shell_context;
         let workspace_root = &self.workspace_root;
@@ -725,6 +737,21 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
                 session_file_path.ok_or("Missing successor session identity")?,
                 || spawn(None),
             )?
+        } else if let Some(key) = repair_start_key {
+            if current_workspace_root()? != *workspace_root {
+                return Err("repair workspace changed before native Start".into());
+            }
+            crate::task_start::begin_repair(
+                workspace_root,
+                key,
+                shell_context
+                    .as_ref()
+                    .and_then(|context| context.task_path.as_deref())
+                    .ok_or("Missing repair task context")?,
+                session_id,
+                session_file_path.ok_or("Missing repair session identity")?,
+            )?;
+            spawn(None)?
         } else {
             spawn(None)?
         };

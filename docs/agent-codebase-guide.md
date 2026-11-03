@@ -196,6 +196,13 @@ Use these durable routes before broad searches:
 
 Ordinary questionnaires automatically show **Additional comments (optional)** below their questions, including legacy `repohub-questionnaire` blocks and native fallback widgets. No payload flag is needed. Submission still requires every answer (and nonblank active Other text); it sends one `Questionnaire answers:` message with the existing answer lines. Nonblank commentary is outer-trimmed and appended as `\n\nAdditional comments:\n<comment>`, preserving internal line breaks. Blank commentary leaves the message unchanged. Commentary shares the session/instance draft lifetime: retained across tab/session switches, cleared on manual/stale/container collapse or session close, never persisted across app restarts. Confirmation questionnaires retain their separate confirm-or-comment behavior and do not display this additional field.
 
+Remote CI Repair's deterministic complete packet is owned by
+`runtime/agent/remote_ci_repair_tasks.py` / `remote_ci_repair_packet.py` under
+`tools/pivan-harness/`, with typed app/native inspection/publication/Start commitment.
+`EditorKanban` composes the explicit failed-job gesture with normal Kanban Start;
+no ordinary launch hook or forged guided receipt remains. The retained diagnostic
+prompt ID is not a launch contract. See [the owning-task contract](monitoring-workflows.md#explicit-remote-ci-repair-t1250).
+
 For task assignment semantics, keep this section as source routing and link to [`integration-event-sources.md#task-assignment-and-activation`](integration-event-sources.md#task-assignment-and-activation) instead of duplicating the event decision matrix.
 
 ## State ownership and restart philosophy

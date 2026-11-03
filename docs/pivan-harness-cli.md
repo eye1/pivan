@@ -1025,6 +1025,19 @@ remote/primary state before explicit reconciliation.
 See [retained-content recovery](git-workflows.md#retained-content-publication-and-primary-reconciliation)
 for existing local commits; another task stub is not a publication workaround.
 
+### Deterministic repair formation
+
+The explicit Remote CI Repair UI uses narrow [app operations](app-operations.md#deterministic-owning-remote-ci-repair-t1545),
+not a new agent command or guided LLM planner. It expands the complete ordinary
+packet at this same canonical reservation/publication boundary and validates it
+before exposure. Git-private logical records bind one verified original/repository/
+run/attempt/job across concurrent clicks, pending publication and restart. Unknown
+allocation/Start cannot replay. Create-only is Not started/no worker; create-and-start
+uses an exact native publication key through ordinary Start, not a synthetic guided
+origin. Normal source setup/scratch/PR/CI/finalization bind the new task. Existing
+nonexclusive resources are not adopted. Matching app/helper/UI is required; source
+merge performs no installed update, historical migration or live repair.
+
 ## Task creation index-lock recovery
 
 Canonical creation and native managed mutation share the Git-common-directory

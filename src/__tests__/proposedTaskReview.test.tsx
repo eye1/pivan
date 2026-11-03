@@ -393,7 +393,6 @@ describe("connected proposal review presentation", () => {
           {visible && (
             <EditorKanbanBoard
               hideBoard={noop}
-              onRemoteCiRepair={noop}
               onFilterToolbarStateChange={noop}
               onReviewProposal={actions.reviewTaskProposal}
               openProposalReviewTaskPaths={actions.openProposalReviewTaskPaths}

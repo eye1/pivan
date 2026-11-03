@@ -13,14 +13,12 @@ import type { PiSessionOverrides } from "../../../lib/piSessionOverrides";
 import type { MultiRepoGitStatus } from "../../../shared/git";
 import type { TaskSummary } from "../../../types";
 import type { WorkspaceCiMonitorRecord } from "../../../shared/monitoring";
-import type { KanbanRemoteCiRequest } from "../../../shared/kanban";
 import {
   buildEpicAssistantPiSessionLabel,
   buildEpicAssistantPiSessionName,
 } from "../../../lib/newPiSessionModes";
 import { buildWorkspaceEpicAssistantPrompt } from "../prompts/epicAssistantPrompt";
 import { buildEpicPiRpcShellContext } from "../../../lib/piRpcShellContext";
-import { buildRemoteCiRepairPrompt } from "../../monitoring/prompts/remoteCiRepairPrompt";
 import { buildWorkspaceHarnessSyncRepairPrompt } from "../prompts/harnessSyncRepairPrompt";
 import { buildWorkspaceLocalHarnessCheckRepairPrompt } from "../../monitoring/prompts/localHarnessCheckRepairPrompt";
 import type { HarnessDivergenceIndicatorView } from "../../../shared/git";
@@ -262,26 +260,6 @@ export function useEditorPiSessionLaunchActions({
     [allReposGitStatus, harnessDivergenceIndicator, startOrdinaryPiSession, workspaceRoot],
   );
 
-  const startRemoteCiRepairPiSession = useCallback(
-    async (task: TaskSummary, request: KanbanRemoteCiRequest) => {
-      const prompt = await buildRemoteCiRepairPrompt({
-        workspaceRoot,
-        task,
-        request,
-        run:
-          task.kanban?.remoteCi?.runHistory
-            .filter((item) => item.requestIds.includes(request.requestId))
-            .slice(-1)[0] ?? null,
-      });
-      startOrdinaryPiSession({
-        label: `Remote CI repair · ${task.id}`,
-        sessionName: `Remote CI repair · ${task.id}`,
-        initialPrompt: prompt,
-      });
-    },
-    [startOrdinaryPiSession, workspaceRoot],
-  );
-
   const reviewTaskProposal = useCallback(
     async (task: TaskSummary) => {
       proposalReviewContext(workspaceRoot, task);
@@ -407,7 +385,6 @@ export function useEditorPiSessionLaunchActions({
       cancel: cancelLocalHarnessCheckRepairSession,
       start: startLocalHarnessCheckRepairPiSession,
     },
-    startRemoteCiRepair: startRemoteCiRepairPiSession,
     reviewTaskProposal,
     openProposalReviewTaskPaths,
   };

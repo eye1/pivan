@@ -16,8 +16,10 @@ Background creator delegation (T1443): [public input, lifetime and authority](ta
   a workspace). The provider owns pending tabs, draft identity, selection/focus and
   portal placement; it does not recreate the portal or introduce persisted state.
 - `features/session-launch/hooks/useEditorPiSessionLaunchActions.ts` and `ui/`
-  own intake/mode gestures, cancellation, repair/epic launch adapters. Their names
-  and callback contracts are unchanged. Cancelling intake starts nothing.
+  own intake/mode gestures, cancellation, local Check/harness-sync repair and epic
+  launch adapters. Cancelling intake starts nothing. Remote CI Repair no longer
+  enters ordinary launch: app-level `EditorKanban` composes its deterministic owning
+  task publication with normal Kanban Start; see [repair ownership](monitoring-workflows.md#explicit-remote-ci-repair-t1250).
 - `domain/shellModel.ts` owns tab merge/selection/close policy. Naming transactions
   live in `adapters/sessionNaming.ts`, retaining native mutation serialization and
   confirmed-name authority; no new display-name state is introduced.

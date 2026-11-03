@@ -305,6 +305,7 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
     guidedReady,
     successorRequestId,
     taskStartClaim,
+    repairStartKey,
   }: KanbanStartRequest) {
     let claimToken: string | undefined;
     let launchAttempted = false;
@@ -410,6 +411,7 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
           sessionContext: buildTaskPiRpcShellContext(task),
           ...(successorRequestId ? { successorRequestId } : {}),
           ...(taskStartClaim ? { taskStartClaim } : {}),
+          repairStartKey,
         });
       } catch (error) {
         if (!(error instanceof PiRpcPreSpawnRejection) || error.sessionId !== rpcSessionId) {

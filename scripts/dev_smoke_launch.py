@@ -172,22 +172,26 @@ def source_harness_probe(env: dict[str, str]) -> dict:
             "probe": {"status": "passed", "version": version, "appCapabilities": True}}
 
 
-def install_source_harness(run: Path, selection: dict, env: dict[str, str]) -> None:
+def install_source_harness(run: Path, selection: dict, env: dict[str, str], *, repair_fixture=False) -> None:
     adapter = run / "bin/pivan-harness"
     dispatch = run / "bin/source-harness.py"
     marker = run / "harness-invocation.json"
     selection.update(adapter=str(adapter), invocationMarker=str(marker))
+    entry = selection["cli"]
+    if repair_fixture:
+        entry = str(REPO / "tools/pivan-harness/tests/fixtures/remote_ci_repair_app.py")
+        selection["providerFixture"] = entry
     # Fixed-size last-dispatch evidence, not an argv/payload audit. exec preserves
     # stdin, output, signals and exit status, including the native parent stream.
     dispatch.write_text(
         "import json, os, pathlib, sys\n"
-        f"python = {selection['python']!r}\ncli = {selection['cli']!r}\nmarker = pathlib.Path({str(marker)!r})\n"
+        f"python = {selection['python']!r}\ncli = {selection['cli']!r}\nentry = {entry!r}\nmarker = pathlib.Path({str(marker)!r})\n"
         "record = dict(cli=cli, python=python, pid=os.getpid(), parentPid=os.getppid(), "
         "kind='app' if sys.argv[1:2] == ['app'] else 'cli', event='dispatch')\n"
         "pending = marker.with_suffix('.' + str(os.getpid()) + '.pending')\n"
         "pending.write_text(json.dumps(record) + '\\n', encoding='utf-8')\n"
         "pending.replace(marker)\n"
-        "os.execv(python, [python, '-E', '-s', '-B', cli, *sys.argv[1:]])\n", encoding="utf-8")
+        "os.execv(python, [python, '-E', '-s', '-B', entry if sys.argv[1:2] == ['app'] else cli, *sys.argv[1:]])\n", encoding="utf-8")
     adapter.write_text(f"#!/bin/sh\nexec {shlex.quote(selection['python'])} -I -B {shlex.quote(str(dispatch))} \"$@\"\n", encoding="utf-8")
     adapter.chmod(0o700)
     env["PIVAN_APP_OPERATIONS_CLI"] = str(adapter)
@@ -436,6 +440,7 @@ def start_admitted(args, target: Path | None, build_fd: int) -> int:
             "guided-prompt-capture": ("guided_prompt_capture_rpc_driver.py", "# Disposable guided-prompt capture workspace\n"),
             "task-created": ("task_created_rpc_driver.py", "# Disposable task-created smoke workspace\n"),
             "task-ready": ("task_ready_rpc_driver.py", "# Disposable task-created smoke workspace\n"),
+            "remote-ci-repair": ("task_ready_rpc_driver.py", "# Disposable task-created smoke workspace\n"),
             "task-create-session": ("task_create_session_rpc_driver.py", "# Disposable task-created smoke workspace\n"),
         }
         driver, marker = drivers[fixture_name]
@@ -461,7 +466,10 @@ def start_admitted(args, target: Path | None, build_fd: int) -> int:
     (run / "bin/python3").symlink_to(sys.executable)
     env["PATH"] = str(run / "bin") + os.pathsep + env["PATH"]
     if harness is not None:
-        install_source_harness(run, harness, env)
+        install_source_harness(run, harness, env, repair_fixture=fixture_name == "remote-ci-repair")
+    if fixture_name == "remote-ci-repair":
+        subprocess.run([str(Path(sys.executable).resolve()), "-B", str(REPO / "tools/pivan-harness/tests/fixtures/remote_ci_repair_app.py"),
+                        "--environment", str(run), str(fixture)], check=True, env=env, cwd=REPO)
     if rpc_driver is not None:
         adapter = run / "bin/pi"
         adapter.write_text(f"#!/bin/sh\nexec {shlex.quote(str(Path(sys.executable).resolve()))} -B {shlex.quote(str(rpc_driver.resolve()))} \"$@\"\n")
@@ -527,7 +535,7 @@ def main() -> int:
     launch.add_argument("--task-path", help="explicit managed task identity; resolve evidence/disposable with source tooling")
     launch.add_argument("--source-harness", action="store_true", help="use and probe only this checkout's source harness (no installed fallback)")
     launch.add_argument("--present-window", action="store_true", help="opt in to visible/focused dev startup without always-on-top; readiness is not a live-smoke pass")
-    launch.add_argument("--rpc-fixture", choices=("pi-fidelity", "simple-kanban", "operator-messages", "guided-prompt-capture", "task-created", "task-ready", "task-create-session"), help="explicit disposable provider-free fixture; never inherited")
+    launch.add_argument("--rpc-fixture", choices=("pi-fidelity", "simple-kanban", "operator-messages", "guided-prompt-capture", "task-created", "task-ready", "task-create-session", "remote-ci-repair"), help="explicit disposable provider-free fixture; never inherited")
     launch.add_argument("--port", type=int, required=True)
     launch.add_argument("--hmr-port", type=int)
     launch.add_argument("--bridge-port", type=int, required=True)

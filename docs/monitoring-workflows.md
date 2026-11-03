@@ -66,8 +66,9 @@ clamp above their default hard maxima (8, 12 and 2,400 respectively), and use th
 default for negative, NaN or infinite values. Zero retains no entries/error payload
 and explicitly reports omission, never genuine absence. The error payload limit
 is further reduced when needed to fit its complete 2,400-unit contribution.
-These display rules do not transfer Remote CI's dedicated repair exception to
-local Check or sync, or change launch selection, ownership, history or authority.
+Diagnostic formatting grants no ticket, Start or delivery exception. Local Check
+and sync retain their own launch contracts; selection, ownership, history and
+authority are independent of supplied text.
 
 ## Local Remote CI validator reuse (T1390)
 
@@ -706,53 +707,65 @@ install and ordinary live observation remain separately authorized.
 
 ## Explicit Remote CI Repair (T1250)
 
-An operator's explicit Remote CI Repair launch starts an ordinary named Pi session,
-not a task Start/Resume or automatic repair worker. The compiled
-`src-tauri/harness-prompts/remote-ci-repair.md` is authoritative; the public builder
-inserts selected request and matching latest run-history evidence in one pass.
-Workspace prompt copies are not overrides. A compatible rebuilt/released app is
-required for new sessions to receive changed instructions; running sessions and
-installed apps are not rewritten by source delivery.
+T1545 replaces the forward unowned-session exception with deterministic **ordinary
+owning tasks**. Task Details offers failed-job selection only for a failed request,
+not an unavailable snapshot. Native/helper inspection freshly binds the original
+canonical task, catalog clone/provider repository, workflow/head/branch, current
+positive run attempt and complete provider job evidence. Duplicate labels show job
+IDs; stale, recovered, unavailable, ambiguous and unrepresentable startup failures
+refuse before allocation. External evidence remains bounded literal data.
 
-The session restores broken shared CI promptly: bounded diagnosis leads directly
-to localized necessary code/test/fixture/workflow repair, relevant validation/smoke
-and delivery, not a diagnosis-only request for another ticket. This dedicated
-operator-scoped exception needs no new repair ticket or reopening even when the
-linked original task is Done. Its original task anchors provenance/scratch only.
-Manual bookkeeping is one truthful after-action append to that task's trace with
-failed request/run/SHA/check, diagnosis, changes/commit/PR, actual validation and
-remote results, remaining gate and next action. Do not manually mutate its
-checklist/plan/Kanban/scheduler/terminal reports/lifecycle or run general task-state
-sweep/finalization against it. Done remains Done; app-owned observations continue.
+Choose **Create repair task only** or **Create and start repair task** explicitly.
+The narrow [typed app operations](app-operations.md#deterministic-owning-remote-ci-repair-t1545)
+expand a maintained complete plan/checklist/tech-spec/trace and ordinary schema-v1
+configuration through canonical reservation/publication and normal validators.
+Diagnosis stays unknown; no LLM planning session, guessed cause or passing result is
+required. Creation alone leaves Not started with no worker/source allocation.
 
-Validation is focused-first and gate-aware, including emergencies: reproduce where
-safe, make the smallest necessary repair, then run the failing test, deterministic
-regression and cheap relevant guards. Before delivery review whole-branch/incoming
-and local/environment impact; distinguish test-only from production/shared/runtime
-changes and retain only source-qualified unchanged evidence. Explain costly
-escalations by affected invariant or explicit requirement/policy owner, not a
-classifier label or main advancement alone. Urgency grants no exemption from full,
-platform, build/artifact or smoke gates, including an applicable native assembly
-rule; a substantive exemption needs scoped approval first. The repository's
-[validation/adaptive policy](development-testing.md#validation) owns requirements;
-focused success is not a final-profile pass. Report source, results, retained basis
-and limits. Independent local sufficiency keeps hosted CI asynchronous; reliance on
-replacement coverage requires actual source-relevant success, never pending/red/
-unknown/skipped/unavailable or a poll loop. Existing task-linked registration and
-the trace-only bookkeeping boundary above remain unchanged.
+A Git-private logical request binds workspace/original directory identity,
+repository, run, attempt and exact failed job. Concurrent clicks/restart/partial
+publication preserve one allocation and canonical publication/attempt identity.
+Unknown/pending is not published or started; reconciliation observes the same
+identity, never blindly reserves or pushes again. A create-only result points to
+its ordinary Kanban Start; duplicate formation never silently adds Start consent.
 
-Prefer safe isolated, non-force direct main delivery only after current repository
-rules and protections positively permit it. Protected/disallowed/unknown permission
-falls back to an isolated feature worktree and normal PR without a routine approval
-turn merely to choose the PR route. Review/checked-merge/HITL/failed-check gates,
-Stop/Pause, credentials/network, native ownership/write exclusions, helper refusals
-and scope boundaries still bind. No shared-primary edits, protection changes/bypass,
-force-main push, test suppression, manual deploy/release or unrelated dispatch/cancel.
-Repair deterministic failures; a single unchanged transient retry requires evidence
-and existing policy. Registered hosted CI remains asynchronous when sufficient local
-coverage does not rely on it; retain actual pending/red facts and protection refusals.
-This launch does not delegate unattended queued merge or turn notifications into
-execution consent. Ambiguous behavior or material expansion requires clarification.
+Create-and-start uses the existing Kanban dispatcher, not ordinary Pi launch or
+counterfeit guided/message provenance. The native startup envelope carries one
+repair publication key backed by native live-only gesture memory, never restored
+from retained files. Under existing native worker/start exclusion it consumes that
+intent once and rechecks
+the published directory binding/readiness, current original/repair Stop/Pause and
+exact scheduler/RPC/session linkage, then fsyncs one commitment before normal spawn.
+Only the existing positive prompt acknowledgment promotes In progress. Lost replies,
+rejected/cancelled/uncertain Start and capability skew retain the published task and
+exact session/request; there is no fallback or restart replay. Inspect its ordinary
+Kanban/session and use Resume for an existing worker. Commitment is not confirmation.
+
+The repair owns explicit source setup, categorized scratch, repository/PR/CI and
+normal attributed completion. Its own closure controls retention; the original task
+is provenance only, even when Done/overdue. Preserve its lifecycle, controls and
+failed history; independent app observations may still refresh diagnostic facts.
+Old nonexclusive resources are never upgraded by reuse or attached to the original
+or improvement task. No historical adoption/migration, live disposal, installed
+patch/update/restart, workflow rerun/cancellation or manual deploy/release is granted.
+
+Validation remains focused-first, smallest-sufficient and gate-aware, including
+emergencies (T1535): diagnose/reproduce safely, make the smallest necessary repair,
+then failing test/regression/cheap guards. After current-base synchronization review
+whole-branch/incoming/local/environment impact and retain only source-qualified
+unchanged evidence. Explain expensive escalation by affected invariant or concrete
+full-profile/local-only/platform/build/artifact/smoke policy, not a classifier/main
+advance alone; urgency waives none. Use feature worktree/normal PR/checked delivery,
+never the retired direct-main exception. Hosted replacement coverage must actually
+pass; pending/red/unknown/skipped/unavailable is not green, and no Pi polling loop
+manufactures it. Current gates, protections, native controls, credentials and scope
+restrictions remain independent; Done/notifications grant no follow-on authority.
+
+Matching app/helper/UI/template delivery is required. Existing sessions, receipts,
+original tasks and installed apps are not converted by source delivery. The retained
+compiled diagnostic asset now refuses implementation without an owning task; its
+legacy ID/builder remains readable but is no longer a launch route. Already-running
+historical sessions keep their saved contract; source delivery rewrites no history.
 
 ## Remote failure notifications (T1041)
 

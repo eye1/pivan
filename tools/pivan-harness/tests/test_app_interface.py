@@ -73,6 +73,12 @@ def test_independent_adapter_preserves_structured_domain_results(tmp_path, opera
         payload = {"taskPath": str(task)}
     if operation == "task.publication-reconcile":
         payload = {"requestPath": str(root / "pending-request.json"), "origin": "native-fixture"}
+    if operation == "remote-ci.repair-start":
+        payload = {"taskPath": str(task), "key": "a" * 64, "rpcSessionId": "exact", "sessionPath": str(root / "worker.jsonl")}
+    if operation in ("remote-ci.repair-inspect", "remote-ci.repair-create"):
+        payload = {"taskPath": str(task), "requestId": "selected"}
+        if operation == "remote-ci.repair-create":
+            payload.update(selection="exact-failed-job", action="create-only")
     if operation == "retention.sweep":
         payload = {"parentPid": str(os.getppid())}
     if operation.startswith("source-worktree."):

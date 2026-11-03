@@ -218,6 +218,45 @@ checks. Use synthetic inputs only; captures remain local scratch, never uploads.
 This fixture proves dispatch/settlement and absence of operational effects, not
 creator behavior, image decoding or actual implementation autostart.
 
+#### Deterministic owning Remote CI Repair (T1545)
+
+Use the fixed source-only `--rpc-fixture remote-ci-repair` with `--source-harness`.
+It requires the same exact disposable marker as task-ready and substitutes only
+provider query/Pi transport. Native/helper/catalog verification, real local Git
+reservation/publication, exact native Start commitment, normal dispatcher/positive
+prompt acknowledgment and refusal remain real. No live provider or worker, original
+lifecycle rewrite, receipt adoption or disposal is smoke input.
+
+```bash
+python3 tools/pivan-harness/tests/fixtures/task_created_rpc_driver.py --prepare "$PIVAN_TASK_SCRATCH/disposable/repair-smoke"
+env -u BASH_ENV -u ENV scripts/launch_dev_smoke.sh start \
+  --scratch "$PIVAN_TASK_SCRATCH" --task-path "$PIVAN_TASK_PATH" \
+  --workspace "$PIVAN_TASK_SCRATCH/disposable/repair-smoke/scenario/ws" \
+  --instance repairsmoke --port 15545 --hmr-port 15546 --bridge-port 18545 \
+  --source-harness --rpc-fixture remote-ci-repair
+python3 scripts/smoke_remote_ci_repair.py "$PIVAN_TASK_SCRATCH/disposable/repair-smoke" \
+  --evidence "$PIVAN_TASK_SCRATCH/evidence/repair-smoke" --bridge-port 18545
+env -u BASH_ENV -u ENV scripts/launch_dev_smoke.sh stop \
+  --run-dir "$PIVAN_TASK_SCRATCH/disposable/repairsmoke"
+```
+
+Use fresh fixture/instance/ports for another run. The script uses ordinary Show all
+to expose the synthetic Done original, then asserts duplicate-label job IDs, Cancel,
+create-and-start/normal lifecycle, same-identity replay without another worker,
+create-only/no worker, stale-attempt refusal, and a real wrong-primary pre-allocation
+refusal retaining a visible logical request ID. Only the disposable fixture branch
+is temporarily switched and restored; the canonical guard refuses before reservation
+or push, with no unsafe source publication.
+It stores bounded
+bridge evidence, actual Git/private-record/scheduler proof and captures for inspection.
+A diagnostic error may be refreshed independently by the real observer; authored
+original packet, lifecycle, controls, failure association and history must remain
+unchanged. `--verify-only` observes the retained same fixture without replaying effects.
+Read the images and record local smoke assets; source fixtures prove neither real
+GitHub/Pi behavior, trusted native input nor installed adoption. Separate disposable
+resource fixtures prove owning receipts/categories/closure and nonexclusive reuse
+refusal without live resource deletion.
+
 #### Scheduler presentation smoke (T1247)
 
 On a disposable development/full-bridge app, `raw '{"type":"scheduler-smoke"}'`
