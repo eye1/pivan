@@ -15,15 +15,97 @@ pub(crate) struct Category {
     allocated_bytes: Option<u64>,
     status: &'static str,
     issues: u32,
+    observed_at: Option<i64>,
+    attempted_at: Option<i64>,
+    attempt_status: &'static str,
+    retained: bool,
+    stale: bool,
+    reasons: Vec<&'static str>,
+    #[serde(skip)]
+    attempted: bool,
+    #[serde(skip)]
+    attempt_order: u64,
 }
 impl Category {
+    fn unknown() -> Self {
+        Self {
+            allocated_bytes: None,
+            status: "unavailable",
+            attempt_status: "unvisited",
+            attempted: false,
+            ..Self::empty()
+        }
+    }
     fn empty() -> Self {
         Self {
             allocated_bytes: Some(0),
             status: "complete",
             issues: 0,
+            observed_at: None,
+            attempted_at: None,
+            attempt_status: "complete",
+            retained: false,
+            stale: false,
+            reasons: vec![],
+            attempted: true,
+            attempt_order: 0,
         }
     }
+}
+
+/// Scratch is one traversal with two outputs. The neediest row selects its slot.
+fn work_order(previous: &[Category; 6]) -> [usize; 5] {
+    let key = |i: usize| {
+        let row = &previous[i];
+        (
+            row.allocated_bytes.is_some(),
+            // Failed/partial refreshes rotate by attempt recency without falsifying
+            // the retained value's observation time or repeatedly blocking older peers.
+            if row.retained {
+                row.observed_at.max(row.attempted_at)
+            } else {
+                row.observed_at
+            }
+            .unwrap_or(i64::MIN),
+            row.attempt_order,
+            i,
+        )
+    };
+    let mut order = [0, 1, 2, 3, 5];
+    order.sort_by_key(|&i| if i == 5 { key(4).min(key(5)) } else { key(i) });
+    order
+}
+
+fn merge_category(previous: &Category, mut next: Category, at: i64, attempt: u64) -> Category {
+    next.attempt_status = if next.attempted {
+        next.status
+    } else {
+        "unvisited"
+    };
+    next.attempted_at = if next.attempted {
+        Some(at)
+    } else {
+        previous.attempted_at
+    };
+    next.attempt_order = if next.attempted {
+        attempt
+    } else {
+        previous.attempt_order
+    };
+    next.observed_at = next.allocated_bytes.map(|_| at);
+    // Incomplete observations cannot replace a complete value or a better lower bound.
+    if next.status != "complete"
+        && previous.allocated_bytes.is_some()
+        && (previous.status == "complete"
+            || next.allocated_bytes.is_none()
+            || previous.allocated_bytes >= next.allocated_bytes)
+    {
+        next.allocated_bytes = previous.allocated_bytes;
+        next.observed_at = previous.observed_at;
+        next.status = previous.status;
+        next.retained = true;
+    }
+    next
 }
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -46,6 +128,7 @@ struct State {
     next_at: Option<Instant>,
     worker_started: bool,
     shutdown: bool,
+    attempts: u64,
 }
 #[derive(Default)]
 struct Owner {
@@ -72,11 +155,7 @@ impl StorageUsageState {
             refreshing: true,
             stale: false,
             duration_ms: 0,
-            categories: std::array::from_fn(|_| Category {
-                allocated_bytes: None,
-                status: "unavailable",
-                issues: 0,
-            }),
+            categories: std::array::from_fn(|_| Category::unknown()),
             error: None,
         });
         if !state.worker_started {
@@ -119,6 +198,13 @@ impl StorageUsageState {
             .lock()
             .map(|state| {
                 state.snapshot.clone().map(|mut snapshot| {
+                    let now = chrono::Utc::now().timestamp_millis();
+                    for row in &mut snapshot.categories {
+                        row.stale = row.retained
+                            || row
+                                .observed_at
+                                .is_some_and(|at| now.saturating_sub(at) >= 600_000);
+                    }
                     snapshot.stale = state
                         .next_at
                         .is_some_and(|at| Instant::now().saturating_duration_since(at) >= INTERVAL);
@@ -136,7 +222,7 @@ fn current(state: &State, root: &PathBuf, generation: u64) -> bool {
     state.root.as_ref() == Some(root) && state.generation == generation && !state.shutdown
 }
 fn run(owner: Arc<Owner>) {
-    run_with(owner, Instant::now, |root, cancelled| {
+    run_with(owner, Instant::now, |root, cancelled, order| {
         let repositories = crate::workspace_ops::pivan_repositories_root();
         let worktrees = crate::workspace_ops::pivan_worktrees_root();
         let proof = crate::app_operations::call_cancellable(
@@ -148,12 +234,13 @@ fn run(owner: Arc<Owner>) {
             serde_json::from_value::<scan::Proof>(value)
                 .map_err(|e| format!("Disposable proof unavailable: {e}"))
         });
-        scan::measure(
+        scan::measure_ordered(
             root,
             repositories.as_deref(),
             worktrees.as_deref(),
             proof,
             cancelled,
+            order,
         )
     });
 }
@@ -163,10 +250,10 @@ fn run(owner: Arc<Owner>) {
 fn run_with(
     owner: Arc<Owner>,
     now: impl Fn() -> Instant,
-    measure: impl Fn(&std::path::Path, &AtomicBool) -> [Category; 6],
+    measure: impl Fn(&std::path::Path, &AtomicBool, [usize; 5]) -> [Category; 6],
 ) {
     loop {
-        let (root, generation, cancelled) = {
+        let (root, generation, cancelled, previous, ordinal) = {
             let Ok(mut state) = owner.state.lock() else {
                 return;
             };
@@ -195,7 +282,19 @@ fn run_with(
             let Some(root) = state.root.clone() else {
                 continue;
             };
-            (root, state.generation, state.cancellation.clone())
+            let previous = state
+                .snapshot
+                .as_ref()
+                .map(|s| s.categories.clone())
+                .unwrap_or_else(|| std::array::from_fn(|_| Category::unknown()));
+            state.attempts = state.attempts.saturating_add(1);
+            (
+                root,
+                state.generation,
+                state.cancellation.clone(),
+                previous,
+                state.attempts,
+            )
         };
         let observer = crate::scheduler_observations::observe(
             "storage-usage",
@@ -205,7 +304,7 @@ fn run_with(
         );
         let attempt = observer.start();
         let started = Instant::now();
-        let categories = measure(&root, &cancelled);
+        let categories = measure(&root, &cancelled, work_order(&previous));
         let complete = categories.iter().all(|c| c.status == "complete");
         let Ok(mut state) = owner.state.lock() else {
             return;
@@ -214,10 +313,14 @@ fn run_with(
             observer.finish(attempt, "cancelled");
             continue;
         }
+        let observed_at = chrono::Utc::now().timestamp_millis();
+        let categories = std::array::from_fn(|i| {
+            merge_category(&previous[i], categories[i].clone(), observed_at, ordinal)
+        });
         state.next_at = Some(now() + INTERVAL);
         state.snapshot = Some(Snapshot {
             workspace_root: root.to_string_lossy().into_owned(), generation,
-            observed_at: Some(chrono::Utc::now().timestamp_millis()), refreshing: false, stale: false,
+            observed_at: Some(observed_at), refreshing: false, stale: false,
             duration_ms: started.elapsed().as_millis().min(u64::MAX as u128) as u64,
             error: (!complete).then(|| "Some allocated usage is incomplete or unavailable; estimates are not complete totals.".into()),
             categories,
@@ -230,6 +333,91 @@ fn run_with(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unknown_oldest_and_failed_ties_rotate_by_actual_attempt() {
+        let mut rows = std::array::from_fn(|_| Category::unknown());
+        assert_eq!(work_order(&rows), [0, 1, 2, 3, 5]);
+        let failed = Category {
+            attempted: true,
+            ..Category::unknown()
+        };
+        rows[0] = merge_category(&rows[0], failed.clone(), 100, 1);
+        assert_eq!(work_order(&rows), [1, 2, 3, 5, 0]);
+        for row in &mut rows {
+            *row = merge_category(row, Category::empty(), 200, 2);
+        }
+        rows[2].observed_at = Some(100);
+        rows[4].observed_at = Some(50);
+        assert_eq!(work_order(&rows), [5, 2, 0, 1, 3]);
+        rows[3] = Category::unknown();
+        assert_eq!(work_order(&rows)[0], 3);
+        rows[3] = merge_category(&rows[3], Category::empty(), 200, 2);
+        rows[4] = merge_category(
+            &rows[4],
+            Category {
+                status: "partial",
+                ..Category::empty()
+            },
+            300,
+            3,
+        );
+        assert_eq!(rows[4].observed_at, Some(50)); // display stays truthful
+        assert_eq!(work_order(&rows)[0], 2); // failed oldest does not monopolize
+    }
+
+    #[test]
+    fn merge_distinguishes_skipped_empty_partial_failure_and_retained_observation() {
+        let unknown = Category::unknown();
+        let skipped = merge_category(&unknown, Category::unknown(), 100, 1);
+        assert!(skipped.allocated_bytes.is_none());
+        assert!(skipped.observed_at.is_none());
+        assert!(skipped.attempted_at.is_none());
+        let empty = merge_category(&unknown, Category::empty(), 100, 1);
+        assert_eq!(empty.allocated_bytes, Some(0));
+        assert_eq!(empty.observed_at, Some(100));
+        let full = merge_category(
+            &unknown,
+            Category {
+                allocated_bytes: Some(4096),
+                ..Category::empty()
+            },
+            100,
+            1,
+        );
+        let partial = Category {
+            allocated_bytes: Some(512),
+            status: "partial",
+            reasons: vec!["time-budget"],
+            ..Category::empty()
+        };
+        let retained = merge_category(&full, partial.clone(), 200, 2);
+        assert_eq!(retained.allocated_bytes, Some(4096));
+        assert_eq!(retained.observed_at, Some(100));
+        assert_eq!(retained.attempted_at, Some(200));
+        assert_eq!(retained.attempt_status, "partial");
+        assert!(retained.retained);
+        assert_eq!(retained.reasons, ["time-budget"]);
+        let lower = merge_category(&unknown, partial, 200, 2);
+        assert_eq!(lower.allocated_bytes, Some(512));
+        assert_eq!(lower.observed_at, Some(200));
+        assert_eq!(lower.status, "partial");
+        let failed = merge_category(
+            &full,
+            Category {
+                attempted: true,
+                ..Category::unknown()
+            },
+            300,
+            3,
+        );
+        assert!(failed.retained);
+        assert_eq!(failed.observed_at, Some(100));
+        let replaced = merge_category(&full, Category::empty(), 400, 4);
+        assert!(!replaced.retained);
+        assert_eq!(replaced.allocated_bytes, Some(0));
+        assert_eq!(replaced.observed_at, Some(400));
+    }
     #[test]
     fn monotonic_completion_cooldown_never_catches_up() {
         let now = Instant::now();
@@ -274,7 +462,7 @@ mod tests {
             run_with(
                 shared,
                 || base + Duration::from_secs(time.load(Ordering::Acquire)),
-                |root, cancellation| {
+                |root, cancellation, _order| {
                     starts
                         .send((root.to_path_buf(), cancellation.load(Ordering::Acquire)))
                         .unwrap();
@@ -333,6 +521,31 @@ mod tests {
         release.send(()).unwrap();
         worker.join().unwrap();
         assert!(owner.snapshot().unwrap().is_none());
+    }
+    #[test]
+    fn passive_read_derives_row_staleness_independently_of_latest_scan() {
+        let owner = StorageUsageState::default();
+        owner.0.state.lock().unwrap().worker_started = true;
+        owner.select(PathBuf::from("/fixture/A")).unwrap();
+        let now = chrono::Utc::now().timestamp_millis();
+        {
+            let mut state = owner.0.state.lock().unwrap();
+            let snapshot = state.snapshot.as_mut().unwrap();
+            snapshot.observed_at = Some(now);
+            snapshot.categories[0] = Category {
+                observed_at: Some(now - 600_001),
+                ..Category::empty()
+            };
+            snapshot.categories[1] = Category {
+                observed_at: Some(now),
+                ..Category::empty()
+            };
+        }
+        let snapshot = owner.snapshot().unwrap().unwrap();
+        assert!(!snapshot.stale);
+        assert!(snapshot.categories[0].stale);
+        assert!(!snapshot.categories[1].stale);
+        assert!(!snapshot.categories[2].stale);
     }
     #[test]
     fn passive_reads_do_not_start_or_schedule() {

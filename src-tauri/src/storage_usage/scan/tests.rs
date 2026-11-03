@@ -132,7 +132,8 @@ fn proof_identity_carves_disposable_but_orphans_named_disposable_stay_evidence()
         stale[5].allocated_bytes.unwrap()
     );
     let unavailable = f.scan(Err("unsupported proof".into()));
-    assert_eq!(unavailable[4].status, "partial");
+    assert_eq!(unavailable[4].status, "unavailable");
+    assert!(unavailable[4].allocated_bytes.is_none());
     assert_eq!(unavailable[5].status, "partial");
     assert_eq!(unavailable[5].allocated_bytes, stale[5].allocated_bytes);
 }
@@ -187,7 +188,10 @@ fn unsafe_roots_overlap_symlink_ancestors_and_budgets_are_not_complete_zero() {
         &AtomicBool::new(false),
         0,
     );
-    assert!(result.iter().any(|c| c.status == "partial"));
+    assert!(result
+        .iter()
+        .all(|c| c.allocated_bytes.is_none() && !c.attempted));
+    assert!(result.iter().all(|c| c.reasons.contains(&"entry-budget")));
     let cancelled = measure(
         &f.workspace,
         Some(&f.repos),
@@ -195,7 +199,125 @@ fn unsafe_roots_overlap_symlink_ancestors_and_budgets_are_not_complete_zero() {
         proof(),
         &AtomicBool::new(true),
     );
-    assert_eq!(cancelled[2].status, "partial");
+    assert!(cancelled[2].allocated_bytes.is_none());
+    assert!(cancelled[2].reasons.contains(&"cancelled"));
+}
+
+#[test]
+fn ordered_exhaustion_makes_progress_without_freshening_skipped_rows() {
+    let f = Fixture::new();
+    fs::write(f.repos.join("primary/large"), vec![1; 8192]).unwrap();
+    let cancel = AtomicBool::new(false);
+    let mut rows = std::array::from_fn(|_| Category::unknown());
+    let first = measure_with_budget(
+        &f.workspace,
+        Some(&f.repos),
+        Some(&f.trees),
+        proof(),
+        &cancel,
+        (super::super::work_order(&rows), 1, MAX_TIME),
+    );
+    assert!(first[0].attempted);
+    assert!(!first[1].attempted);
+    assert!(first[2].allocated_bytes.is_none());
+    assert!(first[4].allocated_bytes.is_none());
+    fs::write(f.workspace.join("tmp/evidence"), vec![1; 4096]).unwrap();
+    let scratch_first = measure_with_budget(
+        &f.workspace,
+        Some(&f.repos),
+        Some(&f.trees),
+        proof(),
+        &cancel,
+        ([5, 0, 1, 2, 3], 1, MAX_TIME),
+    );
+    assert!(scratch_first[5].attempted);
+    assert_eq!(scratch_first[5].status, "partial");
+    assert!(scratch_first[4].allocated_bytes.is_none()); // unvisited carve is not a fresh zero
+    for i in 0..6 {
+        rows[i] = super::super::merge_category(&rows[i], first[i].clone(), 100, 1);
+    }
+    assert_eq!(super::super::work_order(&rows)[0], 1);
+    let second = measure_with_budget(
+        &f.workspace,
+        Some(&f.repos),
+        Some(&f.trees),
+        proof(),
+        &cancel,
+        (super::super::work_order(&rows), 1, MAX_TIME),
+    );
+    assert!(second[1].attempted);
+    assert!(!second[0].attempted);
+    let timed = measure_with_budget(
+        &f.workspace,
+        Some(&f.repos),
+        Some(&f.trees),
+        proof(),
+        &cancel,
+        ([5, 3, 2, 1, 0], usize::MAX, Duration::ZERO),
+    );
+    assert!(timed
+        .iter()
+        .all(|c| c.allocated_bytes.is_none() && !c.attempted));
+    assert!(timed.iter().all(|c| c.reasons.contains(&"time-budget")));
+    assert_eq!(MAX_TIME, Duration::from_secs(60));
+}
+
+#[test]
+fn reordered_shared_inodes_and_coupled_scratch_are_disjoint_even_after_partial_cycle() {
+    let f = Fixture::new();
+    let source = f.repos.join("primary/shared");
+    fs::write(&source, vec![4; 16384]).unwrap();
+    fs::hard_link(&source, f.workspace.join("epics/shared")).unwrap();
+    let target = f.workspace.join("tmp/disposable");
+    fs::create_dir(&target).unwrap();
+    fs::write(target.join("shared"), vec![3; 8192]).unwrap();
+    fs::hard_link(target.join("shared"), f.workspace.join("tmp/evidence-link")).unwrap();
+    let metadata = fs::metadata(&target).unwrap();
+    let make_proof = || {
+        Ok(Proof {
+            complete: true,
+            targets: vec![ProofTarget {
+                path: target.clone(),
+                device: metadata.dev(),
+                inode: metadata.ino(),
+            }],
+        })
+    };
+    let cancel = AtomicBool::new(false);
+    let scan = |order, max_entries| {
+        measure_with_budget(
+            &f.workspace,
+            Some(&f.repos),
+            Some(&f.trees),
+            make_proof(),
+            &cancel,
+            (order, max_entries, MAX_TIME),
+        )
+    };
+    let normal = scan([0, 1, 2, 3, 5], MAX_ENTRIES);
+    let reversed = scan([5, 3, 2, 1, 0], MAX_ENTRIES);
+    for i in 0..6 {
+        assert_eq!(normal[i].allocated_bytes, reversed[i].allocated_bytes);
+        assert_eq!(normal[i].status, "complete");
+    }
+    assert_eq!(
+        normal[2].allocated_bytes,
+        Some(blocks(&f.workspace.join("epics")))
+    );
+    assert_eq!(normal[4].allocated_bytes, Some(blocks(&target)));
+    assert_eq!(
+        normal[5].allocated_bytes,
+        Some(blocks(&f.workspace.join("tmp")) + blocks(&target.join("shared")))
+    );
+    let partial = scan([5, 0, 1, 2, 3], 3);
+    assert!(partial[4].status != "complete" && partial[5].status != "complete");
+    assert!(partial
+        .iter()
+        .any(|c| c.reasons.contains(&"shared-links-unresolved")));
+    let full = scan([2, 1, 0, 3, 5], MAX_ENTRIES);
+    for i in 0..6 {
+        assert_eq!(full[i].allocated_bytes, normal[i].allocated_bytes);
+    }
 }
 
 #[test]
@@ -262,6 +384,9 @@ fn pinned_directory_replacement_and_device_rejection_never_escape() {
         started: Instant::now(),
         entries: 0,
         max_entries: 100,
+        max_time: MAX_TIME,
+        shared: HashMap::new(),
+        disposable_visited: false,
         seen: HashSet::new(),
         disposable: HashMap::new(),
         categories: std::array::from_fn(|_| Category::empty()),
@@ -288,6 +413,9 @@ fn checked_allocations_cannot_cross_json_integer_precision() {
         started: Instant::now(),
         entries: 0,
         max_entries: 2,
+        max_time: MAX_TIME,
+        shared: HashMap::new(),
+        disposable_visited: false,
         seen: HashSet::new(),
         disposable: HashMap::new(),
         categories: std::array::from_fn(|_| Category::empty()),
@@ -299,6 +427,7 @@ fn checked_allocations_cannot_cross_json_integer_precision() {
             blocks: Some(MAX_BYTES),
             directory: false,
             regular: true,
+            links: 1,
         },
         0,
     );
@@ -309,6 +438,7 @@ fn checked_allocations_cannot_cross_json_integer_precision() {
             blocks: Some(512),
             directory: false,
             regular: true,
+            links: 1,
         },
         0,
     );

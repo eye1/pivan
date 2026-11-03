@@ -4,6 +4,13 @@ interface StorageCategory {
   allocatedBytes: number | null;
   status: "complete" | "partial" | "unavailable";
   issues: number;
+  /** Missing metadata from legacy inputs must not make an incomplete zero fresh. */
+  observedAt?: number | null;
+  attemptedAt?: number | null;
+  attemptStatus?: "complete" | "partial" | "unavailable" | "unvisited";
+  retained?: boolean;
+  stale?: boolean;
+  reasons?: string[];
 }
 export interface StorageUsageSnapshot {
   workspaceRoot: string;

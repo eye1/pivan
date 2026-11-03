@@ -14,7 +14,7 @@ use super::Category;
 const MAX_BYTES: u64 = (1 << 53) - 1;
 const MAX_ENTRIES: usize = 2_000_000;
 const MAX_DEPTH: usize = 128;
-const MAX_TIME: Duration = Duration::from_secs(30);
+const MAX_TIME: Duration = Duration::from_secs(60);
 
 #[derive(Clone, Debug, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -37,6 +37,7 @@ struct Node {
     blocks: Option<u64>,
     directory: bool,
     regular: bool,
+    links: u64,
 }
 impl Node {
     fn file(file: &File) -> std::io::Result<Self> {
@@ -47,6 +48,7 @@ impl Node {
             blocks: m.blocks().checked_mul(512),
             directory: m.is_dir(),
             regular: m.is_file(),
+            links: m.nlink(),
         })
     }
     fn at(fd: RawFd, name: &CString) -> std::io::Result<Self> {
@@ -70,6 +72,10 @@ impl Node {
         let device = m.st_dev;
         #[cfg(not(target_os = "linux"))]
         let device = m.st_dev as u64;
+        #[cfg(target_os = "linux")]
+        let links = m.st_nlink;
+        #[cfg(not(target_os = "linux"))]
+        let links = u64::from(m.st_nlink);
         Ok(Self {
             device,
             inode: m.st_ino,
@@ -78,6 +84,7 @@ impl Node {
                 .and_then(|n| n.checked_mul(512)),
             directory: m.st_mode & libc::S_IFMT == libc::S_IFDIR,
             regular: m.st_mode & libc::S_IFMT == libc::S_IFREG,
+            links,
         })
     }
     fn identity(self) -> (u64, u64) {
@@ -169,27 +176,72 @@ struct Scan<'a> {
     started: Instant,
     entries: usize,
     max_entries: usize,
+    max_time: Duration,
+    shared: HashMap<(u64, u64), (Node, usize, u8)>,
+    disposable_visited: bool,
     seen: HashSet<(u64, u64)>,
     disposable: HashMap<PathBuf, (u64, u64)>,
     categories: [Category; 6],
 }
 impl Scan<'_> {
     fn issue(&mut self, category: usize) {
+        self.reason(category, "unsafe-or-unreadable");
+    }
+    fn reason(&mut self, category: usize, reason: &'static str) {
         let row = &mut self.categories[category];
         if row.status == "complete" {
             row.status = "partial";
         }
         row.issues = row.issues.saturating_add(1);
+        if !row.reasons.contains(&reason) {
+            row.reasons.push(reason);
+        }
+    }
+    fn exhausted(&mut self, category: usize) {
+        let reason = if self.cancelled.load(Ordering::Acquire) {
+            "cancelled"
+        } else if self.entries >= self.max_entries {
+            "entry-budget"
+        } else {
+            "time-budget"
+        };
+        self.reason(category, reason);
     }
     fn available(&self) -> bool {
         !self.cancelled.load(Ordering::Acquire)
             && self.entries < self.max_entries
-            && self.started.elapsed() < MAX_TIME
+            && self.started.elapsed() < self.max_time
     }
     fn count(&mut self, node: Node, category: usize) {
+        self.disposable_visited |= category == 4;
+        // Defer multi-link non-directory blocks, never discover additional paths.
+        if !node.directory && node.links > 1 {
+            let entry = self
+                .shared
+                .entry(node.identity())
+                .or_insert((node, category, 0));
+            entry.2 |= 1 << category;
+            // Evidence wins over disposable; other categories keep display order.
+            let rank = |i| {
+                if i == 4 {
+                    5
+                } else if i == 5 {
+                    4
+                } else {
+                    i
+                }
+            };
+            if rank(category) < rank(entry.1) {
+                entry.1 = category;
+            }
+            return;
+        }
         if !self.seen.insert(node.identity()) {
             return;
         }
+        self.add(node, category);
+    }
+    fn add(&mut self, node: Node, category: usize) {
         let row = &mut self.categories[category];
         let bytes = row
             .allocated_bytes
@@ -198,12 +250,30 @@ impl Scan<'_> {
         row.allocated_bytes = bytes;
         if bytes.is_none() {
             row.status = "unavailable";
-            row.issues = row.issues.saturating_add(1);
+            self.reason(category, "numeric-overflow");
+        }
+    }
+    fn finish_shared(&mut self) {
+        let complete = self.categories.iter().all(|c| c.status == "complete");
+        for (_, (node, category, mask)) in std::mem::take(&mut self.shared) {
+            if complete {
+                self.add(node, category);
+            } else {
+                for i in 0..6 {
+                    if mask & (1 << i) != 0 {
+                        self.reason(i, "shared-links-unresolved");
+                    }
+                }
+            }
         }
     }
     fn walk(&mut self, file: &File, path: &Path, category: usize, device: u64, depth: usize) {
-        if !self.available() || depth > MAX_DEPTH {
-            self.issue(category);
+        if !self.available() {
+            self.exhausted(category);
+            return;
+        }
+        if depth > MAX_DEPTH {
+            self.reason(category, "depth-bound");
             return;
         }
         let node = match Node::file(file) {
@@ -232,7 +302,7 @@ impl Scan<'_> {
         };
         loop {
             if !self.available() {
-                self.issue(category);
+                self.exhausted(category);
                 break;
             }
             let name = match entries.next() {
@@ -279,7 +349,7 @@ impl Scan<'_> {
     }
     fn root(&mut self, path: &Path, category: usize) {
         if !self.available() {
-            self.issue(category);
+            self.exhausted(category);
             return;
         }
         match pin(path) {
@@ -294,11 +364,11 @@ impl Scan<'_> {
     fn unavailable(&mut self, category: usize) {
         self.categories[category].allocated_bytes = None;
         self.categories[category].status = "unavailable";
-        self.categories[category].issues = self.categories[category].issues.saturating_add(1);
+        self.reason(category, "unsafe-or-unreadable");
     }
     fn catalog(&mut self, root: &Path, category: usize) {
         if !self.available() {
-            self.issue(category);
+            self.exhausted(category);
             return;
         }
         let file = match pin(root) {
@@ -341,7 +411,7 @@ impl Scan<'_> {
         };
         loop {
             if !self.available() {
-                self.issue(category);
+                self.exhausted(category);
                 break;
             }
             let name = match dir.next() {
@@ -393,7 +463,8 @@ impl Scan<'_> {
     }
 }
 
-pub(super) fn measure(
+#[cfg(test)]
+fn measure(
     workspace: &Path,
     repositories: Option<&Path>,
     worktrees: Option<&Path>,
@@ -409,6 +480,7 @@ pub(super) fn measure(
         MAX_ENTRIES,
     )
 }
+#[cfg(test)]
 fn measure_with_limit(
     workspace: &Path,
     repositories: Option<&Path>,
@@ -417,14 +489,53 @@ fn measure_with_limit(
     cancelled: &AtomicBool,
     max_entries: usize,
 ) -> [Category; 6] {
+    measure_with_budget(
+        workspace,
+        repositories,
+        worktrees,
+        proof,
+        cancelled,
+        ([0, 1, 2, 3, 5], max_entries, MAX_TIME),
+    )
+}
+
+pub(super) fn measure_ordered(
+    workspace: &Path,
+    repositories: Option<&Path>,
+    worktrees: Option<&Path>,
+    proof: Result<Proof, String>,
+    cancelled: &AtomicBool,
+    order: [usize; 5],
+) -> [Category; 6] {
+    measure_with_budget(
+        workspace,
+        repositories,
+        worktrees,
+        proof,
+        cancelled,
+        (order, MAX_ENTRIES, MAX_TIME),
+    )
+}
+
+fn measure_with_budget(
+    workspace: &Path,
+    repositories: Option<&Path>,
+    worktrees: Option<&Path>,
+    proof: Result<Proof, String>,
+    cancelled: &AtomicBool,
+    (order, max_entries, max_time): ([usize; 5], usize, Duration),
+) -> [Category; 6] {
     let mut scan = Scan {
         cancelled,
         started: Instant::now(),
         entries: 0,
         max_entries,
+        max_time,
+        shared: HashMap::new(),
+        disposable_visited: false,
         seen: HashSet::new(),
         disposable: HashMap::new(),
-        categories: std::array::from_fn(|_| Category::empty()),
+        categories: std::array::from_fn(|_| Category::unknown()),
     };
     let data = [
         workspace.join("epics"),
@@ -453,8 +564,9 @@ fn measure_with_limit(
         }
         return scan.categories;
     }
+    let proof_complete = matches!(&proof, Ok(p) if p.complete && p.targets.len() <= 16384);
     match proof {
-        Ok(proof) if proof.complete && proof.targets.len() <= 16384 => {
+        Ok(proof) if proof_complete => {
             for target in proof.targets {
                 if target.path.starts_with(&data[2]) && target.path != data[2] {
                     scan.disposable
@@ -462,25 +574,53 @@ fn measure_with_limit(
                 }
             }
         }
-        _ => {
-            scan.issue(4);
-            scan.issue(5);
+        _ => (),
+    }
+    for category in order {
+        if !scan.available() {
+            scan.exhausted(category);
+            if category == 5 {
+                scan.exhausted(4);
+            }
+            continue;
+        }
+        scan.categories[category] = Category::empty();
+        if category == 5 {
+            scan.categories[4] = Category::empty();
+        }
+        match category {
+            0 | 1 => {
+                if let Some(root) = if category == 0 {
+                    repositories
+                } else {
+                    worktrees
+                } {
+                    scan.catalog(root, category);
+                } else {
+                    scan.unavailable(category);
+                }
+            }
+            2 => scan.root(&data[0], 2),
+            3 => scan.root(&data[1], 3),
+            5 => scan.root(&data[2], 5),
+            _ => unreachable!("native storage work order"),
         }
     }
-    for (root, category) in [(repositories, 0), (worktrees, 1)] {
-        if let Some(root) = root {
-            scan.catalog(root, category);
-        } else {
-            scan.unavailable(category);
-        }
+    if !proof_complete {
+        scan.reason(4, "proof-unavailable-or-incomplete");
+        scan.reason(5, "proof-unavailable-or-incomplete");
     }
-    scan.root(&data[0], 2);
-    scan.root(&data[1], 3);
-    scan.root(&data[2], 5);
-    // Exhaustion anywhere in tmp may have omitted a disposable subtree entirely.
-    if scan.categories[5].status != "complete" {
-        scan.issue(4);
+    if !proof_complete || (!scan.disposable_visited && scan.categories[5].status != "complete") {
+        // No current carve was measured: an incomplete dependency is not a zero reading.
+        scan.categories[4].allocated_bytes = None;
+        scan.categories[4].status = "unavailable";
     }
+    // Both outputs depend on a complete tmp traversal, including carved descendants.
+    if scan.categories[4].status != "complete" || scan.categories[5].status != "complete" {
+        scan.reason(4, "scratch-split-incomplete");
+        scan.reason(5, "scratch-split-incomplete");
+    }
+    scan.finish_shared();
     scan.categories
 }
 
