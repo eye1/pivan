@@ -26,7 +26,8 @@ def null_records(fixture, count=11):
     return tasks
 
 
-@pytest.mark.parametrize("case", ["null", "active-null", "missing-clone", "empty-string", "dirty-null"])
+@pytest.mark.parametrize("case", ["null", "active-null", "missing-clone", "empty-string", "dirty-null",
+                                      "null-base", "missing-base", "empty-base", "invalid-base", "invalid-feature"])
 def test_no_target_is_not_a_wildcard_feature_claim(branch_fixture, case):
     tasks = null_records(branch_fixture)
     _, _, _, primary, *_ = branch_fixture
@@ -40,6 +41,16 @@ def test_no_target_is_not_a_wildcard_feature_claim(branch_fixture, case):
         value["repositories"][0]["featureBranch"] = ""
     elif case == "dirty-null":
         value["handoffNextAction"] = "uncommitted observation"
+    elif case == "null-base":
+        value["repositories"][0]["baseBranch"] = None
+    elif case == "missing-base":
+        del value["repositories"][0]["baseBranch"]
+    elif case == "empty-base":
+        value["repositories"][0]["baseBranch"] = ""
+    elif case == "invalid-base":
+        value["repositories"][0]["baseBranch"] = {"not": "a branch"}
+    elif case == "invalid-feature":
+        value["repositories"][0]["featureBranch"] = ["not a branch"]
     (other / "kanban.json").write_text(json.dumps(value))
     before = {p: p.read_bytes() for task in tasks for p in task.iterdir()}
     local = git(primary, "show-ref")
@@ -50,16 +61,21 @@ def test_no_target_is_not_a_wildcard_feature_claim(branch_fixture, case):
     assert git(primary, "show-ref") == local
 
 
-@pytest.mark.parametrize("case", ["feature", "base-with-null-feature", "unknown-relevant-clone"])
+@pytest.mark.parametrize("case", ["feature", "feature-with-null-base", "base-with-null-feature",
+                                      "base-with-invalid-feature", "unknown-relevant-clone"])
 def test_explicit_current_claims_still_preserve(branch_fixture, case):
     tasks = null_records(branch_fixture, 1)
     _, _, _, primary, *_ = branch_fixture
     path = tasks[0] / "kanban.json"
     value = json.loads(path.read_text())
-    if case == "base-with-null-feature":
+    if case in ("base-with-null-feature", "base-with-invalid-feature"):
         value["repositories"][0]["baseBranch"] = "origin/t0001-feature"
+        if case == "base-with-invalid-feature":
+            value["repositories"][0]["featureBranch"] = ["not a branch"]
     else:
         value["repositories"][0]["featureBranch"] = "t0001-feature"
+        if case == "feature-with-null-base":
+            value["repositories"][0]["baseBranch"] = None
         if case == "unknown-relevant-clone":
             value["repositories"][0]["name"] = "unavailable-clone"
     path.write_text(json.dumps(value))
