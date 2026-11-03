@@ -122,6 +122,8 @@ describe.each([false, true])("isolated dev launcher (alias=%s)", (useAlias) => {
     expect(readFileSync(resolve(root, "installs"), "utf8")).toBe("ci\n");
     const config = JSON.parse(readFileSync(resolve(root, "pivan-tauri-dev-t0865.json"), "utf8"));
     expect(config.identifier).toBe("com.pivan.app.dev.t0865");
+    expect(config.app.windows[0]).not.toHaveProperty("alwaysOnTop");
+    expect(config.app.windows[0]).not.toHaveProperty("focus");
     expect(config.build).toEqual({
       beforeDevCommand: "PIVAN_DEV_PORT=15865 PIVAN_DEV_HMR_PORT=15866 npm run dev",
       devUrl: "http://pivan.localhost:15865",
@@ -136,6 +138,29 @@ describe.each([false, true])("isolated dev launcher (alias=%s)", (useAlias) => {
     expect(readFileSync(resolve(root, "installs"), "utf8")).toBe("ci\n");
     expect(inputs()).toEqual(before);
   }, 15_000);
+
+  it("presents only explicitly opted-in dev windows without adding capabilities", () => {
+    const { root, launch } = fixture(useAlias);
+    const result = launch({ PIVAN_DEV_PRESENT_WINDOW: "1" });
+    expect(result.status, result.stderr).toBe(0);
+    const config = JSON.parse(readFileSync(resolve(root, "pivan-tauri-dev-t0865.json"), "utf8"));
+    expect(config.app.windows[0]).toMatchObject({
+      visible: true,
+      focus: true,
+      alwaysOnTop: true,
+      backgroundThrottling: "disabled",
+    });
+    expect(config.app).not.toHaveProperty("security");
+    expect(config).not.toHaveProperty("capabilities");
+  });
+
+  it("rejects malformed dev presentation controls before preparing or launching", () => {
+    const { root, launch } = fixture(useAlias);
+    const result = launch({ PIVAN_DEV_PRESENT_WINDOW: "true, arbitrary" });
+    expect(result.status).toBe(2);
+    expect(existsSync(resolve(root, "installs"))).toBe(false);
+    expect(existsSync(resolve(root, "launched"))).toBe(false);
+  });
 
   it("returns the original preparation failure without launching Tauri or claiming success", () => {
     const { root, launch } = fixture(useAlias);

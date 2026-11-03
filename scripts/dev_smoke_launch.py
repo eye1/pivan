@@ -351,6 +351,8 @@ def start(args) -> int:
     ports = [args.port, args.hmr_port or args.port + 1, args.bridge_port]
     check_ports(ports)
     env = child_environment(fixture, run, args.instance, ports)
+    if args.present_window:
+        env["PIVAN_DEV_PRESENT_WINDOW"] = "1"
     rpc_driver = None
     fixture_name = getattr(args, "rpc_fixture", None)
     if fixture_name is not None:
@@ -399,6 +401,7 @@ def start(args) -> int:
     selection.parent.mkdir(parents=True)
     selection.write_text(json.dumps({"workspaceRoot": str(fixture)}) + "\n", encoding="utf-8")
     receipt = {"schema": SCHEMA, "status": "starting", "workspace": str(fixture), "runDir": str(run), "home": env["HOME"], "instance": args.instance, "ports": ports, "launchLog": str(evidence / "launch.log")}
+    receipt["presentWindow"] = args.present_window
     if evidence_root:
         receipt.update(evidenceDir=str(evidence), disposableDir=str(run), buildDir=env["CARGO_TARGET_DIR"], taskPath=str(args.task_path),
                        resourcePolicy="compact evidence seven days; registered runtime/build six hours after canonical closure; Cargo validates incremental inputs; npm/Pi dependencies remain checkout-local")
@@ -451,6 +454,7 @@ def main() -> int:
         launch.add_argument("--" + name, required=True)
     launch.add_argument("--task-path", help="explicit managed task identity; resolve evidence/disposable with source tooling")
     launch.add_argument("--source-harness", action="store_true", help="use and probe only this checkout's source harness (no installed fallback)")
+    launch.add_argument("--present-window", action="store_true", help="opt in to visible/focused/always-on-top dev startup; readiness is not a live-smoke pass")
     launch.add_argument("--rpc-fixture", choices=("simple-kanban", "operator-messages", "guided-prompt-capture", "task-created", "task-ready", "task-create-session"), help="explicit disposable provider-free fixture; never inherited")
     launch.add_argument("--port", type=int, required=True)
     launch.add_argument("--hmr-port", type=int)

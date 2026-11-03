@@ -133,6 +133,17 @@ fixture. Reusing a run directory or any of the three occupied/duplicate ports fa
 rather than killing occupants or silently selecting another port. Use different
 instance names, fixtures and ports for independent runs.
 
+For an explicitly authorized visible smoke run, add `--present-window` to `start`
+(T1515). This opt-in sets only the generated **development** window's startup
+`visible`, `focus` and `alwaysOnTop` properties and disables its background
+throttling. It can bring the owned dev window over other apps; omit it for ordinary
+launch behavior and stop the instance through its supervisor when finished. The
+receipt records `presentWindow`; inherited `PIVAN_DEV_PRESENT_WINDOW` is scrubbed
+by the disposable launcher. No production config, frontend show/focus capability,
+TCC setting or installed operator app is changed. Readiness still does not prove
+visibility or live behavior: check the actual target's `documentVisibility` via
+`scroll-selector`, then execute the original scenario assertions and inspect captures.
+
 The launcher creates a fresh HOME, persisted `workspace.json`, config, temp files,
 state logs, repository/worktree roots and a `receipt.json` under that instance.
 No operator settings, Pi sessions or credentials are copied. Child environment is
@@ -440,7 +451,7 @@ T1513 (2026-11-03) obtained working stock capture/dispatch/scroll/layout while t
 
 The base [`tauri.conf.json`](../src-tauri/tauri.conf.json) sets `backgroundThrottling: "disabled"`, but [`launch-dev.sh`](../launch-dev.sh) omits it in its generated replacement window array. A fresh diagnostic run explicitly retaining that setting still produced hidden/zero-frame live-follow failure: omission is not a sufficient explanation or proven fix. A later fresh run combining temporary startup `visible=true`, `focus=true`, `alwaysOnTop=true` and disabled throttling reported visible/focused state and **16 real frame callbacks**. Unchanged Edit/Write resize-follow, manual pause and resume assertions then passed without manual operator action; subsequent cap/Debug checks passed too. Original failures were retained and temporary source edits removed.
 
-Those `get-dom-stats` visibility/focus/frame fields and startup edits were **temporary T1513 diagnostics**, not shipped fields on that command or public launcher options. The later `scroll-selector.documentVisibility` readback is supported, but is not a frame-progress probe. The combined result isolates neither a sole causal flag nor a universal fix, and is not a copy-paste recovery step. A supported owned-window startup/visibility path, launch-config parity and bounded frame telemetry remain candidates for separately scoped launcher/bridge work; this recipe grants no code/config/capability changes. Until such support exists, report that boundary honestly rather than promising automated presentation or prematurely requiring manual work. Preserve the source task's durable evidence summary; expiring local logs are not a new smoke pass for this documentation.
+Those `get-dom-stats` visibility/focus/frame fields and startup edits were **temporary T1513 diagnostics**, not shipped fields on that command. T1515 subsequently adds the explicit disposable `--present-window` startup option described above; it is not a runtime show/focus endpoint or a guarantee of frame progress. The later `scroll-selector.documentVisibility` readback is supported, but is not a frame-progress probe. The combined result isolates neither a sole causal flag nor a universal fix, and is not a copy-paste recovery step. Further launch-config parity and bounded frame telemetry remain candidates for separately scoped launcher/bridge work; this recipe grants no code/config/capability changes. If the opt-in still does not produce visible live progress, report that boundary honestly rather than promising presentation or silently substituting static evidence. Preserve the source task's durable evidence summary; expiring local logs are not a new smoke pass for this documentation.
 
 ## Smoke helpers
 
