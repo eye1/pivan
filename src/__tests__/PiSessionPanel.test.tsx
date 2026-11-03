@@ -616,6 +616,7 @@ describe("PiSessionPanel", () => {
       "Describe the scope",
       undefined,
       true,
+      expect.any(String),
     );
     expect(getActivePiTextarea()).toHaveValue("");
     act(() => {
@@ -649,6 +650,7 @@ describe("PiSessionPanel", () => {
       "Questionnaire answers:\n- Scope (scope): user selected: Minimal [Minimal]\n\nAdditional comments:\nKeep the contract\nNo backend changes",
       undefined,
       true,
+      store.getState().piRpc.sessions[sessionId].pendingInputId,
     );
     expect(store.getState().piRpc.sessions[sessionId].activityLog[0]).toEqual(identity);
     act(() => store.dispatch(piRpcSlice.actions.turnAborted(sessionId)));

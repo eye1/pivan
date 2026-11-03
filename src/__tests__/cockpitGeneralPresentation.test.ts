@@ -55,6 +55,7 @@ function expectRows(log: PiRpcActivityEntry[], size: object, duration = size) {
         id: `${prefix}tool-duration:${key}:9000`,
         durationMs: 6000,
         durationLabel: "6.0 s",
+        durationBasis: "observed",
       },
     ],
     eligibleDurationCount: 1,
