@@ -264,6 +264,9 @@ else:
         env = json.loads((run / 'child-env.json').read_text())
         self.assertNotIn('PIVAN_DEV_PRESENT_WINDOW', env)
         self.assertFalse(launcher.read_receipt(run)['presentWindow'])
+        ordinary_config = json.loads((run / 'tmp/pivan-tauri-dev-ordinary.json').read_text())
+        for property in ('alwaysOnTop', 'visible', 'focus', 'backgroundThrottling'):
+            self.assertNotIn(property, ordinary_config['app']['windows'][0])
         presented = self.start('presented', extra=('--present-window',))
         self.assertEqual(presented.returncode, 0, presented.stderr)
         run = self.scratch / 'presented'
@@ -272,8 +275,13 @@ else:
         self.assertNotIn('OPENAI_API_KEY', env)
         self.assertTrue(launcher.read_receipt(run)['presentWindow'])
         config = json.loads((run / 'tmp/pivan-tauri-dev-presented.json').read_text())
-        self.assertTrue(config['app']['windows'][0]['alwaysOnTop'])
+        window = config['app']['windows'][0]
+        self.assertNotIn('alwaysOnTop', window)
+        self.assertTrue(window['visible'])
+        self.assertTrue(window['focus'])
+        self.assertEqual(window['backgroundThrottling'], 'disabled')
         self.assertNotIn('security', config['app'])
+        self.assertNotIn('capabilities', config)
 
     def test_isolated_environment_selection_alias_and_owned_cleanup(self):
         alias = self.root / "scratch alias"

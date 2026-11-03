@@ -455,7 +455,7 @@ def main() -> int:
         launch.add_argument("--" + name, required=True)
     launch.add_argument("--task-path", help="explicit managed task identity; resolve evidence/disposable with source tooling")
     launch.add_argument("--source-harness", action="store_true", help="use and probe only this checkout's source harness (no installed fallback)")
-    launch.add_argument("--present-window", action="store_true", help="opt in to visible/focused/always-on-top dev startup; readiness is not a live-smoke pass")
+    launch.add_argument("--present-window", action="store_true", help="opt in to visible/focused dev startup without always-on-top; readiness is not a live-smoke pass")
     launch.add_argument("--rpc-fixture", choices=("pi-fidelity", "simple-kanban", "operator-messages", "guided-prompt-capture", "task-created", "task-ready", "task-create-session"), help="explicit disposable provider-free fixture; never inherited")
     launch.add_argument("--port", type=int, required=True)
     launch.add_argument("--hmr-port", type=int)

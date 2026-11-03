@@ -135,8 +135,9 @@ instance names, fixtures and ports for independent runs.
 
 For an explicitly authorized visible smoke run, add `--present-window` to `start`
 (T1515). This opt-in sets only the generated **development** window's startup
-`visible`, `focus` and `alwaysOnTop` properties and disables its background
-throttling. It can bring the owned dev window over other apps; omit it for ordinary
+`visible` and `focus` properties and disables its background throttling, without
+making it always-on-top. It can still bring the owned dev window over other apps
+and take focus; omit it for ordinary
 launch behavior and stop the instance through its supervisor when finished. The
 receipt records `presentWindow`; inherited `PIVAN_DEV_PRESENT_WINDOW` is scrubbed
 by the disposable launcher. No production config, frontend show/focus capability,
