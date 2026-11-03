@@ -870,7 +870,8 @@ export const piRpcSlice = createSlice({
         hydratedEntry.type === "tool-result" &&
         hydratedEntry.durationBasis === "native-execution" &&
         normalizeToolDurationMs(hydratedEntry.durationMs) !== null &&
-        entry.durationBasis !== "native-execution"
+        (entry.durationBasis !== "native-execution" ||
+          normalizeToolDurationMs(entry.durationMs) === null)
       ) {
         entry.durationMs = hydratedEntry.durationMs;
         entry.durationBasis = "native-execution";

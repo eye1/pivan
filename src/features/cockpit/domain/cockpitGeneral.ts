@@ -492,12 +492,13 @@ function rowFromCompactDurationResult(
 ): LongestToolCallDurationRow | null {
   const hydrated = entry.hydratedEntry?.type === "tool-result" ? entry.hydratedEntry : null;
   const preferred =
-    hydrated?.durationBasis === "native-execution" &&
+    hydrated &&
     validDurationMs(hydrated.durationMs) !== null &&
-    entry.durationBasis !== "native-execution"
+    (validDurationMs(entry.durationMs) === null ||
+      (hydrated.durationBasis === "native-execution" && entry.durationBasis !== "native-execution"))
       ? hydrated
       : entry;
-  const durationMs = validDurationMs(preferred.durationMs) ?? validDurationMs(hydrated?.durationMs);
+  const durationMs = validDurationMs(preferred.durationMs);
   if (durationMs === null) return null;
   const name = hydrated?.toolName ?? toolUse?.name ?? compactToolName(entry);
   return {
@@ -581,7 +582,12 @@ export function deriveLongestLastingToolCalls(
 
   // A retained and hydrated/live representation of one tool is one timing contribution.
   const unique = new Map<string, LongestToolCallDurationRow>();
+  const unidentified: LongestToolCallDurationRow[] = [];
   for (const row of rows) {
+    if (!row.toolId) {
+      unidentified.push(row);
+      continue;
+    }
     const prior = unique.get(row.toolId);
     if (
       !prior ||
@@ -589,7 +595,7 @@ export function deriveLongestLastingToolCalls(
     )
       unique.set(row.toolId, row);
   }
-  rows.splice(0, rows.length, ...unique.values());
+  rows.splice(0, rows.length, ...unique.values(), ...unidentified);
   rows.sort(
     (left, right) =>
       right.durationMs - left.durationMs || right.ts - left.ts || left.id.localeCompare(right.id),

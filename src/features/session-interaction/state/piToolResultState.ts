@@ -38,10 +38,15 @@ export function receiveToolResult(
     (entry) =>
       (entry.type === "tool-result" ||
         (entry.type === "compact" && entry.originalType === "tool-result")) &&
+      Boolean(toolUseId) &&
       entry.toolUseId === toolUseId,
   );
   if (previous && (previous.type === "tool-result" || previous.type === "compact")) {
-    if (nativeDuration !== null && previous.durationBasis !== "native-execution") {
+    if (
+      nativeDuration !== null &&
+      (previous.durationBasis !== "native-execution" ||
+        normalizeToolDurationMs(previous.durationMs) === null)
+    ) {
       previous.durationMs = nativeDuration;
       previous.durationBasis = "native-execution";
     }

@@ -21,7 +21,7 @@ const result = (durationMs?: number) => ({
   isError: false,
   durationMs,
 });
-const retained = (durationMs = 6000): PiRpcActivityEntry => ({
+const retained = (durationMs = 6000): Extract<PiRpcActivityEntry, { type: "tool-result" }> => ({
   type: "tool-result",
   toolUseId: "a",
   content: "ok",
@@ -155,6 +155,40 @@ describe("completed native tool timing", () => {
       }),
     );
     expect(f.log()[0]).not.toHaveProperty("durationMs");
+  });
+  it("uses the actual fallback basis when retained native timing is invalid", () => {
+    const compact: PiRpcActivityEntry = {
+      type: "compact",
+      id: "c",
+      originalType: "tool-result",
+      toolUseId: "a",
+      title: "Result",
+      ts: 10000,
+      durationMs: -1,
+      durationBasis: "native-execution",
+      hydratedEntry: { ...retained(), durationBasis: "observed" },
+    };
+    expect(deriveLongestLastingToolCalls([compact]).rows[0]).toMatchObject({
+      durationMs: 6000,
+      durationBasis: "observed",
+    });
+    const f = fixture();
+    f.store.dispatch(activityLoaded({ sessionId: "s", entries: [compact] }));
+    f.store.dispatch(compactHydrationStarted({ sessionId: "s", compactId: "c" }));
+    f.store.dispatch(
+      compactHydrationSucceeded({ sessionId: "s", compactId: "c", entry: retained(7000) }),
+    );
+    expect(f.log()[0]).toMatchObject({ durationMs: 7000, durationBasis: "native-execution" });
+  });
+  it("repairs invalid native duplicates but never merges unidentified results", () => {
+    const f = fixture();
+    f.store.dispatch(activityLoaded({ sessionId: "s", entries: [retained(-1)] }));
+    f.store.dispatch(toolUseEnded(result(7000)));
+    expect(f.log()[0]).toMatchObject({ durationMs: 7000, durationBasis: "native-execution" });
+    f.store.dispatch(toolUseEnded({ ...result(6000), toolUseId: "" }));
+    f.store.dispatch(toolUseEnded({ ...result(8000), toolUseId: "" }));
+    expect(f.log()).toHaveLength(3);
+    expect(deriveLongestLastingToolCalls(f.log()).eligibleDurationCount).toBe(3);
   });
   it("counts duplicate live/history rows once, preferring native over observed", () => {
     const entries: PiRpcActivityEntry[] = [
