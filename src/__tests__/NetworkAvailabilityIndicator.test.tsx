@@ -2,7 +2,7 @@ import { act, fireEvent, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { NetworkAvailabilityIndicator } from "../features/monitoring/ui/NetworkAvailabilityIndicator";
 import { networkUnavailableDetected } from "../features/monitoring/state/networkAvailabilitySlice";
-import { renderWithProviders } from "./test-utils";
+import { openIndicatorDetails, renderWithProviders } from "./test-utils";
 
 describe("NetworkAvailabilityIndicator", () => {
   it("is hidden when no covered outage has been detected", () => {
@@ -31,8 +31,10 @@ describe("NetworkAvailabilityIndicator", () => {
       name: /git network unavailable from scheduled-refresh/i,
     });
     expect(indicator.textContent).toBe("Net offline");
-    expect(indicator).not.toHaveAttribute("title");
-    fireEvent.click(indicator);
+    expect(indicator).toHaveAttribute("title", "Network availability and recovery status.");
+    fireEvent.focus(indicator);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    openIndicatorDetails(indicator);
     const details = document.querySelector(".status-details-text") as HTMLElement | null;
     expect(details).toBeTruthy();
     expect(details?.textContent).toContain("scheduled-refresh");

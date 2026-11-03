@@ -610,7 +610,7 @@ describe("KanbanBoardPane", () => {
         progress,
       ]);
       expect(header.nextElementSibling).toBe(within(card).getByText(slug));
-      expect(within(card).getByText(slug).title).toBe(slug);
+      expect(within(card).getByText(slug)).not.toHaveAttribute("title");
       expect(within(card).getByRole("button", { name: "Details" })).toBeDefined();
     }
 
@@ -651,7 +651,7 @@ describe("KanbanBoardPane", () => {
       const main = card.querySelector<HTMLButtonElement>(".kanban-card-main")!;
       expect(card.querySelector(".kanban-card-next-action")).toBeNull();
       expect(within(card).queryByText(`Next: ${nextAction}`)).toBeNull();
-      expect(main.title).toContain(`Next: ${nextAction}`);
+      expect(main.title).toBe("Open task details.");
       expect(within(card).getByText(task.goalText!)).toBeDefined();
       expect(main.lastElementChild).toHaveClass("kanban-card-summary");
       expect(within(card).getByText(task.id)).toBeDefined();
@@ -685,9 +685,7 @@ describe("KanbanBoardPane", () => {
       expect(within(card).getByText(task.goalText!)).toBeInTheDocument();
       expect(within(card).getByRole("button", { name: "Details" })).toBeEnabled();
       if (nextAction) {
-        expect(main.title.split("\n").find((line) => line.startsWith("Next: "))).toBe(
-          `Next: ${nextAction.slice(0, 190).trimEnd()}…`,
-        );
+        expect(main.title).toBe("Open task details.");
         expect(main.textContent).not.toContain(nextAction);
       }
     },
@@ -729,8 +727,9 @@ describe("KanbanBoardPane", () => {
       expect(within(card).getAllByText("Done · PR open")).toHaveLength(1);
       const badge = within(card).getByRole("note", { name: /locally recorded open/ });
       expect(badge.getAttribute("aria-label")).toContain("locally recorded open");
-      expect(badge.getAttribute("title")).toContain("pivan/#42");
-      expect(badge.getAttribute("title")).toContain("other/#42");
+      expect(badge.title).toBe("Completion is recorded; a PR is still open. See Details.");
+      expect(badge.getAttribute("aria-label")).toContain("pivan/#42");
+      expect(badge.getAttribute("aria-label")).toContain("other/#42");
       expect(screen.getByLabelText("Done lane").contains(card)).toBe(true);
     },
   );
@@ -830,14 +829,20 @@ describe("KanbanBoardPane", () => {
     expect(within(card).getByText("CI failed")).toBeDefined();
   });
 
-  it("shows a task-specific card summary and richer tooltip", () => {
+  it("shows a task-specific summary with a concise intentional-details hint", () => {
     renderBoard();
     expect(
       screen.getByText("Make the projection board easy to understand at a glance."),
     ).toBeDefined();
-    const cardButton = screen.getByTitle(/About \(checklist Goal\): Make the projection board/i);
-    expect(cardButton.getAttribute("title")).toContain("Epic: E0007");
-    expect(cardButton.getAttribute("title")).toContain("Lane:");
+    const cardButton = screen
+      .getByText("Make the projection board easy to understand at a glance.")
+      .closest("button")!;
+    expect(cardButton.title).toBe("Open task details.");
+    fireEvent.click(cardButton);
+    expect(cardButton).toHaveTextContent("E0007");
+    expect(screen.getByLabelText("Kanban task detail")).toHaveTextContent(
+      "Make the projection board easy to understand at a glance.",
+    );
   });
 
   it("keeps pill-only colours through filtering, refresh, lane moves and board remount", () => {
@@ -1304,8 +1309,8 @@ describe("KanbanBoardPane", () => {
     expect(within(card).queryByText("kanban.json")).toBeNull();
     expect(within(card).queryByText("Guardrails 1/2")).toBeNull();
     expect(within(card).queryByText(/Review explicit metadata\./)).toBeNull();
-    expect(card.querySelector<HTMLButtonElement>(".kanban-card-main")!.title).toContain(
-      "Next: Review explicit metadata.",
+    expect(card.querySelector<HTMLButtonElement>(".kanban-card-main")!.title).toBe(
+      "Open task details.",
     );
 
     fireEvent.click(within(card).getByText("Details"));
@@ -1899,7 +1904,8 @@ describe("KanbanBoardPane", () => {
 
     const card = screen.getByText("ci-cargo-udeps-stabilization").closest("article")!;
     expect(within(card).queryByText("QA failed")).toBeNull();
-    expect(within(card).getByTitle(/kanban\.json current lane: Intake/)).toBeDefined();
+    expect(screen.getByLabelText("Intake lane")).toContainElement(card);
+    expect(within(card).getByTitle("Open task details.")).toBeDefined();
     expect(within(card).queryByRole("button", { name: "Start workflow" })).toBeNull();
     expect(within(card).queryByRole("button", { name: "Start dispatcher run" })).toBeNull();
     expect(within(card).getByRole("button", { name: "Start task" })).toBeEnabled();
@@ -1948,7 +1954,8 @@ describe("KanbanBoardPane", () => {
     );
 
     const card = screen.getByText("guided-create-planning-cost-startable").closest("article")!;
-    expect(within(card).getByTitle(/kanban\.json current lane: Intake/)).toBeDefined();
+    expect(screen.getByLabelText("Intake lane")).toContainElement(card);
+    expect(within(card).getByTitle("Open task details.")).toBeDefined();
     expect(within(card).getByRole("button", { name: "Start task" })).toBeEnabled();
 
     fireEvent.click(within(card).getByText("Details"));

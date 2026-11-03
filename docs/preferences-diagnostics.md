@@ -42,6 +42,14 @@ See [bounds and interpretation](dev-bridge.md#passive-session-shell-lifetime-obs
 noncollection is inconclusive, evictions/resets are not reclamation, and counts
 are not bytes, reference paths or a leak/prevention verdict.
 
+## Deliberate toolbar details (T1530)
+
+Memory, harness divergence and artifact backup use a concise authored hover hint
+and a separate **ⓘ Details** button. Hover/focus no longer opens charts or diagnostic
+prose. Explicit details retains full chart/help/error content and exact appropriate
+Copy payload. Repair, reconnect and other primary actions keep their existing
+confirmation and identity checks; merely reading details initiates none of them.
+
 ## Memory indicator visibility and current-run history (T1347)
 
 App Settings → Display → **Show memory indicator** controls only toolbar/tooltip

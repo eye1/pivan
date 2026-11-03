@@ -302,16 +302,21 @@ describe("connected response measurements", () => {
       ),
     );
     expect(bar.textContent).not.toContain("Tools running");
-    expect(bar.querySelector(".pi-response-measurements")?.textContent).toBe(
-      "Executing 0sLast 20 tok/s",
-    );
+    expect(
+      Array.from(
+        bar.querySelectorAll(".pi-response-measurements summary"),
+        (node) => node.textContent,
+      ).join(""),
+    ).toBe("Executing 0sLast 20 tok/s");
     act(() =>
       store.dispatch(
         toolUseEnded({ sessionId: "s1", toolUseId: "one", content: "ok", isError: false }),
       ),
     );
     expect(bar.textContent).not.toContain("Executing");
-    expect(bar.querySelector(".pi-response-measurements")?.textContent).toBe("Last 20 tok/s");
+    expect(bar.querySelector(".pi-response-measurements summary")?.textContent).toBe(
+      "Last 20 tok/s",
+    );
   });
   it("delivers session-owned measurements to the actual status bar without foreign leakage", async () => {
     const { responseMeasurementReceived } =

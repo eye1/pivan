@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { openIndicatorDetails } from "./test-utils";
 import { MemoryIndicator } from "../features/preferences/ui/MemoryIndicator";
 import {
   acceptMemoryAttempt,
@@ -28,7 +29,7 @@ const unavailable = (overrides: Partial<MemorySnapshot> = {}) =>
   });
 const indicator = () => document.querySelector(".memory-indicator") as HTMLElement;
 function details() {
-  fireEvent.focus(indicator());
+  openIndicatorDetails(indicator());
   return screen.getByRole("dialog");
 }
 async function expectCompactDetails() {
@@ -244,7 +245,10 @@ describe("MemoryIndicator", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     mounted.rerender(<MemoryIndicator visible />);
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(indicator()).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByRole("button", { name: /App memory footprint.*Details/ })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
     expect(mockGetMemorySnapshot).toHaveBeenCalledTimes(2);
     expect(write).not.toHaveBeenCalled();
     write.mockRestore();
@@ -289,17 +293,17 @@ describe("MemoryIndicator", () => {
     },
   );
 
-  it("delays pointer admission but opens immediately on a non-actionable memory click", async () => {
+  it("keeps pointer/focus hints concise and opens only through Details", async () => {
     mockGetMemorySnapshot.mockResolvedValue(snapshot());
     render(<MemoryIndicator />);
     await act(async () => {});
     fireEvent.mouseEnter(indicator());
     await advance(999);
     expect(screen.queryByRole("dialog")).toBeNull();
-    await advance(1);
-    expect(screen.getByRole("dialog")).toBeTruthy();
-    fireEvent.keyDown(indicator(), { key: "Escape" });
-    fireEvent.click(indicator());
+    await advance(2000);
+    fireEvent.focus(indicator());
+    expect(screen.queryByRole("dialog")).toBeNull();
+    openIndicatorDetails(indicator());
     expect(screen.getByRole("dialog")).toBeTruthy();
   });
   it("loads then shows verified footprint with same-sample breakdown and provenance", async () => {
@@ -670,7 +674,7 @@ describe("MemoryIndicator", () => {
     render(<MemoryIndicator />);
     await act(async () => {});
     await advance();
-    fireEvent.focus(indicator());
+    openIndicatorDetails(indicator());
     fireEvent.click(screen.getByRole("button", { name: "Copy values" }));
     await act(async () => {});
     expect(writeText).toHaveBeenCalledWith(
