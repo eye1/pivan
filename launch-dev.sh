@@ -78,7 +78,7 @@ fi
 PRESENTATION_CONFIG=""
 case "${PIVAN_DEV_PRESENT_WINDOW:-0}" in
   0) ;;
-  1) PRESENTATION_CONFIG='"visible": true, "focus": true, "alwaysOnTop": true, "backgroundThrottling": "disabled",' ;;
+  1) PRESENTATION_CONFIG='"visible": true, "focus": true, "backgroundThrottling": "disabled",' ;;
   *) echo "PIVAN_DEV_PRESENT_WINDOW must be 0 or 1" >&2; exit 2 ;;
 esac
 

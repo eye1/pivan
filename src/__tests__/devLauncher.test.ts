@@ -89,6 +89,7 @@ exit 99`,
     PIVAN_DEV_PORT: "15865",
     PIVAN_DEV_HMR_PORT: "15866",
     PIVAN_DEV_BRIDGE_PORT: "18865",
+    PIVAN_DEV_PRESENT_WINDOW: "0",
   };
   const run = (script: string, extra = {}) =>
     spawnSync("/bin/bash", [resolve(checkout, script)], {
@@ -111,7 +112,7 @@ describe.each([false, true])("isolated dev launcher (alias=%s)", (useAlias) => {
   it("prepares an absent bundle before launch and reuses the verified warm bundle", async () => {
     const { root, launch, inputs } = fixture(useAlias);
     const before = inputs();
-    const result = launch();
+    const result = launch({ PIVAN_DEV_PRESENT_WINDOW: undefined });
     expect(result.status, result.stderr).toBe(0);
     expect(result.stdout).toContain("Bundled Pi CLI ready:");
     // A detached cold macOS shell may take ~3.12s to start; readiness is
@@ -124,6 +125,8 @@ describe.each([false, true])("isolated dev launcher (alias=%s)", (useAlias) => {
     expect(config.identifier).toBe("com.pivan.app.dev.t0865");
     expect(config.app.windows[0]).not.toHaveProperty("alwaysOnTop");
     expect(config.app.windows[0]).not.toHaveProperty("focus");
+    expect(config.app.windows[0]).not.toHaveProperty("visible");
+    expect(config.app.windows[0]).not.toHaveProperty("backgroundThrottling");
     expect(config.build).toEqual({
       beforeDevCommand: "PIVAN_DEV_PORT=15865 PIVAN_DEV_HMR_PORT=15866 npm run dev",
       devUrl: "http://pivan.localhost:15865",
@@ -132,6 +135,9 @@ describe.each([false, true])("isolated dev launcher (alias=%s)", (useAlias) => {
     const warm = launch();
     expect(warm.status, warm.stderr).toBe(0);
     expect(warm.stdout).toContain("already prepared");
+    expect(JSON.parse(readFileSync(resolve(root, "pivan-tauri-dev-t0865.json"), "utf8"))).toEqual(
+      config,
+    );
     await vi.waitFor(() => expect(existsSync(resolve(root, "launched"))).toBe(true), {
       timeout: 5000,
     });
@@ -159,9 +165,12 @@ describe.each([false, true])("isolated dev launcher (alias=%s)", (useAlias) => {
     expect(config.app.windows[0]).toMatchObject({
       visible: true,
       focus: true,
-      alwaysOnTop: true,
       backgroundThrottling: "disabled",
     });
+    expect(config.app.windows[0]).not.toHaveProperty("alwaysOnTop");
+    // The override replaces the window array; neither it nor the base opts into topmost.
+    const base = JSON.parse(readFileSync(resolve("src-tauri/tauri.conf.json"), "utf8"));
+    expect(base.app.windows[0]).not.toHaveProperty("alwaysOnTop");
     expect(config.app).not.toHaveProperty("security");
     expect(config).not.toHaveProperty("capabilities");
   });
