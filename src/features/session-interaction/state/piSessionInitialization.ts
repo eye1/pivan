@@ -41,6 +41,7 @@ export function startSessionConnection(state: PiRpcState, action: PayloadAction<
   session.contextComposition = undefined;
   session.toolBoundaryGuard = undefined;
   session.sessionTiming = undefined;
+  session.timingRestoreApplied = undefined;
   session.sessionUsage = null;
   session.sessionCompactionCount = null;
   session.sessionUserMessageCount = null;
@@ -142,6 +143,7 @@ export function replaceSessionPath(session: PiRpcSessionState, sessionPath: stri
     session.contextPct = 0;
     session.liveResponse = undefined;
     session.sessionTiming = undefined;
+    session.timingRestoreApplied = undefined;
   }
   session.activeSessionPath = sessionPath;
 }

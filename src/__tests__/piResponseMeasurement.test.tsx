@@ -98,6 +98,7 @@ describe("session statistics scalar projection", () => {
       ["Model stream", "37s"],
       ["Tool execute", "0s"],
       ["Idle", "1m 18s"],
+      ["Unknown", "0s"],
     ]);
     expect(
       widget.querySelector(".cockpit-call-statistics-metrics h3, .cockpit-timing h3"),
@@ -236,6 +237,7 @@ describe("session statistics scalar projection", () => {
       "Model stream",
       "Tool execute",
       "Idle",
+      "Unknown",
     ]);
     for (const row of rows) {
       expect(row.querySelector("dd")?.textContent).toBe("—");

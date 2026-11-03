@@ -17,6 +17,9 @@ pub(crate) struct LiveRecovery {
     pub(crate) cockpit_id: u32,
     pub(crate) sequence: u64,
     identity_epoch: u64,
+    session_path: Option<String>,
+    timing_closed: bool,
+    pub(crate) timing: Arc<Mutex<super::timing_storage::TimingStore>>,
     partial: Option<Value>,
     partial_unavailable: bool,
     tools: HashMap<String, Value>,
@@ -87,6 +90,32 @@ impl LiveRecovery {
         })
     }
 
+    pub(crate) fn invalidate_timing(&mut self) {
+        self.identity_epoch = self.identity_epoch.saturating_add(1);
+        self.session_path = None;
+    }
+
+    pub(crate) fn close_timing(&mut self) {
+        self.timing_closed = true;
+        self.invalidate_timing();
+    }
+
+    pub(crate) fn timing_binding(&self, path: &str) -> Result<(String, u64), String> {
+        if self.timing_closed
+            || path.len() > 4096
+            || !path.starts_with('/')
+            || self.session_path.as_deref() != Some(path)
+        {
+            return Err("Timing target is not the observed live saved session".into());
+        }
+        Ok((
+            self.workspace
+                .clone()
+                .ok_or("Timing workspace unavailable")?,
+            self.identity_epoch,
+        ))
+    }
+
     pub(crate) fn command(&mut self, value: &Value) {
         match value["type"].as_str().unwrap_or("") {
             "prompt" | "steer" | "follow_up" | "bash" | "compact" => self.running = true,
@@ -102,7 +131,7 @@ impl LiveRecovery {
             | "session_branch" | "navigate_tree" => {
                 // Attempts invalidate an in-flight read; failed/cancelled switches do not
                 // erase current facts. No filesystem baseline or inferred identity.
-                self.identity_epoch = self.identity_epoch.saturating_add(1);
+                self.invalidate_timing();
             }
             _ => {}
         }
@@ -121,6 +150,15 @@ impl LiveRecovery {
         wire_bytes: usize,
         measurement: Option<Snapshot>,
     ) -> bool {
+        if value["type"] == "response"
+            && value["command"] == "get_state"
+            && value["success"] == true
+        {
+            self.session_path = value["data"]["sessionFile"]
+                .as_str()
+                .filter(|path| path.starts_with('/') && path.len() <= 4096)
+                .map(str::to_owned);
+        }
         if value["type"] == "response"
             && value["id"]
                 .as_str()
