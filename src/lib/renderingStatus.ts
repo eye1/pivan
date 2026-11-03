@@ -1,9 +1,9 @@
 import type { AboutInfo } from "../shared/diagnostics";
 
-export const DEFAULT_RENDERING_SAMPLE_MS = 250;
-export const MAX_RENDERING_SAMPLE_MS = 1_000;
-export const RENDERING_IDENTITY_BUDGET_MS = 5_000;
-export const RENDERING_RESPONSE_HEADROOM_MS = 500;
+const DEFAULT_RENDERING_SAMPLE_MS = 250;
+const MAX_RENDERING_SAMPLE_MS = 1_000;
+const RENDERING_IDENTITY_BUDGET_MS = 5_000;
+const RENDERING_RESPONSE_HEADROOM_MS = 500;
 
 const identityKeys = [
   "pid",
@@ -14,7 +14,7 @@ const identityKeys = [
   "devBridgePort",
   "commitSha",
 ] as const;
-export type RenderingIdentity = Pick<AboutInfo, (typeof identityKeys)[number]>;
+type RenderingIdentity = Pick<AboutInfo, (typeof identityKeys)[number]>;
 export type RenderingRequest = {
   sampleMs?: number;
   expectedIdentity: RenderingIdentity;
