@@ -1,5 +1,4 @@
 // @ts-nocheck
-import { readFileSync } from "node:fs";
 import { createRemoteCiRepair } from "../services/remoteCiRepair";
 vi.mock("../services/remoteCiRepair", () => ({ createRemoteCiRepair: vi.fn() }));
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
