@@ -425,15 +425,17 @@ export function KanbanTaskDetailContent({
           <DetailField label="Created with Pivan">
             {metadata?.createdWithPivanVersion || "Unknown"}
           </DetailField>
-          <DetailField label="First recorded implementation with Pivan">
+          <DetailField label="Implemented with Pivan">
             {metadata?.firstImplementationPivanVersion || "Unknown"}
           </DetailField>
-          <DetailField label="Planner model" className="kanban-detail-field-medium">
-            {formatTaskModel(metadata?.plannerModel)}
-          </DetailField>
-          <DetailField label="Execution model" className="kanban-detail-field-medium">
-            {formatTaskModel(scheduler?.executionModel)}
-          </DetailField>
+          <div className="kanban-detail-model-pair">
+            <DetailField label="Planner model">
+              {formatTaskModel(metadata?.plannerModel)}
+            </DetailField>
+            <DetailField label="Execution model">
+              {formatTaskModel(scheduler?.executionModel)}
+            </DetailField>
+          </div>
           <DetailField label="Last outcome" className="kanban-detail-field-wide">
             {metadataText(scheduler?.lastOutcome)}
           </DetailField>
