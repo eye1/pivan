@@ -109,7 +109,10 @@ it("forwards session-owned response measurements through the connected General w
   expect(
     within(statistics).getByRole("region", { name: "Context composition" }),
   ).toBeInTheDocument();
-  expect(statistics.querySelector(".cockpit-context-used")).toHaveTextContent("Used");
+  expect(statistics.querySelector(".cockpit-context-used")).toBeNull();
+  expect(
+    within(statistics).getByRole("region", { name: "Context composition" }),
+  ).toHaveAccessibleDescription("Unavailable");
   expect(statistics.querySelector(".cockpit-timing-note")?.getAttribute("aria-hidden")).toBe(
     "true",
   );

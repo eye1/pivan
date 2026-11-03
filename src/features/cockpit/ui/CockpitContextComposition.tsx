@@ -15,9 +15,9 @@ const CATEGORY_LABELS: Record<ContextSegmentId, string> = {
   readMaterial: "Read material",
   injected: "Injected context",
   summaries: "Summaries",
-  images: "Images/attachments",
-  unattributed: "Unattributed occupied",
-  empty: "Empty / remaining",
+  images: "attachments",
+  unattributed: "Unattributed",
+  empty: "Free",
 };
 const COLORS: Record<ContextSegmentId, string> = {
   instructions: "#c3a4e8",
@@ -131,23 +131,28 @@ export function CockpitContextComposition({ sample }: { sample?: ContextComposit
     const percent = projection?.segments.find((segment) => segment.id === id)?.percent;
     return percent !== undefined && !unknown(id) ? `${percent.toFixed(1)}%` : "—";
   };
-  const descriptions = [
-    {
-      id: "header",
-      text: projection
-        ? [
-            "Estimated context composition.",
-            sample?.estimate?.partial && "Partial attribution.",
-            projection.scaled &&
-              "Category estimates scaled to observed occupancy; Empty unchanged.",
-            freshness && `${freshness}.`,
-          ]
-            .filter(Boolean)
-            .join(" ")
-        : (status ?? "Unavailable"),
-    },
-    ...segments.map(({ id }) => ({ id, text: `${CATEGORY_LABELS[id]} · ${displayValue(id)}` })),
-  ];
+  const legend = segments
+    .map((segment, index) => ({ ...segment, index, known: !!projection && !unknown(segment.id) }))
+    .filter(({ known, percent }) => !known || percent > 0)
+    .sort((a, b) => {
+      if (a.known !== b.known) return a.known ? -1 : 1;
+      return (a.known ? b.percent - a.percent : 0) || a.index - b.index;
+    });
+  const metadata = projection
+    ? [
+        "Estimated context composition.",
+        sample?.estimate?.partial && "Partial attribution.",
+        projection.scaled && "Category estimates scaled to observed occupancy; Free unchanged.",
+        projection.overflow && `Observed occupancy: ${projection.usedPercent.toFixed(1)}%.`,
+        freshness && `${freshness}.`,
+      ]
+        .filter(Boolean)
+        .join(" ")
+    : (status ?? "Unavailable");
+  const descriptions = segments.map(({ id }) => ({
+    id,
+    text: `${CATEGORY_LABELS[id]} · ${displayValue(id)}`,
+  }));
   const anchor = active?.anchor.getBoundingClientRect();
   const position: CSSProperties | undefined = anchor
     ? {
@@ -158,19 +163,19 @@ export function CockpitContextComposition({ sample }: { sample?: ContextComposit
       }
     : undefined;
   return (
-    <section className="cockpit-context-composition" aria-label="Context composition">
-      <header>
-        <span
-          className="cockpit-context-used"
-          tabIndex={0}
-          data-context-disclosure="header"
-          aria-describedby={`${descriptionId}-header`}
-          {...trigger}
-        >
-          Used <strong>{projection ? `${projection.usedPercent.toFixed(1)}%` : "—"}</strong>
-        </span>
-        {status && <span aria-label={`Context freshness: ${status}`}>{status}</span>}
-      </header>
+    <section
+      className="cockpit-context-composition"
+      aria-label="Context composition"
+      aria-describedby={`${descriptionId}-metadata`}
+    >
+      <span id={`${descriptionId}-metadata`} hidden>
+        {metadata}
+      </span>
+      {status && (
+        <header>
+          <span aria-label={`Context freshness: ${status}`}>{status}</span>
+        </header>
+      )}
       <div className="cockpit-context-composition-body">
         <svg className="cockpit-context-treemap" viewBox="0 0 120 100" aria-hidden="true">
           {projection ? (
@@ -198,7 +203,7 @@ export function CockpitContextComposition({ sample }: { sample?: ContextComposit
               : "Estimated shares of total model capacity"
           }
         >
-          {segments.map(({ id }) => (
+          {legend.map(({ id }) => (
             <div
               key={id}
               tabIndex={0}
