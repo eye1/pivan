@@ -950,6 +950,7 @@ button.task-inline-link {
 }
 
 .cockpit-context-composition {
+  container: cockpit-context / inline-size;
   min-width: 0;
   border-top: 1px solid #42454b;
   padding-top: 12px;
@@ -1059,7 +1060,9 @@ button.task-inline-link {
   }
 }
 
-@container cockpit-statistics (max-width: 400px) {
+/* Follow the context region's actual allocation, including the three-column
+   summary where a wide outer panel can still leave a narrow legend. */
+@container cockpit-context (max-width: 440px) {
   .cockpit-context-composition dl {
     grid-template-columns: minmax(0, 1fr);
   }
