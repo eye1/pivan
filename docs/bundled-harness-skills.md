@@ -1,7 +1,7 @@
 # Bundled harness skills
 
-Pivan owns eight built-ins: `bash-cli`, `clean-code`, `delivery-engineering`,
-`rh-epic`, `rh-gh-git`, `rh-gh-git-fleet`, `rh-resolve-conflicts`, and `rh-task`.
+Pivan owns nine built-ins: `bash-cli`, `clean-code`, `delivery-engineering`,
+`rh-epic`, `rh-gh-git`, `rh-gh-git-fleet`, `rh-resolve-conflicts`, `rh-task`, and `smoke-testing`.
 Their seven relative helpers ship with them. Source assets live in
 `src-tauri/harness-skills/`; Rust embeds the complete inventory into both development
 and packaged binaries. They are not workspace scaffold copies.
@@ -70,7 +70,7 @@ Pi 0.87.1's plain `--skill` additions load after discovered resources and cannot
 establish bundled-name authority. Pivan instead uses Pi's native local package
 resource interface, `--extension <native-resource-package>`. CLI package skills precede
 discovered/configured skills. The package explicitly declares **zero executable
-extensions**, prompts and themes, and eight skills. Explicit empty resource arrays
+extensions**, prompts and themes, and nine skills. Explicit empty resource arrays
 prevent conventional package discovery from adding prompts. `--no-extensions` and the separately explicit
 Pivan tool-boundary guard remain in force; unrelated extension discovery stays
 disabled. Model/readiness catalog probes do not load this working-session package.
@@ -121,6 +121,30 @@ a later compatible app build/install; source delivery authorizes no install/rest
 ## Shared resource guidance
 
 App-owned rh-task carries the concise cross-epic smoke/resource contract, including E0005: tool-resolved evidence/disposable paths, identity-verified artifact reuse, isolated mutable build state, explicit toolchain-local exceptions and truthful evidence/disposition. Source [task scratch](task-scratch.md#explicit-recovery-and-disposable-categories) owns detailed protocols and the temporary explicit-request-only cleanup agreement. Source delivery does not update installed helpers/generations, historical packets or legacy workspace skill copies.
+
+## Smoke-design read routes
+
+The focused `smoke-testing` skill owns reusable risk selection, evidence levels,
+quiet versus presented execution, isolation, artifact identity/reuse, readiness versus
+behavior, capture/inspection limits, precise evidence/N/A and bounded diagnosis.
+Exact commands remain repository/task recipes (for Pivan, [Dev bridge](dev-bridge.md)).
+
+Before a new epic establishes its validation/smoke approach, explicitly read the
+advertised `smoke-testing/SKILL.md`; rh-epic, delivery-engineering and both direct and
+compiled guided Create bodies carry this prerequisite. Establishing or materially
+adjusting smoke coverage, tooling or strategy also requires that read, including
+existing-epic intake and missing-recipe design via rh-task/delivery-engineering.
+Ordinary execution reads/uses its established applicable recipe, not full design for
+every run or all engineering intake. Non-software concerns can be explicitly N/A;
+docs/nonvisual work can use stronger textual evidence with justified screenshot N/A.
+
+The reuse and ordered-plugin rules below apply. Rendered instructions and native
+resource selection demonstrate availability/routing, not future model compliance.
+This additive asset is optional only for recognized historical inventories; current
+materialization requires it exactly and preserves fail-closed validation. A source
+merge changes the next compatible build, not installed generations or existing
+session instructions. No install/restart/rollout, legacy rewrite or selected-workspace
+policy alignment is implied; any shared E0001 alignment is separately owned.
 
 ## Reads and optional plugins
 
@@ -191,7 +215,7 @@ After `npm run bundled-pi:prepare`, run:
 npm run smoke:bundled-skills -- /absolute/task-scratch/fresh-resource-fixture
 ```
 
-The pinned native loader fixture checks all eight actual asset paths/bytes against
+The pinned native loader fixture checks all nine actual asset paths/bytes against
 global, workspace, configured and package collisions; preserves custom/plugin and
 legacy bytes; and verifies zero executable extensions and resource-free probes. It
 also proves no app-owned prompts, fresh/repeated hygiene-prompt absence, continued

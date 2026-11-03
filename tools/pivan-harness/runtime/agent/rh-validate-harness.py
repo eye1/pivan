@@ -33,7 +33,7 @@ AGENTS = ROOT / "AGENTS.md"
 # Complete app-owned identity set, verified against packaged assets by tests.
 BUNDLED_SKILL_NAMES = frozenset({
     "bash-cli", "clean-code", "delivery-engineering", "rh-epic",
-    "rh-gh-git", "rh-gh-git-fleet", "rh-resolve-conflicts", "rh-task",
+    "rh-gh-git", "rh-gh-git-fleet", "rh-resolve-conflicts", "rh-task", "smoke-testing",
 })
 PLUGIN_REGISTRY = Path("plugins.json")
 SKILL_NAME_PATTERN = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$")

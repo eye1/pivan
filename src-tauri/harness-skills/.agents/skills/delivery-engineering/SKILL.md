@@ -6,6 +6,8 @@ description: >
   and software supply chain, versioned operational assets, or production
   learning affects the outcome; also TRIGGER before engineering task planning
   (implementation/refactoring, including existing epics) or forming a new epic.
+  Routes new-epic validation/smoke design and established or materially adjusted
+  smoke coverage, tooling or strategy to the smoke-testing prerequisite.
 ---
 
 # delivery-engineering — safe flow from change to learning
@@ -36,6 +38,10 @@ Plan one complete, coherent outcome that is independently verifiable, inspectabl
 - Treat meaningful failures as stop-the-line signals. Diagnose and repair broken shared paths instead of normalizing retries, passing defects downstream, or bypassing guardrails.
 - Make failures actionable: preserve bounded context, identify the failing stage and owner, and keep secrets out of logs.
 - Test observable behavior at the cheapest suitable level. Fast feedback should complement, not replace, the stronger integration and operational evidence required by the change.
+
+## Smoke-design prerequisite
+
+Before a new epic establishes its validation/smoke approach, or when establishing or materially adjusting smoke coverage, tooling or strategy (including existing-epic engineering intake), explicitly read `.agents/skills/smoke-testing/SKILL.md` with the read tool. Reuse applicable usable unchanged guidance and preserve advertised-path/selected-workspace ordered-plugin rules. Ordinary execution reads/uses the established applicable repository/task recipe, not a full-design reread; a missing recipe invokes that design guidance. Non-software concerns may be explicitly N/A. This is conditional, not a universal read for all engineering intake.
 
 ## Treat CI capacity as a development bottleneck
 
@@ -99,7 +105,7 @@ When applicable, controlled sources should reconstruct the assets needed to buil
 
 ## Forming a new epic
 
-Before selecting responsibility and workstream boundaries:
+Before selecting responsibility and workstream boundaries, apply the smoke-design prerequisite above before establishing the validation/smoke approach:
 
 1. Map the path from idea to production or operator value, including queues, handoffs, bottlenecks, and owners.
 2. Identify validation and pipeline needs, integration points, artifact/configuration ownership, and reproducibility boundaries.
