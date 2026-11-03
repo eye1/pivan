@@ -374,13 +374,21 @@ all three reflow without changing the Session usage bar. It follows the selected
 Cockpit RPC identity, including taskless sessions, not Sidebar task selection.
 Every in-range numeric share uses **total model capacity** as denominator. Pi's
 current `contextUsage.tokens` supplies occupied space; cumulative usage/cost never
-does. Empty is capacity minus fresh occupied space. Missing/null post-compaction,
-stale, disconnected and mismatched snapshots show unavailable shares, never a
-fresh 100% Empty. A confirmed consistent zero is distinct.
+does. Empty is capacity minus occupied space in the last validated observation.
+T1515 retains that aggregate and its original sampling time during activity,
+refresh, missing/null post-compaction usage, failure and timeout, with concise
+Estimated plus Stale/Updating/read-unavailable labels. Retained Empty is the old
+sample's remainder, not a new measurement. Before any accepted sample, shares
+remain unavailable, never fabricated 100% Empty. A confirmed consistent zero or
+valid decrease replaces the old sample normally. Identity/model/capacity removal
+or replacement and reconnect clear aggregates; hiding a matching consumer does not.
 
 The read-only visible consumer coalesces completed message/tool, compaction,
-model/session and settlement boundaries with a 150ms delay and a five-second
-batch deadline. It reads correlated state → messages/stats → confirming state,
+model/session and settlement boundaries with a 150ms initial delay, a named
+2,000ms minimum interval between batch starts, and a five-second batch deadline.
+One in-flight batch and one trailing demand bound bursts; further boundaries do
+not postpone the trailing deadline. Same ordinary state observations do not
+schedule redundant full-message reads. It reads correlated state → messages/stats → confirming state,
 rejecting observed intervening context or identity/model/capacity changes.
 Connection and context generations fence reconnect and model/path ABA changes.
 Hidden/unmounted consumers stop work; streaming deltas invalidate without fetching
@@ -414,6 +422,12 @@ bounded to 50,000 visited nodes and 32 nested JSON levels; incomplete processing
 partial. Provider conversion/formatting, opaque thinking and image normalization
 remain uncertain. Redux retains aggregate weights, freshness and compact reason
 codes only, never another message list, schema body or image payload.
+
+T1515 removes the persistent heuristic paragraph, retaining concise accessible
+freshness, partial, scaling and overflow labels. The heuristic details remain here,
+not in a replacement tooltip. Timing's chart/legend uses intrinsic column sizing
+beside context; constrained summaries reflow/stack without hiding values or changing
+timing/counter/Session usage-bar semantics.
 
 ## Evidence and limitations
 

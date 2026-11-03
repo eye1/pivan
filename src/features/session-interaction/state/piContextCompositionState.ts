@@ -1,5 +1,5 @@
 import type { PayloadAction } from "@reduxjs/toolkit";
-import type { ContextComposition } from "../../../shared/contextComposition";
+import { projectContext, type ContextComposition } from "../../../shared/contextComposition";
 import type { PiRpcState } from "./piRpcSlice";
 
 export interface ContextFacts {
@@ -34,5 +34,19 @@ export function receiveContextComposition(
           value.identity.sessionPath !== (session.activeSessionPath ?? null))))
   )
     return;
-  session.contextComposition = value;
+  if (value.reason === "identity-changed") {
+    session.contextComposition = { state: "unavailable", reason: value.reason };
+    return;
+  }
+  if (value.state === "known" && projectContext(value)) {
+    session.contextComposition = value;
+    return;
+  }
+  // Only validated aggregates are retained by this session owner. Lifecycle facts
+  // cannot overwrite numeric content, provenance or the original sampling time.
+  session.contextComposition = {
+    ...session.contextComposition,
+    state: value.state === "known" ? "unavailable" : value.state,
+    reason: value.state === "known" ? "inconsistent-usage" : value.reason,
+  };
 }

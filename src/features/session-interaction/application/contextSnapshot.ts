@@ -37,6 +37,8 @@ function identity(data: unknown): Identity | null {
     messageCount: state.messageCount,
   };
 }
+const sameTarget = (a: Identity, b: Identity) =>
+  a.id === b.id && a.path === b.path && a.model === b.model && a.capacity === b.capacity;
 const sameIdentity = (a: Identity, b: Identity) =>
   a.id === b.id &&
   a.path === b.path &&
@@ -53,6 +55,10 @@ export interface ContextSnapshotPorts {
   clearTimeout(handle: unknown): void;
 }
 
+/** Full-context reads start at most once per two seconds, including sustained boundaries. */
+const CONTEXT_MIN_REFRESH_INTERVAL_MS = 2000;
+const CONTEXT_BOUNDARY_DEBOUNCE_MS = 150;
+
 /** One visible consumer, one in-flight read batch, one coalesced boundary, no automatic retry. */
 export function createContextSnapshot(ports: ContextSnapshotPorts) {
   let disposed = false;
@@ -60,6 +66,7 @@ export function createContextSnapshot(ports: ContextSnapshotPorts) {
   let scheduled: unknown;
   let queued = false;
   let lastIdentity: Identity | null = null;
+  let lastStartedAt = -Infinity;
   let batch: {
     epoch: number;
     ids: Record<string, string>;
@@ -70,7 +77,10 @@ export function createContextSnapshot(ports: ContextSnapshotPorts) {
   } | null = null;
   let lastState: ContextComposition["state"] | undefined;
   const publish = (value: ContextComposition) => {
-    if (!disposed && (value.state === "known" || value.state !== lastState)) {
+    if (
+      !disposed &&
+      (value.state === "known" || value.reason === "identity-changed" || value.state !== lastState)
+    ) {
       lastState = value.state;
       ports.publish(value);
     }
@@ -81,10 +91,16 @@ export function createContextSnapshot(ports: ContextSnapshotPorts) {
   };
   const schedule = () => {
     if (disposed || batch || scheduled !== undefined) return;
-    scheduled = ports.timeout(() => {
-      scheduled = undefined;
-      begin();
-    }, 150);
+    scheduled = ports.timeout(
+      () => {
+        scheduled = undefined;
+        begin();
+      },
+      Math.max(
+        CONTEXT_BOUNDARY_DEBOUNCE_MS,
+        lastStartedAt + CONTEXT_MIN_REFRESH_INTERVAL_MS - ports.now(),
+      ),
+    );
   };
   const finish = (value: ContextComposition) => {
     release();
@@ -108,6 +124,7 @@ export function createContextSnapshot(ports: ContextSnapshotPorts) {
   };
   const begin = () => {
     if (disposed) return;
+    lastStartedAt = ports.now();
     batch = {
       epoch,
       ids: {},
@@ -127,15 +144,10 @@ export function createContextSnapshot(ports: ContextSnapshotPorts) {
       batch.estimate = undefined;
       batch.usage = undefined;
     }
-    if (scheduled !== undefined) {
-      ports.clearTimeout(scheduled);
-      scheduled = undefined;
-    }
-    queued = refresh;
-    if (!batch && refresh) {
-      queued = false;
-      schedule();
-    }
+    if (batch) queued ||= refresh;
+    else if (refresh) schedule();
+    // Keep an already scheduled boundary's deadline: bursts/deltas cannot postpone
+    // trailing demand forever. Deltas alone never schedule a read.
   }
   function response(payload: PiRpcResponsePayload) {
     const current = batch;
@@ -149,7 +161,14 @@ export function createContextSnapshot(ports: ContextSnapshotPorts) {
           ? identity(payload.data)
           : null;
       const expected = current?.identity ?? lastIdentity;
-      if (observed && expected && !sameIdentity(expected, observed)) invalidate(true);
+      if (observed && expected && !sameIdentity(expected, observed)) {
+        if (!sameTarget(expected, observed))
+          publish({ state: "unavailable", reason: "identity-changed" });
+        // Remember the observation, not just successful reads, to avoid repeatedly
+        // rereading the same changed count when a snapshot is unavailable.
+        lastIdentity = observed;
+        invalidate(true);
+      }
       return;
     }
     delete current.ids[key];
@@ -168,6 +187,9 @@ export function createContextSnapshot(ports: ContextSnapshotPorts) {
         finish({ state: "unavailable", reason: "identity-unavailable" });
         return;
       }
+      if (lastIdentity && !sameTarget(lastIdentity, observed))
+        publish({ state: "unavailable", reason: "identity-changed" });
+      lastIdentity = observed;
       current.identity = observed;
       send("get_messages");
       send("get_session_stats");
@@ -217,15 +239,21 @@ export function createContextSnapshot(ports: ContextSnapshotPorts) {
     }
     if (current.estimate && current.usage && !current.ids.confirm) send("get_state", "confirm");
   }
+  function suspend() {
+    invalidate();
+    queued = false;
+    release();
+    if (scheduled !== undefined) ports.clearTimeout(scheduled);
+    scheduled = undefined;
+  }
   return {
     refresh: () => invalidate(true),
+    suspend,
     invalidate,
     response,
     dispose() {
-      invalidate();
+      suspend();
       disposed = true;
-      release();
-      if (scheduled !== undefined) ports.clearTimeout(scheduled);
     },
   };
 }

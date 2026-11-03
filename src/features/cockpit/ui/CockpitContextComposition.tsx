@@ -39,13 +39,19 @@ export function CockpitContextComposition({ sample }: { sample?: ContextComposit
     (id === "tools" &&
       (reasons.includes("missing-tool-declarations") ||
         reasons.includes("unsupported-system-reset")));
-  const status = projection
-    ? "Estimated"
-    : sample?.state === "updating"
+  const freshness =
+    sample?.state === "updating"
       ? "Updating"
       : sample?.state === "stale"
-        ? "Stale — updating at next boundary"
-        : "Unavailable";
+        ? "Stale"
+        : sample?.state === "unavailable" && projection
+          ? "Stale · read unavailable"
+          : null;
+  const status = projection
+    ? `Estimated${freshness ? ` · ${freshness}` : ""}`
+    : sample?.state === "updating"
+      ? "Unavailable · Updating"
+      : "Unavailable";
   return (
     <section
       className="cockpit-context-composition"
@@ -58,7 +64,7 @@ export function CockpitContextComposition({ sample }: { sample?: ContextComposit
     >
       <header>
         <h3>Context composition</h3>
-        <span>
+        <span aria-label={`Context freshness: ${status}`}>
           {status}
           {projection && sample?.estimate?.partial ? " · partial attribution" : ""}
         </span>
@@ -108,22 +114,19 @@ export function CockpitContextComposition({ sample }: { sample?: ContextComposit
           ))}
         </dl>
       </div>
-      <p className="cockpit-context-basis">
-        {projection
-          ? `Of ${sample?.capacity?.toLocaleString()} token capacity. `
-          : "No fresh capacity/occupancy snapshot. "}
-        {projection?.overflow
-          ? "Over capacity: chart clamped to occupied total; used percentage is not clamped. "
-          : ""}
-        {projection?.scaled ? "Heuristic shares scaled to Pi occupancy. " : ""}
-        {reasons.includes("unsupported-system-reset")
-          ? "Unsupported system reset; loadout attribution unavailable. "
-          : ""}
-        Text/schema ≈ characters ÷ 4; images ≈ 1,200 tokens each. Provider conversion may differ.
-        {projection
-          ? " Observed snapshot, not an atomic provider request."
-          : " Unknown is not Empty."}
-      </p>
+      {(projection?.overflow ||
+        projection?.scaled ||
+        reasons.includes("unsupported-system-reset")) && (
+        <span className="cockpit-context-exception">
+          {[
+            projection?.overflow && "Over capacity · chart clamped",
+            projection?.scaled && "Scaled to occupancy",
+            reasons.includes("unsupported-system-reset") && "Loadout unavailable",
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </span>
+      )}
     </section>
   );
 }

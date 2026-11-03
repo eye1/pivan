@@ -256,6 +256,25 @@ else:
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads((evidence / 'receipt.json').read_text())['status'], 'stopped')
 
+    def test_presentation_is_explicit_scrubbed_and_recorded_without_credentials(self):
+        self.env['PIVAN_DEV_PRESENT_WINDOW'] = '1'
+        ordinary = self.start('ordinary')
+        self.assertEqual(ordinary.returncode, 0, ordinary.stderr)
+        run = self.scratch / 'ordinary'
+        env = json.loads((run / 'child-env.json').read_text())
+        self.assertNotIn('PIVAN_DEV_PRESENT_WINDOW', env)
+        self.assertFalse(launcher.read_receipt(run)['presentWindow'])
+        presented = self.start('presented', extra=('--present-window',))
+        self.assertEqual(presented.returncode, 0, presented.stderr)
+        run = self.scratch / 'presented'
+        env = json.loads((run / 'child-env.json').read_text())
+        self.assertEqual(env['PIVAN_DEV_PRESENT_WINDOW'], '1')
+        self.assertNotIn('OPENAI_API_KEY', env)
+        self.assertTrue(launcher.read_receipt(run)['presentWindow'])
+        config = json.loads((run / 'tmp/pivan-tauri-dev-presented.json').read_text())
+        self.assertTrue(config['app']['windows'][0]['alwaysOnTop'])
+        self.assertNotIn('security', config['app'])
+
     def test_isolated_environment_selection_alias_and_owned_cleanup(self):
         alias = self.root / "scratch alias"
         alias.symlink_to(self.scratch, target_is_directory=True)

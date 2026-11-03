@@ -73,6 +73,15 @@ if [ -z "${PIVAN_STATE_LOG_DIR:-}" ]; then
   export PIVAN_STATE_LOG_DIR
 fi
 
+# Opt-in presentation for an owned disposable smoke window. Startup properties
+# need no frontend show/focus capability and never alter production configuration.
+PRESENTATION_CONFIG=""
+case "${PIVAN_DEV_PRESENT_WINDOW:-0}" in
+  0) ;;
+  1) PRESENTATION_CONFIG='"visible": true, "focus": true, "alwaysOnTop": true, "backgroundThrottling": "disabled",' ;;
+  *) echo "PIVAN_DEV_PRESENT_WINDOW must be 0 or 1" >&2; exit 2 ;;
+esac
+
 CONFIG_FILE="${TMPDIR:-/tmp}/pivan-tauri-dev-${PIVAN_DEV_INSTANCE_ID}.json"
 LOG_FILE="${TMPDIR:-/tmp}/pivan-dev-${PIVAN_DEV_INSTANCE_ID}.log"
 APP_LABEL="Pivan Dev ${PIVAN_DEV_INSTANCE_ID}"
@@ -98,6 +107,7 @@ cat > "$CONFIG_FILE" <<EOF
         "titleBarStyle": "Overlay",
         "hiddenTitle": true,
         "devtools": false,
+        $PRESENTATION_CONFIG
         "url": "http://pivan.localhost:$PIVAN_DEV_PORT"
       }
     ]
