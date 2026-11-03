@@ -274,7 +274,7 @@ it("projects confirmed tool-union timing without the removed live-status row", a
     expect(screen.queryByLabelText("Live AI session status")).toBeNull();
     expect(
       statistics.querySelectorAll(".cockpit-call-statistics-metrics dt, .cockpit-timing dt"),
-    ).toHaveLength(11);
+    ).toHaveLength(12);
     expect(statistics.textContent).toContain("Tool execute0s");
     expect(store.getState().piRpc.sessions["rpc-1"].sessionTiming?.phase).toBe("tool");
 

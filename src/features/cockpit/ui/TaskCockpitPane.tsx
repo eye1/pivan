@@ -193,6 +193,12 @@ export function TaskCockpitPane() {
   const inspectionSessionPath = useAppSelector((s) =>
     livePiRpcSessionId ? (s.piRpc.sessions[livePiRpcSessionId]?.activeSessionPath ?? null) : null,
   );
+  const inspectionActivityGeneration = useAppSelector((s) =>
+    livePiRpcSessionId ? (s.piRpc.sessions[livePiRpcSessionId]?.activityGeneration ?? 0) : 0,
+  );
+  const activityAvailable = useAppSelector((s) =>
+    Boolean(livePiRpcSessionId && s.piRpc.sessions[livePiRpcSessionId]),
+  );
   const defaultCockpitSessionFiles = useAppSelector(selectCockpitSessionFiles);
   const cockpitSessionFilesIncludingHarness = useAppSelector(
     selectCockpitSessionFilesIncludingHarness,
@@ -293,6 +299,7 @@ export function TaskCockpitPane() {
     livePiRpcSessionId,
     liveCockpitSessionId,
     inspectionSessionPath,
+    inspectionActivityGeneration,
     visibleTabs,
   });
 
@@ -367,6 +374,7 @@ export function TaskCockpitPane() {
       <CockpitGeneralWidgets
         contextComposition={contextComposition}
         piRpcActivityLog={piRpcActivityLog}
+        activityAvailable={activityAvailable}
         piSessionStatusSnapshot={piSessionStatusSnapshot}
         responseMeasurement={responseMeasurement}
         timing={timing}

@@ -88,6 +88,7 @@ it("forwards session-owned response measurements through the connected General w
     "Calls",
     "Avg first",
     "Output",
+    "Nohup calls",
     "Total",
     "Model wait",
     "Model stream",

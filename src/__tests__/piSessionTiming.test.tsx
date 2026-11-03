@@ -505,11 +505,11 @@ describe("exclusive current-connection timing", () => {
     expect(row.textContent).toContain("$0.00");
     expect(
       row.querySelectorAll(".cockpit-call-statistics-metrics dt, .cockpit-timing dt"),
-    ).toHaveLength(11);
+    ).toHaveLength(12);
     expect(row.querySelectorAll(".cockpit-context-composition dt")).toHaveLength(10);
-    // Five metrics, chart, Total and five timing entries, plus all ten
+    // Six metrics, chart, Total and five timing entries, plus all ten
     // unknown context rows; removed Used and freshness add no focus stop.
-    expect(row.querySelectorAll('[tabindex="0"]')).toHaveLength(22);
+    expect(row.querySelectorAll('[tabindex="0"]')).toHaveLength(23);
     expect(row.querySelector(".cockpit-call-statistics-storage")).toBeNull();
     expect(screen.queryByText("Timing details")).toBeNull();
     expect(row.querySelector("details, summary")).toBeNull();

@@ -18,11 +18,13 @@ export function useCockpitCommands({
   livePiRpcSessionId,
   liveCockpitSessionId,
   inspectionSessionPath,
+  inspectionActivityGeneration,
   visibleTabs,
 }: {
   livePiRpcSessionId: string | null;
   liveCockpitSessionId: number | null;
   inspectionSessionPath: string | null;
+  inspectionActivityGeneration: number;
   visibleTabs: OpenTab[];
 }) {
   const dispatch = useAppDispatch();
@@ -34,7 +36,12 @@ export function useCockpitCommands({
         const state = getState();
         if (selectLivePiRpcSessionId(state) !== livePiRpcSessionId) return;
         const session = state.piRpc.sessions[livePiRpcSessionId];
-        if (!session || (session.activeSessionPath ?? null) !== inspectionSessionPath) return;
+        if (
+          !session ||
+          (session.activeSessionPath ?? null) !== inspectionSessionPath ||
+          (session.activityGeneration ?? 0) !== inspectionActivityGeneration
+        )
+          return;
         dispatch(
           cockpitAiToolInspected({
             sessionId: livePiRpcSessionId,
@@ -44,7 +51,7 @@ export function useCockpitCommands({
         );
       });
     },
-    [dispatch, livePiRpcSessionId, inspectionSessionPath],
+    [dispatch, livePiRpcSessionId, inspectionSessionPath, inspectionActivityGeneration],
   );
   const handleReadFileOpen = useCallback(
     (path: string) => {

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import type { NohupCalls } from "../domain/nohupCalls";
 import { CockpitTimingBreakdown } from "./CockpitTimingBreakdown";
 import { CockpitContextComposition } from "./CockpitContextComposition";
 import type { PiCallStatistics } from "../../../shared/piResponseMeasurement";
@@ -34,7 +35,11 @@ export function CockpitCallStatistics({
   elapsed,
   timing,
   contextComposition,
+  nohupCalls,
+  onInspectTool,
 }: {
+  nohupCalls?: NohupCalls | null;
+  onInspectTool?: (toolId: string) => void;
   statistics?: PiCallStatistics;
   cost?: number | null;
   usage?: PiSessionUsage | null;
@@ -78,6 +83,16 @@ export function CockpitCallStatistics({
   const totals = timing?.observed === false ? null : projectSessionTiming(timing, now);
   const cacheHitRate = deriveCacheHitRate(usage);
   const s = statistics?.summary;
+  const nohupTarget = nohupCalls?.mostRecentId;
+  const nohupValue =
+    !nohupCalls || (nohupCalls.count === 0 && nohupCalls.unavailableInputs > 0)
+      ? "—"
+      : String(nohupCalls.count);
+  const nohupHint = !nohupCalls
+    ? "Recorded Bash command inputs unavailable."
+    : nohupCalls.unavailableInputs > 0
+      ? "Recorded Bash calls containing nohup; some inputs unavailable, full history unknown."
+      : "Recorded Bash calls containing nohup; full history unknown.";
   const rows = [
     {
       label: "Cost",
@@ -108,6 +123,11 @@ export function CockpitCallStatistics({
         ? `${(s.outputTokensSum / (s.rateDurationMsSum / 1000)).toFixed(1)} tok/s`
         : "—",
     },
+    {
+      label: "Nohup calls",
+      hint: nohupHint,
+      value: nohupValue,
+    },
   ];
   const trailingRows: { label: string; value: string; hint: string }[] = [];
   const count = normalizeSessionCompactionCount(compactionCount);
@@ -136,9 +156,26 @@ export function CockpitCallStatistics({
         <div className="cockpit-call-statistics-metrics">
           <dl className="cockpit-call-statistics-values">
             {rows.map(({ label, value, hint }) => (
-              <div key={label} title={hint} tabIndex={0}>
+              <div
+                key={label}
+                title={hint}
+                tabIndex={label === "Nohup calls" && nohupTarget && onInspectTool ? undefined : 0}
+              >
                 <dt>{label}</dt>
-                <dd>{value}</dd>
+                <dd>
+                  {label === "Nohup calls" && nohupTarget && onInspectTool ? (
+                    <button
+                      type="button"
+                      className="cockpit-nohup-inspect"
+                      aria-label={`Nohup calls: ${value}. Inspect most recent match in AI Trace`}
+                      onClick={() => onInspectTool(nohupTarget)}
+                    >
+                      {value}
+                    </button>
+                  ) : (
+                    value
+                  )}
+                </dd>
               </div>
             ))}
           </dl>

@@ -62,6 +62,7 @@ it.each([1, 12])(
       "Calls",
       "Avg first",
       "Output",
+      "Nohup calls",
       "Compactions",
       "Total",
       "Model wait",

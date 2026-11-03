@@ -1,3 +1,5 @@
+import { useMemo } from "react";
+import { deriveNohupCalls } from "../domain/nohupCalls";
 import type { PiResponseObservation } from "../../../shared/piResponseMeasurement";
 import type { PiRpcActivityEntry } from "../../../shared/piActivity";
 import type { PiSessionTiming } from "../../../shared/piSessionTiming";
@@ -33,6 +35,7 @@ function formatLongestToolCallsShownLabel(
 
 export function CockpitGeneralWidgets({
   piRpcActivityLog,
+  activityAvailable = true,
   piSessionStatusSnapshot,
   responseMeasurement,
   contextComposition,
@@ -43,6 +46,7 @@ export function CockpitGeneralWidgets({
   onInspectTool,
 }: {
   piRpcActivityLog: PiRpcActivityEntry[];
+  activityAvailable?: boolean;
   piSessionStatusSnapshot: PiSessionStatusSnapshot;
   responseMeasurement?: PiResponseObservation | null;
   contextComposition?: import("../../../shared/contextComposition").ContextComposition | null;
@@ -52,6 +56,10 @@ export function CockpitGeneralWidgets({
   onOpenReadFile: (path: string) => void;
   onInspectTool: (toolId: string) => void;
 }) {
+  const nohupCalls = useMemo(
+    () => (activityAvailable ? deriveNohupCalls(piRpcActivityLog) : null),
+    [activityAvailable, piRpcActivityLog],
+  );
   const longestToolCalls = deriveLongestLastingToolCalls(piRpcActivityLog, 10);
   const largestFileReads = deriveLargestExactFileReads(piRpcActivityLog, null);
   const largestToolResults = deriveLargestExactToolResults(piRpcActivityLog, 10);
@@ -83,6 +91,8 @@ export function CockpitGeneralWidgets({
         elapsed={sessionElapsed}
         timing={timing}
         contextComposition={contextComposition}
+        nohupCalls={nohupCalls}
+        onInspectTool={onInspectTool}
       />
       <div className="task-cockpit-general-grid" aria-label="General tab grouped session overview">
         <div

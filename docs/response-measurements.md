@@ -132,8 +132,8 @@ smoke proves mapping/presentation, not real execution latency or installed adopt
 Indicators (not the compact Session status bar) retains three native scalar metrics:
 Calls, Avg first and Output, beside Cost, Cache hit, Total and the recovered observed phase
 totals plus derived Unknown described below. The summary's metrics region retains Cost → Cache hit → Calls →
-Avg first → Output reading order in compact three-column tracks: Cost/Cache hit/Calls,
-then Avg first/Output/empty, without a sixth metric or focus stop (T1496). Optional
+Avg first → Output → Nohup calls reading order in compact three-column tracks:
+Cost/Cache hit/Calls, then Avg first/Output/Nohup calls (T1534). Optional
 Compactions and Operator messages follow; no storage-status caption is rendered. Its coordinated
 timing region centers reported Total in a five-category donut, with Model wait →
 Model stream → Tool execute → Idle → Unknown duration legend (T1495). The regions sit alongside
@@ -201,6 +201,33 @@ its get_state response. New/switch/fork identities remain isolated; clearing act
 preserves statistics. Normal provider-session deletion leaves no reconstructed
 summary: explicit metadata writes revalidate the saved session, and no new destructive
 cleanup action is introduced.
+
+## Recorded Nohup calls (T1534)
+
+Nohup calls counts unique recorded Bash tool identities whose string `command`
+contains the case-sensitive bounded marker `(^|[^A-Za-z0-9_.-])nohup(?=$|[^A-Za-z0-9_.-])`.
+Repeated markers in one command count once; different IDs with the same command
+count separately. Absolute paths and quoted mentions count; `NOHUP`, `my_nohup`,
+`nohup-helper` and `nohup.log` do not. This is command-input evidence, not proof of
+execution, success, a background job, its duration or its running state.
+
+Only available selected-session input is inspected. Final input takes precedence
+over streaming previews; streams must decode to an actual string command. Results,
+output and display summaries never establish a match. Frontend compaction tags the
+existing complete command detail with provenance; retained and hydrated copies use
+the same canonical identity. Untagged legacy compact inputs, missing/malformed input
+and incomplete JSON remain unknown without eager hydration or new IO. Clear/reload
+replaces this observation rather than preserving a lifetime counter.
+
+Full-session coverage is always unknown: saved activity is a bounded tail with no
+completeness flag. The concise hint states this, including unavailable inputs when
+present. A positive number is the known available match count; no proven match with
+unknown inputs renders `—`, while known empty available activity renders `0`.
+Missing selected-session data also renders `—`. Only a positive count is a native
+button: it explicitly inspects the most recent proven exact ID through existing AI
+Trace. Previous/Next stays unfiltered; new activity never pins automatically.
+Session/path/history-generation guards reject obsolete gestures. No replacement
+Measurement details UI is introduced after T1538.
 
 ## Session-wide cache hit rate (T1320)
 

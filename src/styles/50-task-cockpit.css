@@ -775,7 +775,7 @@ button.task-inline-link {
   font-size: 11px;
 }
 
-/* Five real metrics; Output stays beneath Cache hit in the three-column layout. */
+/* Six real metrics; Nohup calls completes the second three-column row. */
 .cockpit-call-statistics-values > div {
   min-width: 0;
   display: flex;
@@ -799,6 +799,22 @@ button.task-inline-link {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+.cockpit-nohup-inspect {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.cockpit-nohup-inspect:focus-visible {
+  outline: 2px solid var(--text-soft);
+  outline-offset: 2px;
 }
 
 .cockpit-call-statistics-extra {
