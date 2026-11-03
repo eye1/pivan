@@ -56,6 +56,135 @@ function renderAiTracePane({
 }
 
 describe("CockpitAiTracePane", () => {
+  it.each([
+    { toolName: "bash", durationMs: 1250, label: "1.3 s", isError: false },
+    { toolName: "read", durationMs: 0, label: "0 ms", isError: false },
+    { toolName: "custom_tool", durationMs: 65_000, label: "1m 05s", isError: true },
+    { toolName: "bash", durationMs: 3_660_000, label: "1h 1m", isError: false },
+    { toolName: "bash", durationMs: 12.5, label: "13 ms", isError: false },
+  ])(
+    "shows recorded elapsed metadata for $toolName ($label) without replacing result/status",
+    ({ toolName, durationMs, label, isError }) => {
+      const { container } = renderAiTracePane({
+        activityLog: [
+          {
+            type: "tool-use",
+            id: "timed",
+            name: toolName,
+            input: { path: "/fixture/plan.md", command: "echo ok" },
+            ts: 1,
+          },
+          {
+            type: "tool-result",
+            toolUseId: "timed",
+            toolName,
+            content: "output intact",
+            filePath: toolName === "read" ? "/fixture/plan.md" : undefined,
+            isError,
+            ts: 2,
+            durationMs,
+            durationBasis: "native-execution",
+          },
+        ],
+      });
+      expect(screen.getByLabelText(`Elapsed time (native execution): ${label}`)).toHaveTextContent(
+        `Elapsed: ${label}`,
+      );
+      expect(screen.getByText("Input")).toBeInTheDocument();
+      expect(screen.getByText("Result")).toBeInTheDocument();
+      expect(container.querySelector(".task-cockpit-ai-message-status")).toHaveTextContent(
+        isError ? "error" : "done",
+      );
+      if (toolName === "read") expect(container.querySelector(".pi-read-row")).not.toBeNull();
+      else expect(screen.getByText("output intact")).toBeInTheDocument();
+      expect(screen.getByRole("checkbox", { name: "Tool Calls 1" })).toBeChecked();
+    },
+  );
+
+  it.each([undefined, -1, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1])(
+    "adds no placeholder for legacy/invalid timing %s",
+    (durationMs) => {
+      renderAiTracePane({
+        activityLog: [
+          {
+            type: "tool-use",
+            id: "legacy",
+            name: "bash",
+            input: { command: "echo legacy" },
+            ts: 1,
+          },
+          {
+            type: "tool-result",
+            toolUseId: "legacy",
+            content: "legacy output",
+            isError: false,
+            ts: 9999,
+            durationMs,
+          },
+        ],
+      });
+      expect(screen.queryByText(/Elapsed/)).not.toBeInTheDocument();
+      expect(screen.queryByLabelText(/Elapsed time/)).not.toBeInTheDocument();
+      expect(screen.getByText("legacy output")).toBeInTheDocument();
+    },
+  );
+
+  it.each([false, true])(
+    "shows compact recorded timing without hydration and native upgrade hydrated=%s",
+    (hydrated) => {
+      const { props } = renderAiTracePane({
+        activityLog: [
+          {
+            type: "compact",
+            originalType: "tool-result",
+            id: "compact",
+            toolUseId: "timed",
+            toolName: "bash",
+            title: "Result: bash",
+            detail: "retained output",
+            ts: 2,
+            durationMs: 12,
+            durationBasis: "observed",
+            hydrateRef: { sessionPath: "/sessions/a.jsonl", lineNumber: 2 },
+            ...(hydrated
+              ? {
+                  hydratedEntry: {
+                    type: "tool-result" as const,
+                    toolUseId: "timed",
+                    content: "original output",
+                    isError: false,
+                    ts: 2,
+                    durationMs: 1000,
+                    durationBasis: "native-execution" as const,
+                  },
+                }
+              : {}),
+          },
+        ],
+      });
+      const label = hydrated
+        ? "Elapsed time (native execution): 1.0 s"
+        : "Elapsed time (observed): 12 ms";
+      expect(screen.getByLabelText(label)).toHaveAttribute(
+        "title",
+        expect.stringContaining(hydrated ? "native tool execution" : "observed tool"),
+      );
+      expect(props.onHydrateCompactEntry).not.toHaveBeenCalled();
+      if (!hydrated) {
+        fireEvent.click(screen.getByRole("button", { name: "Expand original" }));
+        expect(props.onHydrateCompactEntry).toHaveBeenCalledWith("compact");
+      }
+    },
+  );
+
+  it("does not add elapsed metadata to a running tool", () => {
+    renderAiTracePane({
+      activityLog: [{ type: "tool-use", id: "running", name: "bash", input: {}, ts: 1 }],
+    });
+    expect(screen.queryByText(/Elapsed/)).not.toBeInTheDocument();
+    expect(screen.getByText("Waiting for Pi RPC result…")).toBeInTheDocument();
+  });
+
   it("renders completed tables through the real Debug body while preserving filters and streaming text", () => {
     const completed = renderAiTracePane({
       activityLog: [{ type: "text", delta: piMarkdownTables, ts: 1 }],

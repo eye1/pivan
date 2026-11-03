@@ -37,6 +37,18 @@ interface CockpitAiTracePaneProps {
   resolveFileReference?: PiMarkdownFileReferenceResolver;
 }
 
+function formatRecordedDuration(durationMs: number): string {
+  if (durationMs < 1000) return `${Math.round(durationMs)} ms`;
+  if (durationMs < 60_000) {
+    const seconds = durationMs / 1000;
+    return `${seconds.toFixed(seconds < 10 ? 1 : 0)} s`;
+  }
+  const totalSeconds = Math.round(durationMs / 1000);
+  const totalMinutes = Math.floor(totalSeconds / 60);
+  if (totalMinutes < 60) return `${totalMinutes}m ${String(totalSeconds % 60).padStart(2, "0")}s`;
+  return `${Math.floor(totalMinutes / 60)}h ${totalMinutes % 60}m`;
+}
+
 function compactActivityEntryById(activityLog: PiRpcActivityEntry[], compactId: string) {
   return activityLog.find(
     (entry): entry is CompactEntry => entry.type === "compact" && entry.id === compactId,
@@ -170,6 +182,19 @@ export function CockpitAiTracePane({
         </div>
         <div className="task-cockpit-tool-call-section task-cockpit-tool-call-result">
           <strong>Result</strong>
+          {item.recordedDuration ? (
+            <span
+              className="pi-entry-meta"
+              title={
+                item.recordedDuration.basis === "native-execution"
+                  ? "Recorded native tool execution elapsed time; not CPU time."
+                  : "Recorded observed tool elapsed time; not native execution or CPU time."
+              }
+              aria-label={`Elapsed time (${item.recordedDuration.basis === "native-execution" ? "native execution" : "observed"}): ${formatRecordedDuration(item.recordedDuration.durationMs)}`}
+            >
+              Elapsed: {formatRecordedDuration(item.recordedDuration.durationMs)}
+            </span>
+          ) : null}
           <div
             className="task-cockpit-tool-call-result-scroll"
             data-testid="task-cockpit-tool-call-result-scroll"
