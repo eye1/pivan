@@ -120,7 +120,12 @@ export function observeRenderingStatus(
 
   return new Promise((resolve) => {
     let settled = false;
-    let deadline: number | undefined;
+    const deadline = signal.aborted
+      ? undefined
+      : env.setTimer(
+          () => finish("timeout", "Observation deadline elapsed; identity/sample incomplete"),
+          deadlineMs,
+        );
     let sampleTimer: number | undefined;
     let frame: number | undefined;
     let started: number | undefined;
@@ -144,10 +149,6 @@ export function observeRenderingStatus(
       return;
     }
     signal.addEventListener("abort", abort, { once: true });
-    deadline = env.setTimer(
-      () => finish("timeout", "Observation deadline elapsed; identity/sample incomplete"),
-      deadlineMs,
-    );
     const verify = async (phase: "observedIdentity" | "finalIdentity") => {
       let identity: RenderingIdentity;
       try {

@@ -350,6 +350,42 @@ async function handleGitBackgroundSmoke(
   };
 }
 
+async function handleRenderingObservation(
+  command: Extract<DevBridgeCommand, { type: "get-rendering-status" }>,
+  slot: { current: AbortController | null },
+): Promise<DevBridgeResult> {
+  if (!import.meta.env.DEV)
+    return fail("Rendering observation is development-only", { status: "unsupported" });
+  if (slot.current) return fail("A rendering observation is already active", { status: "busy" });
+  const controller = new AbortController();
+  slot.current = controller;
+  try {
+    return {
+      ...(await observeRenderingStatus(
+        command,
+        {
+          getIdentity: getAboutInfo,
+          now: () => performance.now(),
+          documentState: () => ({
+            visibility: document.visibilityState,
+            focused: document.hasFocus(),
+          }),
+          requestFrame:
+            typeof window.requestAnimationFrame === "function"
+              ? (callback) => window.requestAnimationFrame(callback)
+              : undefined,
+          cancelFrame: (id) => window.cancelAnimationFrame(id),
+          setTimer: (callback, ms) => window.setTimeout(callback, ms),
+          clearTimer: (id) => window.clearTimeout(id),
+        },
+        controller.signal,
+      )),
+    };
+  } finally {
+    if (slot.current === controller) slot.current = null;
+  }
+}
+
 export function useDevBridge() {
   const store = useAppStore();
   const dispatch = useAppDispatch();
@@ -594,39 +630,8 @@ export function useDevBridge() {
           };
         case "get-about-info":
           return { ok: true, about: await getAboutInfo() };
-        case "get-rendering-status": {
-          if (!import.meta.env.DEV)
-            return fail("Rendering observation is development-only", { status: "unsupported" });
-          if (renderingObservation.current)
-            return fail("A rendering observation is already active", { status: "busy" });
-          const controller = new AbortController();
-          renderingObservation.current = controller;
-          try {
-            return {
-              ...(await observeRenderingStatus(
-                command,
-                {
-                  getIdentity: getAboutInfo,
-                  now: () => performance.now(),
-                  documentState: () => ({
-                    visibility: document.visibilityState,
-                    focused: document.hasFocus(),
-                  }),
-                  requestFrame:
-                    typeof window.requestAnimationFrame === "function"
-                      ? (callback) => window.requestAnimationFrame(callback)
-                      : undefined,
-                  cancelFrame: (id) => window.cancelAnimationFrame(id),
-                  setTimer: (callback, ms) => window.setTimeout(callback, ms),
-                  clearTimer: (id) => window.clearTimeout(id),
-                },
-                controller.signal,
-              )),
-            };
-          } finally {
-            if (renderingObservation.current === controller) renderingObservation.current = null;
-          }
-        }
+        case "get-rendering-status":
+          return handleRenderingObservation(command, renderingObservation);
         case "get-bundled-prompt":
           // Full bridge only; fixed-ID native validation, no context or launch effects.
           return {
