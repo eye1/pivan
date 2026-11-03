@@ -1,9 +1,30 @@
-type ExecutionOutcome = "success" | "failure" | "cancelled" | "unavailable";
+type ExecutionOutcome = "success" | "failure" | "cancelled" | "unavailable" | "incomplete";
+interface StorageAttempt {
+  stage: "collecting" | "verifying" | "complete" | "invalidated";
+  cause:
+    | "complete"
+    | "verification-pending"
+    | "entry-budget"
+    | "time-budget"
+    | "filesystem-changed"
+    | "proof-changed"
+    | "unsafe-or-unreadable"
+    | "resource-bound"
+    | "depth-bound"
+    | "numeric-overflow"
+    | "cancelled"
+    | "proof-unavailable-or-incomplete";
+  steps: number;
+  coveredSteps: number;
+  sharedInodes: number;
+  unresolvedShared: number;
+}
 interface JobAttempt {
   id: number;
   startedAt: number;
   finishedAt: number | null;
   outcome: ExecutionOutcome | null;
+  storageUsage?: StorageAttempt;
   artifactBackup?: {
     runId: number;
     target: string;
@@ -185,7 +206,7 @@ export const SCHEDULER_JOBS = [
     owner: "native",
     schedule: "Initial; 5 min after completion",
     description:
-      "Read-only allocated-block estimates for configured checkouts and selected-workspace data. One cancellable scan at a time; incomplete scans fail this observation, not other jobs. Opening Files or Scheduler never requests a scan.",
+      "Read-only allocated-block estimates for configured checkouts and selected-workspace data. One bounded cycle at a time; incomplete cycles retain progress for later cycles. Attempt details distinguish limits, verification, churn and errors without changing other jobs. Opening Files or Scheduler never requests a scan.",
   },
   {
     id: "retention",
@@ -321,6 +342,7 @@ export function projectSchedulerRows(
                 ? {
                     success: "Success",
                     failure: "Failure",
+                    incomplete: "Incomplete",
                     cancelled: "Cancelled",
                     unavailable: "Unavailable",
                   }[latest.attempt.outcome ?? "unavailable"]

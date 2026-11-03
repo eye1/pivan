@@ -26,6 +26,11 @@ pub(crate) struct Category {
     #[serde(skip)]
     attempt_order: u64,
 }
+impl Default for Category {
+    fn default() -> Self {
+        Self::unknown()
+    }
+}
 impl Category {
     fn unknown() -> Self {
         Self {
@@ -77,6 +82,9 @@ fn work_order(previous: &[Category; 6]) -> [usize; 5] {
 }
 
 fn merge_category(previous: &Category, mut next: Category, at: i64, attempt: u64) -> Category {
+    if !next.attempted {
+        return previous.clone();
+    }
     next.attempt_status = if next.attempted {
         next.status
     } else {
@@ -222,42 +230,59 @@ fn current(state: &State, root: &PathBuf, generation: u64) -> bool {
     state.root.as_ref() == Some(root) && state.generation == generation && !state.shutdown
 }
 fn run(owner: Arc<Owner>) {
-    run_with(owner, Instant::now, |root, cancelled, order| {
-        let repositories = crate::workspace_ops::pivan_repositories_root();
-        let worktrees = crate::workspace_ops::pivan_worktrees_root();
-        let proof = crate::app_operations::call_cancellable(
-            root,
-            crate::app_operations::Operation::StorageDisposableInventory,
-            Some(cancelled),
-        )
-        .and_then(|value| {
-            serde_json::from_value::<scan::Proof>(value)
-                .map_err(|e| format!("Disposable proof unavailable: {e}"))
-        });
-        scan::measure_ordered(
-            root,
-            repositories.as_deref(),
-            worktrees.as_deref(),
-            proof,
-            cancelled,
-            order,
-        )
-    });
+    let session = std::cell::RefCell::new(scan::Session::default());
+    run_with(
+        owner,
+        Instant::now,
+        || {
+            session.replace(scan::Session::default());
+        },
+        |root, cancelled, _order, generation| {
+            let repositories = crate::workspace_ops::pivan_repositories_root();
+            let worktrees = crate::workspace_ops::pivan_worktrees_root();
+            let proof = crate::app_operations::call_cancellable(
+                root,
+                crate::app_operations::Operation::StorageDisposableInventory,
+                Some(cancelled),
+            )
+            .and_then(|value| {
+                serde_json::from_value::<scan::Proof>(value)
+                    .map_err(|e| format!("Disposable proof unavailable: {e}"))
+            });
+            session.borrow_mut().cycle(
+                root,
+                generation,
+                repositories.as_deref(),
+                worktrees.as_deref(),
+                proof,
+                cancelled,
+            )
+        },
+    );
 }
 
 // Clock and slow/error measurement injection exercise the real serialized owner,
 // not a parallel test-only scheduler. Neither collaborator can be supplied by UI.
-fn run_with(
+fn run_with<R: Into<scan::Cycle>>(
     owner: Arc<Owner>,
     now: impl Fn() -> Instant,
-    measure: impl Fn(&std::path::Path, &AtomicBool, [usize; 5]) -> [Category; 6],
+    mut discard: impl FnMut(),
+    mut measure: impl FnMut(&std::path::Path, &AtomicBool, [usize; 5], u64) -> R,
 ) {
+    let mut measurement_generation = None;
     loop {
         let (root, generation, cancelled, previous, ordinal) = {
             let Ok(mut state) = owner.state.lock() else {
                 return;
             };
             loop {
+                if state.root.is_none()
+                    || measurement_generation != Some(state.generation)
+                    || state.shutdown
+                {
+                    discard();
+                    measurement_generation = Some(state.generation);
+                }
                 if state.shutdown {
                     return;
                 }
@@ -304,8 +329,9 @@ fn run_with(
         );
         let attempt = observer.start();
         let started = Instant::now();
-        let categories = measure(&root, &cancelled, work_order(&previous));
-        let complete = categories.iter().all(|c| c.status == "complete");
+        let cycle: scan::Cycle =
+            measure(&root, &cancelled, work_order(&previous), generation).into();
+        let complete = cycle.rows.iter().all(|c| c.status == "complete");
         let Ok(mut state) = owner.state.lock() else {
             return;
         };
@@ -315,7 +341,7 @@ fn run_with(
         }
         let observed_at = chrono::Utc::now().timestamp_millis();
         let categories = std::array::from_fn(|i| {
-            merge_category(&previous[i], categories[i].clone(), observed_at, ordinal)
+            merge_category(&previous[i], cycle.rows[i].clone(), observed_at, ordinal)
         });
         state.next_at = Some(now() + INTERVAL);
         state.snapshot = Some(Snapshot {
@@ -325,7 +351,18 @@ fn run_with(
             error: (!complete).then(|| "Some allocated usage is incomplete or unavailable; estimates are not complete totals.".into()),
             categories,
         });
-        observer.finish(attempt, if complete { "success" } else { "failure" });
+        observer.finish_storage(
+            attempt,
+            cycle.outcome,
+            crate::scheduler_observations::StorageAttempt {
+                stage: cycle.stage,
+                cause: cycle.cause,
+                steps: cycle.steps,
+                covered_steps: cycle.covered_steps,
+                shared_inodes: cycle.shared_inodes,
+                unresolved_shared: cycle.unresolved_shared,
+            },
+        );
         owner.wake.notify_all();
     }
 }
@@ -417,6 +454,18 @@ mod tests {
         assert!(!replaced.retained);
         assert_eq!(replaced.allocated_bytes, Some(0));
         assert_eq!(replaced.observed_at, Some(400));
+        let reused = merge_category(
+            &full,
+            Category {
+                attempted: false,
+                ..full.clone()
+            },
+            500,
+            5,
+        );
+        assert_eq!(reused.observed_at, full.observed_at);
+        assert_eq!(reused.attempted_at, full.attempted_at);
+        assert_eq!(reused.attempt_order, full.attempt_order);
     }
     #[test]
     fn monotonic_completion_cooldown_never_catches_up() {
@@ -457,12 +506,17 @@ mod tests {
         owner.select(PathBuf::from("/fixture/A")).unwrap();
         let shared = owner.0.clone();
         let time = clock.clone();
+        let disposals = Arc::new(AtomicU64::new(0));
+        let worker_disposals = disposals.clone();
         let base = Instant::now();
         let worker = std::thread::spawn(move || {
             run_with(
                 shared,
                 || base + Duration::from_secs(time.load(Ordering::Acquire)),
-                |root, cancellation, _order| {
+                || {
+                    worker_disposals.fetch_add(1, Ordering::AcqRel);
+                },
+                |root, cancellation, _order, _generation| {
                     starts
                         .send((root.to_path_buf(), cancellation.load(Ordering::Acquire)))
                         .unwrap();
@@ -520,6 +574,7 @@ mod tests {
         owner.shutdown();
         release.send(()).unwrap();
         worker.join().unwrap();
+        assert!(disposals.load(Ordering::Acquire) >= 3); // initial bind, replacement, close/shutdown
         assert!(owner.snapshot().unwrap().is_none());
     }
     #[test]

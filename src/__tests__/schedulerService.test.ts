@@ -58,6 +58,59 @@ it.each([
   ]);
   await expect(getSchedulerObservations()).rejects.toThrow("malformed or unavailable");
 });
+const storageDetail = {
+  stage: "verifying",
+  cause: "entry-budget",
+  steps: 7,
+  coveredSteps: 21,
+  sharedInodes: 3,
+  unresolvedShared: 2,
+};
+function storageCell(
+  storageUsage: unknown = storageDetail,
+  outcome = "incomplete",
+  jobId = "storage-usage",
+) {
+  return {
+    jobId,
+    workspaceRoot: "/fixture",
+    instance: "workspace",
+    generation: 1,
+    active: true,
+    schedule: "5 min",
+    current: null,
+    latest: { id: 3, startedAt: 1, finishedAt: 2, outcome, storageUsage },
+  };
+}
+it("accepts bounded storage incomplete facts and legacy missing details without deriving success", async () => {
+  const cells = [storageCell(), storageCell(undefined, "failure")];
+  delete (cells[1].latest as { storageUsage?: unknown }).storageUsage;
+  invoke.mockResolvedValue(cells);
+  await expect(getSchedulerObservations()).resolves.toEqual(cells);
+});
+it.each([
+  { ...storageDetail, steps: -1 },
+  { ...storageDetail, coveredSteps: NaN },
+  { ...storageDetail, sharedInodes: 262_145 },
+  { ...storageDetail, unresolvedShared: 4 },
+  { ...storageDetail, cause: "secret raw path" },
+  { ...storageDetail, stage: "guess" },
+  { ...storageDetail, steps: 2_000_001 },
+])("rejects malformed storage detail conservatively: %j", async (detail) => {
+  invoke.mockResolvedValue([storageCell(detail)]);
+  await expect(getSchedulerObservations()).rejects.toThrow("malformed or unavailable");
+});
+it("does not admit storage incomplete or diagnostic detail for unrelated jobs or a current attempt", async () => {
+  for (const cell of [storageCell(storageDetail, "incomplete", "retention"), storageCell(null)]) {
+    invoke.mockResolvedValue([cell]);
+    await expect(getSchedulerObservations()).rejects.toThrow("malformed or unavailable");
+  }
+  const current = storageCell();
+  invoke.mockResolvedValue([
+    { ...current, latest: null, current: { ...current.latest, outcome: null, finishedAt: null } },
+  ]);
+  await expect(getSchedulerObservations()).rejects.toThrow("malformed or unavailable");
+});
 it("denies production fixtures and bounds dev seeding without native calls", () => {
   invoke.mockClear();
   vi.stubEnv("DEV", false);

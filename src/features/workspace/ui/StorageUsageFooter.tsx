@@ -18,6 +18,10 @@ const REASONS: Record<string, string> = {
   "scratch-split-incomplete": "Scratch split",
   "shared-links-unresolved": "Shared links",
   cancelled: "Cancelled",
+  "verification-pending": "Verifying coverage",
+  "filesystem-changed": "Changed; restarting",
+  "proof-changed": "Scratch proof changed",
+  "resource-bound": "Resource limit",
 };
 
 function validBytes(bytes: number | null | undefined): bytes is number {
