@@ -11,6 +11,8 @@ import App from "../App";
 // Resolve the mocked recovery dependency before the scenario's five-second timer.
 // main still starts the real app lifetime inside the assertion boundary below.
 import "../app/frontendRecovery";
+// Preload the new bootstrap dependency too; main still starts the real adapter.
+import "../features/session-interaction/state/piTimingPersistence";
 
 const ports = vi.hoisted(() => ({
   invoke: vi.fn(),

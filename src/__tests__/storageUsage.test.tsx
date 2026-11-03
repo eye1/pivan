@@ -64,22 +64,23 @@ describe("storage footer facts", () => {
     ).toEqual([
       "Main repos",
       "Worktrees",
-      "Task files and content",
+      "Task files",
       "Artifacts",
-      "Scratches — disposable",
-      "Scratches — evidence",
+      "Disposable scratches",
+      "Evidence scratches",
     ]);
     expect(footer.queryByText("0 B")).not.toBeInTheDocument();
     act(() => receive(store, snapshot()));
     expect(footer.getAllByText("0 B")).toHaveLength(6);
-    expect(footer.getByText("Allocated estimate")).toBeInTheDocument();
-    const help = footer.getByText("About these estimates");
+    expect(footer.getByText("Storage")).toBeInTheDocument();
+    const help = footer.getByText("About");
     help.focus();
     expect(help).toHaveFocus();
     fireEvent.click(help);
     expect(help.parentElement).toHaveAttribute("open");
-    expect(footer.getByText(/APFS clones/)).toBeInTheDocument();
-    expect(footer.getByText(/conservative fallback/)).toBeInTheDocument();
+    expect(footer.getByText(/APFS blocks/)).toBeInTheDocument();
+    expect(footer.getByText(/including recovery data/)).toBeInTheDocument();
+    expect(view.container.querySelectorAll("[title]")).toHaveLength(0);
     expect(read).not.toHaveBeenCalled();
     view.unmount();
   });
@@ -92,21 +93,27 @@ describe("storage footer facts", () => {
     receive(store, value);
     renderWithProviders(<StorageUsageFooter />, { store });
     expect(screen.getByText("1 TiB")).toBeInTheDocument();
-    expect(screen.getByText("1 KiB *").parentElement).toHaveAttribute(
-      "title",
-      expect.stringContaining("Partial lower bound"),
+    expect(screen.getByText("1 KiB").parentElement).toHaveAttribute(
+      "aria-label",
+      "Disposable scratches: 1 KiB, Partial",
     );
     expect(screen.getByText("Not measured")).toBeInTheDocument();
-    expect(screen.getByText("Partial estimate")).toBeInTheDocument();
+    expect(
+      screen.getByText("Partial", { selector: ".storage-usage-heading span" }),
+    ).toBeInTheDocument();
     act(() => receive(store, null, "Transport unavailable"));
-    expect(screen.getByText("Stale estimate")).toBeInTheDocument();
+    expect(
+      screen.getByText("Stale", { selector: ".storage-usage-heading span" }),
+    ).toBeInTheDocument();
     expect(screen.getByText("1 TiB")).toBeInTheDocument();
     act(() => receive(store, snapshot({ stale: true, observedAt: Date.now() - 600_001 })));
-    expect(screen.getByText("Stale estimate")).toBeInTheDocument();
+    expect(
+      screen.getByText("Stale", { selector: ".storage-usage-heading span" }),
+    ).toBeInTheDocument();
     act(() => receive(store, snapshot({ refreshing: true })));
     expect(screen.getByText("Refreshing…")).toBeInTheDocument();
     act(() => receive(store, snapshot()));
-    expect(screen.getByText("Allocated estimate")).toBeInTheDocument();
+    expect(screen.getByText("Storage")).toBeInTheDocument();
   });
   it("does not turn a failed first read into zeros and hides absent workspace", () => {
     const store = storeWithRoot();
@@ -173,12 +180,19 @@ describe("storage footer facts", () => {
     expect(tracks[3]).not.toHaveClass("storage-usage-unknown");
     expect(screen.getAllByText("Not measured")).toHaveLength(2);
     const retained = screen.getByText("4 KiB").parentElement!;
-    expect(retained).toHaveAttribute("aria-label", expect.stringContaining("Retained; observed"));
-    expect(retained).toHaveAttribute(
-      "aria-label",
-      expect.stringContaining("60-second traversal limit"),
+    expect(retained).toHaveAttribute("aria-label", "Main repos: 4 KiB, Retained, Time limit");
+    expect(store.getState().workspace.storageUsage.snapshot?.categories[0].observedAt).toBe(1000);
+    expect(view.container.querySelectorAll("[title], time")).toHaveLength(0);
+    expect(view.container.textContent).not.toMatch(
+      /\d{1,2}:\d{2}|\d{2}\/\d{2}\/\d{4}|Last attempt|Per-row observation/,
     );
-    expect(retained).toHaveAttribute("aria-label", expect.stringContaining("Last attempt"));
+    const help = screen.getByText("About");
+    fireEvent.click(help);
+    expect(help.parentElement).toHaveAttribute("open");
+    expect(view.container.textContent).not.toMatch(
+      /\d{1,2}:\d{2}|\d{2}\/\d{2}\/\d{4}|Last attempt|Per-row observation/,
+    );
+    expect(view.container.querySelectorAll("[title]")).toHaveLength(0);
     act(() => receive(store, snapshot()));
     expect(Array.from(fills, (fill) => fill.style.width)).toEqual(Array(6).fill("0%"));
   });

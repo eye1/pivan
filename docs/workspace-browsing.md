@@ -90,15 +90,14 @@ ten-minute-old row values are explicitly stale even if another row is recent.
 Five traversal units prioritize unknown rows, then oldest observed values, with
 last actual attempt ordinal and stable category order breaking ties. A retained
 reading uses its latest attempt time for scheduling age only, so failed/incomplete
-old work cannot monopolize later cycles; its displayed observation time stays
-unchanged. The tmp unit
-uses its neediest dependent row and measures both scratch categories together;
+old work cannot monopolize later cycles; its internal observation time stays
+unchanged. The tmp unit uses its neediest dependent row and measures both scratch categories together;
 unvisited rows gain neither an attempt nor an observation timestamp. Repeated
 unavailable roots rotate behind equally needy unattempted roots. There is still
 one serialized native owner and no manual refresh or durable measurement history.
 
-Rows, in order: **Main repos**, **Worktrees**, **Task files and content** (`epics/`),
-**Artifacts** (`artifacts/`), **Scratches — disposable**, **Scratches — evidence**.
+Rows, in order: **Main repos**, **Worktrees**, **Task files** (`epics/`),
+**Artifacts** (`artifacts/`), **Disposable scratches**, **Evidence scratches**.
 Configured admitted source checkouts are app-wide; the other four rows cover only
 the selected workspace. Evidence includes root/default, legacy, orphan,
 unclassified and recovery-held scratch. The existing read-only category proof,
@@ -130,10 +129,11 @@ cancellation. Results are transient, not a durable disk history.
 
 Six decorative bars share a finite linear scale based on the largest displayed
 reading, not disk capacity. Values are right-aligned outside every bar track;
-unknown dashed tracks remain distinct from measured zero. Rows expose their own
-quality/time, and a keyboard-accessible About disclosure explains category scope,
-latest attempts/reasons, retained lower bounds, proof fallback, deduplication and
-APFS limits without a long hover-only caveat.
+unknown dashed tracks remain distinct from measured zero. Short row markers show
+partial, retained or stale quality; refresh dates/times remain internal, with no
+rendered timestamp history or prose tooltips. A compact keyboard-accessible About
+disclosure holds scope, scale, retained/lower-bound, proof fallback, hard-link and
+APFS caveats plus terse current limit reasons.
 
 Direct fixtures cover allocation/sparse files/hard links/aliases, disjoint proof
 fallback and read-only bytes; injected clocks and blocked scans exercise the real

@@ -229,11 +229,6 @@
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
-.storage-usage-updated {
-  margin-top: 4px;
-  font-size: 10px;
-}
-
 .project-tree-panel {
   position: relative;
   flex: 1;
