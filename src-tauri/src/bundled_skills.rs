@@ -69,6 +69,10 @@ const ASSETS: &[(&str, &[u8])] = &[
         ".agents/skills/rh-task/task-state.md",
         include_bytes!("../harness-skills/.agents/skills/rh-task/task-state.md"),
     ),
+    (
+        ".agents/skills/smoke-testing/SKILL.md",
+        include_bytes!("../harness-skills/.agents/skills/smoke-testing/SKILL.md"),
+    ),
 ];
 
 fn generation() -> String {
@@ -323,9 +327,14 @@ mod tests {
                 .iter()
                 .filter(|(p, _)| p.ends_with("SKILL.md"))
                 .count(),
-            8
+            9
         );
         assert!(root.join(".agents/skills/rh-task/task-state.md").is_file());
+        let smoke = root.join(".agents/skills/smoke-testing/SKILL.md");
+        assert_eq!(
+            preview_path(support.path(), &smoke),
+            Some(smoke.canonicalize().unwrap())
+        );
         let manifest: serde_json::Value =
             serde_json::from_slice(&fs::read(root.join("package.json")).unwrap()).unwrap();
         assert_eq!(manifest["pi"]["extensions"], serde_json::json!([]));
@@ -407,6 +416,31 @@ mod tests {
         assert_eq!(fs::read_to_string(&skill).unwrap(), "custom bytes");
         fs::remove_file(&skill).unwrap();
         assert!(materialize(support.path()).is_err());
+    }
+
+    #[test]
+    fn smoke_skill_damage_is_rejected_without_repairing_bytes() {
+        for damage in ["changed", "missing", "symlink"] {
+            let support = tempfile::tempdir().unwrap();
+            let root = materialize(support.path()).unwrap();
+            let skill = root.join(".agents/skills/smoke-testing/SKILL.md");
+            if damage == "changed" {
+                fs::write(&skill, "retained damaged bytes").unwrap();
+            } else {
+                fs::remove_file(&skill).unwrap();
+                #[cfg(unix)]
+                if damage == "symlink" {
+                    std::os::unix::fs::symlink(root.join("package.json"), &skill).unwrap();
+                }
+            }
+            assert!(materialize(support.path()).is_err());
+            if damage == "changed" {
+                assert_eq!(
+                    fs::read_to_string(&skill).unwrap(),
+                    "retained damaged bytes"
+                );
+            }
+        }
     }
 
     #[test]

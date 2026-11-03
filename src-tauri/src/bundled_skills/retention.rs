@@ -104,7 +104,11 @@ fn owned(path: &Path, name: &str) -> Result<(), String> {
         || manifest["pi"]["themes"] != serde_json::json!([])
         || !ASSETS
             .iter()
-            .filter(|(p, _)| p.ends_with("SKILL.md"))
+            // Historical eight-skill generations predate this additive asset.
+            // Current-generation completeness remains enforced by validate().
+            .filter(|(p, _)| {
+                p.ends_with("SKILL.md") && *p != ".agents/skills/smoke-testing/SKILL.md"
+            })
             .all(|(p, _)| inventory.contains(*p))
     {
         return Err("missing native resource-package ownership evidence".into());

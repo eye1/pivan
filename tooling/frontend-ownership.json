@@ -453,6 +453,7 @@
         "src/lib/schedulerObservations.ts",
         "src/services/scheduler.ts",
         "src/lib/captureSelfScreenshot.ts",
+        "src/lib/renderingStatus.ts",
         "src/lib/memoryDiagnosticExport.ts",
         "src/lib/sessionShellLifetime.ts",
         "src/lib/performanceTrace.ts",

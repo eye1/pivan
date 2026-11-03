@@ -70,6 +70,52 @@ for (const path of ["direct", "compiled asset"] as const) {
         : prepareWorkspaceGuidedCreateTaskPrompt(input)(asset);
     }
 
+    it.each([{ mode: "new" as const }, { mode: "existing" as const, epicId: "E0007" }])(
+      "routes smoke design conditionally for $mode epic intake",
+      (target) => {
+        const fixtureWorkspace: WorkspaceSummary = {
+          ...workspace,
+          epics: [
+            {
+              id: "E0007",
+              slug: "fixture",
+              path: "/fixture/epics/E0007-fixture",
+              statusText: "🟡 In progress",
+              tasks: [],
+            },
+          ],
+        };
+        // Intent stays operator data; routing must survive either prompt renderer,
+        // regardless of whether intake designs smoke or executes an existing recipe.
+        for (const idea of ["Design smoke coverage", "Run the established smoke recipe"]) {
+          const input = {
+            intake: { idea, category: "general" as const, target },
+            workspace: fixtureWorkspace,
+            now,
+          };
+          const prompt =
+            path === "direct"
+              ? buildGuidedCreateTaskPrompt(input)
+              : prepareWorkspaceGuidedCreateTaskPrompt(input)(asset);
+          const prereads = sections(prompt).find(({ title }) =>
+            title.startsWith("Prompt-specific"),
+          )!;
+          const route = prereads.body.split("\n").find((line) => line.startsWith("10."))!;
+          expect(route).toMatch(/new epic.*validation\/smoke/);
+          expect(route).toMatch(
+            /establishing or materially adjusting.*coverage, tooling or strategy/,
+          );
+          expect(route).toMatch(/explicitly read .*smoke-testing\/SKILL.md.*read tool/);
+          expect(route).toMatch(/Ordinary execution.*established applicable.*recipe/);
+          expect(route).toMatch(/missing recipe/);
+          expect(route).toMatch(/Non-software.*N\/A/);
+          expect(prereads.body).toMatch(/reuse usable unchanged content/);
+          expect(prereads.body).toMatch(/registry and ordered plugin provenance/);
+          expect(prompt).toContain("Do not create files while material details are missing");
+        }
+      },
+    );
+
     for (const category of [
       "general",
       ...GUIDED_CREATE_TASK_CATEGORIES.map(({ id }) => id),
