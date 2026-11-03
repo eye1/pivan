@@ -1023,6 +1023,17 @@ for existing local commits; another task stub is not a publication workaround.
 
 ## Task creation index-lock recovery
 
+Canonical creation and native managed mutation share the Git-common-directory
+`pivan-creation-mutation.lock` advisory flock (T1533), in addition to the native
+app mutex and per-origin publication lock. Acquisition precedes mutable admission;
+workspace/lock identity and native root/preference/generation are rechecked after
+waiting. Helper acquisition is bounded to ten seconds; native interactive waits
+retain three seconds and background work skips a busy owner. Kernel release on
+exit/crash requires no stale-file deletion. Native pending reconciliation delegates
+the flock to its child helper rather than deadlocking on nested acquisition.
+Unmanaged Git writers remain subject to the existing refusal/preservation guards.
+This does not enable sync or change its historical whole-index commit policy.
+
 `create-task-stub` waits for an existing Git index lock **before** its initial
 fast-forward, and retries confirmed acquisition contention during path-scoped
 staging and demonstrably safe commit preparation. Increasing backoff uses one
@@ -1112,6 +1123,41 @@ regular artifacts and a unique INDEX row emits the original publication-v1 recei
 A pending request/claim is never that receipt, a success notice or task-start consent.
 Persistent provider/protection/identity problems remain affected-action gates;
 retain safe planning and report the exact owner/request and next action.
+
+### Original precommit attempt recovery
+
+The packaged descriptor's additive `creationAttempt: 1` identifies producer support.
+With `--allow-pending`, an immutable `attempt-<uuid>.json` binds the allocation,
+origin/workspace, creator/time and admitted/base objects **before directory exposure**.
+Separate bound/prepared records retain device/inode and initial regular artifact
+SHA-256 proof before summary generation. Records use a bounded `creation-attempts/`
+child of private origin/Git-local storage (not the native pending/receipt scan root),
+16 KiB limits and 64 attempts per origin; immutable fsynced writes never replace an
+existing identity. A crash before binding/content proof remains uncertain.
+
+Precommit interference returns exit 3 with `attemptId`/`requestPath`, null commit and
+original failure, preserving helper and foreign bytes rather than cleaning exposed
+preparation. Run the same `--reconcile <requestPath> --json` in the originating session;
+no extra operator message is needed solely for routine recovery. This route observes,
+never reserves/renumbers or pushes unknown history. Fresh remote/local Git proof must
+identify one original added task object matching the recorded initial bytes, safe
+operational ancestry, directory binding and current creation identity. An unrelated
+manual ticket, changed original artifacts, replaced directory or ambiguous history
+refuses; matching title/path/creator alone is insufficient.
+
+An uncommitted attempt stays uncertain. A proven safe local commit becomes the existing
+commit-keyed pending request only with the original admitted parent and helper-owned
+changed paths. A generic commit containing unrelated operational work is not new push
+authority; it can only be observed after independent publication. Native owner admission
+is unchanged. A busy child exclusion returns exact known identity with `not-admitted`;
+a later normal native snapshot may retry only without a retained claim. Native child
+acquisition never waits across a stale root/preference/generation admission. An independently
+published matching object emits the unchanged same-origin publication receipt while
+preserving preparation, original failure and separate local alignment. Attempt records
+are not native pending requests, consent or receipts; native readers see only the
+existing known-commit protocol. Unknown claims never replay. Older helpers cannot
+recover these records; source delivery does not upgrade installed participants or
+migrate historical tickets.
 
 ### Legacy failed-push recovery
 

@@ -463,8 +463,16 @@ fixtures in `git_ops.rs` prove this seam independently of frontend callbacks.
 Static wiring: unchanged `lib.rs` commands → `git_ops` native admission →
 application `git_sync::{execution, manual}` → `git_ops/sync.rs::NativeSync`.
 Native sync retains `GIT_SYNC_LOCK`, selected-root lookup and the resource lease
-around the **entire** synchronous use case. Manual commits retain their existing
-resource lease and root validation without acquiring a new sync mutex. No Tauri,
+around the **entire** synchronous use case. Manual commits share that same app-local
+mutex through their mutation interval, releasing it before pinned response reads.
+T1533 adds the helper-shared Git-common-directory creation-mutation flock around
+native managed mutations, with root/preference/generation revalidation after waiting.
+Background work skips a busy owner; manual/interactive acquisition stays bounded.
+The pending-publication child acquires the flock itself under the native mutex, so
+native admission must not also hold that flock across the child call. Kernel
+release on crash/cancellation never requires unlinking a lock. This is narrow
+managed mutation exclusion, not new permission, a general queue or a change to
+whole-index sync policy; unmanaged Git still needs existing interference guards. No Tauri,
 process, filesystem, runtime environment or lease implementation leaks inward.
 
 - `WorkspacePaths` resolves the Git root, maps pending paths and filters orphan

@@ -51,6 +51,78 @@ fn sync_guard(interactive: bool) -> Result<Option<std::sync::MutexGuard<'static,
     }
 }
 
+/// Cross-process exclusion shared only with canonical creation/publication.
+/// The kernel releases descriptors on cancellation/crash. Never unlink the file
+/// or hold it across a helper that takes this same exclusion.
+struct CreationMutationGuard(fs::File);
+impl Drop for CreationMutationGuard {
+    fn drop(&mut self) {
+        #[cfg(unix)]
+        {
+            use std::os::fd::AsRawFd;
+            unsafe { libc::flock(self.0.as_raw_fd(), libc::LOCK_UN) };
+        }
+    }
+}
+
+fn creation_mutation_guard(
+    root: &Path,
+    interactive: bool,
+) -> Result<Option<CreationMutationGuard>, String> {
+    let before = fs::metadata(root).map_err(|e| e.to_string())?;
+    let common = run_git(
+        root,
+        ["rev-parse", "--path-format=absolute", "--git-common-dir"],
+    )?;
+    let path = Path::new(common.trim()).join("pivan-creation-mutation.lock");
+    let mut options = fs::OpenOptions::new();
+    options.create(true).truncate(false).write(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NOFOLLOW).mode(0o600);
+    }
+    let lock = options
+        .open(&path)
+        .map_err(|e| format!("Creation mutation exclusion unavailable: {e}"))?;
+    #[cfg(unix)]
+    {
+        use std::os::fd::AsRawFd;
+        let deadline = std::time::Instant::now()
+            + if interactive {
+                std::time::Duration::from_secs(3)
+            } else {
+                std::time::Duration::ZERO
+            };
+        loop {
+            if unsafe { libc::flock(lock.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0 {
+                use std::os::unix::fs::MetadataExt;
+                let after = fs::metadata(root).map_err(|e| e.to_string())?;
+                let held = lock.metadata().map_err(|e| e.to_string())?;
+                let named = fs::symlink_metadata(&path).map_err(|e| e.to_string())?;
+                if (before.dev(), before.ino()) != (after.dev(), after.ino())
+                    || !held.is_file()
+                    || !named.is_file()
+                    || (held.dev(), held.ino()) != (named.dev(), named.ino())
+                {
+                    return Err("Creation mutation workspace/lock identity changed".into());
+                }
+                return Ok(Some(CreationMutationGuard(lock)));
+            }
+            let error = std::io::Error::last_os_error();
+            if error.kind() != std::io::ErrorKind::WouldBlock {
+                return Err(format!("Creation mutation exclusion failed: {error}"));
+            }
+            if std::time::Instant::now() >= deadline {
+                return Ok(None);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+    }
+    #[cfg(not(unix))]
+    Err("Creation mutation exclusion requires kernel flock support".into())
+}
+
 use pivan_application::git_sync::execution;
 #[cfg(test)]
 use pivan_application::git_sync::execution::GeneratedConflictResolution;
@@ -283,7 +355,7 @@ pub(crate) fn commit_and_push_all(path: String, message: Option<String>) -> Resu
         None => return Err("No git repository found for the current diff context.".to_string()),
     };
 
-    let adapter = sync::NativeManual::new()?;
+    let adapter = sync::NativeManual::new(&repo_root)?;
     if current_workspace_root()? != workspace_root {
         return Err("Workspace changed while waiting for Git; reload before committing".into());
     }
@@ -311,7 +383,7 @@ pub(crate) fn commit_and_push_selected(
         );
     }
 
-    let adapter = sync::NativeManual::new()?;
+    let adapter = sync::NativeManual::new(&repo_root)?;
     if current_workspace_root()? != workspace_root {
         return Err("Workspace changed while waiting for Git; reload before committing".into());
     }
@@ -338,6 +410,12 @@ pub(crate) fn sync_workspace_on_pi_start(
         return Ok(crate::workspace_auto_sync::SKIPPED.into());
     }
     let workspace_root = PathBuf::from(&request.workspace_root);
+    let Some(_creation) = creation_mutation_guard(&workspace_root, true)? else {
+        return Ok(crate::workspace_auto_sync::SKIPPED.into());
+    };
+    if !crate::workspace_auto_sync::admitted(&request)? {
+        return Ok(crate::workspace_auto_sync::SKIPPED.into());
+    }
     let _resource_lease = crate::task_resource_fence::admit(&workspace_root)?;
     sync_pull_rebase(&workspace_root)
 }
@@ -353,6 +431,12 @@ pub(crate) fn sync_workspace_on_pi_turn_done(
         return Ok(crate::workspace_auto_sync::SKIPPED.into());
     }
     let workspace_root = PathBuf::from(&request.workspace_root);
+    let Some(_creation) = creation_mutation_guard(&workspace_root, true)? else {
+        return Ok(crate::workspace_auto_sync::SKIPPED.into());
+    };
+    if !crate::workspace_auto_sync::admitted(&request)? {
+        return Ok(crate::workspace_auto_sync::SKIPPED.into());
+    }
     let _resource_lease = crate::task_resource_fence::admit(&workspace_root)?;
     commit_and_push_workspace(&workspace_root, &pending_paths)
 }
@@ -367,6 +451,12 @@ pub(crate) fn sync_workspace_harness_changes(
         return Ok(crate::workspace_auto_sync::SKIPPED.into());
     }
     let workspace_root = PathBuf::from(&request.workspace_root);
+    let Some(_creation) = creation_mutation_guard(&workspace_root, true)? else {
+        return Ok(crate::workspace_auto_sync::SKIPPED.into());
+    };
+    if !crate::workspace_auto_sync::admitted(&request)? {
+        return Ok(crate::workspace_auto_sync::SKIPPED.into());
+    }
     let _resource_lease = crate::task_resource_fence::admit(&workspace_root)?;
     commit_and_push_harness_changes(&workspace_root)
 }
@@ -396,6 +486,9 @@ pub(crate) fn sync_workspace_background_observed(
             return Ok(crate::workspace_auto_sync::SKIPPED.into());
         }
         let root = Path::new(&request.workspace_root);
+        let Some(_creation) = creation_mutation_guard(root, false)? else {
+            return Ok(crate::workspace_auto_sync::SKIPPED.into());
+        };
         let _lease = crate::task_resource_fence::admit(root)?;
         if !current() || !crate::workspace_auto_sync::admitted(&request)? {
             return Ok(crate::workspace_auto_sync::SKIPPED.into());
@@ -1361,7 +1454,7 @@ mod tests {
             crate::test_support::IsolatedWorkspaceRootGuard::set(workspace.path(), home.path());
         let _remote = attach_bare_origin(workspace.path());
         fs::write(workspace.path().join("README.md"), "first writer\n").unwrap();
-        let adapter = sync::NativeManual::new().unwrap();
+        let adapter = sync::NativeManual::new(workspace.path()).unwrap();
         assert!(GIT_SYNC_LOCK.try_lock().is_err());
         adapter.stage_all(workspace.path()).unwrap();
         adapter
@@ -2540,6 +2633,60 @@ mod tests {
             sync_workspace_on_pi_turn_done(current, vec!["README.md".into()]).unwrap(),
             "Pushed 1 workspace commit(s)."
         );
+    }
+
+    #[test]
+    fn test_creation_interval_excludes_native_background_then_releases_without_foreign_changes() {
+        let _env = crate::test_support::env_guard();
+        let _gate = crate::test_support::EnvVarGuard::set("VITE_PIVAN_DEV_NATIVE_GIT_SYNC", "1");
+        let home = tempfile::tempdir().unwrap();
+        let workspace = init_workspace(false);
+        let _selection =
+            crate::test_support::IsolatedWorkspaceRootGuard::set(workspace.path(), home.path());
+        let remote = attach_bare_origin(workspace.path());
+        let request = enabled_auto_sync_request();
+        fs::write(workspace.path().join("README.md"), "operational edit\n").unwrap();
+        fs::write(
+            workspace.path().join("foreign.txt"),
+            "untracked foreign bytes\n",
+        )
+        .unwrap();
+        let before = run_git(workspace.path(), ["rev-parse", "HEAD"]).unwrap();
+        let index = fs::read(workspace.path().join(".git/index")).unwrap();
+        let guard = creation_mutation_guard(workspace.path(), false)
+            .unwrap()
+            .unwrap();
+        assert!(creation_mutation_guard(workspace.path(), false)
+            .unwrap()
+            .is_none());
+        assert_eq!(
+            sync_workspace_background(request.clone(), || true).unwrap(),
+            vec![crate::workspace_auto_sync::SKIPPED.to_string()]
+        );
+        assert_eq!(
+            run_git(workspace.path(), ["rev-parse", "HEAD"]).unwrap(),
+            before
+        );
+        assert_eq!(
+            fs::read(workspace.path().join(".git/index")).unwrap(),
+            index
+        );
+        drop(guard);
+        let messages = sync_workspace_background(request, || true).unwrap();
+        assert!(messages[0].contains("Pushed"));
+        assert_eq!(
+            run_git(workspace.path(), ["rev-parse", "HEAD"]).unwrap(),
+            run_git(remote.path(), ["rev-parse", "main"]).unwrap()
+        );
+        assert_eq!(
+            fs::read_to_string(workspace.path().join("foreign.txt")).unwrap(),
+            "untracked foreign bytes\n"
+        );
+        assert!(workspace
+            .path()
+            .join(".git/pivan-creation-mutation.lock")
+            .exists());
+        assert!(GIT_SYNC_LOCK.try_lock().is_ok());
     }
 
     #[test]

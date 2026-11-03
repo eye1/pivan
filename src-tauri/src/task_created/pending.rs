@@ -170,7 +170,20 @@ impl Channel {
                         .chars()
                         .take(2000)
                         .collect();
-                    fact.attempted = true;
+                    // The child takes cross-process exclusion nonblocking: a busy
+                    // creation interval cannot carry stale native admission across
+                    // a wait. No claim/effect exists, so a normal snapshot may retry.
+                    let unclaimed_busy = fact.handoff == "not-admitted"
+                        && !self
+                            .directory
+                            .join(format!("pending-claim-{id}.json"))
+                            .try_exists()
+                            .unwrap_or(true);
+                    fact.attempted = !unclaimed_busy;
+                    if fact.handoff == "not-admitted" && !unclaimed_busy {
+                        fact.state = "uncertain".into();
+                        fact.handoff = "unknown".into();
+                    }
                     self.pending_publications.insert(path, fact);
                     break; // At most one admitted subprocess/effect per snapshot.
                 }

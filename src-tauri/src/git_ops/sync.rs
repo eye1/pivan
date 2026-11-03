@@ -25,15 +25,20 @@ pub(super) struct NativeSync;
 /// the completed HEAD first so another writer cannot change report identity.
 pub(super) struct NativeManual {
     mutation: std::cell::RefCell<Option<std::sync::MutexGuard<'static, ()>>>,
+    creation: std::cell::RefCell<Option<super::CreationMutationGuard>>,
     report_head: std::cell::RefCell<Option<String>>,
 }
 impl NativeManual {
-    pub(super) fn new() -> Result<Self, String> {
-        // Reuse the existing app-local Git owner, not a cross-instance protocol.
+    pub(super) fn new(root: &Path) -> Result<Self, String> {
+        // Native mutex first, then the helper's Git-local mutation interval.
         let guard = super::sync_guard(true)?.ok_or_else(|| {
             "Native Git busy; retry after the current operation finishes".to_string()
         })?;
+        let creation = super::creation_mutation_guard(root, true)?.ok_or_else(|| {
+            "Task creation owns Git mutation; retry after it finishes".to_string()
+        })?;
         Ok(Self {
+            creation: std::cell::RefCell::new(Some(creation)),
             mutation: std::cell::RefCell::new(Some(guard)),
             report_head: std::cell::RefCell::new(None),
         })
@@ -70,6 +75,7 @@ impl manual::ManualCommit for NativeManual {
         run_git_command(root, ["push"])?;
         let head = run_git(root, ["rev-parse", "HEAD"])?;
         self.report_head.replace(Some(head.trim().to_string()));
+        drop(self.creation.borrow_mut().take());
         drop(self.mutation.borrow_mut().take());
         Ok(())
     }

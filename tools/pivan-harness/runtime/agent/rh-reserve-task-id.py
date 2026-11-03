@@ -138,7 +138,7 @@ def lock_path_for(epic_dir: Path) -> Path:
     return LOCK_ROOT / f"{epic_dir.name}-{digest}.lock"
 
 
-def reserve(epic_path: Path, slug: str) -> dict[str, str]:
+def reserve(epic_path: Path, slug: str, *, before_create=None) -> dict[str, str]:
     slug = validate_slug(slug)
     epic_dir = validate_epic_path(epic_path)
     lock_path = lock_path_for(epic_dir)
@@ -149,6 +149,12 @@ def reserve(epic_path: Path, slug: str) -> dict[str, str]:
             validate_unique_task_ids(epic_dir)
             task_id = next_task_id(epic_dir)
             task_dir = epic_dir / f"{task_id}-{slug}"
+            reservation = {"task_id": task_id, "task_dir": str(task_dir),
+                           "version": None, "version_dir": str(task_dir)}
+            # Origin provenance must be durable before exposing this allocation.
+            # A failed callback never creates a directory or consumes another ID.
+            if before_create is not None:
+                before_create(reservation)
             try:
                 task_dir.mkdir()
             except FileExistsError as exc:
