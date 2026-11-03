@@ -119,13 +119,13 @@ smoke proves mapping/presentation, not real execution latency or installed adopt
 ## Numbers-only session statistics (T1223)
 
 Indicators (not the compact Session status bar) retains three native scalar metrics:
-Calls, Avg first and Output, beside Cost, Cache hit, Total and the four transient phase
-totals described below. The summary's metrics region retains Cost → Cache hit → Calls →
+Calls, Avg first and Output, beside Cost, Cache hit, Total and the recovered observed phase
+totals plus derived Unknown described below. The summary's metrics region retains Cost → Cache hit → Calls →
 Avg first → Output reading order in compact three-column tracks: Cost/Cache hit/Calls,
 then Avg first/Output/empty, without a sixth metric or focus stop (T1496). Optional
 Compactions and Operator messages follow; no storage-status caption is rendered. Its coordinated
-timing region centers reported Total in a four-category donut, with Model wait →
-Model stream → Tool execute → Idle duration legend (T1495). The regions sit alongside
+timing region centers reported Total in a five-category donut, with Model wait →
+Model stream → Tool execute → Idle → Unknown duration legend (T1495). The regions sit alongside
 one another when panel width permits, then reflow as whole regions before squeezing
 metric columns. Numeric values stay on one line; the intrinsic-width legend keeps
 labels and durations together without stretching them across the panel (T1500).
@@ -276,7 +276,7 @@ authoritative matching saved snapshots rather than persisting a second counter.
 
 ## Current-connection exclusive timing totals (T1292)
 
-Idle, Model wait, Model stream and Tool execute are transient session Redux facts,
+Idle, Model wait, Model stream and Tool execute remain canonical session Redux facts,
 shared through a sibling selector and a pure supplied-clock transition/projection.
 They use frontend-observed wall-clock application boundaries (the same reducer
 Date.now basis as stream updates and confirmed tool receipts), not native relative
@@ -286,8 +286,8 @@ liveness or Session status. Buffered measurements keep their original receivedAt
 for rate/Wait/First calibration only; replaying that earlier receipt into phase
 accounting would falsely signal a backwards clock after stream publication.
 Batching latency is not provider timing precision, and consecutive batches never
-backdate phase transitions across already-applied facts. No transcript scans or IO
-are added. Streaming snapshots/chunks do not accumulate again within the same phase.
+backdate phase transitions across already-applied facts. No transcript scans or
+hot-path IO are added. Streaming snapshots/chunks do not accumulate again within the same phase.
 
 - Idle counts completed connected operator waits only (T1305). Initial connection
   readiness is excluded. Settlement/abort starts a pending between-run wait, committed
@@ -314,15 +314,22 @@ visibility-aware 250ms clock projects other current live phases; it dispatches n
 Hidden tabs continue known wall time without completing an open operator wait. Backwards/nonfinite clocks cannot create negative/NaN totals;
 backwards boundaries discard uncertain live coverage rather than recounting it.
 Disconnect discards pending Idle and settles/freeze-stops other extrapolation. Reconnect and actual saved-session path
-replacement reset; initial path association, history reload, transcript clear/trim
-preserve the current epoch. Normal settlement/abort stops model/tools, discards any
+replacement begin a fresh live epoch; explicit Resume restores validated prior numeric coverage
+once without losing observations received during load. Initial path association, history reload,
+transcript clear/trim preserve the current epoch. Normal settlement/abort stops model/tools, discards any
 unanswered question and begins a fresh pending connected between-run wait; terminal
 error discards pending Idle and is unmeasured until credible new facts.
 
 Total keeps the unchanged first-to-last reliable retained activity interval and
 format, so it can stop or change with retention. Cost keeps the existing snapshot and
-two-decimal dollars. Phase totals are not disk-persisted or historically backfilled and may differ
-from both this activity interval and restored native call statistics. The narrow
+two-decimal dollars. Phase totals recover from lightweight `session-timing/v1/` native
+snapshots (T1527), separate from response-measurement statistics and Pi transcripts.
+They are not historically backfilled and may differ from both this activity interval
+and restored native call statistics. Exact canonical transcript/workspace/header identity,
+live-handle observed association/epoch, per-read lease and on-disk revision checks fence
+restore/writes. Unsupported, corrupt, oversized or unavailable storage is diagnosed,
+not overwritten or treated as measured zero; normal session operation remains available.
+New/forked identities do not inherit their parent's timing. The narrow
 [same-native UI-reset exception](frontend-reset-recovery.md) retains only captured
 numeric observations for matching RPC/path/native-generation identities. Semantic
 changes and an independent one-second local capture cadence share the 250 ms coalescer;
@@ -331,22 +338,34 @@ settles an open known non-Idle segment only through its actual capture time; the
 uncaptured/reset gap is excluded. Confirmed current phases restart at attachment,
 including the union of current confirmed tools. Pending Idle portions remain pending
 until matching explicit completion, never credited merely by reset/attachment.
-Ordinary reconnect, saved-session replacement and full native restart still reset
-these frontend totals. Cost/cache recover only from matching authoritative stats;
+A separate typed adapter coalesces semantic changes at a two-second leading window,
+with one active non-Idle checkpoint per ten seconds so long phases need no token/render-tick
+IO. Normal Resume and session close flush observed coverage before native departure.
+Only numeric totals persist: no advancing boundary or unfinished Idle is reopened.
+Process termination recovers the last completed durable checkpoint only; uncaptured tails,
+offline/reset gaps and failed checkpoints remain uncovered. The same-native checkpoint
+carries numeric coverage provenance to avoid double-adding the durable baseline; it
+retains its existing matching pending-Idle behavior, unlike a native restart.
+Cost/cache recover only from matching authoritative stats;
 unavailable Cost remains unavailable rather than fabricated zero. Tooltips explain
 the bases and partial coverage; missing epochs render unavailable, measured zeros zero.
 
 ### Timing donut presentation (T1488)
 
-Slices normalize all four observed durations (Model wait, Model stream, Tool execute,
-Idle) to their own sum, not retained Total (T1495). Idle includes completed connected
+Slices normalize the four observed durations (Model wait, Model stream, Tool execute,
+Idle) plus **Unknown** to their displayed sum, not retained Total (T1495/T1527).
+For valid Total and known coverage, Unknown is `max(0, Total - sum(known))`.
+It may include offline/unobserved intervals and is **not measured active work**.
+Legacy/missing coverage shows known categories unavailable and all valid Total as Unknown.
+Invalid attempted known components or Total leave Unknown unavailable; known overruns
+are never shrunk to fit Total. Unknown is derived, not a fifth live phase or saved value. Idle includes completed connected
 operator waits only; a pending wait never grows the Idle value or slice. The center keeps the reported Total and existing duration format.
 Pointer/focus descriptions explain both measurement bases without persistent prose
 or per-tick live announcements. Legend labels and values remain readable without color.
 
 Only complete valid components and a positive valid Total can show the muted note.
-Both `abs(wait + stream + tool + idle - total) >= 60_000` milliseconds AND
-`abs(wait + stream + tool + idle - total) / total > 0.02` must hold before display
+Both `abs(wait + stream + tool + idle + unknown - total) >= 60_000` milliseconds AND
+`abs(wait + stream + tool + idle + unknown - total) / total > 0.02` must hold before display
 rounding (T1500). Under 60 seconds and exactly 2% or below hide it, in either
 direction. Exactly 60 seconds qualifies only above 2%; this is a discrepancy floor,
 not a minimum session age. The note reports the unchanged absolute difference
@@ -359,11 +378,13 @@ the four-category sum of 24m 15s and the note reports 1m 30s (6.6%); reported To
 stays 22m 45s. Measurements are never adjusted to fit the chart.
 
 Measured zeros remain zero; unavailable/invalid values remain unavailable. Positive
-Idle alone draws a real 100% slice. All-zero or incomplete/invalid components (including
-missing Idle) use a neutral ring, with no invented remainder or
-minimum-angle slice. Complete zero components with positive Total correctly show a
-100% mismatch only when Total reaches the same 60-second floor. Zero/missing/invalid Total suppresses the percentage note, but valid
-positive components may still show relative shares. Unsafe derived geometry/ratios
+Idle alone with no positive remainder draws a real 100% slice. Incomplete/invalid supplied
+components (including missing Idle) use a neutral ring; absent legacy coverage with valid
+positive Total draws a real 100% Unknown slice. All-zero displayed values use the neutral
+ring. There are no minimum-angle slices. Adding the residual resolves positive deficits;
+known overruns still use the unchanged absolute/relative discrepancy thresholds.
+Zero/missing/invalid Total suppresses the percentage note, but valid
+positive known components may still show relative shares. Unsafe derived geometry/ratios
 fall back without changing measurements. Existing projection/visibility clock,
 reconnect/reset and retention semantics are unchanged.
 

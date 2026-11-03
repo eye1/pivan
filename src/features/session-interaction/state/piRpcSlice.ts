@@ -6,7 +6,6 @@ import {
   failCompactHydration,
 } from "./piActivityHydrationState";
 import type { PiResponseObservation } from "../../../shared/piResponseMeasurement";
-import type { PiSessionTiming } from "../../../shared/piSessionTiming";
 import {
   startSessionConnection,
   disconnectSession,
@@ -32,8 +31,8 @@ import {
   observeRunSettlement,
   observeQuestionStart,
   observeQuestionAnswer,
-  receiveTimingMeasurement,
-  recoverTimingBaseline,
+  timingReducers,
+  type PiTimingState,
 } from "./piSessionTimingState";
 import { recordToolExecution } from "./piToolExecutionState";
 import { receiveToolResult, type CompletedToolResult } from "./piToolResultState";
@@ -60,48 +59,49 @@ import {
 import type { PiRpcActivityEntry } from "../../../shared/piActivity";
 export type { PiRpcActivityEntry } from "../../../shared/piActivity";
 
-export type PiRpcSessionState = ContextFacts & {
-  sessionId: string;
-  connectionGeneration?: number;
-  toolBoundaryGuard?: PiToolBoundaryGuardState;
-  isConnected: boolean;
-  /** Transient Resume configuration barrier; never persisted or cleared by RPC snapshots. */
-  isRestoringSession?: boolean;
-  isRunning: boolean;
-  /** Exact unacknowledged composer input; confirmed runtime activity supersedes optimism. */
-  pendingInputId?: string;
-  status: PiSessionStatusSnapshot["status"];
-  currentModel?: string | null;
-  contextWindow?: number | null;
-  currentThinkingLevel?: string | null;
-  thinkingCapabilities?: PiThinkingCapabilitiesState | null;
-  contextPct?: number;
-  turnCount?: number;
-  sessionCost?: number | null;
-  sessionUsage?: PiSessionStatusSnapshot["sessionUsage"];
-  sessionCompactionCount?: number | null;
-  sessionUserMessageCount?: number | null;
-  activityLog: PiRpcActivityEntry[];
-  /** Monotonic across history reloads/clears so stale inspection pins never alias. */
-  nextTraceId?: number;
-  /** Invalidates asynchronous original reads even when a reload reuses compact IDs. */
-  activityGeneration?: number;
-  activeQuestion: { id: string; method: string; params: unknown } | null;
-  error: string | null;
-  lastAssistantOutcomeKey?: string;
-  activeSessionPath?: string | null;
-  responseMeasurement?: PiResponseObservation;
-  /** Transient current-connection totals; independent of activity retention and native storage. */
-  sessionTiming?: PiSessionTiming;
-  /** Live-only phase facts; history and transcript clearing never reconstruct these. */
-  liveResponse?: {
-    phase: "unknown" | "waiting" | "streaming" | "settling" | "paused";
-    tools: Record<string, "executing" | "completed">;
-    /** Confirmed execution receipts only; preparation/output timestamps stay in the transcript. */
-    executions?: Record<string, import("../../../shared/piActivity").PiToolExecution>;
-    compacting: boolean;
+type UserInputPayload = { sessionId: string; text: string; imageCount?: number };
+
+export type PiRpcSessionState = ContextFacts &
+  PiTimingState & {
+    sessionId: string;
+    connectionGeneration?: number;
+    toolBoundaryGuard?: PiToolBoundaryGuardState;
+    isConnected: boolean;
+    /** Transient Resume configuration barrier; never persisted or cleared by RPC snapshots. */
+    isRestoringSession?: boolean;
+    isRunning: boolean;
+    /** Exact unacknowledged composer input; confirmed runtime activity supersedes optimism. */
+    pendingInputId?: string;
+    status: PiSessionStatusSnapshot["status"];
+    currentModel?: string | null;
+    contextWindow?: number | null;
+    currentThinkingLevel?: string | null;
+    thinkingCapabilities?: PiThinkingCapabilitiesState | null;
+    contextPct?: number;
+    turnCount?: number;
+    sessionCost?: number | null;
+    sessionUsage?: PiSessionStatusSnapshot["sessionUsage"];
+    sessionCompactionCount?: number | null;
+    sessionUserMessageCount?: number | null;
+    activityLog: PiRpcActivityEntry[];
+    /** Monotonic across history reloads/clears so stale inspection pins never alias. */
+    nextTraceId?: number;
+    /** Invalidates asynchronous original reads even when a reload reuses compact IDs. */
+    activityGeneration?: number;
+    activeQuestion: { id: string; method: string; params: unknown } | null;
+    error: string | null;
+    lastAssistantOutcomeKey?: string;
+    activeSessionPath?: string | null;
+    responseMeasurement?: PiResponseObservation;
+    /** Live-only phase facts; history and transcript clearing never reconstruct these. */
+    liveResponse?: {
+      phase: "unknown" | "waiting" | "streaming" | "settling" | "paused";
+      tools: Record<string, "executing" | "completed">;
+      /** Confirmed execution receipts only; preparation/output timestamps stay in the transcript. */
+      executions?: Record<string, import("../../../shared/piActivity").PiToolExecution>;
+      compacting: boolean;
+    };
   };
-};
 
 /** @public */
 export interface PiRpcState {
@@ -142,8 +142,7 @@ export const piRpcSlice = createSlice({
   name: "piRpc",
   initialState,
   reducers: {
-    responseMeasurementReceived: receiveTimingMeasurement,
-    recoveryTimingApplied: recoverTimingBaseline,
+    ...timingReducers,
     sessionConnecting: startSessionConnection,
 
     toolBoundaryGuardRequested: requestToolBoundaryGuard,
@@ -649,10 +648,9 @@ export const piRpcSlice = createSlice({
       observeQuestionAnswer(state.sessions[sid], id, matched);
     },
 
-    userInputSent(state, action: PayloadAction<{ sessionId: string; text: string }>) {
-      const { sessionId: sid, text } = action.payload;
-      if (!state.sessions[sid]) return;
-      addActivity(state.sessions[sid], { type: "user-input", text, ts: Date.now() });
+    userInputSent({ sessions: byId }, action: PayloadAction<UserInputPayload>) {
+      const { sessionId: sid, ...input } = action.payload;
+      if (byId[sid]) addActivity(byId[sid], { type: "user-input", ...input, ts: Date.now() });
     },
 
     initialPromptSent(

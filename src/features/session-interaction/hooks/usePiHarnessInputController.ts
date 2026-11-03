@@ -349,7 +349,14 @@ export function usePiHarnessInputController({
         {
           recordInput: (value) => {
             pendingCockpitPromptRef.current = value;
-            dispatch(userInputSent({ sessionId, text: value }));
+            dispatch(
+              userInputSent({
+                sessionId,
+                text: value,
+                // Image-only entries already use the count as their display text.
+                ...(text && hasAttachments ? { imageCount: attachments.length } : {}),
+              }),
+            );
             dispatch(promptSubmitted({ sessionId, requestId }));
           },
           send: piRpcSendInput,

@@ -204,7 +204,10 @@ For deterministic app smoke, the disposable launcher accepts `--source-harness
 smoke\n`. `/handled` emits no run; `stream` holds early arguments; `hold` holds
 execution for Stop; other input completes a tool with explicitly synthetic 6000ms
 timing. This source-only fixture replaces raw Pi JSONL, not frontend state or native
-admission, and makes no provider calls. Inspect current captures and stop only the
+admission, and makes no provider calls. T1527 adds exact-folder/header-validated
+`switch_session`/`resume_session` and original `get_entries` replies for normal Resume
+and same-native recovery smoke; persisted entry timestamps reflect actual fixture time.
+No timing totals are injected by the fixture. Inspect current captures and stop only the
 owned supervisor. Fixture duration is not a live-provider measurement.
 
 ### Pi 1.5.0 upgrade dispositions (T1438)

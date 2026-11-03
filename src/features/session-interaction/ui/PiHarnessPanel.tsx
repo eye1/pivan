@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { flushSessionTiming } from "../state/piTimingPersistence";
 
 // ── Types ──
 
@@ -899,6 +900,8 @@ export function PiHarnessPanel({
             const isCurrent = () => generation === resumeGeneration.current;
             dispatch(sessionRestorationStarted(sessionId));
             void (async () => {
+              await flushSessionTiming(sessionId);
+              if (!isCurrent()) return;
               const history = await piRpcLoadSessionActivity(s.path);
               if (!isCurrent()) return;
               await piRpcSendRawAndWaitForResponse(

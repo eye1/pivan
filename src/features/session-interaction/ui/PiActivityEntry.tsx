@@ -2,6 +2,7 @@ import React from "react";
 import type { AiActivityMessageTarget } from "../../../shared/aiActivityMessageIdentity";
 import { MessageTraceControl } from "../../../components/MessageTraceControl";
 import type { PiRpcActivityEntry } from "../../../shared/piActivity";
+import { piImageAttachmentActivityLabel } from "../../../services/piImageAttachments";
 import { PiCodePreview, PiStaticDiffViewer } from "./PiStaticDiffViewer";
 import { PiReadFileReference, PiReadFileRow } from "./PiReadFileReference";
 import { isSuccessfulReadFile } from "../domain/readFilePresentation";
@@ -351,7 +352,16 @@ export const ActivityEntry = React.memo(function ActivityEntry({
       return (
         <div className="pi-entry pi-entry-user">
           <span className="pi-entry-icon">👤</span>
-          <span className="pi-entry-body">{entry.text}</span>
+          <span className="pi-entry-body">
+            {entry.text}
+            {typeof entry.imageCount === "number" &&
+              Number.isSafeInteger(entry.imageCount) &&
+              entry.imageCount > 0 && (
+                <span className="pi-entry-image-count">
+                  {piImageAttachmentActivityLabel(entry.imageCount)}
+                </span>
+              )}
+          </span>
         </div>
       );
 
