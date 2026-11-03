@@ -1343,8 +1343,8 @@ describe("KanbanBoardPane", () => {
     const executionModelField = within(detail)
       .getByText("Execution model")
       .closest(".kanban-detail-field") as HTMLElement;
-    expect(executionModelField.classList.contains("kanban-detail-field-medium")).toBe(true);
-    expect(executionModelField.classList.contains("kanban-detail-field-wide")).toBe(false);
+    expect(executionModelField.parentElement).toHaveClass("kanban-detail-model-pair");
+    expect(within(executionModelField.parentElement!).getByText("Planner model")).toBeDefined();
     const indicatorGroup = detail.querySelector(
       ".kanban-detail-indicator-group",
     ) as HTMLElement | null;
