@@ -365,7 +365,13 @@ Snapshots expose typed `pendingPublications` as diagnostic facts. Frontend
 consumption may warn about pending/uncertain delivery, but never assigns a task,
 records planning cost, renames a session, selects UI or starts implementation from
 pending evidence. Genuine fresh publication still emits and follows the unchanged
-same-origin receipt/acknowledgment and separately consent-gated Start path. Creator
+same-origin receipt/acknowledgment and separately consent-gated Start path. T1533
+also retains original precommit attempt provenance before directory exposure. The
+creator's exact attempt reconciliation observes initial artifact/directory/Git proof,
+then emits only the existing known-commit pending request or verified receipt. Native
+readers never infer publication from attempt files, matching paths or generic sync
+commits. Helper/native managed mutation shares a Git-local flock; disabled native
+sync remains disabled and unmanaged interference still refuses safely. Creator
 reconciliation after safe preparation can observe later ordinary sync publication;
 no request is resubmitted or task ID reallocated to recover it. Source fixtures do
 not establish historical root cause or installed adoption.
@@ -386,7 +392,7 @@ Producer refusals from both `task-start` and `task-ready` retain JSON `status`/`
 
 Native results and correlated notifications distinguish started, rejected/skipped and uncertain. Missing capability is a coordinated app/runtime upgrade or manual recovery condition, not permission to use HTTP, the smoke bridge or prose parsing. No release/install is implied by a source merge.
 
-`tools/pivan-harness/tests/fixtures/task_ready_rpc_driver.py --prepare <new-scratch-root>` extends the isolated receipt fixture with actual finalized helper handoff and normal dispatcher sessions. Only Pi transport/provider execution is substituted. Use rough ideas containing `multi` for two independent tickets or `incomplete` for rejection; every valid helper request is replayed to prove no second worker. The fixture records `handoff.jsonl`, `replay.jsonl` and `implementation.jsonl` under its disposable root, never the operator workspace. Launch that prepared fixture with the disposable launcher `--source-harness --rpc-fixture task-ready` (not `task-created`); the launcher retains the same marked-workspace/source-only admission and isolated HOME/ports.
+`tools/pivan-harness/tests/fixtures/task_ready_rpc_driver.py --prepare <new-scratch-root>` extends the isolated receipt fixture with actual finalized helper handoff and normal dispatcher sessions. Only Pi transport/provider execution is substituted. Use rough ideas containing `multi` for two independent tickets or `incomplete` for rejection; every valid helper request is replayed to prove no second worker. The fixture records `handoff.jsonl`, `replay.jsonl` and `implementation.jsonl` under its disposable root, never the operator workspace. `scripts/smoke_task_creation_attempt.sh <fixture-root>` uses this same source-harness/task-ready launch to exercise actual precommit Git interference, exact-attempt recovery, preserved preparation/original failure, one receipt and a captured-consent handoff/replay with exactly one fixture worker. It explicitly sets the disposable remembered autostart preference Off before the real dialog opt-in gesture. Native automatic sync stays Off; the fixture independently publishes only its pinned local-bare-remote object. Git/receipt/worker assertions are nonvisual evidence, not real provider or installed-app certification. Launch that prepared fixture with the disposable launcher `--source-harness --rpc-fixture task-ready` (not `task-created`); the launcher retains the same marked-workspace/source-only admission and isolated HOME/ports.
 
 ### Explicit successor continuation
 

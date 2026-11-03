@@ -104,6 +104,34 @@ fn actual_pending_helper_uses_existing_admission_and_never_grants_start() {
         fs::read_to_string(&trace).unwrap()
     );
     fs::write(&trace, &prepared_trace).unwrap();
+    // The native parent must not hold this flock across its child. If another
+    // creator owns it, child admission is nonblocking and cannot freeze this
+    // exact unclaimed request as an unknown effect or retain stale preference.
+    let competing = fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(workspace.join(".git/pivan-creation-mutation.lock"))
+        .unwrap();
+    use std::os::fd::AsRawFd;
+    assert_eq!(
+        unsafe { libc::flock(competing.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) },
+        0
+    );
+    channel.reconcile_pending(&workspace, &execute).unwrap();
+    let busy = channel.snapshot(&workspace);
+    assert!(busy.receipts.is_empty());
+    assert_eq!(
+        busy.pending_publications[0].handoff, "not-admitted",
+        "{}",
+        busy.pending_publications[0].message
+    );
+    assert!(!busy.pending_publications[0].attempted);
+    assert!(!channel
+        .directory
+        .join(format!("pending-claim-{commit}.json"))
+        .exists());
+    drop(competing);
     channel.reconcile_pending(&workspace, &execute).unwrap();
     let published = channel.snapshot(&workspace);
     assert!(

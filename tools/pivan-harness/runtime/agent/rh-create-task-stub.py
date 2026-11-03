@@ -13,6 +13,8 @@ expands the task details.
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
+import uuid
 import fcntl
 import hashlib
 import stat
@@ -46,6 +48,10 @@ class StubError(RuntimeError):
     """Raised when the task stub cannot be safely published."""
 
 
+class CreationMutationBusy(StubError):
+    """No effect admitted: native publication may observe a later normal opportunity."""
+
+
 class CommitSafetyError(StubError):
     """Commit outcome/inputs are uncertain; never roll back concurrent work."""
 
@@ -74,6 +80,37 @@ def run(args: list[str], *, check: bool = True, env: dict[str, str] | None = Non
         detail = (proc.stderr or proc.stdout).strip()
         raise StubError(f"command failed ({proc.returncode}): {cmd}\n{detail}")
     return result
+
+
+@contextmanager
+def managed_creation_mutation(*, wait: bool = True):
+    """Share native managed exclusion, never unlink it or nest it in its parent.
+
+    All mutable observations follow acquisition. Native pending reconciliation
+    delegates this exclusion to its child, avoiding recursive-owner deadlock.
+    """
+    before = WORKSPACE.stat()
+    common = Path(run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"]).stdout.strip())
+    path = common / "pivan-creation-mutation.lock"
+    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0), 0o600)
+    with os.fdopen(descriptor, "a") as lock:
+        deadline = time.monotonic() + 10
+        while True:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if not wait or time.monotonic() >= deadline:
+                    raise CreationMutationBusy("managed creation mutation owner busy; no task effects admitted")
+                time.sleep(0.02)
+        after = WORKSPACE.stat()
+        held = os.fstat(lock.fileno())
+        named = path.lstat()
+        if ((before.st_dev, before.st_ino) != (after.st_dev, after.st_ino)
+                or not stat.S_ISREG(held.st_mode)
+                or (held.st_dev, held.st_ino) != (named.st_dev, named.st_ino)):
+            raise StubError("managed creation mutation workspace/lock identity changed")
+        yield
 
 
 def is_index_lock_contention(result: CommandResult) -> bool:
@@ -935,9 +972,23 @@ def publish_once(epic_dir: Path, slug: str, title: str, creator: str, created_at
     inputs: CommitInputs | None = None
     commit_sha: str | None = None
     try:
-        reservation = reservation_module.reserve(epic_dir, slug)
+        attempt_path = None
+        def bind_allocation(value):
+            nonlocal attempt_path
+            attempt_path = retain_creation_attempt(value, base_sha, admitted_head, creator, created_at)
+        reservation = (reservation_module.reserve(epic_dir, slug, before_create=bind_allocation)
+                       if allow_pending else reservation_module.reserve(epic_dir, slug))
+        if attempt_path:
+            info = Path(reservation["task_dir"]).stat()
+            retain_publication_json(attempt_path.with_name(attempt_path.stem + "-bound.json"),
+                                    {"taskIdentity": [info.st_dev, info.st_ino]})
         write_stub_files(epic_dir, reservation, title, slug, creator, created_at, status,
                          created_with_pivan_version, planner_model)
+        if attempt_path:
+            task = Path(reservation["task_dir"])
+            retain_publication_json(attempt_path.with_name(attempt_path.stem + "-prepared.json"),
+                                    {"artifacts": {p.name: hashlib.sha256(p.read_bytes()).hexdigest()
+                                                   for p in sorted(task.iterdir()) if p.is_file()}})
         verify_and_sync(epic_dir, reservation)
         inputs = CommitInputs(publication_paths(epic_dir, reservation))
         if inputs.original[0] != admitted_head:
@@ -965,6 +1016,8 @@ def publish_once(epic_dir: Path, slug: str, title: str, creator: str, created_at
     except PushFailed:
         raise
     except CommitSafetyError as exc:
+        if allow_pending and reservation and commit_sha is None:
+            return uncertain_creation_attempt(attempt_path, reservation, exc)
         exc.reservation = reservation
         exc.commit_sha = commit_sha
         print("warning: task-stub helper files retained for inspection; uncertain commit or changed inputs; "
@@ -972,6 +1025,8 @@ def publish_once(epic_dir: Path, slug: str, title: str, creator: str, created_at
               file=sys.stderr)
         raise
     except Exception as exc:
+        if allow_pending and reservation:
+            return uncertain_creation_attempt(attempt_path, reservation, exc)
         print(f"task creation stopped before publication: {exc}; "
               f"reserved task={reservation['task_dir'] if reservation else 'none'}; "
               "cleanup is single-shot; retained paths require inspection, not blind invocation replay. "
@@ -991,6 +1046,14 @@ class PushFailed(StubError):
 
 def create_and_publish(epic_dir: Path, slug: str, title: str, max_retries: int,
                        *, status: str = "not-started", allow_pending: bool = False) -> dict[str, Any]:
+    if status != "not-started":
+        raise StubError("--status must be not-started; new Proposed publication is retired")
+    with managed_creation_mutation():
+        return _create_and_publish(epic_dir, slug, title, max_retries, status=status, allow_pending=allow_pending)
+
+
+def _create_and_publish(epic_dir: Path, slug: str, title: str, max_retries: int,
+                        *, status: str, allow_pending: bool) -> dict[str, Any]:
     if status != "not-started":
         raise StubError("--status must be not-started; new Proposed publication is retired")
     # Serialize this origin's publications, not merely notification arrival order.
@@ -1129,6 +1192,9 @@ def publish_with_retries(epic_dir: Path, slug: str, title: str, max_retries: int
                                   allow_pending=allow_pending,
                                   created_with_pivan_version=created_with_pivan_version,
                                   planner_model=planner_model)
+            if result.get("publication", {}).get("state") == "uncertain":
+                result["attempts"] = attempts
+                return result
             result["attempts"] = attempts + [
                 {
                     "attempt": attempt_no,
@@ -1278,6 +1344,143 @@ def retain_publication_json(path: Path, value: dict[str, Any]) -> None:
         name.unlink()
 
 
+def creation_attempt_directory() -> tuple[Path, str | None]:
+    channel = os.environ.get("PIVAN_TASK_CREATED_CHANNEL")
+    if channel:
+        directory = Path(channel)
+        context = read_publication_json(directory / "context.json")
+        if (context.get("schemaVersion") != 1 or context.get("workspaceRoot") != str(WORKSPACE)
+                or not isinstance(context.get("origin"), str) or not context["origin"]):
+            raise StubError("creation attempt origin/workspace mismatch")
+        return directory, context["origin"]
+    directory = Path(run(["git", "rev-parse", "--path-format=absolute", "--git-path",
+                          "pivan-pending-publications"]).stdout.strip())
+    directory.mkdir(mode=0o700, exist_ok=True)
+    return directory, None
+
+
+def retain_creation_attempt(reservation, base, admitted, creator, created_at) -> Path:
+    directory, origin = creation_attempt_directory()
+    directory = directory / "creation-attempts"
+    if directory.is_symlink():
+        raise StubError("creation attempt storage cannot be a symlink")
+    directory.mkdir(mode=0o700, exist_ok=True)
+    if sum(1 for p in directory.glob("attempt-*.json")
+           if re.fullmatch(r"attempt-[0-9a-f]{32}\.json", p.name)) >= 64:
+        raise StubError("creation attempt retention capacity exceeded before allocation")
+    attempt = uuid.uuid4().hex
+    path = directory / f"attempt-{attempt}.json"
+    retain_publication_json(path, {"schemaVersion": 1, "type": "task-creation-attempt", "attemptId": attempt,
+                            "workspaceRoot": str(WORKSPACE), "origin": origin, "reservation": reservation,
+                            "base": base, "admitted": admitted, "creator": creator, "createdAt": created_at})
+    return path
+
+
+def uncertain_creation_attempt(path, reservation, error) -> dict[str, Any]:
+    failure = str(error)[:2000]
+    if path:
+        failure_path = path.with_name(path.stem + "-failure.json")
+        if not failure_path.exists():
+            retain_publication_json(failure_path, {"failure": failure})
+    return {**reservation, "commit": None, "push_status": "unknown", "publication": {
+            "state": "uncertain", "requestId": None, "attemptId": path.stem[8:] if path else None,
+            "requestPath": str(path) if path else None, "owner": "creator", "failure": failure,
+            "localAlignment": "preserved", "nextAction": "Reconcile this exact attempt; never reserve again"}}
+
+
+def reconcile_creation_attempt(path: Path) -> dict[str, Any]:
+    """Original-attempt observation, not permission to commit/push unknown history."""
+    with managed_creation_mutation():
+            request = read_publication_json(path)
+            directory, origin = creation_attempt_directory()
+            fields = {"schemaVersion", "type", "attemptId", "workspaceRoot", "origin", "reservation",
+                      "base", "admitted", "creator", "createdAt"}
+            if (set(request) != fields or request["schemaVersion"] != 1
+                    or request["type"] != "task-creation-attempt"
+                    or not re.fullmatch(r"[0-9a-f]{32}", str(request["attemptId"]))
+                    or path.name != f"attempt-{request['attemptId']}.json"
+                    or (directory / "creation-attempts").is_symlink()
+                    or path.parent.resolve() != (directory / "creation-attempts").resolve() or request["origin"] != origin
+                    or request["workspaceRoot"] != str(WORKSPACE)):
+                raise StubError("creation attempt provenance mismatch")
+            reservation = request["reservation"]
+            if (not isinstance(reservation, dict) or set(reservation) != {"task_id", "task_dir", "version", "version_dir"}
+                    or reservation["version"] is not None or reservation["version_dir"] != reservation["task_dir"]):
+                raise StubError("creation attempt allocation mismatch")
+            task = Path(reservation["task_dir"])
+            relative = task.relative_to(WORKSPACE)
+            if (not re.fullmatch(r"epics/E[0-9]{4}-[^/]+/T[0-9]{4}-[^/]+", relative.as_posix())
+                    or relative.name.split("-", 1)[0] != reservation["task_id"]
+                    or any(WORKSPACE.joinpath(*relative.parts[:i]).is_symlink() for i in range(1, 4))):
+                raise StubError("creation attempt task path mismatch")
+            failure_path = path.with_name(path.stem + "-failure.json")
+            failure = read_publication_json(failure_path)["failure"] if failure_path.exists() else "creation interrupted"
+            uncertain = uncertain_creation_attempt(path, reservation, failure)
+            bound_path = path.with_name(path.stem + "-bound.json")
+            prepared_path = path.with_name(path.stem + "-prepared.json")
+            if not bound_path.exists() or not prepared_path.exists():
+                return uncertain  # Crash before durable directory/content proof; never adopt by resemblance.
+            bound = read_publication_json(bound_path)
+            info = task.stat()
+            if bound != {"taskIdentity": [info.st_dev, info.st_ino]}:
+                raise StubError("creation attempt directory replaced")
+            artifacts = read_publication_json(prepared_path)
+            if (set(artifacts) != {"artifacts"} or not isinstance(artifacts["artifacts"], dict)
+                    or not {"checklist.md", "plan.md", "trace.md", "kanban.json"} <= set(artifacts["artifacts"])
+                    or any(not re.fullmatch(r"[a-z-]+\.json|[a-z-]+\.md", name)
+                           or not re.fullmatch(r"[0-9a-f]{64}", str(digest))
+                           for name, digest in artifacts["artifacts"].items())):
+                raise StubError("creation attempt artifact proof malformed")
+            for ref in (request["base"], request["admitted"]):
+                if not isinstance(ref, str) or not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", ref):
+                    raise StubError("creation attempt ancestry malformed")
+            run(["git", "fetch", "origin", "refs/heads/main:refs/remotes/origin/main"])
+            remote = run(["git", "rev-parse", "refs/remotes/origin/main^{commit}"]).stdout.strip()
+            # Only an original add can identify the publication object; later matching
+            # edits or delete/recreate histories cannot manufacture original provenance.
+            candidates = run(["git", "log", "--format=%H", "--diff-filter=A", "--no-renames",
+                              f"{request['base']}..HEAD", f"{request['base']}..{remote}", "--",
+                              relative.as_posix() + "/checklist.md"]).stdout.splitlines()
+            if not candidates:
+                return uncertain
+            if len(set(candidates)) != 1:
+                raise StubError("creation attempt has ambiguous original commit")
+            commit = candidates[0]
+            require_publication_ancestry(request["base"], commit)
+            if run(["git", "merge-base", "--is-ancestor", request["admitted"], commit], check=False).returncode:
+                raise StubError("creation attempt original ancestry changed")
+            for name, digest in artifacts["artifacts"].items():
+                entry = run(["git", "ls-tree", commit, "--", relative.as_posix() + "/" + name]).stdout
+                if not entry.startswith("100644 blob "):
+                    raise StubError("creation attempt original artifact mode changed")
+                content = run(["git", "show", f"{commit}:{relative.as_posix()}/{name}"]).stdout
+                if hashlib.sha256(content.encode()).hexdigest() != digest:
+                    raise StubError("creation attempt original artifact changed")
+            exc = PushFailed(base_sha=request["base"], reservation=reservation, commit_sha=commit,
+                             push=CommandResult([], -1, "", failure))
+            if list(verify_local_preparation(exc)) != bound["taskIdentity"]:
+                raise StubError("creation attempt directory changed during reconciliation")
+            if run(["git", "merge-base", "--is-ancestor", commit, remote], check=False).returncode == 0:
+                result = recover_published(exc, remote, task.parent, observation_only=True)
+                result["publication"]["attemptId"] = request["attemptId"]
+                notify_task_created(result)
+                return result
+            # A generic native sync commit is not authority to push other work.
+            # Already-remote proof above is observation; a new pinned effect must
+            # contain only this attempt's admitted helper paths and original parent.
+            parent = run(["git", "rev-parse", f"{commit}^"]).stdout.strip()
+            changed = run(["git", "diff-tree", "--no-commit-id", "--name-only", "-r", "-z", commit]).stdout.split("\0")
+            owned = publication_paths(task.parent, reservation)
+            if parent != request["admitted"] or any(p and not any(p == root or p.startswith(root + "/")
+                                                                  for root in owned) for p in changed):
+                raise StubError("external commit includes unrelated work; observation only until independently published")
+            pending_path = directory / f"pending-{commit}.json"
+            if pending_path.exists():
+                # Reuse the immutable known-commit request, never replace or duplicate it.
+                return _reconcile_pending(pending_path)
+            return pending_result(exc, remote, task.parent, [])
+
+
 def verify_local_preparation(exc: PushFailed) -> tuple[int, int]:
     task = Path(exc.reservation["task_dir"])
     if not task.is_absolute():
@@ -1353,6 +1556,27 @@ def pending_result(exc: PushFailed, remote: str, epic_dir: Path, attempts: list[
 
 
 def reconcile_pending(path: Path, *, publish: bool = False, native_origin: str | None = None) -> dict[str, Any]:
+    # Native admission was checked by the parent. Never wait on an exclusion
+    # across which its root/preference/generation could become stale.
+    try:
+        with managed_creation_mutation(wait=native_origin is None):
+            return _reconcile_pending(path, publish=publish, native_origin=native_origin)
+    except CreationMutationBusy:
+        if native_origin is None:
+            raise
+        request = read_publication_json(path)  # Immutable identity only; no Git effect or claim.
+        commit = request.get("requestId")
+        if (request.get("schemaVersion") != 1 or request.get("type") != "task-publication-pending"
+                or request.get("origin") != native_origin or request.get("workspaceRoot") != str(WORKSPACE)
+                or not isinstance(commit, str) or not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", commit)
+                or path.name != f"pending-{commit}.json" or request.get("result", {}).get("commit") != commit):
+            raise StubError("busy pending publication identity mismatch")
+        return {**request["result"], "publication": {"state": "pending", "requestId": commit,
+                "owner": "creator", "handoff": "not-admitted",
+                "failure": "publication owner busy; no effect admitted", "originalFailure": request.get("failure")}}
+
+
+def _reconcile_pending(path: Path, *, publish: bool = False, native_origin: str | None = None) -> dict[str, Any]:
     request = read_publication_json(path)
     if set(request) != {"schemaVersion", "type", "requestId", "origin", "workspaceRoot", "taskIdentity", "result", "failure"}:
         raise StubError("unsupported pending publication record")
@@ -1497,7 +1721,9 @@ def main(argv: list[str] | None = None) -> int:
         if args.reconcile:
             if args.epic_path or args.slug or args.title or args.allow_pending:
                 raise StubError("--reconcile cannot create a task")
-            result = reconcile_pending(args.reconcile, publish=args.publish_pending)
+            request = read_publication_json(args.reconcile)
+            result = (reconcile_creation_attempt(args.reconcile) if request.get("type") == "task-creation-attempt"
+                      else reconcile_pending(args.reconcile, publish=args.publish_pending))
         else:
             if not args.epic_path or not args.slug or not args.title or args.publish_pending:
                 raise StubError("creation requires epic, slug and --title; --publish-pending requires --reconcile")

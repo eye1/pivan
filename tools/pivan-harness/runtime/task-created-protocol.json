@@ -2,5 +2,6 @@
   "schemaVersion": 1,
   "taskCreatedReceipt": 1,
   "taskReady": 1,
-  "pendingPublication": 1
+  "pendingPublication": 1,
+  "creationAttempt": 1
 }
