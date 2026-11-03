@@ -228,14 +228,17 @@ the one evidence-backed same-content transient retry, escalation and lifecycle
 procedure. The active packet/epic/run gates remain binding; this technical guide
 does not grant repairs outside scope, change human gates or certify completion.
 Preserve original adverse facts and unfinished obligations in any handoff.
-For DOM/capture success with stalled macOS animation or follow, use the bridge's
-[hidden-WebView diagnosis and recovery](dev-bridge.md#hidden-webview-diagnosis-and-recovery):
-readiness and screenshots do not prove a live frame clock. Select quiet versus
-explicitly authorized presented evidence using the [risk-selected recipe](dev-bridge.md#risk-selected-smoke-recipe),
-then run the [bounded development rendering observation](dev-bridge.md#bounded-rendering-observation-development-only)
-against verified receipt/About identity without events. Nonzero callbacks are not
-scenario success: preserve unchanged live assertions and inspect changed/adjacent
-captures. Keep build, transport/identity, DOM reconstruction, live behavior,
+For smoke recovery, first use the [risk-selected recipe](dev-bridge.md#risk-selected-smoke-recipe):
+review changed invariants, incoming impact and source-qualified retained evidence.
+Prefer supported quiet assertions and inspected captures when they prove the required
+behavior; optional hidden/zero-frame/unavailable telemetry alone does not justify a
+blocker, broad repeat smoke, relaunch or presentation question. For a failed required
+invariant, use [hidden-WebView diagnosis and recovery](dev-bridge.md#hidden-webview-diagnosis-and-recovery).
+Run the [bounded development rendering observation](dev-bridge.md#bounded-rendering-observation-development-only)
+against verified receipt/About identity without events only when real frame progress
+is required or scheduling is a useful failure hypothesis. Readiness/screenshots do
+not prove a live frame clock; nonzero callbacks do not prove scenario success.
+Preserve original assertions and inspect changed/adjacent captures. Keep build, transport/identity, DOM reconstruction, live behavior,
 synthetic/native interaction and production-artifact limits separate in the
 [task/PR summary](dev-bridge.md#taskpr-evidence-summary). No default presentation,
 provider starts, permissions or installed-app effects are implied.
