@@ -62,6 +62,54 @@ T1003 final app/platform/shared wiring. The `parsers/index.ts` compatibility bar
 still serves unmigrated callers; workspace internals import their model or exact
 parser leaf directly, not that barrel. No old moved source module remains.
 
+## Files storage estimates (T1512)
+
+One shared footer sits outside both Files panes, below their independently scrolling
+content. Tree virtualization uses the actual available height, including short
+windows; the compact footer can itself scroll when space is exceptionally small.
+Tab/search/selection gestures retain their existing owners and do not request scans.
+
+`storage_usage.rs` owns one selected-workspace native worker, independent of pane
+visibility, heartbeat logging, validation and retention. It observes initially,
+then 300 monotonic seconds after completion, without overlapping replacement scans
+or catch-up queues. Closing/switching invalidates the generation and cancellation
+checkpoints stop subsequent traversal. `get_storage_usage` copies memory only.
+`useStorageUsage` reads that snapshot at the app lifetime (five seconds after each
+completed read), rejects disposed/foreign/older-generation IO, and writes only
+`workspace.storageUsage`. This is the single frontend fact projection, not another
+scan scheduler or navigation owner. Native passive reads derive staleness after
+ten minutes without a completed observation; transport failure retains prior facts
+with explicit stale treatment.
+
+Rows, in order: **Main repos**, **Worktrees**, **Task files and content** (`epics/`),
+**Artifacts** (`artifacts/`), **Scratches — disposable**, **Scratches — evidence**.
+Configured admitted source checkouts are app-wide; the other four rows cover only
+the selected workspace. Evidence includes root/default, legacy, orphan,
+unclassified and recovery-held scratch. The existing read-only category proof,
+not directory names, admits disposable carving; unavailable proof keeps all tmp
+allocation in evidence and marks the split incomplete. No adoption/receipt write,
+retention, backup, Git mutation, permission escalation or source watcher is involved.
+
+The scanner pins physical roots/ancestors and descends descriptor-relatively with
+no-follow/device checks. It reuses source-browser checkout-depth policy and requires
+a physical directory/file `.git` entry through the pinned checkout descriptor;
+unlike ordinary browsing admission it never tests alias-target existence. Symlink
+entries may contribute their own blocks, never target data. It counts directories,
+hidden/ignored/build/dependency data using `st_blocks * 512`, deduplicating device+
+inode across the observation. First observation in category order owns shared
+hard-link allocation (within tmp, first traversal encounter); this is not exclusive
+APFS clone/snapshot accounting or a reclaimable-space promise. Overlapping roots
+are unavailable. Missing optional roots are empty; unsafe/unreadable/overflowed
+roots are not zero. Limits are 30 seconds, 2,000,000 entries and depth 128, with
+bounded issue counts and truthful partials. A filesystem call already in progress
+may finish before cancellation. Results are transient, not a durable disk history.
+
+Direct fixtures cover allocation/sparse files/hard links/aliases, disjoint proof
+fallback and read-only bytes; injected clocks and blocked scans exercise the real
+serial owner. Reducer/hook/footer and adjacent Files/Scheduler regressions protect
+fact ownership and passive reads. Isolated macOS captures remain separate current
+UI evidence; source delivery does not install the matching runtime.
+
 ## Behavior and approved correction
 
 Sources retains independent catalog/request IDs and workspace generations. Duplicate

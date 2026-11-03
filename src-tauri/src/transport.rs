@@ -219,11 +219,21 @@ pub(crate) async fn set_file_watcher_interests(
 }
 
 #[tauri::command]
+pub(crate) fn get_storage_usage(
+    app: AppHandle,
+) -> Result<Option<crate::storage_usage::Snapshot>, String> {
+    app.state::<crate::storage_usage::StorageUsageState>()
+        .snapshot()
+}
+
+#[tauri::command]
 pub(crate) async fn clear_workspace_selection(app: AppHandle) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         let watcher = app.state::<file_watcher::FileWatcherState>();
         watcher.with_lifecycle(|| {
             source_browser_ops::cancel_lifecycle()?;
+            app.state::<crate::storage_usage::StorageUsageState>()
+                .clear();
             watcher.stop()?;
             task_retention_ops::cancel_current(&app.state::<task_retention_ops::SchedulerState>())?;
             app.state::<crate::git_background::GitBackgroundState>()
@@ -244,6 +254,8 @@ pub(crate) fn reset_workspace_and_restart(app: AppHandle) -> Result<(), String> 
     let watcher = app.state::<file_watcher::FileWatcherState>();
     watcher.with_lifecycle(|| {
         source_browser_ops::cancel_lifecycle()?;
+        app.state::<crate::storage_usage::StorageUsageState>()
+            .clear();
         watcher.stop()?;
         task_retention_ops::cancel_current(&app.state::<task_retention_ops::SchedulerState>())?;
         app.state::<crate::git_background::GitBackgroundState>()

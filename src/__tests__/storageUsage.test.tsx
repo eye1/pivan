@@ -1,0 +1,194 @@
+import { act, cleanup, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createTestStore, makeWorkspaceSummary } from "./factories/index";
+import { renderHookWithProviders, renderWithProviders } from "./test-utils";
+import {
+  workspaceSlice,
+  workspaceLoaded,
+  storageUsageReceived,
+} from "../features/workspace/state/workspaceSlice";
+import { StorageUsageFooter } from "../features/workspace/ui/StorageUsageFooter";
+import { useStorageUsage } from "../features/workspace/hooks/useStorageUsage";
+import { getStorageUsage, type StorageUsageSnapshot } from "../services/storageUsage";
+
+vi.mock("../services/storageUsage", () => ({ getStorageUsage: vi.fn() }));
+const read = vi.mocked(getStorageUsage);
+function snapshot(overrides: Partial<StorageUsageSnapshot> = {}): StorageUsageSnapshot {
+  const row = { allocatedBytes: 0, status: "complete", issues: 0 } as const;
+  return {
+    workspaceRoot: "/fixture/A",
+    generation: 1,
+    observedAt: Date.now(),
+    refreshing: false,
+    stale: false,
+    durationMs: 5,
+    categories: [row, row, row, row, row, row],
+    error: null,
+    ...overrides,
+  };
+}
+function storeWithRoot(root = "/fixture/A") {
+  const store = createTestStore();
+  store.dispatch(workspaceLoaded(makeWorkspaceSummary({ root })));
+  return store;
+}
+function receive(
+  store: ReturnType<typeof createTestStore>,
+  value: StorageUsageSnapshot | null,
+  error: string | null = null,
+) {
+  store.dispatch(storageUsageReceived({ root: "/fixture/A", snapshot: value, error }));
+}
+const settle = async () => {
+  await act(async () => {
+    await Promise.resolve();
+  });
+};
+beforeEach(() => {
+  vi.useFakeTimers();
+  read.mockReset().mockResolvedValue(null);
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+describe("storage footer facts", () => {
+  it("shows six ordered rows, loading, real empty zeros and accessible scope/recovery/APFS copy", () => {
+    const store = storeWithRoot();
+    const view = renderWithProviders(<StorageUsageFooter />, { store });
+    expect(screen.getByText("Measuring…")).toBeInTheDocument();
+    const footer = within(screen.getByRole("region", { name: "Storage usage estimates" }));
+    expect(footer.getAllByRole("term").map((row) => row.textContent)).toEqual([
+      "Main repos",
+      "Worktrees",
+      "Task files and content",
+      "Artifacts",
+      "Scratches — disposable",
+      "Scratches — evidence",
+    ]);
+    expect(footer.queryByText("0 B")).not.toBeInTheDocument();
+    act(() => receive(store, snapshot()));
+    expect(footer.getAllByText("0 B")).toHaveLength(6);
+    expect(footer.getByText("Allocated estimate")).toBeInTheDocument();
+    const help = footer.getByLabelText(/across workspaces.*recovery-held.*APFS/);
+    expect(help).toHaveAttribute("tabindex", "0");
+    expect(help).toHaveAttribute("title", help.getAttribute("aria-label"));
+    expect(read).not.toHaveBeenCalled();
+    view.unmount();
+  });
+  it("distinguishes unknown, partial, large values, failed refresh, stale age and restored data", () => {
+    const store = storeWithRoot();
+    const value = snapshot();
+    value.categories[0] = { allocatedBytes: 1024 ** 4, status: "complete", issues: 0 };
+    value.categories[4] = { allocatedBytes: 1024, status: "partial", issues: 2 };
+    value.categories[5] = { allocatedBytes: null, status: "unavailable", issues: 1 };
+    receive(store, value);
+    renderWithProviders(<StorageUsageFooter />, { store });
+    expect(screen.getByText("1 TiB")).toBeInTheDocument();
+    expect(screen.getByText("1 KiB *")).toHaveAttribute(
+      "title",
+      expect.stringContaining("partial; 2"),
+    );
+    expect(screen.getByText("Unavailable")).toBeInTheDocument();
+    expect(screen.getByText("Partial estimate")).toBeInTheDocument();
+    act(() => receive(store, null, "Transport unavailable"));
+    expect(screen.getByText("Stale estimate")).toBeInTheDocument();
+    expect(screen.getByText("1 TiB")).toBeInTheDocument();
+    act(() => receive(store, snapshot({ stale: true, observedAt: Date.now() - 600_001 })));
+    expect(screen.getByText("Stale estimate")).toBeInTheDocument();
+    act(() => receive(store, snapshot({ refreshing: true })));
+    expect(screen.getByText("Refreshing…")).toBeInTheDocument();
+    act(() => receive(store, snapshot()));
+    expect(screen.getByText("Allocated estimate")).toBeInTheDocument();
+  });
+  it("does not turn a failed first read into zeros and hides absent workspace", () => {
+    const store = storeWithRoot();
+    receive(store, null, "unavailable");
+    const view = renderWithProviders(<StorageUsageFooter />, { store });
+    expect(screen.getAllByText("Unavailable")).toHaveLength(7);
+    expect(screen.queryByText("0 B")).not.toBeInTheDocument();
+    view.unmount();
+    renderWithProviders(<StorageUsageFooter />, { store: createTestStore() });
+    expect(
+      screen.queryByRole("region", { name: "Storage usage estimates" }),
+    ).not.toBeInTheDocument();
+  });
+  it("rejects foreign/old generations and preserves tree identity/selection on storage refresh", () => {
+    const store = storeWithRoot();
+    store.dispatch(
+      workspaceSlice.actions.directoryLoaded({
+        path: "/fixture/A",
+        entries: [{ name: "readme", path: "/fixture/A/readme", isFile: true, isDirectory: false }],
+      }),
+    );
+    store.dispatch(workspaceSlice.actions.projectSelectedPathSet("/fixture/A/readme"));
+    store.dispatch(workspaceSlice.actions.expandedPathsSet(["/fixture/A"]));
+    const prior = store.getState().workspace;
+    receive(store, snapshot({ generation: 3 }));
+    receive(store, snapshot({ generation: 1 }));
+    receive(store, snapshot({ workspaceRoot: "/fixture/B", generation: 4 }));
+    expect(store.getState().workspace.storageUsage.snapshot?.generation).toBe(3);
+    expect(store.getState().workspace.directoryEntries).toBe(prior.directoryEntries);
+    expect(store.getState().workspace.expandedPaths).toBe(prior.expandedPaths);
+    expect(store.getState().workspace.projectSelectedPath).toBe(prior.projectSelectedPath);
+    store.dispatch(workspaceLoaded(makeWorkspaceSummary({ root: "/fixture/B" })));
+    expect(store.getState().workspace.storageUsage.snapshot).toBeNull();
+  });
+});
+
+describe("passive snapshot read lifetime", () => {
+  it("has no IO without workspace; reads once per completed interval, independent of pane rendering", async () => {
+    const absent = renderHookWithProviders(() => useStorageUsage(), { store: createTestStore() });
+    expect(read).not.toHaveBeenCalled();
+    absent.unmount();
+    let complete!: (value: StorageUsageSnapshot | null) => void;
+    read.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          complete = resolve;
+        }),
+    );
+    const store = storeWithRoot();
+    const view = renderHookWithProviders(() => useStorageUsage(), { store });
+    expect(read).toHaveBeenCalledExactlyOnceWith();
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    expect(read).toHaveBeenCalledTimes(1);
+    complete(snapshot());
+    await settle();
+    await act(() => vi.advanceTimersByTimeAsync(4999));
+    expect(read).toHaveBeenCalledTimes(1);
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    expect(read).toHaveBeenCalledTimes(2);
+    view.unmount();
+    await act(() => vi.advanceTimersByTimeAsync(20_000));
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+  it("rejects disposed same-root A→B→A reads and retains failures until a successful current read", async () => {
+    let old!: (value: StorageUsageSnapshot | null) => void;
+    read.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          old = resolve;
+        }),
+    );
+    const store = storeWithRoot();
+    const view = renderHookWithProviders(() => useStorageUsage(), { store });
+    act(() => store.dispatch(workspaceLoaded(makeWorkspaceSummary({ root: "/fixture/B" }))));
+    await settle();
+    read.mockResolvedValueOnce(snapshot({ generation: 3 }));
+    act(() => store.dispatch(workspaceLoaded(makeWorkspaceSummary({ root: "/fixture/A" }))));
+    await settle();
+    old(snapshot({ generation: 1 }));
+    await settle();
+    expect(store.getState().workspace.storageUsage.snapshot?.generation).toBe(3);
+    read.mockRejectedValueOnce(new Error("read failed"));
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expect(store.getState().workspace.storageUsage.error).toContain("read failed");
+    expect(store.getState().workspace.storageUsage.snapshot?.generation).toBe(3);
+    read.mockResolvedValueOnce(snapshot({ generation: 3 }));
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expect(store.getState().workspace.storageUsage.error).toBeNull();
+    view.unmount();
+  });
+});

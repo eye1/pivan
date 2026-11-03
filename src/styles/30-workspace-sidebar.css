@@ -135,10 +135,59 @@
 }
 
 .project-tree-section {
+  overflow: hidden;
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
+}
+
+.storage-usage-footer {
+  flex: 0 1 auto;
+  max-height: 45%;
+  overflow: auto;
+  border-top: 1px solid var(--border-subtle);
+  padding: 7px 4px 3px;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.storage-usage-heading,
+.storage-usage-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.storage-usage-heading {
+  margin-bottom: 4px;
+}
+.storage-scope-help {
+  cursor: help;
+}
+.storage-scope-help:focus-visible {
+  outline: 2px solid var(--accent);
+}
+.storage-usage-footer dl {
+  margin: 0;
+}
+.storage-usage-row {
+  padding: 2px 0;
+}
+.storage-usage-row dt {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.storage-usage-row dd {
+  margin: 0;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-main);
+}
+.storage-usage-updated {
+  margin-top: 4px;
+  font-size: 10px;
 }
 
 .project-tree-panel {
@@ -190,6 +239,7 @@
 }
 
 .files-pane {
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   flex: 1;
