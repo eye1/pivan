@@ -1083,8 +1083,8 @@ describe("TaskCockpitPane — with data", () => {
     const implementationCostField = field("Implementation cost");
     const ciMonitorField = within(detail).getByRole("group", { name: "CI monitor" });
     const piSessionField = field("AI session");
-    expect(executionModelField.classList.contains("kanban-detail-field-medium")).toBe(true);
-    expect(executionModelField.classList.contains("kanban-detail-field-wide")).toBe(false);
+    expect(executionModelField.parentElement).toHaveClass("kanban-detail-model-pair");
+    expect(within(executionModelField.parentElement!).getByText("Planner model")).toBeDefined();
     // Task brief owns the run/cost group; remaining General info metadata
     // keeps its independent medium-span layout.
     const indicatorGroup = planningCostField.closest(
