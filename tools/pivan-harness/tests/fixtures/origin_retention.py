@@ -100,7 +100,7 @@ def prepare(root):
         metadata["currentLane"], metadata["substate"] = "Done", "Closed"
         metadata["ownerSession"] = "pi"
         metadata["repositories"] = [{"name": "demo", "featureBranch": None,
-            "baseBranch": "origin/main",
+            "baseBranch": None if number % 2 else "origin/main",
             "deployTarget": None, "pullRequests": []}]
         metadata["historicalExecutionEvidence"] = [{"field": "featureBranch", "value": "ambiguous; retained",
             "reason": "repository association was not uniquely derivable"}]
