@@ -104,6 +104,7 @@ export function MemoryIndicator({ visible = true }: { visible?: boolean }) {
     <CopyableStatusTooltip
       hint="App memory footprint; open details for history and Pi/tools."
       tooltip={title}
+      trigger="child"
       copyLabel="Copy values"
       surfaceClassName="memory-details-surface"
       content={
@@ -169,14 +170,15 @@ export function MemoryIndicator({ visible = true }: { visible?: boolean }) {
         </span>
       }
     >
-      <span
+      <button
+        type="button"
         className={`memory-indicator ${stateClass}`}
         data-memory-state={state}
         aria-label={`Memory ${value}. ${title}`}
       >
         {value}
         {stale && <span className="memory-stale-label">stale {age}</span>}
-      </span>
+      </button>
     </CopyableStatusTooltip>
   );
 }

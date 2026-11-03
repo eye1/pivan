@@ -10,15 +10,15 @@ import { measurementFixture } from "./factories/piResponseMeasurement";
 
 afterEach(cleanup);
 
-it("hides closed native help during DOM reconstruction and contains timing help intrinsic width", () => {
+it("hides retained response-chip help during DOM reconstruction without reserving timing help layout", () => {
   const css = readFileSync("src/styles/50-task-cockpit.css", "utf8");
   expect(css).toMatch(
     /\.measurement-details:not\(\[open\]\) > \.measurement-details-content\s*\{\s*display: none;/,
   );
-  expect(css).toMatch(/\.cockpit-timing > \.measurement-details\s*\{[^}]*contain: inline-size;/);
+  expect(css).not.toContain(".cockpit-timing > .measurement-details");
 });
 
-it("keeps measurement hints short with complete definitions behind deliberate help", () => {
+it("keeps measurement values and short hints without replacement explanatory help", () => {
   render(
     <CockpitCallStatistics
       compactionCount={2}
@@ -33,18 +33,20 @@ it("keeps measurement hints short with complete definitions behind deliberate he
     expect(row.title).not.toContain("\n");
   }
   expect(screen.getByText("Cache hit").nextElementSibling).toHaveTextContent("60.0%");
-  const help = screen.getByText("Measurement details").closest("details")!;
-  expect(help.open).toBe(false);
-  fireEvent.click(screen.getByText("Measurement details"));
-  expect(help.open).toBe(true);
-  expect(help).toHaveTextContent("cacheRead");
-  expect(help).toHaveTextContent("zero input denominator");
-  expect(help).toHaveTextContent("automated user messages count");
-  const timingHelp = screen.getByText("Timing details").closest("details")!;
-  fireEvent.click(screen.getByText("Timing details"));
-  expect(timingHelp.open).toBe(true);
-  expect(timingHelp).toHaveTextContent("Validated numeric checkpoints");
-  expect(timingHelp).toHaveTextContent("unanswered");
+  expect(screen.getByText("Compactions").nextElementSibling).toHaveTextContent("2");
+  expect(screen.getByText("Operator messages").nextElementSibling).toHaveTextContent("3");
+  expect(screen.getByText("Total").nextElementSibling).toHaveTextContent("—");
+  expect(screen.queryByText("Measurement details")).toBeNull();
+  expect(screen.queryByText("Timing details")).toBeNull();
+  expect(document.querySelector("details, summary, button")).toBeNull();
+  expect(
+    document.querySelector(
+      ".cockpit-call-statistics-metrics [role=tooltip], .cockpit-timing [role=tooltip]",
+    ),
+  ).toBeNull();
+  expect(document.body).not.toHaveTextContent("cacheRead");
+  expect(document.body).not.toHaveTextContent("Validated numeric checkpoints");
+  expect(document.body).not.toHaveTextContent("automated user messages count");
 });
 
 it("never puts untrusted packet prose or paths into a card hover", () => {

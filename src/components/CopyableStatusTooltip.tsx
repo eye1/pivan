@@ -22,6 +22,8 @@ type CopyableStatusTooltipProps = {
   /** Complete diagnostic text, also the exact appropriate clipboard payload. */
   tooltip: string;
   children: ReactElement;
+  /** Opt-in direct activation; child must be a native button. Other consumers keep their primary action. */
+  trigger?: "separate" | "child";
   content?: ReactNode;
   surfaceClassName?: string;
   copyLabel?: string;
@@ -30,13 +32,15 @@ type CopyableStatusTooltipProps = {
 };
 
 /** Short native hint plus deliberately opened existing status details.
- * The sibling Details button never intercepts repair, link or checkbox gestures.
+ * The default sibling Details button never intercepts repair, link or checkbox gestures.
+ * Memory opts into direct activation of its native button instead.
  * Local disclosure mechanics only; diagnostics and consumer actions retain their owners.
  */
 export function CopyableStatusTooltip({
   hint,
   tooltip,
   children,
+  trigger = "separate",
   content,
   surfaceClassName,
   copyLabel = "Copy details",
@@ -53,6 +57,11 @@ export function CopyableStatusTooltip({
   const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const id = useId();
   const mountedRef = useRef(true);
+  const focusOpener = useCallback(() => {
+    const opener =
+      trigger === "child" ? wrapperRef.current?.querySelector("button") : toggleRef.current;
+    opener?.focus();
+  }, [trigger]);
   const hasDetails = Boolean(tooltip.trim());
   const cancelClose = useCallback(() => {
     if (closeTimerRef.current !== null) clearTimeout(closeTimerRef.current);
@@ -123,7 +132,7 @@ export function CopyableStatusTooltip({
     const escape = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       event.stopPropagation();
-      if (surfaceRef.current?.contains(document.activeElement)) toggleRef.current?.focus();
+      if (surfaceRef.current?.contains(document.activeElement)) focusOpener();
       dismiss();
     };
     document.addEventListener("pointerdown", outside);
@@ -132,7 +141,7 @@ export function CopyableStatusTooltip({
       document.removeEventListener("pointerdown", outside);
       document.removeEventListener("keydown", escape, true);
     };
-  }, [open, dismiss]);
+  }, [open, dismiss, focusOpener]);
 
   useEffect(() => {
     if (!hasDetails) dismiss();
@@ -151,6 +160,11 @@ export function CopyableStatusTooltip({
   const childProps = children.props as Record<string, unknown>;
   const triggerProps: Record<string, unknown> = { title: hint };
   if (childProps.type !== "button" && childProps.tabIndex === undefined) triggerProps.tabIndex = 0;
+  const disclosureProps = {
+    "aria-haspopup": "dialog" as const,
+    "aria-expanded": open,
+    "aria-controls": open ? id : undefined,
+  };
   const handleCopy = async () => {
     try {
       if (!navigator.clipboard?.writeText) throw new Error("Clipboard unavailable");
@@ -176,24 +190,41 @@ export function CopyableStatusTooltip({
     },
   };
   return (
-    <span className="status-copyable-details" ref={wrapperRef} {...interaction}>
-      {cloneElement(children, triggerProps)}
-      <button
-        type="button"
-        ref={toggleRef}
-        className="status-details-toggle"
-        title="Open details"
-        aria-label={`${hint} Details`}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        aria-controls={open ? id : undefined}
-        onClick={() => {
-          cancelClose();
-          setOpen(!open);
-        }}
-      >
-        ⓘ
-      </button>
+    <span
+      className="status-copyable-details"
+      ref={wrapperRef}
+      {...interaction}
+      onClick={
+        trigger === "child"
+          ? (event) => {
+              // Portal actions bubble through React too; only the native child opens details.
+              if (!event.currentTarget.contains(event.target as Node)) return;
+              cancelClose();
+              setOpen(!open);
+            }
+          : undefined
+      }
+    >
+      {cloneElement(
+        children,
+        trigger === "child" ? { ...triggerProps, ...disclosureProps } : triggerProps,
+      )}
+      {trigger === "separate" && (
+        <button
+          type="button"
+          ref={toggleRef}
+          className="status-details-toggle"
+          title="Open details"
+          aria-label={`${hint} Details`}
+          {...disclosureProps}
+          onClick={() => {
+            cancelClose();
+            setOpen(!open);
+          }}
+        >
+          ⓘ
+        </button>
+      )}
       {open &&
         createPortal(
           <span
@@ -246,7 +277,7 @@ export function CopyableStatusTooltip({
                 type="button"
                 className="status-details-copy-btn"
                 onClick={() => {
-                  toggleRef.current?.focus();
+                  focusOpener();
                   dismiss();
                 }}
               >

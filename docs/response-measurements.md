@@ -10,9 +10,9 @@ RPC-session selectors; it never ingests or owns measurements.
 ## Hint and detail presentation (T1530)
 
 Incidental hover hints are short authored explanations, not clipped definitions.
-Indicators keeps complete metric definitions behind **Measurement details**, and
-phase/Total coverage behind **Timing details**. These native disclosures open only
-on activation and can be closed by activating their summary again or Escape.
+Indicators retains concise metric/timing hints, but no Measurement details or Timing
+details disclosure or replacement help control (T1538). Measurement definitions and
+coverage remain documented below.
 Response delivery chips similarly open their full definition deliberately, retaining
 live BPE versus final provider-usage distinctions and the full execution identity.
 No calculation, eligibility, refresh, saved/current-connection lifetime or unavailable
@@ -142,7 +142,7 @@ metric columns. Numeric values stay on one line; the intrinsic-width legend keep
 labels and durations together without stretching them across the panel (T1500).
 Very narrow panels reflow whole groups and use two metric columns.
 Idle is shown only in timing, not duplicated as a scalar. Total first and Response remain collected but are no longer
-rendered. Short hints remain available by pointer/focus, with full definitions behind deliberate help;
+rendered. Short hints remain available by pointer/focus without explanatory disclosures;
 measurement-coverage counts are retained in the summary data but
 not displayed beside Avg first or Output. Metric entries wrap and provide pointer/focus
 access without per-tick live announcements. Calls are distinct observed
@@ -217,7 +217,7 @@ refresh boundaries, including while a multi-step run remains active; this is not
 a streaming counter. All three components must be
 finite nonnegative numbers and their sum finite. A positive denominator with zero
 cache reads shows **0.0%**; missing/invalid usage or a zero denominator shows **—**.
-The focusable pill has a concise cache-input hint; Measurement details retains the formula, basis and refresh cadence.
+The focusable pill has a concise cache-input hint; the formula, basis and refresh cadence remain documented here.
 
 Usage is one transient Redux session fact, independent of display-activity clearing
 and native call-statistics retention. Pi session ID/path checks reject known foreign
@@ -237,7 +237,7 @@ provider benchmark. No extra polling, provider requests or persistence are added
 Indicators groups **Compactions** with the scalar metrics, before timing, only for a known positive integer;
 zero, invalid and unavailable evidence adds no entry. The compact Session bar and
 all existing measurements/storage badges are unchanged. A concise saved-session hint
-leads to Measurement details for lifetime and snapshot freshness.
+remains; lifetime and snapshot freshness are defined here, not in an inline disclosure.
 
 The total counts distinct successfully persisted manual and automatic structural
 `compaction` IDs throughout the exact selected Pi session file, including retained
@@ -358,8 +358,8 @@ offline/reset gaps and failed checkpoints remain uncovered. The same-native chec
 carries numeric coverage provenance to avoid double-adding the durable baseline; it
 retains its existing matching pending-Idle behavior, unlike a native restart.
 Cost/cache recover only from matching authoritative stats;
-unavailable Cost remains unavailable rather than fabricated zero. Timing details explains
-the bases and partial coverage; missing epochs render unavailable, measured zeros zero.
+unavailable Cost remains unavailable rather than fabricated zero. The bases and partial
+coverage are documented here; missing epochs render unavailable, measured zeros zero.
 
 ### Timing donut presentation (T1488)
 
@@ -371,7 +371,7 @@ Legacy/missing coverage shows known categories unavailable and all valid Total a
 Invalid attempted known components or Total leave Unknown unavailable; known overruns
 are never shrunk to fit Total. Unknown is derived, not a fifth live phase or saved value. Idle includes completed connected
 operator waits only; a pending wait never grows the Idle value or slice. The center keeps the reported Total and existing duration format.
-Concise pointer/focus hints and deliberately opened Timing details explain both measurement bases without incidental prose dumps
+Concise pointer/focus hints and the chart's accessible description retain the measurement basis without explanatory disclosures
 or per-tick live announcements. Legend labels and values remain readable without color.
 
 Only complete valid components and a positive valid Total can show the muted note.
@@ -409,7 +409,7 @@ current `contextUsage.tokens` supplies occupied space; cumulative usage/cost nev
 does. Empty is capacity minus occupied space in the last validated observation.
 T1515 retains that aggregate and its original sampling time during activity,
 refresh, missing/null post-compaction usage, failure and timeout, with concise
-Stale/Updating/read-unavailable labels and header estimation disclosure. Retained Empty is the old
+Stale/Updating/read-unavailable labels and accessible region estimation description. Retained Empty is the old
 sample's remainder, not a new measurement. Before any accepted sample, shares
 remain unavailable, never fabricated 100% Empty. A confirmed consistent zero or
 valid decrease replaces the old sample normally. Identity/model/capacity removal
@@ -436,7 +436,7 @@ or images. Tool activity contains tool calls and non-read results; returned cano
 `read` text is exclusively Read material, including surviving skill reads. Included
 direct-shell wrappers/output and custom extension messages are Injected context.
 Current compaction/branch summary wrappers/text are Summaries, never the original
-read bytes. Images from all included roles are Images/attachments. Excluded shell,
+read bytes. Images from all included roles are attachments. Excluded shell,
 state-only entries, details/usage/signatures, available-but-unread resources and
 pre-compaction/omitted history are not counted. Unknown roles/content and missing
 system/tool declarations disclose partial attribution; unobserved loadout categories
@@ -445,8 +445,8 @@ support append/section/tool deltas, not a reset flag: encountered unknown resets
 make effective loadout attribution unavailable. Pi already projects checkpoints and
 context edits; Pivan does not replay raw history to reconstruct them.
 
-Positive gaps become Unattributed occupied. Overestimates are proportionally scaled
-to Pi occupancy with a header tooltip disclosure, without changing Empty. Stable largest-
+Positive gaps become Unattributed. Overestimates are proportionally scaled
+to Pi occupancy with an accessible region description, without changing Free (remaining capacity). Stable largest-
 remainder rounding conserves 100% at tenths precision. Positive content with zero
 occupancy is inconsistent and unavailable. Overflow keeps true used percentage and
 zero Empty, explicitly labeling the chart's occupied-total clamp. Estimates are
@@ -458,20 +458,25 @@ codes only, never another message list, schema body or image payload.
 T1519 replaces the context donut with a deterministic squarified treemap of the
 existing rounded capacity shares and removes only its visible heading. Positive
 categories receive proportional rectangle areas with stable category colors and
-thin separators; zero categories receive no invented area. The complete ten-row
-text legend remains the chart equivalent, Used is visible beside freshness, and
-unavailable data uses a neutral nonnumeric placeholder rather than fabricated Empty.
+thin separators; zero categories receive no invented area. T1539 sorts the text
+legend by descending projected share, including Free, with canonical category order
+for ties and unknown dash rows last. Only known projected 0.0% rows are hidden;
+0.1% remains visible. The full unchanged projection still supplies chart geometry.
+Labels use attachments, Free and Unattributed, and legend names/values use larger
+12px text with row-major two-column/one-column reflow at actual context width.
+Unavailable data uses a neutral nonnumeric placeholder rather than fabricated Free.
 Tiny tiles rely on the legend instead of crowded in-tile labels. The region retains
 its accessible Context composition name; adjacent timing keeps its donut.
 
-T1526 keeps Used visible and moves the concise estimated/partial qualifier and
-occupancy-scaling meaning into its hover/focus tooltip; Stale/Updating/unavailable
-signals and overflow/loadout exceptions remain visible. The inherited observation
-metadata tooltip and standalone scaling caption are removed. Each positive tile and
-matching legend row discloses the category and the same one-decimal capacity share
-(or unknown dash). All ten definition-list rows remain keyboard-focusable chart
-equivalents, including zero/tiny categories; descriptions remain available without
-hover, Escape dismisses the short tooltip, and changed samples dismiss old details.
+T1539 removes the visible Used summary and its otherwise empty header. The region's
+accessible description retains the concise estimated/partial qualifier, occupancy-scaling
+meaning and true over-capacity occupancy; Stale/Updating/unavailable signals and
+overflow/loadout exceptions remain visible. No replacement prominent caption is added.
+Each positive tile and surviving legend row retains T1526's category disclosure with
+the same one-decimal capacity share (or unknown dash). Surviving definition-list rows
+remain keyboard-focusable chart equivalents; descriptions remain available without
+hover, Escape dismisses the short tooltip, and changed samples dismiss old details,
+including when a formerly positive row becomes hidden zero.
 T1515's removed persistent heuristic paragraph stays removed; detailed heuristics
 remain here, not in a replacement tooltip. Timing's chart/legend uses intrinsic column sizing
 beside context; constrained summaries reflow/stack without hiding values or changing

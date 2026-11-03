@@ -51,24 +51,18 @@ describe("Pi aggregate session usage", () => {
     [{ input: 0, cacheRead: 1, cacheWrite: 0 }, "100.0%"],
     [null, "—"],
     [{ input: 0, cacheRead: 0, cacheWrite: 0 }, "—"],
-  ])(
-    "renders %j immediately after Cost with a focusable explanatory tooltip",
-    (value, expected) => {
-      render(<CockpitCallStatistics usage={value} cost={1.25} />);
-      const pill = screen.getByText("Cache hit").parentElement!;
-      expect(pill.querySelector("dd")?.textContent).toBe(expected);
-      expect(pill.previousElementSibling?.textContent).toBe("Cost$1.25");
-      expect(pill.tabIndex).toBe(0);
-      expect(pill.title).toBe("Percentage of recorded input tokens read from cache.");
-      const help = screen.getByText("Measurement details").closest("details")!;
-      expect(help.open).toBe(false);
-      expect(help).toHaveTextContent("Full selected-session recorded usage from Pi");
-      expect(help).toHaveTextContent("cacheRead + cacheWrite");
-      pill.focus();
-      expect(document.activeElement).toBe(pill);
-      expect(screen.getByText("Output").parentElement?.textContent).toBe("Output—");
-    },
-  );
+  ])("renders %j immediately after Cost with a focusable concise hint", (value, expected) => {
+    render(<CockpitCallStatistics usage={value} cost={1.25} />);
+    const pill = screen.getByText("Cache hit").parentElement!;
+    expect(pill.querySelector("dd")?.textContent).toBe(expected);
+    expect(pill.previousElementSibling?.textContent).toBe("Cost$1.25");
+    expect(pill.tabIndex).toBe(0);
+    expect(pill.title).toBe("Percentage of recorded input tokens read from cache.");
+    expect(screen.queryByText("Measurement details")).toBeNull();
+    pill.focus();
+    expect(document.activeElement).toBe(pill);
+    expect(screen.getByText("Output").parentElement?.textContent).toBe("Output—");
+  });
 
   it("replaces snapshots idempotently, isolates identities and keeps stable projections", () => {
     const store = createTestStore();

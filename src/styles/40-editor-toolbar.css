@@ -175,6 +175,8 @@ button.harness-divergence-indicator--repair:focus-visible {
 }
 
 .memory-indicator {
+  font-family: inherit;
+  cursor: pointer;
   justify-content: center;
   min-width: 48px;
   flex-shrink: 0;
@@ -187,6 +189,11 @@ button.harness-divergence-indicator--repair:focus-visible {
     color 120ms ease,
     border-color 120ms ease,
     background 120ms ease;
+}
+
+.memory-indicator:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .memory-stale-label {

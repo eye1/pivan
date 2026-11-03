@@ -64,9 +64,7 @@ describe("session statistics scalar projection", () => {
       />,
     );
     expect(statistics.summary.firstMsSum / statistics.summary.firstMeasuredCount).toBe(1000);
-    expect(screen.getByText("Measurement details").closest("details")).toHaveTextContent(
-      "summed provider-reported output",
-    );
+    expect(screen.queryByText("Measurement details")).toBeNull();
     expect(screen.getByText("1s")).toBeTruthy();
     expect(screen.queryByText("Total first")).toBeNull();
     expect(screen.queryByText("Response")).toBeNull();
@@ -105,7 +103,10 @@ describe("session statistics scalar projection", () => {
     ).toBeNull();
     expect(widget.querySelector(".cockpit-context-composition h3")).toBeNull();
     expect(screen.getByRole("region", { name: "Context composition" })).toBeInTheDocument();
-    expect(widget.querySelector(".cockpit-context-used")).toHaveTextContent("Used —");
+    expect(widget.querySelector(".cockpit-context-used")).toBeNull();
+    expect(screen.getByRole("region", { name: "Context composition" })).toHaveAccessibleDescription(
+      "Unavailable",
+    );
     expect(widget.querySelector(".cockpit-timing-note")?.textContent).toContain(
       "Timing breakdown differs from total",
     );
