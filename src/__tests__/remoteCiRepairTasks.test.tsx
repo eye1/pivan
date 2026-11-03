@@ -100,15 +100,13 @@ describe("explicit owning repair selection", () => {
   });
 
   it("shows the exact retained logical request when allocation is uncertain", async () => {
-    const onRepair = vi
-      .fn()
-      .mockResolvedValue({
-        ...result,
-        taskId: null,
-        taskPath: null,
-        publication: { state: "uncertain" },
-        nextAction: "Reconcile this exact request; never recreate.",
-      });
+    const onRepair = vi.fn().mockResolvedValue({
+      ...result,
+      taskId: null,
+      taskPath: null,
+      publication: { state: "uncertain" },
+      nextAction: "Reconcile this exact request; never recreate.",
+    });
     render(<RemoteCiRepairControl task={task} request={request} onRepair={onRepair} />);
     fireEvent.click(screen.getByText("Select failed job for repair task"));
     fireEvent.change(await screen.findByRole("combobox"), { target: { value: "1" } });
