@@ -14,6 +14,7 @@ import { dirname, resolve } from "node:path";
 import { Provider } from "react-redux";
 import {
   act,
+  fireEvent,
   render,
   renderHook,
   type RenderResult,
@@ -82,6 +83,14 @@ export function readAppCssWithImports(): string {
  * Stub scrollIntoView for components that focus or reveal picker rows.
  * Returns the vi.fn() so tests can assert calls when needed.
  */
+export function openIndicatorDetails(trigger: Element) {
+  const toggle = trigger
+    .closest(".status-copyable-details")
+    ?.querySelector<HTMLButtonElement>(".status-details-toggle");
+  if (!toggle) throw new Error("Expected explicit status Details button");
+  if (toggle.getAttribute("aria-expanded") !== "true") fireEvent.click(toggle);
+}
+
 export function installScrollIntoViewMock(
   target: Pick<Element, "scrollIntoView"> = HTMLElement.prototype,
 ) {

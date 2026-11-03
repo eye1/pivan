@@ -115,9 +115,11 @@ submitted images separate from smoke `screenshots/`.
 
 The visibly labeled **Tool-boundary guard** checkbox at the far right of the outer
 Cockpit header controls only the originating live string RPC identity, including
-taskless sessions. Its native label also activates the enabled checkbox. Hover/focus
-help explains next-tool-call effect, macOS privacy prompts and unchanged other
-permissions. Unknown/disconnected targets are disabled. The session Redux owner
+taskless sessions. Its native label also activates the enabled checkbox. A concise hover/focus hint
+warns of next-call effects and possible macOS privacy prompts; the separate **ⓘ Details**
+button deliberately opens complete help and Copy without toggling the checkbox.
+The checkbox's full accessible description retains next-call effects, macOS privacy
+prompts and unchanged other permissions. Unknown/disconnected targets are disabled. The session Redux owner
 projects confirmed native state, pending desired value and retryable error; a
 connection generation and originating cockpit mapping reject late results after
 close, reconnect or remapping. Selection/task changes never write configuration.

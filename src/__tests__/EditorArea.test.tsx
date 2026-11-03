@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { configureStore } from "@reduxjs/toolkit";
 import React from "react";
-import { renderWithProviders } from "./test-utils";
+import { openIndicatorDetails, renderWithProviders } from "./test-utils";
 import { EditorArea } from "../surfaces/EditorArea";
 import { NewPiSessionModeDialog } from "../features/session-launch/ui/NewPiSessionModeDialog";
 import type { GitRepoStatus } from "../shared/git";
@@ -553,7 +553,7 @@ describe("EditorArea component", () => {
     fireEvent.click(toggle);
     const trigger = container.querySelector(".memory-indicator")!;
     expect(trigger).toHaveTextContent("96M");
-    fireEvent.focus(trigger);
+    openIndicatorDetails(trigger);
     expect(
       document.querySelector(".memory-sparkline polyline")!.getAttribute("points")!.split(" "),
     ).toHaveLength(2);
@@ -581,7 +581,7 @@ describe("EditorArea component", () => {
     const { container } = renderEditorArea(store);
     await act(async () => {});
     const trigger = container.querySelector(".memory-indicator")!;
-    fireEvent.focus(trigger);
+    openIndicatorDetails(trigger);
     expect(document.querySelector(".memory-sparkline circle")).not.toBeNull();
     fireEvent.keyDown(trigger, { key: "Escape" });
     fireEvent.click(screen.getByTitle("Open live cockpit (⌘5)"));
@@ -590,7 +590,7 @@ describe("EditorArea component", () => {
     await act(async () => {});
     act(() => store.dispatch(userTabActivated(file.id)));
     expect(container.querySelector(".memory-indicator")).toBe(trigger);
-    fireEvent.focus(trigger);
+    openIndicatorDetails(trigger);
     expect(document.querySelector(".memory-sparkline circle")).not.toBeNull();
     expect(
       mockTauriInvoke.mock.calls.filter(([command]) => command === "get_memory_snapshot"),
@@ -1169,6 +1169,7 @@ describe("EditorArea component", () => {
       "Scheduler",
       "About Pivan",
       "memory-indicator",
+      "Open details",
     ]);
 
     const groupTitles = Array.from(toolbar?.querySelectorAll(".editor-toolbar-group") ?? []).map(
@@ -1182,7 +1183,7 @@ describe("EditorArea component", () => {
       ["New AI Session (⌘⇧N)", "Filters", "Velocity"],
       ["Open live cockpit (⌘5)", "Open Kanban board (⌘6)", "Open Editor (⌘7)"],
       ["App Settings", "Scheduler", "About Pivan"],
-      [],
+      ["Open details"],
     ]);
     expect(toolbar?.querySelectorAll(".editor-toolbar-divider")).toHaveLength(3);
 
@@ -1369,8 +1370,8 @@ describe("EditorArea component", () => {
     });
     expect(ciButton).toHaveTextContent("CI !");
     expect(ciButton).toHaveClass("workspace-ci-indicator--danger");
-    expect(ciButton).not.toHaveAttribute("title");
-    fireEvent.focus(ciButton);
+    expect(ciButton).toHaveAttribute("title", "Open local check result.");
+    openIndicatorDetails(ciButton);
     const navigationDetails = document.querySelector(".status-details-text") as HTMLElement | null;
     expect(navigationDetails?.textContent).toContain(
       "Navigation: Open repository Actions: https://github.com/OWNER/pivan-workspace/actions",
@@ -2276,6 +2277,8 @@ describe("EditorArea component", () => {
       // Native Enter/Space activation delivers a detail=0 click; jsdom does not synthesize it.
       const activate = () => fireEvent.click(badge, { detail: activation === "pointer" ? 1 : 0 });
       fireEvent.focus(badge);
+      expect(screen.queryByRole("dialog")).toBeNull();
+      openIndicatorDetails(badge);
       expect(screen.getByText("Click to open repair session.")).toBeVisible();
       expect(mockOpenPiSession).not.toHaveBeenCalled();
       await activate();
@@ -2395,8 +2398,8 @@ describe("EditorArea component", () => {
       expect(repairButton).toHaveTextContent("CI !");
       expect(repairButton).toHaveClass("workspace-ci-indicator--danger");
       expect(repairButton).toHaveClass("workspace-ci-indicator--repair");
-      expect(repairButton).not.toHaveAttribute("title");
-      fireEvent.focus(repairButton);
+      expect(repairButton).toHaveAttribute("title", "Local checks need attention.");
+      openIndicatorDetails(repairButton);
       const repairDetails = document.querySelector(".status-details-text") as HTMLElement | null;
       expect(repairDetails?.textContent).toContain("Local harness Check failed");
       expect(repairButton.getAttribute("aria-label")).toContain("Click to open repair session.");

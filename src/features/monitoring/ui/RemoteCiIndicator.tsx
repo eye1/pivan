@@ -22,7 +22,7 @@ export function RemoteCiIndicator({
   if (!view.visible) return null;
 
   return (
-    <CopyableStatusTooltip tooltip={view.tooltip}>
+    <CopyableStatusTooltip hint="Remote CI needs attention." tooltip={view.tooltip}>
       <span
         className={`workspace-ci-indicator workspace-ci-indicator--remote ${TONE_CLASS[view.tone]}`}
         role="status"

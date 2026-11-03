@@ -56,9 +56,9 @@ describe.each(["Session"] as const)("%s measurement placement", (kind) => {
     };
     const { rerender } = render(surface(kind, observation, execution));
     const labels = () =>
-      Array.from(screen.getByLabelText("Response delivery measurements").children).map(
-        (node) => node.textContent,
-      );
+      Array.from(
+        screen.getByLabelText("Response delivery measurements").querySelectorAll("summary"),
+      ).map((node) => node.textContent);
     expect(labels()).toEqual(["Executing 15s", "Last 20 tok/s"]);
     rerender(
       surface(
@@ -78,7 +78,9 @@ describe.each(["Session"] as const)("%s measurement placement", (kind) => {
     rerender(surface(kind, observation, null));
     expect(labels()).toEqual(["Last 20 tok/s"]);
     rerender(surface(kind, null, execution));
-    expect(screen.getByLabelText("Tool execution timing").textContent).toBe("Executing 16s");
+    expect(
+      screen.getByLabelText("Tool execution timing").querySelector("summary")?.textContent,
+    ).toBe("Executing 16s");
     rerender(surface(kind, null, null));
     expect(screen.queryByLabelText("Tool execution timing")).toBeNull();
     expect(screen.queryByLabelText("Response delivery measurements")).toBeNull();
@@ -122,9 +124,10 @@ describe.each(["Session"] as const)("%s measurement placement", (kind) => {
           execution,
         ),
       );
-      expect(screen.getByLabelText("Response delivery measurements").textContent).toBe(
-        "Last 20 tok/s",
-      );
+      expect(
+        screen.getByLabelText("Response delivery measurements").querySelector("summary")
+          ?.textContent,
+      ).toBe("Last 20 tok/s");
       expect(screen.queryByText("Tools running")).toBeNull();
       expect(screen.queryByText(/Executing/)).toBeNull();
       for (const phase of ["streaming", "retrying", "compacting", "unavailable"] as const) {
@@ -216,7 +219,8 @@ describe.each(["Session"] as const)("%s measurement placement", (kind) => {
         expect(group.textContent).toContain("Last 20 tok/s");
       }
       if (phase === "waiting") expect(group.textContent).toContain("Wait 4.5s");
-      if (phase === "tools") expect(group.textContent).toBe("Last 20 tok/s");
+      if (phase === "tools")
+        expect(group.querySelector("summary")?.textContent).toBe("Last 20 tok/s");
       if (phase === "retrying") expect(group.textContent).toContain("Rate limited");
     }
     rerender(surface(kind, null));

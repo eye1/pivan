@@ -74,7 +74,10 @@ describe("Cockpit timing presentation", () => {
       const row = screen.getByText(label).parentElement!;
       row.focus();
       expect(document.activeElement).toBe(row);
-      expect(row.title).toMatch(/snapshot/i);
+      expect(row.title.length).toBeLessThan(100);
+      expect(screen.getByText("Measurement details").closest("details")).toHaveTextContent(
+        "snapshot",
+      );
     }
     view.rerender(<CockpitCallStatistics />);
     expect(widget.querySelector(".cockpit-call-statistics-extra")).toBeNull();
@@ -205,7 +208,7 @@ describe("Cockpit timing presentation", () => {
     expect(screen.getByText("Total").nextElementSibling?.textContent).toBe("22m 45s");
     expect(screen.getByText("Total").parentElement?.title).toContain("first to last");
     const chart = document.querySelector<HTMLElement>(".cockpit-timing-chart")!;
-    expect(chart.title).toContain("four observed categories");
+    expect(chart.title).toBe("Relative shares of observed timing, not reported Total.");
     expect(document.getElementById(chart.getAttribute("aria-describedby")!)?.textContent).toContain(
       "four observed categories",
     );
@@ -222,7 +225,7 @@ describe("Cockpit timing presentation", () => {
       "current/final",
       "Current-connection",
     ]) {
-      expect(idle.title).toContain(explanation);
+      expect(screen.getByText("Timing details").closest("details")).toHaveTextContent(explanation);
     }
     expect(totals).toEqual(original);
     expect(document.querySelector("[aria-live]")).toBeNull();

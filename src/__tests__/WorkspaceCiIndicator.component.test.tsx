@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { openIndicatorDetails } from "./test-utils";
 import { WorkspaceCiIndicator } from "../features/monitoring/ui/WorkspaceCiIndicator";
 import type { WorkspaceCiMonitorRecord } from "../shared/monitoring";
 import { describeWorkspaceCiIndicator } from "../features/monitoring/domain/workspaceCiIndicator";
@@ -107,6 +108,8 @@ describe("WorkspaceCiIndicator", () => {
     advanceWorkspaceCiDelay(999);
     expect(screen.queryByRole("dialog")).toBeNull();
     advanceWorkspaceCiDelay(1);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    openIndicatorDetails(button);
     const repairDetails = document.querySelector(".status-details-text") as HTMLElement | null;
     expect(repairDetails?.textContent).toContain(
       "Category: actionable failure · local-check-failure",
@@ -132,6 +135,8 @@ describe("WorkspaceCiIndicator", () => {
       advanceWorkspaceCiDelay();
       const badge = screen.getByRole("button", { name: /click to open repair session/i });
       fireEvent.focus(badge);
+      expect(screen.queryByRole("dialog")).toBeNull();
+      openIndicatorDetails(badge);
       expect(onRequestRepairSession).not.toHaveBeenCalled();
       expect(screen.getByText("Click to open repair session.")).toBeVisible();
       expect(screen.getByText("Technical details").closest("details")?.open).toBe(false);
@@ -148,7 +153,7 @@ describe("WorkspaceCiIndicator", () => {
       <WorkspaceCiIndicator record={localRecord()} onRequestRepairSession={vi.fn()} />,
     );
     advanceWorkspaceCiDelay();
-    fireEvent.focus(screen.getByRole("button", { name: /click to open repair session/i }));
+    openIndicatorDetails(screen.getByRole("button", { name: /click to open repair session/i }));
     expect(screen.getByText("Click to open repair session.")).toBeVisible();
     rerender(<WorkspaceCiIndicator record={localRecord()} />);
     const passive = screen.getByRole("status");
@@ -244,7 +249,7 @@ describe("WorkspaceCiIndicator", () => {
     const status = screen.getByRole("status", { name: /Local harness Check unavailable/i });
     expect(status).toHaveTextContent("CI —");
     expect(status).toHaveClass("workspace-ci-indicator--warning");
-    fireEvent.focus(status);
+    openIndicatorDetails(status);
     const unavailableDetails = document.querySelector(".status-details-text") as HTMLElement | null;
     expect(unavailableDetails?.textContent).toContain("Required local check script is missing");
   });
@@ -271,7 +276,7 @@ describe("WorkspaceCiIndicator", () => {
     });
     expect(button).toHaveTextContent("CI !");
     expect(button).toHaveClass("workspace-ci-indicator--danger");
-    fireEvent.focus(button);
+    openIndicatorDetails(button);
     const skewDetails = document.querySelector(".status-details-text") as HTMLElement | null;
     expect(skewDetails?.textContent).toContain(
       "Category: actionable failure · local-check-root-layout-runtime-skew",
@@ -300,7 +305,7 @@ describe("WorkspaceCiIndicator", () => {
     const button = screen.getByRole("button", {
       name: /local harness Check failed.*click to open repair session/i,
     });
-    fireEvent.focus(button);
+    openIndicatorDetails(button);
     const diagnosticDetails = document.querySelector(".status-details-text") as HTMLElement | null;
     expect(diagnosticDetails?.textContent).toContain(
       "ERROR: epics/E0005-pivan/T0123/kanban.json: Expecting ',' delimiter",
@@ -325,6 +330,8 @@ describe("WorkspaceCiIndicator", () => {
     advanceWorkspaceCiDelay();
     const trigger = screen.getByRole("button", { name: /click to open repair session/i });
     act(() => trigger.focus());
+    expect(screen.queryByRole("dialog")).toBeNull();
+    openIndicatorDetails(trigger);
     const disclosure = screen.getByText("Technical details");
     const details = disclosure.closest("details")!;
     expect(details.open).toBe(false);

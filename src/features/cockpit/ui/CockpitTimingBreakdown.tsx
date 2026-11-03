@@ -9,6 +9,7 @@ const components = [
     key: "wait",
     colorClass: "cockpit-timing-wait",
     label: "Model wait",
+    hint: "Known model waits, including retries and compaction.",
     title:
       "Known pre-output and response-boundary wait, explicit retry/backoff or compaction; excludes operator wait and confirmed tools.",
   },
@@ -16,6 +17,7 @@ const components = [
     key: "stream",
     colorClass: "cockpit-timing-stream",
     label: "Model stream",
+    hint: "Time from first output to response end, including pauses.",
     title:
       "First observed text, visible thinking or tool-argument output to response end, including silent inter-chunk gaps. Empty starts/history are not output.",
   },
@@ -23,6 +25,7 @@ const components = [
     key: "tool",
     colorClass: "cockpit-timing-tool",
     label: "Tool execute",
+    hint: "Time with at least one confirmed tool executing.",
     title:
       "Wall-clock union with at least one confirmed executing tool. Parallel tools count once; argument preparation/output-only receipts do not start execution.",
   },
@@ -30,6 +33,7 @@ const components = [
     key: "idle",
     colorClass: "cockpit-timing-idle",
     label: "Idle",
+    hint: "Completed connected operator waits only.",
     title:
       "Completed connected operator waits only: between runs on the next run, or exclusive question portions on its matching answer. Excludes initial connection wait and current/final unanswered waits; never inferred from silence.",
   },
@@ -53,7 +57,7 @@ export function CockpitTimingBreakdown({
         className="cockpit-timing-chart"
         tabIndex={0}
         aria-describedby={descriptionId}
-        title="Slices show relative shares of four observed categories, normalized to their own sum, not reported Total."
+        title="Relative shares of observed timing, not reported Total."
       >
         <span id={descriptionId} className="cockpit-timing-description">
           Slices show relative shares of four observed categories, normalized to their own sum, not
@@ -80,15 +84,15 @@ export function CockpitTimingBreakdown({
           })}
         </svg>
         <dl className="cockpit-timing-total">
-          <div title={totalBasis} tabIndex={0}>
+          <div title="Time from first to last retained activity." tabIndex={0}>
             <dt>Total</dt>
             <dd>{validTimingMs(elapsed?.ms) ? elapsed?.label : "—"}</dd>
           </div>
         </dl>
       </div>
       <dl className="cockpit-timing-legend">
-        {components.map(({ key, colorClass, label, title }) => (
-          <div key={key} title={title + basis} tabIndex={0}>
+        {components.map(({ key, colorClass, label, hint }) => (
+          <div key={key} title={hint} tabIndex={0}>
             <dt>
               <span aria-hidden="true" className={`cockpit-timing-key ${colorClass}`} />
               {label}
@@ -101,6 +105,29 @@ export function CockpitTimingBreakdown({
       <p className="cockpit-timing-note" aria-hidden={mismatch ? undefined : true}>
         {mismatch}
       </p>
+      <details
+        className="measurement-details"
+        onKeyDown={(event) => {
+          if (event.key === "Escape") event.currentTarget.open = false;
+        }}
+      >
+        <summary>Timing details</summary>
+        <div className="measurement-details-content">
+          <p>{basis.trim()}</p>
+          <p>
+            <strong>Total:</strong> {totalBasis}
+          </p>
+          <p>
+            Slices show relative shares of four observed categories, normalized to their own sum,
+            not reported Total. Missing epochs show —; measured zeros remain zero.
+          </p>
+          {components.map(({ key, label, title }) => (
+            <p key={key}>
+              <strong>{label}:</strong> {title}
+            </p>
+          ))}
+        </div>
+      </details>
     </section>
   );
 }

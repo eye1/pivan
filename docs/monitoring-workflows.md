@@ -140,6 +140,17 @@ existing recovery invocation, retained acceptance and named partial-tail semanti
 Source tests use disposable fixtures, never reconcile historical operator tasks or
 prove adoption in the installed app.
 
+## Deliberate indicator details (T1530)
+
+Toolbar status indicators show a short authored hover hint; pointer/focus does not
+open diagnostic paragraphs. The adjacent **ⓘ Details** button deliberately opens
+the existing bounded diagnostic surface, including complete appropriate Copy text,
+charts, technical disclosure and applicable footer actions. Escape, Close, outside
+pointer and departure dismissal remain local UI mechanics. Repair and Actions-link
+badge clicks retain their original actions, never become help toggles. Full error
+facts remain in accessibility text and deliberate details; visibility, warning
+filtering, subscriptions and repair/merge authority are unchanged.
+
 ## Preserved lifecycle and error semantics
 
 - Missing workspace does nothing. Remote idle stops without subscribing. Active

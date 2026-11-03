@@ -7,6 +7,17 @@ now has compact statistics with a timing donut/legend, not the former live-statu
 tab identity and widget grid/inspection are unchanged. Cockpit consumes originating
 RPC-session selectors; it never ingests or owns measurements.
 
+## Hint and detail presentation (T1530)
+
+Incidental hover hints are short authored explanations, not clipped definitions.
+Indicators keeps complete metric definitions behind **Measurement details**, and
+phase/Total coverage behind **Timing details**. These native disclosures open only
+on activation and can be closed by activating their summary again or Escape.
+Response delivery chips similarly open their full definition deliberately, retaining
+live BPE versus final provider-usage distinctions and the full execution identity.
+No calculation, eligibility, refresh, saved/current-connection lifetime or unavailable
+versus zero semantics change. Numeric updates do not announce help on every tick.
+
 ## Observations, not provider benchmarks
 
 - Native `NativeLiveStream::next` timestamps raw JSONL receipt with `Instant`, before
@@ -131,7 +142,7 @@ metric columns. Numeric values stay on one line; the intrinsic-width legend keep
 labels and durations together without stretching them across the panel (T1500).
 Very narrow panels reflow whole groups and use two metric columns.
 Idle is shown only in timing, not duplicated as a scalar. Total first and Response remain collected but are no longer
-rendered. Metric definitions remain available by pointer/focus;
+rendered. Short hints remain available by pointer/focus, with full definitions behind deliberate help;
 measurement-coverage counts are retained in the summary data but
 not displayed beside Avg first or Output. Metric entries wrap and provide pointer/focus
 access without per-tick live announcements. Calls are distinct observed
@@ -206,7 +217,7 @@ refresh boundaries, including while a multi-step run remains active; this is not
 a streaming counter. All three components must be
 finite nonnegative numbers and their sum finite. A positive denominator with zero
 cache reads shows **0.0%**; missing/invalid usage or a zero denominator shows **—**.
-The focusable pill tooltip explains the basis and refresh cadence.
+The focusable pill has a concise cache-input hint; Measurement details retains the formula, basis and refresh cadence.
 
 Usage is one transient Redux session fact, independent of display-activity clearing
 and native call-statistics retention. Pi session ID/path checks reject known foreign
@@ -225,8 +236,8 @@ provider benchmark. No extra polling, provider requests or persistence are added
 
 Indicators groups **Compactions** with the scalar metrics, before timing, only for a known positive integer;
 zero, invalid and unavailable evidence adds no entry. The compact Session bar and
-all existing measurements/storage badges are unchanged. The focusable tooltip
-explains the saved-session lifetime and snapshot freshness.
+all existing measurements/storage badges are unchanged. A concise saved-session hint
+leads to Measurement details for lifetime and snapshot freshness.
 
 The total counts distinct successfully persisted manual and automatic structural
 `compaction` IDs throughout the exact selected Pi session file, including retained
@@ -333,7 +344,7 @@ including the union of current confirmed tools. Pending Idle portions remain pen
 until matching explicit completion, never credited merely by reset/attachment.
 Ordinary reconnect, saved-session replacement and full native restart still reset
 these frontend totals. Cost/cache recover only from matching authoritative stats;
-unavailable Cost remains unavailable rather than fabricated zero. Tooltips explain
+unavailable Cost remains unavailable rather than fabricated zero. Timing details explains
 the bases and partial coverage; missing epochs render unavailable, measured zeros zero.
 
 ### Timing donut presentation (T1488)
@@ -341,7 +352,7 @@ the bases and partial coverage; missing epochs render unavailable, measured zero
 Slices normalize all four observed durations (Model wait, Model stream, Tool execute,
 Idle) to their own sum, not retained Total (T1495). Idle includes completed connected
 operator waits only; a pending wait never grows the Idle value or slice. The center keeps the reported Total and existing duration format.
-Pointer/focus descriptions explain both measurement bases without persistent prose
+Concise pointer/focus hints and deliberately opened Timing details explain both measurement bases without incidental prose dumps
 or per-tick live announcements. Legend labels and values remain readable without color.
 
 Only complete valid components and a positive valid Total can show the muted note.

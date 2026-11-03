@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { openIndicatorDetails } from "./test-utils";
 import { RemoteCiIndicator } from "../features/monitoring/ui/RemoteCiIndicator";
 import type { RemoteCiMonitorSnapshot } from "../shared/monitoring";
 
@@ -109,8 +110,10 @@ describe("RemoteCiIndicator", () => {
     const indicator = screen.getByRole("status");
     expect(indicator).toHaveAttribute("aria-label");
     expect(indicator.getAttribute("aria-label")).toContain("Remote CI hygiene");
-    expect(indicator).not.toHaveAttribute("title");
+    expect(indicator).toHaveAttribute("title", "Remote CI needs attention.");
     fireEvent.focus(indicator);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    openIndicatorDetails(indicator);
     const details = document.querySelector(".status-details-text") as HTMLElement | null;
     expect(indicator.textContent).toBe("☁ CI !");
     expect(indicator.getAttribute("aria-label")).toContain("task count unavailable");
@@ -161,7 +164,7 @@ describe("RemoteCiIndicator", () => {
         "Remote CI: 3 tasks with unresolved CI alarms",
       );
       expect(indicator.getAttribute("aria-label")).toContain("Error: exact listener error");
-      fireEvent.focus(indicator);
+      openIndicatorDetails(indicator);
       const lines = Array.from(
         document.querySelectorAll(".status-details-line"),
         (line) => line.textContent,
@@ -204,7 +207,7 @@ describe("RemoteCiIndicator", () => {
     const indicator = screen.getByRole("status");
     expect(indicator.textContent).toBe("☁ CI ! 6");
     expect(indicator.getAttribute("aria-label")).toContain("6 tasks with unresolved CI alarms");
-    fireEvent.focus(indicator);
+    openIndicatorDetails(indicator);
     const details = document.querySelector(".status-details-text");
     expect(details?.textContent).toContain("Failed requests: 7");
     expect(details?.textContent).toContain("E0001/T1258 scope (2 failed requests)");
@@ -245,7 +248,7 @@ describe("RemoteCiIndicator", () => {
     expect(errorIndicator).toHaveClass("workspace-ci-indicator--danger");
     expect(errorIndicator).not.toHaveClass("workspace-ci-indicator--warning");
     expect(errorIndicator).toHaveTextContent("☁ CI !");
-    fireEvent.click(errorIndicator);
+    openIndicatorDetails(errorIndicator);
     const errorDetails = document.querySelector(".status-details-text") as HTMLElement | null;
     expect(errorDetails?.textContent).toContain("Error: gh unavailable");
     expect(errorIndicator.getAttribute("aria-label")).toContain("Error: gh unavailable");

@@ -5,11 +5,11 @@ import { selectHarnessDivergenceIndicator } from "../features/git/state/gitSelec
 import { gitSlice } from "../features/git/state/gitSlice";
 import { networkUnavailableDetected } from "../features/monitoring/state/networkAvailabilitySlice";
 import type { GitRepoStatus } from "../shared/git";
-import { renderWithProviders } from "./test-utils";
+import { openIndicatorDetails, renderWithProviders } from "./test-utils";
 import { describe, expect, it, vi } from "vitest";
 
 function openStatusDetails(trigger: HTMLElement): HTMLElement {
-  fireEvent.focus(trigger);
+  openIndicatorDetails(trigger);
   const details = document.querySelector(".status-details-text") as HTMLElement | null;
   expect(details).toBeTruthy();
   return details as HTMLElement;
@@ -51,7 +51,7 @@ describe("HarnessDivergenceIndicator", () => {
       name: /harness git divergence: 1 commit ahead of origin\/main/i,
     });
     expect(indicator.textContent).toBe("Git ↑1");
-    expect(indicator).not.toHaveAttribute("title");
+    expect(indicator).toHaveAttribute("title", "Harness checkout status.");
     const details = openStatusDetails(indicator);
     expect(details.textContent).toContain("main ↔ origin/main");
     expect(details.textContent).toContain("inspect local commits");
@@ -78,7 +78,7 @@ describe("HarnessDivergenceIndicator", () => {
       expect(button).toHaveAccessibleName(/Click to open repair session/);
       openStatusDetails(button);
       expect(screen.getByText("Click to open repair session.")).toBeVisible();
-      expect(within(screen.getByRole("dialog")).getAllByRole("button")).toHaveLength(1);
+      expect(within(screen.getByRole("dialog")).getAllByRole("button")).toHaveLength(2);
       expect(onRequestRepairSession).not.toHaveBeenCalled();
       fireEvent.keyDown(button, { key: "Escape" });
 

@@ -64,20 +64,20 @@ describe("session statistics scalar projection", () => {
       />,
     );
     expect(statistics.summary.firstMsSum / statistics.summary.firstMeasuredCount).toBe(1000);
-    expect(
-      screen.getByText("14.3 tok/s").title || screen.getByText("14.3 tok/s").parentElement?.title,
-    ).toContain("summed provider-reported output");
+    expect(screen.getByText("Measurement details").closest("details")).toHaveTextContent(
+      "summed provider-reported output",
+    );
     expect(screen.getByText("1s")).toBeTruthy();
     expect(screen.queryByText("Total first")).toBeNull();
     expect(screen.queryByText("Response")).toBeNull();
     const widget = screen.getByLabelText("Session call statistics");
     expect(screen.getByText("Avg first").parentElement?.textContent).toBe("Avg first1s");
     expect(screen.getByText("Output").parentElement?.textContent).toBe("Output14.3 tok/s");
-    expect(screen.getByText("Avg first").parentElement?.title).toContain(
-      "Average first-output wait",
+    expect(screen.getByText("Avg first").parentElement?.title).toBe(
+      "Average wait for first output.",
     );
-    expect(screen.getByText("Output").parentElement?.title).toContain(
-      "summed provider-reported output",
+    expect(screen.getByText("Output").parentElement?.title).toBe(
+      "Effective output speed, including initial wait and pauses.",
     );
     expect(widget.textContent).not.toMatch(/\b2\/[45]\b/);
     expect(
@@ -630,7 +630,9 @@ describe("response delivery measurement projection", () => {
         expect(screen.queryByText(/^Last /)).toBeNull();
       } else {
         expect(screen.queryByText(/^Live /)).toBeNull();
-        expect(screen.getByText("Last 20 tok/s").title).toContain("including first-output wait");
+        expect(screen.getByText("Last 20 tok/s").closest("details")).toHaveTextContent(
+          "including first-output wait",
+        );
       }
       if (phase === "waiting") expect(screen.getByText("Wait 4.5s")).toBeTruthy();
     }

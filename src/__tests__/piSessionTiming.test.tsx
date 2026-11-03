@@ -451,7 +451,7 @@ describe("exclusive current-connection timing", () => {
     const view = render(<CockpitCallStatistics timing={finalWait} />);
     expect(screen.getByText("Idle").nextElementSibling?.textContent).toBe("2s");
     expect(screen.getByText("Idle").parentElement?.title).toContain("Completed");
-    expect(screen.getByText("Idle").parentElement?.title).toContain("initial");
+    expect(screen.getByText("Timing details").closest("details")).toHaveTextContent("initial");
     act(() => vi.advanceTimersByTime(90000));
     expect(screen.getByText("Idle").nextElementSibling?.textContent).toBe("2s");
     view.unmount();
@@ -511,7 +511,10 @@ describe("exclusive current-connection timing", () => {
     // header and all ten legend categories; no separate status focus stop.
     expect(row.querySelectorAll('[tabindex="0"]')).toHaveLength(22);
     expect(row.querySelector(".cockpit-call-statistics-storage")).toBeNull();
-    expect(row.textContent).not.toContain("Current-connection");
+    expect(screen.getByText("Timing details").closest("details")).not.toHaveAttribute("open");
+    expect(screen.getByText("Timing details").closest("details")).toHaveTextContent(
+      "Current-connection",
+    );
     expect(row.querySelector("[aria-live]")).toBeNull();
     act(() => vi.advanceTimersByTime(2000));
     expect(screen.getByText("Model stream").nextElementSibling?.textContent).toBe("2s");
