@@ -186,7 +186,10 @@ def test_simultaneous_different_origins_share_one_mutation_interval(attempt_work
         fcntl.flock(barrier, fcntl.LOCK_EX)
         try:
             for origin in (channel, other):
-                env = {**os.environ, "PIVAN_WORKSPACE_ROOT": str(ws), "PIVAN_TASK_CREATED_CHANNEL": str(origin)}
+                # Keep interpreter caches out of the workspace whose exact
+                # untracked contents we assert, even without local CI's env.
+                env = {**os.environ, "PIVAN_WORKSPACE_ROOT": str(ws),
+                       "PIVAN_TASK_CREATED_CHANNEL": str(origin), "PYTHONDONTWRITEBYTECODE": "1"}
                 children.append(subprocess.Popen([sys.executable, "scripts/agent/rh-create-task-stub.py",
                     "epics/E9999-test-epic", "new-task", "--title", "New Task", "--allow-pending", "--json"],
                     cwd=ws, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True))
