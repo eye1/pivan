@@ -22,7 +22,8 @@ def executable(path, body):
 def fixture(tmp_path):
     repo = tmp_path / "checkout with spaces"
     (repo / "scripts").mkdir(parents=True)
-    for name in ("python_runtime.sh", "dev_bridge.sh", "capture_app_window.sh"):
+    (repo / "src-tauri").mkdir()
+    for name in ("python_runtime.sh", "dev_bridge.sh", "capture_app_window.sh", "cargo_worktree.py", "cargo_worktree.sh"):
         shutil.copy2(ROOT / "scripts" / name, repo / "scripts" / name)
     shutil.copy2(ROOT / "launch-dev.sh", repo)
     runtime = repo / "tools/pivan-harness/runtime"
@@ -84,7 +85,8 @@ def test_bridge_managed_json_under_hostile_project_path(fixture, args, expected)
 def test_launcher_resolves_repo_with_selected_python_before_preparation(fixture):
     result = run(fixture, "launch-dev.sh")
     assert result.returncode == 47, result.stdout + result.stderr
-    assert Path(fixture[1]["INVOCATIONS"]).read_text() == "managed\nnpm\n"
+    # Both lease probes and repository resolution must use the selected Python.
+    assert Path(fixture[1]["INVOCATIONS"]).read_text() == "managed\nmanaged\nmanaged\nnpm\n"
     assert "launching" not in result.stdout
 
 

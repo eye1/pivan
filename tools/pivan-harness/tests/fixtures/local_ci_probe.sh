@@ -21,7 +21,9 @@ case "$scenario:$name:$*" in
 esac
 case "$name" in
   python3)
-    if [[ $1 == scripts/local_full_ci_applicability.py ]]; then
+    if [[ $1 == -B && $2 == */cargo_worktree.py ]]; then
+      exec "$PROBE_PYTHON" "$@"
+    elif [[ $1 == scripts/local_full_ci_applicability.py ]]; then
       tier=final
       args=("$@")
       for ((i=0; i<${#args[@]}; i++)); do

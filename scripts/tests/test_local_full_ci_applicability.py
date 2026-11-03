@@ -261,10 +261,12 @@ class TestLocalCiBytecodeIntegration(unittest.TestCase):
             ".gitignore", "scripts/local-full-ci.sh",
             "scripts/local_full_ci_applicability.py", "scripts/ci_path_classifier.py",
             "scripts/check_workspace_scaffold_drift.py",
+            "scripts/cargo_worktree.py", "scripts/cargo_worktree.sh",
         ):
             target = self.root / name
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source / name, target)
+        (self.root / 'src-tauri').mkdir()
         self.write("cache_probe.py", "VALUE = 42\n")
         self.write("scripts/collect_release_note_fragments.py", "import cache_probe\n")
         self.git("init", "-q")

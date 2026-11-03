@@ -120,7 +120,7 @@ a later compatible app build/install; source delivery authorizes no install/rest
 
 ## Shared resource guidance
 
-App-owned rh-task carries the concise cross-epic smoke/resource contract, including E0005: tool-resolved evidence/disposable paths, identity-verified artifact reuse, isolated mutable build state, explicit toolchain-local exceptions and truthful evidence/disposition. Source [task scratch](task-scratch.md#explicit-recovery-and-disposable-categories) owns detailed protocols and the temporary explicit-request-only cleanup agreement. Source delivery does not update installed helpers/generations, historical packets or legacy workspace skill copies.
+App-owned rh-task carries the concise cross-epic smoke/resource contract, including E0005: tool-resolved evidence/disposable paths, identity-verified artifact reuse, isolated mutable build state, explicit toolchain-local exceptions and truthful evidence/disposition. Source [task scratch](task-scratch.md#explicit-recovery-and-disposable-categories) owns detailed protocols and the temporary explicit-request-only cleanup agreement. Pivan's concrete compiler-output exception shares the verified source worktree's `src-tauri/target` across supported validation/build/managed smoke, with Cargo freshness checks and cooperative same-worktree writer/run admission; it does not change runtime/evidence categories or cleanup authority. Source delivery does not update installed helpers/generations, historical packets or legacy workspace skill copies.
 
 ## Smoke-design read routes
 

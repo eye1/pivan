@@ -65,6 +65,10 @@ info "Repo root: $ROOT_DIR"
 . "$ROOT_DIR/scripts/python_runtime.sh"
 pivan_select_python || exit $?
 info "Python: $PYTHON ($PYTHON_VERSION)"
+if [ "$CHECK_ONLY" -eq 0 ]; then
+  . "$ROOT_DIR/scripts/cargo_worktree.sh"
+  pivan_cargo_admit "$PYTHON" "$ROOT_DIR" || exit $?
+fi
 
 PRIMARY_REPO=${PIVAN_PRIMARY_REPO_PATH:-}
 if [ "${PIVAN_PRIMARY_REPO_PATH+x}" = x ]; then

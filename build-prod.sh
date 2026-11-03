@@ -58,6 +58,9 @@ while [ $# -gt 0 ]; do
   esac
 done
 
+. "$(pwd -P)/scripts/cargo_worktree.sh"
+pivan_cargo_admit "${PIVAN_HARNESS_PYTHON:-python3}" "$(pwd -P)" || exit $?
+
 git_sha=$(git rev-parse --verify HEAD 2>/dev/null || true)
 git_dirty=unknown
 build_git_sha="unknown"
