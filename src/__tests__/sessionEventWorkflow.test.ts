@@ -1,7 +1,12 @@
 import { configureStore } from "@reduxjs/toolkit";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createSessionFacts } from "../features/session-events/events/factsAdapter";
-import { piRpcSlice, sessionConnecting } from "../features/session-interaction/state/piRpcSlice";
+import {
+  piRpcSlice,
+  sessionConnecting,
+  promptSubmitted,
+  userInputSent,
+} from "../features/session-interaction/state/piRpcSlice";
 import { projectSessionTiming } from "../shared/piSessionTiming";
 import { responseMeasurementLabels } from "../shared/piResponseMeasurement";
 import type { AppDispatch } from "../store/store";
@@ -138,6 +143,7 @@ function fixture(overrides: Partial<SessionEffects> = {}, cockpitSessionId: numb
     toolOutputUpdated: record("toolOutputUpdated"),
     toolUseEnded: record("toolUseEnded"),
     toolUseStarted: record("toolUseStarted"),
+    inputDispositionReceived: record("inputDispositionReceived"),
     turnIdle: record("turnIdle"),
     turnRunning: record("turnRunning"),
     responsePhaseChanged: record("responsePhaseChanged"),
@@ -256,6 +262,103 @@ function reply(f: ReturnType<typeof fixture>, responseId: unknown, data: unknown
 }
 
 describe("session event application workflow", () => {
+  it.each(["before", "after", "none"])(
+    "correlates handled input with extension activity %s acknowledgment",
+    async (extension) => {
+      const f = fixture();
+      const store = configureStore({ reducer: { piRpc: piRpcSlice.reducer } });
+      store.dispatch(sessionConnecting("s1"));
+      store.dispatch(sessionConnecting("s2"));
+      f.context.facts = createSessionFacts(store.dispatch as AppDispatch);
+      const workflow = f.start();
+      await workflow.ready;
+      f.handlers.handleStatus!({ sessionId: "s1", status: "connected" });
+      store.dispatch(userInputSent({ sessionId: "s1", text: "/handled" }));
+      store.dispatch(promptSubmitted({ sessionId: "s1", requestId: "input-1" }));
+      const response = {
+        sessionId: "s1",
+        command: "prompt",
+        responseId: "input-1",
+        success: true,
+        data: { disposition: "handled" },
+      };
+      for (const change of [
+        { responseId: "foreign" },
+        { sessionId: "s2" },
+        { command: "steer" },
+        { data: {} },
+        { data: { disposition: "unknown" } },
+      ]) {
+        f.handlers.handleResponse!({ ...response, ...change });
+        expect(store.getState().piRpc.sessions.s1.isRunning).toBe(true);
+      }
+      if (extension === "before") f.handlers.handleAgentStart!({ sessionId: "s1" });
+      f.handlers.handleResponse!(response);
+      expect(store.getState().piRpc.sessions.s1.isRunning).toBe(extension === "before");
+      if (extension === "after") f.handlers.handleAgentStart!({ sessionId: "s1" });
+      f.handlers.handleResponse!(response); // Duplicate cannot end independently started work.
+      expect(store.getState().piRpc.sessions.s1.isRunning).toBe(extension !== "none");
+      expect(
+        store
+          .getState()
+          .piRpc.sessions.s1.activityLog.some(
+            (e) => e.type === "user-input" && e.text === "/handled",
+          ),
+      ).toBe(true);
+      expect(f.effects.flushGitSync).not.toHaveBeenCalled();
+      if (extension === "none") {
+        store.dispatch(promptSubmitted({ sessionId: "s1", requestId: "input-2" }));
+        f.handlers.handleResponse!(response); // Older same-command acknowledgment.
+        expect(store.getState().piRpc.sessions.s1.pendingInputId).toBe("input-2");
+      }
+      workflow.dispose();
+      f.retained.handleResponse!({ ...response, responseId: "input-2" });
+      if (extension === "none")
+        expect(store.getState().piRpc.sessions.s1.pendingInputId).toBe("input-2");
+      expect(store.getState().piRpc.sessions.s2.isRunning).toBe(false);
+    },
+  );
+
+  it.each(["started", "queued"])(
+    "%s acceptance is not completion or queue arithmetic",
+    async (disposition) => {
+      const f = fixture();
+      const store = configureStore({ reducer: { piRpc: piRpcSlice.reducer } });
+      store.dispatch(sessionConnecting("s1"));
+      store.dispatch(promptSubmitted({ sessionId: "s1", requestId: "input" }));
+      f.context.facts = createSessionFacts(store.dispatch as AppDispatch);
+      const workflow = f.start();
+      await workflow.ready;
+      f.handlers.handleResponse!({
+        sessionId: "s1",
+        command: "prompt",
+        responseId: "input",
+        success: true,
+        data: { disposition },
+      });
+      expect(store.getState().piRpc.sessions.s1.isRunning).toBe(true);
+      expect(f.effects.flushGitSync).not.toHaveBeenCalled();
+      expect(store.getState().piRpc.sessions.s1.activityLog).toEqual([]);
+      workflow.dispose();
+    },
+  );
+
+  it("settled cancellation uses the existing abort projection once and flushes once", async () => {
+    const f = await timingFixture(false);
+    f.handlers.handleDone!({ sessionId: "s2", aborted: true });
+    expect(f.session().isRunning).toBe(true);
+    f.handlers.handleDone!({ sessionId: "s1", aborted: true });
+    f.handlers.handleDone!({ sessionId: "s1", aborted: true });
+    f.handlers.handleStatus!({ sessionId: "s1", status: "idle" });
+    expect(f.session().isRunning).toBe(false);
+    expect(
+      f
+        .session()
+        .activityLog.filter((e) => e.type === "status" && e.status === "Operation aborted"),
+    ).toHaveLength(1);
+    expect(f.effects.flushGitSync).toHaveBeenCalledTimes(1);
+    f.workflow.dispose();
+  });
   it.each(["new_session", "switch_session", "resume_session", "fork", "clone"])(
     "clears context on %s and explicit same-path logical identity replacement",
     async (command) => {

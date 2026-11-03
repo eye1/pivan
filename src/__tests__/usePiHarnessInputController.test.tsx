@@ -266,8 +266,27 @@ describe("usePiHarnessInputController", () => {
       result.current.handleKeyDown(makeKeyboardEvent("ArrowUp"));
     });
 
-    expect(mockSendInput).toHaveBeenNthCalledWith(1, "s1", "original prompt", undefined, true);
-    expect(mockSendInput).toHaveBeenNthCalledWith(2, "s1", "edited prompt", undefined, true);
+    expect(mockSendInput).toHaveBeenNthCalledWith(
+      1,
+      "s1",
+      "original prompt",
+      undefined,
+      true,
+      expect.any(String),
+    );
+    expect(mockSendInput).toHaveBeenNthCalledWith(
+      2,
+      "s1",
+      "edited prompt",
+      undefined,
+      true,
+      expect.any(String),
+    );
+    const firstId = mockSendInput.mock.calls[0][4];
+    const secondId = mockSendInput.mock.calls[1][4];
+    expect(firstId).not.toBe("");
+    expect(secondId).not.toBe("");
+    expect(secondId).not.toBe(firstId);
     expect(result.current.inputText).toBe("edited prompt");
   });
 
@@ -539,6 +558,7 @@ describe("usePiHarnessInputController", () => {
         "",
         [{ tempPath: "/tmp/pivan/clip.png", mimeType: "image/png" }],
         true,
+        expect.any(String),
       ),
     );
     await waitFor(() =>

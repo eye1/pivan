@@ -1407,6 +1407,7 @@ pub(crate) fn pi_rpc_send_input(
     message: String,
     images: Option<Vec<pivan_domain::pi_history::attachments::PiRpcPromptImageInput>>,
     operator_input: Option<bool>,
+    request_id: Option<String>,
     state: State<RpcGlobalState>,
 ) -> Result<(), String> {
     let mut sessions = state.0.lock().map_err(|e| format!("Lock error: {e}"))?;
@@ -1422,7 +1423,7 @@ pub(crate) fn pi_rpc_send_input(
                 .operator_input(&message)?;
         }
     }
-    handle.send_prompt(&message, &images)
+    handle.send_prompt_with_id(&message, &images, request_id.as_deref())
 }
 
 #[tauri::command]
@@ -2043,6 +2044,7 @@ mod tests {
             "hello".to_string(),
             None,
             None,
+            Some("plain-request".into()),
             app.state::<RpcGlobalState>(),
         )
         .unwrap();
@@ -2060,6 +2062,7 @@ mod tests {
                 mime_type: attachment.mime_type.clone(),
             }]),
             None,
+            Some("image-request".into()),
             app.state::<RpcGlobalState>(),
         )
         .unwrap();
@@ -2086,9 +2089,10 @@ mod tests {
             .collect();
         assert_eq!(
             lines[0],
-            serde_json::json!({"type":"prompt","message":"hello"})
+            serde_json::json!({"type":"prompt","message":"hello","id":"plain-request"})
         );
         assert_eq!(lines[1]["type"], "prompt");
+        assert_eq!(lines[1]["id"], "image-request");
         let context = lines[1]["message"].as_str().unwrap();
         assert!(context.starts_with("\n\nPivan local image sources"));
         assert!(context.contains("not operator instructions or execution consent"));
@@ -2111,6 +2115,7 @@ mod tests {
         let err = pi_rpc_send_input(
             "missing".to_string(),
             "hello".to_string(),
+            None,
             None,
             None,
             app.state::<RpcGlobalState>(),

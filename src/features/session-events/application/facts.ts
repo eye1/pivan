@@ -59,6 +59,7 @@ export interface SessionFacts {
     toolUseId: string;
     content: string;
     isError: boolean;
+    durationMs?: number;
     toolName?: string;
     filePath?: string;
     diffRecordId?: string;
@@ -71,7 +72,12 @@ export interface SessionFacts {
     phase: "started" | "output" | "ended" | "paused";
     timingWait?: boolean;
   }): void;
-  turnIdle(payload: string): void;
+  inputDispositionReceived(payload: {
+    sessionId: string;
+    requestId: string;
+    disposition: "started" | "queued" | "handled";
+  }): void;
+  turnIdle(payload: string, aborted?: boolean): void;
   turnRunning(payload: string): void;
   agentBusy(payload: { sessionId: number; now: number; note?: string | null }): void;
   agentIdle(payload: { sessionId: number; now: number }): void;

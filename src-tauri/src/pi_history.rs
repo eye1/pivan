@@ -917,6 +917,13 @@ fn append_tool_result_activity(
             Some(tool_call_id),
         ),
     });
+    if let Some(duration) = message["durationMs"]
+        .as_f64()
+        .filter(|n| n.is_finite() && *n >= 0.0 && *n <= 9_007_199_254_740_991.0)
+    {
+        entry["durationMs"] = serde_json::json!(duration);
+        entry["durationBasis"] = serde_json::json!("native-execution");
+    }
     if let Some(path) = file_path {
         entry["filePath"] = serde_json::json!(path.to_string_lossy());
         if tool_name.eq_ignore_ascii_case("read")

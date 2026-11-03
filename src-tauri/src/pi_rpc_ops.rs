@@ -81,6 +81,15 @@ impl PiRpcSessionHandle {
         message: &str,
         images: &[PiRpcPromptImageInput],
     ) -> Result<(), String> {
+        self.send_prompt_with_id(message, images, None)
+    }
+
+    pub(crate) fn send_prompt_with_id(
+        &mut self,
+        message: &str,
+        images: &[PiRpcPromptImageInput],
+        request_id: Option<&str>,
+    ) -> Result<(), String> {
         let mut payload = serde_json::json!({
             "type": "prompt",
             "message": message
@@ -100,6 +109,9 @@ impl PiRpcSessionHandle {
             } else {
                 payload = self.prompt_images.prepare_prompt(message, images)?;
             }
+        }
+        if let Some(id) = request_id {
+            payload["id"] = serde_json::Value::String(id.to_string());
         }
         self.send_raw(&serde_json::to_string(&payload).map_err(|e| e.to_string())?)
     }
@@ -2642,6 +2654,7 @@ mod tests {
                 content,
                 is_error,
                 details,
+                ..
             } => {
                 assert_eq!(tool_use_id, "call_1");
                 assert_eq!(content, "total 42");
@@ -2661,7 +2674,7 @@ mod tests {
         ] {
             assert!(!matches!(
                 map_raw_event(&event.to_string()),
-                PiRpcEvent::AgentSettled
+                PiRpcEvent::AgentSettled { .. }
             ));
         }
     }
@@ -2672,7 +2685,7 @@ mod tests {
             let raw = serde_json::json!({"type":"agent_settled", "aborted":aborted});
             assert!(matches!(
                 map_raw_event(&raw.to_string()),
-                PiRpcEvent::AgentSettled
+                PiRpcEvent::AgentSettled { aborted: Some(value) } if value == aborted
             ));
         }
         let raw = serde_json::json!({
@@ -2698,7 +2711,7 @@ mod tests {
             let raw = serde_json::json!({"type":"response", "id":"input150", "command":"prompt", "success":true, "data":{"disposition":disposition}});
             assert!(!matches!(
                 map_raw_event(&raw.to_string()),
-                PiRpcEvent::AgentSettled
+                PiRpcEvent::AgentSettled { .. }
             ));
         }
     }
@@ -2924,7 +2937,7 @@ mod tests {
     fn test_map_agent_settled_is_terminal() {
         let raw = r#"{"type":"agent_settled"}"#;
         match map_raw_event(raw) {
-            PiRpcEvent::AgentSettled => {}
+            PiRpcEvent::AgentSettled { aborted: None } => {}
             other => panic!("Expected AgentSettled, got {:?}", other),
         }
     }
@@ -3289,7 +3302,7 @@ mod tests {
         emitter.handle_tool_use("call".into(), "write".into(), input.clone(), &mut pending);
         fs::write(&path, "intermediate\n").unwrap();
         emitter.handle_tool_use("call".into(), "write".into(), input, &mut pending);
-        emitter.handle_tool_result("call".into(), "ok".into(), false, None, &mut pending);
+        emitter.handle_tool_result("call".into(), "ok".into(), false, None, None, &mut pending);
         assert!(pending.is_empty());
         let captured = events.lock().unwrap().clone();
         assert_eq!(
@@ -3317,6 +3330,7 @@ mod tests {
                 "result".into(),
                 is_error,
                 details,
+                None,
                 &mut pending,
             );
             assert!(pending.is_empty());

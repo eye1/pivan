@@ -139,10 +139,22 @@ describe.each([false, true])("isolated dev launcher (alias=%s)", (useAlias) => {
     expect(inputs()).toEqual(before);
   }, 15_000);
 
-  it("presents only explicitly opted-in dev windows without adding capabilities", () => {
+  it("presents only explicitly opted-in dev windows without adding capabilities", async () => {
     const { root, launch } = fixture(useAlias);
     const result = launch({ PIVAN_DEV_PRESENT_WINDOW: "1" });
     expect(result.status, result.stderr).toBe(0);
+    // The shell returns before its detached mock runs. Wait for that writer
+    // before afterEach removes the fixture, just as in the cold/warm test.
+    await vi.waitFor(
+      () =>
+        expect(readFileSync(resolve(root, "launched"), "utf8").trim().split("\n")).toEqual([
+          "tauri",
+          "dev",
+          "--config",
+          resolve(root, "pivan-tauri-dev-t0865.json"),
+        ]),
+      { timeout: 5000 },
+    );
     const config = JSON.parse(readFileSync(resolve(root, "pivan-tauri-dev-t0865.json"), "utf8"));
     expect(config.app.windows[0]).toMatchObject({
       visible: true,
