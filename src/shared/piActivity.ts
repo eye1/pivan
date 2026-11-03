@@ -119,6 +119,8 @@ export type PiRpcActivityEntry =
       id: string;
       title: string;
       detail?: string;
+      /** Frontend compaction provenance: detail is the complete string command, not a fallback. */
+      toolInputDetailSource?: "command";
       meta?: string;
       originalType: string;
       ts: number;

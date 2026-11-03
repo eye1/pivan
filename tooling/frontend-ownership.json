@@ -205,6 +205,7 @@
         "src/features/cockpit/domain/contextTreemap.ts",
         "src/features/cockpit/domain/diffSelection.ts",
         "src/features/cockpit/domain/friction-parser.ts",
+        "src/features/cockpit/domain/nohupCalls.ts",
         "src/features/cockpit/domain/taskCockpitShell.ts",
         "src/features/cockpit/domain/timingBreakdown.ts",
         "src/features/cockpit/hooks/useCockpitAiMessageBrowser.ts",

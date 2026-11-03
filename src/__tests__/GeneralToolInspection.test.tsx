@@ -3,10 +3,12 @@ import { act, fireEvent, screen, within } from "@testing-library/react";
 import { TaskCockpitPane } from "../features/cockpit/ui/TaskCockpitPane";
 import {
   activityLoaded,
+  clearActivity,
+  sessionConnecting,
   sessionPathUpdated,
   type PiRpcActivityEntry,
 } from "../features/session-interaction/state/piRpcSlice";
-import { userLiveSessionChanged } from "../store/slices/harnessSlice";
+import { piRpcSessionRegistered, userLiveSessionChanged } from "../store/slices/harnessSlice";
 import { createTestStore } from "./factories/index";
 import { renderWithProviders } from "./test-utils";
 import { PiSessionShellContext } from "../features/session-launch/hooks/usePiSessionShell";
@@ -198,6 +200,125 @@ describe("General exact tool inspection", () => {
       expect(store.getState().uiPrefs.activeCockpitRailPanel).toBe("general");
     },
   );
+});
+
+describe("Nohup metric inspection", () => {
+  const calls: PiRpcActivityEntry[] = [
+    { type: "tool-use", id: "first", name: "Bash", input: { command: "nohup job" }, ts: 1 },
+    { type: "tool-use", id: "recent", name: "bash", input: { command: "nohup job" }, ts: 2 },
+    { type: "tool-use", id: "other", name: "bash", input: { command: "echo safe" }, ts: 3 },
+  ];
+  it("pins only on positive activation and keeps ordinary browsing unfiltered", () => {
+    const { store } = renderCockpitWithAiActivity(calls);
+    fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
+    const button = screen.getByRole("button", { name: /Nohup calls: 2/ });
+    expect(button).toHaveAttribute("type", "button");
+    expect(button.closest("div")?.title).toContain("full history unknown");
+    expect(button.closest("div")).not.toHaveAttribute("tabindex");
+    button.focus();
+    expect(button).toHaveFocus();
+    expect(store.getState().uiPrefs.cockpitAiSelection).toBeNull();
+    fireEvent.click(button);
+    expect(store.getState().uiPrefs.cockpitAiSelection?.itemId).toBe("tool:recent");
+    expect(document.querySelector("[data-ai-item-id]")).toHaveAttribute(
+      "data-ai-item-id",
+      "tool:recent",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Next AI message" }));
+    expect(document.querySelector("[data-ai-item-id]")).toHaveAttribute(
+      "data-ai-item-id",
+      "tool:other",
+    );
+    expect(store.getState().harness.liveCockpitSessionId).toBe(1);
+  });
+  it.each(["rpc-session", "session-path", "history", "clear"])(
+    "rejects an obsolete positive gesture after %s",
+    (change) => {
+      const { store } = renderCockpitWithAiActivity(calls);
+      fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
+      const oldButton = screen.getByRole("button", { name: /Nohup calls: 2/ });
+      act(() => {
+        if (change === "rpc-session") store.dispatch(userLiveSessionChanged(2));
+        else if (change === "session-path")
+          store.dispatch(sessionPathUpdated({ sessionId: "rpc-1", sessionPath: "/new.jsonl" }));
+        else if (change === "history")
+          store.dispatch(activityLoaded({ sessionId: "rpc-1", entries: calls }));
+        else store.dispatch(clearActivity("rpc-1"));
+        fireEvent.click(oldButton);
+      });
+      expect(store.getState().uiPrefs.cockpitAiSelection).toBeNull();
+      expect(store.getState().uiPrefs.activeCockpitRailPanel).toBe("general");
+      if (change === "clear")
+        expect(screen.getByText("Nohup calls").nextElementSibling).toHaveTextContent("0");
+      if (change === "rpc-session")
+        expect(screen.getByText("Nohup calls").nextElementSibling).toHaveTextContent("—");
+    },
+  );
+  it("switches populated sessions without accumulating or inspecting a foreign call", () => {
+    const { store } = renderCockpitWithAiActivity(calls);
+    act(() => {
+      store.dispatch(sessionConnecting("rpc-2"));
+      store.dispatch(piRpcSessionRegistered({ cockpitSessionId: 2, rpcSessionId: "rpc-2" }));
+      store.dispatch(
+        activityLoaded({
+          sessionId: "rpc-2",
+          entries: [
+            {
+              type: "tool-use",
+              id: "b-match",
+              name: "bash",
+              input: { command: "nohup other" },
+              ts: 10,
+            },
+          ],
+        }),
+      );
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
+    expect(screen.getByRole("button", { name: /Nohup calls: 2/ })).toBeInTheDocument();
+    act(() => store.dispatch(userLiveSessionChanged(2)));
+    fireEvent.click(screen.getByRole("button", { name: /Nohup calls: 1/ }));
+    expect(store.getState().uiPrefs.cockpitAiSelection).toEqual({
+      sessionId: "rpc-2",
+      sessionPath: null,
+      itemId: "tool:b-match",
+    });
+    act(() => store.dispatch(userLiveSessionChanged(1)));
+    expect(screen.getByText(/Selected activity is unavailable/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
+    expect(screen.getByRole("button", { name: /Nohup calls: 2/ })).toBeInTheDocument();
+  });
+  it("distinguishes available zero from missing inputs and reprojects restored history", () => {
+    const { store } = renderCockpitWithAiActivity([]);
+    fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
+    const metric = screen.getByText("Nohup calls").parentElement!;
+    expect(metric).toHaveTextContent("Nohup calls0");
+    expect(metric.querySelector("button")).toBeNull();
+    act(() =>
+      store.dispatch(
+        activityLoaded({
+          sessionId: "rpc-1",
+          entries: [
+            {
+              type: "compact",
+              id: "tool-use:legacy",
+              title: "Tool: bash",
+              toolName: "bash",
+              originalType: "tool-use",
+              detail: "nohup job",
+              ts: 1,
+            },
+          ],
+        }),
+      ),
+    );
+    expect(metric).toHaveTextContent("Nohup calls—");
+    expect(metric.title).toContain("some inputs unavailable");
+    expect(metric.querySelector("button")).toBeNull();
+    act(() => store.dispatch(activityLoaded({ sessionId: "rpc-1", entries: calls })));
+    expect(metric).toHaveTextContent("Nohup calls2");
+    expect(screen.queryByText("Measurement details")).toBeNull();
+  });
 });
 
 describe("General compact inspection", () => {
