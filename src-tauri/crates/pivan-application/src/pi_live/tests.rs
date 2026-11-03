@@ -344,8 +344,12 @@ fn settlement_cancellation_preserves_both_channel_attempts() {
         run(&mut stream);
         assert_eq!(&stream.facts[2..4], ["done", "idle"]);
         let cancelled = aborted == Some(true);
-        assert!(stream.facts.contains(&format!("start settlement {cancelled}")));
-        assert!(stream.facts.contains(&format!("successor settlement {cancelled}")));
+        assert!(stream
+            .facts
+            .contains(&format!("start settlement {cancelled}")));
+        assert!(stream
+            .facts
+            .contains(&format!("successor settlement {cancelled}")));
     }
 }
 
