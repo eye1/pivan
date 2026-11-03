@@ -440,13 +440,10 @@ export const ActivityEntry = React.memo(function ActivityEntry({
           summaryClassName="pi-entry-summary pi-tool-summary"
           defaultOpen={!collapsed}
           onOpenChange={(open) => {
+            const wasOpen = compactOpenRef.current;
             compactOpenRef.current = open;
             if (open) {
-              if (
-                !entry.hydratedEntry &&
-                entry.hydrateStatus !== "loading" &&
-                canAttemptHydration
-              ) {
+              if (!wasOpen && canAttemptHydration) {
                 onHydrateCompactEntry?.(entry.id);
               }
               return;
