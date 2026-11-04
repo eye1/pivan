@@ -118,14 +118,16 @@ export function StorageUsageFooter() {
     <section className="storage-usage-footer" aria-label="Storage usage estimates">
       <div className="storage-usage-heading">
         <span>Storage</span>
-        <span>{status}</span>
+        <span>{status === "Partial" ? "" : status}</span>
       </div>
       <dl>
         {rows.map(({ label, bytes, partial, old, quality, reasons, value, age }) => (
           <div className="storage-usage-row" key={label}>
             <dt>
               <span>{label}</span>
-              {quality && <small>{quality}</small>}
+              {quality && quality !== "Retained" && quality !== "Partial" && (
+                <small>{quality}</small>
+              )}
             </dt>
             <dd
               aria-label={[`${label}: ${value}`, quality, ...reasons].filter(Boolean).join(", ")}
