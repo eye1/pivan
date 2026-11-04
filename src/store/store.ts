@@ -13,7 +13,6 @@ import { piRpcSlice } from "../features/session-interaction/state/piRpcSlice";
 import { diffRecordsSlice } from "./slices/diffRecordsSlice";
 import { ciMonitorSlice } from "../features/monitoring/state/ciMonitorSlice";
 import { remoteCiMonitorSlice } from "../features/monitoring/state/remoteCiMonitorSlice";
-import { networkAvailabilitySlice } from "../features/monitoring/state/networkAvailabilitySlice";
 import { actionLogMiddleware } from "./middleware/actionLog";
 import { uiProfilerMiddleware } from "./middleware/uiProfiler";
 import { getPivanStorageItem } from "../lib/pivanStorage";
@@ -43,7 +42,6 @@ export const store = configureStore({
     diffRecords: diffRecordsSlice.reducer,
     ciMonitor: ciMonitorSlice.reducer,
     remoteCiMonitor: remoteCiMonitorSlice.reducer,
-    networkAvailability: networkAvailabilitySlice.reducer,
   },
   middleware: (getDefaultMiddleware) => {
     const chain = getDefaultMiddleware();

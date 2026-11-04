@@ -138,7 +138,7 @@ request ID and apply/error facts). `workspaceAutoSyncThunks` owns IO; the shared
 selector denies unresolved/applying/error/wrong-root state and combines the choice
 with the dev safety gate. Async native get/set is not a reducer/localStorage write.
 Request identities reject late results; switching roots cannot reuse another root's
-choice. Settings, watcher, Pi effects and recovery consume this same projection.
+choice. Settings, watcher and explicit Pi effects consume this same projection.
 
 T1357 artifact backup likewise has one `uiPrefs.artifactBackup` projection of
 native acknowledged configuration, safe alias inventory, job snapshot and IO
@@ -228,8 +228,9 @@ shadow of live inventory; closing removes them. Resources remains on live invent
 ## Monitoring boundary
 
 [Monitoring workflows](monitoring-workflows.md) owns the existing local Check,
-remote CI and network slices under `features/monitoring/state/`. Their registered
-root names, action types and state shapes are unchanged. Independent capability
+and remote CI slices under `features/monitoring/state/`. T1573 retires the transient
+network outage/recovery slice after removing its timer and badge; original failures
+remain in Git/CI diagnostics rather than a global connectivity projection. Independent capability
 lifetimes publish facts only; hooks own React/clock integration. Native schedulers
 and history remain authoritative. Repair confirmation/navigation remains user intent
 composed with session-launch, never a snapshot effect.

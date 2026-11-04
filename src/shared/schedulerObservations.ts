@@ -187,7 +187,7 @@ export function createObservationRegistry(retiredLimit = 32) {
   };
 }
 
-/** Static scan order: workspace task/CI, state/Git, maintenance, diagnostics, session/outage. */
+/** Static scan order: workspace task/CI, state/Git, maintenance, diagnostics, session. */
 export const SCHEDULER_JOBS = [
   {
     id: "task-reconcile",
@@ -280,13 +280,6 @@ export const SCHEDULER_JOBS = [
     schedule: "15s opportunities after 20s quiet; bounded response deadline",
     description:
       "Checks quiet active turns for a matching RPC state reply. Only confirmed inactive state can settle a turn; never restarts or replays work.",
-  },
-  {
-    id: "network-recovery",
-    label: "Network recovery",
-    owner: "frontend",
-    schedule: "60s while outage and automatic sync admission apply",
-    description: "Checks recovery through the existing sync owner.",
   },
 ] as const;
 

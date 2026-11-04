@@ -4,7 +4,6 @@ import { useCiFailureMonitor } from "../features/monitoring/hooks/useCiFailureMo
 import { useRemoteCiMonitor } from "../features/monitoring/hooks/useRemoteCiMonitor";
 import { WorkspaceCiIndicator } from "../features/monitoring/ui/WorkspaceCiIndicator";
 import { RemoteCiIndicator } from "../features/monitoring/ui/RemoteCiIndicator";
-import { NetworkAvailabilityIndicator } from "../features/monitoring/ui/NetworkAvailabilityIndicator";
 import { useAppSelector } from "../store/hooks";
 import { selectWorkspaceCiMonitorRecord } from "../features/monitoring/state/ciMonitorSelectors";
 import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
@@ -49,7 +48,6 @@ function ConnectedIndicators() {
     <>
       <WorkspaceCiIndicator record={record} />
       <RemoteCiIndicator {...remote} />
-      <NetworkAvailabilityIndicator />
     </>
   );
 }
@@ -68,7 +66,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
-it("protects connected unavailable, network recovery, distinct indicators and workspace disposal without navigation", async () => {
+it("protects connected network errors, independent CI recovery and workspace disposal without navigation", async () => {
   const store = createTestStore();
   const workspace = makePivanWorkspaceWithTasks([
     makeKanbanTaskScenario({
@@ -170,7 +168,10 @@ it("protects connected unavailable, network recovery, distinct indicators and wo
     localCallbacks[0](local);
     remoteCallbacks[0](remote);
   });
-  expect(store.getState().networkAvailability.outage?.dependency).toBe("git");
+  expect(store.getState().ciMonitor.workspaceHealth?.error).toBe(
+    "Could not resolve host: github.com",
+  );
+  expect(screen.queryByText(/Net offline|Net checking/)).not.toBeInTheDocument();
   expect(store.getState().ciMonitor.workspaceHealth?.state).toBe("unavailable");
   expect(store.getState().remoteCiMonitor.snapshot).toEqual(remote);
   act(() => vi.advanceTimersByTime(60_000));
@@ -186,7 +187,7 @@ it("protects connected unavailable, network recovery, distinct indicators and wo
       makeCiMonitorSnapshot({ workspaceHealth: makeWorkspaceCiMonitorRecord({ state: "passed" }) }),
     ),
   );
-  expect(store.getState().networkAvailability.outage).toBeNull();
+  expect(store.getState().remoteCiMonitor.snapshot).toEqual(remote);
   expect(screen.queryByText("CI —")).not.toBeInTheDocument();
   expect(screen.getByText("☁ CI ! 1")).toBeInTheDocument();
   expect(store.getState().tabs).toEqual(tabs); // monitor facts do not mutate editor state

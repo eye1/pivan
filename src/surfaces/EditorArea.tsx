@@ -42,7 +42,6 @@ import { NewPiSessionModeDialog } from "../features/session-launch/ui/NewPiSessi
 import { ArtifactBackupIndicator } from "../features/preferences/ui/ArtifactBackupIndicator";
 import { useArtifactBackupStatus } from "../features/preferences/hooks/useArtifactBackupStatus";
 import { MemoryIndicator } from "../features/preferences/ui/MemoryIndicator";
-import { NetworkAvailabilityIndicator } from "../features/monitoring/ui/NetworkAvailabilityIndicator";
 import { RemoteCiIndicator } from "../features/monitoring/ui/RemoteCiIndicator";
 import { WorkspaceCiIndicator } from "../features/monitoring/ui/WorkspaceCiIndicator";
 import { selectWorkspaceCiMonitorRecord } from "../features/monitoring/state/ciMonitorSelectors";
@@ -55,7 +54,6 @@ import { onShowAbout } from "../services/about";
 import { useEditorPiSessionLaunchActions } from "../features/session-launch/hooks/useEditorPiSessionLaunchActions";
 import { useCockpitOptimizationToolbarAction } from "../features/cockpit/hooks/useCockpitOptimizationToolbarAction";
 
-import { useNetworkAvailabilityRecovery } from "../features/monitoring/hooks/useNetworkAvailabilityRecovery";
 import { DIFF_EDIT_WINDOW_SIZE } from "../shared/editWindow";
 
 function selectedMainSurface(kanbanVisible: boolean, tab: OpenTab | null, activeId: string | null) {
@@ -73,7 +71,6 @@ function selectedMainSurface(kanbanVisible: boolean, tab: OpenTab | null, active
 
 export function EditorArea() {
   const dispatch = useAppDispatch();
-  useNetworkAvailabilityRecovery();
   useArtifactBackupStatus();
   const kanban = useEditorKanban();
   const { visible: showKanbanBoard, open: openKanbanBoard, hide: hideKanbanBoard } = kanban;
@@ -485,7 +482,6 @@ export function EditorArea() {
 
           <div className="editor-toolbar-group editor-toolbar-group--status">
             <HarnessDivergenceIndicator onRequestRepairSession={handleHarnessSyncRepairSession} />
-            <NetworkAvailabilityIndicator />
             <WorkspaceCiIndicator
               record={workspaceCiMonitorRecord}
               onRequestRepairSession={handleLocalHarnessCheckRepairSession}

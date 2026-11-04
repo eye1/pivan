@@ -12,11 +12,6 @@ import { loadAllGitStatus } from "./gitThunks";
 import { refreshWorkspaceSummary } from "../../workspace";
 import { gitFailureFacts, projectBackgroundGitFailure } from "../domain/nativeGitSyncFailurePolicy";
 import { harnessCleanupFailure } from "../domain/harnessCleanupDiagnostic";
-import { classifyNetworkFailure } from "../../monitoring/domain/networkAvailability";
-import {
-  networkAvailabilityCleared,
-  networkUnavailableDetected,
-} from "../../monitoring/state/networkAvailabilitySlice";
 
 function receiveGitBackground(snapshot: WorkspaceGitBackgroundSnapshot) {
   return (dispatch: AppDispatch, getState: () => RootState) => {
@@ -54,16 +49,8 @@ function receiveGitBackground(snapshot: WorkspaceGitBackgroundSnapshot) {
     const diagnosticIsCurrent =
       !state.git.currentGitSyncDiagnostic ||
       outcome.completedAt >= state.git.currentGitSyncDiagnostic.updatedAt;
-    const networkIsCurrent =
-      !state.networkAvailability.outage ||
-      outcome.completedAt >= state.networkAvailability.outage.lastFailedAt;
     if (outcome.status === "success") {
       if (diagnosticIsCurrent) dispatch(gitSyncDiagnosticCleared());
-      if (
-        networkIsCurrent &&
-        outcome.completedAt >= (state.networkAvailability.recovery.lastCheckedAt ?? 0)
-      )
-        dispatch(networkAvailabilityCleared({ checkedAt: outcome.completedAt }));
       const warning = outcome.messages.find((message) => message.startsWith("⚠️"));
       if (warning && diagnosticIsCurrent)
         dispatch(
@@ -84,30 +71,17 @@ function receiveGitBackground(snapshot: WorkspaceGitBackgroundSnapshot) {
       );
       if (decision.outcome === "diagnostic" && diagnosticIsCurrent)
         dispatch(gitSyncDiagnosticSet({ ...decision.diagnostic, updatedAt: outcome.completedAt }));
-      else if (decision.outcome === "fallback") {
-        const classification = classifyNetworkFailure(outcome.error);
-        if (classification && networkIsCurrent)
-          dispatch(
-            networkUnavailableDetected({
-              classification,
-              sourceAction: `harness git cleanup after ${outcome.reason}`,
-              failedAt: outcome.completedAt,
-            }),
-          );
-        else if (!classification && diagnosticIsCurrent)
-          dispatch(
-            gitSyncDiagnosticSet({
-              source: "harness-cleanup",
-              severity: "error",
-              message: harnessCleanupFailure(
-                gitFailureFacts(outcome.error).message,
-                outcome.reason,
-              ),
-              operationReferences: gitFailureFacts(outcome.error).operationReferences,
-              retryable: false,
-              updatedAt: outcome.completedAt,
-            }),
-          );
+      else if (decision.outcome === "fallback" && diagnosticIsCurrent) {
+        dispatch(
+          gitSyncDiagnosticSet({
+            source: "harness-cleanup",
+            severity: "error",
+            message: harnessCleanupFailure(gitFailureFacts(outcome.error).message, outcome.reason),
+            operationReferences: gitFailureFacts(outcome.error).operationReferences,
+            retryable: false,
+            updatedAt: outcome.completedAt,
+          }),
+        );
       }
     }
     if (outcome.status !== "skipped") void dispatch(loadAllGitStatus({ background: true }));

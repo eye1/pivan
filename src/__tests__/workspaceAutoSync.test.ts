@@ -10,9 +10,7 @@ import {
   loadDiff,
   commitAndPushRepo,
 } from "../features/git/commands";
-import { gitSyncPathsMarked } from "../features/git/state/gitSlice";
-import { networkUnavailableDetected } from "../features/monitoring/state/networkAvailabilitySlice";
-import { runNetworkAvailabilityRecoveryCheck } from "../features/monitoring/state/networkAvailabilityThunks";
+import { gitSyncPathsMarked, gitSyncDiagnosticSet } from "../features/git/state/gitSlice";
 import { createSessionEffects } from "../features/session-events/events/effectsAdapter";
 import {
   AUTO_SYNC_SKIPPED,
@@ -50,13 +48,12 @@ function setup(root = "/a") {
 }
 function outage(store: ReturnType<typeof setup>) {
   store.dispatch(
-    networkUnavailableDetected({
-      sourceAction: "Pi start git sync",
-      classification: {
-        dependency: "git",
-        kind: "dns",
-        summary: "Could not resolve host: github.com",
-      },
+    gitSyncDiagnosticSet({
+      source: "pi-start",
+      severity: "error",
+      message: "Could not resolve host: github.com",
+      retryable: false,
+      updatedAt: Date.now(),
     }),
   );
 }
@@ -92,14 +89,14 @@ describe("selected workspace automatic sync", () => {
     await store.dispatch(applyWorkspaceAutoSync());
     store.dispatch(gitSyncPathsMarked(["/a/README.md"]));
     await store.dispatch(flushPendingGitSync({ sessionId: "s" }));
-    await store.dispatch(runNetworkAvailabilityRecoveryCheck());
     expect(await effects.startGitSync()).toBe(AUTO_SYNC_SKIPPED);
     effects.gitSucceeded(AUTO_SYNC_SKIPPED);
     expect(mocks.syncWorkspaceOnPiStart).not.toHaveBeenCalled();
     expect(mocks.syncWorkspaceOnPiTurnDone).not.toHaveBeenCalled();
     expect(mocks.syncWorkspaceHarnessChanges).not.toHaveBeenCalled();
-    expect(store.getState().networkAvailability.outage).not.toBeNull();
-    expect(store.getState().networkAvailability.recovery.lastCheckedAt).toBeNull();
+    expect(store.getState().git.currentGitSyncDiagnostic?.message).toContain(
+      "Could not resolve host",
+    );
     await store.dispatch(loadAllGitStatus());
     await store.dispatch(loadDiff({ path: "/a/README.md" }));
     await store.dispatch(commitAndPushRepo("/a"));
@@ -183,7 +180,9 @@ describe("selected workspace automatic sync", () => {
     await running;
     expect(store.getState().git.isGitSyncRunning).toBe(false);
     expect(mocks.syncWorkspaceOnPiStart).not.toHaveBeenCalled();
-    expect(store.getState().networkAvailability.outage).not.toBeNull();
+    expect(store.getState().git.currentGitSyncDiagnostic?.message).toContain(
+      "Could not resolve host",
+    );
     await store.dispatch(applyWorkspaceAutoSync(true));
     await store.dispatch(runHarnessGitCleanup({ reasonPath: "old queued callback", request }));
     expect(mocks.syncWorkspaceHarnessChanges).toHaveBeenCalledTimes(1);
@@ -192,21 +191,58 @@ describe("selected workspace automatic sync", () => {
     expect(mocks.syncWorkspaceOnPiStart).toHaveBeenCalledTimes(1);
   });
 
-  it("native skips and late Pi/recovery completions do not claim network recovery", async () => {
+  it("native skips and late Pi completions retain the original Git diagnostic", async () => {
     const store = setup();
     await store.dispatch(applyWorkspaceAutoSync(true));
     outage(store);
-    mocks.syncWorkspaceOnPiStart.mockResolvedValueOnce(AUTO_SYNC_SKIPPED);
-    await store.dispatch(runNetworkAvailabilityRecoveryCheck());
-    expect(store.getState().networkAvailability.outage).not.toBeNull();
-    expect(store.getState().networkAvailability.recovery.lastCheckedAt).toBeNull();
+    const original = store.getState().git.currentGitSyncDiagnostic;
     const effects = createSessionEffects(store.dispatch, "/a");
+    mocks.syncWorkspaceOnPiStart.mockResolvedValueOnce(AUTO_SYNC_SKIPPED);
+    effects.gitSucceeded(await effects.startGitSync());
+    expect(store.getState().git.currentGitSyncDiagnostic).toBe(original);
     const result = await effects.startGitSync();
     await store.dispatch(applyWorkspaceAutoSync(false));
     effects.gitSucceeded(result);
     effects.gitFailed(new Error("late failure"));
-    expect(store.getState().networkAvailability.outage).not.toBeNull();
+    expect(store.getState().git.currentGitSyncDiagnostic).toBe(original);
+  });
+
+  it.each([
+    "Could not resolve host: github.com",
+    "Connection timed out",
+    "Connection refused",
+    "Permission denied (publickey)",
+    "Authentication failed",
+    "merge conflict",
+    "git not found",
+  ])("retains Pi-start owner diagnostics for %s without recovery effects", async (message) => {
+    const store = setup();
+    await store.dispatch(applyWorkspaceAutoSync(true));
+    const effects = createSessionEffects(store.dispatch, "/a");
+    await effects.startGitSync();
+    effects.gitFailed(new Error(message));
+    expect(store.getState().git.currentGitSyncDiagnostic).toMatchObject({
+      source: "pi-start",
+      severity: "error",
+      message: `Pi git sync failed: ${message}`,
+      retryable: false,
+    });
+    expect(mocks.syncWorkspaceOnPiStart).toHaveBeenCalledTimes(1);
+    await effects.startGitSync();
+    effects.gitSucceeded("up to date");
     expect(store.getState().git.currentGitSyncDiagnostic).toBeNull();
+  });
+
+  it("does not let a prior Pi request erase or replace newer Git diagnostics", async () => {
+    const store = setup();
+    await store.dispatch(applyWorkspaceAutoSync(true));
+    const effects = createSessionEffects(store.dispatch, "/a");
+    await effects.startGitSync();
+    outage(store);
+    const newer = store.getState().git.currentGitSyncDiagnostic;
+    effects.gitSucceeded("up to date");
+    effects.gitFailed(new Error("older failure"));
+    expect(store.getState().git.currentGitSyncDiagnostic).toBe(newer);
   });
 
   it.each([false, true])("preserves build safety for requested choice %s", async (enabled) => {

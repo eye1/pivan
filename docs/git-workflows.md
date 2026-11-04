@@ -79,8 +79,11 @@ captured-admission rechecks between awaits; disabled/stale/skipped work publishe
 success or recovery facts. Workspace generation rejects old completion facts;
 Workspace refresh rejection is tolerated. Turn-done flush clears only captured
 eligible paths. Failure retains paths and always refreshes status. Transient policy
-runs before network classification, preserving exact threshold/copy/one-time notices;
-network detection stays in the outer monitoring adapter. No frontend retry loop or destructive native cancellation is introduced.
+retains exact threshold/copy/one-time notices. All fallback errors, including DNS,
+timeout and SSH transport failures, retain original source/message/operation
+references in Git diagnostics; no global network state or recovery sync is written.
+Admission reload/Off is not success and does not clear diagnostics. Older Pi requests
+and sync successes cannot erase newer Git failures. No frontend retry loop or destructive native cancellation is introduced.
 
 Native `src-tauri/src/git_background.rs` owns one selected-workspace worker with
 one bounded pending reason, monotonic deadlines, 1s startup, a 5min watcher cooldown
