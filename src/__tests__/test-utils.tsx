@@ -78,8 +78,12 @@ export function readAppCssWithImports(): string {
 // DOM helpers
 // ---------------------------------------------------------------------------
 
-/** Reveal widget-owned details through real focus, never through its primary action. */
+/** Memory uses deliberate modal activation; other widgets reveal details through focus. */
 export function openIndicatorDetails(trigger: Element) {
+  if (trigger instanceof HTMLButtonElement && trigger.matches(".memory-indicator")) {
+    if (trigger.getAttribute("aria-expanded") !== "true") act(() => trigger.click());
+    return;
+  }
   if (!(trigger instanceof HTMLElement) || !trigger.closest(".status-copyable-details"))
     throw new Error("Expected a status widget focus target");
   act(() => {

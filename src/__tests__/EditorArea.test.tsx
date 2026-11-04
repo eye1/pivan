@@ -568,9 +568,9 @@ describe("EditorArea component", () => {
     ).toHaveLength(2);
     fireEvent.click(toggle);
     expect(container.querySelector(".memory-indicator")).toBeNull();
-    expect(screen.queryByRole("dialog", { name: "Status indicator details" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Memory details" })).toBeNull();
     fireEvent.click(toggle);
-    expect(screen.queryByRole("dialog", { name: "Status indicator details" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Memory details" })).toBeNull();
     expect(screen.getByRole("button", { name: "Scheduler" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "About Pivan" })).toBeEnabled();
     expect(
