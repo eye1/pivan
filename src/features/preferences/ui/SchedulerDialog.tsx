@@ -4,6 +4,7 @@ import { selectMaintenanceSessionLabels } from "../../../store/selectors/harness
 import { useModalEscapeClose } from "../../../hooks/useModalEscapeClose";
 import {
   projectSessionMaintenance,
+  storageExecutionLabel,
   type JobObservation,
   type projectSchedulerRows,
 } from "../../../shared/schedulerObservations";
@@ -40,14 +41,16 @@ function timestamp(value: number | null | undefined) {
 function Completion({
   attempt,
   instance,
+  storage = false,
 }: {
   attempt: JobObservation["latest"];
   instance: string;
+  storage?: boolean;
 }) {
   return attempt ? (
     <>
       <span className={`scheduler-result scheduler-result--${attempt.outcome ?? "unavailable"}`}>
-        {attempt.outcome ?? "unavailable"}
+        {(storage ? storageExecutionLabel(attempt) : null) ?? attempt.outcome ?? "unavailable"}
       </span>{" "}
       · started {timestamp(attempt.startedAt)} · executed in{" "}
       {schedulerExecutionDuration(attempt.startedAt, attempt.finishedAt)}
@@ -57,7 +60,61 @@ function Completion({
     <>Never run (no completion observed)</>
   );
 }
+function StorageSummary({ attempt }: { attempt: JobObservation["latest"] }) {
+  const detail = attempt?.storageUsage;
+  const refresh = detail?.refresh;
+  if (!detail || !refresh)
+    return <p>Storage detail unavailable for this attempt (older or missing observation).</p>;
+  const persistenceWarning =
+    refresh.cacheWriteError ||
+    refresh.cacheError ||
+    !["persisted", "loaded", "cold"].includes(refresh.cacheState);
+  return (
+    <div className="scheduler-storage-summary">
+      <p>
+        {refresh.refreshed} roots refreshed · {refresh.reused} reused (original measurement times).
+      </p>
+      <p>
+        {refresh.pending > 0
+          ? `Coverage pending for ${refresh.pending} roots; later bounded opportunities continue eligible work, without guaranteed convergence.`
+          : detail.stage === "complete" && detail.unresolvedShared === 0
+            ? "Estimated coverage complete; not an atomic or reclaimable total."
+            : "Estimated coverage incomplete; Files may retain older readings."}
+      </p>
+      {refresh.diagnostics.length > 0 && (
+        <p className="scheduler-attention">
+          Coverage warning: {refresh.diagnostics.length} retained root/catalog errors reported.{" "}
+          {refresh.diagnostics.some((item) => item.cause === "resource-bound") &&
+            "Resource limits can persist across retries; failed roots wait their policy-age retry while other eligible roots continue. Inspect stage/limit diagnostics before changing the measured scope."}{" "}
+          Details below; up to eight errors shown.
+        </p>
+      )}
+      {detail.unresolvedShared > 0 && (
+        <p className="scheduler-attention">
+          Shared allocation is uncertain; unresolved blocks are omitted. Participant roots may need
+          later co-refresh.
+        </p>
+      )}
+      {persistenceWarning && (
+        <p className="scheduler-attention">
+          Persistence warning: measurements remain available in memory; the latest checkpoint is not
+          confirmed durable.{" "}
+          {refresh.cacheError === "cache-payload-bound"
+            ? "Payload exceeds the bounded cache; repeated writes of the same content cannot fix it."
+            : refresh.cacheError === "cache-serialization"
+              ? "Checkpoint encoding failed; inspect supported path/record encoding."
+              : refresh.cacheError === "cache-writer-busy"
+                ? "Another cache writer holds the lease."
+                : "Inspect the cache stage/cause below; unavailable setup may require a later owner restart."}{" "}
+          Admitted checkpoint retries back off from five minutes to one hour and do not request a
+          scan; any previous valid disk checkpoint is preserved.
+        </p>
+      )}
+    </div>
+  );
+}
 function JobRow({ row }: { row: SchedulerRow }) {
+  const [storageExpanded, setStorageExpanded] = useState(false);
   const isQueue = row.id === "task-reconcile";
   const retainedQueueResults = isQueue
     ? row.instances.filter(
@@ -108,6 +165,7 @@ function JobRow({ row }: { row: SchedulerRow }) {
               <Completion
                 attempt={row.latest.attempt}
                 instance={isQueue ? `owner ${row.latest.instance}` : row.latest.instance}
+                storage={row.id === "storage-usage"}
               />
             ) : isQueue ? (
               "No completed queue check observed; history unavailable."
@@ -138,57 +196,76 @@ function JobRow({ row }: { row: SchedulerRow }) {
             " Earlier successful check times are not retained here."}
         </p>
       )}
+      {row.id === "storage-usage" && <StorageSummary attempt={row.latest?.attempt ?? null} />}
       {row.id === "storage-usage" && (
-        <p className="scheduler-attempt-detail">
-          {row.latest?.attempt.storageUsage ? (
-            <>
-              {row.latest.attempt.storageUsage.sampling === "best-effort-v1"
-                ? row.latest.attempt.storageUsage.cause === "complete"
-                  ? "Best-effort estimated coverage complete"
-                  : row.latest.attempt.storageUsage.cause === "filesystem-changed"
-                    ? "Physical boundary changed; unsafe coverage rejected"
-                    : STORAGE_CAUSES[row.latest.attempt.storageUsage.cause]
-                : STORAGE_CAUSES[row.latest.attempt.storageUsage.cause]}
-              . Stage: {row.latest.attempt.storageUsage.stage};{" "}
-              {row.latest.attempt.storageUsage.steps.toLocaleString()} work steps this cycle,{" "}
-              {row.latest.attempt.storageUsage.coveredSteps.toLocaleString()}{" "}
-              {row.latest.attempt.storageUsage.refresh
-                ? "in the longest active root cursor"
-                : "in this sweep"}
-              ; {row.latest.attempt.storageUsage.sharedInodes.toLocaleString()} shared identities,{" "}
-              {row.latest.attempt.storageUsage.unresolvedShared.toLocaleString()} unresolved.
-              {row.latest.attempt.storageUsage.refresh && (
+        <div className="scheduler-attempt-detail">
+          <button
+            className="scheduler-disclosure"
+            aria-expanded={storageExpanded}
+            aria-controls="storage-diagnostics"
+            onClick={() => setStorageExpanded(!storageExpanded)}
+          >
+            Storage diagnostics
+          </button>
+          <div id="storage-diagnostics" hidden={!storageExpanded}>
+            <p>Raw outcome: {row.latest?.attempt.outcome ?? "unavailable"}.</p>
+            <p>
+              {row.latest?.attempt.storageUsage ? (
                 <>
-                  {" "}
-                  {row.latest.attempt.storageUsage.refresh.mode}:{" "}
-                  {row.latest.attempt.storageUsage.refresh.discovered} roots;{" "}
-                  {row.latest.attempt.storageUsage.refresh.refreshed} refreshed,{" "}
-                  {row.latest.attempt.storageUsage.refresh.reused} reused,{" "}
-                  {row.latest.attempt.storageUsage.refresh.removed} removed,{" "}
-                  {row.latest.attempt.storageUsage.refresh.pending} pending,{" "}
-                  {row.latest.attempt.storageUsage.refresh.deferred} lifecycle hints deferred.
-                  Cache: {row.latest.attempt.storageUsage.refresh.cacheState}.
-                  {row.latest.attempt.storageUsage.refresh.cacheWriteError &&
-                    " Cache write failed; measurements remain memory-only."}
-                  {row.latest.attempt.storageUsage.refresh.diagnostics.map((diagnostic) => (
-                    <span key={diagnostic.rootId}>
+                  {row.latest.attempt.storageUsage.sampling === "best-effort-v1"
+                    ? row.latest.attempt.storageUsage.cause === "complete"
+                      ? "Best-effort estimated coverage complete"
+                      : row.latest.attempt.storageUsage.cause === "filesystem-changed"
+                        ? "Physical boundary changed; unsafe coverage rejected"
+                        : STORAGE_CAUSES[row.latest.attempt.storageUsage.cause]
+                    : STORAGE_CAUSES[row.latest.attempt.storageUsage.cause]}
+                  . Stage: {row.latest.attempt.storageUsage.stage};{" "}
+                  {row.latest.attempt.storageUsage.steps.toLocaleString()} work steps this cycle,{" "}
+                  {row.latest.attempt.storageUsage.coveredSteps.toLocaleString()}{" "}
+                  {row.latest.attempt.storageUsage.refresh
+                    ? "in the longest active root cursor"
+                    : "in this sweep"}
+                  ; {row.latest.attempt.storageUsage.sharedInodes.toLocaleString()} shared
+                  identities, {row.latest.attempt.storageUsage.unresolvedShared.toLocaleString()}{" "}
+                  unresolved.
+                  {row.latest.attempt.storageUsage.refresh && (
+                    <>
                       {" "}
-                      {diagnostic.rootId}: {diagnostic.cause}.
-                    </span>
-                  ))}
+                      {row.latest.attempt.storageUsage.refresh.mode}:{" "}
+                      {row.latest.attempt.storageUsage.refresh.discovered} roots;{" "}
+                      {row.latest.attempt.storageUsage.refresh.refreshed} refreshed,{" "}
+                      {row.latest.attempt.storageUsage.refresh.reused} reused,{" "}
+                      {row.latest.attempt.storageUsage.refresh.removed} removed,{" "}
+                      {row.latest.attempt.storageUsage.refresh.pending} pending,{" "}
+                      {row.latest.attempt.storageUsage.refresh.deferred} lifecycle hints deferred.
+                      Cache: {row.latest.attempt.storageUsage.refresh.cacheState}.
+                      {row.latest.attempt.storageUsage.refresh.cacheError &&
+                        ` Persistence cause: ${row.latest.attempt.storageUsage.refresh.cacheError}.`}
+                      {row.latest.attempt.storageUsage.refresh.cacheWriteError &&
+                        " Cache write failed; measurements remain memory-only."}
+                      {row.latest.attempt.storageUsage.refresh.diagnostics.map((diagnostic) => (
+                        <span key={diagnostic.rootId}>
+                          {" "}
+                          {diagnostic.rootId}: {diagnostic.cause}
+                          {diagnostic.stage && `; stage ${diagnostic.stage}`}
+                          {diagnostic.resourceLimit && `; limit ${diagnostic.resourceLimit}`}.
+                        </span>
+                      ))}
+                    </>
+                  )}
+                  {row.latest.attempt.storageUsage.churnObserved &&
+                    " Descendant churn observed; safe samples retained."}
+                  {row.latest.attempt.storageUsage.sampling === "best-effort-v1" &&
+                    " Mixed-time allocation samples may include removed entries or miss arrivals and link transitions; not an atomic total or lower bound."}
+                  {row.latest.attempt.outcome !== "success" &&
+                    " Incomplete coverage is not a complete total; Files may retain older readings."}
                 </>
+              ) : (
+                "Storage detail unavailable for this attempt (older or missing observation)."
               )}
-              {row.latest.attempt.storageUsage.churnObserved &&
-                " Descendant churn observed; safe samples retained."}
-              {row.latest.attempt.storageUsage.sampling === "best-effort-v1" &&
-                " Mixed-time allocation samples may include removed entries or miss arrivals and link transitions; not an atomic total or lower bound."}
-              {row.latest.attempt.outcome !== "success" &&
-                " Incomplete coverage is not a complete total; Files may retain older readings."}
-            </>
-          ) : (
-            "Storage detail unavailable for this attempt (older or missing observation)."
-          )}
-        </p>
+            </p>
+          </div>
+        </div>
       )}
       {row.id === "artifact-backup" && row.latest?.attempt.artifactBackup && (
         <p className="scheduler-attempt-detail">

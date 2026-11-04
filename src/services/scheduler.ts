@@ -1,5 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { JobObservation } from "../shared/schedulerObservations";
+import {
+  STORAGE_CACHE_ERRORS,
+  STORAGE_RESOURCE_LIMITS,
+  type JobObservation,
+} from "../shared/schedulerObservations";
 
 function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -21,9 +25,16 @@ function refreshDetail(value: unknown): boolean {
         typeof item.rootId === "string" &&
         /^[a-z0-9:-]{1,32}$/.test(item.rootId) &&
         typeof item.cause === "string" &&
-        /^[a-z-]{1,48}$/.test(item.cause),
+        /^[a-z-]{1,48}$/.test(item.cause) &&
+        (item.stage === undefined ||
+          ["start", "walk", "commit", "catalog"].includes(String(item.stage))) &&
+        (item.resourceLimit === undefined ||
+          STORAGE_RESOURCE_LIMITS.some((limit) => limit === item.resourceLimit)),
     ) &&
     typeof value.cacheWriteError === "boolean" &&
+    (value.cacheError === undefined ||
+      (value.cacheWriteError === true &&
+        STORAGE_CACHE_ERRORS.some((cause) => cause === value.cacheError))) &&
     [
       "cold",
       "loaded",
@@ -70,7 +81,12 @@ function storageDetail(value: unknown): boolean {
     ) &&
     (value.refresh === undefined ||
       (value.sampling === "best-effort-v1" && refreshDetail(value.refresh))) &&
-    Number(value.steps) <= (value.refresh === undefined ? 2_000_000 : 10_000_000) &&
+    Number(value.steps) <=
+      (value.refresh === undefined
+        ? 2_000_000
+        : record(value.refresh) && value.refresh.mode === "maintenance"
+          ? 500_000
+          : 10_000_000) &&
     Number(value.coveredSteps) <= 32_000_000 &&
     Number(value.sharedInodes) <= (value.refresh === undefined ? 262_144 : 65_536) &&
     Number(value.unresolvedShared) <= Number(value.sharedInodes)

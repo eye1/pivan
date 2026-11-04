@@ -15,6 +15,10 @@ pub(crate) struct ArtifactAttempt {
 pub(crate) struct StorageRootDiagnostic {
     pub root_id: String,
     pub cause: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stage: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub resource_limit: Option<&'static str>,
 }
 /// Versioned storage-only refresh facts; interpreted only for this attempt.
 #[derive(Clone, Debug, Serialize)]
@@ -31,6 +35,8 @@ pub(crate) struct StorageRefreshFacts {
     pub diagnostics: Vec<StorageRootDiagnostic>,
     pub cache_state: &'static str,
     pub cache_write_error: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cache_error: Option<&'static str>,
 }
 /// Bounded facts captured from this storage cycle, never a later Files snapshot.
 #[derive(Clone, Debug, Serialize)]

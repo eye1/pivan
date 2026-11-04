@@ -111,6 +111,10 @@ struct Record {
     admitted: bool,
     #[serde(default)]
     error: Option<RootFailure>,
+    #[serde(skip)]
+    failure_stage: Option<&'static str>,
+    #[serde(skip)]
+    resource_limit: Option<&'static str>,
     #[serde(default)]
     last_attempt: Option<i64>,
     #[serde(default)]
@@ -181,6 +185,8 @@ impl Record {
             300_000
         };
         self.error = Some(failure);
+        self.failure_stage = None;
+        self.resource_limit = None;
         self.last_attempt = Some(now);
         self.retry_at = Some(now.saturating_add(delay));
         self.retry_mono = Some(mono + Duration::from_millis(delay as u64));
@@ -327,6 +333,8 @@ impl RootSession {
             policy: Policy::default(),
             admitted: true,
             error: None,
+            failure_stage: None,
+            resource_limit: None,
             last_attempt: None,
             retry_at: None,
             sampled_mono: None,
@@ -400,6 +408,8 @@ impl RootSession {
                     .is_some_and(|old| old.clock_changed != sample.clock_changed);
             record.sample = Some(sample);
             record.error = None;
+            record.failure_stage = None;
+            record.resource_limit = None;
             record.retry_at = None;
             record.retry_mono = None;
             record.sampled_mono = Some(mono);
@@ -409,6 +419,8 @@ impl RootSession {
         record.last_attempt = Some(attempted_at);
         record.sample = Some(sample);
         record.error = None;
+        record.failure_stage = None;
+        record.resource_limit = None;
         record.retry_at = None;
         record.retry_mono = None;
         record.final_mono = None;
@@ -1065,6 +1077,7 @@ impl RootSession {
                         failed_keys.insert(key.clone());
                         if let Some(r) = self.records.get_mut(&key) {
                             r.fail(e, now, monotonic());
+                            r.failure_stage = Some("start");
                         }
                         continue;
                     }
@@ -1131,6 +1144,8 @@ impl RootSession {
                     failure = true;
                     if let Some(r) = self.records.get_mut(&key) {
                         r.fail(e, now, monotonic());
+                        r.failure_stage = Some("commit");
+                        r.resource_limit = (e == "resource-bound").then_some("accounting");
                     }
                     failed_keys.insert(key.clone());
                 } else {
@@ -1143,10 +1158,12 @@ impl RootSession {
                 removed += 1;
                 self.checkpoint_dirty = true;
             } else if result.outcome == "failure" || result.outcome == "cancelled" {
-                self.cursors.remove(index);
+                let walk = self.cursors.remove(index);
                 failure = true;
                 if let Some(r) = self.records.get_mut(&key) {
                     r.fail(result.cause, now, monotonic());
+                    r.failure_stage = Some("walk");
+                    r.resource_limit = walk.walker.resource_limit;
                 }
                 failed_keys.insert(key.clone());
             }
@@ -1489,6 +1506,8 @@ impl RootSession {
                             |error| crate::scheduler_observations::StorageRootDiagnostic {
                                 root_id: key.chars().take(20).collect(),
                                 cause: error.reason(),
+                                stage: r.failure_stage,
+                                resource_limit: r.resource_limit,
                             },
                         )
                     })
@@ -1501,6 +1520,8 @@ impl RootSession {
                                     crate::scheduler_observations::StorageRootDiagnostic {
                                         root_id: format!("catalog-{i}"),
                                         cause,
+                                        stage: Some("catalog"),
+                                        resource_limit: None,
                                     }
                                 })
                             }),
@@ -1509,6 +1530,7 @@ impl RootSession {
                     .collect(),
                 cache_state: self.cache_status,
                 cache_write_error: self.cache.as_ref().is_some_and(|c| c.write_error),
+                cache_error: self.cache.as_ref().and_then(|c| c.last_error),
             }),
         }
     }
