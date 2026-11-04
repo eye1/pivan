@@ -698,7 +698,7 @@ fn append_session_activity_entries(
     }
 
     match message.get("role").and_then(|v| v.as_str()).unwrap_or("") {
-        "user" => append_user_activity(entries, message, ts),
+        "user" => append_user_activity(entries, val, message, session_path, line_number, ts),
         "assistant" => append_assistant_activity(
             entries,
             tool_calls,
@@ -721,15 +721,25 @@ fn append_session_activity_entries(
     }
 }
 
-fn append_user_activity(entries: &mut Vec<JsonValue>, message: &JsonValue, ts: u64) {
+fn append_user_activity(
+    entries: &mut Vec<JsonValue>,
+    val: &JsonValue,
+    message: &JsonValue,
+    session_path: &Path,
+    line_number: usize,
+    ts: u64,
+) {
+    use sha2::{Digest, Sha256};
     let text = message_content_text(message.get("content").unwrap_or(&JsonValue::Null));
     let text =
         pivan_domain::pi_history::attachments::image_prompt_display_text(&text).unwrap_or(text);
     if !text.is_empty() {
         entries.push(serde_json::json!({
             "type": "user-input",
+            "operatorKey": format!("{:x}", Sha256::digest(text.as_bytes())),
             "text": text,
             "ts": ts,
+            "hydrateRef": session_activity_hydrate_ref(session_path, line_number, val["id"].as_str(), None, None),
         }));
     }
 }

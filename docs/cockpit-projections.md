@@ -80,8 +80,9 @@ select another record. Only Latest follows the live stream. Redux `uiPrefs` keep
 single pin; hooks do not mirror it. User commands retain their existing UI intent and
 transport/error behavior. Compact originals load only on an explicit expansion: an
 existing reference is used directly, or a known durable session path recovers a
-matching reference through the Session hydration workflow. Missing/outside-tail,
-ambiguous, foreign and unsupported originals stay unavailable; failures retain the
+matching reference through the Session hydration workflow. Saved operator references
+outside the output tail arrive as compact metadata, never eager original bodies.
+Missing, ambiguous, foreign and unsupported originals stay unavailable; failures retain the
 preview and expose retry. Compact Bash previews prefer retained content, with size
 metadata secondary; file-path details retain their specialized semantics.
 
@@ -102,8 +103,12 @@ of filters and describe captured activity, not the saved-transcript Indicators t
 Operator messages include both initial prompts (manual or dispatcher) and follow-up
 user input, with frontend ingestion identities retained through compaction and
 invalidated on history replacement. They never stream or acquire Session inspection
-controls. Compact operator entries explicitly show retained summaries without
-promising original-body hydration; no missing history or attachments are reconstructed.
+controls. Compact operator entries show retained summaries until explicitly expanded;
+Session and Debug share the same saved-original disclosure leases. A full-text SHA-256
+key assigned at ingestion restores only unique saved-user references, never matching
+truncated previews or timestamps. Identical messages without known references remain
+ambiguous. Debug projects the recovered text and enables exact Copy prompt only once
+an original is available. No missing history, launch provenance or attachments are reconstructed.
 
 General's context-read list sorts by aggregate numeric bytes: available sizes first,
 with recency retained for ties and wholly unavailable sizes. A single tool-result

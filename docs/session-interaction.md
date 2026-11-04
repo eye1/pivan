@@ -87,6 +87,22 @@ it; claiming an existing original does not duplicate IO. Debug requests addition
 bind history/connection/path and selected-entry lifetime. These are publication and
 retention guards, not native IO cancellation guarantees.
 
+Initial prompts and follow-up operator messages use the same on-demand original
+path as output entries. Ingestion assigns a SHA-256 key over exact displayed UTF-8
+text before compaction; pure compaction retains the key/reference and known initial
+launch provenance, not the full body. Saved user-message projection supplies the
+same key after existing attachment-context redaction. Unique exact-key matches may
+restore a missing reference; equal previews, timestamps and ambiguous identical
+messages never choose an original. Native operator hydration checks every supplied
+line/message identity fact. A saved user original can render with the live initial
+card's known provenance, without inventing metadata on reopened histories.
+
+`hooks/usePiActivityHydration.ts` adapts the shared application workflow to Session.
+Request IDs plus history/connection/context generations prevent late reads from
+repopulating released or replaced entries, including close/reopen during a read.
+Copy prompt copies the recovered string unchanged; last disclosure release drops
+its full body from Redux/DOM.
+
 ## Screenshot paste and readable sources (T1383)
 
 Shared Sidebar/Cockpit chat suppresses accompanying clipboard paths and prose when

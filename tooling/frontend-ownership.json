@@ -145,6 +145,7 @@
         "src/features/session-interaction/domain/toolLogReferences.ts",
         "src/features/session-interaction/hooks/useActivityAutoScroll.ts",
         "src/features/session-interaction/hooks/usePiAuthDialogController.ts",
+        "src/features/session-interaction/hooks/usePiActivityHydration.ts",
         "src/features/session-interaction/hooks/usePiAutocomplete.ts",
         "src/features/session-interaction/hooks/usePiThinkingCapabilities.ts",
         "src/features/session-interaction/hooks/useContextComposition.ts",

@@ -21,7 +21,37 @@ import { processTaskActivatedForLivePiRpcSession } from "../store/thunks/harness
 import {
   forkAndPublishSessionHistory,
   loadSelectedResumeSessionState,
+  publishResumedSessionHistory,
 } from "../store/thunks/piResumeSessionThunks";
+
+it("publishes compact outside-tail operators from same-native recovery without inventing initial provenance", () => {
+  const store = configureStore({ reducer: { piRpc: piRpcSlice.reducer } });
+  store.dispatch(piRpcSlice.actions.sessionConnecting("recovered"));
+  const operator = {
+    type: "compact" as const,
+    id: "old-user",
+    originalType: "user-input",
+    title: "User",
+    ts: 1,
+    operatorKey: "key",
+    hydrateRef: { sessionPath: "/saved.jsonl", messageId: "user" },
+  };
+  expect(
+    publishResumedSessionHistory({
+      dispatch: store.dispatch as AppDispatch,
+      rpcSessionId: "recovered",
+      history: {
+        sessionPath: "/saved.jsonl",
+        entries: [{ type: "text", delta: "recent", ts: 2 }],
+        operatorEntries: [operator],
+      },
+    }),
+  ).toBe(true);
+  expect(store.getState().piRpc.sessions.recovered.activityLog[0]).toMatchObject(operator);
+  expect(store.getState().piRpc.sessions.recovered.activityLog[0]).not.toHaveProperty(
+    "initialPrompt",
+  );
+});
 
 const activationThunk = vi.hoisted(() => vi.fn());
 

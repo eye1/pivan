@@ -1,6 +1,48 @@
 //! Connected non-live story; real filesystem and protocol projection throughout.
 
 #[test]
+fn operator_originals_survive_tail_bounds_and_cold_reads_without_rewriting_bytes() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("operators.jsonl");
+    let text = format!("{}\n  exact λ 🚀\n", "same preview ".repeat(40));
+    let mut records = vec![
+        serde_json::json!({"type":"message","id":"initial","message":{"role":"user","content":text,"timestamp":1}}),
+    ];
+    records.push(serde_json::json!({"type":"message","id":"followup","message":{"role":"user","content":format!("{}different", "same preview ".repeat(40)),"timestamp":2}}));
+    for n in 0..405 {
+        records.push(serde_json::json!({"type":"message","id":format!("a{n}"),"message":{"role":"assistant","content":[{"type":"text","text":"later"}]}}));
+    }
+    let bytes = records
+        .iter()
+        .map(|entry| format!("{entry}\n"))
+        .collect::<String>();
+    std::fs::write(&path, &bytes).unwrap();
+    for _ in 0..2 {
+        let loaded = load_session_activity(&path, 400, None).unwrap();
+        assert_eq!(loaded["entries"].as_array().unwrap().len(), 400);
+        let operators = loaded["operatorEntries"].as_array().unwrap();
+        assert_eq!(operators.len(), 2);
+        assert_eq!(operators[0]["type"], "compact");
+        assert!(operators[0].get("text").is_none());
+        assert_ne!(operators[0]["operatorKey"], operators[1]["operatorKey"]);
+        let reference: PiRpcActivityHydrateRef =
+            serde_json::from_value(operators[0]["hydrateRef"].clone()).unwrap();
+        let original = hydrate_session_activity_entry(&reference, "user-input").unwrap();
+        assert_eq!(original["entry"]["text"], text);
+        let mut stale = reference.clone();
+        stale.message_id = Some("followup".into());
+        assert!(hydrate_session_activity_entry(&stale, "user-input").is_err());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), bytes);
+    }
+    assert!(
+        load_session_activity(&path, 0, None).unwrap()["operatorEntries"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[test]
 fn saved_resume_settings_survive_cold_reads_branching_and_tail_bounds() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("resume.jsonl");

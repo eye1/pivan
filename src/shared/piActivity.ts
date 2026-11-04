@@ -16,6 +16,8 @@ export interface PiSessionHistory {
   sessionPath: string;
   entries: PiRpcActivityEntry[];
   editEntries?: PiRpcActivityEntry[];
+  /** Compact saved-user references preceding the bounded recent output tail. */
+  operatorEntries?: PiRpcActivityEntry[];
   activityRange?: PiSessionActivityRange | null;
   savedSettings?: { model: { provider: string; id: string } | null; thinkingLevel: string | null };
 }
@@ -47,7 +49,31 @@ interface PiRpcAssistantMessageBoundary {
   messageId?: string;
 }
 
+interface PiInitialPromptContext {
+  source: "kanban-dispatcher" | "manual";
+  runId?: string;
+  taskPath?: string;
+  cockpitSessionId?: number;
+}
+
 export type PiRpcHydratableActivityEntry =
+  | {
+      type: "user-input";
+      traceId?: string;
+      text: string;
+      imageCount?: number;
+      ts: number;
+      hydrateRef?: PiRpcActivityHydrateRef;
+      operatorKey?: string;
+    }
+  | (PiInitialPromptContext & {
+      type: "initial-prompt";
+      traceId?: string;
+      text: string;
+      ts: number;
+      hydrateRef?: PiRpcActivityHydrateRef;
+      operatorKey?: string;
+    })
   | {
       type: "text";
       /** Frontend retention identity; never a wire/storage identifier. */
@@ -98,17 +124,6 @@ export type PiRpcHydratableActivityEntry =
 export type PiRpcActivityEntry =
   | PiRpcHydratableActivityEntry
   | { type: "question"; id: string; method: string; label: string; options?: string[]; ts: number }
-  | { type: "user-input"; traceId?: string; text: string; imageCount?: number; ts: number }
-  | {
-      type: "initial-prompt";
-      traceId?: string;
-      text: string;
-      ts: number;
-      source: "kanban-dispatcher" | "manual";
-      runId?: string;
-      taskPath?: string;
-      cockpitSessionId?: number;
-    }
   | { type: "status"; status: string; ts: number }
   | {
       type: "tool-call-streaming";
@@ -142,6 +157,9 @@ export type PiRpcActivityEntry =
       toolInputDetailSource?: "command";
       meta?: string;
       originalType: string;
+      /** Full displayed operator-text SHA-256; never a preview/timestamp identity. */
+      operatorKey?: string;
+      initialPrompt?: PiInitialPromptContext;
       ts: number;
       assistantMessage?: PiRpcAssistantMessageBoundary;
       hydrateRef?: PiRpcActivityHydrateRef;

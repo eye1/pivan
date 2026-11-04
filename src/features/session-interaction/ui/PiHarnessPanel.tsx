@@ -16,7 +16,6 @@ import type {
 import { useAppDispatch, useAppSelector } from "../../../store/hooks";
 import type { RootState } from "../../../store/store";
 import {
-  piRpcHydrateActivityEntry,
   piRpcLoadSessionActivity,
   piRpcSendAnswer,
   piRpcSendRaw,
@@ -27,10 +26,6 @@ import {
   clearError,
   activityHydrateRefsRestored,
   sessionPathUpdated,
-  compactHydrationFailed,
-  compactHydrationReleased,
-  compactHydrationStarted,
-  compactHydrationSucceeded,
   sessionError,
   sessionRestorationStarted,
   sessionRestorationCompleted,
@@ -43,7 +38,7 @@ import {
 
 import { formatError, formatRelativeTime } from "../../../lib/format";
 import { deriveSessionRangeElapsed } from "../../../shared/piSessionStatus";
-import { hydrateCompactActivity } from "../application/hydrateActivity";
+import { usePiActivityHydration } from "../hooks/usePiActivityHydration";
 import { derivePromptHistoryEntriesFromActivityLog } from "../domain/piPromptHistory";
 import { resolveMarkdownLinkTarget } from "../../editor/domain/markdownLinks";
 import type { AiActivityMessageTarget } from "../../../shared/aiActivityMessageIdentity";
@@ -374,50 +369,8 @@ export function PiHarnessPanel({
     };
   }, [dispatch, durableSessionPath, isActive, isCompacting, isRunning, sessionId]);
 
-  const canHydrateCompactEntry = useCallback(
-    (entry: Extract<PiRpcActivityEntry, { type: "compact" }>) =>
-      Boolean(entry.hydrateRef || durableSessionPath),
-    [durableSessionPath],
-  );
-
-  const handleHydrateCompactEntry = useCallback(
-    (compactId: string) => {
-      if (!sessionId) return;
-      const compactEntry = activityLog.find(
-        (entry): entry is Extract<(typeof activityLog)[number], { type: "compact" }> =>
-          entry.type === "compact" && entry.id === compactId,
-      );
-      if (!compactEntry) return;
-      // Opening an already-loaded Debug disclosure acquires the Session lease too.
-      dispatch(compactHydrationStarted({ sessionId, compactId }));
-      if (compactEntry.hydrateStatus === "loading" || compactEntry.hydratedEntry) return;
-      void (async () => {
-        const entry = await hydrateCompactActivity(
-          { compactId, activityLog, sessionPath: durableSessionPath },
-          {
-            loadHistory: piRpcLoadSessionActivity,
-            restoreReferences: (history) =>
-              dispatch(activityHydrateRefsRestored({ sessionId, ...history })),
-            hydrate: piRpcHydrateActivityEntry,
-          },
-        );
-        dispatch(compactHydrationSucceeded({ sessionId, compactId, entry }));
-        dispatch(workspaceErrorSet(null));
-      })().catch((hydrateError: unknown) => {
-        const message = formatError(hydrateError, "hydrate Pi activity entry");
-        dispatch(compactHydrationFailed({ sessionId, compactId, error: message }));
-      });
-    },
-    [activityLog, dispatch, durableSessionPath, sessionId],
-  );
-
-  const handleReleaseCompactEntry = useCallback(
-    (compactId: string) => {
-      if (!sessionId) return;
-      dispatch(compactHydrationReleased({ sessionId, compactId }));
-    },
-    [dispatch, sessionId],
-  );
+  const { canHydrateCompactEntry, handleHydrateCompactEntry, handleReleaseCompactEntry } =
+    usePiActivityHydration(sessionId, activityLog, durableSessionPath);
 
   // ── Focus input when parent signals ──
   useEffect(() => {

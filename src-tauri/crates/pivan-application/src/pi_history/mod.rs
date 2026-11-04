@@ -74,13 +74,31 @@ pub fn load_session_activity(
         )
     });
     let entries = pivan_domain::pi_history::origin::attach_origins(entries);
+    // Only compact user references outside the ordinary tail travel alongside it.
+    // No eager original bodies or wider output window; explicit hydration reads one original.
+    let operator_entries: Vec<Value> = if max_entries == 0 {
+        Vec::new()
+    } else {
+        entries.iter().take(entries.len().saturating_sub(max_entries))
+            .filter(|entry| entry["type"] == "user-input")
+            .map(|entry| {
+                let text = entry["text"].as_str().unwrap_or("");
+                let preview = text.split_whitespace().collect::<Vec<_>>().join(" ");
+                let detail: String = preview.chars().take(180).collect();
+                serde_json::json!({"type":"compact", "originalType":"user-input", "title":"User",
+                    "id":format!("saved-user:{}", entry["hydrateRef"]), "ts":entry["ts"],
+                    "detail":if preview.chars().count() > 180 {format!("{detail}…")} else {detail},
+                    "meta":format!("{} lines · {} chars", text.split('\n').count(), text.encode_utf16().count()),
+                    "operatorKey":entry["operatorKey"], "hydrateRef":entry["hydrateRef"]})
+            }).collect()
+    };
     let edit_entries = if max_entries == 0 {
         Vec::new()
     } else {
         resumed_edit_activity_entries(&entries)
     };
     Ok(
-        serde_json::json!({"sessionPath": path.to_string_lossy(), "entries": bounded_session_activity_entries(entries, max_entries), "editEntries": edit_entries, "activityRange": activity_range, "savedSettings": pivan_domain::pi_history::saved_session_settings(&setting_entries)}),
+        serde_json::json!({"sessionPath": path.to_string_lossy(), "entries": bounded_session_activity_entries(entries, max_entries), "editEntries": edit_entries, "operatorEntries": operator_entries, "activityRange": activity_range, "savedSettings": pivan_domain::pi_history::saved_session_settings(&setting_entries)}),
     )
 }
 
@@ -98,6 +116,22 @@ pub fn hydrate_session_activity_entry(
                 .as_ref()
                 .is_some_and(|id| message_id.as_ref() == Some(id))
         {
+            // Preserve legacy output lookup behavior, but operator reads require
+            // all supplied stable identity facts to agree. A stale line must not
+            // silently select another saved user's text.
+            if matches!(original_type, "user-input" | "initial-prompt")
+                && (reference
+                    .line_number
+                    .is_some_and(|line| line != line_number)
+                    || reference
+                        .message_id
+                        .as_ref()
+                        .is_some_and(|id| message_id.as_ref() != Some(id)))
+            {
+                return Err(
+                    "Saved operator reference no longer matches the message identity".into(),
+                );
+            }
             if let Some(mut entry) = cursor
                 .project()
                 .into_iter()

@@ -3,7 +3,10 @@ import type {
   PiRpcActivityHydrateRef,
   PiRpcHydratableActivityEntry,
 } from "../../../shared/piActivity";
-import { restoreHydrateRefsFromDurableActivity } from "../../../shared/piRpcActivityLog";
+import {
+  restoreHydrateRefsFromDurableActivity,
+  isHydratableActivityType,
+} from "../../../shared/piRpcActivityLog";
 
 type History = { sessionPath: string; entries: PiRpcActivityEntry[] };
 
@@ -17,7 +20,7 @@ export async function hydrateCompactActivity(
     hydrate: (
       ref: PiRpcActivityHydrateRef,
       originalType: string,
-    ) => Promise<{ entry: PiRpcHydratableActivityEntry }>;
+    ) => Promise<{ sessionPath?: string; entry: PiRpcHydratableActivityEntry }>;
   },
 ): Promise<PiRpcHydratableActivityEntry> {
   const compact = input.activityLog.find(
@@ -25,7 +28,7 @@ export async function hydrateCompactActivity(
   );
   if (!compact || compact.type !== "compact")
     throw new Error("Compact activity entry is unavailable.");
-  if (!["text", "thinking", "tool-use", "tool-result"].includes(compact.originalType))
+  if (!isHydratableActivityType(compact.originalType))
     throw new Error("Original output is unavailable for this activity type.");
   const assertCurrent = () => {
     if (ports.isCurrent && !ports.isCurrent())
@@ -75,13 +78,27 @@ export async function hydrateCompactActivity(
     throw new Error("Original output reference belongs to a different AI session.");
   if (compact.toolUseId && ref.toolUseId && compact.toolUseId !== ref.toolUseId)
     throw new Error("Original output reference did not match this tool.");
-  const { entry } = await ports.hydrate(ref, compact.originalType);
+  const savedType = compact.originalType === "initial-prompt" ? "user-input" : compact.originalType;
+  const { entry, sessionPath } = await ports.hydrate(ref, savedType);
   assertCurrent();
   if (
-    entry.type !== compact.originalType ||
+    (sessionPath !== undefined && sessionPath !== ref.sessionPath) ||
+    entry.type !== savedType ||
+    ((entry.type === "user-input" || entry.type === "initial-prompt") &&
+      entry.hydrateRef &&
+      (entry.hydrateRef.sessionPath !== ref.sessionPath ||
+        (ref.messageId && entry.hydrateRef.messageId !== ref.messageId) ||
+        (ref.lineNumber !== undefined && entry.hydrateRef.lineNumber !== ref.lineNumber))) ||
+    ((entry.type === "user-input" || entry.type === "initial-prompt") &&
+      compact.operatorKey &&
+      entry.operatorKey !== compact.operatorKey) ||
     (entry.type === "tool-result" && compact.toolUseId && entry.toolUseId !== compact.toolUseId) ||
     (entry.type === "tool-use" && compact.toolUseId && entry.id !== compact.toolUseId)
   )
     throw new Error("Saved original did not match this activity entry.");
+  if (compact.originalType === "initial-prompt" && entry.type === "user-input") {
+    if (!compact.initialPrompt) return entry; // Legacy compact cards have no recoverable launch provenance.
+    return { ...entry, ...compact.initialPrompt, type: "initial-prompt" };
+  }
   return entry;
 }

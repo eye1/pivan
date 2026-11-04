@@ -5,6 +5,7 @@
  * status bar elements, and basic UI structure.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { createHash } from "node:crypto";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { PiHarnessPanel } from "../features/session-interaction/ui/PiHarnessPanel";
 import { ActivityFeed } from "../features/session-interaction/ui/ActivityFeed";
@@ -1446,6 +1447,73 @@ describe("PiHarnessPanel — manual /resume task association", () => {
 });
 
 describe("PiHarnessPanel — compact activity hydration", () => {
+  it.each(["manual", "kanban-dispatcher"] as const)(
+    "hydrates %s initial as stored user and rejects late history-replaced results",
+    async (source) => {
+      const { store } = renderPanel({ sessionStatus: "idle", isConnected: true, isRunning: false });
+      const text = "# Exact original λ\n\n  keep  spaces\n".repeat(40);
+      const operatorKey = createHash("sha256").update(text).digest("hex");
+      const compact: PiRpcActivityEntry = {
+        type: "compact",
+        id: "operator",
+        title: "Initial prompt",
+        originalType: "initial-prompt",
+        ts: 1,
+        operatorKey,
+        initialPrompt: { source },
+        hydrateRef: { sessionPath: "/tmp/session.jsonl", messageId: "initial" },
+      };
+      act(() => {
+        store.dispatch(
+          activityLoaded({
+            sessionId: "s1",
+            sessionPath: "/tmp/session.jsonl",
+            entries: [compact],
+          }),
+        );
+      });
+      mockHydrateActivityEntry.mockResolvedValueOnce({
+        sessionPath: "/tmp/session.jsonl",
+        entry: { type: "user-input", text, operatorKey, ts: 1 },
+      });
+      const props = () => vi.mocked(ActivityFeed).mock.calls.at(-1)?.[0];
+      await act(async () => {
+        props()?.onHydrateCompactEntry?.("operator");
+      });
+      expect(mockHydrateActivityEntry).toHaveBeenLastCalledWith(compact.hydrateRef, "user-input");
+      expect(store.getState().piRpc.sessions.s1.activityLog[0]).toMatchObject({
+        hydratedEntry: { type: "initial-prompt", source, text },
+      });
+      act(() => {
+        props()?.onReleaseCompactEntry?.("operator");
+      });
+      let resolve!: (result: unknown) => void;
+      mockHydrateActivityEntry.mockReturnValueOnce(
+        new Promise((done) => {
+          resolve = done;
+        }),
+      );
+      act(() => {
+        props()?.onHydrateCompactEntry?.("operator");
+      });
+      act(() => {
+        store.dispatch(
+          activityLoaded({
+            sessionId: "s1",
+            sessionPath: "/tmp/session.jsonl",
+            entries: [compact],
+          }),
+        );
+      });
+      await act(async () => {
+        resolve({
+          sessionPath: "/tmp/session.jsonl",
+          entry: { type: "user-input", text, operatorKey, ts: 1 },
+        });
+      });
+      expect(store.getState().piRpc.sessions.s1.activityLog[0]).not.toHaveProperty("hydratedEntry");
+    },
+  );
   it("recovers a missing compact hydrate ref from durable session history before hydrating", async () => {
     const { store } = renderPanel({ sessionStatus: "idle", isConnected: true, isRunning: false });
     act(() => {

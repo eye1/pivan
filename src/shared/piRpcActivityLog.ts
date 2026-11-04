@@ -5,6 +5,22 @@ import type {
 } from "./piActivity";
 import { isReadEquivalentTool } from "./pi";
 
+export function isHydratableActivityType(type: string): boolean {
+  return ["text", "thinking", "tool-use", "tool-result", "user-input", "initial-prompt"].includes(
+    type,
+  );
+}
+
+function operatorKey(entry: PiRpcActivityEntry): string | undefined {
+  if (entry.type === "user-input" || entry.type === "initial-prompt") return entry.operatorKey;
+  if (
+    entry.type === "compact" &&
+    (entry.originalType === "user-input" || entry.originalType === "initial-prompt")
+  )
+    return entry.operatorKey;
+  return undefined;
+}
+
 export function normalizeToolDurationMs(value: unknown): number | null {
   return typeof value === "number" &&
     Number.isFinite(value) &&
@@ -115,7 +131,9 @@ function hydratableEntryRef(entry: PiRpcActivityEntry): PiRpcActivityHydrateRef 
     entry.type === "text" ||
     entry.type === "thinking" ||
     entry.type === "tool-use" ||
-    entry.type === "tool-result"
+    entry.type === "tool-result" ||
+    entry.type === "user-input" ||
+    entry.type === "initial-prompt"
   ) {
     return entry.hydrateRef;
   }
@@ -227,6 +245,8 @@ function compactActivityEntry(entry: PiRpcActivityEntry): PiRpcActivityEntry {
         id: `user:${entry.traceId ?? entry.ts}`,
         traceId: entry.traceId,
         title: "User",
+        operatorKey: operatorKey(entry),
+        ...compactHydrationFields(entry),
         detail: textSummary(entry.text),
         meta: lineCharMeta(entry.text),
         originalType: entry.type,
@@ -238,6 +258,14 @@ function compactActivityEntry(entry: PiRpcActivityEntry): PiRpcActivityEntry {
         id: `initial-prompt:${entry.traceId ?? entry.ts}`,
         traceId: entry.traceId,
         title: "Initial prompt",
+        operatorKey: operatorKey(entry),
+        initialPrompt: {
+          source: entry.source,
+          runId: entry.runId,
+          taskPath: entry.taskPath,
+          cockpitSessionId: entry.cockpitSessionId,
+        },
+        ...compactHydrationFields(entry),
         detail: textSummary(entry.text),
         meta: lineCharMeta(entry.text),
         originalType: entry.type,
@@ -350,6 +378,8 @@ function attachHydrateRef(
     entry.type === "thinking" ||
     entry.type === "tool-use" ||
     entry.type === "tool-result" ||
+    entry.type === "user-input" ||
+    entry.type === "initial-prompt" ||
     entry.type === "compact"
   ) {
     return { ...entry, hydrateRef };
@@ -413,10 +443,34 @@ export function restoreHydrateRefsFromDurableActivity(
     enqueueHydrateRef(queues, entry);
   }
 
+  // Operator originals never use the lossy summary queues. Repeated identical
+  // messages without an existing reference are ambiguous, even at equal timestamps.
+  const operators = new Map<string, PiRpcActivityHydrateRef[]>();
+  for (const entry of durableEntries) {
+    const key = operatorKey(entry);
+    const ref =
+      hydratableEntryRef(entry) ?? (entry.type === "compact" ? entry.hydrateRef : undefined);
+    if (key && ref) operators.set(key, [...(operators.get(key) ?? []), ref]);
+  }
+  const currentOperators = new Map<string, number>();
+  for (const entry of currentLog) {
+    const key = operatorKey(entry);
+    if (key) currentOperators.set(key, (currentOperators.get(key) ?? 0) + 1);
+  }
   let changed = false;
   const restored = currentLog.map((entry) => {
     if (hydratableEntryRef(entry) || (entry.type === "compact" && entry.hydrateRef)) return entry;
-    const hydrateRef = takeHydrateRef(queues, entry);
+    const isOperator =
+      entry.type === "user-input" ||
+      entry.type === "initial-prompt" ||
+      (entry.type === "compact" &&
+        (entry.originalType === "user-input" || entry.originalType === "initial-prompt"));
+    const candidates = operators.get(operatorKey(entry) ?? "");
+    const hydrateRef = isOperator
+      ? candidates?.length === 1 && currentOperators.get(operatorKey(entry) ?? "") === 1
+        ? candidates[0]
+        : undefined
+      : takeHydrateRef(queues, entry);
     if (!hydrateRef) return entry;
     changed = true;
     return attachHydrateRef(entry, hydrateRef);
