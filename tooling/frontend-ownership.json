@@ -412,6 +412,7 @@
         "src/features/preferences/ui/PiConfigSettingsSection.tsx",
         "src/features/preferences/ui/HarnessDivergenceIndicator.tsx",
         "src/features/preferences/ui/MemoryIndicator.tsx",
+        "src/features/preferences/ui/MemoryDetailsDialog.tsx",
         "src/features/preferences/ui/WebInspectorControl.tsx",
         "src/features/preferences/ui/WorkspaceDrift.css",
         "src/features/preferences/ui/WorkspaceDriftIndicator.tsx"

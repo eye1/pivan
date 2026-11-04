@@ -28,16 +28,16 @@ class RepairPacket:
 
 ## Problem and desired outcome
 
-A provider-verified selected job failed. Diagnose its cause during authorized execution and deliver the smallest necessary reliable repair through normal task ownership. Diagnosis is unknown at creation; neither a remedy nor successful validation is inferred.
+A provider-verified selected job failed. Treat restoring this selected CI path as urgent shared-blocker work to unblock dependent work, not as permission to interrupt unrelated work or bypass gates. Diagnose promptly during authorized execution and deliver the smallest necessary reliable repair through normal task ownership. Diagnosis is unknown at creation; neither a remedy nor successful validation is inferred.
 
 ## Scope and non-goals
 
-One selected failed run/attempt/job, its localized source/test/fixture/config repair and sufficient validation/smoke/delivery. Clear adjacent deterministic corrections needed to validate the repair are allowed under ordinary task policy. Stop before ambiguous behavior, API redesign or material expansion. No automatic repair, notification consent, original-task reopening/history rewrite, unowned session, direct-main source delivery, general migration or historical resource adoption.
+One selected failed run/attempt/job, its localized source/test/fixture/config repair and sufficient focused validation/checked delivery, with broader checks or smoke only when affected risk or explicit requirements demand them. Clear adjacent deterministic corrections needed to validate the repair are allowed under ordinary task policy. Stop before ambiguous behavior, API redesign or material expansion. No automatic repair, notification consent, original-task reopening/history rewrite, unowned session, direct-main source delivery, general migration or historical resource adoption.
 
 ## Acceptance criteria
 
 - Verify the selected provenance/current controls and retain original failure evidence; record diagnosis and a deterministic regression or bounded reproduction limitation.
-- Deliver the smallest necessary correction with sufficient current source-qualified validation, applicable smoke and ordinary feature PR/checked delivery under saved gates.
+- Deliver the smallest necessary correction with sufficient current source-qualified focused final evidence and ordinary feature PR/checked delivery under saved gates; justify any broader validation/build/smoke by concrete risk or an explicit requirement. See the technical specification's validation contract.
 - Own new worktree/scratch/repository/PR/CI and finalization on this task; preserve the original task lifecycle and failed history.
 
 ## Strategy, risks and constraints
@@ -64,7 +64,7 @@ Use normal task Start and the epic repos.md/router; no implementation is authori
 
 ## Goal
 
-Repair the verified selected Remote CI failure through an ordinary owning task. Diagnosis: unknown. See [plan](plan.md) for boundaries and [technical specification](tech-spec.md) for provenance and engineering decisions to resolve during execution.
+Urgently restore the verified selected Remote CI path and unblock dependent work through an ordinary owning task, without bypassing gates. Diagnosis: unknown. See [plan](plan.md) for boundaries and [technical specification](tech-spec.md) for provenance and engineering decisions to resolve during execution.
 
 ## Phases
 
@@ -77,8 +77,8 @@ Repair the verified selected Remote CI failure through an ordinary owning task. 
 ### Phase 2 — Repair and validate
 
 - [ ] Implement the smallest clear necessary correction with deterministic regression; stop for material expansion or ambiguous behavior.
-- [ ] Sync the intended current base and review whole-branch/incoming/local/environment impact; select sufficient repository-supported final validation and applicable current smoke.
-- [ ] Pass affected final checks and smoke, inspecting any captures; preserve original failures and source-qualified coverage limits.
+- [ ] Sync the intended current base and review whole-branch/incoming/local/environment impact; select sufficient focused final evidence under the technical specification, with a concrete rationale for any broader checks/build/smoke.
+- [ ] Re-exercise the failing invariant, relevant regressions and cheap appropriate guards; record actual source-qualified results/limits and conditional evidence required by affected risk or explicit gates, preserving original failures.
 - [ ] Update applicable owner docs and required release-note fragment or justified exemption.
 
 ### Phase 3 — Deliver and persist
@@ -99,14 +99,22 @@ The original task is provenance only. Do not attach new resources to it, rewrite
 
 ## Current evidence and unresolved engineering
 
-Diagnosis: unknown. The template does not infer a root cause, edit target, remedy, test command or passing result from a failed label. The authorized worker must inspect source/tests and resolve those decisions before implementation, recording a bounded hypothesis and regression. Existing epic/repository validation and smoke gates bind; focused diagnostic success is not final-profile evidence.
+This is urgent shared-blocker work: restore the selected CI path promptly to unblock dependent work, not all unrelated work. Diagnosis: unknown. The template does not infer a root cause, edit target, remedy, test command or passing result from a failed label. The authorized worker must inspect source/tests and resolve those decisions before implementation, recording a bounded hypothesis and regression.
+
+## Focused repair and final validation
+
+- Retain bounded original logs and verify the selected run/attempt/head/job; reproduce safely through the repository-supported isolated focused path. Make the smallest clear necessary correction, then re-exercise the failing invariant, relevant deterministic regressions and cheap appropriate guards before ordinary feature PR/checked delivery.
+- Sufficient focused final evidence is the default, not a full-profile pass. For a localized nonvisual/test-only correction with unchanged production behavior, no routine full local CI, app build or separate smoke/capture ceremony is required merely because this is an ordinary task. Record Screenshot/app-smoke: not applicable with the reason and stronger generated-output/reproduction/regression evidence when appropriate.
+- After current-base sync, review whole-branch/incoming/local/environment impact, including adjacent/shared inputs, staged/unstaged/untracked changes, rename/delete and dependencies/toolchain. Retain evidence only for demonstrably unchanged relevant inputs with its actual tested source; never label an old SHA as passing a new head. Becoming an ordinary task, elapsed time, classifier output or base advancement alone does not justify broad runs.
+- For production/UI/native/build/config/resource changes or uncertain integration risk, add affected integration/platform/build/smoke checks. Record a brief concrete escalation rationale in existing trace/PR evidence tied to changed invariants, shared inputs or an applicable explicit requirement; no new report is needed. Preserve explicit full-profile/local-only/platform/build/artifact/smoke requirements and human gates: cite the exact requirement and surface a disproportionate policy issue rather than silently waiving it; urgency waives none. Inspect any required visual captures under the ordinary evidence recipe.
+- Preserve failed/interrupted/pending results and source-qualified limits. Hosted replacement coverage must actually pass; pending/skipped/unavailable is not green. Never skip/quarantine tests, weaken assertions, bypass failed checks/guardrails, use blind retries or poll hosted CI to manufacture green. Failed validation blocks delivery, not authorized diagnosis and bounded necessary repair.
 
 ## Exact selected failure
 
 {literal(facts)}
 ## Execution contract
 
-Follow AGENTS.md and canonical task/epic/repository workflow. Read the original linked checklist/plan/latest trace as provenance and current constraints only; do not activate or rewrite its lifecycle. Use this task's explicit source setup and own categorized scratch; verify actual ownership before edits, retaining mismatched/nonexclusive resources without upgrades. Select the smallest sufficient focused-first validation while honoring concrete full-profile/platform/build/smoke requirements after current-base impact review. Preserve failed/pending original provider facts; new PR/CI enrollment belongs here. Normal Start owns consent, claim and positive prompt acknowledgment; normal finalization owns only this task. No parallel repair lifecycle or direct-main source bypass.
+Follow AGENTS.md and canonical task/epic/repository workflow. Read the original linked checklist/plan/latest trace as provenance and current constraints only; do not activate or rewrite its lifecycle. Use this task's explicit source setup and own categorized scratch; verify actual ownership before edits, retaining mismatched/nonexclusive resources without upgrades. Use the focused repair and final validation contract above, preserving explicit repository requirements and current human/safety gates. Preserve failed/pending original provider facts; new PR/CI enrollment belongs here. Normal Start owns consent, claim and positive prompt acknowledgment; normal finalization owns only this task. No parallel repair lifecycle or direct-main source bypass.
 
 ## Compatibility and refusal
 

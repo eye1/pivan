@@ -130,7 +130,12 @@ def test_canonical_complete_publication_coalesces_and_preserves_original(repair,
     assert "## Status: 🟡 Not started" in checklist
     assert "**Task creation state:** finalized" in checklist
     assert "tech-spec.md" in checklist
-    assert "Diagnosis: unknown" in (created / "tech-spec.md").read_text()
+    spec = (created / "tech-spec.md").read_text()
+    assert "Diagnosis: unknown" in spec
+    # The canonical publisher must ship the active execution guidance, not just
+    # the retained diagnostic prompt or an unexpanded stub.
+    assert "Focused repair and final validation" in spec
+    assert "urgent" in checklist.lower() and "focused final evidence" in spec
     config = json.loads((created / "kanban.json").read_text())
     assert config["scheduler"] is None and config["ownerSession"] is None
     assert config["repositories"][0]["name"] == "source"
