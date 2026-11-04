@@ -125,7 +125,7 @@ protect copy/ARIA, independent freshness, hidden/unmount behavior and primary ex
 
 ## Scheduler execution visibility (T1247)
 
-The toolbar Scheduler dialog is observation-only. Thirteen fixed logical definitions include
+The toolbar Scheduler dialog is observation-only. Twelve fixed logical definitions include
 inactive/never-run native and frontend jobs. It reads `get_scheduler_observations` plus
 process-memory frontend facts every two seconds **only while open**, using a completion-delayed
 read loop. Reads, opening, Close and Escape have no scheduler, preference, sync, cleanup,
@@ -134,14 +134,14 @@ merge or worker capability. It never mounts Git's effectful background projectio
 Rows use a fixed interest order: task-start/successor reconciliation → Remote CI →
 workspace state validation → automatic workspace Git → artifact Drive backup → read-only storage estimates → task worktree/scratch cleanup →
 stale dev-process cleanup → native lifecycle heartbeat → memory sampling. Conditional
-session receipt reconciliation and quiet-session liveness appear inside **Session maintenance**,
+quiet-turn status checks appear inside **Quiet-turn status checks**,
 followed by outage recovery. Current activity, latest result and timestamps never move or hide
 rows: even a Running conditional job stays in the bottom group across refresh/reopen.
 These groups describe presentation, not changed eligibility, cadence or execution priority.
 
-Session maintenance is an attention-first presentation, not an additional executing job.
-Monitoring counts distinct scoped session identities with an eligible owner; executing checks
-and retained latest results are independent. Loading and an empty observation collection do not
+Quiet-turn status checks explain why an apparently running but silent Pi turn needs a
+correlated state read. They are not general session monitoring, task progress or health.
+Executing checks and retained latest results are independent. Loading and an empty observation collection do not
 claim zero failures or health. Recorded failures and unavailable results show check type and
 session attribution even while check descriptions and routine inactive history are collapsed.
 An inactive failure or a running check's prior failure cannot be hidden by a newer peer success.
@@ -164,12 +164,12 @@ surviving disclosures; Close/reopen resets local mechanics only. Modal Tab/Shift
 visible disclosure controls, excludes hidden content and restores the opener on close. All
 these gestures remain observation-only.
 
-T1417 intentionally retains the existing shared session-event subscription lifecycle and its
-independent schedules/results: combining the receipt loop and quiet-probe deadlines would not
-simplify ownership. Receipt polling also remains immediate/1s with one request in flight:
-`taskCreatedSnapshot` and `pendingTaskReady` invoke native directory snapshots, while ordinary
-Pi events are not authoritative correlated receipt-arrival notifications. No reliable existing
-event provides equivalent reconnect/missed-delivery guarantees; no new protocol is introduced.
+T1571 removes publication/readiness polling and its observation producer. Publication and
+handoff pending/unknown/rejected/exhausted diagnostics remain in the originating Session;
+private native availability hints and finite outstanding-work recovery replace the timer.
+Quiet checks keep their independent timing/correlation/exhaustion policy. Existing bounded
+observation storage is not bulk-cleared; current and prior quiet failures remain visible
+across peer successes, modal refresh and reopen. Full app restart still starts fresh memory.
 The dialog's separate open-only 2s snapshot read is unchanged.
 
 The **Workspace state validation** row (`local-check`) validates local harness/task state
@@ -250,8 +250,8 @@ Classification follows structured owner results:
 - Git: returned skipped/partial cleanup-followup is neutral; errors fail; expected no-op or
   warning results can complete successfully without claiming a commit or healthy remote.
 - Frontend reconciliation: caught task-start/successor uncertainty supplies additive boolean
-  health facts rather than treating a resolved void thunk as success. Receipt unsupported,
-  exhaustion/disposal and quiet probe deadlines preserve their existing lifetimes. A quiet
+  health facts rather than treating a resolved void thunk as success. Quiet probe deadlines
+  and exhaustion/disposal preserve their existing lifetimes. A quiet
   send acknowledgment is not completion; only a matching valid state response completes it.
 - Process cleanup: disabled result is neutral; a resolved report containing errors fails.
   Recovery distinguishes skipped/stale requests from success. Memory requires a verified

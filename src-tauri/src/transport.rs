@@ -1294,6 +1294,8 @@ pub(crate) async fn pi_rpc_task_created_snapshot(
     session_id: String,
     acknowledged_origin: Option<String>,
     acknowledged_event_id: Option<String>,
+    inspect_only: Option<bool>,
+    app: AppHandle,
     state: State<'_, RpcGlobalState>,
     background: State<'_, crate::git_background::GitBackgroundState>,
 ) -> Result<task_created::Snapshot, String> {
@@ -1312,6 +1314,20 @@ pub(crate) async fn pi_rpc_task_created_snapshot(
         Ok(match channel {
             Some(channel) => {
                 let mut channel = channel.lock().map_err(|e| e.to_string())?;
+                if inspect_only == Some(true) {
+                    return Ok(channel.snapshot(&workspace));
+                }
+                use tauri::Emitter;
+                let notification = channel.attach_notifications(move |available| {
+                    let _ = app.emit("pi-rpc:publication-available", serde_json::json!({
+                        "sessionId": session_id, "available": available,
+                    }));
+                });
+                if notification.is_err() {
+                    let mut snapshot = channel.snapshot(&workspace);
+                    snapshot.diagnostics.push("publication-notification-unavailable: inspect the originating session; explicit reconnect may retry".into());
+                    return Ok(snapshot);
+                }
                 channel.reconcile_pending(&workspace, &|request, origin| {
                     background.reconcile_publication(&workspace, request, origin)
                 })?;
@@ -1323,6 +1339,34 @@ pub(crate) async fn pi_rpc_task_created_snapshot(
             }
             None => task_created::unsupported(),
         })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub(crate) async fn pi_rpc_task_created_acknowledge(
+    session_id: String,
+    origin: String,
+    event_id: String,
+    state: State<'_, RpcGlobalState>,
+) -> Result<(), String> {
+    let sessions = state.0.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let workspace = workspace_ops::current_workspace_root()?;
+        let channel = sessions
+            .lock()
+            .map_err(|e| e.to_string())?
+            .get(&session_id)
+            .ok_or("session-unavailable")?
+            .task_created_channel
+            .clone()
+            .ok_or("publication channel unavailable")?;
+        let result = channel
+            .lock()
+            .map_err(|e| e.to_string())?
+            .acknowledge_current(&workspace, &origin, &event_id);
+        result
     })
     .await
     .map_err(|e| e.to_string())?
@@ -1350,6 +1394,7 @@ pub(crate) async fn pi_rpc_task_ready(
             .clone()
             .ok_or("task-ready capability unavailable")?;
         let mut channel = channel.lock().map_err(|e| e.to_string())?;
+        channel.ensure_current_directory()?;
         let result = if operation == "configure" {
             channel.configure_ready(&workspace, enabled, implementation_overrides)
         } else {

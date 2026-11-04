@@ -163,7 +163,12 @@ function startSharedListener<T extends PiRpcSessionPayload>(listener: SharedPiRp
   if (listener.unlistenPromise) return listener.unlistenPromise;
   listener.unlistenPromise = listen<T>(listener.eventName, (event) => {
     const payload = event.payload;
-    const buffer = recoveryBuffers.get(payload.sessionId);
+    // Publication hints have no Pi history sequence. The attachment baseline and
+    // post-barrier authoritative drain own their separate effect fence.
+    const buffer =
+      listener.eventName === "pi-rpc:publication-available"
+        ? undefined
+        : recoveryBuffers.get(payload.sessionId);
     if (buffer) {
       if (buffer.error) return;
       const bytes = new TextEncoder().encode(JSON.stringify(payload)).byteLength;
@@ -222,6 +227,13 @@ function subscribePiRpcEvent<T extends PiRpcSessionPayload>(
     listener.unlistenPromise = null;
     if (sharedListeners.get(eventName) === listener) sharedListeners.delete(eventName);
   });
+}
+
+export function onPublicationAvailable(
+  handler: (payload: { sessionId: string; available: boolean }) => void,
+  sessionId?: string,
+): Promise<UnlistenFn> {
+  return subscribePiRpcEvent("pi-rpc:publication-available", handler, sessionId);
 }
 
 export function onPiRpcStatus(

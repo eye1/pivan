@@ -262,15 +262,15 @@ refusal without live resource deletion.
 On a disposable development/full-bridge app, `raw '{"type":"scheduler-smoke"}'`
 seeds fixed frontend observation cells visibly attributed `[fixture]`: process success,
 inactive and active recovery failures (including a Failure heading), running liveness
-with a prior failure, and receipt success,
+with a prior failure, and quiet-check success,
 inactive failure and never-run instances. This command changes
 only bounded diagnostic memory, never dispatches Redux actions, changes preferences,
 starts a job or creates a worker/request. Production rejects it; capture-only transport
 also denies it. Native rows still read actual native memory. Use these labeled fixtures
 for representative rendering, not as proof those operations ran. Repeated seeding replaces
 the same labeled cells; exit the owned smoke app afterward. The mixed session outcomes test
-Session maintenance's failure-preserving collapsed summary and per-session expanded detail;
-fixtures do not certify actual receipt delivery or liveness execution. First inspect actual unseeded
+Quiet-turn status checks' failure-preserving collapsed summary and per-session expanded detail;
+fixtures do not certify actual publication delivery or quiet-check execution. First inspect actual unseeded
 native/frontend facts and verify opening/reopening only reads snapshots. Exercise Close,
 Escape, scrolling, Settings and About; inspect captures and retain textual local records.
 

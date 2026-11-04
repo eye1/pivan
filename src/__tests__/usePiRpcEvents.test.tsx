@@ -124,6 +124,7 @@ vi.mock("../services/piRpcEvents", () => {
     onPiRpcError: subscribe("error"),
     onPiRpcToolCallUpdate: subscribe("toolCallUpdate"),
     onPiRpcWorkspaceCommands: subscribe("workspaceCommands"),
+    onPublicationAvailable: subscribe("publicationAvailable"),
   };
 });
 

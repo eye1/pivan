@@ -107,7 +107,7 @@ export function createSessionEffects(
           id: `task-created-unavailable-${cockpitSessionId}`,
           type: "warning",
           message:
-            "Task-created channel unavailable after 30 attempts. Reconnect this AI session to retry delivery.",
+            "Task publication notification or recovery is unavailable/exhausted. No work was replayed. Inspect the originating task/session, then explicitly reconnect to retry delivery.",
         }),
       );
     },

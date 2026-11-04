@@ -154,9 +154,9 @@ it("denies production fixtures and bounds dev seeding without native calls", () 
     ["network-recovery", "[fixture] failure / inactive", false, "failure", false],
     ["network-recovery", "[fixture] active failure", true, "failure", false],
     ["session-liveness", "[fixture] running", true, "failure", true],
-    ["session-receipts", "[fixture] receipt success", true, "success", false],
-    ["session-receipts", "[fixture] receipt inactive failure", false, "failure", false],
-    ["session-receipts", "[fixture] never run", true, null, false],
+    ["session-liveness", "[fixture] quiet success", true, "success", false],
+    ["session-liveness", "[fixture] quiet inactive failure", false, "failure", false],
+    ["session-liveness", "[fixture] never run", true, null, false],
   ]);
   const group = projectSessionMaintenance(projectSchedulerRows(cells, "/fixture", false));
   expect(group).toMatchObject({ failureCount: 2, monitoringCount: 3 });

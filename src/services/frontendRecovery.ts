@@ -13,7 +13,7 @@ export type { RecoveryEffectsFence } from "../shared/piRecovery";
 export async function captureRecoveryEffectsFence(
   sessionId: string,
 ): Promise<RecoveryEffectsFence> {
-  const publications = await taskCreatedSnapshot(sessionId);
+  const publications = await taskCreatedSnapshot(sessionId, undefined, true);
   const ready = publications.capable ? await pendingTaskReady(sessionId) : [];
   return {
     publications: publications.receipts.map((receipt) => receipt.eventId),

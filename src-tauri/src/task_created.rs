@@ -10,6 +10,7 @@ use std::{
 #[cfg(test)]
 use std::process::Command;
 
+mod notification;
 mod pending;
 mod publication;
 mod ready;
@@ -46,7 +47,7 @@ pub(crate) struct Snapshot {
     acknowledged_sequence: u64,
     receipts: Vec<Receipt>,
     pending_publications: Vec<pending::PendingPublication>,
-    diagnostics: Vec<String>,
+    pub(crate) diagnostics: Vec<String>,
 }
 
 pub(crate) struct Channel {
@@ -59,6 +60,8 @@ pub(crate) struct Channel {
     attempts: std::collections::HashMap<PathBuf, u8>,
     acknowledged_sequence: u64,
     invalidated: bool,
+    directory_identity: notification::Identity,
+    notification: Option<notification::Notification>,
     ready_consent: Option<bool>,
     implementation_overrides: Option<ready::ImplementationOverrides>,
 }
@@ -175,6 +178,8 @@ impl Channel {
                 bind_planner_history(&directory, &context);
                 return Ok(Some(Self {
                     session_path: context.session_path.clone(),
+                    directory_identity: notification::identity(&directory)?,
+                    notification: None,
                     directory,
                     context,
                     accepted: Default::default(),
@@ -227,6 +232,8 @@ impl Channel {
         let owner = claim(&directory)?;
         bind_planner_history(&directory, &context);
         Ok(Some(Self {
+            directory_identity: notification::identity(&directory)?,
+            notification: None,
             directory,
             session_path,
             context,
@@ -239,6 +246,51 @@ impl Channel {
             ready_consent: None,
             implementation_overrides: None,
         }))
+    }
+
+    pub(crate) fn ensure_current_directory(&self) -> Result<(), String> {
+        if self.invalidated || notification::identity(&self.directory)? != self.directory_identity {
+            return Err("publication origin unavailable or replaced".into());
+        }
+        Ok(())
+    }
+
+    pub(crate) fn attach_notifications(
+        &mut self,
+        sink: impl Fn(bool) + Send + 'static,
+    ) -> Result<(), String> {
+        self.ensure_current_directory()?;
+        if self
+            .notification
+            .as_ref()
+            .is_some_and(|watch| !watch.is_active())
+        {
+            self.notification = None;
+        }
+        if self.notification.is_none() {
+            self.notification = Some(notification::Notification::start(
+                self.directory.clone(),
+                self.directory_identity.clone(),
+                sink,
+            )?);
+        }
+        Ok(())
+    }
+
+    pub(crate) fn acknowledge_current(
+        &mut self,
+        workspace: &Path,
+        origin: &str,
+        event_id: &str,
+    ) -> Result<(), String> {
+        if self.invalidated
+            || workspace != self.context.workspace_root
+            || origin != self.context.origin
+            || notification::identity(&self.directory)? != self.directory_identity
+        {
+            return Err("publication acknowledgment origin unavailable".into());
+        }
+        self.acknowledge(event_id)
     }
 
     fn validate(
@@ -316,6 +368,7 @@ impl Channel {
 
     pub(crate) fn invalidate(&mut self) -> Result<(), String> {
         self.invalidated = true;
+        self.notification = None;
         match fs::remove_file(self.directory.join("planner-history.json")) {
             Ok(()) => Ok(()),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
@@ -332,7 +385,10 @@ impl Channel {
             pending_publications: self.pending_publications.values().cloned().collect(),
             diagnostics: vec![],
         };
-        if self.invalidated {
+        if self.invalidated
+            || notification::identity(&self.directory).ok().as_ref()
+                != Some(&self.directory_identity)
+        {
             snapshot
                 .diagnostics
                 .push("origin-session-switched: reconnect the originating guided session".into());
@@ -685,6 +741,12 @@ mod tests {
         )
         .unwrap()
         .unwrap();
+        let (hints, events) = std::sync::mpsc::channel();
+        channel
+            .attach_notifications(move |available| {
+                let _ = hints.send(available);
+            })
+            .unwrap();
         let result = Command::new("python3")
             .arg(workspace.join("scripts/agent/rh-create-task-stub.py"))
             .args([
@@ -709,6 +771,12 @@ mod tests {
             result.status.success(),
             "{}",
             String::from_utf8_lossy(&result.stderr)
+        );
+        assert!(
+            events
+                .recv_timeout(std::time::Duration::from_secs(2))
+                .unwrap(),
+            "actual helper rename must notify"
         );
         let snapshot = channel.snapshot(&workspace);
         assert!(
@@ -751,7 +819,12 @@ mod tests {
             Err("invalid-task-path")
         );
         assert!(channel.acknowledge("unknown-event").is_err());
-        channel.acknowledge(&receipt.event_id).unwrap();
+        assert!(channel
+            .acknowledge_current(&workspace, "foreign", &receipt.event_id)
+            .is_err());
+        channel
+            .acknowledge_current(&workspace, &receipt.origin, &receipt.event_id)
+            .unwrap();
         assert_eq!(channel.snapshot(&workspace).acknowledged_sequence, 1);
         let session_path = channel.session_path.clone();
         let origin = channel.context.origin.clone();

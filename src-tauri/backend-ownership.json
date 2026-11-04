@@ -459,6 +459,7 @@
       "paths": [
         "src/kanban_start.rs",
         "src/task_created/publication.rs",
+        "src/task_created/notification.rs",
         "src/task_created/pending.rs",
         "src/task_created/ready.rs",
         "src/task_created.rs",

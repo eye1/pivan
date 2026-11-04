@@ -55,17 +55,34 @@ invalidates outstanding correlation even at the same clock timestamp. Outstandin
 questions, executing tools and local compaction exclude settlement; tool results
 alone are nonterminal. Terminal events and disposal clear probe timers and safety
 state; late replies/send failures never affect newer work. There is no automatic
-abort, reconnect, prompt replay or model request. Receipt checks retain one
-request in flight, one-second cadence and the 30-failure stop. Git flush retry stays
-150ms. No RPC names, transport shapes, error wording, persistence or navigation change.
+abort, reconnect, prompt replay or model request. Git flush retry stays 150ms.
 
-T1417's Scheduler **Session maintenance** disclosure groups observations only. Both observers
-already share this subscription owner; retaining the independent receipt loop and liveness
-probe/deadline state avoids coupling unlike eligibility, exhaustion and completion semantics.
-Receipt polling is intentionally retained: the typed publication snapshot and ready-pending
-ports read native receipt/ready files, not an existing authoritative receipt-available event.
-Pi tool/done events cannot prove arrival or replace reconnect/missed-event delivery. No new
-native signal, cadence, recovery authority or lifetime extraction accompanies the grouping.
+T1571 removes the receipt/readiness interval and its Scheduler producer. A private native
+channel-directory owner emits `pi-rpc:publication-available` hints (session identity and
+availability only), never receipts or Start permission. The listener is installed before
+the initial drain; native installs its watcher before authoritative reconciliation. One
+drain runs at a time, with one dirty latch for intervening hints. Accepted facts explicitly
+persist acknowledgment via `pi_rpc_task_created_acknowledge`, without admitting another
+pending Git effect or waiting for a future notification. Existing pending/ready owners
+retain all admission, consent and at-most-once claim controls.
+
+A recovery episode permits at most 30 drains, with one-second retries only while reads
+fail or known work remains (validation, task visibility or pending publication). Exhaustion
+is an originating-session warning. New relevant native hints or explicit reattachment can
+re-arm; Pi activity/statistics/quiet checks cannot. Settled idle subscriptions do no receipt
+IO. Silent loss with no outstanding work is discovered on explicit reconnect/reattachment,
+not instantaneously. Notification failure requests a bounded authoritative rescan; failed
+setup is unavailable, never unsupported success or a permanent fallback poll. macOS watches
+one directory vnode, no ancestor/recursive watch; portable notification is nonrecursive.
+Directory identity, lifetime teardown and a 512-entry change-only inventory bound resources;
+ack/config/temporary writes cannot feed an acknowledgment loop.
+
+Scheduler now presents **Quiet-turn status checks** only. Per-session current/prior failures,
+unknowns and disclosure/focus behavior remain observation-only. Publication/handoff failures
+stay in originating Session diagnostics, not a fabricated recurring job. Older apps keep
+their old polling behavior; publication-v1 helper records and standalone CLI are unchanged.
+Source delivery requires a matching app bundle for the new native/frontend commands; it is
+not installation or backfilled consent.
 
 The shared transport releases session handlers and its failed setup promise when a
 native listener registration rejects, preserving the original error. A later explicit

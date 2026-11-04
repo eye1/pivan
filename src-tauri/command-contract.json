@@ -104,9 +104,12 @@
     "session_id",
     "acknowledged_origin",
     "acknowledged_event_id",
+    "inspect_only",
+    "app",
     "state",
     "background"
   ],
+  "pi_rpc_task_created_acknowledge": ["session_id", "origin", "event_id", "state"],
   "pi_rpc_task_ready": [
     "session_id",
     "operation",

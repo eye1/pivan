@@ -37,7 +37,6 @@ export function createSessionEventContext(options: {
   } = options;
   return {
     observations: {
-      receipts: observeJob("session-receipts", workspaceRoot ?? null, sessionId),
       liveness: observeJob("session-liveness", workspaceRoot ?? null, sessionId),
     },
     sessionId,

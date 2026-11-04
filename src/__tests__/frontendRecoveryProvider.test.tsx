@@ -351,7 +351,7 @@ describe("fresh document with the real provider and session event workflow", () 
       expect(store.getState().piRpc.sessions.hidden.sessionCost).toBe(0.75);
       expect(store.getState().piRpc.sessions.survivor.sessionCost).toBe(0);
       expect(store.getState().harness.liveCockpitSessionId).toBe(24);
-      expect(getPiRpcListenerCounts()).toEqual({ sharedListeners: 22, handlerRegistrations: 44 });
+      expect(getPiRpcListenerCounts()).toEqual({ sharedListeners: 23, handlerRegistrations: 46 });
       assertReadOnlyAttachment();
       mounted.unmount();
       stop?.();
@@ -536,7 +536,7 @@ describe("fresh document with the real provider and session event workflow", () 
           ),
       ).toBe(true),
     );
-    expect(getPiRpcListenerCounts()).toEqual({ sharedListeners: 22, handlerRegistrations: 22 });
+    expect(getPiRpcListenerCounts()).toEqual({ sharedListeners: 23, handlerRegistrations: 23 });
     assertReadOnlyAttachment();
   });
 
@@ -559,7 +559,7 @@ describe("fresh document with the real provider and session event workflow", () 
           (item) => item.type === "text" && item.delta === "Original history",
         ),
     ).toHaveLength(1);
-    expect(getPiRpcListenerCounts()).toEqual({ sharedListeners: 22, handlerRegistrations: 22 });
+    expect(getPiRpcListenerCounts()).toEqual({ sharedListeners: 23, handlerRegistrations: 23 });
     assertReadOnlyAttachment();
   });
 });
