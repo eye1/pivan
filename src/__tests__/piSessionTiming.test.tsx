@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   projectSessionTiming,
@@ -449,15 +449,18 @@ describe("exclusive current-connection timing", () => {
       questionId: null,
     })!;
     const view = render(<CockpitCallStatistics timing={finalWait} />);
-    expect(screen.getByText("Idle").nextElementSibling?.textContent).toBe("2s");
-    expect(screen.getByText("Idle").parentElement?.title).toContain("Completed");
+    expect(screen.getByText("Idle").nextElementSibling?.textContent).toBe("2s (66.7%)");
+    fireEvent.focus(screen.getByText("Idle").parentElement!);
+    expect(screen.getByRole("tooltip")).toHaveTextContent(
+      "Completed connected operator waits only.",
+    );
     expect(screen.queryByText("Timing details")).toBeNull();
     act(() => vi.advanceTimersByTime(90000));
-    expect(screen.getByText("Idle").nextElementSibling?.textContent).toBe("2s");
+    expect(screen.getByText("Idle").nextElementSibling?.textContent).toBe("2s (66.7%)");
     view.unmount();
     act(() => vi.advanceTimersByTime(90000));
     render(<CockpitCallStatistics timing={finalWait} />);
-    expect(screen.getByText("Idle").nextElementSibling?.textContent).toBe("2s");
+    expect(screen.getByText("Idle").nextElementSibling?.textContent).toBe("2s (66.7%)");
   });
 
   it("accepts validated native first-output facts, rejects stale observations and isolates sessions", () => {
@@ -505,21 +508,23 @@ describe("exclusive current-connection timing", () => {
     expect(row.textContent).toContain("$0.00");
     expect(
       row.querySelectorAll(".cockpit-call-statistics-metrics dt, .cockpit-timing dt"),
-    ).toHaveLength(12);
+    ).toHaveLength(7);
     expect(row.querySelectorAll(".cockpit-context-composition dt")).toHaveLength(10);
-    // Six metrics, chart, Total and five timing entries, plus all ten
-    // unknown context rows; removed Used and freshness add no focus stop.
-    expect(row.querySelectorAll('[tabindex="0"]')).toHaveLength(23);
+    // Six metrics, chart and Total, plus all ten unknown context rows;
+    // exactly-zero timing rows add no focus stop.
+    expect(row.querySelectorAll('[tabindex="0"]')).toHaveLength(18);
     expect(row.querySelector(".cockpit-call-statistics-storage")).toBeNull();
     expect(screen.queryByText("Timing details")).toBeNull();
     expect(row.querySelector("details, summary")).toBeNull();
     expect(row.querySelector("[aria-live]")).toBeNull();
     act(() => vi.advanceTimersByTime(2000));
-    expect(screen.getByText("Model stream").nextElementSibling?.textContent).toBe("2s");
+    expect(screen.getByText("Model stream").nextElementSibling?.textContent).toBe("2s (100.0%)");
     view.unmount();
     act(() => vi.advanceTimersByTime(90000));
     render(<CockpitCallStatistics timing={timing} />);
-    expect(screen.getByText("Model stream").nextElementSibling?.textContent).toBe("1m 32s");
+    expect(screen.getByText("Model stream").nextElementSibling?.textContent).toBe(
+      "1m 32s (100.0%)",
+    );
     expect(screen.getByText("Total").nextElementSibling?.textContent).toBe("—");
   });
 });
