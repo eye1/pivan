@@ -132,8 +132,8 @@ process-memory frontend facts every two seconds **only while open**, using a com
 read loop. Reads, opening, Close and Escape have no scheduler, preference, sync, cleanup,
 merge or worker capability. It never mounts Git's effectful background projection.
 
-Rows use a fixed interest order: Remote CI → workspace state validation → automatic
-workspace Git → artifact Drive backup → read-only storage estimates → task worktree/scratch cleanup →
+Rows use a fixed interest order: workspace state validation → automatic workspace Git →
+Remote CI → artifact Drive backup → task worktree/scratch cleanup → read-only storage estimates →
 stale dev-process cleanup → native lifecycle heartbeat → memory sampling → **Task launch queue**.
 Conditional quiet-turn checks appear inside **Quiet-turn status checks**, with no Network
 recovery job (T1573). Current activity, latest result and timestamps never move or hide rows:

@@ -245,15 +245,8 @@ export function createObservationRegistry(retiredLimit = 32) {
   };
 }
 
-/** Static interest order, not execution priority: CI, state/Git, diagnostics, queue/session. */
+/** Static interest order, not execution priority: state/Git, CI, diagnostics, queue/session. */
 export const SCHEDULER_JOBS = [
-  {
-    id: "remote-ci",
-    label: "Remote CI monitor",
-    owner: "native",
-    schedule: "Immediate; minimum 60s while task-linked requests exist",
-    description: "Execution health is separate from observed CI verdicts.",
-  },
   {
     id: "local-check",
     label: "Workspace state validation",
@@ -270,6 +263,13 @@ export const SCHEDULER_JOBS = [
     description: "One cleanup-then-pull job. Explicit Git requests are not automatic runs.",
   },
   {
+    id: "remote-ci",
+    label: "Remote CI monitor",
+    owner: "native",
+    schedule: "Immediate; minimum 60s while task-linked requests exist",
+    description: "Execution health is separate from observed CI verdicts.",
+  },
+  {
     id: "artifact-backup",
     label: "Artifact Drive backup",
     owner: "native",
@@ -278,20 +278,20 @@ export const SCHEDULER_JOBS = [
       "Opt-in selected-workspace folder copy with verified replacement, no remote deletion. Configure in Settings; dialog reads never request a backup.",
   },
   {
-    id: "storage-usage",
-    label: "Storage usage estimates",
-    owner: "native",
-    schedule: "Initial; 5 min after completion",
-    description:
-      "Allocated-space estimates, not atomic totals or reclaimable space. Reused roots keep their original measurement times. Opening Files or Scheduler never requests a scan.",
-  },
-  {
     id: "retention",
     label: "Task worktree, scratch and origin cleanup",
     owner: "native",
     schedule: "Immediate at open/resume; hourly after completion",
     description:
       "Automatically removes eligible source worktrees, scratch and origin-only feature branches using the installation-wide periods saved in App Settings, measured from current canonical Closed at. Defaults: worktrees and positively registered disposable scratch six hours; evidence, default and unclassified scratch and origin branches seven days, under independent safety rules. Each sweep captures its periods; saving settings does not run or accelerate cleanup. Missing or invalid closure dates retain resources. Local branch refs and whole workspace folders are preserved. Success may mean nothing was eligible to remove.",
+  },
+  {
+    id: "storage-usage",
+    label: "Storage usage estimates",
+    owner: "native",
+    schedule: "Initial; 5 min after completion",
+    description:
+      "Allocated-space estimates, not atomic totals or reclaimable space. Reused roots keep their original measurement times. Opening Files or Scheduler never requests a scan.",
   },
   {
     id: "process-cleanup",
