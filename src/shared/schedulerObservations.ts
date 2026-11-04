@@ -1,4 +1,17 @@
 type ExecutionOutcome = "success" | "failure" | "cancelled" | "unavailable" | "incomplete";
+export interface StorageRefreshFacts {
+  version: 1;
+  mode: "bootstrap" | "maintenance";
+  discovered: number;
+  refreshed: number;
+  reused: number;
+  removed: number;
+  pending: number;
+  deferred: number;
+  diagnostics: { rootId: string; cause: string }[];
+  cacheState: string;
+  cacheWriteError: boolean;
+}
 interface StorageAttempt {
   /** Missing on legacy strict-sweep attempts. */
   sampling?: "best-effort-v1";
@@ -18,11 +31,19 @@ interface StorageAttempt {
     | "depth-bound"
     | "numeric-overflow"
     | "cancelled"
-    | "proof-unavailable-or-incomplete";
+    | "proof-unavailable-or-incomplete"
+    | "no-work"
+    | "io-error"
+    | "unsafe-descendant"
+    | "overlapping-root"
+    | "device-changed"
+    | "catalog-error"
+    | "cache-invalid";
   steps: number;
   coveredSteps: number;
   sharedInodes: number;
   unresolvedShared: number;
+  refresh?: StorageRefreshFacts;
 }
 interface JobAttempt {
   id: number;

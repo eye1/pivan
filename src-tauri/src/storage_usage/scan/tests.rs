@@ -445,6 +445,7 @@ fn checked_allocations_cannot_cross_json_integer_precision() {
         Node {
             device: 1,
             inode: 1,
+            birth: None,
             blocks: Some(MAX_BYTES),
             directory: false,
             regular: true,
@@ -457,6 +458,7 @@ fn checked_allocations_cannot_cross_json_integer_precision() {
         Node {
             device: 1,
             inode: 2,
+            birth: None,
             blocks: Some(512),
             directory: false,
             regular: true,

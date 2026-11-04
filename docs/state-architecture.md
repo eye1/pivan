@@ -208,9 +208,11 @@ frontend refreshes and cannot stop a replacement; already-started native work is
 not cancelled. Retention stays an app selected-workspace lifetime adapter.
 
 T1512 adds `workspace.storageUsage` as the sole transient frontend projection of
-native read-only storage snapshots and transport errors. The app-lifetime passive
+native measured-content-read-only storage snapshots and transport errors. The app-lifetime passive
 reader rejects disposed/foreign/old-generation IO; panes only render it. Native
-workspace lifetime, not React mounts or observation reads, owns scans. Details:
+workspace lifetime, not React mounts or observation reads, owns scans and T1566's
+scope-bound derived cache/lifecycle policy. Renderer state remains transient; no UI
+refresh or persistence scheduler is introduced. Details:
 [Files storage estimates](workspace-browsing.md#files-storage-estimates-t1512).
 
 ## Editor document boundary
