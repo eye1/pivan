@@ -131,13 +131,28 @@ process-memory frontend facts every two seconds **only while open**, using a com
 read loop. Reads, opening, Close and Escape have no scheduler, preference, sync, cleanup,
 merge or worker capability. It never mounts Git's effectful background projection.
 
-Rows use a fixed interest order: task-start/successor reconciliation → Remote CI →
-workspace state validation → automatic workspace Git → artifact Drive backup → read-only storage estimates → task worktree/scratch cleanup →
-stale dev-process cleanup → native lifecycle heartbeat → memory sampling. Conditional
-quiet-turn status checks appear inside **Quiet-turn status checks**,
-followed by outage recovery. Current activity, latest result and timestamps never move or hide
-rows: even a Running conditional job stays in the bottom group across refresh/reopen.
-These groups describe presentation, not changed eligibility, cadence or execution priority.
+Rows use a fixed interest order: Remote CI → workspace state validation → automatic
+workspace Git → artifact Drive backup → read-only storage estimates → task worktree/scratch cleanup →
+stale dev-process cleanup → native lifecycle heartbeat → memory sampling → **Task launch queue**.
+Conditional quiet-turn checks appear inside **Quiet-turn status checks**, followed by outage
+recovery. Current activity, latest result and timestamps never move or hide rows: even a
+Running conditional job stays in the bottom group across refresh/reopen. These groups
+describe presentation, not changed eligibility, cadence or execution priority.
+
+**Task launch queue** (`task-reconcile`) processes already-authorized task-start and
+successor requests through normal launch gates. Its immediate/2s, one-in-flight loop is
+unchanged. Active reconciliation owners are not active tasks; Current queue check and
+Latest queue check describe loop attempts, not individual launches. Success means only
+that the check completed, not that a task launched, is ready, or the queue is empty.
+Queue depth and individual launch status are unavailable in these observations. Failure
+can include an uncertain launch, but request-specific reasons are unavailable here:
+inspect retained request/session evidence rather than blindly retrying. Latest outcome,
+start, duration and owner stay visible while running/inactive; retained non-success
+results from other owners remain visible even behind a newer peer success. Missing
+outcomes display unavailable. This is not a failure archive: normal per-instance latest
+replacement still applies, and earlier successful check times are not retained after a
+later failure. No completion observed is unknown history, not an empty or healthy queue.
+Scheduler does not create requests or invoke reconciliation.
 
 Quiet-turn status checks explain why an apparently running but silent Pi turn needs a
 correlated state read. They are not general session monitoring, task progress or health.
@@ -194,13 +209,15 @@ troubleshoot native-app lifecycle gaps. Success means the entry was written, not
 responsiveness or task health; it does not restart or recover sessions or jobs. These
 explanations change presentation only, not either job's execution or safety rules.
 
-**Storage usage estimates** (`storage-usage`, T1512) is a distinct native read-only
-job: initial observation, then five minutes after completion, with one cancellable
+**Storage usage estimates** (`storage-usage`, T1512/T1566) is a distinct native
+measured-content-read-only job with owned derived-cache writes: initial observation, then five minutes after completion, with one cancellable
 bounded cycle across workspace generations. Useful budget-limited traversal
 progress is **Incomplete**, not Failure or a complete total. Success requires all six
 raw categories to finish estimated coverage; ordinary descendant churn does not
 invalidate it or require two equal sweeps. IO/admission/resource/depth/numeric errors remain
-Failure, unavailable scratch proof remains Unavailable, and cancellation is neutral.
+Failure; historical unavailable scratch proof remains Unavailable, and cancellation
+is neutral. Compatible complete cached roots can be reused without traversal;
+Success is not proof of a new measurement of every root.
 Captured `storageUsage` detail belongs to the exact attempt/generation: collection
 stage, primary stopping cause, cycle/walk work counts, shared identities and unresolved
 ownership count. Optional `sampling: best-effort-v1` distinguishes current interval
@@ -211,7 +228,14 @@ not a verified equality or lower bound. Missing historical sampling keeps legacy
 verification/invalidation interpretation and never fabricates churn. It is never inferred from elapsed seconds or a later
 Files snapshot. Missing legacy detail stays explicitly unavailable; malformed detail
 is rejected by the typed transport. These storage-only facts do not reclassify
-heartbeat, validation, cleanup or any other job. Files and Scheduler reads cannot request scans. See
+heartbeat, validation, cleanup or any other job. Versioned `refresh` facts distinguish
+bootstrap/maintenance and exact-attempt refreshed/reused/removed/pending/deferred
+counts, opaque bounded root diagnostics, oldest observation and cache state.
+Only valid v1 best-effort bootstrap facts admit up to 10M steps; maintenance caps at
+500k and legacy detail retains its prior 2M bound. Cache write/lease degradation is
+separate from traversal failure: valid memory/previous disk samples remain usable,
+and the owner retries persistence without demanding a rescan. Root IDs expose no
+paths, task text, credentials or control authority. Files and Scheduler reads cannot request scans. See
 [Files storage estimates](workspace-browsing.md#files-storage-estimates-t1512).
 
 `shared/schedulerObservations.ts` owns the framework-free observation contract, bounded

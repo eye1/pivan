@@ -26,6 +26,13 @@ const STORAGE_CAUSES = {
   "numeric-overflow": "Allocation overflow",
   "proof-unavailable-or-incomplete": "Scratch proof unavailable or incomplete",
   cancelled: "Cancelled",
+  "no-work": "No roots due; reused measurements keep their original ages",
+  "unsafe-descendant": "Unsafe descendant isolated; other roots continue",
+  "overlapping-root": "Overlapping physical roots rejected",
+  "device-changed": "Physical device changed",
+  "io-error": "Filesystem I/O error; safe readings retained",
+  "catalog-error": "Catalog incomplete",
+  "cache-invalid": "Invalid derived checkpoint rejected",
 } as const;
 function timestamp(value: number | null | undefined) {
   return value == null ? "—" : new Date(value).toLocaleString();
@@ -39,8 +46,8 @@ function Completion({
 }) {
   return attempt ? (
     <>
-      <span className={`scheduler-result scheduler-result--${attempt.outcome}`}>
-        {attempt.outcome}
+      <span className={`scheduler-result scheduler-result--${attempt.outcome ?? "unavailable"}`}>
+        {attempt.outcome ?? "unavailable"}
       </span>{" "}
       · started {timestamp(attempt.startedAt)} · executed in{" "}
       {schedulerExecutionDuration(attempt.startedAt, attempt.finishedAt)}
@@ -51,6 +58,15 @@ function Completion({
   );
 }
 function JobRow({ row }: { row: SchedulerRow }) {
+  const isQueue = row.id === "task-reconcile";
+  const retainedQueueResults = isQueue
+    ? row.instances.filter(
+        (cell) =>
+          cell.latest &&
+          cell.latest.outcome !== "success" &&
+          !(cell.instance === row.latest?.instance && cell.latest.id === row.latest.attempt.id),
+      )
+    : [];
   return (
     <article className="scheduler-job" aria-label={row.label}>
       <div className="scheduler-job-heading">
@@ -66,28 +82,35 @@ function JobRow({ row }: { row: SchedulerRow }) {
           <dd>{row.schedule}</dd>
         </div>
         <div>
-          <dt>Active instances</dt>
+          <dt>{isQueue ? "Active reconciliation owners" : "Active instances"}</dt>
           <dd>
             {row.activeCount}
             {row.activeCount === 0 ? " — no eligible owner active for this scope" : ""}
           </dd>
         </div>
-        {row.running.length > 0 && (
+        {(isQueue || row.running.length > 0) && (
           <div>
-            <dt>Current run</dt>
+            <dt>{isQueue ? "Current queue check" : "Current run"}</dt>
             <dd>
-              {row.running
-                .slice(0, 4)
-                .map((cell) => `${cell.instance}: ${timestamp(cell.current?.startedAt)}`)
-                .join("; ")}
+              {row.running.length
+                ? row.running
+                    .slice(0, 4)
+                    .map((cell) => `${cell.instance}: ${timestamp(cell.current?.startedAt)}`)
+                    .join("; ")
+                : "No queue check running"}
             </dd>
           </div>
         )}
         <div>
-          <dt>Latest execution</dt>
+          <dt>{isQueue ? "Latest queue check" : "Latest execution"}</dt>
           <dd>
             {row.latest ? (
-              <Completion attempt={row.latest.attempt} instance={row.latest.instance} />
+              <Completion
+                attempt={row.latest.attempt}
+                instance={isQueue ? `owner ${row.latest.instance}` : row.latest.instance}
+              />
+            ) : isQueue ? (
+              "No completed queue check observed; history unavailable."
             ) : row.state === "Unavailable" ? (
               "Unavailable"
             ) : (
@@ -95,7 +118,26 @@ function JobRow({ row }: { row: SchedulerRow }) {
             )}
           </dd>
         </div>
+        {retainedQueueResults.map((cell) => (
+          <div key={cell.instance}>
+            <dt>Retained queue check</dt>
+            <dd>
+              <Completion attempt={cell.latest} instance={`owner ${cell.instance}`} />
+              {cell.active ? " · Owner active" : " · Owner inactive"}
+            </dd>
+          </div>
+        ))}
       </dl>
+      {isQueue && (
+        <p className="scheduler-attempt-detail">
+          Owners reconcile requests; they are not active tasks. Queue depth and individual launch
+          status are unavailable in these observations. Failure can include an uncertain launch;
+          request-specific details are unavailable here. Review retained request/session evidence,
+          not a blind retry.
+          {row.latest?.attempt.outcome !== "success" &&
+            " Earlier successful check times are not retained here."}
+        </p>
+      )}
       {row.id === "storage-usage" && (
         <p className="scheduler-attempt-detail">
           {row.latest?.attempt.storageUsage ? (
@@ -109,9 +151,33 @@ function JobRow({ row }: { row: SchedulerRow }) {
                 : STORAGE_CAUSES[row.latest.attempt.storageUsage.cause]}
               . Stage: {row.latest.attempt.storageUsage.stage};{" "}
               {row.latest.attempt.storageUsage.steps.toLocaleString()} work steps this cycle,{" "}
-              {row.latest.attempt.storageUsage.coveredSteps.toLocaleString()} in this sweep;{" "}
-              {row.latest.attempt.storageUsage.sharedInodes.toLocaleString()} shared identities,{" "}
+              {row.latest.attempt.storageUsage.coveredSteps.toLocaleString()}{" "}
+              {row.latest.attempt.storageUsage.refresh
+                ? "in the longest active root cursor"
+                : "in this sweep"}
+              ; {row.latest.attempt.storageUsage.sharedInodes.toLocaleString()} shared identities,{" "}
               {row.latest.attempt.storageUsage.unresolvedShared.toLocaleString()} unresolved.
+              {row.latest.attempt.storageUsage.refresh && (
+                <>
+                  {" "}
+                  {row.latest.attempt.storageUsage.refresh.mode}:{" "}
+                  {row.latest.attempt.storageUsage.refresh.discovered} roots;{" "}
+                  {row.latest.attempt.storageUsage.refresh.refreshed} refreshed,{" "}
+                  {row.latest.attempt.storageUsage.refresh.reused} reused,{" "}
+                  {row.latest.attempt.storageUsage.refresh.removed} removed,{" "}
+                  {row.latest.attempt.storageUsage.refresh.pending} pending,{" "}
+                  {row.latest.attempt.storageUsage.refresh.deferred} lifecycle hints deferred.
+                  Cache: {row.latest.attempt.storageUsage.refresh.cacheState}.
+                  {row.latest.attempt.storageUsage.refresh.cacheWriteError &&
+                    " Cache write failed; measurements remain memory-only."}
+                  {row.latest.attempt.storageUsage.refresh.diagnostics.map((diagnostic) => (
+                    <span key={diagnostic.rootId}>
+                      {" "}
+                      {diagnostic.rootId}: {diagnostic.cause}.
+                    </span>
+                  ))}
+                </>
+              )}
               {row.latest.attempt.storageUsage.churnObserved &&
                 " Descendant churn observed; safe samples retained."}
               {row.latest.attempt.storageUsage.sampling === "best-effort-v1" &&

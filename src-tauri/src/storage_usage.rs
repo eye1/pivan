@@ -1,6 +1,7 @@
 //! Selected-workspace read-only measurement owner. One native thread serializes
 //! all generations, independently of Files visibility and mutating schedulers.
 mod scan;
+use crate::scheduler_observations::StorageRefreshFacts as RefreshFacts;
 use serde::Serialize;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -21,6 +22,8 @@ pub(crate) struct Category {
     retained: bool,
     stale: bool,
     reasons: Vec<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    provenance: Option<scan::Provenance>,
     #[serde(skip)]
     attempted: bool,
     #[serde(skip)]
@@ -52,6 +55,7 @@ impl Category {
             retained: false,
             stale: false,
             reasons: vec![],
+            provenance: None,
             attempted: true,
             attempt_order: 0,
         }
@@ -100,6 +104,11 @@ fn merge_category(previous: &Category, mut next: Category, at: i64, attempt: u64
     } else {
         previous.attempt_order
     };
+    if next.provenance.is_some() {
+        // The root owner has already reconciled retained and mixed-age samples.
+        // Passive publication must not stamp them with this attempt's time.
+        return next;
+    }
     next.observed_at = next.allocated_bytes.map(|_| at);
     // Retain complete readings during incomplete attempts, with their original
     // time. Partial interval samples are not lower bounds: prefer recency, not max.
@@ -126,6 +135,8 @@ pub(crate) struct Snapshot {
     // Transient sample semantics, not retention registration or a durable schema.
     scratch_definition: &'static str,
     categories: [Category; 6],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    refresh: Option<RefreshFacts>,
     error: Option<String>,
 }
 #[derive(Default)]
@@ -166,6 +177,7 @@ impl StorageUsageState {
             duration_ms: 0,
             scratch_definition: "physical-v1",
             categories: std::array::from_fn(|_| Category::unknown()),
+            refresh: None,
             error: None,
         });
         if !state.worker_started {
@@ -210,10 +222,17 @@ impl StorageUsageState {
                 state.snapshot.clone().map(|mut snapshot| {
                     let now = chrono::Utc::now().timestamp_millis();
                     for row in &mut snapshot.categories {
-                        row.stale = row.retained
-                            || row
-                                .observed_at
-                                .is_some_and(|at| now.saturating_sub(at) >= 600_000);
+                        row.stale = if let Some(provenance) = &row.provenance {
+                            row.stale
+                                || provenance.native_due.is_some_and(|at| Instant::now() >= at)
+                                || provenance.due_at.is_some_and(|at| now >= at)
+                                || provenance.oldest_at.is_some_and(|at| at > now)
+                        } else {
+                            row.retained
+                                || row
+                                    .observed_at
+                                    .is_some_and(|at| now.saturating_sub(at) >= 600_000)
+                        };
                     }
                     snapshot.stale = state
                         .next_at
@@ -343,6 +362,7 @@ fn run_with<R: Into<scan::Cycle>>(
             scratch_definition: "physical-v1",
             error: (!complete).then(|| "Some allocated usage is incomplete or unavailable; estimates are not complete totals.".into()),
             categories,
+            refresh: cycle.refresh.clone(),
         });
         observer.finish_storage(
             attempt,
@@ -356,6 +376,7 @@ fn run_with<R: Into<scan::Cycle>>(
                 covered_steps: cycle.covered_steps,
                 shared_inodes: cycle.shared_inodes,
                 unresolved_shared: cycle.unresolved_shared,
+                refresh: cycle.refresh,
             },
         );
         owner.wake.notify_all();
@@ -610,6 +631,82 @@ mod tests {
         assert!(snapshot.categories[0].stale);
         assert!(!snapshot.categories[1].stale);
         assert!(!snapshot.categories[2].stale);
+    }
+    #[test]
+    fn lifecycle_provenance_keeps_old_within_policy_values_and_passive_clock_facts() {
+        let owner = StorageUsageState::default();
+        owner.0.state.lock().unwrap().worker_started = true;
+        owner.select(PathBuf::from("/fixture/A")).unwrap();
+        let now = chrono::Utc::now().timestamp_millis();
+        let provenance = scan::Provenance {
+            version: 1,
+            oldest_at: Some(now - 12 * 3_600_000),
+            newest_at: Some(now - 3_600_000),
+            due_at: Some(now + 12 * 3_600_000),
+            roots: 2,
+            unknown_roots: 0,
+            reused_roots: 2,
+            historical_roots: 0,
+            native_due: None,
+            clock_uncertain: false,
+        };
+        let next = Category {
+            allocated_bytes: Some(8192),
+            observed_at: provenance.oldest_at,
+            provenance: Some(provenance),
+            status: "partial",
+            retained: true,
+            ..Category::empty()
+        };
+        let merged = merge_category(
+            &Category {
+                allocated_bytes: Some(4096),
+                ..Category::empty()
+            },
+            next,
+            now,
+            1,
+        );
+        assert_eq!(merged.allocated_bytes, Some(8192));
+        assert_eq!(merged.observed_at, Some(now - 12 * 3_600_000));
+        {
+            let mut state = owner.0.state.lock().unwrap();
+            let snapshot = state.snapshot.as_mut().unwrap();
+            snapshot.categories[0] = Category {
+                retained: false,
+                status: "complete",
+                ..merged
+            };
+        }
+        let value = owner.snapshot().unwrap().unwrap();
+        assert!(!value.categories[0].stale);
+        assert_eq!(value.categories[0].observed_at, Some(now - 12 * 3_600_000));
+        {
+            let mut state = owner.0.state.lock().unwrap();
+            state.snapshot.as_mut().unwrap().categories[0]
+                .provenance
+                .as_mut()
+                .unwrap()
+                .oldest_at = Some(now + 3_600_000);
+        }
+        assert!(owner.snapshot().unwrap().unwrap().categories[0].stale);
+        {
+            let mut state = owner.0.state.lock().unwrap();
+            let provenance = state.snapshot.as_mut().unwrap().categories[0]
+                .provenance
+                .as_mut()
+                .unwrap();
+            provenance.oldest_at = Some(now - 12 * 3_600_000);
+            provenance.native_due = Some(Instant::now() - Duration::from_millis(1));
+        }
+        let value = owner.snapshot().unwrap().unwrap();
+        assert!(value.categories[0].stale);
+        assert!(
+            serde_json::to_value(value).unwrap()["categories"][0]["provenance"]
+                .get("nativeDue")
+                .is_none()
+        );
+        assert!(owner.0.state.lock().unwrap().next_at.is_none());
     }
     #[test]
     fn passive_reads_do_not_start_or_schedule() {

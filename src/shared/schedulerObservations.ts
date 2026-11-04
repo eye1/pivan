@@ -1,4 +1,17 @@
 type ExecutionOutcome = "success" | "failure" | "cancelled" | "unavailable" | "incomplete";
+export interface StorageRefreshFacts {
+  version: 1;
+  mode: "bootstrap" | "maintenance";
+  discovered: number;
+  refreshed: number;
+  reused: number;
+  removed: number;
+  pending: number;
+  deferred: number;
+  diagnostics: { rootId: string; cause: string }[];
+  cacheState: string;
+  cacheWriteError: boolean;
+}
 interface StorageAttempt {
   /** Missing on legacy strict-sweep attempts. */
   sampling?: "best-effort-v1";
@@ -18,11 +31,19 @@ interface StorageAttempt {
     | "depth-bound"
     | "numeric-overflow"
     | "cancelled"
-    | "proof-unavailable-or-incomplete";
+    | "proof-unavailable-or-incomplete"
+    | "no-work"
+    | "io-error"
+    | "unsafe-descendant"
+    | "overlapping-root"
+    | "device-changed"
+    | "catalog-error"
+    | "cache-invalid";
   steps: number;
   coveredSteps: number;
   sharedInodes: number;
   unresolvedShared: number;
+  refresh?: StorageRefreshFacts;
 }
 interface JobAttempt {
   id: number;
@@ -166,15 +187,8 @@ export function createObservationRegistry(retiredLimit = 32) {
   };
 }
 
-/** Static scan order: workspace task/CI, state/Git, maintenance, diagnostics, session/outage. */
+/** Static interest order, not execution priority: CI, state/Git, diagnostics, queue/session/outage. */
 export const SCHEDULER_JOBS = [
-  {
-    id: "task-reconcile",
-    label: "Task-start / successor reconciliation",
-    owner: "frontend",
-    schedule: "Immediate then 2s; one attempt in flight",
-    description: "Reconciles existing requests; dialog reads cannot create requests.",
-  },
   {
     id: "remote-ci",
     label: "Remote CI monitor",
@@ -243,6 +257,14 @@ export const SCHEDULER_JOBS = [
     owner: "frontend",
     schedule: "60s after completion",
     description: "Verified footprint collection; the age-display clock is not a job.",
+  },
+  {
+    id: "task-reconcile",
+    label: "Task launch queue",
+    owner: "frontend",
+    schedule: "Immediate then 2s; one attempt in flight",
+    description:
+      "Processes already-authorized task-start and successor requests through normal launch gates. Success means the queue check completed, not that a task launched, is ready, or the queue is empty.",
   },
   {
     id: "session-liveness",

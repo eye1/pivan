@@ -28,9 +28,9 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
 });
-function renderDialog(onClose = vi.fn()) {
+function renderDialog(onClose = vi.fn(), root: string | null = "/scheduler-fixture") {
   const store = createTestStore();
-  store.dispatch(workspaceLoaded(makeWorkspaceSummary({ root: "/scheduler-fixture" })));
+  if (root) store.dispatch(workspaceLoaded(makeWorkspaceSummary({ root })));
   return { ...renderWithProviders(<SchedulerDialog onClose={onClose} />, { store }), onClose };
 }
 it("renders all definitions and actual facts collected with the modal closed; reopen/read/dispose request only snapshots", async () => {
@@ -51,9 +51,7 @@ it("renders all definitions and actual facts collected with the modal closed; re
   expect(row.queryByText(/· finished/)).not.toBeInTheDocument();
   expect(row.getByText(/120s minimum/)).toBeInTheDocument();
   expect(
-    within(
-      screen.getByRole("article", { name: "Task-start / successor reconciliation" }),
-    ).getByText("failure"),
+    within(screen.getByRole("article", { name: "Task launch queue" })).getByText("failure"),
   ).toBeInTheDocument();
   expect(screen.getAllByRole("article")).toHaveLength(12);
   expect(screen.getByRole("article", { name: "Storage usage estimates" })).toHaveTextContent(
@@ -73,9 +71,7 @@ it("renders all definitions and actual facts collected with the modal closed; re
   const reopened = renderDialog();
   await waitFor(() =>
     expect(
-      within(
-        screen.getByRole("article", { name: "Task-start / successor reconciliation" }),
-      ).getByText("failure"),
+      within(screen.getByRole("article", { name: "Task launch queue" })).getByText("failure"),
     ).toBeInTheDocument(),
   );
   fireEvent.click(screen.getByRole("button", { name: "Close" }));
@@ -518,7 +514,6 @@ it("separates unavailable native collection, inactive inventory and previous fro
 it("keeps DOM interest order across polling, conditional activity, unavailable collection and reopen", async () => {
   vi.useFakeTimers();
   const expected = [
-    "Task-start / successor reconciliation",
     "Remote CI monitor",
     "Workspace state validation",
     "Automatic workspace Git",
@@ -528,6 +523,7 @@ it("keeps DOM interest order across polling, conditional activity, unavailable c
     "Stale dev-process cleanup",
     "Native lifecycle heartbeat",
     "Memory snapshot sampling",
+    "Task launch queue",
     "Quiet-turn status checks",
     "Network recovery",
   ];
@@ -542,6 +538,7 @@ it("keeps DOM interest order across polling, conditional activity, unavailable c
     assertOrder();
   };
   const observer = observeJob("network-recovery", "/scheduler-fixture", "[fixture] outage");
+  const queue = observeJob("task-reconcile", "/scheduler-fixture", "[fixture] order");
   try {
     const view = renderDialog();
     assertOrder(); // Initial loading/unavailable projection.
@@ -549,6 +546,14 @@ it("keeps DOM interest order across polling, conditional activity, unavailable c
       await Promise.resolve();
     });
     assertOrder();
+    for (const outcome of ["success", "failure", "cancelled", "unavailable"] as const) {
+      queue.finish(queue.start(), outcome);
+      await refresh();
+    }
+    queue.start();
+    await refresh();
+    queue.active(false);
+    await refresh();
     observer.finish(observer.start(), "failure");
     observer.active(false);
     invoke.mockResolvedValue([{ ...native[0], active: false, current: null }]);
@@ -581,6 +586,7 @@ it("keeps DOM interest order across polling, conditional activity, unavailable c
     );
   } finally {
     observer.dispose();
+    queue.dispose();
   }
 });
 it("keeps mixed session failures visible collapsed, exposes each instance and preserves expansion on refresh", async () => {
@@ -712,6 +718,164 @@ it("cycles forward/reverse through disclosure, retains modal closure and restore
   view.unmount();
   expect(opener).toHaveFocus();
   opener.remove();
+});
+it("distinguishes an active reconciliation owner with no completion from launches or an empty queue", async () => {
+  const owner = observeJob("task-reconcile", "/queue-never");
+  const view = renderDialog(vi.fn(), "/queue-never");
+  try {
+    const queue = within(screen.getByRole("article", { name: "Task launch queue" }));
+    await waitFor(() =>
+      expect(queue.getByText("Active reconciliation owners").nextElementSibling).toHaveTextContent(
+        "1",
+      ),
+    );
+    expect(
+      queue.getByText("No completed queue check observed; history unavailable."),
+    ).toBeInTheDocument();
+    expect(queue.getByText("No queue check running")).toBeInTheDocument();
+    expect(
+      queue.getByText(/already-authorized task-start and successor requests/),
+    ).toHaveTextContent("normal launch gates");
+    expect(queue.getByText(/Success means the queue check completed/)).toHaveTextContent(
+      "not that a task launched, is ready, or the queue is empty",
+    );
+    expect(queue.getByText(/Owners reconcile requests/)).toHaveTextContent(
+      "they are not active tasks",
+    );
+    expect(
+      queue.getByText(/Queue depth and individual launch status are unavailable/),
+    ).toBeInTheDocument();
+    expect(queue.queryByRole("button")).not.toBeInTheDocument();
+  } finally {
+    view.unmount();
+    owner.dispose();
+  }
+});
+it.each(["success", "failure", "cancelled", "unavailable"] as const)(
+  "retains the latest queue %s with owner, start and duration through running, inactivity, native error and reopen",
+  async (outcome) => {
+    vi.useFakeTimers();
+    const root = `/queue-${outcome}`;
+    const now = vi.spyOn(Date, "now").mockReturnValue(1000);
+    const owner = observeJob("task-reconcile", root, "reconciliation owner");
+    const attempt = owner.start();
+    now.mockReturnValue(1003);
+    owner.finish(attempt, outcome);
+    const view = renderDialog(vi.fn(), root);
+    const refresh = async () => {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2000);
+      });
+    };
+    const assertResult = () => {
+      const queue = screen.getByRole("article", { name: "Task launch queue" });
+      const latest = within(queue).getByText("Latest queue check").nextElementSibling;
+      expect(latest).toHaveTextContent(
+        `${outcome} · started ${new Date(1000).toLocaleString()} · executed in 3ms · owner reconciliation owner`,
+      );
+      expect(queue).toHaveTextContent("Failure can include an uncertain launch");
+      expect(
+        queue.textContent?.includes("Earlier successful check times are not retained here"),
+      ).toBe(outcome !== "success");
+      return within(queue);
+    };
+    try {
+      await act(async () => {
+        await Promise.resolve();
+      });
+      assertResult();
+      now.mockReturnValue(2000);
+      const running = owner.start();
+      await refresh();
+      expect(assertResult().getByText("Running")).toBeInTheDocument();
+      expect(assertResult().getByText("Current queue check").nextElementSibling).toHaveTextContent(
+        `reconciliation owner: ${new Date(2000).toLocaleString()}`,
+      );
+      owner.active(false);
+      invoke.mockRejectedValue(new Error("native collection error"));
+      await refresh();
+      expect(assertResult().getByText("Inactive")).toBeInTheDocument();
+      expect(screen.getByText(/Native collection unavailable/)).toBeInTheDocument();
+      view.unmount();
+      const reopened = renderDialog(vi.fn(), root);
+      await act(async () => {
+        await Promise.resolve();
+      });
+      assertResult();
+      reopened.unmount();
+      owner.active(true);
+      owner.finish(running, "success"); // No new history/last-success archive is introduced.
+      expect(invoke.mock.calls.every(([command]) => command === "get_scheduler_observations")).toBe(
+        true,
+      );
+    } finally {
+      view.unmount();
+      owner.dispose();
+      now.mockRestore();
+    }
+  },
+);
+it.each(["failure", "unavailable", "cancelled"] as const)(
+  "keeps retained queue %s attributable despite a newer peer success, without foreign scope",
+  async (outcome) => {
+    // Snapshot fixtures supply only the existing DTO; no queue transport is added.
+    const base = { ...native[0], workspaceRoot: "/queue-peers" };
+    invoke.mockResolvedValue([
+      {
+        ...base,
+        jobId: "task-reconcile",
+        active: false,
+        current: null,
+        instance: "old owner",
+        latest: { id: 1, startedAt: 100, finishedAt: 103, outcome },
+      },
+      { ...base, jobId: "task-reconcile", current: null, instance: "peer owner" },
+      { ...base, jobId: "task-reconcile", workspaceRoot: "/other", instance: "foreign owner" },
+    ]);
+    const view = renderDialog(vi.fn(), "/queue-peers");
+    const queue = within(screen.getByRole("article", { name: "Task launch queue" }));
+    await waitFor(() =>
+      expect(queue.getByText("Latest queue check").nextElementSibling).toHaveTextContent("success"),
+    );
+    expect(queue.getByText("Retained queue check").nextElementSibling).toHaveTextContent(
+      `${outcome} · started ${new Date(100).toLocaleString()} · executed in 3ms · owner old owner · Owner inactive`,
+    );
+    expect(queue.getByText("Active reconciliation owners").nextElementSibling).toHaveTextContent(
+      "1",
+    );
+    expect(queue.queryByText(/foreign owner/)).not.toBeInTheDocument();
+    expect(queue.getByText(/request-specific details are unavailable here/)).toBeInTheDocument();
+    view.unmount();
+    for (const root of [null, "/unrelated"]) {
+      const empty = renderDialog(vi.fn(), root);
+      await waitFor(() =>
+        expect(screen.queryByText("Loading native collection…")).not.toBeInTheDocument(),
+      );
+      const scoped = screen.getByRole("article", { name: "Task launch queue" });
+      expect(scoped).not.toHaveTextContent("owner old owner");
+      expect(scoped).not.toHaveTextContent("owner peer owner");
+      expect(scoped).toHaveTextContent("No completed queue check observed; history unavailable");
+      empty.unmount();
+    }
+  },
+);
+it("rejects a malformed native completed outcome as unavailable without erasing frontend queue evidence", async () => {
+  const owner = observeJob("task-reconcile", "/queue-malformed", "frontend owner");
+  owner.finish(owner.start(), "failure");
+  invoke.mockResolvedValue([{ ...native[0], latest: { ...native[0].latest!, outcome: null } }]);
+  const view = renderDialog(vi.fn(), "/queue-malformed");
+  try {
+    await screen.findByText(/Native collection unavailable/);
+    const queue = within(screen.getByRole("article", { name: "Task launch queue" }));
+    expect(queue.getByText("Latest queue check").nextElementSibling).toHaveTextContent("failure");
+    expect(queue.getByText("Latest queue check").nextElementSibling).toHaveTextContent(
+      "owner frontend owner",
+    );
+    expect(queue.queryByText("success")).not.toBeInTheDocument();
+  } finally {
+    view.unmount();
+    owner.dispose();
+  }
 });
 it("does read-only completion-delayed refresh while open and stops it on unmount", async () => {
   vi.useFakeTimers();

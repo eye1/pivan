@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import type { StorageRefreshFacts } from "../shared/schedulerObservations";
 
 interface StorageCategory {
   allocatedBytes: number | null;
@@ -11,6 +12,17 @@ interface StorageCategory {
   retained?: boolean;
   stale?: boolean;
   reasons?: string[];
+  provenance?: {
+    version: 1;
+    oldestAt: number | null;
+    newestAt: number | null;
+    dueAt: number | null;
+    roots: number;
+    unknownRoots: number;
+    reusedRoots: number;
+    historicalRoots: number;
+    clockUncertain?: boolean;
+  };
 }
 export interface StorageUsageSnapshot {
   workspaceRoot: string;
@@ -31,6 +43,7 @@ export interface StorageUsageSnapshot {
     StorageCategory,
   ];
   error: string | null;
+  refresh?: StorageRefreshFacts;
 }
 
 /** Passive process-memory copy. No path input, timer, filesystem IO or scan request. */

@@ -116,7 +116,6 @@ it("counts distinct workspace/session monitoring while preserving check attempts
 describe("scheduler execution facts", () => {
   it("preserves the ordered inventory, ownership and validation/cleanup cadences", () => {
     expect(SCHEDULER_JOBS.map(({ id, owner }) => [id, owner])).toEqual([
-      ["task-reconcile", "frontend"],
       ["remote-ci", "native"],
       ["local-check", "native"],
       ["git-background", "native"],
@@ -126,6 +125,7 @@ describe("scheduler execution facts", () => {
       ["process-cleanup", "frontend"],
       ["heartbeat", "native"],
       ["memory", "frontend"],
+      ["task-reconcile", "frontend"],
       ["session-liveness", "frontend"],
       ["network-recovery", "frontend"],
     ]);
@@ -141,7 +141,6 @@ describe("scheduler execution facts", () => {
   });
   it("keeps every row in static interest order across scope, health, polling and clock rollback", () => {
     const expected = [
-      "task-reconcile",
       "remote-ci",
       "local-check",
       "git-background",
@@ -151,6 +150,7 @@ describe("scheduler execution facts", () => {
       "process-cleanup",
       "heartbeat",
       "memory",
+      "task-reconcile",
       "session-liveness",
       "network-recovery",
     ];
