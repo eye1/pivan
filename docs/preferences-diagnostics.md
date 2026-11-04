@@ -292,11 +292,15 @@ it. It never invokes a job and is only for disposable smoke, not native executio
 
 ## Scheduled cleanup settings (T1569)
 
-Settings presents four whole-hour expiration fields and an explicit acknowledged save.
-`uiPrefs.cleanup` is the single native snapshot/request/error projection; only unsaved
-numeric text is component-local. Typed services validate native responses, thunks reject
-late read acknowledgments and prevent reads/parallel commands from retiring a pending
-save. Fresh reads never invent defaults after failure. Native atomic revision-checked
+Settings presents four whole-hour expiration fields and saves changed, valid policies
+after a short typing pause. A dismissal flushes a valid pending draft; writes are
+serialized against the latest acknowledged revision. A reopened form waits for an
+outstanding save before editing its snapshot. Errors stop automatic retry and offer
+an error-only reload; a new edit is required after recovery. `uiPrefs.cleanup` is the
+single native snapshot/request/error projection; only unsaved numeric text is
+component-local. Typed services validate native responses, thunks reject late read
+acknowledgments and prevent reads/parallel commands from retiring a pending save.
+Fresh reads never invent defaults after failure. Native atomic revision-checked
 persistence is installation-wide, independent of workspace selection or browser storage.
 Opening, reloading and saving only perform configuration IO, never retention start/stop
 or a sweep. Each ordinary helper sweep reads one immutable snapshot; changed settings
