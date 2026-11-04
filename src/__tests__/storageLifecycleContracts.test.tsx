@@ -37,6 +37,26 @@ function store() {
   return value;
 }
 function facts(now: number): StorageUsageSnapshot {
+  const category = (i: number): StorageUsageSnapshot["categories"][number] => ({
+    allocatedBytes: (6 - i) * 1024,
+    status: "complete",
+    issues: 0,
+    observedAt: now - 12 * 3600_000,
+    attemptedAt: now,
+    retained: false,
+    stale: false,
+    reasons: [],
+    provenance: {
+      version: 1,
+      oldestAt: now - 12 * 3600_000,
+      newestAt: now - 3600_000,
+      dueAt: now + 12 * 3600_000,
+      roots: 3,
+      unknownRoots: 0,
+      reusedRoots: 3,
+      historicalRoots: 0,
+    },
+  });
   return {
     workspaceRoot: root,
     generation: 1,
@@ -47,26 +67,7 @@ function facts(now: number): StorageUsageSnapshot {
     scratchDefinition: "physical-v1",
     error: null,
     refresh,
-    categories: Array.from({ length: 6 }, (_, i) => ({
-      allocatedBytes: (6 - i) * 1024,
-      status: "complete",
-      issues: 0,
-      observedAt: now - 12 * 3600_000,
-      attemptedAt: now,
-      retained: false,
-      stale: false,
-      reasons: [],
-      provenance: {
-        version: 1,
-        oldestAt: now - 12 * 3600_000,
-        newestAt: now - 3600_000,
-        dueAt: now + 12 * 3600_000,
-        roots: 3,
-        unknownRoots: 0,
-        reusedRoots: 3,
-        historicalRoots: 0,
-      },
-    })) as StorageUsageSnapshot["categories"],
+    categories: [category(0), category(1), category(2), category(3), category(4), category(5)],
   };
 }
 function publish(value: ReturnType<typeof store>, snapshot: StorageUsageSnapshot) {
