@@ -11,7 +11,7 @@ import { piRpcSessionRegistered } from "../store/slices/harnessSlice";
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 afterEach(() => vi.useRealTimers());
-it("distinguishes loading/empty, exact labels, unknown cancellations, unavailable review and routine history without effects", async () => {
+it("distinguishes loading/empty, labels, cancellation and unavailable review while omitting routine history without effects", async () => {
   vi.useFakeTimers();
   let resolve!: (value: unknown[]) => void;
   invoke
@@ -74,14 +74,23 @@ it("distinguishes loading/empty, exact labels, unknown cancellations, unavailabl
     expect(
       group.getByText(/No completed check recorded; history may be absent or reset/),
     ).toBeInTheDocument();
-    fireEvent.click(group.getByRole("button", { name: /Routine inactive history/ }));
-    expect(group.getByText(/Session context unavailable · routin…-owner/)).toBeInTheDocument();
+    const assertNoRoutineHistory = () => {
+      expect(group.queryByText(/Routine inactive history/i)).not.toBeInTheDocument();
+      expect(
+        group.queryByText(/Session context unavailable · routin…-owner/),
+      ).not.toBeInTheDocument();
+      expect(document.getElementById("session-maintenance-history")).toBeNull();
+    };
+    assertNoRoutineHistory();
     await act(async () => vi.advanceTimersByTimeAsync(2000));
-    expect(group.getByRole("button", { name: /Routine inactive history/ })).toHaveAttribute(
-      "aria-expanded",
-      "true",
-    );
-    expect(group.getByText(/Publication and implementation-handoff/)).toBeInTheDocument();
+    assertNoRoutineHistory();
+    view.unmount();
+    const reopened = renderWithProviders(<SchedulerDialog onClose={vi.fn()} />, { store });
+    await act(async () => Promise.resolve());
+    const reopenedGroup = screen.getByRole("article", { name: "Quiet-turn status checks" });
+    expect(reopenedGroup).not.toHaveTextContent(/Routine inactive history|routin…-owner/i);
+    reopened.unmount();
+    expect(reopenedGroup).toHaveTextContent(/Publication and implementation-handoff/);
     expect(invoke.mock.calls.every(([command]) => command === "get_scheduler_observations")).toBe(
       true,
     );

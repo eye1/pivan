@@ -622,10 +622,9 @@ it("keeps mixed session failures visible collapsed, exposes each instance and pr
     expect(group.getAllByText(/Recorded failure/)).toHaveLength(2);
     expect(group.getByText(/failed-session/)).toBeInTheDocument();
     expect(group.getByText(/Check running now/)).toHaveTextContent("Recorded failure");
-    expect(group.getByRole("button", { name: /Routine inactive history/ })).toHaveAttribute(
-      "aria-expanded",
-      "false",
-    );
+    expect(
+      group.queryByRole("button", { name: /Routine inactive history/ }),
+    ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("article", { name: "Session receipt reconciliation" }),
     ).not.toBeInTheDocument();
@@ -714,8 +713,6 @@ it("cycles forward/reverse through disclosure, retains modal closure and restore
   assertTabCycle();
   fireEvent.click(disclosure);
   expect(disclosure).toHaveAttribute("aria-expanded", "true");
-  assertTabCycle();
-  fireEvent.click(screen.getByRole("button", { name: /Routine inactive history/ }));
   assertTabCycle();
   fireEvent.keyDown(disclosure, { key: "Escape" });
   expect(view.onClose).toHaveBeenCalledTimes(1);
