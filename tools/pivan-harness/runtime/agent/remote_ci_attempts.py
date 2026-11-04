@@ -9,6 +9,7 @@ from collections import Counter
 
 MAX_LEGACY_ATTEMPTS = 4
 MAX_JOB_PAGES = 10
+PENDING_STATUSES = {"queued", "in_progress", "in progress", "waiting", "pending", "requested"}
 
 
 def attempt(witness):
@@ -128,6 +129,32 @@ def same_jobs(left, right):
     return bool(left and any(j.get("detailsUrl") for j in left) and keys(left) == keys(right))
 
 
+def partial_jobs_match(receipt, actual):
+    """Bind an unfinished snapshot by unique job URL and immutable terminal facts."""
+    if receipt.get("status") not in PENDING_STATUSES or receipt.get("conclusion") is not None:
+        return False
+    checks = receipt.get("checks") or []
+    by_url = {job.get("detailsUrl"): job for job in actual}
+    if not checks or len(by_url) != len(actual):
+        return False
+    seen = set()
+    adverse = False
+    for job in checks:
+        url = job.get("detailsUrl")
+        provider = by_url.get(url)
+        if not url or url in seen or not provider or not job.get("name") or job["name"] != provider.get("name"):
+            return False
+        seen.add(url)
+        status, conclusion = job.get("status"), job.get("conclusion")
+        if status == "completed":
+            if not conclusion or conclusion != provider.get("conclusion"):
+                return False
+            adverse |= conclusion in {"failure", "failed", "cancelled", "timed_out", "action_required", "error"}
+        elif status not in PENDING_STATUSES or conclusion is not None:
+            return False
+    return adverse
+
+
 def associate(query, repository, receipt, current):
     """Return a transient verified older attempt; never modify a legacy receipt."""
     selected, latest = attempt(receipt), attempt(current)
@@ -139,11 +166,13 @@ def associate(query, repository, receipt, current):
         if number is None or number > latest:
             continue
         try:
-            raw = provider_run(query, repository, receipt, number)
+            snapshot = receipt.get("status") in PENDING_STATUSES and receipt.get("conclusion") is None
+            identity = {**receipt, "status": None, "conclusion": None} if snapshot else receipt
+            raw = provider_run(query, repository, identity, number)
             checks = jobs(query, repository, raw)
         except RuntimeError:
             continue
-        if same_jobs(receipt.get("checks") or [], checks):
+        if same_jobs(receipt.get("checks") or [], checks) or (snapshot and partial_jobs_match(receipt, checks)):
             matches.append({**manifest(raw), "checks": checks})
     if len(matches) != 1:
         raise RuntimeError("rerun CI proof unavailable: legacy adverse jobs do not identify one bounded provider attempt")

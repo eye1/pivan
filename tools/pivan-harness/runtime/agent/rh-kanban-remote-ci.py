@@ -295,7 +295,7 @@ def retired_request_id(request: dict[str, Any], history: list[dict[str, Any]],
         if entry.get("branch") != request_target_branch(request):
             continue
         failures = [(i, item) for i, item in enumerate(history) if rid in (item.get("requestIds") or [])
-                    and item.get("conclusion") in FAILURE_CONCLUSIONS]
+                    and receipt_is_adverse(item)]
         failures = scoped_retained_failures(request, entry, failures)
         successes = retained_success_witnesses(identity, history[:index])
         if any(i >= index or not history_success_covers_failure(item, entry, {rid},
@@ -546,8 +546,8 @@ def success_history_supersedes_feature(metadata: dict[str, Any], feature: dict[s
     previous = feature.get("lastObservation") or {}
     failed_history = [(index, entry) for index, entry in enumerate(history) if isinstance(entry, dict)
                       and feature.get("requestId") in (entry.get("requestIds") or [])
-                      and entry.get("conclusion") in FAILURE_CONCLUSIONS]
-    if previous.get("conclusion") in FAILURE_CONCLUSIONS and not any(
+                      and receipt_is_adverse(entry)]
+    if receipt_is_adverse(previous) and not any(
         entry.get("runId") == previous.get("runId") and entry.get("headSha") == previous.get("headSha")
         for _, entry in failed_history
     ):
@@ -664,7 +664,7 @@ def retained_contract_passed(metadata: dict[str, Any], request: dict[str, Any], 
     history = (metadata.get("remoteCi") or {}).get("runHistory") or []
     rid = request["requestId"]
     failures = [(i, item) for i, item in enumerate(history) if rid in (item.get("requestIds") or [])
-                and item.get("conclusion") in FAILURE_CONCLUSIONS]
+                and receipt_is_adverse(item)]
     for index, entry in enumerate(history):
         if (rid not in (entry.get("requestIds") or []) or entry.get("epicId") != request.get("epicId")
                 or entry.get("taskId") != request.get("taskId")
@@ -1471,10 +1471,12 @@ def retained_provider_run(request: dict[str, Any], receipt: dict[str, Any], runs
             return None
     # Explicit retained attempts (or a legacy receipt contradicted by a rerun)
     # need bounded exact association, not the latest manifest's conclusion.
-    if attempts.attempt(receipt) is not None or (len(matches) == 1 and (attempts.attempt(matches[0]) or 1) > 1):
+    partial = receipt.get("status") in PENDING_STATUSES and required_check_failed(receipt.get("checks") or [])
+    if partial or attempts.attempt(receipt) is not None or (len(matches) == 1 and (attempts.attempt(matches[0]) or 1) > 1):
         try:
+            identity = {**receipt, "status": None, "conclusion": None, "attempt": None} if partial else receipt
             current = matches[0] if len(matches) == 1 else attempts.manifest(
-                attempts.provider_run(gh_json, request["repository"], receipt))
+                attempts.provider_run(gh_json, request["repository"], identity))
             return attempts.associate(gh_json, request["repository"], {**receipt, "workflow": request["workflow"]}, current)
         except (RuntimeError, KeyError, TypeError, ValueError) as exc:
             if explain:
@@ -1540,6 +1542,27 @@ def workflow_run_name_matches(request: dict[str, Any], run: dict[str, Any]) -> b
         return attempts.jobs(gh_json, request["repository"], raw) == []
     except (RuntimeError, KeyError, TypeError, ValueError):
         return False
+
+
+def receipt_is_adverse(receipt: dict[str, Any]) -> bool:
+    return receipt.get("conclusion") in FAILURE_CONCLUSIONS or required_check_failed(receipt.get("checks") or [])
+
+
+def uncorroborated_adverse(receipts: list[dict[str, Any]], witnesses: list[dict[str, Any]] = (),
+                           context: dict[str, Any] | None = None, runs: list[dict[str, Any]] = ()) -> list[dict[str, Any]]:
+    """Use a consistent retained terminal receipt as the proof candidate, not a duplicate snapshot."""
+    return [receipt for receipt in receipts if not (
+        receipt.get("status") in PENDING_STATUSES
+        and not any(run_id(run) == receipt.get("runId") and (attempts.attempt(run) or 1) > 1 for run in runs)
+        and any(
+            other.get("runId") == receipt.get("runId") and other.get("headSha") == receipt.get("headSha")
+            and other.get("branch") == receipt.get("branch") and other.get("status") == "completed"
+            and other.get("conclusion") in FAILURE_CONCLUSIONS
+            and (receipt.get("attempt") is None or attempts.attempt(receipt) == attempts.attempt(other) is not None)
+            and repository_equal(other.get("repository"), receipt.get("repository") or (context or {}).get("repository"))
+            and workflow_equal(other.get("workflow"), receipt.get("workflow") or (context or {}).get("workflow"))
+            and attempts.partial_jobs_match(receipt, other.get("checks") or [])
+            for other in [*receipts, *witnesses]))]
 
 
 def required_check_failed(checks: list[dict[str, Any]]) -> bool:
@@ -1639,9 +1662,9 @@ def base_success_covers_feature(feature: dict[str, Any], base: dict[str, Any], e
     failures = [item for item in history if feature["requestId"] in (item.get("requestIds") or [])
                 and item.get("repository") == feature["repository"] and item.get("workflow") == feature["workflow"]
                 and item.get("epicId") == feature["epicId"] and item.get("taskId") == feature["taskId"]
-                and item.get("conclusion") in FAILURE_CONCLUSIONS]
+                and receipt_is_adverse(item)]
     previous = feature.get("lastObservation") or {}
-    if previous.get("conclusion") in FAILURE_CONCLUSIONS:
+    if receipt_is_adverse(previous):
         failures.append(previous)
     if not failures:
         return False  # No original contract to correlate; do not invent history.
@@ -1664,11 +1687,14 @@ def base_success_covers_feature(feature: dict[str, Any], base: dict[str, Any], e
             return False
         runs = candidate_runs(feature)
         for failed in failures:
-            matches = [run for run in runs if run_id(run) == failed.get("runId")
-                       and run_head_sha(run) == failed.get("headSha") == feature["requiredSha"]
-                       and run_branch(run) == failed.get("branch")
-                       and run.get("conclusion") == failed.get("conclusion")
-                       and replacement_run_matches_request(feature, run)]
+            if failed.get("status") in PENDING_STATUSES:
+                provider = retained_provider_run(feature, failed, runs)
+                matches = [provider] if provider is not None and run_terminal_failure(provider) else []
+            else:
+                matches = [run for run in runs if run_id(run) == failed.get("runId")
+                           and run.get("conclusion") == failed.get("conclusion")]
+            matches = [run for run in matches if run_head_sha(run) == failed.get("headSha") == feature["requiredSha"]
+                       and run_branch(run) == failed.get("branch") and replacement_run_matches_request(feature, run)]
             if len(matches) != 1 or not provider_success_is_newer(matches[0], successes[0]):
                 return False
         return True
@@ -1715,10 +1741,11 @@ def retrospective_feature_success(metadata: dict[str, Any], feature: dict[str, A
         feature_runs = candidate_runs(feature)
         retained_failures = [entry for entry in history if same_scope(entry)
                              and feature["requestId"] in (entry.get("requestIds") or [])
-                             and entry.get("conclusion") in FAILURE_CONCLUSIONS]
+                             and receipt_is_adverse(entry)]
         previous = feature.get("lastObservation") or {}
-        if previous.get("conclusion") in FAILURE_CONCLUSIONS:
+        if receipt_is_adverse(previous):
             retained_failures.append(previous)
+        retained_failures = uncorroborated_adverse(retained_failures)
         retained_base_failures = [entry for entry in history if same_scope(entry) and entry.get("branch") == branch
                                  and entry.get("conclusion") in FAILURE_CONCLUSIONS
                                  and base_sha_covered(feature["repository"], query["requiredSha"], entry.get("headSha"))]
@@ -1836,15 +1863,19 @@ def observe_request(request: dict[str, Any], *, history: list[dict[str, Any]] = 
     previous = request.get("lastObservation") or {}
     previous_failed = str(previous.get("conclusion") or "").lower() in FAILURE_CONCLUSIONS or required_check_failed(previous.get("checks") or [])
     adverse = [entry for entry in history if request["requestId"] in (entry.get("requestIds") or [])
-               and entry.get("conclusion") in FAILURE_CONCLUSIONS]
+               and (entry.get("conclusion") in FAILURE_CONCLUSIONS or required_check_failed(entry.get("checks") or []))]
     if previous_failed:
         adverse.append(previous)
+    adverse = uncorroborated_adverse(adverse, list(history), request, runs)
     unbound_adverse = False
     for receipt in adverse:
         matching = [run for run in runs if run_id(run) == receipt.get("runId")]
-        if len(matching) != 1 or (attempts.attempt(matching[0]) or 1) <= 1:
+        partial = receipt.get("status") in PENDING_STATUSES and required_check_failed(receipt.get("checks") or [])
+        if not partial and (len(matching) != 1 or (attempts.attempt(matching[0]) or 1) <= 1):
             continue  # Preserve the existing distinct-run/evicted proof path.
         try:
+            if len(matching) != 1:
+                raise RuntimeError("rerun CI proof unavailable: original provider run not uniquely bound")
             original = attempts.associate(gh_json, request["repository"],
                                          {**receipt, "workflow": request["workflow"]}, matching[0])
             if not any(run_id(run) == run_id(original) and attempts.attempt(run) == attempts.attempt(original)
