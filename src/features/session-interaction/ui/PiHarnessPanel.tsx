@@ -18,15 +18,12 @@ import type { RootState } from "../../../store/store";
 import {
   piRpcHydrateActivityEntry,
   piRpcLoadSessionActivity,
-  piRpcSendInput,
   piRpcSendAnswer,
   piRpcSendRaw,
   piRpcSendRawAndWaitForResponse,
 } from "../../../services/piRpc";
 import {
-  promptSubmitted,
   questionAnswered,
-  userInputSent,
   clearActivity,
   clearError,
   activityLoaded,
@@ -49,7 +46,6 @@ import {
 import { formatError, formatRelativeTime } from "../../../lib/format";
 import { deriveSessionElapsed } from "../../../shared/piSessionStatus";
 import { hydrateCompactActivity } from "../application/hydrateActivity";
-import { submitSessionPrompt } from "../application/inputCommands";
 import { derivePromptHistoryEntriesFromActivityLog } from "../domain/piPromptHistory";
 import { resolveMarkdownLinkTarget } from "../../editor/domain/markdownLinks";
 import type { AiActivityMessageTarget } from "../../../shared/aiActivityMessageIdentity";
@@ -606,6 +602,7 @@ export function PiHarnessPanel({
 
   const {
     handleSend,
+    handleQuestionnaireAnswers,
     handleKeyDown,
     handlePaste,
     handleRemoveImageAttachment,
@@ -629,26 +626,6 @@ export function PiHarnessPanel({
     onPromptSubmit: resumeActivityFollow,
     onAuthCommand: setAuthDialogRequest,
   });
-
-  const handleQuestionnaireAnswers = useCallback(
-    (message: string) => {
-      const text = message.trim();
-      if (!text || isRestoringSession || isRunning || isCompacting) return;
-      const requestId = crypto.randomUUID();
-      void submitSessionPrompt(
-        { sessionId, text, displayText: text, requestId },
-        {
-          recordInput: (displayText) => {
-            pendingCockpitPromptRef.current = displayText;
-            dispatch(userInputSent({ sessionId, text: displayText }));
-            dispatch(promptSubmitted({ sessionId, requestId }));
-          },
-          send: piRpcSendInput,
-        },
-      );
-    },
-    [dispatch, isRestoringSession, isCompacting, isRunning, pendingCockpitPromptRef, sessionId],
-  );
 
   // ── Answer a question ──
   const handleAnswer = useCallback(
