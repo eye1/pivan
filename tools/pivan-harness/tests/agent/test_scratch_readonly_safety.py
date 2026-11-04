@@ -45,34 +45,69 @@ def test_no_permission_change_on_open_identity_mismatch(workspace, readonly_bund
     safety = retention.legacy_safety()
     original_open = os.open
     saved = package.with_name("original")
+    original_info = package.stat()
+    original_content = license.read_bytes()
+
+    def unexpected_mutation(*_args, **_kwargs):
+        pytest.fail("permission preparation/deletion must not run on a mismatched directory")
+
+    monkeypatch.setattr(safety, "prepare_scheduled_directory", unexpected_mutation)
+    monkeypatch.setattr(os, "unlink", unexpected_mutation)
+    monkeypatch.setattr(os, "rmdir", unexpected_mutation)
 
     def raced_open(name, *args, **kwargs):
         fd = original_open(name, *args, **kwargs)
-        if name == "jws":
-            if damage == "replacement":
-                # Test-owned writable container for fixture substitution only.
-                package.parent.chmod(0o755)
-                package.rename(saved)
-                package.mkdir(mode=0o555)
-            else:
-                original_fstat = os.fstat
-                def changed_device(descriptor):
-                    info = original_fstat(descriptor)
-                    return (SimpleNamespace(st_dev=info.st_dev + 1, st_ino=info.st_ino)
-                            if descriptor == fd else info)
-                monkeypatch.setattr(os, "fstat", changed_device)
+        try:
+            if name == "jws":
+                if damage == "replacement":
+                    # Darwin may require the moved directory itself to be writable.
+                    # Stage only our fixture, then restore it before the guard runs.
+                    package.parent.chmod(0o755)
+                    try:
+                        os.fchmod(fd, 0o755)
+                        package.rename(saved)
+                        package.mkdir(mode=0o555)
+                        package.chmod(0o555)  # Independent of the test user's umask.
+                    finally:
+                        os.fchmod(fd, 0o555)
+                        package.parent.chmod(0o555)
+                    opened = os.fstat(fd)
+                    assert (opened.st_dev, opened.st_ino) == (original_info.st_dev, original_info.st_ino)
+                    assert package.stat().st_ino != opened.st_ino
+                    assert stat.S_IMODE(opened.st_mode) == 0o555
+                    assert stat.S_IMODE(package.stat().st_mode) == 0o555
+                else:
+                    original_fstat = os.fstat
+                    def changed_device(descriptor):
+                        info = original_fstat(descriptor)
+                        return (SimpleNamespace(st_dev=info.st_dev + 1, st_ino=info.st_ino)
+                                if descriptor == fd else info)
+                    monkeypatch.setattr(os, "fstat", changed_device)
+        except BaseException:
+            os.close(fd)  # Production has not received the descriptor yet.
+            raise
         return fd
 
     parent = original_open(package.parent, retention.DIRECTORY_FLAGS)
     monkeypatch.setattr(os, "open", raced_open)
+    refusal = ("directory replaced before scheduled preparation" if damage == "replacement"
+               else "directory changed while opening")
     try:
-        with pytest.raises(ValueError):
-            safety.remove_tree_at(parent, "jws", package.stat().st_dev,
+        with pytest.raises(ValueError, match=f"^{refusal}$"):
+            safety.remove_tree_at(parent, "jws", original_info.st_dev,
                                   prepare_readonly_directories=True)
+        assert stat.S_IMODE(package.stat().st_mode) == 0o555
+        assert stat.S_IMODE(package.parent.stat().st_mode) == 0o555
+        retained = saved if damage == "replacement" else package
+        assert retained.stat().st_ino == original_info.st_ino
+        assert stat.S_IMODE(retained.stat().st_mode) == 0o555
+        assert stat.S_IMODE((retained / "LICENSE").stat().st_mode) == 0o444
+        assert (retained / "LICENSE").read_bytes() == original_content
+        if damage == "replacement":
+            assert package.stat().st_ino != original_info.st_ino
+            assert list(package.iterdir()) == []
     finally:
         os.close(parent)
+        # The shared fixture tracks the original pathname, not the renamed one.
         if saved.exists():
-            assert stat.S_IMODE(saved.stat().st_mode) == 0o555
-            assert (saved / "LICENSE").read_text() == "owned copied package fixture\n"
             saved.chmod(0o755)
-    assert stat.S_IMODE(package.stat().st_mode) == 0o555
