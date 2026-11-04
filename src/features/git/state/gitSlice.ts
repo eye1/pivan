@@ -319,7 +319,11 @@ export const gitSlice = createSlice({
       state.isGitSyncRunning = false;
       const cleared = new Set(action.payload.paths);
       state.pendingGitSyncPaths = state.pendingGitSyncPaths.filter((path) => !cleared.has(path));
-      state.currentGitSyncDiagnostic = null;
+      if (
+        !state.currentGitSyncDiagnostic ||
+        state.currentGitSyncDiagnostic.updatedAt <= (state.lastGitSyncAttemptAt ?? 0)
+      )
+        state.currentGitSyncDiagnostic = null;
     },
 
     /** Native git sync failed; keep paths pending so a later lifecycle boundary can retry. */
@@ -356,7 +360,7 @@ export const gitSlice = createSlice({
     builder.addCase(workspaceAutoSyncRequested, (state) => {
       state.nativeBackground = null;
       state.pendingGitSyncPaths = [];
-      state.currentGitSyncDiagnostic = null;
+      // Changing/reloading admission is not a successful Git operation.
       state.lastGitSyncAttemptAt = null;
     });
     builder.addCase(workspaceLoaded, resetWorkspace);

@@ -131,7 +131,6 @@ describe("scheduler execution facts", () => {
       ["task-reconcile", "frontend"],
       ["session-receipts", "frontend"],
       ["session-liveness", "frontend"],
-      ["network-recovery", "frontend"],
     ]);
     expect(SCHEDULER_JOBS.find(({ id }) => id === "local-check")?.schedule).toBe(
       "Immediate; minimum 3 min between starts",
@@ -157,7 +156,6 @@ describe("scheduler execution facts", () => {
       "task-reconcile",
       "session-receipts",
       "session-liveness",
-      "network-recovery",
     ];
     const registry = createObservationRegistry();
     let now = 100;

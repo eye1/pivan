@@ -168,18 +168,14 @@ through imports and the checked owner inventory; tests alone never justify admis
 | `features/onboarding/domain/workspaceSelectionDiagnostics.ts`      | preferences                                          | Reused pure/view projection contract                           |
 | `features/onboarding/hooks/useStartupGateState.ts`                 | app                                                  | Named React lifecycle/gesture/context contract                 |
 | `features/onboarding/ui/WorkspaceSetupWizard.tsx`                  | app                                                  | Direct UI/provider composition, no pass-through wrapper        |
-| `features/monitoring/domain/networkAvailability.ts`                | git, session-events                                  | Reused pure/view projection contract                           |
 | `features/monitoring/hooks/useCiFailureMonitor.ts`                 | app                                                  | Named React lifecycle/gesture/context contract                 |
-| `features/monitoring/hooks/useNetworkAvailabilityRecovery.ts`      | app                                                  | Named React lifecycle/gesture/context contract                 |
 | `features/monitoring/hooks/useRemoteCiMonitor.ts`                  | app                                                  | Named React lifecycle/gesture/context contract                 |
 | `features/monitoring/prompts/localHarnessCheckRepairPrompt.ts`     | app, session-launch                                  | Repair/launch prompt composition                               |
 | `features/monitoring/prompts/remoteCiRepairPrompt.ts`              | app                                                  | Retained diagnostic compatibility; no ordinary repair launch   |
 | `features/monitoring/state/ciMonitorSelectors.ts`                  | app, cockpit                                         | Existing single-owner state, projection or command composition |
 | `features/monitoring/state/ciMonitorSlice.ts`                      | app                                                  | Existing single-owner state, projection or command composition |
-| `features/monitoring/state/networkAvailabilitySlice.ts`            | app, git, session-events                             | Existing single-owner state, projection or command composition |
 | `features/monitoring/state/remoteCiMonitorSelectors.ts`            | app                                                  | Existing single-owner state, projection or command composition |
 | `features/monitoring/state/remoteCiMonitorSlice.ts`                | app                                                  | Existing single-owner state, projection or command composition |
-| `features/monitoring/ui/NetworkAvailabilityIndicator.tsx`          | app                                                  | Direct UI/provider composition, no pass-through wrapper        |
 | `features/monitoring/ui/RemoteCiIndicator.tsx`                     | app                                                  | Direct UI/provider composition, no pass-through wrapper        |
 | `features/monitoring/ui/WorkspaceCiIndicator.tsx`                  | app                                                  | Direct UI/provider composition, no pass-through wrapper        |
 | `features/preferences/ui/AboutDialog.tsx`                          | app                                                  | Direct UI/provider composition, no pass-through wrapper        |

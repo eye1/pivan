@@ -18,8 +18,6 @@ export function selectWorkspaceAutoSyncRequest(s: RootState) {
     ? preference.value
     : null;
 }
-export const selectWorkspaceAutoSyncEnabled = (s: RootState) =>
-  selectWorkspaceAutoSyncRequest(s) !== null;
 
 export function selectNewSessionEpicId(s: RootState, workspace: WorkspaceSummary | null): string {
   if (!workspace) return "";

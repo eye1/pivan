@@ -192,16 +192,7 @@ describe("gitThunks", () => {
           store.dispatch(gitSlice.actions.gitSyncDiagnosticCleared());
           backend(source).mockRejectedValue(new Error(error));
           await run(store, source);
-          if (error.startsWith("Could")) {
-            expect(store.getState().git.currentGitSyncDiagnostic).toBeNull();
-            expect(store.getState().networkAvailability.outage).toMatchObject({
-              dependency: "git",
-              sourceAction:
-                source === "pi-turn-done"
-                  ? "Pi git sync"
-                  : "harness git cleanup after scheduled-refresh",
-            });
-          } else {
+          {
             expect(store.getState().git.currentGitSyncDiagnostic).toEqual({
               source,
               severity: "error",
@@ -221,7 +212,7 @@ describe("gitThunks", () => {
         }
         backend(source).mockResolvedValue("Workspace already up to date.");
         await run(store, source);
-        expect(store.getState().networkAvailability.outage).toBeNull();
+        expect(store.getState().git.currentGitSyncDiagnostic).toBeNull();
       },
     );
 
@@ -285,7 +276,7 @@ describe("gitThunks", () => {
         new Error(`${INDEX_LOCK_ERROR}; Could not resolve host: github.com`),
       );
       await run(store, "harness-cleanup");
-      expect(store.getState().networkAvailability.outage).toBeNull();
+      expect(store.getState().git.currentGitSyncDiagnostic).toBeNull();
       const calls: string[] = [];
       mockSyncWorkspaceHarnessChanges.mockImplementation(async () => {
         expect(store.getState().git.isGitSyncRunning).toBe(true);
@@ -1117,7 +1108,7 @@ describe("gitThunks", () => {
     expect(store.getState().git.pendingGitSyncPaths).toEqual([trigger]);
   });
 
-  it("runHarnessGitCleanup routes scheduled network failures to the network indicator without toast spam", async () => {
+  it("runHarnessGitCleanup retains scheduled network failures in the Git diagnostic without toast spam", async () => {
     mockSyncWorkspaceHarnessChanges.mockRejectedValue(
       new Error(
         "ssh: connect to host github.com port 22: Undefined error: 0\nfatal: Could not read from remote repository.",
@@ -1129,14 +1120,16 @@ describe("gitThunks", () => {
     await store.dispatch(runHarnessGitCleanup({ reasonPath: "scheduled-refresh" }));
 
     expect(store.getState().uiPrefs.notifications).toEqual([]);
-    expect(store.getState().networkAvailability.outage).toMatchObject({
-      dependency: "git",
-      kind: "ssh",
-      sourceAction: "harness git cleanup after scheduled-refresh",
+    expect(store.getState().git.currentGitSyncDiagnostic).toMatchObject({
+      source: "harness-cleanup",
+      severity: "error",
+      message: expect.stringContaining("ssh: connect to host github.com port 22"),
+      retryable: false,
     });
+    expect(mockSyncWorkspaceOnPiStart).not.toHaveBeenCalled();
   });
 
-  it("runHarnessGitCleanup clears network outage after a covered successful cleanup", async () => {
+  it("runHarnessGitCleanup clears its Git diagnostic after a covered successful cleanup", async () => {
     mockSyncWorkspaceHarnessChanges
       .mockRejectedValueOnce(new Error("Could not resolve host: github.com"))
       .mockResolvedValueOnce("Operational state already matches main; nothing to push.");
@@ -1145,10 +1138,43 @@ describe("gitThunks", () => {
     const store = createStore();
 
     await store.dispatch(runHarnessGitCleanup({ reasonPath: "scheduled-refresh" }));
-    expect(store.getState().networkAvailability.outage).not.toBeNull();
+    expect(store.getState().git.currentGitSyncDiagnostic?.message).toContain(
+      "Could not resolve host",
+    );
 
     await store.dispatch(runHarnessGitCleanup({ reasonPath: "scheduled-refresh" }));
-    expect(store.getState().networkAvailability.outage).toBeNull();
+    expect(store.getState().git.currentGitSyncDiagnostic).toBeNull();
+  });
+
+  it("retains newer Git diagnostics when an earlier explicit sync completes", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(100);
+    const store = createStore();
+    store.dispatch(gitSyncPathMarked("/ws/README.md"));
+    let finish!: (value: string) => void;
+    mockSyncWorkspaceOnPiTurnDone.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    mockListAllGitChanges.mockResolvedValue([]);
+    const running = store.dispatch(flushPendingGitSync({ sessionId: "s" }));
+    vi.setSystemTime(200);
+    store.dispatch(
+      gitSlice.actions.gitSyncDiagnosticSet({
+        source: "pi-start",
+        severity: "error",
+        message: "newer DNS failure",
+        retryable: false,
+        updatedAt: 200,
+      }),
+    );
+    const newer = store.getState().git.currentGitSyncDiagnostic;
+    finish("synced");
+    await running;
+    expect(store.getState().git.currentGitSyncDiagnostic).toBe(newer);
+    expect(store.getState().git.pendingGitSyncPaths).toEqual([]);
+    expect(store.getState().git.isGitSyncRunning).toBe(false);
   });
 
   it("commitAndPushRepo refreshes all-repo status and diff content", async () => {

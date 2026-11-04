@@ -30,9 +30,6 @@ vi.mock("../app/EditorKanban", () => ({
   EditorKanbanToolbar: () => null,
 }));
 vi.mock("../features/preferences/ui/MemoryIndicator", () => ({ MemoryIndicator: () => null }));
-vi.mock("../features/monitoring/hooks/useNetworkAvailabilityRecovery", () => ({
-  useNetworkAvailabilityRecovery: () => undefined,
-}));
 vi.mock("../services/about", () => ({ onShowAbout: vi.fn(async () => () => undefined) }));
 vi.mock("../features/session-launch/ui/NewPiSessionModeDialog", () => ({
   NewPiSessionModeDialog: ({ onCancel }: { onCancel: () => void }) => (
