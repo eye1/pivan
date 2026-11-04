@@ -102,6 +102,17 @@ it("connects the actual shell, settings and lifecycle without replacing feature 
       case "list_artifact_backup_remotes":
         expect(args).toEqual({ workspaceRoot: workspace.root });
         return [];
+      case "get_task_cleanup_preferences":
+        expect(args).toBeUndefined();
+        return {
+          revision: 0,
+          policy: {
+            worktreeSeconds: 21600,
+            disposableScratchSeconds: 21600,
+            evidenceScratchSeconds: 604800,
+            originBranchSeconds: 604800,
+          },
+        };
       case "get_workspace_auto_sync":
         return { workspaceRoot: workspace.root, enabled: autoSyncEnabled, revision: 0 };
       case "get_scheduler_observations":

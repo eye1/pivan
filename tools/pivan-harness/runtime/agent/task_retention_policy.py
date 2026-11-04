@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 import hashlib
 import json
 import re
+from task_cleanup_configuration import Policy
 
 RETENTION = timedelta(days=7)
 SCRATCH_RETENTION = timedelta(days=7)
@@ -96,18 +97,22 @@ def current_closure(checklist, now, seconds):
         raise ValueError("malformed Closed at: explicit zoned instant required; preserve") from None
     if closure > now:
         raise ValueError("future Closed at; preserve")
-    eligible = closure + timedelta(seconds=seconds)
+    try:
+        eligible = closure + timedelta(seconds=seconds)
+    except OverflowError:
+        raise ValueError("closure plus cleanup period exceeds supported date range; preserve") from None
     generation = hashlib.sha256(json.dumps([status, iso(closure)]).encode()).hexdigest()
     return {"state": "eligible" if now >= eligible else "retained",
             "reason": "current canonical Closed at", "closedAt": iso(closure),
             "eligibleAt": iso(eligible), "generation": generation}
 
 
-def plan_scratch(checklist, metadata, revision, now, *, category=None):
+def plan_scratch(checklist, metadata, revision, now, *, category=None, policy=None):
     if category not in (None, "evidence", "disposable"):
         raise ValueError("unknown scratch category")
-    duration = DISPOSABLE_SCRATCH_RETENTION if category == "disposable" else SCRATCH_RETENTION
-    return current_closure(checklist, now, int(duration.total_seconds()))
+    policy = policy or Policy()
+    seconds = policy.disposableScratchSeconds if category == "disposable" else policy.evidenceScratchSeconds
+    return current_closure(checklist, now, seconds)
 
 
 def validate_legacy_worktree_clock(record):
@@ -126,9 +131,9 @@ def validate_legacy_worktree_clock(record):
         raise ValueError("unknown physical worktree clock source")
 
 
-def plan_worktree(checklist, metadata, revision, previous, now):
+def plan_worktree(checklist, metadata, revision, previous, now, *, policy=None):
     """Current closure only; compatible records retain journals, never authority."""
-    decision = current_closure(checklist, now, int(WORKTREE_RETENTION.total_seconds()))
+    decision = current_closure(checklist, now, (policy or Policy()).worktreeSeconds)
     if decision["state"] == "nonterminal":
         record = {"generation": None, "terminalAt": None, "notTerminalSince": iso(now),
                   "firstObservedAt": iso(now), "lastObservedAt": iso(now)}

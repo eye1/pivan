@@ -96,6 +96,7 @@
         "src/remote_ci_ops/delivery.rs",
         "src/remote_ci_ops/scheduler.rs",
         "src/remote_ci_ops.rs",
+        "src/task_cleanup_preferences.rs",
         "src/task_retention_ops.rs"
       ]
     },
@@ -631,6 +632,9 @@
     }
   ],
   "nativeOpsEdges": {
+    "src/task_cleanup_preferences.rs": {
+      "workspace_ops": "Resolve installation-wide app-support configuration storage only; no selected-workspace or retention effects."
+    },
     "src/storage_usage/scan/incremental/roots.rs": {
       "workspace_ops": "Resolve the owned derived-cache location, never measured-content mutation or ancestor discovery."
     },
@@ -733,6 +737,12 @@
     }
   },
   "capabilityEdges": {
+    "src/task_cleanup_preferences.rs": {
+      "src/workspace_ops.rs": {
+        "owner": "outer:workspace",
+        "reason": "Use the existing native app-support home resolution for installation-wide atomic preferences; no scheduler effects."
+      }
+    },
     "src/storage_usage/scan/incremental/roots.rs": {
       "src/workspace_ops.rs": {
         "owner": "outer:workspace",
@@ -1991,6 +2001,10 @@
       "src/artifact_backup_preferences.rs": {
         "owner": "outer:artifact-backup",
         "reason": "Typed configuration DTOs and fresh selected-root validation before local preference effects."
+      },
+      "src/task_cleanup_preferences.rs": {
+        "owner": "outer:ci-maintenance",
+        "reason": "Typed cleanup preference get/save delegates to atomic native persistence without scheduling maintenance."
       },
       "src/scheduler_observations.rs": {
         "owner": "outer:native-platform",

@@ -40,8 +40,9 @@ TRANSPORT = re.compile(
 
 
 class SetupError(Exception):
-    def __init__(self, category: str):
+    def __init__(self, category: str, detail: str = "unspecified"):
         self.category = category
+        self.detail = detail
         super().__init__(category)
 
 
@@ -49,12 +50,15 @@ def ubuntu_uri(uri: str) -> bool:
     parsed = urlsplit(uri)
     if parsed.hostname not in HOSTS:
         if parsed.hostname and parsed.hostname.endswith(".ubuntu.com"):
-            raise SetupError("unsupported-source")
+            # Only a bounded official-domain host token, never a raw URI,
+            # credentials, query, path or arbitrary third-party input.
+            host = parsed.hostname if re.fullmatch(r"[a-z0-9.-]{1,253}", parsed.hostname) else "invalid"
+            raise SetupError("unsupported-source", "ubuntu-host-" + host)
         return False
     if (parsed.scheme not in ("http", "https") or parsed.username or parsed.password
             or parsed.port or parsed.path.rstrip("/") != "/ubuntu"
             or parsed.query or parsed.fragment):
-        raise SetupError("unsupported-source")
+        raise SetupError("unsupported-source", "uri-shape")
     return True
 
 
@@ -78,19 +82,21 @@ def runner_uri(uri: str, mirror_file: Path | None) -> str:
     if not uri.startswith("mirror"):
         return uri
     if uri != "mirror+file:/etc/apt/apt-mirrors.txt" or mirror_file is None:
-        raise SetupError("unsupported-source")
+        raise SetupError("unsupported-source", "mirror-reference")
     if not mirror_file.is_file() or mirror_file.stat().st_size > 65536:
-        raise SetupError("unsupported-source")
+        raise SetupError("unsupported-source", "mirror-manifest-unavailable")
     entries = []
     for line in mirror_file.read_text().splitlines():
         if not line.strip() or line.lstrip().startswith("#"):
             continue
         match = re.fullmatch(r"(https?://\S+)\s+priority:([1-9]\d*)\s*", line)
-        if not match or not ubuntu_uri(match[1]):
-            raise SetupError("unsupported-source")
+        if not match:
+            raise SetupError("unsupported-source", "mirror-entry-format")
+        if not ubuntu_uri(match[1]):
+            raise SetupError("unsupported-source", "mirror-entry-host")
         entries.append((int(match[2]), match[1]))
     if not entries or len({priority for priority, _ in entries}) != len(entries):
-        raise SetupError("unsupported-source")
+        raise SetupError("unsupported-source", "mirror-priorities")
     return min(entries)[1]
 
 
@@ -104,23 +110,23 @@ def source_copies(path: Path, codename: str, fallback: bool, mirror_file: Path |
             for match in re.finditer(r"^([\w-]+):[^\n]*(?:\n[ \t]+[^\n]*)*", block, re.M):
                 key = match[1].lower()
                 if key in fields:
-                    raise SetupError("unsupported-source")
+                    raise SetupError("unsupported-source", "duplicate-field")
                 fields[key] = match
             if "uris" not in fields:
                 if block and not all(line.startswith("#") for line in block.splitlines()):
-                    raise SetupError("unsupported-source")
+                    raise SetupError("unsupported-source", "missing-uris")
                 continue
             uris = [runner_uri(uri, mirror_file) for uri in fields["uris"][0].split(":", 1)[1].split()]
             recognized = [ubuntu_uri(uri) for uri in uris]
             if not any(recognized):
                 continue
             if not all(recognized) or len(uris) != 1:
-                raise SetupError("unsupported-source")
+                raise SetupError("unsupported-source", "multiple-or-mixed-uris")
             if fields.get("enabled") and fields["enabled"][0].split(":", 1)[1].strip().lower() == "no":
                 continue
             if ("types" not in fields or "suites" not in fields or "components" not in fields
                     or set(fields["types"][0].split(":", 1)[1].split()) - {"deb", "deb-src"}):
-                raise SetupError("unsupported-source")
+                raise SetupError("unsupported-source", "fields-or-types")
             if any(key in fields for key in ("trusted", "allow-insecure", "allow-weak", "allow-downgrade-to-insecure")):
                 raise SetupError("unsafe-source")
             suites = fields["suites"][0].split(":", 1)[1].split()
@@ -142,7 +148,7 @@ def source_copies(path: Path, codename: str, fallback: bool, mirror_file: Path |
                 continue
             match = re.fullmatch(r"\s*(deb(?:-src)?)\s+(\[[^\]]*\]\s+)?(\S+)\s+(\S+)\s+(.+)", line)
             if not match:
-                raise SetupError("unsupported-source")
+                raise SetupError("unsupported-source", "classic-format")
             kind, options, uri, suite, components = match.groups()
             uri = runner_uri(uri, mirror_file)
             if not ubuntu_uri(uri):
@@ -247,7 +253,7 @@ class Installer:
                                      mirror_file=self.source_root / "apt-mirrors.txt")
             except SetupError as error:
                 name = re.sub(r"[^a-zA-Z0-9_.-]", "_", source.name)[:80]
-                print(f"dependency-setup source={name} category={error.category}", flush=True)
+                print(f"dependency-setup source={name} category={error.category} detail={error.detail}", flush=True)
                 raise
             if copy:
                 (parts / source.name).write_text(copy)

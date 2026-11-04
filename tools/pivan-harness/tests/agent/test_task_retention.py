@@ -25,6 +25,9 @@ def git(root, *args):
 @pytest.fixture
 def workspace(tmp_path, monkeypatch, workspace_seed):
     root = tmp_path / "workspace"
+    home = tmp_path / "cleanup-home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
     # Physical-first discovery must never inherit an operator's real resource roots.
     monkeypatch.setenv("PIVAN_WORKTREE_ROOT", str(tmp_path / "worktrees"))
     monkeypatch.setenv("PIVAN_REPOSITORIES_ROOT", str(tmp_path / "repositories"))

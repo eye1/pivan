@@ -18,6 +18,19 @@ const { mockGetAboutInfo, mockGetRuntimeCliTools, mockGetMemorySnapshot, mockRes
     mockRestartApp: vi.fn(),
   }));
 
+vi.mock("../services/taskRetention", () => ({
+  getCleanupPreferences: vi.fn(async () => ({
+    revision: 0,
+    policy: {
+      worktreeSeconds: 21600,
+      disposableScratchSeconds: 21600,
+      evidenceScratchSeconds: 604800,
+      originBranchSeconds: 604800,
+    },
+  })),
+  saveCleanupPreferences: vi.fn(),
+}));
+
 vi.mock("../services/about", () => ({
   getAboutInfo: mockGetAboutInfo,
   getRuntimeCliTools: mockGetRuntimeCliTools,
@@ -280,6 +293,7 @@ describe("AboutDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "Reset workspace" }));
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(mockRestartApp).not.toHaveBeenCalled();
+    await waitFor(() => expect(store.getState().uiPrefs.cleanup.applying).toBe(false));
     remount.unmount();
     const before = store.getState();
     renderWithProviders(<AboutDialog onClose={() => {}} />, { store });

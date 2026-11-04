@@ -4,6 +4,7 @@ import { sessionRemoved, taskRemembered } from "./sessionsSlice";
 import type { SidebarView, WorkspaceSummary } from "../../types";
 import type { ArtifactBackupProjection, ArtifactBackupSnapshot } from "../../shared/artifactBackup";
 import type { WorkspaceAutoSyncPreference } from "../../shared/workspaceAutoSync";
+import type { CleanupPreference } from "../../shared/taskCleanup";
 import type { DefaultPiModel } from "../../shared/piModel";
 import type { DefaultPiThinkingLevel } from "../../shared/piThinkingLevel";
 import {
@@ -87,6 +88,13 @@ function loadNewSessionEpic(): NewSessionEpicPreference | null {
 
 /** @public */
 export interface UiPrefsState {
+  cleanup: {
+    value: CleanupPreference | null;
+    requestId: string | null;
+    applying: boolean;
+    operation: "read" | "save" | null;
+    error: string | null;
+  };
   artifactBackup: ArtifactBackupProjection;
   workspaceAutoSync: {
     root: string | null;
@@ -186,6 +194,7 @@ function persistPref<T>(key: string, value: T) {
 }
 
 const initialState: UiPrefsState = {
+  cleanup: { value: null, requestId: null, applying: false, operation: null, error: null },
   artifactBackup: {
     observation: null,
     reconnectRevision: 0,
@@ -370,6 +379,25 @@ export const uiPrefsSlice = createSlice({
       if (state.artifactBackup.requestId !== action.payload.requestId) return;
       state.artifactBackup.applying = false;
       state.artifactBackup.error = action.payload.error;
+    },
+    cleanupRequested(state, action: PayloadAction<{ requestId: string; saving: boolean }>) {
+      state.cleanup.requestId = action.payload.requestId;
+      state.cleanup.applying = true;
+      state.cleanup.operation = action.payload.saving ? "save" : "read";
+      state.cleanup.error = null;
+      // A fresh read must not present an old projection as the current saved file.
+      if (!action.payload.saving) state.cleanup.value = null;
+    },
+    cleanupReceived(state, action: PayloadAction<{ requestId: string; value: CleanupPreference }>) {
+      if (state.cleanup.requestId !== action.payload.requestId) return;
+      state.cleanup.value = action.payload.value;
+      state.cleanup.applying = false;
+      state.cleanup.error = null;
+    },
+    cleanupFailed(state, action: PayloadAction<{ requestId: string; error: string }>) {
+      if (state.cleanup.requestId !== action.payload.requestId) return;
+      state.cleanup.applying = false;
+      state.cleanup.error = action.payload.error;
     },
     workspaceAutoSyncRequested(
       state,
@@ -655,6 +683,9 @@ export const {
   artifactBackupReceived,
   artifactBackupAliasesReceived,
   artifactBackupFailed,
+  cleanupRequested,
+  cleanupReceived,
+  cleanupFailed,
   workspaceAutoSyncRequested,
   workspaceAutoSyncReceived,
   workspaceAutoSyncFailed,

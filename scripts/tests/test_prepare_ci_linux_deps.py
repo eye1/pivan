@@ -1,5 +1,6 @@
 """Portable subprocess smoke: never call real sudo, APT or dpkg."""
 import fcntl
+import io
 import json
 import os
 import signal
@@ -10,7 +11,7 @@ import tempfile
 import threading
 import time
 import unittest
-from contextlib import contextmanager
+from contextlib import contextmanager, redirect_stdout
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -109,6 +110,22 @@ class SourceCopyTests(unittest.TestCase):
             if mirrors is not None:
                 self.assertEqual(mirror_file.read_text(), mirrors)
             return result
+
+    def test_rejection_diagnostics_are_specific_without_echoing_urls_or_credentials(self):
+        cases = [
+            (SOURCE.replace('azure.archive.ubuntu.com', 'unexpected.ubuntu.com'), 'ubuntu-host-unexpected.ubuntu.com'),
+            (SOURCE.replace('/ubuntu/', '/different/'), 'uri-shape'),
+            (MIRROR_SOURCE.replace('apt-mirrors.txt', 'different-file'), 'mirror-reference'),
+            (SOURCE.replace('Types: deb', 'Types: invalid'), 'fields-or-types'),
+            (SOURCE.replace('http://', 'http://secret-user:secret-password@'), 'uri-shape'),
+        ]
+        for text, detail in cases:
+            with self.subTest(detail=detail), self.assertRaises(deps.SetupError) as error:
+                self.copy(text, fallback=False)
+            self.assertEqual(error.exception.category, 'unsupported-source')
+            self.assertEqual(error.exception.detail, detail)
+            self.assertNotIn('secret', error.exception.detail)
+            self.assertNotIn('://', error.exception.detail)
 
     def test_primary_preserves_signed_deb822_source(self):
         self.assertEqual(self.copy(fallback=False), SOURCE)
@@ -301,6 +318,20 @@ class DependencySetupTests(unittest.TestCase):
             with clock.startup():
                 self.assertEqual(clock.monotonic(), 101)
             self.assertEqual(clock.monotonic(), 102)
+
+    def test_source_refusal_logs_redacted_detail_before_any_package_command(self):
+        (self.sources / 'sources.list.d/ubuntu.sources').write_text(
+            SOURCE.replace('http://', 'http://secret-user:secret-password@'))
+        attempt = self.root / 'diagnostic'
+        attempt.mkdir()
+        log = io.StringIO()
+        with redirect_stdout(log), self.assertRaises(deps.SetupError) as error:
+            self.installer.acquire(attempt, 1)
+        self.assertEqual(error.exception.category, 'unsupported-source')
+        self.assertIn('source=ubuntu.sources category=unsupported-source detail=uri-shape', log.getvalue())
+        self.assertNotIn('secret', log.getvalue())
+        self.assertNotIn('://', log.getvalue())
+        self.assertFalse((self.root / 'calls').exists())
 
     def test_primary_success_network_options_and_package_verification(self):
         self.execute()

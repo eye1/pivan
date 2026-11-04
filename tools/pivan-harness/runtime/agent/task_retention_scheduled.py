@@ -87,7 +87,7 @@ def inspect(root, now, ledger, retention, app_pid=None, parent_stream=None, *, t
                 identity = resource.get("journalKey") or physical_identity(resource, proof)
                 try:
                     previous = records.get(identity, ledger.get("worktreeTerminals", {}).get(identity))
-                    decision, record = plan_worktree(checklist, metadata, revision, previous, now)
+                    decision, record = plan_worktree(checklist, metadata, revision, previous, now, policy=getattr(retention, "policy", None))
                     record.update(task=key, target=str(resource["path"]))
                     if previous and previous.get("removalProof"):
                         record["removalProof"] = previous["removalProof"]
