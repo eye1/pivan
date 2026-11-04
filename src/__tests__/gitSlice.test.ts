@@ -384,6 +384,7 @@ describe("gitSlice — pending native git sync", () => {
       makeState({
         pendingGitSyncPaths: ["/ws/README.md", "/ws/repohub-gui/src/App.tsx"],
         isGitSyncRunning: true,
+        lastGitSyncAttemptAt: 124, // This successful attempt follows the diagnostic.
         currentGitSyncDiagnostic: {
           source: "pi-turn-done",
           severity: "error",

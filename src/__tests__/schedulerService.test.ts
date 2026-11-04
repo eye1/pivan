@@ -151,8 +151,8 @@ it("denies production fixtures and bounds dev seeding without native calls", () 
     ]),
   ).toEqual([
     ["process-cleanup", "[fixture] success", true, "success", false],
-    ["network-recovery", "[fixture] failure / inactive", false, "failure", false],
-    ["network-recovery", "[fixture] active failure", true, "failure", false],
+    ["process-cleanup", "[fixture] failure / inactive", false, "failure", false],
+    ["process-cleanup", "[fixture] active failure", true, "failure", false],
     ["session-liveness", "[fixture] running", true, "failure", true],
     ["session-liveness", "[fixture] quiet success", true, "success", false],
     ["session-liveness", "[fixture] quiet inactive failure", false, "failure", false],

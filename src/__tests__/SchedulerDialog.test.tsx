@@ -53,7 +53,7 @@ it("renders all definitions and actual facts collected with the modal closed; re
   expect(
     within(screen.getByRole("article", { name: "Task launch queue" })).getByText("failure"),
   ).toBeInTheDocument();
-  expect(screen.getAllByRole("article")).toHaveLength(12);
+  expect(screen.getAllByRole("article")).toHaveLength(11); // Recovery definition retired.
   expect(screen.getByRole("article", { name: "Storage usage estimates" })).toHaveTextContent(
     "Opening Files or Scheduler never requests a scan",
   );
@@ -379,7 +379,7 @@ it("uses the same duration for frontend facts and leaves no-completion rows unch
     expect(
       screen.queryByRole("article", { name: "Session receipt reconciliation" }),
     ).not.toBeInTheDocument();
-    const never = within(screen.getByRole("article", { name: "Network recovery" }));
+    const never = within(screen.getByRole("article", { name: "Native lifecycle heartbeat" }));
     expect(never.getByText("Never run (no completion observed)")).toBeInTheDocument();
     expect(never.queryByText(/executed in/)).not.toBeInTheDocument();
   } finally {
@@ -479,7 +479,7 @@ it.each([true, false])(
     expect(screen.queryByText(/^Scope:/)).not.toBeInTheDocument();
     expect(screen.queryByText(/No workspace selected/)).not.toBeInTheDocument();
     expect(dialog.querySelector("#scheduler-description, .scheduler-scope")).toBeNull();
-    expect(screen.getAllByRole("article")).toHaveLength(12);
+    expect(screen.getAllByRole("article")).toHaveLength(11);
     await waitFor(() =>
       expect(screen.queryByText("Loading native collection…")).not.toBeInTheDocument(),
     );
@@ -507,7 +507,7 @@ it("separates unavailable native collection, inactive inventory and previous fro
     within(screen.getByRole("article", { name: "Remote CI monitor" })).getAllByText("Unavailable"),
   ).toHaveLength(2);
   expect(
-    within(screen.getByRole("article", { name: "Network recovery" })).getByText("Inactive"),
+    within(screen.getByRole("article", { name: "Memory snapshot sampling" })).getByText("Inactive"),
   ).toBeInTheDocument();
   expect(invoke).toHaveBeenCalledWith("get_scheduler_observations");
 });
@@ -525,7 +525,6 @@ it("keeps DOM interest order across polling, conditional activity, unavailable c
     "Memory snapshot sampling",
     "Task launch queue",
     "Quiet-turn status checks",
-    "Network recovery",
   ];
   const assertOrder = () =>
     expect(screen.getAllByRole("article").map((row) => row.getAttribute("aria-label"))).toEqual(
@@ -537,7 +536,10 @@ it("keeps DOM interest order across polling, conditional activity, unavailable c
     });
     assertOrder();
   };
-  const observer = observeJob("network-recovery", "/scheduler-fixture", "[fixture] outage");
+  const observer = observeJob("process-cleanup", "/scheduler-fixture", "[fixture] failure");
+  // Legacy retained observations cannot resurrect a retired logical definition.
+  const retired = observeJob("network-recovery", "/scheduler-fixture", "[fixture] legacy");
+  retired.finish(retired.start(), "failure");
   const queue = observeJob("task-reconcile", "/scheduler-fixture", "[fixture] order");
   try {
     const view = renderDialog();
@@ -558,7 +560,8 @@ it("keeps DOM interest order across polling, conditional activity, unavailable c
     observer.active(false);
     invoke.mockResolvedValue([{ ...native[0], active: false, current: null }]);
     await refresh();
-    const recovery = within(screen.getByRole("article", { name: "Network recovery" }));
+    expect(screen.queryByRole("article", { name: "Network recovery" })).not.toBeInTheDocument();
+    const recovery = within(screen.getByRole("article", { name: "Stale dev-process cleanup" }));
     expect(recovery.getByText("Inactive")).toBeInTheDocument();
     expect(recovery.getByText("failure")).toBeInTheDocument();
     observer.active(true);
@@ -578,7 +581,9 @@ it("keeps DOM interest order across polling, conditional activity, unavailable c
     });
     assertOrder();
     expect(
-      within(screen.getByRole("article", { name: "Network recovery" })).getByText("Running"),
+      within(screen.getByRole("article", { name: "Stale dev-process cleanup" })).getByText(
+        "Running",
+      ),
     ).toBeInTheDocument();
     reopened.unmount();
     expect(invoke.mock.calls.every(([command]) => command === "get_scheduler_observations")).toBe(
@@ -586,6 +591,7 @@ it("keeps DOM interest order across polling, conditional activity, unavailable c
     );
   } finally {
     observer.dispose();
+    retired.dispose();
     queue.dispose();
   }
 });

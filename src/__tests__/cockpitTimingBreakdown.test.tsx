@@ -73,7 +73,7 @@ describe("Cockpit timing presentation", () => {
       "Output",
       "Nohup calls",
       "Compactions",
-      "Operator messages",
+      "Operator replies",
       "Total",
       "Model wait",
       "Model stream",
@@ -85,7 +85,7 @@ describe("Cockpit timing presentation", () => {
       ["Cost", "$1.25"],
       ["Cache hit", "60.0%"],
       ["Compactions", "2"],
-      ["Operator messages", "3"],
+      ["Operator replies", "3"],
     ]) {
       expect(screen.getByText(label).nextElementSibling?.textContent).toBe(value);
     }
@@ -93,8 +93,8 @@ describe("Cockpit timing presentation", () => {
   it.each([
     [0, 1, []],
     [2, 1, ["Compactions"]],
-    [0, 4, ["Operator messages"]],
-    [2, 4, ["Compactions", "Operator messages"]],
+    [0, 4, ["Operator replies"]],
+    [2, 4, ["Compactions", "Operator replies"]],
   ])("keeps conditional counters in the metrics region (%s, %s)", (compactions, users, labels) => {
     const view = render(
       <CockpitCallStatistics compactionCount={compactions} userMessageCount={users} />,

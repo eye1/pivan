@@ -22,10 +22,6 @@ import { persistKanbanSchedulerSessionCost } from "../../kanban/state/kanbanThun
 import { reconcileTaskReady } from "../../kanban/events/taskReadyThunks";
 import { notificationPush } from "../../../store/slices/uiPrefsSlice";
 import { gitSyncDiagnosticCleared, gitSyncDiagnosticSet } from "../../git/state/gitSlice";
-import {
-  networkAvailabilityCleared,
-  networkUnavailableDetected,
-} from "../../monitoring/state/networkAvailabilitySlice";
 import { flushPendingGitSync, loadAllGitStatus } from "../../git/commands";
 import { syncWorkspaceOnPiStart } from "../../../services/git";
 import { selectWorkspaceAutoSyncRequest } from "../../../store/selectors/uiPrefsSelectors";
@@ -33,7 +29,6 @@ import {
   AUTO_SYNC_SKIPPED,
   type WorkspaceAutoSyncPreference,
 } from "../../../shared/workspaceAutoSync";
-import { classifyNetworkFailure } from "../../monitoring/domain/networkAvailability";
 function isGitIndexLockContention(message: string): boolean {
   const normalized = message.replace(/\\/g, "/").toLowerCase();
   return (
@@ -53,6 +48,9 @@ export function createSessionEffects(
       return workspaceRoot == null || request?.workspaceRoot === workspaceRoot ? request : null;
     });
   let startedAdmission: WorkspaceAutoSyncPreference | null = null;
+  const currentDiagnostic = () =>
+    dispatch((_dispatch, getState) => getState().git.currentGitSyncDiagnostic);
+  let diagnosticAtStart: ReturnType<typeof currentDiagnostic> = null;
   const routeGitSyncIssue = (message: string) => {
     dispatch(
       gitSyncDiagnosticSet({
@@ -114,6 +112,7 @@ export function createSessionEffects(
     gitEnabled: () => !!admission(),
     startGitSync: () => {
       startedAdmission = admission();
+      diagnosticAtStart = currentDiagnostic();
       return startedAdmission
         ? syncWorkspaceOnPiStart(startedAdmission)
         : Promise.resolve(AUTO_SYNC_SKIPPED);
@@ -124,28 +123,18 @@ export function createSessionEffects(
     gitSucceeded: (message) => {
       if (!startedAdmission || admission() !== startedAdmission || message === AUTO_SYNC_SKIPPED)
         return;
-      dispatch(networkAvailabilityCleared({ checkedAt: Date.now() }));
-      if (message.startsWith("⚠️")) {
-        routeGitSyncIssue(message);
-      } else {
-        dispatch(gitSyncDiagnosticCleared());
+      // An older request must not replace a diagnostic published while it ran.
+      if (currentDiagnostic() === diagnosticAtStart) {
+        if (message.startsWith("⚠️")) routeGitSyncIssue(message);
+        else dispatch(gitSyncDiagnosticCleared());
       }
       void dispatch(loadAllGitStatus({ background: true }));
     },
     gitFailed: (error) => {
       if (!startedAdmission || admission() !== startedAdmission) return;
       const message = error instanceof Error ? error.message : String(error);
-      const networkFailure = classifyNetworkFailure(error);
-      if (networkFailure) {
-        dispatch(
-          networkUnavailableDetected({
-            classification: networkFailure,
-            sourceAction: "Pi start git sync",
-          }),
-        );
-      } else {
+      if (currentDiagnostic() === diagnosticAtStart)
         routeGitSyncIssue(`Pi git sync failed: ${message}`);
-      }
       void dispatch(loadAllGitStatus({ background: true }));
     },
   };

@@ -14,17 +14,15 @@ const noop: JobObserver = {
 /** Process-memory diagnostics only; no persisted state and no job execution capability. */
 export const readFrontendSchedulerObservations = () => registry.snapshot();
 export const retireSchedulerWorkspace = (root: string) => registry.retireWorkspace(root);
-export const markJobInactive = (jobId: string, root: string | null) =>
-  registry.inactive(jobId, root);
 /** Development-only presentation fixtures, visibly attributed and containing no execution capability. */
 export function seedSchedulerSmoke(workspaceRoot: string | null): boolean {
   if (!import.meta.env.DEV) return false;
   const success = observeJob("process-cleanup", workspaceRoot, "[fixture] success");
   success.finish(success.start(), "success");
-  const failure = observeJob("network-recovery", workspaceRoot, "[fixture] failure / inactive");
+  const failure = observeJob("process-cleanup", workspaceRoot, "[fixture] failure / inactive");
   failure.finish(failure.start(), "failure");
   failure.active(false);
-  const activeFailure = observeJob("network-recovery", workspaceRoot, "[fixture] active failure");
+  const activeFailure = observeJob("process-cleanup", workspaceRoot, "[fixture] active failure");
   activeFailure.finish(activeFailure.start(), "failure");
   const running = observeJob("session-liveness", workspaceRoot, "[fixture] running");
   running.finish(running.start(), "failure");

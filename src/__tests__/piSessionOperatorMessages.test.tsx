@@ -32,7 +32,7 @@ it.each([undefined, null, 0, 1, -1, NaN, Infinity, 1.5, Number.MAX_SAFE_INTEGER 
   "hides U=%s without a gap or placeholder",
   (raw) => {
     render(<CockpitCallStatistics userMessageCount={raw} />);
-    expect(screen.queryByText("Operator messages")).toBeNull();
+    expect(screen.queryByText("Operator replies")).toBeNull();
     expect(screen.getByText("Total").parentElement?.nextElementSibling).toBeNull();
   },
 );
@@ -45,7 +45,7 @@ it.each([2, 3, Number.MAX_SAFE_INTEGER])("subtracts exactly once for U=%s", (raw
       usage={{ input: 1, cacheRead: 1, cacheWrite: 0 }}
     />,
   );
-  const pill = screen.getByText("Operator messages").parentElement!;
+  const pill = screen.getByText("Operator replies").parentElement!;
   expect(pill.querySelector("dd")?.textContent).toBe(String(raw - 1));
   expect(pill.previousElementSibling?.textContent).toBe("Compactions2");
   expect(pill.nextElementSibling).toBeNull();

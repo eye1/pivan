@@ -20,7 +20,6 @@ import { piRpcSlice } from "../../features/session-interaction/state/piRpcSlice"
 import { diffRecordsSlice } from "../../store/slices/diffRecordsSlice";
 import { ciMonitorSlice } from "../../features/monitoring/state/ciMonitorSlice";
 import { remoteCiMonitorSlice } from "../../features/monitoring/state/remoteCiMonitorSlice";
-import { networkAvailabilitySlice } from "../../features/monitoring/state/networkAvailabilitySlice";
 import type { RootState } from "../../store/store";
 
 const ALL_REDUCERS = {
@@ -38,7 +37,6 @@ const ALL_REDUCERS = {
   diffRecords: diffRecordsSlice.reducer,
   ciMonitor: ciMonitorSlice.reducer,
   remoteCiMonitor: remoteCiMonitorSlice.reducer,
-  networkAvailability: networkAvailabilitySlice.reducer,
 };
 
 /**

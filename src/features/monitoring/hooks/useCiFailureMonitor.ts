@@ -13,10 +13,6 @@ import {
   startCiMonitorScheduler,
   stopCiMonitorScheduler,
 } from "../../../services/ciMonitor";
-import {
-  networkAvailabilityCleared,
-  networkUnavailableDetected,
-} from "../state/networkAvailabilitySlice";
 
 const CI_MONITOR_INTERVAL_MS = 3 * 60 * 1000;
 
@@ -36,7 +32,6 @@ export function useCiFailureMonitor(enabled = true) {
         start: startCiMonitorScheduler,
         stop: stopCiMonitorScheduler,
         recordHistoryError: recordLocalCiHistoryError,
-        now: () => Date.now(),
         checkedAt: () => new Date().toISOString(),
         sweepStarted: () => {
           dispatch(ciMonitorSweepStarted());
@@ -46,12 +41,6 @@ export function useCiFailureMonitor(enabled = true) {
         },
         sweepFailed: (result) => {
           dispatch(ciMonitorSweepFinished(result));
-        },
-        networkUnavailable: (classification, sourceAction) => {
-          dispatch(networkUnavailableDetected({ classification, sourceAction }));
-        },
-        networkCleared: (checkedAt) => {
-          dispatch(networkAvailabilityCleared({ checkedAt }));
         },
       },
     );

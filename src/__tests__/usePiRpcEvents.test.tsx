@@ -7,6 +7,7 @@ import { autoSyncFixture } from "./factories/workspaceAutoSync";
 import type { AppDispatch, RootState } from "../store/store";
 
 const syncReducers = {
+  git: gitSlice.reducer,
   workspace: () => ({ summary: { root: "/ws", epics: [], repos: [] } }),
   uiPrefs: () => ({ workspaceAutoSync: autoSyncFixture() }),
 };
@@ -14,6 +15,7 @@ function makeDispatch() {
   const state = {
     workspace: syncReducers.workspace(),
     uiPrefs: syncReducers.uiPrefs(),
+    git: gitSlice.getInitialState(),
   } as unknown as RootState;
   const dispatch = vi.fn((action: any): unknown =>
     typeof action === "function" ? action(dispatch as AppDispatch, () => state) : action,

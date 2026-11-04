@@ -31,13 +31,8 @@ import {
 } from "./gitSlice";
 import { workspaceErrorSet } from "../../../store/slices/uiPrefsSlice";
 import { selectWorkspaceAutoSyncRequest } from "../../../store/selectors/uiPrefsSelectors";
-import {
-  networkAvailabilityCleared,
-  networkUnavailableDetected,
-} from "../../monitoring/state/networkAvailabilitySlice";
 import { selectEligiblePendingGitSyncPaths, selectIsGitSyncRunning } from "./gitSelectors";
 import { formatError } from "../../../lib/format";
-import { classifyNetworkFailure } from "../../monitoring/domain/networkAvailability";
 import { isNativePiGitSyncEnabled } from "../nativeSync";
 import { tracePerformance } from "../../../lib/performanceTrace";
 import { refreshWorkspaceSummary } from "../../workspace";
@@ -245,9 +240,8 @@ function syncFacts(dispatch: AppDispatch, getState: () => unknown): SyncFacts {
     started: (attemptedAt) => {
       dispatch(gitSyncStarted({ attemptedAt }));
     },
-    succeeded: (paths, checkedAt) => {
+    succeeded: (paths) => {
       dispatch(gitSyncSucceeded({ paths }));
-      dispatch(networkAvailabilityCleared({ checkedAt }));
     },
     failed: () => {
       if (current()) dispatch(gitSyncFailed());
@@ -255,10 +249,8 @@ function syncFacts(dispatch: AppDispatch, getState: () => unknown): SyncFacts {
     diagnostic: (value) => {
       dispatch(gitSyncDiagnosticSet(value));
     },
-    fallback: (error, sourceAction, diagnostic) => {
-      const classification = classifyNetworkFailure(error);
-      if (classification) dispatch(networkUnavailableDetected({ classification, sourceAction }));
-      else dispatch(gitSyncDiagnosticSet({ ...diagnostic, updatedAt: Date.now() }));
+    fallback: (_error, _sourceAction, diagnostic) => {
+      dispatch(gitSyncDiagnosticSet({ ...diagnostic, updatedAt: Date.now() }));
     },
     refreshWorkspace: () => dispatch(refreshWorkspaceSummary()).unwrap(),
     refreshStatus: () => dispatch(loadAllGitStatus({ background: true })),
