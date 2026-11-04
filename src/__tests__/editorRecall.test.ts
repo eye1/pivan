@@ -12,6 +12,9 @@ import {
   gitDiffTabOpened,
   agentDiffTabOpened,
   logPreviewOpened,
+  logAutoRefreshChanged,
+  logViewCaptured,
+  logSnapshotReceived,
   tabMarkdownModeChanged,
   tabEditorSnapshotCaptured,
 } from "../features/editor/state/tabsSlice";
@@ -36,13 +39,16 @@ function openExcluded(store: ReturnType<typeof setup>) {
   store.dispatch(userTabActivated(LIVE_COCKPIT_TAB_ID));
   store.dispatch(gitDiffTabOpened({ path: "/ws/a.md" }));
   store.dispatch(agentDiffTabOpened({ path: "/ws/a.md", edits: [] }));
+}
+
+function openLog(store: ReturnType<typeof setup>, path = "/ws/tool.log") {
   store.dispatch(
     logPreviewOpened({
       workspace: "/ws",
       lifetime: "log-1",
       snapshot: {
         state: "ready",
-        path: "/ws/tool.log",
+        path,
         text: "log",
         size: 3,
         start: 0,
@@ -52,9 +58,10 @@ function openExcluded(store: ReturnType<typeof setup>) {
       },
     }),
   );
+  return store.getState().tabs.activeTabId!;
 }
 
-describe("Editor document return intent", () => {
+describe("Editor document/log return intent", () => {
   it("follows explicit revisit MRU, not insertion order or generic previous-tab state", async () => {
     const store = setup();
     store.dispatch(tabOpened(a));
@@ -112,7 +119,7 @@ describe("Editor document return intent", () => {
     expect(state.order).toEqual([]);
   });
 
-  it("shows explicit empty despite visible Cockpit, fresh startup and diff/log-only visits", async () => {
+  it("shows explicit empty despite visible Cockpit, fresh startup and diff-only visits", async () => {
     const store = setup();
     await store.dispatch(userOpenCockpit());
     openExcluded(store);
@@ -124,6 +131,100 @@ describe("Editor document return intent", () => {
     fresh.dispatch(userOpenEditor());
     expect(selectActiveTab(fresh.getState())).toBeNull();
     expect(fresh.getState().tabs.documentViewHistory).toEqual([]);
+  });
+
+  it("recalls log-only and mixed explicit visits while preserving log lifetime, settings and view", () => {
+    const store = setup();
+    const first = openLog(store);
+    store.dispatch(userTabActivated(LIVE_COCKPIT_TAB_ID));
+    store.dispatch(userOpenEditor());
+    expect(store.getState().tabs.activeTabId).toBe(first);
+    store.dispatch(logAutoRefreshChanged({ tabId: first, enabled: false }));
+    store.dispatch(
+      logViewCaptured({
+        tabId: first,
+        lifetime: "log-1",
+        view: { scrollTop: 40, scrollLeft: 0, follow: false, anchorOffset: 0, withinLine: 4 },
+      }),
+    );
+    const retained = store.getState().tabs.byId[first];
+    store.dispatch(tabOpened(a));
+    store.dispatch(userOpenEditor());
+    expect(selectActiveTab(store.getState())).toEqual(a);
+    const second = openLog(store, "/ws/second.log");
+    store.dispatch(userTabActivated(first));
+    openExcluded(store);
+    store.dispatch(userOpenEditor());
+    expect(selectActiveTab(store.getState())).toBe(retained);
+    expect(store.getState().tabs.documentViewHistory).toEqual([first, second, a.id]);
+    const request = store.getState().tabs.activationRequestId;
+    store.dispatch(userOpenEditor());
+    expect(store.getState().tabs.activationRequestId).toBe(request + 1);
+    expect(selectActiveTab(store.getState())).toBe(retained);
+    store.dispatch(userTabClosed(first));
+    store.dispatch(userOpenEditor());
+    expect(store.getState().tabs.activeTabId).toBe(second);
+    store.dispatch(userTabClosed(second));
+    store.dispatch(userOpenEditor());
+    expect(store.getState().tabs.activeTabId).toBe(a.id);
+    store.dispatch(userTabClosed(a.id));
+    store.dispatch(userOpenEditor());
+    expect(store.getState().tabs.activeTabId).toBe(EDITOR_EMPTY_TAB_ID);
+  });
+
+  it("uses viewed order for close fallback when the previous tab is gone", () => {
+    const store = setup();
+    const log = openLog(store);
+    store.dispatch(tabOpened(b));
+    store.dispatch(userTabActivated(log));
+    store.dispatch(tabOpened(a));
+    store.dispatch(gitDiffTabOpened({ path: "/ws/change.ts" }));
+    const diff = store.getState().tabs.activeTabId!;
+    store.dispatch(userTabActivated(a.id));
+    store.dispatch(userTabClosed(diff)); // removes generic previous-tab fallback
+    store.dispatch(userTabClosed(a.id));
+    expect(store.getState().tabs.activeTabId).toBe(log);
+    store.dispatch(userOpenEditor());
+    expect(store.getState().tabs.activeTabId).toBe(log);
+    expect(store.getState().tabs.documentViewHistory).toEqual([log, b.id]);
+  });
+
+  it("does not promote passive log snapshots or foreign-workspace log activation", () => {
+    const store = setup();
+    const log = openLog(store);
+    store.dispatch(tabOpened(a));
+    const history = store.getState().tabs.documentViewHistory;
+    store.dispatch(
+      logSnapshotReceived({
+        tabId: log,
+        lifetime: "log-1",
+        request: 0,
+        automatic: true,
+        snapshot: {
+          state: "ready",
+          path: "/ws/tool.log",
+          text: "new",
+          size: 3,
+          start: 0,
+          version: "2",
+          omittedPrefix: false,
+          message: null,
+        },
+      }),
+    );
+    expect(store.getState().tabs.documentViewHistory).toBe(history);
+    store.dispatch(userTabActivated(log));
+    const active = store.getState().tabs.activeTabId;
+    store.dispatch(workspaceLoaded(makeWorkspaceSummary({ root: "/other" })));
+    expect(store.getState().tabs.activeTabId).toBe(active);
+    store.dispatch(userTabActivated(log));
+    store.dispatch(userOpenEditor());
+    expect(store.getState().tabs.activeTabId).toBe(EDITOR_EMPTY_TAB_ID);
+    expect(store.getState().tabs.byId[log]?.kind).toBe("log-preview");
+    store.dispatch(tabOpened(b));
+    store.dispatch(userTabActivated(log));
+    store.dispatch(userOpenEditor());
+    expect(store.getState().tabs.activeTabId).toBe(b.id);
   });
 
   it("includes readonly task artifacts and images by kind without changing permissions", () => {
@@ -187,6 +288,8 @@ describe("Editor document return intent", () => {
       tabEditorSnapshotCaptured({ tabId: a.id, content: "unsaved buffer", viewState: view }),
     );
     const tab = store.getState().tabs.byId[a.id];
+    openLog(store);
+    store.dispatch(userTabActivated(a.id));
     store.dispatch(userTabActivated(LIVE_COCKPIT_TAB_ID));
     store.dispatch(userOpenEditor());
     expect(selectActiveTab(store.getState())).toBe(tab);

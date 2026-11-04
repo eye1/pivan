@@ -682,7 +682,9 @@ describe("EditorArea component", () => {
       const before = reads();
       await act(async () => vi.advanceTimersByTimeAsync(5000));
       expect(reads()).toBe(before);
-      act(() => store.dispatch(userTabActivated(id)));
+      if (store.getState().tabs.documentViewHistory[0] === id)
+        fireEvent.click(screen.getByRole("button", { name: "Open Editor" }));
+      else act(() => store.dispatch(userTabActivated(id)));
       await act(flush);
       expect(reads()).toBe(before + 1);
       expect(screen.getByRole("checkbox", { name: "Auto-refresh" })).toBeChecked();
@@ -690,98 +692,123 @@ describe("EditorArea component", () => {
     act(() => store.dispatch(logAutoRefreshChanged({ tabId: id, enabled: false })));
     const before = reads();
     fireEvent.click(screen.getByRole("button", { name: "Open Kanban board" }));
-    act(() => store.dispatch(userTabActivated(id)));
+    fireEvent.keyDown(window, { key: "7", metaKey: true });
     await act(async () => vi.advanceTimersByTimeAsync(5000));
     expect(reads()).toBe(before);
     expect(screen.getByRole("checkbox", { name: "Auto-refresh" })).not.toBeChecked();
     rendered.unmount();
   });
 
-  it("returns from a log preview to an image and then a readonly artifact without replacing tabs", () => {
-    const store = createTestStore();
-    const artifact = {
-      ...makeProjectFileTab({ id: "artifact", name: "plan.md" }),
-      kind: "task-artifact",
-      isReadOnly: true,
-    };
-    const image = makeProjectFileTab({
-      id: "image",
-      name: "sample.png",
-      isImage: true,
-      isReadOnly: true,
-      imageUrl: "data:image/png;base64,abc",
-    });
-    store.dispatch(tabOpened(artifact));
-    store.dispatch(tabOpened(image));
-    renderEditorArea(store);
-    expect(screen.getByRole("img", { name: "sample.png" })).toBeDefined();
-    act(() =>
-      store.dispatch(
-        logPreviewOpened({
-          workspace: "/ws",
-          lifetime: "test-log",
-          snapshot: {
-            state: "ready",
-            path: "/ws/tool.log",
-            text: "tool output",
-            size: 11,
-            start: 0,
-            version: "1",
-            omittedPrefix: false,
-            message: null,
-          },
-        }),
-      ),
-    );
-    expect(screen.getByRole("button", { name: "Open Editor" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    expect(screen.getByRole("button", { name: "Open Editor" }).className).toContain(" active");
-    for (const name of ["Open live cockpit", "Open Kanban board"])
-      expect(screen.getByRole("button", { name })).toHaveAttribute("aria-pressed", "false");
-    expect(screen.getByRole("button", { name: "Refresh" })).toHaveAttribute("title", "Refresh log");
-    expect(screen.getByRole("checkbox", { name: "Auto-refresh" })).toBeChecked();
-    expect(screen.queryByTitle("Refresh content")).toBeNull();
-    const logId = store.getState().tabs.activeTabId!;
-    fireEvent.click(screen.getByRole("button", { name: "Open Kanban board" }));
-    expect(screen.queryByRole("checkbox", { name: "Auto-refresh" })).toBeNull();
-    expect(store.getState().tabs.activeTabId).toBe(logId);
-    expect(screen.getByRole("button", { name: "Open Kanban board" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    expect(screen.getByRole("button", { name: "Open Editor" })).toHaveAttribute(
-      "aria-pressed",
-      "false",
-    );
-    act(() => store.dispatch(userTabActivated(logId)));
-    fireEvent.click(screen.getByRole("button", { name: "Open live cockpit" }));
-    expect(screen.getByRole("button", { name: "Open Editor" })).toHaveAttribute(
-      "aria-pressed",
-      "false",
-    );
-    act(() => store.dispatch(gitDiffTabOpened({ path: "/ws/change.ts" })));
-    expect(screen.getByRole("button", { name: "Open Editor" })).toHaveAttribute(
-      "aria-pressed",
-      "false",
-    );
-    act(() => store.dispatch(userTabActivated(logId)));
-    fireEvent.click(screen.getByRole("button", { name: "Open Editor" }));
-    expect(screen.getByRole("img", { name: "sample.png" })).toBeDefined();
-    expect(screen.queryByRole("checkbox", { name: "Auto-refresh" })).toBeNull();
-    act(() => store.dispatch(userTabClosed(image.id)));
-    fireEvent.keyDown(window, { key: "7", metaKey: true });
-    expect(store.getState().tabs.activeTabId).toBe(artifact.id);
-    expect(store.getState().tabs.byId[artifact.id]).toEqual(artifact);
-    expect(screen.getByRole("button", { name: "Open Editor" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    act(() => store.dispatch(userTabClosed(artifact.id)));
-    fireEvent.keyDown(window, { key: "7", metaKey: true });
-    expect(screen.getByText("No file to view")).toBeDefined();
-  });
+  it.each(["click", "shortcut"])(
+    "recalls a log via %s, then falls back to an image, artifact and empty without replacing tabs",
+    (gesture) => {
+      const store = createTestStore();
+      store.dispatch(workspaceLoaded(makeWorkspaceSummary({ root: "/ws" })));
+      const artifact = {
+        ...makeProjectFileTab({ id: "artifact", name: "plan.md" }),
+        kind: "task-artifact",
+        isReadOnly: true,
+      };
+      const image = makeProjectFileTab({
+        id: "image",
+        name: "sample.png",
+        isImage: true,
+        isReadOnly: true,
+        imageUrl: "data:image/png;base64,abc",
+      });
+      store.dispatch(tabOpened(artifact));
+      store.dispatch(tabOpened(image));
+      renderEditorArea(store);
+      expect(screen.getByRole("img", { name: "sample.png" })).toBeDefined();
+      act(() =>
+        store.dispatch(
+          logPreviewOpened({
+            workspace: "/ws",
+            lifetime: "test-log",
+            snapshot: {
+              state: "ready",
+              path: "/ws/tool.log",
+              text: "tool output",
+              size: 11,
+              start: 0,
+              version: "1",
+              omittedPrefix: false,
+              message: null,
+            },
+          }),
+        ),
+      );
+      expect(screen.getByRole("button", { name: "Open Editor" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+      expect(screen.getByRole("button", { name: "Open Editor" }).className).toContain(" active");
+      for (const name of ["Open live cockpit", "Open Kanban board"])
+        expect(screen.getByRole("button", { name })).toHaveAttribute("aria-pressed", "false");
+      expect(screen.getByRole("button", { name: "Refresh" })).toHaveAttribute(
+        "title",
+        "Refresh log",
+      );
+      expect(screen.getByRole("checkbox", { name: "Auto-refresh" })).toBeChecked();
+      expect(screen.queryByTitle("Refresh content")).toBeNull();
+      const logId = store.getState().tabs.activeTabId!;
+      fireEvent.click(screen.getByRole("button", { name: "Open Kanban board" }));
+      expect(screen.queryByRole("checkbox", { name: "Auto-refresh" })).toBeNull();
+      expect(store.getState().tabs.activeTabId).toBe(logId);
+      expect(screen.getByRole("button", { name: "Open Kanban board" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+      expect(screen.getByRole("button", { name: "Open Editor" })).toHaveAttribute(
+        "aria-pressed",
+        "false",
+      );
+      act(() => store.dispatch(userTabActivated(logId)));
+      fireEvent.click(screen.getByRole("button", { name: "Open live cockpit" }));
+      expect(screen.getByRole("button", { name: "Open Editor" })).toHaveAttribute(
+        "aria-pressed",
+        "false",
+      );
+      act(() => store.dispatch(gitDiffTabOpened({ path: "/ws/change.ts" })));
+      expect(screen.getByRole("button", { name: "Open Editor" })).toHaveAttribute(
+        "aria-pressed",
+        "false",
+      );
+      act(() => store.dispatch(logAutoRefreshChanged({ tabId: logId, enabled: false })));
+      const retained = store.getState().tabs.byId[logId];
+      const openEditor = () =>
+        gesture === "click"
+          ? fireEvent.click(screen.getByRole("button", { name: "Open Editor" }))
+          : fireEvent.keyDown(window, { key: "7", metaKey: true });
+      for (const leave of ["Open live cockpit", "Open Kanban board", "Open Kanban board"]) {
+        fireEvent.click(screen.getByRole("button", { name: leave }));
+        const request = store.getState().tabs.activationRequestId;
+        openEditor();
+        expect(store.getState().tabs.activationRequestId).toBe(request + 1);
+        expect(store.getState().tabs.activeTabId).toBe(logId);
+        // The real preview captures its view on unmount; value/lifetime must survive.
+        expect(store.getState().tabs.byId[logId]).toEqual(retained);
+        expect(screen.queryByTestId("mock-kanban-board")).toBeNull();
+        expect(screen.getByRole("region", { name: "Log text" })).toHaveTextContent("tool output");
+        expect(screen.getByRole("checkbox", { name: "Auto-refresh" })).not.toBeChecked();
+      }
+      act(() => store.dispatch(userTabClosed(logId)));
+      openEditor();
+      expect(screen.getByRole("img", { name: "sample.png" })).toBeDefined();
+      expect(screen.queryByRole("checkbox", { name: "Auto-refresh" })).toBeNull();
+      act(() => store.dispatch(userTabClosed(image.id)));
+      fireEvent.keyDown(window, { key: "7", metaKey: true });
+      expect(store.getState().tabs.activeTabId).toBe(artifact.id);
+      expect(store.getState().tabs.byId[artifact.id]).toEqual(artifact);
+      expect(screen.getByRole("button", { name: "Open Editor" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+      act(() => store.dispatch(userTabClosed(artifact.id)));
+      fireEvent.keyDown(window, { key: "7", metaKey: true });
+      expect(screen.getByText("No file to view")).toBeDefined();
+    },
+  );
 
   it("opens explicit empty Editor without Cockpit fallback and leaves normally", () => {
     const store = createTestStore();
