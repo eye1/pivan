@@ -1,10 +1,9 @@
-//! Bounded transient continuations. Two independently reopened metadata sweeps
-//! must agree; this is an interval estimate, never an atomic filesystem snapshot.
+//! Bounded single-walk interval estimates. Content churn never requires a quiet
+//! sweep; physical identity/containment still fail closed. Not an atomic snapshot.
 use super::{
     open_at, physical_disposable, pin, Category, Directory, Node, MAX_BYTES, MAX_DEPTH,
     MAX_ENTRIES, MAX_TIME,
 };
-use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 use std::ffi::CString;
 use std::fs::File;
@@ -19,41 +18,6 @@ const MAX_PATH: usize = 4096;
 const MAX_SHARED: usize = 262_144;
 const MAX_DIRECTORIES: usize = 262_144;
 const MAX_SWEEP_STEPS: u64 = 32_000_000;
-
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
-struct Summary {
-    count: u64,
-    // Addition modulo 2^256 gives an order-independent SHA-256 multiset summary.
-    digest: [u64; 4],
-}
-impl Summary {
-    fn add(&mut self, path: &Path, node: Node) {
-        let mut hash = Sha256::new();
-        hash.update(path.as_os_str().as_bytes());
-        hash.update([0]);
-        for n in [
-            node.device,
-            node.inode,
-            node.blocks.unwrap_or(u64::MAX),
-            node.links,
-        ] {
-            hash.update(n.to_le_bytes());
-        }
-        hash.update([u8::from(node.directory), u8::from(node.regular)]);
-        for n in node.stamp {
-            hash.update(n.to_le_bytes());
-        }
-        let digest = hash.finalize();
-        let mut carry = false;
-        for (word, bytes) in self.digest.iter_mut().zip(digest.as_chunks::<8>().0) {
-            let (sum, a) = word.overflowing_add(u64::from_le_bytes(*bytes));
-            let (sum, b) = sum.overflowing_add(u64::from(carry));
-            *word = sum;
-            carry = a || b;
-        }
-        self.count += 1;
-    }
-}
 
 struct Frame {
     stream: Directory,
@@ -93,6 +57,7 @@ pub(in super::super) struct Cycle {
     pub shared_inodes: usize,
     pub unresolved_shared: usize,
     pub outcome: &'static str,
+    pub churn_observed: bool,
 }
 
 /// Kept on the serialized worker's stack, not shared with passive readers. DIR
@@ -102,17 +67,17 @@ pub(in super::super) struct Session {
     binding: Option<(PathBuf, u64, Option<PathBuf>, Option<PathBuf>)>,
     units: Vec<Unit>,
     rows: [Category; 6],
-    summaries: [Summary; 6],
-    baseline: Option<[Summary; 6]>,
     shared: HashMap<(u64, u64), Shared>,
     directories: HashSet<(u64, u64)>,
     shared_bytes: [u64; 6],
     shared_mask: u8,
     shared_counts: [usize; 6],
+    reported_complete: [bool; 6],
     sweep_steps: u64,
     next_unit: usize,
     restart: bool,
     changed: bool,
+    churn_observed: bool,
 }
 
 impl Session {
@@ -146,19 +111,19 @@ impl Session {
         })
         .collect();
         self.rows = std::array::from_fn(|_| Category::unknown());
-        self.summaries = [Summary::default(); 6];
         self.shared.clear();
         self.directories.clear();
         self.shared_bytes = [0; 6];
         self.shared_mask = 0;
+        self.reported_complete = [false; 6];
         self.shared_counts = [0; 6];
         self.sweep_steps = 0;
         self.next_unit = 0;
         self.restart = false;
         self.changed = false;
+        self.churn_observed = false;
     }
     fn invalidate(&mut self) {
-        self.baseline = None;
         self.units.clear(); // Release descriptors even while waiting for next cadence.
         self.rows = std::array::from_fn(|_| Category::unknown());
         self.shared.clear();
@@ -167,6 +132,20 @@ impl Session {
         self.shared_counts = [0; 6];
         self.changed = true;
         self.restart = true;
+    }
+    fn reject_unit(&mut self, unit: usize, reason: &'static str) {
+        let category = self.units[unit].category;
+        self.issue(category, reason);
+        // Uncertain physical coverage is not an observed empty root.
+        self.rows[category].allocated_bytes = None;
+        self.rows[category].attempted = true;
+        if category == 5 {
+            self.issue(4, reason);
+            self.rows[4].allocated_bytes = None;
+            self.rows[4].attempted = true;
+        }
+        self.units[unit].frames.clear();
+        self.units[unit].done = true;
     }
     fn frame_count(&self) -> usize {
         self.units.iter().map(|u| u.frames.len()).sum()
@@ -215,7 +194,7 @@ impl Session {
     }
     fn record(
         &mut self,
-        path: &Path,
+        _path: &Path,
         node: Node,
         category: usize,
         count: bool,
@@ -229,31 +208,36 @@ impl Session {
                 return Err("unsafe-or-unreadable");
             }
         }
-        self.summaries[category].add(path, node);
         if !count {
             return Ok(());
         }
         let bytes = node.blocks.ok_or("numeric-overflow")?;
-        if !node.directory && node.links > 1 {
+        if !node.directory && (node.links > 1 || self.shared.contains_key(&node.identity())) {
             self.shared_mask |= 1 << category;
             if let Some(entry) = self.shared.get_mut(&node.identity()) {
-                if entry.node != node {
-                    return Err("filesystem-changed");
-                }
+                // First known-shared sample wins for this interval, even after
+                // allocation/link changes. Never transfer a later sample amount.
+                self.churn_observed |= entry.node != node;
+                let bytes = entry.node.blocks.ok_or("numeric-overflow")?;
                 if rank(category) < rank(entry.owner) {
+                    let total = self.shared_bytes[category]
+                        .checked_add(bytes)
+                        .filter(|n| *n <= MAX_BYTES)
+                        .ok_or("numeric-overflow")?;
                     self.shared_counts[entry.owner] -= 1;
                     self.shared_counts[category] += 1;
                     self.shared_bytes[entry.owner] -= bytes;
                     entry.owner = category;
-                    self.shared_bytes[category] = self.shared_bytes[category]
-                        .checked_add(bytes)
-                        .filter(|n| *n <= MAX_BYTES)
-                        .ok_or("numeric-overflow")?;
+                    self.shared_bytes[category] = total;
                 }
             } else {
                 if self.shared.len() >= MAX_SHARED || self.shared.try_reserve(1).is_err() {
                     return Err("resource-bound");
                 }
+                let total = self.shared_bytes[category]
+                    .checked_add(bytes)
+                    .filter(|n| *n <= MAX_BYTES)
+                    .ok_or("numeric-overflow")?;
                 self.shared.insert(
                     node.identity(),
                     Shared {
@@ -262,10 +246,7 @@ impl Session {
                     },
                 );
                 self.shared_counts[category] += 1;
-                self.shared_bytes[category] = self.shared_bytes[category]
-                    .checked_add(bytes)
-                    .filter(|n| *n <= MAX_BYTES)
-                    .ok_or("numeric-overflow")?;
+                self.shared_bytes[category] = total;
             }
         } else {
             self.rows[category].allocated_bytes = self.rows[category]
@@ -279,8 +260,8 @@ impl Session {
         Ok(())
     }
     /// Validate live streams, root placement and every retained parent-child edge.
-    /// Completed subtrees are independently reopened/validated by the next sweep.
-    fn guards(&self) -> Result<(), &'static str> {
+    /// Mutable allocation/stamps are samples, not physical safety invariants.
+    fn guards(&mut self, unit: usize) -> Result<(), &'static str> {
         let error = |e: std::io::Error| {
             if e.kind() == std::io::ErrorKind::NotFound {
                 "filesystem-changed"
@@ -288,15 +269,13 @@ impl Session {
                 "unsafe-or-unreadable"
             }
         };
-        for unit in &self.units {
-            let Some(first) = unit.frames.first() else {
-                continue;
-            };
-            if pin(&first.path)
+        let unit = &self.units[unit];
+        if let Some(first) = unit.frames.first() {
+            let current = pin(&first.path)
                 .and_then(|f| Node::file(&f))
-                .map_err(error)?
-                != first.node
-            {
+                .map_err(error)?;
+            self.churn_observed |= current != first.node;
+            if !current.same_directory(first.node) {
                 return Err("filesystem-changed");
             }
             for (i, frame) in unit.frames.iter().enumerate() {
@@ -310,7 +289,9 @@ impl Session {
                         .ok_or("unsafe-or-unreadable")?;
                     Node::at(unit.frames[i - 1].fd(), &name)
                 };
-                if node.map_err(error)? != frame.node {
+                let current = node.map_err(error)?;
+                self.churn_observed |= current != frame.node;
+                if !current.same_directory(frame.node) {
                     return Err("filesystem-changed");
                 }
             }
@@ -357,7 +338,22 @@ impl Session {
         };
         let name = frame.stream.next().map_err(|_| "unsafe-or-unreadable")?;
         let Some(name) = name else {
-            if !Node::at(frame.fd(), c".").is_ok_and(|n| n == frame.node) {
+            let edge = if let Some(parent) = self.units[unit].frames.last() {
+                let name = CString::new(
+                    frame
+                        .path
+                        .file_name()
+                        .ok_or("unsafe-or-unreadable")?
+                        .as_bytes(),
+                )
+                .map_err(|_| "unsafe-or-unreadable")?;
+                Node::at(parent.fd(), &name)
+            } else {
+                pin(&frame.path).and_then(|f| Node::file(&f))
+            };
+            if !edge.is_ok_and(|n| n.same_directory(frame.node))
+                || !Node::at(frame.fd(), c".").is_ok_and(|n| n.same_directory(frame.node))
+            {
                 return Err("filesystem-changed");
             }
             if self.units[unit].frames.is_empty() {
@@ -365,8 +361,24 @@ impl Session {
             }
             return Ok(());
         };
+        self.visit(unit, frame, name)
+    }
+    fn visit(
+        &mut self,
+        unit: usize,
+        frame: Frame,
+        name: std::ffi::OsString,
+    ) -> Result<(), &'static str> {
         let name_c = CString::new(name.as_bytes()).map_err(|_| "unsafe-or-unreadable")?;
-        let node = Node::at(frame.fd(), &name_c).map_err(|_| "unsafe-or-unreadable")?;
+        let node = match Node::at(frame.fd(), &name_c) {
+            Ok(node) => node,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                self.churn_observed = true;
+                self.units[unit].frames.push(frame);
+                return Ok(());
+            }
+            Err(_) => return Err("unsafe-or-unreadable"),
+        };
         if node.device != frame.node.device {
             return Err("unsafe-or-unreadable");
         }
@@ -376,8 +388,16 @@ impl Session {
         }
         let (levels, depth, category) = (frame.levels, frame.depth, frame.category);
         if node.directory {
-            let file = open_at(frame.fd(), &name_c).map_err(|_| "unsafe-or-unreadable")?;
-            if !Node::file(&file).is_ok_and(|n| n == node) {
+            let file = match open_at(frame.fd(), &name_c) {
+                Ok(file) => file,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                    self.churn_observed = true;
+                    self.units[unit].frames.push(frame);
+                    return Ok(());
+                }
+                Err(_) => return Err("unsafe-or-unreadable"),
+            };
+            if !Node::file(&file).is_ok_and(|n| n.same_directory(node)) {
                 return Err("filesystem-changed");
             }
             if levels > 0 {
@@ -487,19 +507,23 @@ impl Session {
                 .skip(i + 1)
                 .any(|b| a.starts_with(b) || b.starts_with(a))
         });
-        let mut cause = "verification-pending";
+        let mut cause = "coverage-pending";
         let mut failure = false;
+        let mut invalidated = false;
         let mut steps = 0;
         let mut touched = [false; 6];
         if unsafe_roots {
             self.invalidate();
             cause = "unsafe-or-unreadable";
             failure = true;
-        } else if !self.changed {
-            if let Err(reason) = self.guards() {
-                self.invalidate();
-                cause = reason;
-                failure = reason != "filesystem-changed";
+        } else {
+            for unit in 0..self.units.len() {
+                if let Err(reason) = self.guards(unit) {
+                    invalidated = true;
+                    self.reject_unit(unit, reason);
+                    cause = reason;
+                    failure = true;
+                }
             }
         }
         while !self.changed
@@ -508,15 +532,7 @@ impl Session {
             && !cancelled.load(Ordering::Acquire)
         {
             if self.units.iter().all(|u| u.done) {
-                if self.baseline.is_none()
-                    && !failure
-                    && self.rows.iter().all(|r| r.reasons.is_empty())
-                {
-                    self.baseline = Some(self.summaries);
-                    self.reset_sweep();
-                } else {
-                    break;
-                }
+                break;
             }
             if self.sweep_steps >= MAX_SWEEP_STEPS {
                 cause = "resource-bound";
@@ -538,33 +554,12 @@ impl Session {
             self.sweep_steps += 1;
             if let Err(reason) = self.step(unit) {
                 cause = reason;
-                if reason == "filesystem-changed" {
-                    self.invalidate();
-                    break;
-                }
                 failure = true;
-                self.issue(category, reason);
-                if category == 5 {
-                    self.issue(4, reason);
-                }
-                self.units[unit].frames.clear();
-                self.units[unit].done = true;
-            }
-            if self.units[unit].done
-                && self.rows[category].reasons.is_empty()
-                && self.baseline.is_some_and(|b| {
-                    b[category] != self.summaries[category]
-                        || (category == 5 && b[4] != self.summaries[4])
-                })
-            {
-                self.invalidate();
-                cause = "filesystem-changed";
-                break;
+                self.reject_unit(unit, reason);
             }
         }
         let covered_steps = self.sweep_steps;
         let shared_inodes = self.shared.len();
-        let verifying = self.baseline.is_some();
         let all_done = !self.units.is_empty() && self.units.iter().all(|u| u.done);
         let mut rows = self.rows.clone();
         if !self.changed {
@@ -584,11 +579,12 @@ impl Session {
                     .iter()
                     .filter(|u| rank(u.category) <= rank(i))
                     .all(|u| u.done && self.rows[u.category].reasons.is_empty());
-                let verified = verifying
-                    && unit_done
+                let verified = unit_done
                     && (self.shared_bytes[i] == 0 || predecessors_done)
                     && row.reasons.is_empty();
-                row.attempted = touched[i];
+                row.attempted = touched[i]
+                    || !row.reasons.is_empty()
+                    || (verified && !self.reported_complete[i]);
                 if verified {
                     row.allocated_bytes = row
                         .allocated_bytes
@@ -598,6 +594,9 @@ impl Session {
                         row.reasons.push("numeric-overflow");
                         failure = true;
                     }
+                }
+                if verified && row.allocated_bytes.is_some() {
+                    self.reported_complete[i] = true;
                 }
                 if !verified || row.allocated_bytes.is_none() {
                     if row.allocated_bytes.is_some() {
@@ -633,27 +632,25 @@ impl Session {
                 row.reasons.push(cause);
             }
         } else if all_done {
-            if !verifying && !failure && self.rows.iter().all(|r| r.reasons.is_empty()) {
-                self.baseline = Some(self.summaries);
-                self.reset_sweep();
-            } else {
-                self.baseline = None;
-                self.restart = true;
-                self.units.clear();
-                self.shared.clear();
-                self.directories.clear();
-            }
+            self.restart = true;
+            self.units.clear();
+            self.shared.clear();
+            self.directories.clear();
         }
         // Errors from an earlier cycle remain errors until this sweep is replaced.
         failure |= rows.iter().any(|r| {
             r.reasons.iter().any(|r| {
                 matches!(
                     *r,
-                    "unsafe-or-unreadable" | "numeric-overflow" | "depth-bound" | "resource-bound"
+                    "filesystem-changed"
+                        | "unsafe-or-unreadable"
+                        | "numeric-overflow"
+                        | "depth-bound"
+                        | "resource-bound"
                 )
             })
         });
-        if failure {
+        if failure && cause != "cancelled" {
             cause = rows
                 .iter()
                 .flat_map(|r| &r.reasons)
@@ -661,7 +658,8 @@ impl Session {
                 .find(|r| {
                     matches!(
                         *r,
-                        "unsafe-or-unreadable"
+                        "filesystem-changed"
+                            | "unsafe-or-unreadable"
                             | "numeric-overflow"
                             | "depth-bound"
                             | "resource-bound"
@@ -681,12 +679,10 @@ impl Session {
         };
         Cycle {
             rows,
-            stage: if self.changed {
+            stage: if self.changed || invalidated || cause == "filesystem-changed" {
                 "invalidated"
             } else if complete {
                 "complete"
-            } else if verifying {
-                "verifying"
             } else {
                 "collecting"
             },
@@ -696,6 +692,7 @@ impl Session {
             shared_inodes,
             unresolved_shared,
             outcome,
+            churn_observed: self.churn_observed,
         }
     }
 }
@@ -712,6 +709,7 @@ impl From<[Category; 6]> for Cycle {
             shared_inodes: 0,
             unresolved_shared: 0,
             outcome: "success",
+            churn_observed: false,
         }
     }
 }

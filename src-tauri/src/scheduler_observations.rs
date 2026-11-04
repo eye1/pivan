@@ -14,6 +14,10 @@ pub(crate) struct ArtifactAttempt {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct StorageAttempt {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) sampling: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) churn_observed: Option<bool>,
     pub(crate) stage: &'static str,
     pub(crate) cause: &'static str,
     pub(crate) steps: u64,
@@ -292,6 +296,8 @@ mod tests {
         let first = state.begin(old.generation, 10);
         let detail = || {
             Some(StorageAttempt {
+                sampling: Some("best-effort-v1"),
+                churn_observed: Some(true),
                 stage: "collecting",
                 cause: "entry-budget",
                 steps: 7,
@@ -324,6 +330,8 @@ mod tests {
             50,
             None,
             Some(StorageAttempt {
+                sampling: None, // Historical strict-sweep detail remains readable.
+                churn_observed: None,
                 stage: "verifying",
                 cause: "unsafe-or-unreadable",
                 steps: 1,

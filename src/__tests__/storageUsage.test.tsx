@@ -431,13 +431,19 @@ describe("storage footer facts", () => {
       status: "partial",
       issues: 1,
       observedAt: 1,
-      reasons: ["verification-pending", "filesystem-changed", "proof-changed", "resource-bound"],
+      reasons: [
+        "coverage-pending",
+        "verification-pending",
+        "filesystem-changed",
+        "proof-changed",
+        "resource-bound",
+      ],
     };
     receive(store, value);
     renderWithProviders(<StorageUsageFooter />, { store });
     expect(
       screen.getByLabelText(
-        "Worktrees: 4 KiB, Partial, Verifying coverage, Changed; restarting, Scratch proof changed, Resource limit",
+        "Worktrees: 4 KiB, Partial, Estimated coverage in progress, Verifying coverage, Coverage changed; reading incomplete, Scratch proof changed, Resource limit",
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText("About")).toBeNull();

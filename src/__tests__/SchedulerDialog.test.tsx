@@ -134,6 +134,46 @@ it("shows captured storage progress separately from an unrelated failure and rem
     true,
   );
 });
+it.each([
+  ["best-effort-v1", "complete", "Best-effort estimated coverage complete"],
+  ["best-effort-v1", "filesystem-changed", "Physical boundary changed; unsafe coverage rejected"],
+  [undefined, "complete", "Verified coverage complete"],
+  [undefined, "filesystem-changed", "Filesystem changed; coverage invalidated"],
+] as const)(
+  "distinguishes sampling %s and cause %s without inventing legacy churn",
+  async (sampling, cause, copy) => {
+    invoke.mockResolvedValue([
+      {
+        ...native[0],
+        jobId: "storage-usage",
+        current: null,
+        latest: {
+          id: 8,
+          startedAt: 20,
+          finishedAt: 30,
+          outcome: cause === "complete" ? "success" : "failure",
+          storageUsage: {
+            sampling,
+            ...(sampling ? { churnObserved: true } : {}),
+            stage: cause === "complete" ? "complete" : "invalidated",
+            cause,
+            steps: 12,
+            coveredSteps: 100,
+            sharedInodes: 0,
+            unresolvedShared: 0,
+          },
+        },
+      },
+    ]);
+    const view = renderDialog();
+    await waitFor(() => expect(screen.getByText(new RegExp(copy))).toBeInTheDocument());
+    const row = screen.getByRole("article", { name: "Storage usage estimates" });
+    expect(row.textContent?.includes("Descendant churn observed")).toBe(Boolean(sampling));
+    expect(row.textContent?.includes("not an atomic total or lower bound")).toBe(Boolean(sampling));
+    view.unmount();
+  },
+);
+
 it.each(["storage-usage", "retention"])(
   "colors only the Failure heading for %s and clears styling on refresh/reopen",
   async (jobId) => {

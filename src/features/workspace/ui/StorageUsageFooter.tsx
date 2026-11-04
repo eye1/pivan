@@ -20,7 +20,8 @@ const REASONS: Record<string, string> = {
   "shared-links-unresolved": "Shared links",
   cancelled: "Cancelled",
   "verification-pending": "Verifying coverage",
-  "filesystem-changed": "Changed; restarting",
+  "coverage-pending": "Estimated coverage in progress",
+  "filesystem-changed": "Coverage changed; reading incomplete",
   "proof-changed": "Scratch proof changed",
   "resource-bound": "Resource limit",
 };

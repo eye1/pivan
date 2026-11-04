@@ -135,6 +135,10 @@ impl Node {
     fn identity(self) -> (u64, u64) {
         (self.device, self.inode)
     }
+    /// Mutable content metadata is not a containment invariant.
+    fn same_directory(self, other: Self) -> bool {
+        self.directory && other.directory && self.identity() == other.identity()
+    }
 }
 
 fn open_at(parent: RawFd, name: &CString) -> std::io::Result<File> {
