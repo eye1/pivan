@@ -88,8 +88,11 @@ def test_base_impact_and_pending_hosted_evidence_are_not_shortcuts(packet):
     assert "unchanged relevant inputs" in spec
     assert "base advancement alone" in spec
     assert "classifier" in spec
-    assert "replacement coverage must actually pass" in spec
-    assert "pending/skipped/unavailable is not green" in spec
+    assert "PR publication while hosted CI is pending" in spec
+    assert "required hosted check must actually succeed" in spec
+    assert "exact current PR head before merge" in spec
+    assert "pending/skipped/unavailable hosted evidence is not green" in spec
+    assert "old/new scope, reason, authority/source basis and failed-run disposition" in spec
     assert "failed/interrupted/pending" in spec
     assert "blind retries" in spec and "poll hosted CI" in spec
 

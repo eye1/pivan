@@ -37,11 +37,15 @@ python3 -m pip install --only-binary=:all: --no-deps -r scripts/pivan-python-req
 
 [CI](../.github/workflows/ci.yaml) owns remote guardrails: lightweight docs/fragments; source-impacting Linux Node format/lint/build, two uninstrumented Vitest shards, knip, portable harness, and split Rust guardrails/clippy/build/tests. Routine push has no coverage/macOS proof. CI implementation/cache/toolchain details belong to the conditional [infrastructure reference](#ci-infrastructure-reference).
 
+The default delivery split is **targeted local publication evidence, required hosted success before merge**. Before pushing/opening/updating a PR, run all new/changed tests, relevant affected/adjacent regressions, impact-selected type/lint/build guards and current applicable smoke. Review the whole branch, incoming base, local dirty/untracked/rename/delete inputs and toolchain/environment; record the sufficiency rationale. Hosted checks may still be pending at publication. Unresolved substantive targeted failures and required smoke failures still block publication and route to diagnosis/repair.
+
+Full local CI is exceptional: record a concrete necessity or independently applicable explicit saved requirement before invoking it. Classifier escalation, task type, base sync or a failed broad run alone does not mandate a full local suite/retry. Existing fast/full/focused commands retain their meanings; selecting a targeted set never claims a complete-profile pass.
+
 From the repo root:
 
 ```bash
 npm run ci:local-fast                  # cheap iteration feedback; not final pre-PR evidence
-npm run ci:local-full                  # supported stronger change-aware final profile
+npm run ci:local-full                  # explicit stronger profile, not a default publication prerequisite
 npm run ci:local-full:applicability    # diff origin/main...HEAD plus local changes and print the decision
 ```
 
@@ -106,12 +110,14 @@ Review whole branch + incoming main, adjacent/shared consumers, rename/delete, s
 Examples, not a whitelist:
 
 - **Neutral main:** unrelated docs/fragments with relevant source/tests/config/dependencies/environment unchanged → retain unaffected test evidence, refresh formatting/links/contracts/current smoke. Sync alone does not require full rerun.
-- **Relevant main:** changed shared prompts/consumers/fixtures/config/dependencies → fresh affected behavior + adjacent regression/integration. Mixed changes still need affected checks; uncertain impact expands coverage, normally supported change-aware/full.
-- **Local/hosted split:** local syntax/type/lint + selected behavior may combine with **actually enrolled, passed** source-relevant Linux jobs, including both Vitest shards when used. Inspect whole classification/job scope/revision, not aggregate green or anticipated CI. Required replacement coverage pending/skipped/unavailable is not green; failure blocks. Missing capacity/credentials/provenance needs sufficient local alternatives or truthful pending/blocker routing, never Pi polling. Incidental async hygiene is distinct.
+- **Relevant main:** changed shared prompts/consumers/fixtures/config/dependencies → fresh affected behavior + adjacent regression/integration. Mixed changes still need affected checks; uncertain integration broadens relevant coverage, not automatically every suite.
+- **Local/hosted split:** sufficient targeted local checks/smoke permit PR publication while hosted CI is pending. Before merge, inspect the exact current PR head's complete applicable required workflow scope/results, including both Vitest shards and both harness batches when applicable, plus provider-required contexts. Pending/skipped/unavailable/missing/stale evidence is not green; unknown required scope refuses. Actual declared conditional N/A stays separate. No Pi polling or protection bypass. Post-merge main monitoring remains registered asynchronous hygiene.
 - **Local-only:** Linux cannot prove macOS/native/artifact/build/toolchain behavior. Refresh required local evidence; changed environment invalidates affected retained results. Unknown impact/missing replacement needs broader local coverage or escalation.
 - **Suite growth:** prefer a rendered-prompt fixture when text is the contract; retain integration where it uniquely proves behavior. Consider runtime × frequency × concurrency, without quarantine, weakened assertions, blind retries or a new reporting ritual.
 
-Failure/smoke/protection/hosted/HITL/review/release/deploy/lifecycle gates remain independent. No blanket skip, pending-as-green or stale-head claims.
+Preserve broad-run failures with command, tested inputs and original logs; diagnose the failing invariant/environment. Later sufficient targeted evidence after a diagnosed contention/environmental failure may permit publication without a mandatory full retry merely to erase red history. Unresolved substantive correctness or required smoke failures still block. Never relabel a failed full profile as passed.
+
+Saved explicit full-profile/local-only/platform/build/artifact/smoke obligations bind until a legitimate owner/operator scoped update is recorded before the affected next action: old/new validation scope, reason, authority/source basis and original failure disposition. A task-specific operator instruction can update Pivan-authored guidance without magic wording, not runtime/provider/failed-guardrail limits. No automatic historical packet rewrite. Failure/smoke/protection/hosted/HITL/review/release/deploy/lifecycle gates remain independent. No blanket skip, pending-as-green or stale-head claims.
 
 ### CI infrastructure reference
 
@@ -269,9 +275,7 @@ Repair deterministic assertions/build/config rather than rerunning to green. Kee
 diagnostics targeted, bounded and non-secret; record the failing source, hypothesis,
 regression coverage and revalidation. Never skip/quarantine/weaken tests or expected
 behavior merely to pass, suppress failures, evade credentials or bypass guardrails.
-Stop unchanged rerun loops. Failed/incomplete validation or required smoke blocks
-publication/merge until sufficient final-content checks/current smoke after base
-sync and impact review; focused success or stack dumps waive nothing.
+Stop unchanged rerun loops. Unresolved substantive targeted failures or required smoke failures block publication/merge until sufficient final-content checks/current smoke after base sync and impact review. A broad failure retains its actual outcome and diagnosis under the adaptive contract above; arbitrary focused success or stack dumps waive nothing.
 
 For managed tasks, advertised rh-task owns bounded necessary repair authorization,
 the one evidence-backed same-content transient retry, escalation and lifecycle
@@ -332,7 +336,7 @@ post-push content changes require another feature run, never CI suppression.
 Include intent, tested source/commands/results/limits, smoke evidence, fragment decision
 and actual CI/check/merge state. For docs/nonvisual work record screenshot N/A plus
 link/anchor/source/reading-route evidence. No new image commits/uploads. Failed local
-validation or required smoke blocks publication/merge, not diagnosis. Never bypass
+substantive targeted validation or required smoke blocks publication/merge, not diagnosis. Required hosted checks may be pending at publication, but all applicable required checks must actually succeed on the exact current PR head before merge; unknown scope refuses. Never bypass
 failed checks, reviews, conflicts or branch protection. Manual deploy/release/install
 and operator-app restart are separate actions, not normal contribution validation.
 

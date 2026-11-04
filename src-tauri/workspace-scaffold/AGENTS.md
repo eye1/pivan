@@ -96,7 +96,9 @@ Use rh-epic for scope and rh-task for tasks. Plan before code; update checklist/
 
 Keep primary pivan-workspace on **main**. Workspace implementation uses `pivan-harness task-worktree --repo-path <absolute-primary> --branch <branch>`; never create/switch feature branches in primary. `--allow-dirty-primary` only for classified operational/task-state dirt; unexplained dirt stops.
 
-Do not stop before source commit/push/PR except explicit local-only prep, unsafe branch/worktree, failed validation/smoke with no authorized recovery (rh-task bounded diagnosis/repair), missing credentials/network or an explicit merge/deploy/protection/failed-guardrail gate.
+Sufficient targeted local checks/current smoke permit feature push and PR publication while hosted CI is pending; no default full-local or completed-hosted publication barrier. Run all new/changed tests, relevant affected/adjacent regressions and selected type/lint/build guards after branch/base/local/environment impact review. Full local needs concrete recorded necessity or an explicit saved obligation. Preserve original broad-run failures; diagnose substantive failures, never require a full retry merely to erase red history. Before merge, every applicable required hosted check must actually succeed for the exact current PR head; discover provider requirements plus declared workflow coverage, distinguish conditional N/A and refuse unknown scope. Use existing exact pending-only handoff without polling; post-merge main monitoring remains asynchronous. Advertised rh-task owns saved-contract scoped updates and failure routing; no automatic historical packet migration or hard-guardrail waiver.
+
+Do not stop before source commit/push/PR except explicit local-only prep, unsafe branch/worktree, unresolved substantive targeted validation/required smoke with no authorized recovery (rh-task bounded diagnosis/repair), missing credentials/network or an applicable publication safety gate. A merge-only gate does not block otherwise sufficient PR publication.
 
 ### Harness validation and INDEX.md drift
 

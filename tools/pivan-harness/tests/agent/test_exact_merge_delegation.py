@@ -14,7 +14,7 @@ from terminal_gate_facts import owner
 
 
 @pytest.fixture
-def queued(tmp_path):
+def queued(tmp_path, monkeypatch):
     task = tmp_path / "epics/E0005-fixture/T1230-fixture"
     task.mkdir(parents=True)
     path = task / "kanban.json"
@@ -28,6 +28,12 @@ def queued(tmp_path):
     path.write_text(json.dumps(data, indent=2) + "\n")
     pr = {"number": 42, "url": request["pullRequest"]["url"], "state": "OPEN", "headRefName": "feature",
           "headRefOid": request["requiredSha"], "baseRefName": "main", "isDraft": False, "statusCheckRollup": []}
+    # Control/race tests retain real merge eligibility with explicit disposable
+    # provider requirements. No ambient GitHub reads or rollup-as-requirement logic.
+    from hosted_check_fixtures import no_workflows
+    evaluator = mod.required_hosted_checks.evaluate
+    monkeypatch.setattr(mod.required_hosted_checks, "evaluate",
+                        lambda query, repository, current: evaluator(no_workflows(current), repository, current))
     return path, request, pr
 
 

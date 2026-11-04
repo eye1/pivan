@@ -136,6 +136,10 @@ def test_canonical_complete_publication_coalesces_and_preserves_original(repair,
     # the retained diagnostic prompt or an unexpanded stub.
     assert "Focused repair and final validation" in spec
     assert "urgent" in checklist.lower() and "focused final evidence" in spec
+    assert "PR publication while hosted CI is pending" in spec
+    assert "exact current PR head before merge" in spec
+    assert "provider requirements plus declared workflow scope" in spec
+    assert "old/new scope, reason, authority/source basis and failed-run disposition" in spec
     config = json.loads((created / "kanban.json").read_text())
     assert config["scheduler"] is None and config["ownerSession"] is None
     assert config["repositories"][0]["name"] == "source"
