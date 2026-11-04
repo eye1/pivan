@@ -70,8 +70,10 @@ simultaneous builds/runs, never a shared mutable Cargo target.
 Validation/build and managed smoke share the verified worktree's ordinary
 `src-tauri/target`. Cargo still validates current source/dirty/deleted/untracked
 native inputs, dependencies/locks, build scripts, features/profile/target/toolchain,
-flags and Tauri/resources. Strict warnings and nightly/stable semantics are
-unchanged; compatible dependencies can be fresh while mode/flag/config differences
+flags and Tauri/resources. Final Rust build and serial tests both use
+`-D warnings -W unreachable-pub`, allowing compatible dependencies to be reused
+without weakening diagnostics. Clippy and nightly/stable semantics are unchanged;
+compatible dependencies can be fresh while mode/flag/config differences
 legitimately rebuild. No test or current smoke is replaced by a cache hit. Old
 scratch compiler targets are not copied, migrated or removed. Build receipts
 separate worktree-owned compiler state from run-owned runtime and evidence.

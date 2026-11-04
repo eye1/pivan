@@ -24,7 +24,7 @@ root = pathlib.Path(os.environ["PROBE_ROOT"])
 with (root / "commands.jsonl").open("ab") as log:
     fields = [name, str(len(args)), *args, sys.executable]
     fields += [k + "=" + v for k, v in os.environ.items()
-               if k.startswith("PIVAN_") or k in {"RUSTC", "RUSTDOC", "RUSTC_WRAPPER",
+               if k.startswith("PIVAN_") or k in {"RUSTFLAGS", "RUSTC", "RUSTDOC", "RUSTC_WRAPPER",
                "RUSTC_WORKSPACE_WRAPPER", "RUSTUP_TOOLCHAIN", "BASH_ENV", "PYTHONDONTWRITEBYTECODE"}]
     log.write(b"\0".join(field.encode() for field in fields) + b"\0\0")
 scenario = os.environ.get("SCENARIO", "")
@@ -183,7 +183,7 @@ class TestLocalCiToolchain(unittest.TestCase):
                     break
                 key, value = field.decode().split("=", 1)
                 env[key] = value
-            keys = ("RUSTC", "RUSTDOC", "RUSTC_WRAPPER", "RUSTC_WORKSPACE_WRAPPER", "RUSTUP_TOOLCHAIN",
+            keys = ("RUSTFLAGS", "RUSTC", "RUSTDOC", "RUSTC_WRAPPER", "RUSTC_WORKSPACE_WRAPPER", "RUSTUP_TOOLCHAIN",
                     "PIVAN_WORKSPACE_ROOT", "PIVAN_REPOSITORIES_ROOT", "PIVAN_WORKTREE_ROOT",
                     "BASH_ENV", "PYTHONDONTWRITEBYTECODE")
             result.append({"name": name.decode(), "args": args, "python": python,
@@ -253,6 +253,21 @@ class TestLocalCiToolchain(unittest.TestCase):
                 heavyweight = next(i for i, c in enumerate(commands) if c["name"] == "npm")
                 self.assertLess(probe, heavyweight)
                 self.assertEqual(self.env["RUSTC"], "parent compiler")
+
+    def test_build_and_test_share_strict_flags_without_leaking_to_other_stages(self):
+        self.run_ci(RUSTFLAGS="caller flags")
+        commands = self.commands()
+        cargo = {c["args"][0]: c for c in commands if c["name"] == "cargo" and c["args"]
+                 and c["args"][0] in ("clippy", "build", "test", "udeps")
+                 and c["args"] != ["udeps", "--version"]}
+        self.assertEqual(cargo["build"]["env"]["RUSTFLAGS"], "-D warnings -W unreachable-pub")
+        self.assertEqual(cargo["test"]["env"]["RUSTFLAGS"], "-D warnings -W unreachable-pub")
+        self.assertEqual(cargo["test"]["args"], ["test", "--workspace", "--manifest-path",
+                                                   "src-tauri/Cargo.toml", "--", "--test-threads=1"])
+        self.assertEqual(cargo["test"]["routing"], {})
+        self.assertEqual(cargo["clippy"]["env"]["RUSTFLAGS"], "caller flags")
+        self.assertEqual(cargo["udeps"]["env"]["RUSTFLAGS"], "caller flags")
+        self.assertEqual(self.env["RUSTFLAGS"], "caller flags")
 
     def test_prerequisite_failures_are_specific_and_early_for_both_final_profiles(self):
         cases = {
