@@ -884,15 +884,45 @@ button.task-inline-link {
 }
 .cockpit-timing-slice {
   stroke: currentColor;
+  pointer-events: stroke;
+}
+
+.cockpit-timing-track,
+.cockpit-timing-boundary {
+  pointer-events: none;
+}
+
+.cockpit-timing-boundary {
+  stroke: #303238;
+}
+
+.cockpit-timing-tooltip {
+  position: fixed;
+  z-index: 10000;
+  box-sizing: border-box;
+  max-width: min(280px, calc(100vw - 16px));
+  padding: 8px 10px;
+  border: 1px solid #555b65;
+  border-radius: 5px;
+  background: #25272d;
+  color: var(--text-heading);
+  font-size: 11px;
+  line-height: 1.4;
+  box-shadow: 0 4px 14px #0006;
 }
 
 .cockpit-timing-total {
   position: relative;
-  padding: 24px 16px;
+  padding: 0;
   margin: 0;
   display: grid;
   place-items: center;
   text-align: center;
+  pointer-events: none;
+}
+
+.cockpit-timing-total > div {
+  pointer-events: auto;
 }
 
 .cockpit-timing-total dt {
