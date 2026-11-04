@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { screen, cleanup, fireEvent, waitFor } from "@testing-library/react";
+import { act, screen, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { configureStore } from "@reduxjs/toolkit";
 import React from "react";
 import { renderWithProviders } from "./test-utils";
@@ -472,6 +472,56 @@ describe("Sidebar", () => {
     expect(screen.getByLabelText("Expand all repos")).toBeDefined();
     fireEvent.click(screen.getByLabelText("Expand all repos"));
     expect(screen.getByLabelText("Collapse all repos")).toBeDefined();
+  });
+
+  it("keeps the visible workspace control root first across refresh without changing other groups", () => {
+    const store = createStore();
+    store.dispatch(
+      workspaceSlice.actions.workspaceLoaded({ root: "/ws/nested", epics: [], repos: [] }),
+    );
+    store.dispatch(uiPrefsSlice.actions.sidebarViewChanged("diff"));
+    const status = (repoRoot: string, displayName: string, rootKind: string) => ({
+      repoRoot,
+      displayName,
+      rootKind,
+      branch: "main",
+      files: [{ path: `${repoRoot}/file.md`, repoRelativePath: "file.md", status: "M" }],
+    });
+    const a = status("/other/a", "Workspace", "feature-worktree");
+    const b = status("/other/b", "Other", "feature-worktree");
+    const workspace = status("/ws", "Workspace control", "harness-control");
+    const order = () =>
+      Array.from(document.querySelectorAll(".diff-repo-group .section-title.no-margin")).map(
+        (node) => node.textContent,
+      );
+    const load = (entries: (typeof a)[]) =>
+      act(() => store.dispatch(gitSlice.actions.allReposGitStatusLoaded(entries)));
+
+    load([a, b, workspace]);
+    renderSidebar(store);
+    expect(order()).toEqual(["Workspace control", "Workspace", "Other"]);
+    fireEvent.click(screen.getByTitle("Expand Workspace control"));
+    expect(screen.getByTitle("Collapse Workspace control")).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    load([b, workspace, a]);
+    expect(order()).toEqual(["Workspace control", "Other", "Workspace"]);
+    expect(screen.getByTitle("Collapse Workspace control")).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    expect(store.getState().git.allReposGitStatus.map((entry) => entry.repoRoot)).toEqual([
+      "/other/b",
+      "/ws",
+      "/other/a",
+    ]);
+    load([workspace, a, b]);
+    expect(order()).toEqual(["Workspace control", "Workspace", "Other"]);
+    load([b, { ...workspace, files: [] }, a]);
+    expect(order()).toEqual(["Other", "Workspace"]);
+    load([]);
+    expect(order()).toEqual([]);
   });
 
   it("keeps Sidebar Diff reveal wired to the Files tree", async () => {

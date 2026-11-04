@@ -152,17 +152,24 @@ export function Sidebar({
   const hasWorkspace = workspaceRoot !== null;
   const [expandedRepoRoots, setExpandedRepoRoots] = useState<Record<string, boolean>>({});
 
-  const repoGroups = useMemo(
-    () =>
-      reposWithChanges.map((repoStatus) => {
-        const autoExpanded = repoStatus.files.some((file) => file.path === selectedDiffPath);
-        return {
-          repoStatus,
-          isExpanded: expandedRepoRoots[repoStatus.repoRoot] ?? autoExpanded,
-        };
-      }),
-    [reposWithChanges, selectedDiffPath, expandedRepoRoots],
-  );
+  const repoGroups = useMemo(() => {
+    const controlIndex = reposWithChanges.findIndex((repo) => repo.rootKind === "harness-control");
+    const displayRepos =
+      controlIndex > 0
+        ? [
+            reposWithChanges[controlIndex],
+            ...reposWithChanges.slice(0, controlIndex),
+            ...reposWithChanges.slice(controlIndex + 1),
+          ]
+        : reposWithChanges;
+    return displayRepos.map((repoStatus) => {
+      const autoExpanded = repoStatus.files.some((file) => file.path === selectedDiffPath);
+      return {
+        repoStatus,
+        isExpanded: expandedRepoRoots[repoStatus.repoRoot] ?? autoExpanded,
+      };
+    });
+  }, [reposWithChanges, selectedDiffPath, expandedRepoRoots]);
 
   const repoNodes = useRef(new Map<string, HTMLElement>());
   const consumedGitReveal = useRef<number | null>(null);
