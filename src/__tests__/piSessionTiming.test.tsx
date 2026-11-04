@@ -449,18 +449,19 @@ describe("exclusive current-connection timing", () => {
       questionId: null,
     })!;
     const view = render(<CockpitCallStatistics timing={finalWait} />);
-    expect(screen.getByText("Idle").nextElementSibling?.textContent).toBe("2s (66.7%)");
+    expect(finalWait.totals).toMatchObject({ idle: 2000, wait: 1000 });
+    expect(screen.getByText("Idle").nextElementSibling?.textContent).toBe("2s (100.0%)");
     fireEvent.focus(screen.getByText("Idle").parentElement!);
     expect(screen.getByRole("tooltip")).toHaveTextContent(
       "Completed connected operator waits only.",
     );
     expect(screen.queryByText("Timing details")).toBeNull();
     act(() => vi.advanceTimersByTime(90000));
-    expect(screen.getByText("Idle").nextElementSibling?.textContent).toBe("2s (66.7%)");
+    expect(screen.getByText("Idle").nextElementSibling?.textContent).toBe("2s (100.0%)");
     view.unmount();
     act(() => vi.advanceTimersByTime(90000));
     render(<CockpitCallStatistics timing={finalWait} />);
-    expect(screen.getByText("Idle").nextElementSibling?.textContent).toBe("2s (66.7%)");
+    expect(screen.getByText("Idle").nextElementSibling?.textContent).toBe("2s (100.0%)");
   });
 
   it("accepts validated native first-output facts, rejects stale observations and isolates sessions", () => {
@@ -509,10 +510,10 @@ describe("exclusive current-connection timing", () => {
     expect(
       row.querySelectorAll(".cockpit-call-statistics-metrics dt, .cockpit-timing dt"),
     ).toHaveLength(7);
-    expect(row.querySelectorAll(".cockpit-context-composition dt")).toHaveLength(10);
-    // Six metrics, chart and Total, plus all ten unknown context rows;
-    // exactly-zero timing rows add no focus stop.
-    expect(row.querySelectorAll('[tabindex="0"]')).toHaveLength(18);
+    expect(row.querySelectorAll(".cockpit-context-composition dt")).toHaveLength(1);
+    // Six metrics, chart and Total, plus one compact unavailable context row;
+    // subthreshold timing rows add no focus stop.
+    expect(row.querySelectorAll('[tabindex="0"]')).toHaveLength(9);
     expect(row.querySelector(".cockpit-call-statistics-storage")).toBeNull();
     expect(screen.queryByText("Timing details")).toBeNull();
     expect(row.querySelector("details, summary")).toBeNull();

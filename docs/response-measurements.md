@@ -422,13 +422,16 @@ differs by 12s (~0.879%), so no note appears. With 1m 18s completed Idle, shares
 the four-category sum of 24m 15s and the note reports 1m 30s (6.6%); reported Total
 stays 22m 45s. Measurements are never adjusted to fit the chart.
 
-Exactly-zero valid durations have no legend row; positive sub-second durations remain
-visible even when the unchanged formatter shows `0s`. Unavailable/invalid values remain
-visible as unavailable, not zero. Durations without safe shares have no invented
-percentage. All-zero data leaves only the neutral ring and unchanged center Total. Positive
+T1567 omits every valid duration below raw 2,000ms from both legend and slices;
+exactly 2,000ms remains eligible. Unknown is still derived from the full unfiltered
+observations; hidden known time never becomes additional Unknown. Surviving durations
+normalize to their displayed sum for arc, row and disclosure percentages. Reported
+Total and the full-breakdown discrepancy predicate remain unchanged. Unavailable/invalid
+values remain visible as unavailable, not zero. Durations without safe shares have no
+invented percentage. All-filtered data leaves only the neutral ring and unchanged center Total. Positive
 Idle alone with no positive remainder draws a real 100% slice. Incomplete/invalid supplied
 components (including missing Idle) use a neutral ring; absent legacy coverage with valid
-positive Total draws a real 100% Unknown slice. All-zero displayed values use the neutral
+Total of at least two seconds draws a real 100% Unknown slice. All-zero displayed values use the neutral
 ring. There are no minimum-angle slices. Adding the residual resolves positive deficits;
 known overruns still use the unchanged absolute/relative discrepancy thresholds.
 Zero/missing/invalid Total suppresses the percentage note, but valid
@@ -496,13 +499,16 @@ codes only, never another message list, schema body or image payload.
 T1519 replaces the context donut with a deterministic squarified treemap of the
 existing rounded capacity shares and removes only its visible heading. Positive
 categories receive proportional rectangle areas with stable category colors and
-thin separators; zero categories receive no invented area. T1539 sorts the text
-legend by descending projected share, including Free, with canonical category order
-for ties and unknown dash rows last. Only known projected 0.0% rows are hidden;
-0.1% remains visible. The full unchanged projection still supplies chart geometry.
-Labels use attachments, Free and Unattributed, and legend names/values use larger
-12px text with row-major two-column/one-column reflow at actual context width.
-Unavailable data uses a neutral nonnumeric placeholder rather than fabricated Free.
+thin separators; zero categories receive no invented area. T1567 ranks positive
+projected shares, including Free, by descending value with canonical category ties.
+Both tiles and the single-column 12px legend retain the top five. One sixth Other
+category aggregates the remainder only above 0.1% of chart capacity; exactly 0.1%
+is omitted, reserving its original area without a visible tile. Integer-tenths
+comparison preserves that boundary. Visible shares are never renormalized or inflated.
+Other retains a stable color and discloses its members' capacity shares. Labels use
+attachments, Free and Unattributed. Missing loadout attribution remains accessible as
+dash-valued metadata, not fabricated numeric weight or extra legend rows. Entirely
+unavailable data uses one dash row and a neutral nonnumeric placeholder rather than fabricated Free.
 Tiny tiles rely on the legend instead of crowded in-tile labels. The region retains
 its accessible Context composition name; adjacent timing keeps its donut.
 
