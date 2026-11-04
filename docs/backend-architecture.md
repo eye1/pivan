@@ -358,17 +358,27 @@ T0980 added inventory (paths relative to src-tauri/src):
 ## Read-only storage observation (T1512)
 
 `storage_usage.rs` owns selected-workspace serial scheduling, cancellation,
-monotonic cooldown, generation rejection and bounded in-memory snapshots.
+monotonic cooldown, generation rejection and bounded in-memory snapshots. Read-only
+means **read-only toward measured content**: T1566 adds owned derived-cache writes,
+not permission to mutate measured roots.
 `storage_usage/scan.rs` owns metadata-only allocated-block traversal, no-follow
 physical containment, mount rejection, disjoint category attribution and physical
 hard-link deduplication. Its `scan/incremental.rs` helper retains bounded fair DFS
-streams and shared/directory identities on the worker. One finite walk publishes
+streams and shared/directory identities on the worker. Cohesive `incremental/roots`
+helpers own shallow catalog/remainder discovery, transactional shared accounting,
+canonical lifecycle hints and bounded two-slot persistence. Physical bindings,
+checksum/generation and schema/semantics isolate cache scopes; historical hydration
+must be re-admitted, and write/lease failure preserves valid memory/older disk data.
+One finite per-root walk publishes
 best-effort interval samples despite ordinary descendant churn, without equal-sweep
 gating; root/parent-child physical identity, no-follow and device guards still reject
 unsafe coverage. Known shared identities use their first allocation sample and
 canonical attribution; link transitions before an identity enters the bounded ledger
 remain explicit mixed-time uncertainty, not exact atomic accounting. Generation changes,
-clear and shutdown discard that state even while the owner is waiting. Passive
+clear and shutdown discard live frontiers even while the owner is waiting. Completed
+root samples survive only through the compatible bounded derived cache. Monotonic
+root/catalog/retry deadlines are process-local; persisted wall intervals/closure
+episodes rebase conservatively, with clock uncertainty exposed. Passive
 snapshots never contain the frontier or ledger. It consumes source-browser domain checkout-depth policy,
 not browser mutation/watch ports. Configured roots come from native composition;
 no frontend path or refresh request is accepted. `transport::get_storage_usage`

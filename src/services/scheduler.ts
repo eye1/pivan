@@ -4,6 +4,38 @@ import type { JobObservation } from "../shared/schedulerObservations";
 function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
+function refreshDetail(value: unknown): boolean {
+  return (
+    record(value) &&
+    value.version === 1 &&
+    ["bootstrap", "maintenance"].includes(String(value.mode)) &&
+    ["discovered", "refreshed", "reused", "removed", "pending", "deferred"].every(
+      (key) =>
+        Number.isSafeInteger(value[key]) && Number(value[key]) >= 0 && Number(value[key]) <= 4096,
+    ) &&
+    Array.isArray(value.diagnostics) &&
+    value.diagnostics.length <= 8 &&
+    value.diagnostics.every(
+      (item: unknown) =>
+        record(item) &&
+        typeof item.rootId === "string" &&
+        /^[a-z0-9:-]{1,32}$/.test(item.rootId) &&
+        typeof item.cause === "string" &&
+        /^[a-z-]{1,48}$/.test(item.cause),
+    ) &&
+    typeof value.cacheWriteError === "boolean" &&
+    [
+      "cold",
+      "loaded",
+      "persisted",
+      "memory-only",
+      "unavailable",
+      "rejected",
+      "cache-unavailable",
+      "cache-scope-overlap",
+    ].includes(String(value.cacheState))
+  );
+}
 function storageDetail(value: unknown): boolean {
   return (
     record(value) &&
@@ -25,13 +57,22 @@ function storageDetail(value: unknown): boolean {
       "numeric-overflow",
       "cancelled",
       "proof-unavailable-or-incomplete",
+      "no-work",
+      "io-error",
+      "unsafe-descendant",
+      "overlapping-root",
+      "device-changed",
+      "catalog-error",
+      "cache-invalid",
     ].includes(String(value.cause)) &&
     ["steps", "coveredSteps", "sharedInodes", "unresolvedShared"].every(
       (key) => Number.isSafeInteger(value[key]) && Number(value[key]) >= 0,
     ) &&
-    Number(value.steps) <= 2_000_000 &&
+    (value.refresh === undefined ||
+      (value.sampling === "best-effort-v1" && refreshDetail(value.refresh))) &&
+    Number(value.steps) <= (value.refresh === undefined ? 2_000_000 : 10_000_000) &&
     Number(value.coveredSteps) <= 32_000_000 &&
-    Number(value.sharedInodes) <= 262_144 &&
+    Number(value.sharedInodes) <= (value.refresh === undefined ? 262_144 : 65_536) &&
     Number(value.unresolvedShared) <= Number(value.sharedInodes)
   );
 }

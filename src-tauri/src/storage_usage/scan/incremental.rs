@@ -1,10 +1,10 @@
 //! Bounded single-walk interval estimates. Content churn never requires a quiet
 //! sweep; physical identity/containment still fail closed. Not an atomic snapshot.
 use super::{
-    open_at, physical_disposable, pin, Category, Directory, Node, MAX_BYTES, MAX_DEPTH,
-    MAX_ENTRIES, MAX_TIME,
+    io_reason, open_at, physical_disposable, pin, Category, Directory, Node, MAX_BYTES, MAX_DEPTH,
 };
-use std::collections::{HashMap, HashSet};
+#[cfg(test)]
+use std::collections::HashSet;
 use std::ffi::CString;
 use std::fs::File;
 use std::os::fd::{AsRawFd, RawFd};
@@ -18,6 +18,7 @@ const MAX_PATH: usize = 4096;
 const MAX_SHARED: usize = 262_144;
 const MAX_DIRECTORIES: usize = 262_144;
 const MAX_SWEEP_STEPS: u64 = 32_000_000;
+pub(super) mod roots;
 
 struct Frame {
     stream: Directory,
@@ -40,9 +41,10 @@ struct Unit {
     done: bool,
     frames: Vec<Frame>,
 }
-struct Shared {
+pub(super) struct Shared {
     node: Node,
     owner: usize,
+    uncertain: bool,
 }
 fn rank(category: usize) -> usize {
     category
@@ -58,6 +60,7 @@ pub(in super::super) struct Cycle {
     pub unresolved_shared: usize,
     pub outcome: &'static str,
     pub churn_observed: bool,
+    pub refresh: Option<roots::RefreshFacts>,
 }
 
 /// Kept on the serialized worker's stack, not shared with passive readers. DIR
@@ -67,8 +70,8 @@ pub(in super::super) struct Session {
     binding: Option<(PathBuf, u64, Option<PathBuf>, Option<PathBuf>)>,
     units: Vec<Unit>,
     rows: [Category; 6],
-    shared: HashMap<(u64, u64), Shared>,
-    directories: HashSet<(u64, u64)>,
+    shared: roots::SharedMap,
+    directories: roots::DirectorySet,
     shared_bytes: [u64; 6],
     shared_mask: u8,
     shared_counts: [usize; 6],
@@ -78,6 +81,12 @@ pub(in super::super) struct Session {
     restart: bool,
     changed: bool,
     churn_observed: bool,
+    // Root-local callers retain contributions until their transaction commits.
+    retain_completed: bool,
+    scratch_root: Option<PathBuf>,
+    frame_limit: Option<usize>,
+    directory_limit: Option<usize>,
+    shared_limit: Option<usize>,
 }
 
 impl Session {
@@ -162,11 +171,13 @@ impl Session {
         if depth > MAX_DEPTH {
             return Err("depth-bound");
         }
-        if path.as_os_str().len() > MAX_PATH || self.frame_count() >= MAX_FRAMES {
+        if path.as_os_str().len() > MAX_PATH
+            || self.frame_count() >= self.frame_limit.unwrap_or(MAX_FRAMES)
+        {
             return Err("resource-bound");
         }
-        let node = Node::file(&file).map_err(|_| "unsafe-or-unreadable")?;
-        let stream = Directory::new(&file).map_err(|_| "unsafe-or-unreadable")?;
+        let node = Node::file(&file).map_err(io_reason)?;
+        let stream = Directory::new(&file).map_err(io_reason)?;
         // The duplicated descriptor now belongs solely to DIR; file is dropped.
         // Only an opened physical directory reached through the pinned tmp
         // traversal can start the disposable partition. Descendants inherit it.
@@ -175,6 +186,11 @@ impl Session {
             && self.units[unit]
                 .root
                 .as_deref()
+                .and(
+                    self.scratch_root
+                        .as_deref()
+                        .or(self.units[unit].root.as_deref()),
+                )
                 .is_some_and(|root| physical_disposable(root, &path))
         {
             4
@@ -200,24 +216,29 @@ impl Session {
         count: bool,
     ) -> Result<(), &'static str> {
         if node.directory {
-            if self.directories.len() >= MAX_DIRECTORIES || self.directories.try_reserve(1).is_err()
+            if self.directories.len() >= self.directory_limit.unwrap_or(MAX_DIRECTORIES)
+                || self.directories.try_reserve(1).is_err()
             {
                 return Err("resource-bound");
             }
-            if !self.directories.insert(node.identity()) {
+            if self.directories.contains(&node.identity()) {
                 return Err("unsafe-or-unreadable");
             }
+            self.directories.stage(node.identity())?;
+            self.directories.insert(node.identity());
         }
         if !count {
             return Ok(());
         }
         let bytes = node.blocks.ok_or("numeric-overflow")?;
-        if !node.directory && (node.links > 1 || self.shared.contains_key(&node.identity())) {
+        if !node.directory && (node.links > 1 || self.shared.known(node.identity())) {
             self.shared_mask |= 1 << category;
             if let Some(entry) = self.shared.get_mut(&node.identity()) {
                 // First known-shared sample wins for this interval, even after
                 // allocation/link changes. Never transfer a later sample amount.
                 self.churn_observed |= entry.node != node;
+                entry.uncertain |=
+                    entry.node.regular != node.regular || entry.node.birth != node.birth;
                 let bytes = entry.node.blocks.ok_or("numeric-overflow")?;
                 if rank(category) < rank(entry.owner) {
                     let total = self.shared_bytes[category]
@@ -231,18 +252,22 @@ impl Session {
                     self.shared_bytes[category] = total;
                 }
             } else {
-                if self.shared.len() >= MAX_SHARED || self.shared.try_reserve(1).is_err() {
+                if self.shared.len() >= self.shared_limit.unwrap_or(MAX_SHARED)
+                    || self.shared.try_reserve(1).is_err()
+                {
                     return Err("resource-bound");
                 }
                 let total = self.shared_bytes[category]
                     .checked_add(bytes)
                     .filter(|n| *n <= MAX_BYTES)
                     .ok_or("numeric-overflow")?;
+                self.shared.stage(node.identity())?;
                 self.shared.insert(
                     node.identity(),
                     Shared {
                         node,
                         owner: category,
+                        uncertain: false,
                     },
                 );
                 self.shared_counts[category] += 1;
@@ -262,23 +287,20 @@ impl Session {
     /// Validate live streams, root placement and every retained parent-child edge.
     /// Mutable allocation/stamps are samples, not physical safety invariants.
     fn guards(&mut self, unit: usize) -> Result<(), &'static str> {
-        let error = |e: std::io::Error| {
-            if e.kind() == std::io::ErrorKind::NotFound {
-                "filesystem-changed"
-            } else {
-                "unsafe-or-unreadable"
-            }
-        };
-        let unit = &self.units[unit];
-        if let Some(first) = unit.frames.first() {
+        if let Some(first) = self.units[unit].frames.first() {
             let current = pin(&first.path)
                 .and_then(|f| Node::file(&f))
-                .map_err(error)?;
+                .map_err(io_reason)?;
             self.churn_observed |= current != first.node;
             if !current.same_directory(first.node) {
-                return Err("filesystem-changed");
+                return Err(if current.device != first.node.device {
+                    "device-changed"
+                } else {
+                    "filesystem-changed"
+                });
             }
-            for (i, frame) in unit.frames.iter().enumerate() {
+            for i in 0..self.units[unit].frames.len() {
+                let frame = &self.units[unit].frames[i];
                 let node = if i == 0 {
                     Node::at(frame.fd(), c".")
                 } else {
@@ -287,12 +309,37 @@ impl Session {
                         .file_name()
                         .and_then(|n| CString::new(n.as_bytes()).ok())
                         .ok_or("unsafe-or-unreadable")?;
-                    Node::at(unit.frames[i - 1].fd(), &name)
+                    Node::at(self.units[unit].frames[i - 1].fd(), &name)
                 };
-                let current = node.map_err(error)?;
-                self.churn_observed |= current != frame.node;
-                if !current.same_directory(frame.node) {
-                    return Err("filesystem-changed");
+                match node {
+                    Err(e) if i > 0 && e.kind() == std::io::ErrorKind::NotFound => {
+                        self.units[unit].frames.truncate(i);
+                        self.churn_observed = true;
+                        return Ok(());
+                    }
+                    Ok(current) if !current.same_directory(frame.node) && i > 0 => {
+                        let category = frame.category;
+                        let reason = if current.device != frame.node.device {
+                            "device-changed"
+                        } else {
+                            "unsafe-descendant"
+                        };
+                        self.units[unit].frames.truncate(i);
+                        self.issue(category, reason);
+                        self.churn_observed = true;
+                        return Ok(());
+                    }
+                    Ok(current) => {
+                        self.churn_observed |= current != frame.node;
+                        if !current.same_directory(frame.node) {
+                            return Err(if current.device != frame.node.device {
+                                "device-changed"
+                            } else {
+                                "filesystem-changed"
+                            });
+                        }
+                    }
+                    Err(e) => return Err(io_reason(e)),
                 }
             }
         }
@@ -325,9 +372,9 @@ impl Session {
                     0,
                 )?,
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => self.units[unit].done = true,
-                Err(_) => {
+                Err(error) => {
                     self.units[unit].done = true;
-                    return Err("unsafe-or-unreadable");
+                    return Err(io_reason(error));
                 }
             }
             return Ok(());
@@ -336,7 +383,7 @@ impl Session {
             self.units[unit].done = true;
             return Ok(());
         };
-        let name = frame.stream.next().map_err(|_| "unsafe-or-unreadable")?;
+        let name = frame.stream.next().map_err(io_reason)?;
         let Some(name) = name else {
             let edge = if let Some(parent) = self.units[unit].frames.last() {
                 let name = CString::new(
@@ -351,10 +398,46 @@ impl Session {
             } else {
                 pin(&frame.path).and_then(|f| Node::file(&f))
             };
-            if !edge.is_ok_and(|n| n.same_directory(frame.node))
-                || !Node::at(frame.fd(), c".").is_ok_and(|n| n.same_directory(frame.node))
-            {
-                return Err("filesystem-changed");
+            match edge {
+                Err(e)
+                    if !self.units[unit].frames.is_empty()
+                        && e.kind() == std::io::ErrorKind::NotFound =>
+                {
+                    self.churn_observed = true;
+                    return Ok(());
+                }
+                Ok(node)
+                    if !node.same_directory(frame.node) && !self.units[unit].frames.is_empty() =>
+                {
+                    self.issue(
+                        frame.category,
+                        if node.device != frame.node.device {
+                            "device-changed"
+                        } else {
+                            "unsafe-descendant"
+                        },
+                    );
+                    self.churn_observed = true;
+                    return Ok(());
+                }
+                Ok(node) if node.same_directory(frame.node) => (),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err("root-missing"),
+                Err(error) => return Err(io_reason(error)),
+                Ok(node) => {
+                    return Err(if node.device != frame.node.device {
+                        "device-changed"
+                    } else {
+                        "filesystem-changed"
+                    })
+                }
+            }
+            let current = Node::at(frame.fd(), c".").map_err(io_reason)?;
+            if !current.same_directory(frame.node) {
+                return Err(if current.device != frame.node.device {
+                    "device-changed"
+                } else {
+                    "filesystem-changed"
+                });
             }
             if self.units[unit].frames.is_empty() {
                 self.units[unit].done = true;
@@ -377,10 +460,10 @@ impl Session {
                 self.units[unit].frames.push(frame);
                 return Ok(());
             }
-            Err(_) => return Err("unsafe-or-unreadable"),
+            Err(error) => return Err(io_reason(error)),
         };
         if node.device != frame.node.device {
-            return Err("unsafe-or-unreadable");
+            return Err("device-changed");
         }
         let path = frame.path.join(name);
         if path.as_os_str().len() > MAX_PATH {
@@ -395,10 +478,15 @@ impl Session {
                     self.units[unit].frames.push(frame);
                     return Ok(());
                 }
-                Err(_) => return Err("unsafe-or-unreadable"),
+                Err(error) => return Err(io_reason(error)),
             };
-            if !Node::file(&file).is_ok_and(|n| n.same_directory(node)) {
-                return Err("filesystem-changed");
+            let current = Node::file(&file).map_err(io_reason)?;
+            if !current.same_directory(node) {
+                return Err(if current.device != node.device {
+                    "device-changed"
+                } else {
+                    "filesystem-changed"
+                });
             }
             if levels > 0 {
                 let root = self.units[unit]
@@ -427,25 +515,6 @@ impl Session {
         }
         self.units[unit].frames.push(frame);
         Ok(())
-    }
-    #[allow(clippy::too_many_arguments)]
-    pub(in super::super) fn cycle(
-        &mut self,
-        workspace: &Path,
-        generation: u64,
-        repositories: Option<&Path>,
-        worktrees: Option<&Path>,
-        cancelled: &AtomicBool,
-    ) -> Cycle {
-        self.cycle_with_budget(
-            workspace,
-            generation,
-            repositories,
-            worktrees,
-            cancelled,
-            MAX_ENTRIES,
-            MAX_TIME,
-        )
     }
     #[allow(clippy::too_many_arguments)]
     fn cycle_with_budget(
@@ -631,7 +700,7 @@ impl Session {
                 row.status = "partial";
                 row.reasons.push(cause);
             }
-        } else if all_done {
+        } else if all_done && !self.retain_completed {
             self.restart = true;
             self.units.clear();
             self.shared.clear();
@@ -643,6 +712,11 @@ impl Session {
                 matches!(
                     *r,
                     "filesystem-changed"
+                        | "unsafe-descendant"
+                        | "io-error"
+                        | "device-changed"
+                        | "overlapping-root"
+                        | "root-missing"
                         | "unsafe-or-unreadable"
                         | "numeric-overflow"
                         | "depth-bound"
@@ -659,6 +733,11 @@ impl Session {
                     matches!(
                         *r,
                         "filesystem-changed"
+                            | "unsafe-descendant"
+                            | "io-error"
+                            | "device-changed"
+                            | "overlapping-root"
+                            | "root-missing"
                             | "unsafe-or-unreadable"
                             | "numeric-overflow"
                             | "depth-bound"
@@ -693,6 +772,7 @@ impl Session {
             unresolved_shared,
             outcome,
             churn_observed: self.churn_observed,
+            refresh: None,
         }
     }
 }
@@ -710,9 +790,12 @@ impl From<[Category; 6]> for Cycle {
             unresolved_shared: 0,
             outcome: "success",
             churn_observed: false,
+            refresh: None,
         }
     }
 }
 
+#[cfg(test)]
+use super::MAX_TIME;
 #[cfg(test)]
 mod tests;

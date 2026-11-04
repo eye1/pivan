@@ -10,6 +10,28 @@ pub(crate) struct ArtifactAttempt {
     pub(crate) target: String,
     pub(crate) error: Option<String>,
 }
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct StorageRootDiagnostic {
+    pub root_id: String,
+    pub cause: &'static str,
+}
+/// Versioned storage-only refresh facts; interpreted only for this attempt.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct StorageRefreshFacts {
+    pub version: u8,
+    pub mode: &'static str,
+    pub discovered: usize,
+    pub refreshed: usize,
+    pub reused: usize,
+    pub removed: usize,
+    pub pending: usize,
+    pub deferred: usize,
+    pub diagnostics: Vec<StorageRootDiagnostic>,
+    pub cache_state: &'static str,
+    pub cache_write_error: bool,
+}
 /// Bounded facts captured from this storage cycle, never a later Files snapshot.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -24,6 +46,8 @@ pub(crate) struct StorageAttempt {
     pub(crate) covered_steps: u64,
     pub(crate) shared_inodes: usize,
     pub(crate) unresolved_shared: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) refresh: Option<StorageRefreshFacts>,
 }
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -304,6 +328,7 @@ mod tests {
                 covered_steps: 21,
                 shared_inodes: 2,
                 unresolved_shared: 2,
+                refresh: None,
             })
         };
         state.finish_with_details(old.generation, first, "incomplete", 20, None, detail());
@@ -338,6 +363,7 @@ mod tests {
                 covered_steps: 1,
                 shared_inodes: 0,
                 unresolved_shared: 0,
+                refresh: None,
             }),
         );
         assert_eq!(
