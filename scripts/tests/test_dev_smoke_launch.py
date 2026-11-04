@@ -279,6 +279,8 @@ else:
         result = self.invoke('stop', '--run-dir', str(run))
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads((evidence / 'receipt.json').read_text())['status'], 'stopped')
+        self.assertEqual(next(disposable.glob('.pivan-category-*')).read_bytes(), b'')
+        self.assertNotIn('recoveryHold', launcher.read_receipt(run))
 
     def test_managed_repeated_runs_keep_target_and_refuse_competing_run(self):
         task, disposable = self.managed_checkout()
@@ -381,10 +383,35 @@ else:
         self.assertEqual(result.returncode, 42, result.stderr)
         receipt = launcher.read_receipt(run)
         self.assertEqual(receipt['status'], 'failed')
-        self.assertIn('recoveryHold', receipt)
+        self.assertNotIn('recoveryHold', receipt)
+        self.assertNotIn('recoveryHoldError', receipt)
+        self.assertEqual(receipt['launchExitCode'], 42)
+        self.assertIn('launch exited before readiness: 42', receipt['error'])
+        self.assertEqual(next(disposable.glob('.pivan-category-*')).read_bytes(), b'')
         self.assertEqual(sentinel.read_text(), 'survives failure')
         self.assertEqual(json.loads((self.scratch / 'evidence/one/receipt.json').read_text())['status'], 'failed')
         self.assertFalse(list(disposable.glob('pivan-build-*')))
+
+    def test_managed_cleanup_failure_keeps_original_errors_and_category(self):
+        task, disposable = self.managed_checkout()
+        marker = next(disposable.glob('.pivan-category-*'))
+        marker.write_bytes(b'preserve-recovery-v1\n')  # Genuine historical allocation.
+        receipt = dict(taskPath=str(task), status='starting', evidenceDir=str(self.scratch / 'evidence'))
+        with patch.object(launcher, 'REPO', self.repo), \
+             patch.object(launcher, 'acquire'), \
+             patch.object(launcher.signal, 'signal'), \
+             patch.object(launcher, 'read_receipt', return_value=receipt), \
+             patch.object(launcher, 'write_receipt') as written, \
+             patch.object(launcher, 'verify_build_binding', side_effect=ValueError('original launch binding failure')), \
+             patch.object(launcher, 'cleanup', side_effect=RuntimeError('owned cleanup uncertain; foreign listener retained')):
+            self.assertEqual(launcher.supervise(disposable, 1, launcher.FD), 1)
+        self.assertEqual(receipt['status'], 'failed')
+        self.assertEqual(receipt['error'], 'original launch binding failure')
+        self.assertEqual(receipt['cleanup'], 'owned cleanup uncertain; foreign listener retained')
+        self.assertNotIn('recoveryHold', receipt)
+        self.assertNotIn('recoveryHoldError', receipt)
+        self.assertEqual(marker.read_bytes(), b'preserve-recovery-v1\n')
+        self.assertEqual(written.call_args.args[1], receipt)
 
     def test_old_location_receipt_stop_does_not_adopt_or_remove_build(self):
         run = self.scratch / 'old'
@@ -392,7 +419,8 @@ else:
         old_target = self.scratch / 'pivan-build-old'
         old_target.mkdir()
         (old_target / 'sentinel').write_text('old compiled state')
-        receipt = dict(schema=launcher.SCHEMA, runDir=str(run), status='stopped', buildDir=str(old_target))
+        receipt = dict(schema=launcher.SCHEMA, runDir=str(run), status='stopped', buildDir=str(old_target),
+                       recoveryHold='historical observation', recoveryHoldError='historical failure')
         launcher.write_receipt(run, receipt)
         result = self.invoke('stop', '--run-dir', str(run))
         self.assertEqual(result.returncode, 0, result.stderr)

@@ -40,9 +40,32 @@ def test_resolution_is_read_only_private_and_root_compatible(workspace):
             resolve(task, category, create=True)
 
 
+def historical_marker(task, disposable):
+    proof = verify(task, "disposable")
+    marker = disposable / (".pivan-category-" + proof["marker"]["name"])
+    marker.write_bytes(b"preserve-recovery-v1\n")
+    return marker
+
+
+def snapshot(root):
+    result = {}
+    for path in root.rglob("*"):
+        info = path.lstat()
+        result[str(path.relative_to(root))] = (info.st_ino, info.st_mode, info.st_size,
+            info.st_mtime_ns, info.st_ctime_ns,
+            path.read_bytes() if stat.S_ISREG(info.st_mode) else None)
+    return result
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+@pytest.mark.parametrize("status", ["✅ Done", "❌ Cancelled"])
 @pytest.mark.parametrize("seconds,deleted", [(21599.999999, False), (21600, True), (21600.000001, True), (172800, True)])
-def test_disposable_six_hours_evidence_survives_48_hours(workspace, seconds, deleted):
+def test_disposable_six_hours_evidence_survives_48_hours(workspace, seconds, deleted, status, legacy):
     root, task, scratch, evidence, disposable = categories(workspace)
+    checklist = task / "checklist.md"
+    checklist.write_text(checklist.read_text().replace("✅ Done", status))
+    if legacy:
+        historical_marker(task, disposable)
     outside = root / "outside"
     outside.mkdir()
     (outside / "sentinel").write_text("outside")
@@ -57,17 +80,23 @@ def test_disposable_six_hours_evidence_survives_48_hours(workspace, seconds, del
     assert task.exists()
 
 
+@pytest.mark.parametrize("legacy", [False, True])
 @pytest.mark.parametrize("seconds,exists", [(604799.999999, True), (604800, False), (604800.000001, False)])
-def test_default_evidence_seven_days(workspace, seconds, exists):
-    root, _, scratch, evidence, _ = categories(workspace)
+def test_default_evidence_seven_days(workspace, seconds, exists, legacy):
+    root, task, scratch, evidence, disposable = categories(workspace)
+    if legacy:
+        historical_marker(task, disposable)
     result = retention.sweep(root, apply=True, now=NOW + timedelta(seconds=seconds))
     assert scratch.exists() == exists, result
     assert evidence.exists() == exists
 
 
+@pytest.mark.parametrize("legacy", [False, True])
 @pytest.mark.parametrize("damage", ["missing", "forged", "stale", "marker", "hardlink", "foreign"])
-def test_invalid_classification_never_shortens_age(workspace, damage):
+def test_invalid_classification_never_shortens_age(workspace, damage, legacy):
     root, task, scratch, evidence, disposable = categories(workspace)
+    if legacy:
+        historical_marker(task, disposable)
     receipt = root / "tmp/.pivan-maintenance" / receipt_name(task, "disposable")
     data = json.loads(receipt.read_text())
     if damage == "missing":
@@ -143,25 +172,113 @@ def test_reopen_and_reallocation_never_refresh_closure(workspace):
     assert recreated.exists() and evidence.exists()
 
 
-def test_failure_hold_is_idempotent_default_retention_not_clock_renewal(workspace):
-    from task_scratch_categories import preserve
-    root, task, scratch, evidence, disposable = categories(workspace)
-    original = (task / "checklist.md").read_bytes()
-    preserve(task)
-    preserve(task)
-    assert resolve(task, "disposable", create=True) == disposable
-    with pytest.raises(ValueError, match="seven-day"):
-        verify(task, "disposable")
-    result = retention.sweep(root, apply=True, now=NOW + timedelta(hours=48))
+@pytest.mark.parametrize("closure", ["", "**Closed at:** invalid\n", "**Closed at:** 2099-01-01T00:00:00Z\n",
+    "**Closed at:** 2020-01-01T00:00:00Z\n**Closed at:** 2020-01-02T00:00:00Z\n"])
+def test_historical_marker_invalid_closure_retains_without_observation_writes(workspace, closure):
+    root, task, _, evidence, disposable = categories(workspace)
+    historical_marker(task, disposable)
+    (task / "checklist.md").write_text("## Status: ✅ Done\n" + closure)
+    before = snapshot(root)
+    observed = retention.sweep(root, now=NOW + timedelta(days=8))
+    assert observed["counts"].get("eligible", 0) == 0, observed
+    assert snapshot(root) == before
+    result = retention.sweep(root, apply=True, now=NOW + timedelta(days=8))
     assert disposable.exists() and evidence.exists(), result
-    assert (task / "checklist.md").read_bytes() == original
-    retention.sweep(root, apply=True, now=NOW + timedelta(days=7))
-    assert not scratch.exists()
-    assert resolve(task, "disposable", create=True).exists()
-    verify(task, "disposable")
 
 
-def test_real_source_category_cli_and_private_preserve(workspace):
+def test_historical_marker_reopen_reclose_and_bookkeeping_use_only_current_clock(workspace):
+    root, task, _, evidence, disposable = categories(workspace)
+    historical_marker(task, disposable)
+    checklist = task / "checklist.md"
+    checklist.write_text("## Status: 🟡 In progress\n**Closed at:** 2020-01-01T00:00:00Z\n")
+    retention.sweep(root, apply=True, now=NOW + timedelta(days=8))
+    assert disposable.exists() and evidence.exists()
+    checklist.write_text("## Status: ✅ Done\n**Closed at:** " + retention.iso(NOW) + "\n\n## Notes\nNew bookkeeping, same closure.\n")
+    retention.sweep(root, apply=True, now=NOW + timedelta(seconds=21599.999999))
+    assert disposable.exists()
+    retention.sweep(root, apply=True, now=NOW + timedelta(seconds=21600))
+    assert not disposable.exists() and evidence.exists()
+
+
+def test_marker_damaged_between_observation_and_effect_never_shortens_retention(workspace, monkeypatch):
+    root, task, _, evidence, disposable = categories(workspace)
+    marker = historical_marker(task, disposable)
+    original = retention.apply_candidate
+    def damage(*args, **kwargs):
+        if args[4].get("category"):
+            marker.write_bytes(b"invalid-marker")
+        return original(*args, **kwargs)
+    monkeypatch.setattr(retention, "apply_candidate", damage)
+    result = retention.sweep(root, apply=True, now=NOW + timedelta(hours=6))
+    assert disposable.exists() and evidence.exists(), result
+    assert marker.read_bytes() == b"invalid-marker"
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+def test_retired_preserve_refuses_without_any_write(workspace, legacy):
+    from task_scratch_categories import preserve
+    root, task, _, _, disposable = categories(workspace)
+    if legacy:
+        historical_marker(task, disposable)
+    before = snapshot(root)
+    for _ in range(2):
+        with pytest.raises(ValueError, match="holds are retired.*evidence.*no data was preserved"):
+            preserve(task)
+    assert snapshot(root) == before
+
+
+def test_legacy_read_keywords_and_resolution_are_identical_and_no_write(workspace):
+    root, task, _, _, disposable = categories(workspace)
+    marker = historical_marker(task, disposable)
+    before = snapshot(root)
+    proof = verify(task, "disposable")
+    assert verify(task, "disposable", allow_preserved=False) == proof
+    assert verify(task, "disposable", allow_preserved=True) == proof
+    assert resolve(task, "disposable") == disposable
+    assert resolve(task, "disposable", create=True) == disposable
+    assert marker.read_bytes() == b"preserve-recovery-v1\n"
+    assert snapshot(root) == before
+
+
+@pytest.mark.parametrize("damage", ["truncated", "arbitrary", "oversized", "replaced", "nonprivate", "evidence"])
+def test_historical_token_cannot_supply_or_weaken_proof(workspace, damage):
+    root, task, _, evidence, disposable = categories(workspace)
+    marker = historical_marker(task, disposable)
+    category = "disposable"
+    if damage == "truncated":
+        marker.write_bytes(b"preserve-recovery-v1")
+    elif damage == "arbitrary":
+        marker.write_bytes(b"another-hold\n")
+    elif damage == "oversized":
+        marker.write_bytes(b"x" * 65)
+    elif damage == "replaced":
+        marker.rename(marker.with_suffix(".old"))
+        marker.write_bytes(b"preserve-recovery-v1\n")
+        marker.chmod(0o600)
+    elif damage == "nonprivate":
+        marker.chmod(0o644)
+    else:
+        category = "evidence"
+        proof = verify(task, category)
+        (evidence / (".pivan-category-" + proof["marker"]["name"])).write_bytes(b"preserve-recovery-v1\n")
+    before = snapshot(root)
+    for allow in (False, True):
+        with pytest.raises(ValueError):
+            verify(task, category, allow_preserved=allow)
+    assert snapshot(root) == before
+
+
+def test_historical_marker_without_registration_is_not_adopted(workspace):
+    root, task, _, _, disposable = categories(workspace)
+    historical_marker(task, disposable)
+    (root / "tmp/.pivan-maintenance" / receipt_name(task, "disposable")).unlink()
+    before = snapshot(root)
+    with pytest.raises(FileNotFoundError):
+        resolve(task, "disposable", create=True)
+    assert snapshot(root) == before
+
+
+def test_real_source_category_cli_and_retired_preserve_refusal(workspace):
     import subprocess
     import sys
     from test_task_scratch import ROOT
@@ -175,7 +292,10 @@ def test_real_source_category_cli_and_private_preserve(workspace):
     result = subprocess.run(command + ["path", str(task), "--category", "disposable", "--create"], capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == str(scratch / "disposable")
+    before = snapshot(root)
     result = subprocess.run(command + ["preserve", str(task), "--category", "disposable"], capture_output=True, text=True)
-    assert result.returncode == 0, result.stderr
-    with pytest.raises(ValueError, match="seven-day"):
-        verify(task, "disposable")
+    assert result.returncode != 0
+    assert "holds are retired" in result.stderr and "no data was preserved" in result.stderr
+    assert not result.stdout
+    assert snapshot(root) == before
+    verify(task, "disposable")

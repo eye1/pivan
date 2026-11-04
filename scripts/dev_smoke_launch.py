@@ -331,14 +331,6 @@ def supervise(run: Path, timeout: float, build_fd: int) -> int:
             cleanup(child, receipt)
         except Exception as error:
             receipt.update(status="failed", cleanup=str(error))
-        if receipt["status"] == "failed" and receipt.get("taskPath"):
-            sys.path.insert(0, str(REPO / "tools/pivan-harness/runtime/agent"))
-            from task_scratch_categories import preserve
-            try:
-                preserve(receipt["taskPath"])
-                receipt["recoveryHold"] = "original disposable allocation retained as unclassified seven-day recovery"
-            except Exception as error:
-                receipt["recoveryHoldError"] = str(error)[:500]
         write_receipt(run, receipt)
     return 0 if receipt["status"] == "stopped" else 1
 

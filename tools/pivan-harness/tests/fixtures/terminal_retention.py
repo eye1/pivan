@@ -183,7 +183,7 @@ def prepare(root):
         paths[label] = str(scratch)
     # T1492: native dispatch exercises genuine category allocation and independent
     # effects, not a Python-only policy mock. Every object is new fixture data.
-    from task_scratch_categories import resolve, preserve
+    from task_scratch_categories import resolve, verify
     for number, label, hours in ((17, "category-six-hour", 7), (18, "category-48-hour", 48),
                                   (19, "category-expired", 192), (20, "category-unclassified", 48),
                                   (21, "category-reopened", 192), (22, "category-held", 48)):
@@ -204,7 +204,9 @@ def prepare(root):
         if number == 21:
             (task / "checklist.md").write_text("## Status: 🟡 In progress\n")
         if number == 22:
-            preserve(task)
+            # Synthetic old writer output on a genuinely allocated new fixture.
+            proof = verify(task, "disposable")
+            (disposable / (".pivan-category-" + proof["marker"]["name"])).write_bytes(b"preserve-recovery-v1\n")
         paths[label] = str(scratch)
         paths[label + "-evidence"] = str(evidence)
         paths[label + "-disposable"] = str(disposable)

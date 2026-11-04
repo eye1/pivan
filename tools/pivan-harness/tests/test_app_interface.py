@@ -40,6 +40,33 @@ def test_storage_inventory_is_passive_without_catalog_validation_or_state_alloca
         assert not app.respond(request(root, "storage.disposable-inventory", {"path": "/elsewhere"}), "test")["ok"]
 
 
+@pytest.mark.parametrize("damage", [None, "content", "foreign", "unregistered"])
+def test_storage_api_historical_marker_requires_full_proof_and_never_writes(tmp_path, damage):
+    from task_scratch_categories import resolve, verify, receipt_name
+    root = workspace(tmp_path)
+    task = root / "epics/E9999-fixture/T0999-fixture"
+    task.mkdir(parents=True)
+    (task / "checklist.md").write_text("## Status: 🟡 In progress\n")
+    target = resolve(task, "disposable", create=True)
+    proof = verify(task, "disposable")
+    marker = target / (".pivan-category-" + proof["marker"]["name"])
+    marker.write_bytes(b"preserve-recovery-v1\n")
+    receipt = root / "tmp/.pivan-maintenance" / receipt_name(task, "disposable")
+    if damage == "content":
+        marker.write_bytes(b"preserve-recovery-v1")
+    elif damage == "foreign":
+        proof["paths"]["task"] += "-foreign"
+        receipt.write_text(json.dumps(proof))
+    elif damage == "unregistered":
+        receipt.unlink()
+    before = {str(p): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+    result = app.respond(request(root, "storage.disposable-inventory"), "test")
+    assert result["ok"] and result["effects"] == []
+    expected = [] if damage else [dict(path=str(target), device=target.stat().st_dev, inode=target.stat().st_ino)]
+    assert result["result"] == dict(targets=expected, complete=True)
+    assert {str(p): p.read_bytes() for p in root.rglob("*") if p.is_file()} == before
+
+
 def test_capabilities_and_validation_fail_before_effects(tmp_path):
     root = workspace(tmp_path)
     assert app.respond(request(root, "capabilities"), "test")["result"]["operations"] == list(app.OPERATIONS)
