@@ -126,7 +126,7 @@ describe("SessionIndicatorSet", () => {
   it("renders the elapsed indicator with the shared tooltip on both variants", () => {
     render(<SessionIndicatorSet {...FULL_SET} variant="status-bar" />);
     expect(screen.getByText("Elapsed 9s").getAttribute("title")).toBe(
-      "Elapsed session activity time",
+      "Complete applicable session activity span, from first to last credible activity; not measured work.",
     );
   });
 });

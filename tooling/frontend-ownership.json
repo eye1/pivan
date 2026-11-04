@@ -154,6 +154,7 @@
         "src/features/session-interaction/state/piResponseMeasurementState.ts",
         "src/features/session-interaction/state/piContextCompositionState.ts",
         "src/features/session-interaction/state/piSessionInitialization.ts",
+        "src/features/session-interaction/state/piSessionActivityRangeState.ts",
         "src/features/session-interaction/state/piToolExecutionState.ts",
         "src/features/session-interaction/state/piToolResultState.ts",
         "src/features/session-interaction/state/piActivityHydrationState.ts",

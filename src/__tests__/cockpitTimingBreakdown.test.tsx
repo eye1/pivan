@@ -322,7 +322,7 @@ describe("Cockpit timing presentation", () => {
     const unknown = screen.getByText("Unknown").parentElement!;
     fireEvent.focus(unknown);
     expect(screen.getByRole("tooltip").textContent).toBe(
-      "Unknown · 1s (100.0%). Retained Total not covered by known timing; not measured work.",
+      "Unknown · 1s (100.0%). Session activity Total not covered by known timing; not measured work.",
     );
     expect(screen.queryByText("Timing details")).toBeNull();
     expect(document.body).not.toHaveTextContent("offline/unobserved");

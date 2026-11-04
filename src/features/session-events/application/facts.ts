@@ -86,5 +86,10 @@ export interface SessionFacts {
   cockpitSessionRemoved(payload: number): void;
   diffRecordsClearedForSession(payload: number): void;
   clearActivity(payload: string): void;
-  sessionPathUpdated(payload: { sessionId: string; sessionPath: string | null }): void;
+  sessionIdentityChanged(payload: string): void;
+  sessionPathUpdated(payload: {
+    sessionId: string;
+    sessionPath: string | null;
+    savedSessionId?: string | null;
+  }): void;
 }

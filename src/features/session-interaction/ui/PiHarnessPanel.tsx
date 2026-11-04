@@ -24,9 +24,7 @@ import {
 } from "../../../services/piRpc";
 import {
   questionAnswered,
-  clearActivity,
   clearError,
-  activityLoaded,
   activityHydrateRefsRestored,
   sessionPathUpdated,
   compactHydrationFailed,
@@ -44,7 +42,7 @@ import {
 } from "../state/piRpcSlice";
 
 import { formatError, formatRelativeTime } from "../../../lib/format";
-import { deriveSessionElapsed } from "../../../shared/piSessionStatus";
+import { deriveSessionRangeElapsed } from "../../../shared/piSessionStatus";
 import { hydrateCompactActivity } from "../application/hydrateActivity";
 import { derivePromptHistoryEntriesFromActivityLog } from "../domain/piPromptHistory";
 import { resolveMarkdownLinkTarget } from "../../editor/domain/markdownLinks";
@@ -56,7 +54,10 @@ import {
   workspaceErrorSet,
 } from "../../../store/slices/uiPrefsSlice";
 import { selectLivePiRpcSessionId } from "../../../store/selectors/harnessSelectors";
-import { loadSelectedResumeSessionState } from "../../../store/thunks/piResumeSessionThunks";
+import {
+  forkAndPublishSessionHistory,
+  loadSelectedResumeSessionState,
+} from "../../../store/thunks/piResumeSessionThunks";
 import { refreshPiRpcSessionSnapshot } from "../../../services/piRpcRefresh";
 import { restorePiResumePreferences } from "../adapters/resumePreferences";
 import { openFile } from "../../editor/commands";
@@ -286,7 +287,7 @@ export function PiHarnessPanel({
   const activityLog = useAppSelector((s: RootState) =>
     isActive ? selectPiRpcActivityLogForSession(s, sessionId) : EMPTY_ACTIVITY_LOG,
   );
-  const sessionElapsed = deriveSessionElapsed(activityLog);
+  const sessionElapsed = deriveSessionRangeElapsed(sessionState?.activityRange);
   const promptHistoryEntries = useMemo(
     () => derivePromptHistoryEntriesFromActivityLog(activityLog),
     [activityLog],
@@ -874,7 +875,13 @@ export function PiHarnessPanel({
             const s = item as (typeof resumeSessions)[0];
             if (isRestoringSession) return;
             const generation = ++resumeGeneration.current;
-            const isCurrent = () => generation === resumeGeneration.current;
+            const connection = sessionState?.connectionGeneration;
+            const isCurrent = () =>
+              generation === resumeGeneration.current &&
+              dispatch(
+                (_dispatch, getState) =>
+                  getState().piRpc.sessions[sessionId]?.connectionGeneration === connection,
+              );
             dispatch(sessionRestorationStarted(sessionId));
             void (async () => {
               await flushSessionTiming(sessionId);
@@ -939,25 +946,32 @@ export function PiHarnessPanel({
         <SessionTreeModal
           entries={treeEntries}
           onBranch={(entryId) => {
-            if (activeSessionPath) {
-              void piRpcLoadSessionActivity(activeSessionPath, entryId)
-                .then((history) => {
-                  dispatch(
-                    activityLoaded({
-                      sessionId,
-                      entries: history.entries,
-                      sessionPath: history.sessionPath,
-                    }),
-                  );
-                })
-                .catch((error: unknown) => {
-                  console.warn("Failed to load fork base activity", error);
-                  dispatch(clearActivity(sessionId));
-                });
-            } else {
-              dispatch(clearActivity(sessionId));
-            }
-            void piRpcSendRaw(sessionId, JSON.stringify({ type: "session_branch", entryId }));
+            const generation = ++resumeGeneration.current;
+            const connection = sessionState?.connectionGeneration;
+            const isCurrent = () =>
+              generation === resumeGeneration.current &&
+              dispatch(
+                (_dispatch, getState) =>
+                  getState().piRpc.sessions[sessionId]?.connectionGeneration === connection,
+              );
+            void (async () => {
+              await flushSessionTiming(sessionId);
+              if (!isCurrent()) return;
+              const path = await forkAndPublishSessionHistory({
+                dispatch,
+                rpcSessionId: sessionId,
+                cockpitSessionId,
+                entryId,
+                workspaceRoot,
+                isCurrent,
+              });
+              if (path && isCurrent()) setActiveSessionPath(path);
+            })().catch((error: unknown) => {
+              if (isCurrent())
+                dispatch(
+                  sessionError({ sessionId, message: formatError(error, "fork session history") }),
+                );
+            });
             setUserClosedTree(true);
             setTreeEntries([]);
           }}

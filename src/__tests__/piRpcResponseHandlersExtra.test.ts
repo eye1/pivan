@@ -1,5 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import {
+  sessionActivityIdentityChanged,
   clearActivity,
   sessionError,
   sessionDiagnostic,
@@ -434,7 +435,10 @@ describe("handlePiRpcResponse extra branches", () => {
       });
     }
 
-    expect(dispatch).toHaveBeenCalledWith(clearActivity("sid-1"));
+    expect(dispatch).toHaveBeenCalledWith(
+      clearActivity({ sessionId: "sid-1", identityChanged: true }),
+    );
+    expect(dispatch).toHaveBeenCalledWith(sessionActivityIdentityChanged("sid-1"));
     expect(dispatch).toHaveBeenCalledWith(turnIdle("sid-1"));
     expect(setters.setInputText).toHaveBeenCalledWith("");
     expect(setters.prepareSessionNameChange).toHaveBeenCalledTimes(3);
@@ -478,7 +482,9 @@ describe("handlePiRpcResponse extra branches", () => {
       setters,
       setRpcCommands: vi.fn(),
     });
-    expect(dispatch).toHaveBeenCalledWith(clearActivity("sid-1"));
+    expect(dispatch).toHaveBeenCalledWith(
+      clearActivity({ sessionId: "sid-1", identityChanged: true }),
+    );
 
     handlePiRpcResponse({
       payload: { sessionId: "sid-1", command: "compact", data: {} },

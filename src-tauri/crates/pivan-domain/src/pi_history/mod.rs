@@ -1,6 +1,7 @@
 //! Persisted Pi activity values and policy, independent of live sessions.
 use serde::{Deserialize, Serialize};
 use serde_json::Value as JsonValue;
+pub mod activity_range;
 pub mod attachments;
 pub mod compactions;
 pub mod diff;

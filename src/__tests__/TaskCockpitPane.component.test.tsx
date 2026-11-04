@@ -257,7 +257,7 @@ function renderCockpit(overrides: Record<string, unknown> = {}) {
 }
 
 it("projects confirmed tool-union timing without the removed live-status row", async () => {
-  const { toolUseStarted, toolUseEnded, turnRunning, sessionConnected } =
+  const { toolUseStarted, toolUseEnded, turnRunning, sessionConnected, userInputSent } =
     await import("../features/session-interaction/state/piRpcSlice");
   // Keep event boundaries and the presentation clock independent of render/coverage latency.
   vi.useFakeTimers();
@@ -266,6 +266,7 @@ it("projects confirmed tool-union timing without the removed live-status row", a
     const { store } = renderCockpitWithAiActivity([]);
     act(() => {
       store.dispatch(sessionConnected("rpc-1"));
+      store.dispatch(userInputSent({ sessionId: "rpc-1", text: "authored run" }));
       store.dispatch(turnRunning("rpc-1"));
       store.dispatch(toolUseStarted({ sessionId: "rpc-1", id: "one", name: "bash", input: {} }));
     });
@@ -1840,6 +1841,14 @@ describe("TaskCockpitPane — with data", () => {
               boundaryAt: 126_000,
               modelPhase: null,
               pendingIdle: null,
+            },
+            activityRange: {
+              sessionId: "authored",
+              stopMessageId: null,
+              complete: true,
+              startMs: 1000,
+              endMs: 126000,
+              activityCount: 2,
             },
             activityLog: [
               { type: "status", status: "connected", ts: 1_000 },

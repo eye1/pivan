@@ -206,6 +206,9 @@ export function TaskCockpitPane() {
   const piRpcActivityLog = useAppSelector((s: RootState) =>
     selectPiRpcActivityLogForSession(s, livePiRpcSessionId),
   );
+  const activityRange = useAppSelector((s) =>
+    livePiRpcSessionId ? s.piRpc.sessions[livePiRpcSessionId]?.activityRange : null,
+  );
   const piSessionStatusSnapshot = useAppSelector((s: RootState) =>
     selectPiSessionStatusSnapshotForSession(s, livePiRpcSessionId),
   );
@@ -375,6 +378,7 @@ export function TaskCockpitPane() {
         contextComposition={contextComposition}
         piRpcActivityLog={piRpcActivityLog}
         activityAvailable={activityAvailable}
+        activityRange={activityRange}
         piSessionStatusSnapshot={piSessionStatusSnapshot}
         responseMeasurement={responseMeasurement}
         timing={timing}
