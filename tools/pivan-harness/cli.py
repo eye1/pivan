@@ -357,8 +357,8 @@ def main(argv: list[str] | None = None) -> int:
             return 1
     sys.path.insert(0, str(RUNTIME_ROOT / "agent"))
     from task_resource_fence import admission
-    # Retention owns its exclusive lease internally; all other packaged command
-    # lifetimes participate, including nested source setup/worktree subprocesses.
+    # Retention owns maintenance single-flight and exact effect leases internally;
+    # other command lifetimes hold shared admission, including nested setup.
     # Directory-inode admission is itself read-only, including help/probes.
     lease = nullcontext() if relative == "agent/rh-task-retention.py" else admission(workspace)
     with lease, execution_environment(workspace, version()) as env:

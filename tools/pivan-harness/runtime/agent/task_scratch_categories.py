@@ -9,14 +9,50 @@ import json
 import os
 from pathlib import Path
 import stat
+import time
 import uuid
 
-from task_resource_fence import DIRECTORY_FLAGS, admission, state_directory
+from task_resource_fence import DIRECTORY_FLAGS, admission, state_directory, verify_admission
 from task_scratch import no_symlink_components, task_scratch_path, task_workspace
 import task_retention_identity as identities
 
 CATEGORIES = ("evidence", "disposable")
 FIELDS = ("workspace", "task", "root", "target", "tmp", "epic")
+CONTENTION_SECONDS = 5.0
+CONTENTION_INTERVAL = 0.05
+
+
+@contextmanager
+def scratch_lease(task, workspace, *, operation, wait=True):
+    """Short task-root transaction, not a runtime-use or retention-age veto.
+
+    Lock order is shared workspace then exclusive task inode. Cleanup may already
+    own maintenance single-flight; allocators never acquire it. Both categories
+    share this domain because cleanup can remove their whole canonical root.
+    """
+    task = Path(task)
+    task_workspace(task, workspace)
+    resource = task_scratch_path(task, workspace)
+    with admission(workspace):
+        fd = os.open(task, DIRECTORY_FLAGS)
+        started = time.monotonic()
+        budget = CONTENTION_SECONDS if wait else 0.0
+        try:
+            while True:
+                try:
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except BlockingIOError as exc:
+                    elapsed = time.monotonic() - started
+                    if elapsed >= budget:
+                        raise ValueError(f"scratch {operation} busy: resource {str(resource)[:512]}; "
+                                         f"elapsed {elapsed:.3f}s / budget {budget:.3f}s; holder unknown") from exc
+                    time.sleep(min(CONTENTION_INTERVAL, budget - elapsed))
+            no_symlink_components(task, workspace)
+            verify_admission(task, fd)
+            yield
+        finally:
+            os.close(fd)
 
 
 def paths(task, category, workspace=None):
@@ -115,15 +151,19 @@ def resolve(task, category, workspace=None, *, create=False):
         if os.path.lexists(target):
             verify(task, category, selected["workspace"])
         return target
-    task_scratch_path(selected["task"], selected["workspace"], create=True)
-    private_directory(root, container=True)
-    # Serialize cooperating allocation with the existing maintenance owner. Never
-    # upgrade an old named directory, even after a crashed partial publication.
-    with admission(selected["workspace"]), state_directory(selected["workspace"], create=True) as fd:
-        try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError as exc:
-            raise ValueError("category allocation busy; retry after maintenance") from exc
+    # Never upgrade an old named directory, including crashed partial publication.
+    # Acquire before root creation/proof so cleanup cannot remove a transaction's
+    # ancestors. No maintenance lock is needed for independent receipt names.
+    with scratch_lease(selected["task"], selected["workspace"], operation="allocation/reuse"):
+        task_scratch_path(selected["task"], selected["workspace"], create=True)
+        private_directory(root, container=True)
+        return _allocate(selected, category)
+
+
+def _allocate(selected, category):
+    """Allocate or verify under the caller's task lease, after root validation."""
+    task, target = selected["task"], selected["target"]
+    with state_directory(selected["workspace"], create=True) as fd:
         no_symlink_components(target, selected["workspace"])
         if os.path.lexists(target):
             verify(task, category, selected["workspace"])
