@@ -58,7 +58,15 @@ describe("cleanup Settings acknowledgment", () => {
       policy: { ...DEFAULT_CLEANUP_POLICY, worktreeSeconds: 7200 },
       expectedRevision: 0,
     });
-    expect(screen.getByText(/Shortening a period can permanently delete/)).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Scheduled cleanup expiration" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Installation-wide across all workspaces/)).toBeInTheDocument();
+    expect(
+      screen.queryByText(/Shortening a period can permanently delete/),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/Reopen a task before expiry/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Deleted content may not be recoverable/)).not.toBeInTheDocument();
   });
 
   it("keeps the acknowledged policy after failed save; reopening reloads native state", async () => {
