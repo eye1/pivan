@@ -1,11 +1,14 @@
-import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { timingBreakdown } from "../features/cockpit/domain/timingBreakdown";
 import { CockpitTimingBreakdown } from "../features/cockpit/ui/CockpitTimingBreakdown";
 import { CockpitCallStatistics } from "../features/cockpit/ui/CockpitCallStatistics";
 import { callStatisticsFixture } from "./factories/piResponseMeasurement";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 const components = (wait: number, stream = 0, tool = 0, idle = 0) => ({ wait, stream, tool, idle });
 
 describe("Cockpit timing presentation", () => {
@@ -149,10 +152,9 @@ describe("Cockpit timing presentation", () => {
     render(<CockpitTimingBreakdown totals={totals} elapsed={{ ms: 1365000, label: "22m 45s" }} />);
     for (const [label, value] of [
       ["Total", "22m 45s"],
-      ["Model wait", "12m 53s"],
-      ["Model stream", "5m 14s"],
-      ["Tool execute", "4m 50s"],
-      ["Idle", "0s"],
+      ["Model wait", "12m 53s (56.1%)"],
+      ["Model stream", "5m 14s (22.8%)"],
+      ["Tool execute", "4m 50s (21.1%)"],
     ]) {
       expect(screen.getByText(label).nextElementSibling?.textContent).toBe(value);
     }
@@ -210,7 +212,7 @@ describe("Cockpit timing presentation", () => {
     expect(screen.getByText("Total").nextElementSibling?.textContent).toBe("22m 45s");
     expect(screen.getByText("Total").parentElement?.title).toContain("first to last");
     const chart = document.querySelector<HTMLElement>(".cockpit-timing-chart")!;
-    expect(chart.title).toBe("Relative shares of known timing plus Unknown, not reported Total.");
+    expect(chart.title).toBe(""); // Generic native hover must not mask slice values.
     expect(screen.queryByText("Timing details")).toBeNull();
     expect(document.getElementById(chart.getAttribute("aria-describedby")!)?.textContent).toContain(
       "known categories plus the derived Unknown",
@@ -218,10 +220,11 @@ describe("Cockpit timing presentation", () => {
     expect(document.querySelectorAll(".cockpit-timing-slice")).toHaveLength(4);
     const idle = screen.getByText("Idle").parentElement!;
     expect(idle.closest("dl")?.className).toBe("cockpit-timing-legend");
-    expect(idle.querySelector("dd")?.textContent).toBe("1m 18s");
-    idle.focus();
-    expect(document.activeElement).toBe(idle);
-    expect(idle.title).toBe("Completed connected operator waits only.");
+    expect(idle.querySelector("dd")?.textContent).toBe("1m 18s (5.4%)");
+    fireEvent.focus(idle);
+    expect(screen.getByRole("tooltip").textContent).toBe(
+      "Idle · 1m 18s (5.4%). Completed connected operator waits only.",
+    );
     expect(document.querySelector("details, summary, button")).toBeNull();
     expect(totals).toEqual(original);
     expect(document.querySelector("[aria-live]")).toBeNull();
@@ -249,18 +252,18 @@ describe("Cockpit timing presentation", () => {
     ).toHaveLength(6);
     const slice = document.querySelector(".cockpit-timing-slice")!;
     expect(slice.classList.contains("cockpit-timing-idle")).toBe(true);
-    expect(slice.getAttribute("stroke-dasharray")).toBe("100 0");
+    expect(slice.tagName).toBe("circle");
+    expect(document.querySelector(".cockpit-timing-boundary")).toBeNull();
     expect(document.querySelectorAll(".cockpit-timing-slice")).toHaveLength(1);
     view.rerender(<CockpitTimingBreakdown totals={components(1, 1, 1, 0.000001)} />);
     expect(document.querySelectorAll(".cockpit-timing-slice")).toHaveLength(4);
-    expect(
-      Number(
-        document
-          .querySelector(".cockpit-timing-slice.cockpit-timing-idle")!
-          .getAttribute("stroke-dasharray")!
-          .split(" ")[0],
-      ),
-    ).toBeLessThan(0.001);
+    expect(document.querySelector(".cockpit-timing-slice.cockpit-timing-idle")?.tagName).toBe(
+      "path",
+    );
+    expect(screen.getByText("Idle").nextElementSibling?.textContent).toBe("0s (<0.1%)");
+    const boundaries = document.querySelectorAll(".cockpit-timing-boundary");
+    expect(boundaries).toHaveLength(4);
+    expect(Number(boundaries[0].getAttribute("stroke-width"))).toBeLessThan(0.001);
   });
   it.each([-1, NaN, Infinity, Number.MAX_VALUE, undefined, null])(
     "rejects missing/invalid Idle %s rather than drawing a partial three-category ring",
@@ -305,22 +308,22 @@ describe("Cockpit timing presentation", () => {
     const view = render(
       <CockpitTimingBreakdown totals={components(0)} elapsed={{ ms: 0, label: "0s" }} />,
     );
-    expect(screen.getAllByText("0s")).toHaveLength(6);
+    expect(screen.getAllByText("0s")).toHaveLength(1);
+    expect(document.querySelector(".cockpit-timing-legend")?.children).toHaveLength(0);
     expect(document.querySelector(".cockpit-timing-slice")).toBeNull();
     view.rerender(<CockpitTimingBreakdown totals={null} elapsed={{ ms: 1000, label: "1s" }} />);
     expect(screen.getAllByText("—")).toHaveLength(4);
     expect(screen.getByText("Total").nextElementSibling?.textContent).toBe("1s");
     expect(document.querySelector(".cockpit-timing-note:not(:empty)")).toBeNull();
     expect(document.querySelectorAll(".cockpit-timing-slice")).toHaveLength(1);
-    expect(
-      document
-        .querySelector(".cockpit-timing-unknown.cockpit-timing-slice")
-        ?.getAttribute("stroke-dasharray"),
-    ).toBe("100 0");
+    expect(document.querySelector(".cockpit-timing-unknown.cockpit-timing-slice")?.tagName).toBe(
+      "circle",
+    );
     const unknown = screen.getByText("Unknown").parentElement!;
-    unknown.focus();
-    expect(document.activeElement).toBe(unknown);
-    expect(unknown.title).toBe("Retained Total not covered by known timing; not measured work.");
+    fireEvent.focus(unknown);
+    expect(screen.getByRole("tooltip").textContent).toBe(
+      "Unknown · 1s (100.0%). Retained Total not covered by known timing; not measured work.",
+    );
     expect(screen.queryByText("Timing details")).toBeNull();
     expect(document.body).not.toHaveTextContent("offline/unobserved");
   });
@@ -348,6 +351,110 @@ describe("Cockpit timing presentation", () => {
       expect(screen.getByLabelText("Timing breakdown").textContent).not.toMatch(/NaN|Infinity/);
     },
   );
+  it.each([1, 499, 999])(
+    "keeps positive %sms rows but removes exact zeros without shifting shares",
+    (ms) => {
+      render(
+        <CockpitTimingBreakdown
+          totals={components(0, ms, ms, 0)}
+          elapsed={{ ms: ms * 4, label: "Total unchanged" }}
+        />,
+      );
+      expect(screen.queryByText("Model wait")).toBeNull();
+      expect(screen.queryByText("Idle")).toBeNull();
+      expect(screen.getByText("Model stream").nextElementSibling?.textContent).toBe("0s (25.0%)");
+      expect(screen.getByText("Tool execute").nextElementSibling?.textContent).toBe("0s (25.0%)");
+      expect(screen.getByText("Unknown").nextElementSibling?.textContent).toBe(
+        `${ms < 500 ? "0s" : "1s"} (50.0%)`,
+      );
+      expect(screen.getByText("Total").nextElementSibling?.textContent).toBe("Total unchanged");
+      expect(
+        Array.from(document.querySelectorAll(".cockpit-timing-slice"), (el) =>
+          el.getAttribute("data-timing-category"),
+        ),
+      ).toEqual(["stream", "tool", "unknown"]);
+    },
+  );
+  it("gives each visible arc its own hover value and a matching associated keyboard disclosure", () => {
+    render(
+      <CockpitTimingBreakdown
+        totals={components(10000, 20000, 30000, 40000)}
+        elapsed={{ ms: 125000, label: "2m 05s" }}
+      />,
+    );
+    const slices = document.querySelectorAll(".cockpit-timing-slice");
+    expect(slices).toHaveLength(5);
+    expect(document.querySelectorAll(".cockpit-timing-boundary")).toHaveLength(5);
+    for (const slice of slices) {
+      expect(slice.tagName).toBe("path"); // Real arcs, not overlapping full-circle hit targets.
+      fireEvent.mouseEnter(slice);
+      const row = document.querySelector<HTMLElement>(
+        `.cockpit-timing-legend [data-timing-category="${slice.getAttribute("data-timing-category")}"]`,
+      )!;
+      const text = screen.getByRole("tooltip").textContent;
+      expect(text).toContain(
+        `${row.querySelector("dt")!.textContent} · ${row.querySelector("dd")!.textContent}`,
+      );
+      fireEvent.keyDown(document, { key: "Escape" });
+      expect(screen.queryByRole("tooltip")).toBeNull();
+      fireEvent.focus(row);
+      expect(screen.getByRole("tooltip").textContent).toBe(text);
+      expect(screen.getByRole("tooltip").id).toBe(row.getAttribute("aria-describedby"));
+      fireEvent.blur(row);
+      expect(screen.queryByRole("tooltip")).toBeNull();
+    }
+  });
+  it("discards stale disclosures on data changes/removal and cleans portal/listener/timer lifetime", () => {
+    vi.useFakeTimers();
+    const { rerender, unmount } = render(
+      <CockpitTimingBreakdown totals={components(1000, 1000)} />,
+    );
+    const reveal = () =>
+      fireEvent.mouseEnter(
+        document.querySelector('.cockpit-timing-slice[data-timing-category="stream"]')!,
+      );
+    reveal();
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Model stream · 1s (50.0%)");
+    rerender(<CockpitTimingBreakdown totals={components(3000, 1000)} />);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    rerender(<CockpitTimingBreakdown totals={components(1000, 1000)} />);
+    expect(screen.queryByRole("tooltip")).toBeNull(); // Old data returning must not resurrect hover.
+    reveal();
+    rerender(<CockpitTimingBreakdown totals={components(1000)} />);
+    expect(screen.queryByText("Model stream")).toBeNull();
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    fireEvent.focus(screen.getByText("Model wait").parentElement!);
+    fireEvent.scroll(document);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    fireEvent.mouseEnter(document.querySelector(".cockpit-timing-slice")!);
+    fireEvent.mouseLeave(document.querySelector(".cockpit-timing-slice")!);
+    act(() => vi.advanceTimersByTime(150));
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    fireEvent.mouseEnter(document.querySelector(".cockpit-timing-slice")!);
+    fireEvent.mouseLeave(document.querySelector(".cockpit-timing-slice")!);
+    unmount();
+    expect(document.querySelector('[role="tooltip"]')).toBeNull();
+    fireEvent.keyDown(document, { key: "Escape" });
+  });
+  it("uses displayed-sum percentages for overrun/zero/missing Total and omits unsafe shares", () => {
+    const view = render(
+      <CockpitTimingBreakdown
+        totals={components(10000, 30000)}
+        elapsed={{ ms: 1000, label: "1s" }}
+      />,
+    );
+    expect(screen.getByText("Model wait").nextElementSibling?.textContent).toBe("10s (25.0%)");
+    view.rerender(
+      <CockpitTimingBreakdown totals={components(10000, 30000)} elapsed={{ ms: 0, label: "0s" }} />,
+    );
+    expect(screen.getByText("Model stream").nextElementSibling?.textContent).toBe("30s (75.0%)");
+    view.rerender(<CockpitTimingBreakdown totals={components(10000, 30000)} />);
+    expect(screen.getByText("Model wait").nextElementSibling?.textContent).toBe("10s (25.0%)");
+    view.rerender(<CockpitTimingBreakdown totals={components(Number.MAX_SAFE_INTEGER, 0, 0, 1)} />);
+    expect(screen.getByText("Idle").nextElementSibling?.textContent).toBe("0s");
+    expect(document.querySelector(".cockpit-timing-slice")).toBeNull();
+    expect(document.querySelector(".cockpit-timing-legend")?.textContent).not.toContain("%");
+  });
   it("rejects unsafe derived sums and overflowing percentages", () => {
     expect(timingBreakdown(components(Number.MAX_SAFE_INTEGER, 0, 0, 1), 1)).toEqual({
       shares: null,

@@ -274,8 +274,8 @@ it("projects confirmed tool-union timing without the removed live-status row", a
     expect(screen.queryByLabelText("Live AI session status")).toBeNull();
     expect(
       statistics.querySelectorAll(".cockpit-call-statistics-metrics dt, .cockpit-timing dt"),
-    ).toHaveLength(12);
-    expect(statistics.textContent).toContain("Tool execute0s");
+    ).toHaveLength(7);
+    expect(statistics.textContent).not.toContain("Tool execute"); // Exact-zero row is absent.
     expect(store.getState().piRpc.sessions["rpc-1"].sessionTiming?.phase).toBe("tool");
 
     act(() => vi.advanceTimersByTime(1250));
@@ -1806,6 +1806,9 @@ describe("TaskCockpitPane — with data", () => {
   });
 
   it("projects all six durations while preserving cost and activity elapsed in the connected Indicators row", async () => {
+    // Timing shares include live projected durations; use the fixture's boundary, not today's clock.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(126_000);
     const { measurementFixture, callStatisticsFixture } =
       await import("./factories/piResponseMeasurement");
     const { store } = renderCockpit({
@@ -1857,10 +1860,10 @@ describe("TaskCockpitPane — with data", () => {
     expect(row.textContent).toContain("Total2m 05s");
     for (const [field, label] of [
       ["Avg first", "1.3s"],
-      ["Idle", "1m 18s"],
-      ["Model wait", "1h 01m"],
-      ["Model stream", "37s"],
-      ["Tool execute", "0s"],
+      ["Idle", "1m 18s (2.1%)"],
+      ["Model wait", "1h 01m (96.9%)"],
+      ["Model stream", "37s (1.0%)"],
+      ["Tool execute", "0s (<0.1%)"],
     ]) {
       expect(within(row).getByText(field).nextElementSibling?.textContent).toBe(label);
     }
@@ -1886,7 +1889,7 @@ describe("TaskCockpitPane — with data", () => {
     expect(screen.getByLabelText("Session call statistics").textContent).toContain("Idle");
     // Settlement retains the completed Idle seeded by T1304, never charging the new open wait.
     expect(store.getState().piRpc.sessions["rpc-1"].sessionTiming?.totals.idle).toBe(78_000);
-    expect(screen.getByText("Idle").nextElementSibling?.textContent).toBe("1m 18s");
+    expect(screen.getByText("Idle").nextElementSibling?.textContent).toBe("1m 18s (2.1%)");
     expect(row.textContent).not.toContain("Analyze optimizations");
     expect(
       within(row as HTMLElement).queryByRole("button", {

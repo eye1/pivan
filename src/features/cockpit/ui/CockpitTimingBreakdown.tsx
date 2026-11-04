@@ -1,4 +1,5 @@
-import { useId } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { formatSessionElapsedMs, type PiSessionElapsed } from "../../../shared/piSessionStatus";
 import { timingBreakdown, validTimingMs, type TimingComponents } from "../domain/timingBreakdown";
 
@@ -47,37 +48,137 @@ export function CockpitTimingBreakdown({
   const descriptionId = useId();
   const { shares, mismatch, unknown } = timingBreakdown(totals, elapsed?.ms);
   const displayed = { ...totals, unknown };
-  let offset = 0;
+  const rows = components.map((component, index) => {
+    const duration = displayed[component.key];
+    const share = shares?.[index];
+    const percent =
+      share !== undefined
+        ? share > 0 && share < 0.0005
+          ? "<0.1"
+          : (share * 100).toFixed(1)
+        : null;
+    const value = validTimingMs(duration)
+      ? `${formatSessionElapsedMs(duration)}${percent !== null ? ` (${percent}%)` : ""}`
+      : "—";
+    return { ...component, duration, share, value };
+  });
+  const legend = rows.filter(({ duration }) => duration !== 0);
+  const snapshot = rows.map(({ key, value, duration }) => `${key}:${duration}:${value}`).join(";");
+  const [disclosure, setDisclosure] = useState<{
+    key: string;
+    anchor: Element;
+    snapshot: string;
+  } | null>(null);
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cancelClose = () => {
+    if (closeTimer.current !== null) clearTimeout(closeTimer.current);
+    closeTimer.current = null;
+  };
+  const dismiss = () => {
+    cancelClose();
+    setDisclosure(null);
+  };
+  // Discard, rather than merely hide, a disclosure invalidated by a live update.
+  if (disclosure && disclosure.snapshot !== snapshot) setDisclosure(null);
+  const active = disclosure?.snapshot === snapshot ? disclosure : null;
+  useEffect(() => {
+    if (!active) return;
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setDisclosure(null);
+    };
+    const close = () => setDisclosure(null);
+    document.addEventListener("keydown", escape);
+    document.addEventListener("scroll", close, true);
+    window.addEventListener("resize", close);
+    return () => {
+      document.removeEventListener("keydown", escape);
+      document.removeEventListener("scroll", close, true);
+      window.removeEventListener("resize", close);
+    };
+  }, [active]);
+  useEffect(
+    () => () => {
+      if (closeTimer.current !== null) clearTimeout(closeTimer.current);
+    },
+    [],
+  );
+  const reveal = (event: { currentTarget: Element }) => {
+    cancelClose();
+    const anchor = event.currentTarget;
+    setDisclosure({ key: anchor.getAttribute("data-timing-category")!, anchor, snapshot });
+  };
+  const trigger = {
+    onMouseEnter: reveal,
+    onMouseLeave: () => {
+      cancelClose();
+      closeTimer.current = setTimeout(() => setDisclosure(null), 120);
+    },
+    onFocus: reveal,
+    onBlur: dismiss,
+  };
+  const anchor = active?.anchor.getBoundingClientRect();
+  const position = anchor
+    ? {
+        left: Math.max(8, Math.min(anchor.left, window.innerWidth - 288)),
+        ...(anchor.bottom + 100 < window.innerHeight
+          ? { top: anchor.bottom + 6 }
+          : { bottom: window.innerHeight - anchor.top + 6 }),
+      }
+    : undefined;
+  const slices = rows.filter(({ share }) => share !== undefined && share > 0);
+  const geometry = slices.map((row, index) => {
+    const start = slices.slice(0, index).reduce((sum, slice) => sum + slice.share!, 0);
+    return { ...row, start, end: start + row.share! };
+  });
+  const point = (fraction: number, radius = 44) => {
+    const angle = fraction * Math.PI * 2 - Math.PI / 2;
+    return { x: 50 + radius * Math.cos(angle), y: 50 + radius * Math.sin(angle) };
+  };
   return (
     <section className="cockpit-timing" aria-label="Timing breakdown">
-      <div
-        className="cockpit-timing-chart"
-        tabIndex={0}
-        aria-describedby={descriptionId}
-        title="Relative shares of known timing plus Unknown, not reported Total."
-      >
+      <div className="cockpit-timing-chart" tabIndex={0} aria-describedby={descriptionId}>
         <span id={descriptionId} className="cockpit-timing-description">
           {chartBasis} {shares ? "" : "No valid positive breakdown to draw."}
         </span>
         <svg viewBox="0 0 100 100" aria-hidden="true">
           <circle className="cockpit-timing-track" cx="50" cy="50" r="44" />
-          {shares?.map((share, index) => {
-            const start = offset;
-            offset += share * 100;
-            return share > 0 ? (
-              <circle
-                key={components[index].key}
-                className={`cockpit-timing-slice ${components[index].colorClass}`}
-                cx="50"
-                cy="50"
-                r="44"
-                pathLength="100"
-                strokeDasharray={`${share * 100} ${100 - share * 100}`}
-                strokeDashoffset={-start}
-                transform="rotate(-90 50 50)"
+          {geometry.map(({ key, colorClass, share, start, end }) => {
+            const from = point(start);
+            const to = point(end);
+            const props = {
+              className: `cockpit-timing-slice ${colorClass}`,
+              "data-timing-category": key,
+              ...trigger,
+            };
+            return share === 1 ? (
+              <circle key={key} {...props} cx="50" cy="50" r="44" />
+            ) : (
+              <path
+                key={key}
+                {...props}
+                d={`M ${from.x} ${from.y} A 44 44 0 ${share! > 0.5 ? 1 : 0} 1 ${to.x} ${to.y}`}
               />
-            ) : null;
+            );
           })}
+          {geometry.length > 1 &&
+            geometry.map(({ key, start, share }, index) => {
+              const from = point(start, 39.5);
+              const to = point(start, 48.5);
+              const previous = geometry[(index + geometry.length - 1) % geometry.length].share!;
+              // Bound each separator by both neighboring arcs so tiny slices are not erased.
+              const width = Math.min(0.65, (Math.min(share!, previous) * 2 * Math.PI * 44) / 4);
+              return (
+                <line
+                  key={key}
+                  className="cockpit-timing-boundary"
+                  x1={from.x}
+                  y1={from.y}
+                  x2={to.x}
+                  y2={to.y}
+                  strokeWidth={width}
+                />
+              );
+            })}
         </svg>
         <dl className="cockpit-timing-total">
           <div title="Time from first to last retained activity." tabIndex={0}>
@@ -87,16 +188,39 @@ export function CockpitTimingBreakdown({
         </dl>
       </div>
       <dl className="cockpit-timing-legend">
-        {components.map(({ key, colorClass, label, hint }) => (
-          <div key={key} title={hint} tabIndex={0}>
+        {legend.map(({ key, colorClass, label, value }) => (
+          <div
+            key={key}
+            tabIndex={0}
+            data-timing-category={key}
+            aria-describedby={`${descriptionId}-${key}`}
+            {...trigger}
+          >
             <dt>
               <span aria-hidden="true" className={`cockpit-timing-key ${colorClass}`} />
               {label}
             </dt>
-            <dd>{validTimingMs(displayed[key]) ? formatSessionElapsedMs(displayed[key]!) : "—"}</dd>
+            <dd>{value}</dd>
           </div>
         ))}
       </dl>
+      {createPortal(
+        legend.map(({ key, label, value, hint }) => (
+          <span
+            key={key}
+            id={`${descriptionId}-${key}`}
+            role="tooltip"
+            hidden={active?.key !== key}
+            className="cockpit-timing-tooltip"
+            style={position}
+            onMouseEnter={cancelClose}
+            onMouseLeave={dismiss}
+          >
+            {label} · {value}. {hint}
+          </span>
+        )),
+        document.body,
+      )}
       {/* Keep the compact note row mounted so live discrepancies do not move adjacent widgets. */}
       <p className="cockpit-timing-note" aria-hidden={mismatch ? undefined : true}>
         {mismatch}

@@ -93,11 +93,10 @@ describe("session statistics scalar projection", () => {
       ["Output", "14.3 tok/s"],
       ["Nohup calls", "—"],
       ["Total", "2m 05s"],
-      ["Model wait", "1h 01m"],
-      ["Model stream", "37s"],
-      ["Tool execute", "0s"],
-      ["Idle", "1m 18s"],
-      ["Unknown", "0s"],
+      ["Model wait", "1h 01m (96.9%)"],
+      ["Model stream", "37s (1.0%)"],
+      ["Tool execute", "0s (<0.1%)"],
+      ["Idle", "1m 18s (2.1%)"],
     ]);
     expect(
       widget.querySelector(".cockpit-call-statistics-metrics h3, .cockpit-timing h3"),
@@ -152,8 +151,10 @@ describe("session statistics scalar projection", () => {
         cost={0.21}
       />,
     );
-    for (const field of ["Total", "Idle", "Model wait", "Model stream", "Tool execute"]) {
-      expect(screen.getByText(field).nextElementSibling?.textContent).toBe(label);
+    expect(screen.getByText("Total").nextElementSibling?.textContent).toBe(label);
+    for (const field of ["Idle", "Model wait", "Model stream", "Tool execute"]) {
+      if (ms === 0) expect(screen.queryByText(field)).toBeNull();
+      else expect(screen.getByText(field).nextElementSibling?.textContent).toBe(`${label} (25.0%)`);
     }
     expect(statistics.summary.firstMsSum / statistics.summary.firstMeasuredCount).toBe(ms);
     expect(projectSessionTiming(timing, 9999)).toEqual(timing.totals);
