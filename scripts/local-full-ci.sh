@@ -417,7 +417,7 @@ run_rust_final_only_checks() {
   )
 
   step "Rust tests"
-  run_isolated_pivan_root_tests cargo test --workspace --manifest-path src-tauri/Cargo.toml -- --test-threads=1
+  RUSTFLAGS="-D warnings -W unreachable-pub" run_isolated_pivan_root_tests cargo test --workspace --manifest-path src-tauri/Cargo.toml -- --test-threads=1
 
   step "cargo-udeps"
   run_udeps_toolchain udeps --workspace --manifest-path src-tauri/Cargo.toml --all-targets

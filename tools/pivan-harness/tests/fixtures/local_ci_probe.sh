@@ -6,7 +6,7 @@ shift
 name=${invocation##*/}
 {
   printf '%s\0' "$name" "$#" "$@" "$PROBE_PYTHON"
-  for key in RUSTC RUSTDOC RUSTC_WRAPPER RUSTC_WORKSPACE_WRAPPER RUSTUP_TOOLCHAIN BASH_ENV PYTHONDONTWRITEBYTECODE ${!PIVAN_@}; do
+  for key in RUSTFLAGS RUSTC RUSTDOC RUSTC_WRAPPER RUSTC_WORKSPACE_WRAPPER RUSTUP_TOOLCHAIN BASH_ENV PYTHONDONTWRITEBYTECODE ${!PIVAN_@}; do
     if declare -p "$key" >/dev/null 2>&1; then printf '%s=%s\0' "$key" "${!key}"; fi
   done
   printf '\0'
