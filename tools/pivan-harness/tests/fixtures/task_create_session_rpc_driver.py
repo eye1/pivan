@@ -44,7 +44,10 @@ def handle(workspace, root, message, emit, session, model, thinking):
         append(root / "creator-requests.jsonl", {"scenario": scenario, "requestId": saved["id"], "outcome": outcome, "returncode": result.returncode})
         assistant(emit, session, "Creator request " + outcome["status"] + ". No ticket publication is implied.")
         return
-    if "Operator's rough idea:" in message:
+    # Both retained and current guided launchers deliver ordinary prompt text;
+    # only the Pi/provider fixture is substituted, never publication or authority.
+    if ("Operator's rough idea:" in message or
+            "### Operator additions — rough idea from creation dialog\n\n" in message):
         pending_prompt = message
         append(root / "creators.jsonl", {"session": str(session), "model": model["id"], "thinking": thinking, "autostart": "Autostart implementation — captured" in message})
         questionnaire = {"type": "pivan-questionnaire", "questions": [{"id": "scope", "label": "Delegated creator", "prompt": "Confirm the disposable integration ticket?", "options": [{"value": "yes", "label": "Create fixture ticket"}], "allowOther": False}]}
