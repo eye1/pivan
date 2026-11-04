@@ -1274,7 +1274,7 @@
 }
 
 .pi-entry-markdown table {
-  width: 100%;
+  width: auto;
   border-collapse: collapse;
   font-size: 11px;
 }
