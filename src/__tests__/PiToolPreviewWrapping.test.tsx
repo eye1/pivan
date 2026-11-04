@@ -17,6 +17,16 @@ function rule(css: string, selector: string) {
   return css.slice(start, css.indexOf("}", start) + 1);
 }
 
+describe("Pi Markdown table sizing", () => {
+  it("uses intrinsic table width inside the locally scrollable wrapper", () => {
+    const css = readFileSync(resolve(__dirname, "../styles/90-pi-panel.css"), "utf8");
+    expect(rule(css, ".pi-entry-markdown table")).toContain("width: auto;");
+    const wrapper = rule(css, ".pi-entry-markdown .pi-markdown-table-scroll");
+    expect(wrapper).toContain("max-width: 100%;");
+    expect(wrapper).toContain("overflow-x: auto;");
+  });
+});
+
 describe("file-tool preview wrapping", () => {
   it("soft-wraps only preview text and removes compact preview intrinsic width", () => {
     const css = readFileSync(resolve(__dirname, "../styles/90-pi-panel.css"), "utf8");
