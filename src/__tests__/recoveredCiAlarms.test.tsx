@@ -115,9 +115,8 @@ describe("recovered CI alarm diagnostics", () => {
         />,
       );
       const status = screen.getByRole("status");
-      fireEvent.focus(status);
-      expect(screen.queryByRole("dialog")).toBeNull();
       openIndicatorDetails(status);
+      expect(status).toHaveFocus();
       const lines = Array.from(
         document.querySelectorAll(".status-details-line"),
         (line) => line.textContent,

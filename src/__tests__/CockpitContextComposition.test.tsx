@@ -223,10 +223,13 @@ describe("accessible capacity composition", () => {
   it.each(["stale", "updating", "unavailable"] as const)(
     "retains accepted percentages and geometry with truthful %s freshness",
     (state) => {
-      const sample = known(25000, "x".repeat(80000));
+      const sample = { ...known(25000, "x".repeat(80000)), sampledAt: 1234 };
+      const retained = { ...sample, state };
+      const before = JSON.stringify(retained);
       const view = render(<CockpitContextComposition sample={sample} />);
       const initial = geometry();
-      view.rerender(<CockpitContextComposition sample={{ ...sample, state }} />);
+      const initialRows = rows();
+      view.rerender(<CockpitContextComposition sample={retained} />);
       expect(geometry()).toEqual(initial);
       expect(initial).toHaveLength(3);
       expect(row("Free")).toHaveTextContent("75.0%");
@@ -236,17 +239,35 @@ describe("accessible capacity composition", () => {
           : state === "unavailable"
             ? "Stale · read unavailable"
             : "Stale";
-      expect(screen.getByLabelText(`Context freshness: ${freshness}`)).toBeVisible();
-      expect(screen.getByRole("region")).toHaveAccessibleDescription(
-        `Estimated context composition. ${freshness}.`,
-      );
+      const widget = screen.getByRole("region");
+      if (state === "stale") {
+        expect(widget.querySelector("header")).toBeNull();
+        expect(screen.getByText("Estimated context composition. Stale.")).not.toBeVisible();
+        expect(screen.queryByLabelText(/^Context freshness:/)).toBeNull();
+      } else {
+        const visibleStatus = state === "updating" ? "Updating" : "Read unavailable";
+        expect(screen.getByLabelText(`Context freshness: ${visibleStatus}`)).toBeVisible();
+        expect(widget.querySelector("header")).not.toHaveTextContent("Stale");
+      }
+      expect(widget).toHaveAccessibleDescription(`Estimated context composition. ${freshness}.`);
+      expect(rows()).toEqual(initialRows);
+      expect(JSON.stringify(retained)).toBe(before);
+      view.rerender(<CockpitContextComposition sample={sample} />);
+      expect(widget.querySelector("header")).toBeNull();
+      expect(widget).toHaveAccessibleDescription("Estimated context composition.");
+      expect(geometry()).toEqual(initial);
+      expect(rows()).toEqual(initialRows);
     },
   );
   it.each(["stale", "updating", "unavailable"] as const)(
     "keeps never-known %s unavailable, not Free capacity",
     (state) => {
       render(<CockpitContextComposition sample={{ state }} />);
-      expect(screen.getByRole("region")).toHaveTextContent("Unavailable");
+      expect(
+        screen.getByLabelText(
+          `Context freshness: ${state === "updating" ? "Unavailable · Updating" : "Unavailable"}`,
+        ),
+      ).toBeVisible();
       expect(row("Free")).toHaveTextContent("—");
       expect(document.querySelectorAll("rect[data-category]")).toHaveLength(0);
       expect(document.querySelectorAll(".cockpit-context-placeholder")).toHaveLength(1);

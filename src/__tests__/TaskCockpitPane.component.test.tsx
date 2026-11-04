@@ -544,10 +544,9 @@ describe("TaskCockpitPane — smoke", () => {
         expect(within(header).getByText("T0876 — header-cleanup")).toBeTruthy();
         expect(header.querySelector(".task-cockpit-live-row")).toBeNull();
         expect(header.querySelector(".agent-activity-dot")).toBeNull();
-        expect(within(header).getAllByRole("button")).toHaveLength(1);
-        expect(
-          within(header).getByRole("button", { name: /Next-call guard.*Details/ }),
-        ).toHaveClass("status-details-toggle");
+        expect(within(header).queryAllByRole("button")).toHaveLength(0);
+        expect(header.querySelector(".status-details-toggle")).toBeNull();
+        expect(within(header).getByRole("checkbox", { name: "Tool-boundary guard" })).toBeTruthy();
         expect(header.textContent).not.toContain(path);
         expect(header.querySelector(".task-cockpit-title-block")?.children).toHaveLength(1);
         if (tab.textContent?.includes("Indicators")) {

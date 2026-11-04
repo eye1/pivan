@@ -14,7 +14,6 @@ import { dirname, resolve } from "node:path";
 import { Provider } from "react-redux";
 import {
   act,
-  fireEvent,
   render,
   renderHook,
   type RenderResult,
@@ -79,15 +78,21 @@ export function readAppCssWithImports(): string {
 // DOM helpers
 // ---------------------------------------------------------------------------
 
-/** Open an explicitly activatable status disclosure, including the direct memory button. */
+/** Reveal widget-owned details through real focus, never through its primary action. */
 export function openIndicatorDetails(trigger: Element) {
-  const toggle = trigger.matches('button[aria-haspopup="dialog"]')
-    ? trigger
-    : trigger
+  if (!(trigger instanceof HTMLElement) || !trigger.closest(".status-copyable-details"))
+    throw new Error("Expected a status widget focus target");
+  act(() => {
+    // A dismissed surface intentionally stays closed on restored focus. Model a new focus gesture.
+    if (
+      document.activeElement === trigger &&
+      trigger
         .closest(".status-copyable-details")
-        ?.querySelector<HTMLButtonElement>(".status-details-toggle");
-  if (!toggle) throw new Error("Expected explicit status disclosure button");
-  if (toggle.getAttribute("aria-expanded") !== "true") fireEvent.click(toggle);
+        ?.firstElementChild?.getAttribute("aria-expanded") !== "true"
+    )
+      trigger.blur();
+    trigger.focus();
+  });
 }
 
 export function installScrollIntoViewMock(

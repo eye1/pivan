@@ -7,7 +7,10 @@ import { CopyableStatusTooltip } from "../components/CopyableStatusTooltip";
 const RAW_TOOLTIP = "Backend + frontend physical footprint\nClassification: neutral\n";
 const HINT = "App memory footprint.";
 const advance = (ms: number) => act(() => vi.advanceTimersByTime(ms));
-const openDetails = () => fireEvent.click(screen.getByRole("button", { name: `${HINT} Details` }));
+const openDetails = () => {
+  const trigger = document.querySelector<HTMLElement>(".status-copyable-details > :first-child")!;
+  act(() => trigger.focus());
+};
 function clipboardMock() {
   const writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined);
   Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
@@ -24,7 +27,7 @@ function renderTrigger(tooltip = RAW_TOOLTIP) {
   );
   return { ...view, action, trigger: screen.getByRole("button", { name: "Repair" }) };
 }
-describe("CopyableStatusTooltip deliberate details", () => {
+describe("CopyableStatusTooltip widget-owned details", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     clipboardMock();
@@ -35,27 +38,164 @@ describe("CopyableStatusTooltip deliberate details", () => {
     Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
   });
 
-  it("offers only a concise hint on hover/focus, never delayed documentation", () => {
+  it("admits hover at 1000 ms, cancels early departure and gives re-entry a full delay", () => {
     const { trigger, action } = renderTrigger();
-    expect(trigger).toHaveAttribute("title", HINT);
-    for (let i = 0; i < 3; i++) {
-      fireEvent.mouseEnter(trigger);
-      fireEvent.focus(trigger);
-      advance(3000);
-      expect(screen.queryByRole("dialog")).toBeNull();
-      fireEvent.mouseLeave(trigger);
-      fireEvent.blur(trigger);
-    }
+    expect(trigger).not.toHaveAttribute("title");
+    expect(document.querySelector(".status-details-toggle")).toBeNull();
+    fireEvent.mouseEnter(trigger);
+    advance(999);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.mouseLeave(trigger);
+    advance(1);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.mouseEnter(trigger);
+    advance(999);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    advance(1);
+    expect(screen.getByRole("dialog")).toHaveTextContent(RAW_TOOLTIP.split("\n")[0]);
+    expect(screen.getByRole("dialog")).not.toHaveFocus();
+    expect(action).not.toHaveBeenCalled();
+  });
+
+  it("opens immediately on focus without stealing it or invoking the primary action", () => {
+    const { trigger, action } = renderTrigger();
+    fireEvent.mouseEnter(trigger);
+    advance(500);
+    openDetails();
+    expect(trigger).toHaveFocus();
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    advance(2000);
+    expect(trigger).toHaveFocus();
     expect(action).not.toHaveBeenCalled();
     fireEvent.click(trigger);
     expect(action).toHaveBeenCalledOnce();
-    expect(screen.queryByRole("dialog")).toBeNull();
-    openDetails();
-    expect(screen.getByRole("dialog")).toHaveFocus();
-    expect(screen.getByRole("button", { name: `${HINT} Details` })).toHaveAttribute(
-      "aria-expanded",
-      "true",
+  });
+
+  it("cancels pending admission on Escape, outside pointer, empty diagnostics and unmount", () => {
+    const view = renderTrigger();
+    for (const dismiss of [
+      () => fireEvent.keyDown(document.body, { key: "Escape" }),
+      () => fireEvent.pointerDown(document.body),
+    ]) {
+      fireEvent.mouseEnter(view.trigger);
+      advance(500);
+      dismiss();
+      advance(2000);
+      expect(screen.queryByRole("dialog")).toBeNull();
+      fireEvent.mouseLeave(view.trigger);
+    }
+    fireEvent.mouseEnter(view.trigger);
+    view.rerender(
+      <CopyableStatusTooltip hint={HINT} tooltip="  ">
+        <span>Empty</span>
+      </CopyableStatusTooltip>,
     );
+    advance(2000);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    view.unmount();
+    const next = renderTrigger();
+    fireEvent.mouseEnter(next.trigger);
+    next.unmount();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("keeps native memory activation idempotent after focus and ignores portalled actions", async () => {
+    const writeText = clipboardMock();
+    render(
+      <CopyableStatusTooltip hint={HINT} tooltip={RAW_TOOLTIP} trigger="child">
+        <button type="button">Memory</button>
+      </CopyableStatusTooltip>,
+    );
+    const trigger = screen.getByRole("button", { name: "Memory" });
+    act(() => trigger.focus());
+    fireEvent.click(trigger);
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Copy details" }));
+    await act(async () => {});
+    expect(writeText).toHaveBeenCalledExactlyOnceWith(RAW_TOOLTIP);
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(trigger).toHaveFocus();
+    advance(2000);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(trigger);
+    expect(screen.getByRole("dialog")).toBeTruthy();
+  });
+
+  it("does not restart admission across nested children and preserves child handlers", () => {
+    const enter = vi.fn();
+    const focus = vi.fn();
+    render(
+      <CopyableStatusTooltip hint={HINT} tooltip={RAW_TOOLTIP}>
+        <span onMouseEnter={enter} onFocus={focus}>
+          <span>First</span>
+          <span>Second</span>
+        </span>
+      </CopyableStatusTooltip>,
+    );
+    const first = screen.getByText("First");
+    const second = screen.getByText("Second");
+    fireEvent.mouseEnter(first);
+    advance(600);
+    fireEvent.mouseOut(first, { relatedTarget: second });
+    fireEvent.mouseOver(second, { relatedTarget: first });
+    advance(400);
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    expect(enter).toHaveBeenCalledOnce();
+    openDetails();
+    expect(focus).toHaveBeenCalledOnce();
+  });
+
+  it("keeps details while focus is held in either surface and uses the custom departure grace", () => {
+    render(
+      <CopyableStatusTooltip hint={HINT} tooltip={RAW_TOOLTIP} closeDelayMs={250}>
+        <button type="button">Anchor</button>
+      </CopyableStatusTooltip>,
+    );
+    const trigger = screen.getByRole("button", { name: "Anchor" });
+    openDetails();
+    fireEvent.mouseLeave(trigger);
+    advance(1500);
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    const copy = screen.getByRole("button", { name: "Copy details" });
+    act(() => copy.focus());
+    fireEvent.mouseLeave(screen.getByRole("dialog"));
+    advance(1500);
+    expect(copy).toHaveFocus();
+    act(() => copy.blur());
+    advance(249);
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    advance(1);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("keeps hover containment during focus departure and outside pointer never steals its action", () => {
+    const outside = vi.fn();
+    render(
+      <>
+        <CopyableStatusTooltip hint={HINT} tooltip={RAW_TOOLTIP}>
+          <span>Status</span>
+        </CopyableStatusTooltip>
+        <button onClick={outside}>Outside</button>
+      </>,
+    );
+    const trigger = screen.getByText("Status");
+    fireEvent.click(trigger);
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    const copy = screen.getByRole("button", { name: "Copy details" });
+    fireEvent.mouseEnter(copy);
+    act(() => copy.focus());
+    act(() => copy.blur());
+    advance(2000);
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    const target = screen.getByRole("button", { name: "Outside" });
+    fireEvent.pointerDown(target);
+    act(() => target.focus());
+    fireEvent.click(target);
+    expect(target).toHaveFocus();
+    expect(outside).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("keeps full multiline/blank/unbroken diagnostic rows and exact Copy payload", async () => {
@@ -132,7 +272,7 @@ describe("CopyableStatusTooltip deliberate details", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("never opens or changes a checkbox by incidental hover/focus or opening details", () => {
+  it("reveals checkbox help without changing it; native label activation toggles exactly once", () => {
     const change = vi.fn();
     render(
       <CopyableStatusTooltip hint={HINT} tooltip="Full next-call privacy warning">
@@ -146,12 +286,11 @@ describe("CopyableStatusTooltip deliberate details", () => {
     fireEvent.focus(checkbox);
     fireEvent.mouseEnter(checkbox);
     advance(2000);
-    expect(screen.queryByRole("dialog")).toBeNull();
-    expect(change).not.toHaveBeenCalled();
-    openDetails();
     expect(screen.getByRole("dialog")).toHaveTextContent("Full next-call privacy warning");
     expect(change).not.toHaveBeenCalled();
-    fireEvent.click(checkbox);
+    fireEvent.click(screen.getByText("Guard"));
+    expect(change).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(change).toHaveBeenCalledOnce();
   });
 
@@ -162,13 +301,14 @@ describe("CopyableStatusTooltip deliberate details", () => {
     act(() => copy.focus());
     fireEvent.keyDown(copy, { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(screen.getByRole("button", { name: `${HINT} Details` })).toHaveFocus();
-    fireEvent.mouseEnter(trigger);
+    expect(trigger).toHaveFocus();
     advance(3000);
     expect(screen.queryByRole("dialog")).toBeNull();
+    act(() => trigger.blur());
     openDetails();
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(screen.queryByRole("dialog")).toBeNull();
+    act(() => trigger.blur());
     openDetails();
     fireEvent.pointerDown(document.body);
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -178,7 +318,7 @@ describe("CopyableStatusTooltip deliberate details", () => {
     const view = renderTrigger();
     openDetails();
     const dialog = screen.getByRole("dialog");
-    act(() => dialog.blur());
+    act(() => view.trigger.blur());
     fireEvent.mouseLeave(dialog);
     advance(1100);
     fireEvent.mouseEnter(dialog);

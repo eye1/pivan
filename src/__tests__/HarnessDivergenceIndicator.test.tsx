@@ -51,7 +51,8 @@ describe("HarnessDivergenceIndicator", () => {
       name: /harness git divergence: 1 commit ahead of origin\/main/i,
     });
     expect(indicator.textContent).toBe("Git ↑1");
-    expect(indicator).toHaveAttribute("title", "Harness checkout status.");
+    expect(indicator).not.toHaveAttribute("title");
+    expect(indicator).toHaveAttribute("tabindex", "0");
     const details = openStatusDetails(indicator);
     expect(details.textContent).toContain("main ↔ origin/main");
     expect(details.textContent).toContain("inspect local commits");

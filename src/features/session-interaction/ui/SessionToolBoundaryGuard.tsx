@@ -42,7 +42,10 @@ export function SessionToolBoundaryGuard({
         hint="Next-call guard; turning off may cause macOS privacy prompts."
         tooltip={HELP}
       >
-        <label className="session-tool-boundary-guard-label" tabIndex={-1}>
+        <label
+          className="session-tool-boundary-guard-label"
+          tabIndex={!connected || busy || guard?.enabled == null ? 0 : -1}
+        >
           <input
             type="checkbox"
             aria-label="Tool-boundary guard"

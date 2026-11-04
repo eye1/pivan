@@ -44,13 +44,16 @@ are not bytes, reference paths or a leak/prevention verdict.
 
 ## Deliberate toolbar details (T1530)
 
-Memory opens its existing details directly from the widget's native button, by click
-or Enter/Space, with no separate info icon (T1538). Harness divergence and artifact
-backup keep a concise authored hover hint and separate **ⓘ Details** button.
-Hover/focus alone does not open charts or diagnostic prose. Explicit activation
-retains full chart/help/error content and exact appropriate Copy payload; Close and
-Escape return focus to the opener. Repair, reconnect and other primary actions keep their existing
-confirmation and identity checks; merely reading details initiates none of them.
+T1552 restores full widget-owned details on 1000 ms hover or immediate keyboard
+focus, without moving focus or adding info icons. Native titles are suppressed.
+Memory also retains direct native-button click/Enter/Space activation (T1538);
+activation after focus keeps its chart open. Harness divergence and artifact backup
+retain full help/error content and exact appropriate Copy payload. Pointer/focus
+travel preserves access to Copy and the explicit Reconnect Drive footer, with a
+1200 ms departure grace. Close/Escape restore opener focus without reopening;
+outside pointer preserves its target action. Repair, reconnect and other primary
+actions keep their existing confirmation and identity checks; merely reading
+or copying details initiates none of them.
 
 ## Memory indicator visibility and current-run history (T1347)
 

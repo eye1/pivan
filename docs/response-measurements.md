@@ -436,8 +436,9 @@ current `contextUsage.tokens` supplies occupied space; cumulative usage/cost nev
 does. Empty is capacity minus occupied space in the last validated observation.
 T1515 retains that aggregate and its original sampling time during activity,
 refresh, missing/null post-compaction usage, failure and timeout, with concise
-Stale/Updating/read-unavailable labels and accessible region estimation description. Retained Empty is the old
-sample's remainder, not a new measurement. Before any accepted sample, shares
+Updating/read-unavailable labels and accessible region estimation description. T1557 keeps
+Stale in hidden accessible metadata only, without a visible label or stale-only header space.
+Retained Empty is the old sample's remainder, not a new measurement. Before any accepted sample, shares
 remain unavailable, never fabricated 100% Empty. A confirmed consistent zero or
 valid decrease replaces the old sample normally. Identity/model/capacity removal
 or replacement and reconnect clear aggregates; hiding a matching consumer does not.
@@ -497,8 +498,10 @@ its accessible Context composition name; adjacent timing keeps its donut.
 
 T1539 removes the visible Used summary and its otherwise empty header. The region's
 accessible description retains the concise estimated/partial qualifier, occupancy-scaling
-meaning and true over-capacity occupancy; Stale/Updating/unavailable signals and
-overflow/loadout exceptions remain visible. No replacement prominent caption is added.
+meaning and true over-capacity occupancy; Updating/unavailable signals and
+overflow/loadout exceptions remain visible. T1557 removes only visible Stale wording,
+including the prefix on retained read failures; Read unavailable still communicates failure.
+No replacement prominent caption is added.
 Each positive tile and surviving legend row retains T1526's category disclosure with
 the same one-decimal capacity share (or unknown dash). Surviving definition-list rows
 remain keyboard-focusable chart equivalents; descriptions remain available without
