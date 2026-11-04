@@ -87,7 +87,7 @@ function Connected({ selected = true }: { selected?: boolean }) {
     />
   );
 }
-function setup(entry = compact, sessionPath: string | null = path) {
+function setup(entry: PiRpcActivityEntry = compact, sessionPath: string | null = path) {
   const store = createTestStore({
     harness: {
       ...createTestStore().getState().harness,
@@ -115,8 +115,13 @@ beforeEach(() => {
 });
 
 describe("Debug compact disclosure connected command/Redux", () => {
+  it("renders a full operator message without a copy button", () => {
+    setup({ type: "user-input", text: "Full operator message λ", ts: 1 });
+    expect(screen.getByText("Full operator message λ")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Copy prompt" })).not.toBeInTheDocument();
+  });
   it.each(["manual", "kanban-dispatcher", "followup"] as const)(
-    "expands and copies exact %s operator original, releases and reopens",
+    "expands exact %s operator original without a copy button, releases and reopens",
     async (origin) => {
       const text = "# Saved operator λ 🚀\n\n  exact  spaces\n".repeat(40);
       const input: PiRpcActivityEntry =
@@ -144,11 +149,6 @@ describe("Debug compact disclosure connected command/Redux", () => {
         entries: [saved],
       });
       vi.mocked(piRpcHydrateActivityEntry).mockResolvedValue({ sessionPath: path, entry: saved });
-      const copy = vi.fn().mockResolvedValue(undefined);
-      Object.defineProperty(navigator, "clipboard", {
-        configurable: true,
-        value: { writeText: copy },
-      });
       const view = setup(entry);
       expect(screen.queryByRole("button", { name: "Copy prompt" })).not.toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: "Expand original" }));
@@ -156,14 +156,16 @@ describe("Debug compact disclosure connected command/Redux", () => {
       expect(
         deriveAiActivityBrowser(view.store.getState().piRpc.sessions.s.activityLog).items[0],
       ).toMatchObject({ body: text });
-      fireEvent.click(screen.getByRole("button", { name: "Copy prompt" }));
-      expect(copy).toHaveBeenCalledExactlyOnceWith(text);
+      expect(screen.queryByRole("button", { name: "Copy prompt" })).not.toBeInTheDocument();
+      expect(screen.getAllByText("Saved operator λ 🚀", { selector: "h3" })).toHaveLength(40);
       view.rerender(<Connected selected={false} />);
       expect(current(view.store)?.hydratedEntry).toBeUndefined();
       view.rerender(<Connected />);
       fireEvent.click(screen.getByRole("button", { name: "Expand original" }));
       await waitFor(() => expect(current(view.store)?.hydrateStatus).toBe("loaded"));
+      expect(piRpcLoadSessionActivity).toHaveBeenCalledTimes(1);
       expect(piRpcHydrateActivityEntry).toHaveBeenCalledTimes(2);
+      expect(screen.queryByRole("button", { name: "Copy prompt" })).not.toBeInTheDocument();
       view.unmount();
       expect(current(view.store)?.hydratedEntry).toBeUndefined();
     },
