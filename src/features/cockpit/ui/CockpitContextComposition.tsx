@@ -120,7 +120,11 @@ export function CockpitContextComposition({ sample }: { sample?: ContextComposit
           ? "Stale · read unavailable"
           : null;
   const status = projection
-    ? freshness
+    ? sample?.state === "stale"
+      ? null
+      : sample?.state === "unavailable"
+        ? "Read unavailable"
+        : freshness
     : sample?.state === "updating"
       ? "Unavailable · Updating"
       : "Unavailable";
