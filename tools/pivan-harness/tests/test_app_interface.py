@@ -289,6 +289,10 @@ def remote_fixture(tmp_path):
         remote.merge_control(path, req["requestId"], "grant", "abc123", "main", 0, "ui")
     metadata = json.loads(path.read_text())
     req = metadata["remoteCi"]["activeRequests"][0]
+    # Explicit disposable provider requirements/evidence, not ambient credentials.
+    # The real evaluator remains active for pending/failure/unknown decisions.
+    provider = fixture_module("agent/hosted_check_fixtures.py")
+    remote._gh_json = lambda args: provider.no_workflows(pr)(args)
     return remote, path, req, metadata, pr
 
 
