@@ -751,9 +751,18 @@ Old nonexclusive resources are never upgraded by reuse or attached to the origin
 or improvement task. No historical adoption/migration, live disposal, installed
 patch/update/restart, workflow rerun/cancellation or manual deploy/release is granted.
 
-Validation remains focused-first, smallest-sufficient and gate-aware, including
-emergencies (T1535): diagnose/reproduce safely, make the smallest necessary repair,
-then failing test/regression/cheap guards. After current-base synchronization review
+The active generated checklist/technical packet (T1562) treats restoring the selected
+CI path as urgent shared-blocker work to unblock dependent work, without new scheduler
+priority or emergency permissions. Validation remains focused-first, smallest-sufficient
+and gate-aware, including emergencies (T1535): diagnose/reproduce safely, make the
+smallest necessary repair, then failing test/regression/cheap guards. Localized nonvisual/
+test-only corrections with unchanged production behavior may finish on sufficient focused
+final evidence and justified screenshot/app-smoke N/A, not routine full local CI, app
+assembly or separate smoke/capture ceremony merely because this is an ordinary task.
+Production/UI/native/build/config/resource changes still need affected integration,
+platform/build/smoke evidence. Record a brief concrete escalation rationale in existing
+trace/PR evidence; no new report or full-profile claim follows from focused success.
+After current-base synchronization review
 whole-branch/incoming/local/environment impact and retain only source-qualified
 unchanged evidence. Explain expensive escalation by affected invariant or concrete
 full-profile/local-only/platform/build/artifact/smoke policy, not a classifier/main
