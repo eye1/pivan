@@ -8,6 +8,7 @@ import {
 import type { PiRpcSessionState, PiRpcState } from "./piRpcSlice";
 import { applyPiRpcStatusSnapshot } from "../../../store/slices/piRpcStatusSnapshot";
 import { freezeSessionTiming, observeTiming } from "./piSessionTimingState";
+import { resetActivityIdentity } from "./piSessionActivityRangeState";
 
 const createInitialSessionState = (sessionId: string): PiRpcSessionState => ({
   sessionId,
@@ -36,6 +37,8 @@ export function startSessionConnection(state: PiRpcState, action: PayloadAction<
   const session = state.sessions[sid];
   state.connectionSequence = (state.connectionSequence ?? 0) + 1;
   session.connectionGeneration = state.connectionSequence;
+  resetActivityIdentity(session);
+  session.activityRuntimeSessionId = undefined;
   session.pendingInputId = undefined;
   session.contextGeneration = (session.contextGeneration ?? 0) + 1;
   session.contextComposition = undefined;
@@ -53,6 +56,7 @@ export function startSessionConnection(state: PiRpcState, action: PayloadAction<
 }
 
 export function disconnectSession(session: PiRpcSessionState) {
+  session.activityHistoryRequest = undefined;
   session.pendingInputId = undefined;
   session.contextGeneration = (session.contextGeneration ?? 0) + 1;
   session.contextComposition = undefined;
@@ -129,8 +133,14 @@ export function recoverLiveFacts(
 }
 
 /** History representation may change without changing the live RPC identity. */
-export function replaceSessionPath(session: PiRpcSessionState, sessionPath: string | null) {
+export function replaceSessionPath(
+  session: PiRpcSessionState,
+  sessionPath: string | null,
+  preserveActivityRange = false,
+) {
   if (session.activeSessionPath !== sessionPath) {
+    if (session.activityHistoryRequest?.sessionPath !== sessionPath)
+      session.activityHistoryRequest = undefined;
     session.contextGeneration = (session.contextGeneration ?? 0) + 1;
     session.contextComposition = undefined;
     session.contextWindow = null;
@@ -139,6 +149,8 @@ export function replaceSessionPath(session: PiRpcSessionState, sessionPath: stri
     session.sessionUserMessageCount = null;
   }
   if (session.activeSessionPath && session.activeSessionPath !== sessionPath) {
+    if (!preserveActivityRange) resetActivityIdentity(session);
+    session.activityRuntimeSessionId = undefined;
     session.pendingInputId = undefined;
     session.contextPct = 0;
     session.liveResponse = undefined;

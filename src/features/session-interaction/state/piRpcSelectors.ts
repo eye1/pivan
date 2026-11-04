@@ -10,6 +10,15 @@ import {
   type PiSessionStatusSnapshot,
 } from "../../../shared/piSessionStatus";
 import type { PiRpcActivityEntry } from "./piRpcSlice";
+import { isActivityHistoryCurrent } from "./piSessionActivityRangeState";
+
+export function selectSessionActivityHistoryRequestIsCurrent(
+  state: RootState,
+  sessionId: string,
+  requestId: string,
+): boolean {
+  return isActivityHistoryCurrent(state.piRpc.sessions[sessionId], requestId);
+}
 
 export function selectPiResponseMeasurementForSession(state: RootState, sessionId: string | null) {
   return sessionId ? (state.piRpc.sessions[sessionId]?.responseMeasurement ?? null) : null;

@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { formatSessionElapsedMs, type PiSessionElapsed } from "../../../shared/piSessionStatus";
-import { timingBreakdown, validTimingMs, type TimingComponents } from "../domain/timingBreakdown";
+import { validTimingMs, type TimingComponents } from "../domain/timingBreakdown";
+import { timingDisplay, TIMING_DISPLAY_MIN_MS } from "../domain/timingDisplay";
 
 const components = [
   {
@@ -32,11 +33,11 @@ const components = [
     key: "unknown",
     colorClass: "cockpit-timing-unknown",
     label: "Unknown",
-    hint: "Retained Total not covered by known timing; not measured work.",
+    hint: "Session activity Total not covered by known timing; not measured work.",
   },
 ] as const;
 const chartBasis =
-  "Slices show relative shares of known categories plus the derived Unknown remainder, normalized to their displayed sum, not reported Total.";
+  "Slices show relative shares of known categories plus the derived Unknown remainder. Categories below 2 seconds are omitted; remaining durations are normalized to their displayed sum, not reported Total.";
 
 export function CockpitTimingBreakdown({
   totals,
@@ -46,7 +47,7 @@ export function CockpitTimingBreakdown({
   elapsed?: PiSessionElapsed | null;
 }) {
   const descriptionId = useId();
-  const { shares, mismatch, unknown } = timingBreakdown(totals, elapsed?.ms);
+  const { shares, mismatch, unknown } = timingDisplay(totals, elapsed?.ms);
   const displayed = { ...totals, unknown };
   const rows = components.map((component, index) => {
     const duration = displayed[component.key];
@@ -62,8 +63,12 @@ export function CockpitTimingBreakdown({
       : "—";
     return { ...component, duration, share, value };
   });
-  const legend = rows.filter(({ duration }) => duration !== 0);
-  const snapshot = rows.map(({ key, value, duration }) => `${key}:${duration}:${value}`).join(";");
+  const legend = rows.filter(
+    ({ duration }) => !validTimingMs(duration) || duration >= TIMING_DISPLAY_MIN_MS,
+  );
+  const snapshot = legend
+    .map(({ key, value, duration }) => `${key}:${duration}:${value}`)
+    .join(";");
   const [disclosure, setDisclosure] = useState<{
     key: string;
     anchor: Element;
@@ -181,7 +186,10 @@ export function CockpitTimingBreakdown({
             })}
         </svg>
         <dl className="cockpit-timing-total">
-          <div title="Time from first to last retained activity." tabIndex={0}>
+          <div
+            title="Complete applicable session activity span, from first to last credible activity; not measured work."
+            tabIndex={0}
+          >
             <dt>Total</dt>
             <dd>{validTimingMs(elapsed?.ms) ? elapsed?.label : "—"}</dd>
           </div>

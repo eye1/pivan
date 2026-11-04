@@ -96,6 +96,14 @@ it("keeps the mismatch floor and note slot session-owned across Indicators and S
       activityLoaded({
         sessionId,
         sessionPath,
+        activityRange: {
+          sessionId: `authored-${id}`,
+          stopMessageId: null,
+          complete: true,
+          startMs: 1000000000000,
+          endMs: 1000000100000,
+          activityCount: 2,
+        },
         entries: [
           { type: "status", status: "connected", ts: 1000000000000 },
           { type: "status", status: "idle", ts: 1000000100000 },

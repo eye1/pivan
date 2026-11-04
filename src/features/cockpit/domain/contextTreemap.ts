@@ -1,11 +1,9 @@
-import type { ContextSegmentId } from "../../../shared/contextComposition";
-
-interface Share {
-  id: ContextSegmentId;
+interface Share<Id extends string> {
+  id: Id;
   percent: number;
 }
-interface ContextTile {
-  id: ContextSegmentId;
+interface ContextTile<Id extends string> {
+  id: Id;
   x: number;
   y: number;
   width: number;
@@ -13,11 +11,11 @@ interface ContextTile {
 }
 
 /** Squarify the already-rounded capacity projection; never invent minimum tile areas. */
-export function layoutContextTreemap(
-  segments: readonly Share[],
+export function layoutContextTreemap<Id extends string>(
+  segments: readonly Share<Id>[],
   width: number,
   height: number,
-): ContextTile[] {
+): ContextTile<Id>[] {
   const chartArea = width * height;
   if (!Number.isFinite(chartArea) || chartArea <= 0 || width <= 0 || height <= 0) return [];
   if (segments.some(({ percent }) => !Number.isFinite(percent) || percent < 0)) return [];
@@ -27,7 +25,7 @@ export function layoutContextTreemap(
     .map(({ id, percent }, index) => ({ id, area: (percent / 100) * width * height, index }))
     .filter(({ area }) => area > 0)
     .sort((a, b) => b.area - a.area || a.index - b.index);
-  const tiles: ContextTile[] = [];
+  const tiles: ContextTile<Id>[] = [];
   let x = 0;
   let y = 0;
   let remainingWidth = width;

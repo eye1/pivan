@@ -39,3 +39,24 @@ def test_fidelity_resume_preserves_exact_saved_identity_and_original_entries(tmp
     assert replies[1]["data"]["sessionId"] == "prior"
     assert replies[2]["data"]["entries"] == entries[1:]
     assert saved.read_text() == original
+
+
+def test_fidelity_continuation_uses_the_selected_original_parent_chain(tmp_path):
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    (workspace / "AGENTS.md").write_text("# Disposable Pi fidelity smoke\n")
+    home = tmp_path / "home"
+    folder = home / ".pi/agent/sessions"
+    folder.mkdir(parents=True)
+    saved = folder / "prior.jsonl"
+    saved.write_text(json.dumps({"type": "session", "id": "prior", "cwd": str(workspace)}) + "\n" + json.dumps({"type": "message", "id": "u1", "parentId": None, "message": {"role": "user", "content": "authored"}}) + "\n")
+    commands = [{"type": "switch_session", "sessionPath": str(saved)}, {"type": "prompt", "message": "continue"}, {"type": "get_entries"}]
+    result = subprocess.run([sys.executable, str(DRIVER)], input="\n".join(json.dumps(command) for command in commands) + "\n", text=True, capture_output=True, timeout=10,
+                            env={**os.environ, "HOME": str(home), "PIVAN_WORKSPACE_ROOT": str(workspace)})
+    assert result.returncode == 0, result.stderr
+    entries = [json.loads(line) for line in saved.read_text().splitlines()[1:]]
+    assert len(entries) == 4
+    for prior, current in zip(entries, entries[1:]):
+        assert current["parentId"] == prior["id"]
+    replies = [json.loads(line) for line in result.stdout.splitlines()]
+    assert replies[-1]["data"]["entries"] == entries

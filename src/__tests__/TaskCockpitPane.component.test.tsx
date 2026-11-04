@@ -257,7 +257,7 @@ function renderCockpit(overrides: Record<string, unknown> = {}) {
 }
 
 it("projects confirmed tool-union timing without the removed live-status row", async () => {
-  const { toolUseStarted, toolUseEnded, turnRunning, sessionConnected } =
+  const { toolUseStarted, toolUseEnded, turnRunning, sessionConnected, userInputSent } =
     await import("../features/session-interaction/state/piRpcSlice");
   // Keep event boundaries and the presentation clock independent of render/coverage latency.
   vi.useFakeTimers();
@@ -266,6 +266,7 @@ it("projects confirmed tool-union timing without the removed live-status row", a
     const { store } = renderCockpitWithAiActivity([]);
     act(() => {
       store.dispatch(sessionConnected("rpc-1"));
+      store.dispatch(userInputSent({ sessionId: "rpc-1", text: "authored run" }));
       store.dispatch(turnRunning("rpc-1"));
       store.dispatch(toolUseStarted({ sessionId: "rpc-1", id: "one", name: "bash", input: {} }));
     });
@@ -279,7 +280,7 @@ it("projects confirmed tool-union timing without the removed live-status row", a
     expect(store.getState().piRpc.sessions["rpc-1"].sessionTiming?.phase).toBe("tool");
 
     act(() => vi.advanceTimersByTime(1250));
-    expect(statistics.textContent).toContain("Tool execute1s");
+    expect(statistics.textContent).not.toContain("Tool execute");
     act(() =>
       store.dispatch(
         toolUseEnded({ sessionId: "rpc-1", toolUseId: "one", content: "failed", isError: true }),
@@ -290,8 +291,11 @@ it("projects confirmed tool-union timing without the removed live-status row", a
     expect(store.getState().piRpc.sessions["rpc-1"].sessionTiming?.totals.tool).toBe(1250);
 
     act(() => vi.advanceTimersByTime(1000));
-    expect(statistics.textContent).toContain("Tool execute1s");
-    expect(statistics.textContent).toContain("Model wait1s");
+    expect(statistics.textContent).not.toContain("Tool execute");
+    expect(statistics.textContent).not.toContain("Model wait");
+    act(() => vi.advanceTimersByTime(1000));
+    expect(statistics.textContent).toContain("Model wait2s (100.0%)");
+    expect(store.getState().piRpc.sessions["rpc-1"].sessionTiming?.totals.tool).toBe(1250);
   } finally {
     cleanup();
     vi.useRealTimers();
@@ -1841,6 +1845,14 @@ describe("TaskCockpitPane — with data", () => {
               modelPhase: null,
               pendingIdle: null,
             },
+            activityRange: {
+              sessionId: "authored",
+              stopMessageId: null,
+              complete: true,
+              startMs: 1000,
+              endMs: 126000,
+              activityCount: 2,
+            },
             activityLog: [
               { type: "status", status: "connected", ts: 1_000 },
               { type: "user-input", text: "hello", ts: 2_000 },
@@ -1863,7 +1875,6 @@ describe("TaskCockpitPane — with data", () => {
       ["Idle", "1m 18s (2.1%)"],
       ["Model wait", "1h 01m (96.9%)"],
       ["Model stream", "37s (1.0%)"],
-      ["Tool execute", "0s (<0.1%)"],
     ]) {
       expect(within(row).getByText(field).nextElementSibling?.textContent).toBe(label);
     }

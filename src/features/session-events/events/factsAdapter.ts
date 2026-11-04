@@ -21,6 +21,7 @@ import {
   turnRunning,
   responsePhaseChanged,
   responseMeasurementReceived,
+  sessionActivityIdentityChanged,
   clearActivity,
   sessionPathUpdated,
 } from "../../session-interaction/state/piRpcSlice";
@@ -119,7 +120,10 @@ export function createSessionFacts(dispatch: AppDispatch): SessionFacts {
       dispatch(diffRecordsClearedForSession(payload));
     },
     clearActivity: (payload) => {
-      dispatch(clearActivity(payload));
+      dispatch(clearActivity({ sessionId: payload, identityChanged: true }));
+    },
+    sessionIdentityChanged: (payload) => {
+      dispatch(sessionActivityIdentityChanged(payload));
     },
     sessionPathUpdated: (payload) => {
       dispatch(sessionPathUpdated(payload));

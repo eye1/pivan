@@ -339,6 +339,7 @@
       "layer": "domain",
       "role": "Framework-free capability values/policy and associated pure tests.",
       "paths": [
+        "crates/pivan-domain/src/pi_history/activity_range.rs",
         "crates/pivan-domain/src/pi_history/attachments.rs",
         "crates/pivan-domain/src/pi_history/compactions.rs",
         "crates/pivan-domain/src/pi_history/diff.rs",
@@ -939,6 +940,10 @@
       }
     },
     "crates/pivan-application/src/pi_history/mod.rs": {
+      "crates/pivan-domain/src/pi_history/activity_range.rs": {
+        "owner": "domain:pi_history",
+        "reason": "Derive complete applicable credible activity bounds before display tail selection during the existing read pass; no effects or phase accounting."
+      },
       "crates/pivan-domain/src/pi_history/origin.rs": {
         "owner": "domain:pi_history",
         "reason": "Associate additive invocation facts in record order before bounded activity projection; no live execution authority."
@@ -1443,6 +1448,10 @@
       }
     },
     "src/pi_history.rs": {
+      "crates/pivan-domain/src/pi_history/activity_range.rs": {
+        "owner": "domain:pi_history",
+        "reason": "Preserve original wall-clock and ancestry provenance as minimal pure facts before native display fallbacks; IO remains native."
+      },
       "crates/pivan-domain/src/pi_history/attachments.rs": {
         "owner": "domain:pi_history",
         "reason": "Project complete generated image-source context into human-only resumed activity/catalog labels using pure attachment policy; raw transcript bytes, native IO and operator-consent authority remain unchanged."

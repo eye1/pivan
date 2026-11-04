@@ -18,6 +18,54 @@ function read(id: string, path: string, bytes: number): PiRpcActivityEntry {
 }
 
 describe("CockpitGeneralWidgets complete file list", () => {
+  it("projects complete session Total rather than the retained tail, preserving Unknown and real overcoverage", () => {
+    const activity: PiRpcActivityEntry[] = [
+      { type: "user-input", text: "tail", ts: 47_318_803 },
+      { type: "text", delta: "last", ts: 54_627_787 },
+    ];
+    const props = {
+      piRpcActivityLog: activity,
+      activityRange: {
+        sessionId: "authored",
+        stopMessageId: null,
+        complete: true,
+        startMs: 1000,
+        endMs: 54_627_787,
+        activityCount: 2400,
+      },
+      piSessionStatusSnapshot: {
+        status: "idle" as const,
+        currentModel: null,
+        currentThinkingLevel: null,
+        contextPct: 0,
+        turnCount: 0,
+        sessionCost: 0,
+      },
+      aiSessionContext: deriveAiSessionContext(activity),
+      workspaceRoot: "/ws",
+      onOpenReadFile: vi.fn(),
+      onInspectTool: vi.fn(),
+      timing: {
+        totals: { wait: 600_000, stream: 0, tool: 0, idle: 0 },
+        observed: true,
+        phase: null,
+        boundaryAt: 0,
+        modelPhase: null,
+        pendingIdle: null,
+      },
+    };
+    const view = render(<CockpitGeneralWidgets {...props} />);
+    expect(screen.getByText("Total").nextElementSibling?.textContent).toBe("15h 10m");
+    expect(screen.getByText("Unknown").nextElementSibling?.textContent).toBe("15h 00m (98.9%)");
+    expect(screen.getByText("Model wait").nextElementSibling?.textContent).toBe("10m 00s (1.1%)");
+    expect(screen.queryByText(/Timing breakdown differs/)).toBeNull();
+    view.rerender(
+      <CockpitGeneralWidgets {...props} activityRange={{ ...props.activityRange, endMs: 2000 }} />,
+    );
+    expect(screen.getByText(/Timing breakdown differs/)).toBeDefined();
+    view.rerender(<CockpitGeneralWidgets {...props} activityRange={undefined} />);
+    expect(screen.getByText("Total").nextElementSibling?.textContent).toBe("—");
+  });
   it.each([false, true])(
     "applies the file-only 5 KiB aggregate cutoff (qualifying: %s)",
     (qualifying) => {

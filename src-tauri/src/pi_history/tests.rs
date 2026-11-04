@@ -3,6 +3,71 @@ use crate::test_support::{env_guard, HomeGuard};
 use tempfile::tempdir;
 
 #[test]
+fn session_range_precedes_tail_and_respects_selected_branch_and_cutoff() {
+    let directory = tempdir().unwrap();
+    let path = directory.path().join("long-range.jsonl");
+    let first = 1_793_733_769_236_u64;
+    let last = first + 54_626_787;
+    let tail_start = last - 7_308_984;
+    let mut raw = format!(
+        "{}\n",
+        serde_json::json!({"type":"session","id":"authored-session"})
+    );
+    for i in 0..2400 {
+        let ts = if i < 2000 {
+            first + i * 1000
+        } else {
+            tail_start + (last - tail_start) * (i - 2000) / 399
+        };
+        let parent = (i > 0).then(|| format!("m{}", i - 1));
+        raw.push_str(&format!("{}\n", serde_json::json!({"type":"message","id":format!("m{i}"),"parentId":parent,"message":{"role":"user","content":"authored activity","timestamp":ts}})));
+    }
+    // Later physical branch is not the selected last leaf's ancestry.
+    raw.push_str(&format!("{}\n", serde_json::json!({"type":"message","id":"foreign","parentId":"m0","message":{"role":"user","content":"other branch","timestamp":last + 90_000_000}})));
+    raw.push_str(&format!(
+        "{}\n",
+        serde_json::json!({"type":"session_info","id":"leaf","parentId":"m2399"})
+    ));
+    raw.push_str("malformed partial tail\n");
+    fs::write(&path, &raw).unwrap();
+    let loaded = load_session_activity(&path, 400, None).unwrap();
+    assert_eq!(loaded["entries"].as_array().unwrap().len(), 400);
+    assert_eq!(loaded["activityRange"]["startMs"], first);
+    assert_eq!(loaded["activityRange"]["endMs"], last);
+    assert_eq!(loaded["activityRange"]["activityCount"], 2400);
+    assert_eq!(last - first, 54_626_787);
+    assert_eq!(last - tail_start, 7_308_984);
+    assert_eq!(tail_start - first, 47_317_803);
+    let cut = load_session_activity(&path, 400, Some("m2000")).unwrap();
+    assert_eq!(cut["activityRange"]["endMs"], tail_start);
+    assert_eq!(cut["activityRange"]["stopMessageId"], "m2000");
+    assert_eq!(fs::read_to_string(&path).unwrap(), raw);
+}
+
+#[test]
+fn session_range_has_credible_provenance_and_unbounded_hours() {
+    let directory = tempdir().unwrap();
+    let path = directory.path().join("range-edges.jsonl");
+    for span in [2 * 60 * 60 * 1000, (25 * 60 + 1) * 60 * 1000] {
+        let raw = format!(
+            "{}\n{}\n{}\n{}\n",
+            serde_json::json!({"type":"session","id":"edges","timestamp":"2026-11-03T22:00:00Z"}),
+            serde_json::json!({"type":"message","message":{"role":"user","content":"first","timestamp":1_793_739_600_000_u64}}),
+            serde_json::json!({"type":"message","message":{"role":"user","content":"missing timestamp"}}),
+            serde_json::json!({"type":"message","message":{"role":"user","content":"last","timestamp":1_793_739_600_000_u64 + span}})
+        );
+        fs::write(&path, &raw).unwrap();
+        let range = load_session_activity(&path, 1, None).unwrap()["activityRange"].clone();
+        assert_eq!(
+            range["endMs"].as_u64().unwrap() - range["startMs"].as_u64().unwrap(),
+            span
+        );
+        assert_eq!(range["activityCount"], 2);
+        assert_eq!(fs::read_to_string(&path).unwrap(), raw);
+    }
+}
+
+#[test]
 fn pi150_saved_tool_duration_is_validated_and_read_only() {
     let directory = tempdir().unwrap();
     let path = directory.path().join("duration.jsonl");

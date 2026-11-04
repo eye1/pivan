@@ -9,7 +9,7 @@ const known = (occupied: number, content = ""): ContextComposition => ({
   occupied,
   estimate: estimateContext([{ role: "system", content, toolsAdded: [] }]),
 });
-const row = (label: string) => screen.getByText(label).parentElement!;
+const row = (label: string) => screen.getByText(label, { selector: "dt" }).parentElement!;
 const rows = () =>
   Array.from(document.querySelectorAll("dl > div"), (element) => element.textContent);
 const geometry = () =>
@@ -36,7 +36,47 @@ const weighted = (): ContextComposition => ({
 });
 
 describe("accessible capacity composition", () => {
-  it("sorts numeric rows including Free, keeps canonical ties and 0.1%, and hides only projected known zero", () => {
+  it("groups a real remainder into one matching Other tile/row and cleans mounted ranking disclosures", () => {
+    const sample = weighted();
+    sample.estimate!.weights.tools = 200;
+    sample.estimate!.weights.images = 9800;
+    const view = render(<CockpitContextComposition sample={sample} />);
+    expect(rows()).toEqual([
+      "Free50.0%",
+      "Read material20.0%",
+      "Instructions10.0%",
+      "Conversation10.0%",
+      "attachments9.8%",
+      "Other0.2%",
+    ]);
+    const other = document.querySelector("rect[data-category='other']")!;
+    expect(Number(other.getAttribute("width")) * Number(other.getAttribute("height"))).toBeCloseTo(
+      24,
+      8,
+    );
+    expect(row("Other").style.getPropertyValue("--context-color")).toBe(other.getAttribute("fill"));
+    fireEvent.mouseEnter(other);
+    expect(screen.getByRole("tooltip")).toHaveTextContent(
+      "Other · 0.2% Includes Tool definitions · 0.2%.",
+    );
+    fireEvent.focus(row("Other"));
+    const previousDescription = row("Other").getAttribute("aria-describedby")!;
+    expect(screen.getByRole("tooltip").id).toBe(previousDescription);
+    view.rerender(<CockpitContextComposition sample={weighted()} />);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    expect(row("attachments")).toHaveTextContent("9.9%");
+    expect(document.getElementById(previousDescription)).toBeNull();
+    view.rerender(<CockpitContextComposition sample={sample} />);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    expect(document.querySelectorAll("dl > div")).toHaveLength(6);
+    const ranked = structuredClone(sample);
+    ranked.estimate!.weights.tools = 30000;
+    view.rerender(<CockpitContextComposition sample={ranked} />);
+    expect(rows()[1]).toMatch(/^Tool definitions/);
+    expect(document.querySelectorAll("rect[data-category]")).toHaveLength(6);
+  });
+
+  it("sorts top five including Free, keeps canonical ties and reserves omitted 0.1% area", () => {
     const sample = weighted();
     const before = JSON.stringify(sample);
     render(<CockpitContextComposition sample={sample} />);
@@ -46,9 +86,15 @@ describe("accessible capacity composition", () => {
       "Instructions10.0%",
       "Conversation10.0%",
       "attachments9.9%",
-      "Tool definitions0.1%",
     ]);
-    expect(document.querySelectorAll("dl [tabindex='0']")).toHaveLength(6);
+    expect(document.querySelectorAll("dl [tabindex='0']")).toHaveLength(5);
+    expect(document.querySelectorAll("rect[data-category]")).toHaveLength(5);
+    expect(document.querySelector("rect[data-category='tools']")).toBeNull();
+    const area = Array.from(
+      document.querySelectorAll("rect[data-category]"),
+      (tile) => Number(tile.getAttribute("width")) * Number(tile.getAttribute("height")),
+    ).reduce((a, b) => a + b, 0);
+    expect(area).toBeCloseTo(11988, 8);
     expect(screen.queryByText("Unattributed")).not.toBeInTheDocument();
     expect(screen.queryByText("Tool activity")).not.toBeInTheDocument();
     expect(JSON.stringify(sample)).toBe(before);
@@ -56,35 +102,22 @@ describe("accessible capacity composition", () => {
     expect(screen.getByRole("tooltip")).toHaveTextContent("attachments · 9.9%");
   });
 
-  it("puts unknown dash rows last in canonical order, including entirely unavailable samples", () => {
+  it("keeps missing attribution accessible without extra category rows and compacts unavailable samples", () => {
     const view = render(
       <CockpitContextComposition sample={{ ...known(25000), estimate: estimateContext([]) }} />,
     );
-    expect(rows()).toEqual([
-      "Free75.0%",
-      "Unattributed25.0%",
-      "Instructions—",
-      "Tool definitions—",
-    ]);
+    expect(rows()).toEqual(["Free75.0%", "Unattributed25.0%"]);
     expect(screen.getByRole("region")).toHaveAccessibleDescription(
-      "Estimated context composition. Partial attribution.",
+      "Estimated context composition. Partial attribution. Unavailable attribution: Instructions · —; Tool definitions · —.",
     );
-    fireEvent.focus(row("Instructions"));
-    expect(screen.getByRole("tooltip")).toHaveTextContent("Instructions · —");
+    fireEvent.focus(row("Free"));
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Free · 75.0%");
     view.rerender(<CockpitContextComposition sample={{ state: "unavailable" }} />);
     expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
-    expect(rows()).toEqual([
-      "Instructions—",
-      "Tool definitions—",
-      "Conversation—",
-      "Tool activity—",
-      "Read material—",
-      "Injected context—",
-      "Summaries—",
-      "attachments—",
-      "Unattributed—",
-      "Free—",
-    ]);
+    expect(rows()).toEqual(["Unavailable—"]);
+    expect(row("Unavailable")).toHaveAccessibleDescription(
+      "Unavailable · — All context category shares are unavailable, not measured zero.",
+    );
   });
 
   it("preserves capacity values, tile areas, category colors and region identity without Used or empty header", () => {
@@ -174,7 +207,9 @@ describe("accessible capacity composition", () => {
     fireEvent.mouseEnter(document.querySelector("rect[data-category='instructions']")!);
     view.rerender(<CockpitContextComposition sample={{ state: "unavailable" }} />);
     expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
-    expect(row("Instructions")).toHaveAccessibleDescription("Instructions · —");
+    expect(row("Unavailable")).toHaveAccessibleDescription(
+      "Unavailable · — All context category shares are unavailable, not measured zero.",
+    );
   });
 
   it("dismisses detached tooltips on scroll, resize and actual container reflow and cleans observers", () => {
@@ -268,10 +303,10 @@ describe("accessible capacity composition", () => {
           `Context freshness: ${state === "updating" ? "Unavailable · Updating" : "Unavailable"}`,
         ),
       ).toBeVisible();
-      expect(row("Free")).toHaveTextContent("—");
+      expect(row("Unavailable")).toHaveTextContent("—");
       expect(document.querySelectorAll("rect[data-category]")).toHaveLength(0);
       expect(document.querySelectorAll(".cockpit-context-placeholder")).toHaveLength(1);
-      expect(rows()).toHaveLength(10);
+      expect(rows()).toEqual(["Unavailable—"]);
     },
   );
   it("shows accepted zero, scaling, Free zero and true overflow without losing numeric truth", () => {
@@ -313,7 +348,9 @@ describe("accessible capacity composition", () => {
       />,
     );
     expect(screen.getByRole("region")).toHaveTextContent("Loadout unavailable");
-    expect(row("Instructions")).toHaveTextContent("—");
-    expect(row("Tool definitions")).toHaveTextContent("—");
+    expect(screen.getByRole("region")).toHaveAccessibleDescription(
+      /Unavailable attribution: Instructions · —; Tool definitions · —/,
+    );
+    expect(rows()).toEqual(["Free75.0%", "Unattributed25.0%"]);
   });
 });
