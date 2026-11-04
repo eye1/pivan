@@ -1934,7 +1934,11 @@ describe("EditorArea component", () => {
     const start = within(dialog).getByRole("button", { name: "Start resume existing session" });
     expect(start).toBeEnabled();
     const search = within(dialog).getByLabelText("Search all local sessions");
+    expect(search).toHaveAttribute("autocapitalize", "off");
+    expect(search).toHaveAttribute("autocorrect", "off");
+    expect(search).toHaveAttribute("spellcheck", "false");
     fireEvent.change(search, { target: { value: "  Archived  " } });
+    expect(search).toHaveValue("  Archived  ");
     expect(start).toBeDisabled();
     expect(search).toBeEnabled();
     expect(within(dialog).queryByText("Recent session")).not.toBeInTheDocument();
@@ -1978,6 +1982,7 @@ describe("EditorArea component", () => {
       fireEvent.paste(search, { clipboardData: { getData: () => pasted } });
       // jsdom has no browser default paste insertion; supply the resulting input event.
       fireEvent.change(search, { target: { value: pasted } });
+      expect(search).toHaveValue(pasted);
       const first = await within(dialog).findByRole("radio", { name: /Saved attempt 1/ });
       const second = within(dialog).getByRole("radio", { name: /Saved attempt 2/ });
       expect(mockTauriInvoke).toHaveBeenCalledWith("pi_rpc_list_sessions_snapshot", {
@@ -2006,6 +2011,26 @@ describe("EditorArea component", () => {
       expect(mockTauriInvoke).toHaveBeenCalledWith("pi_rpc_resolve_session_path", {
         sessionPath: matches[1].path,
       });
+    },
+  );
+
+  it.each(["work", "wrkfloww", "MiXeD-Case", "/tmp/work-flow_01.jsonl"])(
+    "preserves literal Resume search input and query: %s",
+    async (value) => {
+      renderEditorArea(createTestStore(makeTabStoreState([])));
+      fireEvent.click(screen.getByTitle("New AI Session (⌘⇧N)"));
+      const dialog = await screen.findByRole("dialog", { name: "New AI Session" });
+      fireEvent.click(within(dialog).getByLabelText(/Resume existing session/));
+      const search = within(dialog).getByLabelText("Search all local sessions");
+      fireEvent.change(search, { target: { value } });
+      expect(search).toHaveValue(value);
+      await waitFor(() =>
+        expect(mockTauriInvoke).toHaveBeenCalledWith("pi_rpc_list_sessions_snapshot", {
+          query: value,
+        }),
+      );
+      expect(search).toHaveValue(value);
+      expect(mockOpenPiSession).not.toHaveBeenCalled();
     },
   );
 

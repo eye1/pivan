@@ -354,6 +354,9 @@ export function NewPiSessionResumeFields({
           <input
             id="new-pi-session-resume-filter"
             className="modal-input"
+            autoCapitalize="off"
+            autoCorrect="off"
+            spellCheck={false}
             value={resumeFilter}
             onChange={(event) => onResumeFilterChange(event.target.value)}
             placeholder="Label, path, session ID or run ID…"
