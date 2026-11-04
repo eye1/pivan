@@ -275,13 +275,12 @@ describe("accessible capacity composition", () => {
             ? "Stale · read unavailable"
             : "Stale";
       const widget = screen.getByRole("region");
-      if (state === "stale") {
+      if (state !== "unavailable") {
         expect(widget.querySelector("header")).toBeNull();
-        expect(screen.getByText("Estimated context composition. Stale.")).not.toBeVisible();
+        expect(screen.getByText(`Estimated context composition. ${freshness}.`)).not.toBeVisible();
         expect(screen.queryByLabelText(/^Context freshness:/)).toBeNull();
       } else {
-        const visibleStatus = state === "updating" ? "Updating" : "Read unavailable";
-        expect(screen.getByLabelText(`Context freshness: ${visibleStatus}`)).toBeVisible();
+        expect(screen.getByLabelText("Context freshness: Read unavailable")).toBeVisible();
         expect(widget.querySelector("header")).not.toHaveTextContent("Stale");
       }
       expect(widget).toHaveAccessibleDescription(`Estimated context composition. ${freshness}.`);
@@ -298,15 +297,26 @@ describe("accessible capacity composition", () => {
     "keeps never-known %s unavailable, not Free capacity",
     (state) => {
       render(<CockpitContextComposition sample={{ state }} />);
-      expect(
-        screen.getByLabelText(
-          `Context freshness: ${state === "updating" ? "Unavailable · Updating" : "Unavailable"}`,
-        ),
-      ).toBeVisible();
+      expect(screen.getByLabelText("Context freshness: Unavailable")).toBeVisible();
+      const widget = screen.getByRole("region");
+      expect(widget.querySelector("header")).not.toHaveTextContent("Updating");
+      expect(widget).toHaveAccessibleDescription(
+        state === "updating" ? "Unavailable · Updating" : "Unavailable",
+      );
       expect(row("Unavailable")).toHaveTextContent("—");
       expect(document.querySelectorAll("rect[data-category]")).toHaveLength(0);
       expect(document.querySelectorAll(".cockpit-context-placeholder")).toHaveLength(1);
       expect(rows()).toEqual(["Unavailable—"]);
+    },
+  );
+  it.each([null, { state: "updating", capacity: NaN, occupied: 0 }] as const)(
+    "keeps missing or malformed aggregates unavailable without a visible updating suffix: %s",
+    (sample) => {
+      render(<CockpitContextComposition sample={sample} />);
+      expect(screen.getByLabelText("Context freshness: Unavailable")).toBeVisible();
+      expect(screen.getByRole("region").querySelector("header")).not.toHaveTextContent("Updating");
+      expect(rows()).toEqual(["Unavailable—"]);
+      expect(document.querySelector(".cockpit-context-placeholder")).toBeInTheDocument();
     },
   );
   it("shows accepted zero, scaling, Free zero and true overflow without losing numeric truth", () => {
@@ -315,6 +325,12 @@ describe("accessible capacity composition", () => {
     expect(document.querySelectorAll("rect[data-category]")).toHaveLength(1);
     expect(document.querySelector("rect[data-category='empty']")).toHaveAttribute("width", "120");
     expect(document.querySelector("rect[data-category='empty']")).toHaveAttribute("height", "100");
+    view.rerender(<CockpitContextComposition sample={{ ...known(0), state: "updating" }} />);
+    expect(rows()).toEqual(["Free100.0%"]);
+    expect(screen.getByRole("region").querySelector("header")).toBeNull();
+    expect(screen.getByRole("region")).toHaveAccessibleDescription(
+      "Estimated context composition. Updating.",
+    );
     view.rerender(<CockpitContextComposition sample={known(10000, "x".repeat(80000))} />);
     expect(rows()).toEqual(["Free90.0%", "Instructions10.0%"]);
     expect(document.querySelector(".cockpit-context-exception")).toBeNull();
