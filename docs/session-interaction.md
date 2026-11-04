@@ -94,7 +94,8 @@ supported images are pasted; existing draft text and text-only paste remain unch
 Partial/late preparation cannot leak attachments into another session. Previews and
 composer files stay disposable after send, including failed sends. Mixed text/image
 submissions keep a display-only image count on their originating user-input activity;
-prompt text, recall and native image transport stay unchanged. Image-only entries
+inline questionnaire replies consume the same pending image snapshot without changing
+the unrelated composer text. Prompt text, recall and native image transport stay unchanged. Image-only entries
 retain their existing single count label; legacy/resumed entries need no count metadata.
 
 Native sending creates independent validated source copies before adding structured
