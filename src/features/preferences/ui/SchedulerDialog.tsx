@@ -26,6 +26,13 @@ const STORAGE_CAUSES = {
   "numeric-overflow": "Allocation overflow",
   "proof-unavailable-or-incomplete": "Scratch proof unavailable or incomplete",
   cancelled: "Cancelled",
+  "no-work": "No roots due; reused measurements keep their original ages",
+  "unsafe-descendant": "Unsafe descendant isolated; other roots continue",
+  "overlapping-root": "Overlapping physical roots rejected",
+  "device-changed": "Physical device changed",
+  "io-error": "Filesystem I/O error; safe readings retained",
+  "catalog-error": "Catalog incomplete",
+  "cache-invalid": "Invalid derived checkpoint rejected",
 } as const;
 function timestamp(value: number | null | undefined) {
   return value == null ? "—" : new Date(value).toLocaleString();
@@ -144,9 +151,33 @@ function JobRow({ row }: { row: SchedulerRow }) {
                 : STORAGE_CAUSES[row.latest.attempt.storageUsage.cause]}
               . Stage: {row.latest.attempt.storageUsage.stage};{" "}
               {row.latest.attempt.storageUsage.steps.toLocaleString()} work steps this cycle,{" "}
-              {row.latest.attempt.storageUsage.coveredSteps.toLocaleString()} in this sweep;{" "}
-              {row.latest.attempt.storageUsage.sharedInodes.toLocaleString()} shared identities,{" "}
+              {row.latest.attempt.storageUsage.coveredSteps.toLocaleString()}{" "}
+              {row.latest.attempt.storageUsage.refresh
+                ? "in the longest active root cursor"
+                : "in this sweep"}
+              ; {row.latest.attempt.storageUsage.sharedInodes.toLocaleString()} shared identities,{" "}
               {row.latest.attempt.storageUsage.unresolvedShared.toLocaleString()} unresolved.
+              {row.latest.attempt.storageUsage.refresh && (
+                <>
+                  {" "}
+                  {row.latest.attempt.storageUsage.refresh.mode}:{" "}
+                  {row.latest.attempt.storageUsage.refresh.discovered} roots;{" "}
+                  {row.latest.attempt.storageUsage.refresh.refreshed} refreshed,{" "}
+                  {row.latest.attempt.storageUsage.refresh.reused} reused,{" "}
+                  {row.latest.attempt.storageUsage.refresh.removed} removed,{" "}
+                  {row.latest.attempt.storageUsage.refresh.pending} pending,{" "}
+                  {row.latest.attempt.storageUsage.refresh.deferred} lifecycle hints deferred.
+                  Cache: {row.latest.attempt.storageUsage.refresh.cacheState}.
+                  {row.latest.attempt.storageUsage.refresh.cacheWriteError &&
+                    " Cache write failed; measurements remain memory-only."}
+                  {row.latest.attempt.storageUsage.refresh.diagnostics.map((diagnostic) => (
+                    <span key={diagnostic.rootId}>
+                      {" "}
+                      {diagnostic.rootId}: {diagnostic.cause}.
+                    </span>
+                  ))}
+                </>
+              )}
               {row.latest.attempt.storageUsage.churnObserved &&
                 " Descendant churn observed; safe samples retained."}
               {row.latest.attempt.storageUsage.sampling === "best-effort-v1" &&

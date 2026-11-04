@@ -77,8 +77,9 @@ checkpoints stop subsequent traversal. `get_storage_usage` copies memory only.
 `useStorageUsage` reads that snapshot at the app lifetime (five seconds after each
 completed read), rejects disposed/foreign/older-generation IO, and writes only
 `workspace.storageUsage`. This is the single frontend fact projection, not another
-scan scheduler or navigation owner. Native passive reads derive staleness after
-ten minutes without a completed observation; transport failure retains prior facts
+scan scheduler or navigation owner. Versioned root facts use native lifecycle-aware
+monotonic deadlines; legacy facts retain the ten-minute staleness rule.
+Transport failure retains prior facts
 with explicit stale treatment. Each row now separates value observation time and
 quality from its latest actual attempt and bounded reasons. Skipped rows remain
 unknown (Not measured), not zero; a successfully measured empty/missing optional
@@ -88,15 +89,35 @@ with its original observation time; otherwise it publishes the newest available
 partial interval sample, not the maximum of samples. Missing/unsafe new values can
 retain an earlier reading, never manufacture a fresh zero. Partial values are not
 lower bounds on current allocation. Retained or
-ten-minute-old row values are explicitly stale even if another row is recent.
+overdue row values are explicitly stale even if another root is recent.
 
-Five traversal units advance round-robin within and across bounded cycles, including
-shallow catalog discovery and the interior of one oversized directory. The tmp unit
-measures both scratch categories together. Directory streams stay owned by the
-serialized worker, not passive readers; completed/skipped rows acquire neither a
-new attempt nor an observation timestamp. A small scope can finish one walk in a
-cycle; larger scopes continue at the same completion-delayed cadence.
-There is no manual refresh, catch-up queue or durable measurement history.
+T1566 partitions shallow discovery containers/remainders and independently admitted
+checkout, task, artifact and scratch roots. Containers own their own blocks/loose
+entries; delegated samples own descendants. Main/worktree admission is unchanged:
+non-checkout leftovers are not newly included. One serialized owner advances at
+most eight root cursors in fair 1,024-step slices, with resumable catalog and large
+directory frontiers. Completed roots are reused without traversal or timestamp
+renewal; no pane gesture, passive getter or UI timer schedules work.
+
+Canonical task metadata and physically bound existing worktree receipts provide
+bounded hints only. Active roots age after 15min, unknown owners after 6h and closed
+roots after 24h. Closure offers one persisted 30min final-refresh window; reopening
+makes the root dirty. Missing/malformed hints are unknown, not evidence of a new
+closure episode. Periodic traversal catches changes missed by hints/directory
+mtime. Hints do not change membership, registration, permissions or retention.
+
+An owned `storage-usage-cache` under native app support stores bounded derived
+measurements, not a traversable history. Schema, accounting/admission policy,
+physical scratch definition, selected workspace and configured physical roots bind
+the namespace. Hydration is historical until current admission; incompatible or
+corrupt data is ignored. SHA-256-protected generations alternate between two atomic
+slots, retaining a valid prior slot on write/sync/rename failure. A nonblocking writer
+lease prevents conforming writers from racing. At most four reserved slot files
+(8MiB payload each), one bounded replacement and lock/header overhead are retained;
+old derived scopes may be evicted. Unknown files/aliases are never adopted. Memory-only
+cache failure is separate from scan failure and retries with 5min–1h backoff without
+rescanning solely for persistence. No measured-content writes, database, retention
+executor, new watch, manual refresh or catch-up queue is introduced.
 
 Canonical transport category order: **Main repos**, **Worktrees**, **Task files**
 (`epics/`), **Artifacts** (`artifacts/`), **Disposable scratches**, **Other scratches**.
@@ -130,9 +151,12 @@ hidden/ignored/build/dependency data using `st_blocks * 512`, deduplicating devi
 inode across the observation. Multi-link non-directory blocks use a bounded ledger
 and the earliest canonical category (Disposable before Other within tmp), independent
 of work priority or filesystem entry order on stable trees. The bounded ledger uses
-the first known-shared allocation sample, transferring that stored amount to the
-earliest observed category even when later blocks/link counts differ. Known shared
-identities remain deduplicated after link demotion to one. Single-link occurrences
+the earliest surviving root sample sequence, independently of root key/work priority,
+transferring that stored amount to the earliest canonical surviving category even
+when later blocks/link counts differ. Committed and staged global recognition keeps
+known shared identities deduplicated after link demotion to one. Replacing/removing
+one root transactionally replaces only its memberships; opaque root totals are not
+summed. Ambiguous birth/type identity is withheld with bounded participant co-refresh. Single-link occurrences
 are not retained: promotion after an earlier single-link sample, unseen links and
 inode reuse can over- or under-count a mutable interval. This uncertainty is accepted
 best effort, not exact mutable-tree deduplication. Shared allocation is published only
@@ -143,8 +167,10 @@ Unresolved shared blocks are omitted with an explicit reason; no extra paths are
 Each transient epoch is one bounded descriptor-relative walk, with no equal-sweep
 or quiet-interval publication gate. Ordinary additions/deletions and allocation,
 stamp or link-count changes do not restart it. Proven descriptor-relative NotFound
-on an enumerated descendant skips that entry while retaining the parent cursor;
-other IO errors remain failures. A finite walk can complete during activity; arbitrary
+on an enumerated descendant skips that entry while retaining the parent cursor.
+A vanished live descendant closes only its frames; valid ancestors/siblings continue.
+Unsafe replacement/device boundaries remain explicit, distinct from genuine I/O
+failures; no invalid old descriptor grants a fresh admission. A finite walk can complete during activity; arbitrary
 unbounded insertion has no termination guarantee. Physical directory identity/type,
 root placement and retained parent-child links are revalidated between yields and
 at stream completion/admission; no seek cookie alone establishes containment.
@@ -156,20 +182,21 @@ equality, an atomic snapshot, a lower bound or adversarial same-user filesystem 
 or presented as one contemporaneous total. This is not exclusive APFS
 clone/snapshot accounting or a reclaimable-space promise. Overlapping roots are
 unavailable. Missing optional roots are empty; unsafe/unreadable/overflowed roots
-are not zero. A cycle allows 60 seconds and 2,000,000 work steps (entries plus root/EOF/discovery
-steps), with depth 128. Each sweep allows 32,000,000 steps: this supports stable scopes
-larger than one cycle, not arbitrarily large trees. Retained resources are capped at
-160 directory streams, 4096-byte paths, 262,144 directory identities and 262,144 shared
-non-directory identities; ordinary single-link files add no retained per-file state.
-The shared table's measured maximum allocation envelope is under 57 MiB, plus a
-bounded directory set and path frontier. Physical scratch recognition adds no
-proof inventory, pre-scan or retained per-path membership ledger. Resource/depth/allocation/admission
-failures stay explicit errors, not complete totals or unlimited queues. OS descriptor
-limits can refuse an otherwise admitted deep scope. Reasons distinguish time/entry
-limits, unfinished coverage, physical boundary changes, split/shared uncertainty and genuine errors. The display
-no longer invokes the separate proof transport; 60 seconds is still a cooperative
-cycle limit, not a hard end-to-end deadline. A filesystem call already in progress may finish before
-cancellation. Results are transient, not a durable disk history.
+are not zero. The first cold/rebuilt-scope opportunity allows 10M work steps/120s;
+maintenance allows 500k/10s, including up to 4,096 shallow catalog steps. Steps count
+entries/root/EOF/discovery/hint work, not every filesystem syscall. These are
+cooperative limits: an in-progress filesystem call can finish before cancellation.
+Root cursors continue across opportunities, with a 32M-step per-root ceiling.
+Global caps are 4,096 root records/2MiB descriptor paths, 160 streams, depth128 and
+4,096-byte paths; committed/staged directory pools each cap at 262,144. Committed
+shared identities/memberships cap at 65,536/131,072, plus one 65,536-member staging
+pool. RAII indexes release staging on every drop/error/cancel. Ordinary single-link
+files retain no per-file state. Component refusal can precede the conservative
+192MiB storage-owner allocation envelope; it is not whole-app RSS certification.
+Cache decode/encode/counts are separately bounded. Pressure, numeric/depth/admission
+errors and OS descriptor refusal retain explicit incomplete/unknown/error facts,
+never complete totals or unlimited queues. Physical scratch recognition adds no
+proof inventory, pre-scan or deletion authority.
 
 Six decorative bars share a finite linear scale based on the largest displayed
 reading, not disk capacity. Values are right-aligned outside every bar track;
@@ -177,8 +204,10 @@ unknown dashed tracks remain distinct from measured zero. Stale row and heading
 captions remain visible; Retained row and Partial row/heading captions are omitted
 without replacement text. Quality styling and accessible diagnostic facts remain
 unchanged. Hovering a known value shows its short relative
-calculation age from that value's observation, including retained values; unavailable
-provenance does not invent an age. There is no rendered timestamp history. The former About disclosure is removed
+calculation age from that value's observation, including retained values. Versioned
+multi-root values use the oldest contribution, identify mixed-age/historical samples
+and qualify detected/future-clock uncertainty rather than claiming a fresh calculation.
+Unavailable provenance does not invent an age. There is no rendered timestamp history. The former About disclosure is removed
 without replacement help UI (T1538); per-row accessible values retain quality and
 bounded reason labels. The scope, scale and accounting definitions above still apply.
 

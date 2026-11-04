@@ -24,6 +24,13 @@ const REASONS: Record<string, string> = {
   "filesystem-changed": "Coverage changed; reading incomplete",
   "proof-changed": "Scratch proof changed",
   "resource-bound": "Resource limit",
+  "cache-verification-pending": "Historical cache; identity verification pending",
+  "shared-links-uncertain": "Mixed-time shared allocation uncertainty",
+  "unsafe-descendant": "Replaced descendant; safe siblings retained",
+  "device-changed": "Device changed",
+  "io-error": "Filesystem I/O error",
+  "overlapping-root": "Overlapping roots rejected",
+  "measurement-clock-changed": "Measurement clock changed; age uncertain",
 };
 
 function validBytes(bytes: number | null | undefined): bytes is number {
@@ -88,7 +95,17 @@ export function StorageUsageFooter() {
       bytes === null ? "" : retained ? "Retained" : old ? "Stale" : partial ? "Partial" : "";
     const reasons = (row?.reasons ?? []).map((reason) => REASONS[reason] ?? "Incomplete");
     const value = bytes === null ? "Not measured" : formatAllocated(bytes);
-    const age = bytes === null ? undefined : calculationAge(observed, now);
+    const calculated = bytes === null ? undefined : calculationAge(observed, now);
+    const provenance = row?.provenance?.version === 1 ? row.provenance : undefined;
+    const age = provenance?.clockUncertain
+      ? "Measurement clock changed; age uncertain"
+      : provenance && typeof observed === "number" && observed > now
+        ? "Measurement clock is ahead; refresh due"
+        : calculated && provenance
+          ? `Oldest sample: ${calculated.toLowerCase()}${provenance.oldestAt !== provenance.newestAt ? "; mixed-age root estimates" : ""}${provenance.historicalRoots ? "; historical cache awaiting verification" : ""}`
+          : calculated;
+    if (snapshot?.refresh?.cacheWriteError)
+      reasons.push("Cache write failed; current measurements are memory-only");
     return { label, index, bytes, partial, retained, old, quality, reasons, value, age };
   }).sort((a, b) => {
     // Order only display rows: native tuple positions remain category identities.

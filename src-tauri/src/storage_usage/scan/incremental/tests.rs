@@ -1,6 +1,8 @@
 use super::*;
 use std::fs;
 use std::os::unix::fs::{symlink, MetadataExt};
+#[cfg(test)]
+mod localized;
 
 struct Fixture {
     _temp: tempfile::TempDir,
@@ -741,6 +743,22 @@ fn supported_scale_resource_sample() {
         assert_eq!(cycle.outcome, "incomplete");
     }
     let elapsed = start.elapsed().as_millis();
+    // The baseline has no lifecycle/cache distinction: even unchanged closed
+    // content is enumerated again at every maintenance opportunity.
+    let mut repeated = Vec::new();
+    for _ in 0..3 {
+        let mut steps = 0;
+        for _ in 0..10_000 {
+            let cycle = f.cycle(&mut session, 257);
+            steps += cycle.steps;
+            if cycle.outcome == "success" {
+                break;
+            }
+        }
+        assert_eq!(steps, work);
+        repeated.push(steps);
+    }
+    eprintln!("storage full-rescan baseline: cold_steps={work} stable_closed_cycles={repeated:?} active_and_closed_policy=identical");
     let after = usage();
     let (complete, cycles) = result.expect("scale fixture converges");
     assert_eq!(allocations(&complete.rows), allocations(&f.reference()));
