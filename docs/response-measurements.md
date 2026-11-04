@@ -139,7 +139,7 @@ timing region centers reported Total in a five-category donut, with Model wait �
 Model stream → Tool execute → Idle → Unknown duration legend (T1495). The regions sit alongside
 one another when panel width permits, then reflow as whole regions before squeezing
 metric columns. Numeric values stay on one line; the intrinsic-width legend keeps
-labels and durations together without stretching them across the panel (T1500).
+labels and durations with normalized percentages together without stretching them across the panel (T1500).
 Very narrow panels reflow whole groups and use two metric columns.
 Idle is shown only in timing, not duplicated as a scalar. Total first and Response remain collected but are no longer
 rendered. Short hints remain available by pointer/focus without explanatory disclosures;
@@ -398,8 +398,15 @@ Legacy/missing coverage shows known categories unavailable and all valid Total a
 Invalid attempted known components or Total leave Unknown unavailable; known overruns
 are never shrunk to fit Total. Unknown is derived, not a fifth live phase or saved value. Idle includes completed connected
 operator waits only; a pending wait never grows the Idle value or slice. The center keeps the reported Total and existing duration format.
-Concise pointer/focus hints and the chart's accessible description retain the measurement basis without explanatory disclosures
-or per-tick live announcements. Legend labels and values remain readable without color.
+Each actual positive arc offers its category, duration and normalized percentage on hover;
+the corresponding focusable legend row offers the same disclosure and category meaning.
+Escape, blur and pointer leave dismiss it; changing data discards stale disclosure.
+Percentages use the displayed sum, not reported Total, with one decimal place and
+`<0.1%` for positive shares below rounding precision. Rounding need not sum to 100%.
+The chart's accessible description retains the measurement basis without per-tick live
+announcements. Legend labels and values remain readable without color. Subtle boundaries
+are bounded by adjacent arc lengths so they do not erase tiny slices; a single 100% ring
+has no artificial boundary.
 
 Only complete valid components and a positive valid Total can show the muted note.
 Both `abs(wait + stream + tool + idle + unknown - total) >= 60_000` milliseconds AND
@@ -415,7 +422,10 @@ differs by 12s (~0.879%), so no note appears. With 1m 18s completed Idle, shares
 the four-category sum of 24m 15s and the note reports 1m 30s (6.6%); reported Total
 stays 22m 45s. Measurements are never adjusted to fit the chart.
 
-Measured zeros remain zero; unavailable/invalid values remain unavailable. Positive
+Exactly-zero valid durations have no legend row; positive sub-second durations remain
+visible even when the unchanged formatter shows `0s`. Unavailable/invalid values remain
+visible as unavailable, not zero. Durations without safe shares have no invented
+percentage. All-zero data leaves only the neutral ring and unchanged center Total. Positive
 Idle alone with no positive remainder draws a real 100% slice. Incomplete/invalid supplied
 components (including missing Idle) use a neutral ring; absent legacy coverage with valid
 positive Total draws a real 100% Unknown slice. All-zero displayed values use the neutral

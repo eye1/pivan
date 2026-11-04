@@ -101,7 +101,7 @@ fn wide_checkout_catalog_and_shared_links_converge_above_cycle_budget_and_refres
 }
 
 #[test]
-fn later_budget_does_not_make_verified_earlier_shared_owner_partial() {
+fn later_budget_does_not_make_completed_earlier_shared_owner_partial() {
     let f = Fixture::new();
     fs::write(f.repos.join("main/shared"), vec![4; 4096]).unwrap();
     fs::hard_link(f.repos.join("main/shared"), f.trees.join("repo/task/link")).unwrap();
@@ -113,10 +113,7 @@ fn later_budget_does_not_make_verified_earlier_shared_owner_partial() {
     let mut independent = false;
     for _ in 0..1000 {
         let cycle = f.cycle(&mut session, 5);
-        if cycle.stage == "verifying"
-            && cycle.rows[0].status == "complete"
-            && cycle.rows[1].status != "complete"
-        {
+        if cycle.rows[0].status == "complete" && cycle.rows[1].status != "complete" {
             assert_eq!(cycle.rows[0].allocated_bytes, reference[0].allocated_bytes);
             independent = true;
         }
@@ -128,7 +125,7 @@ fn later_budget_does_not_make_verified_earlier_shared_owner_partial() {
 }
 
 #[test]
-fn churn_at_live_cursor_and_completed_file_allocation_is_invalidated_then_stabilizes() {
+fn additions_and_completed_leaf_allocation_changes_preserve_the_walk() {
     let f = Fixture::new();
     for i in 0..30 {
         fs::write(f.workspace.join(format!("epics/file-{i}")), b"x").unwrap();
@@ -136,18 +133,12 @@ fn churn_at_live_cursor_and_completed_file_allocation_is_invalidated_then_stabil
     let mut session = Session::default();
     f.cycle(&mut session, 8);
     fs::write(f.workspace.join("epics/inserted"), b"new").unwrap();
-    let invalid = f.cycle(&mut session, 8);
-    assert_eq!(invalid.cause, "filesystem-changed");
-    assert_eq!(invalid.stage, "invalidated");
-    assert_eq!(session.frame_count(), 0);
+    let progress = f.cycle(&mut session, 8);
+    assert_ne!(progress.stage, "invalidated");
+    assert!(progress.covered_steps > 8);
     f.finish(&mut session, 9);
-    // Modify an already completed leaf without changing its parent directory mtime.
-    loop {
-        f.cycle(&mut session, 9);
-        if session.baseline.is_some() {
-            break;
-        }
-    }
+    // Start a new interval then change a leaf without changing parent mtime.
+    f.cycle(&mut session, 9);
     let before = fs::metadata(f.workspace.join("epics"))
         .unwrap()
         .mtime_nsec();
@@ -158,17 +149,58 @@ fn churn_at_live_cursor_and_completed_file_allocation_is_invalidated_then_stabil
             .mtime_nsec(),
         before
     );
-    let mut invalidated = false;
     for _ in 0..100 {
         let cycle = f.cycle(&mut session, 9);
-        invalidated |= cycle.cause == "filesystem-changed";
+        assert_ne!(cycle.stage, "invalidated");
         if cycle.outcome == "success" {
             break;
         }
     }
-    assert!(invalidated);
     let (stable, _) = f.finish(&mut session, 9);
     assert_eq!(allocations(&stable.rows), allocations(&f.reference()));
+}
+
+#[test]
+fn ordinary_descendant_churn_finishes_without_a_quiet_cycle() {
+    let f = Fixture::new();
+    let root = f.workspace.join("epics");
+    for i in 0..80 {
+        fs::write(root.join(format!("file-{i}")), vec![1; 4096]).unwrap();
+    }
+    let mut session = Session::default();
+    let mut previous_steps = 0;
+    let mut completed = false;
+    for i in 0..200 {
+        // Mutate between every bounded yield, including allocation-only writes.
+        fs::write(root.join("changing"), vec![2; 4096 * (1 + i % 4)]).unwrap();
+        let transient = root.join(format!("arrival-{i}"));
+        fs::write(&transient, b"new").unwrap();
+        if i > 0 {
+            fs::remove_file(root.join(format!("arrival-{}", i - 1))).unwrap();
+        }
+        let cycle = f.cycle(&mut session, 7);
+        assert_ne!(
+            cycle.stage, "invalidated",
+            "ordinary churn discarded progress"
+        );
+        assert_ne!(cycle.outcome, "failure", "{}", cycle.cause);
+        if i > 0 {
+            assert!(cycle.churn_observed);
+        }
+        assert!(cycle.covered_steps > previous_steps);
+        previous_steps = cycle.covered_steps;
+        if cycle.outcome == "success" {
+            completed = true;
+            break;
+        }
+    }
+    assert!(completed, "finite active-churn walk must complete");
+    let (stable, _) = f.finish(&mut session, 7);
+    assert_eq!(allocations(&stable.rows), allocations(&f.reference()));
+    fs::remove_file(root.join("changing")).unwrap();
+    let (lower, _) = f.finish(&mut session, 7);
+    assert!(lower.rows[2].allocated_bytes < stable.rows[2].allocated_bytes);
+    eprintln!("native churn smoke: bounded_steps=7 completed_steps={previous_steps} continuous_between_yield_add_remove_write=true fresh_stable_bytes={:?} decreasing_refresh_bytes={:?} os={}", stable.rows[2].allocated_bytes, lower.rows[2].allocated_bytes, std::env::consts::OS);
 }
 
 #[test]
@@ -504,20 +536,14 @@ fn frame_bound_releases_streams_and_io_errors_stay_failures() {
 }
 
 #[test]
-fn changed_links_replacement_and_schedule_variation_cannot_mix_epochs() {
+fn link_creation_and_leaf_replacement_are_interval_samples_across_schedules() {
     let f = Fixture::new();
     let source = f.repos.join("main/shared");
     fs::write(&source, vec![9; 8192]).unwrap();
     let mut session = Session::default();
     f.cycle(&mut session, 0);
     session.next_unit = 4;
-    for _ in 0..50 {
-        f.cycle(&mut session, 1);
-        if session.baseline.is_some() {
-            break;
-        }
-    }
-    assert!(session.baseline.is_some());
+    f.cycle(&mut session, 7);
     fs::hard_link(&source, f.workspace.join("epics/new-link")).unwrap();
     let mut invalidated = false;
     for _ in 0..100 {
@@ -527,7 +553,7 @@ fn changed_links_replacement_and_schedule_variation_cannot_mix_epochs() {
             break;
         }
     }
-    assert!(invalidated);
+    assert!(!invalidated);
     for budget in [1, 7, 37] {
         let (result, _) = f.finish(&mut session, budget);
         assert_eq!(allocations(&result.rows), allocations(&f.reference()));
@@ -536,6 +562,147 @@ fn changed_links_replacement_and_schedule_variation_cannot_mix_epochs() {
     fs::write(&source, vec![8; 4096]).unwrap();
     let (result, _) = f.finish(&mut session, 7);
     assert_eq!(allocations(&result.rows), allocations(&f.reference()));
+}
+
+#[test]
+fn known_shared_mutation_and_link_demotion_use_first_sample_without_underflow() {
+    let f = Fixture::new();
+    let source = f.workspace.join("epics/shared");
+    fs::write(&source, vec![3; 8192]).unwrap();
+    let link = f.workspace.join("tmp/link");
+    fs::hard_link(&source, &link).unwrap();
+    let file = File::open(&source).unwrap();
+    let first = Node::file(&file).unwrap();
+    let bytes = first.blocks.unwrap();
+    let mut session = Session {
+        rows: std::array::from_fn(|_| Category::empty()),
+        ..Session::default()
+    };
+    session.record(&link, first, 5, true).unwrap();
+    fs::write(&source, vec![4; 32768]).unwrap();
+    fs::remove_file(&link).unwrap();
+    let changed = Node::file(&file).unwrap();
+    assert_eq!(changed.links, 1);
+    assert_ne!(changed.blocks, first.blocks);
+    session.record(&source, changed, 2, true).unwrap();
+    session.record(&source, changed, 2, true).unwrap();
+    assert_eq!(session.shared.len(), 1);
+    assert!(session.churn_observed);
+    assert_eq!(session.shared_bytes, [0, 0, bytes, 0, 0, 0]);
+    assert_eq!(session.shared_counts, [0, 0, 1, 0, 0, 0]);
+    assert_eq!(session.rows[2].allocated_bytes, Some(0));
+}
+
+#[test]
+fn vanished_enumerated_entry_keeps_parent_cursor_and_remaining_entries() {
+    let f = Fixture::new();
+    let root = f.workspace.join("epics");
+    fs::write(root.join("vanished"), b"gone").unwrap();
+    fs::write(root.join("survivor"), vec![2; 4096]).unwrap();
+    let mut session = Session::default();
+    f.cycle(&mut session, 0);
+    session.step(2).unwrap(); // Pin the epics stream.
+    let frame = session.units[2].frames.pop().unwrap();
+    fs::remove_file(root.join("vanished")).unwrap();
+    session.visit(2, frame, "vanished".into()).unwrap();
+    assert_eq!(session.units[2].frames.len(), 1);
+    assert!(session.churn_observed);
+    let (done, _) = f.finish(&mut session, 3);
+    assert_eq!(allocations(&done.rows), allocations(&f.reference()));
+}
+
+#[test]
+fn replaced_live_directory_is_failed_without_discarding_unrelated_progress() {
+    let f = Fixture::new();
+    for i in 0..20 {
+        fs::write(f.workspace.join(format!("epics/file-{i}")), b"x").unwrap();
+    }
+    let mut session = Session::default();
+    f.cycle(&mut session, 8);
+    let old = f.workspace.join("old-epics");
+    fs::rename(f.workspace.join("epics"), &old).unwrap();
+    fs::create_dir(f.workspace.join("epics")).unwrap();
+    let cycle = f.cycle(&mut session, 3);
+    assert_eq!(cycle.outcome, "failure");
+    assert_eq!(cycle.rows[2].allocated_bytes, None);
+    assert!(cycle.rows[2].attempted);
+    assert!(cycle.rows[2].reasons.contains(&"filesystem-changed"));
+    assert!(cycle.covered_steps >= 8);
+    assert!(session
+        .units
+        .iter()
+        .filter(|u| u.category == 2)
+        .all(|u| u.frames.is_empty()));
+    // A subsequent fresh interval can safely measure the new root.
+    for _ in 0..100 {
+        if session.restart {
+            break;
+        }
+        f.cycle(&mut session, 7);
+    }
+    let (done, _) = f.finish(&mut session, 7);
+    assert_eq!(allocations(&done.rows), allocations(&f.reference()));
+}
+
+#[test]
+fn deferred_shared_completion_publishes_even_without_another_step_in_that_row() {
+    let f = Fixture::new();
+    for i in 0..40 {
+        fs::write(f.repos.join(format!("main/file-{i}")), b"x").unwrap();
+    }
+    let source = f.workspace.join("tmp/shared");
+    fs::write(&source, vec![1; 8192]).unwrap();
+    fs::hard_link(&source, f._temp.path().join("outside-link")).unwrap();
+    let mut session = Session::default();
+    let mut deferred = false;
+    for _ in 0..200 {
+        let cycle = f.cycle(&mut session, 1);
+        deferred |= session.units.iter().any(|u| u.category == 5 && u.done)
+            && cycle.rows[5].status == "partial";
+        if cycle.outcome == "success" {
+            assert!(deferred);
+            assert!(
+                cycle.rows[5].attempted,
+                "newly resolved value must reach merge_category"
+            );
+            assert_eq!(allocations(&cycle.rows), allocations(&f.reference()));
+            return;
+        }
+    }
+    panic!("deferred shared owner never completed");
+}
+
+#[test]
+fn failed_shared_transfer_keeps_ledger_consistent_and_numeric_limits_fail_closed() {
+    let f = Fixture::new();
+    let mut node = Node::file(&pin(&f.workspace.join("epics")).unwrap()).unwrap();
+    node.directory = false;
+    node.regular = true;
+    node.links = 2;
+    node.blocks = Some(512);
+    let mut session = Session {
+        rows: std::array::from_fn(|_| Category::empty()),
+        ..Session::default()
+    };
+    session.record(Path::new("/shared"), node, 5, true).unwrap();
+    session.shared_bytes[0] = MAX_BYTES;
+    assert_eq!(
+        session.record(Path::new("/overflow"), node, 0, true),
+        Err("numeric-overflow")
+    );
+    assert_eq!(session.shared_bytes[5], 512);
+    assert_eq!(session.shared_counts[5], 1);
+    assert_eq!(session.shared[&node.identity()].owner, 5);
+    session.shared_bytes[0] = 0;
+    session.record(Path::new("/safe"), node, 0, true).unwrap();
+    assert_eq!(session.shared_bytes[5], 0);
+    node.links = 1;
+    node.inode += 1;
+    node.blocks = Some(MAX_BYTES + 1);
+    assert_eq!(
+        session.record(Path::new("/huge"), node, 2, true),
+        Err("numeric-overflow")
+    );
 }
 
 #[test]

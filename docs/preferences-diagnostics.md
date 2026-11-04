@@ -196,13 +196,19 @@ explanations change presentation only, not either job's execution or safety rule
 
 **Storage usage estimates** (`storage-usage`, T1512) is a distinct native read-only
 job: initial observation, then five minutes after completion, with one cancellable
-bounded cycle across workspace generations. Useful budget-limited or verification
+bounded cycle across workspace generations. Useful budget-limited traversal
 progress is **Incomplete**, not Failure or a complete total. Success requires all six
-raw categories verified complete; IO/admission/resource/depth/numeric errors remain
+raw categories to finish estimated coverage; ordinary descendant churn does not
+invalidate it or require two equal sweeps. IO/admission/resource/depth/numeric errors remain
 Failure, unavailable scratch proof remains Unavailable, and cancellation is neutral.
-Captured `storageUsage` detail belongs to the exact attempt/generation: collection or
-verification stage, primary stopping cause, cycle/sweep work counts, shared identities
-and unresolved ownership count. It is never inferred from elapsed seconds or a later
+Captured `storageUsage` detail belongs to the exact attempt/generation: collection
+stage, primary stopping cause, cycle/walk work counts, shared identities and unresolved
+ownership count. Optional `sampling: best-effort-v1` distinguishes current interval
+semantics; optional `churnObserved` reports positively observed metadata/shared changes
+or vanished descendants, never proof that all mutation was detected. Scheduler calls
+current completion estimated coverage and explains mixed-time/link-transition limits,
+not a verified equality or lower bound. Missing historical sampling keeps legacy
+verification/invalidation interpretation and never fabricates churn. It is never inferred from elapsed seconds or a later
 Files snapshot. Missing legacy detail stays explicitly unavailable; malformed detail
 is rejected by the typed transport. These storage-only facts do not reclassify
 heartbeat, validation, cleanup or any other job. Files and Scheduler reads cannot request scans. See

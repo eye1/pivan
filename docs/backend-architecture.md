@@ -362,8 +362,12 @@ monotonic cooldown, generation rejection and bounded in-memory snapshots.
 `storage_usage/scan.rs` owns metadata-only allocated-block traversal, no-follow
 physical containment, mount rejection, disjoint category attribution and physical
 hard-link deduplication. Its `scan/incremental.rs` helper retains bounded fair DFS
-streams and shared/directory identities on the worker, compares two independently
-reopened metadata sweeps and invalidates changed physical coverage. Generation changes,
+streams and shared/directory identities on the worker. One finite walk publishes
+best-effort interval samples despite ordinary descendant churn, without equal-sweep
+gating; root/parent-child physical identity, no-follow and device guards still reject
+unsafe coverage. Known shared identities use their first allocation sample and
+canonical attribution; link transitions before an identity enters the bounded ledger
+remain explicit mixed-time uncertainty, not exact atomic accounting. Generation changes,
 clear and shutdown discard that state even while the owner is waiting. Passive
 snapshots never contain the frontier or ledger. It consumes source-browser domain checkout-depth policy,
 not browser mutation/watch ports. Configured roots come from native composition;

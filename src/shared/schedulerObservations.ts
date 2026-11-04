@@ -1,9 +1,14 @@
 type ExecutionOutcome = "success" | "failure" | "cancelled" | "unavailable" | "incomplete";
 interface StorageAttempt {
+  /** Missing on legacy strict-sweep attempts. */
+  sampling?: "best-effort-v1";
+  /** Positive observation only, never a claim that all mutation was detected. */
+  churnObserved?: boolean;
   stage: "collecting" | "verifying" | "complete" | "invalidated";
   cause:
     | "complete"
     | "verification-pending"
+    | "coverage-pending"
     | "entry-budget"
     | "time-budget"
     | "filesystem-changed"
@@ -206,7 +211,7 @@ export const SCHEDULER_JOBS = [
     owner: "native",
     schedule: "Initial; 5 min after completion",
     description:
-      "Read-only allocated-block estimates for configured checkouts and selected-workspace data. One bounded cycle at a time; incomplete cycles retain progress for later cycles. Attempt details distinguish limits, verification, churn and errors without changing other jobs. Opening Files or Scheduler never requests a scan.",
+      "Read-only best-effort allocated-block estimates for configured checkouts and selected-workspace data, not atomic totals or reclaimable space. One bounded cycle at a time; incomplete cycles retain progress for later cycles. Attempt details distinguish limits, physical boundary changes and errors without changing other jobs. Opening Files or Scheduler never requests a scan.",
   },
   {
     id: "retention",
