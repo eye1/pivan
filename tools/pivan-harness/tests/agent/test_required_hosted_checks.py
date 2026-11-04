@@ -121,7 +121,7 @@ def test_same_provider_matrix_at_both_merge_entrypoints(tmp_path, monkeypatch, c
     request["mergeDelegation"] = {"state": "granted", "headSha": fixture.head, "baseBranch": "main", "version": 1}
     data = canonical()
     path.write_text(json.dumps(data))
-    monkeypatch.setattr(mod, "gh_json", provider.query)
+    monkeypatch.setattr(mod, "_gh_json", provider.query)
     merged = {**current, "state": "MERGED", "mergeCommit": {"oid": fixture.head}, "mergedAt": "2026-11-04T00:00:00Z"}
     views = iter([current, merged])
     monkeypatch.setattr(mod, "pr_view_for_request", lambda _: next(views))
@@ -187,6 +187,47 @@ def test_paginated_complete_evidence_and_truncation():
     assert gate.pages(query, "fixture", "items") == items and len(calls) == 2
     with pytest.raises(gate.Gate, match="truncated"):
         gate.pages(lambda _: {"total_count": 101, "items": items[:99]}, "fixture", "items")
+
+
+def test_declared_conditional_na_is_not_skipped_required_success():
+    provider = Provider(workflow=True)
+    provider.pr["statusCheckRollup"][0]["name"] = "Harness tooling (Linux)"
+    provider.base = no_workflows(provider.pr)
+    base = provider.query
+    def query(args):
+        raw = base(args)
+        if "/check-runs" in args[1]:
+            raw["check_runs"][0].update(conclusion="skipped", app={"id": 1, "slug": "github-actions"},
+                details_url="https://github.com/example/fixture/actions/runs/20/job/200")
+        return raw
+    result = gate.evaluate(query, "example/fixture", PR)
+    assert result["state"] == "success", result
+    assert "Harness tooling (Linux)" in result["notApplicable"]
+    provider.inputs["tools/pivan-harness/runtime/agent/new.py"] = "d" * 40
+    assert gate.evaluate(query, "example/fixture", PR)["state"] == "failed"
+
+
+def test_changed_attempt_during_job_discovery_refuses():
+    provider = Provider(workflow=True)
+    base = provider.query
+    reads = 0
+    def query(args):
+        nonlocal reads
+        raw = base(args)
+        if args[1].endswith("actions/runs/20"):
+            reads += 1
+            if reads > 1: raw["run_attempt"] = 3
+        return raw
+    assert gate.evaluate(query, "example/fixture", PR)["state"] == "unknown"
+
+
+def test_merge_evaluation_never_uses_observer_cached_dtos(monkeypatch):
+    provider = Provider()
+    monkeypatch.setattr(mod, "gh_json", lambda _: pytest.fail("merge admission reused observer cache"))
+    monkeypatch.setattr(mod, "_gh_json", provider.query)
+    failed, pending = mod.merge_check_summary(PR, {"repository": {"owner": "example", "name": "fixture"}})
+    assert failed == pending == []
+    assert any("/rules/branches/" in call for call in provider.calls)
 
 
 def test_provider_source_mismatch_never_counts_as_success():

@@ -172,7 +172,7 @@ def declared_coverage(query, repository, pr, inputs, pending, failed):
         refuse("current-head workflow/run/attempt identity mismatch")
     # Query current detail, not an older list entry after a rerun began.
     fresh = query(["api", f"{prefix}/actions/runs/{run['id']}"])
-    for field in ("id", "head_sha", "head_branch", "event", "path", "run_attempt"):
+    for field in ("id", "head_sha", "head_branch", "event", "path", "run_attempt", "repository"):
         if not isinstance(fresh, dict) or fresh.get(field) != run.get(field):
             refuse("workflow changed during merge evaluation")
     if fresh.get("status") not in {"completed", "queued", "in_progress", "waiting", "requested", "pending"}:
@@ -190,6 +190,10 @@ def declared_coverage(query, repository, pr, inputs, pending, failed):
             refuse("mixed workflow job/head/attempt evidence")
     for name in sorted(expected):
         check_result([job for job in jobs if job.get("name") == name], name, pending, failed)
+    settled = query(["api", f"{prefix}/actions/runs/{run['id']}"])
+    if (not isinstance(settled, dict) or any(settled.get(field) != fresh.get(field) for field in
+            ("id", "head_sha", "head_branch", "event", "path", "run_attempt", "repository", "status", "conclusion"))):
+        refuse("current workflow attempt changed during job discovery")
     # N/A is classification/topology evidence, never a synthetic successful job.
     inactive = sorted((set(coverage.DOMAINS) | {"Scaffold ownership", "Release-note fragments"}) - expected)
     return {"checks": sorted(expected), "run": run["id"], "attempt": run["run_attempt"], "notApplicable": inactive}

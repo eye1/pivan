@@ -2002,7 +2002,8 @@ def pr_check_summary(item: dict[str, Any]) -> tuple[list[str], list[str]]:
 
 def merge_check_summary(pr: dict[str, Any], request: dict[str, Any]) -> tuple[list[str], list[str]]:
     repository = f"{request['repository']['owner']}/{request['repository']['name']}"
-    evidence = required_hosted_checks.evaluate(gh_json, repository, pr)
+    # Merge admission must not reuse the observer's invocation-local DTO cache.
+    evidence = required_hosted_checks.evaluate(_gh_json, repository, pr)
     if evidence["state"] == "unknown":
         raise RuntimeError(evidence["reason"])
     return ([evidence["reason"]] if evidence["state"] == "failed" else [],
@@ -2501,6 +2502,8 @@ def _observe_kanban(path: Path, *, allow_merge: bool, request_id: str | None,
         nonlocal original
         # Provider reads precede the short control lock, allowing revoke while
         # network I/O is queued. The final generation read linearizes admission.
+        if _PROVIDER_CACHE is not None:
+            _PROVIDER_CACHE.clear()
         pr = pr_view_for_request(request)
         failed, pending = merge_check_summary(pr, request)
         with operation_lock(path, name="remote-ci-control.lock"):
