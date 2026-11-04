@@ -190,7 +190,7 @@ class SourceCopyTests(unittest.TestCase):
 
     def test_regional_namespace_requires_one_ascii_dns_label(self):
         for region in ('', 'us-east-0', 'us-east-01', 'us-east', 'us_east-2', 'us--east-2',
-                       'us-east-2-extra', 'u-east-2', 'usa-east-2', 'üś-east-2',
+                       'us-east-2-extra', 'u-east-2', 'usa-east-2', 'üś-east-2', 'uK-east-2',
                        'aa-' + 'b' * 59 + '-1', 'aa-' + 'b' * 250 + '-1'):
             host = region + '.ec2.archive.ubuntu.com'
             with self.subTest(host=host), self.assertRaises(deps.SetupError) as error:
@@ -204,6 +204,7 @@ class SourceCopyTests(unittest.TestCase):
     def test_regional_hosts_retain_uri_suite_and_trust_refusals(self):
         uri = 'https://us-east-2.ec2.archive.ubuntu.com/ubuntu/'
         invalid_uris = (uri.replace('https:', 'ftp:'), uri.replace('/ubuntu/', '/other/'),
+                        uri.replace('us-east-2', 'uK-east-2'),
                         uri.replace('https://', 'https://user:password@'),
                         uri.replace('https://', 'https://@'), uri.replace('.com/', '.com:443/'),
                         uri.replace('.com/', '.com:0/'), uri + '?token=secret', uri + '#secret')

@@ -64,7 +64,10 @@ def ubuntu_uri(uri: str) -> bool:
             host = parsed.hostname if re.fullmatch(r"[a-z0-9.-]{1,253}", parsed.hostname) else "invalid"
             raise SetupError("unsupported-source", "ubuntu-host-" + host)
         return False
-    if (parsed.scheme not in ("http", "https") or parsed.username is not None or parsed.password is not None
+    # urlsplit lowercases Unicode Kelvin sign to ASCII k in hostname; validate
+    # the raw authority too so normalization cannot admit non-ASCII DNS labels.
+    if (not parsed.netloc.isascii() or parsed.scheme not in ("http", "https")
+            or parsed.username is not None or parsed.password is not None
             or parsed.port is not None or parsed.path.rstrip("/") != "/ubuntu"
             or parsed.query or parsed.fragment):
         raise SetupError("unsupported-source", "uri-shape")
