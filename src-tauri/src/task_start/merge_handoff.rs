@@ -287,6 +287,15 @@ mod tests {
         let ack: Value = serde_json::from_slice(&output.stdout).unwrap();
         assert_eq!(ack["status"], "acknowledged", "{ack}");
         assert_eq!(ack["control"]["control"]["version"], 2);
+        let provider_reads = std::fs::read_to_string(root.join("provider-reads.jsonl")).unwrap();
+        for endpoint in [
+            "/protection",
+            "/rules/branches/",
+            "/git/trees/",
+            "/check-runs",
+        ] {
+            assert!(provider_reads.contains(endpoint), "{provider_reads}");
+        }
         assert_eq!(
             ack["control"]["control"]["history"][0]["origin"],
             "task-session"

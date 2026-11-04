@@ -9,6 +9,7 @@ sys.path[:0] = [str(PACKAGE), str(PACKAGE / "runtime/agent"), str(PACKAGE / "tes
 import app_interface as app
 from test_rh_kanban_remote_ci import mod, canonical
 from terminal_gate_facts import owner
+from hosted_check_fixtures import no_workflows
 
 
 def setup(root):
@@ -46,6 +47,14 @@ def main():
         return original_load(relative)
     app.load_domain = load
     mod.pr_view_for_request = lambda *_args, **_kwargs: json.loads((root / "pr.json").read_text())
+    # Native admission still crosses the real hosted-success evaluator. Replace
+    # its provider I/O too, never query live GitHub for example/fixture.
+    provider = no_workflows(json.loads((root / "pr.json").read_text()))
+    def query(args):
+        with (root / "provider-reads.jsonl").open("a") as out:
+            out.write(json.dumps(args) + "\n")
+        return provider(args)
+    mod._gh_json = query
     def merge(args):
         assert "--match-head-commit" in args and "--admin" not in args
         with (root / "merges.jsonl").open("a") as out: out.write(json.dumps(args) + "\n")
