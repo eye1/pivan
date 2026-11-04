@@ -313,6 +313,16 @@ def test_provider_gates_no_mutation(fixture, overrides):
     assert fixture.git(fixture.primary, 'rev-parse', 'HEAD') == fixture.before
 
 
+def test_protection_pending_refusal_remains_distinguishable_for_exact_handoff(fixture):
+    code, report = fixture.invoke(PR_OVERRIDES=json.dumps({
+        'mergeStateStatus': 'BLOCKED',
+        'statusCheckRollup': [{'name': 'required', 'status': 'IN_PROGRESS', 'conclusion': None}],
+    }))
+    assert code == 1 and not fixture.merges()
+    assert report['merge']['hostedChecks']['state'] == 'pending'
+    assert 'required status checks pending' in report['merge']['reason']
+
+
 def test_head_movement_on_fresh_recheck(fixture):
     code, report = fixture.invoke(MODE='move-on-recheck', PR_OVERRIDES=json.dumps({'headRefOid': 'f' * 40}))
     assert code == 1 and not fixture.merges()

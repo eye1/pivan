@@ -100,12 +100,17 @@ def view(repo, repository, number, head, base):
     return pr
 
 
-def merge_gates(pr):
+def merge_gates(pr, *, discovering_checks=False):
     if pr["state"] != "OPEN" or pr.get("isDraft") is not False:
         raise Refusal("PR is closed or draft")
     if pr.get("reviewDecision") not in {"", "APPROVED"}:
         raise Refusal("PR review is required, adverse or unknown")
-    if pr.get("mergeStateStatus") not in {"CLEAN", "UNSTABLE", "HAS_HOOKS"}:
+    allowed = {"CLEAN", "UNSTABLE", "HAS_HOOKS"}
+    if discovering_checks:
+        # BLOCKED may be only pending required checks. Classify that refusal
+        # before rejecting independent protection; never mutate in this mode.
+        allowed.add("BLOCKED")
+    if pr.get("mergeStateStatus") not in allowed:
         raise Refusal("PR conflict/protection/unknown mergeability gate")
     checks = pr.get("statusCheckRollup")
     if not isinstance(checks, list):
@@ -237,13 +242,13 @@ def main(argv=None):
         pr = view(repo, repository, number, args.head, args.base)
         already = pr["state"] == "MERGED"
         if not already:
-            merge_gates(pr)
+            merge_gates(pr, discovering_checks=True)
             # Fresh identity/gate check directly before the sole head-bound mutation.
             pr = view(repo, repository, number, args.head, args.base)
             if pr["state"] == "MERGED":
                 already = True
             else:
-                merge_gates(pr)
+                merge_gates(pr, discovering_checks=True)
                 evidence = hosted_gate(repo, repository, pr)
                 result["merge"]["hostedChecks"] = evidence
                 if evidence["state"] != "success":
