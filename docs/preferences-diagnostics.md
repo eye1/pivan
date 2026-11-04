@@ -104,15 +104,16 @@ Short isolated live smoke verifies presentation, not a real-time six-hour soak.
 
 ### Separate Pi/tools footprint (T1525)
 
-Memory details adds a smaller **Pi + tools** physical-footprint aggregate with its own
-measurement age, explicitly **not included in total**. Copy values and accessible
+Memory details adds a smaller **Pi + tools** physical-footprint aggregate, explicitly
+**not included in total**. Its measurement age is tracked independently but not displayed;
+the upper age describes the primary footprint. Copy values and accessible
 text match it; the toolbar and chart remain backend + verified WebContent only.
 It covers this native app's live direct Pi roots and currently attached descendants,
 not other apps, unrelated children, detached tools or historical spawn ownership.
 The sum is per-process footprint, not unique system-wide memory. A verified empty
 tree shows zero; incomplete, denied, changed, over-budget or older/malformed payloads
 show unavailable, never a partial sum. A failed request clears the secondary value;
-a pending/aged retained observation exposes its own age and pending/stale status.
+a pending/aged retained observation exposes its pending/stale status.
 Primary cache replay/failure does not suppress a fresh independent secondary result.
 
 The existing serialized request/cadence owns collection: one reused table plus one
@@ -306,11 +307,15 @@ it. It never invokes a job and is only for disposable smoke, not native executio
 
 ## Scheduled cleanup settings (T1569)
 
-Settings presents four whole-hour expiration fields and an explicit acknowledged save.
-`uiPrefs.cleanup` is the single native snapshot/request/error projection; only unsaved
-numeric text is component-local. Typed services validate native responses, thunks reject
-late read acknowledgments and prevent reads/parallel commands from retiring a pending
-save. Fresh reads never invent defaults after failure. Native atomic revision-checked
+Settings presents four whole-hour expiration fields and saves changed, valid policies
+after a short typing pause. A dismissal flushes a valid pending draft; writes are
+serialized against the latest acknowledged revision. A reopened form waits for an
+outstanding save before editing its snapshot. Errors stop automatic retry and offer
+an error-only reload; a new edit is required after recovery. `uiPrefs.cleanup` is the
+single native snapshot/request/error projection; only unsaved numeric text is
+component-local. Typed services validate native responses, thunks reject late read
+acknowledgments and prevent reads/parallel commands from retiring a pending save.
+Fresh reads never invent defaults after failure. Native atomic revision-checked
 persistence is installation-wide, independent of workspace selection or browser storage.
 Opening, reloading and saving only perform configuration IO, never retention start/stop
 or a sweep. Each ordinary helper sweep reads one immutable snapshot; changed settings

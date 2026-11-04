@@ -46,6 +46,7 @@ async function expectCompactDetails() {
   expect(tooltip.querySelectorAll(".memory-metric")).toHaveLength(2);
   expect(tooltip.querySelectorAll(".memory-secondary")).toHaveLength(1);
   const secondary = tooltip.querySelector(".memory-secondary")!.textContent;
+  expect(secondary).not.toMatch(/measured .* ago/i);
   const expected = [caption, ...values, secondary].join("\n");
   expect(expected.split("\n")).toHaveLength(4);
   fireEvent.click(screen.getByRole("button", { name: /Copy values|Copied/ }));
@@ -125,7 +126,7 @@ describe("MemoryIndicator", () => {
     await act(async () => {});
     expect(indicator()).toHaveTextContent(/^96M$/);
     expect(details().querySelector(".memory-secondary")).toHaveTextContent(
-      "Pi + tools 320M · measured 0s ago · not included in total",
+      "Pi + tools 320M · not included in total",
     );
     const firstY = details().querySelector("circle")!.getAttribute("cy");
     mockGetMemorySnapshot.mockImplementation(() =>
@@ -152,17 +153,21 @@ describe("MemoryIndicator", () => {
       );
     render(<MemoryIndicator />);
     await act(async () => {});
-    expect(details().querySelector(".memory-secondary")).toHaveTextContent("measured 20s ago");
+    expect(details().querySelector(".memory-details-caption")).toHaveTextContent("measured 0s ago");
+    expect(details().querySelector(".memory-secondary")).toHaveTextContent(
+      "Pi + tools 320M · not included in total",
+    );
+    await expectCompactDetails();
     await advance();
     expect(details()).toHaveTextContent("Physical footprint — measured 1m 0s ago");
     expect(details().querySelector(".memory-secondary")).toHaveTextContent(
-      "640M · measured 0s ago",
+      "640M · not included in total",
     );
     expect(details().querySelector("polyline")).toBeNull();
     await advance();
     expect(indicator()).toHaveTextContent("96Mstale");
     expect(details().querySelector(".memory-secondary")).toHaveTextContent(
-      "960M · measured 0s ago",
+      "960M · not included in total",
     );
     expect(details().querySelector("circle, polyline")).toBeNull();
     await expectCompactDetails();
@@ -209,7 +214,7 @@ describe("MemoryIndicator", () => {
     await expectCompactDetails();
   });
 
-  it("exposes independent age while pending/hidden, clears on rejection/identity reset and recovers", async () => {
+  it("retains independent pending warnings while hidden, clears on rejection/identity reset and recovers", async () => {
     let reject!: (reason: Error) => void;
     mockGetMemorySnapshot
       .mockResolvedValueOnce(snapshot({ piMemory: piMemory() }))
@@ -224,22 +229,35 @@ describe("MemoryIndicator", () => {
     await act(async () => {});
     await advance();
     expect(details().querySelector(".memory-secondary")).toHaveTextContent(
-      "measured 1m 0s ago; collection pending",
+      "320M; collection pending · not included in total",
     );
     mounted.rerender(<MemoryIndicator visible={false} />);
     await advance(120_000);
     mounted.rerender(<MemoryIndicator />);
     expect(details().querySelector(".memory-secondary")).toHaveTextContent(
-      "measured 3m 0s ago; collection pending",
+      "320M; collection pending · not included in total",
     );
     await act(async () => reject(new Error("offline")));
     expect(details().querySelector(".memory-secondary")).toHaveTextContent("unavailable");
     await advance();
     expect(details().querySelector(".memory-secondary")).toHaveTextContent(
-      "320M · measured 0s ago",
+      "320M · not included in total",
     );
     await advance();
     expect(details().querySelector(".memory-secondary")).toHaveTextContent("unavailable");
+    await expectCompactDetails();
+  });
+
+  it("marks an aged independent Pi observation stale without displaying its age", async () => {
+    mockGetMemorySnapshot.mockResolvedValue(
+      snapshot({ piMemory: piMemory({ measuredAtMs: Date.now() - 61_000 }) }),
+    );
+    render(<MemoryIndicator />);
+    await act(async () => {});
+    expect(details().querySelector(".memory-details-caption")).toHaveTextContent("measured 0s ago");
+    expect(details().querySelector(".memory-secondary")).toHaveTextContent(
+      "Pi + tools 320M; stale · not included in total",
+    );
     await expectCompactDetails();
   });
 
