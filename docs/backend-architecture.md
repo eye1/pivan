@@ -369,6 +369,11 @@ helpers own shallow catalog/remainder discovery, transactional shared accounting
 canonical lifecycle hints and bounded two-slot persistence. Physical bindings,
 checksum/generation and schema/semantics isolate cache scopes; historical hydration
 must be re-admitted, and write/lease failure preserves valid memory/older disk data.
+Optional bounded `cacheError` stage/cause codes distinguish binding, lease contention,
+serialization/payload/allocation, eviction and filesystem stages without raw paths or OS logs.
+Root diagnostics may include process-local failure stage/resource limit; historical hydrated
+errors retain their cause but may lack those details. These additions change neither cache
+schema/encoding nor admission, caps, retry scheduling or safe previous-slot recovery.
 One finite per-root walk publishes
 best-effort interval samples despite ordinary descendant churn, without equal-sweep
 gating; root/parent-child physical identity, no-follow and device guards still reject

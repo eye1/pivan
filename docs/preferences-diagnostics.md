@@ -132,8 +132,8 @@ process-memory frontend facts every two seconds **only while open**, using a com
 read loop. Reads, opening, Close and Escape have no scheduler, preference, sync, cleanup,
 merge or worker capability. It never mounts Git's effectful background projection.
 
-Rows use a fixed interest order: Remote CI → workspace state validation → automatic
-workspace Git → artifact Drive backup → read-only storage estimates → task worktree/scratch cleanup →
+Rows use a fixed interest order: workspace state validation → automatic workspace Git →
+Remote CI → artifact Drive backup → task worktree/scratch cleanup → read-only storage estimates →
 stale dev-process cleanup → native lifecycle heartbeat → memory sampling → **Task launch queue**.
 Conditional quiet-turn checks appear inside **Quiet-turn status checks**, with no Network
 recovery job (T1573). Current activity, latest result and timestamps never move or hide rows:
@@ -213,13 +213,19 @@ explanations change presentation only, not either job's execution or safety rule
 
 **Storage usage estimates** (`storage-usage`, T1512/T1566) is a distinct native
 measured-content-read-only job with owned derived-cache writes: initial observation, then five minutes after completion, with one cancellable
-bounded cycle across workspace generations. Useful budget-limited traversal
-progress is **Incomplete**, not Failure or a complete total. Success requires all six
-raw categories to finish estimated coverage; ordinary descendant churn does not
-invalidate it or require two equal sweeps. IO/admission/resource/depth/numeric errors remain
-Failure; historical unavailable scratch proof remains Unavailable, and cancellation
-is neutral. Compatible complete cached roots can be reused without traversal;
-Success is not proof of a new measurement of every root.
+bounded cycle across workspace generations. Raw budget-limited traversal outcome remains
+**incomplete**, not failure or a complete total. For best-effort v1 attempts with valid
+refresh facts and ordinary complete/no-work/coverage/budget causes, storage-only presentation
+says **Completed** or **Completed with warnings**: execution is separate from coverage.
+Pending roots, retained root errors, shared uncertainty and persistence degradation remain
+visible outside the initially collapsed **Storage diagnostics**. The exact raw outcome,
+stage/work/cursor/shared counts and opaque root causes live inside that keyboard-operable
+disclosure, which survives polling; modal focus/Close/Escape remain unchanged.
+Raw success requires all six categories to finish estimated coverage; ordinary descendant
+churn does not invalidate it or require two equal sweeps. IO/admission/resource/depth/numeric
+failures remain Failure, unavailable remains Unavailable, and cancellation is neutral.
+Legacy or contradictory facts keep conservative raw wording. Compatible complete cached
+roots can be reused without traversal; Completed is not proof of remeasurement or unchanged contents.
 Captured `storageUsage` detail belongs to the exact attempt/generation: collection
 stage, primary stopping cause, cycle/walk work counts, shared identities and unresolved
 ownership count. Optional `sampling: best-effort-v1` distinguishes current interval
@@ -237,7 +243,15 @@ Only valid v1 best-effort bootstrap facts admit up to 10M steps; maintenance cap
 500k and legacy detail retains its prior 2M bound. Cache write/lease degradation is
 separate from traversal failure: valid memory/previous disk samples remain usable,
 and the owner retries persistence without demanding a rescan. Root IDs expose no
-paths, task text, credentials or control authority. Files and Scheduler reads cannot request scans. See
+paths, task text, credentials or control authority. Optional `cacheError` distinguishes
+binding/lease, serialization, payload/allocation bounds, eviction and filesystem write/sync/
+rename/directory-sync stages. Optional root `stage` and `resourceLimit` identify start/walk/
+commit/catalog and the bounded resource surface. Absent historical fields mean detail is
+unavailable, not no failure; these process-local diagnostics do not change cache encoding.
+A payload-bound or persistent resource-bound fixture can fail repeatedly until pressure
+changes; no universal convergence is promised. Root failures retain policy-age retry,
+while safe peers continue. Inspect cause/stage before changing scope; do not inflate caps
+or erase a valid prior slot. Files and Scheduler reads cannot request scans. See
 [Files storage estimates](workspace-browsing.md#files-storage-estimates-t1512).
 
 `shared/schedulerObservations.ts` owns the framework-free observation contract, bounded

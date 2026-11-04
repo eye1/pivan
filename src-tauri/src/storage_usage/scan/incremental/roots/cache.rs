@@ -86,7 +86,13 @@ impl Faults {
 impl Faults {
     fn check(&self, point: &str) -> Result<(), &'static str> {
         if self.point == Some(point) {
-            Err("cache-write-error")
+            Err(match point {
+                "write" => "cache-write",
+                "sync" => "cache-sync",
+                "rename" => "cache-rename",
+                "directory-sync" => "cache-directory-sync",
+                _ => "cache-write",
+            })
         } else {
             Ok(())
         }
@@ -100,6 +106,7 @@ pub(super) struct Cache {
     base: String,
     pub state: &'static str,
     pub write_error: bool,
+    pub last_error: Option<&'static str>,
     pending: bool,
     retry_at: Option<Instant>,
     failures: u8,
@@ -134,11 +141,14 @@ struct Bounded(Vec<u8>);
 impl Write for Bounded {
     fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
         if self.0.len().saturating_add(b.len()) > MAX_PAYLOAD {
-            return Err(std::io::Error::other("cache payload bound"));
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::FileTooLarge,
+                "cache payload bound",
+            ));
         }
-        self.0
-            .try_reserve(b.len())
-            .map_err(|_| std::io::Error::other("cache allocation bound"))?;
+        self.0.try_reserve(b.len()).map_err(|_| {
+            std::io::Error::new(std::io::ErrorKind::OutOfMemory, "cache allocation bound")
+        })?;
         self.0.extend_from_slice(b);
         Ok(b.len())
     }
@@ -223,6 +233,7 @@ impl Cache {
             base,
             state: "cold",
             write_error: false,
+            last_error: None,
             pending: false,
             retry_at: None,
             failures: 0,
@@ -378,6 +389,7 @@ impl Cache {
         }
         let result = self.write(records, cancelled);
         self.write_error = result.is_err();
+        self.last_error = result.as_ref().err().copied();
         if result.is_ok() {
             self.pending = false;
             self.state = "persisted";
@@ -403,13 +415,13 @@ impl Cache {
         if cancelled.load(Ordering::Acquire) {
             return Err("cancelled");
         }
-        self.bound()?;
+        self.bound().map_err(|_| "cache-binding")?;
         let lease = file_at(
             &self.directory,
             &c"writer.lock".to_owned(),
             libc::O_CREAT | libc::O_RDWR,
         )
-        .map_err(|_| "cache-write-error")?;
+        .map_err(|_| "cache-lease-open")?;
         if unsafe { libc::flock(lease.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
             return Err("cache-writer-busy");
         }
@@ -433,31 +445,41 @@ impl Cache {
                 records,
             },
         )
-        .map_err(|_| "cache-write-error")?;
+        .map_err(|error| match error.io_error_kind() {
+            Some(std::io::ErrorKind::FileTooLarge) => "cache-payload-bound",
+            Some(std::io::ErrorKind::OutOfMemory) => "cache-allocation-bound",
+            _ => "cache-serialization",
+        })?;
         // The global nonblocking lease excludes every other conforming writer.
         // Strongly named regular orphan temps can therefore be evicted safely.
-        self.evict()?;
+        self.evict().map_err(|error| {
+            if error == "cache-directory-bound" {
+                error
+            } else {
+                "cache-eviction"
+            }
+        })?;
         let temp = CString::new(format!("{}.cache.{}.tmp", self.base, std::process::id()))
-            .map_err(|_| "cache-write-error")?;
+            .map_err(|_| "cache-temp-open")?;
         let mut file = file_at(
             &self.directory,
             &temp,
             libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL,
         )
-        .map_err(|_| "cache-write-error")?;
+        .map_err(|_| "cache-temp-open")?;
         let result = (|| {
             self.fault("write")?;
             file.write_all(MAGIC)
                 .and_then(|_| file.write_all(&generation.to_le_bytes()))
                 .and_then(|_| file.write_all(&digest(generation, &bytes.0)))
                 .and_then(|_| file.write_all(&bytes.0))
-                .map_err(|_| "cache-write-error")?;
+                .map_err(|_| "cache-write")?;
             self.fault("sync")?;
-            file.sync_all().map_err(|_| "cache-write-error")?;
+            file.sync_all().map_err(|_| "cache-sync")?;
             if cancelled.load(Ordering::Acquire) {
                 return Err("cancelled");
             }
-            self.bound()?;
+            self.bound().map_err(|_| "cache-binding")?;
             self.fault("rename")?;
             if cancelled.load(Ordering::Acquire) {
                 return Err("cancelled");
@@ -471,10 +493,12 @@ impl Cache {
                 )
             } != 0
             {
-                return Err("cache-write-error");
+                return Err("cache-rename");
             }
             self.fault("directory-sync")?;
-            self.directory.sync_all().map_err(|_| "cache-write-error")?;
+            self.directory
+                .sync_all()
+                .map_err(|_| "cache-directory-sync")?;
             Ok(())
         })();
         if result.is_err() && self.bound().is_ok() {
@@ -558,5 +582,22 @@ impl Cache {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn payload_bound_is_distinct_from_serialization_and_stops_before_disk_writes() {
+        let mut payload = Bounded(Vec::new());
+        let value = "x".repeat(MAX_PAYLOAD);
+        let error = serde_json::to_writer(&mut payload, &value).unwrap_err();
+        assert_eq!(
+            error.io_error_kind(),
+            Some(std::io::ErrorKind::FileTooLarge)
+        );
+        assert!(payload.0.len() <= MAX_PAYLOAD);
     }
 }

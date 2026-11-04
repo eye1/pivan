@@ -1,4 +1,30 @@
 type ExecutionOutcome = "success" | "failure" | "cancelled" | "unavailable" | "incomplete";
+export const STORAGE_CACHE_ERRORS = [
+  "cache-binding",
+  "cache-lease-open",
+  "cache-writer-busy",
+  "cache-generation-bound",
+  "cache-payload-bound",
+  "cache-allocation-bound",
+  "cache-serialization",
+  "cache-eviction",
+  "cache-directory-bound",
+  "cache-temp-open",
+  "cache-write",
+  "cache-sync",
+  "cache-rename",
+  "cache-directory-sync",
+  "cancelled",
+] as const;
+export const STORAGE_RESOURCE_LIMITS = [
+  "path",
+  "streams",
+  "directories",
+  "shared",
+  "steps",
+  "allocation",
+  "accounting",
+] as const;
 export interface StorageRefreshFacts {
   version: 1;
   mode: "bootstrap" | "maintenance";
@@ -8,9 +34,15 @@ export interface StorageRefreshFacts {
   removed: number;
   pending: number;
   deferred: number;
-  diagnostics: { rootId: string; cause: string }[];
+  diagnostics: {
+    rootId: string;
+    cause: string;
+    stage?: "start" | "walk" | "commit" | "catalog";
+    resourceLimit?: (typeof STORAGE_RESOURCE_LIMITS)[number];
+  }[];
   cacheState: string;
   cacheWriteError: boolean;
+  cacheError?: (typeof STORAGE_CACHE_ERRORS)[number];
 }
 interface StorageAttempt {
   /** Missing on legacy strict-sweep attempts. */
@@ -57,6 +89,32 @@ interface JobAttempt {
     error: string | null;
   };
 }
+/** Presentation only; never mutates the raw outcome or claims complete coverage. */
+export function storageExecutionLabel(attempt: JobAttempt): string | null {
+  const detail = attempt.storageUsage;
+  const refresh = detail?.refresh;
+  if (
+    !detail ||
+    detail.sampling !== "best-effort-v1" ||
+    !refresh ||
+    !["success", "incomplete"].includes(attempt.outcome ?? "") ||
+    !["complete", "no-work", "entry-budget", "time-budget", "coverage-pending"].includes(
+      detail.cause,
+    ) ||
+    !["collecting", "complete"].includes(detail.stage)
+  )
+    return null;
+  const warnings =
+    attempt.outcome === "incomplete" ||
+    refresh.pending > 0 ||
+    refresh.diagnostics.length > 0 ||
+    detail.unresolvedShared > 0 ||
+    refresh.cacheWriteError ||
+    refresh.cacheError !== undefined ||
+    !["persisted", "loaded", "cold"].includes(refresh.cacheState);
+  return warnings ? "Completed with warnings" : "Completed";
+}
+
 export interface JobObservation {
   jobId: string;
   workspaceRoot: string | null;
@@ -187,15 +245,8 @@ export function createObservationRegistry(retiredLimit = 32) {
   };
 }
 
-/** Static interest order, not execution priority: CI, state/Git, diagnostics, queue/session. */
+/** Static interest order, not execution priority: state/Git, CI, diagnostics, queue/session. */
 export const SCHEDULER_JOBS = [
-  {
-    id: "remote-ci",
-    label: "Remote CI monitor",
-    owner: "native",
-    schedule: "Immediate; minimum 60s while task-linked requests exist",
-    description: "Execution health is separate from observed CI verdicts.",
-  },
   {
     id: "local-check",
     label: "Workspace state validation",
@@ -212,6 +263,13 @@ export const SCHEDULER_JOBS = [
     description: "One cleanup-then-pull job. Explicit Git requests are not automatic runs.",
   },
   {
+    id: "remote-ci",
+    label: "Remote CI monitor",
+    owner: "native",
+    schedule: "Immediate; minimum 60s while task-linked requests exist",
+    description: "Execution health is separate from observed CI verdicts.",
+  },
+  {
     id: "artifact-backup",
     label: "Artifact Drive backup",
     owner: "native",
@@ -220,20 +278,20 @@ export const SCHEDULER_JOBS = [
       "Opt-in selected-workspace folder copy with verified replacement, no remote deletion. Configure in Settings; dialog reads never request a backup.",
   },
   {
-    id: "storage-usage",
-    label: "Storage usage estimates",
-    owner: "native",
-    schedule: "Initial; 5 min after completion",
-    description:
-      "Read-only best-effort allocated-block estimates for configured checkouts and selected-workspace data, not atomic totals or reclaimable space. One bounded cycle at a time; incomplete cycles retain progress for later cycles. Attempt details distinguish limits, physical boundary changes and errors without changing other jobs. Opening Files or Scheduler never requests a scan.",
-  },
-  {
     id: "retention",
     label: "Task worktree, scratch and origin cleanup",
     owner: "native",
     schedule: "Immediate at open/resume; hourly after completion",
     description:
       "Automatically removes eligible source worktrees, scratch and origin-only feature branches using the installation-wide periods saved in App Settings, measured from current canonical Closed at. Defaults: worktrees and positively registered disposable scratch six hours; evidence, default and unclassified scratch and origin branches seven days, under independent safety rules. Each sweep captures its periods; saving settings does not run or accelerate cleanup. Missing or invalid closure dates retain resources. Local branch refs and whole workspace folders are preserved. Success may mean nothing was eligible to remove.",
+  },
+  {
+    id: "storage-usage",
+    label: "Storage usage estimates",
+    owner: "native",
+    schedule: "Initial; 5 min after completion",
+    description:
+      "Allocated-space estimates, not atomic totals or reclaimable space. Reused roots keep their original measurement times. Opening Files or Scheduler never requests a scan.",
   },
   {
     id: "process-cleanup",
@@ -349,13 +407,16 @@ export function projectSchedulerRows(
             ? "Running"
             : active.length
               ? latest
-                ? {
+                ? ((definition.id === "storage-usage"
+                    ? storageExecutionLabel(latest.attempt)
+                    : null) ??
+                  {
                     success: "Success",
                     failure: "Failure",
                     incomplete: "Incomplete",
                     cancelled: "Cancelled",
                     unavailable: "Unavailable",
-                  }[latest.attempt.outcome ?? "unavailable"]
+                  }[latest.attempt.outcome ?? "unavailable"])
                 : "Never run"
               : "Inactive",
     };

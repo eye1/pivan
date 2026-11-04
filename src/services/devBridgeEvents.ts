@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import type { StorageSmokeScenario } from "../lib/schedulerObservations";
 import type { RenderingRequest } from "../lib/renderingStatus";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
@@ -51,7 +52,7 @@ export type DevBridgeCommand = RequestFields &
         workspaceRoot?: string;
         enabled?: boolean;
       }
-    | { type: "scheduler-smoke" }
+    | { type: "scheduler-smoke"; storageScenario?: StorageSmokeScenario }
     | { type: "get-state" }
     | { type: "get-window-bounds" }
     | {

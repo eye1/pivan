@@ -588,9 +588,12 @@ export function useDevBridge() {
         case "scroll-selector":
           return scrollSelector(command);
         case "scheduler-smoke":
-          return seedSchedulerSmoke(store.getState().workspace.summary?.root ?? null)
+          return seedSchedulerSmoke(
+            store.getState().workspace.summary?.root ?? null,
+            command.storageScenario,
+          )
             ? { ok: true, fixture: "Fact-only presentation fixtures; no jobs executed" }
-            : fail("Scheduler smoke is development-only");
+            : fail("Scheduler smoke is development-only and requires a known storage scenario");
         case "git-background-smoke":
           return handleGitBackgroundSmoke(command, store, dispatch);
         case "get-state":

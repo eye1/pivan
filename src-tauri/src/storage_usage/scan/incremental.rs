@@ -87,6 +87,8 @@ pub(in super::super) struct Session {
     frame_limit: Option<usize>,
     directory_limit: Option<usize>,
     shared_limit: Option<usize>,
+    // Bounded diagnostic only; never changes resource admission or raw cause.
+    resource_limit: Option<&'static str>,
 }
 
 impl Session {
@@ -131,6 +133,7 @@ impl Session {
         self.restart = false;
         self.changed = false;
         self.churn_observed = false;
+        self.resource_limit = None;
     }
     fn invalidate(&mut self) {
         self.units.clear(); // Release descriptors even while waiting for next cadence.
@@ -171,9 +174,12 @@ impl Session {
         if depth > MAX_DEPTH {
             return Err("depth-bound");
         }
-        if path.as_os_str().len() > MAX_PATH
-            || self.frame_count() >= self.frame_limit.unwrap_or(MAX_FRAMES)
-        {
+        if path.as_os_str().len() > MAX_PATH {
+            self.resource_limit = Some("path");
+            return Err("resource-bound");
+        }
+        if self.frame_count() >= self.frame_limit.unwrap_or(MAX_FRAMES) {
+            self.resource_limit = Some("streams");
             return Err("resource-bound");
         }
         let node = Node::file(&file).map_err(io_reason)?;
@@ -216,15 +222,24 @@ impl Session {
         count: bool,
     ) -> Result<(), &'static str> {
         if node.directory {
-            if self.directories.len() >= self.directory_limit.unwrap_or(MAX_DIRECTORIES)
-                || self.directories.try_reserve(1).is_err()
-            {
+            if self.directories.len() >= self.directory_limit.unwrap_or(MAX_DIRECTORIES) {
+                self.resource_limit = Some("directories");
+                return Err("resource-bound");
+            }
+            if self.directories.try_reserve(1).is_err() {
+                self.resource_limit = Some("allocation");
                 return Err("resource-bound");
             }
             if self.directories.contains(&node.identity()) {
                 return Err("unsafe-or-unreadable");
             }
-            self.directories.stage(node.identity())?;
+            self.directories
+                .stage(node.identity())
+                .inspect_err(|reason| {
+                    if *reason == "resource-bound" {
+                        self.resource_limit = Some("directories");
+                    }
+                })?;
             self.directories.insert(node.identity());
         }
         if !count {
@@ -252,16 +267,23 @@ impl Session {
                     self.shared_bytes[category] = total;
                 }
             } else {
-                if self.shared.len() >= self.shared_limit.unwrap_or(MAX_SHARED)
-                    || self.shared.try_reserve(1).is_err()
-                {
+                if self.shared.len() >= self.shared_limit.unwrap_or(MAX_SHARED) {
+                    self.resource_limit = Some("shared");
+                    return Err("resource-bound");
+                }
+                if self.shared.try_reserve(1).is_err() {
+                    self.resource_limit = Some("allocation");
                     return Err("resource-bound");
                 }
                 let total = self.shared_bytes[category]
                     .checked_add(bytes)
                     .filter(|n| *n <= MAX_BYTES)
                     .ok_or("numeric-overflow")?;
-                self.shared.stage(node.identity())?;
+                self.shared.stage(node.identity()).inspect_err(|reason| {
+                    if *reason == "resource-bound" {
+                        self.resource_limit = Some("shared");
+                    }
+                })?;
                 self.shared.insert(
                     node.identity(),
                     Shared {
@@ -467,6 +489,7 @@ impl Session {
         }
         let path = frame.path.join(name);
         if path.as_os_str().len() > MAX_PATH {
+            self.resource_limit = Some("path");
             return Err("resource-bound");
         }
         let (levels, depth, category) = (frame.levels, frame.depth, frame.category);
@@ -604,6 +627,7 @@ impl Session {
                 break;
             }
             if self.sweep_steps >= MAX_SWEEP_STEPS {
+                self.resource_limit = Some("steps");
                 cause = "resource-bound";
                 failure = true;
                 self.invalidate();

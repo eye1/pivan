@@ -1,0 +1,167 @@
+import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import {
+  projectSchedulerRows,
+  storageExecutionLabel,
+  type JobObservation,
+  type StorageRefreshFacts,
+} from "../shared/schedulerObservations";
+import { SchedulerDialog } from "../features/preferences/ui/SchedulerDialog";
+import { createTestStore, makeWorkspaceSummary } from "./factories/index";
+import { renderWithProviders } from "./test-utils";
+import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
+const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
+vi.mock("@tauri-apps/api/core", () => ({ invoke }));
+const refresh: StorageRefreshFacts = {
+  version: 1,
+  mode: "maintenance",
+  discovered: 3,
+  refreshed: 0,
+  reused: 3,
+  removed: 0,
+  pending: 0,
+  deferred: 0,
+  diagnostics: [],
+  cacheState: "persisted",
+  cacheWriteError: false,
+};
+function observation(
+  outcome: NonNullable<JobObservation["latest"]>["outcome"] = "success",
+  overrides: Partial<StorageRefreshFacts> = {},
+): JobObservation {
+  return {
+    jobId: "storage-usage",
+    workspaceRoot: "/storage-fixture",
+    instance: "workspace",
+    generation: 1,
+    active: true,
+    schedule: "fixture",
+    current: null,
+    latest: {
+      id: 2,
+      startedAt: 1000,
+      finishedAt: 2224,
+      outcome,
+      storageUsage: {
+        sampling: "best-effort-v1",
+        stage: "complete",
+        cause: "no-work",
+        steps: 0,
+        coveredSteps: 0,
+        sharedInodes: 0,
+        unresolvedShared: 0,
+        refresh: { ...refresh, ...overrides },
+      },
+    },
+  };
+}
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  invoke.mockReset();
+});
+it.each([
+  ["success", {}, "Completed"],
+  ["incomplete", { pending: 2 }, "Completed with warnings"],
+  [
+    "success",
+    { diagnostics: [{ rootId: "0:0:abcd", cause: "resource-bound" }] },
+    "Completed with warnings",
+  ],
+  [
+    "success",
+    { cacheState: "memory-only", cacheWriteError: true, cacheError: "cache-write" },
+    "Completed with warnings",
+  ],
+  ["success", { cacheState: "cache-unavailable" }, "Completed with warnings"],
+  ["failure", {}, "Failure"],
+  ["cancelled", {}, "Cancelled"],
+  ["unavailable", {}, "Unavailable"],
+] as const)(
+  "projects storage %s independently of coverage/persistence %j",
+  (outcome, overrides, expected) => {
+    const value = observation(outcome, overrides as Partial<StorageRefreshFacts>);
+    expect(
+      projectSchedulerRows([value], "/storage-fixture", true).find(
+        (row) => row.id === "storage-usage",
+      )!.state,
+    ).toBe(expected);
+    expect(value.latest!.outcome).toBe(outcome);
+    value.jobId = "retention";
+    expect(
+      projectSchedulerRows([value], "/storage-fixture", true).find((row) => row.id === "retention")!
+        .state,
+    ).toBe(outcome === "success" ? "Success" : outcome === "incomplete" ? "Incomplete" : expected);
+  },
+);
+it("keeps legacy/contradictory facts conservative, and current/inactive/collection status independent", () => {
+  const value = observation("incomplete");
+  const detail = value.latest!.storageUsage!;
+  delete detail.refresh;
+  expect(storageExecutionLabel(value.latest!)).toBeNull();
+  detail.refresh = refresh;
+  delete detail.sampling;
+  expect(storageExecutionLabel(value.latest!)).toBeNull();
+  detail.sampling = "best-effort-v1";
+  detail.cause = "io-error";
+  expect(storageExecutionLabel(value.latest!)).toBeNull();
+  value.current = { id: 3, startedAt: 3000, finishedAt: null, outcome: null };
+  const row = () =>
+    projectSchedulerRows([value], "/storage-fixture", true).find((r) => r.id === "storage-usage")!;
+  expect(row().state).toBe("Running");
+  value.active = false;
+  expect(row().state).toBe("Inactive");
+  expect(
+    projectSchedulerRows([value], "/storage-fixture", false).find((r) => r.id === "storage-usage")!
+      .state,
+  ).toBe("Unavailable");
+});
+it("shows warnings without technical counters, keeps disclosure across polling and preserves duration and passive reads", async () => {
+  vi.useFakeTimers();
+  const value = observation("incomplete", {
+    refreshed: 1,
+    reused: 2,
+    pending: 1,
+    cacheState: "memory-only",
+    cacheWriteError: true,
+    cacheError: "cache-payload-bound",
+    diagnostics: [
+      { rootId: "0:0:abcd", cause: "resource-bound", stage: "walk", resourceLimit: "directories" },
+    ],
+  });
+  value.latest!.storageUsage!.stage = "collecting";
+  value.latest!.storageUsage!.cause = "entry-budget";
+  value.latest!.storageUsage!.unresolvedShared = 1;
+  value.latest!.storageUsage!.sharedInodes = 1;
+  invoke.mockResolvedValue([value]);
+  const store = createTestStore();
+  store.dispatch(workspaceLoaded(makeWorkspaceSummary({ root: "/storage-fixture" })));
+  const view = renderWithProviders(<SchedulerDialog onClose={vi.fn()} />, { store });
+  await act(async () => {
+    await Promise.resolve();
+  });
+  const row = screen.getByRole("article", { name: "Storage usage estimates" });
+  expect(row.querySelector(".scheduler-job-heading > strong")).toHaveTextContent(
+    "Completed with warnings",
+  );
+  expect(row).toHaveTextContent("executed in 1s 224ms");
+  expect(within(row).getByText(/Coverage warning:/)).toBeVisible();
+  expect(within(row).getByText(/Persistence warning:/)).toBeVisible();
+  expect(within(row).getByText(/Shared allocation is uncertain/)).toBeVisible();
+  expect(within(row).getByText(/Raw outcome:/)).not.toBeVisible();
+  const disclosure = within(row).getByRole("button", { name: "Storage diagnostics" });
+  expect(disclosure).toHaveAttribute("aria-expanded", "false");
+  fireEvent.click(disclosure);
+  expect(disclosure).toHaveAttribute("aria-expanded", "true");
+  expect(within(row).getByText(/Raw outcome:/)).toBeVisible();
+  expect(row).toHaveTextContent("stage walk; limit directories");
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(2000);
+  });
+  expect(disclosure).toHaveAttribute("aria-expanded", "true");
+  expect(value.latest!.outcome).toBe("incomplete");
+  expect(invoke.mock.calls.every(([command]) => command === "get_scheduler_observations")).toBe(
+    true,
+  );
+  view.unmount();
+});
