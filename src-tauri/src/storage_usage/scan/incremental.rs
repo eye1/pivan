@@ -700,13 +700,11 @@ impl Session {
                 row.status = "partial";
                 row.reasons.push(cause);
             }
-        } else if all_done {
-            if !self.retain_completed {
-                self.restart = true;
-                self.units.clear();
-                self.shared.clear();
-                self.directories.clear();
-            }
+        } else if all_done && !self.retain_completed {
+            self.restart = true;
+            self.units.clear();
+            self.shared.clear();
+            self.directories.clear();
         }
         // Errors from an earlier cycle remain errors until this sweep is replaced.
         failure |= rows.iter().any(|r| {

@@ -339,7 +339,7 @@ pub(super) struct Sample {
     pub churn: bool,
 }
 impl Sample {
-    pub fn valid(&self) -> bool {
+    pub(super) fn valid(&self) -> bool {
         self.start >= 0
             && self.end >= self.start
             && self.end <= 8_640_000_000_000_000

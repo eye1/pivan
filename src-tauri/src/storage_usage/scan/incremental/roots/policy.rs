@@ -25,7 +25,7 @@ pub(super) struct Policy {
     pub dirty: bool,
 }
 impl Policy {
-    pub fn hint(&mut self, life: Life, now: i64) {
+    pub(super) fn hint(&mut self, life: Life, now: i64) {
         if self.life == life {
             return;
         }
@@ -45,14 +45,14 @@ impl Policy {
         self.dirty = matches!(life, Life::Active);
         self.life = life;
     }
-    pub fn age(&self) -> i64 {
+    pub(super) fn age(&self) -> i64 {
         match self.life {
             Life::Unknown => UNKNOWN_AGE,
             Life::Active => ACTIVE_AGE,
             Life::Closed(_) => CLOSED_AGE,
         }
     }
-    pub fn complete(&mut self) {
+    pub(super) fn complete(&mut self) {
         self.final_until = None;
         self.dirty = false;
     }

@@ -147,7 +147,7 @@ impl Write for Bounded {
     }
 }
 impl Cache {
-    pub fn open(
+    pub(super) fn open(
         path: &Path,
         workspace: &Path,
         repos: Option<&Path>,
@@ -329,7 +329,7 @@ impl Cache {
         )?;
         Ok(checkpoint.records)
     }
-    pub fn load(&mut self) -> Result<BTreeMap<String, Record>, &'static str> {
+    pub(super) fn load(&mut self) -> Result<BTreeMap<String, Record>, &'static str> {
         self.bound()?;
         let mut candidates = Vec::new();
         let mut rejected = false;
@@ -364,10 +364,10 @@ impl Cache {
             Ok(BTreeMap::new())
         }
     }
-    pub fn changed(&mut self) {
+    pub(super) fn changed(&mut self) {
         self.pending = true;
     }
-    pub fn checkpoint(
+    pub(super) fn checkpoint(
         &mut self,
         records: &BTreeMap<String, Record>,
         cancelled: &AtomicBool,

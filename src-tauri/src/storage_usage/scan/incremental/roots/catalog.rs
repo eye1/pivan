@@ -22,7 +22,7 @@ pub(super) struct Descriptor {
     pub identity: Node,
 }
 impl Descriptor {
-    pub fn key(&self) -> String {
+    pub(super) fn key(&self) -> String {
         use sha2::{Digest, Sha256};
         let digest = Sha256::digest(self.path.as_os_str().as_bytes());
         let path_key = digest
@@ -79,7 +79,7 @@ fn selector(name: &std::ffi::OsStr, prefix: u8, slug: bool) -> Option<String> {
     Some(std::str::from_utf8(&bytes[..5]).ok()?.to_owned())
 }
 impl Catalog {
-    pub fn new(
+    pub(super) fn new(
         workspace: &Path,
         repos: Option<&Path>,
         trees: Option<&Path>,
@@ -141,7 +141,7 @@ impl Catalog {
         });
         Ok(desc)
     }
-    pub fn abandon_current(&mut self) {
+    pub(super) fn abandon_current(&mut self) {
         self.frames.clear();
         self.failed = true;
         self.completed_categories[self.last_category] = false;
@@ -149,7 +149,7 @@ impl Catalog {
             self.tasks_complete = false;
         }
     }
-    pub fn step(&mut self, now: i64) -> Result<DiscoveryStep, &'static str> {
+    pub(super) fn step(&mut self, now: i64) -> Result<DiscoveryStep, &'static str> {
         let mut result = DiscoveryStep {
             roots: vec![],
             sample: None,
