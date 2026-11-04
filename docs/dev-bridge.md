@@ -532,6 +532,13 @@ epic smoke and approval policy; this mechanics guide does not define an epic gat
 
 ## Risk-selected smoke recipe
 
+Run this recipe early after cheap affected checks and necessary build, iterating
+affected checks/smoke after bounded corrections rather than waiting for a full suite.
+[Development/testing](development-testing.md#early-behavior-feedback-and-stable-head-validation)
+owns the preferred stable-head final-validation sequence and legitimate early-hosted/
+artifact exceptions. Layer-specific launcher refusal is neither blanket invalidation
+of unrelated same-head evidence nor satisfied required smoke; stronger gates remain.
+
 1. Name the changed invariants and adjacent affected surfaces before launching.
    **Prefer supported quiet programmatic smoke** when actual app assertions and
    inspected captures prove them: static DOM/layout, native-IO recovery or nonvisual

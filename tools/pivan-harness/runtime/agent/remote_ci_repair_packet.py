@@ -77,8 +77,8 @@ Urgently restore the verified selected Remote CI path and unblock dependent work
 ### Phase 2 — Repair and validate
 
 - [ ] Implement the smallest clear necessary correction with deterministic regression; stop for material expansion or ambiguous behavior.
-- [ ] Sync the intended current base and review whole-branch/incoming/local/environment impact; select sufficient focused final evidence under the technical specification, with a concrete rationale for any broader checks/build/smoke.
-- [ ] Re-exercise the failing invariant, relevant regressions and cheap appropriate guards; record actual source-qualified results/limits and conditional evidence required by affected risk or explicit gates, preserving original failures.
+- [ ] Run cheap affected checks/relevant regressions and necessary build, then re-exercise the failing invariant and applicable actual behavior smoke early; diagnose/fix and repeat affected checks/smoke until stable, preserving original failures and source-qualified limits.
+- [ ] At final delivery integrate the intended current base and review whole-branch/incoming/local/environment impact; refresh affected checks/current relevant smoke and select sufficient focused final evidence under the technical specification, with a concrete rationale for any broader checks/build/smoke.
 - [ ] Update applicable owner docs and required release-note fragment or justified exemption.
 
 ### Phase 3 — Deliver and persist
@@ -102,6 +102,8 @@ The original task is provenance only. Do not attach new resources to it, rewrite
 This is urgent shared-blocker work: restore the selected CI path promptly to unblock dependent work, not all unrelated work. Diagnosis: unknown. The template does not infer a root cause, edit target, remedy, test command or passing result from a failed label. The authorized worker must inspect source/tests and resolve those decisions before implementation, recording a bounded hypothesis and regression.
 
 ## Focused repair and final validation
+
+Follow delivery-engineering/SKILL.md#early-smoke-and-stable-head-validation: early actual behavior smoke after cheap affected checks/necessary build, bounded fixes and affected reruns until stable, then timely final integration/impact review and affected refresh. Aim for final required hosted validation on the stable current PR head, not a mandatory stage machine. Early hosted feedback/artifact-dependent smoke remain valid; no full-local entry toll or endless main-tip chase. Changed code after green CI refreshes affected local/smoke and required hosted success on the resulting current head; same-code launcher refusal is layer-specific, not blanket CI invalidation or satisfied smoke. Actual compatibility/provider integration-candidate and native/platform/artifact/saved gates bind; the nonvisual/test-only N/A case below remains valid.
 
 - Retain bounded original logs and verify the selected run/attempt/head/job; reproduce safely through the repository-supported isolated focused path. Make the smallest clear necessary correction, then re-exercise the failing invariant, relevant deterministic regressions and cheap appropriate guards before ordinary feature PR/checked delivery.
 - Sufficient focused final evidence is the default, not a full-profile pass. For a localized nonvisual/test-only correction with unchanged production behavior, no routine full local CI, app build or separate smoke/capture ceremony is required merely because this is an ordinary task. Record Screenshot/app-smoke: not applicable with the reason and stronger generated-output/reproduction/regression evidence when appropriate.

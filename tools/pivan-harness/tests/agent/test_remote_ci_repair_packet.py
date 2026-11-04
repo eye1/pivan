@@ -59,6 +59,21 @@ def test_primary_packet_prioritizes_urgent_focused_repair_sequence(packet):
     assert "Pass affected final checks and smoke" not in checklist
 
 
+def test_actual_generated_packet_exercises_behavior_before_final_integration(packet):
+    checklist = text(packet, "checklist.md")
+    spec = text(packet)
+    assert checklist.index("cheap affected checks") < checklist.index("failing invariant")
+    assert checklist.index("actual behavior smoke early") < checklist.index("At final delivery integrate")
+    assert checklist.index("until stable") < checklist.index("At final delivery integrate")
+    assert checklist.index("refresh affected checks/current relevant smoke") < checklist.index("Commit/push")
+    assert "delivery-engineering/SKILL.md#early-smoke-and-stable-head-validation" in spec
+    assert "stable current PR head, not a mandatory stage machine" in spec
+    assert "Early hosted feedback/artifact-dependent smoke remain valid" in spec
+    assert "same-code launcher refusal is layer-specific" in spec
+    assert "required hosted success on the resulting current head" in spec
+    assert "Actual compatibility/provider integration-candidate" in spec
+
+
 def test_test_only_repair_has_nonvisual_sufficiency_without_routine_assembly(packet):
     spec = text(packet)
     assert "test-only" in spec

@@ -39,6 +39,16 @@ Plan one complete, coherent outcome that is independently verifiable, inspectabl
 - Make failures actionable: preserve bounded context, identify the failing stage and owner, and keep secrets out of logs.
 - Test observable behavior at the cheapest suitable level. Fast feedback should complement, not replace, the stronger integration and operational evidence required by the change.
 
+## Early smoke and stable-head validation
+
+Prefer cheap affected checks plus the build genuinely needed to exercise behavior, then **early risk-selected smoke**. Diagnose/fix and repeat affected checks/smoke until behavior stabilizes, before repeating expensive suites. Smoke must assert actual changed behavior and adjacent risks, not just build success, readiness/transport or an empty fixture. Use the repository recipe and smoke-testing evidence levels; native/macOS/artifact requirements and real smoke costs still bind.
+
+At the timely final delivery point, integrate the current base and review whole-branch/incoming/local/environment impact, refresh affected checks/current relevant smoke, then publish/update the PR on sufficient local evidence. Aim for one final expensive hosted validation on the stable current PR head before checked merge. This is a feedback-value/cost preference, **not a mandatory stage machine**: an early PR/hosted run can buy useful feedback/collaboration, and remote-produced-artifact smoke follows its necessary build. Explain the tradeoff without waiving coverage or independent gates.
+
+A smoke-driven code correction after green CI needs fresh affected local checks/smoke and every applicable required hosted check successful on the resulting current PR head; old-head green stays history, never transfers. A same-code launcher/fixture/infrastructure refusal is diagnosed in its own layer: it does not alone invalidate unrelated valid same-head CI, but required smoke remains unsatisfied. Neutral base integration retains only demonstrably unaffected, source-qualified evidence; shared/adjacent/uncertain impact expands relevant validation. Later main-tip advancement alone does not demand endless sync/full-suite/smoke cycles. Actual conflict/compatibility, provider up-to-date/merge-queue and required integration-candidate checks still bind; no check-name shortcut or cross-head green cache.
+
+These are prospective defaults. Stronger saved contracts require their legitimate owner/operator's deliberate scoped update, retaining old/new obligations and failures; never bulk-rewrite historical packets. Non-software work may explain N/A, not invent hosted success or CI onboarding authority.
+
 ## Smoke-design prerequisite
 
 Before a new epic establishes its validation/smoke approach, or when establishing or materially adjusting smoke coverage, tooling or strategy (including existing-epic engineering intake), explicitly read `.agents/skills/smoke-testing/SKILL.md` with the read tool. Reuse applicable usable unchanged guidance and preserve advertised-path/selected-workspace ordered-plugin rules. Ordinary execution reads/uses the established applicable repository/task recipe, not a full-design reread; a missing recipe invokes that design guidance. Non-software concerns may be explicitly N/A. This is conditional, not a universal read for all engineering intake.

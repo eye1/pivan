@@ -120,6 +120,13 @@ describe("app-owned prompt corpus", () => {
     });
     expect(prepared.prompt).toContain("literal {{notASecondPass}}");
     expect(prepared.prompt).toContain("advertised native Pi skill location");
+    // Common future spec defaults reach the actual Create entrypoint, not just a constant.
+    expect(prepared.prompt).toMatch(
+      /cheap affected checks plus necessary build[\s\S]*early risk-selected actual behavior smoke[\s\S]*stable current PR head before checked merge/,
+    );
+    expect(prepared.prompt).toContain("not a mandatory stage machine");
+    expect(prepared.prompt).toContain("no old-head green transfer");
+    expect(prepared.prompt).toContain("Same-code launcher refusal is layer-specific");
     expect(
       prepared.withImages([
         {
@@ -187,6 +194,29 @@ describe("app-owned prompt corpus", () => {
       autoPromptSent: false,
     });
     expect(clean).toContain("does not auto-send");
+    const resumes = [
+      clean,
+      await buildWorkspaceKanbanRunningResumePrompt({
+        taskId: task.id,
+        runId: "fixture-run",
+        cockpitSessionId: 7,
+        rpcSessionId: "rpc",
+      }),
+      await buildWorkspaceKanbanInterruptedResumePrompt({ taskId: task.id, runId: "fixture-run" }),
+    ];
+    const ownerRoute = "delivery-engineering/SKILL.md#early-smoke-and-stable-head-validation";
+    const owner = readFileSync(
+      "src-tauri/harness-skills/.agents/skills/delivery-engineering/SKILL.md",
+      "utf8",
+    );
+    expect(owner).toContain("## Early smoke and stable-head validation");
+    for (const resume of resumes) {
+      expect(resume).toContain(ownerRoute);
+      expect(resume).toContain("early iterative actual smoke after cheap checks/necessary build");
+      expect(resume).toContain("exact-current-head applicable required hosted success gates merge");
+      expect(resume).toContain("no automatic historical waiver");
+      expect(resume).toContain("Stop/Pause");
+    }
     expect(
       await buildWorkspaceKanbanInterruptedResumePrompt({ taskId: task.id, runId: "fixture-run" }),
     ).toContain("preserved Pi session file");

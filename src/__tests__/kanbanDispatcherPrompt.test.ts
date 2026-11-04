@@ -129,6 +129,46 @@ describe("dispatcher stage hierarchy and controls", () => {
     }
   });
 
+  it.each([
+    [
+      "unstable behavior",
+      /cheap affected checks plus necessary build[\s\S]*early risk-selected smoke[\s\S]*diagnose\/fix and repeat affected checks\/smoke until stable/,
+    ],
+    [
+      "smoke correction after green",
+      /code correction after green CI[\s\S]*fresh affected local checks\/smoke[\s\S]*resulting current PR head[\s\S]*old-head green remains history, never transfers/,
+    ],
+    [
+      "same-code launcher refusal",
+      /same-code launcher\/fixture\/infrastructure refusal[\s\S]*layer-specific diagnosis[\s\S]*unrelated valid same-head CI[\s\S]*required smoke remains unsatisfied/,
+    ],
+    [
+      "neutral versus uncertain integration",
+      /Neutral integration retains only demonstrably unaffected source-qualified evidence[\s\S]*shared\/adjacent\/uncertain impact expands relevant validation/,
+    ],
+    [
+      "later main advancement",
+      /main-tip advancement alone does not require endless[\s\S]*provider up-to-date\/merge-queue and required integration-candidate checks still bind/,
+    ],
+    [
+      "intentional early hosted feedback",
+      /preference, not a mandatory stage machine[\s\S]*early PRs\/hosted runs can buy feedback\/collaboration/,
+    ],
+    [
+      "artifact-dependent smoke",
+      /remote-produced-artifact smoke follows its necessary build[\s\S]*preserve native\/macOS\/artifact requirements/,
+    ],
+  ])("renders the %s sequencing decision without weakening gates", async (_scenario, rule) => {
+    const input = { task, metadata: null, runId: "sequencing" };
+    const prompt = await renderWorkspaceSingleCardDispatcherPrompt(input);
+    expect(renderSingleCardDispatcherPrompt(input)).toBe(prompt);
+    expect(stage(prompt, 2)).toMatch(rule);
+    expect(stage(prompt, 2)).toContain("not a full-local entry toll before smoke");
+    expect(stage(prompt, 3)).toContain("exact current repository/PR/head/base");
+    expect(stage(prompt, 3)).toContain("missing/unknown scope never prove success");
+    expect(stage(prompt, 2)).toContain("Never skip/quarantine tests, weaken assertions");
+  });
+
   it("keeps task prohibitions and stops visible independently of unselected human gates", async () => {
     const metadata = makeKanbanMetadata({
       autonomyLevel: "A2",
