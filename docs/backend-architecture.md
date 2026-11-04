@@ -715,7 +715,14 @@ module. Shared serde values retain their original fields, nulls and omissions.
   it projects the matching record or indexes only prior assistant tool calls.
   Hydration intentionally matches line number **or** message ID, then checks type,
   tool ID and optional block index. A stale line may win over a different ID;
-  this is existing behavior, not a newly strengthened identity guarantee. Open
+  this remains legacy output behavior, not a newly strengthened output guarantee.
+  Operator hydration instead requires every supplied line/message fact to agree;
+  a stale line cannot override the saved user-message ID. User projection includes
+  a reference and SHA-256 of the displayed text after attachment-context redaction.
+  The additive `operatorEntries` companion contains compact user references before
+  the normal tail, preserving order without returning their full bodies. Zero-entry
+  reads leave that companion empty. The typed frontend adapter prepends those compact
+  records to the tail; default output/body windows are unchanged. Open
   errors propagate; missing/unsupported target errors and zero-entry bounds stay
   exact. The additive `editEntries` reply companion preserves successful correlated
   edit/write pairs and their original prompt context independently of the transcript

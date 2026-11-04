@@ -70,7 +70,7 @@ export function publishResumedSessionHistory({
   dispatch(
     activityLoaded({
       sessionId: rpcSessionId,
-      entries: history.entries,
+      entries: [...(history.operatorEntries ?? []), ...history.entries],
       sessionPath: history.sessionPath,
       activityRange: history.activityRange,
       requestId: token,

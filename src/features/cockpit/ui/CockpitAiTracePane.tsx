@@ -12,6 +12,8 @@ import type {
 } from "../domain/aiActivityBrowser";
 import type { PiRpcActivityEntry } from "../../../shared/piActivity";
 
+import { isHydratableActivityType } from "../../../shared/piRpcActivityLog";
+
 type CompactEntry = Extract<PiRpcActivityEntry, { type: "compact" }>;
 
 interface CockpitAiTracePaneProps {
@@ -105,7 +107,7 @@ export function CockpitAiTracePane({
 
   function renderCompactHydrationAction(entry: CompactEntry | undefined) {
     if (!entry || entry.hydratedEntry) return null;
-    const supported = ["text", "thinking", "tool-use", "tool-result"].includes(entry.originalType);
+    const supported = isHydratableActivityType(entry.originalType);
     const foreignRef =
       entry.hydrateRef && durableSessionPath && entry.hydrateRef.sessionPath !== durableSessionPath;
     const available = supported && !foreignRef && Boolean(entry.hydrateRef || durableSessionPath);
@@ -303,7 +305,16 @@ export function CockpitAiTracePane({
                       onOpenMarkdownLink={onOpenMarkdownLink}
                       resolveFileReference={resolveFileReference}
                     />
-                    {selectedAiMessage.category !== "operator" && selectedAiMessage.compactId
+                    {selectedAiMessage.category === "operator" && !selectedAiMessage.isCompacted ? (
+                      <button
+                        type="button"
+                        className="secondary-button compact-button"
+                        onClick={() => void navigator.clipboard?.writeText(selectedAiMessage.body)}
+                      >
+                        Copy prompt
+                      </button>
+                    ) : null}
+                    {selectedAiMessage.compactId
                       ? renderCompactHydrationAction(
                           compactActivityEntryById(piRpcActivityLog, selectedAiMessage.compactId),
                         )

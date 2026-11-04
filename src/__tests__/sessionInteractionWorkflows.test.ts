@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { createHash } from "node:crypto";
 import { createLiveAuthWorkflow } from "../features/session-interaction/application/liveAuth";
 import {
   executeSessionCommand,
@@ -9,6 +10,7 @@ import { routePiCommand } from "../shared/pi";
 import type { PiRpcActivityEntry, PiRpcHydratableActivityEntry } from "../shared/piActivity";
 import type { PiAuthEventEnvelope } from "../features/session-interaction/domain/authTypes";
 import { piRpcSlice } from "../features/session-interaction/state/piRpcSlice";
+import { trimAndCompactActivity } from "../shared/piRpcActivityLog";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -180,6 +182,96 @@ const ref = { sessionPath: "/synthetic/history.jsonl", lineNumber: 8, messageId:
 const full: PiRpcHydratableActivityEntry = { type: "text", delta: "complete", ts: 1 };
 
 describe("compact activity recovery and state settlement", () => {
+  it("assigns the native-compatible full-text key at ingestion before bounded compaction", () => {
+    const text = "  original λ 🚀\n".repeat(40);
+    const { reducer, actions } = piRpcSlice;
+    let state = reducer(undefined, actions.sessionConnecting("keyed"));
+    state = reducer(
+      state,
+      actions.initialPromptSent({ sessionId: "keyed", text, source: "manual" }),
+    );
+    expect(state.sessions.keyed.activityLog.at(-1)).toMatchObject({
+      operatorKey: createHash("sha256").update(text).digest("hex"),
+    });
+    state = reducer(
+      state,
+      actions.activityLoaded({
+        sessionId: "keyed",
+        entries: [
+          { type: "user-input", text, ts: 1 },
+          ...Array.from({ length: 200 }, (_, ts) => ({
+            type: "status" as const,
+            status: "later",
+            ts,
+          })),
+        ],
+      }),
+    );
+    expect(state.sessions.keyed.activityLog[0]).toMatchObject({
+      type: "compact",
+      operatorKey: createHash("sha256").update(text).digest("hex"),
+    });
+    expect(state.sessions.keyed.activityLog[0]).not.toHaveProperty("text");
+  });
+  it.each(["manual", "kanban-dispatcher"] as const)(
+    "recovers exact %s initial text from stored user projection",
+    async (source) => {
+      const text = "# Original λ 🚀\n\n  preserve  whitespace\n".repeat(50);
+      const initial: PiRpcActivityEntry = {
+        type: "initial-prompt",
+        text,
+        source,
+        operatorKey: createHash("sha256").update(text).digest("hex"),
+        runId: "actual-run",
+        ts: 1,
+      };
+      const log = trimAndCompactActivity([
+        initial,
+        ...Array.from({ length: 200 }, (_, ts) => ({
+          type: "status" as const,
+          status: "later",
+          ts,
+        })),
+      ]);
+      const compact = log[0];
+      if (compact.type !== "compact") throw new Error("expected compact initial");
+      const saved: PiRpcHydratableActivityEntry = {
+        type: "user-input",
+        text,
+        ts: 2,
+        hydrateRef: ref,
+        operatorKey: initial.operatorKey,
+      };
+      const hydrate = vi.fn(async () => ({ entry: saved }));
+      const result = await hydrateCompactActivity(
+        { compactId: compact.id, activityLog: log, sessionPath: ref.sessionPath },
+        {
+          loadHistory: async () => ({ sessionPath: ref.sessionPath, entries: [saved] }),
+          restoreReferences: vi.fn(),
+          hydrate,
+        },
+      );
+      expect(hydrate).toHaveBeenCalledExactlyOnceWith(ref, "user-input");
+      expect(result).toMatchObject({ type: "initial-prompt", text, source, runId: "actual-run" });
+      hydrate.mockResolvedValueOnce({
+        entry: {
+          ...saved,
+          text: `${text}replaced`,
+          operatorKey: createHash("sha256").update(`${text}replaced`).digest("hex"),
+        },
+      });
+      await expect(
+        hydrateCompactActivity(
+          { compactId: compact.id, activityLog: log, sessionPath: ref.sessionPath },
+          {
+            loadHistory: async () => ({ sessionPath: ref.sessionPath, entries: [saved] }),
+            restoreReferences: vi.fn(),
+            hydrate,
+          },
+        ),
+      ).rejects.toThrow("did not match");
+    },
+  );
   it("recovers durable identity before hydrating through real transcript policy", async () => {
     const history = {
       sessionPath: ref.sessionPath,

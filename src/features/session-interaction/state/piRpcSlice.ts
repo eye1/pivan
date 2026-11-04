@@ -123,6 +123,9 @@ const initialState: PiRpcState = {
   sessions: {},
 };
 
+import { sha256 } from "@noble/hashes/sha2.js";
+import { bytesToHex } from "@noble/hashes/utils.js";
+
 // ── Helpers ──
 
 const STREAMING_TOOL_ARGS_PREVIEW_CHARS = 8_000;
@@ -133,6 +136,8 @@ function identifyMessage(
   entry: PiRpcActivityEntry,
 ): PiRpcActivityEntry {
   if (!isIdentifiableActivityMessage(entry)) return entry;
+  if ((entry.type === "user-input" || entry.type === "initial-prompt") && !entry.operatorKey)
+    entry = { ...entry, operatorKey: bytesToHex(sha256(new TextEncoder().encode(entry.text))) };
   if (entry.traceId) return entry;
   const sequence = session.nextTraceId ?? 0;
   session.nextTraceId = sequence + 1;

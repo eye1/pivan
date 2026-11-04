@@ -2030,44 +2030,47 @@ describe("ActivityFeed", () => {
     expect(getByText("full thinking")).toBeTruthy();
   });
 
-  it("hydrates supported compact rows on open even before a ref has been restored", () => {
-    const onHydrate = vi.fn();
-    const log: PiRpcActivityEntry[] = [
-      {
-        type: "compact",
-        id: "text:old-missing-ref",
-        title: "Assistant",
-        detail: "recoverable preview",
-        meta: "20 chars",
-        originalType: "text",
-        ts: 1,
-      },
-      { type: "user-input", text: "next turn", ts: 2 },
-    ];
-    appendLaterCompactEntries(log, 45);
+  it.each(["text", "initial-prompt", "user-input"])(
+    "hydrates compact %s rows on open before a ref has been restored",
+    (originalType) => {
+      const onHydrate = vi.fn();
+      const log: PiRpcActivityEntry[] = [
+        {
+          type: "compact",
+          id: "text:old-missing-ref",
+          title: "Assistant",
+          detail: "recoverable preview",
+          meta: "20 chars",
+          originalType,
+          ts: 1,
+        },
+        { type: "user-input", text: "next turn", ts: 2 },
+      ];
+      appendLaterCompactEntries(log, 45);
 
-    const { getByText, queryByText } = renderFeed(
-      log,
-      false,
-      undefined,
-      undefined,
-      onHydrate,
-      undefined,
-      undefined,
-      () => true,
-    );
-    const details = getByText("Assistant").closest("details") as HTMLDetailsElement;
+      const { getByText, queryByText } = renderFeed(
+        log,
+        false,
+        undefined,
+        undefined,
+        onHydrate,
+        undefined,
+        undefined,
+        () => true,
+      );
+      const details = getByText("Assistant").closest("details") as HTMLDetailsElement;
 
-    expect(details.open).toBe(false);
-    expect(details.querySelector(".pi-compact-hydration-body")).toBeNull();
+      expect(details.open).toBe(false);
+      expect(details.querySelector(".pi-compact-hydration-body")).toBeNull();
 
-    details.open = true;
-    fireEvent(details, new Event("toggle"));
+      details.open = true;
+      fireEvent(details, new Event("toggle"));
 
-    expect(onHydrate).toHaveBeenCalledWith("text:old-missing-ref");
-    expect(within(details).getByText("Expand original")).toBeTruthy();
-    expect(queryByText("Original content unavailable.")).toBeNull();
-  });
+      expect(onHydrate).toHaveBeenCalledWith("text:old-missing-ref");
+      expect(within(details).getByText("Expand original")).toBeTruthy();
+      expect(queryByText("Original content unavailable.")).toBeNull();
+    },
+  );
 
   it("keeps collapsed compact hydrate refs mounted as summaries until opened", () => {
     const onHydrate = vi.fn();

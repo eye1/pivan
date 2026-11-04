@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { createHash } from "node:crypto";
 import type { PiRpcActivityEntry } from "../shared/piActivity";
 import {
   compactionStatusLabel,
+  restoreHydrateRefsFromDurableActivity,
   measureExactResultBytes,
   measureReadResultSize,
   trimAndCompactActivity,
@@ -111,6 +113,57 @@ describe("piRpcActivityLog helpers", () => {
       exactResultBytes: 600_000,
     });
     expect(compactResults[0].detail?.length).toBeLessThan(250);
+  });
+
+  it("restores operator originals by exact full-text identity, never equal previews", () => {
+    const prefix = "long shared prefix ".repeat(30);
+    const initial: PiRpcActivityEntry = {
+      type: "initial-prompt",
+      text: `${prefix}\n  original λ 🚀`,
+      operatorKey: createHash("sha256").update(`${prefix}\n  original λ 🚀`).digest("hex"),
+      source: "manual",
+      ts: 1,
+    };
+    const later: PiRpcActivityEntry[] = Array.from({ length: 200 }, (_, ts) => ({
+      type: "status",
+      status: "later",
+      ts: ts + 10,
+    }));
+    const compact = trimAndCompactActivity([initial, ...later])[0];
+    const wrong: PiRpcActivityEntry = {
+      type: "user-input",
+      text: `${prefix}\n  different λ 🚀`,
+      operatorKey: createHash("sha256").update(`${prefix}\n  different λ 🚀`).digest("hex"),
+      ts: 2,
+      hydrateRef: { sessionPath: "/saved", messageId: "wrong" },
+    };
+    const saved: PiRpcActivityEntry = {
+      type: "user-input",
+      text: initial.text,
+      operatorKey: initial.operatorKey,
+      ts: 3,
+      hydrateRef: { sessionPath: "/saved", messageId: "right" },
+    };
+    expect(compact).not.toHaveProperty("text");
+    expect(restoreHydrateRefsFromDurableActivity([compact], [wrong, saved])[0]).toMatchObject({
+      hydrateRef: saved.hydrateRef,
+    });
+    expect(
+      restoreHydrateRefsFromDurableActivity(
+        [compact],
+        [saved, { ...saved, ts: 4, hydrateRef: { sessionPath: "/saved", messageId: "duplicate" } }],
+      )[0],
+    ).not.toHaveProperty("hydrateRef");
+    expect(restoreHydrateRefsFromDurableActivity([compact], [wrong])[0]).not.toHaveProperty(
+      "hydrateRef",
+    );
+    const repeatedCurrent = restoreHydrateRefsFromDurableActivity(
+      [compact, { ...compact, ts: 99 }],
+      [saved],
+    );
+    expect(repeatedCurrent.every((entry) => !("hydrateRef" in entry) || !entry.hydrateRef)).toBe(
+      true,
+    );
   });
 
   it("keeps compaction status labels stable", () => {

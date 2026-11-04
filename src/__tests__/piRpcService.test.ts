@@ -127,6 +127,28 @@ describe("piRpc service wrappers", () => {
       });
     });
 
+    it("combines compact operator references outside the tail without retaining a second body list", async () => {
+      const operator = {
+        type: "compact",
+        id: "saved-user",
+        originalType: "user-input",
+        title: "User",
+        ts: 1,
+        operatorKey: "exact-key",
+        hydrateRef: { sessionPath: "/s.jsonl", messageId: "user" },
+      };
+      const tail = { type: "text", delta: "recent", ts: 2 };
+      mockInvoke.mockResolvedValueOnce({
+        sessionPath: "/s.jsonl",
+        entries: [tail],
+        operatorEntries: [operator],
+      });
+      await expect(piRpcLoadSessionActivity("/s.jsonl")).resolves.toEqual({
+        sessionPath: "/s.jsonl",
+        entries: [operator, tail],
+      });
+    });
+
     it("normalizes a missing stop message id to null", async () => {
       mockInvoke.mockResolvedValueOnce({ sessionPath: "/s.jsonl", entries: [] });
 

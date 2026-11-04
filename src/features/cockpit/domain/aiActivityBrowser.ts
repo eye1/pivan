@@ -145,7 +145,10 @@ function messageFromEntry(entry: PiRpcActivityEntry, index: number): AiActivityM
       (entry.originalType === "user-input" || entry.originalType === "initial-prompt"))
   ) {
     const isCompacted = entry.type === "compact";
-    const body = isCompacted ? (entry.detail ?? entry.title) : entry.text;
+    const hydrated = isCompacted ? entry.hydratedEntry : undefined;
+    const original =
+      hydrated?.type === "user-input" || hydrated?.type === "initial-prompt" ? hydrated : undefined;
+    const body = isCompacted ? (original?.text ?? entry.detail ?? entry.title) : entry.text;
     return {
       kind: "message",
       category: "operator",
@@ -158,9 +161,9 @@ function messageFromEntry(entry: PiRpcActivityEntry, index: number): AiActivityM
       body,
       preview: previewText(body),
       ts: entry.ts,
-      isCompacted,
+      isCompacted: isCompacted && !original,
       originalType: isCompacted ? entry.originalType : entry.type,
-      ...(isCompacted ? { compactId: entry.id } : {}),
+      ...(isCompacted ? { compactId: entry.id, hydrateRef: entry.hydrateRef } : {}),
     };
   }
   if (entry.type === "text") {

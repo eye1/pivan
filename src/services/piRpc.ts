@@ -341,7 +341,10 @@ export function piRpcLoadSessionActivity(
   return invoke<import("../shared/piActivity").PiSessionHistory>("pi_rpc_load_session_activity", {
     sessionPath,
     stopMessageId: stopMessageId ?? null,
-  });
+  }).then(({ operatorEntries, ...history }) => ({
+    ...history,
+    entries: [...(operatorEntries ?? []), ...history.entries],
+  }));
 }
 
 export function piRpcHydrateActivityEntry(

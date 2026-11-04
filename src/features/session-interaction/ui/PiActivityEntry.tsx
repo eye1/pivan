@@ -2,6 +2,7 @@ import React from "react";
 import type { AiActivityMessageTarget } from "../../../shared/aiActivityMessageIdentity";
 import { MessageTraceControl } from "../../../components/MessageTraceControl";
 import type { PiRpcActivityEntry } from "../../../shared/piActivity";
+import { isHydratableActivityType } from "../../../shared/piRpcActivityLog";
 import { piImageAttachmentActivityLabel } from "../../../services/piImageAttachments";
 import { PiCodePreview, PiStaticDiffViewer } from "./PiStaticDiffViewer";
 import { PiReadFileReference, PiReadFileRow } from "./PiReadFileReference";
@@ -354,6 +355,13 @@ export const ActivityEntry = React.memo(function ActivityEntry({
           <span className="pi-entry-icon">👤</span>
           <span className="pi-entry-body">
             {entry.text}
+            <button
+              type="button"
+              className="secondary-button compact-button"
+              onClick={() => void navigator.clipboard?.writeText(entry.text)}
+            >
+              Copy prompt
+            </button>
             {typeof entry.imageCount === "number" &&
               Number.isSafeInteger(entry.imageCount) &&
               entry.imageCount > 0 && (
@@ -437,10 +445,7 @@ export const ActivityEntry = React.memo(function ActivityEntry({
 
     case "compact": {
       const canAttemptHydration =
-        (entry.originalType === "text" ||
-          entry.originalType === "thinking" ||
-          entry.originalType === "tool-use" ||
-          entry.originalType === "tool-result") &&
+        isHydratableActivityType(entry.originalType) &&
         Boolean(onHydrateCompactEntry) &&
         (Boolean(entry.hydrateRef) || Boolean(canHydrateCompactEntry?.(entry)));
       return (

@@ -1,4 +1,5 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { createHash } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useAppSelector } from "../store/hooks";
 import { renderWithProviders } from "./test-utils";
@@ -9,6 +10,7 @@ import { CockpitAiTracePane } from "../features/cockpit/ui/CockpitAiTracePane";
 import { deriveAiActivityBrowser } from "../features/cockpit/domain/aiActivityBrowser";
 import { piRpcLoadSessionActivity, piRpcHydrateActivityEntry } from "../services/piRpc";
 import type { PiRpcActivityEntry } from "../shared/piActivity";
+import { trimAndCompactActivity } from "../shared/piRpcActivityLog";
 
 vi.mock("../services/piRpc", () => ({
   piRpcLoadSessionActivity: vi.fn(),
@@ -52,7 +54,9 @@ function Connected({ selected = true }: { selected?: boolean }) {
   const onHydrate = useCockpitActivityHydration({
     sessionId: "s",
     sessionPath: session?.activeSessionPath ?? null,
-    compactIds: selected ? [compact.id] : [],
+    compactIds: selected
+      ? log.filter((entry) => entry.type === "compact").map((entry) => entry.id)
+      : [],
   });
   return (
     <CockpitAiTracePane
@@ -111,6 +115,59 @@ beforeEach(() => {
 });
 
 describe("Debug compact disclosure connected command/Redux", () => {
+  it.each(["manual", "kanban-dispatcher", "followup"] as const)(
+    "expands and copies exact %s operator original, releases and reopens",
+    async (origin) => {
+      const text = "# Saved operator λ 🚀\n\n  exact  spaces\n".repeat(40);
+      const input: PiRpcActivityEntry =
+        origin === "followup"
+          ? { type: "user-input", text, ts: 1 }
+          : { type: "initial-prompt", text, source: origin, ts: 1 };
+      const entry = trimAndCompactActivity([
+        { ...input, operatorKey: createHash("sha256").update(text).digest("hex") },
+        ...Array.from({ length: 200 }, (_, ts) => ({
+          type: "status" as const,
+          status: "later",
+          ts,
+        })),
+      ])[0];
+      if (entry.type !== "compact") throw new Error("expected compact operator");
+      const saved = {
+        type: "user-input" as const,
+        text,
+        ts: 1,
+        hydrateRef: { sessionPath: path, messageId: "operator" },
+        operatorKey: createHash("sha256").update(text).digest("hex"),
+      };
+      vi.mocked(piRpcLoadSessionActivity).mockResolvedValue({
+        sessionPath: path,
+        entries: [saved],
+      });
+      vi.mocked(piRpcHydrateActivityEntry).mockResolvedValue({ sessionPath: path, entry: saved });
+      const copy = vi.fn().mockResolvedValue(undefined);
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: { writeText: copy },
+      });
+      const view = setup(entry);
+      expect(screen.queryByRole("button", { name: "Copy prompt" })).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Expand original" }));
+      await waitFor(() => expect(current(view.store)?.hydrateStatus).toBe("loaded"));
+      expect(
+        deriveAiActivityBrowser(view.store.getState().piRpc.sessions.s.activityLog).items[0],
+      ).toMatchObject({ body: text });
+      fireEvent.click(screen.getByRole("button", { name: "Copy prompt" }));
+      expect(copy).toHaveBeenCalledExactlyOnceWith(text);
+      view.rerender(<Connected selected={false} />);
+      expect(current(view.store)?.hydratedEntry).toBeUndefined();
+      view.rerender(<Connected />);
+      fireEvent.click(screen.getByRole("button", { name: "Expand original" }));
+      await waitFor(() => expect(current(view.store)?.hydrateStatus).toBe("loaded"));
+      expect(piRpcHydrateActivityEntry).toHaveBeenCalledTimes(2);
+      view.unmount();
+      expect(current(view.store)?.hydratedEntry).toBeUndefined();
+    },
+  );
   it("renders content before counts, lazily restores the exact missing ref and displays the original", async () => {
     const { store, unmount, container } = setup();
     expect(container.querySelector(".task-cockpit-tool-call-result pre")?.textContent).toBe(
@@ -128,6 +185,23 @@ describe("Debug compact disclosure connected command/Redux", () => {
     unmount();
     expect(current(store)?.hydratedEntry).toBeUndefined();
   });
+  it("claims an already-loaded Session original so Session release cannot clear active Debug", () => {
+    const { store, unmount } = setup({
+      ...compact,
+      hydrateRef: ref,
+      hydrateStatus: "loaded",
+      hydratedEntry: full,
+      hydrateConsumers: ["session"],
+    });
+    act(() => {
+      store.dispatch(actions.compactHydrationReleased({ sessionId: "s", compactId: compact.id }));
+    });
+    expect(current(store)?.hydratedEntry).toEqual(full);
+    expect(piRpcHydrateActivityEntry).not.toHaveBeenCalled();
+    unmount();
+    expect(current(store)?.hydratedEntry).toBeUndefined();
+  });
+
   it("uses an existing ref without history IO and preserves a Session lease on Debug unmount", async () => {
     const { store, unmount } = setup({ ...compact, hydrateRef: ref });
     fireEvent.click(screen.getByRole("button", { name: "Expand original" }));
