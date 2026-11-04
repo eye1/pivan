@@ -379,9 +379,14 @@ fn cache_scope_eviction_schema_and_oversized_inputs_are_bounded() {
             continue;
         }
         let original = fs::read(&p).unwrap();
-        let mut payload: serde_json::Value = serde_json::from_slice(&original[48..]).unwrap();
-        payload["scope"]["version"] = serde_json::json!(2);
-        let payload = serde_json::to_vec(&payload).unwrap();
+        let scope_len = u32::from_le_bytes(original[48..52].try_into().unwrap()) as usize;
+        let mut scope: serde_json::Value =
+            serde_json::from_slice(&original[52..52 + scope_len]).unwrap();
+        scope["version"] = serde_json::json!(99);
+        let scope = serde_json::to_vec(&scope).unwrap();
+        let mut payload = (scope.len() as u32).to_le_bytes().to_vec();
+        payload.extend_from_slice(&scope);
+        payload.extend_from_slice(&original[52 + scope_len..]);
         let mut hash = Sha256::new();
         hash.update(&original[8..16]);
         hash.update(&payload);
@@ -400,7 +405,7 @@ fn cache_scope_eviction_schema_and_oversized_inputs_are_bounded() {
                 .write(true)
                 .open(p)
                 .unwrap()
-                .set_len(8 * 1024 * 1024 + 49)
+                .set_len(64 * 1024 * 1024 + 49)
                 .unwrap();
         }
     }

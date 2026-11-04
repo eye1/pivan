@@ -372,8 +372,12 @@ must be re-admitted, and write/lease failure preserves valid memory/older disk d
 Optional bounded `cacheError` stage/cause codes distinguish binding, lease contention,
 serialization/payload/allocation, eviction and filesystem stages without raw paths or OS logs.
 Root diagnostics may include process-local failure stage/resource limit; historical hydrated
-errors retain their cause but may lack those details. These additions change neither cache
-schema/encoding nor admission, caps, retry scheduling or safe previous-slot recovery.
+errors retain their cause but may lack those details. T1595 replaces the bounded
+whole-map JSON checkpoint with a count-derived binary v2 disk boundary; old namespaces
+cold-rebuild, while failed replacement preserves old bytes. One payload at a time,
+cumulative preallocation bounds and cancellable scalar/vector work avoid compression
+expansion and two-slot buffer amplification. Accounting/admission caps, diagnostics,
+retry scheduling and safe previous-slot recovery remain unchanged.
 One finite per-root walk publishes
 best-effort interval samples despite ordinary descendant churn, without equal-sweep
 gating; root/parent-child physical identity, no-follow and device guards still reject

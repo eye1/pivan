@@ -112,9 +112,19 @@ physical scratch definition, selected workspace and configured physical roots bi
 the namespace. Hydration is historical until current admission; incompatible or
 corrupt data is ignored. SHA-256-protected generations alternate between two atomic
 slots, retaining a valid prior slot on write/sync/rename failure. A nonblocking writer
-lease prevents conforming writers from racing. At most four reserved slot files
-(8MiB payload each), one bounded replacement and lock/header overhead are retained;
-old derived scopes may be evicted. Unknown files/aliases are never adopted. Memory-only
+lease prevents conforming writers from racing. T1595's v2 namespace uses a local
+fixed little-endian binary codec, not full-map JSON or compression. It preserves
+individual Node observations, directories, sample times/sequences and lifecycle facts;
+keys are derived from exact descriptors. V1 namespaces cold-rebuild without migration
+or false freshness; the same binding's old namespace survives failed replacement.
+At most four reserved slot files, one bounded replacement and lock/header overhead
+are retained. Each payload is bounded to 21,856,256 bytes: 96 KiB scope/framing,
+2 MiB descriptor paths, 768 bytes per root, 94 per membership and 16 per directory,
+using the unchanged admitted counts below. Cumulative decode counts are checked before
+exact vector allocation; invalid tags, lengths, duplicates, scope, checksum and trailing
+bytes reject. Only one slot payload is resident at a time, and encode/decode check
+cancellation. Non-UTF8 record paths retain the explicit serialization refusal, never
+lossy substitution. Old derived scopes may be evicted; unknown files/aliases are never adopted. Memory-only
 cache failure is separate from scan failure and retries with 5min–1h backoff without
 rescanning solely for persistence. No measured-content writes, database, retention
 executor, new watch, manual refresh or catch-up queue is introduced.
@@ -193,7 +203,12 @@ shared identities/memberships cap at 65,536/131,072, plus one 65,536-member stag
 pool. RAII indexes release staging on every drop/error/cancel. Ordinary single-link
 files retain no per-file state. Component refusal can precede the conservative
 192MiB storage-owner allocation envelope; it is not whole-app RSS certification.
-Cache decode/encode/counts are separately bounded. Pressure, numeric/depth/admission
+Cache decode/encode/counts are separately bounded. Deterministic wide-number/path
+fixtures at 2,539 roots / 18,287 identities / 262,144 directories use about 9.25 MB
+instead of 21.6 MB JSON; the full 4,096 / 65,536 / 131,072-membership / 262,144-directory
+fixture uses 19.13 MB instead of 46.32 MB. An isolated macOS checkpoint/load process
+peaked at 132,775,936 RSS bytes; this is scenario evidence, not certification of all
+simultaneous staging cases or whole-app RSS. Pressure, numeric/depth/admission
 errors and OS descriptor refusal retain explicit incomplete/unknown/error facts,
 never complete totals or unlimited queues. Physical scratch recognition adds no
 proof inventory, pre-scan or deletion authority.

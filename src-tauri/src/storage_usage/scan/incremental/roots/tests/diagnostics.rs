@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn valid_high_identity_count_can_exceed_payload_bytes_and_keeps_the_previous_slot() {
+fn valid_high_identity_count_persists_and_keeps_the_previous_slot() {
     let f = Fixture::new();
     let path = f._temp.path().canonicalize().unwrap().join("cache");
     let mut s = RootSession::default();
@@ -52,16 +52,51 @@ fn valid_high_identity_count_can_exceed_payload_bytes_and_keeps_the_previous_slo
     .is_ok());
     let cache = s.cache.as_mut().unwrap();
     cache.changed();
+    cache
+        .checkpoint(&s.records, &AtomicBool::new(false), Instant::now())
+        .unwrap();
+    assert_eq!(cache.last_error, None);
+    assert_eq!(cache.state, "persisted");
+    assert_eq!(fs::read(&original).unwrap(), saved);
+    let mut reload =
+        cache::Cache::open(&path, &f.workspace, Some(&f.repos), Some(&f.trees)).unwrap();
+    let loaded = reload.load().unwrap();
+    assert_eq!(
+        serde_json::to_value(&loaded).unwrap(),
+        serde_json::to_value(&s.records).unwrap()
+    );
+    // Genuinely outside the admitted global directory pool; fail before disk mutation.
+    s.records
+        .values_mut()
+        .next()
+        .unwrap()
+        .sample
+        .as_mut()
+        .unwrap()
+        .directories = vec![(u64::MAX, 1); MAX_DIRECTORY_IDS + 1];
+    let before: Vec<_> = fs::read_dir(&path)
+        .unwrap()
+        .map(|e| {
+            let p = e.unwrap().path();
+            (p.clone(), fs::read(p).unwrap())
+        })
+        .collect();
+    cache.changed();
     assert_eq!(
         cache.checkpoint(&s.records, &AtomicBool::new(false), Instant::now()),
         Err("cache-payload-bound")
     );
     assert_eq!(cache.last_error, Some("cache-payload-bound"));
     assert_eq!(cache.state, "memory-only");
-    assert_eq!(fs::read(&original).unwrap(), saved);
-    let mut reload =
+    for (p, bytes) in before {
+        assert_eq!(fs::read(p).unwrap(), bytes);
+    }
+    let mut recovery =
         cache::Cache::open(&path, &f.workspace, Some(&f.repos), Some(&f.trees)).unwrap();
-    assert!(reload.load().is_ok());
+    assert_eq!(
+        serde_json::to_value(recovery.load().unwrap()).unwrap(),
+        serde_json::to_value(loaded).unwrap()
+    );
 }
 
 #[test]
