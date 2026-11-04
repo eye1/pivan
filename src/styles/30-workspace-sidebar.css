@@ -184,6 +184,14 @@
   cursor: help;
   width: fit-content;
 }
+.storage-category-help summary::after {
+  content: " ⓘ";
+}
+/* Explicit as well as native details semantics: DOM capture clones must not
+   paint closed help over neighboring rows. */
+.storage-category-help:not([open]) > p {
+  display: none;
+}
 .storage-category-help summary:focus-visible {
   outline: 1px solid var(--accent);
   outline-offset: 2px;
