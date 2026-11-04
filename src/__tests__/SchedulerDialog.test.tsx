@@ -696,6 +696,7 @@ it("cycles forward/reverse through disclosure, retains modal closure and restore
   const assertTabCycle = () => {
     const controls = [
       list,
+      screen.getByRole("button", { name: "Storage diagnostics" }),
       ...within(screen.getByRole("article", { name: "Quiet-turn status checks" })).getAllByRole(
         "button",
       ),

@@ -1,6 +1,7 @@
 use super::*;
 use std::fs;
 use std::os::unix::fs::MetadataExt;
+mod diagnostics;
 #[cfg(test)]
 mod recovery;
 
@@ -171,6 +172,7 @@ fn cache_reload_preserves_times_and_corruption_contention_and_aliases_are_bounde
         .is_err());
     assert_eq!(fs::read(&file).unwrap(), saved);
     assert!(c.write_error);
+    assert_eq!(c.last_error, Some("cache-writer-busy"));
     drop(lease);
     c.checkpoint(
         &second.records,

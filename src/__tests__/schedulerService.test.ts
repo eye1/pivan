@@ -130,6 +130,97 @@ it("does not admit storage incomplete or diagnostic detail for unrelated jobs or
   ]);
   await expect(getSchedulerObservations()).rejects.toThrow("malformed or unavailable");
 });
+const refreshFacts = {
+  version: 1,
+  mode: "maintenance",
+  discovered: 3,
+  refreshed: 1,
+  reused: 2,
+  removed: 0,
+  pending: 1,
+  deferred: 0,
+  diagnostics: [
+    { rootId: "0:0:abcd", cause: "resource-bound", stage: "walk", resourceLimit: "directories" },
+  ],
+  cacheState: "memory-only",
+  cacheWriteError: true,
+  cacheError: "cache-payload-bound",
+};
+it("accepts additive bounded storage diagnostics without changing the raw outcome", async () => {
+  const value = storageCell({
+    ...storageDetail,
+    sampling: "best-effort-v1",
+    refresh: refreshFacts,
+  });
+  invoke.mockResolvedValue([value]);
+  expect(await getSchedulerObservations()).toEqual([value]);
+});
+it.each([
+  { cacheError: "raw/path" },
+  { cacheError: "cache-write", cacheWriteError: false },
+  { diagnostics: [{ rootId: "0:0:abcd", cause: "resource-bound", stage: "unknown" }] },
+  { diagnostics: [{ rootId: "0:0:abcd", cause: "resource-bound", resourceLimit: "secret" }] },
+  { discovered: -1 },
+  { pending: 4097 },
+  { version: 2 },
+])("rejects malformed additive refresh facts: %j", async (override) => {
+  invoke.mockResolvedValue([
+    storageCell({
+      ...storageDetail,
+      sampling: "best-effort-v1",
+      refresh: { ...refreshFacts, ...override },
+    }),
+  ]);
+  await expect(getSchedulerObservations()).rejects.toThrow("malformed or unavailable");
+});
+it("keeps distinct maintenance, bootstrap and legacy step admission bounds", async () => {
+  invoke.mockResolvedValue([
+    storageCell({
+      ...storageDetail,
+      sampling: "best-effort-v1",
+      steps: 500_001,
+      refresh: refreshFacts,
+    }),
+  ]);
+  await expect(getSchedulerObservations()).rejects.toThrow("malformed or unavailable");
+  const bootstrap = storageCell({
+    ...storageDetail,
+    sampling: "best-effort-v1",
+    steps: 10_000_000,
+    refresh: { ...refreshFacts, mode: "bootstrap" },
+  });
+  invoke.mockResolvedValue([bootstrap]);
+  expect(await getSchedulerObservations()).toEqual([bootstrap]);
+});
+it("bounds storage presentation fixtures, labels synthetic provenance and never seeds production or invokes a job", () => {
+  invoke.mockClear();
+  vi.stubEnv("DEV", true);
+  for (const scenario of ["reuse", "partial", "failure", "memory-only"] as const) {
+    expect(seedSchedulerSmoke("/storage-fixture", scenario)).toBe(true);
+    const fixtures = readFrontendSchedulerObservations().filter(
+      (cell) => cell.jobId === "storage-usage",
+    );
+    expect(fixtures).toHaveLength(1);
+    expect(fixtures[0].instance).toContain("[fixture]");
+    expect(fixtures[0].latest!.storageUsage!.refresh!.cacheWriteError).toBe(
+      scenario === "memory-only",
+    );
+    expect(fixtures[0].latest!.outcome).toBe(
+      scenario === "failure" ? "failure" : scenario === "partial" ? "incomplete" : "success",
+    );
+  }
+  vi.stubEnv("DEV", false);
+  expect(seedSchedulerSmoke("/storage-fixture", "reuse")).toBe(false);
+  expect(
+    readFrontendSchedulerObservations().filter((cell) => cell.jobId === "storage-usage"),
+  ).toHaveLength(0);
+  vi.stubEnv("DEV", true);
+  seedSchedulerSmoke("/storage-fixture", "clear");
+  expect(
+    readFrontendSchedulerObservations().filter((cell) => cell.jobId === "storage-usage"),
+  ).toHaveLength(0);
+  expect(invoke).not.toHaveBeenCalled();
+});
 it("denies production fixtures and bounds dev seeding without native calls", () => {
   invoke.mockClear();
   vi.stubEnv("DEV", false);
