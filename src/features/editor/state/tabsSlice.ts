@@ -50,9 +50,17 @@ const initialState: TabsState = {
   globalMarkdownMode: "source",
 };
 
+function isRecallEligible(state: TabsState, tab: OpenTab | undefined) {
+  return (
+    tab?.kind === "project-file" ||
+    tab?.kind === "task-artifact" ||
+    (tab?.kind === "log-preview" && tab.workspace === state.documentWorkspaceRoot)
+  );
+}
+
 function recordDocumentView(state: TabsState, tabId: string | null) {
-  const tab = tabId ? state.byId[tabId] : null;
-  if (!tab || (tab.kind !== "project-file" && tab.kind !== "task-artifact")) return;
+  const tab = tabId ? state.byId[tabId] : undefined;
+  if (!tab || !isRecallEligible(state, tab)) return;
   state.documentViewHistory = [
     tab.id,
     ...(state.documentViewHistory ?? []).filter((id) => id !== tab.id),
@@ -86,8 +94,7 @@ export const tabsSlice = createSlice({
     editorOpened(state) {
       const tabId =
         (state.documentViewHistory ?? []).find((id) => {
-          const tab = state.byId[id];
-          return tab?.kind === "project-file" || tab?.kind === "task-artifact";
+          return isRecallEligible(state, state.byId[id]);
         }) ?? EDITOR_EMPTY_TAB_ID;
       if (state.activeTabId !== tabId) state.previousActiveTabId = state.activeTabId;
       state.activeTabId = tabId;
@@ -126,6 +133,8 @@ export const tabsSlice = createSlice({
       }
       state.previousActiveTabId = state.activeTabId;
       state.activeTabId = id;
+      state.activationRequestId = (state.activationRequestId ?? 0) + 1;
+      recordDocumentView(state, id);
     },
     logAutoRefreshChanged(state, action: PayloadAction<{ tabId: string; enabled: boolean }>) {
       const tab = state.byId[action.payload.tabId];
@@ -211,7 +220,11 @@ export const tabsSlice = createSlice({
             previous === LIVE_COCKPIT_TAB_ID ||
             previous === EDITOR_EMPTY_TAB_ID)
             ? previous
-            : (state.order[state.order.length - 1] ?? null);
+            : ((state.documentViewHistory ?? []).find((id) =>
+                isRecallEligible(state, state.byId[id]),
+              ) ??
+              state.order[state.order.length - 1] ??
+              null);
         recordDocumentView(state, state.activeTabId);
       }
       state.previousActiveTabId = null;

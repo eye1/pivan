@@ -57,9 +57,13 @@ last clicked control. A visible Kanban overlay takes precedence; diff presentati
 retain their explicit routes and select no main control. Startup remains Kanban.
 
 `tabsSlice.documentViewHistory` is a transient, open-tab-bounded MRU of explicit
-project-file/task-artifact views (including readonly documents/images and Sources
-outside the workspace path). Open/revisit/activation and close fallback update it;
-content refresh, snapshots, selector reads, Cockpit/diff/log visits do not.
+project-file/task-artifact and owned log-preview views (including readonly
+documents/images and Sources outside the workspace path). Explicit log opens,
+revisits, activation and close fallback share that history with documents;
+content refresh, snapshots, selector reads and Cockpit/diff visits do not.
+A retained log is eligible only when its owner matches the current workspace root;
+explicit activation cannot enroll a foreign-workspace log. With no valid previous
+tab, close fallback prefers the remaining viewed order over tab insertion order.
 `documentWorkspaceRoot` scopes recall: authoritative workspace load/summary facts
 invalidate only history on a root mismatch, never navigate. These exact fact action
 types are matched without an editor-to-workspace module dependency. App restart
@@ -140,7 +144,11 @@ selection reopen through the same read-only log route; closed previews start On,
 while retained previews keep their snapshot and Auto-refresh choice (including Off). Rejected,
 unavailable, canceled and stale opens do not enroll/reorder recents; passive snapshot
 refresh never records visits. Existing recent entries remain when a path later fails.
-Logs highlight Editor but remain excluded from document-only Editor/⌘7 recall.
+Logs highlight Editor and participate in same-session Editor/⌘7 recall (T1550).
+Return reuses the retained preview, lifetime, snapshot and view without an initial
+tail read or changing Auto-refresh. Off remains Off; On resumes through the existing
+visible-preview refresh controller. Viewed error previews remain recallable with
+their truthful status, without enrolling failed reads in Recent files.
 
 Bash inputs recognize complete simple ordinary operands ending in `.log`, including
 quoted paths, proven originating-call PIVAN values, straight-line aliases and cwd.

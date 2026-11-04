@@ -15,6 +15,7 @@ import {
 } from "../features/editor/state/tabsSlice";
 import { selectActiveTab } from "../features/editor/state/tabsSelectors";
 import type { LogTailSnapshot } from "../shared/logTail";
+import { LIVE_COCKPIT_TAB_ID } from "../shared/editorTabs";
 
 const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
@@ -59,9 +60,11 @@ describe("explicit log visits in Recent files", () => {
     expect(invoke).toHaveBeenCalledTimes(1);
     expect(selectActiveTab(result.getState())).toBe(retainedLog);
     expect(result.getState().recents.entries.map((entry) => entry.path)).toEqual([path, doc.path]);
-    expect(result.getState().tabs.documentViewHistory).toEqual([doc.id]);
+    expect(result.getState().tabs.documentViewHistory).toEqual([log.id, doc.id]);
+    result.dispatch(userTabActivated(LIVE_COCKPIT_TAB_ID));
     result.dispatch(userOpenEditor());
-    expect(selectActiveTab(result.getState())).toEqual(doc);
+    expect(selectActiveTab(result.getState())).toBe(retainedLog);
+    expect(invoke).toHaveBeenCalledTimes(1);
     result.dispatch(userTabClosed(log.id));
     await result.dispatch(openFile({ path, source: "project" }));
     expect(selectActiveTab(result.getState())).toMatchObject({
@@ -82,6 +85,7 @@ describe("explicit log visits in Recent files", () => {
     expect(result.getState().recents.entries[19]?.path).toBe("/ws/1.md");
     result.dispatch(fileOpened({ path: "/ws/next.md", source: "project" }));
     const before = result.getState().recents;
+    const history = result.getState().tabs.documentViewHistory;
     const tab = selectActiveTab(result.getState());
     if (tab?.kind !== "log-preview") throw new Error("Expected log preview");
     result.dispatch(logAutoRefreshChanged({ tabId: tab.id, enabled: true }));
@@ -100,6 +104,7 @@ describe("explicit log visits in Recent files", () => {
     );
     expect(selectActiveTab(result.getState())).toMatchObject({ snapshot: { text: "updated" } });
     expect(result.getState().recents).toBe(before);
+    expect(result.getState().tabs.documentViewHistory).toBe(history);
   });
 
   it.each(["missing", "rejected", "nontext", "unavailable"] as const)(
@@ -117,6 +122,11 @@ describe("explicit log visits in Recent files", () => {
       });
       await result.dispatch(openFile({ path, source: "project" }));
       expect(result.getState().recents).toBe(before);
+      const retained = selectActiveTab(result.getState());
+      result.dispatch(userTabActivated(null));
+      result.dispatch(userOpenEditor());
+      expect(selectActiveTab(result.getState())).toBe(retained);
+      expect(invoke).toHaveBeenCalledTimes(1);
     },
   );
 
@@ -153,8 +163,30 @@ describe("explicit log visits in Recent files", () => {
       await Promise.resolve();
       expect(result.getState().recents.entries).toEqual([]);
       expect(result.getState().tabs.order).toEqual([]);
+      expect(result.getState().tabs.documentViewHistory).toEqual([]);
     },
   );
+
+  it("reserves navigation without recording a never-opened log and rejects the stale result", async () => {
+    const result = store();
+    await result.dispatch(userOpenLogPreview({ workspace: "/ws", path }));
+    const first = selectActiveTab(result.getState())!;
+    let finish!: (value: LogTailSnapshot) => void;
+    invoke.mockImplementation(
+      () =>
+        new Promise<LogTailSnapshot>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const pending = result.dispatch(userOpenLogPreview({ workspace: "/ws", path: "/ws/next.log" }));
+    expect(result.getState().tabs.documentViewHistory).toEqual([first.id]);
+    result.dispatch(userOpenEditor());
+    finish(snapshot({ path: "/ws/next.log" }));
+    await pending;
+    expect(result.getState().tabs.order).toEqual([first.id]);
+    expect(result.getState().tabs.documentViewHistory).toEqual([first.id]);
+    expect(selectActiveTab(result.getState())).toBe(first);
+  });
 
   it("does not activate or enroll an old-workspace retained log", async () => {
     const result = store();
