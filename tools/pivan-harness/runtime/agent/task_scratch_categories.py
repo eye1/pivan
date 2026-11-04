@@ -72,8 +72,18 @@ def check_receipt(data, selected, category, *, target=True):
     identities.normalized(data["marker"]["identity"])
 
 
+def check_marker_content(category, content):
+    # Only genuine disposable allocations ever supported this historical token.
+    # Content is metadata, not allocation proof or a retention override.
+    if content != b"" and not (category == "disposable" and content == b"preserve-recovery-v1\n"):
+        raise ValueError("category marker content changed; preserve unclassified data")
+
+
 def verify(task, category, workspace=None, *, allow_preserved=False):
-    """Read-only proof. A name, mtime or receipt alone never shortens retention."""
+    """Read-only proof; allow_preserved is an inert legacy keyword.
+
+    A name, mtime or historical marker alone never shortens retention.
+    """
     selected = paths(task, category, workspace)
     root, target = selected["root"], selected["target"]
     no_symlink_components(target, selected["workspace"])
@@ -92,9 +102,7 @@ def verify(task, category, workspace=None, *, allow_preserved=False):
                 or not identities.descriptor_matches(data["marker"]["identity"], handle)):
             raise ValueError("category exclusive allocation marker changed; preserve")
         content = os.read(handle, 65)
-        if content:
-            if not allow_preserved or content != b"preserve-recovery-v1\n":
-                raise ValueError("category held as seven-day unclassified recovery; preserve")
+        check_marker_content(category, content)
     finally:
         os.close(handle)
     return data
@@ -105,7 +113,7 @@ def resolve(task, category, workspace=None, *, create=False):
     target, root = selected["target"], selected["root"]
     if not create:
         if os.path.lexists(target):
-            verify(task, category, selected["workspace"], allow_preserved=True)
+            verify(task, category, selected["workspace"])
         return target
     task_scratch_path(selected["task"], selected["workspace"], create=True)
     private_directory(root, container=True)
@@ -118,7 +126,7 @@ def resolve(task, category, workspace=None, *, create=False):
             raise ValueError("category allocation busy; retry after maintenance") from exc
         no_symlink_components(target, selected["workspace"])
         if os.path.lexists(target):
-            verify(task, category, selected["workspace"], allow_preserved=True)
+            verify(task, category, selected["workspace"])
             return target
         name = receipt_name(selected["task"], category)
         try:
@@ -162,26 +170,10 @@ def resolve(task, category, workspace=None, *, create=False):
 
 
 def preserve(task, workspace=None):
-    """Fail-safe producer downgrade only: never delete, clear or renew closure.
-
-    A failed/unknown run whose evidence cannot be minimized holds the *whole*
-    current disposable allocation at the default seven days. Later reuse never
-    upgrades it again. Registration bytes remain intact for diagnosis.
-    """
-    selected = paths(task, "disposable", workspace)
-    with admission(selected["workspace"]), state_directory(selected["workspace"]) as fd:
-        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        data = verify(task, "disposable", workspace, allow_preserved=True)
-        marker = selected["target"] / (".pivan-category-" + data["marker"]["name"])
-        handle = os.open(marker, os.O_WRONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-        try:
-            if not identities.descriptor_matches(data["marker"]["identity"], handle):
-                raise ValueError("category changed before recovery hold")
-            os.write(handle, b"preserve-recovery-v1\n")
-            os.fsync(handle)
-        finally:
-            os.close(handle)
-    return selected["target"]
+    """Retired compatibility entry point: refusal has no filesystem effects."""
+    raise ValueError("whole-allocation recovery holds are retired; explicitly preserve necessary "
+                     "failure/reproduction data in evidence with its purpose before closure; "
+                     "no data was preserved by this call")
 
 
 @contextmanager

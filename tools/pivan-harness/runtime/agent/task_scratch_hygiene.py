@@ -162,8 +162,7 @@ class Scan:
                 raise ValueError("category-marker-replaced")
         finally:
             os.close(handle)
-        if raw not in (b"", b"preserve-recovery-v1\n"):
-            raise ValueError("category-marker-changed")
+        categories.check_marker_content(name, raw)
         return data, raw
 
     def category(self, name, fd):
@@ -171,10 +170,9 @@ class Scan:
             return
         try:
             data, raw = self.read_category(name, fd)
-            state = "recovery-held" if raw else "verified-" + name
-            self.proofs[name] = dict(state=state, receipt=data, marker=raw)
+            self.proofs[name] = dict(state="verified-" + name, receipt=data, marker=raw)
             if raw:
-                self.finding("recovery-held", name, "Verified preserve-recovery-v1 marker; recovery reason unavailable. Hold is not judged unnecessary.")
+                self.finding("legacy-recovery-marker", name, "Verified historical preserve-recovery-v1 marker; no retention effect. Original purpose unavailable, not judged unnecessary.")
         except (OSError, ValueError, KeyError, TypeError, RecursionError) as exc:
             self.complete = False
             self.proofs[name] = dict(state="unknown-proof")

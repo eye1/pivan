@@ -9,7 +9,7 @@ import sys
 import pytest
 
 import task_scratch_hygiene as hygiene
-from task_scratch_categories import resolve, preserve, receipt_name
+from task_scratch_categories import resolve, verify, receipt_name
 from task_scratch import task_scratch_path
 
 
@@ -73,7 +73,8 @@ def test_positive_generated_content_and_classification(allocation, monkeypatch, 
         parent = resolve(task, "disposable" if category in ("hold", "broken") else category, create=True)
     producer(parent / ("target/debug" if producer is cargo else "node_modules"))
     if category == "hold":
-        preserve(task)
+        proof = verify(task, "disposable")
+        (parent / (".pivan-category-" + proof["marker"]["name"])).write_bytes(b"preserve-recovery-v1\n")
     if category == "broken":
         (root / "tmp/.pivan-maintenance" / receipt_name(task, "disposable")).write_text("malformed")
     inject_bulk(monkeypatch)
@@ -84,7 +85,8 @@ def test_positive_generated_content_and_classification(allocation, monkeypatch, 
     assert len(report["generatedTrees"]) == 1, report
     assert report["generatedTrees"][0]["recognizedFiles"] == 3
     if category == "hold":
-        assert any(r["code"] == "recovery-held" and "reason unavailable" in r["detail"] for r in report["findings"])
+        assert report["generatedTrees"][0]["classification"] == "verified-disposable"
+        assert any(r["code"] == "legacy-recovery-marker" and "no retention effect" in r["detail"] for r in report["findings"])
     if category == "broken":
         assert hygiene.exit_code(report) == 3
     elif category in (None, "evidence"):

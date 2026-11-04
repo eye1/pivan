@@ -417,7 +417,8 @@ mod tests {
         .unwrap();
         assert_eq!(reports.len(), 2);
         assert_eq!(reports[0]["nextSweepSeconds"], 3600);
-        assert_eq!(reports[0]["counts"]["deleted"], 8, "{reports:?}");
+        // Includes the genuine historical-marker disposable allocation.
+        assert_eq!(reports[0]["counts"]["deleted"], 9, "{reports:?}");
         assert_eq!(reports[0]["counts"]["failed"], 2, "{reports:?}");
         assert_eq!(reports[1]["counts"]["deleted"], 2, "{reports:?}");
         assert!(
@@ -440,7 +441,7 @@ mod tests {
         ] {
             assert!(Path::new(before["paths"][label].as_str().unwrap()).exists());
         }
-        for label in ["category-six-hour", "category-48-hour"] {
+        for label in ["category-six-hour", "category-48-hour", "category-held"] {
             assert!(Path::new(before["paths"][label].as_str().unwrap()).exists());
             assert!(Path::new(
                 before["paths"][format!("{label}-evidence")]
@@ -456,11 +457,7 @@ mod tests {
             .exists());
         }
         assert!(!Path::new(before["paths"]["category-expired"].as_str().unwrap()).exists());
-        for label in [
-            "category-unclassified",
-            "category-reopened",
-            "category-held",
-        ] {
+        for label in ["category-unclassified", "category-reopened"] {
             assert!(Path::new(
                 before["paths"][format!("{label}-evidence")]
                     .as_str()

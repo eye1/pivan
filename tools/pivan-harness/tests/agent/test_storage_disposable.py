@@ -4,7 +4,7 @@ import os
 
 import pytest
 from test_task_retention import workspace  # noqa: F401
-from task_scratch_categories import preserve, receipt_name, resolve
+from task_scratch_categories import verify, receipt_name, resolve
 import storage_disposable as storage
 
 
@@ -21,7 +21,7 @@ def test_no_state_is_allocated_by_empty_read(workspace):
     assert not (root / "tmp/.pivan-maintenance").exists()
 
 
-def test_current_proof_is_reused_without_writes_and_recovery_is_not_disposable(workspace):
+def test_current_and_historical_marker_proof_are_disposable_without_writes(workspace):
     root, task, scratch = workspace
     scratch.chmod(0o700)
     target = resolve(task, "disposable", create=True)
@@ -34,9 +34,10 @@ def test_current_proof_is_reused_without_writes_and_recovery_is_not_disposable(w
     result = storage.inventory(root)
     assert result == {"targets": [{"path": str(target), "device": target.stat().st_dev, "inode": target.stat().st_ino}], "complete": True}
     assert contents(root) == before
-    preserve(task)
+    proof = verify(task, "disposable")
+    (target / (".pivan-category-" + proof["marker"]["name"])).write_bytes(b"preserve-recovery-v1\n")
     before = contents(root)
-    assert storage.inventory(root) == {"targets": [], "complete": True}
+    assert storage.inventory(root) == result
     assert contents(root) == before
 
 
