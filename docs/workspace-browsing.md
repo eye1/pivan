@@ -162,8 +162,9 @@ cancellation. Results are transient, not a durable disk history.
 Six decorative bars share a finite linear scale based on the largest displayed
 reading, not disk capacity. Values are right-aligned outside every bar track;
 unknown dashed tracks remain distinct from measured zero. Short row markers show
-partial, retained or stale quality; refresh dates/times remain internal, with no
-rendered timestamp history or prose tooltips. The former About disclosure is removed
+partial, retained or stale quality. Hovering a known value shows its short relative
+calculation age from that value's observation, including retained values; unavailable
+provenance does not invent an age. There is no rendered timestamp history. The former About disclosure is removed
 without replacement help UI (T1538); per-row accessible values retain quality and
 bounded reason labels. The scope, scale and accounting definitions above still apply.
 

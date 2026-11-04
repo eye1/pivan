@@ -1,4 +1,4 @@
-import { act, cleanup, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestStore, makeWorkspaceSummary } from "./factories/index";
 import { renderHookWithProviders, renderWithProviders } from "./test-utils";
@@ -71,6 +71,130 @@ const categoryDefinition = (label: string) =>
     .querySelector("dd")!;
 
 describe("storage footer facts", () => {
+  it("keeps each sorted value's observation age, updates on hover, and never reads or mutates facts", () => {
+    vi.setSystemTime(new Date("2026-01-01T12:00:00Z"));
+    const now = Date.now();
+    const store = storeWithRoot();
+    const value = snapshot();
+    value.categories = [1, 6, 2, 5, 3, 4].map((allocatedBytes, index) => ({
+      allocatedBytes,
+      status: "complete",
+      issues: 0,
+      observedAt: now - (index + 1) * 60_000,
+      attemptedAt: now,
+      retained: index === 0,
+    })) as StorageUsageSnapshot["categories"];
+    receive(store, value);
+    const before = store.getState();
+    renderWithProviders(<StorageUsageFooter />, { store });
+    for (const [index, label] of labels.entries()) {
+      const definition = categoryDefinition(label);
+      const hint = `Calculated ${index + 1} minute${index ? "s" : ""} ago`;
+      expect(definition.querySelector(".storage-usage-value")).toHaveAttribute("title", hint);
+      expect(definition).toHaveAttribute("aria-description", hint);
+    }
+    vi.setSystemTime(now + 60_000);
+    fireEvent.mouseEnter(categoryDefinition("Main repos").querySelector(".storage-usage-value")!);
+    expect(categoryDefinition("Main repos").querySelector(".storage-usage-value")).toHaveAttribute(
+      "title",
+      "Calculated 2 minutes ago",
+    );
+    expect(store.getState()).toBe(before);
+    expect(read).not.toHaveBeenCalled();
+    const update = snapshot({ generation: 2 });
+    update.categories[0] = {
+      allocatedBytes: 1,
+      status: "complete",
+      issues: 0,
+      observedAt: now + 60_000,
+    };
+    act(() => receive(store, update));
+    expect(categoryDefinition("Main repos").querySelector(".storage-usage-value")).toHaveAttribute(
+      "title",
+      "Calculated just now",
+    );
+  });
+  it("omits invalid age claims, keeps legacy fallback and clamps future observations", () => {
+    vi.setSystemTime(new Date("2026-01-01T12:00:00Z"));
+    const now = Date.now();
+    const store = storeWithRoot();
+    const value = snapshot({ observedAt: now - 3_600_000 });
+    value.categories[0] = { allocatedBytes: 0, status: "complete", issues: 0 };
+    value.categories[1] = { allocatedBytes: 0, status: "partial", issues: 1 };
+    value.categories[2] = { allocatedBytes: 1, status: "complete", issues: 0, observedAt: null };
+    value.categories[3] = { allocatedBytes: 1, status: "complete", issues: 0, observedAt: NaN };
+    value.categories[4] = {
+      allocatedBytes: 1,
+      status: "complete",
+      issues: 0,
+      observedAt: Infinity,
+    };
+    value.categories[5] = {
+      allocatedBytes: 1,
+      status: "complete",
+      issues: 0,
+      observedAt: now + 60_000,
+    };
+    receive(store, value);
+    renderWithProviders(<StorageUsageFooter />, { store });
+    expect(categoryDefinition("Main repos").querySelector(".storage-usage-value")).toHaveAttribute(
+      "title",
+      "Calculated 1 hour ago",
+    );
+    for (const label of ["Worktrees", "Task files", "Artifacts", "Disposable scratches"]) {
+      expect(categoryDefinition(label).querySelector(".storage-usage-value")).not.toHaveAttribute(
+        "title",
+      );
+    }
+    expect(
+      categoryDefinition("Other scratches").querySelector(".storage-usage-value"),
+    ).toHaveAttribute("title", "Calculated just now");
+  });
+  it("formats day ages, rejects out-of-range timestamps, and clears hints on workspace changes", () => {
+    vi.setSystemTime(new Date("2026-01-05T12:00:00Z"));
+    const now = Date.now();
+    const store = storeWithRoot();
+    const value = snapshot();
+    value.categories[0] = {
+      allocatedBytes: 0,
+      status: "complete",
+      issues: 0,
+      observedAt: now - 86_400_000,
+    };
+    value.categories[1] = {
+      allocatedBytes: 1,
+      status: "complete",
+      issues: 0,
+      observedAt: now - 172_800_000,
+    };
+    value.categories[2] = { allocatedBytes: 2, status: "complete", issues: 0, observedAt: -1 };
+    value.categories[3] = {
+      allocatedBytes: 3,
+      status: "complete",
+      issues: 0,
+      observedAt: 8.64e15 + 1,
+    };
+    receive(store, value);
+    renderWithProviders(<StorageUsageFooter />, { store });
+    expect(categoryDefinition("Main repos").querySelector(".storage-usage-value")).toHaveAttribute(
+      "title",
+      "Calculated 1 day ago",
+    );
+    expect(categoryDefinition("Worktrees").querySelector(".storage-usage-value")).toHaveAttribute(
+      "title",
+      "Calculated 2 days ago",
+    );
+    for (const label of ["Task files", "Artifacts"]) {
+      expect(categoryDefinition(label).querySelector(".storage-usage-value")).not.toHaveAttribute(
+        "title",
+      );
+    }
+    act(() => store.dispatch(workspaceLoaded(makeWorkspaceSummary({ root: "/fixture/B" }))));
+    expect(
+      categoryDefinition("Main repos").querySelector(".storage-usage-value"),
+    ).not.toHaveAttribute("title");
+    expect(read).not.toHaveBeenCalled();
+  });
   it("sorts numeric bytes across units and qualities without losing category associations", () => {
     const store = storeWithRoot();
     const value = snapshot();
@@ -255,7 +379,7 @@ describe("storage footer facts", () => {
     expect(footer.queryByText("About")).toBeNull();
     expect(footer.queryByText(/APFS blocks|including recovery data|Bars: largest/)).toBeNull();
     expect(view.container.querySelector("details, summary, button, p, ul")).toBeNull();
-    expect(view.container.querySelectorAll("[title]")).toHaveLength(0);
+    expect(view.container.querySelectorAll(".storage-usage-value[title]")).toHaveLength(6);
     expect(read).not.toHaveBeenCalled();
     view.unmount();
   });
@@ -359,7 +483,7 @@ describe("storage footer facts", () => {
     const retained = screen.getByText("4 KiB").parentElement!;
     expect(retained).toHaveAttribute("aria-label", "Main repos: 4 KiB, Retained, Time limit");
     expect(store.getState().workspace.storageUsage.snapshot?.categories[0].observedAt).toBe(1000);
-    expect(view.container.querySelectorAll("[title], time")).toHaveLength(0);
+    expect(view.container.querySelectorAll("time")).toHaveLength(0);
     expect(view.container.textContent).not.toMatch(
       /\d{1,2}:\d{2}|\d{2}\/\d{2}\/\d{4}|Last attempt|Per-row observation/,
     );
