@@ -34,7 +34,7 @@ it("keeps measurement values and short hints without replacement explanatory hel
   }
   expect(screen.getByText("Cache hit").nextElementSibling).toHaveTextContent("60.0%");
   expect(screen.getByText("Compactions").nextElementSibling).toHaveTextContent("2");
-  expect(screen.getByText("Operator messages").nextElementSibling).toHaveTextContent("3");
+  expect(screen.getByText("Operator replies").nextElementSibling).toHaveTextContent("3");
   expect(screen.getByText("Total").nextElementSibling).toHaveTextContent("—");
   expect(screen.queryByText("Measurement details")).toBeNull();
   expect(screen.queryByText("Timing details")).toBeNull();

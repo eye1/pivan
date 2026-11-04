@@ -125,7 +125,7 @@ protect copy/ARIA, independent freshness, hidden/unmount behavior and primary ex
 
 ## Scheduler execution visibility (T1247)
 
-The toolbar Scheduler dialog is observation-only. Thirteen fixed logical definitions include
+The toolbar Scheduler dialog is observation-only. Twelve fixed logical definitions include
 inactive/never-run native and frontend jobs. It reads `get_scheduler_observations` plus
 process-memory frontend facts every two seconds **only while open**, using a completion-delayed
 read loop. Reads, opening, Close and Escape have no scheduler, preference, sync, cleanup,
@@ -135,7 +135,7 @@ Rows use a fixed interest order: Remote CI → workspace state validation → au
 workspace Git → artifact Drive backup → read-only storage estimates → task worktree/scratch cleanup →
 stale dev-process cleanup → native lifecycle heartbeat → memory sampling → **Task launch queue**.
 Conditional session receipt reconciliation and quiet-session liveness appear inside
-**Session maintenance**, followed by outage recovery. Current activity, latest result and timestamps never move or hide
+**Session maintenance**, with no Network recovery job (T1573). Current activity, latest result and timestamps never move or hide
 rows: even a Running conditional job stays in the bottom group across refresh/reopen.
 These groups describe presentation, not changed eligibility, cadence or execution priority.
 
@@ -279,7 +279,7 @@ Classification follows structured owner results:
   exhaustion/disposal and quiet probe deadlines preserve their existing lifetimes. A quiet
   send acknowledgment is not completion; only a matching valid state response completes it.
 - Process cleanup: disabled result is neutral; a resolved report containing errors fails.
-  Recovery distinguishes skipped/stale requests from success. Memory requires a verified
+  Memory requires a verified
   usable snapshot; resolved-but-unavailable sampling is not success. Heartbeat uses the actual
   bounded log append result, not timer firing.
 

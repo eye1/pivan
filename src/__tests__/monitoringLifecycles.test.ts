@@ -26,13 +26,10 @@ function localPorts() {
     start: startCiMonitorScheduler,
     stop: stopCiMonitorScheduler,
     recordHistoryError: recordLocalCiHistoryError,
-    now: () => 123,
     checkedAt: () => checkedAt,
     sweepStarted: vi.fn(),
     snapshotReceived: vi.fn(),
     sweepFailed: vi.fn(),
-    networkUnavailable: vi.fn(),
-    networkCleared: vi.fn(),
   };
 }
 function remotePorts() {
@@ -80,7 +77,7 @@ it("disposes delayed local registration without starting native work or retainin
   expect(ports.sweepFailed).not.toHaveBeenCalled();
 });
 
-it("preserves scheduler diagnostic and network classification even when native history append rejects", async () => {
+it("preserves the original network error in scheduler diagnostics even when native history append rejects", async () => {
   transport.invoke.mockImplementation((command) =>
     command === "start_ci_monitor_scheduler"
       ? Promise.reject(new Error("Could not resolve host: api.github.com"))
@@ -104,10 +101,6 @@ it("preserves scheduler diagnostic and network classification even when native h
     checkedAt,
     error: "Could not resolve host: api.github.com",
   });
-  expect(ports.networkUnavailable).toHaveBeenCalledWith(
-    expect.objectContaining({ kind: "dns", dependency: "github-cli" }),
-    "CI monitor scheduler",
-  );
   dispose();
 });
 
@@ -125,13 +118,11 @@ it("keeps unavailable distinct from recovery through the production snapshot ada
   });
   receive({ payload: unavailable });
   expect(ports.snapshotReceived).toHaveBeenCalledWith(unavailable);
-  expect(ports.networkCleared).not.toHaveBeenCalled();
-  expect(ports.networkUnavailable).not.toHaveBeenCalled();
   const recovered = makeCiMonitorSnapshot({
     workspaceHealth: makeWorkspaceCiMonitorRecord({ source: "local-harness", state: "passed" }),
   });
   receive({ payload: recovered });
-  expect(ports.networkCleared).toHaveBeenCalledWith(123);
+  expect(ports.snapshotReceived).toHaveBeenLastCalledWith(recovered);
   dispose();
   receive({ payload: unavailable });
   expect(ports.snapshotReceived).toHaveBeenCalledTimes(2);

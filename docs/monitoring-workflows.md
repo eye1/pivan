@@ -1,41 +1,42 @@
 # Frontend monitoring workflows
 
-T1001 gives local Check, task-linked remote CI and network recovery an explicit
-frontend owner. Native schedulers, hosted-CI policy, history persistence and repair
+Local Check and task-linked remote CI have independent frontend owners. T1573
+removes the redundant Network recovery timer/job, global outage slice and Editor
+badge; Git and CI retain their own original errors and history, never global
+connectivity claims. Native schedulers, hosted-CI policy, history persistence and repair
 session admission are unchanged. There is no shared generic monitor or new polling.
 
 ## Contracts and single owners
 
-| Boundary                     | Owner / contract                                                                                                                                                                                            |
-| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Local subscription lifetime  | `features/monitoring/application/localMonitor.ts`: subscribe before start, publish matching snapshots, classify network failures, retain best-effort orchestration-error reports, dispose late registration |
-| Remote subscription lifetime | `features/monitoring/application/remoteMonitor.ts`: inactive request key publishes idle and stops; active key subscribes before start, rejects foreign/late snapshots and reports errors                    |
-| React lifetime and clock     | `features/monitoring/hooks/`: local depends on workspace object, remote on root and sorted active-request key; recovery retains its existing one-minute timer                                               |
-| Pure decisions               | `features/monitoring/domain/`: local/remote indicator projections, local diagnostic/history classification, network classification, tracked PR collection and request-key policy                            |
-| State and recovery adapter   | `features/monitoring/state/`: existing `ciMonitor`, `remoteCiMonitor`, `networkAvailability` reducer/action names and state shapes; recovery remains a thin Redux/native adapter                            |
-| Indicator rendering          | `features/monitoring/ui/`: existing local visibility delay, independent remote status and network recovery presentation                                                                                     |
-| Repair diagnostics           | `features/monitoring/prompts/`: evidence rendering and diagnostic caps; compiled `remote-ci-repair` instructions own the dedicated repair contract; session-launch owns confirmation/launch/cancellation    |
-| Native transport             | `services/ciMonitor.ts`, `services/remoteCiMonitor.ts`: unchanged command names, payloads and event envelopes                                                                                               |
-| Wire values                  | `shared/monitoring.ts`: framework-free snapshot, request and tracked-PR shapes; `types.ts` retains the existing DTO facade for other consumers                                                              |
+| Boundary                     | Owner / contract                                                                                                                                                                                         |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Local subscription lifetime  | `features/monitoring/application/localMonitor.ts`: subscribe before start, publish matching snapshots and retain best-effort orchestration-error reports, dispose late registration                      |
+| Remote subscription lifetime | `features/monitoring/application/remoteMonitor.ts`: inactive request key publishes idle and stops; active key subscribes before start, rejects foreign/late snapshots and reports errors                 |
+| React lifetime and clock     | `features/monitoring/hooks/`: local depends on workspace object, remote on root and sorted active-request key                                                                                            |
+| Pure decisions               | `features/monitoring/domain/`: local/remote indicator projections, local diagnostic/history classification, tracked PR collection and request-key policy                                                 |
+| State adapters               | `features/monitoring/state/`: independent `ciMonitor` and `remoteCiMonitor` reducers/actions                                                                                                             |
+| Indicator rendering          | `features/monitoring/ui/`: existing local visibility delay and independent remote status                                                                                                                 |
+| Repair diagnostics           | `features/monitoring/prompts/`: evidence rendering and diagnostic caps; compiled `remote-ci-repair` instructions own the dedicated repair contract; session-launch owns confirmation/launch/cancellation |
+| Native transport             | `services/ciMonitor.ts`, `services/remoteCiMonitor.ts`: unchanged command names, payloads and event envelopes                                                                                            |
+| Wire values                  | `shared/monitoring.ts`: framework-free snapshot, request and tracked-PR shapes; `types.ts` retains the existing DTO facade for other consumers                                                           |
 
 Application capabilities expose subscription, start/stop, clocks and fact outputs,
 not Redux/React or native implementations. Local and remote capabilities stay separate:
-only local reports orchestration errors to local history and classifies network
-failures. Remote monitoring never interprets task close gates. `MonitorWorkspace`
+only local reports orchestration errors to local history. Local success does not
+prove GitHub/API health or clear another owner's failure. Remote monitoring never interprets task close gates. `MonitorWorkspace`
 is the structural metadata subset consumed inward, not the mixed shell DTO.
 
 The public entrypoint list is exact in `tooling/frontend-ownership.json`: shell
-hooks/UI, externally consumed slices/selectors, network classification and repair
-builders. Lifecycles are private to the feature. No runtime barrel eagerly imports
-all owners. Git and session-event adapters consume public network facts/classification;
+hooks/UI, externally consumed slices/selectors and repair builders. Lifecycles are private to the feature. No runtime barrel eagerly imports
+all owners. Git and session-event adapters retain failures in Git's diagnostics;
 session-launch consumes public repair builders. Monitoring has no reverse feature
 dependency. Harness divergence remains the existing Git-owned indicator, not CI state.
 
 The workspace local Check scheduler starts immediately, then waits three minutes
 between scheduled runs; requested reruns share that three-minute cooldown and remain
 coalesced by the native scheduler. Native omitted intervals default to three minutes
-and shorter requests are clamped to that floor. Remote CI polling, network recovery,
-and local failure-visibility timing are independent and unchanged.
+and shorter requests are clamped to that floor. Remote CI polling and local
+failure-visibility timing remain independent. No monitoring timer requests Git sync.
 
 ## Repair diagnostic presentation (T1485)
 
@@ -162,9 +163,9 @@ and repair/merge authority are unchanged.
 - Listener registration precedes native scheduler start. Late registration is
   unlistened without starting. Disposal stops the respective native scheduler and
   ignores later snapshots/start failures; it does not cancel already-admitted work.
-- Snapshot roots must match the lifetime. Local unavailable does not clear an outage;
-  healthy non-unavailable local state does. Local-harness errors are not misreported
-  as GitHub transport failures. Existing network classification order is unchanged.
+- Snapshot roots must match the lifetime. Original local/remote unavailable/error
+  facts remain in their respective diagnostics; local success never clears Git or
+  remote CI errors. Local-harness errors are not global connectivity evidence.
 - Listener/start errors retain their exact messages/stages. Local history append
   failures remain best-effort and cannot replace the visible monitor error. This
   frontend boundary does not guarantee native disk persistence.

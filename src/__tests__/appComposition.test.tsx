@@ -18,6 +18,8 @@ import { agentDiffTabOpened, gitDiffTabOpened } from "../features/editor/state/t
 import { gitSlice } from "../features/git/state/gitSlice";
 import { installResizeObserverMock } from "./test-utils";
 import { notificationPush } from "../store/slices/uiPrefsSlice";
+import { applyWorkspaceAutoSync } from "../store/thunks/workspaceAutoSyncThunks";
+import { readFrontendSchedulerObservations } from "../lib/schedulerObservations";
 
 // Only the native/environment boundary is replaced. App, feature UI/workflows,
 // registered reducers, selectors, providers and portals are production modules.
@@ -54,6 +56,7 @@ it("connects the actual shell, settings and lifecycle without replacing feature 
     }),
   });
   const workspace = makeWorkspaceSummary({ epics: [makeEpicSummary({ tasks: [task] })] });
+  let autoSyncEnabled = false;
   const unexpected = new Set<string>();
   native.invoke.mockImplementation(async (command: string, args?: unknown) => {
     switch (command) {
@@ -111,7 +114,9 @@ it("connects the actual shell, settings and lifecycle without replacing feature 
           },
         };
       case "get_workspace_auto_sync":
-        return { workspaceRoot: workspace.root, enabled: false, revision: 0 };
+        return { workspaceRoot: workspace.root, enabled: autoSyncEnabled, revision: 0 };
+      case "get_scheduler_observations":
+        return [];
       case "read_workspace_file":
         return "# Composition document\n\nProtected fixture content.";
       case "read_git_head_file":
@@ -386,6 +391,72 @@ it("connects the actual shell, settings and lifecycle without replacing feature 
   );
   fireEvent.mouseDown(document.querySelector(".window-drag-strip")!, { button: 0 });
   expect(native.drag).toHaveBeenCalledOnce();
+  // Connected removal regression: real Editor/store/projection under admitted DNS
+  // failure, beyond two former recovery intervals. Only transport/time are replaced.
+  vi.stubEnv("VITE_PIVAN_DEV_NATIVE_GIT_SYNC", "1");
+  autoSyncEnabled = true;
+  await act(async () => {
+    await store.dispatch(applyWorkspaceAutoSync());
+  });
+  act(() => {
+    for (const listener of native.listeners.get("workspace-git-background") ?? [])
+      listener({
+        payload: {
+          workspaceRoot: workspace.root,
+          generation: 1,
+          revision: 0,
+          sequence: 2,
+          enabled: true,
+          running: false,
+          lastAttemptAt: 1,
+          refreshOpportunity: 0,
+          outcome: {
+            id: 2,
+            reason: "scheduled-refresh",
+            status: "error",
+            messages: [],
+            error: "Could not resolve host: github.com",
+            failureCount: 1,
+            completedAt: Date.now(),
+          },
+        },
+      });
+  });
+  expect(store.getState().git.currentGitSyncDiagnostic?.message).toContain(
+    "Could not resolve host",
+  );
+  const syncCalls = () =>
+    native.invoke.mock.calls.filter(([name]) =>
+      [
+        "sync_workspace_on_pi_start",
+        "sync_workspace_on_pi_turn_done",
+        "sync_workspace_harness_changes",
+      ].includes(name),
+    ).length;
+  const beforeCadence = syncCalls();
+  vi.useFakeTimers();
+  try {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(120_001);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Scheduler" }));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.queryByRole("article", { name: "Network recovery" })).not.toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "Escape" });
+    fireEvent.click(screen.getByRole("button", { name: "Open Kanban board" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open live cockpit" }));
+    expect(syncCalls()).toBe(beforeCadence);
+    expect(document.querySelector(".network-availability-indicator")).toBeNull();
+    expect(
+      readFrontendSchedulerObservations().some(({ jobId }) => jobId === "network-recovery"),
+    ).toBe(false);
+    expect(store.getState()).not.toHaveProperty("networkAvailability");
+  } finally {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+  }
   await act(async () => mounted.unmount());
   expect(native.invoke).toHaveBeenCalledWith("get_storage_usage");
   expect(unexpected).toEqual(new Set());

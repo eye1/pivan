@@ -9,7 +9,6 @@ import {
 } from "../features/git/state/backgroundProjection";
 import { selectIsGitSyncRunning } from "../features/git/state/gitSelectors";
 import { gitSlice } from "../features/git/state/gitSlice";
-import { networkUnavailableDetected } from "../features/monitoring/state/networkAvailabilitySlice";
 import type { WorkspaceGitBackgroundSnapshot } from "../shared/gitBackground";
 
 const mocks = vi.hoisted(() => ({
@@ -217,10 +216,12 @@ describe("native Git background fact projection (replaces frontend timer ownersh
     const store = setup();
     const s = await connect(store);
     store.dispatch(
-      networkUnavailableDetected({
-        classification: { kind: "dns", dependency: "github", summary: "newer failure" },
-        sourceAction: "manual check",
-        failedAt: 200,
+      gitSlice.actions.gitSyncDiagnosticSet({
+        source: "pi-start",
+        severity: "error",
+        message: "newer failure",
+        retryable: false,
+        updatedAt: 200,
       }),
     );
     store.dispatch(gitSlice.actions.gitSyncStarted({ attemptedAt: 200 }));
@@ -238,8 +239,55 @@ describe("native Git background fact projection (replaces frontend timer ownersh
         },
       }),
     );
-    expect(store.getState().networkAvailability.outage?.lastFailedAt).toBe(200);
+    expect(store.getState().git.currentGitSyncDiagnostic?.updatedAt).toBe(200);
     expect(store.getState().git.isGitSyncRunning).toBe(true);
+    s.stop();
+  });
+  it.each([
+    "Could not resolve host: github.com",
+    "Connection timed out",
+    "Connection refused",
+    "Permission denied (publickey)",
+  ])("retains background %s in Git diagnostics without a recovery caller", async (error) => {
+    const store = setup();
+    const s = await connect(store);
+    s.receive(
+      snapshot({
+        sequence: 2,
+        outcome: {
+          id: 2,
+          reason: "scheduled-refresh",
+          status: "error",
+          messages: [],
+          error,
+          failureCount: 1,
+          completedAt: 100,
+        },
+      }),
+    );
+    expect(store.getState().git.currentGitSyncDiagnostic).toMatchObject({
+      source: "harness-cleanup",
+      severity: "error",
+      message: expect.stringContaining(error),
+      updatedAt: 100,
+    });
+    s.receive(
+      snapshot({
+        sequence: 3,
+        outcome: {
+          id: 3,
+          reason: "scheduled-refresh",
+          status: "success",
+          messages: [],
+          error: null,
+          failureCount: 0,
+          completedAt: 101,
+        },
+      }),
+    );
+    expect(store.getState().git.currentGitSyncDiagnostic).toBeNull();
+    for (const effect of [mocks.cleanup, mocks.pull, mocks.flush])
+      expect(effect).not.toHaveBeenCalled();
     s.stop();
   });
   it("projects retained actual blocker before an unrelated cleanup trigger without clearing pending work", async () => {

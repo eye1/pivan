@@ -261,7 +261,7 @@ refusal without live resource deletion.
 
 On a disposable development/full-bridge app, `raw '{"type":"scheduler-smoke"}'`
 seeds fixed frontend observation cells visibly attributed `[fixture]`: process success,
-inactive and active recovery failures (including a Failure heading), running liveness
+inactive and active process-cleanup failures (including a Failure heading), running liveness
 with a prior failure, and receipt success,
 inactive failure and never-run instances. This command changes
 only bounded diagnostic memory, never dispatches Redux actions, changes preferences,
