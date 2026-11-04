@@ -89,9 +89,14 @@ Product contracts are separate: [source worktrees](pivan-harness-cli.md#source-s
 [exact delayed handoff and async CI](monitoring-workflows.md#exact-revocable-unattended-merge-t1230),
 [starts/chains](task-successors.md), [attributed completion](terminal-evidence.md#attributed-completion-t1229),
 and [scheduler retention](task-scratch.md#automatic-terminal-task-retention).
-Local validation is the default task-flow gate unless current structured policy or
-required replacement coverage says otherwise. Hosted replacement must actually pass;
-pending/skipped/unavailable is not green, and Linux cannot prove macOS behavior.
+Sufficient impact-selected local tests/guards/current smoke permit PR publication
+while hosted CI is pending; no default full-local or completed-hosted publication
+barrier. Before merge, discover provider requirements and declared applicable CI and
+require actual success for the exact current PR head. Missing/unknown scope refuses;
+conditional N/A is distinct from skipped required coverage. Preserve broad failures,
+explicit stronger saved obligations and deliberate prospective scoped updates under
+[adaptive validation](development-testing.md#adaptive-validation-and-parallel-worktrees).
+Linux cannot prove macOS behavior.
 Keep CI registered; do not poll solely to wait. A3, observations, registration and
 Done never create a delayed merge handoff; only an acknowledged exact live-session
 handoff transfers a pending-only effect. Current Stop/Pause and independent safety,

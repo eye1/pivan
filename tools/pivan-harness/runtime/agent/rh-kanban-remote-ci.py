@@ -34,6 +34,7 @@ _VALIDATOR_CACHE = None
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from remote_ci_details import Budget, DetailStore, ObservationBudgetExceeded, identity as detail_identity
 import remote_ci_attempts as attempts
+import required_hosted_checks
 
 
 def workspace_observation(function):
@@ -1968,6 +1969,15 @@ def pr_check_summary(item: dict[str, Any]) -> tuple[list[str], list[str]]:
     return failed, pending
 
 
+def merge_check_summary(pr: dict[str, Any], request: dict[str, Any]) -> tuple[list[str], list[str]]:
+    repository = f"{request['repository']['owner']}/{request['repository']['name']}"
+    evidence = required_hosted_checks.evaluate(gh_json, repository, pr)
+    if evidence["state"] == "unknown":
+        raise RuntimeError(evidence["reason"])
+    return ([evidence["reason"]] if evidence["state"] == "failed" else [],
+            [evidence["reason"]] if evidence["state"] == "pending" else [])
+
+
 def merge_refusal_is_pending_checks(text: str) -> bool:
     normalized = text.lower()
     return "status check" in normalized and any(word in normalized for word in ("pending", "expected", "waiting", "queued", "in progress"))
@@ -2032,7 +2042,7 @@ def process_merge_pending_request(
     current = json.loads(kanban_path.read_text())
     if current != metadata:
         raise RuntimeError("delegated merge refused: task authority changed during observation; reconcile before retry")
-    failed_checks, pending_checks = pr_check_summary(pr)
+    failed_checks, pending_checks = merge_check_summary(pr, request)
     if failed_checks:
         updated["state"] = "failed"
         updated["lastObservation"] = {
@@ -2223,7 +2233,7 @@ def merge_handoff(path: Path, payload: dict[str, str]) -> dict[str, Any]:
         if control and control["version"] == 2 and control["state"] == "granted":
             raise RuntimeError("Exact handoff already owned by Pivan; inspect retained acknowledgment, never enqueue a duplicate")
         pr = pr_view_for_request(request, handoff=True)
-        failed, pending = pr_check_summary(pr)
+        failed, pending = merge_check_summary(pr, request)
         if (pr.get("number") != request["pullRequest"]["number"] or pr.get("url") != request["pullRequest"]["url"]
             or pr.get("headRefOid") != payload["expectedHead"] or pr.get("headRefName") != request["targetBranch"]
             or pr.get("baseRefName") != payload["baseBranch"] or pr.get("state") != "OPEN" or pr.get("isDraft")
@@ -2461,6 +2471,7 @@ def _observe_kanban(path: Path, *, allow_merge: bool, request_id: str | None,
         # Provider reads precede the short control lock, allowing revoke while
         # network I/O is queued. The final generation read linearizes admission.
         pr = pr_view_for_request(request)
+        failed, pending = merge_check_summary(pr, request)
         with operation_lock(path, name="remote-ci-control.lock"):
             current = json.loads(path.read_text())
             if current != metadata:
@@ -2469,7 +2480,6 @@ def _observe_kanban(path: Path, *, allow_merge: bool, request_id: str | None,
                 raise RuntimeError("delegated merge refused: explicit generation reference required")
             validate_delegation_authority(current, request, expected_generation)
             control = request["mergeDelegation"]
-            failed, pending = pr_check_summary(pr)
             if (pr.get("number") != request["pullRequest"]["number"] or pr.get("url") != request["pullRequest"]["url"]
                 or pr.get("headRefOid") != control["headSha"] or pr.get("baseRefName") != control["baseBranch"]
                 or pr.get("state") != "OPEN" or pr.get("isDraft") or failed or pending

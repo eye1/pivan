@@ -44,6 +44,8 @@ Rules that apply to any PR opened against an external repo (fleet repos today; a
   ```
 - Report PR/deploy work as unfinished until its actual requested effect is confirmed. An explicitly accepted task lifecycle judgment may coexist with an open PR or failed check; retain those facts and disposition of unfinished delivery. Done grants no merge/deploy/cleanup authority. Progress is derived as specified in `.agents/skills/rh-task/task-state.md` step 4; do not maintain milestone percentages.
 
+**Publication versus merge:** sufficient targeted local checks/current smoke permit push and PR creation/update while hosted CI is pending; no default full-local or completed-hosted publication prerequisite. Before any foreground or acknowledged delayed merge, discover provider requirements and declared applicable workflow coverage and require actual success on the exact current PR head. Missing/unknown scope refuses, and declared conditional N/A is not skipped-as-pass. Use the checked merge helper and preserve independent gates, pending ownership and original failures.
+
 **Pivan PR creation:** after committing reviewed source changes, push the feature branch to `origin`, then from the harness checkout/worktree prefer the shared helper with an explicit source worktree:
 
 ```bash
@@ -103,16 +105,13 @@ Keep CI polling output compact: prefer `gh run list`/`gh pr checks` status summa
 
 **Never** use `sleep N && command` — the harness blocks chained sleep and the agent retries.
 
-**Correct pattern — poll until done:**
+**Bounded one-shot observation, not a wait loop:**
 
 ```bash
-until gh run list --branch <branch> --limit 1 --json status --jq '.[0].status' | grep -q "completed"; do
-  sleep 30
-done
-gh run list --branch <branch> --limit 1 --json conclusion --jq '.[0].conclusion'
+gh pr view <pr> --repo <owner/repo> --json headRefOid,baseRefName,statusCheckRollup
 ```
 
-**Fire-and-forget (don't need to wait):** use `run_in_background: true` on the Bash tool call. The harness notifies when complete — no polling needed.
+Do not sleep/watch/repeatedly poll solely to wait for hosted CI. Pending required checks block merge, not PR publication. Attempt checked foreground delivery first; only a pending-required-check-only refusal allows the existing exact acknowledged live-session handoff. Observation/registration/A3/Done never transfers ownership. Post-merge main CI remains registered asynchronous monitoring.
 
 ---
 

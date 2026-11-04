@@ -208,8 +208,7 @@ and repair/merge authority are unchanged.
 
 ## Exact revocable unattended merge (T1230)
 
-Monitoring is fact-only. Attempt ordinary authorized checked foreground delivery
-first. Only a pending-required-check-only refusal permits the current delivery
+Monitoring is fact-only. Sufficient targeted local evidence permits PR publication while hosted CI is pending. Foreground and acknowledged delayed merge both require freshly discovered provider requirements plus complete applicable repository-declared CI success on the exact current PR head; empty rollups, missing/unknown scope, skipped/neutral required coverage and unrelated/old-head greens cannot authorize merge. Supported classifier-declared conditional N/A remains distinct. The shared merge-only evaluator is not alarm retirement or incremental cross-head evidence; post-merge main monitoring remains asynchronous. Attempt ordinary authorized checked foreground delivery first. Only a pending-required-check-only refusal permits the current delivery
 session to explicitly hand one exact delayed merge to Pivan, without another
 operator approval. Registration, A3, evidence, observations, worker success and
 Done cannot manufacture this handoff. Task Details shows facts, not delegation

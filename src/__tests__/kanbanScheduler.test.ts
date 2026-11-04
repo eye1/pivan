@@ -652,7 +652,7 @@ describe("kanbanScheduler", () => {
     );
     expect(prompt).toContain("Do not wait/poll solely for hosted remote CI");
     expect(prompt).toContain(
-      "pending hosted checks may be app-owned async hygiene when local-CI-sufficient policy applies",
+      "pending required hosted checks still block merge, not PR publication",
     );
     expect(prompt).toContain("overrides safe auto-merge for this run");
     expect(prompt).toContain("Deploy/release gate: terminalize as needs-operator");

@@ -14,7 +14,9 @@ import subprocess
 import sys
 from urllib.parse import urlparse
 
-FIELDS = "number,url,state,headRefOid,baseRefName,isDraft,mergeStateStatus,reviewDecision,statusCheckRollup,mergeCommit,mergedAt"
+import required_hosted_checks
+
+FIELDS = "number,url,state,headRefOid,headRefName,baseRefName,isDraft,mergeStateStatus,reviewDecision,statusCheckRollup,mergeCommit,mergedAt"
 SHA = re.compile(r"[0-9a-f]{40}")
 
 
@@ -108,14 +110,17 @@ def merge_gates(pr):
     checks = pr.get("statusCheckRollup")
     if not isinstance(checks, list):
         raise Refusal("provider checks unavailable")
-    for check in checks:
-        if not isinstance(check, dict):
-            raise Refusal("provider check metadata invalid")
-        conclusion = check.get("conclusion") or ""
-        state = check.get("state") or ""
-        if conclusion not in {"", "SUCCESS", "NEUTRAL", "SKIPPED"} or state in {"FAILURE", "ERROR"}:
-            raise Refusal("hosted check failed; resolve before merge")
-    # Pending checks are not green; GitHub still enforces its ordinary protection.
+    if any(not isinstance(check, dict) for check in checks):
+        raise Refusal("provider check metadata invalid")
+
+
+def hosted_gate(repo, repository, pr):
+    def query(args):
+        try:
+            return json.loads(run(["gh", *args], repo).stdout)
+        except (ValueError, Refusal) as exc:
+            raise RuntimeError(str(exc)) from exc
+    return required_hosted_checks.evaluate(query, repository, pr)
 
 
 def primary_for(repo):
@@ -239,6 +244,14 @@ def main(argv=None):
                 already = True
             else:
                 merge_gates(pr)
+                evidence = hosted_gate(repo, repository, pr)
+                result["merge"]["hostedChecks"] = evidence
+                if evidence["state"] != "success":
+                    raise Refusal(evidence["reason"])
+                # Requirements were read after the fresh PR observation. Rebind
+                # identity immediately before mutation; head is also atomic below.
+                latest = view(repo, repository, number, args.head, args.base)
+                merge_gates(latest)
                 result["merge"]["status"] = "unknown"
                 try:
                     request = run(["gh", "pr", "merge", str(number), "--repo", repository,

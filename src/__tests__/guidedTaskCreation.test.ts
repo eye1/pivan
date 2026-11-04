@@ -575,6 +575,11 @@ function expectTechnicalSpecGuidance(prompt: string) {
   expect(prompt).toContain("existing checklist/plan/trace path remains valid");
   expect(prompt).toContain("Do not invent exact code-level details");
   expect(prompt).toContain("bounded coder decision with constraints");
+  expect(prompt).toContain("all new/changed tests");
+  expect(prompt).toContain("publication while hosted CI is pending");
+  expect(prompt).toContain("exact current PR head must actually succeed before merge");
+  expect(prompt).toContain("old/new scope, authority, reason and failed history");
+  expect(prompt).toContain("never bulk-migrate old tasks");
   expect(prompt).toContain(
     "Bounded coder deviation authority — permit evidence-based local improvement without scope drift",
   );
