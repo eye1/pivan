@@ -701,7 +701,7 @@ impl RootSession {
             if let Some(path) = cache_dir {
                 match cache::Cache::open(path, workspace, repositories, worktrees) {
                     Ok(mut cache) => {
-                        if let Ok(records) = cache.load() {
+                        if let Ok(records) = cache.load_cancelled(cancelled) {
                             self.records = records;
                             for r in self.records.values_mut() {
                                 r.rebase(now, mono);

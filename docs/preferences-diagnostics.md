@@ -247,7 +247,10 @@ paths, task text, credentials or control authority. Optional `cacheError` distin
 binding/lease, serialization, payload/allocation bounds, eviction and filesystem write/sync/
 rename/directory-sync stages. Optional root `stage` and `resourceLimit` identify start/walk/
 commit/catalog and the bounded resource surface. Absent historical fields mean detail is
-unavailable, not no failure; these process-local diagnostics do not change cache encoding.
+unavailable, not no failure. These process-local diagnostics remain independent of
+T1595's count-bounded binary v2 persistence: supported high-cardinality samples now
+persist/reload without discarding shared/directory facts; incompatible old caches
+cold-rebuild. Over-envelope data still reports payload-bound, not scan failure.
 A payload-bound or persistent resource-bound fixture can fail repeatedly until pressure
 changes; no universal convergence is promised. Root failures retain policy-age retry,
 while safe peers continue. Inspect cause/stage before changing scope; do not inflate caps
