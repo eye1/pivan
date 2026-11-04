@@ -24,8 +24,10 @@ protected-branch protections explicit. Never invent an exception from this prese
 Preserve the runbook's pinned app-signing contract and package/publication checks.
 Do not install, launch, quit or restart the operator app, or open the installer;
 use the canonical artifact-only release smoke. Installation requires a separate
-explicit operator request. Route hosted CI through the current task-linked
-asynchronous policy without treating missing evidence as success.
+explicit operator request. PR publication may precede hosted completion, but all
+applicable required hosted checks must actually succeed on the exact current
+release PR head before merge. Missing/unknown scope refuses; post-merge main
+monitoring remains task-linked asynchronous hygiene, never missing-as-success.
 
 Selecting this template is task-formation guidance only, not release execution
 consent. Preserve the common guided clarification, canonical task publication,
