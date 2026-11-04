@@ -433,7 +433,12 @@ def apply_candidate(root, root_fd, fd, ledger, row, record, now, app_pid, parent
     """Observed disposable eligibility; pin only the concrete effect target."""
     task = root / row["task"]
     mutation_started = False
+    transaction = ExitStack()
     try:
+        from task_scratch_categories import scratch_lease
+        # Maintenance single-flight is not allocation exclusion. Pin this exact
+        # task/root transaction before fresh proof; never wait on active setup.
+        transaction.enter_context(scratch_lease(task, root, operation="cleanup", wait=False))
         scratch = task_scratch_path(task, root)
         category = row.get("category")
         preserved = row.get("preservedCategoryProof")
@@ -475,6 +480,8 @@ def apply_candidate(root, root_fd, fd, ledger, row, record, now, app_pid, parent
         row.update(state="deleted", reason="expired canonical " + ("disposable category" if category else "scratch entry" if entry else "scratch") + " removed independently of activity/content")
     except (OSError, ValueError, RuntimeError, TypeError, KeyError, subprocess.SubprocessError) as exc:
         row.update(state="failed" if mutation_started else "skipped", reason=str(exc)[:500])
+    finally:
+        transaction.close()
     ledger["reports"] = (ledger["reports"] + [{"at": iso(now), **row}])[-REPORT_LIMIT:]
     verify_maintenance(root, fd)
     persist(fd, ledger)

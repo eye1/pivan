@@ -1,8 +1,10 @@
 """Stable workspace admission fence, outside every retention deletion candidate.
 
 All participating native writers, Pi sessions and packaged CLI invocations hold a
-shared lease on the workspace directory inode itself. Retention requires an
-exclusive lease; no read-only operation needs to allocate a lock file.
+shared lease on the workspace directory inode itself. Maintenance single-flight
+uses its separate directory inode; scratch effects additionally exclude only the
+exact task transaction. Explicit global exclusive admission remains available;
+no read-only operation needs to allocate a lock file.
 This is coordination, not proof that arbitrary external/older writers are safe.
 """
 from __future__ import annotations
