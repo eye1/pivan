@@ -82,17 +82,20 @@ ten minutes without a completed observation; transport failure retains prior fac
 with explicit stale treatment. Each row now separates value observation time and
 quality from its latest actual attempt and bounded reasons. Skipped rows remain
 unknown (Not measured), not zero; a successfully measured empty/missing optional
-root is `0 B`. A complete refresh replaces the reading. An incomplete refresh
-retains an earlier complete reading or better partial lower bound with its original
-observation time; otherwise it publishes the new partial lower bound. Retained or
+root is `0 B`. A completed best-effort refresh replaces the reading, including
+when allocation decreases. An incomplete refresh retains an earlier complete reading
+with its original observation time; otherwise it publishes the newest available
+partial interval sample, not the maximum of samples. Missing/unsafe new values can
+retain an earlier reading, never manufacture a fresh zero. Partial values are not
+lower bounds on current allocation. Retained or
 ten-minute-old row values are explicitly stale even if another row is recent.
 
 Five traversal units advance round-robin within and across bounded cycles, including
 shallow catalog discovery and the interior of one oversized directory. The tmp unit
 measures both scratch categories together. Directory streams stay owned by the
 serialized worker, not passive readers; completed/skipped rows acquire neither a
-new attempt nor an observation timestamp. A small scope can finish both metadata
-sweeps in one cycle; larger scopes continue at the same completion-delayed cadence.
+new attempt nor an observation timestamp. A small scope can finish one walk in a
+cycle; larger scopes continue at the same completion-delayed cadence.
 There is no manual refresh, catch-up queue or durable measurement history.
 
 Canonical transport category order: **Main repos**, **Worktrees**, **Task files**
@@ -126,21 +129,30 @@ entries may contribute their own blocks, never target data. It counts directorie
 hidden/ignored/build/dependency data using `st_blocks * 512`, deduplicating device+
 inode across the observation. Multi-link non-directory blocks use a bounded ledger
 and the earliest canonical category (Disposable before Other within tmp), independent
-of work priority or filesystem entry order. Shared allocation is published only after
-its row and relevant higher-priority coverage are verified; an unrelated later unit's
-budget exhaustion need not make an already-proven owner partial. Unresolved shared
-blocks are omitted with an explicit reason; no extra paths are discovered.
+of work priority or filesystem entry order on stable trees. The bounded ledger uses
+the first known-shared allocation sample, transferring that stored amount to the
+earliest observed category even when later blocks/link counts differ. Known shared
+identities remain deduplicated after link demotion to one. Single-link occurrences
+are not retained: promotion after an earlier single-link sample, unseen links and
+inode reuse can over- or under-count a mutable interval. This uncertainty is accepted
+best effort, not exact mutable-tree deduplication. Shared allocation is published only
+after its row and relevant higher-priority coverage complete; an unrelated later
+unit's budget exhaustion need not make an already-completed owner partial.
+Unresolved shared blocks are omitted with an explicit reason; no extra paths are discovered.
 
-Each transient epoch compares two independently reopened metadata sweeps. Per-category
-entry counts and order-independent SHA-256 multiset summaries include full paths,
-physical identity, block allocation, size, link count, type and nanosecond change/modify
-stamps, including catalog discovery. This detects descendant allocation changes even
-when parent directory mtime stays unchanged, without a per-file cache. Live directory
-metadata, physical root placement and retained parent-child links are revalidated
-between yields and at stream completion; no seek cookie alone establishes correctness.
-Changed physical coverage discards the epoch and releases its streams.
-Stable inputs converge; arbitrary continuous churn need not. Agreement describes an
-interval estimate, not an atomic snapshot or adversarial same-user filesystem proof. Retained mixed-age readings are not summed
+Each transient epoch is one bounded descriptor-relative walk, with no equal-sweep
+or quiet-interval publication gate. Ordinary additions/deletions and allocation,
+stamp or link-count changes do not restart it. Proven descriptor-relative NotFound
+on an enumerated descendant skips that entry while retaining the parent cursor;
+other IO errors remain failures. A finite walk can complete during activity; arbitrary
+unbounded insertion has no termination guarantee. Physical directory identity/type,
+root placement and retained parent-child links are revalidated between yields and
+at stream completion/admission; no seek cookie alone establishes containment.
+Unsafe/replaced units release their streams and reject their values without clearing
+unrelated safe progress. Overlapping roots or a global resource bound still fail closed.
+Samples may include removed entries or miss arrivals and can over- or under-estimate
+current allocation. Completed coverage is a best-effort interval estimate, not verified
+equality, an atomic snapshot, a lower bound or adversarial same-user filesystem proof. Retained mixed-age readings are not summed
 or presented as one contemporaneous total. This is not exclusive APFS
 clone/snapshot accounting or a reclaimable-space promise. Overlapping roots are
 unavailable. Missing optional roots are empty; unsafe/unreadable/overflowed roots
@@ -154,7 +166,7 @@ bounded directory set and path frontier. Physical scratch recognition adds no
 proof inventory, pre-scan or retained per-path membership ledger. Resource/depth/allocation/admission
 failures stay explicit errors, not complete totals or unlimited queues. OS descriptor
 limits can refuse an otherwise admitted deep scope. Reasons distinguish time/entry
-limits, verification, churn, split/shared uncertainty and genuine errors. The display
+limits, unfinished coverage, physical boundary changes, split/shared uncertainty and genuine errors. The display
 no longer invokes the separate proof transport; 60 seconds is still a cooperative
 cycle limit, not a hard end-to-end deadline. A filesystem call already in progress may finish before
 cancellation. Results are transient, not a durable disk history.

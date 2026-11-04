@@ -7,10 +7,14 @@ function record(value: unknown): value is Record<string, unknown> {
 function storageDetail(value: unknown): boolean {
   return (
     record(value) &&
+    (value.sampling === undefined || value.sampling === "best-effort-v1") &&
+    (value.churnObserved === undefined ||
+      (value.sampling === "best-effort-v1" && typeof value.churnObserved === "boolean")) &&
     ["collecting", "verifying", "complete", "invalidated"].includes(String(value.stage)) &&
     [
       "complete",
       "verification-pending",
+      "coverage-pending",
       "entry-budget",
       "time-budget",
       "filesystem-changed",

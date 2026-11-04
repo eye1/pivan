@@ -15,6 +15,7 @@ type SchedulerRow = ReturnType<typeof projectSchedulerRows>[number];
 const STORAGE_CAUSES = {
   complete: "Verified coverage complete",
   "verification-pending": "Metadata verification pending",
+  "coverage-pending": "Estimated coverage in progress",
   "entry-budget": "Entry limit; continuation retained",
   "time-budget": "Time limit; continuation retained",
   "filesystem-changed": "Filesystem changed; coverage invalidated",
@@ -99,12 +100,22 @@ function JobRow({ row }: { row: SchedulerRow }) {
         <p className="scheduler-attempt-detail">
           {row.latest?.attempt.storageUsage ? (
             <>
-              {STORAGE_CAUSES[row.latest.attempt.storageUsage.cause]}. Stage:{" "}
-              {row.latest.attempt.storageUsage.stage};{" "}
+              {row.latest.attempt.storageUsage.sampling === "best-effort-v1"
+                ? row.latest.attempt.storageUsage.cause === "complete"
+                  ? "Best-effort estimated coverage complete"
+                  : row.latest.attempt.storageUsage.cause === "filesystem-changed"
+                    ? "Physical boundary changed; unsafe coverage rejected"
+                    : STORAGE_CAUSES[row.latest.attempt.storageUsage.cause]
+                : STORAGE_CAUSES[row.latest.attempt.storageUsage.cause]}
+              . Stage: {row.latest.attempt.storageUsage.stage};{" "}
               {row.latest.attempt.storageUsage.steps.toLocaleString()} work steps this cycle,{" "}
               {row.latest.attempt.storageUsage.coveredSteps.toLocaleString()} in this sweep;{" "}
               {row.latest.attempt.storageUsage.sharedInodes.toLocaleString()} shared identities,{" "}
               {row.latest.attempt.storageUsage.unresolvedShared.toLocaleString()} unresolved.
+              {row.latest.attempt.storageUsage.churnObserved &&
+                " Descendant churn observed; safe samples retained."}
+              {row.latest.attempt.storageUsage.sampling === "best-effort-v1" &&
+                " Mixed-time allocation samples may include removed entries or miss arrivals and link transitions; not an atomic total or lower bound."}
               {row.latest.attempt.outcome !== "success" &&
                 " Incomplete coverage is not a complete total; Files may retain older readings."}
             </>

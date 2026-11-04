@@ -101,12 +101,11 @@ fn merge_category(previous: &Category, mut next: Category, at: i64, attempt: u64
         previous.attempt_order
     };
     next.observed_at = next.allocated_bytes.map(|_| at);
-    // Incomplete observations cannot replace a complete value or a better lower bound.
+    // Retain complete readings during incomplete attempts, with their original
+    // time. Partial interval samples are not lower bounds: prefer recency, not max.
     if next.status != "complete"
         && previous.allocated_bytes.is_some()
-        && (previous.status == "complete"
-            || next.allocated_bytes.is_none()
-            || previous.allocated_bytes >= next.allocated_bytes)
+        && (previous.status == "complete" || next.allocated_bytes.is_none())
     {
         next.allocated_bytes = previous.allocated_bytes;
         next.observed_at = previous.observed_at;
@@ -349,6 +348,8 @@ fn run_with<R: Into<scan::Cycle>>(
             attempt,
             cycle.outcome,
             crate::scheduler_observations::StorageAttempt {
+                sampling: Some("best-effort-v1"),
+                churn_observed: Some(cycle.churn_observed),
                 stage: cycle.stage,
                 cause: cycle.cause,
                 steps: cycle.steps,
@@ -433,6 +434,20 @@ mod tests {
         assert_eq!(lower.allocated_bytes, Some(512));
         assert_eq!(lower.observed_at, Some(200));
         assert_eq!(lower.status, "partial");
+        // A smaller newer partial interval is not replaced by an older maximum.
+        let smaller = merge_category(
+            &lower,
+            Category {
+                allocated_bytes: Some(128),
+                status: "partial",
+                ..Category::empty()
+            },
+            250,
+            3,
+        );
+        assert_eq!(smaller.allocated_bytes, Some(128));
+        assert_eq!(smaller.observed_at, Some(250));
+        assert!(!smaller.retained);
         let failed = merge_category(
             &full,
             Category {

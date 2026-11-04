@@ -88,7 +88,26 @@ it("accepts bounded storage incomplete facts and legacy missing details without 
   invoke.mockResolvedValue(cells);
   await expect(getSchedulerObservations()).resolves.toEqual(cells);
 });
+it.each([true, false])(
+  "accepts typed best-effort attempt churn=%s without changing legacy facts",
+  async (churnObserved) => {
+    const cells = [
+      storageCell({
+        ...storageDetail,
+        sampling: "best-effort-v1",
+        churnObserved,
+        stage: "collecting",
+        cause: "coverage-pending",
+      }),
+    ];
+    invoke.mockResolvedValue(cells);
+    await expect(getSchedulerObservations()).resolves.toEqual(cells);
+  },
+);
 it.each([
+  { ...storageDetail, sampling: "unknown" },
+  { ...storageDetail, churnObserved: true },
+  { ...storageDetail, sampling: "best-effort-v1", churnObserved: "yes" },
   { ...storageDetail, steps: -1 },
   { ...storageDetail, coveredSteps: NaN },
   { ...storageDetail, sharedInodes: 262_145 },
