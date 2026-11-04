@@ -226,37 +226,74 @@ impl Native {
     }
 }
 
+// Compile the exact portable callback/inbox in macOS tests too, so callback
+// ordering and capacity are deterministic tests rather than Linux-only timing.
+#[cfg(any(not(target_os = "macos"), test))]
+struct PortableInbox {
+    events: std::sync::mpsc::Receiver<()>,
+    fault: Arc<AtomicBool>,
+}
+#[cfg(any(not(target_os = "macos"), test))]
+impl PortableInbox {
+    fn channel() -> (
+        impl Fn(notify::Result<notify::Event>) + Send + 'static,
+        Self,
+    ) {
+        let (send, events) = std::sync::mpsc::sync_channel(1);
+        let fault = Arc::new(AtomicBool::new(false));
+        let failed = fault.clone();
+        let receive = move |event: notify::Result<notify::Event>| {
+            match event {
+                // Latch faults outside the lossy wake slot: even a full queue
+                // must retain overflow/error and request an authoritative rescan.
+                Ok(event) if event.need_rescan() => failed.store(true, Ordering::Release),
+                Err(_) => failed.store(true, Ordering::Release),
+                // Inventory reads themselves generate inotify OPEN/CLOSE. They
+                // must never occupy capacity or displace the sole MOVE_SELF hint.
+                Ok(event) if matches!(event.kind, notify::EventKind::Access(_)) => return,
+                Ok(_) => {}
+            }
+            // One coalesced dirty wake, not a queue of event payloads. A queued
+            // wake covers subsequent normal hints; the fault latch is monotonic.
+            let _ = send.try_send(());
+        };
+        (receive, Self { events, fault })
+    }
+
+    fn changed(&self) -> Result<bool, String> {
+        match self.events.recv_timeout(Duration::from_millis(250)) {
+            Ok(()) if self.fault.load(Ordering::Acquire) => {
+                Err("publication notification unavailable; authoritative rescan required".into())
+            }
+            Ok(()) => Ok(true),
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => Ok(false),
+            _ => Err("publication notification unavailable".into()),
+        }
+    }
+}
+
 #[cfg(not(target_os = "macos"))]
 struct Native {
     _watcher: notify::RecommendedWatcher,
-    events: std::sync::mpsc::Receiver<notify::Result<notify::Event>>,
+    inbox: PortableInbox,
 }
 #[cfg(not(target_os = "macos"))]
 impl Native {
     fn new(path: &Path) -> Result<Self, String> {
         use notify::Watcher;
-        let (send, events) = std::sync::mpsc::sync_channel(1);
-        let mut watcher = notify::recommended_watcher(move |event| {
-            let _ = send.try_send(event);
-        })
-        .map_err(|_| "publication notification unavailable")?;
+        let (receive, inbox) = PortableInbox::channel();
+        let mut watcher = notify::recommended_watcher(receive)
+            .map_err(|_| "publication notification unavailable")?;
         watcher
             .watch(path, notify::RecursiveMode::NonRecursive)
             .map_err(|_| "publication notification registration failed")?;
         Ok(Self {
             _watcher: watcher,
-            events,
+            inbox,
         })
     }
     fn changed(&mut self) -> Result<bool, String> {
-        match self.events.recv_timeout(Duration::from_millis(250)) {
-            Ok(Ok(event)) if event.need_rescan() => {
-                Err("publication notification rescan required".into())
-            }
-            Ok(Ok(event)) => Ok(!matches!(event.kind, notify::EventKind::Access(_))),
-            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => Ok(false),
-            _ => Err("publication notification unavailable".into()),
-        }
+        self.inbox.changed()
     }
 }
 
@@ -324,6 +361,52 @@ mod tests {
     }
 
     #[test]
+    fn portable_access_noise_cannot_displace_the_only_directory_move_hint() {
+        use notify::event::{AccessKind, ModifyKind, RenameMode};
+        let (receive, inbox) = PortableInbox::channel();
+        receive(Ok(notify::Event::new(notify::EventKind::Access(
+            AccessKind::Any,
+        ))));
+        receive(Ok(notify::Event::new(notify::EventKind::Modify(
+            ModifyKind::Name(RenameMode::From),
+        ))));
+        assert!(
+            inbox.changed().unwrap(),
+            "startup inventory access must not consume the move hint slot"
+        );
+    }
+
+    #[test]
+    fn portable_faults_and_rescans_survive_an_already_full_queue() {
+        for fault in [
+            Err(notify::Error::generic("fixture watcher error")),
+            Ok(notify::Event::new(notify::EventKind::Other).set_flag(notify::event::Flag::Rescan)),
+            Ok(
+                notify::Event::new(notify::EventKind::Access(notify::event::AccessKind::Any))
+                    .set_flag(notify::event::Flag::Rescan),
+            ),
+        ] {
+            let (receive, inbox) = PortableInbox::channel();
+            receive(Ok(notify::Event::new(notify::EventKind::Any)));
+            receive(fault);
+            assert!(
+                inbox.changed().is_err(),
+                "coalescing must retain fault/rescan, not report ordinary availability"
+            );
+        }
+    }
+
+    #[test]
+    fn portable_bursts_retain_only_one_pending_wake() {
+        let (receive, inbox) = PortableInbox::channel();
+        for _ in 0..1000 {
+            receive(Ok(notify::Event::new(notify::EventKind::Any)));
+        }
+        assert!(inbox.changed().unwrap());
+        assert!(inbox.events.try_recv().is_err());
+    }
+
+    #[test]
     fn directory_replacement_stops_owner_without_observing_replacement() {
         let root = tempfile::tempdir().unwrap();
         let path = root.path().join("origin");
@@ -336,6 +419,13 @@ mod tests {
         fs::rename(&path, root.path().join("old")).unwrap();
         fs::create_dir(&path).unwrap();
         assert!(!events.recv_timeout(Duration::from_secs(2)).unwrap());
+        assert!(!watch.is_active());
+        fs::write(
+            path.join("receipt-1.json"),
+            b"replacement must not be observed",
+        )
+        .unwrap();
+        assert!(events.recv_timeout(Duration::from_millis(100)).is_err());
         drop(watch);
     }
 }
