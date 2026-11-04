@@ -280,7 +280,7 @@ it("projects confirmed tool-union timing without the removed live-status row", a
     expect(store.getState().piRpc.sessions["rpc-1"].sessionTiming?.phase).toBe("tool");
 
     act(() => vi.advanceTimersByTime(1250));
-    expect(statistics.textContent).toContain("Tool execute1s");
+    expect(statistics.textContent).not.toContain("Tool execute");
     act(() =>
       store.dispatch(
         toolUseEnded({ sessionId: "rpc-1", toolUseId: "one", content: "failed", isError: true }),
@@ -291,8 +291,11 @@ it("projects confirmed tool-union timing without the removed live-status row", a
     expect(store.getState().piRpc.sessions["rpc-1"].sessionTiming?.totals.tool).toBe(1250);
 
     act(() => vi.advanceTimersByTime(1000));
-    expect(statistics.textContent).toContain("Tool execute1s");
-    expect(statistics.textContent).toContain("Model wait1s");
+    expect(statistics.textContent).not.toContain("Tool execute");
+    expect(statistics.textContent).not.toContain("Model wait");
+    act(() => vi.advanceTimersByTime(1000));
+    expect(statistics.textContent).toContain("Model wait2s (100.0%)");
+    expect(store.getState().piRpc.sessions["rpc-1"].sessionTiming?.totals.tool).toBe(1250);
   } finally {
     cleanup();
     vi.useRealTimers();
@@ -1872,7 +1875,6 @@ describe("TaskCockpitPane — with data", () => {
       ["Idle", "1m 18s (2.1%)"],
       ["Model wait", "1h 01m (96.9%)"],
       ["Model stream", "37s (1.0%)"],
-      ["Tool execute", "0s (<0.1%)"],
     ]) {
       expect(within(row).getByText(field).nextElementSibling?.textContent).toBe(label);
     }

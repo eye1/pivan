@@ -95,7 +95,6 @@ describe("session statistics scalar projection", () => {
       ["Total", "2m 05s"],
       ["Model wait", "1h 01m (96.9%)"],
       ["Model stream", "37s (1.0%)"],
-      ["Tool execute", "0s (<0.1%)"],
       ["Idle", "1m 18s (2.1%)"],
     ]);
     expect(
@@ -153,7 +152,7 @@ describe("session statistics scalar projection", () => {
     );
     expect(screen.getByText("Total").nextElementSibling?.textContent).toBe(label);
     for (const field of ["Idle", "Model wait", "Model stream", "Tool execute"]) {
-      if (ms === 0) expect(screen.queryByText(field)).toBeNull();
+      if (ms < 2000) expect(screen.queryByText(field)).toBeNull();
       else expect(screen.getByText(field).nextElementSibling?.textContent).toBe(`${label} (25.0%)`);
     }
     expect(statistics.summary.firstMsSum / statistics.summary.firstMeasuredCount).toBe(ms);

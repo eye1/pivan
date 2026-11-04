@@ -1,13 +1,14 @@
 import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { layoutContextTreemap } from "../domain/contextTreemap";
+import { groupContextDisplay, type ContextDisplayId } from "../domain/contextDisplay";
 import {
   projectContext,
   type ContextComposition,
   type ContextSegmentId,
 } from "../../../shared/contextComposition";
 
-const CATEGORY_LABELS: Record<ContextSegmentId, string> = {
+const CATEGORY_LABELS: Record<ContextDisplayId | "unavailable", string> = {
   instructions: "Instructions",
   tools: "Tool definitions",
   conversation: "Conversation",
@@ -18,8 +19,10 @@ const CATEGORY_LABELS: Record<ContextSegmentId, string> = {
   images: "attachments",
   unattributed: "Unattributed",
   empty: "Free",
+  other: "Other",
+  unavailable: "Unavailable",
 };
-const COLORS: Record<ContextSegmentId, string> = {
+const COLORS: Record<ContextDisplayId | "unavailable", string> = {
   instructions: "#c3a4e8",
   tools: "#dd94bd",
   conversation: "#79bcea",
@@ -30,6 +33,8 @@ const COLORS: Record<ContextSegmentId, string> = {
   images: "#e39b77",
   unattributed: "#9298a3",
   empty: "#434951",
+  other: "#6ca8a6",
+  unavailable: "#555b65",
 };
 
 export function CockpitContextComposition({ sample }: { sample?: ContextComposition | null }) {
@@ -48,6 +53,7 @@ export function CockpitContextComposition({ sample }: { sample?: ContextComposit
     cancelClose();
     setDisclosure(null);
   };
+  if (disclosure && disclosure.sample !== sample) setDisclosure(null);
   const active = disclosure?.sample === sample ? disclosure : null;
   useEffect(() => {
     if (!active) return;
@@ -128,20 +134,27 @@ export function CockpitContextComposition({ sample }: { sample?: ContextComposit
     : sample?.state === "updating"
       ? "Unavailable · Updating"
       : "Unavailable";
-  const segments =
-    projection?.segments ??
-    Object.keys(CATEGORY_LABELS).map((id) => ({ id: id as ContextSegmentId, percent: 0 }));
-  const displayValue = (id: ContextSegmentId) => {
-    const percent = projection?.segments.find((segment) => segment.id === id)?.percent;
-    return percent !== undefined && !unknown(id) ? `${percent.toFixed(1)}%` : "—";
-  };
-  const legend = segments
-    .map((segment, index) => ({ ...segment, index, known: !!projection && !unknown(segment.id) }))
-    .filter(({ known, percent }) => !known || percent > 0)
-    .sort((a, b) => {
-      if (a.known !== b.known) return a.known ? -1 : 1;
-      return (a.known ? b.percent - a.percent : 0) || a.index - b.index;
-    });
+  const grouped = groupContextDisplay(projection?.segments ?? []);
+  const legend: { id: ContextDisplayId | "unavailable"; value: string; detail: string }[] =
+    projection
+      ? grouped.legend.map(({ id, percent, members }) => ({
+          id,
+          value: `${percent.toFixed(1)}%`,
+          detail:
+            id === "other"
+              ? ` Includes ${members.map((member) => `${CATEGORY_LABELS[member.id]} · ${member.percent.toFixed(1)}%`).join("; ")}.`
+              : "",
+        }))
+      : [
+          {
+            id: "unavailable",
+            value: "—",
+            detail: " All context category shares are unavailable, not measured zero.",
+          },
+        ];
+  const missing = projection?.segments
+    .filter(({ id }) => unknown(id))
+    .map(({ id }) => `${CATEGORY_LABELS[id]} · —`);
   const metadata = projection
     ? [
         "Estimated context composition.",
@@ -149,13 +162,14 @@ export function CockpitContextComposition({ sample }: { sample?: ContextComposit
         projection.scaled && "Category estimates scaled to observed occupancy; Free unchanged.",
         projection.overflow && `Observed occupancy: ${projection.usedPercent.toFixed(1)}%.`,
         freshness && `${freshness}.`,
+        missing?.length && `Unavailable attribution: ${missing.join("; ")}.`,
       ]
         .filter(Boolean)
         .join(" ")
     : (status ?? "Unavailable");
-  const descriptions = segments.map(({ id }) => ({
+  const descriptions = legend.map(({ id, value, detail }) => ({
     id,
-    text: `${CATEGORY_LABELS[id]} · ${displayValue(id)}`,
+    text: `${CATEGORY_LABELS[id]} · ${value}${detail}`,
   }));
   const anchor = active?.anchor.getBoundingClientRect();
   const position: CSSProperties | undefined = anchor
@@ -183,19 +197,21 @@ export function CockpitContextComposition({ sample }: { sample?: ContextComposit
       <div className="cockpit-context-composition-body">
         <svg className="cockpit-context-treemap" viewBox="0 0 120 100" aria-hidden="true">
           {projection ? (
-            layoutContextTreemap(projection.segments, 120, 100).map((tile) => (
-              <rect
-                key={tile.id}
-                data-category={tile.id}
-                data-context-disclosure={tile.id}
-                {...trigger}
-                x={tile.x}
-                y={tile.y}
-                width={tile.width}
-                height={tile.height}
-                fill={COLORS[tile.id]}
-              />
-            ))
+            layoutContextTreemap(grouped.layout, 120, 100)
+              .filter(({ id }) => id !== "omitted")
+              .map((tile) => (
+                <rect
+                  key={tile.id}
+                  data-category={tile.id}
+                  data-context-disclosure={tile.id}
+                  {...trigger}
+                  x={tile.x}
+                  y={tile.y}
+                  width={tile.width}
+                  height={tile.height}
+                  fill={COLORS[tile.id as ContextDisplayId]}
+                />
+              ))
           ) : (
             <rect className="cockpit-context-placeholder" width="120" height="100" />
           )}
@@ -207,7 +223,7 @@ export function CockpitContextComposition({ sample }: { sample?: ContextComposit
               : "Estimated shares of total model capacity"
           }
         >
-          {legend.map(({ id }) => (
+          {legend.map(({ id, value }) => (
             <div
               key={id}
               tabIndex={0}
@@ -217,7 +233,7 @@ export function CockpitContextComposition({ sample }: { sample?: ContextComposit
               style={{ "--context-color": COLORS[id] } as CSSProperties}
             >
               <dt>{CATEGORY_LABELS[id]}</dt>
-              <dd>{displayValue(id)}</dd>
+              <dd>{value}</dd>
             </div>
           ))}
         </dl>
