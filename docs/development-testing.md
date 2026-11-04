@@ -192,9 +192,14 @@ update, package download, package mutation and verification, not just connection
 The helper copies recognized Ubuntu `.list`/deb822 `.sources` entries into private
 sources/index/archive directories. Original `/etc/apt` files and third-party sources
 remain untouched; third-party repositories are not needed or selected for these
-Ubuntu packages. The exact host allowlist includes Azure's archive, the official
-archive/security hosts and `us-east-1.ec2.archive.ubuntu.com` for AWS-hosted runners;
-other Ubuntu subdomains still fail closed. Suite/component/signing fields
+Ubuntu packages. Recognized hosts are Azure's archive, the official archive/security
+hosts and `<region>.ec2.archive.ubuntu.com` for AWS-hosted runners (for example,
+`us-east-2.ec2.archive.ubuntu.com`). The regional prefix must be one ASCII DNS label,
+at most 63 characters, matching `[a-z]{2}(?:-[a-z]+)+-[1-9][0-9]*`; this validates
+namespace shape, not current region existence or reachability. Nested prefixes,
+lookalike suffixes and other Ubuntu subdomains remain excluded or fail closed.
+Regional URLs retain HTTP/HTTPS-only, `/ubuntu` path, no credentials/ports/query/
+fragment and existing suite/trust restrictions. Suite/component/signing fields
 (including multiline `Signed-By`) are preserved. The current runner's `mirror+file:/etc/apt/apt-mirrors.txt` layout
 is resolved from that exact local manifest only: all URLs/priorities are validated
 and its highest-priority official host becomes the explicit primary URI. This
