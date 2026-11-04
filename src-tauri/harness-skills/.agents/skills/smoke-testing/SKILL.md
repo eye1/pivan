@@ -26,6 +26,10 @@ matching plugins; availability is not a read. This does not replace fresh task/s
 trace, controls, gates, Stop/Pause, ownership or required sweeps. No read ledger or
 per-run hash/stat preflight is needed.
 
+## Feedback timing
+
+Exercise risk-selected actual behavior early, after cheap affected checks and necessary build, and iterate affected checks/smoke after bounded corrections rather than waiting for a full suite. [Delivery-engineering](../delivery-engineering/SKILL.md#early-smoke-and-stable-head-validation) owns the preferred stable-head final-validation sequence and legitimate early-hosted/artifact exceptions. This does not waive native/platform/artifact proof, current-head required checks or saved gates; same-code launcher refusal is not blanket invalidation of unrelated evidence or satisfied smoke.
+
 ## Select scenarios and evidence by risk
 
 Start with the changed invariants, likely failure modes and adjacent consumers.

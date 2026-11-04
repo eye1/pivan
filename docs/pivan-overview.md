@@ -26,7 +26,9 @@ Those policies are not universal contributor prerequisites. No router grants act
 - Native sync owns eligible selected-workspace operational state, not source delivery.
   Dev sync/full production smoke are opt-in. No PTY/xterm, HTTP ingestion or hook-spawned
   GUI lifecycle: [unsupported paths](integration-event-sources.md#unsupported-runtime-paths).
-- Sync main, review whole-branch/incoming impact, then sufficient final validation and
+- Iterate cheap checks/necessary build and actual smoke early under the
+  [sequencing preference](development-testing.md#early-behavior-feedback-and-stable-head-validation).
+  At final delivery sync main, review whole-branch/incoming impact, then sufficient final validation and
   current smoke before publication. [Validation](development-testing.md#validation) and
   [focused recovery](development-testing.md#isolated-focused-checks-and-failure-recovery)
   own technical selection/diagnostics. Failed local checks block delivery, not diagnosis;

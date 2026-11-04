@@ -84,6 +84,12 @@ describe("retained Remote CI diagnostic asset", () => {
       expect(prompt).toContain("PR publication while hosted CI is pending");
       expect(prompt).toContain("exact current PR head must actually succeed before merge");
       expect(prompt).toContain("never bulk-migrate old tasks");
+      expect(prompt).toMatch(
+        /cheap affected checks plus necessary build[\s\S]*early actual behavior smoke[\s\S]*until stable[\s\S]*final integration\/impact review/,
+      );
+      expect(prompt).toContain("stable current PR head, not a mandatory stage machine");
+      expect(prompt).toContain("same-code launcher refusal is layer-specific");
+      expect(prompt).toContain("required hosted success on the resulting current head");
     },
   );
 

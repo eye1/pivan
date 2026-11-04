@@ -61,6 +61,33 @@ Guidance meaning is reviewed, not sentence-snapshotted. Tests protect machine-ob
 
 Docs-only changes use targeted formatting, `git diff --check`, link/anchor/source checks and fragment validation. Record exempt jobs as not applicable, not passed. Before failure/interruption recovery read [Isolated focused checks and failure recovery](#isolated-focused-checks-and-failure-recovery); before CI implementation/toolchain/isolation changes read the next section plus diagnostics and current source/tests.
 
+### Early behavior feedback and stable-head validation
+
+Prefer cheap affected checks plus the necessary build, then early risk-selected
+**actual behavior smoke**. Diagnose/fix and repeat affected checks/smoke until stable
+before repeating expensive suites. A build, readiness/transport or an empty fixture
+is not behavior proof. Follow the [risk-selected recipe](dev-bridge.md#risk-selected-smoke-recipe)
+and [sequencing owner](../src-tauri/harness-skills/.agents/skills/delivery-engineering/SKILL.md#early-smoke-and-stable-head-validation).
+
+At the timely final delivery point integrate the current base, review incoming and
+whole-branch/local/environment impact, refresh affected checks/current relevant smoke,
+then publish/update on sufficient local evidence. Aim for one final expensive hosted
+validation on the stable current PR head before checked merge, avoiding repeated
+expensive validation after smoke-driven corrections. This is a preference, not a
+mandatory stage machine: intentional early PRs/hosted feedback and remote-produced-
+artifact smoke after its necessary build are valid tradeoffs. Native/macOS/build/
+artifact and explicit stronger saved gates remain binding; no full-local entry toll.
+
+Code changed after smoke/green CI needs fresh affected local checks/smoke and all
+applicable required hosted checks successful on the resulting current PR head; old-head
+green stays history, never transfers. A same-code launcher/fixture/infrastructure
+refusal is diagnosed in its own layer: unrelated valid same-head CI is not automatically
+invalidated, but required smoke remains unsatisfied. Neutral integration retains only
+demonstrably unaffected source-qualified evidence; adjacent/shared/uncertain inputs
+broaden relevant coverage. Later main-tip advancement alone does not demand endless
+sync/full-suite/smoke cycles; actual conflict/compatibility, provider up-to-date/
+merge-queue and required integration-candidate checks still bind. No check-name shortcut.
+
 ### Checkout-local compiler reuse and admission
 
 Supported preparation, non-focused local CI, `launch-dev.sh` and `build-prod.sh`
@@ -317,7 +344,9 @@ For docs-only changes, a normal local set is formatting or targeted Prettier, `g
 
 ## Propose a change
 
-Finish implementation before final validation. Fetch and merge the current base:
+Iterate cheap checks/necessary build and actual behavior smoke early under the
+[sequencing preference](#early-behavior-feedback-and-stable-head-validation). At the
+timely final delivery point, fetch and merge the current base:
 
 ```bash
 git fetch origin main
@@ -330,7 +359,8 @@ is not a reason to repeat unchanged successful checks. Refresh affected evidence
 current [smoke](dev-bridge.md#smoke-evidence-contract), then commit every reviewed
 deliverable and [required fragment](release-notes.md#close-time-checklist-for-agents).
 Confirm no intended deliverable remains uncommitted, push the feature branch and open
-a PR against main. Target one complete feature CI run and one post-merge main run;
+a PR against main. Aim for one final complete feature CI run on the stable current
+head and one post-merge main run; intentional early hosted feedback is valid;
 post-push content changes require another feature run, never CI suppression.
 
 Include intent, tested source/commands/results/limits, smoke evidence, fragment decision
