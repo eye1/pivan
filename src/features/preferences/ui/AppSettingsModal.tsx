@@ -35,6 +35,7 @@ import type { AvailableModel } from "../../../types/piRpc";
 
 import { PiConfigSettingsSection } from "./PiConfigSettingsSection";
 import { ArtifactBackupSection } from "./ArtifactBackupSection";
+import { CleanupSettingsSection } from "./CleanupSettingsSection";
 
 export function AppSettingsModal({
   onClose,
@@ -372,6 +373,7 @@ export function AppSettingsModal({
               )}
           </section>
 
+          <CleanupSettingsSection />
           <ArtifactBackupSection onRequestHelp={onRequestBackupHelp} />
 
           <section

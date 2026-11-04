@@ -175,9 +175,10 @@ The dialog's separate open-only 2s snapshot read is unchanged.
 The **Workspace state validation** row (`local-check`) validates local harness/task state
 and repairs generated summaries. It does not delete task worktrees or run hosted GitHub CI.
 The separate **Task worktree, scratch and origin cleanup** row (`retention`) automatically
-removes eligible terminal-task source worktrees after six hours from latest closure,
-expired 48-hour task scratch, and independently eligible origin-only feature branches
-aged seven full days from current canonical `Closed at`, under the existing
+removes eligible terminal-task resources using installation-wide cleanup periods saved in
+App Settings, measured from current canonical `Closed at`. Defaults are six hours for
+source worktrees and positively registered disposable scratch, seven days for evidence/default/
+unclassified scratch and independently eligible origin-only feature branches, under the existing
 [safety and independent eligibility rules](task-scratch.md#automatic-terminal-task-retention).
 Local branch refs and whole workspace folders are preserved. A successful cleanup execution
 may have nothing eligible to remove; **Success is not proof of a particular deletion**.
@@ -264,6 +265,20 @@ connected toolbar tests and native execution-versus-verdict/Git admission regres
 these seams. Existing owner tests remain intact. Development/full bridge `scheduler-smoke`
 seeds visibly `[fixture]`-attributed frontend facts for presentation only; production rejects
 it. It never invokes a job and is only for disposable smoke, not native execution evidence.
+
+## Scheduled cleanup settings (T1569)
+
+Settings presents four whole-hour expiration fields and an explicit acknowledged save.
+`uiPrefs.cleanup` is the single native snapshot/request/error projection; only unsaved
+numeric text is component-local. Typed services validate native responses, thunks reject
+late read acknowledgments and prevent reads/parallel commands from retiring a pending
+save. Fresh reads never invent defaults after failure. Native atomic revision-checked
+persistence is installation-wide, independent of workspace selection or browser storage.
+Opening, reloading and saving only perform configuration IO, never retention start/stop
+or a sweep. Each ordinary helper sweep reads one immutable snapshot; changed settings
+apply to existing/future closed tasks on subsequent opportunities. Four durations are
+independent even when evidence retention is shorter than disposable retention. See
+[configuration and containment](task-scratch.md#automatic-terminal-task-retention).
 
 ## Artifact Drive backup (T1357)
 

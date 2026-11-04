@@ -1119,8 +1119,16 @@ moved, not copied; command names, field omission/nulls and JSONL schema-v1 stay 
   stop, wait and sweep collaborators. First open/resume sweep is immediate; subsequent
   sweeps run one hour after completion, independently of Pi and Remote CI. CI/lifecycle
   events, helper deadlines, skips and failures cannot accelerate cleanup. The helper
-  owns current canonical status/`Closed at` eligibility: six hours for physical
-  worktrees/registrations and positively registered disposable scratch; seven days for evidence/default/unclassified scratch and associated origin refs. Category proof failure retains the shorter target; seven-day root expiry keeps its existing concrete safeguards. Producer recovery holds only downgrade genuine disposable allocations to the default, without changing closure age or upgrading on reuse.
+  owns current canonical status/`Closed at` eligibility and reads one immutable
+  installation-wide cleanup policy at sweep admission. Defaults remain six hours for
+  physical worktrees/registrations and positively registered disposable scratch;
+  seven days for evidence/default/unclassified scratch and associated origin refs.
+  `task_cleanup_preferences` owns native validated atomic configuration get/save,
+  not scheduler lifecycle. Python inspection uses the same saved configuration.
+  Reversed periods expire pinned due siblings without removing an unexpired proven
+  disposable allocation/root/registration. Invalid saved policy blocks effects;
+  invalid category proof retains ambiguous data. Historical recovery markers remain
+  non-authoritative under the category contract, without changing closure age.
   T1459 replaces scheduled Git lifecycle/history/committedness, board corroboration,
   first-observed grace and origin committer-tip clocks with that one owner-written
   instant. Missing/duplicate/malformed/future essential state retains; no automatic

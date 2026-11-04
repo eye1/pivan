@@ -140,6 +140,15 @@ with the dev safety gate. Async native get/set is not a reducer/localStorage wri
 Request identities reject late results; switching roots cannot reuse another root's
 choice. Settings, watcher, Pi effects and recovery consume this same projection.
 
+T1569 cleanup expiration has one installation-wide `uiPrefs.cleanup` acknowledged
+native policy/revision and request/operation/error projection. It is not browser-persisted
+or scoped to the selected workspace. Typed service/thunk IO owns read/save; request
+identity rejects stale reads, and an in-flight save excludes overlapping IO. A failed
+save retains the last acknowledgment; a failed read exposes unavailable rather than
+inventing saved defaults. Only incomplete unsaved field text is local. Settings mounts
+perform a passive configuration read, never scheduler start/stop or cleanup. The helper
+captures one immutable file snapshot at the next ordinary sweep admission.
+
 T1357 artifact backup likewise has one `uiPrefs.artifactBackup` projection of
 native acknowledged configuration, safe alias inventory, job snapshot and IO
 request/error facts. `artifactBackupThunks` owns typed snapshot/command calls;

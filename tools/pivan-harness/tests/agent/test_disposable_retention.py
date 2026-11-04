@@ -105,10 +105,9 @@ def test_six_hour_disposable_expiry_preserves_default_and_origin(branch_fixture)
     assert git(primary, "ls-remote", "origin", "refs/heads/t0001-feature")
     assert git(primary, "show-ref") == refs
     assert result["nextSweepSeconds"] == 3600
-    assert "disposable scratch six hours" in result["eligibility"]
-    assert "unclassified scratch seven days" in result["eligibility"]
-    assert "origin seven days" in result["eligibility"]
-    assert "worktrees six hours" in result["eligibility"]
+    assert result["effectivePolicy"] == {"worktreeSeconds": 21600, "disposableScratchSeconds": 21600,
+                                         "evidenceScratchSeconds": 604800, "originBranchSeconds": 604800}
+    assert "captured effectivePolicy" in result["eligibility"]
 
 
 def test_whole_sweep_child_provider_and_single_observation_ceilings(branch_fixture, monkeypatch):

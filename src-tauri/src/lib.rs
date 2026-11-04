@@ -45,6 +45,7 @@ pub mod single_instance;
 mod source_browser_ops;
 mod state_log;
 mod storage_usage;
+mod task_cleanup_preferences;
 mod task_created;
 mod task_identity;
 #[cfg(test)]
@@ -218,6 +219,8 @@ pub fn run() {
             transport::start_remote_ci_monitor_scheduler,
             transport::request_remote_ci_monitor_run,
             transport::stop_remote_ci_monitor_scheduler,
+            transport::get_task_cleanup_preferences,
+            transport::save_task_cleanup_preferences,
             transport::start_task_retention_scheduler,
             transport::stop_task_retention_scheduler,
             transport::pi_rpc_start_session,

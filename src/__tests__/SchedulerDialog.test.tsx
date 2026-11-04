@@ -406,7 +406,7 @@ it("distinguishes workspace-state validation from safe cleanup without claiming 
   );
   expect(
     cleanup.getByText(
-      /source worktrees and positively registered disposable scratch six hours after latest task closure; evidence, default and unclassified scratch retain seven days/i,
+      /using the installation-wide periods saved in App Settings, measured from current canonical Closed at/i,
     ),
   ).toBeInTheDocument();
   expect(cleanup.getByText(/independent safety rules/i)).toBeInTheDocument();
@@ -415,7 +415,7 @@ it("distinguishes workspace-state validation from safe cleanup without claiming 
   ).toBeInTheDocument();
   expect(cleanup.getByText(/origin-only feature branches/i)).toBeInTheDocument();
   expect(
-    cleanup.getByText(/seven full days from current canonical Closed at/i),
+    cleanup.getByText(/saving settings does not run or accelerate cleanup/i),
   ).toBeInTheDocument();
   expect(
     cleanup.getByText(/missing or invalid closure dates retain resources/i),
