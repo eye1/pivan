@@ -154,7 +154,10 @@ describe("Sidebar", () => {
     const tasksTab = screen.getByRole("button", { name: "Epics (⌘1)" });
     const filesTab = screen.getByRole("button", { name: "Files (⌘2)" });
     const diffTab = screen.getByRole("button", { name: "Diff (⌘3)" });
+    const sessionsTab = screen.getByRole("button", { name: "AI Sessions (⌘4)" });
 
+    expect(sessionsTab).toHaveAttribute("title", "AI Sessions (⌘4)");
+    expect(sessionsTab.querySelector(".tab-shortcut")).toHaveTextContent("⌘4");
     expect(tasksTab.getAttribute("title")).toBe("Epics (⌘1)");
     expect(filesTab.getAttribute("title")).toBe("Files (⌘2)");
     expect(diffTab.getAttribute("title")).toBe("Diff (⌘3)");
