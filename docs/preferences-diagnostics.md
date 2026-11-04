@@ -133,8 +133,8 @@ read loop. Reads, opening, Close and Escape have no scheduler, preference, sync,
 merge or worker capability. It never mounts Git's effectful background projection.
 
 Rows use a fixed interest order: workspace state validation → automatic workspace Git →
-Remote CI → artifact Drive backup → task worktree/scratch cleanup → read-only storage estimates →
-stale dev-process cleanup → native lifecycle heartbeat → memory sampling → **Task launch queue**.
+Remote CI → artifact Drive backup → task worktree/scratch cleanup → stale dev-process cleanup →
+read-only storage estimates → native lifecycle heartbeat → memory sampling → **Task launch queue**.
 Conditional quiet-turn checks appear inside **Quiet-turn status checks**, with no Network
 recovery job (T1573). Current activity, latest result and timestamps never move or hide rows:
 even a Running conditional job stays in the bottom group across refresh/reopen. These groups
