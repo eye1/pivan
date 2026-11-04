@@ -1,1 +1,1 @@
-Open checklist.md, trace.md, and kanban.json, then continue from {{targetLane}}.
+Open checklist.md, trace.md, and kanban.json, then continue from {{targetLane}}. Apply rh-task/SKILL.md#delivery-before-agent-completion before close: all required delivery PRs confirmed merged unless the operator explicitly accepts this particular unfinished delivery; ending a session or handing off pending merge is not completion.

@@ -62,6 +62,41 @@ beforeEach(() => {
 });
 
 describe("app-owned prompt corpus", () => {
+  it("routes completion policy without replacing attributed runtime capability", () => {
+    const skills = "src-tauri/harness-skills/.agents/skills";
+    const owner = readFileSync(join(skills, "rh-task/SKILL.md"), "utf8");
+    const boundary = owner.split("### Delivery before agent completion\n")[1].split("\n### ")[0];
+    expect(boundary).toMatch(/every PR required for the agreed delivery is merged/);
+    expect(boundary).toMatch(/Only the operator may explicitly accept completion/);
+    expect(boundary).toMatch(/cannot self-accept[\s\S]*actor-name attribution or silence/);
+    expect(boundary).toContain("not runtime PR-state admission");
+    expect(boundary).toContain("no historical completion rewrite or automatic closer");
+    for (const relative of [
+      "rh-task/task-lifecycle.md",
+      "rh-task/task-state.md",
+      "rh-gh-git/SKILL.md",
+    ]) {
+      expect(readFileSync(join(skills, relative), "utf8")).toContain(
+        "#delivery-before-agent-completion",
+      );
+    }
+    expect(readFileSync("src-tauri/workspace-scaffold/AGENTS.md", "utf8")).toMatch(
+      /Only explicit operator acceptance of this particular unfinished delivery[\s\S]*pending-only merge handoff are not that acceptance/,
+    );
+    // Backend-only transition and preflight must not omit the owner route.
+    for (const id of ["kanban-preflight-resume", "kanban-transition-resume"]) {
+      const template = asset(id);
+      const key = id === "kanban-preflight-resume" ? ["taskId", "runId"] : ["targetLane"];
+      const rendered = renderWorkspacePromptTemplate(
+        template,
+        key,
+        key,
+        Object.fromEntries(key.map((k) => [k, "fixture"])),
+      );
+      expect(rendered).toContain("rh-task/SKILL.md#delivery-before-agent-completion");
+      expect(rendered).toContain("unless the operator explicitly accepts");
+    }
+  });
   it("keeps automatic worktree disposal scheduler-owned in rendered guidance", () => {
     const template = asset("kanban-dispatcher");
     const keys = [
@@ -120,6 +155,10 @@ describe("app-owned prompt corpus", () => {
     });
     expect(prepared.prompt).toContain("literal {{notASecondPass}}");
     expect(prepared.prompt).toContain("advertised native Pi skill location");
+    expect(prepared.prompt).toContain("rh-task/SKILL.md#delivery-before-agent-completion");
+    expect(prepared.prompt).toMatch(
+      /Only explicit operator acceptance[\s\S]*pending-only merge handoff cannot supply it/,
+    );
     // Common future spec defaults reach the actual Create entrypoint, not just a constant.
     expect(prepared.prompt).toMatch(
       /cheap affected checks plus necessary build[\s\S]*early risk-selected actual behavior smoke[\s\S]*stable current PR head before checked merge/,
@@ -211,6 +250,11 @@ describe("app-owned prompt corpus", () => {
     );
     expect(owner).toContain("## Early smoke and stable-head validation");
     for (const resume of resumes) {
+      expect(resume).toContain("rh-task/SKILL.md#delivery-before-agent-completion");
+      expect(resume).toMatch(
+        /all required delivery PRs merged[\s\S]*only explicit operator acceptance/,
+      );
+      expect(resume).toContain("pending-only handoff leaves the task unfinished");
       expect(resume).toContain(ownerRoute);
       expect(resume).toContain("early iterative actual smoke after cheap checks/necessary build");
       expect(resume).toContain("exact-current-head applicable required hosted success gates merge");
