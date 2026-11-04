@@ -20,12 +20,11 @@ PACKAGES = (
 TOTAL_SECONDS = 360
 ATTEMPT_SECONDS = (120, 180)
 CLEANUP_SECONDS = 5
-# Include the official regional archive used by GitHub's us-east-1 AWS runners;
-# do not accept arbitrary ubuntu.com subdomains or caller-selected mirrors.
 HOSTS = {
     "azure.archive.ubuntu.com", "archive.ubuntu.com", "security.ubuntu.com",
-    "us-east-1.ec2.archive.ubuntu.com",
 }
+EC2_ARCHIVE_SUFFIX = ".ec2.archive.ubuntu.com"
+EC2_REGION = re.compile(r"[a-z]{2}(?:-[a-z]+)+-[1-9][0-9]*")
 FATAL = re.compile(
     r"NO_PUBKEY|BADSIG|EXPKEYSIG|not signed|signature|Hash Sum mismatch|"
     r"401|403|404|Release file|Unable to locate package|has no installation candidate|"
@@ -46,17 +45,27 @@ class SetupError(Exception):
         super().__init__(category)
 
 
+def ubuntu_host(host: str | None) -> bool:
+    """Recognize the official namespace, not a registry of live AWS regions."""
+    if host in HOSTS:
+        return True
+    if not host or len(host) > 253 or not host.endswith(EC2_ARCHIVE_SUFFIX):
+        return False
+    region = host[:-len(EC2_ARCHIVE_SUFFIX)]
+    return len(region) <= 63 and EC2_REGION.fullmatch(region) is not None
+
+
 def ubuntu_uri(uri: str) -> bool:
     parsed = urlsplit(uri)
-    if parsed.hostname not in HOSTS:
+    if not ubuntu_host(parsed.hostname):
         if parsed.hostname and parsed.hostname.endswith(".ubuntu.com"):
             # Only a bounded official-domain host token, never a raw URI,
             # credentials, query, path or arbitrary third-party input.
             host = parsed.hostname if re.fullmatch(r"[a-z0-9.-]{1,253}", parsed.hostname) else "invalid"
             raise SetupError("unsupported-source", "ubuntu-host-" + host)
         return False
-    if (parsed.scheme not in ("http", "https") or parsed.username or parsed.password
-            or parsed.port or parsed.path.rstrip("/") != "/ubuntu"
+    if (parsed.scheme not in ("http", "https") or parsed.username is not None or parsed.password is not None
+            or parsed.port is not None or parsed.path.rstrip("/") != "/ubuntu"
             or parsed.query or parsed.fragment):
         raise SetupError("unsupported-source", "uri-shape")
     return True

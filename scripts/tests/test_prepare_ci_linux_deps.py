@@ -25,6 +25,9 @@ Suites: noble noble-updates noble-backports noble-security
 Components: main restricted universe multiverse
 Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
 """
+REGIONAL_HOSTS = tuple(region + '.ec2.archive.ubuntu.com' for region in (
+    'us-east-1', 'us-east-2', 'eu-west-1', 'ap-southeast-2',
+))
 MIRRORS = (
     'http://azure.archive.ubuntu.com/ubuntu/\tpriority:1\n'
     'https://archive.ubuntu.com/ubuntu/\tpriority:2\n'
@@ -45,7 +48,9 @@ for arg in args:
         source = '\\n'.join(p.read_text() for p in Path(arg.split('=', 1)[1]).glob('*'))
 with (root / 'calls').open('a') as log:
     log.write(json.dumps({'name': name, 'args': args, 'source': source}) + '\\n')
-primary = any(host in source for host in ('azure.archive.ubuntu.com', 'us-east-1.ec2.archive.ubuntu.com'))
+# Enumerate fixture primaries independently of the production host matcher.
+primary = any(host in source for host in ('azure.archive.ubuntu.com', 'us-east-1.ec2.archive.ubuntu.com',
+    'us-east-2.ec2.archive.ubuntu.com', 'eu-west-1.ec2.archive.ubuntu.com', 'ap-southeast-2.ec2.archive.ubuntu.com'))
 ready = Path(os.environ['FAKE_READY'])
 child_hang = scenario == 'child-hang' and primary and name == 'apt-get'
 if not child_hang:
@@ -148,22 +153,79 @@ class SourceCopyTests(unittest.TestCase):
         self.assertIn('security.ubuntu.com', self.copy(classic, '.list', mirrors=MIRRORS))
         self.assertIn('azure.archive.ubuntu.com', self.copy(classic, '.list', False, MIRRORS))
 
-    def test_aws_regional_archive_preserves_primary_and_signed_fallback(self):
-        primary = SOURCE.replace('azure.archive.ubuntu.com', 'us-east-1.ec2.archive.ubuntu.com')
+    def test_reported_us_east_2_source_is_supported(self):
+        primary = SOURCE.replace('azure.archive.ubuntu.com', 'us-east-2.ec2.archive.ubuntu.com')
         self.assertEqual(self.copy(primary, fallback=False), primary)
-        self.assertEqual(self.copy(primary), self.copy())
-        classic = 'deb [signed-by=/key] http://us-east-1.ec2.archive.ubuntu.com/ubuntu/ noble-security main\n'
-        self.assertEqual(self.copy(classic, '.list', fallback=False), classic)
-        self.assertIn('http://security.ubuntu.com/ubuntu/ noble-security main',
-                      self.copy(classic, '.list'))
-        for host in ('us-east-1.ec2.archive.ubuntu.com.example.org',
-                     'us-east-1.ec2.ports.ubuntu.com', 'arbitrary.ubuntu.com'):
+
+    def test_aws_regional_archive_preserves_primary_and_signed_fallback(self):
+        key = 'Signed-By:\n -----BEGIN PGP PUBLIC KEY BLOCK-----\n .\n abc\n -----END PGP PUBLIC KEY BLOCK-----\n'
+        for host in REGIONAL_HOSTS:
+            for scheme in ('http', 'https'):
+                with self.subTest(host=host, scheme=scheme):
+                    primary = SOURCE.replace('azure.archive.ubuntu.com', host).replace('http:', scheme + ':')
+                    primary = primary.replace(SOURCE.splitlines()[-1] + '\n', key)
+                    self.assertEqual(self.copy(primary, fallback=False), primary)
+                    fallback = self.copy(primary)
+                    self.assertEqual(fallback.count(key.rstrip()), 4)
+                    self.assertEqual(fallback.count(scheme + '://archive.ubuntu.com/ubuntu/'), 3)
+                    self.assertIn(scheme + '://security.ubuntu.com/ubuntu/\nSuites: noble-security', fallback)
+                    classic = f'deb [arch=amd64 signed-by=/key] {scheme}://{host}/ubuntu/ noble-security main\n'
+                    self.assertEqual(self.copy(classic, '.list', fallback=False), classic)
+                    self.assertIn(f'{scheme}://security.ubuntu.com/ubuntu/ noble-security main',
+                                  self.copy(classic, '.list'))
+                    mirrors = MIRRORS.replace('http://azure.archive.ubuntu.com', scheme + '://' + host)
+                    self.assertIn(scheme + '://' + host, self.copy(MIRROR_SOURCE, fallback=False, mirrors=mirrors))
+                    self.assertIn('security.ubuntu.com', self.copy(MIRROR_SOURCE, mirrors=mirrors))
+                    mirror_classic = classic.replace(f'{scheme}://{host}/ubuntu/', 'mirror+file:/etc/apt/apt-mirrors.txt')
+                    self.assertEqual(self.copy(mirror_classic, '.list', False, mirrors), classic)
+        for host in ('us-east-2.ec2.archive.ubuntu.com.example.org',
+                     'prefix.us-east-2.ec2.archive.ubuntu.com',
+                     'us-east-2.ec2.ports.ubuntu.com', 'arbitrary.ubuntu.com'):
             with self.subTest(host=host):
                 if host.endswith('.ubuntu.com'):
                     with self.assertRaises(deps.SetupError):
                         self.copy(SOURCE.replace('azure.archive.ubuntu.com', host))
                 else:
                     self.assertEqual(self.copy(SOURCE.replace('azure.archive.ubuntu.com', host)), '')
+
+    def test_regional_namespace_requires_one_ascii_dns_label(self):
+        for region in ('', 'us-east-0', 'us-east-01', 'us-east', 'us_east-2', 'us--east-2',
+                       'us-east-2-extra', 'u-east-2', 'usa-east-2', 'üś-east-2',
+                       'aa-' + 'b' * 59 + '-1', 'aa-' + 'b' * 250 + '-1'):
+            host = region + '.ec2.archive.ubuntu.com'
+            with self.subTest(host=host), self.assertRaises(deps.SetupError) as error:
+                self.copy(SOURCE.replace('azure.archive.ubuntu.com', host), fallback=False)
+            self.assertEqual(error.exception.category, 'unsupported-source')
+            self.assertLessEqual(len(error.exception.detail), len('ubuntu-host-') + 253)
+        # Namespace shape, not existence: no DNS/region registry lookup in parsing.
+        for region in ('zz-future-123', 'aa-' + 'b' * 58 + '-1', 'US-EAST-2'):
+            self.assertTrue(deps.ubuntu_uri(f'https://{region}.ec2.archive.ubuntu.com/ubuntu'))
+
+    def test_regional_hosts_retain_uri_suite_and_trust_refusals(self):
+        uri = 'https://us-east-2.ec2.archive.ubuntu.com/ubuntu/'
+        invalid_uris = (uri.replace('https:', 'ftp:'), uri.replace('/ubuntu/', '/other/'),
+                        uri.replace('https://', 'https://user:password@'),
+                        uri.replace('https://', 'https://@'), uri.replace('.com/', '.com:443/'),
+                        uri.replace('.com/', '.com:0/'), uri + '?token=secret', uri + '#secret')
+        for invalid in invalid_uris:
+            for suffix in ('.sources', '.list'):
+                text = (SOURCE.replace('http://azure.archive.ubuntu.com/ubuntu/', invalid)
+                        if suffix == '.sources' else f'deb [signed-by=/key] {invalid} noble main\n')
+                with self.subTest(uri=invalid, suffix=suffix), self.assertRaises(deps.SetupError) as error:
+                    self.copy(text, suffix, fallback=False)
+                self.assertEqual(error.exception.category, 'unsupported-source')
+                self.assertEqual(error.exception.detail, 'uri-shape')
+                self.assertNotIn('secret', error.exception.detail)
+            with self.subTest(mirror=invalid), self.assertRaises(deps.SetupError):
+                self.copy(MIRROR_SOURCE, mirrors=invalid + ' priority:1\n')
+        primary = SOURCE.replace('http://azure.archive.ubuntu.com/ubuntu/', uri)
+        for text in (primary + 'Trusted: yes\n', primary + 'Allow-Insecure: yes\n',
+                     primary.replace('noble noble-updates', 'jammy noble-updates'),
+                     primary.replace(uri, uri + ' https://example.org/ubuntu/')):
+            with self.subTest(text=text), self.assertRaises(deps.SetupError):
+                self.copy(text, fallback=False)
+        with self.assertRaises(deps.SetupError):
+            self.copy(f'deb [trusted=yes] {uri} noble main\n', '.list', fallback=False)
 
     def test_mirror_file_cannot_select_arbitrary_paths_hosts_or_priorities(self):
         cases = [(MIRROR_SOURCE.replace('apt-mirrors.txt', 'other-file'), MIRRORS),
@@ -360,17 +422,26 @@ class DependencySetupTests(unittest.TestCase):
         self.assertEqual(mirrors.read_text(), MIRRORS)
 
     def test_aws_source_acquires_and_verifies_without_mutating_runner(self):
+        for host in REGIONAL_HOSTS:
+            for scenario in ('', 'fallback', 'download-fallback'):
+                with self.subTest(host=host, scenario=scenario):
+                    self.check_regional_acquisition(host, scenario)
+
+    def check_regional_acquisition(self, host, scenario):
         source = self.sources / 'sources.list.d/ubuntu.sources'
-        primary = SOURCE.replace('azure.archive.ubuntu.com', 'us-east-1.ec2.archive.ubuntu.com')
+        primary = SOURCE.replace('azure.archive.ubuntu.com', host)
         source.write_text(primary)
-        for scenario in ('', 'fallback'):
-            with self.subTest(scenario=scenario):
+        for mirror in (False, True):
+            with self.subTest(mirror=mirror):
+                source.write_text(MIRROR_SOURCE if mirror else primary)
+                mirrors = MIRRORS.replace('azure.archive.ubuntu.com', host)
+                (self.sources / 'apt-mirrors.txt').write_text(mirrors)
                 (self.root / 'calls').unlink(missing_ok=True)
                 self.installer.deadline = self.clock.monotonic() + 10
                 os.environ['FAKE_SCENARIO'] = scenario
                 self.installer.install()
                 calls = self.calls()
-                self.assertEqual(len(calls), 4 if scenario else 3)
+                self.assertEqual(len(calls), (5 if scenario == 'download-fallback' else 4) if scenario else 3)
                 self.assertIn(primary.strip(), calls[0]['source'])
                 self.assertEqual(sum('update' in row['args'] for row in calls), 2 if scenario else 1)
                 self.assertEqual(sum('--no-download' in row['args'] for row in calls), 1)
@@ -379,9 +450,27 @@ class DependencySetupTests(unittest.TestCase):
                     self.assertIn('http://security.ubuntu.com/ubuntu/', calls[-1]['source'])
                     self.assertNotIn('ec2.archive.ubuntu.com', calls[-1]['source'])
                 self.assertEqual(len(self.calls('dpkg-query')), len(deps.PACKAGES))
-                self.assertEqual(source.read_text(), primary)
+                self.assertEqual(source.read_text(), MIRROR_SOURCE if mirror else primary)
+                self.assertEqual((self.sources / 'apt-mirrors.txt').read_text(), mirrors)
+                self.assertEqual(sum('--download-only' in row['args'] for row in calls),
+                                 2 if scenario == 'download-fallback' else 1)
+                for row in calls:
+                    self.assertIn('Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg', row['source'])
+                    self.assertNotIn('example.org', row['source'])
                 self.assertEqual((self.sources / 'sources.list.d/thirdparty.list').read_text(),
                                  'deb https://example.org stable main\n')
+
+    def test_regional_trust_failure_never_falls_back(self):
+        primary = SOURCE.replace('azure.archive.ubuntu.com', 'us-east-2.ec2.archive.ubuntu.com')
+        source = self.sources / 'sources.list.d/ubuntu.sources'
+        source.write_text(primary)
+        os.environ['FAKE_SCENARIO'] = 'signature'
+        with self.assertRaises(deps.SetupError) as error:
+            self.installer.install()
+        self.assertEqual(error.exception.category, 'fatal-metadata-or-configuration')
+        self.assertEqual(len(self.calls()), 1)
+        self.assertIn(primary.strip(), self.calls()[0]['source'])
+        self.assertEqual(source.read_text(), primary)
 
     def test_transport_fallback_on_update_and_download(self):
         for scenario in ('fallback', 'download-fallback'):
