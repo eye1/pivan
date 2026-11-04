@@ -305,11 +305,65 @@ export function usePiHarnessInputController({
     ],
   );
 
+  const submitPrompt = useCallback(
+    (text: string, attachments: PendingPiImageAttachment[]) => {
+      pendingImageAttachmentsRef.current = [];
+      setPendingImageAttachments([]);
+      onPromptSubmit?.();
+      const hasAttachments = attachments.length > 0;
+      const displayText = text || piImageAttachmentActivityLabel(attachments.length);
+      const requestId = crypto.randomUUID();
+      const sendPromise = submitSessionPrompt(
+        {
+          sessionId,
+          requestId,
+          text,
+          displayText,
+          images: hasAttachments ? piImageAttachmentRefs(attachments) : undefined,
+        },
+        {
+          recordInput: (value) => {
+            pendingCockpitPromptRef.current = value;
+            dispatch(
+              userInputSent({
+                sessionId,
+                text: value,
+                ...(text && hasAttachments ? { imageCount: attachments.length } : {}),
+              }),
+            );
+            dispatch(promptSubmitted({ sessionId, requestId }));
+          },
+          send: piRpcSendInput,
+        },
+      );
+      void Promise.resolve(sendPromise)
+        .catch((error: unknown) => surfaceRpcSendFailure(error, "send Pi input"))
+        .finally(() => cleanupImageAttachments(attachments));
+    },
+    [
+      cleanupImageAttachments,
+      dispatch,
+      onPromptSubmit,
+      pendingCockpitPromptRef,
+      sessionId,
+      surfaceRpcSendFailure,
+    ],
+  );
+
+  const handleQuestionnaireAnswers = useCallback(
+    (message: string) => {
+      const text = message.trim();
+      if (!text || !canSend || isRunning || isCompacting) return;
+      submitPrompt(text, pendingImageAttachmentsRef.current);
+    },
+    [canSend, isRunning, isCompacting, submitPrompt],
+  );
+
   const handleSend = useCallback(
     (forceText?: string) => {
       const raw = forceText ?? inputText;
       const text = raw.trim();
-      const attachments = pendingImageAttachments;
+      const attachments = pendingImageAttachmentsRef.current;
       const hasAttachments = attachments.length > 0;
       if ((!text && !hasAttachments) || !canSend || isRunning || isCompacting) return;
 
@@ -333,58 +387,19 @@ export function usePiHarnessInputController({
 
       setInputText("");
       resetPromptHistoryNavigation();
-      setPendingImageAttachments([]);
-
-      onPromptSubmit?.();
-      const displayText = text || piImageAttachmentActivityLabel(attachments.length);
-      const requestId = crypto.randomUUID();
-      const sendPromise = submitSessionPrompt(
-        {
-          sessionId,
-          requestId,
-          text,
-          displayText,
-          images: hasAttachments ? piImageAttachmentRefs(attachments) : undefined,
-        },
-        {
-          recordInput: (value) => {
-            pendingCockpitPromptRef.current = value;
-            dispatch(
-              userInputSent({
-                sessionId,
-                text: value,
-                // Image-only entries already use the count as their display text.
-                ...(text && hasAttachments ? { imageCount: attachments.length } : {}),
-              }),
-            );
-            dispatch(promptSubmitted({ sessionId, requestId }));
-          },
-          send: piRpcSendInput,
-        },
-      );
-      void Promise.resolve(sendPromise)
-        .catch((error: unknown) => {
-          surfaceRpcSendFailure(error, "send Pi input");
-        })
-        .finally(() => {
-          cleanupImageAttachments(attachments);
-        });
+      submitPrompt(text, attachments);
     },
     [
-      cleanupImageAttachments,
       dispatch,
       canSend,
       executeAction,
       inputText,
       isCompacting,
       isRunning,
-      onPromptSubmit,
-      pendingCockpitPromptRef,
-      pendingImageAttachments,
       resetPromptHistoryNavigation,
       sessionId,
       setInputText,
-      surfaceRpcSendFailure,
+      submitPrompt,
     ],
   );
 
@@ -461,6 +476,7 @@ export function usePiHarnessInputController({
 
   return {
     handleSend,
+    handleQuestionnaireAnswers,
     handleKeyDown,
     handlePaste,
     handleRemoveImageAttachment,

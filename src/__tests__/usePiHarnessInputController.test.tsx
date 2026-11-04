@@ -614,6 +614,139 @@ describe("usePiHarnessInputController", () => {
     },
   );
 
+  it("sends all remaining questionnaire images once and leaves a subsequent text send image-free", async () => {
+    const { result } = renderController({ initialInput: "later" });
+    for (const id of ["one", "two", "removed"]) {
+      mockCreateTempImageAttachment.mockResolvedValueOnce({
+        id,
+        tempPath: `/tmp/${id}.png`,
+        mimeType: "image/png",
+        byteSize: 3,
+      });
+      act(() =>
+        result.current.handlePaste({
+          preventDefault: vi.fn(),
+          nativeEvent: {
+            clipboardData: { files: [new File(["png"], "clip.png", { type: "image/png" })] },
+          },
+        } as never),
+      );
+      await waitFor(() =>
+        expect(result.current.pendingImageAttachments.some((image) => image.id === id)).toBe(true),
+      );
+    }
+    act(() => result.current.handleRemoveImageAttachment("removed"));
+    await act(async () => result.current.handleQuestionnaireAnswers("answers"));
+    expect(mockSendInput).toHaveBeenNthCalledWith(
+      1,
+      "s1",
+      "answers",
+      [
+        { tempPath: "/tmp/one.png", mimeType: "image/png" },
+        { tempPath: "/tmp/two.png", mimeType: "image/png" },
+      ],
+      true,
+      expect.any(String),
+    );
+    await act(async () => result.current.handleSend());
+    expect(mockSendInput).toHaveBeenNthCalledWith(
+      2,
+      "s1",
+      "later",
+      undefined,
+      true,
+      expect.any(String),
+    );
+  });
+
+  it.each([{ canSend: false }, { isRunning: true }, { isCompacting: true }, {}])(
+    "does not consume questionnaire images when guarded or blank: %j",
+    async (options) => {
+      mockCreateTempImageAttachment.mockResolvedValueOnce({
+        id: "img",
+        tempPath: "/tmp/img.png",
+        mimeType: "image/png",
+        byteSize: 3,
+      });
+      const { result } = renderController(options);
+      act(() =>
+        result.current.handlePaste({
+          preventDefault: vi.fn(),
+          nativeEvent: {
+            clipboardData: { files: [new File(["png"], "clip.png", { type: "image/png" })] },
+          },
+        } as never),
+      );
+      await waitFor(() => expect(result.current.pendingImageAttachments).toHaveLength(1));
+      act(() =>
+        result.current.handleQuestionnaireAnswers(Object.keys(options).length ? "answer" : "  "),
+      );
+      expect(mockSendInput).not.toHaveBeenCalled();
+      expect(result.current.pendingImageAttachments).toHaveLength(1);
+      expect(mockDeleteTempImageAttachment).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["resolve", "reject"] as const)(
+    "cleans only the submitted questionnaire snapshot after transport %s",
+    async (settlement) => {
+      let settle!: () => void;
+      mockSendInput.mockImplementationOnce(
+        () =>
+          new Promise<void>((resolve, reject) => {
+            settle = () =>
+              settlement === "resolve" ? resolve() : reject(new Error("unavailable"));
+          }),
+      );
+      const dispatch = vi.fn();
+      const { result } = renderController({ initialInput: "keep draft", dispatch });
+      for (const id of ["first", "removed", "later"]) {
+        mockCreateTempImageAttachment.mockResolvedValueOnce({
+          id,
+          tempPath: `/tmp/${id}.png`,
+          mimeType: "image/png",
+          byteSize: 3,
+        });
+      }
+      const paste = () =>
+        act(() =>
+          result.current.handlePaste({
+            preventDefault: vi.fn(),
+            nativeEvent: {
+              clipboardData: { files: [new File(["png"], "clip.png", { type: "image/png" })] },
+            },
+          } as never),
+        );
+      paste();
+      await waitFor(() => expect(result.current.pendingImageAttachments).toHaveLength(1));
+      paste();
+      await waitFor(() => expect(result.current.pendingImageAttachments).toHaveLength(2));
+      act(() => result.current.handleRemoveImageAttachment("removed"));
+      act(() => result.current.handleQuestionnaireAnswers(" /answer "));
+      expect(result.current.inputText).toBe("keep draft");
+      expect(mockSendInput).toHaveBeenCalledWith(
+        "s1",
+        "/answer",
+        [{ tempPath: "/tmp/first.png", mimeType: "image/png" }],
+        true,
+        expect.any(String),
+      );
+      expect(mockDeleteTempImageAttachment).not.toHaveBeenCalledWith("/tmp/first.png");
+      paste();
+      await waitFor(() => expect(result.current.pendingImageAttachments).toHaveLength(1));
+      await act(async () => settle());
+      await waitFor(() =>
+        expect(mockDeleteTempImageAttachment).toHaveBeenCalledWith("/tmp/first.png"),
+      );
+      expect(mockDeleteTempImageAttachment).not.toHaveBeenCalledWith("/tmp/later.png");
+      expect(result.current.pendingImageAttachments[0].id).toBe("later");
+      if (settlement === "reject")
+        expect(dispatch).toHaveBeenCalledWith(
+          sessionError({ sessionId: "s1", message: "Failed to send Pi input: unavailable" }),
+        );
+    },
+  );
+
   it("attaches pasted images and sends an image-only prompt", async () => {
     mockCreateTempImageAttachment.mockResolvedValueOnce({
       id: "img-1",

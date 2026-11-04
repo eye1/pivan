@@ -310,8 +310,10 @@ describe("AI sessions sidebar presentation", () => {
         </PiSessionShellContext.Provider>,
       );
       const region = screen.getByRole("region", { name: "AI Sessions" });
+      expect(within(region).getByText("AI Sessions")).toBeTruthy();
       expect(within(region).getByText("No AI sessions")).toBeTruthy();
-      expect(within(region).getByText("⌘4")).toBeTruthy();
+      expect(within(region).queryByText("⌘4")).toBeNull();
+      expect(region.querySelector(".section-title-row .task-filter-row")).toBeNull();
       expect(screen.queryByRole("tablist")).toBeNull();
     },
   );
@@ -442,6 +444,10 @@ describe("AI sessions sidebar presentation", () => {
           <PiSessionsSidebarPane />
         </PiSessionShellContext.Provider>,
       );
+      const region = screen.getByRole("region", { name: "AI Sessions" });
+      expect(within(region).getByText("AI Sessions")).toBeTruthy();
+      expect(within(region).queryByText("⌘4")).toBeNull();
+      expect(region.querySelector(".section-title-row .task-filter-row")).toBeNull();
       const list = screen.getByRole("tablist", { name: "AI sessions" });
       const rows = within(list).getAllByRole("tab");
       expect(rows).toHaveLength(count);

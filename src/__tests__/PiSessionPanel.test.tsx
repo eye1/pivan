@@ -62,6 +62,14 @@ vi.mock("../services/piRpc", () => ({
   piRpcStartSession: (...args: unknown[]) => mockPiRpcStartSession(...args),
   piRpcCloseSession: (...args: unknown[]) => mockPiRpcCloseSession(...args),
   piRpcSendInput: (...args: unknown[]) => mockPiRpcSendInput(...args),
+  piRpcCreateTempImageAttachment: vi.fn(async () => ({
+    id: "image-1",
+    name: "clip.png",
+    mimeType: "image/png",
+    byteSize: 3,
+    tempPath: "/tmp/clip.png",
+  })),
+  piRpcDeleteTempImageAttachment: vi.fn(async () => true),
   piRpcLoadSessionActivity: (...args: unknown[]) => mockPiRpcLoadSessionActivity(...args),
   piRpcUpdateSessionShellContext: vi.fn(async () => undefined),
   piRpcSendAnswer: vi.fn(() => Promise.resolve()),
@@ -640,6 +648,16 @@ describe("PiSessionPanel", () => {
       store.dispatch(piRpcSlice.actions.turnAborted(sessionId));
     });
     const identity = store.getState().piRpc.sessions[sessionId].activityLog[0];
+    Object.defineProperty(URL, "createObjectURL", {
+      configurable: true,
+      value: vi.fn(() => "blob:clip"),
+    });
+    Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: vi.fn() });
+    fireEvent.change(getActivePiTextarea(), { target: { value: "Unrelated draft" } });
+    fireEvent.paste(getActivePiTextarea(), {
+      clipboardData: { files: [new File(["png"], "clip.png", { type: "image/png" })] },
+    });
+    await waitFor(() => expect(document.querySelector('img[src="blob:clip"]')).toBeTruthy());
     fireEvent.click(await screen.findByText("Minimal"));
     fireEvent.change(screen.getByLabelText("Additional comments (optional)"), {
       target: { value: "  Keep the contract\nNo backend changes  " },
@@ -648,10 +666,12 @@ describe("PiSessionPanel", () => {
     expect(mockPiRpcSendInput).toHaveBeenLastCalledWith(
       sessionId,
       "Questionnaire answers:\n- Scope (scope): user selected: Minimal [Minimal]\n\nAdditional comments:\nKeep the contract\nNo backend changes",
-      undefined,
+      [{ tempPath: "/tmp/clip.png", mimeType: "image/png" }],
       true,
       store.getState().piRpc.sessions[sessionId].pendingInputId,
     );
+    expect(getActivePiTextarea()).toHaveValue("Unrelated draft");
+    expect(store.getState().piRpc.sessions[sessionId].activityLog.at(-1).imageCount).toBe(1);
     expect(store.getState().piRpc.sessions[sessionId].activityLog[0]).toEqual(identity);
     act(() => store.dispatch(piRpcSlice.actions.turnAborted(sessionId)));
     fireEvent.change(getActivePiTextarea(), { target: { value: "Retained follow-up" } });
