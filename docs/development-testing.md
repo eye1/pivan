@@ -219,6 +219,11 @@ Bounded diagnostics report host, attempt, elapsed/budget and category:
 `fatal-metadata-or-configuration`, `unsupported-source`/`unsupported-suite`,
 `unsafe-source`/`unsafe-package-state`, `package-transaction-*`,
 `package-verification`, `cancelled`, or unknown `command-failure`/`configuration`.
+Source-format refusals additionally report a bounded `detail` token distinguishing
+URI shape, unrecognized official Ubuntu host, mirror reference/manifest/entry/priority,
+and deb822 field/URI-shape problems. Only an ASCII official-domain hostname may be
+included; raw URLs, credentials, paths and third-party source values are not echoed.
+These diagnostics never change acceptance, trust, fallback, deadlines or exit status.
 APT output is retained internally only for classification (capped at 1 MiB); raw
 URLs/credentials and chatty package logs are not echoed. Failure remains nonzero.
 Inspect the category/job log and repair or normally rerun only under the task's

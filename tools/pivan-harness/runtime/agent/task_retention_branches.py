@@ -338,7 +338,8 @@ def proof(root, task, repo, now, retention, budget, associations=None):
     context = budget.contexts[repo["name"]]
     ref = valid_ref(budget, context["primary"], repo["featureBranch"])
     text, _, _ = retention.claims.state(root, task, now)
-    decision = current_closure(text, now, AGE_SECONDS)
+    decision = current_closure(text, now, getattr(retention, "policy", None).originBranchSeconds
+                               if getattr(retention, "policy", None) is not None else AGE_SECONDS)
     head = context["heads"][ref]
     binding = hashlib.sha256(json.dumps([str(context["primary"]), context["origin"], ref], sort_keys=True).encode()).hexdigest()
     result = {**context, **decision, "repository": repo["name"], "remote": "origin", "ref": ref,

@@ -269,7 +269,7 @@ def live_use(root, task, resources, app_pid=None):
     return None
 
 
-def remove_scratch(root, scratch, expected, ancestors, safety, *, before_remove=None):
+def remove_scratch(root, scratch, expected, ancestors, safety, *, before_remove=None, entry=None):
     descriptors = []
     try:
         fd = os.open(root, DIRECTORY_FLAGS)
@@ -289,9 +289,24 @@ def remove_scratch(root, scratch, expected, ancestors, safety, *, before_remove=
         if (not identities.same(actual, expected) or len(ancestors) != len(actual_ancestors)
                 or any(not identities.same(old, new) for old, new in zip(ancestors, actual_ancestors))):
             raise ValueError("canonical scratch/ancestor changed before traversal")
-        safety.remove_tree_at(fd, scratch.name, current.st_dev,
+        if entry is not None:
+            name, identity = entry
+            if name in ("", ".", "..", "disposable") or "/" in name:
+                raise ValueError("invalid independent scratch entry; preserve")
+            fd = os.open(scratch.name, DIRECTORY_FLAGS, dir_fd=fd)
+            descriptors.append(fd)
+            if not identities.descriptor_matches(expected, fd):
+                raise ValueError("scratch root changed before entry deletion")
+            info = os.stat(name, dir_fd=fd, follow_symlinks=False)
+            if list(path_identity(scratch / name)) != identity:
+                raise ValueError("scratch entry changed before deletion")
+            safety.prepare_scheduled_directory(fd, os.fstat(fd))
+            target, target_identity = name, [info.st_dev, info.st_ino]
+        else:
+            target, target_identity = scratch.name, [current.st_dev, current.st_ino]
+        safety.remove_tree_at(fd, target, current.st_dev,
                               allow_repository_markers=True, allow_special_entries=True,
-                              expected_identity=[current.st_dev, current.st_ino],
+                              expected_identity=target_identity,
                               prepare_readonly_directories=True)
     finally:
         for fd in reversed(descriptors):
@@ -344,7 +359,7 @@ def scratch_candidates(root, tasks):
             yield None, {"task": None, "state": "skipped", "target": str(epic)[:512], "reason": str(exc)[:500]}
 
 
-def inspect(root, now, ledger, app_pid=None, parent_stream=None, *, tasks=None, on_row=None):
+def inspect(root, now, ledger, app_pid=None, parent_stream=None, *, tasks=None, on_row=None, policy=None):
     from task_retention_progress import planning, RUN
     rows, records = [], {}
     tasks = list(canonical_tasks(root)) if tasks is None else tasks
@@ -361,30 +376,56 @@ def inspect(root, now, ledger, app_pid=None, parent_stream=None, *, tasks=None, 
                 with planning():
                     checklist, metadata, revision = (tasks.state(root, task, now) if hasattr(tasks, "state")
                                                      else read_task(root, task, now, scratch=True))
-                    row.update(plan_scratch(checklist, metadata, revision, now))
+                    row.update(plan_scratch(checklist, metadata, revision, now, policy=policy))
             except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError) as exc:
                 row["reason"] = str(exc)[:500]
-        rows.append(row)
-        if on_row:
-            on_row(row)
-        # Once the seven-day whole root is eligible it subsumes categories. At
-        # earlier opportunities only positive disposable allocation can shorten
-        # age; an old directory bearing that name remains unclassified.
-        if task is not None and row["state"] in ("retained", "nonterminal"):
-            target = task_scratch_path(task, root) / "disposable"
-            if not os.path.lexists(target):
-                continue
-            category_row = {"task": row["task"], "category": "disposable", "target": str(target), "state": "skipped"}
-            try:
-                from task_scratch_categories import verify
-                with planning():
-                    category_row["categoryProof"] = verify(task, "disposable", root)
-                    category_row.update(plan_scratch(checklist, metadata, revision, now, category="disposable"))
-            except (OSError, ValueError, TypeError, KeyError) as exc:
-                category_row["reason"] = "unclassified disposable preserved: " + str(exc)[:400]
-            rows.append(category_row)
+        pending = [row]
+        if task is not None and row["state"] in ("eligible", "retained", "nonterminal"):
+            scratch = task_scratch_path(task, root)
+            target = scratch / "disposable"
+            if os.path.lexists(target):
+                category_row = {"task": row["task"], "category": "disposable", "target": str(target), "state": "skipped"}
+                registered = True
+                try:
+                    from task_scratch_categories import verify, read_receipt, receipt_name
+                    from task_resource_fence import state_directory
+                    # Missing registration means default data, not name-based classification.
+                    try:
+                        with state_directory(root) as category_fd:
+                            read_receipt(category_fd, receipt_name(task, "disposable"))
+                    except FileNotFoundError:
+                        registered = False
+                    else:
+                        registered = True
+                    with planning():
+                        category_row["categoryProof"] = verify(task, "disposable", root)
+                        category_row.update(plan_scratch(checklist, metadata, revision, now, category="disposable", policy=policy))
+                    if row["state"] == "eligible" and category_row["state"] != "eligible":
+                        # Preserve the root/category inode and external registration. Only
+                        # pinned immediate siblings inherit the due default/evidence clock.
+                        from itertools import islice
+                        names = sorted(islice(scratch.iterdir(), 4097))
+                        if len(names) > 4096:
+                            raise ValueError("independent scratch entry inventory bound exhausted")
+                        for child in names:
+                            if child.name != "disposable":
+                                pending.append({**row, "target": str(child), "siblingName": child.name,
+                                                "siblingIdentity": list(path_identity(child)),
+                                                "preservedCategoryProof": category_row["categoryProof"]})
+                        row.update(state="retained", reason="default period elapsed; preserving unexpired registered disposable category and root")
+                    if row["state"] != "eligible":
+                        pending.append(category_row)
+                except (OSError, ValueError, TypeError, KeyError) as exc:
+                    category_row["reason"] = "unclassified disposable preserved: " + str(exc)[:400]
+                    if row["state"] == "eligible" and registered:
+                        row.update(state="skipped", reason="ambiguous disposable allocation; preserve root: " + str(exc)[:350])
+                        pending = [row]
+                    if row["state"] != "eligible":
+                        pending.append(category_row)
+        for planned in pending:
+            rows.append(planned)
             if on_row:
-                on_row(category_row)
+                on_row(planned)
     return rows, records
 
 
@@ -395,6 +436,13 @@ def apply_candidate(root, root_fd, fd, ledger, row, record, now, app_pid, parent
     try:
         scratch = task_scratch_path(task, root)
         category = row.get("category")
+        preserved = row.get("preservedCategoryProof")
+        entry = None
+        if preserved is not None:
+            from task_scratch_categories import verify
+            if verify(task, "disposable", root) != preserved:
+                raise ValueError("preserved disposable allocation changed; retain siblings")
+            entry = (row["siblingName"], row["siblingIdentity"])
         if category is not None:
             if category != "disposable":
                 raise ValueError("unsupported scratch effect category")
@@ -417,12 +465,14 @@ def apply_candidate(root, root_fd, fd, ledger, row, record, now, app_pid, parent
             verify_maintenance(root, fd)
             if category and verify(task, category, root) != proof:
                 raise ValueError("category allocation changed before deletion")
+            if preserved is not None and verify(task, "disposable", root) != preserved:
+                raise ValueError("preserved disposable allocation changed before sibling deletion")
         recheck()
         ledger["reports"] = (ledger["reports"] + [{"at": iso(now), "task": row["task"], "state": "started", "resource": str(scratch)[:512]}])[-REPORT_LIMIT:]
         persist(fd, ledger)
         mutation_started = True
-        remove_scratch(root, scratch, *scratch_proof, safety, before_remove=recheck)
-        row.update(state="deleted", reason="expired canonical " + ("disposable category" if category else "scratch") + " removed independently of activity/content")
+        remove_scratch(root, scratch, *scratch_proof, safety, before_remove=recheck, entry=entry)
+        row.update(state="deleted", reason="expired canonical " + ("disposable category" if category else "scratch entry" if entry else "scratch") + " removed independently of activity/content")
     except (OSError, ValueError, RuntimeError, TypeError, KeyError, subprocess.SubprocessError) as exc:
         row.update(state="failed" if mutation_started else "skipped", reason=str(exc)[:500])
     ledger["reports"] = (ledger["reports"] + [{"at": iso(now), **row}])[-REPORT_LIMIT:]
@@ -430,11 +480,17 @@ def apply_candidate(root, root_fd, fd, ledger, row, record, now, app_pid, parent
     persist(fd, ledger)
 
 
-def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None, smoke_scope=None):
+def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None, smoke_scope=None, policy=None):
+    from task_cleanup_configuration import Policy, load
+    # Configuration is resolved exactly once, before planning/effects, never a
+    # mutable global or a fallback after a malformed/unreadable saved policy.
+    policy = load() if policy is None else policy
+    if not isinstance(policy, Policy):
+        raise ValueError("Validated cleanup policy snapshot required")
     root = Path(root).absolute()
     now = now or datetime.now(timezone.utc)
     import task_retention_branches as branches
-    retention = SimpleNamespace(**globals())
+    retention = SimpleNamespace(**globals(), policy=policy)
     budget = branches.Budget(retention, app_pid, parent_stream)
     budget.smoke_scope = smoke_scope
     if smoke_scope is not None:
@@ -446,12 +502,12 @@ def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None, smok
                 from task_retention_worktrees import PlanningClaims
                 tasks = PlanningClaims(root, canonical_tasks(root), reader=read_task)
                 retention.claims = budget.claims = tasks
-                rows, _ = ([], {}) if smoke_scope else inspect(root, now, ledger, tasks=tasks)
+                rows, _ = ([], {}) if smoke_scope else inspect(root, now, ledger, tasks=tasks, policy=policy)
                 import task_retention_scheduled as scheduled
                 physical, _ = scheduled.inspect(root, now, ledger, retention, tasks=tasks)
                 remote = branches.inspect(root, now, ledger, retention, budget)
                 selected = physical + rows + remote
-                return report(root, [row for row in selected if smoke_scope is None or smoke_scope.admits_row(row)], now, False)
+                return report(root, [row for row in selected if smoke_scope is None or smoke_scope.admits_row(row)], now, False, policy)
         with maintenance(root) as fd, ExitStack() as stack:
             # Only the admitted owner writes progress; a skipped contender never does.
             ledger = read_ledger(root)
@@ -503,7 +559,7 @@ def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None, smok
 
             # Plan -> fresh effect per candidate, not all resources -> all effects.
             with admission(root):
-                rows, records = ([], {}) if smoke_scope else inspect(root, now, ledger, app_pid, parent_stream, tasks=tasks, on_row=apply_row)
+                rows, records = ([], {}) if smoke_scope else inspect(root, now, ledger, app_pid, parent_stream, tasks=tasks, on_row=apply_row, policy=policy)
                 progress.stage("worktree-discovery")
                 physical, clocks = scheduled.inspect(root, now, ledger, retention, app_pid, parent_stream, tasks=tasks, on_row=physical_row)
                 # Scope narrows effects/reports, never the independent physical
@@ -519,7 +575,7 @@ def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None, smok
                 progress.data["outcome"] = "cancelled"
                 if not any(row["state"] == "cancelled" for row in rows):
                     rows.append({"task": None, "state": "cancelled", "reason": "workspace sweep cancelled during planning"})
-                return report(root, rows, now, True)
+                return report(root, rows, now, True, policy)
             # Missing/reopened identities retain bounded tombstones. Discarding
             # them could resurrect an expired clock after a task is restored.
             ledger["tasks"].update(records)
@@ -561,7 +617,7 @@ def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None, smok
             progress.stage("origin-planning")
             for row in origin_rows():
                 apply_row(row)
-            result = report(root, rows, now, True)
+            result = report(root, rows, now, True, policy)
             progress.data["resourceResults"] = {
                 kind: {state: sum(row.get("resource", "scratch") == kind and row["state"] == state for row in rows)
                        for state in result["counts"]}
@@ -578,15 +634,16 @@ def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None, smok
                 pass  # Operation journals are durable; return the full summary.
             return result
     except AdmissionBusy as exc:
-        return {**report(root, [{"task": None, "state": "skipped", "reason": str(exc)}], now, apply), "deferred": True}
+        return {**report(root, [{"task": None, "state": "skipped", "reason": str(exc)}], now, apply, policy), "deferred": True}
 
 
-def report(root, rows, now, applied):
+def report(root, rows, now, applied, policy=None):
     states = ("deleted", "skipped", "failed", "cancelled", "eligible", "retained", "nonterminal")
     # Eligibility and diagnostic failures do not accelerate the hourly owner.
     next_seconds = 3600
     return {"schemaVersion": 1, "workspace": str(root), "at": iso(now), "applied": applied,
             "nextSweepSeconds": next_seconds,
+            "effectivePolicy": policy.as_dict() if policy is not None else None,
             "counts": {state: sum(row["state"] == state for row in rows) for state in states},
             "items": rows[-REPORT_LIMIT:], "omitted": max(0, len(rows) - REPORT_LIMIT),
-            "eligibility": "current canonical status/Closed at: registered disposable scratch six hours; evidence/default/unclassified scratch seven days; physical worktrees six hours; origin seven days; concrete target safeguards on apply"}
+            "eligibility": "current canonical status/Closed at plus captured effectivePolicy periods; independent scratch categories; concrete target safeguards on apply"}

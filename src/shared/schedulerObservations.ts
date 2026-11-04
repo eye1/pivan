@@ -233,7 +233,7 @@ export const SCHEDULER_JOBS = [
     owner: "native",
     schedule: "Immediate at open/resume; hourly after completion",
     description:
-      "Automatically removes source worktrees and positively registered disposable scratch six hours after latest task closure; evidence, default and unclassified scratch retain seven days, under independent safety rules. Independently eligible origin-only feature branches require seven full days from current canonical Closed at. Missing or invalid closure dates retain resources. Local branch refs and whole workspace folders are preserved. Success may mean nothing was eligible to remove.",
+      "Automatically removes eligible source worktrees, scratch and origin-only feature branches using the installation-wide periods saved in App Settings, measured from current canonical Closed at. Defaults: worktrees and positively registered disposable scratch six hours; evidence, default and unclassified scratch and origin branches seven days, under independent safety rules. Each sweep captures its periods; saving settings does not run or accelerate cleanup. Missing or invalid closure dates retain resources. Local branch refs and whole workspace folders are preserved. Success may mean nothing was eligible to remove.",
   },
   {
     id: "process-cleanup",

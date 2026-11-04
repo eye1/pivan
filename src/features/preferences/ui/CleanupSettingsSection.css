@@ -1,0 +1,23 @@
+.cleanup-settings-section p {
+  margin: 0;
+}
+
+.cleanup-settings-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cleanup-settings-form .cleanup-period-input {
+  flex: 0 0 104px;
+  width: 104px;
+  min-width: 0;
+  height: 32px;
+  padding: 5px 8px;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.cleanup-settings-section .secondary-button {
+  align-self: flex-start;
+}

@@ -29,6 +29,18 @@ vi.mock("../services/artifactBackup", () => ({
   saveArtifactBackup: vi.fn(),
   requestArtifactBackup: vi.fn(),
 }));
+vi.mock("../services/taskRetention", () => ({
+  getCleanupPreferences: vi.fn(async () => ({
+    revision: 0,
+    policy: {
+      worktreeSeconds: 21600,
+      disposableScratchSeconds: 21600,
+      evidenceScratchSeconds: 604800,
+      originBranchSeconds: 604800,
+    },
+  })),
+  saveCleanupPreferences: vi.fn(),
+}));
 vi.mock("../services/git", () => ({
   getWorkspaceAutoSync: vi.fn(),
   setWorkspaceAutoSync: vi.fn(),
@@ -182,6 +194,7 @@ describe("AppSettingsModal", () => {
         "Kanban",
         "Workspace",
         "Workspace Git",
+        "Scheduled cleanup expiration",
         "Artifact Drive backup",
         "AI sessions",
         "Pi configuration",

@@ -1147,6 +1147,26 @@ pub(crate) fn stop_remote_ci_monitor_scheduler(
 }
 
 #[tauri::command]
+pub(crate) async fn get_task_cleanup_preferences(
+) -> Result<crate::task_cleanup_preferences::Preference, String> {
+    tauri::async_runtime::spawn_blocking(crate::task_cleanup_preferences::get)
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub(crate) async fn save_task_cleanup_preferences(
+    policy: crate::task_cleanup_preferences::Policy,
+    expected_revision: u64,
+) -> Result<crate::task_cleanup_preferences::Preference, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::task_cleanup_preferences::save(policy, expected_revision)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 pub(crate) fn start_task_retention_scheduler(
     state: State<task_retention_ops::SchedulerState>,
     workspace_root: String,

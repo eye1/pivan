@@ -1036,6 +1036,107 @@ mod tests {
         println!("Actual counts: {}", reports[0]["counts"]);
     }
 
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn source_native_configured_periods_preserve_independent_categories() {
+        use crate::test_support::{env_guard, EnvVarGuard};
+        use std::process::Command;
+        let _guard = env_guard();
+        let temporary = tempfile::tempdir().unwrap();
+        let root = temporary.path().canonicalize().unwrap();
+        let source = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        let _home = EnvVarGuard::set("HOME", root.join("home"));
+        let prepared = Command::new("python3")
+            .arg(source.join("tools/pivan-harness/tests/fixtures/terminal_retention.py"))
+            .arg(&root)
+            .output()
+            .unwrap();
+        assert!(
+            prepared.status.success(),
+            "{}",
+            String::from_utf8_lossy(&prepared.stderr)
+        );
+        let before: serde_json::Value = serde_json::from_slice(&prepared.stdout).unwrap();
+        let workspace = root.join("workspace");
+        let _repositories = EnvVarGuard::set("PIVAN_REPOSITORIES_ROOT", root.join("repositories"));
+        let _worktrees = EnvVarGuard::set("PIVAN_WORKTREE_ROOT", root.join("worktrees"));
+        let policy = serde_json::json!({"worktreeSeconds":28800, "disposableScratchSeconds":28800,
+                                       "evidenceScratchSeconds":3600, "originBranchSeconds":7200});
+        crate::task_cleanup_preferences::save(serde_json::from_value(policy.clone()).unwrap(), 0)
+            .unwrap();
+        let (send, receive) = sync_channel(1);
+        let cancelled = AtomicBool::new(false);
+        let mut reports = Vec::new();
+        run_loop(receive, &cancelled, HOUR, SystemTime::now, || {
+            let report = crate::app_operations::call_cancellable(
+                &workspace,
+                crate::app_operations::Operation::RetentionSweep,
+                Some(&cancelled),
+            )
+            .unwrap();
+            reports.push(report);
+            if reports.len() == 1 {
+                assert_eq!(reports[0]["effectivePolicy"], policy);
+                assert!(Path::new(before["paths"]["expired"].as_str().unwrap()).exists());
+                assert!(Path::new(
+                    before["paths"]["category-six-hour-disposable"]
+                        .as_str()
+                        .unwrap()
+                )
+                .exists());
+                assert!(!Path::new(
+                    before["paths"]["category-six-hour-evidence"]
+                        .as_str()
+                        .unwrap()
+                )
+                .exists());
+                let shorter = serde_json::json!({"worktreeSeconds":3600, "disposableScratchSeconds":3600,
+                                                "evidenceScratchSeconds":3600, "originBranchSeconds":7200});
+                crate::task_cleanup_preferences::save(serde_json::from_value(shorter).unwrap(), 1)
+                    .unwrap();
+                // Fake maintenance clock only; no new production wake mechanism.
+                send.send(Signal::Stop).unwrap();
+            }
+        });
+        let next = crate::app_operations::call_cancellable(
+            &workspace,
+            crate::app_operations::Operation::RetentionSweep,
+            Some(&AtomicBool::new(false)),
+        )
+        .unwrap();
+        assert_eq!(next["effectivePolicy"]["worktreeSeconds"], 3600);
+        assert!(!Path::new(before["paths"]["expired"].as_str().unwrap()).exists());
+        assert!(!Path::new(before["paths"]["category-six-hour"].as_str().unwrap()).exists());
+        assert!(Path::new(before["paths"]["reopened"].as_str().unwrap()).exists());
+        assert!(Path::new(before["paths"]["unsafe"].as_str().unwrap()).exists());
+        assert_eq!(
+            std::fs::read_to_string(root.join("outside.txt")).unwrap(),
+            "outside protected\n"
+        );
+        let refs = Command::new("git")
+            .arg("-C")
+            .arg(root.join("repositories/demo"))
+            .arg("show-ref")
+            .output()
+            .unwrap();
+        assert_eq!(
+            String::from_utf8(refs.stdout).unwrap().trim(),
+            before["refs"].as_str().unwrap()
+        );
+        // Release only the fixture's deliberate immutable failure control, as the
+        // existing fixture does; this is not production permission preparation.
+        Command::new("chflags")
+            .arg("nouchg")
+            .arg(workspace.join("tmp/E0005/T0011/evidence.txt"))
+            .status()
+            .unwrap();
+        println!(
+            "Configured native fixture: {}",
+            serde_json::json!({"first": reports, "next": next,
+            "preserved": ["outside", "primary", "reopened", "unsafe", "local refs", "unexpired registered disposable/root"]})
+        );
+    }
+
     #[test]
     fn stale_cleanup_does_not_cancel_new_workspace() {
         let state = Mutex::new(Scheduler {

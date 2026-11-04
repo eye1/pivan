@@ -8,6 +8,7 @@ const { reducer, actions } = uiPrefsSlice;
 
 function makeUiPrefsState(overrides: Partial<UiPrefsState> = {}): UiPrefsState {
   return {
+    cleanup: uiPrefsSlice.getInitialState().cleanup,
     artifactBackup: {
       observation: null,
       reconnectRevision: 0,
