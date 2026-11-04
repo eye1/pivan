@@ -143,14 +143,16 @@ prove adoption in the installed app.
 
 ## Deliberate indicator details (T1530)
 
-Toolbar status indicators show a short authored hover hint; pointer/focus does not
-open diagnostic paragraphs. The adjacent **ⓘ Details** button deliberately opens
-the existing bounded diagnostic surface, including complete appropriate Copy text,
-charts, technical disclosure and applicable footer actions. Escape, Close, outside
-pointer and departure dismissal remain local UI mechanics. Repair and Actions-link
-badge clicks retain their original actions, never become help toggles. Full error
-facts remain in accessibility text and deliberate details; visibility, warning
-filtering, subscriptions and repair/merge authority are unchanged.
+T1552 restores widget-owned details without adjacent info buttons. Hover opens the
+existing bounded nonmodal dialog after 1000 ms; leaving early cancels admission.
+Keyboard focus opens immediately without moving focus or invoking an action.
+Complete appropriate Copy text, charts, technical disclosure and applicable footer
+actions remain available. Pointer/focus travel keeps details usable, with a 1200 ms
+departure grace. Escape, Close and outside pointer cancel pending opening; restored
+focus does not reopen dismissed details. Repair and Actions-link badge clicks retain
+their original actions, never become help toggles. Native titles are suppressed;
+full error facts remain accessible. Visibility, warning filtering, subscriptions
+and repair/merge authority are unchanged.
 
 ## Preserved lifecycle and error semantics
 

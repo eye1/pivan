@@ -400,9 +400,10 @@ Examples: `scripts/dev_bridge.sh get-state`, `scripts/dev_bridge.sh capture-self
 ### Tooltip focus and Escape smoke (full bridge only)
 
 ```bash
-# Focus alone offers only the concise hint; activate the memory button explicitly.
+# Focus reveals full details without moving focus; native activation must keep them open.
 scripts/dev_bridge.sh focus-selector '.memory-indicator' 0
-scripts/dev_bridge.sh assert-selector 'button.memory-indicator[aria-expanded="false"]'
+scripts/dev_bridge.sh assert-selector 'button.memory-indicator[aria-expanded="true"]:focus'
+scripts/dev_bridge.sh assert-selector 'body:not(:has(.status-details-toggle))'
 scripts/dev_bridge.sh click-selector '.memory-indicator' 0
 scripts/dev_bridge.sh wait-for-selector '.memory-details-surface[role="dialog"]' 5000
 scripts/dev_bridge.sh capture-self tmp/screenshots/tooltip-focus.png

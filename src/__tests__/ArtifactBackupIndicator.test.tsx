@@ -218,9 +218,8 @@ describe("connected passive lifetime and tooltip", () => {
       mocks.getArtifactBackup.mock.invocationCallOrder[0],
     );
     expect(mocks.listArtifactBackupRemotes).not.toHaveBeenCalled();
-    fireEvent.focusIn(indicator);
-    expect(screen.queryByRole("dialog")).toBeNull();
     openIndicatorDetails(indicator);
+    expect(indicator).toHaveFocus();
     expect(screen.getByRole("dialog")).toHaveTextContent("partial remote effects");
     fireEvent.click(screen.getByRole("button", { name: "Copy details" }));
     await waitFor(() =>

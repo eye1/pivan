@@ -90,9 +90,10 @@ describe("MemoryIndicator", () => {
     expect(view.container.querySelector(".status-details-toggle")).toBeNull();
     expect(button.querySelector("button")).toBeNull();
     act(() => button.focus());
-    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    expect(button).toHaveFocus();
     fireEvent.click(button);
-    expect(screen.getByRole("dialog")).toHaveFocus();
+    expect(screen.getByRole("dialog")).not.toHaveFocus();
     expect(button).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByRole("img", { name: /Physical footprint history/ })).toBeInTheDocument();
     fireEvent.keyDown(screen.getByRole("button", { name: "Copy values" }), { key: "Escape" });
@@ -327,18 +328,21 @@ describe("MemoryIndicator", () => {
     },
   );
 
-  it("keeps pointer/focus hints concise and opens only through Details", async () => {
+  it("opens full history on delayed hover and immediate focus without moving focus", async () => {
     mockGetMemorySnapshot.mockResolvedValue(snapshot());
     render(<MemoryIndicator />);
     await act(async () => {});
     fireEvent.mouseEnter(indicator());
     await advance(999);
     expect(screen.queryByRole("dialog")).toBeNull();
-    await advance(2000);
-    fireEvent.focus(indicator());
+    await advance(1);
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    expect(screen.getByRole("dialog")).not.toHaveFocus();
+    fireEvent.keyDown(document.body, { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
     openIndicatorDetails(indicator());
     expect(screen.getByRole("dialog")).toBeTruthy();
+    expect(indicator()).toHaveFocus();
   });
   it("loads then shows verified footprint with same-sample breakdown and provenance", async () => {
     mockGetMemorySnapshot.mockResolvedValue(snapshot());

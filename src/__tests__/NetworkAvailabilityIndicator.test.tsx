@@ -1,4 +1,4 @@
-import { act, fireEvent, screen } from "@testing-library/react";
+import { act, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { NetworkAvailabilityIndicator } from "../features/monitoring/ui/NetworkAvailabilityIndicator";
 import { networkUnavailableDetected } from "../features/monitoring/state/networkAvailabilitySlice";
@@ -31,10 +31,9 @@ describe("NetworkAvailabilityIndicator", () => {
       name: /git network unavailable from scheduled-refresh/i,
     });
     expect(indicator.textContent).toBe("Net offline");
-    expect(indicator).toHaveAttribute("title", "Network availability and recovery status.");
-    fireEvent.focus(indicator);
-    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(indicator).not.toHaveAttribute("title");
     openIndicatorDetails(indicator);
+    expect(indicator).toHaveFocus();
     const details = document.querySelector(".status-details-text") as HTMLElement | null;
     expect(details).toBeTruthy();
     expect(details?.textContent).toContain("scheduled-refresh");

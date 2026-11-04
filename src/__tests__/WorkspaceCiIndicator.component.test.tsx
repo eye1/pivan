@@ -108,7 +108,8 @@ describe("WorkspaceCiIndicator", () => {
     advanceWorkspaceCiDelay(999);
     expect(screen.queryByRole("dialog")).toBeNull();
     advanceWorkspaceCiDelay(1);
-    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    expect(screen.getByRole("dialog")).not.toHaveFocus();
     openIndicatorDetails(button);
     const repairDetails = document.querySelector(".status-details-text") as HTMLElement | null;
     expect(repairDetails?.textContent).toContain(
@@ -134,9 +135,8 @@ describe("WorkspaceCiIndicator", () => {
       );
       advanceWorkspaceCiDelay();
       const badge = screen.getByRole("button", { name: /click to open repair session/i });
-      fireEvent.focus(badge);
-      expect(screen.queryByRole("dialog")).toBeNull();
       openIndicatorDetails(badge);
+      expect(badge).toHaveFocus();
       expect(onRequestRepairSession).not.toHaveBeenCalled();
       expect(screen.getByText("Click to open repair session.")).toBeVisible();
       expect(screen.getByText("Technical details").closest("details")?.open).toBe(false);
@@ -329,9 +329,8 @@ describe("WorkspaceCiIndicator", () => {
     );
     advanceWorkspaceCiDelay();
     const trigger = screen.getByRole("button", { name: /click to open repair session/i });
-    act(() => trigger.focus());
-    expect(screen.queryByRole("dialog")).toBeNull();
     openIndicatorDetails(trigger);
+    expect(trigger).toHaveFocus();
     const disclosure = screen.getByText("Technical details");
     const details = disclosure.closest("details")!;
     expect(details.open).toBe(false);
