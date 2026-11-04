@@ -135,7 +135,7 @@ export function MemoryIndicator({ visible = true }: { visible?: boolean }) {
   const piAge = pi?.measuredAtMs == null ? 0 : Math.max(0, now - pi.measuredAtMs);
   const piStale = memory.pending || piAge > MEMORY_TREND_CONSTANTS.pollMs;
   const piValue = pi
-    ? `${formatPart(pi.totalKb ?? undefined)} · measured ${formatMeasurementAge(piAge)} ago${piStale ? (memory.pending ? "; collection pending" : "; stale") : ""}`
+    ? `${formatPart(pi.totalKb ?? undefined)}${piStale ? (memory.pending ? "; collection pending" : "; stale") : ""}`
     : memory.settled
       ? "unavailable"
       : "loading";
