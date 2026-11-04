@@ -487,6 +487,7 @@ fn path_pool_and_non_utf8_root_keys_do_not_turn_cache_failure_into_scan_failure(
         .is_err());
     assert_eq!(cache.state, "memory-only");
     assert!(cache.write_error);
+    assert_eq!(cache.last_error, Some("cache-serialization"));
     assert_eq!(fs::read(cached).unwrap(), prior); // no lossy alias or discarded valid checkpoint
 }
 
@@ -536,6 +537,25 @@ fn cache_failures_preserve_a_valid_slot_and_interrupted_temps_recover_under_the_
             cache::Cache::open(&path, &f.workspace, Some(&f.repos), Some(&f.trees)).unwrap();
         assert!(reload.load().is_ok());
         assert!(c.write_error);
+        assert_eq!(
+            c.last_error,
+            Some(match point {
+                "write" => "cache-write",
+                "sync" => "cache-sync",
+                "rename" => "cache-rename",
+                _ => "cache-directory-sync",
+            })
+        );
+        // A backoff opportunity preserves the original failure, without writing/rescanning.
+        c.fault.point = None;
+        let failure = c.last_error;
+        c.checkpoint(
+            &s.records,
+            &AtomicBool::new(false),
+            now + Duration::from_secs((i as u64 + 1) * 7200 + 1),
+        )
+        .unwrap();
+        assert_eq!(c.last_error, failure);
     }
     let base = original.file_name().unwrap().to_str().unwrap()[..64].to_owned();
     let interrupted = path.join(format!("{base}.cache.999999.tmp"));
@@ -550,6 +570,7 @@ fn cache_failures_preserve_a_valid_slot_and_interrupted_temps_recover_under_the_
     .unwrap();
     assert!(!interrupted.exists());
     assert!(!c.write_error);
+    assert_eq!(c.last_error, None);
     let moved = f._temp.path().canonicalize().unwrap().join("old-cache");
     fs::rename(&path, &moved).unwrap();
     fs::create_dir(&path).unwrap();
@@ -561,5 +582,6 @@ fn cache_failures_preserve_a_valid_slot_and_interrupted_temps_recover_under_the_
             now + Duration::from_secs(11 * 7200)
         )
         .is_err());
+    assert_eq!(c.last_error, Some("cache-binding"));
     assert_eq!(fs::read_dir(&path).unwrap().count(), 0); // never write through an unbound old cache descriptor
 }

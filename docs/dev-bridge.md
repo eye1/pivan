@@ -274,6 +274,16 @@ fixtures do not certify actual publication delivery or quiet-check execution. Fi
 native/frontend facts and verify opening/reopening only reads snapshots. Exercise Close,
 Escape, scrolling, Settings and About; inspect captures and retain textual local records.
 
+For storage presentation only, pass optional `storageScenario` to the same development/full
+command: `reuse`, `partial`, `failure`, `memory-only`, or `clear`. For example,
+`raw '{"type":"scheduler-smoke","storageScenario":"partial"}'` replaces one bounded,
+visibly `[fixture] storage … — presentation only` cell; `clear` removes it. Its synthetic
+latest ID intentionally wins the presentation while underlying native observations remain
+untouched. Production rejects seeding/hides the cell; workspace retirement removes it.
+No scanner/cache/job/worker executes. Files provenance variants can use the existing
+fixture-only Redux dispatch seam. These UI examples must be paired with isolated native
+cache/resource fixtures, not claimed as native incident reproduction or installed behavior.
+
 #### Native Git background smoke (T1264)
 
 The disposable launcher forwards only the explicit `VITE_PIVAN_DEV_NATIVE_GIT_SYNC`
