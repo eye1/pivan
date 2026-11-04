@@ -46,8 +46,14 @@ are not bytes, reference paths or a leak/prevention verdict.
 
 T1552 restores full widget-owned details on 1000 ms hover or immediate keyboard
 focus, without moving focus or adding info icons. Native titles are suppressed.
-Memory also retains direct native-button click/Enter/Space activation (T1538);
-activation after focus keeps its chart open. Harness divergence and artifact backup
+Memory is the deliberate modal exception (T1556): click/Enter/Space on its native
+button opens centered **Memory details**, never hover or focus alone. It uses the
+app backdrop, themed header/close and bounded scrolling, remaining open through
+pointer departure and live data updates. Header close, Escape or backdrop click
+dismiss it; Copy values stays inside. Focus enters the modal, Tab/Shift+Tab stay
+inside, and dismissal restores the connected opener without reopening. Hiding the
+indicator disposes the modal. No modal action adds a sample request or collector.
+Harness divergence and artifact backup
 retain full help/error content and exact appropriate Copy payload. Pointer/focus
 travel preserves access to Copy and the explicit Reconnect Drive footer, with a
 1200 ms departure grace. Close/Escape restore opener focus without reopening;
@@ -57,7 +63,7 @@ or copying details initiates none of them.
 
 ## Memory indicator visibility and current-run history (T1347)
 
-App Settings → Display → **Show memory indicator** controls only toolbar/tooltip
+App Settings → Display → **Show memory indicator** controls only toolbar/modal
 presentation. It defaults shown; the single `uiPrefs.memoryIndicatorVisible` boolean
 is lazily restored for each store using `pivan.memory-indicator-visible`. Only a
 saved boolean `false` hides it; absent, malformed or unreadable storage defaults
@@ -66,7 +72,7 @@ shown. Storage write failure leaves the session-local choice effective.
 EditorArea keeps MemoryIndicator mounted even when hidden and across body navigation.
 Its existing immediate/completion-delayed minute sampling and one-second age/pruning
 clock continue; toggling visibility never restarts requests, clears history or adds
-polls. Hiding disposes the tooltip and its focus target; re-showing starts closed.
+polls. Hiding disposes the modal and its focus target; re-showing starts closed.
 Completed samples are diagnostic facts only, independent of visibility. Neither
 sampling nor presentation/history authorizes a reset or substitutes stale last-good values.
 
@@ -93,12 +99,12 @@ both sets even when presentation is hidden or collection is failed/pending.
 
 Deterministic native/trend/chart/hydration tests prove six-hour boundaries, +1ms expiry and cap. Connected
 indicator/Settings/EditorArea tests prove hidden startup, pending success/failure,
-repeated toggles, no sample storage, tooltip disposal, copy/Escape and navigation.
+repeated toggles, no sample storage, modal disposal, copy/Escape and navigation.
 Short isolated live smoke verifies presentation, not a real-time six-hour soak.
 
 ### Separate Pi/tools footprint (T1525)
 
-The tooltip adds a smaller **Pi + tools** physical-footprint aggregate with its own
+Memory details adds a smaller **Pi + tools** physical-footprint aggregate with its own
 measurement age, explicitly **not included in total**. Copy values and accessible
 text match it; the toolbar and chart remain backend + verified WebContent only.
 It covers this native app's live direct Pi roots and currently attached descendants,

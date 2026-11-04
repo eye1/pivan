@@ -400,16 +400,24 @@ Examples: `scripts/dev_bridge.sh get-state`, `scripts/dev_bridge.sh capture-self
 ### Tooltip focus and Escape smoke (full bridge only)
 
 ```bash
-# Focus reveals full details without moving focus; native activation must keep them open.
+# Memory is a deliberate modal, unlike other hover/focus status-widget popovers (T1556).
 scripts/dev_bridge.sh focus-selector '.memory-indicator' 0
-scripts/dev_bridge.sh assert-selector 'button.memory-indicator[aria-expanded="true"]:focus'
+scripts/dev_bridge.sh assert-selector 'button.memory-indicator[aria-expanded="false"]'
 scripts/dev_bridge.sh assert-selector 'body:not(:has(.status-details-toggle))'
 scripts/dev_bridge.sh click-selector '.memory-indicator' 0
-scripts/dev_bridge.sh wait-for-selector '.memory-details-surface[role="dialog"]' 5000
-scripts/dev_bridge.sh capture-self tmp/screenshots/tooltip-focus.png
-scripts/dev_bridge.sh press-escape-selector '.memory-indicator' 0
-scripts/dev_bridge.sh wait-for-selector 'body:not(:has(.memory-details-surface))' 5000
+scripts/dev_bridge.sh wait-for-selector '.memory-details-dialog[role="dialog"][aria-modal="true"]' 5000
+scripts/dev_bridge.sh assert-selector '.memory-details-header .modal-close'
+scripts/dev_bridge.sh capture-self tmp/screenshots/memory-modal.png
+scripts/dev_bridge.sh press-escape-selector '.memory-details-dialog' 0
+scripts/dev_bridge.sh wait-for-selector 'body:not(:has(.memory-details-dialog))' 5000
+scripts/dev_bridge.sh assert-selector 'button.memory-indicator[aria-expanded="false"]'
 ```
+
+In a hidden WebView, CSS `:focus` can be false even when `document.activeElement`
+is correct. The focus command verifies the latter; use connected tests or an
+isolated in-document fixture to verify initial modal focus and dismissal restoration,
+not a CSS pseudo-class alone. The modal's internal scrolling region remains between
+header close and Copy values in keyboard traversal.
 
 Both commands accept a nonempty CSS selector and optional nonnegative safe-integer index (default `0`). Invalid selectors/indexes, missing HTML targets, and failed focus return structured failures and nonzero CLI exits. Focus succeeds only when `document.activeElement` is the addressed light-DOM target; it does not alter tabindex or disabled state. Already-focused targets succeed.
 

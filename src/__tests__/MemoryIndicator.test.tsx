@@ -90,20 +90,24 @@ describe("MemoryIndicator", () => {
     expect(view.container.querySelector(".status-details-toggle")).toBeNull();
     expect(button.querySelector("button")).toBeNull();
     act(() => button.focus());
-    expect(screen.getByRole("dialog")).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(button).toHaveFocus();
     fireEvent.click(button);
-    expect(screen.getByRole("dialog")).not.toHaveFocus();
+    expect(screen.getByRole("dialog", { name: "Memory details" })).toHaveAttribute(
+      "aria-modal",
+      "true",
+    );
+    expect(screen.getByRole("button", { name: "Close memory details" })).toHaveFocus();
     expect(button).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByRole("img", { name: /Physical footprint history/ })).toBeInTheDocument();
     fireEvent.keyDown(screen.getByRole("button", { name: "Copy values" }), { key: "Escape" });
     expect(button).toHaveFocus();
     expect(screen.queryByRole("dialog")).toBeNull();
     fireEvent.click(button);
-    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close memory details" }));
     expect(button).toHaveFocus();
     fireEvent.click(button);
-    fireEvent.pointerDown(document.body);
+    fireEvent.click(document.querySelector(".memory-details-backdrop")!);
     expect(screen.queryByRole("dialog")).toBeNull();
     fireEvent.click(button);
     view.rerender(<MemoryIndicator visible={false} />);
@@ -328,7 +332,7 @@ describe("MemoryIndicator", () => {
     },
   );
 
-  it("opens full history on delayed hover and immediate focus without moving focus", async () => {
+  it("never opens on hover/focus and persists through pointer departure, focus travel and live updates", async () => {
     mockGetMemorySnapshot.mockResolvedValue(snapshot());
     render(<MemoryIndicator />);
     await act(async () => {});
@@ -336,14 +340,124 @@ describe("MemoryIndicator", () => {
     await advance(999);
     expect(screen.queryByRole("dialog")).toBeNull();
     await advance(1);
-    expect(screen.getByRole("dialog")).toBeTruthy();
-    expect(screen.getByRole("dialog")).not.toHaveFocus();
-    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    act(() => indicator().focus());
+    await advance(2000);
     expect(screen.queryByRole("dialog")).toBeNull();
     openIndicatorDetails(indicator());
-    expect(screen.getByRole("dialog")).toBeTruthy();
+    const dialog = screen.getByRole("dialog");
+    fireEvent.mouseLeave(indicator());
+    fireEvent.mouseLeave(dialog);
+    act(() => screen.getByRole("button", { name: "Copy values" }).focus());
+    fireEvent.click(dialog);
+    await advance(60_000);
+    expect(screen.getByRole("dialog")).toBe(dialog);
+    expect(screen.getByRole("button", { name: "Copy values" })).toHaveFocus();
+    expect(mockGetMemorySnapshot).toHaveBeenCalledTimes(2);
+    fireEvent.keyDown(document.body, { key: "Escape" });
     expect(indicator()).toHaveFocus();
+    await advance(2000);
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
+  it("contains Tab traversal and restores the connected opener without reopening", async () => {
+    mockGetMemorySnapshot.mockResolvedValue(snapshot());
+    render(<MemoryIndicator />);
+    await act(async () => {});
+    details();
+    const close = screen.getByRole("button", { name: "Close memory details" });
+    const copy = screen.getByRole("button", { name: "Copy values" });
+    expect(close).toHaveFocus();
+    act(() => indicator().focus());
+    expect(close).toHaveFocus();
+    fireEvent.keyDown(close, { key: "Tab", shiftKey: true });
+    expect(copy).toHaveFocus();
+    fireEvent.keyDown(copy, { key: "Tab" });
+    expect(close).toHaveFocus();
+    fireEvent.click(close);
+    expect(indicator()).toHaveFocus();
+    await advance(2000);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(mockGetMemorySnapshot).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps successful Copy feedback inside the same modal and resets on timeout and reopen", async () => {
+    mockGetMemorySnapshot.mockResolvedValue(snapshot());
+    render(<MemoryIndicator />);
+    await act(async () => {});
+    const dialog = details();
+    fireEvent.click(screen.getByRole("button", { name: "Copy values" }));
+    await act(async () => {});
+    expect(screen.getByRole("button", { name: "Copied" })).toBeInTheDocument();
+    expect(screen.getByRole("dialog")).toBe(dialog);
+    await advance(1600);
+    expect(screen.getByRole("button", { name: "Copy values" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Close memory details" }));
+    details();
+    expect(screen.getByRole("button", { name: "Copy values" })).toBeInTheDocument();
+    expect(mockGetMemorySnapshot).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["missing", "rejected"])(
+    "reports %s clipboard failure without dismissing",
+    async (mode) => {
+      mockGetMemorySnapshot.mockResolvedValue(snapshot());
+      Object.defineProperty(navigator, "clipboard", {
+        value:
+          mode === "missing"
+            ? undefined
+            : { writeText: vi.fn().mockRejectedValue(new Error("denied")) },
+        configurable: true,
+      });
+      render(<MemoryIndicator />);
+      await act(async () => {});
+      const dialog = details();
+      fireEvent.click(screen.getByRole("button", { name: "Copy values" }));
+      await act(async () => {});
+      expect(screen.getByRole("button", { name: "Copy failed" })).toBeInTheDocument();
+      expect(screen.getByRole("dialog")).toBe(dialog);
+      await advance(1600);
+      expect(screen.getByRole("button", { name: "Copy values" })).toBeInTheDocument();
+    },
+  );
+
+  it.each(["hide", "unmount"])(
+    "retires a pending copy on %s without restoring a removed opener",
+    async (mode) => {
+      let resolve!: () => void;
+      Object.defineProperty(navigator, "clipboard", {
+        value: {
+          writeText: vi.fn(
+            () =>
+              new Promise<void>((done) => {
+                resolve = done;
+              }),
+          ),
+        },
+        configurable: true,
+      });
+      mockGetMemorySnapshot.mockResolvedValue(snapshot());
+      const view = render(<MemoryIndicator />);
+      await act(async () => {});
+      details();
+      const focus = vi.spyOn(indicator(), "focus");
+      fireEvent.click(screen.getByRole("button", { name: "Copy values" }));
+      if (mode === "hide") view.rerender(<MemoryIndicator visible={false} />);
+      else view.unmount();
+      await act(async () => resolve());
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(focus).not.toHaveBeenCalled();
+      if (mode === "hide") {
+        view.rerender(<MemoryIndicator />);
+        details();
+        expect(screen.getByRole("button", { name: "Copy values" })).toBeInTheDocument();
+      }
+      view.unmount();
+      // jsdom schedules zero-delay selectionchange events when modal focus moves.
+      await advance(0);
+      expect(vi.getTimerCount()).toBe(0);
+    },
+  );
+
   it("loads then shows verified footprint with same-sample breakdown and provenance", async () => {
     mockGetMemorySnapshot.mockResolvedValue(snapshot());
     render(<MemoryIndicator />);

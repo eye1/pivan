@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { observeJob } from "../../../lib/schedulerObservations";
 import {
   acceptMemoryAttempt,
@@ -9,7 +9,53 @@ import {
 import { memoryHistoryChart } from "../domain/memorySparkline";
 import { MEMORY_TREND_CONSTANTS, formatMemoryKb } from "../../../shared/diagnostics/memoryTrend";
 import { getMemorySnapshot } from "../../../services/workspace";
-import { CopyableStatusTooltip } from "../../../components/CopyableStatusTooltip";
+import { MemoryDetailsDialog } from "./MemoryDetailsDialog";
+
+function MemoryDetailsPresentation({
+  children,
+  title,
+  value,
+  state,
+  stateClass,
+  stale,
+  age,
+}: {
+  children: ReactNode;
+  title: string;
+  value: string;
+  state: string;
+  stateClass: string;
+  stale: boolean;
+  age: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const opener = useRef<HTMLButtonElement>(null);
+  const id = useId();
+  const close = useCallback(() => setOpen(false), []);
+  return (
+    <>
+      <button
+        type="button"
+        className={`memory-indicator ${stateClass}`}
+        data-memory-state={state}
+        aria-label={`Memory ${value}. ${title}`}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-controls={open ? id : undefined}
+        ref={opener}
+        onClick={() => setOpen(true)}
+      >
+        {value}
+        {stale && <span className="memory-stale-label">stale {age}</span>}
+      </button>
+      {open && (
+        <MemoryDetailsDialog id={id} copyText={title} opener={opener} onClose={close}>
+          {children}
+        </MemoryDetailsDialog>
+      )}
+    </>
+  );
+}
 
 export function MemoryIndicator({ visible = true }: { visible?: boolean }) {
   const [memory, setMemory] = useState(emptyMemoryDisplayState);
@@ -55,7 +101,7 @@ export function MemoryIndicator({ visible = true }: { visible?: boolean }) {
     };
   }, []);
 
-  // Hide only the presentation child (including any open tooltip), never the collector.
+  // Hide only the presentation child (including any open modal), never the collector.
   if (!visible) return null;
 
   const display = memory.lastGood?.display;
@@ -101,84 +147,74 @@ export function MemoryIndicator({ visible = true }: { visible?: boolean }) {
   const value = display ? formatMemoryKb(display.totalKb) : loading ? "—" : "?";
 
   return (
-    <CopyableStatusTooltip
-      hint="App memory footprint; open details for history and Pi/tools."
-      tooltip={title}
-      trigger="child"
-      copyLabel="Copy values"
-      surfaceClassName="memory-details-surface"
-      content={
-        <span className="memory-details">
-          <span className="memory-details-caption">{metricText}</span>
-          <span className="memory-breakdown">
-            <span className="memory-metric memory-metric--backend">
-              <span className="memory-metric-label">Backend</span>
-              <strong className="memory-metric-value">{backend}</strong>
-            </span>
-            <span className="memory-metric memory-metric--frontend">
-              <span className="memory-metric-label">Frontend</span>
-              <strong className="memory-metric-value">{frontend}</strong>
-            </span>
+    <MemoryDetailsPresentation
+      title={title}
+      value={value}
+      state={state}
+      stateClass={stateClass}
+      stale={stale}
+      age={age}
+    >
+      <span className="memory-details">
+        <span className="memory-details-caption">{metricText}</span>
+        <span className="memory-breakdown">
+          <span className="memory-metric memory-metric--backend">
+            <span className="memory-metric-label">Backend</span>
+            <strong className="memory-metric-value">{backend}</strong>
           </span>
-          <span className="memory-secondary">{piText}</span>
-          <svg
-            className="memory-sparkline"
-            viewBox="0 0 300 130"
-            role="img"
-            aria-label="Physical footprint history; time ago and memory in MB or GB; dashed vertical lines mark UI reloads"
-            focusable="false"
-          >
-            {chart && (
-              <>
-                {chart.reloads.map(({ sequence, x, atMs }) => (
-                  <line
-                    key={sequence}
-                    className="memory-reload-marker"
-                    x1={x}
-                    x2={x}
-                    y1={chart.plot.top}
-                    y2={chart.plot.bottom}
-                  >
-                    <title>{`UI reload ${sequence} — ${new Date(atMs).toLocaleTimeString()}`}</title>
-                  </line>
-                ))}
-                {chart.yTicks.map(({ y, label }) => (
-                  <g key={label}>
-                    <line x1={chart.plot.left} x2={chart.plot.right} y1={y} y2={y} />
-                    <text x={chart.plot.left - 8} y={y} textAnchor="end" dominantBaseline="middle">
-                      {label}
-                    </text>
-                  </g>
-                ))}
-                {chart.xTicks.map(({ x, label }, index) => (
-                  <text
-                    key={index}
-                    x={x}
-                    y="122"
-                    textAnchor={index === 0 ? "start" : index === 2 ? "end" : "middle"}
-                  >
+          <span className="memory-metric memory-metric--frontend">
+            <span className="memory-metric-label">Frontend</span>
+            <strong className="memory-metric-value">{frontend}</strong>
+          </span>
+        </span>
+        <span className="memory-secondary">{piText}</span>
+        <svg
+          className="memory-sparkline"
+          viewBox="0 0 300 130"
+          role="img"
+          aria-label="Physical footprint history; time ago and memory in MB or GB; dashed vertical lines mark UI reloads"
+          focusable="false"
+        >
+          {chart && (
+            <>
+              {chart.reloads.map(({ sequence, x, atMs }) => (
+                <line
+                  key={sequence}
+                  className="memory-reload-marker"
+                  x1={x}
+                  x2={x}
+                  y1={chart.plot.top}
+                  y2={chart.plot.bottom}
+                >
+                  <title>{`UI reload ${sequence} — ${new Date(atMs).toLocaleTimeString()}`}</title>
+                </line>
+              ))}
+              {chart.yTicks.map(({ y, label }) => (
+                <g key={label}>
+                  <line x1={chart.plot.left} x2={chart.plot.right} y1={y} y2={y} />
+                  <text x={chart.plot.left - 8} y={y} textAnchor="end" dominantBaseline="middle">
                     {label}
                   </text>
-                ))}
-              </>
-            )}
-            {points.length > 1 && (
-              <polyline points={points.map(({ x, y }) => `${x},${y}`).join(" ")} />
-            )}
-            {latest && <circle cx={latest.x} cy={latest.y} r="2.5" />}
-          </svg>
-        </span>
-      }
-    >
-      <button
-        type="button"
-        className={`memory-indicator ${stateClass}`}
-        data-memory-state={state}
-        aria-label={`Memory ${value}. ${title}`}
-      >
-        {value}
-        {stale && <span className="memory-stale-label">stale {age}</span>}
-      </button>
-    </CopyableStatusTooltip>
+                </g>
+              ))}
+              {chart.xTicks.map(({ x, label }, index) => (
+                <text
+                  key={index}
+                  x={x}
+                  y="122"
+                  textAnchor={index === 0 ? "start" : index === 2 ? "end" : "middle"}
+                >
+                  {label}
+                </text>
+              ))}
+            </>
+          )}
+          {points.length > 1 && (
+            <polyline points={points.map(({ x, y }) => `${x},${y}`).join(" ")} />
+          )}
+          {latest && <circle cx={latest.x} cy={latest.y} r="2.5" />}
+        </svg>
+      </span>
+    </MemoryDetailsPresentation>
   );
 }
