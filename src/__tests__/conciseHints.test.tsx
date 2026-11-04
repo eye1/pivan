@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { CockpitCallStatistics } from "../features/cockpit/ui/CockpitCallStatistics";
 import { ResponseMeasurementIndicators } from "../features/session-interaction/ui/ResponseMeasurementIndicators";
@@ -67,7 +67,7 @@ it("never puts untrusted packet prose or paths into a card hover", () => {
   }
 });
 
-it("opens status diagnostics only deliberately without stealing primary or checkbox actions", () => {
+it("restores status focus details without changing unrelated concise hints or primary actions", () => {
   const action = vi.fn();
   render(
     <CopyableStatusTooltip
@@ -81,13 +81,14 @@ it("opens status diagnostics only deliberately without stealing primary or check
   );
   const trigger = screen.getByRole("button", { name: "Repair" });
   fireEvent.mouseEnter(trigger);
-  fireEvent.focus(trigger);
-  expect(screen.queryByRole("dialog")).toBeNull();
-  expect(trigger.title).toBe("Local checks need attention.");
+  act(() => trigger.focus());
+  expect(screen.getByRole("dialog")).toHaveTextContent("Full evidence");
+  expect(trigger).toHaveFocus();
+  expect(trigger).not.toHaveAttribute("title");
+  expect(document.querySelector(".status-details-toggle")).toBeNull();
+  expect(action).not.toHaveBeenCalled();
   fireEvent.click(trigger);
   expect(action).toHaveBeenCalledOnce();
-  expect(screen.queryByRole("dialog")).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Local checks need attention. Details" }));
   expect(screen.getByRole("dialog")).toHaveTextContent("Full evidence");
   expect(action).toHaveBeenCalledOnce();
   fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });

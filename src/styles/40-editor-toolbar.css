@@ -358,16 +358,7 @@ button.harness-divergence-indicator--repair:focus-visible {
   display: inline-flex;
 }
 
-.status-details-toggle {
-  flex-shrink: 0;
-  padding: 1px 3px;
-  border: 0;
-  background: transparent;
-  color: var(--text-dim);
-  cursor: pointer;
-}
-
-.status-details-toggle:focus-visible {
+.status-copyable-details > :focus-visible {
   outline: 2px solid var(--text-main);
 }
 

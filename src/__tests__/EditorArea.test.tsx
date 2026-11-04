@@ -1209,10 +1209,11 @@ describe("EditorArea component", () => {
 
     const groupTitles = Array.from(toolbar?.querySelectorAll(".editor-toolbar-group") ?? []).map(
       (group) =>
-        Array.from(group.querySelectorAll("button[title]")).map((button) =>
-          button.classList.contains("memory-indicator")
-            ? "memory-indicator"
-            : (button.getAttribute("title") ?? ""),
+        Array.from(group.querySelectorAll("button[title], button.memory-indicator")).map(
+          (button) =>
+            button.classList.contains("memory-indicator")
+              ? "memory-indicator"
+              : (button.getAttribute("title") ?? ""),
         ),
     );
 
@@ -1407,7 +1408,7 @@ describe("EditorArea component", () => {
     });
     expect(ciButton).toHaveTextContent("CI !");
     expect(ciButton).toHaveClass("workspace-ci-indicator--danger");
-    expect(ciButton).toHaveAttribute("title", "Open local check result.");
+    expect(ciButton).not.toHaveAttribute("title");
     openIndicatorDetails(ciButton);
     const navigationDetails = document.querySelector(".status-details-text") as HTMLElement | null;
     expect(navigationDetails?.textContent).toContain(
@@ -2313,9 +2314,8 @@ describe("EditorArea component", () => {
       expect(badge).toHaveAttribute("type", "button");
       // Native Enter/Space activation delivers a detail=0 click; jsdom does not synthesize it.
       const activate = () => fireEvent.click(badge, { detail: activation === "pointer" ? 1 : 0 });
-      fireEvent.focus(badge);
-      expect(screen.queryByRole("dialog")).toBeNull();
       openIndicatorDetails(badge);
+      expect(badge).toHaveFocus();
       expect(screen.getByText("Click to open repair session.")).toBeVisible();
       expect(mockOpenPiSession).not.toHaveBeenCalled();
       await activate();
@@ -2435,7 +2435,7 @@ describe("EditorArea component", () => {
       expect(repairButton).toHaveTextContent("CI !");
       expect(repairButton).toHaveClass("workspace-ci-indicator--danger");
       expect(repairButton).toHaveClass("workspace-ci-indicator--repair");
-      expect(repairButton).toHaveAttribute("title", "Local checks need attention.");
+      expect(repairButton).not.toHaveAttribute("title");
       openIndicatorDetails(repairButton);
       const repairDetails = document.querySelector(".status-details-text") as HTMLElement | null;
       expect(repairDetails?.textContent).toContain("Local harness Check failed");

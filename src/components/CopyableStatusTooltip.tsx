@@ -12,17 +12,18 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 
+const OPEN_DELAY_MS = 1000;
 const DEFAULT_CLOSE_DELAY_MS = 1200;
 const COPY_FEEDBACK_RESET_MS = 1600;
 type CopyFeedbackState = "idle" | "copied" | "failed";
 
 type CopyableStatusTooltipProps = {
-  /** Short authored hint; never derived by clipping diagnostic text. */
+  /** Short authored accessible name fallback. Native titles are suppressed. */
   hint: string;
   /** Complete diagnostic text, also the exact appropriate clipboard payload. */
   tooltip: string;
   children: ReactElement;
-  /** Opt-in direct activation; child must be a native button. Other consumers keep their primary action. */
+  /** Additive direct activation for memory's native button; other actions remain untouched. */
   trigger?: "separate" | "child";
   content?: ReactNode;
   surfaceClassName?: string;
@@ -31,9 +32,7 @@ type CopyableStatusTooltipProps = {
   closeDelayMs?: number;
 };
 
-/** Short native hint plus deliberately opened existing status details.
- * The default sibling Details button never intercepts repair, link or checkbox gestures.
- * Memory opts into direct activation of its native button instead.
+/** Widget-owned delayed hover / immediate focus details, without moving focus.
  * Local disclosure mechanics only; diagnostics and consumer actions retain their owners.
  */
 export function CopyableStatusTooltip({
@@ -52,29 +51,48 @@ export function CopyableStatusTooltip({
   const [position, setPosition] = useState({ left: 8, top: 8, maxHeight: 240 });
   const wrapperRef = useRef<HTMLSpanElement>(null);
   const surfaceRef = useRef<HTMLSpanElement>(null);
-  const toggleRef = useRef<HTMLButtonElement>(null);
+  const openerRef = useRef<HTMLElement | null>(null);
+  const restoringFocusRef = useRef(false);
+  const pointerWithinRef = useRef(false);
+  const openTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const id = useId();
   const mountedRef = useRef(true);
   const focusOpener = useCallback(() => {
     const opener =
-      trigger === "child" ? wrapperRef.current?.querySelector("button") : toggleRef.current;
-    opener?.focus();
-  }, [trigger]);
+      openerRef.current ??
+      wrapperRef.current?.querySelector<HTMLElement>(
+        "button, input:not(:disabled), a[href], [tabindex]",
+      );
+    restoringFocusRef.current = true;
+    opener?.focus({ preventScroll: true });
+    restoringFocusRef.current = false;
+  }, []);
   const hasDetails = Boolean(tooltip.trim());
   const cancelClose = useCallback(() => {
     if (closeTimerRef.current !== null) clearTimeout(closeTimerRef.current);
     closeTimerRef.current = null;
   }, []);
+  const cancelOpen = useCallback(() => {
+    if (openTimerRef.current !== null) clearTimeout(openTimerRef.current);
+    openTimerRef.current = null;
+  }, []);
   const dismiss = useCallback(() => {
+    cancelOpen();
     cancelClose();
     setOpen(false);
-  }, [cancelClose]);
+  }, [cancelOpen, cancelClose]);
+  const reveal = () => {
+    cancelOpen();
+    cancelClose();
+    setOpen(true);
+  };
   const contains = (target: EventTarget | null) =>
     target instanceof Node &&
     (wrapperRef.current?.contains(target) || surfaceRef.current?.contains(target));
   const scheduleClose = () => {
+    cancelOpen();
     cancelClose();
     if (!contains(document.activeElement)) {
       closeTimerRef.current = setTimeout(dismiss, closeDelayMs);
@@ -109,7 +127,6 @@ export function CopyableStatusTooltip({
       });
     };
     update();
-    surfaceRef.current?.focus({ preventScroll: true });
     window.addEventListener("resize", update);
     window.addEventListener("scroll", update, true);
     return () => {
@@ -119,7 +136,7 @@ export function CopyableStatusTooltip({
   }, [open]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!hasDetails) return;
     const outside = (event: PointerEvent) => {
       const target = event.target;
       if (
@@ -130,10 +147,10 @@ export function CopyableStatusTooltip({
         dismiss();
     };
     const escape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
+      if (event.key !== "Escape" || (!open && openTimerRef.current === null)) return;
       event.stopPropagation();
-      if (surfaceRef.current?.contains(document.activeElement)) focusOpener();
       dismiss();
+      if (surfaceRef.current?.contains(document.activeElement)) focusOpener();
     };
     document.addEventListener("pointerdown", outside);
     document.addEventListener("keydown", escape, true);
@@ -141,7 +158,7 @@ export function CopyableStatusTooltip({
       document.removeEventListener("pointerdown", outside);
       document.removeEventListener("keydown", escape, true);
     };
-  }, [open, dismiss, focusOpener]);
+  }, [hasDetails, open, dismiss, focusOpener]);
 
   useEffect(() => {
     if (!hasDetails) dismiss();
@@ -151,15 +168,22 @@ export function CopyableStatusTooltip({
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      cancelOpen();
       cancelClose();
       if (feedbackTimerRef.current !== null) clearTimeout(feedbackTimerRef.current);
     };
-  }, [cancelClose]);
+  }, [cancelOpen, cancelClose]);
 
   if (!isValidElement(children) || !tooltip.trim()) return children;
   const childProps = children.props as Record<string, unknown>;
-  const triggerProps: Record<string, unknown> = { title: hint };
-  if (childProps.type !== "button" && childProps.tabIndex === undefined) triggerProps.tabIndex = 0;
+  const triggerProps: Record<string, unknown> = {
+    title: undefined,
+    "aria-description": childProps["aria-description"] ?? tooltip,
+  };
+  if (children.type !== "button" && children.type !== "label" && childProps.tabIndex === undefined)
+    triggerProps.tabIndex = 0;
+  if (!childProps["aria-label"] && children.type !== "button" && children.type !== "label")
+    triggerProps["aria-label"] = hint;
   const disclosureProps = {
     "aria-haspopup": "dialog" as const,
     "aria-expanded": open,
@@ -179,11 +203,24 @@ export function CopyableStatusTooltip({
     feedbackTimerRef.current = setTimeout(() => setFeedback("idle"), COPY_FEEDBACK_RESET_MS);
   };
   const interaction = {
-    onMouseEnter: cancelClose,
-    onMouseLeave: scheduleClose,
-    onFocus: cancelClose,
-    onBlur: (event: React.FocusEvent) => {
+    onMouseEnter: () => {
+      pointerWithinRef.current = true;
+      cancelOpen();
+      cancelClose();
+    },
+    onMouseLeave: (event: React.MouseEvent) => {
       if (!contains(event.relatedTarget)) {
+        pointerWithinRef.current = false;
+        scheduleClose();
+      }
+    },
+    onFocus: () => {
+      cancelOpen();
+      cancelClose();
+    },
+    onBlur: (event: React.FocusEvent) => {
+      if (!contains(event.relatedTarget) && !pointerWithinRef.current) {
+        cancelOpen();
         cancelClose();
         closeTimerRef.current = setTimeout(dismiss, closeDelayMs);
       }
@@ -194,37 +231,28 @@ export function CopyableStatusTooltip({
       className="status-copyable-details"
       ref={wrapperRef}
       {...interaction}
-      onClick={
-        trigger === "child"
-          ? (event) => {
-              // Portal actions bubble through React too; only the native child opens details.
-              if (!event.currentTarget.contains(event.target as Node)) return;
-              cancelClose();
-              setOpen(!open);
-            }
-          : undefined
-      }
+      onMouseEnter={(event) => {
+        // React portal events bubble here too; only genuine widget entry admits hover.
+        if (!event.currentTarget.contains(event.target as Node)) return;
+        pointerWithinRef.current = true;
+        cancelClose();
+        if (open || openTimerRef.current !== null) return;
+        openTimerRef.current = setTimeout(reveal, OPEN_DELAY_MS);
+      }}
+      onFocus={(event) => {
+        if (!event.currentTarget.contains(event.target as Node)) return;
+        openerRef.current = event.target;
+        if (!restoringFocusRef.current) reveal();
+      }}
+      onClick={(event) => {
+        // Never reinterpret portalled Copy/footer events or native primary/label actions.
+        if (!event.currentTarget.contains(event.target as Node)) return;
+        const target = event.target as Element;
+        if (trigger === "child" || !target.closest("button, a, input, label, select, textarea"))
+          reveal();
+      }}
     >
-      {cloneElement(
-        children,
-        trigger === "child" ? { ...triggerProps, ...disclosureProps } : triggerProps,
-      )}
-      {trigger === "separate" && (
-        <button
-          type="button"
-          ref={toggleRef}
-          className="status-details-toggle"
-          title="Open details"
-          aria-label={`${hint} Details`}
-          {...disclosureProps}
-          onClick={() => {
-            cancelClose();
-            setOpen(!open);
-          }}
-        >
-          ⓘ
-        </button>
-      )}
+      {cloneElement(children, { ...triggerProps, ...disclosureProps })}
       {open &&
         createPortal(
           <span
@@ -277,8 +305,8 @@ export function CopyableStatusTooltip({
                 type="button"
                 className="status-details-copy-btn"
                 onClick={() => {
-                  focusOpener();
                   dismiss();
+                  focusOpener();
                 }}
               >
                 Close
