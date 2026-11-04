@@ -293,7 +293,7 @@ flock contention, without a traceback or success receipt. Inspect saved state (e
 items in a multi-PR invocation may have completed); do not remove the lock or loop. If registration fails after a PR
 exists, use the printed URL to inspect/update that PR; do not repeat creation
 blindly. The helper neither enrolls repositories automatically nor waives close,
-merge, or hosted-CI policy gates.
+merge, or hosted-CI policy gates. Sufficient targeted local checks/current smoke permit publication while hosted CI is pending; no full-local or completed-hosted certificate is added to this helper. Unresolved substantive targeted failures and required smoke failures remain publication gates.
 
 ## Foreground PR merge and primary sync
 
@@ -317,8 +317,7 @@ defaults to `main`; a different base is checked explicitly and never mapped into
 main. Exactly one of `--squash`, `--merge`, or `--rebase` is required. Origin must
 identify a single github.com repository; inherited Git/gh routing is cleared.
 Draft, closed-unmerged, conflict, adverse/required review, unknown metadata and
-failed-check states refuse mutation. Pending checks are not green: ordinary
-GitHub protection still applies. No admin, auto, deletion or passthrough flags
+failed required-check states refuse mutation. Foreground and acknowledged delayed merge share `required_hosted_checks.py`: freshly discover branch protection plus inherited active ruleset status contexts, and complete current-head repository-declared workflow coverage. Actual success is required, not pending/neutral/skipped or empty-rollup success, even where protection does not enforce checks. Unknown/unauthorized/malformed/truncated scope refuses. Supported Pivan CI coverage pins reviewed workflow/classifier inputs, compares the whole feature delta, requires successful classification and all applicable jobs (both harness batches and their coordinator), and records conditional N/A separately. Latest exact-head/branch/workflow run and attempt/job evidence supersede older observations without deleting history; unrelated optional workflows are not requirements. Unsupported workflow topology refuses rather than guessing. A complete no-workflow tree plus positively discovered empty provider requirements gives an explicit hosted N/A basis. `merge.hostedChecks` reports state/reason and actual scope/run/attempt/N/A facts; pending-only refusals remain distinguishable for exact handoff. Ordinary GitHub protection still applies. No admin, auto, deletion or passthrough flags
 are accepted. Identity/gates are freshly checked immediately before the sole
 head-bound merge request, and the exact PR is queried afterwards without polling.
 GitHub's head match protects the mutation; the base is freshly checked, not an

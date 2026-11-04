@@ -79,10 +79,23 @@ describe("dispatcher stage hierarchy and controls", () => {
     expect(stage(bundled, 2)).toContain("one same-content retry");
     expect(stage(bundled, 2)).toContain("Repair deterministic assertion/build/config failures");
     expect(stage(bundled, 2)).toContain("Never skip/quarantine tests, weaken assertions");
-    expect(stage(bundled, 2)).toContain("Linux success cannot prove macOS behavior");
+    expect(stage(bundled, 2)).toMatch(/Linux.*cannot prove macOS behavior/);
+    expect(stage(bundled, 2)).toContain("all new/changed tests");
+    expect(stage(bundled, 2)).toContain(
+      "permits push and PR creation/update while hosted CI is pending",
+    );
+    expect(stage(bundled, 2)).toContain("old/new scope");
+    expect(stage(bundled, 2)).toContain("original failed-run disposition");
     expect(stage(bundled, 2)).toContain("pr-smoke-assets");
     expect(stage(bundled, 3)).toContain("promptly transition to Review/PR");
-    expect(stage(bundled, 3)).toContain("Local validation/build is the default");
+    expect(stage(bundled, 3)).toContain(
+      "every applicable required hosted check must actually succeed",
+    );
+    expect(stage(bundled, 3)).toContain("exact current repository/PR/head/base");
+    expect(stage(bundled, 3)).toContain("empty observed rollups");
+    expect(stage(bundled, 3)).toContain(
+      "Post-merge main CI stays registered asynchronous monitoring",
+    );
     expect(stage(bundled, 3)).toContain("Only a pending-required-check-only refusal");
     expect(stage(bundled, 3)).toContain("unknown requires exact control/outcome reconciliation");
     expect(stage(bundled, 3)).toContain(

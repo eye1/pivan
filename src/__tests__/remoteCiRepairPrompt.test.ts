@@ -79,10 +79,11 @@ describe("retained Remote CI diagnostic asset", () => {
       expect(prompt).toContain(
         "No urgency exemption, weakened assertions or unchanged rerun loops",
       );
-      expect(prompt).toContain(
-        "Pending/red/unknown/skipped/unavailable replacement coverage is not green",
-      );
+      expect(prompt).toContain("Pending/red/unknown/skipped/unavailable coverage is not green");
       expect(prompt).toContain("no Pi wait/watch/sleep/poll loop");
+      expect(prompt).toContain("PR publication while hosted CI is pending");
+      expect(prompt).toContain("exact current PR head must actually succeed before merge");
+      expect(prompt).toContain("never bulk-migrate old tasks");
     },
   );
 

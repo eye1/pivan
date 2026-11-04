@@ -14,7 +14,9 @@ import subprocess
 import sys
 from urllib.parse import urlparse
 
-FIELDS = "number,url,state,headRefOid,baseRefName,isDraft,mergeStateStatus,reviewDecision,statusCheckRollup,mergeCommit,mergedAt"
+import required_hosted_checks
+
+FIELDS = "number,url,state,headRefOid,headRefName,baseRefName,isDraft,mergeStateStatus,reviewDecision,statusCheckRollup,mergeCommit,mergedAt"
 SHA = re.compile(r"[0-9a-f]{40}")
 
 
@@ -98,24 +100,32 @@ def view(repo, repository, number, head, base):
     return pr
 
 
-def merge_gates(pr):
+def merge_gates(pr, *, discovering_checks=False):
     if pr["state"] != "OPEN" or pr.get("isDraft") is not False:
         raise Refusal("PR is closed or draft")
     if pr.get("reviewDecision") not in {"", "APPROVED"}:
         raise Refusal("PR review is required, adverse or unknown")
-    if pr.get("mergeStateStatus") not in {"CLEAN", "UNSTABLE", "HAS_HOOKS"}:
+    allowed = {"CLEAN", "UNSTABLE", "HAS_HOOKS"}
+    if discovering_checks:
+        # BLOCKED may be only pending required checks. Classify that refusal
+        # before rejecting independent protection; never mutate in this mode.
+        allowed.add("BLOCKED")
+    if pr.get("mergeStateStatus") not in allowed:
         raise Refusal("PR conflict/protection/unknown mergeability gate")
     checks = pr.get("statusCheckRollup")
     if not isinstance(checks, list):
         raise Refusal("provider checks unavailable")
-    for check in checks:
-        if not isinstance(check, dict):
-            raise Refusal("provider check metadata invalid")
-        conclusion = check.get("conclusion") or ""
-        state = check.get("state") or ""
-        if conclusion not in {"", "SUCCESS", "NEUTRAL", "SKIPPED"} or state in {"FAILURE", "ERROR"}:
-            raise Refusal("hosted check failed; resolve before merge")
-    # Pending checks are not green; GitHub still enforces its ordinary protection.
+    if any(not isinstance(check, dict) for check in checks):
+        raise Refusal("provider check metadata invalid")
+
+
+def hosted_gate(repo, repository, pr):
+    def query(args):
+        try:
+            return json.loads(run(["gh", *args], repo).stdout)
+        except (ValueError, Refusal) as exc:
+            raise RuntimeError(str(exc)) from exc
+    return required_hosted_checks.evaluate(query, repository, pr)
 
 
 def primary_for(repo):
@@ -232,13 +242,21 @@ def main(argv=None):
         pr = view(repo, repository, number, args.head, args.base)
         already = pr["state"] == "MERGED"
         if not already:
-            merge_gates(pr)
+            merge_gates(pr, discovering_checks=True)
             # Fresh identity/gate check directly before the sole head-bound mutation.
             pr = view(repo, repository, number, args.head, args.base)
             if pr["state"] == "MERGED":
                 already = True
             else:
-                merge_gates(pr)
+                merge_gates(pr, discovering_checks=True)
+                evidence = hosted_gate(repo, repository, pr)
+                result["merge"]["hostedChecks"] = evidence
+                if evidence["state"] != "success":
+                    raise Refusal(evidence["reason"])
+                # Requirements were read after the fresh PR observation. Rebind
+                # identity immediately before mutation; head is also atomic below.
+                latest = view(repo, repository, number, args.head, args.base)
+                merge_gates(latest)
                 result["merge"]["status"] = "unknown"
                 try:
                     request = run(["gh", "pr", "merge", str(number), "--repo", repository,

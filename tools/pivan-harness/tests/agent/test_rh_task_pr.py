@@ -178,6 +178,17 @@ class TaskPrTest(unittest.TestCase):
         for flag, value in [("--repo", REPO_URL), ("--head", "task/quoted-path"), ("--base", "main")]:
             self.assertEqual(calls[0]["args"][calls[0]["args"].index(flag) + 1], value)
 
+    def test_publication_does_not_require_hosted_completion_or_full_local_certificate(self):
+        metadata = self.pr(isDraft=False, mergeStateStatus="UNSTABLE", statusCheckRollup=[
+            {"name": "Required CI", "status": "IN_PROGRESS", "conclusion": None}])
+        result = self.run_helper("--repo", str(self.repo), "--title", "targeted local evidence",
+                                 "--body", "Targeted checks and current smoke passed; hosted CI pending.",
+                                 env={**self.env, "GH_VIEW_RAW": json.dumps(metadata)})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.create_count(), 1)
+        self.assertIn("IN_PROGRESS", result.stdout)
+        self.assertFalse(any(call["args"][:2] == ["pr", "merge"] for call in self.calls()))
+
     def test_caller_relative_body_task_and_kanban_file(self):
         task = self.task()
         body = self.root / "PR body (final)!.md"

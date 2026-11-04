@@ -23,7 +23,7 @@ function hasSelectedHitlGate(gates: KanbanStartHitlGates) {
 
 export function formatHitlGateSummary(gates: KanbanStartHitlGates) {
   if (!hasSelectedHitlGate(gates)) {
-    return "Selected HITL gates: none. An ordinary checked PR merge and its configured push-triggered CI/CD may proceed when safe-auto-merge and task/repo policy permit, including local-CI-sufficient routing where pending hosted checks are app-owned async hygiene; manual production operations, GitHub branch-protection refusals, and explicit prohibitions remain gated.";
+    return "Selected HITL gates: none. An ordinary checked PR merge and its configured push-triggered CI/CD may proceed when safe-auto-merge and task/repo policy permit, only after all applicable required hosted checks succeed for the exact current PR head; manual production operations, GitHub branch-protection refusals, and explicit prohibitions remain gated.";
   }
   const lines = ["Selected HITL gates for this run:"];
   if (gates.qaManualSmoke) {
@@ -33,7 +33,7 @@ export function formatHitlGateSummary(gates: KanbanStartHitlGates) {
   }
   if (gates.reviewPr) {
     lines.push(
-      "- Review/PR gate: open or update the PR, capture bounded one-shot PR/check metadata, then terminalize as needs-operator before merge for operator review/merge approval. Do not wait/poll solely for hosted remote CI; pending hosted checks may be app-owned async hygiene when local-CI-sufficient policy applies, but known failed checks still block and this explicit gate overrides safe auto-merge for this run.",
+      "- Review/PR gate: open or update the PR, capture bounded one-shot PR/check metadata, then terminalize as needs-operator before merge for operator review/merge approval. Do not wait/poll solely for hosted remote CI; pending required hosted checks still block merge, not PR publication, and known failures remain visible and this explicit gate overrides safe auto-merge for this run.",
     );
   }
   if (gates.deployRelease) {

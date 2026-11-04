@@ -34,6 +34,18 @@ if [[ $1 == pr && $2 == merge ]]; then
     if [[ $mode == transport ]]; then echo 'transport failed after merge' >&2; exit 1; fi
     exit 0
 fi
+if [[ $1 == api ]]; then
+    case $2 in
+        */rules/branches/*) response=rules ;;
+        */protection) response=protection ;;
+        */branches/*) response=branch ;;
+        */git/trees/*) response=tree ;;
+        */check-runs*) response=checks ;;
+        */statuses*) response=statuses ;;
+        *) echo 'unexpected provider API' >&2; exit 1 ;;
+    esac
+    exec /bin/cat "$FIXTURE/provider-$response.json"
+fi
 if [[ $1 == pr && $2 == view ]]; then
     if [[ $mode == query-failed ]] || { [[ $mode == post-query-failed ]] && $merged; }; then
         echo 'provider query unavailable' >&2; exit 1
@@ -121,7 +133,7 @@ class Fixture:
     def invoke(self, *args, **env):
         environment = {**self.env, **env}
         initial = dict(number=42, url='https://github.com/example/fixture/pull/42',
-                       state='OPEN', headRefOid=environment['HEAD_SHA'], baseRefName='main',
+                       state='OPEN', headRefOid=environment['HEAD_SHA'], headRefName='task', baseRefName='main',
                        isDraft=False, mergeStateStatus='CLEAN', reviewDecision='',
                        statusCheckRollup=[], mergeCommit=None, mergedAt=None)
         merged = {**initial, 'state': 'MERGED',
@@ -130,6 +142,16 @@ class Fixture:
         for name, response in [('initial', initial), ('open', {**initial, **overrides}),
                                ('merged', {**merged, **overrides})]:
             (self.root / f'pr-{name}.json').write_text(json.dumps(response))
+        from hosted_check_fixtures import no_workflows
+        provider = no_workflows({**initial, **overrides})
+        endpoints = {'branch': 'repos/example/fixture/branches/main',
+                     'protection': 'repos/example/fixture/branches/main/protection',
+                     'rules': 'repos/example/fixture/rules/branches/main?per_page=100&page=1',
+                     'tree': 'repos/example/fixture/git/trees/' + self.head + '?recursive=1',
+                     'checks': 'repos/example/fixture/commits/' + self.head + '/check-runs?filter=latest&per_page=100&page=1',
+                     'statuses': 'repos/example/fixture/commits/' + self.head + '/statuses?per_page=100&page=1'}
+        for name, endpoint in endpoints.items():
+            (self.root / f'provider-{name}.json').write_text(json.dumps(provider(['api', endpoint])))
         result = subprocess.run([sys.executable, str(self.script), "--repo", str(self.feature),
                                  "--pr", "42", "--head", self.head, "--squash", *args],
                                 env=environment, capture_output=True, text=True)
@@ -264,7 +286,7 @@ PROVIDER_REFUSALS = [
 ]
 
 
-@pytest.mark.parametrize('overrides', PROVIDER_REFUSALS)
+@pytest.mark.parametrize('overrides', PROVIDER_REFUSALS[:-2])
 def test_provider_decisions_use_plain_metadata(monkeypatch, overrides):
     metadata = dict(number=42, url='https://github.com/example/fixture/pull/42', state='OPEN',
                     headRefOid='a' * 40, baseRefName='main', isDraft=False, reviewDecision='',
@@ -289,6 +311,16 @@ def test_provider_gates_no_mutation(fixture, overrides):
     assert fixture.merges() == []
     assert report['sync']['status'] == 'not-attempted'
     assert fixture.git(fixture.primary, 'rev-parse', 'HEAD') == fixture.before
+
+
+def test_protection_pending_refusal_remains_distinguishable_for_exact_handoff(fixture):
+    code, report = fixture.invoke(PR_OVERRIDES=json.dumps({
+        'mergeStateStatus': 'BLOCKED',
+        'statusCheckRollup': [{'name': 'required', 'status': 'IN_PROGRESS', 'conclusion': None}],
+    }))
+    assert code == 1 and not fixture.merges()
+    assert report['merge']['hostedChecks']['state'] == 'pending'
+    assert 'required status checks pending' in report['merge']['reason']
 
 
 def test_head_movement_on_fresh_recheck(fixture):
