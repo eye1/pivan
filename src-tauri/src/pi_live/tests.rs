@@ -295,10 +295,15 @@ fn prepared_driver_uses_preparation_interpreter_instead_of_child_python_path() {
 
 fn assert_session_settlements(facts: &[(&str, JsonValue)], session_id: &str, expected: usize) {
     // Separate native stdout workers may interleave events from other sessions.
-    // Within one session, every done must still be immediately followed by idle.
+    // The measurement storage worker also publishes out-of-band telemetry for
+    // the same session. It has no lifecycle authority. Every done must still be
+    // immediately followed by idle among the remaining session events.
     let facts: Vec<_> = facts
         .iter()
         .filter(|(_, value)| value["sessionId"] == session_id)
+        .filter(|(name, value)| {
+            !(*name == "pi-rpc:progress" && value["eventType"] == "response_measurement")
+        })
         .collect();
     assert_eq!(
         facts
@@ -329,8 +334,17 @@ fn session_settlement_assertions_preserve_order_across_interleaved_workers() {
         serde_json::json!({"sessionId":"resumed", "success":true}),
     );
     let foreign_done = ("pi-rpc:done", serde_json::json!({"sessionId":"resumed"}));
+    let measurement = (
+        "pi-rpc:progress",
+        serde_json::json!({"sessionId":"story", "eventType":"response_measurement"}),
+    );
+    let retry = (
+        "pi-rpc:progress",
+        serde_json::json!({"sessionId":"story", "eventType":"auto_retry_start"}),
+    );
     let facts = [
         done.clone(),
+        measurement.clone(),
         foreign_response,
         idle.clone(),
         foreign_done,
@@ -338,13 +352,20 @@ fn session_settlement_assertions_preserve_order_across_interleaved_workers() {
         idle.clone(),
     ];
     assert_session_settlements(&facts, "story", 2);
-    // Filtering unrelated workers must not hide missing, reordered or duplicate
-    // settlement within the selected session.
+    // Filtering unrelated workers/telemetry must not hide missing, reordered,
+    // duplicate or interrupted settlement within the selected session.
     for invalid in [
         vec![done.clone()],
         vec![idle.clone(), done.clone()],
         vec![done.clone(), done.clone(), idle.clone()],
-        vec![done.clone(), idle.clone(), done, idle],
+        vec![done.clone(), measurement.clone()],
+        vec![done.clone(), retry, idle.clone()],
+        vec![
+            done.clone(),
+            ("pi-rpc:progress", serde_json::json!({"sessionId":"story"})),
+            idle.clone(),
+        ],
+        vec![done.clone(), idle.clone(), done, measurement, idle],
     ] {
         assert!(
             std::panic::catch_unwind(|| { assert_session_settlements(&invalid, "story", 1) })
