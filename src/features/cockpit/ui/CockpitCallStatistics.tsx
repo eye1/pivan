@@ -141,7 +141,7 @@ export function CockpitCallStatistics({
   const savedUsers = normalizeSessionUserMessageCount(userMessageCount);
   if (savedUsers !== null && savedUsers > 1) {
     trailingRows.push({
-      label: "Operator messages",
+      label: "Operator replies",
       hint: "Saved user messages minus the assumed initial prompt.",
       value: String(savedUsers - 1),
     });

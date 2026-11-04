@@ -134,7 +134,7 @@ Calls, Avg first and Output, beside Cost, Cache hit, Total and the recovered obs
 totals plus derived Unknown described below. The summary's metrics region retains Cost → Cache hit → Calls →
 Avg first → Output → Nohup calls reading order in compact three-column tracks:
 Cost/Cache hit/Calls, then Avg first/Output/Nohup calls (T1534). Optional
-Compactions and Operator messages follow; no storage-status caption is rendered. Its coordinated
+Compactions and Operator replies follow, sharing a row when their complete pairs fit and wrapping when needed; no storage-status caption is rendered. Its coordinated
 timing region centers reported Total in a five-category donut, with Model wait →
 Model stream → Tool execute → Idle → Unknown duration legend (T1495). The regions sit alongside
 one another when panel width permits, then reflow as whole regions before squeezing
@@ -291,7 +291,7 @@ refresh this observation; it is not a continuously live counter.
 
 ## Saved-session operator messages (T1487)
 
-Indicators groups **Operator messages** with the scalar metrics, after Compactions when present, only when
+Indicators groups **Operator replies** with the scalar metrics, after Compactions when present, only when
 `sessionUserMessageCount - 1 > 0`. The optional wire scalar is raw **U**, the count
 of distinct saved `type: message` entry IDs with `message.role: user` across the
 entire selected file, including retained branches. Only the shared pill subtracts
