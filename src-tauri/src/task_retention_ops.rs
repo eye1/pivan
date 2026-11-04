@@ -291,6 +291,8 @@ mod tests {
         // Match the preparer's resolved identity. macOS tempfile may spell
         // /private/var as /var; production no-follow root checks must stay strict.
         let root = root.canonicalize().unwrap();
+        // Default-policy fixtures must not consume the operator's saved periods.
+        let _home = EnvVarGuard::set("HOME", root.join("home"));
         let source = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
         let prepared = Command::new("python3")
             .arg(source.join("tools/pivan-harness/tests/fixtures/terminal_retention.py"))
@@ -554,6 +556,7 @@ mod tests {
             .unwrap_or_else(|| temporary.path().to_path_buf());
         std::fs::create_dir_all(&root).unwrap();
         let root = root.canonicalize().unwrap();
+        let _home = EnvVarGuard::set("HOME", root.join("home"));
         let source = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
         let prepared = Command::new("python3")
             .arg(source.join("tools/pivan-harness/tests/fixtures/origin_retention.py"))
@@ -855,6 +858,7 @@ mod tests {
         std::fs::create_dir_all(&root).unwrap();
         // Match the fixture's physical root, not the system /var alias.
         let root = root.canonicalize().unwrap();
+        let _home = EnvVarGuard::set("HOME", root.join("home"));
         let source = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
         let prepared = Command::new("python3")
             .arg(source.join("tools/pivan-harness/tests/fixtures/orphan_retention.py"))

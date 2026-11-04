@@ -284,6 +284,18 @@ A settled pinned delivery still does not subscribe to independent later main reg
 Current successful job facts must be complete and noncontradictory; startup zero-job
 identity and completeness safeguards remain, without old job enumeration requirements.
 
+An adverse receipt captured while its workflow is still running may be bound to a
+provider attempt by unique job URLs and names, provided every retained completed
+job agrees with its complete attempt-scoped provider result and at least one is
+actually adverse. Unfinished job statuses are snapshots, not terminal proof;
+missing, duplicate, contradictory or ambiguous identity retains the alarm. The
+same bounded binding applies to explicit and nullable attempts, including distinct
+newer runs. A later success still needs independent identity, order and applicability.
+Transferred-repository history with unbound attempt evidence remains unresolved;
+old frozen cohort expectations do not justify aliasing repositories or rewriting
+receipts. T1580's original codexa-bh/pivan case has no repository transfer: its
+captured partial receipt and complete provider attempts are replayed separately.
+
 Raw original conclusions, jobs, run IDs/attempts and immutable request IDs remain.
 Only effective enrollment retires and actual newer success receipts gain legitimate
 attribution; no passing jobs, dismissal flag or history reset is synthesized. Native
