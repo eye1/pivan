@@ -514,6 +514,11 @@ fn native_successful_reruns_preserve_attempts_and_each_immutable_contract() {
 }
 
 #[test]
+fn native_transient_adverse_replay_preserves_receipts_across_restart() {
+    assert_native_incident_replay("transient_adverse.py", &["T1368", "T1372", "T1569"], 4);
+}
+
+#[test]
 fn native_workflow_startup_repair_preserves_unrelated_failure_and_unavailable() {
     assert_native_incident_replay_counts("workflow_startup.py", &["T1378"], 1, (3, 1, 2));
 }
