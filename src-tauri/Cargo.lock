@@ -2660,7 +2660,7 @@ dependencies = [
 
 [[package]]
 name = "pivan"
-version = "0.2.43"
+version = "0.2.44"
 dependencies = [
  "base64 0.22.1",
  "cc",
