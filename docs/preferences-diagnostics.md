@@ -159,11 +159,11 @@ Quiet-turn status checks explain why an apparently running but silent Pi turn ne
 correlated state read. They are not general session monitoring, task progress or health.
 Executing checks and retained latest results are independent. Loading and an empty observation collection do not
 claim zero failures or health. Recorded failures and unavailable results show check type and
-session attribution even while check descriptions and routine inactive history are collapsed.
+session attribution even while check descriptions are collapsed.
 An inactive failure or a running check's prior failure cannot be hidden by a newer peer success.
 Check descriptions/cadence appear once per type. Routine inactive entries without exceptions
-have their own initially collapsed history disclosure; eligible cancelled/never-completed owners
-remain secondary check details. Per-entry diagnostic disclosures retain full RPC IDs, eligibility,
+are not presented, but remain in bounded observation storage; eligible cancelled/never-completed
+owners remain secondary check details. Per-entry diagnostic disclosures retain full RPC IDs, eligibility,
 current start and latest outcome/start/duration. Cancellation reasons are explicitly not recorded;
 no completed check recorded is not proof that monitoring never executed. Detailed reasons and
 response deadlines are unavailable, so no elapsed-time overdue verdict is derived. Success means
@@ -293,11 +293,15 @@ it. It never invokes a job and is only for disposable smoke, not native executio
 
 ## Scheduled cleanup settings (T1569)
 
-Settings presents four whole-hour expiration fields and an explicit acknowledged save.
-`uiPrefs.cleanup` is the single native snapshot/request/error projection; only unsaved
-numeric text is component-local. Typed services validate native responses, thunks reject
-late read acknowledgments and prevent reads/parallel commands from retiring a pending
-save. Fresh reads never invent defaults after failure. Native atomic revision-checked
+Settings presents four whole-hour expiration fields and saves changed, valid policies
+after a short typing pause. A dismissal flushes a valid pending draft; writes are
+serialized against the latest acknowledged revision. A reopened form waits for an
+outstanding save before editing its snapshot. Errors stop automatic retry and offer
+an error-only reload; a new edit is required after recovery. `uiPrefs.cleanup` is the
+single native snapshot/request/error projection; only unsaved numeric text is
+component-local. Typed services validate native responses, thunks reject late read
+acknowledgments and prevent reads/parallel commands from retiring a pending save.
+Fresh reads never invent defaults after failure. Native atomic revision-checked
 persistence is installation-wide, independent of workspace selection or browser storage.
 Opening, reloading and saving only perform configuration IO, never retention start/stop
 or a sweep. Each ordinary helper sweep reads one immutable snapshot; changed settings
