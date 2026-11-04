@@ -257,9 +257,6 @@ export function PiSessionsSidebarPane() {
     <section className="task-surface pi-sessions-sidebar-surface" aria-label="AI Sessions">
       <div className="section-title-row">
         <div className="section-title no-margin">AI Sessions</div>
-        <div className="task-filter-row">
-          <span className="muted-note pi-sessions-shortcut-hint">⌘4</span>
-        </div>
       </div>
       {tabs.length === 0 ? (
         <EmptyState
