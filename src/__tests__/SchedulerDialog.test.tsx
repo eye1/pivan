@@ -514,12 +514,12 @@ it("separates unavailable native collection, inactive inventory and previous fro
 it("keeps DOM interest order across polling, conditional activity, unavailable collection and reopen", async () => {
   vi.useFakeTimers();
   const expected = [
-    "Remote CI monitor",
     "Workspace state validation",
     "Automatic workspace Git",
+    "Remote CI monitor",
     "Artifact Drive backup",
-    "Storage usage estimates",
     "Task worktree, scratch and origin cleanup",
+    "Storage usage estimates",
     "Stale dev-process cleanup",
     "Native lifecycle heartbeat",
     "Memory snapshot sampling",
