@@ -470,6 +470,12 @@ impl pivan_application::pi_history::HistoryRead for NativeHistory {
     }
 }
 impl pivan_application::pi_history::HistoryCursor for NativeHistoryCursor {
+    fn activity_range_entry(&self, has_activity: bool) -> Option<JsonValue> {
+        Some(pivan_domain::pi_history::activity_range::record(
+            &self.current,
+            has_activity,
+        ))
+    }
     fn resume_settings_entry(&self) -> Option<JsonValue> {
         Some(pivan_domain::pi_history::resume_settings_entry(
             &self.current,

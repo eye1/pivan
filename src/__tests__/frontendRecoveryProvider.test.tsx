@@ -87,6 +87,14 @@ const attachment: RecoveryAttachment = {
   history: {
     sessionPath: runtime.sessionFile,
     entries: [{ type: "text", delta: "Original history", ts: 1 }],
+    activityRange: {
+      sessionId: "authored-history",
+      stopMessageId: null,
+      complete: true,
+      startMs: 1000,
+      endMs: 54_627_787,
+      activityCount: 2400,
+    },
   },
   partial: null,
   tools: [],
@@ -512,6 +520,9 @@ describe("fresh document with the real provider and session event workflow", () 
     expect(store.getState().piRpc.sessions.survivor.activeQuestion?.id).toBe("same-question");
     expect(await screen.findByText(/Pi asks: Original question/)).toBeVisible();
     expect(screen.getByText("Original history")).toBeVisible();
+    expect(store.getState().piRpc.sessions.survivor.activityRange).toEqual(
+      attachment.history.activityRange,
+    );
     assertReadOnlyAttachment();
     act(() =>
       emit("text", { sessionId: "survivor", delta: " New live output", recoverySequence: 21 }),

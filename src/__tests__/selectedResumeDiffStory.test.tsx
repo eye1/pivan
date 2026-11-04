@@ -1,4 +1,8 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import {
+  sessionConnecting,
+  sessionConnected,
+} from "../features/session-interaction/state/piRpcSlice";
 import { describe, expect, it, vi } from "vitest";
 import { TaskCockpitPane } from "../features/cockpit/ui/TaskCockpitPane";
 import { loadSelectedResumeSessionState } from "../store/thunks/piResumeSessionThunks";
@@ -110,6 +114,7 @@ describe("selected saved-session Cockpit Diff integration", () => {
     const store = createTestStore();
     store.dispatch(workspaceLoaded(workspace));
     store.dispatch(piRpcSessionRegistered({ cockpitSessionId: 43, rpcSessionId: "rpc-other" }));
+    store.dispatch(sessionConnecting("rpc-resume"));
     const lifetime = createLaunchLifetime();
     lifetime.ready();
     const sent: string[] = [];
@@ -122,6 +127,7 @@ describe("selected saved-session Cockpit Diff integration", () => {
         configure: async () => [],
         restore: async () => {},
         connected: (cockpitSessionId) => {
+          store.dispatch(sessionConnected("rpc-resume"));
           store.dispatch(piRpcSessionRegistered({ cockpitSessionId, rpcSessionId: "rpc-resume" }));
           store.dispatch(userLiveSessionChanged(cockpitSessionId));
         },

@@ -99,6 +99,35 @@ export function clampContextPct(contextPct: number): number {
   return Math.max(0, Math.min(contextPct, 100));
 }
 
+export function validActivityRange(
+  value: import("./piActivity").PiSessionActivityRange | null | undefined,
+): value is import("./piActivity").PiSessionActivityRange {
+  const safe = (n: unknown): n is number =>
+    typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
+  return Boolean(
+    value &&
+    value.complete === true &&
+    (value.sessionId === null ||
+      (typeof value.sessionId === "string" && value.sessionId.length > 0)) &&
+    (value.stopMessageId === null || typeof value.stopMessageId === "string") &&
+    safe(value.activityCount) &&
+    value.activityCount > 0 &&
+    safe(value.startMs) &&
+    safe(value.endMs) &&
+    value.endMs >= value.startMs,
+  );
+}
+
+/** Session-wide projection used by both surfaces; missing metadata is not a tail fallback. */
+export function deriveSessionRangeElapsed(
+  range: import("./piActivity").PiSessionActivityRange | null | undefined,
+): PiSessionElapsed | null {
+  if (!validActivityRange(range) || range.activityCount < 2) return null;
+  const ms = range.endMs! - range.startMs!;
+  return { ms, label: formatSessionElapsedMs(ms) };
+}
+
+/** Retained-window helper for diagnostics only, never labeled session-wide. */
 function isReliableTimestamp(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
 }

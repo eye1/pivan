@@ -1,6 +1,25 @@
 import type { PiRpcDiffPayload } from "../types/piRpcDiff";
 import type { ToolLogOrigin } from "./toolLogOrigin";
 
+/** Complete applicable activity bounds, not phase coverage or the retained display window. */
+export interface PiSessionActivityRange {
+  sessionId: string | null;
+  stopMessageId: string | null;
+  complete: boolean;
+  startMs: number | null;
+  endMs: number | null;
+  activityCount: number;
+}
+
+/** Additive producer contract; older producers may omit the complete range. */
+export interface PiSessionHistory {
+  sessionPath: string;
+  entries: PiRpcActivityEntry[];
+  editEntries?: PiRpcActivityEntry[];
+  activityRange?: PiSessionActivityRange | null;
+  savedSettings?: { model: { provider: string; id: string } | null; thinkingLevel: string | null };
+}
+
 /** Live-only frontend receipt of confirmed execution, never reconstructed from transcript timing. */
 export interface PiToolExecution {
   toolId: string;

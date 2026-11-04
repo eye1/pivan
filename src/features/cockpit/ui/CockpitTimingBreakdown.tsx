@@ -33,7 +33,7 @@ const components = [
     key: "unknown",
     colorClass: "cockpit-timing-unknown",
     label: "Unknown",
-    hint: "Retained Total not covered by known timing; not measured work.",
+    hint: "Session activity Total not covered by known timing; not measured work.",
   },
 ] as const;
 const chartBasis =
@@ -186,7 +186,10 @@ export function CockpitTimingBreakdown({
             })}
         </svg>
         <dl className="cockpit-timing-total">
-          <div title="Time from first to last retained activity." tabIndex={0}>
+          <div
+            title="Complete applicable session activity span, from first to last credible activity; not measured work."
+            tabIndex={0}
+          >
             <dt>Total</dt>
             <dd>{validTimingMs(elapsed?.ms) ? elapsed?.label : "—"}</dd>
           </div>

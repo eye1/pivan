@@ -149,13 +149,16 @@ function createRunCapabilities(
         dispatch(turnRunning(id));
       },
       history: ({ rpcSessionId, cockpitSessionId, ...history }) => {
-        publishResumedSessionHistory({
-          dispatch,
-          rpcSessionId,
-          cockpitSessionId,
-          workspaceRoot,
-          history,
-        });
+        if (
+          !publishResumedSessionHistory({
+            dispatch,
+            rpcSessionId,
+            cockpitSessionId,
+            workspaceRoot,
+            history,
+          })
+        )
+          throw new Error("Obsolete resumed session history identity");
       },
       userInput: (sessionId, text) => {
         dispatch(userInputSent({ sessionId, text }));

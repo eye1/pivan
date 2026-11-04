@@ -105,11 +105,20 @@ describe("piRpc service wrappers", () => {
   describe("piRpcLoadSessionActivity / piRpcHydrateActivityEntry / piRpcCloseSession", () => {
     it("loads session activity with an explicit stop message id", async () => {
       const entries = [{ type: "text", messageId: "m1" }];
-      mockInvoke.mockResolvedValueOnce({ sessionPath: "/s.jsonl", entries });
+      const activityRange = {
+        sessionId: "saved",
+        stopMessageId: "m-stop",
+        complete: true,
+        startMs: 1000,
+        endMs: 54_627_787,
+        activityCount: 2400,
+      };
+      mockInvoke.mockResolvedValueOnce({ sessionPath: "/s.jsonl", entries, activityRange });
 
       await expect(piRpcLoadSessionActivity("/s.jsonl", "m-stop")).resolves.toEqual({
         sessionPath: "/s.jsonl",
         entries,
+        activityRange,
       });
 
       expect(mockInvoke).toHaveBeenCalledWith("pi_rpc_load_session_activity", {

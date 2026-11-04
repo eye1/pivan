@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { PiRpcShellContext } from "./piRpc";
-import type { PiRpcActivityEntry } from "../shared/piActivity";
+import type { PiSessionHistory } from "../shared/piActivity";
 import type { PiTimingBaseline } from "../shared/piSessionTiming";
 import type { PiResponseMeasurement } from "../shared/piResponseMeasurement";
 import type { SidebarView } from "../types";
@@ -67,11 +67,7 @@ export interface RecoveryAttachment {
     model?: { provider: string; id: string; contextWindow?: number };
     thinkingLevel?: string;
   };
-  history: {
-    sessionPath: string;
-    entries: PiRpcActivityEntry[];
-    editEntries?: PiRpcActivityEntry[];
-  };
+  history: PiSessionHistory;
   partial: { content?: Array<{ type: string; text?: string; thinking?: string }> } | null;
   tools: Array<{ toolCallId: string; toolName?: string; args?: unknown; partialResult?: unknown }>;
   question: {

@@ -448,7 +448,13 @@ pub(crate) fn attach(
     let Value::Array(entries) = cut.data["entries"].take() else {
         return Err("Missing original history".into());
     };
-    let history = crate::pi_history::load_recovery_activity(std::path::Path::new(path), entries)?;
+    let mut history =
+        crate::pi_history::load_recovery_activity(std::path::Path::new(path), entries)?;
+    // get_entries contains original entries but no session header. Its correlated
+    // get_state identity supplies provenance without reading a second history source.
+    if history["activityRange"].is_object() {
+        history["activityRange"]["sessionId"] = runtime["sessionId"].clone();
+    }
     current()?;
     let handles = state.0.lock().map_err(|e| e.to_string())?;
     if !handles

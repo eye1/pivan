@@ -358,8 +358,17 @@ transcript clear/trim preserve the current epoch. Normal settlement/abort stops 
 unanswered question and begins a fresh pending connected between-run wait; terminal
 error discards pending Idle and is unmeasured until credible new facts.
 
-Total keeps the unchanged first-to-last reliable retained activity interval and
-format, so it can stop or change with retention. Cost keeps the existing snapshot and
+Total and Session Elapsed share the complete applicable first-to-last credible activity
+span (T1568), independent of the bounded restored display history. Native history computes
+its additive range before the <=400-entry tail in the existing read pass, respecting the
+selected branch and inclusive cutoff. Original wall-clock provenance excludes physical
+line-number fallbacks. Invalid/reversed or ambiguous ranges and legacy missing companions
+remain unavailable, never falsely session-wide. One Redux session owner preserves its start
+across presentation clear, advances its end at accepted live activity boundaries, and rejects
+obsolete identity/connection/request publications. A fresh RPC handle, frontend attachment
+or explicit post-native-restart Resume reconstructs it from original history; full restart
+still starts blank until explicit Resume. Formatting retains unbounded hours. This is an
+activity wall span, not continuous uptime, provider work or a sum of measured phases. Cost keeps the existing snapshot and
 two-decimal dollars. Phase totals recover from lightweight `session-timing/v1/` native
 snapshots (T1527), separate from response-measurement statistics and Pi transcripts.
 They are not historically backfilled and may differ from both this activity interval
@@ -391,7 +400,7 @@ coverage are documented here; missing epochs render unavailable, measured zeros 
 ### Timing donut presentation (T1488)
 
 Slices normalize the four observed durations (Model wait, Model stream, Tool execute,
-Idle) plus **Unknown** to their displayed sum, not retained Total (T1495/T1527).
+Idle) plus **Unknown** to their displayed sum, not session activity Total (T1495/T1527/T1568).
 For valid Total and known coverage, Unknown is `max(0, Total - sum(known))`.
 It may include offline/unobserved intervals and is **not measured active work**.
 Legacy/missing coverage shows known categories unavailable and all valid Total as Unknown.
@@ -437,7 +446,7 @@ known overruns still use the unchanged absolute/relative discrepancy thresholds.
 Zero/missing/invalid Total suppresses the percentage note, but valid
 positive known components may still show relative shares. Unsafe derived geometry/ratios
 fall back without changing measurements. Existing projection/visibility clock,
-reconnect/reset and retention semantics are unchanged.
+phase reconnect/reset semantics are unchanged; display retention no longer shortens Total.
 
 ## Estimated current-context composition (T1510)
 
