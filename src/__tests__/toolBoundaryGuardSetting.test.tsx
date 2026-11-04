@@ -111,9 +111,9 @@ describe("session tool-boundary guard", () => {
     expect(toggle).toHaveAccessibleDescription(
       /this session.*next tool call.*macOS privacy prompts.*other policies.*start or resume; not saved/,
     );
-    fireEvent.focus(toggle);
-    expect(screen.queryByRole("dialog")).toBeNull();
     openIndicatorDetails(toggle);
+    expect(toggle).toHaveFocus();
+    expect(screen.getByRole("dialog")).toBeTruthy();
     expect(
       await screen.findByText(/Tool-boundary guard: blocks/, { selector: ".status-details-line" }),
     ).toBeInTheDocument();
@@ -130,9 +130,8 @@ describe("session tool-boundary guard", () => {
     renderWithProviders(control(), { store });
     const toggle = screen.getByRole("checkbox", { name: "Tool-boundary guard" });
     await waitFor(() => expect(toggle).toBeEnabled());
-    fireEvent.focus(toggle);
-    expect(screen.queryByRole("dialog")).toBeNull();
     openIndicatorDetails(toggle);
+    expect(toggle).toHaveFocus();
     const copy = await screen.findByRole("button", { name: "Copy details" });
     expect(copy.closest("label")).toBeNull();
     fireEvent.click(copy);
@@ -167,7 +166,13 @@ describe("session tool-boundary guard", () => {
       }
       expect(toggle).toBeDisabled();
       const writes = publish.mock.calls.length;
-      fireEvent.click(screen.getByText("Tool-boundary guard", { selector: "label span" }));
+      const label = screen
+        .getByText("Tool-boundary guard", { selector: "label span" })
+        .closest("label")!;
+      expect(label).toHaveAttribute("tabindex", "0");
+      openIndicatorDetails(label);
+      expect(screen.getByRole("dialog")).toHaveTextContent("macOS privacy prompts");
+      fireEvent.click(label);
       expect(publish).toHaveBeenCalledTimes(writes);
       expect(toggle).toBeChecked();
       view.unmount();

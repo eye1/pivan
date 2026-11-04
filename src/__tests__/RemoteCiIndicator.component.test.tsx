@@ -110,10 +110,9 @@ describe("RemoteCiIndicator", () => {
     const indicator = screen.getByRole("status");
     expect(indicator).toHaveAttribute("aria-label");
     expect(indicator.getAttribute("aria-label")).toContain("Remote CI hygiene");
-    expect(indicator).toHaveAttribute("title", "Remote CI needs attention.");
-    fireEvent.focus(indicator);
-    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(indicator).not.toHaveAttribute("title");
     openIndicatorDetails(indicator);
+    expect(indicator).toHaveFocus();
     const details = document.querySelector(".status-details-text") as HTMLElement | null;
     expect(indicator.textContent).toBe("☁ CI !");
     expect(indicator.getAttribute("aria-label")).toContain("task count unavailable");
