@@ -17,13 +17,7 @@ export const readFrontendSchedulerObservations = () => [
   ...registry.snapshot(),
   ...(import.meta.env.DEV && storageFixture ? [storageFixture] : []),
 ];
-export const STORAGE_SMOKE_SCENARIOS = [
-  "reuse",
-  "partial",
-  "failure",
-  "memory-only",
-  "clear",
-] as const;
+const STORAGE_SMOKE_SCENARIOS = ["reuse", "partial", "failure", "memory-only", "clear"] as const;
 export type StorageSmokeScenario = (typeof STORAGE_SMOKE_SCENARIOS)[number];
 let storageFixture: JobObservation | null = null;
 function seedStorageFixture(root: string | null, scenario: StorageSmokeScenario) {

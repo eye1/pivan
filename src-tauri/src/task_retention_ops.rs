@@ -282,6 +282,8 @@ mod tests {
         use std::process::Command;
         let _guard = env_guard();
         let temporary = tempfile::tempdir().unwrap();
+        // Default-policy assertions must not inherit the operator's saved cleanup periods.
+        let _home = crate::test_support::HomeGuard::set(temporary.path());
         let root = std::env::var_os("PIVAN_RETENTION_SMOKE_ROOT")
             .map(PathBuf::from)
             .unwrap_or_else(|| temporary.path().to_path_buf());
@@ -845,6 +847,8 @@ mod tests {
         use std::process::Command;
         let _guard = env_guard();
         let temporary = tempfile::tempdir().unwrap();
+        // Isolate installation settings as well as repositories and worktrees.
+        let _home = crate::test_support::HomeGuard::set(temporary.path());
         let root = std::env::var_os("PIVAN_ORPHAN_RETENTION_SMOKE_ROOT")
             .map(PathBuf::from)
             .unwrap_or_else(|| temporary.path().to_path_buf());

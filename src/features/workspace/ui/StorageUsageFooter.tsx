@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useAppSelector } from "../../../store/hooks";
+import type { StorageUsageSnapshot } from "../../../services/storageUsage";
 
 const ROWS = [
   "Main repos",
@@ -71,6 +72,37 @@ function calculationAge(observed: number | null | undefined, now: number): strin
   return `Calculated ${amount} ${unit}${amount === 1 ? "" : "s"} ago`;
 }
 
+function categoryHelp(
+  index: number,
+  row: StorageUsageSnapshot["categories"][number] | undefined,
+  age: string | undefined,
+  quality: string,
+  reasons: string[],
+) {
+  const provenance = row?.provenance?.version === 1 ? row.provenance : undefined;
+  const reuse = provenance?.reusedRoots
+    ? `${provenance.reusedRoots} root estimates reused without remeasurement or unchanged-content verification.`
+    : "";
+  const refresh = provenance
+    ? row?.stale || row?.retained || provenance.unknownRoots || provenance.historicalRoots
+      ? "Refresh or admission pending; older available readings may be retained."
+      : "Within the owner’s refresh policy; age alone does not mean stale."
+    : "Legacy timing/refresh detail may be unavailable.";
+  return [
+    CATEGORY_HELP[index],
+    "Best-effort allocated-block estimate; mixed measurement times, not an atomic total or reclaimable space.",
+    age ?? "Measurement age unavailable.",
+    provenance?.historicalRoots ? "Historical cache awaits current identity admission." : "",
+    provenance && provenance.oldestAt !== provenance.newestAt ? "Mixed-age root estimates." : "",
+    reuse,
+    refresh,
+    quality,
+    ...reasons,
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
 export function StorageUsageFooter() {
   const [now, setNow] = useState(Date.now);
   const root = useAppSelector((state) => state.workspace.summary?.root);
@@ -114,27 +146,7 @@ export function StorageUsageFooter() {
           : calculated;
     if (snapshot?.refresh?.cacheWriteError || snapshot?.refresh?.cacheError)
       reasons.push("Cache write failed; current measurements are memory-only");
-    const reuse = provenance?.reusedRoots
-      ? `${provenance.reusedRoots} root estimates reused without remeasurement or unchanged-content verification.`
-      : "";
-    const refresh = provenance
-      ? row?.stale || retained || provenance.unknownRoots || provenance.historicalRoots
-        ? "Refresh or admission pending; older available readings may be retained."
-        : "Within the owner’s refresh policy; age alone does not mean stale."
-      : "Legacy timing/refresh detail may be unavailable.";
-    const help = [
-      CATEGORY_HELP[index],
-      "Best-effort allocated-block estimate; mixed measurement times, not an atomic total or reclaimable space.",
-      age ?? "Measurement age unavailable.",
-      provenance?.historicalRoots ? "Historical cache awaits current identity admission." : "",
-      provenance && provenance.oldestAt !== provenance.newestAt ? "Mixed-age root estimates." : "",
-      reuse,
-      refresh,
-      quality,
-      ...reasons,
-    ]
-      .filter(Boolean)
-      .join(" ");
+    const help = categoryHelp(index, row, age, quality, reasons);
     return { label, index, bytes, partial, retained, old, quality, reasons, value, age, help };
   }).sort((a, b) => {
     // Order only display rows: native tuple positions remain category identities.

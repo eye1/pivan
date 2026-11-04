@@ -1,6 +1,7 @@
 use super::*;
 use std::fs;
 use std::os::unix::fs::MetadataExt;
+#[cfg(test)]
 mod diagnostics;
 #[cfg(test)]
 mod recovery;
