@@ -131,13 +131,28 @@ process-memory frontend facts every two seconds **only while open**, using a com
 read loop. Reads, opening, Close and Escape have no scheduler, preference, sync, cleanup,
 merge or worker capability. It never mounts Git's effectful background projection.
 
-Rows use a fixed interest order: task-start/successor reconciliation → Remote CI →
-workspace state validation → automatic workspace Git → artifact Drive backup → read-only storage estimates → task worktree/scratch cleanup →
-stale dev-process cleanup → native lifecycle heartbeat → memory sampling. Conditional
-session receipt reconciliation and quiet-session liveness appear inside **Session maintenance**,
-followed by outage recovery. Current activity, latest result and timestamps never move or hide
+Rows use a fixed interest order: Remote CI → workspace state validation → automatic
+workspace Git → artifact Drive backup → read-only storage estimates → task worktree/scratch cleanup →
+stale dev-process cleanup → native lifecycle heartbeat → memory sampling → **Task launch queue**.
+Conditional session receipt reconciliation and quiet-session liveness appear inside
+**Session maintenance**, followed by outage recovery. Current activity, latest result and timestamps never move or hide
 rows: even a Running conditional job stays in the bottom group across refresh/reopen.
 These groups describe presentation, not changed eligibility, cadence or execution priority.
+
+**Task launch queue** (`task-reconcile`) processes already-authorized task-start and
+successor requests through normal launch gates. Its immediate/2s, one-in-flight loop is
+unchanged. Active reconciliation owners are not active tasks; Current queue check and
+Latest queue check describe loop attempts, not individual launches. Success means only
+that the check completed, not that a task launched, is ready, or the queue is empty.
+Queue depth and individual launch status are unavailable in these observations. Failure
+can include an uncertain launch, but request-specific reasons are unavailable here:
+inspect retained request/session evidence rather than blindly retrying. Latest outcome,
+start, duration and owner stay visible while running/inactive; retained non-success
+results from other owners remain visible even behind a newer peer success. Missing
+outcomes display unavailable. This is not a failure archive: normal per-instance latest
+replacement still applies, and earlier successful check times are not retained after a
+later failure. No completion observed is unknown history, not an empty or healthy queue.
+Scheduler does not create requests or invoke reconciliation.
 
 Session maintenance is an attention-first presentation, not an additional executing job.
 Monitoring counts distinct scoped session identities with an eligible owner; executing checks
