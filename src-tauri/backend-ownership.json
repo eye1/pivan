@@ -4,18 +4,29 @@
     {
       "capability": "storage-usage",
       "layer": "outer",
-      "role": "Read-only bounded allocated-block observation, physical containment and selected-workspace serial worker; no mutation authority.",
+      "role": "Bounded allocated-block observation, physical containment, selected-workspace serial worker and owned derived-cache checkpoints; no measured-content mutation or retention authority.",
       "paths": [
         "src/storage_usage.rs",
         "src/storage_usage/scan.rs",
-        "src/storage_usage/scan/incremental.rs"
+        "src/storage_usage/scan/incremental.rs",
+        "src/storage_usage/scan/incremental/roots.rs",
+        "src/storage_usage/scan/incremental/roots/accounting.rs",
+        "src/storage_usage/scan/incremental/roots/catalog.rs",
+        "src/storage_usage/scan/incremental/roots/cache.rs",
+        "src/storage_usage/scan/incremental/roots/policy.rs"
       ]
     },
     {
       "capability": "storage-usage",
       "layer": "test",
       "role": "Synthetic actual-filesystem allocation and containment regressions.",
-      "paths": ["src/storage_usage/scan/tests.rs", "src/storage_usage/scan/incremental/tests.rs"]
+      "paths": [
+        "src/storage_usage/scan/tests.rs",
+        "src/storage_usage/scan/incremental/tests.rs",
+        "src/storage_usage/scan/incremental/roots/tests.rs",
+        "src/storage_usage/scan/incremental/roots/tests/recovery.rs",
+        "src/storage_usage/scan/incremental/tests/localized.rs"
+      ]
     },
     {
       "capability": "frontend-recovery",
@@ -619,6 +630,9 @@
     }
   ],
   "nativeOpsEdges": {
+    "src/storage_usage/scan/incremental/roots.rs": {
+      "workspace_ops": "Resolve the owned derived-cache location, never measured-content mutation or ancestor discovery."
+    },
     "src/storage_usage.rs": {
       "workspace_ops": "Resolve configured managed source roots without frontend path authority."
     },
@@ -718,6 +732,28 @@
     }
   },
   "capabilityEdges": {
+    "src/storage_usage/scan/incremental/roots.rs": {
+      "src/workspace_ops.rs": {
+        "owner": "outer:workspace",
+        "reason": "Resolve only the app-owned derived-cache directory outside measured roots."
+      },
+      "src/scheduler_observations.rs": {
+        "owner": "outer:native-platform",
+        "reason": "Construct bounded storage-only diagnostic facts for exact completion and passive snapshot."
+      }
+    },
+    "src/storage_usage/scan/incremental/roots/catalog.rs": {
+      "crates/pivan-domain/src/source_browser.rs": {
+        "owner": "domain:source_browser",
+        "reason": "Preserve checkout-depth admission with physical no-follow Git-entry evidence."
+      }
+    },
+    "src/storage_usage/scan/incremental/roots/policy.rs": {
+      "crates/pivan-domain/src/task/metadata.rs": {
+        "owner": "domain:task",
+        "reason": "Use canonical tolerant task status and terminal interpretation for bounded priority hints only."
+      }
+    },
     "src/storage_usage.rs": {
       "src/workspace_ops.rs": {
         "owner": "outer:workspace",
@@ -729,6 +765,10 @@
       }
     },
     "src/storage_usage/scan/incremental.rs": {
+      "src/scheduler_observations.rs": {
+        "owner": "outer:native-platform",
+        "reason": "Carry storage-only cycle facts to the existing exact-attempt diagnostic owner."
+      },
       "crates/pivan-domain/src/source_browser.rs": {
         "owner": "domain:source_browser",
         "reason": "Reuse the same bounded catalog admission depth with descriptor-relative physical Git-entry checks during both metadata sweeps."

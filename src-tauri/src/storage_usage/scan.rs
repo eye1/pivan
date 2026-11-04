@@ -3,10 +3,15 @@
 #[cfg(test)]
 use std::collections::{HashMap, HashSet};
 mod incremental;
-pub(super) use incremental::{Cycle, Session};
+pub(super) use incremental::{
+    roots::{Provenance, RootSession as Session},
+    Cycle,
+};
 use std::ffi::{CStr, CString, OsString};
 use std::fs::{File, OpenOptions};
 use std::os::fd::{AsRawFd, FromRawFd, RawFd};
+#[cfg(target_os = "macos")]
+use std::os::macos::fs::MetadataExt as DarwinMetadataExt;
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 #[cfg(test)]
@@ -14,14 +19,17 @@ use std::path::PathBuf;
 use std::path::{Component, Path};
 #[cfg(test)]
 use std::sync::atomic::{AtomicBool, Ordering};
+#[cfg(test)]
 use std::time::Duration;
 #[cfg(test)]
 use std::time::Instant;
 
 use super::Category;
 const MAX_BYTES: u64 = (1 << 53) - 1;
+#[cfg(test)]
 const MAX_ENTRIES: usize = 2_000_000;
 const MAX_DEPTH: usize = 128;
+#[cfg(test)]
 const MAX_TIME: Duration = Duration::from_secs(60);
 
 // Test-only legacy proof inputs ensure observation never depends on deletion permission.
@@ -60,7 +68,7 @@ fn physical_disposable(tmp: &Path, path: &Path) -> bool {
         && parts.next().is_none()
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 struct Node {
     device: u64,
     inode: u64,
@@ -69,6 +77,7 @@ struct Node {
     regular: bool,
     links: u64,
     stamp: [i64; 5],
+    birth: Option<[i64; 2]>,
 }
 impl Node {
     fn file(file: &File) -> std::io::Result<Self> {
@@ -80,6 +89,10 @@ impl Node {
             directory: m.is_dir(),
             regular: m.is_file(),
             links: m.nlink(),
+            #[cfg(target_os = "macos")]
+            birth: Some([m.st_birthtime(), m.st_birthtime_nsec()]),
+            #[cfg(not(target_os = "macos"))]
+            birth: None,
             stamp: [
                 m.mtime(),
                 m.mtime_nsec(),
@@ -123,6 +136,10 @@ impl Node {
             directory: m.st_mode & libc::S_IFMT == libc::S_IFDIR,
             regular: m.st_mode & libc::S_IFMT == libc::S_IFREG,
             links,
+            #[cfg(target_os = "macos")]
+            birth: Some([m.st_birthtime, m.st_birthtime_nsec]),
+            #[cfg(not(target_os = "macos"))]
+            birth: None,
             stamp: [
                 m.st_mtime,
                 m.st_mtime_nsec,
@@ -137,10 +154,24 @@ impl Node {
     }
     /// Mutable content metadata is not a containment invariant.
     fn same_directory(self, other: Self) -> bool {
-        self.directory && other.directory && self.identity() == other.identity()
+        self.directory
+            && other.directory
+            && self.identity() == other.identity()
+            && self.birth == other.birth
     }
 }
 
+fn io_reason(error: std::io::Error) -> &'static str {
+    match error.kind() {
+        std::io::ErrorKind::NotFound => "root-missing",
+        std::io::ErrorKind::InvalidInput | std::io::ErrorKind::NotADirectory => {
+            "unsafe-or-unreadable"
+        }
+        _ if error.raw_os_error() == Some(libc::ELOOP) => "unsafe-or-unreadable",
+        _ if error.raw_os_error().is_some() => "io-error",
+        _ => "unsafe-or-unreadable",
+    }
+}
 fn open_at(parent: RawFd, name: &CString) -> std::io::Result<File> {
     let fd = unsafe {
         libc::openat(
