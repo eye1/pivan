@@ -457,9 +457,10 @@ Every in-range numeric share uses **total model capacity** as denominator. Pi's
 current `contextUsage.tokens` supplies occupied space; cumulative usage/cost never
 does. Empty is capacity minus occupied space in the last validated observation.
 T1515 retains that aggregate and its original sampling time during activity,
-refresh, missing/null post-compaction usage, failure and timeout, with concise
-Updating/read-unavailable labels and accessible region estimation description. T1557 keeps
-Stale in hidden accessible metadata only, without a visible label or stale-only header space.
+refresh, missing/null post-compaction usage, failure and timeout, with a genuine
+read-unavailable warning and accessible region estimation description. T1557/T1593 keep
+Stale and Updating in hidden accessible metadata only, without visible labels or routine
+refresh header space. Never-known updating stays visibly Unavailable without an Updating suffix.
 Retained Empty is the old sample's remainder, not a new measurement. Before any accepted sample, shares
 remain unavailable, never fabricated 100% Empty. A confirmed consistent zero or
 valid decrease replaces the old sample normally. Identity/model/capacity removal
@@ -523,8 +524,10 @@ its accessible Context composition name; adjacent timing keeps its donut.
 
 T1539 removes the visible Used summary and its otherwise empty header. The region's
 accessible description retains the concise estimated/partial qualifier, occupancy-scaling
-meaning and true over-capacity occupancy; Updating/unavailable signals and
-overflow/loadout exceptions remain visible. T1557 removes only visible Stale wording,
+meaning and true over-capacity occupancy; unavailable warnings and
+overflow/loadout exceptions remain visible. T1593 removes the routine Updating row and its
+layout footprint without changing freshness state, retained samples or refresh cadence.
+T1557 removes only visible Stale wording,
 including the prefix on retained read failures; Read unavailable still communicates failure.
 No replacement prominent caption is added.
 Each positive tile and surviving legend row retains T1526's category disclosure with

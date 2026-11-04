@@ -206,7 +206,8 @@ describe("selected-session context data and presentation", () => {
     );
     await tick();
     act(() => complete("A"));
-    const sampledAt = store.getState().piRpc.sessions.A.contextComposition?.sampledAt;
+    const accepted = store.getState().piRpc.sessions.A.contextComposition;
+    const sampledAt = accepted?.sampledAt;
     const widget = screen.getByRole("region", { name: "Context composition" });
     const advance = async () =>
       act(async () => {
@@ -216,7 +217,15 @@ describe("selected-session context data and presentation", () => {
       transport.send.mock.calls.filter((c) => c[1] === command).at(-1)![2];
     act(() => emit("ToolResult", "A"));
     await advance();
-    expect(widget).toHaveTextContent("Updating");
+    expect(widget).toHaveAccessibleDescription(/Updating/);
+    expect(widget.querySelector("header")).toBeNull();
+    expect(within(widget).queryByLabelText(/^Context freshness:/)).toBeNull();
+    expect(store.getState().piRpc.sessions.A.contextComposition).toEqual({
+      ...accepted,
+      state: "updating",
+      reason: "reading-current-context",
+    });
+    expect(transport.send).toHaveBeenCalledTimes(5);
     expect(widget).toHaveTextContent("25.0%");
     act(() =>
       emit("Response", "A", {
