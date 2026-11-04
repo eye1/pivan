@@ -47,7 +47,12 @@ describe("read-only pre-reset receipt fence", () => {
     expect(invoke.mock.calls).toEqual([
       [
         "pi_rpc_task_created_snapshot",
-        { sessionId: "survivor", acknowledgedOrigin: null, acknowledgedEventId: null },
+        {
+          sessionId: "survivor",
+          acknowledgedOrigin: null,
+          acknowledgedEventId: null,
+          inspectOnly: true,
+        },
       ],
       ["pi_rpc_task_ready", { sessionId: "survivor", operation: "pending" }],
     ]);
@@ -73,7 +78,12 @@ describe("read-only pre-reset receipt fence", () => {
     expect(invoke.mock.calls).toEqual([
       [
         "pi_rpc_task_created_snapshot",
-        { sessionId: "survivor", acknowledgedOrigin: null, acknowledgedEventId: null },
+        {
+          sessionId: "survivor",
+          acknowledgedOrigin: null,
+          acknowledgedEventId: null,
+          inspectOnly: false,
+        },
       ],
     ]);
     expect(store.getState().harness.piRpcSessionContextByCockpitId[24]).toBeUndefined();

@@ -17,7 +17,11 @@ import {
   cockpitContentLoaded,
   taskCreationDeliveryRecorded,
 } from "../slices/sessionsSlice";
-import { taskCreatedSnapshot, type TaskCreatedReceipt } from "../../services/taskCreated";
+import {
+  acknowledgeTaskCreated,
+  taskCreatedSnapshot,
+  type TaskCreatedReceipt,
+} from "../../services/taskCreated";
 import { notificationPush, notificationDismiss } from "../slices/uiPrefsSlice";
 import { findTaskForPath } from "../../features/workspace/model/project-tree";
 import { joinPath } from "../../parsers/path-helpers";
@@ -339,15 +343,15 @@ const processTaskCreatedReceipt = createAsyncThunk<
 );
 
 export const reconcileTaskCreatedReceipts = createAsyncThunk<
-  boolean,
+  { capable: boolean; outstanding: boolean },
   { sessionId: number; rpcSessionId: string; excluded?: string[] }
 >(
   "harness/reconcileTaskCreatedReceipts",
   async ({ sessionId, rpcSessionId, excluded }, { dispatch, getState }) => {
-    const known = (getState() as RootState).sessions.taskCreationByRpcId?.[rpcSessionId];
-    const snapshot = await taskCreatedSnapshot(rpcSessionId, known);
+    const snapshot = await taskCreatedSnapshot(rpcSessionId);
     const state = getState() as RootState;
-    if (state.harness.piRpcSessionIdByCockpitId[sessionId] !== rpcSessionId) return true;
+    if (state.harness.piRpcSessionIdByCockpitId[sessionId] !== rpcSessionId)
+      return { capable: false, outstanding: false };
     const retained = state.sessions.taskCreationByRpcId?.[rpcSessionId];
     const previous = retained?.origin && retained.origin !== snapshot.origin ? undefined : retained;
     const published = new Set(snapshot.receipts.map((receipt) => receipt.eventId));
@@ -401,7 +405,27 @@ export const reconcileTaskCreatedReceipts = createAsyncThunk<
         }),
       ).unwrap();
     }
-    return snapshot.capable;
+    const current = getState() as RootState;
+    const accepted = current.sessions.taskCreationByRpcId?.[rpcSessionId];
+    // Explicit ack tail, including recovery after assignment-before-ack failure.
+    // Baseline-excluded IDs never acquire acknowledgment authority.
+    if (
+      accepted?.origin &&
+      accepted.eventId &&
+      !excluded?.includes(accepted.eventId) &&
+      accepted.origin === snapshot.origin &&
+      current.workspace.summary?.root === state.workspace.summary?.root &&
+      current.harness.piRpcSessionIdByCockpitId[sessionId] === rpcSessionId
+    ) {
+      await acknowledgeTaskCreated(rpcSessionId, accepted.origin, accepted.eventId);
+    }
+    return {
+      capable: snapshot.capable,
+      outstanding:
+        accepted?.status === "pending-task-visibility" ||
+        snapshot.diagnostics.length > 0 ||
+        pendingDiagnostics.length > 0,
+    };
   },
 );
 

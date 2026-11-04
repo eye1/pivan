@@ -267,16 +267,8 @@ export const SCHEDULER_JOBS = [
       "Processes already-authorized task-start and successor requests through normal launch gates. Success means the queue check completed, not that a task launched, is ready, or the queue is empty.",
   },
   {
-    id: "session-receipts",
-    label: "Session receipt reconciliation",
-    owner: "frontend",
-    schedule: "Immediate / 1s; backpressure; stop after 30 failures",
-    description:
-      "Reconciles eligible publication receipts and consented readiness requests for the originating session; does not grant new Start authority.",
-  },
-  {
     id: "session-liveness",
-    label: "Quiet-session liveness",
+    label: "Quiet-turn status checks",
     owner: "frontend",
     schedule: "15s opportunities after 20s quiet; bounded response deadline",
     description:
@@ -286,9 +278,7 @@ export const SCHEDULER_JOBS = [
 
 /** Presentation only: current work and retained evidence are independent, not health verdicts. */
 export function projectSessionMaintenance(rows: ReturnType<typeof projectSchedulerRows>) {
-  const checks = rows.filter(
-    (row) => row.id === "session-receipts" || row.id === "session-liveness",
-  );
+  const checks = rows.filter((row) => row.id === "session-liveness");
   const entries = checks.flatMap((check) =>
     check.instances.map((cell) => ({
       key: JSON.stringify([check.id, cell.workspaceRoot, cell.instance]),

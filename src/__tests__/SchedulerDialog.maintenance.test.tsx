@@ -26,18 +26,19 @@ it("distinguishes loading/empty, exact labels, unknown cancellations, unavailabl
   store.dispatch(workspaceLoaded(makeWorkspaceSummary({ root: "/attention-fixture" })));
   const view = renderWithProviders(<SchedulerDialog onClose={vi.fn()} />, { store });
   expect(screen.getByText("Observations loading…")).toBeInTheDocument();
-  expect(screen.queryByText("No recorded maintenance failures")).not.toBeInTheDocument();
+  expect(screen.queryByText("No recorded status-check failures")).not.toBeInTheDocument();
   await act(async () => resolve([]));
-  expect(screen.getByText("No maintenance observations recorded")).toBeInTheDocument();
+  expect(screen.getByText("No status-check observations recorded")).toBeInTheDocument();
   const rpc = "long-rpc-session-identity-123456789";
-  const cancelled = observeJob("session-receipts", "/attention-fixture", rpc);
+  const cancelledRpc = "cancelled-session";
+  const cancelled = observeJob("session-liveness", "/attention-fixture", cancelledRpc);
   const never = observeJob("session-liveness", "/attention-fixture", rpc);
   const unavailable = observeJob(
     "session-liveness",
     "/attention-fixture",
     "retired-long-session-987654321",
   );
-  const history = observeJob("session-receipts", "/attention-fixture", "routine-history-owner");
+  const history = observeJob("session-liveness", "/attention-fixture", "routine-history-owner");
   try {
     cancelled.finish(cancelled.start(), "cancelled");
     never.start();
@@ -49,25 +50,25 @@ it("distinguishes loading/empty, exact labels, unknown cancellations, unavailabl
       piRpcSessionRegistered({ cockpitSessionId: 42, rpcSessionId: rpc, label: "T1430 review" }),
     );
     await act(async () => vi.advanceTimersByTimeAsync(2000));
-    const group = within(screen.getByRole("article", { name: "Session maintenance" }));
-    expect(group.getByText("Monitoring 1 session · 1 check running")).toBeInTheDocument();
-    expect(group.getByText("No recorded maintenance failures")).toBeInTheDocument();
+    const group = within(screen.getByRole("article", { name: "Quiet-turn status checks" }));
+    expect(group.getByText("1 status check running")).toBeInTheDocument();
+    expect(group.getByText("No recorded status-check failures")).toBeInTheDocument();
     expect(group.getByText(/1 unavailable results/)).toBeInTheDocument();
     expect(group.getByText(/Evidence unavailable/)).toBeInTheDocument();
     expect(group.getByText(/Session context unavailable · retire…654321/)).toBeInTheDocument();
     expect(group.queryByText("routine-history-owner")).not.toBeInTheDocument();
-    fireEvent.click(group.getByRole("button", { name: "Session maintenance" }));
-    expect(group.getAllByText(/T1430 review · session 42/)).toHaveLength(2);
+    fireEvent.click(group.getByRole("button", { name: "Quiet-turn status checks" }));
+    expect(group.getAllByText(/T1430 review · session 42/)).toHaveLength(1);
     fireEvent.click(
       group.getByRole("button", {
-        name: "Details: T1430 review · session 42 — Session receipt reconciliation",
+        name: "Details: Session context unavailable · cancel…ession — Quiet-turn status checks",
       }),
     );
     expect(group.getByText(/Cancellation reason not recorded \(unknown\)/)).toBeInTheDocument();
-    expect(group.getByText(rpc)).toBeInTheDocument();
+    expect(group.getByText(cancelledRpc)).toBeInTheDocument();
     fireEvent.click(
       group.getByRole("button", {
-        name: "Details: T1430 review · session 42 — Quiet-session liveness",
+        name: "Details: T1430 review · session 42 — Quiet-turn status checks",
       }),
     );
     expect(
@@ -80,7 +81,7 @@ it("distinguishes loading/empty, exact labels, unknown cancellations, unavailabl
       "aria-expanded",
       "true",
     );
-    expect(group.getByText(/overdue\/unanswered status cannot be established/)).toBeInTheDocument();
+    expect(group.getByText(/Publication and implementation-handoff/)).toBeInTheDocument();
     expect(invoke.mock.calls.every(([command]) => command === "get_scheduler_observations")).toBe(
       true,
     );

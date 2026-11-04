@@ -308,7 +308,7 @@ function SessionMaintenance({ rows, loading }: { rows: SchedulerRow[]; loading: 
     <MaintenanceEntry key={entry.key} entry={entry} labels={labels} />
   );
   return (
-    <article className="scheduler-job scheduler-maintenance" aria-label="Session maintenance">
+    <article className="scheduler-job scheduler-maintenance" aria-label="Quiet-turn status checks">
       <div className="scheduler-job-heading">
         <h3>
           <button
@@ -317,39 +317,45 @@ function SessionMaintenance({ rows, loading }: { rows: SchedulerRow[]; loading: 
             aria-controls="session-maintenance-checks"
             onClick={() => setExpanded(!expanded)}
           >
-            <span aria-hidden="true">{expanded ? "▾" : "▸"}</span> Session maintenance
+            <span aria-hidden="true">{expanded ? "▾" : "▸"}</span> Quiet-turn status checks
           </button>
         </h3>
         <strong>
           {loading
             ? "Observations loading…"
-            : `Monitoring ${group.monitoringCount} ${group.monitoringCount === 1 ? "session" : "sessions"} · ${group.running.length ? `${group.running.length} ${group.running.length === 1 ? "check" : "checks"} running` : "No checks running"}`}
+            : group.running.length
+              ? `${group.running.length} status ${group.running.length === 1 ? "check" : "checks"} running`
+              : "No status check running"}
         </strong>
       </div>
       {!loading && (
         <p className="scheduler-attention">
           <strong className={group.failureCount ? "scheduler-result--failure" : undefined}>
             {group.failureCount
-              ? `${group.failureCount} recorded maintenance failures`
+              ? `${group.failureCount} recorded status-check failures`
               : group.observationCount
-                ? "No recorded maintenance failures"
-                : "No maintenance observations recorded"}
+                ? "No recorded status-check failures"
+                : "No status-check observations recorded"}
           </strong>
           {group.unavailableCount > 0 && ` · ${group.unavailableCount} unavailable results`}
         </p>
       )}
       <p>
-        Monitoring counts distinct observed sessions with an eligible owner, not executing work.
-        Bounded current-app-run records do not establish task progress or session health. Success is
-        only check completion; missing records are not proof of health. Cancellation reasons and
-        response deadlines are not recorded; overdue/unanswered status cannot be established here.
+        Checks Pi RPC state when a turn appears to be running but has gone quiet. Only a matching
+        inactive reply can settle that turn; this never restarts or replays work. These bounded
+        observations are not task progress or health. Publication and implementation-handoff
+        diagnostics belong to the originating Session, not a recurring Scheduler job.
       </p>
       {group.review.map(renderEntry)}
       {group.running.filter((entry) => !entry.needsReview).map(renderEntry)}
       <div id="session-maintenance-checks" hidden={!expanded}>
         {expanded &&
           group.checks.map((check) => (
-            <article className="scheduler-check" key={check.id} aria-label={check.label}>
+            <article
+              className="scheduler-check"
+              key={check.id}
+              aria-label={`${check.label} details`}
+            >
               <h4>{check.label}</h4>
               <p>{check.description}</p>
               <dl>
@@ -431,8 +437,7 @@ export function SchedulerDialog({ onClose }: { onClose: () => void }) {
         {error && <p role="status">{error}</p>}
         <div className="scheduler-list" tabIndex={0} aria-label="Recurring background jobs">
           {rows.map((row) => {
-            if (row.id === "session-liveness") return null;
-            if (row.id !== "session-receipts") return <JobRow row={row} key={row.id} />;
+            if (row.id !== "session-liveness") return <JobRow row={row} key={row.id} />;
             return (
               <SessionMaintenance
                 key="session-maintenance"

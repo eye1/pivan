@@ -366,16 +366,21 @@ it("uses the same duration for frontend facts and leaves no-completion rows unch
     await waitFor(() =>
       expect(screen.queryByText("Loading native collection…")).not.toBeInTheDocument(),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Session maintenance" }));
+    fireEvent.click(screen.getByRole("button", { name: "Quiet-turn status checks" }));
     fireEvent.click(
-      screen.getByRole("button", { name: "Details: [fixture] frontend — Quiet-session liveness" }),
+      screen.getByRole("button", {
+        name: "Details: [fixture] frontend — Quiet-turn status checks",
+      }),
     );
-    const group = within(screen.getByRole("article", { name: "Session maintenance" }));
+    const group = within(screen.getByRole("article", { name: "Quiet-turn status checks" }));
     expect(await group.findByText(/· executed in 7s 120ms/)).toBeInTheDocument();
     expect(group.getByText(/Maintenance check completed successfully/)).toBeInTheDocument();
     expect(group.getByText(/Check running now/)).toBeInTheDocument();
-    const never = within(screen.getByRole("article", { name: "Session receipt reconciliation" }));
-    expect(never.getByText(/No completed check recorded/)).toBeInTheDocument();
+    expect(
+      screen.queryByRole("article", { name: "Session receipt reconciliation" }),
+    ).not.toBeInTheDocument();
+    const never = within(screen.getByRole("article", { name: "Native lifecycle heartbeat" }));
+    expect(never.getByText("Never run (no completion observed)")).toBeInTheDocument();
     expect(never.queryByText(/executed in/)).not.toBeInTheDocument();
   } finally {
     observer.dispose();
@@ -519,7 +524,7 @@ it("keeps DOM interest order across polling, conditional activity, unavailable c
     "Native lifecycle heartbeat",
     "Memory snapshot sampling",
     "Task launch queue",
-    "Session maintenance",
+    "Quiet-turn status checks",
   ];
   const assertOrder = () =>
     expect(screen.getAllByRole("article").map((row) => row.getAttribute("aria-label"))).toEqual(
@@ -593,8 +598,8 @@ it("keeps DOM interest order across polling, conditional activity, unavailable c
 it("keeps mixed session failures visible collapsed, exposes each instance and preserves expansion on refresh", async () => {
   vi.useFakeTimers();
   const now = vi.spyOn(Date, "now").mockReturnValue(1000);
-  const failed = observeJob("session-receipts", "/scheduler-fixture", "[fixture] failed-session");
-  const peer = observeJob("session-receipts", "/scheduler-fixture", "[fixture] successful-session");
+  const failed = observeJob("session-liveness", "/scheduler-fixture", "[fixture] failed-session");
+  const peer = observeJob("session-liveness", "/scheduler-fixture", "[fixture] successful-session");
   const live = observeJob("session-liveness", "/scheduler-fixture", "[fixture] live-session");
   const foreign = observeJob("session-liveness", "/other", "[fixture] foreign-session");
   try {
@@ -609,11 +614,11 @@ it("keeps mixed session failures visible collapsed, exposes each instance and pr
     await act(async () => {
       await Promise.resolve();
     });
-    const group = within(screen.getByRole("article", { name: "Session maintenance" }));
-    const disclosure = group.getByRole("button", { name: "Session maintenance" });
+    const group = within(screen.getByRole("article", { name: "Quiet-turn status checks" }));
+    const disclosure = group.getByRole("button", { name: "Quiet-turn status checks" });
     expect(disclosure).toHaveAttribute("aria-expanded", "false");
-    expect(group.getByText("2 recorded maintenance failures")).toBeInTheDocument();
-    expect(group.getByText(/Monitoring 2 sessions · 1 check running/)).toBeInTheDocument();
+    expect(group.getByText("2 recorded status-check failures")).toBeInTheDocument();
+    expect(group.getByText("1 status check running")).toBeInTheDocument();
     expect(group.getAllByText(/Recorded failure/)).toHaveLength(2);
     expect(group.getByText(/failed-session/)).toBeInTheDocument();
     expect(group.getByText(/Check running now/)).toHaveTextContent("Recorded failure");
@@ -629,10 +634,12 @@ it("keeps mixed session failures visible collapsed, exposes each instance and pr
     expect(document.getElementById(disclosure.getAttribute("aria-controls")!)).not.toHaveAttribute(
       "hidden",
     );
-    const receipts = within(group.getByRole("article", { name: "Session receipt reconciliation" }));
+    const receipts = within(
+      group.getByRole("article", { name: "Quiet-turn status checks details" }),
+    );
     fireEvent.click(
       group.getByRole("button", {
-        name: "Details: [fixture] failed-session — Session receipt reconciliation",
+        name: "Details: [fixture] failed-session — Quiet-turn status checks",
       }),
     );
     expect(group.getByText("failure")).toHaveClass("scheduler-result--failure");
@@ -642,13 +649,13 @@ it("keeps mixed session failures visible collapsed, exposes each instance and pr
       group.getByText(/Detailed reason and response deadline unavailable/),
     ).toBeInTheDocument();
     expect(group.queryByText(/foreign-session/)).not.toBeInTheDocument();
-    expect(group.getByText(/never restarts or replays work/i)).toBeInTheDocument();
+    expect(group.getAllByText(/never restarts or replays work/i)).toHaveLength(2);
     invoke.mockRejectedValue(new Error("native unavailable"));
     await act(async () => {
       await vi.advanceTimersByTimeAsync(2000);
     });
     expect(disclosure).toHaveAttribute("aria-expanded", "true");
-    expect(group.getByText("2 recorded maintenance failures")).toBeInTheDocument();
+    expect(group.getByText("2 recorded status-check failures")).toBeInTheDocument();
     expect(
       group.getByRole("button", { name: /^Hide details: \[fixture\] failed-session/ }),
     ).toHaveAttribute("aria-expanded", "true");
@@ -658,11 +665,11 @@ it("keeps mixed session failures visible collapsed, exposes each instance and pr
     await act(async () => {
       await Promise.resolve();
     });
-    expect(screen.getByRole("button", { name: "Session maintenance" })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: "Quiet-turn status checks" })).toHaveAttribute(
       "aria-expanded",
       "false",
     );
-    expect(screen.getByText("2 recorded maintenance failures")).toBeInTheDocument();
+    expect(screen.getByText("2 recorded status-check failures")).toBeInTheDocument();
     reopened.unmount();
     expect(invoke.mock.calls.every(([command]) => command === "get_scheduler_observations")).toBe(
       true,
@@ -685,11 +692,11 @@ it("cycles forward/reverse through disclosure, retains modal closure and restore
   );
   const close = screen.getByRole("button", { name: "Close" });
   const list = screen.getByLabelText("Recurring background jobs");
-  const disclosure = screen.getByRole("button", { name: "Session maintenance" });
+  const disclosure = screen.getByRole("button", { name: "Quiet-turn status checks" });
   const assertTabCycle = () => {
     const controls = [
       list,
-      ...within(screen.getByRole("article", { name: "Session maintenance" })).getAllByRole(
+      ...within(screen.getByRole("article", { name: "Quiet-turn status checks" })).getAllByRole(
         "button",
       ),
       close,

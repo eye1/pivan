@@ -132,8 +132,9 @@ restart or inferred successful Idle. Closed or foreign sessions are not attached
 
 ## Existing handoff authority
 
-Before releasing attachment, read-only native snapshots identify pre-existing
-publication and ready receipts. This document excludes those IDs from subsequent
+Before releasing attachment, inspection-only native snapshots identify pre-existing
+publication and ready receipts. Publication inspection explicitly skips the ordinary
+snapshot's pending Git reconciliation and notification attachment; it cannot acknowledge. This document excludes those IDs from subsequent
 assignment/naming/cost/start effects, including panel remounts. It neither
 acknowledges them nor claims a worker. Unavailable inspection stays fail-closed;
 a diagnostic asks the operator to inspect the existing task before explicit

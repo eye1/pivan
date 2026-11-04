@@ -4,6 +4,7 @@ import type { SessionEventSource } from "../application/index";
 
 /** Keep transport session filtering and profiling outside policy. */
 export const sessionEventSource: SessionEventSource = {
+  handlePublicationAvailable: (handler, sid) => events.onPublicationAvailable(handler, sid),
   handleStatus: (handler, sid) =>
     events.onPiRpcStatus(
       (payload) => profileUiEventHandler("pi-rpc", "status", () => handler(payload)),

@@ -14,6 +14,11 @@ export type SessionEventSource = {
     handler: SessionEventRouter[K],
     sessionId: string,
   ) => Promise<() => void>;
+} & {
+  handlePublicationAvailable(
+    handler: (payload: { sessionId: string; available: boolean }) => void,
+    sessionId: string,
+  ): Promise<() => void>;
 };
 const QUIET_RUN_RECONCILE_AFTER_MS = 20_000;
 const QUIET_RUN_RECONCILE_INTERVAL_MS = 15_000;
@@ -39,18 +44,18 @@ export function createSessionEventWorkflow(
 ) {
   const { sessionId: sid, cockpitSessionId: cockpitSid, clock, effects, facts } = context;
   const state = createSessionRoutingState(memory);
-  const receiptObserver = guardJobObserver(context.observations?.receipts);
   const livenessObserver = guardJobObserver(context.observations?.liveness);
-  receiptObserver?.active(cockpitSid !== null);
   livenessObserver?.active(false);
   const listeners: Array<() => void> = [];
   let cancelled = false;
   let delayedGitSyncRetry: unknown | null = null;
   let livenessInterval: unknown | null = null;
   let receiptInFlight = false;
-  let receiptFailures = 0;
+  let receiptAttempts = 0;
+  let receiptDirty = false;
+  let receiptRetry: unknown | null = null;
   let receiptUnsupported = false;
-  let attached = !recover;
+  let attached = false;
   const reconcileReceipts = async () => {
     if (
       cancelled ||
@@ -59,34 +64,47 @@ export function createSessionEventWorkflow(
       cockpitSid === null ||
       receiptInFlight ||
       receiptUnsupported ||
-      receiptFailures >= 30
+      receiptAttempts >= 30
     )
       return;
     receiptInFlight = true;
-    const attempt = receiptObserver?.start() ?? null;
+    receiptDirty = false;
+    receiptAttempts += 1;
+    let outstanding = false;
     try {
-      receiptUnsupported = !(await effects.reconcileReceipts(
-        cockpitSid,
-        sid,
-        receiptFence?.publications,
-      ));
+      const result = await effects.reconcileReceipts(cockpitSid, sid, receiptFence?.publications);
+      receiptUnsupported = !result.capable;
+      outstanding = result.outstanding;
       if (!cancelled && !receiptUnsupported) await effects.reconcileReady(sid, receiptFence?.ready);
-      receiptObserver?.finish(attempt, cancelled || receiptUnsupported ? "cancelled" : "success");
-      if (receiptUnsupported) receiptObserver?.active(false);
-      receiptFailures = 0;
     } catch {
-      receiptObserver?.finish(attempt, cancelled ? "cancelled" : "failure");
-      receiptFailures += 1;
-      if (receiptFailures >= 30) receiptObserver?.active(false);
-      if (receiptFailures === 30 && !cancelled) effects.receiptUnavailable(cockpitSid);
+      outstanding = true;
     } finally {
       receiptInFlight = false;
+      if (!cancelled && !receiptUnsupported) {
+        if (receiptAttempts >= 30 && (outstanding || receiptDirty)) {
+          effects.receiptUnavailable(cockpitSid);
+        } else if (outstanding || receiptDirty) {
+          receiptRetry = clock.timeout(
+            () => {
+              receiptRetry = null;
+              void reconcileReceipts();
+            },
+            receiptDirty ? 0 : 1_000,
+          );
+        }
+      }
     }
   };
-  const receiptInterval = clock.interval(() => {
+  const publicationHint = (available: boolean) => {
+    if (cancelled || receiptFence?.unavailable || cockpitSid === null) return;
+    if (!available) effects.receiptUnavailable(cockpitSid);
+    receiptDirty = true;
+    if (receiptInFlight) return; // One latched follow-up, not an event queue.
+    receiptAttempts = 0;
+    if (receiptRetry !== null) clock.clearTimeout(receiptRetry);
+    receiptRetry = null;
     void reconcileReceipts();
-  }, 1_000);
-  void reconcileReceipts();
+  };
   let lastProgressAt = clock.now();
   let pendingProbe: { requestId: string; deadline: number; attempt: number | null } | null = null;
   let probeAttempt: number | null = null;
@@ -436,6 +454,14 @@ export function createSessionEventWorkflow(
     await register(source.handleWorkspaceCommands, router.handleWorkspaceCommands, {
       activity: false,
     });
+    // Availability is a separate hint, never Pi activity, settlement or reset replay.
+    await register(
+      source.handlePublicationAvailable,
+      (payload) => publicationHint(payload.available),
+      {
+        activity: false,
+      },
+    );
     if (cancelled) {
       cleanupListeners();
       return;
@@ -451,6 +477,8 @@ export function createSessionEventWorkflow(
       recovered.release();
       attached = true;
     }
+    attached = true;
+    publicationHint(true); // Native installs its watcher before this authoritative read.
     effects.refreshSnapshot(sid);
     effects.refreshCommands(sid);
     effects.refreshSettings(sid);
@@ -459,6 +487,7 @@ export function createSessionEventWorkflow(
   const ready = setupListeners().catch((error: unknown) => {
     cleanupListeners();
     if (!cancelled) {
+      if (cockpitSid !== null) effects.receiptUnavailable(cockpitSid);
       onListenerError(error);
     }
   });
@@ -467,7 +496,6 @@ export function createSessionEventWorkflow(
     flushBufferedStreams();
     cancelled = true;
     resetRunSafety();
-    receiptObserver?.dispose();
     livenessObserver?.dispose();
     if (delayedGitSyncRetry !== null) {
       clock.clearTimeout(delayedGitSyncRetry);
@@ -477,7 +505,8 @@ export function createSessionEventWorkflow(
       clock.clearInterval(livenessInterval);
       livenessInterval = null;
     }
-    clock.clearInterval(receiptInterval);
+    if (receiptRetry !== null) clock.clearTimeout(receiptRetry);
+    receiptRetry = null;
     clearScheduledStreamFlush();
     cleanupListeners();
   };

@@ -230,6 +230,7 @@ pub fn run() {
             transport::write_session_timing,
             transport::pi_rpc_update_session_shell_context,
             transport::pi_rpc_task_created_snapshot,
+            transport::pi_rpc_task_created_acknowledge,
             transport::pi_rpc_task_ready,
             transport::kanban_start_claim,
             transport::task_successor_operation,

@@ -42,6 +42,7 @@ vi.mock("../services/workspace", () => ({
 }));
 
 vi.mock("../services/taskCreated", () => ({
+  acknowledgeTaskCreated: vi.fn().mockResolvedValue(undefined),
   taskCreatedSnapshot: vi.fn().mockResolvedValue({
     capable: false,
     origin: null,
@@ -63,7 +64,11 @@ vi.mock("../services/piRpc", () => ({
 }));
 
 import { taskCreationDeliveryRecorded } from "../store/slices/sessionsSlice";
-import { taskCreatedSnapshot, type TaskCreatedReceipt } from "../services/taskCreated";
+import {
+  acknowledgeTaskCreated,
+  taskCreatedSnapshot,
+  type TaskCreatedReceipt,
+} from "../services/taskCreated";
 import receiptFixture from "../../tools/pivan-harness/tests/fixtures/task-created-v1.json";
 import { rememberAutomaticSessionName } from "../features/session-launch/adapters/sessionNaming";
 import { invalidatePiSessionMutation } from "../services/piRpcMutations";
@@ -185,6 +190,35 @@ describe("explicit task-created delivery", () => {
     expect(mockUpdateShellContext).not.toHaveBeenCalled();
     expect(mockStatsResponse).not.toHaveBeenCalled();
   });
+  it("does not retry a retained pending fact superseded by its verified publication receipt", async () => {
+    const store = setup();
+    vi.mocked(taskCreatedSnapshot).mockResolvedValueOnce({
+      capable: true,
+      origin: RECEIPT.origin,
+      acknowledgedSequence: 0,
+      receipts: [RECEIPT],
+      diagnostics: [],
+      pendingPublications: [
+        {
+          requestId: RECEIPT.eventId,
+          taskPath: RECEIPT.taskPath,
+          state: "pending",
+          owner: "creator",
+          handoff: "refused",
+          message: "native sync Off",
+        },
+      ],
+    });
+    await expect(store.dispatch(reconcileTaskCreatedReceipts(payload)).unwrap()).resolves.toEqual({
+      capable: true,
+      outstanding: false,
+    });
+    expect(
+      store.getState().sessions.taskCreationByRpcId?.[payload.rpcSessionId]?.channelDiagnostic,
+    ).toBeUndefined();
+    expect(store.getState().sessions.byId[2]?.taskPath).toBe(OTHER_TASK_PATH);
+  });
+
   async function namingSetup() {
     const store = setup();
     let name = "Create task · Feature · E0001";
@@ -223,6 +257,11 @@ describe("explicit task-created delivery", () => {
     const store = setup();
     const ui = store.getState().uiPrefs;
     await store.dispatch(processTaskCreatedReceipt(payload)).unwrap();
+    expect(acknowledgeTaskCreated).toHaveBeenCalledWith(
+      payload.rpcSessionId,
+      RECEIPT.origin,
+      RECEIPT.eventId,
+    );
     expect(store.getState().sessions.byId[2].taskPath).toBe(OTHER_TASK_PATH);
     expect(store.getState().sessions.byId[2].cockpitChecklistContent).toBe("final artifact");
     expect(store.getState().sessions.byId[1]).toBeUndefined();
@@ -232,6 +271,24 @@ describe("explicit task-created delivery", () => {
     await store.dispatch(processTaskCreatedReceipt(payload)).unwrap();
     expect(mockStatsResponse.mock.calls.length).toBe(calls);
   });
+  it("recovers the explicit acknowledgment tail without replaying assignment or costs", async () => {
+    const store = setup();
+    vi.mocked(acknowledgeTaskCreated).mockRejectedValueOnce(new Error("ack write failed"));
+    await expect(store.dispatch(processTaskCreatedReceipt(payload)).unwrap()).rejects.toThrow(
+      "ack write failed",
+    );
+    const accepted = store.getState().sessions.taskCreationByRpcId?.[payload.rpcSessionId];
+    expect(accepted?.status).toBe("accepted");
+    const calls = mockStatsResponse.mock.calls.length;
+    await store.dispatch(processTaskCreatedReceipt(payload)).unwrap();
+    expect(mockStatsResponse.mock.calls).toHaveLength(calls);
+    expect(acknowledgeTaskCreated).toHaveBeenLastCalledWith(
+      payload.rpcSessionId,
+      RECEIPT.origin,
+      RECEIPT.eventId,
+    );
+  });
+
   it("retries delayed workspace visibility and does not replay over a task switch", async () => {
     const store = setup();
     mockScan.mockResolvedValueOnce(makeWorkspaceSummary({ root: "/ws", epics: [] }));

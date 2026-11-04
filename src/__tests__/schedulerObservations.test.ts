@@ -14,51 +14,48 @@ describe("Session maintenance projection", () => {
     available = true,
   ) => projectSessionMaintenance(projectSchedulerRows(registry.snapshot(), root, available));
 
-  it.each([true, false])(
-    "retains independent failures with newer peer success (receipts fail: %s)",
-    (receiptsFail) => {
-      const registry = createObservationRegistry();
-      let now = 100;
-      const failedJob = receiptsFail ? "session-receipts" : "session-liveness";
-      const peer = receiptsFail ? "session-liveness" : "session-receipts";
-      const failed = registry.observe(failedJob, "/A", "session-old", "cadence", () => now);
-      failed.finish(failed.start(), "failure");
-      now = 90; // Attempt order, not wall clock, owns retained latest facts.
-      const success = registry.observe(peer, "/A", "session-new", "cadence", () => now);
-      success.finish(success.start(), "success");
-      const sameCheckPeer = registry.observe(
-        failedJob,
-        "/A",
-        "another-session",
-        "cadence",
-        () => now,
-      );
-      sameCheckPeer.finish(sameCheckPeer.start(), "success");
-      const snapshot = registry.snapshot();
-      expect(project(registry)).toMatchObject({ failureCount: 1, monitoringCount: 3, running: [] });
-      expect(project(registry).review.map(({ cell }) => cell.instance)).toEqual(["session-old"]);
-      failed.start();
-      expect(project(registry).failureCount).toBe(1);
-      expect(project(registry).running).toHaveLength(1);
-      expect(project(registry).review[0].cell.current).not.toBeNull();
-      failed.finish(
-        registry.snapshot().find((cell) => cell.instance === "session-old")!.current!.id,
-        "failure",
-      );
-      failed.active(false);
-      expect(project(registry)).toMatchObject({ failureCount: 1, running: [] });
-      expect(project(registry).history).toHaveLength(0);
-      expect(
-        project(registry)
-          .checks.find((row) => row.id === failedJob)
-          ?.instances.find((cell) => cell.instance === "session-old")?.active,
-      ).toBe(false);
-      failed.active(true);
-      failed.finish(failed.start(), "success");
-      expect(project(registry).failureCount).toBe(0); // Not an indefinite failure ledger.
-      expect(snapshot[0].latest?.outcome).toBe("failure");
-    },
-  );
+  it("retains independent quiet-check failures with newer peer success", () => {
+    const registry = createObservationRegistry();
+    let now = 100;
+    const failedJob = "session-liveness";
+    const peer = "session-liveness";
+    const failed = registry.observe(failedJob, "/A", "session-old", "cadence", () => now);
+    failed.finish(failed.start(), "failure");
+    now = 90; // Attempt order, not wall clock, owns retained latest facts.
+    const success = registry.observe(peer, "/A", "session-new", "cadence", () => now);
+    success.finish(success.start(), "success");
+    const sameCheckPeer = registry.observe(
+      failedJob,
+      "/A",
+      "another-session",
+      "cadence",
+      () => now,
+    );
+    sameCheckPeer.finish(sameCheckPeer.start(), "success");
+    const snapshot = registry.snapshot();
+    expect(project(registry)).toMatchObject({ failureCount: 1, monitoringCount: 3, running: [] });
+    expect(project(registry).review.map(({ cell }) => cell.instance)).toEqual(["session-old"]);
+    failed.start();
+    expect(project(registry).failureCount).toBe(1);
+    expect(project(registry).running).toHaveLength(1);
+    expect(project(registry).review[0].cell.current).not.toBeNull();
+    failed.finish(
+      registry.snapshot().find((cell) => cell.instance === "session-old")!.current!.id,
+      "failure",
+    );
+    failed.active(false);
+    expect(project(registry)).toMatchObject({ failureCount: 1, running: [] });
+    expect(project(registry).history).toHaveLength(0);
+    expect(
+      project(registry)
+        .checks.find((row) => row.id === failedJob)
+        ?.instances.find((cell) => cell.instance === "session-old")?.active,
+    ).toBe(false);
+    failed.active(true);
+    failed.finish(failed.start(), "success");
+    expect(project(registry).failureCount).toBe(0); // Not an indefinite failure ledger.
+    expect(snapshot[0].latest?.outcome).toBe("failure");
+  });
 
   it("keeps inactive/never-run/cancelled/unavailable distinct, pure and scoped through A→B→A", () => {
     const registry = createObservationRegistry();
@@ -68,7 +65,7 @@ describe("Session maintenance projection", () => {
       running: [],
       observationCount: 0,
     });
-    const receipts = registry.observe("session-receipts", "/A", "a", "1s", () => 1);
+    const receipts = registry.observe("session-liveness", "/A", "a", "15s", () => 1);
     expect(project(registry).eligible[0].cell.latest).toBeNull();
     receipts.finish(receipts.start(), "cancelled");
     const live = registry.observe("session-liveness", "/A", "b", "15s", () => 1);
@@ -98,14 +95,14 @@ describe("Session maintenance projection", () => {
 
 it("counts distinct workspace/session monitoring while preserving check attempts independently", () => {
   const registry = createObservationRegistry();
-  const a = registry.observe("session-receipts", "/A", "same", "1s", () => 1);
-  const b = registry.observe("session-liveness", "/A", "same", "15s", () => 1);
+  const a = registry.observe("session-liveness", "/A", "first", "15s", () => 1);
+  const b = registry.observe("session-liveness", "/A", "second", "15s", () => 1);
   a.start();
   b.start();
   const rows = projectSchedulerRows(registry.snapshot(), "/A", true);
   const original = structuredClone(rows);
   const group = projectSessionMaintenance(rows);
-  expect(group.monitoringCount).toBe(1);
+  expect(group.monitoringCount).toBe(2);
   expect(group.running).toHaveLength(2);
   expect(group.eligible).toHaveLength(2);
   expect(group.history).toHaveLength(0);
@@ -129,7 +126,6 @@ describe("scheduler execution facts", () => {
       ["heartbeat", "native"],
       ["memory", "frontend"],
       ["task-reconcile", "frontend"],
-      ["session-receipts", "frontend"],
       ["session-liveness", "frontend"],
     ]);
     expect(SCHEDULER_JOBS.find(({ id }) => id === "local-check")?.schedule).toBe(
@@ -154,7 +150,6 @@ describe("scheduler execution facts", () => {
       "heartbeat",
       "memory",
       "task-reconcile",
-      "session-receipts",
       "session-liveness",
     ];
     const registry = createObservationRegistry();
@@ -259,10 +254,10 @@ describe("scheduler execution facts", () => {
     const registry = createObservationRegistry(2);
     for (let i = 0; i < 10; i++) {
       const observer = registry.observe(
-        "session-receipts",
+        "session-liveness",
         "/A",
         `session-${i}`,
-        "1s",
+        "15s",
         () => 100 - i,
       );
       observer.finish(observer.start(), "success");
@@ -270,13 +265,13 @@ describe("scheduler execution facts", () => {
     }
     expect(registry.snapshot()).toHaveLength(5);
     const row = projectSchedulerRows(registry.snapshot(), "/A", true).find(
-      (row) => row.id === "session-receipts",
+      (row) => row.id === "session-liveness",
     )!;
     expect(row.activeCount).toBe(3);
     expect(row.latest?.instance).toBe("session-9");
     expect(
       projectSchedulerRows(registry.snapshot(), "/B", true).find(
-        (row) => row.id === "session-receipts",
+        (row) => row.id === "session-liveness",
       )?.latest,
     ).toBeNull();
   });

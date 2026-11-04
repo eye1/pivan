@@ -35,10 +35,21 @@ export interface TaskCreatedSnapshot {
 export function taskCreatedSnapshot(
   sessionId: string,
   acknowledgment?: { origin?: string; eventId?: string },
+  inspectOnly = false,
 ): Promise<TaskCreatedSnapshot> {
   return invoke<TaskCreatedSnapshot>("pi_rpc_task_created_snapshot", {
     sessionId,
+    inspectOnly,
     acknowledgedOrigin: acknowledgment?.origin ?? null,
     acknowledgedEventId: acknowledgment?.eventId ?? null,
   });
+}
+
+/** Explicit acceptance tail: never admits pending Git work or ready claims. */
+export function acknowledgeTaskCreated(
+  sessionId: string,
+  origin: string,
+  eventId: string,
+): Promise<void> {
+  return invoke("pi_rpc_task_created_acknowledge", { sessionId, origin, eventId });
 }

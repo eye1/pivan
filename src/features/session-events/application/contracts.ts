@@ -76,7 +76,7 @@ export interface SessionEffects {
     cockpitSessionId: number,
     sessionId: string,
     excluded?: string[],
-  ): Promise<boolean>;
+  ): Promise<{ capable: boolean; outstanding: boolean }>;
   reconcileReady(sessionId: string, excluded?: string[]): Promise<void>;
   receiptUnavailable(cockpitSessionId: number): void;
   gitEnabled(): boolean;
@@ -119,7 +119,6 @@ export type SessionRoutingState = ReturnType<typeof createSessionRoutingState>;
 
 export interface SessionEventContext {
   observations?: {
-    receipts: import("../../../shared/schedulerObservations").JobObserver;
     liveness: import("../../../shared/schedulerObservations").JobObserver;
   };
   sessionId: string;
