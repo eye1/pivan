@@ -286,20 +286,20 @@ export const SCHEDULER_JOBS = [
       "Automatically removes eligible source worktrees, scratch and origin-only feature branches using the installation-wide periods saved in App Settings, measured from current canonical Closed at. Defaults: worktrees and positively registered disposable scratch six hours; evidence, default and unclassified scratch and origin branches seven days, under independent safety rules. Each sweep captures its periods; saving settings does not run or accelerate cleanup. Missing or invalid closure dates retain resources. Local branch refs and whole workspace folders are preserved. Success may mean nothing was eligible to remove.",
   },
   {
-    id: "storage-usage",
-    label: "Storage usage estimates",
-    owner: "native",
-    schedule: "Initial; 5 min after completion",
-    description:
-      "Allocated-space estimates, not atomic totals or reclaimable space. Reused roots keep their original measurement times. Opening Files or Scheduler never requests a scan.",
-  },
-  {
     id: "process-cleanup",
     label: "Stale dev-process cleanup",
     owner: "frontend",
     schedule: "Startup + eligible native minute opportunities; 10 min cooldown",
     description:
       "Stops leftover task-testing servers or app processes, such as an orphaned Vite dev server, to free memory and resources. Safe-only task and ownership checks skip active, protected or ambiguous groups. Stops eligible processes, not files or worktrees. Success means no errors were reported; nothing may have been stopped.",
+  },
+  {
+    id: "storage-usage",
+    label: "Storage usage estimates",
+    owner: "native",
+    schedule: "Initial; 5 min after completion",
+    description:
+      "Allocated-space estimates, not atomic totals or reclaimable space. Reused roots keep their original measurement times. Opening Files or Scheduler never requests a scan.",
   },
   {
     id: "heartbeat",
