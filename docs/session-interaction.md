@@ -100,8 +100,8 @@ card's known provenance, without inventing metadata on reopened histories.
 `hooks/usePiActivityHydration.ts` adapts the shared application workflow to Session.
 Request IDs plus history/connection/context generations prevent late reads from
 repopulating released or replaced entries, including close/reopen during a read.
-Copy prompt copies the recovered string unchanged; last disclosure release drops
-its full body from Redux/DOM.
+The recovered string remains available for ordinary text selection; last disclosure
+release drops its full body from Redux/DOM.
 
 ## Screenshot paste and readable sources (T1383)
 

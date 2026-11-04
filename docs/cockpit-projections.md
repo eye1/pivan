@@ -107,8 +107,8 @@ controls. Compact operator entries show retained summaries until explicitly expa
 Session and Debug share the same saved-original disclosure leases. A full-text SHA-256
 key assigned at ingestion restores only unique saved-user references, never matching
 truncated previews or timestamps. Identical messages without known references remain
-ambiguous. Debug projects the recovered text and enables exact Copy prompt only once
-an original is available. No missing history, launch provenance or attachments are reconstructed.
+ambiguous. Debug projects recovered text once an original is available. No missing
+history, launch provenance or attachments are reconstructed.
 
 General's context-read list sorts by aggregate numeric bytes: available sizes first,
 with recency retained for ties and wholly unavailable sizes. A single tool-result

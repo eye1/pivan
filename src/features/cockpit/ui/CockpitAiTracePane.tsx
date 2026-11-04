@@ -305,15 +305,6 @@ export function CockpitAiTracePane({
                       onOpenMarkdownLink={onOpenMarkdownLink}
                       resolveFileReference={resolveFileReference}
                     />
-                    {selectedAiMessage.category === "operator" && !selectedAiMessage.isCompacted ? (
-                      <button
-                        type="button"
-                        className="secondary-button compact-button"
-                        onClick={() => void navigator.clipboard?.writeText(selectedAiMessage.body)}
-                      >
-                        Copy prompt
-                      </button>
-                    ) : null}
                     {selectedAiMessage.compactId
                       ? renderCompactHydrationAction(
                           compactActivityEntryById(piRpcActivityLog, selectedAiMessage.compactId),

@@ -355,13 +355,6 @@ export const ActivityEntry = React.memo(function ActivityEntry({
           <span className="pi-entry-icon">👤</span>
           <span className="pi-entry-body">
             {entry.text}
-            <button
-              type="button"
-              className="secondary-button compact-button"
-              onClick={() => void navigator.clipboard?.writeText(entry.text)}
-            >
-              Copy prompt
-            </button>
             {typeof entry.imageCount === "number" &&
               Number.isSafeInteger(entry.imageCount) &&
               entry.imageCount > 0 && (
@@ -396,12 +389,6 @@ export const ActivityEntry = React.memo(function ActivityEntry({
                 Exact {entry.source === "kanban-dispatcher" ? "Kanban dispatcher" : "session"}{" "}
                 prompt sent to Pi RPC{entry.runId ? ` · ${entry.runId}` : ""}.
               </span>
-              <button
-                className="secondary-button compact-button"
-                onClick={() => void navigator.clipboard?.writeText(entry.text)}
-              >
-                Copy prompt
-              </button>
             </div>
             <PiTextBody
               text={entry.text}
