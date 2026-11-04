@@ -116,12 +116,12 @@ it("counts distinct workspace/session monitoring while preserving check attempts
 describe("scheduler execution facts", () => {
   it("preserves the ordered inventory, ownership and validation/cleanup cadences", () => {
     expect(SCHEDULER_JOBS.map(({ id, owner }) => [id, owner])).toEqual([
-      ["remote-ci", "native"],
       ["local-check", "native"],
       ["git-background", "native"],
+      ["remote-ci", "native"],
       ["artifact-backup", "native"],
-      ["storage-usage", "native"],
       ["retention", "native"],
+      ["storage-usage", "native"],
       ["process-cleanup", "frontend"],
       ["heartbeat", "native"],
       ["memory", "frontend"],
@@ -140,12 +140,12 @@ describe("scheduler execution facts", () => {
   });
   it("keeps every row in static interest order across scope, health, polling and clock rollback", () => {
     const expected = [
-      "remote-ci",
       "local-check",
       "git-background",
+      "remote-ci",
       "artifact-backup",
-      "storage-usage",
       "retention",
+      "storage-usage",
       "process-cleanup",
       "heartbeat",
       "memory",
