@@ -2,7 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestStore } from "./factories/store";
 import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 import { applyWorkspaceAutoSync } from "../store/thunks/workspaceAutoSyncThunks";
-import { selectWorkspaceAutoSyncEnabled } from "../store/selectors/uiPrefsSelectors";
+import { selectWorkspaceAutoSyncRequest } from "../store/selectors/uiPrefsSelectors";
+const selectWorkspaceAutoSyncEnabled = (
+  state: ReturnType<ReturnType<typeof createTestStore>["getState"]>,
+) => selectWorkspaceAutoSyncRequest(state) !== null;
 import {
   flushPendingGitSync,
   runHarnessGitCleanup,

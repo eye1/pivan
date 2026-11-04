@@ -14,8 +14,6 @@ const noop: JobObserver = {
 /** Process-memory diagnostics only; no persisted state and no job execution capability. */
 export const readFrontendSchedulerObservations = () => registry.snapshot();
 export const retireSchedulerWorkspace = (root: string) => registry.retireWorkspace(root);
-export const markJobInactive = (jobId: string, root: string | null) =>
-  registry.inactive(jobId, root);
 /** Development-only presentation fixtures, visibly attributed and containing no execution capability. */
 export function seedSchedulerSmoke(workspaceRoot: string | null): boolean {
   if (!import.meta.env.DEV) return false;
