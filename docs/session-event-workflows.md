@@ -75,7 +75,11 @@ not instantaneously. Notification failure requests a bounded authoritative resca
 setup is unavailable, never unsupported success or a permanent fallback poll. macOS watches
 one directory vnode, no ancestor/recursive watch; portable notification is nonrecursive.
 Directory identity, lifetime teardown and a 512-entry change-only inventory bound resources;
-ack/config/temporary writes cannot feed an acknowledgment loop.
+ack/config/temporary writes cannot feed an acknowledgment loop. The portable adapter drops
+read-access noise before its single dirty-wake slot; errors/rescan flags live in a separate
+monotonic latch so saturation cannot swallow them or the only directory-move hint. Both
+portable callback ordering and the unchanged two-second replacement assertion are tested;
+macOS tests compile this exact inbox through a dev-only dependency, not a runtime watcher.
 
 Scheduler now presents **Quiet-turn status checks** only. Per-session current/prior failures,
 unknowns and disclosure/focus behavior remain observation-only. Publication/handoff failures
