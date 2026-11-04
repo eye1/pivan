@@ -818,15 +818,18 @@ button.task-inline-link {
 }
 
 .cockpit-call-statistics-extra {
-  grid-template-columns: minmax(0, 1fr);
-  gap: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
   margin-top: 10px;
   padding-top: 8px;
   border-top: 1px solid #42454b;
 }
 
 .cockpit-call-statistics-extra > div {
+  max-width: 100%;
   flex-direction: row;
+  flex-wrap: wrap;
   align-items: baseline;
   gap: 3px 8px;
 }
