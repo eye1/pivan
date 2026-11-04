@@ -303,7 +303,6 @@ function SessionMaintenance({ rows, loading }: { rows: SchedulerRow[]; loading: 
   const group = projectSessionMaintenance(rows);
   // Surface-only mechanics. Observation refresh never writes navigation or execution intent.
   const [expanded, setExpanded] = useState(false);
-  const [historyExpanded, setHistoryExpanded] = useState(false);
   const renderEntry = (entry: MaintenanceEntry) => (
     <MaintenanceEntry key={entry.key} entry={entry} labels={labels} />
   );
@@ -375,22 +374,6 @@ function SessionMaintenance({ rows, loading }: { rows: SchedulerRow[]; loading: 
                 </p>
               )}
             </article>
-          ))}
-      </div>
-      <button
-        className="scheduler-disclosure scheduler-history-toggle"
-        aria-expanded={historyExpanded}
-        aria-controls="session-maintenance-history"
-        onClick={() => setHistoryExpanded(!historyExpanded)}
-      >
-        Routine inactive history ({group.history.length})
-      </button>
-      <div id="session-maintenance-history" hidden={!historyExpanded}>
-        {historyExpanded &&
-          (group.history.length ? (
-            group.history.map(renderEntry)
-          ) : (
-            <p>No routine inactive history retained.</p>
           ))}
       </div>
     </article>

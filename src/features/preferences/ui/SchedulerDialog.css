@@ -96,10 +96,6 @@
   margin: 0;
   font-size: 13px;
 }
-.scheduler-history-toggle {
-  margin-top: 10px;
-  font-size: 12px;
-}
 .scheduler-maintenance > .scheduler-job-heading > strong {
   font-size: 12px;
 }
