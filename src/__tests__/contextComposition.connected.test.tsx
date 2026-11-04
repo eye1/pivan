@@ -158,10 +158,17 @@ describe("selected-session context data and presentation", () => {
     expect(store.getState().piRpc.sessions.A.contextPct).toBe(42);
     expect(store.getState().selection).toEqual(navigation.selection);
     expect(store.getState().uiPrefs).toEqual(navigation.ui);
+    const accepted = store.getState().piRpc.sessions.A.contextComposition;
     act(() => {
       for (let i = 0; i < 20; i++) emit("Text", "A");
     });
-    expect(widget).toHaveTextContent("Stale");
+    expect(store.getState().piRpc.sessions.A.contextComposition).toEqual({
+      ...accepted,
+      state: "stale",
+      reason: "context-changed",
+    });
+    expect(widget).toHaveAccessibleDescription(/Stale/);
+    expect(widget.querySelector("header")).toBeNull();
     expect(widget).toHaveTextContent("75.0%");
     expect(transport.send).toHaveBeenCalledTimes(4);
     act(() => {
@@ -218,7 +225,9 @@ describe("selected-session context data and presentation", () => {
         success: false,
       }),
     );
-    expect(widget).toHaveTextContent("Stale · read unavailable");
+    expect(within(widget).getByLabelText("Context freshness: Read unavailable")).toBeVisible();
+    expect(widget.querySelector("header")).not.toHaveTextContent("Stale");
+    expect(widget).toHaveAccessibleDescription(/Stale · read unavailable/);
     expect(widget).toHaveTextContent("75.0%");
     act(() => emit("Done", "A"));
     await advance();
@@ -263,7 +272,9 @@ describe("selected-session context data and presentation", () => {
       </Provider>,
     );
     expect(widget).toHaveTextContent("10.0%");
-    expect(widget).toHaveTextContent("Stale");
+    expect(widget).toHaveAccessibleDescription(/Stale/);
+    expect(widget.querySelector("header")).toBeNull();
+    expect(store.getState().piRpc.sessions.A.contextComposition?.state).toBe("stale");
     view.rerender(
       <Provider store={store}>
         <Consumer />
@@ -306,7 +317,10 @@ describe("selected-session context data and presentation", () => {
     });
     await tick();
     expect(transport.send).toHaveBeenCalledTimes(4);
-    expect(screen.getByRole("region", { name: "Context composition" })).toHaveTextContent("Stale");
+    const widget = screen.getByRole("region", { name: "Context composition" });
+    expect(widget).toHaveAccessibleDescription(/Stale/);
+    expect(widget.querySelector("header")).toBeNull();
+    expect(store.getState().piRpc.sessions.A.contextComposition?.state).toBe("stale");
     vi.spyOn(document, "hidden", "get").mockReturnValue(false);
     act(() => document.dispatchEvent(new Event("visibilitychange")));
     await act(async () => {
