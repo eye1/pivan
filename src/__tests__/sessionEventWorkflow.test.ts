@@ -155,6 +155,7 @@ function fixture(overrides: Partial<SessionEffects> = {}, cockpitSessionId: numb
     cockpitSessionRemoved: record("cockpitSessionRemoved"),
     diffRecordsClearedForSession: record("diffRecordsClearedForSession"),
     clearActivity: record("clearActivity"),
+    sessionIdentityChanged: record("sessionIdentityChanged"),
     sessionPathUpdated: record("sessionPathUpdated"),
   };
   let probeSequence = 0;
@@ -262,6 +263,28 @@ function reply(f: ReturnType<typeof fixture>, responseId: unknown, data: unknown
 }
 
 describe("session event application workflow", () => {
+  it("invalidates the activity identity epoch on confirmed same-path Resume, never cancelled navigation", async () => {
+    const f = await timingFixture(false);
+    f.store.dispatch(
+      piRpcSlice.actions.activityHistoryRequested({
+        sessionId: "s1",
+        requestId: "old-read",
+        sessionPath: "/saved",
+      }),
+    );
+    const response = {
+      sessionId: "s1",
+      command: "switch_session",
+      success: true,
+      data: { cancelled: true },
+    };
+    f.handlers.handleResponse!(response);
+    expect(f.session().activityHistoryRequest?.requestId).toBe("old-read");
+    f.handlers.handleResponse!({ ...response, data: { cancelled: false } });
+    expect(f.session().activityHistoryRequest).toBeUndefined();
+    expect(f.session().activityRange).toBeUndefined();
+    f.workflow.dispose();
+  });
   it.each(["before", "after", "none"])(
     "correlates handled input with extension activity %s acknowledgment",
     async (extension) => {

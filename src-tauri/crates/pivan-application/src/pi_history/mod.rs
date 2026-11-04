@@ -14,6 +14,10 @@ pub trait HistoryCursor {
     fn advance(&mut self) -> Option<(usize, Option<String>)>;
     fn project(&mut self) -> Vec<Value>;
     fn index_tool_calls(&mut self);
+    /// Minimal original timestamp/ancestry facts, never display fallback timestamps.
+    fn activity_range_entry(&self, _has_activity: bool) -> Option<Value> {
+        None
+    }
     fn resume_settings_entry(&self) -> Option<Value> {
         None
     }
@@ -37,17 +41,38 @@ pub fn load_session_activity(
     let mut cursor = store.open(path)?;
     let mut entries = Vec::new();
     let mut setting_entries = Vec::new();
+    let mut range_entries = Vec::new();
+    let mut reached_cut = stop_message_id.is_none();
+    let mut range_supported = true;
     while let Some((_, message_id)) = cursor.advance() {
         if let Some(entry) = cursor.resume_settings_entry() {
             setting_entries.push(entry);
         }
         let should_stop =
             stop_message_id.is_some_and(|id| id == message_id.as_deref().unwrap_or(""));
-        entries.extend(cursor.project());
+        let projected = cursor.project();
+        // Origin companions are not wall-clock activity.
+        let has_activity = projected
+            .iter()
+            .any(|entry| entry["type"] != "tool-log-origin");
+        if let Some(fact) = cursor.activity_range_entry(has_activity) {
+            range_entries.push(fact);
+        } else {
+            range_supported = false;
+        }
+        entries.extend(projected);
         if should_stop {
+            reached_cut = true;
             break;
         }
     }
+    let activity_range = range_supported.then(|| {
+        pivan_domain::pi_history::activity_range::derive(
+            &range_entries,
+            stop_message_id,
+            reached_cut,
+        )
+    });
     let entries = pivan_domain::pi_history::origin::attach_origins(entries);
     let edit_entries = if max_entries == 0 {
         Vec::new()
@@ -55,7 +80,7 @@ pub fn load_session_activity(
         resumed_edit_activity_entries(&entries)
     };
     Ok(
-        serde_json::json!({"sessionPath": path.to_string_lossy(), "entries": bounded_session_activity_entries(entries, max_entries), "editEntries": edit_entries, "savedSettings": pivan_domain::pi_history::saved_session_settings(&setting_entries)}),
+        serde_json::json!({"sessionPath": path.to_string_lossy(), "entries": bounded_session_activity_entries(entries, max_entries), "editEntries": edit_entries, "activityRange": activity_range, "savedSettings": pivan_domain::pi_history::saved_session_settings(&setting_entries)}),
     )
 }
 

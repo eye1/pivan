@@ -284,6 +284,7 @@ function publishStateResponse(
     cost?: number;
     messageCount?: number;
     sessionName?: string;
+    sessionId?: unknown;
     sessionFile?: unknown;
     isStreaming?: boolean;
     isCompacting?: boolean;
@@ -298,6 +299,9 @@ function publishStateResponse(
         typeof state?.sessionFile === "string" && state.sessionFile.trim()
           ? state.sessionFile
           : null,
+      ...(typeof state.sessionId === "string" && state.sessionId.trim()
+        ? { savedSessionId: state.sessionId }
+        : {}),
     });
   }
   publishCurrentModel(state?.model, present);
@@ -437,8 +441,13 @@ export function handlePiRpcResponse({
     command === "clone" ||
     command === "fork"
   ) {
+    if (isRecord(data) && data.cancelled === true) return;
     if (command === "new_session" || command === "clone" || command === "fork") {
       facts.clearActivity(sessionId);
+    } else {
+      // Even same-path Resume invalidates pending reads from the preceding
+      // native identity-command epoch; new history must be recomputed.
+      facts.sessionIdentityChanged(sessionId);
     }
     present({ kind: "currentModel", value: null, contextWindow: null });
     present({ kind: "sessionNameChanging" });

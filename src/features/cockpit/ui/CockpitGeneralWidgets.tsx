@@ -5,7 +5,7 @@ import type { PiRpcActivityEntry } from "../../../shared/piActivity";
 import type { PiSessionTiming } from "../../../shared/piSessionTiming";
 import type { AiSessionContext } from "../../../shared/aiSessionContext";
 import {
-  deriveSessionElapsed,
+  deriveSessionRangeElapsed,
   type PiSessionStatusSnapshot,
 } from "../../../shared/piSessionStatus";
 import {
@@ -36,6 +36,7 @@ function formatLongestToolCallsShownLabel(
 export function CockpitGeneralWidgets({
   piRpcActivityLog,
   activityAvailable = true,
+  activityRange,
   piSessionStatusSnapshot,
   responseMeasurement,
   contextComposition,
@@ -47,6 +48,7 @@ export function CockpitGeneralWidgets({
 }: {
   piRpcActivityLog: PiRpcActivityEntry[];
   activityAvailable?: boolean;
+  activityRange?: import("../../../shared/piActivity").PiSessionActivityRange | null;
   piSessionStatusSnapshot: PiSessionStatusSnapshot;
   responseMeasurement?: PiResponseObservation | null;
   contextComposition?: import("../../../shared/contextComposition").ContextComposition | null;
@@ -64,7 +66,7 @@ export function CockpitGeneralWidgets({
   const largestFileReads = deriveLargestExactFileReads(piRpcActivityLog, null);
   const largestToolResults = deriveLargestExactToolResults(piRpcActivityLog, 10);
   const failedToolCalls = aiSessionContext.failedToolCalls;
-  const sessionElapsed = deriveSessionElapsed(piRpcActivityLog);
+  const sessionElapsed = deriveSessionRangeElapsed(activityRange);
   const contextLoads = sortContextLoadsByReadSize(aiSessionContext.contextLoads);
   const contextLoadTotalSize = aiSessionContext.contextLoadTotalSize;
   const longestToolCallsShownLabel = formatLongestToolCallsShownLabel(

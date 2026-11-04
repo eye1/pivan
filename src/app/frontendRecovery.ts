@@ -215,13 +215,16 @@ export function startFrontendRecovery(store: Store) {
                   }),
                 );
               const runtime = attachment.runtime;
-              publishResumedSessionHistory({
-                dispatch: store.dispatch,
-                rpcSessionId: sessionId,
-                cockpitSessionId,
-                history: attachment.history,
-                workspaceRoot,
-              });
+              if (
+                !publishResumedSessionHistory({
+                  dispatch: store.dispatch,
+                  rpcSessionId: sessionId,
+                  cockpitSessionId,
+                  history: attachment.history,
+                  workspaceRoot,
+                })
+              )
+                throw new Error("Obsolete frontend history identity");
               // Native current facts are sampled at the original-entry fence. The
               // preceding runtime metadata read may predate a completed settlement.
               const compacting = attachment.compacting;

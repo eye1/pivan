@@ -161,7 +161,10 @@ export function SessionIndicatorSet({
         {sessionCost === null ? "—" : `$${sessionCost.toFixed(2)}`}
       </span>
       {elapsed ? (
-        <span className={style.elapsed} title="Elapsed session activity time">
+        <span
+          className={style.elapsed}
+          title="Complete applicable session activity span, from first to last credible activity; not measured work."
+        >
           Elapsed {elapsed.label}
         </span>
       ) : null}

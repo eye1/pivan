@@ -199,6 +199,7 @@ interface RenderOptions {
   onRename?: (name: string) => void;
   isActive?: boolean;
   activityLog?: PiRpcActivityEntry[];
+  activityRange?: import("../shared/piActivity").PiSessionActivityRange | null;
   currentModel?: string;
   contextWindow?: number;
   currentThinkingLevel?: string;
@@ -219,6 +220,7 @@ function createPanelStore(opts: RenderOptions = {}) {
           contextWindow: opts.contextWindow,
           currentThinkingLevel: opts.currentThinkingLevel,
           activityLog,
+          activityRange: opts.activityRange,
           activeQuestion: null,
           error: null,
         },
@@ -1526,15 +1528,23 @@ describe("PiHarnessPanel — status bar", () => {
     expect(screen.queryByText(/^Elapsed /)).toBeNull();
   });
 
-  it("shows the elapsed indicator derived from the session activity log", () => {
+  it("shows session-wide elapsed independently of the truncated activity log", () => {
     renderPanel({
+      activityRange: {
+        sessionId: "saved",
+        stopMessageId: null,
+        complete: true,
+        startMs: 1000,
+        endMs: 54_627_787,
+        activityCount: 2400,
+      },
       activityLog: [
         { type: "status", status: "connected", ts: 1_000 },
         { type: "user-input", text: "hello", ts: 10_000 },
       ],
     });
 
-    expect(screen.getByText("Elapsed 9s")).toBeDefined();
+    expect(screen.getByText("Elapsed 15h 10m")).toBeDefined();
   });
 
   it("hides the elapsed indicator when only one reliable timestamp exists", () => {

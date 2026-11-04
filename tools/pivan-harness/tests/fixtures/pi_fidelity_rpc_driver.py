@@ -23,19 +23,25 @@ def main():
     identity = str(uuid.uuid4())
     name = "Pi fidelity fixture"
     active = False
+    parent_id = None
 
     def emit(event):
         print(json.dumps(event), flush=True)
 
     def persist(message):
+        nonlocal parent_id
+        entry_id = str(uuid.uuid4())
         with session.open("a") as file:
-            file.write(json.dumps({"type": "message", "id": str(uuid.uuid4()), "parentId": None,
+            file.write(json.dumps({"type": "message", "id": entry_id, "parentId": parent_id,
                                    "timestamp": datetime.now(timezone.utc).isoformat(), "message": message}) + "\n")
+        parent_id = entry_id
 
     if not session.exists():
         session.write_text(json.dumps({"type": "session", "version": 3, "id": identity, "cwd": str(workspace)}) + "\n")
     else:
-        identity = json.loads(session.read_text().splitlines()[0])["id"]
+        original = [json.loads(line) for line in session.read_text().splitlines()]
+        identity = original[0]["id"]
+        parent_id = original[-1].get("id") if len(original) > 1 else None
     model = {"id": "smoke", "provider": "fixture", "name": "Offline fidelity fixture", "contextWindow": 200000}
     for line in sys.stdin:
         request = json.loads(line)
@@ -51,6 +57,8 @@ def main():
                 raise ValueError("Foreign fidelity saved session")
             session = candidate
             identity = header["id"]
+            original = [json.loads(line) for line in session.read_text().splitlines()[1:]]
+            parent_id = original[-1].get("id") if original else None
             active = False
         elif kind == "get_entries":
             data = {"entries": [json.loads(line) for line in session.read_text().splitlines()[1:]]}

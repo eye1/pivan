@@ -1,10 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import type {
-  PiRpcActivityEntry,
-  PiRpcActivityHydrateRef,
-  PiRpcHydratableActivityEntry,
-} from "../shared/piActivity";
+import type { PiRpcActivityHydrateRef, PiRpcHydratableActivityEntry } from "../shared/piActivity";
 import type {
   AvailableModel,
   AvailableThinkingLevelsResponse,
@@ -341,21 +337,11 @@ export function piRpcResolveSessionPath(sessionPath?: string | null): Promise<st
 export function piRpcLoadSessionActivity(
   sessionPath: string,
   stopMessageId?: string,
-): Promise<{
-  sessionPath: string;
-  entries: PiRpcActivityEntry[];
-  editEntries?: PiRpcActivityEntry[];
-  savedSettings?: { model: { provider: string; id: string } | null; thinkingLevel: string | null };
-}> {
-  return invoke<{
-    sessionPath: string;
-    entries: PiRpcActivityEntry[];
-    editEntries?: PiRpcActivityEntry[];
-    savedSettings?: {
-      model: { provider: string; id: string } | null;
-      thinkingLevel: string | null;
-    };
-  }>("pi_rpc_load_session_activity", { sessionPath, stopMessageId: stopMessageId ?? null });
+): Promise<import("../shared/piActivity").PiSessionHistory> {
+  return invoke<import("../shared/piActivity").PiSessionHistory>("pi_rpc_load_session_activity", {
+    sessionPath,
+    stopMessageId: stopMessageId ?? null,
+  });
 }
 
 export function piRpcHydrateActivityEntry(

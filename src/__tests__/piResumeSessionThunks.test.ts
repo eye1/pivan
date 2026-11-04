@@ -1,21 +1,34 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { configureStore, isAction } from "@reduxjs/toolkit";
+import { store as rootStore } from "../store/store";
+import type { RootState } from "../store/store";
 import type { WorkspaceSummary } from "../types";
 import type { PiResumeSessionSummary } from "../types/piRpc";
 import type { AppDispatch } from "../store/store";
 import type { ResumedCockpitState } from "../lib/cockpitResume";
 import { deriveResumedCockpitStateFromPiActivity } from "../lib/cockpitResume";
 import { inferTaskForResumedPiSession } from "../lib/piSessionTaskInference";
-import { piRpcLoadSessionActivity } from "../services/piRpc";
-import { activityLoaded } from "../features/session-interaction/state/piRpcSlice";
+import { piRpcLoadSessionActivity, piRpcSendRawAndWaitForResponsePayload } from "../services/piRpc";
+import {
+  activityLoaded,
+  activityHistoryRequested,
+  piRpcSlice,
+} from "../features/session-interaction/state/piRpcSlice";
 import { sessionActivityLoaded } from "../store/slices/harnessSlice";
 import { sessionCleared } from "../store/slices/sessionsSlice";
 import { diffRecordsUpserted } from "../store/slices/diffRecordsSlice";
 import { processTaskActivatedForLivePiRpcSession } from "../store/thunks/harnessThunks";
-import { loadSelectedResumeSessionState } from "../store/thunks/piResumeSessionThunks";
+import {
+  forkAndPublishSessionHistory,
+  loadSelectedResumeSessionState,
+} from "../store/thunks/piResumeSessionThunks";
 
 const activationThunk = vi.hoisted(() => vi.fn());
 
-vi.mock("../services/piRpc", () => ({ piRpcLoadSessionActivity: vi.fn() }));
+vi.mock("../services/piRpc", () => ({
+  piRpcLoadSessionActivity: vi.fn(),
+  piRpcSendRawAndWaitForResponsePayload: vi.fn(),
+}));
 vi.mock("../lib/piSessionTaskInference", () => ({ inferTaskForResumedPiSession: vi.fn() }));
 vi.mock("../lib/cockpitResume", () => ({ deriveResumedCockpitStateFromPiActivity: vi.fn() }));
 vi.mock("../store/thunks/harnessThunks", () => ({
@@ -30,9 +43,17 @@ const unwrapActivation = vi.fn<() => Promise<void>>();
 
 // Record the orchestration's dispatch boundary, not the activation thunk's internals.
 // Only its dispatch result exposes unwrap; plain action dispatch returns the action.
-const dispatch = vi.fn((action: unknown) =>
-  action === activationThunk ? { unwrap: unwrapActivation } : action,
-);
+let historyStore = configureStore({ reducer: { piRpc: piRpcSlice.reducer } });
+const dispatch = vi.fn((action: unknown): unknown => {
+  if (action === activationThunk) return { unwrap: unwrapActivation };
+  if (typeof action === "function")
+    return (action as (dispatch: AppDispatch, getState: () => RootState) => unknown)(
+      dispatch as AppDispatch,
+      () => ({ ...rootStore.getState(), ...historyStore.getState() }),
+    );
+  if (isAction(action)) historyStore.dispatch(action);
+  return action;
+});
 
 const session: PiResumeSessionSummary = {
   id: "saved-session",
@@ -42,7 +63,15 @@ const session: PiResumeSessionSummary = {
 };
 const workspace: WorkspaceSummary = { root: "/workspace", epics: [], repos: [] };
 const history: Awaited<ReturnType<typeof piRpcLoadSessionActivity>> = {
-  sessionPath: "/sessions/returned.jsonl",
+  sessionPath: session.path,
+  activityRange: {
+    sessionId: "saved-session",
+    stopMessageId: null,
+    complete: true,
+    startMs: 1000,
+    endMs: 2000,
+    activityCount: 2,
+  },
   entries: [{ type: "user-input", text: "Restore my work", ts: 1000 }],
 };
 const inferredTask: NonNullable<ReturnType<typeof inferTaskForResumedPiSession>> = {
@@ -103,6 +132,8 @@ const historyAction = activityLoaded({
   sessionId: input.rpcSessionId,
   entries: history.entries,
   sessionPath: history.sessionPath,
+  activityRange: history.activityRange,
+  requestId: expect.any(String),
 });
 
 function deferred<T>() {
@@ -114,7 +145,14 @@ function deferred<T>() {
 }
 
 function dispatched() {
-  return dispatch.mock.calls.map(([action]) => action);
+  // Query thunks and the pending-read token are bookkeeping, not published history.
+  return dispatch.mock.calls
+    .map(([action]) => action)
+    .filter(
+      (action) =>
+        action === activationThunk ||
+        (typeof action !== "function" && !activityHistoryRequested.match(action)),
+    );
 }
 
 function expectNoCockpitWork() {
@@ -126,6 +164,9 @@ function expectNoCockpitWork() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  historyStore = configureStore({ reducer: { piRpc: piRpcSlice.reducer } });
+  historyStore.dispatch(piRpcSlice.actions.sessionConnecting(input.rpcSessionId));
+  historyStore.dispatch(piRpcSlice.actions.sessionConnected(input.rpcSessionId));
   loadHistory.mockResolvedValue(history);
   inferTask.mockReturnValue(inferredTask);
   deriveState.mockReturnValue(resumed);
@@ -133,7 +174,57 @@ beforeEach(() => {
 });
 
 describe("loadSelectedResumeSessionState", () => {
-  it("does no work while history is pending, then publishes the returned history path", async () => {
+  it("loads the confirmed fork path only after native success and rejects late fork history", async () => {
+    const send = vi.mocked(piRpcSendRawAndWaitForResponsePayload);
+    send.mockResolvedValueOnce({
+      sessionId: input.rpcSessionId,
+      command: "fork",
+      success: true,
+      data: { cancelled: false },
+    });
+    send.mockResolvedValueOnce({
+      sessionId: input.rpcSessionId,
+      command: "get_state",
+      success: true,
+      data: { sessionFile: session.path, sessionId: "saved-session" },
+    });
+    const pending = deferred<typeof history>();
+    loadHistory.mockReturnValueOnce(pending.promise);
+    let current = true;
+    const fork = forkAndPublishSessionHistory({
+      ...input,
+      entryId: "m-cut",
+      isCurrent: () => current,
+    });
+    await vi.waitFor(() => expect(loadHistory).toHaveBeenCalledWith(session.path));
+    expect(send.mock.calls[0][2]).toEqual(["fork", "session_branch"]);
+    expect(send.mock.calls[1][2]).toEqual(["get_state"]);
+    current = false;
+    pending.resolve(history);
+    expect(await fork).toBeNull();
+    expect(dispatched().filter(activityLoaded.match)).toEqual([]);
+    expectNoCockpitWork();
+  });
+  it("rejects foreign returned paths and superseded reads before publishing any cockpit facts", async () => {
+    const before = historyStore.getState().piRpc.sessions[input.rpcSessionId].activityLog;
+    loadHistory.mockResolvedValue({ ...history, sessionPath: "/foreign.jsonl" });
+    await loadSelectedResumeSessionState(input);
+    expect(historyStore.getState().piRpc.sessions[input.rpcSessionId].activityLog).toEqual(before);
+    expectNoCockpitWork();
+    dispatch.mockClear();
+    const pending = deferred<typeof history>();
+    loadHistory.mockReturnValueOnce(pending.promise).mockResolvedValueOnce(history);
+    const old = loadSelectedResumeSessionState(input);
+    await loadSelectedResumeSessionState(input);
+    const publishedCount = dispatched().filter(activityLoaded.match).length;
+    pending.resolve({ ...history, entries: [{ type: "text", delta: "obsolete", ts: 3000 }] });
+    await old;
+    expect(dispatched().filter(activityLoaded.match)).toHaveLength(publishedCount);
+    expect(historyStore.getState().piRpc.sessions[input.rpcSessionId].activityRange).toEqual(
+      history.activityRange,
+    );
+  });
+  it("publishes no history while pending, then atomically publishes the requested path and range", async () => {
     const pending = deferred<typeof history>();
     loadHistory.mockReturnValue(pending.promise);
 

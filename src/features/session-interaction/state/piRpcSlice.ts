@@ -35,6 +35,13 @@ import {
   type PiTimingState,
 } from "./piSessionTimingState";
 import { recordToolExecution } from "./piToolExecutionState";
+import {
+  acceptActivityHistory,
+  observeActivityBoundary,
+  requestActivityHistory,
+  resetActivityIdentity,
+  type PiActivityRangeState,
+} from "./piSessionActivityRangeState";
 import { receiveToolResult, type CompletedToolResult } from "./piToolResultState";
 import {
   requestThinkingCapabilities,
@@ -62,7 +69,8 @@ export type { PiRpcActivityEntry } from "../../../shared/piActivity";
 type UserInputPayload = { sessionId: string; text: string; imageCount?: number };
 
 export type PiRpcSessionState = ContextFacts &
-  PiTimingState & {
+  PiTimingState &
+  PiActivityRangeState & {
     sessionId: string;
     connectionGeneration?: number;
     toolBoundaryGuard?: PiToolBoundaryGuardState;
@@ -132,6 +140,9 @@ function identifyMessage(
 }
 
 function addActivity(session: PiRpcSessionState, entry: PiRpcActivityEntry): void {
+  // Connection/liveness/diagnostic status text is not new activity. In
+  // particular a metadata refresh saying "still active" cannot extend elapsed.
+  if (entry.type !== "status") observeActivityBoundary(session, entry.ts);
   session.activityLog.push(identifyMessage(session, entry));
   session.activityLog = trimAndCompactActivity(session.activityLog);
 }
@@ -144,6 +155,14 @@ export const piRpcSlice = createSlice({
   reducers: {
     ...timingReducers,
     sessionConnecting: startSessionConnection,
+    activityHistoryRequested: requestActivityHistory,
+    sessionActivityIdentityChanged(state, action: PayloadAction<string>) {
+      const session = state.sessions[action.payload];
+      if (session) {
+        resetActivityIdentity(session);
+        session.activityRuntimeSessionId = undefined;
+      }
+    },
 
     toolBoundaryGuardRequested: requestToolBoundaryGuard,
     toolBoundaryGuardSettled: settleToolBoundaryGuard,
@@ -341,6 +360,7 @@ export const piRpcSlice = createSlice({
         !lastEntry.hydrateRef
       ) {
         lastEntry.delta += delta;
+        if (delta.length) observeActivityBoundary(session, Date.now());
       } else {
         addActivity(session, {
           type: "text",
@@ -368,6 +388,7 @@ export const piRpcSlice = createSlice({
         !lastEntry.hydrateRef
       ) {
         lastEntry.delta += delta;
+        if (delta.length) observeActivityBoundary(session, Date.now());
       } else {
         addActivity(session, {
           type: "thinking",
@@ -414,6 +435,7 @@ export const piRpcSlice = createSlice({
         failure &&
         session.error?.replace(/^Error:\s*/i, "") === failure.replace(/^Error:\s*/i, "");
       if (outcomeKey) session.lastAssistantOutcomeKey = outcomeKey;
+      observeActivityBoundary(session, Date.now());
       session.activityLog = finalizeAssistantMessage(
         session.activityLog,
         action.payload,
@@ -458,6 +480,7 @@ export const piRpcSlice = createSlice({
           ? `${input.slice(0, STREAMING_TOOL_ARGS_PREVIEW_CHARS)}…`
           : input;
       if (existing) {
+        observeActivityBoundary(state.sessions[sid], Date.now());
         existing.partialArgs = previewInput;
         existing.name = name || existing.name;
         existing.ts = Date.now();
@@ -536,6 +559,7 @@ export const piRpcSlice = createSlice({
         } else {
           delete existing.sessionContent;
         }
+        observeActivityBoundary(session, Date.now());
         existing.content = previewContent;
         if (origin) existing.origin = origin;
         existing.toolName = toolName ?? existing.toolName;
@@ -646,6 +670,7 @@ export const piRpcSlice = createSlice({
       const matched = state.sessions[sid].activeQuestion?.id === id;
       state.sessions[sid].activeQuestion = null;
       observeQuestionAnswer(state.sessions[sid], id, matched);
+      if (matched) observeActivityBoundary(state.sessions[sid], Date.now());
     },
 
     userInputSent({ sessions: byId }, action: PayloadAction<UserInputPayload>) {
@@ -745,7 +770,11 @@ export const piRpcSlice = createSlice({
 
     sessionPathUpdated(
       state,
-      action: PayloadAction<{ sessionId: string; sessionPath: string | null }>,
+      action: PayloadAction<{
+        sessionId: string;
+        sessionPath: string | null;
+        savedSessionId?: string | null;
+      }>,
     ) {
       const { sessionId: sid, sessionPath } = action.payload;
       const session = state.sessions[sid];
@@ -757,6 +786,12 @@ export const piRpcSlice = createSlice({
       )
         session.responseMeasurement = undefined;
       replaceSessionPath(session, sessionPath);
+      if (action.payload.savedSessionId) {
+        const priorIdentity = session.activityRuntimeSessionId ?? session.activityRange?.sessionId;
+        if (priorIdentity && priorIdentity !== action.payload.savedSessionId)
+          resetActivityIdentity(session);
+        session.activityRuntimeSessionId = action.payload.savedSessionId;
+      }
     },
 
     activityLoaded(
@@ -765,10 +800,13 @@ export const piRpcSlice = createSlice({
         sessionId: string;
         entries: PiRpcActivityEntry[];
         sessionPath?: string | null;
+        activityRange?: import("../../../shared/piActivity").PiSessionActivityRange | null;
+        requestId?: string;
       }>,
     ) {
       const { sessionId: sid, entries, sessionPath } = action.payload;
-      if (!state.sessions[sid]) return;
+      if (!state.sessions[sid] || !acceptActivityHistory(state.sessions[sid], action.payload))
+        return;
       state.sessions[sid].activityGeneration = (state.sessions[sid].activityGeneration ?? 0) + 1;
       const retainedNative = new Map<string, number>();
       if (
@@ -814,7 +852,7 @@ export const piRpcSlice = createSlice({
         }),
       );
       state.sessions[sid].error = null;
-      if (sessionPath) replaceSessionPath(state.sessions[sid], sessionPath);
+      if (sessionPath) replaceSessionPath(state.sessions[sid], sessionPath, true);
     },
 
     activityHydrateRefsRestored(
@@ -827,7 +865,8 @@ export const piRpcSlice = createSlice({
     ) {
       const { sessionId: sid, entries, sessionPath } = action.payload;
       const session = state.sessions[sid];
-      if (!session) return;
+      if (!session || (session.activeSessionPath && sessionPath !== session.activeSessionPath))
+        return;
       session.activityLog = restoreHydrateRefsFromDurableActivity(session.activityLog, entries);
       if (sessionPath) replaceSessionPath(session, sessionPath);
     },
@@ -841,9 +880,16 @@ export const piRpcSlice = createSlice({
     thinkingCapabilitiesReceived: receiveThinkingCapabilities,
     thinkingCapabilitiesUnavailable: thinkingCapabilitiesFailed,
 
-    clearActivity(state, action: PayloadAction<string>) {
-      const sid = action.payload;
+    clearActivity(
+      state,
+      action: PayloadAction<string | { sessionId: string; identityChanged: true }>,
+    ) {
+      const sid = typeof action.payload === "string" ? action.payload : action.payload.sessionId;
       if (!state.sessions[sid]) return;
+      if (typeof action.payload !== "string") {
+        resetActivityIdentity(state.sessions[sid]);
+        state.sessions[sid].activityRuntimeSessionId = undefined;
+      }
       state.sessions[sid].activityGeneration = (state.sessions[sid].activityGeneration ?? 0) + 1;
       state.sessions[sid].activityLog = [];
       state.sessions[sid].error = null;
@@ -900,6 +946,8 @@ export const {
   initialPromptSent,
   sessionPathUpdated,
   activityLoaded,
+  activityHistoryRequested,
+  sessionActivityIdentityChanged,
   activityHydrateRefsRestored,
   compactHydrationStarted,
   compactHydrationSucceeded,

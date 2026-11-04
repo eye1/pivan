@@ -379,7 +379,7 @@ matching live RPC/path/native-generation identities. Open clock boundaries never
 survive: uncaptured/reset gaps remain unmeasured and pending Idle is not completion.
 This same-native checkpoint adds no disk/localStorage state or measurement accumulator.
 T1527's separate numeric timing sidecar restores trustworthy saved-session coverage on
-explicit Resume, not navigation; Unknown remains a derived retained-Total remainder.
+explicit Resume, not navigation; Unknown remains a derived session-activity-Total remainder.
 No drafts or physical file tabs reopen, no replacement worker is
 started, and full native restart remains blank. Recovery also suppresses automatic
 naming and pre-reset publication/start effects; native authority stays unchanged.

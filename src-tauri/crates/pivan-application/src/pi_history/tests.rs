@@ -43,6 +43,58 @@ impl HistoryCursor for Cursor {
     fn index_tool_calls(&mut self) {}
 }
 #[test]
+fn activity_range_uses_one_cursor_pass_before_display_tail() {
+    use std::cell::Cell;
+    struct LongHistory<'a> {
+        opens: Cell<usize>,
+        advances: &'a Cell<usize>,
+    }
+    struct LongCursor<'a> {
+        position: usize,
+        advances: &'a Cell<usize>,
+    }
+    impl<'a> HistoryRead for LongHistory<'a> {
+        type Cursor = LongCursor<'a>;
+        fn open(&self, _: &Path) -> Result<LongCursor<'a>, String> {
+            self.opens.set(self.opens.get() + 1);
+            Ok(LongCursor {
+                position: 0,
+                advances: self.advances,
+            })
+        }
+    }
+    impl HistoryCursor for LongCursor<'_> {
+        fn advance(&mut self) -> Option<(usize, Option<String>)> {
+            if self.position == 3000 {
+                return None;
+            }
+            self.position += 1;
+            self.advances.set(self.advances.get() + 1);
+            Some((self.position, Some(format!("m{}", self.position))))
+        }
+        fn project(&mut self) -> Vec<Value> {
+            vec![serde_json::json!({"type":"text", "ts":self.position * 60_000})]
+        }
+        fn activity_range_entry(&self, _: bool) -> Option<Value> {
+            Some(serde_json::json!({"type":"message", "ts":self.position * 60_000}))
+        }
+        fn index_tool_calls(&mut self) {}
+    }
+    let advances = Cell::new(0);
+    let store = LongHistory {
+        opens: Cell::new(0),
+        advances: &advances,
+    };
+    let loaded = load_session_activity(&store, Path::new("authored"), 400, None).unwrap();
+    assert_eq!(store.opens.get(), 1);
+    assert_eq!(store.advances.get(), 3000);
+    assert_eq!(loaded["entries"].as_array().unwrap().len(), 400);
+    assert_eq!(loaded["activityRange"]["startMs"], 60_000);
+    assert_eq!(loaded["activityRange"]["endMs"], 180_000_000);
+    assert_eq!(loaded["activityRange"]["complete"], true);
+}
+
+#[test]
 fn history_is_retained_only_bounded_and_hydration_matches_line_or_identity() {
     let store = Records { fail: false };
     let full = load_session_activity(&store, Path::new("fixture"), 10, None).unwrap();
