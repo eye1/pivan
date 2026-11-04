@@ -132,11 +132,6 @@ export function CleanupSettingsSection() {
         including already-closed tasks. Saved changes apply on the next ordinary sweep; an in-flight
         sweep keeps its captured periods. Saving does not run cleanup or change its hourly schedule.
       </p>
-      <p className="app-setting-description">
-        Shortening a period can permanently delete existing resources at the next sweep. Reopen a
-        task before expiry to protect it. Deleted content may not be recoverable; local branch refs
-        are preserved.
-      </p>
       {projection.applying && (
         <p role="status">
           {projection.operation === "save" ? "Saving cleanup periods…" : "Loading cleanup periods…"}
