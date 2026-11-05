@@ -1,4 +1,5 @@
 """T1265 exact four-obligation capture; no live/provider decision substitution."""
+import copy
 import gzip
 import json
 from pathlib import Path
@@ -12,7 +13,21 @@ DATA = Path(__file__).with_name("current_ci_cohort.json.gz")
 
 def load():
     with gzip.open(DATA, "rt") as stream:
-        return json.load(stream)
+        data = json.load(stream)
+    # T1608: supplemental reconstructed provider envelopes, NOT new captures.
+    # The frozen zero-job cancellation predates canonical-workflow/attempt-jobs
+    # reads. Keep the capture bytes unchanged; explicitly supply those bindings
+    # for this replay rather than weakening production's positive proof.
+    prefix = "repos/eye1/pivan/actions"
+    responses = data["responses"]
+    def key(endpoint):
+        return json.dumps(["api", endpoint], separators=(",", ":"))
+    raw = responses[key(prefix + "/runs/37759808450")]["data"]
+    responses[key(prefix + f"/workflows/{raw['workflow_id']}")] = {"data": {
+        "id": raw["workflow_id"], "name": raw["name"], "path": raw["path"]}}
+    responses[key(prefix + "/runs/37759808450/attempts/1/jobs?per_page=100")] = copy.deepcopy(
+        responses[key(prefix + "/runs/37759808450/jobs?per_page=100")])
+    return data
 
 
 def setup(root, *, dataset=None):
