@@ -128,7 +128,8 @@ describe("Cockpit timing presentation", () => {
     ).toHaveLength(12);
     expect(widget.querySelectorAll(".cockpit-context-composition dt")).toHaveLength(1);
   });
-  it("omits provenance and toggles the timing note without moving metrics", () => {
+  it("omits provenance and samples the timing note without moving metrics", () => {
+    vi.useFakeTimers();
     const statistics = callStatisticsFixture();
     const props = { statistics, compactionCount: 2, userMessageCount: 4 };
     const timing = {
@@ -158,6 +159,7 @@ describe("Cockpit timing presentation", () => {
     view.rerender(
       <CockpitCallStatistics {...props} timing={timing} elapsed={{ ms: 40000, label: "40s" }} />,
     );
+    act(() => vi.advanceTimersByTime(10000));
     expect(metrics.textContent).toBe(originalText);
     expect(screen.getByLabelText("Timing breakdown").querySelector(".cockpit-timing-note")).toBe(
       note,
@@ -170,6 +172,7 @@ describe("Cockpit timing presentation", () => {
         elapsed={{ ms: 100000, label: "1m 40s" }}
       />,
     );
+    act(() => vi.advanceTimersByTime(10000));
     expect(document.querySelector(".cockpit-timing-note")).toBe(note);
     expect(note.textContent).toBe("");
     view.rerender(
@@ -444,7 +447,7 @@ describe("Cockpit timing presentation", () => {
       expect(screen.queryByRole("tooltip")).toBeNull();
     }
   });
-  it("discards stale disclosures on data changes/removal and cleans portal/listener/timer lifetime", () => {
+  it("updates valid disclosures in place, discards removal and cleans portal/listener/timer lifetime", () => {
     vi.useFakeTimers();
     const { rerender, unmount } = render(
       <CockpitTimingBreakdown totals={components(3000, 3000)} />,
@@ -455,10 +458,13 @@ describe("Cockpit timing presentation", () => {
       );
     reveal();
     expect(screen.getByRole("tooltip")).toHaveTextContent("Model stream · 3s (50.0%)");
+    const tooltip = screen.getByRole("tooltip");
     rerender(<CockpitTimingBreakdown totals={components(6000, 3000)} />);
-    expect(screen.queryByRole("tooltip")).toBeNull();
+    expect(screen.getByRole("tooltip")).toBe(tooltip);
+    expect(tooltip).toHaveTextContent("Model stream · 3s (33.3%)");
+    fireEvent.keyDown(document, { key: "Escape" });
     rerender(<CockpitTimingBreakdown totals={components(3000, 3000)} />);
-    expect(screen.queryByRole("tooltip")).toBeNull(); // Old data returning must not resurrect hover.
+    expect(screen.queryByRole("tooltip")).toBeNull(); // Dismissed data returning must not resurrect hover.
     reveal();
     rerender(<CockpitTimingBreakdown totals={components(3000, 1999)} />);
     expect(screen.queryByText("Model stream")).toBeNull();
@@ -476,6 +482,28 @@ describe("Cockpit timing presentation", () => {
     expect(document.querySelector('[role="tooltip"]')).toBeNull();
     fireEvent.keyDown(document, { key: "Escape" });
   });
+  it("discards unavailable categories and detached anchors without resurrecting disclosure", async () => {
+    const view = render(<CockpitTimingBreakdown totals={components(3000, 3000)} identity="a" />);
+    fireEvent.focus(screen.getByText("Model stream").parentElement!);
+    view.rerender(<CockpitTimingBreakdown totals={components(3000, NaN)} identity="a" />);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    view.rerender(<CockpitTimingBreakdown totals={components(3000, 3000)} identity="a" />);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    const anchor = document.querySelector('.cockpit-timing-slice[data-timing-category="stream"]')!;
+    fireEvent.mouseEnter(anchor);
+    await act(async () => {
+      // Changing two arcs to a single circle replaces the same-category SVG anchor.
+      view.rerender(<CockpitTimingBreakdown totals={components(0, 3000)} identity="a" />);
+    });
+    expect(anchor.isConnected).toBe(false);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    fireEvent.focus(screen.getByText("Model stream").parentElement!);
+    view.rerender(<CockpitTimingBreakdown totals={components(0, 3000)} identity="b" />);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    view.rerender(<CockpitTimingBreakdown totals={components(0, 3000)} identity="a" />);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+  });
+
   it("uses displayed-sum percentages for overrun/zero/missing Total and omits unsafe shares", () => {
     const view = render(
       <CockpitTimingBreakdown

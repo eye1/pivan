@@ -41,6 +41,8 @@ export function CockpitGeneralWidgets({
   responseMeasurement,
   contextComposition,
   timing,
+  timingIdentity,
+  timingBoundary,
   aiSessionContext,
   workspaceRoot,
   onOpenReadFile,
@@ -53,6 +55,8 @@ export function CockpitGeneralWidgets({
   responseMeasurement?: PiResponseObservation | null;
   contextComposition?: import("../../../shared/contextComposition").ContextComposition | null;
   timing?: PiSessionTiming | null;
+  timingIdentity?: string;
+  timingBoundary?: string;
   aiSessionContext: AiSessionContext;
   workspaceRoot: string | null;
   onOpenReadFile: (path: string) => void;
@@ -92,6 +96,12 @@ export function CockpitGeneralWidgets({
         userMessageCount={piSessionStatusSnapshot.sessionUserMessageCount}
         elapsed={sessionElapsed}
         timing={timing}
+        timingPresentation={{
+          identity: timingIdentity,
+          boundary: timingBoundary,
+          activityRange,
+          measurement: responseMeasurement?.measurement,
+        }}
         contextComposition={contextComposition}
         nohupCalls={nohupCalls}
         onInspectTool={onInspectTool}

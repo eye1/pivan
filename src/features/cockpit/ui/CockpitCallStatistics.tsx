@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useTimingPresentation } from "../hooks/useTimingPresentation";
+import type { TimingPresentationInput } from "../domain/timingPresentation";
 import type { NohupCalls } from "../domain/nohupCalls";
 import { CockpitTimingBreakdown } from "./CockpitTimingBreakdown";
 import { CockpitContextComposition } from "./CockpitContextComposition";
@@ -11,7 +12,7 @@ import {
   type PiSessionElapsed,
   type PiSessionUsage,
 } from "../../../shared/piSessionStatus";
-import { projectSessionTiming, type PiSessionTiming } from "../../../shared/piSessionTiming";
+import type { PiSessionTiming } from "../../../shared/piSessionTiming";
 
 /** Avg first alone rounds sub-hour seconds to tenths, carrying before splitting units. */
 function formatAverageFirstMs(ms: number): string {
@@ -34,6 +35,7 @@ export function CockpitCallStatistics({
   userMessageCount,
   elapsed,
   timing,
+  timingPresentation,
   contextComposition,
   nohupCalls,
   onInspectTool,
@@ -47,40 +49,14 @@ export function CockpitCallStatistics({
   userMessageCount?: number | null;
   elapsed?: PiSessionElapsed | null;
   timing?: PiSessionTiming | null;
+  timingPresentation?: Omit<TimingPresentationInput, "timing" | "elapsed">;
   contextComposition?: import("../../../shared/contextComposition").ContextComposition | null;
 }) {
-  const element = useRef<HTMLElement>(null);
-  const [now, setNow] = useState(() => Date.now());
-  const ticking = Boolean(timing?.phase && timing.phase !== "idle");
-  useEffect(() => {
-    if (!ticking) return;
-    let visible = typeof IntersectionObserver === "undefined";
-    let timer: ReturnType<typeof setInterval> | undefined;
-    const update = () => {
-      clearInterval(timer);
-      timer = undefined;
-      if (visible && !document.hidden) {
-        setNow(Date.now());
-        timer = setInterval(() => setNow(Date.now()), 250);
-      }
-    };
-    const observer =
-      typeof IntersectionObserver === "undefined"
-        ? null
-        : new IntersectionObserver(([entry]) => {
-            visible = entry.isIntersecting;
-            update();
-          });
-    if (element.current) observer?.observe(element.current);
-    document.addEventListener("visibilitychange", update);
-    update();
-    return () => {
-      clearInterval(timer);
-      observer?.disconnect();
-      document.removeEventListener("visibilitychange", update);
-    };
-  }, [ticking]);
-  const totals = timing?.observed === false ? null : projectSessionTiming(timing, now);
+  const { element, sample, onInteractionChange } = useTimingPresentation({
+    ...timingPresentation,
+    timing,
+    elapsed,
+  });
   const cacheHitRate = deriveCacheHitRate(usage);
   const s = statistics?.summary;
   const nohupTarget = nohupCalls?.mostRecentId;
@@ -190,7 +166,13 @@ export function CockpitCallStatistics({
             </dl>
           )}
         </div>
-        <CockpitTimingBreakdown totals={totals} elapsed={elapsed} />
+        <CockpitTimingBreakdown
+          totals={sample.totals}
+          elapsed={sample.elapsed}
+          comparison={sample.comparison}
+          identity={timingPresentation?.identity}
+          onInteractionChange={onInteractionChange}
+        />
         <CockpitContextComposition sample={contextComposition} />
       </div>
     </section>

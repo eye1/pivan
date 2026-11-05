@@ -293,8 +293,10 @@ it("projects confirmed tool-union timing without the removed live-status row", a
     act(() => vi.advanceTimersByTime(1000));
     expect(statistics.textContent).not.toContain("Tool execute");
     expect(statistics.textContent).not.toContain("Model wait");
-    act(() => vi.advanceTimersByTime(1000));
-    expect(statistics.textContent).toContain("Model wait2s (100.0%)");
+    act(() => vi.advanceTimersByTime(8999));
+    expect(statistics.textContent).not.toContain("Model wait");
+    act(() => vi.advanceTimersByTime(1));
+    expect(statistics.textContent).toContain("Model wait10s (100.0%)");
     expect(store.getState().piRpc.sessions["rpc-1"].sessionTiming?.totals.tool).toBe(1250);
   } finally {
     cleanup();
