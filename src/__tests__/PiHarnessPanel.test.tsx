@@ -311,7 +311,7 @@ describe("connected response measurements", () => {
         bar.querySelectorAll(".pi-response-measurements summary"),
         (node) => node.textContent,
       ).join(""),
-    ).toBe("Executing 0sLast 20 tok/s");
+    ).toBe("Executing 0sLast ~20 tok/s");
     act(() =>
       store.dispatch(
         toolUseEnded({ sessionId: "s1", toolUseId: "one", content: "ok", isError: false }),
@@ -319,7 +319,7 @@ describe("connected response measurements", () => {
     );
     expect(bar.textContent).not.toContain("Executing");
     expect(bar.querySelector(".pi-response-measurements summary")?.textContent).toBe(
-      "Last 20 tok/s",
+      "Last ~20 tok/s",
     );
   });
   it("delivers session-owned measurements to the actual status bar without foreign leakage", async () => {
@@ -337,7 +337,7 @@ describe("connected response measurements", () => {
       ),
     );
     const bar = document.querySelector(".pi-status-bar");
-    expect(bar?.textContent).toContain("Live ~20 tok/s");
+    expect(bar?.textContent).toContain("Live ~36 tok/s");
     expect(bar?.textContent).not.toContain("Last ");
     expect(bar?.textContent).toContain("First 2.0s");
     expect(bar?.querySelector(".pi-status-primary .pi-response-measurements")).toBeTruthy();
@@ -371,10 +371,10 @@ describe("connected response measurements", () => {
       );
       expect(bar?.textContent).not.toContain("Live —");
       if (phase === "streaming") {
-        expect(bar?.textContent).toContain("Live ~20 tok/s");
+        expect(bar?.textContent).toContain("Live ~36 tok/s");
         expect(bar?.textContent).not.toContain("Last ");
       } else {
-        expect(bar?.textContent).toContain("Last 20 tok/s");
+        expect(bar?.textContent).toContain("Last ~20 tok/s");
         expect(bar?.textContent).not.toContain("Live ");
       }
       if (phase === "waiting") expect(bar?.textContent).toContain("Wait 4.5s");

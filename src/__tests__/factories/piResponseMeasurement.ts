@@ -3,6 +3,13 @@ import type { PiCallStatistics, PiResponseMeasurement } from "../../shared/piRes
 export function callStatisticsFixture(overrides: Partial<PiCallStatistics> = {}): PiCallStatistics {
   return {
     summary: {
+      answer: {
+        firstMsSum: 2500,
+        firstMeasuredCount: 2,
+        outputTokensSum: 100,
+        outputMsSum: 7000,
+        rateMeasuredCount: 2,
+      },
       calls: 5,
       retries: 2,
       completed: 2,
@@ -36,6 +43,7 @@ export function partialCoverageCallStatisticsFixture(): PiCallStatistics {
       failures: 1,
       interrupted: 0,
       pending: 0,
+      answer: { ...fixture.summary.answer!, firstMsSum: 2000 },
       firstMsSum: 2000,
       firstMeasuredCount: 2,
       rateMeasuredCount: 2,
@@ -51,14 +59,27 @@ export function measurementFixture(
     attempt: 2,
     phase: "streaming",
     elapsedMs: 4500,
+    outputElapsedMs:
+      overrides.firstMs === null
+        ? 0
+        : Math.max(0, (overrides.elapsedMs ?? 4500) - (overrides.firstMs ?? 2000)),
+    outputActive: overrides.firstMs !== null && (overrides.phase ?? "streaming") === "streaming",
     firstMs: 2000,
     lastMs: 4000,
-    samples: [
-      { atMs: 0, tokens: 0 },
-      { atMs: 2000, tokens: 40 },
-      { atMs: 4000, tokens: 90 },
-    ],
-    completed: { attempt: 1, durationMs: 5000, outputTokens: 100 },
+    samples:
+      overrides.firstMs === null
+        ? []
+        : [
+            { atMs: 0, tokens: 0 },
+            { atMs: 0, tokens: 40 },
+            { atMs: 2000, tokens: 90 },
+          ],
+    completed: {
+      attempt: 1,
+      durationMs: 5000,
+      outputTokens: 100,
+      answer: { firstMs: 2000, outputMs: 3000, outputTokens: 60 },
+    },
     retryAttempt: null,
     retryDelayMs: null,
     rateLimited: false,

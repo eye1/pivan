@@ -90,6 +90,58 @@ def main():
         emit({"type": "turn_start"})
         emit({"type": "queue_update", "steering": ["fixture"], "followUp": ["fixture"]})
         emit({"type": "queue_update", "steering": [], "followUp": []})
+        if text in ("timing-short", "timing-long", "timing-only"):
+            stamp = int(time.time() * 1000)
+            message = {"role": "assistant", "id": str(uuid.uuid4()), "timestamp": stamp,
+                       "content": [], "stopReason": "stop", "provider": "fixture", "model": "smoke"}
+            emit({"type": "message_start", "message": message})
+
+            def update(kind, delta="", **extra):
+                emit({"type": "message_update", "message": message,
+                      "assistantMessageEvent": {"type": kind, "delta": delta, "contentIndex": 0, **extra}})
+
+            time.sleep(1)  # known pre-output wait
+            update("thinking_start")
+            # Real supported queue facts provide semantic flushes even in a hidden
+            # WebView; assertions here prove event-driven DOM, not animation clocks.
+            for _ in range(20 if text == "timing-long" else 10):
+                update("thinking_delta", "Synthetic thinking. ")
+                emit({"type": "queue_update", "steering": [], "followUp": []})
+                time.sleep(0.25)
+            update("thinking_end")
+            if text != "timing-only":
+                update("text_start")
+                for _ in range(10):
+                    update("text_delta", "A measured answer burst. ")
+                    emit({"type": "queue_update", "steering": [], "followUp": []})
+                    time.sleep(0.3)
+                update("text_end")
+                call_id = str(uuid.uuid4())
+                call = {"type": "toolCall", "id": call_id, "name": "bash", "arguments": {"command": "echo synthetic-only"}}
+                update("toolcall_start", id=call_id, toolName="bash")
+                update("toolcall_delta", json.dumps(call["arguments"]))
+                time.sleep(2.5)
+                update("toolcall_end", toolCall=call)
+                message["content"] = [{"type": "thinking", "thinking": "Synthetic visible thinking."},
+                                      {"type": "text", "text": "A measured answer burst. " * 10}, call]
+            else:
+                message["content"] = [{"type": "thinking", "thinking": "Synthetic visible thinking."}]
+            message["usage"] = {"output": 999, "input": 0}  # deliberately not the answer numerator
+            emit({"type": "message_end", "message": message})
+            emit({"type": "turn_end", "message": message})
+            persist(message)
+            if text != "timing-only":
+                for tool_id in (call_id, call_id + "-overlap"):
+                    emit({"type": "tool_execution_start", "toolCallId": tool_id, "toolName": "bash", "args": call["arguments"]})
+                time.sleep(2.5)
+                content = [{"type": "text", "text": "Synthetic overlapping execution; never sum durations into wall time."}]
+                for tool_id in (call_id, call_id + "-overlap"):
+                    emit({"type": "tool_execution_end", "toolCallId": tool_id, "toolName": "bash", "result": {"content": content}, "isError": False, "durationMs": 2500})
+                    persist({"role": "toolResult", "toolCallId": tool_id, "toolName": "bash", "content": content,
+                             "isError": False, "durationMs": 2500, "timestamp": int(time.time() * 1000)})
+            active = False
+            emit({"type": "agent_settled", "aborted": False})
+            continue
         call_id = str(uuid.uuid4())
         call = {"type": "toolCall", "id": call_id, "name": "bash", "arguments": {"command": "echo offline-fixture"}}
         emit({"type": "message_update", "assistantMessageEvent": {"type": "toolcall_start", "contentIndex": 0, "id": call_id, "toolName": "bash"}})

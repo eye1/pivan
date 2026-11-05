@@ -848,6 +848,27 @@ button.task-inline-link {
   font-size: 11px;
 }
 
+.cockpit-activity-timing {
+  container-type: inline-size;
+}
+.cockpit-activity-timing .cockpit-timing {
+  justify-content: start;
+  padding-top: 0;
+  border-top: 0;
+}
+.cockpit-timing-coverage {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--text-soft);
+  font-size: 10px;
+}
+@container (max-width: 420px) {
+  .cockpit-activity-timing .cockpit-timing {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+  }
+}
+
 .cockpit-timing-chart {
   position: relative;
   display: grid;

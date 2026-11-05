@@ -15,6 +15,7 @@ import {
   sortContextLoadsByReadSize,
   type LargestFileReadRow,
 } from "../domain/cockpitGeneral";
+import { CockpitActivityTiming } from "./CockpitActivityTiming";
 import { CockpitCallStatistics } from "./CockpitCallStatistics";
 import { workspaceRelativePath } from "../../../utils";
 
@@ -105,6 +106,14 @@ export function CockpitGeneralWidgets({
         contextComposition={contextComposition}
         nohupCalls={nohupCalls}
         onInspectTool={onInspectTool}
+      />
+      <CockpitActivityTiming
+        timing={timing}
+        elapsed={sessionElapsed}
+        identity={timingIdentity}
+        boundary={timingBoundary}
+        activityRange={activityRange}
+        measurement={responseMeasurement?.measurement}
       />
       <div className="task-cockpit-general-grid" aria-label="General tab grouped session overview">
         <div

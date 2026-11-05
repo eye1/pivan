@@ -16,7 +16,6 @@ import {
   turnAborted,
 } from "../features/session-interaction/state/piRpcSlice";
 import { PiHarnessStatusBar } from "../features/session-interaction/ui/PiHarnessStatusBar";
-
 import { measurementFixture, callStatisticsFixture } from "./factories/piResponseMeasurement";
 import { CockpitCallStatistics } from "../features/cockpit/ui/CockpitCallStatistics";
 import { deriveSessionElapsed } from "../shared/piSessionStatus";
@@ -27,35 +26,42 @@ const labels = (measurement: PiResponseMeasurement, now = 1000) =>
   responseMeasurementLabels({ measurement, receivedAt: 1000 }, now);
 const texts = (measurement: PiResponseMeasurement, now = 1000) =>
   labels(measurement, now).map((s) => s.text);
+const metric = (name: string) => screen.getByText(name).nextElementSibling?.textContent;
+function statistics(
+  firstMsSum = 2500,
+  firstMeasuredCount = 2,
+  outputTokensSum = 100,
+  outputMsSum = 7000,
+  rateMeasuredCount = 2,
+) {
+  const fixture = callStatisticsFixture();
+  return {
+    ...fixture,
+    summary: {
+      ...fixture.summary,
+      answer: { firstMsSum, firstMeasuredCount, outputTokensSum, outputMsSum, rateMeasuredCount },
+    },
+  };
+}
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
 });
 
 describe("session statistics scalar projection", () => {
-  it("retains weighted rates and first-output average without overlapping duration descriptors", () => {
-    const base = callStatisticsFixture();
-    const statistics = {
-      ...base,
-      summary: {
-        ...base.summary,
-        pending: 0,
-        completed: 4,
-        failures: 1,
-        interrupted: 0,
-        firstMsSum: 2000,
-        firstMeasuredCount: 2,
-        rateMeasuredCount: 2,
-      },
-    };
+  it("uses weighted corrected sums, preserves other metrics/order and keeps legacy sums separate", () => {
+    const fixture = statistics(2000);
+    fixture.summary.firstMsSum = 7000; // legacy any-output data must not drive Avg first
+    fixture.summary.outputTokensSum = 99999; // provider output must not drive Output
+    const before = structuredClone(fixture);
     render(
       <CockpitCallStatistics
-        statistics={statistics}
+        statistics={fixture}
         cost={0.1}
         usage={{ input: 100, cacheRead: 300, cacheWrite: 100 }}
-        elapsed={{ ms: 125_000, label: "2m 05s" }}
+        elapsed={{ ms: 125000, label: "2m 05s" }}
         timing={{
-          totals: { idle: 78_000, wait: 3_660_000, stream: 37_600, tool: 999 },
+          totals: { idle: 78000, wait: 3660000, stream: 37600, tool: 999 },
           phase: null,
           boundaryAt: 1000,
           modelPhase: null,
@@ -63,74 +69,56 @@ describe("session statistics scalar projection", () => {
         }}
       />,
     );
-    expect(statistics.summary.firstMsSum / statistics.summary.firstMeasuredCount).toBe(1000);
-    expect(screen.queryByText("Measurement details")).toBeNull();
-    expect(screen.getByText("1s")).toBeTruthy();
-    expect(screen.queryByText("Total first")).toBeNull();
-    expect(screen.queryByText("Response")).toBeNull();
-    const widget = screen.getByLabelText("Session call statistics");
-    expect(screen.getByText("Avg first").parentElement?.textContent).toBe("Avg first1s");
-    expect(screen.getByText("Output").parentElement?.textContent).toBe("Output14.3 tok/s");
-    expect(screen.getByText("Avg first").parentElement?.title).toBe(
-      "Average wait for first output.",
-    );
-    expect(screen.getByText("Output").parentElement?.title).toBe(
-      "Effective output speed, including initial wait and pauses.",
-    );
-    expect(widget.textContent).not.toMatch(/\b2\/[45]\b/);
+    expect(metric("Avg first")).toBe("1s");
+    expect(metric("Output")).toBe("~14.3 tok/s");
+    expect(metric("Cost")).toBe("$0.10");
+    expect(metric("Cache hit")).toBe("60.0%");
     expect(
       Array.from(
-        widget.querySelectorAll(
-          ".cockpit-call-statistics-metrics dl > div, .cockpit-timing dl > div",
-        ),
-        (row) => [row.querySelector("dt")?.textContent, row.querySelector("dd")?.textContent],
+        document.querySelectorAll(".cockpit-call-statistics-metrics dt, .cockpit-timing dt"),
+        (n) => n.textContent,
       ),
     ).toEqual([
-      ["Cost", "$0.10"],
-      ["Cache hit", "60.0%"],
-      ["Calls", "5"],
-      ["Avg first", "1s"],
-      ["Output", "14.3 tok/s"],
-      ["Nohup calls", "—"],
-      ["Total", "2m 05s"],
-      ["Model wait", "1h 01m (96.9%)"],
-      ["Model stream", "37s (1.0%)"],
-      ["Idle", "1m 18s (2.1%)"],
+      "Cost",
+      "Cache hit",
+      "Calls",
+      "Avg first",
+      "Output",
+      "Nohup calls",
+      "Total",
+      "Model wait",
+      "Model stream",
+      "Operator wait",
     ]);
-    expect(
-      widget.querySelector(".cockpit-call-statistics-metrics h3, .cockpit-timing h3"),
-    ).toBeNull();
-    expect(widget.querySelector(".cockpit-context-composition h3")).toBeNull();
-    expect(screen.getByRole("region", { name: "Context composition" })).toBeInTheDocument();
-    expect(widget.querySelector(".cockpit-context-used")).toBeNull();
+    expect(metric("Model wait")).toBe("1h 01m (96.9%)");
+    expect(metric("Model stream")).toBe("37s (1.0%)");
+    expect(metric("Operator wait")).toBe("1m 18s (2.1%)");
+    expect(document.querySelector(".cockpit-timing-note")).toHaveTextContent(
+      "Timing breakdown differs from total",
+    );
+    expect(screen.getByText("Avg first").parentElement?.title).toContain("thinking");
+    expect(screen.getByText("Output").parentElement?.title).toContain("Approximate");
     expect(screen.getByRole("region", { name: "Context composition" })).toHaveAccessibleDescription(
       "Unavailable",
     );
-    expect(widget.querySelector(".cockpit-timing-note")?.textContent).toContain(
-      "Timing breakdown differs from total",
-    );
-    expect(widget.textContent).not.toContain("Observed attempts since collection began");
-    expect(widget.querySelector(".cockpit-call-statistics-storage")).toBeNull();
-    expect(document.querySelector("[aria-live]")).toBeNull();
+    expect(document.querySelector(".cockpit-call-statistics-storage, [aria-live]")).toBeNull();
+    expect(screen.queryByText("Total first")).toBeNull();
+    expect(screen.queryByText("Response")).toBeNull();
+    expect(fixture).toEqual(before);
   });
   it.each([
     [0, "0s"],
     [999, "0s"],
     [1250, "1s"],
-    [37_600, "37s"],
-    [59_999, "59s"],
-    [60_000, "1m 00s"],
-    [78_000, "1m 18s"],
-    [125_000, "2m 05s"],
-    [3_599_999, "59m 59s"],
-    [3_600_000, "1h 00m"],
-    [3_660_000, "1h 01m"],
-  ])("retains the five timing/Total formats for %i ms as %s", (ms, label) => {
-    const fixture = callStatisticsFixture();
-    const statistics = {
-      ...fixture,
-      summary: { ...fixture.summary, firstMsSum: ms * fixture.summary.firstMeasuredCount },
-    };
+    [37600, "37s"],
+    [59999, "59s"],
+    [60000, "1m 00s"],
+    [78000, "1m 18s"],
+    [125000, "2m 05s"],
+    [3599999, "59m 59s"],
+    [3600000, "1h 00m"],
+    [3660000, "1h 01m"],
+  ] as const)("retains Total and category format %i = %s", (ms, label) => {
     const timing: PiSessionTiming = {
       totals: { idle: ms, wait: ms, stream: ms, tool: ms },
       phase: null,
@@ -144,25 +132,22 @@ describe("session statistics scalar projection", () => {
     ]);
     render(
       <CockpitCallStatistics
-        statistics={statistics}
+        statistics={statistics()}
         timing={timing}
         elapsed={elapsed}
         cost={0.21}
       />,
     );
-    expect(screen.getByText("Total").nextElementSibling?.textContent).toBe(label);
-    for (const field of ["Idle", "Model wait", "Model stream", "Tool execute"]) {
+    expect(metric("Total")).toBe(label);
+    for (const field of ["Operator wait", "Model wait", "Model stream", "Tool execute"]) {
       if (ms < 2000) expect(screen.queryByText(field)).toBeNull();
-      else expect(screen.getByText(field).nextElementSibling?.textContent).toBe(`${label} (25.0%)`);
+      else expect(metric(field)).toBe(`${label} (25.0%)`);
     }
-    expect(statistics.summary.firstMsSum / statistics.summary.firstMeasuredCount).toBe(ms);
     expect(projectSessionTiming(timing, 9999)).toEqual(timing.totals);
     expect(elapsed?.ms).toBe(ms);
-    expect(screen.getByText("14.3 tok/s")).toBeTruthy();
-    expect(screen.getByText("$0.21")).toBeTruthy();
-    expect(screen.getByText("Calls").nextElementSibling?.textContent).toBe("5");
-    expect(screen.getByText("Output").parentElement?.textContent).toBe("Output14.3 tok/s");
-    expect(document.querySelector(".cockpit-call-statistics-storage")).toBeNull();
+    expect(metric("Cost")).toBe("$0.21");
+    expect(metric("Calls")).toBe("5");
+    expect(metric("Output")).toBe("~14.3 tok/s");
   });
   it.each([
     [0, "0s"],
@@ -171,188 +156,63 @@ describe("session statistics scalar projection", () => {
     [999, "1s"],
     [1000, "1s"],
     [1250, "1.3s"],
-    [37_600, "37.6s"],
-    [59_949, "59.9s"],
-    [59_950, "1m 00s"],
-    [60_000, "1m 00s"],
-    [68_400, "1m 08.4s"],
-    [78_400, "1m 18.4s"],
-    [3_599_949, "59m 59.9s"],
-    [3_599_950, "1h 00m"],
-    [3_600_000, "1h 00m"],
-    [3_630_000, "1h 00m"],
-    [3_660_000, "1h 01m"],
-    [36_660_000, "10h 11m"],
-  ])("renders Avg first %i ms as %s without mutating measurements", (ms, label) => {
-    const fixture = callStatisticsFixture();
-    const statistics = {
-      ...fixture,
-      summary: {
-        ...fixture.summary,
-        firstMsSum: ms * 2,
-        firstMeasuredCount: 2,
-        durationMsSum: Math.max(fixture.summary.durationMsSum, ms * 3),
-      },
-    };
-    const before = structuredClone(statistics);
-    render(<CockpitCallStatistics statistics={statistics} />);
-    expect(screen.getByText("Avg first").nextElementSibling?.textContent).toBe(label);
-    expect(statistics).toEqual(before);
+    [37600, "37.6s"],
+    [59949, "59.9s"],
+    [59950, "1m 00s"],
+    [60000, "1m 00s"],
+    [68400, "1m 08.4s"],
+    [78400, "1m 18.4s"],
+    [3599949, "59m 59.9s"],
+    [3599950, "1h 00m"],
+    [3600000, "1h 00m"],
+    [3630000, "1h 00m"],
+    [3660000, "1h 01m"],
+    [36660000, "10h 11m"],
+  ] as const)("rounds corrected Avg first %i = %s without mutating facts", (ms, label) => {
+    const value = statistics(ms * 2);
+    const before = structuredClone(value);
+    render(<CockpitCallStatistics statistics={value} />);
+    expect(metric("Avg first")).toBe(label);
+    expect(value).toEqual(before);
   });
-  it("rounds the arithmetic average, not individual samples, and distinguishes measured zero", () => {
-    const fixture = callStatisticsFixture();
-    const view = render(
-      <CockpitCallStatistics
-        statistics={{ ...fixture, summary: { ...fixture.summary, firstMsSum: 2501 } }}
-      />,
-    );
-    expect(screen.getByText("Avg first").nextElementSibling?.textContent).toBe("1.3s");
-    view.rerender(
-      <CockpitCallStatistics
-        statistics={{ ...fixture, summary: { ...fixture.summary, firstMsSum: 0 } }}
-      />,
-    );
-    expect(screen.getByText("Avg first").nextElementSibling?.textContent).toBe("0s");
-    view.rerender(
-      <CockpitCallStatistics
-        statistics={{
-          ...fixture,
-          summary: { ...fixture.summary, firstMsSum: 0, firstMeasuredCount: 0 },
-        }}
-      />,
-    );
-    expect(screen.getByText("Avg first").nextElementSibling?.textContent).toBe("—");
-  });
-  it("keeps every descriptor in order with unavailable values", () => {
-    render(<CockpitCallStatistics />);
-    const rows = screen
-      .getByLabelText("Session call statistics")
-      .querySelectorAll(".cockpit-call-statistics-metrics dl > div, .cockpit-timing dl > div");
-    expect(Array.from(rows, (row) => row.querySelector("dt")?.textContent)).toEqual([
-      "Cost",
-      "Cache hit",
-      "Calls",
-      "Avg first",
-      "Output",
-      "Nohup calls",
-      "Total",
-      "Model wait",
-      "Model stream",
-      "Tool execute",
-      "Idle",
-      "Unknown",
-    ]);
-    for (const row of rows) {
+  it("averages matching sums and distinguishes measured zero, missing and legacy", () => {
+    const view = render(<CockpitCallStatistics statistics={statistics(2501)} />);
+    expect(metric("Avg first")).toBe("1.3s");
+    view.rerender(<CockpitCallStatistics statistics={statistics(0, 2, 0)} />);
+    expect(metric("Avg first")).toBe("0s");
+    expect(metric("Output")).toBe("~0.0 tok/s");
+    view.rerender(<CockpitCallStatistics statistics={statistics(0, 0, 0, 0, 0)} />);
+    expect(metric("Avg first")).toBe("—");
+    expect(metric("Output")).toBe("—");
+    const legacy = callStatisticsFixture();
+    delete legacy.summary.answer;
+    view.rerender(<CockpitCallStatistics statistics={legacy} />);
+    expect(metric("Calls")).toBe("5");
+    expect(metric("Avg first")).toBe("—");
+    expect(metric("Output")).toBe("—");
+    view.rerender(<CockpitCallStatistics />);
+    for (const row of document.querySelectorAll(
+      ".cockpit-call-statistics-metrics dl > div, .cockpit-timing dl > div",
+    )) {
       expect(row.querySelector("dd")?.textContent).toBe("—");
       expect(row.getAttribute("tabindex")).toBe("0");
     }
     expect(screen.queryByText("Cache hit rate")).toBeNull();
     expect(screen.queryByText("Total time")).toBeNull();
   });
-  it("never projects coverage counts across partial, full, zero and missing measurement states or rerenders", () => {
-    const fixture = callStatisticsFixture();
-    const view = render(<CockpitCallStatistics statistics={fixture} />);
-    const assertNoCoverage = (average: string) => {
-      const widget = screen.getByLabelText("Session call statistics");
-      expect(widget.textContent).not.toMatch(/\b2\/[45]\b/);
-      expect(screen.getByText("Avg first").parentElement?.textContent).toBe(`Avg first${average}`);
-      expect(screen.getByText("Output").parentElement?.textContent).toBe("Output14.3 tok/s");
-    };
-    assertNoCoverage("1.3s");
-    const partial = {
-      ...fixture,
-      summary: {
-        ...fixture.summary,
-        pending: 0,
-        retries: 0,
-        failures: 1,
-        interrupted: 0,
-        completed: 4,
-        firstMsSum: 2000,
-        firstMeasuredCount: 2,
-        rateMeasuredCount: 2,
-      },
-    };
-    view.rerender(<CockpitCallStatistics statistics={partial} />);
-    assertNoCoverage("1s");
-    view.rerender(
-      <CockpitCallStatistics
-        statistics={{
-          ...partial,
-          summary: {
-            ...partial.summary,
-            firstMsSum: 4000,
-            firstMeasuredCount: 4,
-            rateMeasuredCount: 4,
-          },
-        }}
-      />,
-    );
-    expect(screen.getByText("Avg first").parentElement?.textContent).toBe("Avg first1s");
-    expect(screen.getByText("Output").parentElement?.textContent).toBe("Output14.3 tok/s");
-    view.rerender(
-      <CockpitCallStatistics
-        statistics={{
-          ...partial,
-          summary: {
-            ...partial.summary,
-            firstMsSum: 0,
-            firstMeasuredCount: 0,
-            outputTokensSum: 0,
-            rateDurationMsSum: 0,
-            rateMeasuredCount: 0,
-          },
-        }}
-      />,
-    );
-    expect(screen.getByText("Avg first").parentElement?.textContent).toBe("Avg first—");
-    expect(screen.getByText("Output").parentElement?.textContent).toBe("Output—");
-    view.rerender(<CockpitCallStatistics />);
-    expect(screen.getByText("Avg first").parentElement?.textContent).toBe("Avg first—");
-    expect(screen.getByText("Output").parentElement?.textContent).toBe("Output—");
-  });
-  it("keeps empty, missing and valid zero usage distinct without a persistence caption", () => {
-    const fixture = callStatisticsFixture();
-    const empty = { ...fixture, summary: { ...fixture.summary, outputTokensSum: 0 } };
-    const view = render(<CockpitCallStatistics statistics={empty} />);
-    expect(screen.getByText("0.0 tok/s")).toBeTruthy();
-    view.rerender(
-      <CockpitCallStatistics
-        statistics={{
-          ...fixture,
-          persistence: "unavailable",
-          summary: {
-            ...fixture.summary,
-            outputTokensSum: 0,
-            rateDurationMsSum: 0,
-            rateMeasuredCount: 0,
-          },
-        }}
-      />,
-    );
-    expect(screen.queryByText("0.0 tok/s")).toBeNull();
-    expect(screen.queryByText("Unsaved")).toBeNull();
-    expect(document.querySelector(".cockpit-call-statistics-storage")).toBeNull();
-    expect(screen.getByText("Calls").parentElement?.textContent).toBe("Calls5");
-    view.rerender(<CockpitCallStatistics />);
-    expect(document.querySelector(".cockpit-call-statistics-metrics")).not.toHaveTextContent(
-      "Unavailable",
-    );
-    expect(screen.getByRole("region", { name: "Context composition" })).toHaveTextContent(
-      "Unavailable",
-    );
-    expect(screen.getByText("Calls").nextElementSibling?.textContent).toBe("—");
-  });
   it.each(["saved", "loading", "ephemeral", "unavailable"] as const)(
-    "omits status markup, tooltip and focus target across %s/restored transitions",
+    "keeps scalar order/focus and hides persistence captions for %s",
     (persistence) => {
       const view = render(<CockpitCallStatistics />);
-      const assertMetricsOnly = (calls: string) => {
+      for (const restored of [false, true]) {
+        const value = statistics();
+        value.persistence = persistence;
+        value.restored = restored;
+        const before = structuredClone(value);
+        view.rerender(<CockpitCallStatistics statistics={value} />);
         const metrics = document.querySelector(".cockpit-call-statistics-metrics")!;
         expect(metrics.children).toHaveLength(1);
-        const primary = metrics.querySelector("dl")!;
-        expect(primary.children).toHaveLength(6);
-        expect(Array.from(primary.querySelectorAll("dt"), (entry) => entry.textContent)).toEqual([
+        expect(Array.from(metrics.querySelectorAll("dt"), (n) => n.textContent)).toEqual([
           "Cost",
           "Cache hit",
           "Calls",
@@ -361,33 +221,22 @@ describe("session statistics scalar projection", () => {
           "Nohup calls",
         ]);
         expect(metrics.querySelectorAll('[tabindex="0"]')).toHaveLength(6);
+        expect(metrics.textContent).not.toMatch(
+          /Saved|Restored|Saving|Ephemeral|Unavailable|pending|Retries|Failures|2\/4/,
+        );
         expect(metrics.querySelector(".cockpit-call-statistics-storage")).toBeNull();
-        expect(metrics.textContent).not.toMatch(/Saved|Restored|Saving|Ephemeral|Unavailable/);
-        expect(
-          metrics.querySelector('[title*="saved summary"], [title*="Collection unavailable"]'),
-        ).toBeNull();
-        expect(screen.getByText("Calls").nextElementSibling?.textContent).toBe(calls);
-      };
-      assertMetricsOnly("—");
-      for (const restored of [false, true]) {
-        const statistics = callStatisticsFixture({ persistence, restored });
-        const before = structuredClone(statistics);
-        view.rerender(<CockpitCallStatistics statistics={statistics} />);
-        assertMetricsOnly("5");
-        expect(statistics).toEqual(before);
-        for (const row of document.querySelectorAll<HTMLElement>(
-          '.cockpit-call-statistics-metrics [tabindex="0"]',
-        )) {
+        for (const row of metrics.querySelectorAll<HTMLElement>('[tabindex="0"]')) {
           row.focus();
           expect(document.activeElement).toBe(row);
           expect(row.title).not.toBe("");
         }
+        expect(value).toEqual(before);
         view.rerender(<CockpitCallStatistics />);
-        assertMetricsOnly("—");
+        expect(metric("Calls")).toBe("—");
       }
     },
   );
-  it("rejects malformed/inconsistent scalars, preserves legacy live facts and isolates session identity", () => {
+  it("rejects inconsistent raw and corrected scalars and preserves per-session identity", () => {
     const good = callStatisticsFixture();
     expect(validResponseMeasurement(measurementFixture({ callStatistics: good }))).toBe(true);
     for (const summary of [
@@ -396,12 +245,12 @@ describe("session statistics scalar projection", () => {
       { ...good.summary, rateDurationMsSum: 0 },
       { ...good.summary, pending: 2 },
       { ...good.summary, rateMeasuredCount: 3 },
-    ]) {
+      { ...good.summary, answer: { ...good.summary.answer!, outputMsSum: 0 } },
+      { ...good.summary, answer: { ...good.summary.answer!, firstMeasuredCount: 99 } },
+    ])
       expect(
         validResponseMeasurement(measurementFixture({ callStatistics: { ...good, summary } })),
       ).toBe(false);
-    }
-    expect(validResponseMeasurement(measurementFixture())).toBe(true);
     const store = createTestStore();
     for (const id of ["s1", "s2"]) {
       store.dispatch(sessionConnecting(id));
@@ -425,7 +274,6 @@ describe("session statistics scalar projection", () => {
     store.dispatch(sessionPathUpdated({ sessionId: "s1", sessionPath: "old" }));
     store.dispatch(sessionPathUpdated({ sessionId: "s1", sessionPath: "different" }));
     expect(selectPiResponseMeasurementForSession(store.getState(), "s1")).toBeNull();
-    // Native restore may win the race with frontend get_state path projection.
     const restored = { ...good, sessionPath: "/restored.jsonl" };
     store.dispatch(
       responseMeasurementReceived({
@@ -441,39 +289,42 @@ describe("session statistics scalar projection", () => {
   });
 });
 
-describe("response delivery measurement projection", () => {
-  it("accepts tool-phase facts but projects only unchanged Last throughput, never a fallback chip", () => {
-    const tools = measurementFixture({ phase: "tools" });
-    expect(validResponseMeasurement(tools)).toBe(true);
-    expect(texts(tools)).toEqual(["Last 20 tok/s"]);
-    expect(texts({ ...tools, completed: null })).toEqual(["Last —"]);
-    expect(
-      texts({ ...tools, completed: { attempt: 1, durationMs: 5000, outputTokens: 0 } }),
-    ).toEqual(["Last 0 tok/s"]);
-    expect(texts(tools, 62000)).toEqual(["Last 20 tok/s"]);
-  });
-  it("separates live BPE estimates, full-response averages, first wait and silence decay", () => {
+describe("matched non-thinking delivery projection", () => {
+  it("separates eligible output time from First/wait and ages only the current output window", () => {
     const m = measurementFixture();
-    for (const lastMs of [null, 0, 1500]) {
-      expect(
-        labels(measurementFixture({ lastMs })).some(({ text, title }) =>
-          `${text} ${title}`.includes("Gap"),
-        ),
-      ).toBe(false);
-    }
-    expect(texts(m)).toEqual(["Live ~20 tok/s", "First 2.0s"]);
+    expect(texts(m)).toEqual(["Live ~36 tok/s", "First 2.0s"]);
     expect(texts(m, 6000)).toEqual(["Live ~0 tok/s", "First 2.0s"]);
-    for (const now of [900, 62000]) {
-      expect(texts(m, now)).toEqual(["First 2.0s", "Last 20 tok/s"]);
-    }
-    expect(
-      texts(measurementFixture({ phase: "waiting", samples: [], firstMs: null, lastMs: null })),
-    ).toEqual(["Wait 4.5s", "Last 20 tok/s"]);
+    for (const now of [900, 62000]) expect(texts(m, now)).toEqual(["First 2.0s", "Last ~20 tok/s"]);
+    const thinking = measurementFixture({
+      phase: "streaming",
+      firstMs: null,
+      lastMs: null,
+      outputActive: false,
+      outputElapsedMs: 0,
+      samples: [],
+    });
+    expect(texts(thinking)).toEqual(["Wait 4.5s", "Last ~20 tok/s"]);
+    expect(texts(thinking, 2000)).toEqual(["Wait 5.5s", "Last ~20 tok/s"]);
+    expect(labels(thinking).at(-1)?.title).toContain("Previous");
+    const delayed = { ...m, elapsedMs: 14500, firstMs: 12000, lastMs: 14000 };
+    expect(texts(delayed)).toEqual(["Live ~36 tok/s", "First 12.0s"]);
+    for (const lastMs of [null, 0, 1500])
+      expect(labels({ ...m, lastMs }).some((s) => `${s.text} ${s.title}`.includes("Gap"))).toBe(
+        false,
+      );
   });
-  it("never labels missing usage as zero, retries as rate limits, or tool time as low throughput", () => {
-    for (const phase of ["tools", "compacting", "retrying", "idle"] as const) {
+  it("never reuses provider-combined legacy rates or first output", () => {
+    const legacy = measurementFixture();
+    delete legacy.outputElapsedMs;
+    delete legacy.outputActive;
+    legacy.completed = { attempt: 1, durationMs: 5000, outputTokens: 100 };
+    expect(validResponseMeasurement(legacy)).toBe(true);
+    expect(texts(legacy)).toEqual(["Wait 4.5s", "Last —"]);
+  });
+  it("retains Last only when Live is unavailable, including valid rounded zero and exclusions", () => {
+    for (const phase of ["tools", "compacting", "retrying", "idle", "unavailable"] as const) {
+      expect(texts(measurementFixture({ phase }))).toContain("Last ~20 tok/s");
       expect(texts(measurementFixture({ phase })).join(" ")).not.toContain("Live ~");
-      expect(texts(measurementFixture({ phase }))).toContain("Last 20 tok/s");
     }
     expect(
       texts(
@@ -488,58 +339,22 @@ describe("response delivery measurement projection", () => {
     expect(texts(measurementFixture({ phase: "retrying" })).join(" ")).not.toContain(
       "Rate limited",
     );
-    expect(
-      texts(
-        measurementFixture({
-          phase: "idle",
-          completed: { attempt: 1, durationMs: 5000, outputTokens: 0 },
-        }),
-      ),
-    ).toContain("Last 0 tok/s");
-    expect(
-      texts(
-        measurementFixture({
-          phase: "idle",
-          completed: { attempt: 1, durationMs: 0, outputTokens: 10 },
-        }),
-      ),
-    ).toContain("Last —");
-    expect(
-      texts(
-        measurementFixture({
-          phase: "idle",
-          completed: { attempt: 1, durationMs: 5000, outputTokens: null },
-        }),
-      ),
-    ).toContain("Last —");
-    expect(validResponseMeasurement(measurementFixture({ elapsedMs: NaN }))).toBe(false);
-    expect(
-      validResponseMeasurement(measurementFixture({ samples: [{ atMs: 0, tokens: -1 }] })),
-    ).toBe(false);
-  });
-  it("uses rate availability, not phase, positivity or completed usage, to choose Live versus Last", () => {
-    for (const completed of [null, { attempt: 1, durationMs: 5000, outputTokens: null }]) {
-      expect(texts(measurementFixture({ completed }))).toEqual(["Live ~20 tok/s", "First 2.0s"]);
-      expect(texts(measurementFixture({ phase: "unavailable", completed }))).toEqual(["Last —"]);
-    }
-    for (const tokens of [0, 1]) {
+    for (const tokens of [0, 1])
       expect(
         texts(
           measurementFixture({
             samples: [
               { atMs: 0, tokens: 0 },
-              { atMs: 4000, tokens },
+              { atMs: 2000, tokens },
             ],
           }),
         ),
       ).toEqual(["Live ~0 tok/s", "First 2.0s"]);
-    }
-    expect(texts(measurementFixture({ phase: "unavailable" }))).toEqual(["Last 20 tok/s"]);
-    expect(texts(measurementFixture({ samples: [] }))).toEqual(["First 2.0s", "Last 20 tok/s"]);
-    expect(texts(measurementFixture({ firstMs: null, lastMs: null, samples: [] }))).toEqual([
-      "Wait 4.5s",
-      "Last 20 tok/s",
+    expect(texts(measurementFixture({ completed: null }))).toEqual([
+      "Live ~36 tok/s",
+      "First 2.0s",
     ]);
+    expect(texts(measurementFixture({ samples: [] }))).toEqual(["First 2.0s", "Last ~20 tok/s"]);
     expect(
       texts(
         measurementFixture({
@@ -549,9 +364,43 @@ describe("response delivery measurement projection", () => {
           samples: [{ atMs: 0, tokens: 0 }],
         }),
       ),
-    ).toEqual(["First 0.0s", "Last 20 tok/s"]);
+    ).toEqual(["First 0.0s", "Last ~20 tok/s"]);
+    for (const answer of [
+      null,
+      { firstMs: 2000, outputMs: 0, outputTokens: 10 },
+      { firstMs: 2000, outputMs: 1000, outputTokens: null },
+    ])
+      expect(
+        texts(
+          measurementFixture({
+            phase: "idle",
+            completed: { attempt: 1, durationMs: 5000, outputTokens: 900, answer },
+          }),
+        ),
+      ).toEqual(["Last —"]);
+    expect(
+      texts(
+        measurementFixture({
+          phase: "tools",
+          completed: {
+            attempt: 1,
+            durationMs: 5000,
+            outputTokens: 900,
+            answer: { firstMs: 2000, outputMs: 1000, outputTokens: 0 },
+          },
+        }),
+      ),
+    ).toEqual(["Last ~0 tok/s"]);
+    expect(validResponseMeasurement(measurementFixture({ elapsedMs: NaN }))).toBe(false);
+    expect(
+      validResponseMeasurement(measurementFixture({ samples: [{ atMs: 0, tokens: -1 }] })),
+    ).toBe(false);
+    expect(validResponseMeasurement(measurementFixture({ outputElapsedMs: 3000 }))).toBe(false);
+    expect(
+      validResponseMeasurement(measurementFixture({ firstMs: null, outputActive: true })),
+    ).toBe(false);
   });
-  it("owns transient facts per connected identity, rejects duplicates/foreign input and preserves clear", () => {
+  it("rejects duplicate/foreign/disconnected observations, preserves clear and resets identity", () => {
     const reduce = piRpcSlice.reducer;
     let state = reduce(undefined, sessionConnecting("s1"));
     state = reduce(state, sessionConnected("s1"));
@@ -579,47 +428,39 @@ describe("response delivery measurement projection", () => {
     state = reduce(state, responseMeasurementReceived(fact));
     expect(state.sessions.s1.responseMeasurement).toBeUndefined();
   });
-  it("retains Session shared indicators and ages without provider events", () => {
+  it("retains adjacent Session indicators and visibility-aware aging without provider events", () => {
     vi.useFakeTimers();
     vi.setSystemTime(1000);
-    const metrics = {
+    const props = {
       currentModel: "fixture/model",
       currentThinkingLevel: "high",
       contextPct: 42,
       turnCount: 3,
       sessionCost: 0.21,
+      status: "running",
+      isCompacting: false,
+      compactionLabel: null,
+      elapsed: { label: "5s", ms: 5000 },
+      onOpenModelPicker: vi.fn(),
+      onOpenThinkingPicker: vi.fn(),
     };
-    const elapsed = { label: "5s", ms: 5000 };
-    const measurement = { measurement: measurementFixture(), receivedAt: 1000 };
     const view = render(
       <PiHarnessStatusBar
-        {...metrics}
-        status="running"
-        isCompacting={false}
-        compactionLabel={null}
-        elapsed={elapsed}
-        measurement={measurement}
-        onOpenModelPicker={vi.fn()}
-        onOpenThinkingPicker={vi.fn()}
+        {...props}
+        measurement={{ measurement: measurementFixture(), receivedAt: 1000 }}
       />,
     );
-    expect(screen.getByText("Live ~20 tok/s")).toBeTruthy();
+    expect(screen.getByText("Live ~36 tok/s")).toBeTruthy();
     expect(screen.queryByText(/^Last /)).toBeNull();
-    expect(screen.getByText("fixture/model")).toBeTruthy();
-    expect(screen.getByText("Think: high")).toBeTruthy();
-    expect(screen.getByText("Elapsed 5s")).toBeTruthy();
+    for (const text of ["fixture/model", "Think: high", "Elapsed 5s"])
+      expect(screen.getByText(text)).toBeTruthy();
     act(() => vi.advanceTimersByTime(5000));
     expect(screen.getByText("Live ~0 tok/s")).toBeTruthy();
     expect(screen.queryByText(/^Gap /)).toBeNull();
-    expect(screen.queryByText(/^Last /)).toBeNull();
     for (const phase of ["tools", "idle", "waiting", "streaming"] as const) {
       view.rerender(
         <PiHarnessStatusBar
-          {...metrics}
-          status="running"
-          isCompacting={false}
-          compactionLabel={null}
-          elapsed={elapsed}
+          {...props}
           measurement={{
             measurement: measurementFixture({
               phase,
@@ -627,25 +468,22 @@ describe("response delivery measurement projection", () => {
             }),
             receivedAt: Date.now(),
           }}
-          onOpenModelPicker={vi.fn()}
-          onOpenThinkingPicker={vi.fn()}
         />,
       );
       if (phase === "streaming") {
-        expect(screen.getByText("Live ~20 tok/s")).toBeTruthy();
+        expect(screen.getByText("Live ~36 tok/s")).toBeTruthy();
         expect(screen.queryByText(/^Last /)).toBeNull();
       } else {
         expect(screen.queryByText(/^Live /)).toBeNull();
-        expect(screen.getByText("Last 20 tok/s").closest("details")).toHaveTextContent(
-          "including first-output wait",
+        expect(screen.getByText("Last ~20 tok/s").closest("details")).toHaveTextContent(
+          "matching native output time",
         );
       }
       if (phase === "waiting") expect(screen.getByText("Wait 4.5s")).toBeTruthy();
     }
-    act(() => vi.advanceTimersByTime(60_250));
+    act(() => vi.advanceTimersByTime(60250));
     expect(screen.queryByText(/^Live /)).toBeNull();
-    expect(screen.queryByText(/^Gap /)).toBeNull();
-    expect(screen.getByText("Last 20 tok/s")).toBeTruthy();
+    expect(screen.getByText("Last ~20 tok/s")).toBeTruthy();
     expect(document.querySelector("[aria-live]")).toBeNull();
   });
 });

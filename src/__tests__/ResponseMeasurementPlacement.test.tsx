@@ -59,7 +59,7 @@ describe.each(["Session"] as const)("%s measurement placement", (kind) => {
       Array.from(
         screen.getByLabelText("Response delivery measurements").querySelectorAll("summary"),
       ).map((node) => node.textContent);
-    expect(labels()).toEqual(["Executing 15s", "Last 20 tok/s"]);
+    expect(labels()).toEqual(["Executing 15s", "Last ~20 tok/s"]);
     rerender(
       surface(
         kind,
@@ -70,13 +70,13 @@ describe.each(["Session"] as const)("%s measurement placement", (kind) => {
         execution,
       ),
     );
-    expect(labels()).toEqual(["Executing 15s", "Live ~20 tok/s", "First 2.0s"]);
+    expect(labels()).toEqual(["Executing 15s", "Live ~36 tok/s", "First 2.0s"]);
     act(() => vi.advanceTimersByTime(1000));
-    expect(labels()).toEqual(["Executing 16s", "Live ~18 tok/s", "First 2.0s"]);
+    expect(labels()).toEqual(["Executing 16s", "Live ~26 tok/s", "First 2.0s"]);
     rerender(surface(kind, observation, { toolId: "two", name: "read", startedAt: 98_000 }));
-    expect(labels()).toEqual(["Executing 3s", "Last 20 tok/s"]);
+    expect(labels()).toEqual(["Executing 3s", "Last ~20 tok/s"]);
     rerender(surface(kind, observation, null));
-    expect(labels()).toEqual(["Last 20 tok/s"]);
+    expect(labels()).toEqual(["Last ~20 tok/s"]);
     rerender(surface(kind, null, execution));
     expect(
       screen.getByLabelText("Tool execution timing").querySelector("summary")?.textContent,
@@ -108,7 +108,7 @@ describe.each(["Session"] as const)("%s measurement placement", (kind) => {
     expect(screen.getAllByText(/Executing/)).toHaveLength(1);
     expect(screen.getByText("Executing 3s")).toBeTruthy();
     expect(primary.textContent).not.toContain("Tools running");
-    expect(screen.getByText("Last 20 tok/s")).toBeTruthy();
+    expect(screen.getByText("Last ~20 tok/s")).toBeTruthy();
     rerender(surface(kind, null, null));
     expect(screen.queryByText(/Executing/)).toBeNull();
     expect(right.innerHTML).toBe(originalRight);
@@ -127,7 +127,7 @@ describe.each(["Session"] as const)("%s measurement placement", (kind) => {
       expect(
         screen.getByLabelText("Response delivery measurements").querySelector("summary")
           ?.textContent,
-      ).toBe("Last 20 tok/s");
+      ).toBe("Last ~20 tok/s");
       expect(screen.queryByText("Tools running")).toBeNull();
       expect(screen.queryByText(/Executing/)).toBeNull();
       for (const phase of ["streaming", "retrying", "compacting", "unavailable"] as const) {
@@ -140,7 +140,7 @@ describe.each(["Session"] as const)("%s measurement placement", (kind) => {
         );
         expect(screen.getAllByText("Executing 3s")).toHaveLength(1);
         if (phase === "streaming") expect(screen.queryByText(/^Last /)).toBeNull();
-        else expect(screen.getByText("Last 20 tok/s")).toBeTruthy();
+        else expect(screen.getByText("Last ~20 tok/s")).toBeTruthy();
         expect(screen.queryByText("Tools running")).toBeNull();
         expect(screen.queryByText("Live —")).toBeNull();
         const signal =
@@ -150,7 +150,7 @@ describe.each(["Session"] as const)("%s measurement placement", (kind) => {
               ? "Retrying"
               : phase === "compacting"
                 ? "Compacting"
-                : "Last 20 tok/s";
+                : "Last ~20 tok/s";
         expect(screen.getByText(signal)).toBeTruthy();
       }
       rerender(surface(kind, null, execution));
@@ -216,11 +216,11 @@ describe.each(["Session"] as const)("%s measurement placement", (kind) => {
         expect(group.textContent).not.toContain("Last ");
       } else {
         expect(group.textContent).not.toContain("Live ");
-        expect(group.textContent).toContain("Last 20 tok/s");
+        expect(group.textContent).toContain("Last ~20 tok/s");
       }
       if (phase === "waiting") expect(group.textContent).toContain("Wait 4.5s");
       if (phase === "tools")
-        expect(group.querySelector("summary")?.textContent).toBe("Last 20 tok/s");
+        expect(group.querySelector("summary")?.textContent).toBe("Last ~20 tok/s");
       if (phase === "retrying") expect(group.textContent).toContain("Rate limited");
     }
     rerender(surface(kind, null));

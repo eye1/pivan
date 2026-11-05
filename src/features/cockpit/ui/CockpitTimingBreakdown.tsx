@@ -9,13 +9,13 @@ const components = [
     key: "wait",
     colorClass: "cockpit-timing-wait",
     label: "Model wait",
-    hint: "Known model waits, including retries and compaction.",
+    hint: "Known model waits and observed thinking, including retries and compaction.",
   },
   {
     key: "stream",
     colorClass: "cockpit-timing-stream",
     label: "Model stream",
-    hint: "Time from first output to response end, including pauses.",
+    hint: "Observed output excluding supported thinking; older unsplit coverage may remain.",
   },
   {
     key: "tool",
@@ -26,7 +26,7 @@ const components = [
   {
     key: "idle",
     colorClass: "cockpit-timing-idle",
-    label: "Idle",
+    label: "Operator wait",
     hint: "Completed connected operator waits only.",
   },
   {
@@ -45,7 +45,13 @@ export function CockpitTimingBreakdown({
   comparison,
   identity,
   onInteractionChange,
+  activity = false,
+  partial = false,
+  messagesUnavailable = false,
 }: {
+  activity?: boolean;
+  partial?: boolean;
+  messagesUnavailable?: boolean;
   totals: TimingComponents | null;
   elapsed?: PiSessionElapsed | null;
   comparison?: { available: boolean; mismatch: string | null };
@@ -65,13 +71,37 @@ export function CockpitTimingBreakdown({
           ? "<0.1"
           : (share * 100).toFixed(1)
         : null;
-    const value = validTimingMs(duration)
-      ? `${formatSessionElapsedMs(duration)}${percent !== null ? ` (${percent}%)` : ""}`
-      : "—";
-    return { ...component, duration, share, value };
+    const value =
+      activity && component.key === "stream" && messagesUnavailable
+        ? "—"
+        : validTimingMs(duration)
+          ? `${formatSessionElapsedMs(duration)}${percent !== null ? ` (${percent}%)` : ""}`
+          : "—";
+    const meaning = activity
+      ? {
+          wait: {
+            label: "Thinking / model wait",
+            hint: "Observed thinking and known model waits, including retries and compaction.",
+          },
+          stream: {
+            label: "Messages",
+            hint: "Observed assistant text generation only; older unsplit output is Unknown.",
+          },
+          tool: {
+            label: "Tools",
+            hint: "Tool-argument generation plus the exclusive union of confirmed execution.",
+          },
+          idle: { label: component.label, hint: component.hint },
+          unknown: { label: component.label, hint: component.hint },
+        }[component.key]
+      : component;
+    return { ...component, ...meaning, duration, share, value };
   });
   const legend = rows.filter(
-    ({ duration }) => !validTimingMs(duration) || duration >= TIMING_DISPLAY_MIN_MS,
+    ({ key, duration }) =>
+      (activity && key === "stream" && messagesUnavailable) ||
+      !validTimingMs(duration) ||
+      duration >= TIMING_DISPLAY_MIN_MS,
   );
   const [disclosure, setDisclosure] = useState<{
     key: string;
@@ -159,10 +189,16 @@ export function CockpitTimingBreakdown({
     return { x: 50 + radius * Math.cos(angle), y: 50 + radius * Math.sin(angle) };
   };
   return (
-    <section className="cockpit-timing" aria-label="Timing breakdown">
+    <section
+      className="cockpit-timing"
+      aria-label={activity ? "Activity timing breakdown" : "Timing breakdown"}
+    >
       <div className="cockpit-timing-chart" tabIndex={0} aria-describedby={descriptionId}>
         <span id={descriptionId} className="cockpit-timing-description">
           {chartBasis} {shares ? "" : "No valid positive breakdown to draw."}
+          {partial
+            ? " Partial coverage: unsplit output cannot be separated into thinking, messages and arguments."
+            : ""}
           {comparison?.available === false
             ? " Discrepancy comparison unavailable: no common activity cutoff for this timing sample."
             : ""}
@@ -251,6 +287,7 @@ export function CockpitTimingBreakdown({
         )),
         document.body,
       )}
+      {partial && <p className="cockpit-timing-coverage">Partial coverage · some output unsplit</p>}
       {/* Keep the compact note row mounted so live discrepancies do not move adjacent widgets. */}
       <p className="cockpit-timing-note" aria-hidden={mismatch ? undefined : true}>
         {mismatch}

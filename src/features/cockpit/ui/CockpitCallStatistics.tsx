@@ -1,3 +1,4 @@
+import { correctedTiming } from "../domain/activityTiming";
 import { useTimingPresentation } from "../hooks/useTimingPresentation";
 import type { TimingPresentationInput } from "../domain/timingPresentation";
 import type { NohupCalls } from "../domain/nohupCalls";
@@ -57,8 +58,10 @@ export function CockpitCallStatistics({
     timing,
     elapsed,
   });
+  const corrected = correctedTiming(sample.totals);
   const cacheHitRate = deriveCacheHitRate(usage);
   const s = statistics?.summary;
+  const answer = s?.answer;
   const nohupTarget = nohupCalls?.mostRecentId;
   const nohupValue =
     !nohupCalls || (nohupCalls.count === 0 && nohupCalls.unavailableInputs > 0)
@@ -87,16 +90,16 @@ export function CockpitCallStatistics({
     },
     {
       label: "Avg first",
-      hint: "Average wait for first output.",
-      value: s?.firstMeasuredCount
-        ? formatAverageFirstMs(s.firstMsSum / s.firstMeasuredCount)
+      hint: "Average wait through thinking to first text or tool arguments; legacy samples excluded.",
+      value: answer?.firstMeasuredCount
+        ? formatAverageFirstMs(answer.firstMsSum / answer.firstMeasuredCount)
         : "—",
     },
     {
       label: "Output",
-      hint: "Effective output speed, including initial wait and pauses.",
-      value: s?.rateMeasuredCount
-        ? `${(s.outputTokensSum / (s.rateDurationMsSum / 1000)).toFixed(1)} tok/s`
+      hint: "Approximate text/tool-argument speed over matching output time; thinking and waits excluded.",
+      value: answer?.rateMeasuredCount
+        ? `~${(answer.outputTokensSum / (answer.outputMsSum / 1000)).toFixed(1)} tok/s`
         : "—",
     },
     {
@@ -167,7 +170,8 @@ export function CockpitCallStatistics({
           )}
         </div>
         <CockpitTimingBreakdown
-          totals={sample.totals}
+          totals={corrected.totals}
+          partial={corrected.partial}
           elapsed={sample.elapsed}
           comparison={sample.comparison}
           identity={timingPresentation?.identity}

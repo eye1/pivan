@@ -1,5 +1,5 @@
 //! Transient response delivery observations. Times and tokenization are supplied by adapters.
-use super::call_statistics::{Key, Outcome, Record, Statistics, Summary};
+use super::call_statistics::{Answer, Key, Outcome, Record, Statistics, Summary};
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 
@@ -33,6 +33,7 @@ pub struct Completed {
     pub attempt: u64,
     pub duration_ms: u64,
     pub output_tokens: Option<f64>,
+    pub answer: Option<Answer>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -62,6 +63,8 @@ pub struct Snapshot {
     pub attempt: u64,
     pub phase: Phase,
     pub elapsed_ms: u64,
+    pub output_elapsed_ms: u64,
+    pub output_active: bool,
     pub first_ms: Option<u64>,
     pub last_ms: Option<u64>,
     pub samples: Vec<Sample>,
@@ -83,6 +86,9 @@ pub struct Measurements {
     samples: VecDeque<Sample>,
     block: String,
     sealed_tokens: usize,
+    output_ms: u64,
+    output_since: Option<u64>,
+    estimate_available: bool,
     completed: Option<Completed>,
     retry_attempt: Option<u64>,
     retry_delay_ms: Option<u64>,
@@ -120,6 +126,7 @@ impl Measurements {
         self.retry_attempt = None;
         self.retry_delay_ms = None;
         self.rate_limited = false;
+        self.estimate_available = true;
         self.samples.push_back(Sample {
             at_ms: 0,
             tokens: 0,
@@ -134,6 +141,7 @@ impl Measurements {
                 duration_ms: None,
                 first_ms: None,
                 output_tokens: None,
+                answer: None,
             });
         }
         self.phase = phase;
@@ -143,6 +151,9 @@ impl Measurements {
         self.samples.clear();
         self.block.clear();
         self.sealed_tokens = 0;
+        self.output_ms = 0;
+        self.output_since = None;
+        self.estimate_available = false;
         if phase != Phase::Retrying {
             self.retry_attempt = None;
             self.retry_delay_ms = None;
@@ -174,6 +185,8 @@ impl Measurements {
         self.first.get_or_insert(elapsed);
         self.last = Some(elapsed);
         self.phase = Phase::Streaming;
+        self.output_since.get_or_insert(now);
+        let output_elapsed = self.output_elapsed(now);
         // Fixed UTF-8-safe blocks make the approximation independent of RPC chunk splits.
         // Only one block is retained/re-tokenized; model-specific counts remain approximate.
         while !delta.is_empty() {
@@ -194,19 +207,21 @@ impl Measurements {
             }
         }
         let sample = Sample {
-            at_ms: elapsed,
+            at_ms: output_elapsed,
             tokens: self.sealed_tokens + tokenize(&self.block),
         };
         if self.samples.len() > 1
             && self
                 .samples
                 .back()
-                .is_some_and(|s| s.at_ms / BUCKET_MS == elapsed / BUCKET_MS)
+                .is_some_and(|s| s.at_ms / BUCKET_MS == output_elapsed / BUCKET_MS)
         {
             self.samples.pop_back();
         }
         self.samples.push_back(sample);
-        while self.samples.len() > 2 && self.samples[1].at_ms < elapsed.saturating_sub(WINDOW_MS) {
+        while self.samples.len() > 2
+            && self.samples[1].at_ms < output_elapsed.saturating_sub(WINDOW_MS)
+        {
             self.samples.pop_front();
         }
     }
@@ -222,7 +237,31 @@ impl Measurements {
         self.first.get_or_insert(now - start);
         self.last = Some(now - start);
         self.phase = Phase::Streaming;
+        self.output_since.get_or_insert(now);
+        self.estimate_available = false;
         self.samples.clear();
+    }
+
+    fn output_elapsed(&self, now: u64) -> u64 {
+        self.output_ms + self.output_since.map_or(0, |s| now.saturating_sub(s))
+    }
+
+    /// Typed exclusion boundary on the same native receipt clock; no wall-clock subtraction.
+    pub fn output_boundary(&mut self, now: u64) {
+        if now < self.latest_time {
+            return;
+        }
+        self.output_ms = self.output_elapsed(now);
+        self.output_since = None;
+        self.latest_time = now;
+    }
+
+    pub fn thinking(&mut self, now: u64) {
+        if self.start.is_none() || now < self.latest_time {
+            return;
+        }
+        self.output_boundary(now);
+        self.phase = Phase::Streaming;
     }
 
     pub fn finish(&mut self, now: u64, output: Option<f64>, successful: bool) {
@@ -242,11 +281,21 @@ impl Measurements {
             return;
         };
         let duration = (now >= self.latest_time).then(|| now.saturating_sub(start));
+        let answer = duration.map(|_| Answer {
+            first_ms: self.first,
+            output_ms: self.output_elapsed(now),
+            output_tokens: (outcome == Outcome::Completed
+                && self.estimate_available
+                && self.first.is_some())
+            .then(|| self.samples.back().map(|s| s.tokens as f64))
+            .flatten(),
+        });
         self.statistics.finish(Record {
             key: self.attempt_key(),
             outcome,
             duration_ms: duration,
             first_ms: duration.and(self.first),
+            answer: answer.clone(),
             output_tokens: (outcome == Outcome::Completed)
                 .then_some(output)
                 .flatten()
@@ -256,6 +305,7 @@ impl Measurements {
             self.completed = Some(Completed {
                 attempt: self.attempt,
                 duration_ms: now - start,
+                answer,
                 output_tokens: output.filter(|n| n.is_finite() && *n >= 0.0),
             });
         }
@@ -308,6 +358,8 @@ impl Measurements {
             attempt: self.attempt,
             phase: self.phase,
             elapsed_ms: self.start.map_or(0, |s| now.saturating_sub(s)),
+            output_elapsed_ms: self.output_elapsed(now),
+            output_active: self.output_since.is_some(),
             first_ms: self.first,
             last_ms: self.last,
             samples: self.samples.iter().cloned().collect(),
@@ -360,6 +412,64 @@ mod tests {
                 .calls,
             0
         );
+    }
+
+    #[test]
+    fn thinking_changes_first_but_not_matched_answer_speed() {
+        for delay in [0, 10_000] {
+            let mut m = Measurements::default();
+            m.start(0);
+            m.thinking(100);
+            assert_eq!(m.current_snapshot(100).first_ms, None);
+            assert!(m
+                .current_snapshot(100)
+                .samples
+                .iter()
+                .all(|s| s.tokens == 0));
+            m.output(1000 + delay, "answer", |_| 20);
+            m.output(2000 + delay, " more", |_| 40);
+            m.thinking(3000 + delay);
+            m.output(8000 + delay, " end", |_| 60);
+            m.output_boundary(9000 + delay);
+            m.finish(10_000 + delay, Some(900.0), true);
+            let s = m.current_snapshot(10_000 + delay);
+            let a = s.completed.unwrap().answer.unwrap();
+            assert_eq!(a.first_ms, Some(1000 + delay));
+            assert_eq!(a.output_ms, 3000);
+            assert_eq!(a.output_tokens, Some(60.0));
+            assert_eq!(
+                s.call_statistics.summary.answer.first_ms_sum,
+                (1000 + delay) as f64
+            );
+            assert_eq!(s.call_statistics.summary.answer.output_ms_sum, 3000.0);
+            assert_eq!(s.call_statistics.summary.answer.output_tokens_sum, 60.0);
+            assert!(m.statistics.saved().valid());
+        }
+    }
+
+    #[test]
+    fn thinking_only_and_legacy_do_not_supply_answer_rates_or_first() {
+        let mut m = Measurements::default();
+        m.start(0);
+        m.thinking(1000);
+        m.finish(6000, Some(500.0), true);
+        assert_eq!(m.statistics.summary.answer, Default::default());
+        let mut legacy = m.statistics.saved();
+        legacy.summary.first_ms_sum = 4000.0;
+        legacy.summary.first_measured_count = 1;
+        legacy.records[0].first_ms = Some(4000);
+        legacy.records[0].answer = None;
+        let mut fresh = Measurements {
+            generation: 2,
+            ..Default::default()
+        };
+        assert!(fresh.statistics.restore(legacy));
+        fresh.start(10_000);
+        fresh.output(12_000, "text", |_| 10);
+        fresh.finish(13_000, Some(700.0), true);
+        assert_eq!(fresh.statistics.summary.answer.first_ms_sum, 2000.0);
+        assert_eq!(fresh.statistics.summary.answer.first_measured_count, 1);
+        assert_eq!(fresh.statistics.summary.answer.output_tokens_sum, 10.0);
     }
 
     #[test]

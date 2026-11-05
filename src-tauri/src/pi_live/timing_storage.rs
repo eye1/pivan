@@ -46,11 +46,7 @@ struct Envelope {
     totals: TimingTotals,
 }
 fn valid(totals: &TimingTotals) -> bool {
-    let values = [totals.idle, totals.wait, totals.stream, totals.tool];
-    values
-        .iter()
-        .all(|n| n.is_finite() && (0.0..=MAX_SAFE as f64).contains(n))
-        && values.iter().sum::<f64>() <= MAX_SAFE as f64
+    totals.valid()
 }
 fn load(root: &Path, identity: &Identity) -> Result<Option<Envelope>, String> {
     let file = match OpenOptions::new()
@@ -73,7 +69,8 @@ fn load(root: &Path, identity: &Identity) -> Result<Option<Envelope>, String> {
         return Err("Timing snapshot exceeds bound".into());
     }
     let saved: Envelope = serde_json::from_slice(&bytes).map_err(|_| "Invalid timing snapshot")?;
-    if saved.schema_version != 1
+    if !matches!(saved.schema_version, 1 | 2)
+        || (saved.schema_version == 1 && saved.totals.split.is_some())
         || saved.identity != *identity
         || saved.revision == 0
         || saved.revision > MAX_SAFE
@@ -93,7 +90,7 @@ fn prepare(
     fs::create_dir_all(root).map_err(|_| "Timing directory unavailable")?;
     let target = root.join(identity.filename());
     let bytes = serde_json::to_vec(&Envelope {
-        schema_version: 1,
+        schema_version: 2,
         identity,
         revision,
         totals,
@@ -183,6 +180,11 @@ pub(crate) fn write(
             new.wait - old.wait,
             new.stream - old.stream,
             new.tool - old.tool,
+            new.split.as_ref().map_or(0.0, |s| s.thinking)
+                - old.split.as_ref().map_or(0.0, |s| s.thinking),
+            new.split.as_ref().map_or(0.0, |s| s.text) - old.split.as_ref().map_or(0.0, |s| s.text),
+            new.split.as_ref().map_or(0.0, |s| s.arguments)
+                - old.split.as_ref().map_or(0.0, |s| s.arguments),
         ]
         .iter()
         .any(|delta| *delta < 0.0)
@@ -231,6 +233,7 @@ mod tests {
             wait,
             stream: 30.0,
             tool: 40.0,
+            split: None,
         }
     }
     fn input(read: &TimingRead, wait: f64) -> TimingWrite {
@@ -240,6 +243,49 @@ mod tests {
             totals: totals(wait),
         }
     }
+    #[test]
+    fn fine_split_round_trips_once_with_v1_legacy_and_rejects_corrupt_or_shrinking_split() {
+        use pivan_domain::frontend_recovery::StreamSplit;
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("timing");
+        let (owner, path) = fixture(temp.path(), "split");
+        let first = read(owner.clone(), &root, &path).unwrap();
+        write(owner.clone(), &root, &path, input(&first, 20.0)).unwrap();
+        let target = root.join(
+            Identity::read(Path::new(&path), temp.path())
+                .unwrap()
+                .filename(),
+        );
+        let mut legacy: serde_json::Value =
+            serde_json::from_slice(&fs::read(&target).unwrap()).unwrap();
+        legacy["schemaVersion"] = 1.into();
+        fs::write(&target, serde_json::to_vec(&legacy).unwrap()).unwrap();
+        let restored = read(owner.clone(), &root, &path).unwrap();
+        assert!(restored.totals.as_ref().unwrap().split.is_none());
+        let mut update = input(&restored, 20.0);
+        update.totals.split = Some(StreamSplit {
+            thinking: 10.0,
+            text: 10.0,
+            arguments: 5.0,
+        });
+        write(owner.clone(), &root, &path, update).unwrap();
+        let (restarted, _) = fixture(temp.path(), "split");
+        let snapshot = read(restarted.clone(), &root, &path).unwrap();
+        assert_eq!(snapshot.totals.unwrap().split.unwrap().thinking, 10.0);
+        let current = read(restarted.clone(), &root, &path).unwrap();
+        let bytes = fs::read(&target).unwrap();
+        for thinking in [5.0, 40.0, f64::NAN] {
+            let mut update = input(&current, 20.0);
+            update.totals.split = Some(StreamSplit {
+                thinking,
+                text: 10.0,
+                arguments: 5.0,
+            });
+            assert!(write(restarted.clone(), &root, &path, update).is_err());
+            assert_eq!(fs::read(&target).unwrap(), bytes);
+        }
+    }
+
     #[test]
     fn restart_identity_atomic_snapshot_and_revision_fencing() {
         let temp = tempfile::tempdir().unwrap();
@@ -306,7 +352,7 @@ mod tests {
             b"broken".to_vec(),
             {
                 let mut value: serde_json::Value = serde_json::from_slice(&good).unwrap();
-                value["schemaVersion"] = 2.into();
+                value["schemaVersion"] = 99.into();
                 serde_json::to_vec(&value).unwrap()
             },
             vec![b'x'; MAX_BYTES as usize + 1],

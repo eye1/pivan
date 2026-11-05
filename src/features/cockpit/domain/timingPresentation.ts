@@ -21,6 +21,7 @@ export function timingPresentationKey(input: TimingPresentationInput): string {
     input.identity,
     input.boundary,
     input.timing?.phase,
+    input.timing?.streamSubtype,
     input.timing?.boundaryAt,
     input.timing?.observed,
     input.timing?.durableRestored,

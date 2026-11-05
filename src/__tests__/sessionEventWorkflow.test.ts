@@ -563,8 +563,8 @@ describe("session event application workflow", () => {
       expect(f.session().sessionTiming).toMatchObject({
         phase: "wait",
         boundaryAt: 4000,
-        totals: { idle: 0, wait: 1000, stream: 3000, tool: 0 },
-      }); // Old code accepts both measurements but retains only 1000 of these 3000 stream ms.
+        totals: { idle: 0, wait: 984, stream: 3016, tool: 0 },
+      }); // First typed receipt publishes immediately; same-kind repeats retain batching.
 
       f.handlers.handleAgentStart!({ sessionId: "s1", eventType: "turn_start" });
       await f.clock.advance(984);
@@ -572,7 +572,7 @@ describe("session event application workflow", () => {
       streamChunk(f, kind);
       await f.clock.advance(16);
       await f.clock.advance(2000);
-      expect(f.totals()?.stream).toBe(5000);
+      expect(f.totals()?.stream).toBe(5032);
       f.handlers.handleToolUse!({ sessionId: "s1", id: "one", name: "read", input: {} });
       await f.clock.advance(500);
       f.handlers.handleToolUse!({ sessionId: "s1", id: "two", name: "read", input: {} });
@@ -600,7 +600,17 @@ describe("session event application workflow", () => {
       await f.clock.advance(16);
       await f.clock.advance(1000);
       f.handlers.handleDone!({ sessionId: "s1" });
-      expect(f.totals()).toEqual({ idle: 0, wait: 2500, stream: 6000, tool: 1500 });
+      expect(f.totals()).toEqual({
+        idle: 0,
+        wait: 2452,
+        stream: 6048,
+        tool: 1500,
+        split: {
+          thinking: kind === "thinking" ? 6048 : 0,
+          text: kind === "text" ? 6048 : 0,
+          arguments: kind === "tool-arguments" ? 6048 : 0,
+        },
+      });
       expect(f.session().isRunning).toBe(false);
       f.workflow.dispose();
     },
@@ -632,7 +642,8 @@ describe("session event application workflow", () => {
       if (boundary === "dispose") f.workflow.dispose();
       expect(f.session().responseMeasurement?.measurement.sequence).toBe(1);
       expect(f.session().responseMeasurement?.receivedAt).toBe(1984);
-      expect(f.totals()?.stream).toBe(990);
+      expect(f.totals()?.stream).toBe(1006);
+      expect(f.totals()?.split).toEqual({ thinking: 0, text: 1000, arguments: 6 });
       expect(f.session().sessionTiming?.phase).toBe(
         boundary === "tool-start"
           ? "tool"
@@ -668,7 +679,7 @@ describe("session event application workflow", () => {
     await f.clock.advance(16);
     expect(f.session().responseMeasurement?.measurement.sequence).toBe(2);
     expect(f.session().sessionTiming).toMatchObject({ phase: null, boundaryAt: 516 });
-    expect(f.totals()).toEqual({ idle: 0, wait: 1000, stream: 0, tool: 0 });
+    expect(f.totals()).toEqual({ idle: 0, wait: 984, stream: 0, tool: 0 });
     const timing = f.session().sessionTiming;
     // Finite receipt can still be accepted while the application clock is invalid.
     let sequence = 2;
@@ -851,12 +862,14 @@ describe("session event application workflow", () => {
     expect(f.published.map((e) => e.kind)).toEqual([
       "turnRunning",
       "textReceived",
+      "textReceived",
       "thinkingReceived",
       "responsePhaseChanged",
       "messageFinalized",
     ]);
-    expect(f.published[1].payload).toEqual({ sessionId: "s1", delta: "ab" });
-    expect(f.published[4].payload).toMatchObject({
+    expect(f.published[1].payload).toEqual({ sessionId: "s1", delta: "a" });
+    expect(f.published[2].payload).toEqual({ sessionId: "s1", delta: "b" });
+    expect(f.published[5].payload).toMatchObject({
       text: "abc",
       thinking: "",
       appendIfMissing: true,
@@ -1300,6 +1313,10 @@ describe("session event application workflow", () => {
       f.handlers.handleToolCallUpdate!({ sessionId: "s1", id: "tool", name: "write", input });
     await f.clock.advance(16);
     expect(f.published.filter((e) => e.kind === "toolCallUpdate")).toEqual([
+      {
+        kind: "toolCallUpdate",
+        payload: { sessionId: "s1", id: "tool", name: "write", input: "{" },
+      },
       {
         kind: "toolCallUpdate",
         payload: { sessionId: "s1", id: "tool", name: "write", input: '{"path":"a"}' },

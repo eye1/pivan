@@ -78,7 +78,7 @@ describe("Cockpit timing presentation", () => {
       "Model wait",
       "Model stream",
       "Tool execute",
-      "Idle",
+      "Operator wait",
       "Unknown",
     ]);
     for (const [label, value] of [
@@ -259,12 +259,12 @@ describe("Cockpit timing presentation", () => {
       "known categories plus the derived Unknown",
     );
     expect(document.querySelectorAll(".cockpit-timing-slice")).toHaveLength(4);
-    const idle = screen.getByText("Idle").parentElement!;
+    const idle = screen.getByText("Operator wait").parentElement!;
     expect(idle.closest("dl")?.className).toBe("cockpit-timing-legend");
     expect(idle.querySelector("dd")?.textContent).toBe("1m 18s (5.4%)");
     fireEvent.focus(idle);
     expect(screen.getByRole("tooltip").textContent).toBe(
-      "Idle · 1m 18s (5.4%). Completed connected operator waits only.",
+      "Operator wait · 1m 18s (5.4%). Completed connected operator waits only.",
     );
     expect(document.querySelector("details, summary, button")).toBeNull();
     expect(totals).toEqual(original);
@@ -282,9 +282,9 @@ describe("Cockpit timing presentation", () => {
         }}
       />,
     );
-    expect(screen.getAllByText("Idle")).toHaveLength(1);
+    expect(screen.getAllByText("Operator wait")).toHaveLength(1);
     expect(document.querySelector(".cockpit-call-statistics-metrics")?.textContent).not.toContain(
-      "Idle",
+      "Operator wait",
     );
     expect(
       document.querySelectorAll(
@@ -303,7 +303,7 @@ describe("Cockpit timing presentation", () => {
     expect(document.querySelector(".cockpit-timing-slice.cockpit-timing-idle")?.tagName).toBe(
       "path",
     );
-    expect(screen.getByText("Idle").nextElementSibling?.textContent).toBe("2s (<0.1%)");
+    expect(screen.getByText("Operator wait").nextElementSibling?.textContent).toBe("2s (<0.1%)");
     const boundaries = document.querySelectorAll(".cockpit-timing-boundary");
     expect(boundaries).toHaveLength(4);
     expect(Number(boundaries[0].getAttribute("stroke-width"))).toBeLessThan(0.001);
@@ -318,7 +318,7 @@ describe("Cockpit timing presentation", () => {
         unknown: null,
       });
       render(<CockpitTimingBreakdown totals={totals} elapsed={{ ms: 9000, label: "9s" }} />);
-      expect(screen.getByText("Idle").nextElementSibling?.textContent).toBe("—");
+      expect(screen.getByText("Operator wait").nextElementSibling?.textContent).toBe("—");
       expect(screen.getByText("Model wait").nextElementSibling?.textContent).toBe("2s");
       expect(
         document.querySelector(".cockpit-timing-slice, .cockpit-timing-note:not(:empty)"),
@@ -408,7 +408,7 @@ describe("Cockpit timing presentation", () => {
         />,
       );
       expect(screen.getByText("Model wait").nextElementSibling?.textContent).toBe("10s (100.0%)");
-      for (const label of ["Idle", "Model stream", "Tool execute", "Unknown"])
+      for (const label of ["Operator wait", "Model stream", "Tool execute", "Unknown"])
         expect(screen.queryByText(label)).toBeNull();
       expect(screen.getByText("Total").nextElementSibling?.textContent).toBe("Total unchanged");
       expect(
@@ -519,7 +519,7 @@ describe("Cockpit timing presentation", () => {
     view.rerender(<CockpitTimingBreakdown totals={components(10000, 30000)} />);
     expect(screen.getByText("Model wait").nextElementSibling?.textContent).toBe("10s (25.0%)");
     view.rerender(<CockpitTimingBreakdown totals={components(Number.MAX_SAFE_INTEGER, 0, 0, 1)} />);
-    expect(screen.queryByText("Idle")).toBeNull();
+    expect(screen.queryByText("Operator wait")).toBeNull();
     expect(document.querySelector(".cockpit-timing-slice")).toBeNull();
     expect(document.querySelector(".cockpit-timing-legend")?.textContent).not.toContain("%");
   });

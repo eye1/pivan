@@ -54,7 +54,13 @@ describe("timing persistence adapter", () => {
     await vi.advanceTimersByTimeAsync(2000);
     expect(writeSessionTiming).toHaveBeenCalledTimes(1);
     const checkpoint = vi.mocked(writeSessionTiming).mock.calls[0][2];
-    expect(checkpoint.totals).toEqual({ idle: 10, wait: 1020, stream: 2030, tool: 40 });
+    expect(checkpoint.totals).toEqual({
+      idle: 10,
+      wait: 1020,
+      stream: 2030,
+      tool: 40,
+      split: { thinking: 0, text: 2000, arguments: 0 },
+    });
     for (let i = 0; i < 100; i++) store.dispatch(a.textReceived({ sessionId: "a", delta: "y" }));
     await vi.advanceTimersByTimeAsync(5000);
     expect(writeSessionTiming).toHaveBeenCalledTimes(1);

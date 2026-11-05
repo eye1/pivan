@@ -222,7 +222,7 @@ export function createSessionEventWorkflow(
     | { kind: "thinking"; sessionId: string; delta: string }
     | { kind: "tool-call"; sessionId: string; id: string; name: string; input: string };
   const bufferedStreamUpdates: BufferedStreamUpdate[] = [];
-  const bufferedToolCallUpdateIndexById = new Map<string, number>();
+  let streamKind: BufferedStreamUpdate["kind"] | null = null;
   let streamFrame: unknown | null = null;
   let streamTimer: unknown | null = null;
   let pendingMeasurement: {
@@ -244,7 +244,6 @@ export function createSessionEventWorkflow(
   const flushBufferedStreams = () => {
     clearScheduledStreamFlush();
     const updates = bufferedStreamUpdates.splice(0, bufferedStreamUpdates.length);
-    bufferedToolCallUpdateIndexById.clear();
     for (const update of updates) {
       if (update.kind === "text") {
         router.handleText({ sessionId: sid, delta: update.delta });
@@ -279,6 +278,12 @@ export function createSessionEventWorkflow(
 
   const enqueueText = (payload: { sessionId: string; delta: string }) => {
     if (cancelled || payload.sessionId !== sid) return;
+    if (streamKind !== "text" && payload.delta.length) {
+      flushBufferedStreams();
+      streamKind = "text";
+      router.handleText(payload);
+      return;
+    }
     const last = bufferedStreamUpdates[bufferedStreamUpdates.length - 1];
     if (last?.kind === "text") {
       last.delta += payload.delta;
@@ -290,6 +295,12 @@ export function createSessionEventWorkflow(
 
   const enqueueThinking = (payload: { sessionId: string; delta: string }) => {
     if (cancelled || payload.sessionId !== sid) return;
+    if (streamKind !== "thinking" && payload.delta.length) {
+      flushBufferedStreams();
+      streamKind = "thinking";
+      router.handleThinking(payload);
+      return;
+    }
     const last = bufferedStreamUpdates[bufferedStreamUpdates.length - 1];
     if (last?.kind === "thinking") {
       last.delta += payload.delta;
@@ -306,11 +317,17 @@ export function createSessionEventWorkflow(
     input: string;
   }) => {
     if (cancelled || payload.sessionId !== sid) return;
-    const existingIndex = bufferedToolCallUpdateIndexById.get(payload.id);
-    if (existingIndex !== undefined) {
-      bufferedStreamUpdates[existingIndex] = { kind: "tool-call", ...payload };
+    if (streamKind !== "tool-call" && payload.input.length) {
+      flushBufferedStreams();
+      streamKind = "tool-call";
+      router.handleToolCallUpdate(payload);
+      return;
+    }
+    const last = bufferedStreamUpdates[bufferedStreamUpdates.length - 1];
+    if (last?.kind === "tool-call" && last.id === payload.id) {
+      bufferedStreamUpdates[bufferedStreamUpdates.length - 1] = { kind: "tool-call", ...payload };
     } else {
-      bufferedToolCallUpdateIndexById.set(payload.id, bufferedStreamUpdates.length);
+      flushBufferedStreams();
       bufferedStreamUpdates.push({ kind: "tool-call", ...payload });
     }
     scheduleBufferedStreamFlush();
@@ -382,7 +399,10 @@ export function createSessionEventWorkflow(
     const unlisten = await subscribe((payload) => {
       if (cancelled || payload.sessionId !== sid) return;
       if (!options.response && options.activity !== false) markProgress();
-      if (!options.buffered) flushBufferedStreams();
+      if (!options.buffered) {
+        flushBufferedStreams();
+        streamKind = null;
+      }
       const wasActive = state.turnActive;
       handle(payload);
       livenessObserver?.active(state.turnActive);

@@ -1874,7 +1874,7 @@ describe("TaskCockpitPane — with data", () => {
     expect(row.textContent).toContain("Total2m 05s");
     for (const [field, label] of [
       ["Avg first", "1.3s"],
-      ["Idle", "1m 18s (2.1%)"],
+      ["Operator wait", "1m 18s (2.1%)"],
       ["Model wait", "1h 01m (96.9%)"],
       ["Model stream", "37s (1.0%)"],
     ]) {
@@ -1899,10 +1899,12 @@ describe("TaskCockpitPane — with data", () => {
     act(() => store.dispatch(textReceived({ sessionId: "rpc-1", delta: "stream" })));
     expect(screen.getByLabelText("Session call statistics").textContent).toContain("Model stream");
     act(() => store.dispatch(turnIdle("rpc-1")));
-    expect(screen.getByLabelText("Session call statistics").textContent).toContain("Idle");
+    expect(screen.getByLabelText("Session call statistics").textContent).toContain("Operator wait");
     // Settlement retains the completed Idle seeded by T1304, never charging the new open wait.
     expect(store.getState().piRpc.sessions["rpc-1"].sessionTiming?.totals.idle).toBe(78_000);
-    expect(screen.getByText("Idle").nextElementSibling?.textContent).toBe("1m 18s (2.1%)");
+    expect(within(row).getByText("Operator wait").nextElementSibling?.textContent).toBe(
+      "1m 18s (2.1%)",
+    );
     expect(row.textContent).not.toContain("Analyze optimizations");
     expect(
       within(row as HTMLElement).queryByRole("button", {

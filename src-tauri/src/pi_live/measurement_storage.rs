@@ -139,7 +139,10 @@ fn load(root: &Path, identity: &Identity) -> Result<Option<SavedStatistics>, Str
         return Err("Oversized numeric snapshot".into());
     }
     let saved: Envelope = serde_json::from_slice(&bytes).map_err(|_| "Invalid numeric snapshot")?;
-    if saved.schema_version != 1
+    if !matches!(saved.schema_version, 1 | 2)
+        || (saved.schema_version == 1
+            && (saved.statistics.summary.answer != Default::default()
+                || saved.statistics.records.iter().any(|r| r.answer.is_some())))
         || saved.identity != *identity
         || saved.revision == 0
         || !saved.statistics.valid()
@@ -167,7 +170,7 @@ fn save(
     }
     fs::create_dir_all(root).map_err(|_| "Metadata directory unavailable")?;
     let bytes = serde_json::to_vec(&Envelope {
-        schema_version: 1,
+        schema_version: 2,
         identity: identity.clone(),
         revision: revision.max(1),
         statistics,
@@ -330,6 +333,11 @@ impl StoredMeasurements {
                             .snapshot(self.clock.elapsed().as_millis() as u64),
                     );
                     self.shared.wake.notify_one();
+                } else {
+                    // Initial restore can precede frontend progress-listener admission.
+                    // The existing post-listener state refresh republishes current numeric
+                    // facts without recounting, restoring again, or adding another poll.
+                    (self.publish)(state.receipt.measurements.snapshot(received_ms));
                 }
             }
         }
@@ -539,7 +547,7 @@ mod tests {
         assert_eq!(fs::read(&path).unwrap(), bytes);
         let file = root.join(identity.filename());
         let mut envelope: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
-        envelope["schemaVersion"] = serde_json::json!(2);
+        envelope["schemaVersion"] = serde_json::json!(99);
         fs::write(&file, serde_json::to_vec(&envelope).unwrap()).unwrap();
         assert!(load(&root, &identity).is_err());
         fs::write(&file, vec![b' '; MAX_BYTES as usize + 1]).unwrap();
@@ -560,6 +568,58 @@ mod tests {
                 return snapshot;
             }
         }
+    }
+
+    #[test]
+    fn existing_state_refresh_republishes_restored_answer_facts_without_recount_or_io() {
+        use pivan_domain::pi_live::call_statistics::{Answer, Key, Outcome, Record, Statistics};
+        let temp = tempfile::tempdir().unwrap();
+        let (path, identity) = session(temp.path(), "answer");
+        let root = temp.path().join("metadata");
+        let mut old = Statistics::default();
+        old.start();
+        old.finish(Record {
+            key: Key {
+                generation: 1,
+                attempt: 1,
+            },
+            outcome: Outcome::Completed,
+            duration_ms: Some(9000),
+            first_ms: Some(6000),
+            output_tokens: Some(999.0),
+            answer: Some(Answer {
+                first_ms: Some(6000),
+                output_ms: 3000,
+                output_tokens: Some(60.0),
+            }),
+        });
+        save(&root, &identity, 1, old.saved()).unwrap();
+        let (sender, receiver) = std::sync::mpsc::channel();
+        let mut runtime = StoredMeasurements::new(
+            Some(root.clone()),
+            Some(temp.path().to_owned()),
+            Instant::now(),
+            move |s| {
+                let _ = sender.send(s);
+            },
+        );
+        let state = serde_json::json!({"type":"response","command":"get_state","success":true,"data":{"sessionFile":path}});
+        runtime.observe(&state);
+        let early = wait_for(&receiver, |s| s.call_statistics.restored);
+        let bytes = fs::read(root.join(identity.filename())).unwrap();
+        runtime.observe(&state);
+        let current = wait_for(&receiver, |s| s.sequence > early.sequence);
+        assert_eq!(
+            current.call_statistics.summary,
+            early.call_statistics.summary
+        );
+        assert_eq!(current.call_statistics.summary.answer.first_ms_sum, 6000.0);
+        assert_eq!(
+            current.call_statistics.summary.answer.output_tokens_sum,
+            60.0
+        );
+        assert_eq!(current.call_statistics.summary.answer.output_ms_sum, 3000.0);
+        assert_eq!(fs::read(root.join(identity.filename())).unwrap(), bytes);
     }
 
     #[test]

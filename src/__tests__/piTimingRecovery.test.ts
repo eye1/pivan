@@ -55,19 +55,16 @@ describe("durable timing recovery", () => {
     store.dispatch(textReceived({ sessionId: "a", delta: "new" }));
     at(3000);
     apply();
-    expect(projectSessionTiming(timing(), 3000)).toEqual({
+    const expected = {
       idle: 100,
       wait: 1200,
       stream: 1300,
       tool: 400,
-    });
+      split: { thinking: 0, text: 1000, arguments: 0 },
+    };
+    expect(projectSessionTiming(timing(), 3000)).toEqual(expected);
     apply();
-    expect(projectSessionTiming(timing(), 3000)).toEqual({
-      idle: 100,
-      wait: 1200,
-      stream: 1300,
-      tool: 400,
-    });
+    expect(projectSessionTiming(timing(), 3000)).toEqual(expected);
     at(4000);
     store.dispatch(turnIdle("a"));
     expect(timing().totals.stream).toBe(2300);

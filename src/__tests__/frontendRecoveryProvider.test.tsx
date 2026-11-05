@@ -295,6 +295,7 @@ describe("fresh document with the real provider and session event workflow", () 
       wait: 2000,
       stream: 3000,
       tool: 0,
+      split: { thinking: 0, text: 3000, arguments: 0 },
     });
     assertReadOnlyAttachment();
   });

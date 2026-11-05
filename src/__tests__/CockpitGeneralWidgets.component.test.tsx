@@ -59,8 +59,11 @@ describe("CockpitGeneralWidgets complete file list", () => {
       },
     };
     const view = render(<CockpitGeneralWidgets {...props} />);
-    expect(screen.getByText("Total").nextElementSibling?.textContent).toBe("15h 10m");
-    expect(screen.getByText("Unknown").nextElementSibling?.textContent).toBe("15h 00m (98.9%)");
+    const original = within(screen.getByLabelText("Session call statistics"));
+    const activityWidget = within(screen.getByLabelText("Activity timing"));
+    expect(original.getByText("Total").nextElementSibling?.textContent).toBe("15h 10m");
+    expect(activityWidget.getByText("Total").nextElementSibling?.textContent).toBe("15h 10m");
+    expect(original.getByText("Unknown").nextElementSibling?.textContent).toBe("15h 00m (98.9%)");
     expect(screen.getByText("Model wait").nextElementSibling?.textContent).toBe("10m 00s (1.1%)");
     expect(screen.queryByText(/Timing breakdown differs/)).toBeNull();
     view.rerender(
@@ -68,16 +71,16 @@ describe("CockpitGeneralWidgets complete file list", () => {
     );
     act(() => vi.advanceTimersByTime(9999));
     expect(screen.queryByText(/Timing breakdown differs/)).toBeNull();
-    expect(screen.getByText("Total").nextElementSibling?.textContent).toBe("15h 10m");
+    expect(original.getByText("Total").nextElementSibling?.textContent).toBe("15h 10m");
     act(() => vi.advanceTimersByTime(1));
     expect(screen.getByText(/Timing breakdown differs/)).toHaveTextContent(
       "Timing breakdown differs from total by 9m 59s (59900.0%).",
     );
-    expect(screen.getByText("Total").nextElementSibling?.textContent).toBe("1s");
+    expect(original.getByText("Total").nextElementSibling?.textContent).toBe("1s");
     expect(screen.queryByText("Unknown")).toBeNull();
     view.rerender(<CockpitGeneralWidgets {...props} activityRange={undefined} />);
     act(() => vi.advanceTimersByTime(10000));
-    expect(screen.getByText("Total").nextElementSibling?.textContent).toBe("—");
+    expect(original.getByText("Total").nextElementSibling?.textContent).toBe("—");
     expect(screen.queryByText(/Timing breakdown differs/)).toBeNull();
     expect(screen.getByText("Model wait").nextElementSibling?.textContent).toBe("10m 00s (100.0%)");
   });

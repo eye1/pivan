@@ -1411,8 +1411,10 @@ describe("usePiRpcEvents", () => {
       vi.advanceTimersByTime(20);
     });
 
-    expect(dispatch).toHaveBeenCalledWith(textReceived({ sessionId: "sid-1", delta: "abc" }));
-    expect(dispatch).toHaveBeenCalledWith(thinkingReceived({ sessionId: "sid-1", delta: "xy" }));
+    expect(dispatch).toHaveBeenCalledWith(textReceived({ sessionId: "sid-1", delta: "a" }));
+    expect(dispatch).toHaveBeenCalledWith(textReceived({ sessionId: "sid-1", delta: "bc" }));
+    expect(dispatch).toHaveBeenCalledWith(thinkingReceived({ sessionId: "sid-1", delta: "x" }));
+    expect(dispatch).toHaveBeenCalledWith(thinkingReceived({ sessionId: "sid-1", delta: "y" }));
     expect(dispatch).toHaveBeenCalledWith(
       toolCallUpdate({
         sessionId: "sid-1",
@@ -1423,13 +1425,13 @@ describe("usePiRpcEvents", () => {
     );
     expect(
       dispatch.mock.calls.filter(([action]) => action.type === textReceived.type),
-    ).toHaveLength(1);
+    ).toHaveLength(2);
     expect(
       dispatch.mock.calls.filter(([action]) => action.type === thinkingReceived.type),
-    ).toHaveLength(1);
+    ).toHaveLength(2);
     expect(
       dispatch.mock.calls.filter(([action]) => action.type === toolCallUpdate.type),
-    ).toHaveLength(1);
+    ).toHaveLength(2);
     const streamActionTypes = dispatch.mock.calls
       .map(([action]) => action.type)
       .filter((type) =>
@@ -1437,7 +1439,10 @@ describe("usePiRpcEvents", () => {
       );
     expect(streamActionTypes).toEqual([
       textReceived.type,
+      textReceived.type,
       thinkingReceived.type,
+      thinkingReceived.type,
+      toolCallUpdate.type,
       toolCallUpdate.type,
     ]);
   });

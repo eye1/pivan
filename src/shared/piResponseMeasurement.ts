@@ -1,5 +1,18 @@
 /** Native monotonic receipt offsets, never provider compute time or transcript timestamps. */
+interface PiAnswerSummary {
+  firstMsSum: number;
+  firstMeasuredCount: number;
+  outputTokensSum: number;
+  outputMsSum: number;
+  rateMeasuredCount: number;
+}
+interface PiAnswer {
+  firstMs: number | null;
+  outputMs: number;
+  outputTokens: number | null;
+}
 interface PiCallSummary {
+  answer?: PiAnswerSummary;
   calls: number;
   retries: number;
   completed: number;
@@ -30,10 +43,18 @@ export interface PiResponseMeasurement {
   attempt: number;
   phase: "idle" | "waiting" | "streaming" | "tools" | "retrying" | "compacting" | "unavailable";
   elapsedMs: number;
+  /** Present only for the corrected, matched non-thinking basis. */
+  outputElapsedMs?: number;
+  outputActive?: boolean;
   firstMs: number | null;
   lastMs: number | null;
   samples: Array<{ atMs: number; tokens: number }>;
-  completed: { attempt: number; durationMs: number; outputTokens: number | null } | null;
+  completed: {
+    attempt: number;
+    durationMs: number;
+    outputTokens: number | null;
+    answer?: PiAnswer | null;
+  } | null;
   retryAttempt: number | null;
   retryDelayMs: number | null;
   rateLimited: boolean;
@@ -91,7 +112,22 @@ function validCallStatistics(value: PiCallStatistics): boolean {
     (s.firstMeasuredCount > 0 || s.firstMsSum === 0) &&
     (s.durationMeasuredCount > 0 || s.durationMsSum === 0) &&
     (s.rateMeasuredCount > 0 || (s.outputTokensSum === 0 && s.rateDurationMsSum === 0)) &&
-    (s.rateMeasuredCount === 0 || s.rateDurationMsSum > 0)
+    (s.rateMeasuredCount === 0 || s.rateDurationMsSum > 0) &&
+    (s.answer === undefined ||
+      ([s.answer.firstMsSum, s.answer.outputTokensSum, s.answer.outputMsSum].every(
+        (n) => nonnegative(n) && n <= Number.MAX_SAFE_INTEGER,
+      ) &&
+        [s.answer.firstMeasuredCount, s.answer.rateMeasuredCount].every(
+          (n) => Number.isSafeInteger(n) && n >= 0,
+        ) &&
+        s.answer.firstMeasuredCount <= s.durationMeasuredCount &&
+        s.answer.rateMeasuredCount <= Math.min(s.completed, s.durationMeasuredCount) &&
+        s.answer.firstMsSum <= s.durationMsSum &&
+        s.answer.outputMsSum <= s.durationMsSum &&
+        (s.answer.firstMeasuredCount > 0 || s.answer.firstMsSum === 0) &&
+        (s.answer.rateMeasuredCount > 0
+          ? s.answer.outputMsSum > 0
+          : s.answer.outputMsSum === 0 && s.answer.outputTokensSum === 0)))
   );
 }
 
@@ -109,6 +145,13 @@ export function validResponseMeasurement(value: PiResponseMeasurement): boolean 
       value.phase,
     ) &&
     nonnegative(value.elapsedMs) &&
+    (value.outputElapsedMs === undefined ||
+      (nonnegative(value.outputElapsedMs) &&
+        value.outputElapsedMs <= value.elapsedMs &&
+        typeof value.outputActive === "boolean" &&
+        (value.firstMs === null
+          ? !value.outputActive && value.outputElapsedMs === 0
+          : value.outputElapsedMs <= value.elapsedMs - value.firstMs))) &&
     optionalNumber(value.firstMs) &&
     optionalNumber(value.lastMs) &&
     (value.firstMs === null || value.firstMs <= value.elapsedMs) &&
@@ -123,14 +166,22 @@ export function validResponseMeasurement(value: PiResponseMeasurement): boolean 
       (s, i) =>
         s &&
         nonnegative(s.atMs) &&
-        s.atMs <= value.elapsedMs &&
+        s.atMs <= (value.outputElapsedMs ?? value.elapsedMs) &&
         nonnegative(s.tokens) &&
         (i === 0 || s.atMs >= value.samples[i - 1].atMs),
     ) &&
     (value.completed === null ||
       (nonnegative(value.completed?.attempt) &&
         nonnegative(value.completed?.durationMs) &&
-        optionalNumber(value.completed?.outputTokens))),
+        optionalNumber(value.completed?.outputTokens) &&
+        (value.completed.answer == null ||
+          (optionalNumber(value.completed.answer.firstMs) &&
+            (value.completed.answer.firstMs === null ||
+              value.completed.answer.firstMs <= value.completed.durationMs) &&
+            nonnegative(value.completed.answer.outputMs) &&
+            value.completed.answer.outputMs <=
+              value.completed.durationMs - (value.completed.answer.firstMs ?? 0) &&
+            optionalNumber(value.completed.answer.outputTokens))))),
   );
 }
 
@@ -146,30 +197,37 @@ export function responseMeasurementLabels(observation: PiResponseObservation, no
   let hasLiveRate = false;
   if (m.phase === "waiting" || m.phase === "streaming") {
     const latest = m.samples[m.samples.length - 1];
-    const cutoff = Math.max(0, elapsed - 5000);
-    const baseline = [...m.samples].reverse().find((sample) => sample.atMs <= cutoff);
+    const outputElapsed = (m.outputElapsedMs ?? 0) + (m.outputActive && clockValid ? age : 0);
+    const cutoff = Math.max(0, outputElapsed - 5000);
+    const baseline =
+      cutoff > 0 ? [...m.samples].reverse().find((sample) => sample.atMs <= cutoff) : undefined;
     const tokens = latest ? Math.max(0, latest.tokens - (baseline?.tokens ?? 0)) : null;
     const rate =
-      clockValid && m.firstMs !== null && tokens !== null && elapsed > 0
-        ? tokens / (Math.min(elapsed, 5000) / 1000)
+      clockValid &&
+      m.outputActive === true &&
+      m.outputElapsedMs !== undefined &&
+      m.firstMs !== null &&
+      tokens !== null &&
+      outputElapsed > 0
+        ? tokens / (Math.min(outputElapsed, 5000) / 1000)
         : null;
     if (rate !== null) {
       hasLiveRate = true;
       labels.push({
         text: `Live ~${rate.toFixed(0)} tok/s`,
-        title: "Approximate visible-output speed over the recent five seconds.",
+        title: "Approximate non-thinking output speed over five seconds of output time.",
         detail:
-          "Approximate observed text/thinking/tool-argument output, offline cl100k BPE in bounded blocks; recent 5-second receipt window (100ms buckets). Not provider compute speed or hidden reasoning.",
+          "Approximate observed text/tool-argument tokens, offline cl100k BPE; recent five seconds of eligible output time. Thinking, model wait and tools are excluded on the same native receipt clock. Not provider compute speed.",
       });
     }
     labels.push({
       text:
-        m.firstMs === null
+        m.firstMs === null || m.outputElapsedMs === undefined
           ? `Wait ${clockValid ? seconds(elapsed) : "—"}`
           : `First ${seconds(m.firstMs)}`,
-      title: "Observed wait from request preparation to first output.",
+      title: "Observed wait through thinking to first text or tool arguments.",
       detail:
-        "Native-observed time from turn_start to first nonempty output; includes app/runtime request preparation, not provider-only latency.",
+        "Native-observed time from turn_start to first nonempty text/tool-argument output, including thinking and request preparation; not provider-only latency. Older any-output measurements are unavailable.",
     });
   } else if (m.phase === "compacting" || m.phase === "retrying") {
     const text =
@@ -185,20 +243,21 @@ export function responseMeasurementLabels(observation: PiResponseObservation, no
   }
   if (hasLiveRate) return labels;
   const last = m.completed;
+  const answer = last?.answer;
   const rate =
-    last?.outputTokens !== null && last?.outputTokens !== undefined && last.durationMs > 0
-      ? last.outputTokens / (last.durationMs / 1000)
+    answer?.outputTokens != null && answer.outputMs > 0
+      ? answer.outputTokens / (answer.outputMs / 1000)
       : null;
   labels.push({
-    text: `Last ${rate === null ? "—" : `${rate.toFixed(0)} tok/s`}`,
+    text: `Last ${rate === null ? "—" : `~${rate.toFixed(0)} tok/s`}`,
     title:
       rate === null
         ? "Last response speed is unavailable."
-        : "Last response speed, including initial wait and pauses.",
+        : "Previous completed non-thinking output speed.",
     detail:
       rate === null
-        ? "Last completed response average unavailable: missing final output usage, correlation, or positive observed duration."
-        : "Last completed response: reported output tokens / full native-observed response duration, including first-output wait and gaps. Includes provider-reported reasoning, not comparable to live visible-output estimate.",
+        ? "Previous completed output speed unavailable: missing matched non-thinking tokens and positive output time. Legacy provider-combined rates are not reused."
+        : "Previous completed response: approximate observed text/tool-argument tokens divided by matching native output time. Excludes thinking, initial wait and tools; provider usage and billing remain separate.",
   });
   return labels;
 }

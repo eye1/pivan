@@ -4,7 +4,7 @@ import {
   projectSessionTiming,
   validTimingTotals,
   type PiSessionTiming,
-  type PiTimingPhase,
+  type PiTimingTotals,
 } from "../../../shared/piSessionTiming";
 import {
   readSessionTiming,
@@ -12,7 +12,7 @@ import {
   type SavedSessionTiming,
 } from "../../../services/sessionTiming";
 
-type Totals = Record<PiTimingPhase, number>;
+type Totals = PiTimingTotals;
 type Store = {
   getState(): RootState;
   dispatch: AppDispatch;
