@@ -515,6 +515,15 @@ if [ "$applicable" != "true" ]; then
   exit 0
 fi
 
+# Cheap shared production scan for every source-impacting final profile, even
+# exact Rust-owned Python paths. Fast/focused and docs-only keep their meaning.
+# The scanner owns actionable dev-venv setup; never use installer repair guidance
+# or install packages here for this separate development-only dependency.
+if [ "$TIER" = "final" ]; then
+  step "Python dead code"
+  python3 scripts/check_python_dead_code.py
+fi
+
 # Only profiles selecting portable pytest acquire its prerequisite. Fail before
 # npm installation, project checks and even the more expensive nightly probe.
 case "$profile:$TIER" in

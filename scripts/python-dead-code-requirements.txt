@@ -1,0 +1,2 @@
+# Development/CI only; Python 3.12. Not part of the installer runtime closure.
+vulture==2.16

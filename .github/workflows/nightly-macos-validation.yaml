@@ -131,7 +131,7 @@ jobs:
 
       - name: Install pinned harness test dependencies
         run: |
-          python3 -m pip --isolated --disable-pip-version-check install --only-binary=:all: --no-deps -r scripts/pivan-python-requirements.txt
+          python3 -m pip --isolated --disable-pip-version-check install --only-binary=:all: --no-deps -r scripts/pivan-python-requirements.txt -r scripts/python-dead-code-requirements.txt
 
       - uses: actions-rust-lang/setup-rust-toolchain@v1
         with:

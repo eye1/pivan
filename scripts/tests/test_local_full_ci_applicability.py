@@ -124,13 +124,26 @@ class TestLocalFullCiApplicability(unittest.TestCase):
                 for tier in ("fast", "final"):
                     self.assertEqual(result.stages_for(tier), local_ci.fail_closed("error").stages_for(tier))
 
+    def test_python_analysis_is_orthogonal_to_domains_and_not_fast_or_exempt(self):
+        for path in ("scripts/check-rust-backend-guardrails.py", "src-tauri/new.py",
+                     "tools/pivan-harness/cli.py", "unknown/new.py", "src/App.tsx",
+                     "scripts/check_python_dead_code.py", "scripts/python-dead-code.json",
+                     "scripts/python-dead-code-requirements.txt"):
+            with self.subTest(path=path):
+                result = local_ci.evaluate([path])
+                self.assertEqual(result.stages_for("final").count("Python dead code"), 1)
+                self.assertNotIn("Python dead code", result.stages_for("fast"))
+        self.assertIn("Python dead code", local_ci.fail_closed("fixture").stages_for("final"))
+        for paths in ([], ["docs/guide.md"], ["release-notes/unreleased/example.md"]):
+            self.assertNotIn("Python dead code", local_ci.evaluate(paths).stages_for("final"))
+
     def test_empty_delta_is_not_applicable(self):
         self.assert_decision([], profile="none", required=False)
 
     def test_full_final_guardrails_precede_expensive_suites_after_prerequisites(self):
         stages = local_ci.evaluate(["scripts/local-full-ci.sh"]).stages_for("final")
-        self.assertEqual(stages[:6], (
-            "Portable harness prerequisites", "Rust final prerequisites", "Tool availability",
+        self.assertEqual(stages[:7], (
+            "Python dead code", "Portable harness prerequisites", "Rust final prerequisites", "Tool availability",
             "npm dependencies", "Rust format", "Rust backend guardrails",
         ))
         for expensive in ("TypeScript/Vite build", "Frontend tests (uninstrumented)",
@@ -269,6 +282,9 @@ class TestLocalCiBytecodeIntegration(unittest.TestCase):
         (self.root / 'src-tauri').mkdir()
         self.write("cache_probe.py", "VALUE = 42\n")
         self.write("scripts/collect_release_note_fragments.py", "import cache_probe\n")
+        # Exercise bytecode suppression for the new Python child, independently
+        # of actual scanner behavior (covered by real-scanner fixtures).
+        self.write("scripts/check_python_dead_code.py", "import cache_probe\n")
         self.git("init", "-q")
         self.git("config", "user.name", "Fixture")
         self.git("config", "user.email", "fixture@example.invalid")
