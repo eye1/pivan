@@ -323,6 +323,24 @@ A settled pinned delivery still does not subscribe to independent later main reg
 Current successful job facts must be complete and noncontradictory; startup zero-job
 identity and completeness safeguards remain, without old job enumeration requirements.
 
+T1608 uses the same provider-bound empty-adverse proof for cancellation and startup
+failure. Exact run/repository/head/branch, canonical workflow ID/path/name, current
+single attempt and complete attempt-scoped zero jobs establish cancelled-before-jobs;
+recognized workflow/classifier bytes are not part of that alarm proof. Missing path
+binding, unavailable/truncated jobs and ambiguous legacy retries still refuse. The
+independent per-job coverage owner retains its supported-input/applicability gates.
+A cancellation followed by a newer pending run remains pending; a genuine executable
+failure is not hidden by pending replacement. Only qualified later success settles it.
+
+The synthetic `superseded_main_ci.py` oracle reconstructs cancellation → executable
+failure → renamed/conditionally skipped success, including overlapping cancellation
+update and replacement creation times. Public fresh-process restart, equivalent
+registration, native snapshots and status/repair readers retain unrelated alarms and
+errors. Existing cohort replay supplements its unchanged frozen capture with explicitly
+reconstructed canonical-workflow/attempt-jobs envelopes. Neither fixture proves live
+incident repair, installed adoption or green current main; read-only execution found
+T1601 already independently settled and current source already recognized its inputs.
+
 An adverse receipt captured while its workflow is still running may be bound to a
 provider attempt by unique job URLs and names, provided every retained completed
 job agrees with its complete attempt-scoped provider result and at least one is

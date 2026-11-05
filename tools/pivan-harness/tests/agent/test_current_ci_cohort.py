@@ -163,7 +163,7 @@ def test_harness_alarm_accepts_successful_workflow_with_legitimate_skip(tmp_path
 def test_pre_enumeration_cancellation_is_not_missing_failed_jobs(tmp_path, fault):
     task = cohort.setup(tmp_path)["T1251"]
     responses = cohort.load()["responses"]
-    key = json.dumps(["api", "repos/eye1/pivan/actions/runs/37759808450/jobs?per_page=100"], separators=(",", ":"))
+    key = json.dumps(["api", "repos/eye1/pivan/actions/runs/37759808450/attempts/1/jobs?per_page=100"], separators=(",", ":"))
     if fault == "nonzero":
         responses[key]["data"]["total_count"] = 1
     elif fault == "boolean-count":
