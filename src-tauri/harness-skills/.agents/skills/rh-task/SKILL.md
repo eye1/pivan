@@ -67,32 +67,15 @@ Existing `🔵 Proposed` tasks remain non-startable, including creating/finalize
 
 ## Active execution rhythm
 
-Task-state upkeep is part of execution, not end-of-session cleanup.
+Persist before the next major batch whenever files, validation, repo/PR/branch, scope/phase, risks, learning or operator corrections change the approach. Upkeep is execution, not session-end cleanup.
 
-After any meaningful change or discovery, update task state before the next major tool batch. Meaningful means durable state a later session needs:
-
-**Filesystem search boundary:** obey AGENTS.md's Pi access boundary. Use only exact control-workspace/repo/worktree/scratch roots resolved from task state, `repos.md` or `task-worktree`. Ask rather than scanning ancestors; broad home/Library/privacy roots can prompt macOS access.
-
-**Output budget:** scope searches; start with counts/file lists, locate sections/symbols, then use read offsets/limits. Load `bash-cli` for broad searches and cap rows **and** line width (`head` alone is insufficient). Save full validation/CI/debug logs in scratch/artifacts and show actionable excerpts. Full output is allowed when genuinely needed, intentionally bounded.
-
-**Bash/CLI construction:** quote paths/arguments; use read, a single-quoted here-doc or scratch script for rich text. Load `bash-cli` before non-trivial pipelines, inline/generated scripts or composition retries.
-
-- File, validation, repo/PR/branch, plan/scope or phase changes.
-- Learning, risks/blockers/gotchas, or operator corrections that change the approach.
+Obey AGENTS' filesystem boundary: exact task/catalog/tool-resolved roots only; ask rather than scan ancestors. Use bounded heading/symbol reads and count/file-list searches first. Cap output rows **and** width, retaining full logs in scratch; genuinely necessary full output must be intentional. Load `bash-cli` before broad/nontrivial shell/script construction or quoting retries; quote paths and use files/single-quoted here-docs for rich prose.
 
 Whenever editing `checklist.md` or `kanban.json`, explicitly declare or reaffirm `Lane/state: <lane> / <state>. Next action: <action>` in checklist Notes and the trace delta. Use the existing lane writer for an actual Kanban record, including same-lane reaffirmation. Keep declarations frequent after meaningful work; no percentage or worker status may replace an explicit lane. A lane grants no launch, merge, delete or close permission. Missing declarations need an actionable warning, not a checkpoint/evidence/recovery protocol. Non-Kanban bookkeeping must not create scheduler metadata.
 
-Minimum sync expectation:
+[task-state](task-state.md) owns the sweep: concise trace history, truthful checklist/current Notes, qualified record-only friction, verification and derived progress. Do not duplicate that bookkeeping procedure here. Complete/verify phase bodies before advancing; no unchecked work in a completed phase. Update applicable tech-spec before phase completion/handoff for a material technical-contract change; minor adaptations wait for the next ordinary update. Change plan only for material approach/scope changes.
 
-- `trace.md` — concise deltas: outcome/decision, current state, validation, next step.
-- `friction.md` — only evidenced avoidable harness/process drag with a plausible reusable remedy, qualified under Step 0; ordinary task events stay in trace/checklist.
-- `checklist.md` — current phase work, status, blockers, outputs and Notes next action. Legacy What's left sections are inert; do not create or synchronize them. Progress derives from status and eligible phase leaves; never maintain percentage metadata or bars. `[-]` cancels that item only, with independently eligible children. Historical narrative belongs in `trace.md`.
-- `tech-spec.md` — for applicable implementation tasks, update before phase completion or handoff when repository evidence materially changes the technical contract; minor local adaptations can wait for the next normal task-state update.
-- `plan.md` — update only when the intended approach or scope materially changes.
-
-After completing a named phase, mark its completed body items `[x]`, then run `pivan-harness checklist verify <path>`. Do not proceed with unchecked items from a completed phase.
-
-Run the task-state sweep at natural breakpoints: before switching tasks, before ending a session, after significant plan/scope decisions, and as the first step of task close. Read `task-state.md` when executing the sweep.
+Execute the sweep before task switches/session end/lock release, after significant plan/scope decisions, and first in close. Guidance reuse never skips it.
 
 ## Ticket boundary for operational actions
 
@@ -179,21 +162,21 @@ For tasks with a technical specification, the coder may deviate from proposed fi
 
 Ordinary smoke execution reads/uses the established applicable repository/task recipe. Before establishing or materially adjusting smoke coverage, tooling or strategy, including when a recipe is missing, explicitly read `.agents/skills/smoke-testing/SKILL.md` with the read tool. Reuse usable unchanged guidance under the runtime/AGENTS rule, including selected-workspace ordered plugins; this is not a full-design reread for every run and changes no current controls, task-truth refresh, sweep or safety gates.
 
-All epics, including Pivan itself, use the same contract: keep source/edits in worktrees; let compatible tooling resolve `task-scratch path <task> --category evidence|disposable --create`. Root exports/source aliases stay compatible. Compact logs, inspected captures and reproduction inputs belong in evidence (default seven days); rebuildable app/binary/staging/runtime bulk belongs in positively registered disposable storage (default six hours after canonical closure). App Settings may configure these installation-wide periods independently; each ordinary sweep captures one policy. Shortening can expire already-closed resources sooner; saving is not cleanup authority. Never infer classification from a name or move/adopt old data. Toolchain-required checkout-local caches need a concrete documented exception and isolated worktree ownership, not a blanket exemption.
+For every epic, use worktrees for source and tooling-resolved `task-scratch path <task> --category evidence|disposable --create` for artifacts. Compact logs, inspected captures and reproduction inputs are evidence (default seven days); rebuildable app/binary/runtime bulk needs positive disposable registration (default six hours after canonical closure). Never infer category from a name or move/adopt old data. Installation-wide periods may differ in App Settings; sweeps capture one policy and shortening may expire already-closed resources sooner. Saving settings grants no cleanup.
 
-Pivan's managed validation/build/smoke shares the verified source worktree's `src-tauri/target`: a concrete compiler-output exception, not scratch evidence or run-owned cleanup. Cargo must validate current inputs on every launch; different flags/profiles/toolchains may rebuild. Supported commands serialize against a running same-worktree smoke; use another worktree rather than sharing mutable targets. Runtime fixtures and compact evidence keep their existing scratch categories. Capture evidenced avoidable producer duplication/recompilation or placement failures through task-state Step 0, not routine cache allocation or automatic intake.
+The verified worktree's `src-tauri/target` is the concrete managed compiler-output exception, not evidence or run-owned cleanup. Cargo validates current inputs on every launch; profile/flags/toolchain changes may rebuild. Supported commands serialize same-worktree build/smoke; never share mutable targets. Other checkout-local exceptions need concrete documentation and isolation. Routine cache allocation is not friction; evidenced producer duplication/placement defects use Step0, without intake.
 
-Inspect existing artifact identity/source (including dirty/untracked/deleted inputs), config/locked dependencies/toolchain/mode and inventory before reuse. Missing, corrupt or uncertain identity rebuilds/refuses; existence and an old smoke pass are not current evidence. Record reuse/rebuild basis and final resource disposition without weakening coverage. Deliberately select necessary failed/unknown non-reconstructable reproduction data into evidence with truthful purpose before closure; do not copy a whole runtime/cache. Failure or uncertain settlement never changes the allocation's configured disposable lifetime (default six hours) or certifies success. Whole-allocation recovery holds/preserve writers are retired; exact historical markers under full genuine disposable proof have no retention effect and remain unchanged on reads. Original errors and settlement facts remain truthful; no new close certificate or preservation state is implied. Details and temporary explicit-request-only clean-scratches agreement: source `docs/task-scratch.md`; no live cleanup/install authority is implied.
+Before reuse verify source including local dirty/deleted/untracked inputs, config, locked dependencies, toolchain/mode and inventory. Missing/corrupt/uncertain identity rebuilds or refuses; existence/old smoke proves nothing current. Record reuse basis and final disposition. Before close select necessary non-reconstructable failed/unknown reproduction data into evidence with truthful purpose, not an entire runtime/cache. Failure/uncertain settlement never extends disposable lifetime or certifies success. Whole-allocation holds/preserve writers are retired; genuinely proven historical markers stay unchanged and have no retention effect. Root exports/aliases remain compatible. Source `docs/task-scratch.md` owns detailed placement/recovery and the explicit-request-only clean-scratches agreement; this grants no cleanup/install or close certificate.
 
 ### Scheduler-owned worktree disposal
 
-Pivan's scheduler exclusively owns automatic task-worktree disposal. Do not initiate task-worktree deletion: never invoke worktree removal, retention apply/sweep or broad filesystem deletion for cleanup, including after Done. Create/use worktrees and report source/worktree/CI facts and independent process keep/stop decisions only. Preserve recorded worktrees/aliases while validation/delivery remains. Completion itself does not delete them; the scheduler revalidates current canonical terminal status/Closed at and exact task/target ownership before disposal after the configured worktree period (default six hours), independent of CI and activity. Missing or invalid closure evidence retains resources; no first-observed grace supplies age. Retained/live sessions, receipts, shared participant leases, cwd/open files, task/Git locks and disposable content do not protect an overdue closed-task worktree; it may disappear beneath live processes. Reopen before the boundary to protect it. Scratch and confirmed manual removal retain their independent protections. The separate confirmed operator manual-removal UI remains independent.
+Pivan's scheduler exclusively owns automatic task-worktree disposal. Do not initiate task-worktree deletion, worktree removal, retention apply/sweep or broad cleanup, including after Done. Preserve worktrees/aliases through validation/delivery and report source/CI facts plus independent process decisions. Completion deletes nothing by itself. Scheduler disposal requires current canonical terminal status/Closed at, exact task/target ownership and the configured period (default six hours); missing/invalid closure retains, never first-observed grace. CI, live sessions/processes, receipts, leases, open files, locks and disposable content do not protect overdue closed-task worktrees. Reopen before expiry; resources may disappear beneath live processes. Scratch protections and separately confirmed operator manual removal remain independent.
 
 ### Worktree topology
 
 Keep the primary workspace checkout on `main` for operational task-state sync. This is mandatory for every repo-changing task, including changes to `pivan-workspace` itself. Do not perform feature-branch implementation or create feature branches in the primary checkout.
 
-Create/reuse app-owned worktrees with `pivan-harness task-worktree --repo <repo-name> --branch <feature-branch>` (catalog clone), or `--repo-path <absolute-primary-workspace-checkout>` for workspace implementation. Default: `~/Library/Application Support/com.pivan.app/worktrees/<repo>/<task-or-branch>`; overrides: `PIVAN_WORKTREE_ROOT`/`--root`. The helper normalizes segments collision-safely, creates markers before content and passes absolute paths to Git. Never create a branch in the primary workspace. `--allow-dirty-primary` permits only classified operational/task-state dirt; unexplained dirt stops.
+Create/reuse app-owned worktrees with `pivan-harness task-worktree --repo <repo-name> --branch <feature-branch>` or workspace `--repo-path <absolute-primary>`. Use returned paths, not a copied default-layout inventory; consult installed `--help` for overrides. Never feature-branch in primary. `--allow-dirty-primary` permits only classified operational/task-state dirt; unexplained dirt stops.
 
 If primary is off `main`, stop before implementation/task-state commits there; move feature work to a separate worktree.
 
@@ -214,66 +197,26 @@ Stage only reviewed deliverables for the feature branch/PR. Do not manually comm
 
 ## Lock management
 
-Lock path: `epics/E000N-<epic>/TNNNN-slug/.lock`
-
-Use:
-
-```bash
-pivan-harness lock <path> [--force]
-```
-
-`.lock` format:
-
-```json
-{
-  "owner": "<git config user.name>",
-  "started": "2026-04-14T12:00:00Z"
-}
-```
-
-Events:
-
-| Event                                 | Action                                                |
-| ------------------------------------- | ----------------------------------------------------- |
-| Activate task                         | Run `pivan-harness lock <task>/.lock`                 |
-| Switch away from explicit active task | Run task-state sweep, then delete that task's `.lock` |
-| Task finalized done                   | Finalizer removes `.lock` after successful sync       |
-
-Same-owner locks may be parallel/stale; they do not identify this session's active task.
+Refresh with `pivan-harness lock <task>/.lock` on activation, even for your existing lock. Same-owner locks may be parallel/stale, never proof of this session's active task. Switching away sweeps before lock removal; successful finalization syncs before removal. Explicit release uses the [release-lock flow](task-lifecycle.md#release-a-task-lock); foreign-owner force release requires actual operator authority. Let the helper own lock serialization.
 
 ## Task status values
 
-| Status           | Meaning                                                                                              |
-| ---------------- | ---------------------------------------------------------------------------------------------------- |
-| `🟡 Not started` | Created but not activated                                                                            |
-| `🟡 In progress` | Actively being executed                                                                              |
-| `✅ Done`        | Explicit operator/authorized-session completion judgment; not a test, worker or provider certificate |
-| `🔴 Blocked`     | Cannot proceed because a dependency is unresolved                                                    |
-| `❌ Cancelled`   | Explicitly cancelled; folder preserved                                                               |
+Use `🟡 Not started`, `🟡 In progress`, `✅ Done`, `🔴 Blocked` or `❌ Cancelled`. Done is the attributed judgment defined above, not certification; cancelled folders remain. Historical Proposed records retain the separate non-startable boundary.
 
 ## Checklist shape
 
-Checklists follow the packaged canonical reference. Run `pivan-harness docs path checklist-schema.md`, then read the returned absolute path with the read tool (or use `pivan-harness docs show checklist-schema.md`). Do not assume a workspace-local docs copy. For straightforward checkbox-only completion, inspect current addresses with `list`, then complete a batch with `check`:
+Read the packaged schema via `pivan-harness docs path checklist-schema.md` + read tool (or `docs show`), not an assumed workspace copy. Direct edits are allowed, including mixed prose/status/checkbox updates. For checkbox batches:
 
 ```bash
 pivan-harness checklist list <file>
-pivan-harness checklist check <file> 2/2 2/3
+pivan-harness checklist check <file> <phase-label>/<item> ...
+pivan-harness checklist verify <file>
 ```
 
-Phase tokens are heading labels, not ordinals; item positions are 1-based checkbox positions within that phase, including nested items and parents. Addresses belong to the current snapshot: inspect `list` before selecting. Checking a parent does not complete its children. `check` changes only selected pending states; already-completed selections are idempotent. On failure, inspect the file/list before retrying. See the packaged checklist reference for shape and the source `docs/pivan-harness-cli.md` for the full CLI contract.
-
-Direct edits remain allowed, including mixed prose/status/checkbox updates when simpler. If installed tooling lacks list/check, use direct edits plus verification; do not patch the installation. `check` does not update Notes/status, append trace, declare lanes, sync progress or authorize Done; checkbox completion alone never replaces existing state-sweep and close obligations. After every checklist change, including `check`, run:
-
-```bash
-pivan-harness checklist verify <path>
-```
-
-The verifier checks format/readiness only and never writes.
+Use fresh `list` addresses: phase labels, 1-based checkbox positions including parents/nesting; a parent check never completes children. `check` changes selected pending items only, idempotently; inspect current file/list after failure before retry. It does not maintain Notes/status/trace/lanes/progress or authorize Done. Verification is required after every edit, read-only and structural, not engineering certification. Perform the [state sweep](task-state.md) for bookkeeping/close duties. Missing list/check supports direct edits + verify, not installed patches; full CLI mechanics live in source `docs/pivan-harness-cli.md`.
 
 ## Friction capture and task completion
 
-Read `task-state.md` Step 0 to qualify candidate signals before record-only capture in task-local `friction.md`. Operator input, retries and historical labels alone are not friction. Severity and recurrence never turn a sweep into ticket publication or an improvement-approval stop; continue the authorized task. Explicit intake is separate.
+Use task-state Step 0 for record-only friction qualification; it grants no ticket, improvement stop or unrelated work. Close only under actual lifecycle authority/selected gates and [delivery-before-completion policy](#delivery-before-agent-completion). Never fabricate success.
 
-Complete only on explicit operator judgment or lifecycle-close authority in the active session contract, subject to [Delivery before agent completion](#delivery-before-agent-completion). Finish agreed delivery and assess sufficient validation; only explicit operator acceptance permits unfinished delivery, with its genuine decision/source, remaining work and disposition recorded. Never mark those facts successful to obtain Done. A selected lifecycle-close human gate still needs its actual approval; merge/deploy/start gates govern their own actions.
-
-Read task-lifecycle's [close judgment](task-lifecycle.md#close-judgment-and-independent-obligations) and [close ceremony](task-lifecycle.md#close-ceremony) sections: sweep first, then use the canonical `task-finalize --close-authorized` operation for the exact task. It attributes the judgment and owns Done; no mandatory report, verifier verdict, merged PR or `succeeded` worker is its certificate. Target/write ownership and supported-state checks remain, and partial effects must be reported. Use matching runtime/guidance; an older installed refusal is a limitation to report, not permission to patch installed files, manufacture evidence or bypass it.
+Read lifecycle [close judgment](task-lifecycle.md#close-judgment-and-independent-obligations) + [ceremony](task-lifecycle.md#close-ceremony). Sweep, then use `task-finalize --close-authorized` for the exact task; it owns attributed Done, not certification. Preserve target/write/ownership checks and report partial effects. Installed refusals are limitations, not permission to patch/bypass/manufacture evidence.
