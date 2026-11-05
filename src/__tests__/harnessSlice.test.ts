@@ -12,7 +12,8 @@ import {
   piRpcSessionRegistered,
   piRpcSessionUnregistered,
 } from "../store/slices/harnessSlice";
-import type { HarnessState } from "../store/slices/harnessSlice";
+
+type HarnessState = ReturnType<typeof harnessSlice.reducer>;
 
 // ---------------------------------------------------------------------------
 // Helper
@@ -32,7 +33,7 @@ function reduce(
   state: HarnessState,
   ...actions: ReturnType<(typeof harnessSlice.actions)[keyof typeof harnessSlice.actions]>[]
 ): HarnessState {
-  return actions.reduce((s, a) => harnessSlice.reducer(s, a) as HarnessState, state);
+  return actions.reduce((s, a) => harnessSlice.reducer(s, a), state);
 }
 
 // ---------------------------------------------------------------------------

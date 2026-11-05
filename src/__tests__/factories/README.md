@@ -59,13 +59,13 @@ const store = createTestStore({ uiPrefs: { cockpitVisible: true } });
 
 ### `tab.ts`
 
-| Function                          | Returns           | Purpose                                            |
-| --------------------------------- | ----------------- | -------------------------------------------------- |
-| `makeProjectFileTab(overrides?)`  | `ProjectFileTab`  | Editable workspace file tab                        |
-| `makeTaskArtifactTab(overrides?)` | `TaskArtifactTab` | Read-only task artifact tab (checklist/plan/trace) |
-| `makeLiveCockpitTab(overrides?)`  | `LiveCockpitTab`  | Singleton live cockpit tab                         |
-| `makeGitDiffTab(overrides?)`      | `GitDiffTab`      | Git HEAD vs working-tree diff tab                  |
-| `makeAgentDiffTab(overrides?)`    | `AgentDiffTab`    | Per-file agent diff tab from cockpit timeline      |
+| Function                          | Returns                                  | Purpose                                            |
+| --------------------------------- | ---------------------------------------- | -------------------------------------------------- |
+| `makeProjectFileTab(overrides?)`  | `OpenTab`                                | Editable workspace file tab                        |
+| `makeTaskArtifactTab(overrides?)` | `OpenTab`                                | Read-only task artifact tab (checklist/plan/trace) |
+| `makeLiveCockpitTab(overrides?)`  | `LiveCockpitTab`                         | Singleton live cockpit tab                         |
+| `makeGitDiffTab(overrides?)`      | `Extract<OpenTab, { kind: "git-diff" }>` | Git HEAD vs working-tree diff tab                  |
+| `makeAgentDiffTab(overrides?)`    | `AgentDiffTab`                           | Per-file agent diff tab from cockpit timeline      |
 
 ```ts
 import { makeGitDiffTab, makeAgentDiffTab } from "./factories";

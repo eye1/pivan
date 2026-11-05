@@ -3,10 +3,13 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { AppSettingsModal } from "../features/preferences/ui/AppSettingsModal";
 import { renderWithProviders } from "./test-utils";
 import { createTestStore } from "./factories/store";
-import { uiPrefsSlice, type UiPrefsState } from "../store/slices/uiPrefsSlice";
+import { uiPrefsSlice } from "../store/slices/uiPrefsSlice";
 import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 import { applyWorkspaceAutoSync } from "../store/thunks/workspaceAutoSyncThunks";
 import { getWorkspaceAutoSync, setWorkspaceAutoSync } from "../services/git";
+
+type UiPrefsState = ReturnType<typeof uiPrefsSlice.reducer>;
+
 vi.mock("../services/artifactBackup", () => ({
   onArtifactBackup: vi.fn(async () => () => {}),
   getArtifactBackup: vi.fn(async (workspaceRoot: string) => ({

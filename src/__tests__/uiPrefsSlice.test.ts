@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { uiPrefsSlice, userCockpitShown, userCockpitHidden } from "../store/slices/uiPrefsSlice";
-import type { UiPrefsState } from "../store/slices/uiPrefsSlice";
 import { workspaceLoaded, summaryRefreshed } from "../features/workspace/state/workspaceSlice";
 import { makeWorkspaceSummary } from "./test-utils";
+
+type UiPrefsState = ReturnType<typeof uiPrefsSlice.reducer>;
 
 const { reducer, actions } = uiPrefsSlice;
 

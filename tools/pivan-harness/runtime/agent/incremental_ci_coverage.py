@@ -169,28 +169,6 @@ def push_classification(query: Callable, repository: dict, revision: str):
     return classification
 
 
-def conditional_skip_applies(query: Callable, repository: dict, success: dict, name: str) -> bool:
-    if name not in CONDITIONAL_CHECKS:
-        return False
-    rid = success.get("runId") or success.get("databaseId")
-    revision = success.get("headSha")
-    prefix = f"repos/{repository['owner']}/{repository['name']}"
-    run = (attempts.provider_run(query, repository, success) if attempts.attempt(success) is not None
-           else query(["api", f"{prefix}/actions/runs/{rid}"]))
-    if (not isinstance(run, dict) or run.get("id") != rid or run.get("head_sha") != revision
-        or run.get("head_branch") != "main" or run.get("event") != "push"
-        or run.get("path") != ".github/workflows/ci.yaml" or run.get("run_attempt") != (attempts.attempt(success) or 1)
-        or (run.get("repository") or {}).get("full_name") != f"{repository['owner']}/{repository['name']}"
-        or run.get("status") != "completed" or run.get("conclusion") != "success"):
-        return False
-    classification = push_classification(query, repository, revision)
-    if name in HARNESS_CHECKS:
-        return not classification.harness_ci
-    if name == "Release-note fragments":
-        return not classification.release_notes_changed
-    return not _classifier.has_scaffold_changes(classification.files)
-
-
 def supported_push_witness(query: Callable, repository: dict, witness: dict) -> dict:
     """Bind applicability to an explicit attempt, or conservative legacy attempt 1."""
     rid = witness.get("runId") or witness.get("databaseId")
