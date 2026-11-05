@@ -105,8 +105,15 @@ describe("dispatcher stage hierarchy and controls", () => {
       "every applicable required hosted check must actually succeed",
     );
     expect(stage(bundled, 3)).toContain("exact current repository/PR/head/base");
-    expect(stage(bundled, 3)).toMatch(/repository CI owns applicability\/N\/A/);
-    expect(stage(bundled, 3)).toMatch(/nonempty authoritative protection\/inherited requirements/);
+    expect(stage(bundled, 3)).toMatch(/repository CI owns applicability\/N\/A/i);
+    expect(stage(bundled, 3)).toContain("saved-setup/fresh-results contract");
+    expect(stage(bundled, 3)).toContain("explicit repository/base CI yes/no");
+    expect(stage(bundled, 3)).toContain("refresh only on operator request");
+    expect(stage(bundled, 3)).toContain("fresh exact-head/current-attempt/source success");
+    expect(stage(bundled, 3)).toContain("explicit CI=no is hosted N/A, not tests passed");
+    expect(stage(bundled, 3)).toContain(
+      "committed clean primary/main catalog, never feature-controlled setup",
+    );
     expect(stage(bundled, 3)).not.toContain("classifier-declared");
     expect(stage(bundled, 3)).toContain(
       "Post-merge main CI stays registered asynchronous monitoring",
@@ -182,7 +189,12 @@ describe("dispatcher stage hierarchy and controls", () => {
     expect(stage(prompt, 2)).toMatch(rule);
     expect(stage(prompt, 2)).toContain("not a full-local entry toll before smoke");
     expect(stage(prompt, 3)).toContain("exact current repository/PR/head/base");
-    expect(stage(prompt, 3)).toMatch(/Empty\/unknown requirements.*never prove success/);
+    expect(stage(prompt, 3)).toMatch(
+      /Missing\/unknown\/contradictory setup.*real provider\/review\/protection refusals remain gates/,
+    );
+    expect(stage(prompt, 3)).toMatch(
+      /old\/unrelated or skipped required results never prove success/,
+    );
     expect(stage(prompt, 2)).toContain("Never skip/quarantine tests, weaken assertions");
   });
 

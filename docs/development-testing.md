@@ -131,7 +131,7 @@ Examples, not a whitelist:
 
 - **Neutral main:** unrelated docs/fragments with relevant source/tests/config/dependencies/environment unchanged → retain unaffected test evidence, refresh formatting/links/contracts/current smoke. Sync alone does not require full rerun.
 - **Relevant main:** changed shared prompts/consumers/fixtures/config/dependencies → fresh affected behavior + adjacent regression/integration. Mixed changes still need affected checks; uncertain integration broadens relevant coverage, not automatically every suite.
-- **Local/hosted split:** publish on sufficient targeted local evidence with hosted CI pending. Merge requires nonempty authoritative provider requirements and actual exact-head/current-attempt/trusted-source success. Repository CI's required completion verdict owns applicable-job coverage, not installed Pivan. Missing/stale/pending/skipped/unavailable is not green; empty/unknown scope refuses to the protection owner. Conditional N/A is separate. Managed foreground wait/merge and asynchronous main monitoring follow [rh-task](../src-tauri/harness-skills/.agents/skills/rh-task/SKILL.md#unified-run-contract).
+- **Local/hosted split:** publish on sufficient targeted local evidence with hosted CI pending. Merge uses reviewed epic repos.md saved repository/base CI yes/no and trusted required checks, refreshed only on operator request. CI=yes requires fresh exact-head/current-attempt/trusted-source success without recurring configuration discovery; explicit CI=no is hosted N/A, not a test pass or certified local validation. Repository CI's required completion verdict owns applicable-job coverage, not installed Pivan. Missing/stale/pending/skipped/unavailable is not green; missing/unknown/contradictory saved setup refuses to the setup owner; live contradictions, failed guardrails and real provider/review/protection refusals still bind. Conditional N/A is separate. Managed foreground wait/merge and asynchronous main monitoring follow [rh-task](../src-tauri/harness-skills/.agents/skills/rh-task/SKILL.md#unified-run-contract).
 - **Local-only:** Linux cannot prove macOS/native/artifact/build/toolchain behavior. Refresh required local evidence; changed environment invalidates affected retained results. Unknown impact/missing replacement needs broader local coverage or escalation.
 - **Suite growth:** prefer a rendered-prompt fixture when text is the contract; retain integration where it uniquely proves behavior. Consider runtime × frequency × concurrency, without quarantine, weakened assertions, blind retries or a new reporting ritual.
 
@@ -159,10 +159,14 @@ other protection/review settings. Workflow publication alone does not configure 
 contract. CI-definition review still matters; the verdict does not prove that future
 workflow changes preserve validation semantics.
 
-Repository CI owns applicability/N/A; Pivan's shared merge/wait observer reads the
-nonempty authoritative protection/inherited required-result contract, not workflow
-bytes or a packaged classifier. Exact head/current attempt and check/app/workflow
-source still bind; empty/unknown requirements identify the repository protection owner.
+Repository CI owns applicability/N/A; Pivan's shared merge/wait observer consumes
+[reviewed saved setup](pivan-harness-cli.md#saved-repository-ci-setup) from epic repos.md:
+explicit repository/base CI yes/no and trusted required checks, refreshed only on
+operator request, never per observation or TTL. Actual exact-head/current-attempt
+check/app/workflow evidence remains fresh when CI=yes. Explicit CI=no is hosted N/A,
+not tests passed/local validation certified; unknown or contradictory setup, live
+contradictions and actual provider/review/protection refusals remain gates. No workflow
+bytes or packaged classifier define current admission.
 Independent historical input bindings remain for alarm/coverage interpretation only.
 No old-head or old-attempt pass transfers. Older installed helpers may still refuse
 changed fingerprints until separately authorized compatible adoption. Never patch

@@ -102,7 +102,7 @@ def test_required_failure_not_hidden_by_pending_workflow_siblings(conclusion):
     provider.set_required("completed", conclusion)
     provider.jobs.append(dict(id=90, name="Sibling", status="in_progress", conclusion=None,
                               run_id=20, run_attempt=2, head_sha=HEAD))
-    result = gate.evaluate(provider.query, "example/fixture", PR)
+    result = provider.observe()
     assert result["state"] == "failed" and result["jobs"][0]["conclusion"] == conclusion
     assert result["run"] == 20 and result["attempt"] == 2
 
@@ -112,7 +112,7 @@ def test_incoming_required_ci_verdict_is_never_an_optional_failure(status, concl
     provider = Provider(workflow=True)
     provider.set_required(status, conclusion)
     provider.run.update(status="in_progress", conclusion=None)
-    result = gate.evaluate(provider.query, "example/fixture", PR)
+    result = provider.observe()
     assert result["state"] == expected and "Required CI" in result["checks"]
 
 
@@ -128,7 +128,7 @@ def test_known_failure_survives_later_detail_refusal():
             reads += 1
             if reads > 1: raise RuntimeError("detail deadline exhausted")
         return original(args)
-    result = gate.evaluate(query, "example/fixture", PR)
+    result = gate.evaluate(query, "example/fixture", PR, provider.setup())
     assert result["state"] == "failed" and "failure" in result["reason"]
     assert result["observationError"] == "detail deadline exhausted"
     assert result["failures"] and result["jobs"]
@@ -141,7 +141,7 @@ def test_optional_failed_job_is_not_promoted_to_required(status, conclusion, exp
     # Workflow aggregate and optional failures cannot replace the required verdict.
     provider.jobs.append(dict(id=90, name="Optional", status="completed", conclusion="failure",
                               run_id=20, run_attempt=2, head_sha=HEAD))
-    assert gate.evaluate(provider.query, "example/fixture", PR)["state"] == expected
+    assert provider.observe()["state"] == expected
 
 
 @pytest.fixture
@@ -151,6 +151,8 @@ def cli(tmp_path):
     (workspace / "AGENTS.md").write_text("# Fixture\n")
     (workspace / "README.md").write_text("# Fixture\n")
     (workspace / "epics").mkdir()
+    from saved_ci_fixtures import workspace as reviewed_workspace
+    task = reviewed_workspace(workspace)
     binary = tmp_path / "bin"
     binary.mkdir()
     gh = binary / "gh"
@@ -201,7 +203,8 @@ exec /bin/cat "$PROVIDER_FIXTURES/$response.json"
     command = [sys.executable, str(driver), "--workspace", str(workspace),
                "task-ci-wait", "--repository", "example/fixture", "--pr", "42", "--head", HEAD, "--base", "main"]
     env = {**os.environ, "PATH": str(binary) + os.pathsep + os.environ["PATH"],
-           "CALLS": str(tmp_path / "calls"), "PROVIDER_FIXTURES": str(responses)}
+           "CALLS": str(tmp_path / "calls"), "PROVIDER_FIXTURES": str(responses),
+           "PIVAN_WORKSPACE_ROOT": str(workspace), "PIVAN_TASK_PATH": str(task)}
     # Direct runtime isolates provider fixture from managed executable selection.
     direct = [sys.executable, str(Path(waiter.__file__)), *command[5:]]
     return command, direct, env, tmp_path
