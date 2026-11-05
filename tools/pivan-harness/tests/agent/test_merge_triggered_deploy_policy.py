@@ -15,7 +15,7 @@ class MergeTriggeredDeployPolicyTests(unittest.TestCase):
         text = RH_TASK.read_text(encoding="utf-8")
         for required in (
             "push-triggered CI/CD",
-            "Review/PR or deploy/release HITL gate",
+            "Review/PR/deploy HITL",
             "explicit no-deploy policy",
         ):
             with self.subTest(required=required):
