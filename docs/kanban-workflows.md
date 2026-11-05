@@ -98,6 +98,15 @@ serializers may discard them: installation is separately authorized, and rollbac
 needs inspected persisted state plus a reviewed compatible strategy. Never delete
 unknown data automatically or patch installed runtimes to force compatibility.
 
+## Current QA failure projection (T1629)
+
+The QA failed card badge reflects a current failed guardrail status or the explicit
+current substates `QA failed`, `Validation failed`, `Failed guardrail`, and
+`Failed guardrail — Needs operator` (case and whitespace normalized). Narrative
+handoff, history and worker outcomes do not establish a current QA failure; absence
+of the badge does not mean QA passed. CI, worker, guardrail details and continuation
+retain their independent facts and controls.
+
 ## Card hints and deliberate details (T1530)
 
 Cards use the concise **Open task details.** hint instead of concatenating Goal,
