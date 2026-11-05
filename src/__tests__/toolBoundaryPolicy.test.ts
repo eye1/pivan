@@ -243,6 +243,40 @@ describe("canonical path observations", () => {
     expect(f.observe(join(f.arena, "skills/new"), f.workspace, "write")).toBe("forbidden");
   });
 
+  it("never promotes broad or redirected allowed roots into filesystem authority", () => {
+    const f = fixture();
+    for (const root of ["/", "/Users", "/home", "/Library", "/Users/synthetic/Library/Messages"]) {
+      expect(
+        canonicalObserver({ workspaceRoot: root })(`${root}/not-opened`, f.workspace, "read"),
+      ).toBe("forbidden");
+    }
+    expect(
+      canonicalObserver({ workspaceRoot: f.workspace, repositoriesRoot: "/" })(
+        join(f.outside, "secret"),
+        f.workspace,
+        "read",
+      ),
+    ).toBe("forbidden");
+    const fakeHome = join(f.arena, "fake-home");
+    mkdirSync(fakeHome);
+    const alias = join(f.workspace, "root-alias");
+    symlinkSync(fakeHome, alias);
+    expect(
+      canonicalObserver({ workspaceRoot: alias, home: fakeHome })(
+        `${alias}/not-opened`,
+        f.workspace,
+        "write",
+      ),
+    ).toBe("forbidden");
+    expect(
+      canonicalObserver({ workspaceRoot: join(f.arena, "missing-root") })(
+        join(f.arena, "missing-root/file"),
+        f.workspace,
+        "write",
+      ),
+    ).toBe("unknown");
+  });
+
   it("keeps broken links, loops, missing reads and replacement errors unresolved", () => {
     const f = fixture();
     symlinkSync(join(f.workspace, "missing"), join(f.workspace, "broken"));

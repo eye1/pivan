@@ -106,7 +106,9 @@ make historical unknown rates look better.
 
 ## Filesystem and structured tools
 
-Canonical containment compares path components, not sibling string prefixes. Exact
+Canonical containment compares path components, not sibling string prefixes.
+Misconfigured broad roots (including canonical redirects to a home/privacy parent)
+cannot become allowed roots; unavailable root observations remain unknown. Exact
 workspace, concrete repository/worktree children and read-only bundled skills are
 separate from broad container/parent scan roots. Source aliases can resolve into
 another already-allowed canonical worktree. Escaped symlinks, loops, broken links,
@@ -196,5 +198,8 @@ pinned real SDK, exercises registered hooks and actual benign Bash, reviews boun
 shadow aggregates, then verifies strict/error/refusal/off/warming/explicit rollback.
 It does not contact a provider, create a real task worker, or launch/restart the
 operator app. Keep live shadow within the task's three-session/500-call authorization.
+`scripts/check-tool-boundary-roots.mjs <fresh-native-export> <new-report>` separately
+exercises inert registered strict-root regressions without executing Bash or enabling
+shadow comparison. This does not consume or extend the bounded live-shadow workload.
 Screenshot: not applicable—nonvisual runtime behavior; retain actual logs/hashes,
 limits and failures. This layer does not certify an installed app or GUI presentation.

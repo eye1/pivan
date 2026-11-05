@@ -6,6 +6,7 @@
     "scripts/test-tool-log-origin.mjs!",
     "scripts/replay-tool-boundary.mjs!",
     "scripts/smoke-tool-boundary.mjs!",
+    "scripts/check-tool-boundary-roots.mjs!",
     "src/piExtensions/pivanBoundaryRuntime.mjs!",
     "src/piExtensions/pivanToolBoundaryGuard.ts!",
     "src/piExtensions/toolBoundaryReplay.ts!",

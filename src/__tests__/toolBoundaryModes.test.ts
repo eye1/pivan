@@ -16,6 +16,8 @@ function fixture(delegated = true) {
   roots.push(root);
   const workspace = join(root, "workspace");
   mkdirSync(workspace);
+  mkdirSync(join(root, "home"));
+  vi.stubEnv("HOME", join(root, "home"));
   const config = join(root, "guard.json");
   vi.stubEnv("PIVAN_WORKSPACE_ROOT", workspace);
   vi.stubEnv("PIVAN_TOOL_BOUNDARY_GUARD_CONFIG", config);

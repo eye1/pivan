@@ -14,10 +14,71 @@ const lexicalInside = (target: string, root: string) =>
 
 /** Only exact selected roots; parent repo/worktree containers are never scan roots. */
 export function canonicalObserver(roots: AllowedRoots): PathObserver {
+  const privacyParents = [
+    "Application Support",
+    "Mail",
+    "Messages",
+    "Photos",
+    "Photo Booth Library",
+    "Calendars",
+    "Contacts",
+    "Safari",
+    "Containers",
+    "Group Containers",
+    "Mobile Documents",
+  ];
+  // Observe only the supplied home identity, never enumerate/read its contents.
+  // Both spellings matter on macOS, where /var commonly resolves through /private.
+  const homes = new Set(roots.home ? [roots.home] : []);
+  let homeUnavailable = false;
+  if (roots.home) {
+    if (!isAbsolute(roots.home)) homeUnavailable = true;
+    else
+      try {
+        homes.add(realpathSync.native(roots.home));
+      } catch {
+        homeUnavailable = true;
+      }
+  }
+  const broad = (path: string) => {
+    const value = path.replace(/\/+$/, "") || "/";
+    if (
+      [
+        "/",
+        "/Users",
+        "/home",
+        "/root",
+        "/Library",
+        "/Library/Application Support",
+        ...homes,
+      ].includes(value)
+    )
+      return true;
+    if (/^\/(?:Users|home)\/[^/]+$/.test(value)) return true;
+    const library = value.match(/^(\/Users\/[^/]+\/Library)(?:\/(.*))?$/);
+    if (library && (!library[2] || privacyParents.includes(library[2]))) return true;
+    return [...homes].some(
+      (home) =>
+        value === `${home}/Library` ||
+        privacyParents.some((name) => value === `${home}/Library/${name}`),
+    );
+  };
+  const rootObservation = (root: string | undefined): { path?: string; unavailable: boolean } => {
+    if (!root || !isAbsolute(root) || broad(root)) return { unavailable: false };
+    if (homeUnavailable) return { unavailable: true };
+    try {
+      const value = realpathSync.native(root);
+      return broad(value) ? { unavailable: false } : { path: value, unavailable: false };
+    } catch {
+      return { unavailable: true };
+    }
+  };
+  const canonicalRoot = (root: string | undefined) => rootObservation(root).path;
   return (input, cwd, role) => {
     if (!input || /[\0\r\n]/.test(input) || input.length > 8192) return "unknown";
     const target = isAbsolute(input) ? input : `${cwd}/${input}`;
     const candidates: string[] = [];
+    let rootUnavailable = false;
     if (roots.workspaceRoot) candidates.push(roots.workspaceRoot);
     if (roots.bundledSkillsRoot && role !== "write") candidates.push(roots.bundledSkillsRoot);
     for (const [parent, depth] of [
@@ -25,6 +86,11 @@ export function canonicalObserver(roots: AllowedRoots): PathObserver {
       [roots.worktreeRoot, 2],
     ] as const) {
       if (!parent || !lexicalInside(target, parent)) continue;
+      const parentObservation = rootObservation(parent);
+      if (!parentObservation.path) {
+        rootUnavailable ||= parentObservation.unavailable;
+        continue;
+      }
       const parts = target.slice(parent.replace(/\/$/, "").length + 1).split("/");
       if (
         parts.length < depth ||
@@ -33,8 +99,13 @@ export function canonicalObserver(roots: AllowedRoots): PathObserver {
         continue;
       candidates.push(`${parent.replace(/\/$/, "")}/${parts.slice(0, depth).join("/")}`);
     }
-    const selected = candidates.filter((root) => isAbsolute(root) && lexicalInside(target, root));
-    if (!selected.length) return "forbidden";
+    const selected = candidates.filter((root) => {
+      if (!lexicalInside(target, root)) return false;
+      const observation = rootObservation(root);
+      rootUnavailable ||= observation.unavailable;
+      return !!observation.path;
+    });
+    if (!selected.length) return rootUnavailable ? "unknown" : "forbidden";
     try {
       let existing = target;
       const suffix: string[] = [];
@@ -57,7 +128,8 @@ export function canonicalObserver(roots: AllowedRoots): PathObserver {
         [roots.workspaceRoot, role !== "write" ? roots.bundledSkillsRoot : undefined].some(
           (root) => {
             try {
-              return !!root && inside(canonical, realpathSync.native(root));
+              const allowed = canonicalRoot(root);
+              return !!allowed && inside(canonical, allowed);
             } catch {
               return false;
             }
@@ -71,8 +143,9 @@ export function canonicalObserver(roots: AllowedRoots): PathObserver {
         ).some(([root, depth]) => {
           if (!root) return false;
           try {
-            const parent = realpathSync.native(root);
+            const parent = canonicalRoot(root);
             return (
+              !!parent &&
               inside(canonical, parent) &&
               relative(parent, canonical).split(sep).filter(Boolean).length >= depth
             );
