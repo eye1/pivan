@@ -216,7 +216,7 @@ measured-content-read-only job with owned derived-cache writes: initial observat
 bounded cycle across workspace generations. Raw budget-limited traversal outcome remains
 **incomplete**, not failure or a complete total. For best-effort v1 attempts with valid
 refresh facts and ordinary complete/no-work/coverage/budget causes, storage-only presentation
-says **Completed** or **Completed with warnings**: execution is separate from coverage.
+says **Success** or **Success with warnings** for successful executions, and **Completed with warnings** for incomplete executions: execution is separate from coverage.
 Pending roots, retained root errors, shared uncertainty and persistence degradation remain
 visible outside the initially collapsed **Storage diagnostics**. The exact raw outcome,
 stage/work/cursor/shared counts and opaque root causes live inside that keyboard-operable
@@ -225,7 +225,7 @@ Raw success requires all six categories to finish estimated coverage; ordinary d
 churn does not invalidate it or require two equal sweeps. IO/admission/resource/depth/numeric
 failures remain Failure, unavailable remains Unavailable, and cancellation is neutral.
 Legacy or contradictory facts keep conservative raw wording. Compatible complete cached
-roots can be reused without traversal; Completed is not proof of remeasurement or unchanged contents.
+roots can be reused without traversal; Success is not proof of remeasurement or unchanged contents.
 Captured `storageUsage` detail belongs to the exact attempt/generation: collection
 stage, primary stopping cause, cycle/walk work counts, shared identities and unresolved
 ownership count. Optional `sampling: best-effort-v1` distinguishes current interval

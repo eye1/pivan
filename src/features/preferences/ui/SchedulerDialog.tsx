@@ -47,10 +47,13 @@ function Completion({
   instance: string;
   storage?: boolean;
 }) {
+  const storageLabel = attempt && storage ? storageExecutionLabel(attempt) : null;
   return attempt ? (
     <>
-      <span className={`scheduler-result scheduler-result--${attempt.outcome ?? "unavailable"}`}>
-        {(storage ? storageExecutionLabel(attempt) : null) ?? attempt.outcome ?? "unavailable"}
+      <span
+        className={`scheduler-result scheduler-result--${attempt.outcome ?? "unavailable"}${storageLabel ? " scheduler-result--storage-label" : ""}`}
+      >
+        {storageLabel ?? attempt.outcome ?? "unavailable"}
       </span>{" "}
       · started {timestamp(attempt.startedAt)} · executed in{" "}
       {schedulerExecutionDuration(attempt.startedAt, attempt.finishedAt)}
