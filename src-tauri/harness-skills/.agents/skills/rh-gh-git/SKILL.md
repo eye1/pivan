@@ -42,9 +42,9 @@ Rules that apply to any PR opened against an external repo (fleet repos today; a
   ```bash
   gh pr edit <number> --title "..." --body "..."
   ```
-- Report PR/deploy work as unfinished until its actual requested effect is confirmed. Ordinary agent close requires every agreed delivery PR confirmed merged; only explicit operator acceptance of this particular unfinished delivery permits an exception under [rh-task](../rh-task/SKILL.md#delivery-before-agent-completion). A historical pending-only handoff is not merged delivery; preserve its facts without reviving retired execution. Done grants no merge/deploy/cleanup authority. Progress is derived as specified in `.agents/skills/rh-task/task-state.md` step 4; do not maintain milestone percentages.
+- Confirm requested PR/deploy effects before reporting delivery. Apply [rh-task completion policy](../rh-task/SKILL.md#delivery-before-agent-completion): every agreed PR merged or genuine operator acceptance of this particular unfinished delivery. Preserve historical pending handoffs, not retired execution. Done grants no subsequent action; derive progress via task-state Step 4, never milestone percentages.
 
-**Publication versus merge:** sufficient targeted local checks/current smoke permit push and PR creation/update while hosted CI is pending; no default full-local or completed-hosted publication prerequisite. Before foreground merge, follow rh-task's provider-required result contract: actual exact-current-head/current-attempt success, trusted check sources and nonempty authoritative requirements. Repository CI decides applicability/N/A; missing/unknown scope or skipped required results refuse. Use the checked merge helper and preserve independent gates, pending ownership and original failures.
+**Publication/merge:** use [rh-task's unified contract](../rh-task/SKILL.md#unified-run-contract). Sufficient targeted local checks/current smoke permit publication with hosted CI pending; checked foreground merge needs nonempty authoritative requirements and actual exact-head/current-attempt/trusted-source success. Unknown scope or skipped required results refuse. Preserve independent gates, ownership and failures.
 
 **Pivan PR creation:** after committing reviewed source changes, push the feature branch to `origin`, then from the harness checkout/worktree prefer the shared helper with an explicit source worktree:
 
@@ -52,7 +52,7 @@ Rules that apply to any PR opened against an external repo (fleet repos today; a
 pivan-harness task-pr --repo <source-worktree> --task <task-path> --title "<task title>" --body-file <pr-body.md>
 ```
 
-Pass the exact task folder or `kanban.json` path when it is available; absolute task paths are preferred for clarity, and relative task paths are resolved from the helper's invocation directory before the helper enters the source repo. Relative `--body-file` paths also resolve from the caller's invocation directory before repository entry, so task-local bodies need no absolute-path workaround. The helper detects an existing PR, creates without unsupported `gh pr create --json`, then queries structured metadata with `gh pr view --json`. For Kanban tasks it registers task-linked feature remote-CI metadata. If PR metadata already exists but the task is non-Kanban or lacks `kanban.json`, the helper prints a `WARNING:` that remote CI enrollment is Kanban-only and exits successfully; keep the printed PR URL/JSON as the source PR evidence and continue normal PR state updates. If the shared helper is unavailable or fails before mutation, use the bounded direct sequence `gh pr create --body-file ...` followed by `gh pr view --json ...`; do not improvise create-time JSON flags.
+Prefer the exact absolute task folder (or `kanban.json`). Relative task/body paths resolve from the caller before repository entry. The helper detects existing PRs, creates without unsupported `gh pr create --json`, queries `gh pr view --json`, and enrolls Kanban feature CI. Missing/non-Kanban metadata may warn enrollment is Kanban-only while returning successful PR evidence; retain URL/JSON and update state. Only if unavailable or failed **before mutation**, use `gh pr create --body-file ...` then `gh pr view --json ...`; never invent create-time JSON flags.
 
 **PR metadata capture:** raw `gh` JSON is optional scratch observation, not a completion certificate. Prefer:
 
@@ -69,21 +69,13 @@ Keep summaries/links in checklist, trace, kanban, or the PR body; do not save `p
 
 When merging a PR for work done in a task-scoped source worktree, avoid `gh pr merge --delete-branch` from that worktree. In a multi-worktree checkout, `gh` can merge the PR remotely and then fail local cleanup with errors like `fatal: 'main' is already used by worktree ...` because the target branch is checked out in the primary worktree.
 
-Use repo-qualified remote merge without resource deletion. Pivan's scheduler exclusively owns automatic task-worktree disposal. Do not initiate task-worktree deletion: never invoke worktree removal, retention apply/sweep or broad filesystem deletion for cleanup, including after Done. Report source/worktree/CI facts and independent process keep/stop decisions only; preserve worktrees/aliases while validation/delivery remains. Completion grants neither merge nor deletion. The separate confirmed operator manual-removal UI remains independent.
-
-Create task worktrees with `pivan-harness task-worktree --repo <repo-name> --branch <feature-branch>`; the helper resolves absolute app-owned paths. Branch/ref deletion is not part of automatic task-worktree cleanup and requires its own explicit scope.
+For Pivan delivery use `pivan-harness task-pr-merge` under rh-task's checked-merge contract (consult `--help` for arguments); it reconciles the primary checkout. Direct GitHub operations, when independently authorized, must be repo-qualified and omit deletion. Verify actual provider state:
 
 ```bash
-# From any directory; --repo avoids relying on the current worktree checkout.
-gh pr merge <pr-number> --repo <owner>/<repo> --squash
-
-# Verify the actual remote merge state; do not clean task worktrees.
 gh pr view <pr-number> --repo <owner>/<repo> --json state,mergedAt,mergeCommit,url
-
-# Sync the primary checkout that owns the target branch; use the repo's canonical base.
-git -C <primary-checkout> fetch origin <base-branch>
-git -C <primary-checkout> merge --ff-only origin/<base-branch>
 ```
+
+Create with `pivan-harness task-worktree --repo <repo-name> --branch <feature-branch>`. Pivan's scheduler exclusively owns automatic task-worktree disposal. Do not initiate task-worktree deletion, worktree removal, retention apply/sweep or broad cleanup, including after Done; follow [rh-task disposal policy](../rh-task/SKILL.md#scheduler-owned-worktree-disposal). Preserve worktrees/aliases through validation/delivery; report facts and independent process decisions. Scheduler disposal, separately scoped branch/ref deletion and confirmed operator manual removal are distinct. Completion grants neither merge nor cleanup.
 
 If `gh pr merge --delete-branch` was already run and returned the worktree collision after a remote merge attempt, do not rerun blindly. First check `gh pr view <pr-number> --repo <owner>/<repo> --json state,mergedAt,mergeCommit`; if merged, report the confirmed state and leave worktree disposal to Pivan's scheduler. If still open, resolve the reported merge/check gate before retrying the repo-qualified merge without `--delete-branch`.
 
@@ -111,7 +103,7 @@ Keep CI polling output compact: prefer `gh run list`/`gh pr checks` status summa
 gh pr view <pr> --repo <owner/repo> --json headRefOid,baseRefName,statusCheckRollup
 ```
 
-Keep delivery ownership through feature CI using `pivan-harness task-ci-wait --repository <owner/name> --pr <n> --head <full-sha> --base <branch>` (default 300s, 30s cadence, final bounded observation). A progressing timeout permits another useful bounded invocation; diagnose failed jobs, stalls and provider/unknown-scope errors instead of blind loops. The observer never merges or delegates. After ready, use checked foreground merge and provider confirmation, then normal completion. Unattended merging is retired; post-merge main CI remains asynchronous. See rh-task's unified run contract.
+For feature CI use observation-only `pivan-harness task-ci-wait --repository <owner/name> --pr <n> --head <full-sha> --base <branch>` under [rh-task's foreground contract](../rh-task/SKILL.md#unified-run-contract). It owns cadence, useful timeout continuation and failure/stall diagnosis. The observer never merges/delegates; checked merge/provider confirmation precede ordinary completion. No unattended fallback; post-merge main stays asynchronous.
 
 ---
 

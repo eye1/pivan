@@ -1,10 +1,14 @@
 # Bundled harness skills
 
-Pivan owns nine built-ins: `bash-cli`, `clean-code`, `delivery-engineering`,
-`rh-epic`, `rh-gh-git`, `rh-gh-git-fleet`, `rh-resolve-conflicts`, `rh-task`, and `smoke-testing`.
-Their seven relative helpers ship with them. Source assets live in
-`src-tauri/harness-skills/`; Rust embeds the complete inventory into both development
-and packaged binaries. They are not workspace scaffold copies.
+Pivan's built-ins and relative helpers live in [`src-tauri/harness-skills/`](../src-tauri/harness-skills/),
+not the workspace scaffold. [`bundled_skills.rs` → `ASSETS`](../src-tauri/src/bundled_skills.rs)
+is the embedded development/production inventory;
+[`scaffoldAgents.test.ts`](../src/__tests__/scaffoldAgents.test.ts) checks source/embedding
+parity, metadata, reserved names and the prompt-free package contract. Use those owners
+rather than maintaining another asset-name list here. Shared guidance also has safety
+consumers in [`bundledPromptCorpus.test.ts`](../src/__tests__/bundledPromptCorpus.test.ts)
+and [`kanbanDispatcherPrompt.test.ts`](../src/__tests__/kanbanDispatcherPrompt.test.ts);
+include them when changing those contracts, before expensive assembly checks.
 
 ## Native discovery and authority
 
