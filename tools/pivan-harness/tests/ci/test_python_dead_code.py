@@ -94,6 +94,39 @@ def test_changed_baseline_and_now_used_finding_are_stale(repo):
     assert result.returncode == 3 and "STALE:" in result.stdout
 
 
+def test_cross_module_name_use_requires_stale_disposition_maintenance(repo):
+    # Vulture tracks names globally, not which module owns the called function.
+    original = "def discover():\n    return 1\n"
+    put(repo, "old.py", original)
+    config = accept(repo)
+    assert len(config["entries"]) == 1
+    assert config["entries"][0]["path"] == "old.py"
+    assert invoke(repo).returncode == 0
+
+    put(repo, "new.py", "def discover():\n    return 2\n")
+    put(repo, "caller.py", "import new\nprint(new.discover())\n")
+    result = invoke(repo)
+    assert result.returncode == 3, result.stderr
+    assert "STALE: old.py function discover" in result.stdout
+    assert "findings=0" in result.stdout
+    assert "new=0 stale=1" in result.stdout
+    assert (repo / "old.py").read_text() == original
+
+    # Retire only the reviewed stale entry; this does not prove old.py is used.
+    config["entries"].clear()
+    (repo / check.CONFIG).write_text(json.dumps(config))
+    result = invoke(repo)
+    assert result.returncode == 0, result.stderr
+    assert "new=0 stale=0" in result.stdout
+
+    # If the masking usage goes away, both definitions must be reviewed again.
+    put(repo, "caller.py", "print('no production discover call')\n")
+    result = invoke(repo)
+    assert result.returncode == 3, result.stderr
+    assert "old.py:1: NEW function discover" in result.stdout
+    assert "new.py:1: NEW function discover" in result.stdout
+
+
 def test_unrelated_line_movement_retains_content_identity(repo):
     put(repo, "source.py", "def stable_helper():\n    return 1\n")
     accept(repo)

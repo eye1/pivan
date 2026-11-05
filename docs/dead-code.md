@@ -72,6 +72,15 @@ dispositions and empty reasons; it never accepts or overwrites the baseline.
 Merge only individually reviewed entries with an accurate disposition and reason,
 and rerun the command. Do not replace the baseline wholesale to pass CI.
 
+A new production call to a same-named function in another module can also make an
+entry stale: Vulture tracks names globally, not qualified call targets. Inspect
+both definitions and the new consumer before removing only the stale entry; this
+is baseline maintenance, **not proof that the old definition is now used**. The
+unchanged helper may still be debt outside this scanner's current findings. If the
+masking usage disappears, the helper becomes a new finding requiring review again.
+Refresh the full production scan after integrating main so separately merged
+consumers cannot leave a branch-reviewed baseline stale.
+
 Every source-impacting canonical local **final** profile runs the command once,
 including exact Rust-owned Python paths; fast/focused and docs/release-only retain
 their meanings. Select the development interpreter as described in
