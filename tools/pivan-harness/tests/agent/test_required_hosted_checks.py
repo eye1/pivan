@@ -1,4 +1,5 @@
 """Authoritative current-head requirements, plus both actual merge entrypoints."""
+import base64
 import copy
 import json
 from types import SimpleNamespace
@@ -228,6 +229,102 @@ def test_merge_evaluation_never_uses_observer_cached_dtos(monkeypatch):
     failed, pending = mod.merge_check_summary(PR, {"repository": {"owner": "example", "name": "fixture"}})
     assert failed == pending == []
     assert any("/rules/branches/" in call for call in provider.calls)
+
+
+class ReleaseProvider(Provider):
+    def __init__(self, after=None):
+        super().__init__(workflow=True)
+        from scripts.tests.test_release_metadata import snapshots
+        old, new, self.blobs = snapshots(after=after)
+        self.trees = {"c" * 40: old, HEAD: new}
+        self.jobs = [self.jobs[0]]
+        self.jobs.append(dict(id=90, name="Release-note fragments", run_id=20, head_sha=HEAD, run_attempt=2,
+                              status="completed", conclusion="success"))
+
+    def query(self, args):
+        endpoint = args[1]
+        if "/git/trees/" in endpoint:
+            revision = endpoint.split("/git/trees/", 1)[1].split("?", 1)[0]
+            values = {**{path: ("100644", sha) for path, sha in gate.coverage.SUPPORTED_INPUTS.items()},
+                      **self.trees[revision]}
+            return {"truncated": False, "tree": [dict(path=path, mode=mode, sha=sha, type="blob")
+                                                    for path, (mode, sha) in values.items()]}
+        if "/git/blobs/" in endpoint:
+            sha = endpoint.rsplit("/", 1)[1]
+            content = self.blobs[sha].encode()
+            return dict(sha=sha, encoding="base64", size=len(content), content=base64.b64encode(content).decode())
+        return super().query(args)
+
+
+def test_release_current_head_requires_real_lightweight_success_without_heavy_jobs():
+    provider = ReleaseProvider()
+    result = gate.evaluate(provider.query, "example/fixture", PR)
+    assert result["state"] == "success", result
+    assert result["checks"] == ["Classify changed paths"]
+    assert set(gate.coverage.DOMAINS) <= set(result["notApplicable"])
+    provider.jobs[0]["conclusion"] = "failure"
+    assert gate.evaluate(provider.query, "example/fixture", PR)["state"] == "failed"
+    provider.jobs = []
+    assert gate.evaluate(provider.query, "example/fixture", PR)["state"] == "pending"
+
+
+@pytest.mark.parametrize("fault", ["missing-mode", "mode-change", "wrong-sha", "truncated-blob", "oversize", "api", "unsupported", "stale-head", "old-attempt", "drift"])
+def test_release_provider_unknown_or_substantive_inputs_never_skip(fault):
+    from scripts.tests.test_release_metadata import metadata
+    after = metadata("0.3.3")
+    if fault == "drift":
+        after["package-lock.json"] = after["package-lock.json"].replace('"version": "0.3.3"', '"version": "0.3.4"', 1)
+    provider = ReleaseProvider(after)
+    base = provider.query
+    def query(args):
+        if fault == "api" and "/git/blobs/" in args[1]:
+            raise RuntimeError("content unavailable")
+        raw = base(args)
+        if "/git/trees/" in args[1]:
+            item = next(item for item in raw["tree"] if item["path"] == "package.json")
+            if fault == "missing-mode": item.pop("mode")
+            if fault == "mode-change": item["mode"] = "100755"
+            if fault == "unsupported": raw["tree"][0]["sha"] = "f" * 40
+        if "/git/blobs/" in args[1]:
+            if fault == "wrong-sha": raw["sha"] = "f" * 40
+            if fault == "truncated-blob": raw["content"] = "eA=="
+            if fault == "oversize": raw["size"] = 10_000_000
+        return raw
+    if fault == "stale-head": provider.run["head_sha"] = "f" * 40
+    if fault == "old-attempt": provider.run["run_attempt"] = 0
+    result = gate.evaluate(query, "example/fixture", PR)
+    assert result["state"] in {"unknown", "pending"}, result
+    assert result["state"] != "success"
+
+
+def test_release_mixed_source_and_notes_followup_remains_heavy():
+    from scripts.tests.test_release_metadata import metadata
+    provider = ReleaseProvider({**metadata("0.3.3"), "src/source.ts": "source", "release-notes/notes.md": "followup"})
+    result = gate.evaluate(provider.query, "example/fixture", PR)
+    assert result["state"] == "pending"
+    assert set(gate.coverage.DOMAINS) <= set(result["checks"])
+
+
+def test_release_legacy_decoder_stays_path_only_and_main_push_base_is_not_guessed():
+    provider = ReleaseProvider()
+    base = provider.query
+    legacy = gate.coverage.SUPPORTED_INPUT_VERSIONS[1]
+    def query(args):
+        if args[1].endswith("/commits/" + HEAD):
+            return {"sha": HEAD, "parents": [{"sha": "c" * 40}]}
+        raw = base(args)
+        if "/git/trees/" in args[1]:
+            for item in raw["tree"]:
+                if item["path"] in legacy: item["sha"] = legacy[item["path"]]
+        return raw
+    result = gate.evaluate(query, "example/fixture", PR)
+    assert result["state"] == "pending" and set(gate.coverage.DOMAINS) <= set(result["checks"])
+    def current(args):
+        if args[1].endswith("/commits/" + HEAD):
+            return {"sha": HEAD, "parents": [{"sha": "c" * 40}]}
+        return base(args)
+    with pytest.raises(RuntimeError, match="actual main push base unavailable"):
+        gate.coverage.push_classification(current, {"owner": "example", "name": "fixture"}, HEAD)
 
 
 def test_provider_source_mismatch_never_counts_as_success():

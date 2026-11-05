@@ -5,6 +5,7 @@ not fetched executable code. Unknown versions/topologies fail closed.
 """
 from __future__ import annotations
 
+import base64
 import hashlib
 import importlib.util
 from pathlib import Path
@@ -16,15 +17,21 @@ import remote_ci_attempts as attempts
 # Git blob identities bind the mapping to reviewed source, including all commands,
 # conditional expressions, dependencies and the classifier's fail-closed policy.
 SUPPORTED_INPUTS = {
-    "scripts/ci_path_classifier.py": "5b52032009d2ac749aab7507e78a8ecb07d179b7",
-    ".github/workflows/ci.yaml": "66970ceb98d6ee8e9c1d60ab14384a58a5566c4b",
+    "scripts/ci_path_classifier.py": "e76ddf956bbb585af5d5b9f1f049a3fa1332efbb",
+    ".github/workflows/ci.yaml": "6b7557c03404cc979ddc320be64091d9f959aaf1",
     "scripts/harness_test_batches.py": "6773195f88336053662ccabd060d8c51d1840f03",
 }
 # Preserve both pre-batch workflow versions for frozen provider facts. The new
 # logical harness gate requires both static batch jobs; bind its selector too.
 # Whole versions only, never arbitrary per-path mixes/unknown fingerprints.
+LEGACY_CLASSIFIER = "5b52032009d2ac749aab7507e78a8ecb07d179b7"
 SUPPORTED_INPUT_VERSIONS = (
     SUPPORTED_INPUTS,
+    {
+        "scripts/ci_path_classifier.py": LEGACY_CLASSIFIER,
+        ".github/workflows/ci.yaml": "66970ceb98d6ee8e9c1d60ab14384a58a5566c4b",
+        "scripts/harness_test_batches.py": "6773195f88336053662ccabd060d8c51d1840f03",
+    },
     {
         "scripts/ci_path_classifier.py": "5b52032009d2ac749aab7507e78a8ecb07d179b7",
         ".github/workflows/ci.yaml": "d28335c43431f861f1b29965229b022f1ab2f795",
@@ -61,11 +68,46 @@ DOMAINS = {
 }
 
 
+class InputTree(dict):
+    """Keep legacy path/blob mapping API while retaining exact provider modes."""
+    def __init__(self):
+        super().__init__()
+        self.modes = {}
+
+
+def classify_input_trees(query, repository, old, new):
+    paths = sorted(path for path in old.keys() | new.keys() if old.get(path) != new.get(path)
+                   or getattr(old, "modes", {}).get(path) != getattr(new, "modes", {}).get(path))
+    # Historical workflows never had a content-aware exception. The packaged
+    # classify_paths contract is unchanged and remains their reviewed decoder.
+    if new.get("scripts/ci_path_classifier.py") != _blob:
+        return _classifier.classify_paths(paths)
+    snapshots = [{path: (getattr(tree, "modes", {}).get(path), sha) for path, sha in tree.items()}
+                 for tree in (old, new)]
+    cache = {}
+    def read_blob(sha):
+        if sha not in cache:
+            prefix = f"repos/{repository['owner']}/{repository['name']}"
+            raw = query(["api", f"{prefix}/git/blobs/{sha}"])
+            limit = _classifier.MAX_METADATA_BYTES
+            if (not isinstance(raw, dict) or raw.get("sha") != sha or raw.get("encoding") != "base64"
+                    or type(raw.get("size")) is not int or not 0 < raw["size"] <= limit
+                    or not isinstance(raw.get("content"), str) or len(raw["content"]) > 2 * limit):
+                raise RuntimeError("incremental CI proof unavailable: invalid/bounded metadata blob")
+            content = base64.b64decode(raw["content"].replace("\n", ""), validate=True)
+            identity = hashlib.sha1(b"blob " + str(len(content)).encode() + b"\0" + content).hexdigest()
+            if len(content) != raw["size"] or identity != sha:
+                raise RuntimeError("incremental CI proof unavailable: metadata blob identity mismatch")
+            cache[sha] = content.decode("utf-8")
+        return cache[sha]
+    return _classifier.classify_trees(*snapshots, read_blob)
+
+
 def complete_tree(query: Callable, repository: dict, revision: str) -> dict[str, str]:
     raw = query(["api", f"repos/{repository['owner']}/{repository['name']}/git/trees/{revision}?recursive=1"])
     if not isinstance(raw, dict) or raw.get("truncated") is not False or not isinstance(raw.get("tree"), list):
         raise RuntimeError("incremental CI proof unavailable: incomplete provider input tree")
-    result = {}
+    result = InputTree()
     for item in raw["tree"]:
         if not isinstance(item, dict) or not item.get("path") or not item.get("sha") or item.get("type") not in {"tree", "blob", "commit"}:
             raise RuntimeError("incremental CI proof unavailable: malformed provider input tree")
@@ -73,8 +115,10 @@ def complete_tree(query: Callable, repository: dict, revision: str) -> dict[str,
             if item["path"] in result:
                 raise RuntimeError("incremental CI proof unavailable: duplicate provider input path")
             result[item["path"]] = item["sha"]
+            result.modes[item["path"]] = item.get("mode")
     if not any(
-        version["scripts/ci_path_classifier.py"] == _blob
+        _blob == SUPPORTED_INPUTS["scripts/ci_path_classifier.py"]
+        and version["scripts/ci_path_classifier.py"] in {_blob, LEGACY_CLASSIFIER}
         and all(result.get(path) == sha for path, sha in version.items())
         for version in SUPPORTED_INPUT_VERSIONS
     ):
@@ -94,7 +138,13 @@ def push_classification(query: Callable, repository: dict, revision: str):
     paths = sorted(path for path in old.keys() | new.keys() if old.get(path) != new.get(path))
     if not paths:
         raise RuntimeError("incremental CI proof unavailable: empty push classification inputs")
-    return _classifier.classify_paths(paths)
+    classification = classify_input_trees(query, repository, old, new)
+    if classification.release_metadata_only:
+        # Actions' run/commit APIs do not expose event.before. A single-parent
+        # commit is not proof of a one-commit push: an earlier source change may
+        # be hidden by a final version commit. Do not guess main N/A from it.
+        raise RuntimeError("incremental CI proof unavailable: actual main push base unavailable for release metadata")
+    return classification
 
 
 def conditional_skip_applies(query: Callable, repository: dict, success: dict, name: str) -> bool:
@@ -298,7 +348,8 @@ def unchanged_inputs(query: Callable, repository: dict, before: str, after: str,
         return False
     old = complete_tree(query, repository, before)
     new = complete_tree(query, repository, after)
-    paths = sorted(path for path in old.keys() | new.keys() if old.get(path) != new.get(path))
+    paths = sorted(path for path in old.keys() | new.keys() if old.get(path) != new.get(path)
+                   or getattr(old, "modes", {}).get(path) != getattr(new, "modes", {}).get(path))
     # Same trees need no classifier invocation (empty classifier input means
     # failed discovery, not a positive unchanged-input witness).
     if not paths:
