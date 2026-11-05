@@ -89,37 +89,49 @@ impl ReceiptMeasurements {
                     self.identity = id;
                 }
                 let update = &value["assistantMessageEvent"];
-                if matches!(
-                    update["type"].as_str(),
-                    Some(
-                        "text_start"
-                            | "thinking_start"
-                            | "toolcall_start"
-                            | "text_end"
-                            | "thinking_end"
-                            | "toolcall_end"
-                    )
-                ) {
-                    self.measurements.output_boundary(now);
-                    return Some(self.measurements.snapshot(now));
-                }
-                if !matches!(
-                    update["type"].as_str(),
-                    Some("text_delta" | "thinking_delta" | "toolcall_delta")
-                ) {
-                    return None;
-                }
-                let delta = update["delta"].as_str()?;
-                if delta.is_empty() {
-                    return None;
-                }
-                if update["type"] == "thinking_delta" {
-                    self.measurements.thinking(now);
-                } else if let Some(tokenizer) = TOKENIZER.as_ref() {
-                    self.measurements
-                        .output(now, delta, |text| tokenizer.encode_ordinary(text).len());
-                } else {
-                    self.measurements.output_without_estimate(now);
+                match update["type"].as_str()? {
+                    kind @ ("text_start" | "text_delta" | "text_end") => {
+                        if update["type"] == "text_delta"
+                            && update["delta"].as_str().is_some_and(|s| !s.is_empty())
+                        {
+                            self.measurements.first_output(now);
+                        }
+                        let Some(index) = update["contentIndex"]
+                            .as_u64()
+                            .filter(|i| *i <= 9_007_199_254_740_991)
+                        else {
+                            self.measurements.invalidate_text();
+                            return Some(self.measurements.snapshot(now));
+                        };
+                        match kind {
+                            "text_start" => self.measurements.text_start(now, index),
+                            "text_end" => self.measurements.text_end(now, index),
+                            _ => {
+                                let Some(delta) = update["delta"].as_str() else {
+                                    self.measurements.invalidate_text();
+                                    return Some(self.measurements.snapshot(now));
+                                };
+                                if let Some(tokenizer) = TOKENIZER.as_ref() {
+                                    self.measurements.text_delta(now, index, delta, |text| {
+                                        tokenizer.encode_ordinary(text).len()
+                                    });
+                                } else if !delta.is_empty() {
+                                    self.measurements.output_without_estimate(now);
+                                }
+                            }
+                        }
+                    }
+                    "toolcall_delta" => {
+                        self.measurements.exclude_text(now);
+                        if update["delta"].as_str().is_some_and(|s| !s.is_empty()) {
+                            self.measurements.first_output(now);
+                        }
+                    }
+                    "thinking_delta" => self.measurements.thinking(now),
+                    "thinking_start" | "thinking_end" | "toolcall_start" | "toolcall_end" => {
+                        self.measurements.exclude_text(now)
+                    }
+                    _ => return None,
                 }
             }
             "message_end" | "turn_end" if value["message"]["role"] == "assistant" => {
@@ -282,6 +294,28 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn text_start_includes_delayed_first_chunk_and_short_buffered_blocks() {
+        for (start, delta, end) in [(100, 350, 400), (100, 100, 101), (100, 100, 100)] {
+            let mut m = ReceiptMeasurements::new(20);
+            m.observe(&json!({"type":"turn_start"}), 0);
+            let event = |kind: &str| json!({"type":"message_update","message":{"id":"a"},"assistantMessageEvent":{"type":kind,"contentIndex":0,"delta":"hello"}});
+            m.observe(&event("text_start"), start);
+            let active = m.measurements.current_snapshot(delta);
+            assert!(active.output_active);
+            assert_eq!(active.first_ms, None);
+            m.observe(&event("text_delta"), delta);
+            m.observe(&event("text_end"), end);
+            m.observe(&json!({"type":"message_end","message":{"role":"assistant","id":"a","stopReason":"stop"}}), end + 1);
+            let snapshot = serde_json::to_value(m.measurements.current_snapshot(end + 1)).unwrap();
+            assert_eq!(snapshot["completed"]["text"]["outputMs"], end - start);
+            assert_eq!(
+                snapshot["callStatistics"]["summary"]["text"]["rateMeasuredCount"],
+                u64::from(end > start)
+            );
+        }
+    }
+
+    #[test]
     fn typed_thinking_and_boundaries_keep_answer_numerator_and_clock_matched() {
         let mut m = ReceiptMeasurements::new(20);
         m.observe(&json!({"type":"turn_start"}), 0);
@@ -289,11 +323,12 @@ mod tests {
             &json!({"type":"message_start","message":{"role":"assistant","id":"a"}}),
             1,
         );
-        let delta = |kind: &str, text: &str| json!({"type":"message_update","message":{"id":"a"},"assistantMessageEvent":{"type":kind,"delta":text}});
+        let delta = |kind: &str, text: &str| json!({"type":"message_update","message":{"id":"a"},"assistantMessageEvent":{"type":kind,"delta":text,"contentIndex":0}});
         m.observe(&delta("thinking_delta", "long visible thinking"), 1000);
         let thinking = m.measurements.current_snapshot(5000);
         assert_eq!(thinking.first_ms, None);
         assert!(!thinking.output_active);
+        m.observe(&delta("text_start", ""), 5500);
         m.observe(&delta("text_delta", "answer words"), 6000);
         m.observe(&delta("text_end", ""), 8000);
         m.observe(&delta("thinking_delta", "more thinking"), 9000);
@@ -303,8 +338,9 @@ mod tests {
         m.observe(&final_event, 15000);
         let summary = m.measurements.statistics.summary.clone();
         assert_eq!(summary.answer.first_ms_sum, 6000.0);
-        assert_eq!(summary.answer.output_ms_sum, 3000.0);
-        assert!(summary.answer.output_tokens_sum > 0.0 && summary.answer.output_tokens_sum < 999.0);
+        assert_eq!(summary.text.output_ms_sum, 2500.0);
+        assert!(summary.text.output_tokens_sum > 0.0 && summary.text.output_tokens_sum < 999.0);
+        assert_eq!(summary.answer.output_tokens_sum, 0.0);
         m.observe(&final_event, 20000);
         assert!(m.observe(&delta("text_delta", "late"), 21000).is_none());
         assert_eq!(m.measurements.statistics.summary, summary);
@@ -467,13 +503,15 @@ mod tests {
         let text = "hello 世界🙂 tool arguments";
         let mut whole = Measurements::default();
         whole.start(0);
-        whole.output(100, text, |s| {
+        whole.text_start(0, 0);
+        whole.text_delta(100, 0, text, |s| {
             TOKENIZER.as_ref().unwrap().encode_ordinary(s).len()
         });
         let mut split = Measurements::default();
         split.start(0);
+        split.text_start(0, 0);
         for (i, c) in text.chars().enumerate() {
-            split.output(i as u64 + 1, &c.to_string(), |s| {
+            split.text_delta(i as u64 + 1, 0, &c.to_string(), |s| {
                 TOKENIZER.as_ref().unwrap().encode_ordinary(s).len()
             });
         }

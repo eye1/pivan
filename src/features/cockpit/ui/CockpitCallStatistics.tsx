@@ -82,6 +82,7 @@ export function CockpitCallStatistics({
   const cacheHitRate = deriveCacheHitRate(usage);
   const s = statistics?.summary;
   const answer = s?.answer;
+  const text = s?.text;
   const nohupTarget = nohupCalls?.mostRecentId;
   const nohupValue =
     !nohupCalls || (nohupCalls.count === 0 && nohupCalls.unavailableInputs > 0)
@@ -117,9 +118,9 @@ export function CockpitCallStatistics({
     },
     {
       label: "Output",
-      hint: "Approximate text/tool-argument speed over matching output time; thinking and waits excluded.",
-      value: answer?.rateMeasuredCount
-        ? `~${(answer.outputTokensSum / (answer.outputMsSum / 1000)).toFixed(1)} tok/s`
+      hint: "Approximate text speed over matching text start/end time; thinking and tools excluded.",
+      value: text?.rateMeasuredCount
+        ? `~${(text.outputTokensSum / (text.outputMsSum / 1000)).toFixed(1)} tok/s`
         : "—",
     },
     {

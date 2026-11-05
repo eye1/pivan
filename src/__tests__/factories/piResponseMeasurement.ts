@@ -10,6 +10,7 @@ export function callStatisticsFixture(overrides: Partial<PiCallStatistics> = {})
         outputMsSum: 7000,
         rateMeasuredCount: 2,
       },
+      text: { outputTokensSum: 100, outputMsSum: 7000, rateMeasuredCount: 2 },
       calls: 5,
       retries: 2,
       completed: 2,
@@ -55,6 +56,7 @@ export function measurementFixture(
   overrides: Partial<PiResponseMeasurement> = {},
 ): PiResponseMeasurement {
   return {
+    throughputBasis: "textStream",
     sequence: 1,
     attempt: 2,
     phase: "streaming",
@@ -79,6 +81,7 @@ export function measurementFixture(
       durationMs: 5000,
       outputTokens: 100,
       answer: { firstMs: 2000, outputMs: 3000, outputTokens: 60 },
+      text: { outputMs: 3000, outputTokens: 60 },
     },
     retryAttempt: null,
     retryDelayMs: null,

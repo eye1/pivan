@@ -15,7 +15,7 @@ pub enum Outcome {
     Unavailable,
 }
 
-/// Corrected non-thinking basis; legacy provider/any-output scalars remain separate.
+/// Legacy combined rates and independent corrected First; never used for text throughput.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AnswerSummary {
@@ -36,7 +36,24 @@ pub struct Answer {
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TextSummary {
+    pub output_tokens_sum: f64,
+    pub output_ms_sum: f64,
+    pub rate_measured_count: u64,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TextOutput {
+    pub output_ms: u64,
+    pub output_tokens: Option<f64>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Summary {
+    #[serde(default)]
+    pub text: TextSummary,
     pub calls: u64,
     pub retries: u64,
     pub completed: u64,
@@ -114,6 +131,15 @@ impl Summary {
             && (self.answer.rate_measured_count != 0
                 || self.answer.output_ms_sum == 0.0 && self.answer.output_tokens_sum == 0.0)
             && (self.answer.rate_measured_count == 0 || self.answer.output_ms_sum > 0.0)
+            && self.text.rate_measured_count <= self.completed.min(self.duration_measured_count)
+            && valid_number(self.text.output_tokens_sum)
+            && valid_number(self.text.output_ms_sum)
+            && self.text.output_ms_sum <= self.duration_ms_sum
+            && if self.text.rate_measured_count > 0 {
+                self.text.output_ms_sum > 0.0
+            } else {
+                self.text.output_ms_sum == 0.0 && self.text.output_tokens_sum == 0.0
+            }
     }
 
     fn add(&mut self, other: &Self) {
@@ -136,6 +162,9 @@ impl Summary {
         self.answer.output_ms_sum += other.answer.output_ms_sum;
         self.answer.output_tokens_sum += other.answer.output_tokens_sum;
         self.answer.rate_measured_count += other.answer.rate_measured_count;
+        self.text.output_tokens_sum += other.text.output_tokens_sum;
+        self.text.output_ms_sum += other.text.output_ms_sum;
+        self.text.rate_measured_count += other.text.rate_measured_count;
     }
 }
 
@@ -160,6 +189,8 @@ pub struct Record {
     pub output_tokens: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub answer: Option<Answer>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<TextOutput>,
 }
 impl Record {
     fn valid(&self) -> bool {
@@ -180,6 +211,11 @@ impl Record {
                 }) && a.output_tokens.is_none_or(valid_number)
                     && (a.output_ms == 0 && a.output_tokens.is_none() || a.first_ms.is_some())
                     && (self.outcome == Outcome::Completed || a.output_tokens.is_none())
+            })
+            && self.text.as_ref().is_none_or(|text| {
+                self.duration_ms.is_some_and(|d| text.output_ms <= d)
+                    && text.output_tokens.is_none_or(valid_number)
+                    && (self.outcome == Outcome::Completed || text.output_tokens.is_none())
             })
     }
 }
@@ -224,6 +260,9 @@ impl SavedStatistics {
             && r.answer.output_tokens_sum <= s.answer.output_tokens_sum
             && r.answer.output_ms_sum <= s.answer.output_ms_sum
             && r.answer.rate_measured_count <= s.answer.rate_measured_count
+            && r.text.output_tokens_sum <= s.text.output_tokens_sum
+            && r.text.output_ms_sum <= s.text.output_ms_sum
+            && r.text.rate_measured_count <= s.text.rate_measured_count
     }
 }
 
@@ -277,6 +316,15 @@ impl Statistics {
                     self.summary.answer.output_tokens_sum += tokens;
                     self.summary.answer.output_ms_sum += answer.output_ms as f64;
                     self.summary.answer.rate_measured_count += 1;
+                }
+            }
+        }
+        if record.outcome == Outcome::Completed {
+            if let Some(text) = &record.text {
+                if let Some(tokens) = text.output_tokens.filter(|_| text.output_ms > 0) {
+                    self.summary.text.output_tokens_sum += tokens;
+                    self.summary.text.output_ms_sum += text.output_ms as f64;
+                    self.summary.text.rate_measured_count += 1;
                 }
             }
         }
@@ -376,6 +424,7 @@ mod tests {
             first_ms: first,
             output_tokens: output,
             answer: None,
+            text: None,
         }
     }
     #[test]

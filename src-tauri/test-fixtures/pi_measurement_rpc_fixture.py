@@ -23,9 +23,9 @@ def run_measurement(prompt, root, emit, persist, cancelled):
         emit({"type": "message_start", "message": message})
         return message
 
-    def delta(message, text, kind="text_delta"):
+    def delta(message, text, kind="text_delta", index=0):
         emit({"type": "message_update", "message": message,
-              "assistantMessageEvent": {"type": kind, "delta": text, "contentIndex": 0}})
+              "assistantMessageEvent": {"type": kind, "delta": text, "contentIndex": index}})
 
     def finish(message, usage=100):
         if usage is not None:
@@ -36,18 +36,49 @@ def run_measurement(prompt, root, emit, persist, cancelled):
         persist({"type": "message", "message": message})
 
     message = start()
+    if prompt in {"measurement-text", "measurement-short", "measurement-interrupt"}:
+        delta(message, "", "text_start")
+        if prompt == "measurement-text" and not gate("text-first"):
+            return
+        delta(message, "Observed text 世界🙂.")
+        if prompt == "measurement-interrupt":
+            gate("interrupt")
+            return  # no text_end/final: cancellation cannot create a completed rate
+        if prompt == "measurement-text" and not gate("text-end"):
+            return
+        delta(message, "", "text_end")
+        if prompt == "measurement-text":
+            delta(message, "", "thinking_start", 1)
+            delta(message, "Thinking is excluded", "thinking_delta", 1)
+            delta(message, "", "thinking_end", 1)
+            tool = {"id": "text-fixture-tool", "name": "bash", "arguments": {"command": "fixture-only"}}
+            emit({"type": "message_update", "message": message, "assistantMessageEvent": {"type": "toolcall_start", "contentIndex": 2, "id": tool["id"], "toolName": tool["name"]}})
+            delta(message, '{"command":"fixture-only"}', "toolcall_delta", 2)
+            emit({"type": "message_update", "message": message, "assistantMessageEvent": {"type": "toolcall_end", "contentIndex": 2, "toolCall": tool}})
+            delta(message, "", "text_start", 3)
+            delta(message, "Second text block.", index=3)
+            delta(message, "", "text_end", 3)
+        finish(message)
+        if prompt == "measurement-text":
+            emit({"type": "tool_execution_start", "toolCallId": tool["id"], "toolName": tool["name"], "args": tool["arguments"]})
+            emit({"type": "tool_execution_end", "toolCallId": tool["id"], "toolName": tool["name"], "isError": False, "result": {"content": [{"type": "text", "text": "Synthetic result, no subprocess"}]}})
+        return
     if prompt == "measurement-missing":
+        delta(message, "", "text_start")
         delta(message, "Missing usage is unavailable, not zero.")
         cancelled.wait(0.3)
+        delta(message, "", "text_end")
         finish(message, None)
         return
     if not gate("wait"):
         return
+    delta(message, "", "text_start")
     delta(message, "Observed output: Unicode 世界 and a bounded BPE estimate. ")
     cancelled.wait(0.2)
     delta(message, "Stream silence must age the live window.")
     if not gate("stream"):
         return
+    delta(message, "", "text_end")
     finish(message)
     emit({"type": "tool_execution_start", "toolCallId": "measurement-tool", "toolName": "bash", "args": {"command": "fixture-only"}})
     if not gate("tools"):

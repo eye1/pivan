@@ -29,6 +29,8 @@ export function endResponseMeasurement(session: PiRpcSessionState): void {
   if (!session.responseMeasurement) return;
   session.responseMeasurement.measurement.phase = "idle";
   session.responseMeasurement.measurement.samples = [];
+  session.responseMeasurement.measurement.outputActive = false;
+  session.responseMeasurement.measurement.outputElapsedMs = 0;
   session.responseMeasurement.measurement.firstMs = null;
   session.responseMeasurement.measurement.lastMs = null;
 }
