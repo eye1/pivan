@@ -123,4 +123,6 @@ def test_unknown_names_and_missing_revision_refuse_without_queries():
     def unexpected(args):
         pytest.fail("unknown mapping must not query")
     assert not coverage.unchanged_inputs(unexpected, REPO, "before", "after", "Renamed frontend")
+    # The new repository verdict has no inherited per-domain historical pass.
+    assert not coverage.unchanged_inputs(unexpected, REPO, "before", "after", "Required CI")
     assert not coverage.unchanged_inputs(unexpected, REPO, None, "after", "Rust Build")

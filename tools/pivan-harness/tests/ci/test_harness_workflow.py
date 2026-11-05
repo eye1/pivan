@@ -222,7 +222,7 @@ def test_push_ci_bounds_every_job_and_preserves_rust_setup():
     expected = {"classify-changes": 5, "scaffold-integrity": 5,
                 "release-note-fragments": 5, "node-checks": 20,
                 "harness-batch-1": 20, "harness-batch-2": 20,
-                "harness-tooling": 5, "rust-checks": "${{ matrix.timeout }}"}
+                "harness-tooling": 5, "rust-checks": "${{ matrix.timeout }}", "required-ci": 5}
     actual = {}
     for name, body in zip(jobs[1::2], jobs[2::2]):
         matches = re.findall(r"^    timeout-minutes: (.+)$", body, re.M)

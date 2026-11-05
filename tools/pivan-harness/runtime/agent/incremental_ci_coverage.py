@@ -18,7 +18,7 @@ import remote_ci_attempts as attempts
 # conditional expressions, dependencies and the classifier's fail-closed policy.
 SUPPORTED_INPUTS = {
     "scripts/ci_path_classifier.py": "e76ddf956bbb585af5d5b9f1f049a3fa1332efbb",
-    ".github/workflows/ci.yaml": "6b7557c03404cc979ddc320be64091d9f959aaf1",
+    ".github/workflows/ci.yaml": "5967374f6ec9c98b8782b0c98de21fc735ef6fa2",
     "scripts/harness_test_batches.py": "6773195f88336053662ccabd060d8c51d1840f03",
 }
 # Preserve both pre-batch workflow versions for frozen provider facts. The new
@@ -39,6 +39,13 @@ SUPPORTED_INPUT_VERSIONS = (
     {
         "scripts/ci_path_classifier.py": "5b52032009d2ac749aab7507e78a8ecb07d179b7",
         ".github/workflows/ci.yaml": "ba3cbde78e234b85a38fbbe0b48b6416fa35bb68",
+    },
+    # Prior release-metadata topology remains readable for independent history.
+    # Required CI is additive; no old result is a pass for that new check.
+    {
+        "scripts/ci_path_classifier.py": "e76ddf956bbb585af5d5b9f1f049a3fa1332efbb",
+        ".github/workflows/ci.yaml": "6b7557c03404cc979ddc320be64091d9f959aaf1",
+        "scripts/harness_test_batches.py": "6773195f88336053662ccabd060d8c51d1840f03",
     },
 )
 _CLASSIFIER = Path(__file__).with_name("ci_path_classifier.py")
