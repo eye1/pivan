@@ -127,11 +127,11 @@ describe("storage footer facts", () => {
     expect(store.getState()).toBe(before);
     expect(read).not.toHaveBeenCalled();
   });
-  it.each(["retained", "partial"] as const)(
+  it.each(["retained", "partial", "row-stale", "snapshot-stale"] as const)(
     "omits all six %s captions without replacing text or changing facts, values, bars or hints",
     (quality) => {
       const store = storeWithRoot();
-      const value = snapshot();
+      const value = snapshot({ stale: quality === "snapshot-stale" });
       const bytes = [1024, 4096, 2048, 0, 512, 256];
       value.categories = bytes.map((allocatedBytes, index) => ({
         allocatedBytes,
@@ -140,7 +140,7 @@ describe("storage footer facts", () => {
         observedAt: Date.now() - (index + 1) * 60_000,
         attemptedAt: Date.now(),
         retained: quality === "retained",
-        stale: quality === "retained", // Must not fall through to a substitute Stale caption.
+        stale: quality === "retained" || quality === "row-stale",
         reasons: ["time-budget"],
       })) as StorageUsageSnapshot["categories"];
       receive(store, value);
@@ -160,12 +160,19 @@ describe("storage footer facts", () => {
       const values = ["1 KiB", "4 KiB", "2 KiB", "0 B", "512 B", "256 B"];
       for (const [index, label] of labels.entries()) {
         const definition = categoryDefinition(label);
-        const diagnostic = quality === "retained" ? "Retained" : "Partial";
+        const diagnostic =
+          quality === "retained" ? "Retained" : quality === "partial" ? "Partial" : "Stale";
         expect(definition).toHaveAttribute(
           "aria-label",
           `${label}: ${values[index]}, ${diagnostic}, Time limit`,
         );
         expect(definition.querySelector(".storage-usage-value")).toHaveTextContent(values[index]);
+        expect(definition.closest(".storage-usage-row")!.textContent).toBe(
+          `${label}${values[index]}`,
+        );
+        fireEvent.mouseEnter(definition);
+        fireEvent.focus(definition);
+        fireEvent.click(definition);
         expect(definition.querySelector(".storage-usage-value")).not.toHaveAttribute("title");
         expect(definition).not.toHaveAttribute("aria-description");
         expect(definition.querySelector(".storage-usage-track")).toHaveClass(
@@ -184,7 +191,7 @@ describe("storage footer facts", () => {
       expect(read).not.toHaveBeenCalled();
     },
   );
-  it("preserves non-target heading statuses and stale row captions across snapshot changes", () => {
+  it("preserves non-target heading statuses without replacing suppressed stale output", () => {
     const store = storeWithRoot();
     const view = renderWithProviders(<StorageUsageFooter />, { store });
     const heading = () => view.container.querySelector(".storage-usage-heading")!;
@@ -204,10 +211,10 @@ describe("storage footer facts", () => {
     act(() => receive(store, snapshot({ refreshing: true })));
     expect(heading()).toHaveTextContent("Refreshing…");
     act(() => receive(store, snapshot({ stale: true, refreshing: true })));
-    expect(heading()).toHaveTextContent("Stale");
-    expect(view.container.querySelectorAll("dt small")).toHaveLength(6);
-    for (const caption of view.container.querySelectorAll("dt small"))
-      expect(caption).toHaveTextContent("Stale");
+    expect(heading()).toHaveTextContent(/^Storage$/);
+    expect(view.container.querySelectorAll("dt small")).toHaveLength(0);
+    for (const label of labels)
+      expect(categoryDefinition(label)).toHaveAttribute("aria-label", `${label}: 0 B, Stale`);
     act(() => receive(store, snapshot()));
     expect(heading()).toHaveTextContent(/^Storage$/);
     expect(view.container.querySelectorAll("dt small")).toHaveLength(0);
@@ -562,14 +569,22 @@ describe("storage footer facts", () => {
     ).not.toBeInTheDocument();
     expect(screen.queryByText("Partial", { selector: "dt small" })).not.toBeInTheDocument();
     act(() => receive(store, null, "Transport unavailable"));
-    expect(
-      screen.getByText("Stale", { selector: ".storage-usage-heading span" }),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Storage").parentElement).toHaveTextContent(/^Storage$/);
+    expect(screen.queryByText("Stale")).not.toBeInTheDocument();
     expect(screen.getByText("1 TiB")).toBeInTheDocument();
+    expect(categoryDefinition("Main repos")).toHaveAttribute(
+      "aria-label",
+      "Main repos: 1 TiB, Stale",
+    );
+    expect(store.getState().workspace.storageUsage.error).toBe("Transport unavailable");
+    expect(store.getState().workspace.storageUsage.snapshot).toBe(value);
     act(() => receive(store, snapshot({ stale: true, observedAt: Date.now() - 600_001 })));
-    expect(
-      screen.getByText("Stale", { selector: ".storage-usage-heading span" }),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Storage").parentElement).toHaveTextContent(/^Storage$/);
+    expect(screen.queryByText("Stale")).not.toBeInTheDocument();
+    expect(categoryDefinition("Main repos")).toHaveAttribute(
+      "aria-label",
+      "Main repos: 0 B, Stale",
+    );
     act(() => receive(store, snapshot({ refreshing: true })));
     expect(screen.getByText("Refreshing…")).toBeInTheDocument();
     act(() => receive(store, snapshot()));

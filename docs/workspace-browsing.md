@@ -215,13 +215,12 @@ proof inventory, pre-scan or deletion authority.
 
 Six decorative bars share a finite linear scale based on the largest displayed
 reading, not disk capacity. Values are right-aligned outside every bar track;
-unknown dashed tracks remain distinct from measured zero. Stale row and heading
-captions remain visible; Retained row and Partial row/heading captions are omitted
-without replacement text. Quality styling and accessible diagnostic facts remain
-unchanged. Storage values have no calculation-age hover hints or age-only accessible
+unknown dashed tracks remain distinct from measured zero. Stale row/heading,
+Retained row and Partial row/heading captions are omitted without replacement text.
+Quality styling and accessible diagnostic facts remain unchanged. Storage values have no calculation-age hover hints or age-only accessible
 descriptions, and there is no rendered timestamp history. Category labels are plain, without expandable help
 or explanatory tooltips. Accessible row diagnostics retain quality and reasons without
-restoring visible Retained/Partial captions. Healthy within-policy reuse is not called stale
+restoring visible Stale/Retained/Partial captions. Healthy within-policy reuse is not called stale
 merely because a sample is older. Short panes keep their independent scrolling and the
 footer's bounded scroll area; interaction does not request scans or refreshes.
 The scope, scale and accounting definitions above still apply.
