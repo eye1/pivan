@@ -200,18 +200,6 @@ def update_row(lines: list[str], row_key: str, col_updates: dict[int, str]) -> t
     return result, changed
 
 
-def version_sort_key(path: Path) -> tuple[int, str]:
-    version_name = path.parent.name if path.name == "checklist.md" else path.name
-    match = re.fullmatch(r"v(\d+)", version_name)
-    if match:
-        return int(match.group(1)), version_name
-    return sys.maxsize, version_name
-
-
-def task_version_names(task_dir: Path) -> list[str]:
-    return [path.parent.name for path in sorted(task_dir.glob("v*/checklist.md"), key=version_sort_key)]
-
-
 def format_task_index_row(
     task_dir: Path,
     task_id: str,

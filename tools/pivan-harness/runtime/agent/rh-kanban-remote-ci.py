@@ -1141,35 +1141,6 @@ def relevant_checks(repository: dict[str, Any], run: dict[str, Any], required_ch
     return normalized
 
 
-def required_checks_passed(
-    checks: list[dict[str, Any]],
-    required_checks: list[str],
-    run: dict[str, Any],
-    *,
-    allow_missing_required_checks: bool = False,
-) -> bool:
-    if not run_terminal_success(run):
-        return False
-    if not required_checks:
-        return True
-    required = set(required_checks)
-    seen: set[str] = set()
-    for check in checks:
-        name = str(check.get("name") or "")
-        if name not in required:
-            continue
-        seen.add(name)
-        conclusion = str(check.get("conclusion") or "").lower()
-        status = str(check.get("status") or "").lower()
-        if conclusion not in SUCCESS_CONCLUSIONS:
-            return False
-        if status in PENDING_STATUSES:
-            return False
-    if allow_missing_required_checks:
-        return True
-    return seen == required
-
-
 def unchanged_check_inputs(repository: dict[str, Any], before: str, after: str, name: str) -> bool:
     module_path = Path(__file__).with_name("incremental_ci_coverage.py")
     spec = importlib.util.spec_from_file_location("pivan_incremental_ci_coverage", module_path)
@@ -2123,22 +2094,6 @@ def pr_view_for_request(request: dict[str, Any], *, fresh: bool = True, handoff:
     ])
 
 
-def pr_check_summary(item: dict[str, Any]) -> tuple[list[str], list[str]]:
-    failed: list[str] = []
-    pending: list[str] = []
-    for check in check_items(item):
-        name = first_nonempty(check.get("name"), check.get("context"), check.get("workflowName")) or "check"
-        conclusion = str(check.get("conclusion") or "").lower()
-        status = str(check.get("status") or check.get("state") or "").lower()
-        if conclusion and conclusion not in SUCCESS_CONCLUSIONS:
-            failed.append(name)
-        elif status in PENDING_STATUSES or (status and status != "completed" and not conclusion):
-            pending.append(name)
-        elif not conclusion and not status:
-            pending.append(name)
-    return failed, pending
-
-
 def merge_check_summary(pr: dict[str, Any], request: dict[str, Any]) -> tuple[list[str], list[str]]:
     repository = f"{request['repository']['owner']}/{request['repository']['name']}"
     # Merge admission must not reuse the observer's invocation-local DTO cache.
@@ -2147,11 +2102,6 @@ def merge_check_summary(pr: dict[str, Any], request: dict[str, Any]) -> tuple[li
         raise RuntimeError(evidence["reason"])
     return ([evidence["reason"]] if evidence["state"] == "failed" else [],
             [evidence["reason"]] if evidence["state"] == "pending" else [])
-
-
-def merge_refusal_is_pending_checks(text: str) -> bool:
-    normalized = text.lower()
-    return "status check" in normalized and any(word in normalized for word in ("pending", "expected", "waiting", "queued", "in progress"))
 
 
 def build_base_request_from_pr(kanban_path: Path, feature: dict[str, Any], pr: dict[str, Any]) -> dict[str, Any]:

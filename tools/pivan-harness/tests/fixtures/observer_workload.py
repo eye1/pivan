@@ -20,7 +20,7 @@ def workload(root):
         path = task / "kanban.json"
         data = remote.canonical()
         if index <= 5:
-            request = helper.make_base_request(task, required_checks=["Rust Build", "Frontend Tests (Vitest 1/2)"])
+            request = helper.make_base_request(task, required_checks=["Rust Build", "Frontend Tests (Vitest 1/3)"])
             if index == 5:
                 request["repository"]["name"] = "distinct"
                 request["workflow"] = {"name": "Other", "path": ".github/workflows/other.yaml", "id": None}
@@ -56,7 +56,7 @@ class Provider:
             original = args[2] == "100"
             jobs = [job("Rust Build", "failure" if original or not self.repaired else "success")]
             if original:
-                jobs.append(job("Frontend Tests (Vitest 1/2)"))
+                jobs.append(job("Frontend Tests (Vitest 1/3)"))
             return {"jobs": jobs}
         if args[0] == "api" and "/compare/" in args[1]:
             return {"status": "ahead"}
@@ -109,7 +109,7 @@ class VersionedProvider(Provider):
         original = rid == 100
         checks = [job("Rust Build", "failure" if original or not self.repaired else "success")]
         if original:
-            checks.append(job("Frontend Tests (Vitest 1/2)"))
+            checks.append(job("Frontend Tests (Vitest 1/3)"))
         distinct = "distinct" in repo
         for index, check in enumerate(checks):
             jid = rid * 1000 + number * 10 + index

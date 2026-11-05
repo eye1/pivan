@@ -3,10 +3,13 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { AppSettingsModal } from "../features/preferences/ui/AppSettingsModal";
 import { renderWithProviders } from "./test-utils";
 import { createTestStore } from "./factories/store";
-import { uiPrefsSlice, type UiPrefsState } from "../store/slices/uiPrefsSlice";
+import { uiPrefsSlice } from "../store/slices/uiPrefsSlice";
 import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 import { applyWorkspaceAutoSync } from "../store/thunks/workspaceAutoSyncThunks";
 import { getWorkspaceAutoSync, setWorkspaceAutoSync } from "../services/git";
+
+type UiPrefsState = ReturnType<typeof uiPrefsSlice.reducer>;
+
 vi.mock("../services/artifactBackup", () => ({
   onArtifactBackup: vi.fn(async () => () => {}),
   getArtifactBackup: vi.fn(async (workspaceRoot: string) => ({
@@ -159,7 +162,7 @@ describe("AppSettingsModal", () => {
   });
 
   it.each([false, true])(
-    "places Workspace Git immediately after Workspace with loaded workspace: %s",
+    "keeps Workspace Git and Kanban adjacent to their sections with loaded workspace: %s",
     async (loaded) => {
       const { store } = renderModal();
       if (loaded) {
@@ -185,18 +188,31 @@ describe("AppSettingsModal", () => {
       expect(workspace[0].closest("section")?.nextElementSibling).toBe(
         workspaceGit[0].closest("section"),
       );
+      const aiSessions = within(modal).getAllByRole("heading", { name: "AI sessions", level: 3 });
+      const kanban = within(modal).getAllByRole("heading", { name: "Kanban", level: 3 });
+      const piConfig = within(modal).getAllByRole("heading", {
+        name: "Pi configuration",
+        level: 3,
+      });
+      expect(aiSessions).toHaveLength(1);
+      expect(kanban).toHaveLength(1);
+      expect(piConfig).toHaveLength(1);
+      expect(aiSessions[0].closest("section")?.nextElementSibling).toBe(
+        kanban[0].closest("section"),
+      );
+      expect(kanban[0].closest("section")?.nextElementSibling).toBe(piConfig[0].closest("section"));
       expect(
         within(modal)
           .getAllByRole("heading", { level: 3 })
           .map((heading) => heading.textContent),
       ).toEqual([
         "Display",
-        "Kanban",
         "Workspace",
         "Workspace Git",
         "Scheduled cleanup expiration",
         "Artifact Drive backup",
         "AI sessions",
+        "Kanban",
         "Pi configuration",
       ]);
       expect(within(modal).getByText(/including manual retries/)).toHaveTextContent(

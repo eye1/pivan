@@ -44,17 +44,85 @@ claims. Old running participants can still complete previously issued requests;
 source delivery is not installed adoption or live revocation authority.
 [Compatibility](monitoring-workflows.md#exact-revocable-unattended-merge-t1230).
 
+## Saved repository CI setup
+
+Repository setup is saved in the selected epic `repos.md`, not rediscovered during
+normal waits/merges. Refresh only on operator request. Keep exactly one inert fenced
+`pivan-ci-expectations` JSON document (schema v1); each repository/base occurs once:
+
+````markdown
+```pivan-ci-expectations
+{
+  "schemaVersion": 1,
+  "repositories": [
+    {
+      "repository": "example/project",
+      "base": "main",
+      "hostedCi": true,
+      "checks": [{ "context": "Required CI", "appId": 15368 }],
+      "origin": "operator-declared",
+      "acquiredAt": "2026-11-05T00:00:00Z",
+      "source": "Operator confirmed the repository completion check and producer",
+      "limitations": "Saved setup may not describe later remote changes; refresh on request"
+    }
+  ]
+}
+```
+````
+
+`hostedCi` is strictly boolean. Yes requires nonempty unique completion contexts and
+producer bindings: positive `appId`, or positive `statusCreatorId` for legacy REST
+statuses. Provider-discovered any-source requirements retain `appId: null`; operator
+declarations must pin a producer. No optional-CI mode. Explicit no uses `hostedCi: false`
+and `checks: []` with the actual operator decision/source, never inferred workflow
+absence, an empty rollup or HTTP 403. Acquisition timestamps are informational, not TTLs.
+Unknown/duplicate fields, malformed provenance or conflicting/wrong targets refuse.
+
+For explicit initial setup or an **operator-requested refresh**, run:
+
+```bash
+pivan-harness task-ci-wait --discover-setup --repository owner/name --base main
+```
+
+This separately reads classic protection/active inherited requirements and prints a
+candidate, never persists or changes remote settings. Empty/unsupported/inaccessible
+configuration returns its actual limitation and asks for operator facts; generic
+403 never identifies account tier. Merge provider-discovered requirements without
+weakening existing contexts/producer/inherited obligations. Use the normal owning
+task/feature PR to review/save the catalog. No automatic enrollment or migration.
+
+Normal wait/merge requires `--task <absolute-task>` or admitted `PIVAN_TASK_PATH`,
+plus the CLI-selected workspace (`--workspace` when needed). Only the exact primary
+workspace on main and its **committed clean catalog** are admitted. Feature worktree
+catalogs, symlink escapes, dirty/untracked catalogs and arbitrary catalog/no-CI flags
+are not trusted. Missing standalone context refuses with setup instructions, never
+ancestor scanning. Content is rebound around observation and immediately before the
+sole merge request; changed setup requires revalidation, not silent rebinding.
+
+With CI=yes, actual checks/statuses/Actions are read fresh at every observation and
+again independently at merge; a wait result is not a merge certificate. No recurring
+branch/protection/rules configuration endpoints are called. With CI=no, live results
+are still inspected for contradiction/known failure: unexpected hosted results
+refuse and ask the setup owner to reconcile, never auto-switch mode. Readiness means
+**hosted CI not expected**, not successful tests or certified local validation.
+Actual provider review/protection/merge refusals, task controls, Stop/Pause, ownership,
+local validation/smoke and failed guardrails remain binding. Saved setup may lag remote
+changes; GitHub's ordinary merge gate remains authoritative. Source delivery requires
+separate compatible installed adoption; never use unreviewed merge code for bootstrap.
+
 ## Bounded foreground CI observation
 
 ```bash
-pivan-harness task-ci-wait --repository owner/name --pr 42 \
+pivan-harness task-ci-wait --task /workspace/epics/E0005-example/T0042-example \
+  --repository owner/name --pr 42 \
   --head <full-lowercase-sha> --base main
 ```
 
-Bounded observation uses the same fresh provider-required evaluator as checked
+Bounded observation uses the same saved-setup/fresh-results evaluator as checked
 foreground merge, never rollup-green guessing or installed path classification.
-Repository CI owns applicability and conditional N/A; empty/unknown target-branch
-requirements refuse with the repository protection owner/setup action. Defaults: `--max-seconds 300`
+Repository CI owns applicability and conditional N/A; absent/unknown/contradictory
+[saved setup](#saved-repository-ci-setup) refuses with the repository setup owner.
+Explicit CI=no readiness is hosted N/A, not a test pass. Defaults: `--max-seconds 300`
 and `--interval-seconds 30`; explicit values must be finite in (0, 3600]. Observe
 immediately and at the cadence, reserving up to 15 seconds for a final bounded
 observation. Every provider request/pagination/identity read shares the monotonic
@@ -356,7 +424,7 @@ defaults to `main`; a different base is checked explicitly and never mapped into
 main. Exactly one of `--squash`, `--merge`, or `--rebase` is required. Origin must
 identify a single github.com repository; inherited Git/gh routing is cleared.
 Draft, closed-unmerged, conflict, adverse/required review, unknown metadata and
-failed required-check states refuse mutation. Foreground merge and bounded observation share `required_hosted_checks.py`: freshly discover authoritative branch protection and active inherited required-check contexts/apps, then observe actual current results. Repository CI owns job applicability and conditional N/A; installed Pivan does not inventory/hash workflow contents, classify the feature delta or decode repository topology. Empty requirements are a configuration limitation owned by the repository protection owner, never hosted N/A or green. Unauthorized, malformed, truncated, unavailable or unsupported requirement kinds refuse actionably. Required results must actually succeed; pending/skipped/neutral/cancelled are not success. `merge.hostedChecks` retains state/reason, provider source facts, exact target, job/run/attempt diagnostics, pending/failures and incomplete-observation errors; known bound failures remain primary. See the source/identity contract below. Ordinary GitHub protection still applies. No admin, auto, deletion or passthrough flags
+failed required-check states refuse mutation. Foreground merge and bounded observation share `required_hosted_checks.py` and `repo_ci_expectations.py`: load validated reviewed [saved setup](#saved-repository-ci-setup), then observe actual current results without recurring configuration discovery. Repository CI owns job applicability and conditional N/A; installed Pivan does not inventory/hash workflow contents, classify the feature delta or decode repository topology. Missing/contradictory setup refuses; explicit CI=no is truthful hosted N/A, never a test pass. Unauthorized, malformed, truncated, unavailable or unsupported evidence refuses actionably. Required results must actually succeed; pending/skipped/neutral/cancelled are not success. `merge.hostedChecks` retains state/reason, provider source facts, exact target, job/run/attempt diagnostics, pending/failures and incomplete-observation errors; known bound failures remain primary. See the source/identity contract below. Ordinary GitHub protection still applies. No admin, auto, deletion or passthrough flags
 are accepted. Identity/gates are freshly checked immediately before the sole
 head-bound merge request, and the exact PR is queried afterwards without polling.
 GitHub's head match protects the mutation; the base is freshly checked, not an
@@ -364,14 +432,14 @@ atomic lock against an unrelated concurrent retarget.
 
 All repositories, including `codexa-bh/ai-garmin-trainer`, use the same configured
 provider contract, without repository-name decoders or automatic settings changes.
-REST PR/source repository/head/base and requirement scope are rebound around fresh
+REST PR/source repository/head/base and saved catalog content are rebound around fresh
 check discovery. Check runs bind actual app, suite, details and current result;
 GitHub Actions additionally bind consistent workflow ID/path, exact same-repository
 source head/branch, supported push/PR event, latest run and complete current-attempt
 job identity. No prior-attempt pass transfers. Fork/synthetic-head ambiguity,
 unsupported ruleset workflows and inconsistent sources refuse with limitations.
-Legacy unpinned status contexts use the latest authenticated exact-head REST
-status/creator; a status/check collision is ambiguous, not best-green selection.
+Legacy status contexts use the latest authenticated exact-head REST
+status/creator, with an explicit saved creator pin when operator-declared; a status/check collision is ambiguous, not best-green selection.
 Other required-check producers bind exact check/suite/app identity. Requirements
 without app pinning intentionally retain the provider's any-source contract;
 ambiguous or changing sources still refuse.

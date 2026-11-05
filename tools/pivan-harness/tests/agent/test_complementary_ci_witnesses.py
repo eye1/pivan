@@ -24,7 +24,7 @@ def scenario(tmp_path):
              "url": "https://github.com/example-org/repohub-gui/actions/runs/300", "createdAt": "2026-07-22T12:10:00Z"}
     original["createdAt"] = "2026-07-22T12:00:00Z"
     runs = [original, middle, final]
-    jobs = {100: [job(name, "failure" if name in {*RUST, "Harness tooling (Linux)", "Frontend Tests (Vitest 2/2)"} else "success") for name in CHECKS],
+    jobs = {100: [job(name, "failure" if name in {*RUST, "Harness tooling (Linux)", "Frontend Tests (Vitest 2/3)"} else "success") for name in CHECKS],
             200: [job(name) for name in CHECKS if name not in FRONTEND],
             300: [job(name) for name in CHECKS if name not in {*RUST, "Harness tooling (Linux)"}]}
     jobs[200].append(job("matrix.name", "skipped"))

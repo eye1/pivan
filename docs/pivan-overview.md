@@ -97,9 +97,12 @@ Product contracts are separate: [source worktrees](pivan-harness-cli.md#source-s
 and [scheduler retention](task-scratch.md#automatic-terminal-task-retention).
 For managed execution follow [rh-task's unified run contract](../src-tauri/harness-skills/.agents/skills/rh-task/SKILL.md#unified-run-contract):
 sufficient targeted local evidence permits publication with hosted CI pending;
-checked merge needs nonempty authoritative requirements and actual exact-head/current-attempt/trusted-source
-success. Repository CI owns applicability, not an installed classifier; unknown scope
-or skipped required results refuse. Retain foreground bounded CI/checked merge/provider
+checked merge uses reviewed epic repos.md saved repository/base CI yes/no and trusted
+completion checks, refreshed only on operator request without recurring configuration
+discovery. CI=yes requires fresh exact-head/current-attempt/trusted-source success;
+explicit CI=no is hosted N/A, not tests passed or local validation certified. Missing
+or contradictory setup, live contradictions and real provider/review/protection
+refusals remain gates. Repository CI owns applicability; skipped required results refuse. Retain foreground bounded CI/checked merge/provider
 confirmation; no unattended fallback or timeout-only abandonment. Post-merge main stays asynchronous.
 
 [Agent completion policy](../src-tauri/harness-skills/.agents/skills/rh-task/SKILL.md#delivery-before-agent-completion)

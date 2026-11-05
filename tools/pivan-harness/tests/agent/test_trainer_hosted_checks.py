@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
-import required_hosted_checks as gate
+import repo_ci_expectations as setup
 from test_required_hosted_checks import HEAD, Provider, exercise_merge_entrypoints
 from test_exact_merge_delegation import queued, stored, execute, mod, seed
 
@@ -12,6 +12,8 @@ REPOSITORY = "codexa-bh/ai-garmin-trainer"
 
 
 class TrainerProvider(Provider):
+    completion_context = 'Validate'
+
     def __init__(self):
         super().__init__(workflow=True, repository=REPOSITORY)
         self.requirements[0]["context"] = self.check["name"] = self.jobs[0]["name"] = "Validate"
@@ -19,14 +21,18 @@ class TrainerProvider(Provider):
         self.run["path"] = self.workflow_info["path"] = ".github/workflows/ci.yml"
 
 
-def test_trainer_requires_its_actual_authoritative_provider_contract():
+def test_trainer_uses_saved_setup_with_fresh_actual_results():
     provider = TrainerProvider()
-    result = gate.evaluate(provider.query, REPOSITORY, provider.pr)
+    result = provider.observe()
     assert result["state"] == "success" and result["checks"] == ["Validate"], result
     assert result["run"] == 20 and result["attempt"] == 2
     provider.requirements = []
-    result = gate.evaluate(provider.query, REPOSITORY, provider.pr)
-    assert result["state"] == "unknown" and "protection owner" in result["reason"]
+    # Normal observation keeps explicit saved setup, never rediscovers remote settings.
+    assert provider.observe()['state'] == 'success'
+    assert not any('/branches/' in call for call in provider.calls)
+    # Explicit acquisition cannot infer CI=no from empty configuration.
+    with pytest.raises(RuntimeError, match='operator must supply CI yes/no'):
+        setup.discover(provider.query, REPOSITORY, 'main')
 
 
 @pytest.mark.parametrize("fault,state", [("success", "success"), ("linked-pr", "success"),

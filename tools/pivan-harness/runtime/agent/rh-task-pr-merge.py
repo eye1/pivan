@@ -15,6 +15,7 @@ import sys
 from urllib.parse import urlparse
 
 import required_hosted_checks
+import repo_ci_expectations
 
 FIELDS = "number,url,state,headRefOid,headRefName,baseRefName,isDraft,mergeStateStatus,reviewDecision,statusCheckRollup,mergeCommit,mergedAt"
 SHA = re.compile(r"[0-9a-f]{40}")
@@ -119,13 +120,24 @@ def merge_gates(pr, *, discovering_checks=False):
         raise Refusal("provider check metadata invalid")
 
 
-def hosted_gate(repo, repository, pr):
+def hosted_gate(repo, repository, pr, setup=None):
     def query(args):
         try:
             return json.loads(run(["gh", *args], repo).stdout)
         except (ValueError, Refusal) as exc:
             raise RuntimeError(str(exc)) from exc
-    return required_hosted_checks.evaluate(query, repository, pr)
+    evidence = {}
+    try:
+        if setup is not None:
+            setup.recheck()
+        evidence = required_hosted_checks.evaluate(query, repository, pr, setup.record if setup is not None else None)
+        if setup is not None:
+            setup.recheck()
+        return evidence
+    except RuntimeError as exc:
+        return {**evidence, "state": "failed" if evidence.get("state") == "failed" else "unknown",
+                "reason": (evidence.get("reason", "") + "; " + str(exc)).lstrip("; "),
+                "observationError": str(exc)}
 
 
 def primary_for(repo):
@@ -224,6 +236,7 @@ def main(argv=None):
     for name in ("squash", "merge", "rebase"):
         strategy.add_argument(f"--{name}", dest="strategy", action="store_const", const=name)
     parser.add_argument("--skip-main-sync", action="store_true")
+    parser.add_argument("--task", help="Absolute task in the admitted primary workspace (otherwise PIVAN_TASK_PATH)")
     args = parser.parse_args(argv)
     result = {"repository": None, "pr": None, "url": None,
               "merge": {"status": "not-merged", "state": None, "commit": None},
@@ -249,7 +262,8 @@ def main(argv=None):
                 already = True
             else:
                 merge_gates(pr, discovering_checks=True)
-                evidence = hosted_gate(repo, repository, pr)
+                setup = repo_ci_expectations.load(args.task, repository, args.base)
+                evidence = hosted_gate(repo, repository, pr, setup)
                 result["merge"]["hostedChecks"] = evidence
                 if evidence["state"] != "success":
                     raise Refusal(evidence["reason"])
@@ -257,6 +271,9 @@ def main(argv=None):
                 # identity immediately before mutation; head is also atomic below.
                 latest = view(repo, repository, number, args.head, args.base)
                 merge_gates(latest)
+                if not setup.record["hostedCi"] and latest["statusCheckRollup"]:
+                    raise Refusal("live hosted rollup contradicts saved CI=no; reconcile setup/guardrails")
+                setup.recheck()
                 result["merge"]["status"] = "unknown"
                 try:
                     request = run(["gh", "pr", "merge", str(number), "--repo", repository,
@@ -277,7 +294,7 @@ def main(argv=None):
         else:
             result["sync"]["status"] = "blocked"
             sync(repo, repository, args.base, commit, result["sync"])
-    except (Refusal, OSError) as exc:
+    except (RuntimeError, OSError) as exc:
         result["merge"]["reason"] = str(exc)
     print(json.dumps(result, sort_keys=True))
     if result["merge"]["status"] not in {"merged", "already-merged"}:

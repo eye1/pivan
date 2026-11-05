@@ -68,6 +68,15 @@ class RequiredCiTests(unittest.TestCase):
                     with self.assertRaises(ci.InvalidVerdict):
                         evaluate(original_needs, jobs)
 
+    def test_old_two_shard_success_cannot_replace_current_frontend_members(self):
+        needs, jobs = fixture(["src/App.tsx"])
+        jobs = [job for job in jobs if not job["name"].startswith("Frontend Tests (Vitest")]
+        for index in (1, 2):
+            jobs.append(dict(name=f"Frontend Tests (Vitest {index}/2)", status="completed",
+                             conclusion="success", id=100 + index, run_id=42, run_attempt=2, head_sha=HEAD))
+        with self.assertRaisesRegex(ci.InvalidVerdict, "missing or ambiguous applicable job"):
+            evaluate(needs, jobs)
+
     def test_every_group_result_and_inactive_group_is_checked(self):
         for paths in (["README.md"], [".github/workflows/ci.yaml", "release-notes/a.md",
                                          "src-tauri/workspace-scaffold/AGENTS.md"]):
@@ -153,11 +162,12 @@ runpy.run_path(os.environ["SCRIPT"], run_name="__main__")
         for scenario in ("success", "failed-member", "missing-member", "old-attempt", "bad-output", "truncated", "provider-error"):
             needs, jobs = fixture([".github/workflows/ci.yaml"])
             payload = {"total_count": len(jobs), "jobs": jobs}
-            if scenario == "failed-member": jobs[3]["conclusion"] = "failure"
+            third = next(job for job in jobs if job["name"] == "Frontend Tests (Vitest 3/3)")
+            if scenario == "failed-member": third["conclusion"] = "failure"
             elif scenario == "missing-member":
-                jobs.pop(3)
+                jobs.remove(third)
                 payload["total_count"] = len(jobs)
-            elif scenario == "old-attempt": jobs[0]["run_attempt"] = 1
+            elif scenario == "old-attempt": third["run_attempt"] = 1
             elif scenario == "bad-output": needs["classify-changes"]["outputs"]["node_ci"] = ""
             elif scenario == "truncated": payload["total_count"] += 1
             elif scenario == "provider-error": payload = "provider-error"
@@ -192,7 +202,7 @@ runpy.run_path(os.environ["SCRIPT"], run_name="__main__")
         for group in ("node-checks", "rust-checks"):
             body = text.split("  " + group + ":\n", 1)[1].split("    steps:", 1)[0]
             names = re.findall(r"^            name: (.+)$", body, re.M)
-            self.assertEqual(set(names), set(ci.DEPENDENCIES[group][1]))
+            self.assertCountEqual(names, ci.DEPENDENCIES[group][1])
 
 
 if __name__ == "__main__":

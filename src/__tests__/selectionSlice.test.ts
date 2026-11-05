@@ -5,7 +5,8 @@ import {
   userTaskOpened,
   userSelectionCleared,
 } from "../features/workspace/state/selectionSlice";
-import type { SelectionState } from "../features/workspace/state/selectionSlice";
+
+type SelectionState = ReturnType<typeof selectionSlice.reducer>;
 
 const empty: SelectionState = { epicId: null, taskPath: null, browsedPath: null };
 
@@ -13,7 +14,7 @@ function reduce(
   state: SelectionState,
   ...actions: ReturnType<(typeof selectionSlice.actions)[keyof typeof selectionSlice.actions]>[]
 ): SelectionState {
-  return actions.reduce((s, a) => selectionSlice.reducer(s, a) as SelectionState, state);
+  return actions.reduce((s, a) => selectionSlice.reducer(s, a), state);
 }
 
 describe("selectionSlice", () => {

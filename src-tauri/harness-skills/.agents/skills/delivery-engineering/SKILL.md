@@ -14,30 +14,21 @@ description: >
 
 Optimize the whole path from an idea to safe, observable, reversible value—not one team's utilization or one pipeline stage. Safety, correctness, compatibility, explicit task/repository policy, and meaningful failed guardrails outrank delivery speed.
 
-This guide is influenced by the flow, feedback, and continual-learning framing in _The DevOps Handbook_ by Gene Kim, Jez Humble, Patrick Debois, and John Willis. Apply that framing contextually rather than copying a fixed process.
-
 ## Improve flow and finish work
 
-- Limit work in progress and finish valuable work before opening more fronts. Expose queues, handoffs, and downstream overload rather than moving unfinished risk to another owner.
-- Prefer small, complete, reviewable batches across commits, pull requests, integration steps, releases, migrations, and operational changes. Keep branches short-lived when repository policy supports it.
-- Preserve one coherent outcome per batch. Do not invent universal size, age, or throughput thresholds; use local risk and evidence.
-- Optimize end-to-end lead time and recoverability, not activity, utilization, or change volume in isolation.
+Limit WIP; finish one coherent, reviewable outcome before opening more fronts. Expose queues/handoffs/overload rather than transfer unfinished risk. Prefer short-lived branches where policy supports them. Judge end-to-end value and recoverability, not activity/volume or universal size/age/throughput thresholds.
 
 ## Small-batch planning and scope alarms
 
-Plan one complete, coherent outcome that is independently verifiable, inspectable and economical to reject or revert. Keep WIP low and seek early operator feedback to expose misunderstandings and reduce blast radius. Many commits or checklist phases do not turn one giant delivery into small batches. Larger migrations should use independently safe staged deliveries, not one speculative redesign ticket.
+Plan an independently verifiable, inspectable outcome that is economical to reject/revert; get early operator feedback. Many commits/phases do not make a giant delivery small. Prefer independently safe migration stages, not speculative redesign.
 
-- Judge intent, blast radius and independent validation/reversal, not file, line, time or throughput counts. A small behavior fix with directly relevant tests is a small batch; many files in one safe mechanical change need not be a redesign. Necessary tests and small, evidence-based task-needed repairs are not automatically scope expansion; existing bounded-repair/deviation authority, explicit exclusions and task-specific prereads still apply.
-- If a simple request is interpreted as broad abstraction, interface/component restructuring or unrelated migration, clearly warn about the disproportionate interpretation and its review/reversal risk. Stop before finalizing that enlarged contract or continuing materially expanded implementation. Recommend corrected/minimal scope or independently deliverable tickets; do not automatically declare successors or start work.
-- Proceed with one exceptional large task only after an explicit operator override responding to that warning. Record the exact approved boundary and override once in plan.md; expose a compact boundary and pointer from the execution packet. Silence, approval of the original narrow request, ordinary ticket creation, a start request or chain declaration is not that override.
-- During execution, warn and stop before material expansion beyond the approved batch boundary; route any exceptional override through the same canonical record. This adds no mandatory coder skill read and waives no higher-priority constraints, protected-branch safety, failed guardrails or explicit human gates.
+Judge intent, blast radius and validation/reversal, not counts of files/lines/time. Necessary tests, bounded task-needed repairs and safe mechanical changes are not automatically expansion; existing deviation/repair authority, exclusions and prereads bind.
+
+When a simple request grows into broad abstraction, restructuring or unrelated migration, **warn and stop before finalizing/implementing that expansion**. Explain disproportionate review/reversal risk and offer minimal scope or independent deliveries; never automatically declare/start successors. One exceptional large task needs explicit operator override responding to that warning. Record exact boundary/consent once in plan and point from the execution packet. Silence, original-goal approval, creation/Start or chain declaration is not the override. Reassess cumulative expansion during execution under [rh-task's material-scope rule](../rh-task/SKILL.md#material-scope-changes-require-operator-approval). This adds no mandatory coder read or safety/guardrail/human-gate waiver.
 
 ## Build quality in and shorten feedback
 
-- Run the cheapest fast deterministic checks near the change, then add broader evidence as risk grows. Use repository-supported format, lint, type, test, build, dependency, and security checks.
-- Treat meaningful failures as stop-the-line signals. Diagnose and repair broken shared paths instead of normalizing retries, passing defects downstream, or bypassing guardrails.
-- Make failures actionable: preserve bounded context, identify the failing stage and owner, and keep secrets out of logs.
-- Test observable behavior at the cheapest suitable level. Fast feedback should complement, not replace, the stronger integration and operational evidence required by the change.
+Use repository-supported cheap deterministic checks of observable behavior, broadening to required integration/operational evidence as risk grows. Meaningful failures stop delivery: diagnose/repair shared paths, preserve bounded non-secret context and name the failing stage/owner. Fast feedback replaces neither stronger evidence nor guardrails; do not normalize retries or pass defects downstream.
 
 ## Early smoke and stable-head validation
 
@@ -57,11 +48,9 @@ Before a new epic establishes its validation/smoke approach, or when establishin
 
 Heavy local/hosted suites, build contention, queues and process multiply across frequent parallel worktrees. Consider marginal runtime × frequency × concurrency alongside regression value; prefer cheaper fixtures only when they prove the same behavior. No universal budget, benchmark ritual or test cuts.
 
-- Select evidence for the whole branch/incoming main, adjacent consumers, local dirty inputs and environment, not just the latest commit/diagnostic pass. Run new/changed tests, affected/adjacent regressions, selected type/lint/build guards and current smoke. Full local needs recorded necessity or an explicit obligation; targeted evidence permits publication with hosted CI pending.
-- Sync triggers impact review, not automatic full rerun. Retain only demonstrably unchanged relevant inputs with original source basis; refresh affected checks/smoke and broaden for shared/config/dependency/uncertain impact. Never transfer old-head green or another session's results; isolate mutable worktree state.
-- Explain tested source, selection/sufficiency, retained inputs, actual local/hosted scope/results and residual risk in trace/PR evidence. [rh-task's merge contract](../rh-task/SKILL.md#unified-run-contract) owns provider-required exact-head/current-attempt/source success and refusal on empty/unknown requirements; repository CI owns applicability/N/A. Pending/skipped/unavailable is not green.
-- Apply [rh-task's failure/saved-obligation rules](../rh-task/SKILL.md#diagnosis-and-bounded-necessary-repair): retain original broad failures, diagnose substantive failures, never require a full retry just to erase red history. Stronger full/local-only/platform/build/artifact/smoke obligations need a legitimate scoped update before the next affected action, recording old/new scope, reason, authority/source and failed-run disposition. No historical migration; Linux cannot prove macOS.
-- Speed grants no skipping/quarantine, weakened assertions, blind retry, protection bypass or HITL/release/close waiver. Commands retain their semantics; focused diagnostic success alone is insufficient final evidence.
+Select evidence for the whole branch/incoming base, adjacent/local/environment inputs—not only the latest commit or diagnostic pass. Explain tested source, sufficiency, retained-input basis, actual local/hosted results and residual risk. Keep mutable worktree state isolated. Sync prompts impact review, not full rerun; retained evidence needs demonstrably unchanged relevant inputs, never another session's pass or old-head green.
+
+Apply [rh-task's validation/failure/saved-obligation contract](../rh-task/SKILL.md#diagnosis-and-bounded-necessary-repair) and [publication/required-merge split](../rh-task/SKILL.md#unified-run-contract), rather than duplicate their gates here. New/changed and adjacent tests, selected guards/current smoke remain required; full local needs necessity or explicit obligation. Failed broad runs stay failed; explicit stronger obligations need legitimate scoped updates, not historical migration. Linux cannot prove macOS. Speed authorizes no test weakening/quarantine, blind retries, protection bypass or human-gate waiver; focused success alone is insufficient.
 
 ## Integrate continuously and grow pipeline confidence
 

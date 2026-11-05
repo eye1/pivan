@@ -192,10 +192,12 @@ def test_push_ci_uses_linux_only_non_coverage_guardrails():
     assert "rust-coverage:" not in text
     assert "cargo llvm-cov" not in text
     assert "vitest run --coverage" not in text
-    assert "Frontend Tests (Vitest 1/2)" in text
-    assert "Frontend Tests (Vitest 2/2)" in text
-    assert "npm test -- --shard=1/2" in text
-    assert "npm test -- --shard=2/2" in text
+    for index in (1, 2, 3):
+        assert text.count(f"name: Frontend Tests (Vitest {index}/3)") == 1
+        assert text.count(f"command: npm test -- --shard={index}/3") == 1
+    assert text.count("command: npm test -- --shard=") == 3
+    assert "Frontend Tests (Vitest 1/2)" not in text
+    assert "Frontend Tests (Vitest 2/2)" not in text
     assert "rust-lint-build-test:" not in text
     assert "Rust (Format / Clippy / Build / Test)" not in text
     assert "rust-checks:" in text
@@ -378,7 +380,8 @@ def test_owned_script_tests_stay_enrolled_in_selected_domains():
     assert (ROOT / "src/__tests__/coverageScript.test.ts").is_file()
     frontend_final = local.split("run_frontend_final_checks() {", 1)[1].split("\n}", 1)[0]
     assert "run_isolated_pivan_root_tests npm test" in frontend_final
-    assert "npm test -- --shard=1/2" in hosted and "npm test -- --shard=2/2" in hosted
+    for index in (1, 2, 3):
+        assert f"npm test -- --shard={index}/3" in hosted
     package = json.loads((ROOT / "package.json").read_text())
     assert package["scripts"]["test"] == "vitest run"
     assert "scripts/coverage.sh" not in local and "scripts/coverage.sh" not in hosted

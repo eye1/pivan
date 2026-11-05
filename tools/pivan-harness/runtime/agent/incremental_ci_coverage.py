@@ -18,7 +18,7 @@ import remote_ci_attempts as attempts
 # conditional expressions, dependencies and the classifier's fail-closed policy.
 SUPPORTED_INPUTS = {
     "scripts/ci_path_classifier.py": "e76ddf956bbb585af5d5b9f1f049a3fa1332efbb",
-    ".github/workflows/ci.yaml": "5967374f6ec9c98b8782b0c98de21fc735ef6fa2",
+    ".github/workflows/ci.yaml": "644bc925d9a3c6de2a73d10441ce163efa4ea508",
     "scripts/harness_test_batches.py": "6773195f88336053662ccabd060d8c51d1840f03",
 }
 # Preserve both pre-batch workflow versions for frozen provider facts. The new
@@ -27,6 +27,12 @@ SUPPORTED_INPUTS = {
 LEGACY_CLASSIFIER = "5b52032009d2ac749aab7507e78a8ecb07d179b7"
 SUPPORTED_INPUT_VERSIONS = (
     SUPPORTED_INPUTS,
+    # Prior Required CI/two-frontend-shard topology remains source-qualified.
+    {
+        "scripts/ci_path_classifier.py": "e76ddf956bbb585af5d5b9f1f049a3fa1332efbb",
+        ".github/workflows/ci.yaml": "5967374f6ec9c98b8782b0c98de21fc735ef6fa2",
+        "scripts/harness_test_batches.py": "6773195f88336053662ccabd060d8c51d1840f03",
+    },
     {
         "scripts/ci_path_classifier.py": LEGACY_CLASSIFIER,
         ".github/workflows/ci.yaml": "66970ceb98d6ee8e9c1d60ab14384a58a5566c4b",
@@ -62,10 +68,19 @@ _spec.loader.exec_module(_classifier)
 HARNESS_CHECKS = ("Harness tooling (Linux)", "Harness tests (Linux 1/2)", "Harness tests (Linux 2/2)")
 CONDITIONAL_CHECKS = frozenset(("Scaffold ownership", "Release-note fragments", *HARNESS_CHECKS))
 
+LEGACY_FRONTEND = ("Frontend Tests (Vitest 1/2)", "Frontend Tests (Vitest 2/2)")
+FRONTEND = tuple(f"Frontend Tests (Vitest {index}/3)" for index in (1, 2, 3))
+
+
+def frontend_checks(tree):
+    """Select concrete historical members only after complete_tree binds a version."""
+    return (FRONTEND if tree[".github/workflows/ci.yaml"] == SUPPORTED_INPUTS[".github/workflows/ci.yaml"]
+            else LEGACY_FRONTEND)
+
+
 DOMAINS = {
     "Lint / Format / TS Build": "node_ci",
-    "Frontend Tests (Vitest 1/2)": "node_ci",
-    "Frontend Tests (Vitest 2/2)": "node_ci",
+    **dict.fromkeys((*LEGACY_FRONTEND, *FRONTEND), "node_ci"),
     "Dead Code Check (knip)": "node_ci",
     "Rust Format / Backend Guardrails": "rust_ci",
     "Rust Build": "rust_ci",
@@ -152,28 +167,6 @@ def push_classification(query: Callable, repository: dict, revision: str):
         # be hidden by a final version commit. Do not guess main N/A from it.
         raise RuntimeError("incremental CI proof unavailable: actual main push base unavailable for release metadata")
     return classification
-
-
-def conditional_skip_applies(query: Callable, repository: dict, success: dict, name: str) -> bool:
-    if name not in CONDITIONAL_CHECKS:
-        return False
-    rid = success.get("runId") or success.get("databaseId")
-    revision = success.get("headSha")
-    prefix = f"repos/{repository['owner']}/{repository['name']}"
-    run = (attempts.provider_run(query, repository, success) if attempts.attempt(success) is not None
-           else query(["api", f"{prefix}/actions/runs/{rid}"]))
-    if (not isinstance(run, dict) or run.get("id") != rid or run.get("head_sha") != revision
-        or run.get("head_branch") != "main" or run.get("event") != "push"
-        or run.get("path") != ".github/workflows/ci.yaml" or run.get("run_attempt") != (attempts.attempt(success) or 1)
-        or (run.get("repository") or {}).get("full_name") != f"{repository['owner']}/{repository['name']}"
-        or run.get("status") != "completed" or run.get("conclusion") != "success"):
-        return False
-    classification = push_classification(query, repository, revision)
-    if name in HARNESS_CHECKS:
-        return not classification.harness_ci
-    if name == "Release-note fragments":
-        return not classification.release_notes_changed
-    return not _classifier.has_scaffold_changes(classification.files)
 
 
 def supported_push_witness(query: Callable, repository: dict, witness: dict) -> dict:
@@ -284,13 +277,17 @@ def matrix_obligation_checks(query: Callable, request: dict, success: dict, chec
     """
     repository = request["repository"]
     revision = success.get("headSha") or success.get("head_sha")
-    complete_tree(query, repository, revision)  # binds the reviewed two-matrix topology
+    tree = complete_tree(query, repository, revision)  # binds the reviewed two-matrix topology
     if attempts.attempt(success) is not None:
         provider = supported_push_witness(query, repository, success)
         if provider.get("conclusion") != "success" or not attempts.same_jobs(checks, attempts.jobs(query, repository, provider)):
             raise RuntimeError("incremental CI proof unavailable: matrix attempt jobs mismatch")
-    groups = {domain: {name for name, owner in DOMAINS.items() if owner == domain}
+    frontend = set(frontend_checks(tree))
+    groups = {domain: {name for name, owner in DOMAINS.items() if owner == domain
+                       and (name not in (*LEGACY_FRONTEND, *FRONTEND) or name in frontend)}
               for domain in ("node_ci", "rust_ci")}
+    if any(job.get("name") in set((*LEGACY_FRONTEND, *FRONTEND)) - frontend for job in checks):
+        raise RuntimeError("incremental CI proof unavailable: frontend children contradict workflow topology")
     # A failed-jobs-only rerun can omit earlier passing children. The earlier
     # complete executable topology establishes obligations, NOT job successes;
     # the shared per-check owner still proves every actual/inherited replacement.
@@ -355,6 +352,10 @@ def unchanged_inputs(query: Callable, repository: dict, before: str, after: str,
         return False
     old = complete_tree(query, repository, before)
     new = complete_tree(query, repository, after)
+    if name in (*LEGACY_FRONTEND, *FRONTEND) and (
+        name not in frontend_checks(old) or name not in frontend_checks(new)
+    ):
+        return False
     paths = sorted(path for path in old.keys() | new.keys() if old.get(path) != new.get(path)
                    or getattr(old, "modes", {}).get(path) != getattr(new, "modes", {}).get(path))
     # Same trees need no classifier invocation (empty classifier input means
