@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import type { TaskSummary } from "../../../types";
 import type { KanbanRemoteCiRequest } from "../../../shared/kanban";
 import {
@@ -18,13 +18,14 @@ export function RemoteCiRepairControl({
   request: KanbanRemoteCiRequest;
   onRepair: RemoteCiRepairHandler;
 }) {
-  // Single-control disclosure/selection lifetime, never task/Start authority.
+  // Single-control disclosure lifetime, never task/Start authority.
   const [inspection, setInspection] = useState<RemoteCiRepairInspection | null>(null);
-  const [selection, setSelection] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<RemoteCiRepairResult | null>(null);
   const generation = useRef(0);
+  const [showFailures, setShowFailures] = useState(false);
+  const failureListId = useId();
 
   async function inspect() {
     const current = ++generation.current;
@@ -33,8 +34,13 @@ export function RemoteCiRepairControl({
     try {
       const value = await inspectRemoteCiRepair(task.path, request.requestId);
       if (generation.current !== current) return;
+      if (value.scope !== "run-v1" || !value.selection || !value.failures.length) {
+        throw new Error(
+          "Complete whole-run evidence unavailable; refresh with a compatible app/runtime.",
+        );
+      }
+      setShowFailures(false);
       setInspection(value);
-      setSelection(""); // Never guess among failed jobs, including duplicate labels.
     } catch (cause) {
       if (generation.current === current) setError(String(cause));
     } finally {
@@ -44,17 +50,15 @@ export function RemoteCiRepairControl({
   function cancel() {
     generation.current++;
     setInspection(null);
-    setSelection("");
     setBusy(false);
     setError(null);
   }
   async function create(action: RemoteCiRepairAction) {
-    const chosen = inspection?.failures.find((failure) => String(failure.jobId) === selection);
-    if (!chosen || busy) return;
+    if (!inspection || busy) return;
     setBusy(true);
     setError(null);
     try {
-      setResult(await onRepair(task, request, chosen.selection, action));
+      setResult(await onRepair(task, request, inspection.selection, action));
       setInspection(null);
     } catch (cause) {
       // Transport failure is unknown, never an automatic second creation/Start.
@@ -74,36 +78,39 @@ export function RemoteCiRepairControl({
           disabled={busy}
           onClick={() => void inspect()}
         >
-          Select failed job for repair task
+          Repair failed run
         </button>
       ) : null}
       {inspection ? (
         <>
           <p>
             Run {inspection.runId}, attempt {inspection.attempt}, head{" "}
-            {inspection.headSha.slice(0, 12)}. Choose the exact failed job. Creation does not start
-            work unless you choose Create and start.
+            {inspection.headSha.slice(0, 12)}.
           </p>
-          <label>
-            Failed job
-            <select
-              aria-label="Failed job"
-              value={selection}
-              disabled={busy}
-              onChange={(event) => setSelection(event.target.value)}
-            >
-              <option value="">Select a failed job</option>
-              {inspection.failures.map((failure) => (
-                <option key={failure.jobId} value={String(failure.jobId)}>
-                  {failure.name} · job {failure.jobId}
-                </option>
-              ))}
-            </select>
-          </label>
           <button
             type="button"
             className="secondary-button compact-button"
-            disabled={!selection || busy}
+            aria-expanded={showFailures}
+            aria-controls={failureListId}
+            onClick={() => setShowFailures(!showFailures)}
+          >
+            Whole run · {inspection.failures.length} failed{" "}
+            {inspection.failures.length === 1 ? "job" : "jobs"}
+          </button>
+          {showFailures ? (
+            <ul id={failureListId}>
+              {inspection.failures.map((failure) => (
+                <li key={failure.jobId}>
+                  {failure.name} · job {failure.jobId} · {failure.conclusion}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          <button
+            type="button"
+            className="secondary-button compact-button"
+            disabled={busy}
+            data-repair-action="create-only"
             onClick={() => void create("create-only")}
           >
             Create repair task only
@@ -111,7 +118,8 @@ export function RemoteCiRepairControl({
           <button
             type="button"
             className="secondary-button compact-button"
-            disabled={!selection || busy}
+            disabled={busy}
+            data-repair-action="create-and-start"
             onClick={() => void create("create-and-start")}
           >
             Create and start repair task
@@ -123,10 +131,14 @@ export function RemoteCiRepairControl({
           type="button"
           className="secondary-button compact-button"
           disabled={busy && Boolean(inspection)}
+          data-repair-action="cancel"
           onClick={cancel}
         >
           Cancel
         </button>
+      ) : null}
+      {busy ? (
+        <p role="status">{inspection ? "Creating repair task…" : "Inspecting failed run…"}</p>
       ) : null}
       {error ? <p role="alert">{error}</p> : null}
       {result ? (

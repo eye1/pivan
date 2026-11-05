@@ -78,7 +78,7 @@ def test_verified_selection_and_stale_attempt_refusal(repair, incident):
     ws, task, _ = incident
     snapshot = inspect(repair, ws, task)
     assert snapshot["failures"][0]["jobId"] == 700
-    selected = snapshot["failures"][0]["selection"]
+    selected = snapshot["selection"]
     with mock.patch.object(repair, "verify_catalog", return_value=("source", "main")):
         facts = repair.verify_selection(ws, str(task), "incident", selected, query=provider)
         assert facts["attempt"] == 2
@@ -117,7 +117,7 @@ def test_canonical_complete_publication_coalesces_and_preserves_original(repair,
     before = {p.name: p.read_bytes() for p in task.iterdir()}
     monkeypatch.chdir(ws)
     monkeypatch.setenv("PIVAN_WORKSPACE_ROOT", str(ws))
-    selected = inspect(repair, ws, task)["failures"][0]["selection"]
+    selected = inspect(repair, ws, task)["selection"]
     with mock.patch.object(repair, "verify_catalog", return_value=("source", "main")):
         first = repair.create_task(ws, str(task), "incident", selected, "create-only", query=provider)
         again = repair.create_task(ws, str(task), "incident", selected, "create-and-start", query=provider)
@@ -155,7 +155,7 @@ def test_create_and_start_is_consumed_before_return_and_not_replayed(repair, inc
     ws, task, _ = incident
     monkeypatch.chdir(ws)
     monkeypatch.setenv("PIVAN_WORKSPACE_ROOT", str(ws))
-    selected = inspect(repair, ws, task)["failures"][0]["selection"]
+    selected = inspect(repair, ws, task)["selection"]
     with mock.patch.object(repair, "verify_catalog", return_value=("source", "main")):
         first = repair.create_task(ws, str(task), "incident", selected, "create-and-start", query=provider)
         again = repair.create_task(ws, str(task), "incident", selected, "create-and-start", query=provider)

@@ -70,7 +70,7 @@ Lane/state: Done / Complete. Next action: independent CI observation, never auto
     repository = {"label": "repair-fixture", "owner": "codexa-fixture", "name": "repair-fixture"}
     workflow = {"id": "7", "name": "CI", "path": ".github/workflows/ci.yaml"}
     observation = {"runId": 42, "runUrl": "https://github.com/codexa-fixture/repair-fixture/actions/runs/42", "headSha": sha,
-        "branch": "main", "status": "completed", "conclusion": "failure", "observedAt": "2026-11-03T00:00:00Z", "error": "Synthetic selected job failed", "checks": []}
+        "branch": "main", "status": "completed", "conclusion": "failure", "observedAt": "2026-11-03T00:00:00Z", "error": "Synthetic run failed", "checks": []}
     request = {"requestId": "fixture-failure", "kind": "base", "repository": repository, "workflow": workflow,
         "epicId": "E9999", "epicPath": str(epic), "taskId": "T0001", "taskPath": str(task), "requiredChecks": [],
         "targetRef": "refs/heads/main", "targetBranch": "main", "requiredSha": sha, "state": "failed", "lastObservation": observation,
@@ -103,9 +103,9 @@ def query(workspace, args, timeout=None):
         if selected.get("enrollmentSmoke") and endpoint == prefix + "/actions/workflows?per_page=100&page=1":
             return {"total_count": 1, "workflows": [{"id": 7, "path": raw["path"], "name": "CI"}]}
         if endpoint.startswith(prefix + f"/actions/runs/42/attempts/{attempt}/jobs?"):
-            return {"total_count": 2, "jobs": [{"id": job, "run_id": 42, "run_attempt": attempt, "head_sha": sha, "head_branch": "main",
-                "workflow_name": "CI", "name": "Tests", "status": "completed", "conclusion": "failure",
-                "html_url": f"https://github.com/codexa-fixture/repair-fixture/actions/runs/42/job/{job}"} for job in (701, 702)]}
+            return {"total_count": 3, "jobs": [{"id": job, "run_id": 42, "run_attempt": attempt, "head_sha": sha, "head_branch": "main",
+                "workflow_name": "CI", "name": "Required CI" if job == 703 else "Tests", "status": "completed", "conclusion": "failure",
+                "html_url": f"https://github.com/codexa-fixture/repair-fixture/actions/runs/42/job/{job}"} for job in (701, 702, 703)]}
         if endpoint in (prefix + "/actions/runs/42", prefix + f"/actions/runs/42/attempts/{attempt}"):
             return raw
         if endpoint == "user":

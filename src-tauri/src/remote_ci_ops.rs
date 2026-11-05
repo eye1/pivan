@@ -133,7 +133,7 @@ pub(crate) fn query_remote_ci_monitor_snapshot(
     }
 }
 
-/// Read current provider facts for an explicit repair selection; never dispatch.
+/// Read the complete current failed-run snapshot for explicit repair; never dispatch.
 pub(crate) fn inspect_repair(workspace: &Path, payload: &Value) -> Result<Value, String> {
     crate::app_operations::call(
         workspace,

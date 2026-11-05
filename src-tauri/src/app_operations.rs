@@ -306,17 +306,23 @@ fn validate_result(operation: &str, value: &Value) -> Result<(), String> {
             value["runId"].as_u64().is_some_and(|id| id > 0)
                 && value["attempt"].as_u64().is_some_and(|attempt| attempt > 0)
                 && value["headSha"].as_str().is_some_and(|sha| sha.len() == 40)
+                && value["scope"] == "run-v1"
+                && value["selection"].as_str().is_some_and(|snapshot| {
+                    !snapshot.is_empty() && snapshot.chars().count() <= 16000
+                })
                 && value["failures"].as_array().is_some_and(|items| {
                     !items.is_empty()
-                        && items.len() <= 1000
+                        && items.len() <= 64
                         && items.iter().all(|item| {
                             item["jobId"].as_u64().is_some_and(|id| id > 0)
                                 && item["name"]
                                     .as_str()
                                     .is_some_and(|name| !name.is_empty() && name.len() <= 2048)
-                                && item["selection"].as_str().is_some_and(|selection| {
-                                    !selection.is_empty() && selection.len() <= 64000
-                                })
+                                && item["jobUrl"].as_str().is_some_and(|url| !url.is_empty())
+                                && matches!(
+                                    item["conclusion"].as_str(),
+                                    Some("failure" | "timed_out" | "action_required")
+                                )
                         })
                 })
         }

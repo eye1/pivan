@@ -227,7 +227,7 @@ describe.each(["kanban", "cockpit"] as const)("%s shared PR/CI evidence", (mode)
           request.lastObservation!.runUrl,
         );
         const button = within(active).queryByRole("button", {
-          name: "Select failed job for repair task",
+          name: "Repair failed run",
         });
         if (hasRepair && state === "failed") {
           expect(button).toBeEnabled();
@@ -257,7 +257,16 @@ describe.each(["kanban", "cockpit"] as const)("%s shared PR/CI evidence", (mode)
       runId: 7,
       attempt: 1,
       headSha: request.requiredSha,
-      failures: [{ jobId: 71, name: "Harness", selection: "original-job" }],
+      scope: "run-v1",
+      selection: "complete-original-run",
+      failures: [
+        {
+          jobId: 71,
+          name: "Harness",
+          jobUrl: "https://github.com/owner/app/actions/runs/7/job/71",
+          conclusion: "failure",
+        },
+      ],
     });
     renderWithProviders(
       <KanbanTaskDetailContent
@@ -273,10 +282,9 @@ describe.each(["kanban", "cockpit"] as const)("%s shared PR/CI evidence", (mode)
     expect(active).toHaveTextContent("attempt 1");
     expect(active).toHaveTextContent("2 records · shared run");
     expect(active).toHaveTextContent("base-2");
-    fireEvent.click(
-      within(active).getByRole("button", { name: "Select failed job for repair task" }),
-    );
-    await screen.findByRole("combobox", { name: "Failed job" });
+    fireEvent.click(within(active).getByRole("button", { name: "Repair failed run" }));
+    await screen.findByText("Whole run · 1 failed job");
+    expect(screen.queryByRole("combobox")).toBeNull();
     expect(inspectRemoteCiRepair).toHaveBeenCalledWith(card.task.path, request.requestId);
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(onRepair).not.toHaveBeenCalled();

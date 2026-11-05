@@ -137,24 +137,37 @@ See [compatibility](monitoring-workflows.md#exact-revocable-unattended-merge-t12
 
 Explicit Task Details intent enters native `remote_ci_repair_task`; observation never
 calls it. `remote-ci.repair-inspect` accepts string `taskPath`/`requestId`, has no
-effects and returns current `runId`, positive `attempt`, `headSha` and bounded
-`failures[]` (`jobId`, authoritative `name`, literal serialized `selection`). Catalog
+effects and returns current `runId`, positive `attempt`, `headSha`, `scope: run-v1`,
+one literal serialized `selection` snapshot and bounded `failures[]` (`jobId`,
+authoritative `name`, `jobUrl`, `conclusion`). All repair-eligible failures, including
+aggregate jobs, are normalized by job ID; successful/skipped jobs are not failures. Catalog
 clone fetch/push identity and provider repository/workflow/run/head/branch/complete
-attempt jobs must agree. At most 64 failed selections are exposed; duplicate labels
-retain distinct IDs. Missing/nonfailed/unavailable/stale/ambiguous evidence refuses,
+attempt jobs must agree, with a final current-attempt recheck after pagination.
+At most 64 failed jobs and 16,000 serialized snapshot characters are exposed; excess
+refuses the whole snapshot, never truncates. Duplicate labels retain distinct IDs. Missing/nonfailed/unavailable/stale/ambiguous evidence refuses,
 including startup failure without representable jobs. Provider reads reuse the
 bounded query/attempt owner and a 45-second task budget, with no network fallback.
 
 `remote-ci.repair-create` accepts those task/request strings plus the exact bounded
-`selection` (at most 16,000 characters) and `action` (`create-only|create-and-start`).
+run-scoped `selection` (at most 16,000 characters) and `action` (`create-only|create-and-start`).
+The complete normalized snapshot must match fresh provider facts, including all
+failed job IDs/names/URLs/conclusions; changed failure sets or attempt/head/workflow
+refuse before allocation. No representative job is selected.
 Effect: `exact-task-publication`, never a worker. Native shares the existing Git
 mutex; the helper shares canonical creation exclusion/reservation/publication,
 complete packet validators and attempt/pending recovery. The maintained repair
-packet freezes verified provenance while leaving diagnosis/remedy/validation unknown.
+packet freezes complete verified run provenance while leaving diagnosis/remedy/validation
+unknown. Execution diagnoses across the inventory, correlates root causes and records
+a repair or causal disposition for every originally failed job; one aggregate passing
+cannot establish whole-run repair. Focused-first sufficient validation remains the default.
 No generic template platform, ID allocator, guided origin or new agent CLI is added.
 
 Git-private schema-v1 logical records bind canonical workspace/original directory,
-repository/run/attempt/job before allocation exposure. Concurrent duplicates and
+repository/run/attempt plus the `run-v1` discriminator before allocation exposure.
+New keys are independent of job ordering and cannot reinterpret historical job keys.
+Old records stay observable/reconcilable under their original identity and consent;
+an overlapping retained legacy job repair refuses new run allocation with its
+request/task identity rather than broadening, adopting or migrating it. Concurrent duplicates and
 restart preserve the same task/attempt/commit/owner and never replay allocation or
 unknown publication effects. Results expose `key`, `taskPath`/`taskId`, separate
 `publication.state` (`published|pending|uncertain`), `start.state`, `replayed` and an

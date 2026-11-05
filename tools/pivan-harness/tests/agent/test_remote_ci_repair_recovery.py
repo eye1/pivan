@@ -16,7 +16,7 @@ def setup_creation(repair, incident, monkeypatch):
     ws, task, _ = incident
     monkeypatch.chdir(ws)
     monkeypatch.setenv("PIVAN_WORKSPACE_ROOT", str(ws))
-    selected = inspect(repair, ws, task)["failures"][0]["selection"]
+    selected = inspect(repair, ws, task)["selection"]
     return ws, task, selected
 
 
