@@ -36,6 +36,7 @@
   "source_worktree": ["request"],
   "read_workspace_file": ["path"],
   "read_log_tail": ["request"],
+  "open_outside_preview_in_default_app": ["workspace", "path", "log"],
   "read_workspace_prompt_template": ["id"],
   "list_epic_task_templates": ["expected_workspace_root", "epic_id"],
   "read_workspace_asset_data_url": ["path"],

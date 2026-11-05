@@ -131,6 +131,7 @@ vi.mock("../services/piRpc", () => ({
 vi.mock("../services/workspace", () => ({
   scanCurrentWorkspace: () => mockScanWorkspace(),
   readWorkspaceFile: (path: string) => mockReadWorkspaceFile(path),
+  openOutsidePreviewInDefaultApp: vi.fn(async () => false),
 }));
 
 vi.mock("@tauri-apps/api/event", () => ({
