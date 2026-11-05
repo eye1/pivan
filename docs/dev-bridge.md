@@ -241,9 +241,10 @@ env -u BASH_ENV -u ENV scripts/launch_dev_smoke.sh stop \
 ```
 
 Use fresh fixture/instance/ports for another run. The script uses ordinary Show all
-to expose the synthetic Done original, then asserts duplicate-label job IDs, Cancel,
-create-and-start/normal lifecycle, same-identity replay without another worker,
-create-only/no worker, stale-attempt refusal, and a real wrong-primary pre-allocation
+to expose the synthetic Done original, then asserts whole-run scope with duplicate-label
+job IDs and an aggregate Required CI failure, Cancel, create-and-start/normal lifecycle,
+same-run replay without another worker, distinct-attempt create-only/no worker,
+complete all-failure emitted packets, stale-attempt refusal, and a real wrong-primary pre-allocation
 refusal retaining a visible logical request ID. Only the disposable fixture branch
 is temporarily switched and restored; the canonical guard refuses before reservation
 or push, with no unsafe source publication.

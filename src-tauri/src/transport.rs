@@ -1027,7 +1027,7 @@ pub(crate) async fn remote_ci_repair_task(
         return Err("Unsupported repair intent; no fallback or worker started".into());
     }
     if action != "inspect" && selection.as_ref().is_none_or(|value| value.is_empty()) {
-        return Err("select an exact failed job first".into());
+        return Err("inspect the complete failed run first".into());
     }
     let workspace = workspace_ops::current_workspace_root()?;
     tauri::async_runtime::spawn_blocking(move || {
@@ -1037,7 +1037,7 @@ pub(crate) async fn remote_ci_repair_task(
             "create-only" | "create-and-start" => {
                 payload["action"] = serde_json::json!(action);
                 payload["selection"] =
-                    serde_json::json!(selection.ok_or("select an exact failed job first")?);
+                    serde_json::json!(selection.ok_or("inspect the complete failed run first")?);
                 let result = git_ops::create_remote_ci_repair(&workspace, &payload)?;
                 if action == "create-and-start" && result["start"]["state"] == "authorized" {
                     if workspace_ops::current_workspace_root()? != workspace {

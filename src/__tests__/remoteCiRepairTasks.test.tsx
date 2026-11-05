@@ -1,7 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { RemoteCiRepairControl } from "../features/kanban/ui/RemoteCiRepairControl";
-import { inspectRemoteCiRepair, type RemoteCiRepairResult } from "../services/remoteCiRepair";
+import {
+  inspectRemoteCiRepair,
+  type RemoteCiRepairResult,
+  type RemoteCiRepairInspection,
+} from "../services/remoteCiRepair";
 import { makeTaskSummary } from "./factories/index";
 import type { KanbanRemoteCiRequest } from "../shared/kanban";
 vi.mock("../services/remoteCiRepair", () => ({ inspectRemoteCiRepair: vi.fn() }));
@@ -24,6 +28,33 @@ const request: KanbanRemoteCiRequest = {
   lastObservation: null,
   pullRequest: null,
 };
+const snapshot: RemoteCiRepairInspection = {
+  scope: "run-v1",
+  selection: "exact-whole-run",
+  runId: 42,
+  attempt: 2,
+  headSha: "a".repeat(40),
+  failures: [
+    {
+      jobId: 1,
+      name: "tests",
+      jobUrl: "https://github.com/example/pivan/actions/runs/42/job/1",
+      conclusion: "failure",
+    },
+    {
+      jobId: 2,
+      name: "tests",
+      jobUrl: "https://github.com/example/pivan/actions/runs/42/job/2",
+      conclusion: "timed_out",
+    },
+    {
+      jobId: 3,
+      name: "Required CI",
+      jobUrl: "https://github.com/example/pivan/actions/runs/42/job/3",
+      conclusion: "failure",
+    },
+  ],
+};
 const result: RemoteCiRepairResult = {
   key: "b".repeat(64),
   taskPath: "/ws/repair",
@@ -35,38 +66,40 @@ const result: RemoteCiRepairResult = {
 };
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.mocked(inspectRemoteCiRepair).mockResolvedValue({
-    runId: 42,
-    attempt: 2,
-    headSha: "a".repeat(40),
-    failures: [
-      { jobId: 1, name: "tests", selection: "exact-job-1" },
-      { jobId: 2, name: "tests", selection: "exact-job-2" },
-    ],
-  });
+  vi.mocked(inspectRemoteCiRepair).mockResolvedValue(snapshot);
 });
 
-describe("explicit owning repair selection", () => {
+async function inspect() {
+  fireEvent.click(screen.getByText("Repair failed run"));
+  await screen.findByText("Whole run · 3 failed jobs");
+}
+
+describe("explicit whole-run owning repair", () => {
   it.each(["create-only", "create-and-start"] as const)(
-    "captures exact duplicate-label job identity and %s intent",
+    "captures complete inventory and %s intent",
     async (action) => {
       const onRepair = vi.fn().mockResolvedValue(result);
       render(<RemoteCiRepairControl task={task} request={request} onRepair={onRepair} />);
-      fireEvent.click(screen.getByText("Select failed job for repair task"));
-      const select = await screen.findByRole("combobox", { name: "Failed job" });
+      await inspect();
       expect(inspectRemoteCiRepair).toHaveBeenCalledWith(task.path, request.requestId);
-      expect(screen.getByText("Create and start repair task")).toBeDisabled();
+      expect(screen.queryByRole("combobox")).toBeNull();
+      expect(screen.getByText("Create and start repair task")).toBeEnabled();
       expect(onRepair).not.toHaveBeenCalled();
-      expect(screen.getByRole("option", { name: "tests · job 1" })).toBeInTheDocument();
-      expect(screen.getByRole("option", { name: "tests · job 2" })).toBeInTheDocument();
-      fireEvent.change(select, { target: { value: "2" } });
+      expect(screen.queryByText("tests · job 1 · failure")).toBeNull();
+      const disclosure = screen.getByRole("button", { name: "Whole run · 3 failed jobs" });
+      expect(disclosure).toHaveAttribute("aria-expanded", "false");
+      fireEvent.click(disclosure);
+      expect(disclosure).toHaveAttribute("aria-expanded", "true");
+      expect(screen.getByText("tests · job 1 · failure")).toBeInTheDocument();
+      expect(screen.getByText("tests · job 2 · timed_out")).toBeInTheDocument();
+      expect(screen.getByText("Required CI · job 3 · failure")).toBeInTheDocument();
       fireEvent.click(
         screen.getByText(
           action === "create-only" ? "Create repair task only" : "Create and start repair task",
         ),
       );
       await waitFor(() =>
-        expect(onRepair).toHaveBeenCalledExactlyOnceWith(task, request, "exact-job-2", action),
+        expect(onRepair).toHaveBeenCalledExactlyOnceWith(task, request, snapshot.selection, action),
       );
       expect(await screen.findByRole("status")).toHaveTextContent(
         "T0999. Publication: published. Start: not-requested",
@@ -75,7 +108,7 @@ describe("explicit owning repair selection", () => {
   );
 
   it("Cancel never publishes or starts, including a late inspection", async () => {
-    let resolve!: (value: Awaited<ReturnType<typeof inspectRemoteCiRepair>>) => void;
+    let resolve!: (value: RemoteCiRepairInspection) => void;
     vi.mocked(inspectRemoteCiRepair).mockReturnValue(
       new Promise((done) => {
         resolve = done;
@@ -83,10 +116,26 @@ describe("explicit owning repair selection", () => {
     );
     const onRepair = vi.fn();
     render(<RemoteCiRepairControl task={task} request={request} onRepair={onRepair} />);
-    fireEvent.click(screen.getByText("Select failed job for repair task"));
+    fireEvent.click(screen.getByText("Repair failed run"));
     fireEvent.click(screen.getByText("Cancel"));
-    resolve({ runId: 42, attempt: 2, headSha: "a".repeat(40), failures: [] });
-    await waitFor(() => expect(screen.queryByRole("combobox")).toBeNull());
+    await act(async () => resolve(snapshot));
+    expect(screen.queryByText("Create repair task only")).toBeNull();
+    expect(onRepair).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { ...snapshot, failures: [] },
+    { ...snapshot, selection: "" },
+    { ...snapshot, scope: undefined },
+  ])("refuses empty or incompatible evidence without effects", async (value) => {
+    vi.mocked(inspectRemoteCiRepair).mockResolvedValue(value as RemoteCiRepairInspection);
+    const onRepair = vi.fn();
+    render(<RemoteCiRepairControl task={task} request={request} onRepair={onRepair} />);
+    fireEvent.click(screen.getByText("Repair failed run"));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Complete whole-run evidence unavailable",
+    );
+    expect(screen.queryByText("Create repair task only")).toBeNull();
     expect(onRepair).not.toHaveBeenCalled();
   });
 
@@ -94,9 +143,25 @@ describe("explicit owning repair selection", () => {
     vi.mocked(inspectRemoteCiRepair).mockRejectedValue(new Error("incompatible app/runtime"));
     const onRepair = vi.fn();
     render(<RemoteCiRepairControl task={task} request={request} onRepair={onRepair} />);
-    fireEvent.click(screen.getByText("Select failed job for repair task"));
+    fireEvent.click(screen.getByText("Repair failed run"));
     expect(await screen.findByRole("alert")).toHaveTextContent("incompatible app/runtime");
     expect(onRepair).not.toHaveBeenCalled();
+  });
+
+  it("busy creation prevents repeated effects and Cancel", async () => {
+    let resolve!: (value: RemoteCiRepairResult) => void;
+    const onRepair = vi.fn().mockReturnValue(
+      new Promise((done) => {
+        resolve = done;
+      }),
+    );
+    render(<RemoteCiRepairControl task={task} request={request} onRepair={onRepair} />);
+    await inspect();
+    fireEvent.click(screen.getByText("Create repair task only"));
+    fireEvent.click(screen.getByText("Create and start repair task"));
+    expect(screen.getByText("Cancel")).toBeDisabled();
+    expect(onRepair).toHaveBeenCalledTimes(1);
+    await act(async () => resolve(result));
   });
 
   it("shows the exact retained logical request when allocation is uncertain", async () => {
@@ -108,25 +173,23 @@ describe("explicit owning repair selection", () => {
       nextAction: "Reconcile this exact request; never recreate.",
     });
     render(<RemoteCiRepairControl task={task} request={request} onRepair={onRepair} />);
-    fireEvent.click(screen.getByText("Select failed job for repair task"));
-    fireEvent.change(await screen.findByRole("combobox"), { target: { value: "1" } });
+    await inspect();
     fireEvent.click(screen.getByText("Create repair task only"));
-    const status = await screen.findByRole("status");
+    const status = await screen.findByText(/identity pending\. Publication: uncertain/);
     expect(status).toHaveTextContent("identity pending. Publication: uncertain");
     expect(status).toHaveTextContent(`Request: ${result.key}`);
     expect(onRepair).toHaveBeenCalledTimes(1);
   });
 
-  it("published-but-unstarted outcome remains discoverable without a fallback session", async () => {
+  it("published-but-unstarted outcome stays discoverable without a fallback session", async () => {
     const onRepair = vi.fn().mockResolvedValue({
       ...result,
       start: { state: "uncertain", message: "Inspect exact session; use Resume" },
     });
     render(<RemoteCiRepairControl task={task} request={request} onRepair={onRepair} />);
-    fireEvent.click(screen.getByText("Select failed job for repair task"));
-    fireEvent.change(await screen.findByRole("combobox"), { target: { value: "1" } });
+    await inspect();
     fireEvent.click(screen.getByText("Create and start repair task"));
-    expect(await screen.findByRole("status")).toHaveTextContent(
+    expect(await screen.findByText(/Start: uncertain\. Inspect exact session/)).toHaveTextContent(
       "T0999. Publication: published. Start: uncertain. Inspect exact session; use Resume",
     );
     expect(onRepair).toHaveBeenCalledTimes(1);

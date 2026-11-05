@@ -1,4 +1,4 @@
-"""Deterministic owning-task producer for an explicitly selected failed CI job.
+"""Deterministic owning-task producer for a complete verified failed CI run.
 
 Provider reads and publication reuse their canonical owners. Git-private records
 coalesce logical requests; a retained allocation/uncertain Start is never replayed.
@@ -147,9 +147,14 @@ def inspect_failure(workspace, task_path, request_id, *, query=None):
             if not isinstance(comparison, dict) or comparison.get("status") not in ("ahead", "identical"):
                 raise ValueError("repair base run does not cover the enrolled revision")
     jobs = attempts.jobs(query, repository, verified)
+    # A rerun can begin while paginated jobs are being read. Never freeze an
+    # older attempt as the current whole-run snapshot in that window.
+    current = attempts.provider_run(query, repository, witness)
+    if any(current[field] != verified[field] for field in ("run_attempt", "workflow_id", "path", "head_sha", "head_branch")):
+        raise ValueError("run attempt changed during inspection; refresh the whole run")
     failed = [job for job in jobs if job["conclusion"] in ("failure", "timed_out", "action_required")]
     if len(failed) > 64:
-        raise ValueError("failed-job selection exceeds bounded 64-job presentation; no task allocated")
+        raise ValueError("whole-run failure inventory exceeds bounded 64-job presentation; no task allocated")
     if not failed:
         raise ValueError("no uniquely representable failed job; refresh or inspect unsupported workflow-startup failure")
     facts = {"workspace": str(workspace), "workspaceIdentity": identity(workspace),
@@ -161,12 +166,17 @@ def inspect_failure(workspace, task_path, request_id, *, query=None):
              **{key: metadata.get(key, []) for key in ("allowedActions", "forbiddenActions", "stopConditions")}}
     failures = []
     for job in failed:
-        job_id = int(job["detailsUrl"].rsplit("/", 1)[1])
-        selected = {**facts, "jobId": job_id, "jobName": job["name"], "jobUrl": job["detailsUrl"], "conclusion": job["conclusion"]}
-        if len(json.dumps(selected)) > 16000 or len(job["name"]) > 512:
-            raise ValueError("repair selection exceeds bounded evidence limits")
-        failures.append({"jobId": job_id, "name": job["name"], "selection": json.dumps(selected, sort_keys=True)})
-    return {"runId": rid, "attempt": verified["run_attempt"], "headSha": verified["head_sha"], "failures": failures}
+        if not isinstance(job["name"], str) or len(job["name"]) > 512:
+            raise ValueError("repair snapshot exceeds bounded evidence limits")
+        failures.append({"jobId": int(job["detailsUrl"].rsplit("/", 1)[1]), "name": job["name"],
+                         "jobUrl": job["detailsUrl"], "conclusion": job["conclusion"]})
+    failures.sort(key=lambda job: job["jobId"])
+    selected = {**facts, "scope": "run-v1", "failures": failures}
+    selection = json.dumps(selected, sort_keys=True)
+    if len(selection) > 16000:
+        raise ValueError("whole-run snapshot exceeds bounded evidence limits; no partial repair task")
+    return {"runId": rid, "attempt": verified["run_attempt"], "headSha": verified["head_sha"],
+            "scope": "run-v1", "failures": failures, "selection": selection}
 
 
 def verify_selection(workspace, task_path, request_id, selection, *, query=None):
@@ -174,15 +184,23 @@ def verify_selection(workspace, task_path, request_id, selection, *, query=None)
         raise ValueError("invalid bounded repair selection")
     chosen = json.loads(selection)
     fresh = inspect_failure(workspace, task_path, request_id, query=query)
-    for failure in fresh["failures"]:
-        facts = json.loads(failure["selection"])
-        if json.dumps(facts, sort_keys=True) == json.dumps(chosen, sort_keys=True):
+    facts = json.loads(fresh["selection"])
+    if isinstance(chosen, dict) and chosen.get("scope") == "run-v1":
+        # Provider ordering is not a semantic change; IDs remain distinct.
+        chosen = {**chosen, "failures": sorted(chosen.get("failures", []), key=lambda job: job["jobId"])}
+        if json.dumps(chosen, sort_keys=True) == json.dumps(facts, sort_keys=True):
             return facts
-    raise ValueError("selected failure changed or is stale; refresh before creating a task")
+    raise ValueError("selected failure changed or is stale; refresh the whole run before creating a task")
 
 
 def logical_key(facts):
-    fields = ("workspace", "workspaceIdentity", "originalTask", "originalIdentity", "repository", "runId", "attempt", "jobId")
+    fields = ("workspace", "workspaceIdentity", "originalTask", "originalIdentity", "repository", "runId", "attempt")
+    if "scope" not in facts:
+        fields += ("jobId",)  # Historical job keys and consent are never reinterpreted.
+    elif facts["scope"] == "run-v1":
+        fields += ("scope",)
+    else:
+        raise ValueError("unsupported repair scope; retain original identity")
     return hashlib.sha256(json.dumps({key: facts[key] for key in fields}, sort_keys=True).encode()).hexdigest()
 
 
@@ -247,6 +265,18 @@ def create_task(workspace, task_path, request_id, selection, action, *, query=No
                     record["reconciliationError"] = str(exc)[:1200]
                 store(path, record)
             return outcome(record, replay=True)
+        if selected.get("scope") != "run-v1":
+            raise ValueError("legacy job selection can only reconcile its retained request; refresh the whole run")
+        # Historical owners are not adopted, broadened or bypassed. Even an
+        # uncertain allocation may own this attempt; return its exact identity.
+        bindings = ("workspace", "workspaceIdentity", "originalTask", "originalIdentity", "repository", "runId", "attempt")
+        for retained in directory.glob("*.json"):
+            previous = read_json(retained)
+            prior = previous.get("facts") or {}
+            if all(prior.get(field) == selected.get(field) for field in bindings) and "scope" not in prior:
+                if previous.get("version") != 1 or previous.get("key") != logical_key(prior):
+                    raise ValueError("legacy repair record incompatible; retain for reconciliation")
+                raise ValueError(f"legacy job repair overlaps this run: request {previous['key']}, task {previous.get('taskPath')}; inspect its retained owner, no run task allocated")
         facts = verify_selection(workspace, task_path, request_id, selection, query=query)
         record = {"version": 1, "key": key, "facts": facts, "start": {"state": "not-requested"},
                   "result": {}, "taskPath": None, "attemptPath": None}
@@ -259,7 +289,7 @@ def create_task(workspace, task_path, request_id, selection, action, *, query=No
         try:
             packet = RepairPacket(facts, bind)
             result = publisher.publish_with_retries(task.parent, "remote-ci-repair-" + key[:12],
-                f"Repair Remote CI {facts['runId']} job {facts['jobId']}", 1, allow_pending=True, repair_packet=packet)
+                f"Repair Remote CI run {facts['runId']} attempt {facts['attempt']}", 1, allow_pending=True, repair_packet=packet)
             record["result"] = result
             record["taskPath"] = result.get("task_dir") or record["taskPath"]
             if result.get("publication", {}).get("state") == "published" and action == "create-and-start":

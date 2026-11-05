@@ -79,7 +79,7 @@ def test_same_identity_observation_survives_recovery_and_stop_without_new_start(
     ws, task, _ = incident
     monkeypatch.chdir(ws)
     monkeypatch.setenv("PIVAN_WORKSPACE_ROOT", str(ws))
-    selected = inspect(repair, ws, task)["failures"][0]["selection"]
+    selected = inspect(repair, ws, task)["selection"]
     with mock.patch.object(repair, "verify_catalog", return_value=("source", "main")):
         first = repair.create_task(ws, str(task), "incident", selected, "create-only", query=provider)
     path = task / "kanban.json"
@@ -100,7 +100,7 @@ def test_expansion_preserves_canonical_creator_metadata_exactly(repair, incident
     monkeypatch.setenv("PIVAN_TASK_CREATED_CHANNEL", str(origin))
     creator = "Fixture <team> & [review]"
     git(ws, "config", "user.name", creator)
-    selected = inspect(repair, ws, task)["failures"][0]["selection"]
+    selected = inspect(repair, ws, task)["selection"]
     with mock.patch.object(repair, "verify_catalog", return_value=("source", "main")):
         result = repair.create_task(ws, str(task), "incident", selected, "create-only", query=provider)
     expected = "**Created by:** " + repair.module("rh-create-task-stub").escape_md(creator)

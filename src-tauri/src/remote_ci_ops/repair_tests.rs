@@ -13,7 +13,11 @@ r = json.load(sys.stdin)
 assert sys.argv[1:] == ['app']
 assert r['operation'] == 'remote-ci.repair-inspect'
 assert r['payload'] == dict(taskPath='/exact/original', requestId='selected')
-result = dict(runId=42, attempt=2, headSha='a'*40, failures=[dict(jobId=7, name='tests', selection='exact')])
+result = dict(runId=42, attempt=2, headSha='a'*40, scope='run-v1', selection='complete-run', failures=[dict(jobId=7, name='tests', jobUrl='https://github.com/example/source/actions/runs/42/job/7', conclusion='failure'), dict(jobId=8, name='Required CI', jobUrl='https://github.com/example/source/actions/runs/42/job/8', conclusion='failure')])
+if pathlib.Path('legacy').exists():
+    del result['scope']
+    del result['selection']
+    result['failures'][0]['selection'] = 'old-job'
 effects = ['exact-task-publication'] if pathlib.Path('skew').exists() else []
 print(json.dumps(dict(version=1,id=r['id'],operation=r['operation'],ok=True,result=result,effects=effects,error=None)))
 "#).unwrap();
@@ -21,6 +25,11 @@ print(json.dumps(dict(version=1,id=r['id'],operation=r['operation'],ok=True,resu
     let payload = json!({"taskPath":"/exact/original","requestId":"selected"});
     let inspected = inspect_repair(root.path(), &payload).unwrap();
     assert_eq!(inspected["failures"][0]["jobId"], 7);
+    assert_eq!(inspected["failures"][1]["name"], "Required CI");
+    assert_eq!(inspected["selection"], "complete-run");
+    std::fs::write(root.path().join("legacy"), "old-job-output").unwrap();
+    assert!(inspect_repair(root.path(), &payload).is_err());
+    std::fs::remove_file(root.path().join("legacy")).unwrap();
     std::fs::write(root.path().join("skew"), "incompatible").unwrap();
     assert!(inspect_repair(root.path(), &payload)
         .unwrap_err()
@@ -46,7 +55,7 @@ fn repair_gesture_rejects_missing_selection_or_unknown_intent_before_effects() {
         ))
         .unwrap_err();
         assert!(
-            error.contains("select") || error.contains("Unsupported"),
+            error.contains("complete failed run") || error.contains("Unsupported"),
             "{error}"
         );
     }

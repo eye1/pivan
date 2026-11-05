@@ -1,11 +1,18 @@
 import { invoke } from "@tauri-apps/api/core";
 
 export type RemoteCiRepairAction = "create-only" | "create-and-start";
-type RemoteCiRepairFailure = { jobId: number; name: string; selection: string };
+type RemoteCiRepairFailure = {
+  jobId: number;
+  name: string;
+  jobUrl: string;
+  conclusion: "failure" | "timed_out" | "action_required";
+};
 export type RemoteCiRepairInspection = {
   runId: number;
   attempt: number;
   headSha: string;
+  scope: "run-v1";
+  selection: string; // One bounded complete run snapshot, never a selected job.
   failures: RemoteCiRepairFailure[];
 };
 export type RemoteCiRepairResult = {

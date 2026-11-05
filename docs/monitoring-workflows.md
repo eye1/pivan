@@ -793,8 +793,11 @@ install and ordinary live observation remain separately authorized.
 ## Explicit Remote CI Repair (T1250)
 
 T1545 replaces the forward unowned-session exception with deterministic **ordinary
-owning tasks**. Task Details offers failed-job selection only for a failed request,
-not an unavailable snapshot. Native/helper inspection freshly binds the original
+owning tasks**. Task Details offers **Repair failed run** only for a failed request,
+not an unavailable snapshot. T1623 removes the job picker: one task covers all verified
+failure/timed-out/action-required jobs in the exact current run attempt. Compact
+whole-run disclosure retains duplicate-label IDs and aggregate failures without
+using one aggregate as a substitute for upstream evidence. Native/helper inspection freshly binds the original
 canonical task, catalog clone/provider repository, workflow/head/branch, current
 positive run attempt and complete provider job evidence. Duplicate labels show job
 IDs; stale, recovered, unavailable, ambiguous and unrepresentable startup failures
@@ -808,8 +811,14 @@ Diagnosis stays unknown; no LLM planning session, guessed cause or passing resul
 required. Creation alone leaves Not started with no worker/source allocation.
 
 A Git-private logical request binds workspace/original directory identity,
-repository, run, attempt and exact failed job. Concurrent clicks/restart/partial
-publication preserve one allocation and canonical publication/attempt identity.
+repository, run and attempt with an explicit `run-v1` scope discriminator. A bounded
+single snapshot freezes the complete failure inventory in job-ID order and freshly
+revalidates it before allocation; changed/partial/oversized evidence refuses rather
+than creating a partial task. Concurrent clicks/restart/partial publication preserve
+one allocation and canonical publication/attempt identity. Historical job-scoped
+keys/records retain exact scope and reconciliation; an overlapping legacy owner
+refuses new run allocation with its retained request/task identity, never migration,
+adoption or expanded Start consent.
 Unknown/pending is not published or started; reconciliation observes the same
 identity, never blindly reserves or pushes again. A create-only result points to
 its ordinary Kanban Start; duplicate formation never silently adds Start consent.
@@ -834,9 +843,12 @@ Old nonexclusive resources are never upgraded by reuse or attached to the origin
 or improvement task. No historical adoption/migration, live disposal, installed
 patch/update/restart, workflow rerun/cancellation or manual deploy/release is granted.
 
-The active generated checklist/technical packet (T1562) treats restoring the selected
-CI path as urgent shared-blocker work to unblock dependent work, without new scheduler
-priority or emergency permissions. Validation remains focused-first, smallest-sufficient
+The active generated checklist/technical packet (T1562/T1623) treats restoring the whole
+failed CI run attempt as urgent shared-blocker work to unblock dependent work, without new scheduler
+priority or emergency permissions. Diagnosis correlates all failures and records a
+repair or causal disposition for each originally failed job, including dependency
+and aggregate failures. One isolated job passing does not prove run-wide repair;
+replacement-success claims need actual verified coverage. Validation remains focused-first, smallest-sufficient
 and gate-aware, including emergencies (T1535): diagnose/reproduce safely, make the
 smallest necessary repair, then failing test/regression/cheap guards. Localized nonvisual/
 test-only corrections with unchanged production behavior may finish on sufficient focused

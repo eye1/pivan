@@ -40,12 +40,18 @@ def verify(root, output):
     unallocated = [record for record in records if record["taskPath"] is None]
     assert len(records) == 2 + len(unallocated) and len(unallocated) <= 1
     if unallocated:
-        assert unallocated[0]["facts"]["attempt"] == 5
+        assert unallocated[0]["facts"]["attempt"] == 6
         assert unallocated[0]["start"]["state"] == "not-requested" and not unallocated[0]["result"]
         assert "main" in unallocated[0]["error"]
-    started = next(record for record in records if record["facts"]["jobId"] == 702 and record["facts"]["attempt"] == 2)
-    created_only = next(record for record in records if record["facts"]["jobId"] == 701 and record["facts"]["attempt"] == 2)
-    assert started["facts"]["attempt"] == created_only["facts"]["attempt"] == 2
+    started = next(record for record in records if record["facts"]["attempt"] == 2)
+    created_only = next(record for record in records if record["facts"]["attempt"] == 3)
+    for record in (started, created_only):
+        assert record["facts"]["scope"] == "run-v1"
+        assert [job["jobId"] for job in record["facts"]["failures"]] == [701, 702, 703]
+        for name in ("plan.md", "tech-spec.md", "trace.md"):
+            content = (Path(record["taskPath"]) / name).read_text()
+            assert all(f'"jobId": {job}' in content for job in (701, 702, 703)), name
+        assert "each originally failed job" in (Path(record["taskPath"]) / "tech-spec.md").read_text()
     assert created_only["start"]["state"] == "not-requested"
     untouched = Path(created_only["taskPath"])
     assert "## Status: 🟡 Not started" in (untouched / "checklist.md").read_text()
@@ -53,7 +59,7 @@ def verify(root, output):
     assert started["start"]["state"] == "uncertain"
     assert started["start"]["rpcSessionId"] in config["scheduler"]["piSession"]
     assert started["start"]["sessionPath"] == config["scheduler"]["piSessionPath"]
-    proof = {"result": "passed", "taskPath": str(repair), "selectedJob": 702, "attempt": 2,
+    proof = {"result": "passed", "taskPath": str(repair), "failedJobs": [701, 702, 703], "attempt": 2,
         "workerCount": 1, "lifecycle": "In progress", "originalAuthoredBytesControlsAndHistoryUnchanged": True,
         "independentObserverDiagnostic": {"before": old_error, "after": new_error},
         "normalScheduler": config["scheduler"], "publication": started["result"]["publication"],
@@ -90,65 +96,65 @@ def main():
         bridge("set-input-value", 'select[aria-label="Task age"]', "all")
         bridge("click-selector", '[aria-label="Done lane"] .kanban-card-main')
         bridge("click-selector", GROUP + " button")
-        bridge("wait-for-selector", 'select[aria-label="Failed job"]', "15000")
-        bridge("click-selector", GROUP + " button", "2")  # Cancel selection.
+        bridge("wait-for-text", "Whole run · 3 failed jobs", "15000", GROUP)
+        bridge("click-selector", GROUP + ' [data-repair-action="cancel"]')
         assert len(list((root / "scenario/ws/epics/E9999-test-epic").glob("T*"))) == 1
         assert not (root / "implementation.jsonl").exists()
         bridge("click-selector", GROUP + " button")
-        bridge("wait-for-selector", 'select[aria-label="Failed job"]', "15000")
-        bridge("set-input-value", 'select[aria-label="Failed job"]', "702")
+        bridge("wait-for-text", "Whole run · 3 failed jobs", "15000", GROUP)
+        bridge("click-selector", GROUP + " [aria-expanded]")
         bridge("assert-text", "Tests · job 701", GROUP)
         bridge("assert-text", "Tests · job 702", GROUP)
-        bridge("capture-self", str(args.evidence / "selection.png"), GROUP)
-        bridge("click-selector", GROUP + " button", "1")
+        bridge("assert-text", "Required CI · job 703", GROUP)
+        bridge("capture-self", str(args.evidence / "whole-run.png"), GROUP)
+        bridge("click-selector", GROUP + ' [data-repair-action="create-and-start"]')
         bridge("wait-for-text", "Start: confirmed", "30000", GROUP)
         bridge("capture-self", str(args.evidence / "confirmed.png"), GROUP)
         bridge("click-selector", '[aria-label="Close Kanban detail"]')
         bridge("click-selector", '[aria-label="Done lane"] .kanban-card-main')
         bridge("click-selector", GROUP + " button")
-        bridge("wait-for-selector", 'select[aria-label="Failed job"]', "15000")
-        bridge("set-input-value", 'select[aria-label="Failed job"]', "702")
-        bridge("click-selector", GROUP + " button", "1")
+        bridge("wait-for-text", "Whole run · 3 failed jobs", "15000", GROUP)
+        bridge("click-selector", GROUP + ' [data-repair-action="create-and-start"]')
         bridge("wait-for-text", "Start: uncertain", "15000", GROUP)
         bridge("capture-self", str(args.evidence / "replay.png"), GROUP)
+        provider = root / "provider.json"
+        original_provider = provider.read_bytes()
+        external = json.loads(original_provider)
+        external["attempt"] = 3  # A distinct run attempt, never another job of the same run.
+        provider.write_text(json.dumps(external))
         bridge("click-selector", '[aria-label="Close Kanban detail"]')
         bridge("click-selector", '[aria-label="Done lane"] .kanban-card-main')
         bridge("click-selector", GROUP + " button")
-        bridge("wait-for-selector", 'select[aria-label="Failed job"]', "15000")
-        bridge("set-input-value", 'select[aria-label="Failed job"]', "701")
-        bridge("click-selector", GROUP + " button", "0")
+        bridge("wait-for-text", "Whole run · 3 failed jobs", "15000", GROUP)
+        bridge("click-selector", GROUP + ' [data-repair-action="create-only"]')
         bridge("wait-for-text", "Start: not-requested", "15000", GROUP)
         bridge("capture-self", str(args.evidence / "create-only.png"), GROUP)
-        provider = root / "provider.json"
-        original_provider = provider.read_bytes()
         try:
             external = json.loads(original_provider)
-            external["attempt"] = 3
+            external["attempt"] = 4
             provider.write_text(json.dumps(external))
             bridge("click-selector", '[aria-label="Close Kanban detail"]')
             bridge("click-selector", '[aria-label="Done lane"] .kanban-card-main')
             bridge("click-selector", GROUP + " button")
-            bridge("wait-for-selector", 'select[aria-label="Failed job"]', "15000")
-            bridge("set-input-value", 'select[aria-label="Failed job"]', "701")
-            external["attempt"] = 4
+            bridge("wait-for-text", "Whole run · 3 failed jobs", "15000", GROUP)
+            external["attempt"] = 5
             provider.write_text(json.dumps(external))
-            bridge("click-selector", GROUP + " button", "1")
+            bridge("click-selector", GROUP + ' [data-repair-action="create-and-start"]')
             bridge("wait-for-text", "selected failure changed or is stale", "15000", GROUP)
             bridge("capture-self", str(args.evidence / "stale-refusal.png"), GROUP)
         finally:
             provider.write_bytes(original_provider)
         # Real canonical wrong-primary refusal before allocation: no mock writer,
         # receipt patch or alternate launch. Only this disposable fixture is switched.
-        external["attempt"] = 5
+        external["attempt"] = 6
         provider.write_text(json.dumps(external))
         workspace = root / "scenario/ws"
         try:
-            bridge("click-selector", GROUP + " button", "2")  # Cancel stale inspection.
+            bridge("click-selector", GROUP + ' [data-repair-action="cancel"]')
             bridge("click-selector", GROUP + " button")
-            bridge("wait-for-selector", 'select[aria-label="Failed job"]', "15000")
-            bridge("set-input-value", 'select[aria-label="Failed job"]', "701")
+            bridge("wait-for-text", "Whole run · 3 failed jobs", "15000", GROUP)
             subprocess.run(["git", "-C", str(workspace), "switch", "-c", "fixture-unsafe-publication"], check=True, capture_output=True)
-            bridge("click-selector", GROUP + " button", "0")
+            bridge("click-selector", GROUP + ' [data-repair-action="create-only"]')
             bridge("wait-for-text", "Publication: uncertain", "15000", GROUP)
             records = [json.loads(path.read_text()) for path in (workspace / ".git/pivan-remote-ci-repairs").glob("*.json")]
             pending = next(record for record in records if record["taskPath"] is None)
@@ -158,7 +164,7 @@ def main():
             subprocess.run(["git", "-C", str(workspace), "switch", "main"], check=True, capture_output=True)
             provider.write_bytes(original_provider)
     proof = verify(root, args.evidence / "proof.json")
-    print(json.dumps({key: proof[key] for key in ("result", "taskPath", "workerCount", "selectedJob", "lifecycle", "limits")}, indent=2))
+    print(json.dumps({key: proof[key] for key in ("result", "taskPath", "workerCount", "failedJobs", "lifecycle", "limits")}, indent=2))
 
 
 if __name__ == "__main__":
