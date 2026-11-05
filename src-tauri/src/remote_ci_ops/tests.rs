@@ -517,6 +517,11 @@ fn native_transient_adverse_replay_preserves_receipts_across_restart() {
 }
 
 #[test]
+fn native_superseded_main_alarm_recovery_preserves_unrelated_failure_and_unavailable() {
+    assert_native_incident_replay_counts("superseded_main_ci.py", &["T1608"], 1, (3, 1, 2));
+}
+
+#[test]
 fn native_workflow_startup_repair_preserves_unrelated_failure_and_unavailable() {
     assert_native_incident_replay_counts("workflow_startup.py", &["T1378"], 1, (3, 1, 2));
 }

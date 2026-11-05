@@ -1744,19 +1744,15 @@ def pending_replaces_cancelled(
 
 
 def proven_empty_cancellation(request: dict[str, Any], run: dict[str, Any], checks: list[dict[str, Any]]) -> bool:
-    if checks or run.get("conclusion") != "cancelled" or not replacement_run_matches_request(request, run):
-        return False
-    try:
-        import incremental_ci_coverage
-        return incremental_ci_coverage.cancelled_before_jobs(gh_json, request["repository"], run)
-    except (RuntimeError, KeyError, TypeError, ValueError):
-        return False
+    return run.get("conclusion") == "cancelled" and proven_empty_adverse(request, run, checks)
 
 
 def proven_empty_adverse(request: dict[str, Any], run: dict[str, Any], checks: list[dict[str, Any]]) -> bool:
-    if proven_empty_cancellation(request, run, checks):
-        return True
-    if checks or run.get("conclusion") != "failure" or not replacement_run_matches_request(request, run):
+    # Alarm identity/completeness, not historical job applicability. Both empty
+    # outcomes need exact provider/canonical workflow binding and complete attempt
+    # jobs; recognizing workflow/classifier bytes adds no evidence of zero jobs.
+    # Keep the independent incremental coverage owner and its input guards intact.
+    if checks or run.get("conclusion") not in {"failure", "cancelled"} or not replacement_run_matches_request(request, run):
         return False
     try:
         raw = attempts.single_workflow_run(gh_json, request["repository"], run, request["workflow"])
