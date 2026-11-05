@@ -148,6 +148,32 @@ Saved explicit full-profile/local-only/platform/build/artifact/smoke obligations
 
 ### CI infrastructure reference
 
+**Repository completion check.**
+
+The always-run **Required CI** job is the repository-owned completion verdict in
+[ci.yaml](../.github/workflows/ci.yaml), implemented by
+[required_ci.py](../scripts/required_ci.py). Classification must succeed with explicit
+boolean outputs. Each selected dependency must actually succeed; each inactive group
+must be skipped with positive classification evidence. Complete attempt-scoped Actions
+job discovery additionally checks every concrete Node/Rust matrix member, rather than
+trusting a matrix group's aggregate result. Missing, failed, cancelled, neutral,
+ambiguous, stale or incomplete evidence fails the verdict. This is a cheap status job,
+not another test suite; existing checks and classifier selection remain unchanged.
+
+Making this context required is a separate repository-settings operation: propose
+`Required CI` from GitHub Actions (app ID `15368`) for `codexa-bh/pivan:main`, preserving
+other protection/review settings. Workflow publication alone does not configure that
+contract. CI-definition review still matters; the verdict does not prove that future
+workflow changes preserve validation semantics.
+
+T1605 introduces this prerequisite before removing the installed merge evaluator's
+duplicate applicability policy. Until that later source/adoption stage, old installed
+helpers can still refuse changed workflow fingerprints. Do not patch installed bytes,
+relax checks or run unreviewed PR code to authorize its own merge. Any operator-performed
+ordinary protected bootstrap merge or compatible installation needs its own authority.
+Historical input bindings remain for independent alarm/coverage interpretation; adding
+this verdict never transfers old-head or old-attempt success to it.
+
 Caches: setup-node keys npm cache on `package-lock.json`, never `node_modules`; Rust caches `src-tauri`/target with separate routine matrix and nightly macOS keys, never cross-OS/matrix reuse.
 
 Required for runner, classifier, environment isolation, toolchain/preflight or hosted-job changes; ordinary feature work uses the commands and completion contract above. Exact implementation owners are `scripts/local-full-ci.sh`, `scripts/local_full_ci_applicability.py`, `scripts/ci_path_classifier.py`, their tests under `scripts/tests/`, and `.github/workflows/ci.yaml`. Inspect source before changing behavior; code is not authority to waive policy.
