@@ -35,7 +35,14 @@ def test_captured_incident_settles_without_resurrection(tmp_path, task_id):
         light["repository"]["label"] = None
         light["workflow"]["path"] = None
         light["requestId"] = mod.deterministic_request_id(light)
-        assert not mod.upsert_request(task / "kanban.json", light)["changed"]
+        # T1609 requires independent sparse-to-path binding for base enrollment.
+        # This inventory is synthetic, not a newly captured provider fact; every
+        # alarm outcome/inclusion receipt above remains the frozen original.
+        binding = {"total_count": 1, "workflows": [{"id": 7, "name": request["workflow"]["name"],
+                                                   "path": request["workflow"]["path"]}]}
+        endpoint = f"repos/{request['repository']['owner']}/{request['repository']['name']}/actions/workflows?per_page=100&page=1"
+        with patch.object(mod, "gh_json", side_effect=lambda args: binding if args == ["api", endpoint] else incidents.query(args, responses)):
+            assert not mod.upsert_request(task / "kanban.json", light)["changed"]
         assert (task / "kanban.json").read_bytes() == settled
 
 

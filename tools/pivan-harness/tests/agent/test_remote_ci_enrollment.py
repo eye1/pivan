@@ -39,6 +39,58 @@ def test_public_registration_restart_and_additive_check_inventory():
         assert saved[0]["requiredChecks"] == ["Harness tooling (Linux)", "Node"]
 
 
+def test_legacy_check_order_and_duplicates_are_not_normalized_on_noop():
+    with tempfile.TemporaryDirectory() as tmp:
+        task = fixtures.RemoteCiRegistrationTests().make_task(Path(tmp))
+        path = task / "kanban.json"
+        original = base(task)
+        original["requiredChecks"] = ["Zulu", "Alpha", "Zulu"]
+        original["requestId"] = mod.deterministic_request_id(original)
+        mod.upsert_request(path, original)
+        normalized = copy.deepcopy(original)
+        normalized["requiredChecks"] = ["Alpha", "Zulu"]
+        normalized["requestId"] = mod.deterministic_request_id(normalized)
+        before = path.read_bytes()
+        assert not mod.upsert_request(path, normalized)["changed"]
+        assert path.read_bytes() == before
+
+
+def test_replayed_registration_snapshot_never_replaces_newer_observation():
+    with tempfile.TemporaryDirectory() as tmp:
+        task = fixtures.RemoteCiRegistrationTests().make_task(Path(tmp))
+        path = task / "kanban.json"
+        request = base(task)
+        request["lastObservation"] = {"runId": 1, "runUrl": None, "branch": "main", "headSha": "abc123",
+            "status": "completed", "conclusion": "failure", "observedAt": "2026-07-22T12:00:00Z", "error": "older failure", "checks": []}
+        mod.upsert_request(path, request)
+        current = json.loads(path.read_text())
+        current["remoteCi"]["activeRequests"][0]["lastObservation"]["error"] = "newer unavailable evidence"
+        path.write_text(json.dumps(current, indent=2) + "\n")
+        before = path.read_bytes()
+        assert not mod.upsert_request(path, request)["changed"]
+        assert path.read_bytes() == before
+
+
+def test_exact_legacy_replay_preserves_old_path_provenance_without_following_it():
+    with tempfile.TemporaryDirectory() as tmp:
+        task = fixtures.RemoteCiRegistrationTests().make_task(Path(tmp))
+        path = task / "kanban.json"
+        original = base(task)
+        original.update(epicPath="/nonexistent/legacy/E0007", taskPath="/nonexistent/legacy/E0007/T0679")
+        mod.upsert_request(path, original)
+        current_request = base(task)
+        before = path.read_bytes()
+        assert original["requestId"] == current_request["requestId"]
+        assert not mod.upsert_request(path, current_request)["changed"]
+        assert path.read_bytes() == before
+        current_request["repository"]["label"] = None
+        current_request["requestId"] = mod.deterministic_request_id(current_request)
+        assert current_request["requestId"] != original["requestId"]
+        assert not mod.upsert_request(path, current_request)["changed"]
+        assert current_request["taskPath"] == str(task)
+        assert path.read_bytes() == before
+
+
 def test_finalizer_style_pr_json_and_observer_producer_share_upsert():
     with tempfile.TemporaryDirectory() as tmp:
         task = fixtures.RemoteCiRegistrationTests().make_task(Path(tmp))
@@ -284,6 +336,8 @@ def test_sparse_workflow_requires_unique_provider_binding():
         ({"total_count": 1, "workflows": [{"id": 7, "name": "CI", "path": ".github/workflows/ci.yaml"}]}, 1),
         ({"total_count": 2, "workflows": [{"id": 7, "name": "CI", "path": ".github/workflows/ci.yaml"}, {"id": 8, "name": "CI", "path": ".github/workflows/other.yaml"}]}, 2),
         ({"total_count": 3, "workflows": []}, 2),
+        ({"total_count": 1, "workflows": [{"id": True, "name": "CI", "path": ".github/workflows/ci.yaml"}]}, 2),
+        ({"total_count": 2, "workflows": [{"id": 7, "name": "CI", "path": ".github/workflows/ci.yaml"}, {}]}, 2),
     ]:
         for reverse in (False, True):
             with tempfile.TemporaryDirectory() as tmp:

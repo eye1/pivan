@@ -284,6 +284,12 @@ def enrollment_workflow(left: dict[str, Any], right: dict[str, Any], repository:
         if (not isinstance(workflows, list) or type(raw.get("total_count")) is not int
                 or raw["total_count"] != len(workflows) or len(workflows) > 100):
             return None
+        if (any(not isinstance(item, dict) or type(item.get("id")) is not int or item["id"] <= 0
+                or any(not isinstance(item.get(key), str) or not item[key].strip() for key in ("name", "path"))
+                for item in workflows)
+                or len({item["id"] for item in workflows}) != len(workflows)
+                or len({item["path"] for item in workflows}) != len(workflows)):
+            return None  # A malformed row cannot be silently excluded from uniqueness proof.
         def matches(workflow, supplied):
             return (isinstance(workflow, dict) and all(workflow.get(key) is not None for key in keys)
                     and all(not supplied.get(key) or str(workflow[key]) == supplied[key] for key in keys))
@@ -296,7 +302,8 @@ def enrollment_workflow(left: dict[str, Any], right: dict[str, Any], repository:
         return None  # Unavailable/ambiguous binding retains independent contracts.
 
 
-def enroll_base_request(active: list[dict[str, Any]], request: dict[str, Any]) -> dict[str, Any]:
+def enroll_base_request(active: list[dict[str, Any]], request: dict[str, Any], *,
+                        canonical_identity: tuple[str, str, str, str] | None = None) -> dict[str, Any]:
     """Shared producer upsert; legacy IDs/history/control bytes never migrate."""
     if request.get("kind") != "base":
         for existing in active:
@@ -306,14 +313,22 @@ def enroll_base_request(active: list[dict[str, Any]], request: dict[str, Any]) -
         return request
     for existing in active:
         if not all(existing.get(key) == request.get(key) for key in
-                   ("epicId", "epicPath", "taskId", "taskPath", "kind", "targetBranch", "targetRef", "requiredSha", "pullRequest")):
+                   ("epicId", "taskId", "kind", "targetBranch", "targetRef", "requiredSha", "pullRequest")):
             continue
+        if any(existing.get(key) != request.get(key) for key in ("epicPath", "taskPath")):
+            # A digest-valid same-scope legacy replay may retain old path
+            # provenance in this already-bound canonical file. Never follow or
+            # rewrite those paths, or transfer this to control execution.
+            if (canonical_identity is None or canonical_identity != tuple(request.get(key) for key in
+                    ("epicId", "epicPath", "taskId", "taskPath"))
+                    or existing.get("requestId") != deterministic_request_id(existing)
+                    or request.get("requestId") != deterministic_request_id(request)
+                    or not semantic_request_equal(existing, request)):
+                continue
         if not repository_equal(existing.get("repository"), request.get("repository")):
             continue
         # Incoming default state is not an observation. Conflicting explicit
         # control or opaque provenance remains independent rather than combined.
-        if request.get("lastObservation") is not None and request["lastObservation"] != existing.get("lastObservation"):
-            continue
         known = {"requestId", "epicId", "epicPath", "taskId", "taskPath", "repository", "kind", "workflow",
                  "requiredChecks", "targetBranch", "targetRef", "requiredSha", "pullRequest", "registeredAt",
                  "state", "lastObservation", "enrollmentIdentity"}
@@ -325,7 +340,9 @@ def enroll_base_request(active: list[dict[str, Any]], request: dict[str, Any]) -
         workflow = enrollment_workflow(existing["workflow"], request["workflow"], request["repository"])
         if workflow is None:
             continue
-        checks = sorted(set(existing["requiredChecks"]) | set(request["requiredChecks"]))
+        checks = existing["requiredChecks"]
+        if not set(request["requiredChecks"]) <= set(checks):
+            checks = sorted(set(checks) | set(request["requiredChecks"]))
         # Missing optional data never creates a write. Only actual enrichment
         # records original hash inputs, once, before changing effective scope.
         if checks != existing["requiredChecks"] or workflow != existing["workflow"]:
@@ -338,12 +355,13 @@ def enroll_base_request(active: list[dict[str, Any]], request: dict[str, Any]) -
     return request
 
 
-def enroll_request(metadata: dict[str, Any], request: dict[str, Any]) -> tuple[dict[str, Any], bool]:
+def enroll_request(metadata: dict[str, Any], request: dict[str, Any], *, kanban_path: Path | None = None) -> tuple[dict[str, Any], bool]:
     """One enrollment owner for registration and provider-confirmed base reconciliation."""
     remote = metadata.setdefault("remoteCi", {"activeRequests": [], "runHistory": []})
     active = remote["activeRequests"]
+    canonical_identity = task_identity(kanban_path) if kanban_path is not None else None
     count = len(active)
-    chosen = enroll_base_request(active, request)
+    chosen = enroll_base_request(active, request, canonical_identity=canonical_identity)
     if len(active) > count:
         retired_id = retired_request_id(chosen, remote["runHistory"], metadata)
         if retired_id is not None:
@@ -384,7 +402,8 @@ def retired_request_id(request: dict[str, Any], history: list[dict[str, Any]],
                 candidate["enrollmentIdentity"] = original["enrollmentIdentity"]
             rid = deterministic_request_id(candidate)
             if rid in (entry.get("requestIds") or []):
-                if enrollment_workflow(original["workflow"], request["workflow"], request["repository"]) is None:
+                if (request.get("kind") == "base"
+                        and enrollment_workflow(original["workflow"], request["workflow"], request["repository"]) is None):
                     continue
                 identity = candidate
                 identity["requestId"] = rid
@@ -444,7 +463,7 @@ def _upsert_request(kanban_path: Path, request: dict[str, Any]) -> dict[str, Any
     active = remote_ci["activeRequests"]
     if not isinstance(active, list):
         raise SystemExit("remoteCi.activeRequests must be an array")
-    request, retired = enroll_request(metadata, request)
+    request, retired = enroll_request(metadata, request, kanban_path=kanban_path)
     if retired:
         current_target = kanban_path.parent.stat(follow_symlinks=False)
         if (current_target.st_dev, current_target.st_ino) != target_identity:
@@ -2582,7 +2601,7 @@ def _observe_kanban(path: Path, *, allow_merge: bool, request_id: str | None,
     remote_ci["activeRequests"] = active
     remote_ci["runHistory"] = history
     for base_request in base_enrollments:
-        enroll_request(metadata, base_request)
+        enroll_request(metadata, base_request, kanban_path=path)
     active, covered_features = remove_superseded_feature_requests(metadata, active, history)
     resolved += covered_features
     remote_ci["activeRequests"] = active
