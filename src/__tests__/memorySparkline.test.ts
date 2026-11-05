@@ -65,10 +65,27 @@ describe("memoryHistoryChart", () => {
       }
       for (const tick of chart.yTicks) {
         const kb = parseFloat(tick.label) * (tick.label.endsWith("GB") ? 1024 * 1024 : 1024);
-        expect(Math.abs(kb - tick.valueKb)).toBeLessThan(0.0005 * 1024 * 1024 + 1);
+        const tolerance = tick.label.endsWith("GB") ? 0.005 * 1024 * 1024 : 0.05 * 1024;
+        expect(Math.abs(kb - tick.valueKb)).toBeLessThanOrEqual(tolerance + 1);
       }
     },
   );
+
+  it("rounds both GB endpoints without changing the exact scale or geometry", () => {
+    const chart = memoryHistoryChart([sample(850, 0), sample(1150, 60)], 60_000)!;
+    expect(chart.yTicks.map(({ valueKb }) => valueKb)).toEqual([800 * 1024, 1200 * 1024]);
+    expect(chart.yTicks.map(({ label }) => label)).toEqual(["0.78 GB", "1.17 GB"]);
+    expect(chart.points.map(({ y }) => y)).toEqual([89, 23]);
+  });
+
+  it("trims zeroes and retains MB and GB threshold conventions", () => {
+    expect(memoryHistoryChart([sample(1, 0)], 0)!.yTicks[0].label).toBe("0 MB");
+    const chart = memoryHistoryChart([sample(1024, 0)], 0)!;
+    expect(chart.yTicks.map(({ valueKb }) => valueKb)).toEqual([900 * 1024, 1100 * 1024]);
+    expect(chart.yTicks.map(({ label }) => label)).toEqual(["0.88 GB", "1.07 GB"]);
+    const large = memoryHistoryChart([sample(16 * 1024, 0)], 0)!;
+    expect(large.yTicks.every(({ label }) => /^\d+(?:\.\d{1,2})? GB$/.test(label))).toBe(true);
+  });
 
   it("positions reloads at their actual times including boundaries, never at the next sample", () => {
     const reloads = [

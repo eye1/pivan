@@ -62,7 +62,7 @@ export function memoryHistoryChart(
   const y = (mb: number) =>
     PLOT.bottom - ((mb - minMb) / (maxMb - minMb)) * (PLOT.bottom - PLOT.top);
   const formatValue = (mb: number) =>
-    maxMb >= 1024 ? `${Number((mb / 1024).toFixed(3))} GB` : `${Number(mb.toFixed(1))} MB`;
+    maxMb >= 1024 ? `${Number((mb / 1024).toFixed(2))} GB` : `${Number(mb.toFixed(1))} MB`;
 
   return {
     plot: PLOT,
