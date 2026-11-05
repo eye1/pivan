@@ -545,7 +545,7 @@ fn native_start_stream_recover_abort_close_story_preserves_resource_ownership() 
     for process in &processes {
         assert_eq!(
             process["startupGuard"],
-            serde_json::json!({"schemaVersion":1,"enabled":true})
+            serde_json::json!({"schemaVersion":1,"enabled":true,"mode":"baseline"})
         );
     }
     assert_ne!(processes[0]["guardPath"], processes[1]["guardPath"]);

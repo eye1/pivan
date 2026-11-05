@@ -2,6 +2,8 @@
   "private": true,
   "description": "Pinned Pi CLI runtime payload for Pivan GUI RPC sessions. Build-time npm installs this package tree; runtime uses external node and does not require npm.",
   "dependencies": {
-    "@earendil-works/pi-coding-agent": "1.5.0"
+    "@earendil-works/pi-coding-agent": "1.5.0",
+    "tree-sitter-bash": "0.25.1",
+    "web-tree-sitter": "0.27.1"
   }
 }

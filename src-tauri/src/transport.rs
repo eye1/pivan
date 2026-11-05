@@ -1231,9 +1231,10 @@ pub(crate) async fn write_session_timing(
 pub(crate) fn set_tool_boundary_guard_enabled(
     session_id: String,
     enabled: bool,
+    mode: Option<String>,
     state: State<RpcGlobalState>,
 ) -> Result<bool, String> {
-    state.tool_boundary_guard(&session_id, Some(enabled))
+    state.tool_boundary_guard_with_mode(&session_id, Some(enabled), mode.as_deref())
 }
 
 #[tauri::command]

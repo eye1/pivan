@@ -55,6 +55,7 @@ mod task_retention_ops;
 mod task_start;
 mod task_start_ops;
 mod task_successor;
+mod tool_boundary_context;
 mod tool_boundary_guard;
 mod web_inspector_ops;
 mod webview_origin;

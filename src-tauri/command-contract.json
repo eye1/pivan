@@ -97,7 +97,7 @@
     "app",
     "state"
   ],
-  "set_tool_boundary_guard_enabled": ["session_id", "enabled", "state"],
+  "set_tool_boundary_guard_enabled": ["session_id", "enabled", "mode", "state"],
   "get_tool_boundary_guard_enabled": ["session_id", "state"],
   "read_session_timing": ["session_id", "session_path", "state", "app"],
   "write_session_timing": ["session_id", "session_path", "snapshot", "state", "app"],

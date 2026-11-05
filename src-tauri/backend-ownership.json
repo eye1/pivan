@@ -2,6 +2,12 @@
   "schemaVersion": 1,
   "owners": [
     {
+      "capability": "pi-live",
+      "layer": "outer",
+      "role": "Native-generated Bash startup byte binding and bounded literal-effect manifest publication; no task launch, mode consent or independent execution authority.",
+      "paths": ["src/tool_boundary_context.rs"]
+    },
+    {
       "capability": "storage-usage",
       "layer": "outer",
       "role": "Bounded allocated-block observation, physical containment, selected-workspace serial worker and owned derived-cache checkpoints; no measured-content mutation or retention authority.",

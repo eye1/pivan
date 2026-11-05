@@ -156,6 +156,12 @@ surviving confirmed value without a write or replacement worker. Atomic config
 replacement and extension next-call reads retain fail-protected classification;
 disabling this guard does not authorize filesystem access or enable cache warming.
 
+T1518 adds internal, explicit per-live-session baseline/shadow/strict modes without
+changing this checkbox or the baseline default. The native-owned config and generated
+startup contract bind the existing Bash delegate before execution; unknown/error
+strict decisions do not downgrade to baseline. [Support, replay, limits and rollback](tool-boundary-guard.md)
+own the finite parser envelope and nonvisual validation recipe.
+
 ## Thinking and global Pi configuration (T1261)
 
 The Session status-bar thinking indicator opens a dedicated model-aware picker for
