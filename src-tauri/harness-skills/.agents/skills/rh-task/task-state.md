@@ -2,6 +2,8 @@
 
 Run before task switches, session end, lock release, after significant plan/scope decisions, and first in close. Read current task/control truth, persist deltas, verify/sync. Reuse these instructions under [the guidance-reuse rule](SKILL.md#reusing-loaded-guidance), never the sweep or mutable checks.
 
+For an existing Kanban task, read/reuse [stage semantics](kanban-stages.md) when selecting or reaffirming dominant work, including Resume and review/readiness. Current controls remain independent; non-Kanban sweeps gain no scheduler.
+
 ## 0. Friction + learning scan (mandatory)
 
 Scan the conversation since the last `### YYYY-MM-DD HH:MM` trace entry. Include hidden overhead, not only operator-visible mistakes.

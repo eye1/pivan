@@ -92,13 +92,14 @@ describe("Implementation entry recording", () => {
     for (const state of ["queued", "preflight", "starting"] as const) {
       content = update(content, state, "2026-07-01T09:00:00Z");
       expect(parseKanbanJsonContent(content)?.transitions).toEqual([]);
+      expect(parseKanbanJsonContent(content)?.currentLane).toBe("Intake");
     }
     content = update(content, "running", "2026-07-21T10:00:00Z");
     const first = parseKanbanJsonContent(content)?.transitions[0];
     expect(first).toMatchObject({
       at: "2026-07-21T10:00:00Z",
       phase: "implementation",
-      fromLane: "Coding",
+      fromLane: "Intake",
       toLane: "Coding",
     });
     content = update(content, "running", "2026-07-21T10:15:00Z");

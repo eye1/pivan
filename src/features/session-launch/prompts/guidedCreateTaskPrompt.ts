@@ -8,6 +8,7 @@ export const GUIDED_CREATE_TASK_REQUIRED_CONTRACT = [
   "Problem, motivation, and desired outcome",
   "Acceptance criteria or observable done conditions",
   "Scope boundaries and known non-goals; for engineering tasks, include the approved batch boundary and a plan.md pointer to any exceptional large-task override under delivery-engineering's Small-batch planning and scope alarms section",
+  "For Kanban-aware planning/Create/spec-writing, read/reuse rh-task/kanban-stages.md relative to the advertised skill; use its stage meanings and compatible wire mapping without inventing a planning lane, scheduler or Start consent.",
   "Relevant repos/files/docs/epics/tasks analyzed",
   "Duplicate/overlap check against existing tasks",
   "Implementation constraints from epic/docs/code analysis",

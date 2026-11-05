@@ -1,6 +1,9 @@
 import { renderWorkspacePromptTemplate } from "../../../lib/workspacePromptRenderer";
 import { readWorkspacePromptTemplate } from "../../../services/promptTemplates";
 
+const stageGuideRoute =
+  "Read/reuse rh-task/kanban-stages.md relative to the advertised skill for saved-stage selection and review/readiness versus delivery; current controls remain independent.";
+
 export const DEFAULT_KANBAN_START_NEXT_ACTION =
   "Start one Pi session to complete the task from canonical task files.";
 export const DEFAULT_KANBAN_START_RESUME_PROMPT =
@@ -14,7 +17,7 @@ export function buildKanbanPreflightResumePrompt({
   taskId: string;
   runId: string;
 }) {
-  return `Resume ${taskId} by opening the linked Pi session for task run ${runId}.`;
+  return `Resume ${taskId} by opening the linked Pi session for task run ${runId}. ${stageGuideRoute}`;
 }
 
 export async function buildWorkspaceKanbanPreflightResumePrompt(input: {
@@ -36,7 +39,7 @@ export function buildKanbanRunningResumePrompt({
   rpcSessionId: string;
   runId: string;
 }) {
-  return `Resume ${taskId} by opening cockpit session ${cockpitSessionId} / Pi RPC session ${rpcSessionId} for one-click task run ${runId}.`;
+  return `Resume ${taskId} by opening cockpit session ${cockpitSessionId} / Pi RPC session ${rpcSessionId} for one-click task run ${runId}. ${stageGuideRoute}`;
 }
 
 export async function buildWorkspaceKanbanRunningResumePrompt(input: {
@@ -66,9 +69,9 @@ export function buildKanbanCleanSessionResumePrompt({
   autoPromptSent?: boolean;
 }) {
   if (!autoPromptSent) {
-    return `Resume ${taskId} by opening clean GUI Pi session ${rpcSessionId}; preserved history appears to be awaiting operator input, so the resume button does not auto-send \`resume work\` after switching to ${sessionPath}.`;
+    return `Resume ${taskId} by opening clean GUI Pi session ${rpcSessionId}; preserved history appears to be awaiting operator input, so the resume button does not auto-send \`resume work\` after switching to ${sessionPath}. ${stageGuideRoute}`;
   }
-  return `Resume ${taskId} by opening clean GUI Pi session ${rpcSessionId}; the resume button sends exactly \`resume work\` after switching to ${sessionPath}.`;
+  return `Resume ${taskId} by opening clean GUI Pi session ${rpcSessionId}; the resume button sends exactly \`resume work\` after switching to ${sessionPath}. ${stageGuideRoute}`;
 }
 
 export async function buildWorkspaceKanbanCleanSessionResumePrompt(input: {
@@ -101,7 +104,7 @@ export function buildKanbanInterruptedResumePrompt({
   taskId: string;
   runId: string;
 }) {
-  return `Resume ${taskId} run ${runId} by opening a clean Pi session, issuing /resume for the preserved Pi session file, then reading checklist.md, plan.md, trace.md, and kanban.json.`;
+  return `Resume ${taskId} run ${runId} by opening a clean Pi session, issuing /resume for the preserved Pi session file, then reading checklist.md, plan.md, trace.md, and kanban.json. ${stageGuideRoute}`;
 }
 
 export async function buildWorkspaceKanbanInterruptedResumePrompt(input: {

@@ -227,6 +227,37 @@ class TestKanbanSessionTransition(unittest.TestCase):
         )
 
 
+    def test_stage_aliases_and_operational_updates_preserve_controls_and_history(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            task = self.make_workspace(Path(tmp))
+            record = canonical_kanban()
+            record.update(ownerSession="retained-owner", targetReturnLane="Integrate", future={"opaque": [1, 2]})
+            record["hitlGates"].update(qaManualSmoke=True, reviewPr=True, deployRelease=True)
+            record["scheduler"].update(pauseRequested=True, stopRequested=True)
+            (task / "kanban.json").write_text(json.dumps(record))
+            for phase, lane in (("validation", "QA"), ("delivery", "Review/PR"), ("qa", "QA"), ("review-pr", "Review/PR"), ("implementation", "Coding")):
+                result = self.run_transition(task, phase)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                saved = json.loads((task / "kanban.json").read_text())
+                self.assertEqual(saved["currentLane"], lane)
+                self.assertEqual(saved["transitions"][-1]["toLane"], lane)
+            for lane in ("Intake", "Coding", "QA", "Review/PR", "Integrate"):
+                saved["currentLane"] = lane
+                (task / "kanban.json").write_text(json.dumps(saved))
+                for phase in ("blocked", "needs-operator", "ci-failed", "validation-failed", "runner-merge-pending", "done"):
+                    before = json.loads((task / "kanban.json").read_text())
+                    result = self.run_transition(task, phase)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    after = json.loads((task / "kanban.json").read_text())
+                    self.assertEqual(after["currentLane"], lane)
+                    self.assertEqual(after["transitions"][:-1], before["transitions"])
+                    self.assertEqual(after["transitions"][-1]["fromLane"], lane)
+                    self.assertEqual(after["transitions"][-1]["toLane"], lane)
+                    for key in ("hitlGates", "ownerSession", "targetReturnLane", "future", "repositories", "guardrails"):
+                        self.assertEqual(after[key], before[key])
+                    self.assertTrue(after["scheduler"]["stopRequested"])
+                    self.assertTrue(after["scheduler"]["pauseRequested"])
+
     def test_implementation_phase_alias_writes_canonical_coding(self):
         with tempfile.TemporaryDirectory() as tmp:
             v1 = self.make_workspace(Path(tmp))
@@ -365,7 +396,7 @@ class TestKanbanSessionTransition(unittest.TestCase):
             self.assertEqual(kanban["scheduler"]["runState"], "running")
             self.assertEqual(kanban["transitions"][-1]["fromLane"], "Coding")
 
-    def test_runner_merge_pending_transition_is_non_operator_review_pr_state(self):
+    def test_runner_merge_pending_preserves_stage_and_is_non_operator_state(self):
         with tempfile.TemporaryDirectory() as tmp:
             v1 = self.make_workspace(Path(tmp))
             kanban_path = v1 / "kanban.json"
@@ -381,7 +412,7 @@ class TestKanbanSessionTransition(unittest.TestCase):
             result = self.run_transition(v1, "runner-merge-pending")
             self.assertEqual(result.returncode, 0, result.stderr)
             kanban = json.loads((v1 / "kanban.json").read_text())
-            self.assertEqual(kanban["currentLane"], "Review/PR")
+            self.assertEqual(kanban["currentLane"], "Coding")
             self.assertEqual(kanban["substate"], "Runner merge pending")
             self.assertEqual(kanban["scheduler"]["runState"], "running")
             self.assertEqual(kanban["remoteCi"]["activeRequests"][0]["state"], "merge-pending")
@@ -450,9 +481,9 @@ class TestKanbanSessionTransition(unittest.TestCase):
             for _ in range(2):
                 result = self.run_transition(task, "done")
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertIn("Review/PR / Done evidence pending (succeeded)", result.stdout)
+                self.assertIn("Implementation / Done evidence pending (succeeded)", result.stdout)
                 metadata = json.loads((task / "kanban.json").read_text())
-                self.assertEqual(metadata["currentLane"], "Review/PR")
+                self.assertEqual(metadata["currentLane"], "Coding")
                 self.assertEqual(metadata["substate"], "Done evidence pending")
                 self.assertEqual(metadata["scheduler"]["runState"], "succeeded")
                 self.assertEqual(index.read_text(), original_index)

@@ -523,7 +523,11 @@ behavior are unchanged. Notification Open alone changes navigation.
 ## GUI prompt helper commands
 
 `pivan-harness kanban-transition <task-path> --phase <phase> --next-action "..." --evidence "..."`
-forwards the existing execution phase aliases, repository/PR flags and timestamps.
+forwards execution phase aliases, repository/PR flags and timestamps. Intentional
+stage selection uses implementation (Coding), validation (QA), or delivery
+(Review/PR), retaining coding/qa/review-pr aliases. Operational presets preserve the
+saved lane while updating substate/run-state; [stage semantics](../src-tauri/harness-skills/.agents/skills/rh-task/kanban-stages.md)
+owns selection, compatibility and non-authority boundaries.
 Manual execution requires all of `--lane`, `--substate` and a canonical `--run-state`;
 omitting run-state or supplying unsupported `pending` refuses rather than guessing
 or creating invalid state. Phase/manual execution still updates scheduler facts.
@@ -568,7 +572,7 @@ Canonical root bookkeeping uses the maintained task-directory writer lease,
 pre-write snapshot checks and atomic metadata replacement; competing/stale writes
 refuse without overwriting them or creating an execution lock. Resource admission
 and selected-workspace checks remain independent of completion judgment.
-`done` means Review/PR + Done evidence pending, not lifecycle finalization, chain
+`done` preserves the stage with Done evidence pending, not lifecycle finalization, chain
 approval or session launch.
 
 `pivan-harness pr-smoke-assets --source-worktree "/absolute/source worktree" --task T0123 --task-path "$PIVAN_TASK_PATH" --label "Scenario" --screenshot "$PIVAN_TASK_SCRATCH/screenshots/proof.png" --analysis "Actual inspected UI state and pass/fail rationale"`

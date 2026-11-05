@@ -19,7 +19,9 @@ PHASE_DEFAULTS = {
     "implementation": ("Coding", "Running", "running"),
     "coding": ("Coding", "Running", "running"),
     "qa": ("QA", "Running", "running"),
+    "validation": ("QA", "Running", "running"),
     "review-pr": ("Review/PR", "PR open", "running"),
+    "delivery": ("Review/PR", "Delivering", "running"),
     "needs-operator": ("Review/PR", "Needs operator", "needs-operator"),
     "runner-merge-pending": ("Review/PR", "Runner merge pending", "running"),
     "ci-failed": ("Review/PR", "CI failed", "failed"),
@@ -27,6 +29,8 @@ PHASE_DEFAULTS = {
     "blocked": ("Review/PR", "Blocked", "blocked"),
     "done": ("Review/PR", "Done evidence pending", "succeeded"),
 }
+# These presets change operational state, never the model-selected work stage.
+OPERATIONAL_PHASES = {"needs-operator", "runner-merge-pending", "ci-failed", "validation-failed", "blocked", "done"}
 TIMESTAMP_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})$")
 PR_URL_RE = re.compile(r"^https://github\.com/[^/]+/[^/]+/pull/(\d+)$")
 
@@ -43,7 +47,7 @@ def normalize_single_line(value: str | None) -> str:
 
 
 def format_lane(value: str | None) -> str:
-    return "Implementation" if value == "Coding" else (value or "Implementation")
+    return {"Coding": "Implementation", "QA": "Validation", "Review/PR": "Delivery", "Integrate": "Delivery"}.get(value, value or "Implementation")
 
 
 def timestamp() -> str:
@@ -433,6 +437,8 @@ def apply_transition(args, kanban_path, before_write=None, *, writer_state=None)
     transition = parse_transition(args)
     metadata = read_metadata(kanban_path, bookkeeping=args.bookkeeping)
     previous_lane = metadata["currentLane"]
+    if args.phase in OPERATIONAL_PHASES:
+        transition = Transition(previous_lane, transition.substate, transition.run_state)
     at = canonical_timestamp(args.timestamp)
     if args.bookkeeping:
         if (args.lane is not None and args.lane != previous_lane) or (
