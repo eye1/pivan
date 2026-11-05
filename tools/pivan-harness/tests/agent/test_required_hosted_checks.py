@@ -16,6 +16,8 @@ PR = dict(number=42, url="https://github.com/example/fixture/pull/42", state="OP
 
 
 class Provider:
+    completion_context = 'Required CI'
+
     def __init__(self, mode="success", workflow=False, repository="example/fixture"):
         self.repository, self.mode, self.workflow, self.calls = repository, mode, workflow, []
         self.pr = {**copy.deepcopy(PR), "url": f"https://github.com/{repository}/pull/42"}
@@ -61,7 +63,7 @@ class Provider:
 
     def setup(self):
         from saved_ci_fixtures import record
-        checks = [dict(context='Required CI', appId=15368 if self.workflow else 1)]
+        checks = [dict(context=self.completion_context, appId=15368 if self.workflow else 1)]
         if self.mode == 'legacy': checks = [dict(context='Required CI', statusCreatorId=7)]
         if self.mode == 'empty': checks = []
         return record(self.repository, self.pr['baseRefName'], checks=checks)

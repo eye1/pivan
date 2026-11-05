@@ -14,6 +14,8 @@ def test_confirmed_foreground_delivery_closes_with_base_ci_still_pending(complet
     source = tmp_path / "source"
     source.mkdir()
     git = Fixture(source)
+    monkeypatch.setenv('PIVAN_WORKSPACE_ROOT', str(git.task.parents[2]))
+    monkeypatch.setenv('PIVAN_TASK_PATH', str(git.task))
     pr = {**PR, "headRefOid": git.head}
     state = dict(pr)
     calls = []
