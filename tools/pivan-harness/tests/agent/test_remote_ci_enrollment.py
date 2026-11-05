@@ -131,6 +131,26 @@ def test_registration_refuses_identical_bytes_in_replaced_directory():
         assert json.loads(path.read_text())["remoteCi"]["activeRequests"][0]["requiredChecks"] == ["Node"]
 
 
+def test_retired_noop_receipt_also_refuses_replaced_directory():
+    with tempfile.TemporaryDirectory() as tmp:
+        task = fixtures.RemoteCiRegistrationTests().make_task(Path(tmp))
+        path = task / "kanban.json"
+        request = base(task)
+        def replacement(*_):
+            original = path.read_bytes()
+            task.rename(task.with_name(task.name + "-retained"))
+            task.mkdir()
+            path.write_bytes(original)
+            return request["requestId"]
+        with patch.object(mod, "retired_request_id", side_effect=replacement):
+            try:
+                mod.upsert_request(path, request)
+            except SystemExit as error:
+                assert "task directory changed" in str(error)
+            else:
+                assert False, "retired receipt escaped canonical target identity"
+
+
 def test_actual_observer_reconciles_base_without_resetting_existing_observation():
     with tempfile.TemporaryDirectory() as tmp:
         task = fixtures.RemoteCiRegistrationTests().make_task(Path(tmp))

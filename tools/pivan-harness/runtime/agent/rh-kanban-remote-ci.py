@@ -446,6 +446,9 @@ def _upsert_request(kanban_path: Path, request: dict[str, Any]) -> dict[str, Any
         raise SystemExit("remoteCi.activeRequests must be an array")
     request, retired = enroll_request(metadata, request)
     if retired:
+        current_target = kanban_path.parent.stat(follow_symlinks=False)
+        if (current_target.st_dev, current_target.st_ino) != target_identity:
+            raise SystemExit("refusing retired enrollment receipt: task directory changed during registration")
         if kanban_path.read_text() != original_text:
             raise SystemExit(f"refusing to overwrite concurrently changed kanban.json: {kanban_path}")
         return {"changed": False, "requestId": request["requestId"], "kanban": str(kanban_path), "resolved": True}
