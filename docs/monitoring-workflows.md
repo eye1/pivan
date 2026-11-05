@@ -215,6 +215,15 @@ Done cannot manufacture this handoff. Task Details shows facts, not delegation
 controls. Genuine chat/CLI inspect/revoke remains available for legacy controls
 and current handoffs; normal Stop/Pause remains unchanged.
 
+The shared merge-only evaluator also supports the reviewed trainer repository's
+PR/main Validate topology, with exact current run/attempt/job/app/source proof and
+explicit non-PR nightly applicability. See [repository-aware coverage](pivan-harness-cli.md#foreground-pr-merge-and-primary-sync)
+for supported identities and refusal diagnostics. Provider-required contexts stay
+additive. A failed or unknown trainer scope cannot acquire a pending-only handoff;
+an acknowledged handoff re-evaluates the same fresh policy before execution. This
+changes neither observer history nor handoff authority, and source delivery alone
+does not update installed participants.
+
 Use `pivan-harness task-merge <task> inspect --request-id <id>`, then `handoff`
 with `--request-id <id> --repository <owner/name> --pr <n> --head <sha> --base
 <branch> --generation <n> --pending-refusal <actual-foreground-refusal>`.

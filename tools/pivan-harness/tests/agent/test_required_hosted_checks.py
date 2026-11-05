@@ -86,13 +86,21 @@ class Provider:
     *[(name, "failed") for name in ("failure", "cancelled", "timed_out", "action_required", "skipped", "neutral")],
     *[(name, "unknown") for name in ("api", "stale", "malformed", "truncated-tree", "truncated-checks")]])
 def test_same_provider_matrix_at_both_merge_entrypoints(tmp_path, monkeypatch, capsys, mode, state):
-    provider = Provider(mode)
+    exercise_merge_entrypoints(tmp_path, monkeypatch, capsys, Provider(mode), state)
+
+
+def exercise_merge_entrypoints(tmp_path, monkeypatch, capsys, provider, state):
+    repository = getattr(provider, "repository", "example/fixture")
     # Real foreground main with a disposable Git root; only provider I/O replaced.
     (tmp_path / "git").mkdir()
     fixture = Fixture(tmp_path / "git")
-    current = {**PR, "headRefOid": fixture.head}
-    provider.pr["headRefOid"] = fixture.head
-    provider.base = no_workflows(provider.pr)
+    fixture.git(fixture.primary, "remote", "set-url", "origin", f"https://github.com/{repository}.git")
+    current = {**provider.pr, "headRefOid": fixture.head}
+    if repository == "example/fixture":
+        provider.pr["headRefOid"] = fixture.head
+        provider.base = no_workflows(provider.pr)
+    else:
+        provider.rebind_head(fixture.head)
     calls = []
     actual_run = POLICY.run
     def foreground(args, cwd, **kwargs):
@@ -112,12 +120,16 @@ def test_same_provider_matrix_at_both_merge_entrypoints(tmp_path, monkeypatch, c
     assert (code == 0) == (state == "success")
     assert sum(call[1:3] == ["pr", "merge"] for call in calls) == (state == "success")
 
+    # Each entrypoint observes the same race from its own fresh discovery.
+    if hasattr(provider, "detail_reads"):
+        provider.detail_reads = 0
     # Real delayed processing with real task/control identity and the same evidence.
     path = tmp_path / "epics/E0005-fixture/T1230-fixture/kanban.json"
     path.parent.mkdir(parents=True)
-    request = mod.build_request(kanban_path=path, owner="example", name="fixture", repo_label="fixture", kind="feature",
+    owner, name = repository.split("/")
+    request = mod.build_request(kanban_path=path, owner=owner, name=name, repo_label=name, kind="feature",
         workflow={"name": "CI", "path": None, "id": None}, required_checks=[], target_branch="feature",
-        target_ref="refs/heads/feature", required_sha=fixture.head, pull_request={"number": 42, "url": PR["url"]},
+        target_ref="refs/heads/feature", required_sha=fixture.head, pull_request={"number": 42, "url": current["url"]},
         registered_at="2026-11-04T00:00:00Z", state="merge-pending")
     request["mergeDelegation"] = {"state": "granted", "headSha": fixture.head, "baseBranch": "main", "version": 1}
     data = canonical()
@@ -139,6 +151,10 @@ def test_same_provider_matrix_at_both_merge_entrypoints(tmp_path, monkeypatch, c
     assert len(effects) == (state == "success")
     if effects:
         assert effects[0][-2:] == ["--match-head-commit", fixture.head]
+    if repository != "example/fixture" and state == "success":
+        assert report["merge"]["hostedChecks"]["policy"] == "trainer-pr-v1"
+        assert report["merge"]["hostedChecks"]["run"] == 20
+        assert report["merge"]["hostedChecks"]["attempt"] == 2
 
 
 def test_workflow_scope_conditional_na_and_optional_failure():

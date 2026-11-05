@@ -1,7 +1,7 @@
 """Fresh merge-only GitHub requirements; never alarm/history or publication proof.
 
-Supported declared coverage is the reviewed Pivan push workflow/classifier. Other
-workflow topologies refuse until supported, rather than guessing from rollup names.
+Supported coverage is reviewed Pivan push/classifier or repository-bound trainer
+PR validation. Other topologies refuse, never guessing from rollup names.
 A complete tree with no workflows provides an explicit hosted N/A basis.
 """
 from __future__ import annotations
@@ -130,11 +130,139 @@ def check_result(items, name, pending, failed):
         refuse("unknown required check result: " + name)
 
 
+TRAINER_REPOSITORY = "codexa-bh/ai-garmin-trainer"
+TRAINER_INPUTS = {
+    ".github/workflows/ci.yml": "660dd8cdacd8e2a73d1605b8995a1ecc37e592cc",
+    ".github/workflows/nightly-macos.yml": "c3670e0dfe75fcd7b8883594f8ce7e0b1cd0ea14",
+}
+
+
+def trainer_repository(value):
+    return (isinstance(value, dict) and value.get("id") == 1337209032
+            and str(value.get("full_name", "")).lower() == TRAINER_REPOSITORY)
+
+
+def trainer_pull(query, prefix, pr):
+    """REST identity adds source repository proof absent from caller rollups."""
+    pull = query(["api", f"{prefix}/pulls/{pr['number']}"])
+    if not isinstance(pull, dict):
+        refuse("trainer PR identity unavailable")
+    head, base = pull.get("head") or {}, pull.get("base") or {}
+    if (pull.get("number") != pr["number"] or pull.get("state") != "open"
+            or str(pull.get("html_url", "")).lower() != str(pr["url"]).lower()
+            or head.get("sha") != pr["headRefOid"] or head.get("ref") != pr["headRefName"]
+            or base.get("ref") != "main" or pr["baseRefName"] != "main"
+            or not trainer_repository(head.get("repo")) or not trainer_repository(base.get("repo"))):
+        refuse("trainer current PR/head/base/source identity mismatch; forks unsupported")
+    return pull
+
+
+def trainer_run_identity(run, pr, workflow):
+    if (not isinstance(run, dict) or type(run.get("id")) is not int or run["id"] <= 0
+            or run.get("workflow_id") != workflow["id"] or run.get("path") != workflow["path"]
+            or run.get("event") != "pull_request" or run.get("head_sha") != pr["headRefOid"]
+            or run.get("head_branch") != pr["headRefName"]
+            or not trainer_repository(run.get("repository")) or not trainer_repository(run.get("head_repository"))
+            or type(run.get("check_suite_id")) is not int or run["check_suite_id"] <= 0
+            or type(run.get("run_attempt")) is not int or run["run_attempt"] <= 0):
+        refuse("trainer workflow/run/attempt/source identity mismatch; synthetic heads unsupported")
+    links = run.get("pull_requests")
+    if not isinstance(links, list):
+        refuse("trainer run PR relationship unavailable")
+    if links:
+        if len(links) != 1 or not isinstance(links[0], dict):
+            refuse("ambiguous trainer run PR relationship")
+        link = links[0]
+        head, base = link.get("head") or {}, link.get("base") or {}
+        if (link.get("number") != pr["number"] or head.get("sha") != pr["headRefOid"]
+                or head.get("ref") != pr["headRefName"] or base.get("ref") != "main"
+                or (head.get("repo") or {}).get("id") != 1337209032
+                or (base.get("repo") or {}).get("id") != 1337209032):
+            refuse("trainer run PR/head/base relationship mismatch")
+
+
+def trainer_coverage(query, repository, pr, inputs, workflows, pending, failed):
+    # Whole reviewed topology: nightly has schedule/manual only, not a broad
+    # filename exemption. Any changed/added/removed workflow needs review.
+    if workflows != TRAINER_INPUTS.keys() or any(inputs[path] != sha for path, sha in TRAINER_INPUTS.items()):
+        refuse("unsupported trainer declared workflow scope/inputs; inspect before merge")
+    prefix = "repos/" + repository
+    trainer_pull(query, prefix, pr)
+    workflow = query(["api", f"{prefix}/actions/workflows/ci.yml"])
+    if (not isinstance(workflow, dict) or type(workflow.get("id")) is not int or workflow["id"] <= 0
+            or workflow.get("path") != ".github/workflows/ci.yml" or workflow.get("state") != "active"):
+        refuse("trainer workflow identity unavailable")
+    query_string = urlencode({"head_sha": pr["headRefOid"], "branch": pr["headRefName"], "event": "pull_request"})
+    endpoint = f"{prefix}/actions/workflows/ci.yml/runs?{query_string}"
+    runs = pages(query, endpoint, "workflow_runs")
+    evidence = {"policy": "trainer-pr-v1", "checks": ["Validate"],
+                "notApplicable": ["nightly-macos.yml: reviewed schedule/manual-only workflow, not PR coverage"]}
+    if not runs:
+        pending.append("Validate (current PR workflow missing)")
+        return evidence
+    run = max(runs, key=lambda item: item["id"])
+    trainer_run_identity(run, pr, workflow)
+    if not run["pull_requests"]:
+        # GitHub private-repository runs can omit PR links (observed in PR145).
+        # Prove one same-repository PR for this source head/branch. Combined with
+        # pull_request event and the pinned *main-only* trigger this proves the
+        # target, without equating a synthetic merge SHA with the source head.
+        associated = pages(query, f"{prefix}/commits/{pr['headRefOid']}/pulls")
+        relevant = [item for item in associated
+                    if (item.get("head") or {}).get("sha") == pr["headRefOid"]
+                    and (item.get("head") or {}).get("ref") == pr["headRefName"]
+                    and (item.get("base") or {}).get("ref") == "main"]
+        if len(relevant) != 1 or relevant[0].get("number") != pr["number"]:
+            refuse("trainer run source head has missing/ambiguous PR association")
+        for side in ("head", "base"):
+            if not trainer_repository((relevant[0].get(side) or {}).get("repo")):
+                refuse("trainer associated PR repository mismatch")
+    fields = ("id", "workflow_id", "check_suite_id", "head_sha", "head_branch", "event", "path",
+              "run_attempt", "repository", "head_repository", "pull_requests")
+    fresh = query(["api", f"{prefix}/actions/runs/{run['id']}"])
+    if not isinstance(fresh, dict) or any(fresh.get(field) != run.get(field) for field in fields):
+        refuse("trainer workflow changed during merge evaluation")
+    evidence.update(run=run["id"], attempt=run["run_attempt"])
+    if fresh.get("status") != "completed":
+        if fresh.get("status") not in {"queued", "pending", "in_progress", "waiting", "requested"}:
+            refuse("unknown trainer workflow status")
+        pending.append("Validate (current PR attempt pending)")
+        return evidence
+    if fresh.get("conclusion") != "success":
+        failed.append("trainer CI (" + str(fresh.get("conclusion")) + ")")
+    jobs = pages(query, f"{prefix}/actions/runs/{run['id']}/attempts/{run['run_attempt']}/jobs", "jobs")
+    for job in jobs:
+        if (job.get("run_id") != run["id"] or job.get("head_sha") != pr["headRefOid"]
+                or job.get("run_attempt") != run["run_attempt"] or job.get("name") != "Validate"):
+            refuse("trainer mixed workflow/job/head/current-attempt evidence")
+        if job.get("check_run_url") != f"https://api.github.com/{prefix}/check-runs/{job['id']}":
+            refuse("trainer job check source mismatch")
+        check = query(["api", f"{prefix}/check-runs/{job['id']}"])
+        if (not isinstance(check, dict) or any(check.get(key) != job.get(key) for key in
+                ("id", "name", "head_sha", "status", "conclusion"))
+                or (check.get("app") or {}).get("id") != 15368
+                or (check.get("app") or {}).get("slug") != "github-actions"
+                or (check.get("check_suite") or {}).get("id") != run["check_suite_id"]
+                or check.get("details_url") != f"https://github.com/{repository}/actions/runs/{run['id']}/job/{job['id']}"):
+            refuse("trainer Validate check/app/suite/run identity mismatch")
+    check_result(jobs, "Validate", pending, failed)
+    settled = query(["api", f"{prefix}/actions/runs/{run['id']}"])
+    if not isinstance(settled, dict) or any(settled.get(key) != fresh.get(key) for key in (*fields, "status", "conclusion")):
+        refuse("trainer current workflow attempt changed during job discovery")
+    latest = pages(query, endpoint, "workflow_runs")
+    if not latest or max(latest, key=lambda item: item["id"]) != run:
+        refuse("trainer latest workflow changed during job discovery")
+    trainer_pull(query, prefix, pr)
+    return evidence
+
+
 def declared_coverage(query, repository, pr, inputs, pending, failed):
     prefix = "repos/" + repository
     workflows = {path for path in inputs if path.startswith(".github/workflows/") and path.endswith((".yml", ".yaml"))}
     if not workflows:
         return {"notApplicable": ["complete current-head tree declares no hosted workflows"], "checks": []}
+    if repository.lower() == TRAINER_REPOSITORY:
+        return trainer_coverage(query, repository.lower(), pr, inputs, workflows, pending, failed)
     optional = {
         ".github/workflows/memory-analysis.yaml": "56b874650b6f71db26da130f56bee54db73b4648",
         ".github/workflows/nightly-macos-validation.yaml": "9433dde83f9fcad39f66e354f8926536adb25cb3",
@@ -222,7 +350,8 @@ def evaluate(query, repository, pr):
                     # older raw outcomes without deleting provider history.
                     matches.append(max(legacy, key=lambda item: item["id"]))
                 declared_na = (
-                    name in evidence.get("notApplicable", []) and evidence.get("run")
+                    evidence.get("policy") != "trainer-pr-v1"
+                    and name in evidence.get("notApplicable", []) and evidence.get("run")
                     and len(matches) == 1 and matches[0].get("status") == "completed"
                     and matches[0].get("conclusion") == "skipped"
                     and (matches[0].get("app") or {}).get("slug") == "github-actions"
@@ -237,5 +366,5 @@ def evaluate(query, repository, pr):
         if pending:
             return {**evidence, "state": "pending", "reason": "required status checks pending: " + ", ".join(pending)}
         return {**evidence, "state": "success", "reason": "all applicable exact-current-head required hosted checks succeeded"}
-    except (RuntimeError, KeyError, TypeError, ValueError) as exc:
+    except (RuntimeError, KeyError, TypeError, ValueError, AttributeError) as exc:
         return {"state": "unknown", "reason": "required hosted scope/evidence unavailable: " + str(exc)}
