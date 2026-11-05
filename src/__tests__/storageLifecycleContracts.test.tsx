@@ -86,7 +86,7 @@ it("keeps old within-policy cached measurements honest, sorted and passive witho
     .closest(".storage-usage-row")!;
   expect(main.querySelector(".storage-usage-value")).toHaveAttribute(
     "title",
-    "Oldest sample: calculated 12 hours ago; mixed-age root estimates",
+    "Oldest sample: calculated 12 hours ago",
   );
   expect(view.container.querySelectorAll("dt small")).toHaveLength(0);
   expect(view.container.querySelector(".storage-usage-heading")).toHaveTextContent(/^Storage$/);
@@ -130,6 +130,25 @@ it("does not label a future versioned measurement as freshly calculated", () => 
     "title",
     "Measurement clock changed; age uncertain",
   );
+  const historical = structuredClone(changed);
+  historical.categories[0].observedAt = Date.now() - 1_000;
+  historical.categories[0].provenance = {
+    ...historical.categories[0].provenance!,
+    clockUncertain: false,
+    historicalRoots: 1,
+  };
+  act(() => publish(value, historical));
+  expect(view.container.querySelector(".storage-usage-value")).toHaveAttribute(
+    "title",
+    "Historical sample awaiting verification",
+  );
+  const unknown = structuredClone(historical);
+  unknown.categories[0].allocatedBytes = null;
+  unknown.categories[0].provenance!.clockUncertain = true;
+  act(() => publish(value, unknown));
+  const main = screen.getByLabelText("Main repos: Not measured");
+  expect(main).not.toHaveAttribute("aria-description");
+  expect(main.querySelector(".storage-usage-value")).not.toHaveAttribute("title");
 });
 function observation(): JobObservation {
   return {
