@@ -19,6 +19,7 @@
         "src/storage_usage/scan/incremental/roots/accounting.rs",
         "src/storage_usage/scan/incremental/roots/catalog.rs",
         "src/storage_usage/scan/incremental/roots/cache.rs",
+        "src/storage_usage/scan/incremental/roots/cache/codec.rs",
         "src/storage_usage/scan/incremental/roots/policy.rs"
       ]
     },
@@ -32,6 +33,9 @@
         "src/storage_usage/scan/incremental/roots/tests.rs",
         "src/storage_usage/scan/incremental/roots/tests/recovery.rs",
         "src/storage_usage/scan/incremental/roots/tests/diagnostics.rs",
+        "src/storage_usage/scan/incremental/roots/tests/checkpoints.rs",
+        "src/storage_usage/scan/incremental/roots/cache/tests.rs",
+        "src/storage_usage/scan/incremental/roots/cache/codec/tests.rs",
         "src/storage_usage/scan/incremental/tests/localized.rs"
       ]
     },

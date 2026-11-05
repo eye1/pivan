@@ -74,6 +74,19 @@ def test_actual_generated_packet_exercises_behavior_before_final_integration(pac
     assert "Actual compatibility/provider integration-candidate" in spec
 
 
+def test_generated_repair_keeps_pending_delivery_unfinished_without_operator_exception(packet):
+    checklist = text(packet, "checklist.md")
+    spec = text(packet)
+    assert checklist.index("Confirm every required delivery PR merged") < checklist.index("Sweep this task")
+    assert "unless the operator explicitly accepts this particular unfinished delivery" in checklist
+    assert "pending-only handoff leaves this task unfinished" in checklist
+    assert "rh-task/SKILL.md#delivery-before-agent-completion" in spec
+    assert "Only explicit operator acceptance" in spec
+    assert "autonomy, Start, actor attribution and runner acknowledgment are not acceptance" in spec
+    assert "end the session without polling or promising automatic close" in spec
+    assert "no runtime finalizer admission or original-task rewrite" in spec
+
+
 def test_test_only_repair_has_nonvisual_sufficiency_without_routine_assembly(packet):
     spec = text(packet)
     assert "test-only" in spec

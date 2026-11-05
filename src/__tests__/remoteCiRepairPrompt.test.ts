@@ -90,6 +90,11 @@ describe("retained Remote CI diagnostic asset", () => {
       expect(prompt).toContain("stable current PR head, not a mandatory stage machine");
       expect(prompt).toContain("same-code launcher refusal is layer-specific");
       expect(prompt).toContain("required hosted success on the resulting current head");
+      expect(prompt).toContain("rh-task/SKILL.md#delivery-before-agent-completion");
+      expect(prompt).toMatch(
+        /every required repair delivery PR merged[\s\S]*only explicit operator acceptance/,
+      );
+      expect(prompt).toContain("handoff leaves the repair task unfinished");
     },
   );
 

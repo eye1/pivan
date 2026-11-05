@@ -126,14 +126,10 @@ export function CockpitContextComposition({ sample }: { sample?: ContextComposit
           ? "Stale · read unavailable"
           : null;
   const status = projection
-    ? sample?.state === "stale"
-      ? null
-      : sample?.state === "unavailable"
-        ? "Read unavailable"
-        : freshness
-    : sample?.state === "updating"
-      ? "Unavailable · Updating"
-      : "Unavailable";
+    ? sample?.state === "unavailable"
+      ? "Read unavailable"
+      : null
+    : "Unavailable";
   const grouped = groupContextDisplay(projection?.segments ?? []);
   const legend: { id: ContextDisplayId | "unavailable"; value: string; detail: string }[] =
     projection
@@ -166,7 +162,9 @@ export function CockpitContextComposition({ sample }: { sample?: ContextComposit
       ]
         .filter(Boolean)
         .join(" ")
-    : (status ?? "Unavailable");
+    : sample?.state === "updating"
+      ? "Unavailable · Updating"
+      : "Unavailable";
   const descriptions = legend.map(({ id, value, detail }) => ({
     id,
     text: `${CATEGORY_LABELS[id]} · ${value}${detail}`,

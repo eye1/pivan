@@ -104,9 +104,15 @@ Done never create a delayed merge handoff; only an acknowledged exact live-sessi
 handoff transfers a pending-only effect. Current Stop/Pause and independent safety,
 provider, ownership and human gates still bind their affected actions.
 
-Completion is an attributed operator/authorized-session judgment, not worker/test/
-provider certification. Preserve adverse facts and explicitly dispose accepted
-unfinished work; it grants no merge/start/deploy/cleanup. Report incompatible older
+Completion capability is an attributed operator/authorized-session judgment, not worker/test/
+provider certification. [Agent policy](../src-tauri/harness-skills/.agents/skills/rh-task/SKILL.md#delivery-before-agent-completion)
+requires all agreed delivery PRs confirmed merged and remaining work complete before
+ordinary close. Only explicit operator acceptance permits this particular unfinished
+delivery; autonomy, Start, attribution and a pending-only handoff are not acceptance.
+A session may end while its task stays unfinished, without polling or an automatic
+close promise. Legitimate no-PR tasks gain no PR requirement; ordinary merge does not
+require waiting for post-merge main CI or installed/released proof. Preserve adverse
+facts and genuine exception/disposition; Done grants no merge/start/deploy/cleanup. Report incompatible older
 participants without patching installed files or fabricating evidence. Source
 delivery does not install behavior or authorize operator-app restart.
 

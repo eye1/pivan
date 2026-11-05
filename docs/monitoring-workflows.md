@@ -222,7 +222,12 @@ Native admission binds the live task directory/inode, run, RPC and exact transcr
 under existing exclusive worker admission. Fresh preflight and exact Kanban Resume
 are supported; unbound/planning/foreign/stale/switched sessions are refused.
 No operator-message reference is synthesized. Acknowledged means durable ownership
-of one pending effect, never successful merge/tests. Refused means native admission
+of one pending effect, never successful merge/tests or task completion. Under
+[agent completion policy](../src-tauri/harness-skills/.agents/skills/rh-task/SKILL.md#delivery-before-agent-completion),
+keep the task unfinished in Review/PR / Runner merge pending until every required
+delivery PR is confirmed merged, unless the operator explicitly accepts this
+particular unfinished delivery. End the session without polling when no authorized
+work remains; no automatic close is promised or introduced. Refused means native admission
 did not submit; unknown retains the submission identity and must be reconciled
 through exact control/history and retained outcome, never blindly resubmitted.
 
@@ -347,8 +352,11 @@ The finalizer preserves the current scheduler and existing history, including fa
 outcomes; it neither synthesizes success nor classifies CI-only exemptions. Tests,
 open PRs and failed/pending monitoring remain independently reported obligations.
 
-The session owns appropriate validation and explains explicitly accepted unfinished
-delivery. Completion does not clear Stop/Pause, questions or action authority, and no
+The session owns appropriate validation. Only explicit operator acceptance permits
+agent completion with this particular unfinished delivery; otherwise all agreed
+delivery PRs must be confirmed merged and remaining work complete. Runtime attributed
+completion is unchanged, not agent self-exception authority. Record the genuine
+exception/source and obligations; post-merge main monitoring remains asynchronous. Completion does not clear Stop/Pause, questions or action authority, and no
 native notification/observer grants repair, reopen or resume consent. Checked merge,
 explicit hosted replacement coverage and protection/review controls remain separate.
 Record reliance on hosted coverage with the existing hosted-ci action controls, never

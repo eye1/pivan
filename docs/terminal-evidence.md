@@ -11,6 +11,17 @@ Original failed/open/unknown observations, unchecked work, pending next actions 
 actual worker outcomes survive. The session must explain accepted unfinished delivery;
 Done is neither a passing-test certificate nor a merged-PR claim.
 
+This describes **runtime capability**, not permission for an agent to self-accept
+unfinished delivery. [Agent completion policy](../src-tauri/harness-skills/.agents/skills/rh-task/SKILL.md#delivery-before-agent-completion)
+requires current confirmation that every agreed delivery PR merged and remaining
+agreed work is complete, unless the operator explicitly accepts this particular
+unfinished delivery. Record that genuine decision/source and obligations; autonomy,
+Start, actor attribution, structural inspection and pending-only handoff do not
+supply it. A session may end while its task stays unfinished. No PR-state admission,
+rationale parser, report requirement or automatic post-merge closer is added.
+Legitimate no-PR tasks gain no PR requirement; ordinary merge need not wait for
+post-merge main CI, installation or release. Independent task-specific gates remain.
+
 `kanban-terminal-state` is now read-only structural inspection, not admission. Its
 legacy `RESULT: close-eligible` spelling means supported saved representation only.
 The finalizer does not call it. Frontend handoff records no longer classify prose or

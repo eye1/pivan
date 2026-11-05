@@ -1,5 +1,7 @@
 //! Scope-bound derived data only. Two atomic slots retain a valid previous
 //! generation even if the final directory sync fails. No cached path is authority.
+#[cfg(test)]
+mod tests;
 use super::{
     aggregate, open_at, pin, Directory, Node, PhysicalIdentity, Record, MAX_PATH, MAX_ROOTS,
     MAX_ROOT_PATH_BYTES,
@@ -16,10 +18,11 @@ use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
-const MAX_PAYLOAD: usize = 8 * 1024 * 1024;
+mod codec;
+use codec::MAX_PAYLOAD;
 const MAX_FILES: usize = 4; // two slots per scope, two warm scopes
 const HEADER: usize = 48;
-const MAGIC: &[u8; 8] = b"PIVST001";
+const MAGIC: &[u8; 8] = b"PIVST002";
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct Scope {
@@ -31,40 +34,6 @@ struct Scope {
     workspace_identity: PhysicalIdentity,
     repositories: Option<(PathBuf, Option<PhysicalIdentity>)>,
     worktrees: Option<(PathBuf, Option<PhysicalIdentity>)>,
-}
-#[derive(Serialize, Deserialize)]
-struct Checkpoint {
-    scope: Scope,
-    #[serde(deserialize_with = "records")]
-    records: BTreeMap<String, Record>,
-}
-fn records<'de, D: serde::Deserializer<'de>>(d: D) -> Result<BTreeMap<String, Record>, D::Error> {
-    struct Roots;
-    impl<'de> serde::de::Visitor<'de> for Roots {
-        type Value = BTreeMap<String, Record>;
-        fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-            f.write_str("a bounded storage-root map")
-        }
-        fn visit_map<A: serde::de::MapAccess<'de>>(
-            self,
-            mut values: A,
-        ) -> Result<Self::Value, A::Error> {
-            let mut out = BTreeMap::new();
-            while let Some(key) = values.next_key::<String>()? {
-                if out.len() >= MAX_ROOTS || key.len() > 80 || out.contains_key(&key) {
-                    return Err(serde::de::Error::custom("storage root bound or duplicate"));
-                }
-                out.insert(key, values.next_value()?);
-            }
-            Ok(out)
-        }
-    }
-    d.deserialize_map(Roots)
-}
-#[derive(Serialize)]
-struct CheckpointRef<'a> {
-    scope: &'a Scope,
-    records: &'a BTreeMap<String, Record>,
 }
 #[cfg(not(test))]
 #[derive(Default)]
@@ -98,6 +67,12 @@ impl Faults {
         }
     }
 }
+struct SlotHeader {
+    file: File,
+    bytes: [u8; HEADER],
+    payload_size: usize,
+}
+
 pub(super) struct Cache {
     directory: File,
     path: PathBuf,
@@ -136,25 +111,6 @@ fn file_at(directory: &File, name: &CString, flags: i32) -> std::io::Result<File
         return Err(std::io::Error::other("unsafe derived cache file"));
     }
     Ok(file)
-}
-struct Bounded(Vec<u8>);
-impl Write for Bounded {
-    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
-        if self.0.len().saturating_add(b.len()) > MAX_PAYLOAD {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::FileTooLarge,
-                "cache payload bound",
-            ));
-        }
-        self.0.try_reserve(b.len()).map_err(|_| {
-            std::io::Error::new(std::io::ErrorKind::OutOfMemory, "cache allocation bound")
-        })?;
-        self.0.extend_from_slice(b);
-        Ok(b.len())
-    }
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
-    }
 }
 impl Cache {
     pub(super) fn open(
@@ -211,7 +167,7 @@ impl Cache {
         let directory = open_at(parent.as_raw_fd(), &child).map_err(|_| "cache-unavailable")?;
         let node = Node::file(&directory).map_err(|_| "cache-unavailable")?;
         let scope = Scope {
-            version: 1,
+            version: 2,
             semantics: 1,
             scratch: "physical-v1".into(),
             admission_policy: "physical-checkout-depth-1-2/root-remainders-v1".into(),
@@ -252,8 +208,8 @@ impl Cache {
     fn slot_name(&self, slot: usize) -> Result<CString, &'static str> {
         CString::new(format!("{}.{slot}.cache", self.base)).map_err(|_| "cache-unavailable")
     }
-    fn read_slot(&self, slot: usize) -> Result<Option<(u64, Vec<u8>)>, &'static str> {
-        let file = match file_at(&self.directory, &self.slot_name(slot)?, libc::O_RDONLY) {
+    fn slot_header(&self, slot: usize) -> Result<Option<SlotHeader>, &'static str> {
+        let mut file = match file_at(&self.directory, &self.slot_name(slot)?, libc::O_RDONLY) {
             Ok(f) => f,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(_) => return Err("cache-unavailable"),
@@ -262,26 +218,58 @@ impl Cache {
         if size < HEADER as u64 || size > MAX_PAYLOAD as u64 + HEADER as u64 {
             return Err("cache-invalid");
         }
-        let mut bytes = Vec::new();
-        file.take(MAX_PAYLOAD as u64 + HEADER as u64 + 1)
-            .read_to_end(&mut bytes)
-            .map_err(|_| "cache-unavailable")?;
-        if bytes.len() != size as usize || &bytes[..8] != MAGIC {
-            return Err("cache-invalid");
-        }
-        let generation = u64::from_le_bytes(bytes[8..16].try_into().map_err(|_| "cache-invalid")?);
-        if digest(generation, &bytes[HEADER..]) != bytes[16..HEADER] {
-            return Err("cache-invalid");
-        }
-        Ok(Some((generation, bytes.split_off(HEADER))))
-    }
-    fn decode(&self, bytes: &[u8]) -> Result<BTreeMap<String, Record>, &'static str> {
-        let checkpoint: Checkpoint = serde_json::from_slice(bytes).map_err(|_| "cache-invalid")?;
-        if checkpoint.scope != self.scope || checkpoint.records.len() > MAX_ROOTS {
+        let mut header = [0; HEADER];
+        file.read_exact(&mut header).map_err(|_| "cache-invalid")?;
+        if &header[..8] != MAGIC {
             return Err("cache-incompatible");
         }
+        Ok(Some(SlotHeader {
+            file,
+            bytes: header,
+            payload_size: size as usize - HEADER,
+        }))
+    }
+    fn read_slot(&self, slot: usize) -> Result<Option<(u64, Vec<u8>)>, &'static str> {
+        let Some(SlotHeader {
+            file,
+            bytes: header,
+            payload_size: size,
+        }) = self.slot_header(slot)?
+        else {
+            return Ok(None);
+        };
+        let mut bytes = Vec::new();
+        bytes
+            .try_reserve_exact(size + 1)
+            .map_err(|_| "cache-allocation-bound")?;
+        file.take(size as u64 + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|_| "cache-unavailable")?;
+        let generation = u64::from_le_bytes(header[8..16].try_into().map_err(|_| "cache-invalid")?);
+        if bytes.len() != size || digest(generation, &bytes) != header[16..HEADER] {
+            return Err("cache-invalid");
+        }
+        Ok(Some((generation, bytes)))
+    }
+    fn decode(
+        &self,
+        bytes: &[u8],
+        cancelled: &AtomicBool,
+    ) -> Result<BTreeMap<String, Record>, &'static str> {
+        let records = codec::decode(&self.scope, bytes, cancelled)?;
+        self.validate(&records, cancelled)?;
+        Ok(records)
+    }
+    fn validate(
+        &self,
+        records: &BTreeMap<String, Record>,
+        cancelled: &AtomicBool,
+    ) -> Result<(), &'static str> {
         let mut path_bytes = 0usize;
-        for (key, r) in &checkpoint.records {
+        for (key, r) in records {
+            if cancelled.load(Ordering::Acquire) {
+                return Err("cancelled");
+            }
             path_bytes = path_bytes.saturating_add(r.desc.path.capacity());
             if path_bytes > MAX_ROOT_PATH_BYTES {
                 return Err("cache-invalid");
@@ -333,27 +321,45 @@ impl Cache {
             }
         }
         aggregate(
-            checkpoint
-                .records
+            records
                 .iter()
                 .filter_map(|(k, r)| r.sample.as_ref().map(|s| (k.as_str(), s))),
         )?;
-        Ok(checkpoint.records)
+        Ok(())
     }
+    #[cfg(test)]
     pub(super) fn load(&mut self) -> Result<BTreeMap<String, Record>, &'static str> {
+        self.load_cancelled(&AtomicBool::new(false))
+    }
+    pub(super) fn load_cancelled(
+        &mut self,
+        cancelled: &AtomicBool,
+    ) -> Result<BTreeMap<String, Record>, &'static str> {
         self.bound()?;
         let mut candidates = Vec::new();
         let mut rejected = false;
         for slot in 0..2 {
-            match self.read_slot(slot) {
-                Ok(Some((generation, bytes))) => candidates.push((generation, bytes)),
+            match self.slot_header(slot) {
+                Ok(Some(SlotHeader { bytes: header, .. })) => {
+                    let generation =
+                        u64::from_le_bytes(header[8..16].try_into().map_err(|_| "cache-invalid")?);
+                    candidates.push((generation, slot));
+                }
                 Ok(None) => (),
                 Err(_) => rejected = true,
             }
         }
         candidates.sort_by_key(|(generation, _)| std::cmp::Reverse(*generation));
-        for (_, bytes) in candidates {
-            match self.decode(&bytes) {
+        // Only one payload and one decoded candidate are resident at a time.
+        for (_, slot) in candidates {
+            if cancelled.load(Ordering::Acquire) {
+                return Err("cancelled");
+            }
+            let decoded = self.read_slot(slot).and_then(|value| {
+                let (_, bytes) = value.ok_or("cache-invalid")?;
+                self.decode(&bytes, cancelled)
+            });
+            match decoded {
                 Ok(records) => {
                     if rejected {
                         eprintln!("Storage derived cache {}: rejected invalid data; using compatible checkpoint",&self.base[..12]);
@@ -361,6 +367,7 @@ impl Cache {
                     self.state = "loaded";
                     return Ok(records);
                 }
+                Err("cancelled") => return Err("cancelled"),
                 Err(_) => rejected = true,
             }
         }
@@ -374,6 +381,21 @@ impl Cache {
         } else {
             Ok(BTreeMap::new())
         }
+    }
+    #[cfg(test)]
+    pub(super) fn measure(&self, records: &BTreeMap<String, Record>) {
+        let cancelled = AtomicBool::new(false);
+        let start = Instant::now();
+        let bytes = codec::encode(&self.scope, records, &cancelled).unwrap();
+        let encode = start.elapsed().as_micros();
+        let start = Instant::now();
+        let loaded = self.decode(&bytes, &cancelled).unwrap();
+        let decode = start.elapsed().as_micros();
+        assert_eq!(
+            serde_json::to_value(loaded).unwrap(),
+            serde_json::to_value(records).unwrap()
+        );
+        eprintln!("T1595 binary bytes={} capacity={} ceiling={} encode_us={} decode_us={} Record={} Sample={} Membership={} Node={}", bytes.len(), bytes.capacity(), MAX_PAYLOAD, encode, decode, std::mem::size_of::<Record>(), std::mem::size_of::<super::accounting::Sample>(), std::mem::size_of::<super::accounting::Membership>(), std::mem::size_of::<Node>());
     }
     pub(super) fn changed(&mut self) {
         self.pending = true;
@@ -428,7 +450,9 @@ impl Cache {
         let mut latest = None;
         for slot in 0..2 {
             if let Ok(Some((generation, bytes))) = self.read_slot(slot) {
-                if self.decode(&bytes).is_ok() && latest.is_none_or(|(old, _)| generation > old) {
+                if self.decode(&bytes, cancelled).is_ok()
+                    && latest.is_none_or(|(old, _)| generation > old)
+                {
                     latest = Some((generation, slot));
                 }
             }
@@ -437,18 +461,13 @@ impl Cache {
             .map_or(Some(1), |(old, _)| old.checked_add(1))
             .ok_or("cache-generation-bound")?;
         let slot = latest.map_or(0, |(_, slot)| 1 - slot);
-        let mut bytes = Bounded(Vec::new());
-        serde_json::to_writer(
-            &mut bytes,
-            &CheckpointRef {
-                scope: &self.scope,
-                records,
-            },
-        )
-        .map_err(|error| match error.io_error_kind() {
-            Some(std::io::ErrorKind::FileTooLarge) => "cache-payload-bound",
-            Some(std::io::ErrorKind::OutOfMemory) => "cache-allocation-bound",
-            _ => "cache-serialization",
+        let bytes = codec::encode(&self.scope, records, cancelled)?;
+        self.validate(records, cancelled).map_err(|e| {
+            if e == "cancelled" {
+                e
+            } else {
+                "cache-serialization"
+            }
         })?;
         // The global nonblocking lease excludes every other conforming writer.
         // Strongly named regular orphan temps can therefore be evicted safely.
@@ -471,8 +490,8 @@ impl Cache {
             self.fault("write")?;
             file.write_all(MAGIC)
                 .and_then(|_| file.write_all(&generation.to_le_bytes()))
-                .and_then(|_| file.write_all(&digest(generation, &bytes.0)))
-                .and_then(|_| file.write_all(&bytes.0))
+                .and_then(|_| file.write_all(&digest(generation, &bytes)))
+                .and_then(|_| file.write_all(&bytes))
                 .map_err(|_| "cache-write")?;
             self.fault("sync")?;
             file.sync_all().map_err(|_| "cache-sync")?;
@@ -512,6 +531,16 @@ impl Cache {
         let fresh = open_at(self.directory.as_raw_fd(), &c".".to_owned())
             .map_err(|_| "cache-write-error")?;
         let stream = Directory::new(&fresh).map_err(|_| "cache-write-error")?;
+        // Preserve this binding's v1 checkpoint through a failed v2 replacement.
+        // It remains a cold-rebuild namespace, not authoritative hydrated data.
+        let mut legacy_scope = self.scope.clone();
+        legacy_scope.version = 1;
+        let legacy =
+            Sha256::digest(serde_json::to_vec(&legacy_scope).map_err(|_| "cache-write-error")?)
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect::<String>();
+        let mut protected = 0;
         let mut groups: BTreeMap<String, (i64, Vec<CString>)> = BTreeMap::new();
         let mut entries = 0;
         while let Some(name) = stream.next().map_err(|_| "cache-write-error")? {
@@ -563,13 +592,17 @@ impl Cache {
             if text[..64] == self.base {
                 continue;
             }
+            if text[..64] == legacy {
+                protected += 1;
+                continue;
+            }
             let entry = groups.entry(text[..64].to_owned()).or_insert((0, vec![]));
             entry.0 = entry.0.max(m.atime().max(m.mtime()));
             entry.1.push(c);
         }
         let mut groups: Vec<_> = groups.into_values().collect();
         groups.sort_by_key(|(at, _)| *at);
-        let mut slots = groups.iter().map(|(_, names)| names.len()).sum::<usize>() + 2;
+        let mut slots = groups.iter().map(|(_, names)| names.len()).sum::<usize>() + 2 + protected;
         for (_, names) in groups {
             if slots <= MAX_FILES {
                 break;
@@ -582,22 +615,5 @@ impl Cache {
             }
         }
         Ok(())
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn payload_bound_is_distinct_from_serialization_and_stops_before_disk_writes() {
-        let mut payload = Bounded(Vec::new());
-        let value = "x".repeat(MAX_PAYLOAD);
-        let error = serde_json::to_writer(&mut payload, &value).unwrap_err();
-        assert_eq!(
-            error.io_error_kind(),
-            Some(std::io::ErrorKind::FileTooLarge)
-        );
-        assert!(payload.0.len() <= MAX_PAYLOAD);
     }
 }

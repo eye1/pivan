@@ -97,7 +97,7 @@ describe("dispatcher stage hierarchy and controls", () => {
       "Post-merge main CI stays registered asynchronous monitoring",
     );
     expect(stage(bundled, 3)).toContain("Only a pending-required-check-only refusal");
-    expect(stage(bundled, 3)).toContain("unknown requires exact control/outcome reconciliation");
+    expect(stage(bundled, 3)).toMatch(/[Uu]nknown requires exact control\/outcome reconciliation/);
     expect(stage(bundled, 3)).toContain(
       "A3, registration, observation and Done never create handoffs",
     );
@@ -167,6 +167,46 @@ describe("dispatcher stage hierarchy and controls", () => {
     expect(stage(prompt, 3)).toContain("exact current repository/PR/head/base");
     expect(stage(prompt, 3)).toContain("missing/unknown scope never prove success");
     expect(stage(prompt, 2)).toContain("Never skip/quarantine tests, weaken assertions");
+  });
+
+  // Instruction contracts, not a model simulation or provider/merge certificate.
+  it.each([
+    [
+      "merged delivery",
+      /confirm every PR required for the agreed delivery is merged using current provider facts[\s\S]*remaining task contract under saved gates/,
+    ],
+    [
+      "pending handoff",
+      /keep the task unfinished in Review\/PR \/ Runner merge pending[\s\S]*End the session without polling[\s\S]*no automatic close/,
+    ],
+    [
+      "failed or uncertain delivery",
+      /Open, failed, refused, unknown or closed-unmerged delivery remains unfinished/,
+    ],
+    ["multiple PRs", /One merged PR does not finish a multi-PR\/repository task/],
+    [
+      "operator exception",
+      /Only genuine explicit operator acceptance of this particular unfinished delivery[\s\S]*actual decision\/source, remaining obligations and disposition/,
+    ],
+    [
+      "no inferred exception",
+      /cannot self-accept[\s\S]*A3, Start\/autostart, no HITL gates, end-to-end instructions, runner acknowledgment, actor-name attribution or silence/,
+    ],
+    [
+      "legitimate no-PR task",
+      /Legitimate no-PR tasks assess their agreed deliverables without inventing a PR[\s\S]*explicit release\/deploy deliverables still bind/,
+    ],
+  ])("delivers the %s completion boundary through both render paths", async (_case, boundary) => {
+    const input = { task, metadata: null, runId: "delivery" };
+    const prompt = await renderWorkspaceSingleCardDispatcherPrompt(input);
+    expect(renderSingleCardDispatcherPrompt(input)).toBe(prompt);
+    expect(prompt).toMatch(boundary);
+    expect(stage(prompt, 5)).toContain("rh-task/SKILL.md#delivery-before-agent-completion");
+    expect(stage(prompt, 5)).toContain("runtime capability is unchanged");
+    expect(stage(prompt, 5)).toContain("waiting for post-merge main CI");
+    expect(stage(prompt, 5)).not.toContain(
+      "When the operator or authorized session accepts completion",
+    );
   });
 
   it("keeps task prohibitions and stops visible independently of unselected human gates", async () => {

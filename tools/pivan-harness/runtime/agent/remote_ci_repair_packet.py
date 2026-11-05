@@ -85,6 +85,7 @@ Urgently restore the verified selected Remote CI path and unblock dependent work
 
 - [ ] Commit/push reviewed feature changes and open/update ordinary PR with task backlink and task-linked CI under this task.
 - [ ] Record actual checked merge/check/provider state and remaining delivery owner/gates without polling to manufacture green.
+- [ ] Confirm every required delivery PR merged before ordinary agent close, unless the operator explicitly accepts this particular unfinished delivery; a pending-only handoff leaves this task unfinished.
 - [ ] Sweep this task, preserve original lifecycle/history, and finalize only under actual completion authority; leave resource disposal to the scheduler.
 
 ## Notes
@@ -116,6 +117,8 @@ Follow delivery-engineering/SKILL.md#early-smoke-and-stable-head-validation: ear
 
 {literal(facts)}
 ## Execution contract
+
+Apply rh-task/SKILL.md#delivery-before-agent-completion: ordinary agent close requires all agreed delivery PRs confirmed merged and remaining agreed work complete. Only explicit operator acceptance permits this particular unfinished delivery; autonomy, Start, actor attribution and runner acknowledgment are not acceptance. An exact pending-only handoff transfers one merge effect, not task completion; keep this task unfinished and end the session without polling or promising automatic close when no authorized work remains. Record genuine exceptions, obligations and adverse facts; no runtime finalizer admission or original-task rewrite follows.
 
 Follow AGENTS.md and canonical task/epic/repository workflow. Read the original linked checklist/plan/latest trace as provenance and current constraints only; do not activate or rewrite its lifecycle. Use this task's explicit source setup and own categorized scratch; verify actual ownership before edits, retaining mismatched/nonexclusive resources without upgrades. Use the focused repair and final validation contract above, preserving explicit repository requirements and current human/safety gates. Preserve failed/pending original provider facts; new PR/CI enrollment belongs here. Normal Start owns consent, claim and positive prompt acknowledgment; normal finalization owns only this task. No parallel repair lifecycle or direct-main source bypass.
 

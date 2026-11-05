@@ -376,4 +376,10 @@ skills and current task/epic/run gates. [Task PR](pivan-harness-cli.md#task-pr-s
 [monitoring](monitoring-workflows.md#exact-revocable-unattended-merge-t1230),
 [completion](terminal-evidence.md#attributed-completion-t1229) and
 [resource retention](task-scratch.md#automatic-terminal-task-retention) own their
-product contracts. CI observation, A3 and Done are not merge/launch/cleanup authority.
+product contracts. Under [agent completion policy](../src-tauri/harness-skills/.agents/skills/rh-task/SKILL.md#delivery-before-agent-completion),
+ordinary agent close requires every agreed delivery PR confirmed merged and remaining
+agreed work complete; only explicit operator acceptance permits this particular
+unfinished delivery. A pending-only handoff can end a session, not finish its task;
+no polling or automatic closer follows. Ordinary merge is not installed/released
+proof and need not wait for post-merge main CI. CI observation, A3 and Done are not
+merge/launch/cleanup authority.
