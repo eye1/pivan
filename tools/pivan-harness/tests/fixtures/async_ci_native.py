@@ -24,12 +24,10 @@ def setup(root, *, matrix=False):
     else:
         task, metadata, pr = fixture(root, failed_scheduler=True)
     if matrix:
-        from incremental_ci_jobs import CHECKS, RUST, CONDITIONAL, job
+        from incremental_ci_jobs import CHECKS, FRONTEND, RUST, CONDITIONAL, job
         from test_rh_kanban_remote_ci import mod
         original = [job(name, "failure" if name in RUST[:3] else "success") for name in CHECKS]
-        repair = [job(name) for name in CHECKS if name not in {
-            "Lint / Format / TS Build", "Frontend Tests (Vitest 1/2)",
-            "Frontend Tests (Vitest 2/2)", "Dead Code Check (knip)", *CONDITIONAL}]
+        repair = [job(name) for name in CHECKS if name not in {*FRONTEND, *CONDITIONAL}]
         repair += [job(name, "skipped") for name in CONDITIONAL]
         feature = metadata["remoteCi"]["activeRequests"][0]
         feature["requiredChecks"] = sorted(CHECKS)
