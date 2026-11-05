@@ -62,6 +62,10 @@ const ASSETS: &[(&str, &[u8])] = &[
         include_bytes!("../harness-skills/.agents/skills/rh-task/e0001-proposals.md"),
     ),
     (
+        ".agents/skills/rh-task/kanban-stages.md",
+        include_bytes!("../harness-skills/.agents/skills/rh-task/kanban-stages.md"),
+    ),
+    (
         ".agents/skills/rh-task/task-lifecycle.md",
         include_bytes!("../harness-skills/.agents/skills/rh-task/task-lifecycle.md"),
     ),
@@ -330,6 +334,10 @@ mod tests {
             9
         );
         assert!(root.join(".agents/skills/rh-task/task-state.md").is_file());
+        assert_eq!(
+            fs::read(root.join(".agents/skills/rh-task/kanban-stages.md")).unwrap(),
+            include_bytes!("../harness-skills/.agents/skills/rh-task/kanban-stages.md")
+        );
         let smoke = root.join(".agents/skills/smoke-testing/SKILL.md");
         assert_eq!(
             preview_path(support.path(), &smoke),

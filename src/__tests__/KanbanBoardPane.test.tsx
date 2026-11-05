@@ -623,8 +623,8 @@ describe("KanbanBoardPane", () => {
     ["🟡 In progress", "Done", "Done"],
     ["✅ Done", "Coding", "Done"],
     ["🟡 In progress", "Coding", "Implementation"],
-    ["🟡 In progress", "QA", "QA"],
-    ["🟡 In progress", "Review/PR", "Review/PR"],
+    ["🟡 In progress", "QA", "Validation"],
+    ["🟡 In progress", "Review/PR", "Delivery"],
     ["🟡 Not started", "Intake", "Intake"],
   ] as const)(
     "omits the Next row but preserves data and lane for %s in %s",
@@ -905,7 +905,7 @@ describe("KanbanBoardPane", () => {
     });
     expect(presentation("Epic E0007")).toEqual(first);
     expect(
-      within(screen.getByRole("region", { name: "QA lane" })).getAllByTestId("kanban-card"),
+      within(screen.getByRole("region", { name: "Validation lane" })).getAllByTestId("kanban-card"),
     ).toHaveLength(3);
     act(() => {
       store.dispatch(summaryRefreshed({ ...workspace, epics: [] }));
@@ -968,13 +968,13 @@ describe("KanbanBoardPane", () => {
       "No Kanban cards match the current filters. Clear filters to bring cards back.",
     );
     expect(screen.queryByLabelText("Implementation lane")).toBeNull();
-    expect(screen.queryByLabelText("QA lane")).toBeNull();
+    expect(screen.queryByLabelText("Validation lane")).toBeNull();
     expect(screen.getByLabelText("Lane: Implementation")).not.toBeChecked();
-    expect(screen.getByLabelText("Lane: QA")).not.toBeChecked();
+    expect(screen.getByLabelText("Lane: Validation")).not.toBeChecked();
 
     fireEvent.click(within(laneGroup).getByRole("button", { name: "Select all" }));
     expect(screen.getByLabelText("Implementation lane")).toBeDefined();
-    expect(screen.getByLabelText("QA lane")).toBeDefined();
+    expect(screen.getByLabelText("Validation lane")).toBeDefined();
     expect(screen.queryByRole("status")).toBeNull();
   });
 
@@ -991,14 +991,14 @@ describe("KanbanBoardPane", () => {
     expect(screen.queryByLabelText("Implementation lane")).toBeNull();
     expect(screen.queryByLabelText("Plan lane")).toBeNull();
     expect(screen.queryByLabelText("Analysis lane")).toBeNull();
-    expect(screen.getByLabelText("Kanban lanes").style.gridTemplateColumns).toContain("repeat(5");
+    expect(screen.getByLabelText("Kanban lanes").style.gridTemplateColumns).toContain("repeat(4");
 
     unmount();
     renderBoard();
     expect(screen.getByRole("button", { name: "Filters" }).getAttribute("aria-expanded")).toBe(
       "true",
     );
-    expect(screen.getByLabelText("Lane: QA")).toBeChecked();
+    expect(screen.getByLabelText("Lane: Validation")).toBeChecked();
     expect(screen.getByLabelText("Lane: Implementation")).not.toBeChecked();
     expect(screen.queryByLabelText("Lane: Plan")).toBeNull();
   });
@@ -1415,7 +1415,7 @@ describe("KanbanBoardPane", () => {
     const rawSummary = within(detail).getByText("Raw transitions and warnings");
     expect(rawSummary.closest("details")!.open).toBe(false);
     const transition = within(detail).getByText(
-      "2026-06-03T19:50:00Z — QA → Review/PR — Ready for review.",
+      "2026-06-03T19:50:00Z — Validation → Delivery — Ready for review.",
     );
     expect(transition).not.toBeVisible();
     fireEvent.click(rawSummary);
@@ -2583,7 +2583,7 @@ describe("KanbanBoardPane", () => {
     await waitFor(() => expect(within(card).getByText("resume available")).toBeDefined());
     fireEvent.click(within(card).getByText("Details"));
     const detail = screen.getByLabelText("Kanban task detail");
-    expect(within(detail).getByText("Review/PR")).toBeDefined();
+    expect(within(detail).getByText("Delivery")).toBeDefined();
     expect(within(detail).getByLabelText("Repository PR and CI evidence").textContent).toContain(
       " · review open · CI green",
     );
@@ -3059,9 +3059,9 @@ describe("KanbanBoardPane", () => {
 
     const rawSummary = within(detail).getByText("Raw transitions and warnings");
     expect(rawSummary.closest("details")!.open).toBe(false);
-    expect(within(detail).getByText(/Coding → QA — Focused validation passed\./)).not.toBeVisible();
+    expect(within(detail).getByText(/Implementation → Validation/)).not.toBeVisible();
     fireEvent.click(rawSummary);
-    expect(within(detail).getByText(/Coding → QA — Focused validation passed\./)).toBeVisible();
+    expect(within(detail).getByText(/Implementation → Validation/)).toBeVisible();
     expect(within(detail).queryByRole("button", { name: "Open transition form" })).toBeNull();
     expect(screen.queryByLabelText("Kanban transition form")).toBeNull();
   });

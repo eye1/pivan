@@ -57,8 +57,8 @@ describe("kanbanBoard derivation", () => {
     [84, "qa"],
     [85, "review-pr"],
     [94, "review-pr"],
-    [95, "integrate"],
-    [99, "integrate"],
+    [95, "review-pr"],
+    [99, "review-pr"],
   ] as const)("maps active progress %s to %s", (progress, laneId) => {
     expect(laneForProgress(progress)).toBe(laneId);
   });
@@ -367,7 +367,7 @@ describe("kanbanBoard derivation", () => {
 
     expect(card?.laneId).toBe("done");
     expect(card?.laneSource).toBe("derived");
-    expect(card?.laneReason).toContain("overrides stale kanban.json current lane: Review/PR");
+    expect(card?.laneReason).toContain("overrides stale kanban.json current lane: Delivery");
   });
 
   it("derives cards with epic context and overlays", () => {

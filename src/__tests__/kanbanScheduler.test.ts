@@ -737,7 +737,7 @@ describe("kanbanScheduler", () => {
     const kanban = JSON.parse(built.kanbanContent) as KanbanMetadata;
     expect(kanban.pushback?.failedCheck).toBe("Dispatcher workflow outcome");
     expect(kanban.pushback?.observed).toBe("Worker requested merge approval.");
-    expect(kanban.currentLane).toBe("Review/PR");
+    expect(kanban.currentLane).toBe("Coding");
     expect(kanban.substate).toBe("Needs operator");
     expect(kanban.pushback?.returnCriteria).toContain("authorized analysis/repair may continue");
   });
@@ -763,14 +763,14 @@ describe("kanbanScheduler", () => {
 
     const kanban = JSON.parse(built.kanbanContent) as KanbanMetadata;
     expect(kanban.scheduler?.runState).toBe("succeeded");
-    expect(kanban.currentLane).toBe("Review/PR");
+    expect(kanban.currentLane).toBe("Coding");
     expect(kanban.substate).toBe("Worker settled");
     expect(kanban.scheduler?.lastOutcome).toBe(
       "Implementation validated, but PR #20 remains open and unmerged.",
     );
   });
 
-  it("routes succeeded terminalization to Review/PR evidence-pending after safe auto-merge evidence", () => {
+  it("preserves stage on worker settlement even with merged-PR narrative", () => {
     const built = buildKanbanSchedulerFiles({
       task: task(),
       existingKanbanContent: JSON.stringify(metadata()),
@@ -793,7 +793,7 @@ describe("kanbanScheduler", () => {
 
     const kanban = JSON.parse(built.kanbanContent) as KanbanMetadata;
     expect(kanban.scheduler?.runState).toBe("succeeded");
-    expect(kanban.currentLane).toBe("Review/PR");
+    expect(kanban.currentLane).toBe("Coding");
     expect(kanban.substate).toBe("Worker settled");
   });
 
@@ -877,7 +877,7 @@ describe("kanbanScheduler", () => {
       };
       const saved = JSON.parse(buildKanbanSchedulerFiles(input).kanbanContent) as KanbanMetadata;
       expect(saved.scheduler?.runState).toBe("succeeded");
-      expect(saved.currentLane).toBe("Review/PR");
+      expect(saved.currentLane).toBe("Coding");
       expect(saved.substate).toBe("Worker settled");
       expect(saved.handoffEvidence).toBe(narrative);
       for (const selector of [undefined, null, "{}", "broken", '{"task":"foreign"}']) {
@@ -969,11 +969,11 @@ describe("kanbanScheduler", () => {
     });
 
     expect(JSON.parse(ciFailed.kanbanContent)).toMatchObject({
-      currentLane: "Review/PR",
+      currentLane: "Coding",
       substate: "Run failed",
     });
     expect(JSON.parse(validationFailed.kanbanContent)).toMatchObject({
-      currentLane: "Review/PR",
+      currentLane: "Coding",
       substate: "Run failed",
     });
   });

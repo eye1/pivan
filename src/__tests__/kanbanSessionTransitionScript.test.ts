@@ -155,7 +155,7 @@ describe("kanban_session_transition.py", () => {
     });
   });
 
-  it("maps done to Review/PR evidence-pending until the finalizer normalizes Complete", () => {
+  it("preserves stage with done evidence-pending until the finalizer normalizes Complete", () => {
     const root = mkdtempSync(join(tmpdir(), "pivan-kanban-transition-done-"));
     const workspace = join(root, "workspace");
     const dir = join(workspace, "epics", "E9999-fixture", "T0999-fixture", "v1");
@@ -184,7 +184,7 @@ describe("kanban_session_transition.py", () => {
     );
 
     const content = JSON.parse(readFileSync(kanbanPath, "utf8"));
-    expect(content.currentLane).toBe("Review/PR");
+    expect(content.currentLane).toBe("Coding");
     expect(content.substate).toBe("Done evidence pending");
     expect(content.scheduler.runState).toBe("succeeded");
   });

@@ -78,7 +78,7 @@ describe("kanbanAutonomy", () => {
           },
         ],
       }),
-      laneId: "integrate",
+      laneId: "review-pr",
     });
 
     expect(policy.canDispatchWhenSchedulerExists).toBe(false);
@@ -91,7 +91,7 @@ describe("kanbanAutonomy", () => {
   it("allows A3 integrate dispatch without inventing a merge/deploy approval gate", () => {
     const policy = buildKanbanAutonomyPolicy({
       metadata: metadata({ autonomyLevel: "A3", currentLane: "Integrate" }),
-      laneId: "integrate",
+      laneId: "review-pr",
     });
 
     expect(policy.canDispatchWhenSchedulerExists).toBe(true);

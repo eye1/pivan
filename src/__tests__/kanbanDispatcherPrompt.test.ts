@@ -98,7 +98,9 @@ describe("dispatcher stage hierarchy and controls", () => {
     expect(stage(bundled, 2)).toContain("old/new scope");
     expect(stage(bundled, 2)).toContain("original failed-run disposition");
     expect(stage(bundled, 2)).toContain("pr-smoke-assets");
-    expect(stage(bundled, 3)).toContain("promptly transition to Review/PR");
+    expect(stage(bundled, 3)).toContain("promptly populate PR metadata");
+    expect(stage(bundled, 3)).toContain("rh-task/kanban-stages.md");
+    expect(stage(bundled, 1)).toContain("rh-task/kanban-stages.md");
     expect(stage(bundled, 3)).toContain(
       "every applicable required hosted check must actually succeed",
     );

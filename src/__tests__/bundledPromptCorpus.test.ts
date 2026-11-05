@@ -62,6 +62,33 @@ beforeEach(() => {
 });
 
 describe("app-owned prompt corpus", () => {
+  it("routes Kanban planning, spec, execution, Resume and review to one readable stage owner", () => {
+    const skills = "src-tauri/harness-skills/.agents/skills/rh-task";
+    const guide = readFileSync(join(skills, "kanban-stages.md"), "utf8");
+    expect(guide).toMatch(/\| Validation\s+\|/);
+    expect(guide).toMatch(/\| Delivery\s+\|/);
+    expect(guide).toContain("--phase validation");
+    expect(guide).toContain("--phase delivery");
+    for (const file of ["SKILL.md", "task-state.md", "task-lifecycle.md"]) {
+      expect(readFileSync(join(skills, file), "utf8")).toContain("kanban-stages.md");
+    }
+    for (const id of ids.filter((id) => id.startsWith("kanban-") && id.endsWith("resume"))) {
+      const template = asset(id);
+      const keys = [
+        ...new Set(
+          [...template.content.matchAll(/{{\s*([A-Za-z0-9_]+)\s*}}/g)].map((match) => match[1]),
+        ),
+      ];
+      expect(
+        renderWorkspacePromptTemplate(
+          template,
+          keys,
+          keys,
+          Object.fromEntries(keys.map((key) => [key, "fixture"])),
+        ),
+      ).toContain("rh-task/kanban-stages.md");
+    }
+  });
   it("routes completion policy without replacing attributed runtime capability", () => {
     const skills = "src-tauri/harness-skills/.agents/skills";
     const owner = readFileSync(join(skills, "rh-task/SKILL.md"), "utf8");
@@ -156,6 +183,8 @@ describe("app-owned prompt corpus", () => {
     expect(prepared.prompt).toContain("literal {{notASecondPass}}");
     expect(prepared.prompt).toContain("advertised native Pi skill location");
     expect(prepared.prompt).toContain("rh-task/SKILL.md#delivery-before-agent-completion");
+    expect(prepared.prompt).toContain("Kanban-aware planning/Create/spec-writing");
+    expect(prepared.prompt).toContain("rh-task/kanban-stages.md");
     expect(prepared.prompt).toMatch(
       /Only explicit operator acceptance[\s\S]*autonomy, Start or actor attribution cannot supply it/,
     );
