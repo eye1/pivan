@@ -5,7 +5,10 @@ not the workspace scaffold. [`bundled_skills.rs` → `ASSETS`](../src-tauri/src/
 is the embedded development/production inventory;
 [`scaffoldAgents.test.ts`](../src/__tests__/scaffoldAgents.test.ts) checks source/embedding
 parity, metadata, reserved names and the prompt-free package contract. Use those owners
-rather than maintaining another asset-name list here.
+rather than maintaining another asset-name list here. Shared guidance also has safety
+consumers in [`bundledPromptCorpus.test.ts`](../src/__tests__/bundledPromptCorpus.test.ts)
+and [`kanbanDispatcherPrompt.test.ts`](../src/__tests__/kanbanDispatcherPrompt.test.ts);
+include them when changing those contracts, before expensive assembly checks.
 
 ## Native discovery and authority
 

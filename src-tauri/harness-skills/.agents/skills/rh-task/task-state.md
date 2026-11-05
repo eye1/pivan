@@ -102,7 +102,7 @@ pivan-harness kanban-terminal-state --soft-exit <task-path> [--pr-json <workspac
 
 This is not mandatory state-transition admission. With the attributed-completion capability, legacy `RESULT: close-eligible` means supported lifecycle/handoff shape, never approval or sufficient engineering evidence. `safe-to-continue` is not a worker-start grant; structural `failed` describes an unsupported/unreadable input, not failed tests. Supplied PR JSON is optional scratch observation. Optional evidence/readiness tools validate their own reports only; missing, damaged, stale or adverse reports do not block ordinary lifecycle operations.
 
-Validation/diagnosis and truthful limits remain required; pending/cancelled/unavailable is not green. Protection/check/review/credentials, native settlement, Stop/Pause and resource controls remain independent. Notifications/Done grant no repair/start/merge/deletion. Read `task-lifecycle.md` for close/partial effects; report installed limitations without evasion.
+Validation/diagnosis and truthful limits remain required; pending/cancelled/unavailable is not green. Protection/check/review/credentials, native settlement, Stop/Pause and resource controls remain independent. Notifications/Done grant no repair/start/merge/deletion. For close/partial effects read task-lifecycle's [judgment/preconditions](task-lifecycle.md#close-judgment-and-independent-obligations) and [ceremony](task-lifecycle.md#close-ceremony) sections; report installed limitations without evasion.
 
 ## 4. Sync generated progress
 

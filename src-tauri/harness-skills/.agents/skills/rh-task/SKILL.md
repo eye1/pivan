@@ -21,7 +21,7 @@ Follow the runtime/AGENTS reuse rule: genuinely read required guidance on first 
 ## Helper refs — read on demand
 
 - `task-state.md` — mandatory state sweep, friction scan, checklist sync, optional terminal inspection, generated progress sync.
-- `task-lifecycle.md` — task creation, next iteration, close ceremony, release ceremony, and close preconditions.
+- `task-lifecycle.md` — read the **invoked flow's H2 section with children**, not unrelated flows: [list](task-lifecycle.md#list-tasks), [create](task-lifecycle.md#create-a-new-task), [iterate](task-lifecycle.md#start-a-new-iteration), [release lock](task-lifecycle.md#release-a-task-lock). Close reads both [judgment/preconditions](task-lifecycle.md#close-judgment-and-independent-obligations) and [ceremony](task-lifecycle.md#close-ceremony). Locate headings and use bounded read ranges; expand to other sections/full helper for overlapping or uncertain flows. Existing explicit full-file task prereads still bind.
 - `e0001-proposals.md` — legacy-only Proposed inspection/recovery; never new publication.
 
 ## Task command choice
@@ -275,4 +275,4 @@ Read `task-state.md` Step 0 to qualify candidate signals before record-only capt
 
 Complete only on explicit operator judgment or lifecycle-close authority in the active session contract, subject to [Delivery before agent completion](#delivery-before-agent-completion). Finish agreed delivery and assess sufficient validation; only explicit operator acceptance permits unfinished delivery, with its genuine decision/source, remaining work and disposition recorded. Never mark those facts successful to obtain Done. A selected lifecycle-close human gate still needs its actual approval; merge/deploy/start gates govern their own actions.
 
-Read `task-lifecycle.md`: sweep first, then use the canonical `task-finalize --close-authorized` operation for the exact task. It attributes the judgment and owns Done; no mandatory report, verifier verdict, merged PR or `succeeded` worker is its certificate. Target/write ownership and supported-state checks remain, and partial effects must be reported. Use matching runtime/guidance; an older installed refusal is a limitation to report, not permission to patch installed files, manufacture evidence or bypass it.
+Read task-lifecycle's [close judgment](task-lifecycle.md#close-judgment-and-independent-obligations) and [close ceremony](task-lifecycle.md#close-ceremony) sections: sweep first, then use the canonical `task-finalize --close-authorized` operation for the exact task. It attributes the judgment and owns Done; no mandatory report, verifier verdict, merged PR or `succeeded` worker is its certificate. Target/write ownership and supported-state checks remain, and partial effects must be reported. Use matching runtime/guidance; an older installed refusal is a limitation to report, not permission to patch installed files, manufacture evidence or bypass it.

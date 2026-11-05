@@ -1,6 +1,6 @@
 # rh-task helper — task lifecycle
 
-Read this helper for task creation, release, and close ceremonies.
+Read the invoked flow's H2 section with children. Close requires both [judgment/preconditions](#close-judgment-and-independent-obligations) and [ceremony](#close-ceremony), not creation/chain/list/iteration/release-lock instructions. Use bounded read ranges, expanding for overlapping/uncertain flows; explicit full-file task prereads still bind.
 
 ## List tasks
 
