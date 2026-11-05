@@ -61,19 +61,19 @@ afterEach(() => {
   invoke.mockReset();
 });
 it.each([
-  ["success", {}, "Completed"],
+  ["success", {}, "Success"],
   ["incomplete", { pending: 2 }, "Completed with warnings"],
   [
     "success",
     { diagnostics: [{ rootId: "0:0:abcd", cause: "resource-bound" }] },
-    "Completed with warnings",
+    "Success with warnings",
   ],
   [
     "success",
     { cacheState: "memory-only", cacheWriteError: true, cacheError: "cache-write" },
-    "Completed with warnings",
+    "Success with warnings",
   ],
-  ["success", { cacheState: "cache-unavailable" }, "Completed with warnings"],
+  ["success", { cacheState: "cache-unavailable" }, "Success with warnings"],
   ["failure", {}, "Failure"],
   ["cancelled", {}, "Cancelled"],
   ["unavailable", {}, "Unavailable"],
@@ -92,6 +92,24 @@ it.each([
       projectSchedulerRows([value], "/storage-fixture", true).find((row) => row.id === "retention")!
         .state,
     ).toBe(outcome === "success" ? "Success" : outcome === "incomplete" ? "Incomplete" : expected);
+  },
+);
+it.each([
+  [{}, "Success"],
+  [{ cacheState: "memory-only", cacheWriteError: true }, "Success with warnings"],
+] as const)(
+  "renders successful storage %j consistently in both locations",
+  async (overrides, label) => {
+    invoke.mockResolvedValue([observation("success", overrides)]);
+    const store = createTestStore();
+    store.dispatch(workspaceLoaded(makeWorkspaceSummary({ root: "/storage-fixture" })));
+    renderWithProviders(<SchedulerDialog onClose={vi.fn()} />, { store });
+    const row = await screen.findByRole("article", { name: "Storage usage estimates" });
+    expect(row.querySelector(".scheduler-job-heading > strong")).toHaveTextContent(label);
+    expect(row.querySelector(".scheduler-result")).toHaveTextContent(label);
+    expect(row.querySelector(".scheduler-result")).toHaveClass("scheduler-result--storage-label");
+    if ("cacheWriteError" in overrides)
+      expect(within(row).getByText(/Persistence warning:/)).toBeVisible();
   },
 );
 it("keeps legacy/contradictory facts conservative, and current/inactive/collection status independent", () => {
@@ -144,6 +162,7 @@ it("shows warnings without technical counters, keeps disclosure across polling a
   expect(row.querySelector(".scheduler-job-heading > strong")).toHaveTextContent(
     "Completed with warnings",
   );
+  expect(row.querySelector(".scheduler-result")).toHaveTextContent("Completed with warnings");
   expect(row).toHaveTextContent("executed in 1s 224ms");
   expect(within(row).getByText(/Coverage warning:/)).toBeVisible();
   expect(within(row).getByText(/Persistence warning:/)).toBeVisible();

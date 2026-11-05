@@ -106,6 +106,9 @@
   text-transform: capitalize;
   font-weight: 600;
 }
+.scheduler-result--storage-label {
+  text-transform: none;
+}
 .scheduler-result--failure {
   color: var(--danger-fg);
 }
