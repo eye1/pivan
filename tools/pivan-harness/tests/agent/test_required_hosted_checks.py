@@ -1,4 +1,4 @@
-"""Authoritative current-head requirements, plus both actual merge entrypoints."""
+"""Authoritative current-head requirements, foreground merge and retired executor."""
 import base64
 import copy
 import json
@@ -140,17 +140,11 @@ def exercise_merge_entrypoints(tmp_path, monkeypatch, capsys, provider, state):
     monkeypatch.setattr(mod, "pr_view_for_request", lambda _: next(views))
     effects = []
     monkeypatch.setattr(mod, "gh_command", lambda args: effects.append(args) or SimpleNamespace(returncode=0))
-    if state == "unknown":
-        with pytest.raises(RuntimeError, match="unavailable"):
-            mod.process_merge_pending_request(path, data, request, [], begin_execution=lambda _: None)
-    else:
-        action, updated, _ = mod.process_merge_pending_request(path, data, request, [], begin_execution=lambda _: None)
-        assert (action == "merged") == (state == "success")
-        if state != "success":
-            assert updated["state"] == ("failed" if state == "failed" else "merge-pending")
-    assert len(effects) == (state == "success")
-    if effects:
-        assert effects[0][-2:] == ["--match-head-commit", fixture.head]
+    # Retirement is unconditional, even with a previously valid persisted grant
+    # and green checks. The foreground evaluator above remains authoritative.
+    with pytest.raises(RuntimeError, match="retired"):
+        mod.process_merge_pending_request(path, data, request, [], begin_execution=lambda _: pytest.fail("execution marker written"))
+    assert effects == []
     if repository != "example/fixture" and state == "success":
         assert report["merge"]["hostedChecks"]["policy"] == "trainer-pr-v1"
         assert report["merge"]["hostedChecks"]["run"] == 20

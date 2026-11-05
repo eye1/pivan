@@ -92,7 +92,7 @@ For requested executable-chain creation/link changes, first read the active epic
 
 ## 3. Independent lifecycle, worker and delivery facts
 
-Apply [Delivery before agent completion](SKILL.md#delivery-before-agent-completion): all required delivery PRs must be confirmed merged before ordinary agent close; only explicit operator acceptance permits this particular unfinished delivery. A pending handoff leaves the task unfinished, not merge work checked off. Record actual worker/test/provider outcomes separately from the operator/session's completion judgment. Do not infer failure, approval or merge from handoff prose, percentages or a report selector. Preserve open PRs, red CI/history, monitoring and pending next actions with an explicit disposition; completion must not silently discard them or rewrite a worker to `succeeded`.
+Apply [Delivery before agent completion](SKILL.md#delivery-before-agent-completion): all required delivery PRs must be confirmed merged before ordinary agent close; only explicit operator acceptance permits this particular unfinished delivery. Pending feature CI leaves the task unfinished, not merge work checked off; keep foreground ownership through useful bounded task-ci-wait observations and checked merge under rh-task's unified run contract. Record actual worker/test/provider outcomes separately from the operator/session's completion judgment. Do not infer failure, approval or merge from handoff prose, percentages or a report selector. Preserve open PRs, red CI/history, monitoring and pending next actions with an explicit disposition; completion must not silently discard them or rewrite a worker to `succeeded`.
 
 For optional read-only structural diagnostics:
 

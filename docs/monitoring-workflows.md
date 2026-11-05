@@ -208,71 +208,59 @@ and repair/merge authority are unchanged.
 
 ## Exact revocable unattended merge (T1230)
 
-Monitoring is fact-only. Sufficient targeted local evidence permits PR publication while hosted CI is pending. Foreground and acknowledged delayed merge both require freshly discovered provider requirements plus complete applicable repository-declared CI success on the exact current PR head; empty rollups, missing/unknown scope, skipped/neutral required coverage and unrelated/old-head greens cannot authorize merge. Supported classifier-declared conditional N/A remains distinct. The shared merge-only evaluator is not alarm retirement or incremental cross-head evidence; post-merge main monitoring remains asynchronous. Attempt ordinary authorized checked foreground delivery first. Only a pending-required-check-only refusal permits the current delivery
-session to explicitly hand one exact delayed merge to Pivan, without another
-operator approval. Registration, A3, evidence, observations, worker success and
-Done cannot manufacture this handoff. Task Details shows facts, not delegation
-controls. Genuine chat/CLI inspect/revoke remains available for legacy controls
-and current handoffs; normal Stop/Pause remains unchanged.
+**T1602 retirement:** this heading remains a compatibility anchor, not an active
+handoff recipe. Monitoring is fact-only. No new v1 grant, v2 handoff, background
+executor or timeout fallback exists. Native/application observers have no executor
+port; portable app capabilities exclude execution/handoff, direct helpers refuse,
+and stale native submissions receive a retained refusal without helper effects.
+Ordinary authorized checked foreground merge remains the sole delivery effect.
 
-The shared merge-only evaluator also supports the reviewed trainer repository's
-PR/main Validate topology, with exact current run/attempt/job/app/source proof and
-explicit non-PR nightly applicability. See [repository-aware coverage](pivan-harness-cli.md#foreground-pr-merge-and-primary-sync)
-for supported identities and refusal diagnostics. Provider-required contexts stay
-additive. A failed or unknown trainer scope cannot acquire a pending-only handoff;
-an acknowledged handoff re-evaluates the same fresh policy before execution. This
-changes neither observer history nor handoff authority, and source delivery alone
-does not update installed participants.
+Keep the delivery session responsible through sufficient targeted local validation,
+PR publication, bounded feature-CI observation, checked merge and provider-confirmed
+delivery, then normal completion. Use [task-ci-wait](pivan-harness-cli.md#bounded-foreground-ci-observation)
+(default 300 seconds / 30-second cadence, final bounded observation). A progressing
+timeout permits another useful bounded invocation, not a task-wide attempt cap,
+operator-action requirement or session-end mandate. Diagnose failed jobs, stalls,
+provider/auth/network and unknown scope; never blindly wait indefinitely. Waiting
+cannot merge, enroll delegation, grant authority or change lifecycle. Post-merge
+main CI stays independently enrolled/asynchronous, not an ordinary close wait.
 
-Use `pivan-harness task-merge <task> inspect --request-id <id>`, then `handoff`
-with `--request-id <id> --repository <owner/name> --pr <n> --head <sha> --base
-<branch> --generation <n> --pending-refusal <actual-foreground-refusal>`.
-Native admission binds the live task directory/inode, run, RPC and exact transcript
-under existing exclusive worker admission. Fresh preflight and exact Kanban Resume
-are supported; unbound/planning/foreign/stale/switched sessions are refused.
-No operator-message reference is synthesized. Acknowledged means durable ownership
-of one pending effect, never successful merge/tests or task completion. Under
-[agent completion policy](../src-tauri/harness-skills/.agents/skills/rh-task/SKILL.md#delivery-before-agent-completion),
-keep the task unfinished in Review/PR / Runner merge pending until every required
-delivery PR is confirmed merged, unless the operator explicitly accepts this
-particular unfinished delivery. End the session without polling when no authorized
-work remains; no automatic close is promised or introduced. Refused means native admission
-did not submit; unknown retains the submission identity and must be reconciled
-through exact control/history and retained outcome, never blindly resubmitted.
+Foreground wait and merge use the same fresh requirement evaluator: provider
+protection/inherited rules plus complete reviewed declared coverage, including
+repository-bound trainer PR Validate and Pivan release-metadata classification.
+Applicable running jobs are inspected before aggregate workflow completion, so
+terminal failure is not hidden by pending siblings. Skipped/neutral required
+coverage is not green; true classifier/topology N/A stays explicit. Exact head/base
+is rebound around observation; changes require revalidation. Later detail errors
+retain already-known failure/job/run/attempt evidence with a separate incomplete
+observation reason. Old-head green never transfers; foreground merge freshly
+rechecks all scope and ordinary provider/review/protection gates.
 
-The optional `mergeDelegation` v1 retains genuine UI/chat grant/revoke history.
-Explicit handoffs use version 2 with a `handoff` / `task-session` history event,
-null messageId and native session provenance (run/RPC/transcript/task inode,
-submission ID and pending refusal). Existing history/opaque fields are preserved.
-New head/base retarget requires fresh scope; base-tip advance does not. Legacy
-ungranted requests are never adopted. Explicit chat revoke retains v2 and history;
-a legacy grant cannot revive a v2 handoff. Normal worker settlement/restart does
-not cancel an acknowledged handoff or certify success.
+### Minimal participant and persisted-record compatibility
 
-The long observer operation lock is separate from the short control/admission
-lock. Revoke during provider reads prevents the unstarted effect. At admission,
-current control generation and Stop/Pause are reread; v2 also checks current A3,
-selected human gates, canonical no-merge action tokens and task directory identity.
-Arbitrary prose/engineering reports are not adjudicated by the runtime. The provider target/checks/
-review rechecked, and an execution marker is persisted before ordinary
-`gh pr merge --squash --match-head-commit`. No admin fallback or protected push.
-After that boundary, revoke acknowledges in-flight/unknown, not rollback. A
-transport timeout or ambiguous command result is reconciled through provider
-observation, never blind replay. Concurrent control/task changes retain CAS
-refusals rather than overwrite operator edits. Controls follow confirmed merged
-PRs into base enrollment and retained provider history; raw adverse observations
-remain independent. Refusal does not revoke analysis/reporting or authorize repair.
+| Input                                                                    | Retired runtime behavior                                                                                               |
+| ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
+| Absent, implicit/ungranted, revoked, or granted without execution marker | No unattended effect or adoption; preserve facts/history; foreground delivery owns an unmerged PR                      |
+| v1/v2 executing/marked, unknown transport outcome                        | Never replay; provider observation only; no claim of revocation/rollback                                               |
+| Provider-confirmed merged                                                | Preserve genuine effect/history and idempotently enroll base CI                                                        |
+| Malformed/unsupported record                                             | Preserve bytes and report limitation; no implicit authority                                                            |
+| Old app/helper still running                                             | Its previous capability remains real until coordinated adoption; source delivery cannot undo an already-issued request |
 
-Matched app/helper/guidance delivery is required; source tests do not prove an
-installed participant has adopted these controls. No release/install, live task
-migration, app restart or retrospective control backfill is part of this change.
-Revoke/drain before rollback; never reinterpret new records using implicit A3.
-Version-2 handoffs require the coordinated native app, portable helper, Python/
-TypeScript/Rust readers and bundled guidance. Old strict v1 readers refuse v2,
-not fall back to operator attribution or implicit authority. Source/native fixture
-and disposable dev smoke are not installed-app adoption; installation/restart is
-separately authorized. Keep original provider failures and unfinished delivery
-owner visible when a participant or independent gate refuses.
+Strict Python/TypeScript/Rust v1/v2 readers and opaque history remain compatible,
+without startup/render migration. `task-merge inspect` and genuinely authorized
+legacy `revoke` retain exact generation/head/native-origin/CAS controls; grant and
+handoff refuse unconditionally. Revocation cannot roll back an external request.
+Unknown/acknowledged native outcomes are never rewritten/replayed as fresh work.
+Feature/base enrollment, failure history, repair/notification routing and concurrent
+close/observation persistence remain independent. Done is an attributed judgment,
+not a CI/worker/merge certificate; ordinary agent close still requires all agreed
+delivery merged unless the operator explicitly accepts this unfinished delivery.
+
+Ship app/runtime/readers/guidance together. Source/dev/package proof is not installed
+adoption and grants no live inventory/drain/revoke/install/restart or historical
+rewrite. Rolling back to an old executor can revive queued effects: coordinate
+adoption and inspect/revoke under separate genuine authority before rollback, or
+prefer compatible forward repair. Preserve actual limitations and delivery owner.
 
 ## Outcome-based historical alarm retirement (T1465)
 

@@ -28,9 +28,7 @@ OPERATIONS = {
     "remote-ci.repair-create": ["exact-task-publication"],
     "remote-ci.repair-start": ["repair-start-commitment"],
     "remote-ci.observe": ["local-ci-evidence"],
-    "remote-ci.execute-delegation": ["checked-pr-merge", "local-ci-evidence"],
     "remote-ci.merge-control": ["merge-delegation-control"],
-    "remote-ci.merge-handoff": ["merge-delegation-control"],
     "summaries.regenerate": ["generated-summaries"],
     "processes.cleanup-safe": ["safe-stale-process-termination"],
     "storage.disposable-inventory": [],
@@ -54,10 +52,7 @@ PAYLOAD_KEYS = {
     "remote-ci.repair-create": {"taskPath", "requestId", "selection", "action"},
     "remote-ci.repair-start": {"taskPath", "key", "rpcSessionId", "sessionPath"},
     "summaries.regenerate": {"epic", "task"},
-    "remote-ci.execute-delegation": {"taskPath", "requestId", "expectedHead", "expectedGeneration"},
     "remote-ci.merge-control": {"taskPath", "requestId", "action", "expectedHead", "baseBranch", "generation", "origin", "messageId"},
-    "remote-ci.merge-handoff": {"taskPath", "requestId", "expectedHead", "baseBranch", "generation", "repository", "prNumber",
-                                "rpcSessionId", "runId", "sessionPath", "taskIdentity", "submissionId", "pendingRefusal"},
 }
 
 
@@ -161,6 +156,8 @@ def validation_pipeline(workspace: Path, repair: bool) -> dict:
 
 
 def execute(operation: str, workspace: Path, payload: dict, parent_stream=None) -> dict:
+    if operation in {"remote-ci.execute-delegation", "remote-ci.merge-handoff"}:
+        raise ContractError("retired-operation", "Unattended merge execution/handoff retired; observation only")
     if operation == "storage.disposable-inventory":
         return load_domain("agent/storage_disposable.py").inventory(workspace)
     if operation.startswith("source-worktree."):
@@ -215,14 +212,11 @@ def execute(operation: str, workspace: Path, payload: dict, parent_stream=None) 
         if operation == "remote-ci.observe":
             return remote.observe_workspace_result(workspace, allow_merge=False)
         path = Path(payload["taskPath"]).resolve() / "kanban.json"
-        if operation == "remote-ci.merge-handoff":
-            return remote.merge_handoff(path, payload)
         if operation == "remote-ci.merge-control":
             return remote.merge_control(path, payload["requestId"], payload["action"], payload["expectedHead"],
                                         payload["baseBranch"], int(payload["generation"]), payload["origin"],
                                         None if payload["messageId"] == "none" else payload["messageId"])
-        return remote.observe_kanban(path, allow_merge=True, request_id=payload["requestId"],
-                                    expected_head=payload["expectedHead"], expected_generation=int(payload["expectedGeneration"]))
+        raise ContractError("retired-operation", "Unattended merge execution/handoff retired; observation only")
     if operation == "summaries.regenerate":
         domain = load_domain("agent/rh-sync-progress.py")
         out, err = io.StringIO(), io.StringIO()

@@ -1,4 +1,4 @@
-//! Observation and checked delegation are distinct effects; helper revalidation remains authoritative.
+//! Fact-only remote observation. No unattended merge capability.
 use pivan_domain::remote_ci::{
     is_exact_concurrent_kanban_overwrite_error, snapshot_from_raw, unavailable_snapshot, value_u64,
     RemoteCiMonitorObservation, RemoteCiMonitorSnapshot, RemoteCiMonitorStartRequest,
@@ -29,7 +29,6 @@ pub fn publish_observation(
 
 pub trait RemoteEffects {
     fn observe(&mut self) -> Result<Value, String>;
-    fn execute_delegation(&mut self, identity: &Value) -> Result<Value, String>;
 }
 pub trait Observation {
     fn timestamp(&mut self) -> String;
@@ -54,38 +53,14 @@ fn observer_error_message(output: &RemoteCiCommandResult) -> String {
     }
 }
 
-pub fn observe_and_delegate(
+pub fn observe_only(
     effects: &mut impl RemoteEffects,
 ) -> Result<RemoteCiCommandResult, String> {
     let mut observed = effects.observe()?;
-    // Explicit app-owned handoff, not an observation side effect. Every identity
-    // is revalidated against persisted policy and current GitHub state by producer.
-    let delegations = observed
-        .get("delegations")
-        .and_then(Value::as_array)
-        .cloned()
-        .unwrap_or_default();
-    for identity in delegations {
-        let mut result = effects.execute_delegation(&identity)?;
-        if let Some(items) = observed.get_mut("items").and_then(Value::as_array_mut) {
-            if let Some(item) = items
-                .iter_mut()
-                .find(|item| item.get("path") == result.get("path"))
-            {
-                result["changed"] = Value::Bool(
-                    item.get("changed")
-                        .and_then(Value::as_bool)
-                        .unwrap_or(false)
-                        || result
-                            .get("changed")
-                            .and_then(Value::as_bool)
-                            .unwrap_or(false),
-                );
-                result["resolved"] =
-                    Value::from(value_u64(item, "resolved") + value_u64(&result, "resolved"));
-                *item = result;
-            }
-        }
+    // Old helper results may contain legacy identities. They are inert facts,
+    // never calls to an executor, and are not advertised as current work.
+    if let Some(object) = observed.as_object_mut() {
+        object.remove("delegations");
     }
     if let Some(items) = observed.get("items").and_then(Value::as_array).cloned() {
         for key in [

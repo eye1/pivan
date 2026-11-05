@@ -1,0 +1,191 @@
+#!/usr/bin/env python3
+"""Observe exact-current-head required CI for a bounded interval. Never mutate."""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import os
+import re
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+
+import required_hosted_checks
+
+
+class ProviderError(RuntimeError):
+    pass
+
+
+class BudgetExpired(ProviderError):
+    pass
+
+
+class ChangedTarget(RuntimeError):
+    pass
+
+
+class Cancelled(BaseException):
+    pass
+
+
+def cancel(_signum, _frame):
+    raise Cancelled()
+
+
+class Provider:
+    """All requests, including pagination and identity reads, share one deadline."""
+    def __init__(self, deadline, clock=time.monotonic):
+        self.deadline, self.clock, self.error = deadline, clock, None
+
+    def query(self, args):
+        remaining = self.deadline - self.clock()
+        if remaining <= 0:
+            self.error = "observation budget exhausted"
+            raise BudgetExpired(self.error)
+        env = {key: value for key, value in os.environ.items()
+               if not key.startswith("GIT_") and key not in {"GH_REPO", "GH_HOST"}}
+        env["GIT_TERMINAL_PROMPT"] = "0"
+        process = None
+        try:
+            # Disk-backed capture avoids unbounded memory consumption. API pages
+            # are bounded by the evaluator; reject oversized/truncated evidence.
+            with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
+                process = subprocess.Popen(["gh", *args], env=env, stdout=out, stderr=err,
+                                           start_new_session=True)
+                process.wait(timeout=min(30, remaining))
+                if out.tell() > 4 * 1024 * 1024 or err.tell() > 65536:
+                    raise ProviderError("provider response exceeds observation bound")
+                out.seek(0)
+                err.seek(0)
+                if process.returncode:
+                    raise ProviderError("provider/auth/network refusal: " + err.read(1500).decode(errors="replace").strip())
+                return json.load(out)
+        except (OSError, ValueError, subprocess.TimeoutExpired, ProviderError) as exc:
+            self.error = str(exc)[:1600]
+            if isinstance(exc, BudgetExpired) or (isinstance(exc, subprocess.TimeoutExpired) and remaining <= 30):
+                raise BudgetExpired("observation budget exhausted: " + self.error) from exc
+            raise ProviderError(self.error) from exc
+        finally:
+            if process is not None and process.poll() is None:
+                # gh owns this new process group. Never signal unrelated holders.
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                process.wait()
+
+
+def identity(query, repository, number, head, base):
+    pr = query(["pr", "view", str(number), "--repo", repository, "--json",
+                "number,url,state,headRefOid,headRefName,baseRefName"])
+    if (not isinstance(pr, dict) or pr.get("number") != number
+            or str(pr.get("url", "")).lower() != f"https://github.com/{repository.lower()}/pull/{number}"):
+        raise ProviderError("provider PR identity unavailable/mismatched")
+    if pr.get("headRefOid") != head or pr.get("baseRefName") != base:
+        raise ChangedTarget("PR head/base changed; revalidate the exact target, never silently rebind")
+    if pr.get("state") != "OPEN" or not pr.get("headRefName"):
+        raise ProviderError("PR is not open or branch identity is unavailable; reconcile provider delivery state")
+    return pr
+
+
+def wait(repository, number, head, base, *, max_seconds=300, interval=30,
+         clock=time.monotonic, pause=time.sleep, provider_factory=Provider, progress=None):
+    start = clock()
+    deadline = start + max_seconds
+    reserve = min(15, max_seconds / 5)
+    final_at = deadline - reserve
+    result = {"repository": repository, "pr": number, "head": head, "base": base,
+              "maxSeconds": max_seconds, "observations": 0, "finalObservation": False}
+    evidence = None
+    try:
+        while True:
+            final = clock() >= final_at
+            provider = provider_factory(deadline if final else final_at, clock)
+            try:
+                pr = identity(provider.query, repository, number, head, base)
+                observed = required_hosted_checks.evaluate(provider.query, repository, pr)
+                # Always rebind after scope/job reads; old-head green cannot pass.
+                evidence = observed
+                identity(provider.query, repository, number, head, base)
+            except BudgetExpired as exc:
+                if final or (evidence and evidence["state"] == "failed"):
+                    raise
+                result["incompleteObservation"] = str(exc)
+                # The normal observation used its budget, not the reserved final
+                # one. Do not misclassify this as permission to skip the final read.
+                pause(max(0, final_at - clock()))
+                continue
+            result["observations"] += 1
+            result["finalObservation"] = final
+            result["checks"] = observed
+            state = observed["state"]
+            if progress:
+                progress(f"CI {state}; elapsed={clock() - start:.1f}s; {observed['reason']}"[:1200])
+            if state == "failed":
+                result.update(outcome="failed", reason=observed["reason"])
+                break
+            if provider.error:
+                result.update(outcome="provider-error", reason=provider.error)
+                break
+            if state == "success":
+                result.update(outcome="ready", reason=observed["reason"])
+                break
+            if state == "unknown":
+                result.update(outcome="unknown-scope", reason=observed["reason"])
+                break
+            if final:
+                result.update(outcome="pending-timeout", reason="Required CI remains pending. Another bounded invocation is useful if jobs are progressing; diagnose stalls rather than blindly looping. No delegation or lifecycle effect.")
+                break
+            pause(max(0, min(interval, final_at - clock())))
+    except ChangedTarget as exc:
+        result.update(outcome="changed-target", reason=str(exc))
+    except ProviderError as exc:
+        # Never downgrade a known terminal failure to a harmless timeout.
+        result.update(outcome="failed" if evidence and evidence["state"] == "failed" else "provider-error",
+                      reason=str(exc), incompleteObservation=True)
+    except (Cancelled, KeyboardInterrupt):
+        result.update(outcome="cancelled", reason="Observation cancelled; no merge, handoff or lifecycle effect")
+    if evidence:
+        result["checks"] = evidence
+    result["elapsedSeconds"] = round(clock() - start, 3)
+    return result
+
+
+def positive(value):
+    number = float(value)
+    if not math.isfinite(number) or not 0 < number <= 3600:
+        raise argparse.ArgumentTypeError("finite seconds in (0, 3600] required")
+    return number
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--repository", required=True)
+    parser.add_argument("--pr", required=True, type=int)
+    parser.add_argument("--head", required=True)
+    parser.add_argument("--base", required=True)
+    parser.add_argument("--max-seconds", type=positive, default=300)
+    parser.add_argument("--interval-seconds", type=positive, default=30)
+    args = parser.parse_args(argv)
+    if (not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", args.repository)
+            or args.pr <= 0 or not re.fullmatch(r"[0-9a-f]{40}", args.head)
+            or not args.base or args.base.startswith("-") or any(c.isspace() for c in args.base)):
+        parser.error("exact repository, positive PR, full lowercase head and base branch required")
+    old = {sig: signal.signal(sig, cancel) for sig in (signal.SIGINT, signal.SIGTERM)}
+    try:
+        result = wait(args.repository, args.pr, args.head, args.base, max_seconds=args.max_seconds,
+                      interval=args.interval_seconds, progress=lambda line: print(line, file=sys.stderr, flush=True))
+    finally:
+        for sig, handler in old.items():
+            signal.signal(sig, handler)
+    print(json.dumps(result, sort_keys=True), flush=True)
+    return {"ready": 0, "failed": 1, "pending-timeout": 2, "changed-target": 3,
+            "unknown-scope": 4, "provider-error": 5, "cancelled": 130}[result["outcome"]]
+
+
+if __name__ == "__main__":
+    sys.exit(main())

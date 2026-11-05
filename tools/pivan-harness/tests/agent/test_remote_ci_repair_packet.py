@@ -79,11 +79,13 @@ def test_generated_repair_keeps_pending_delivery_unfinished_without_operator_exc
     spec = text(packet)
     assert checklist.index("Confirm every required delivery PR merged") < checklist.index("Sweep this task")
     assert "unless the operator explicitly accepts this particular unfinished delivery" in checklist
-    assert "pending-only handoff leaves this task unfinished" in checklist
+    assert "pending feature CI leaves this task unfinished" in checklist
+    assert "progressing timeout alone is not a session-end gate" in checklist
     assert "rh-task/SKILL.md#delivery-before-agent-completion" in spec
     assert "Only explicit operator acceptance" in spec
     assert "autonomy, Start, actor attribution and runner acknowledgment are not acceptance" in spec
-    assert "end the session without polling or promising automatic close" in spec
+    assert "Retain foreground ownership through useful bounded task-ci-wait observations" in spec
+    assert "Progressing timeout alone is not a session-end or approval gate" in spec
     assert "no runtime finalizer admission or original-task rewrite" in spec
 
 
@@ -122,7 +124,8 @@ def test_base_impact_and_pending_hosted_evidence_are_not_shortcuts(packet):
     assert "pending/skipped/unavailable hosted evidence is not green" in spec
     assert "old/new scope, reason, authority/source basis and failed-run disposition" in spec
     assert "failed/interrupted/pending" in spec
-    assert "blind retries" in spec and "poll hosted CI" in spec
+    assert "blind retries" in spec and "bounded task-ci-wait observer" in spec
+    assert "Unattended merging is retired" in spec
 
 
 def test_expansion_preserves_literal_provenance_canonical_metadata_and_controls(packet):

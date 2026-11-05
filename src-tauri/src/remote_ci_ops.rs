@@ -1,4 +1,4 @@
-//! Native remote observer/delegation transport and independent scheduler.
+//! Native fact-only remote observer transport and independent scheduler.
 mod delivery;
 pub(crate) use delivery::deliver_observation;
 mod scheduler;
@@ -51,19 +51,12 @@ impl RemoteEffects for NativeRemote<'_> {
             self.cancelled,
         )
     }
-    fn execute_delegation(&mut self, identity: &Value) -> Result<Value, String> {
-        crate::app_operations::call_cancellable(
-            self.workspace,
-            crate::app_operations::Operation::ExecuteDelegation(identity),
-            self.cancelled,
-        )
-    }
 }
 fn run_remote_ci_observer(
     workspace: &Path,
     cancelled: Option<&AtomicBool>,
 ) -> Result<RemoteCiCommandResult, String> {
-    application::observe_and_delegate(&mut NativeRemote {
+    application::observe_only(&mut NativeRemote {
         workspace,
         cancelled,
     })

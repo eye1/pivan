@@ -96,11 +96,13 @@ describe("dispatcher stage hierarchy and controls", () => {
     expect(stage(bundled, 3)).toContain(
       "Post-merge main CI stays registered asynchronous monitoring",
     );
-    expect(stage(bundled, 3)).toContain("Only a pending-required-check-only refusal");
-    expect(stage(bundled, 3)).toMatch(/[Uu]nknown requires exact control\/outcome reconciliation/);
+    expect(stage(bundled, 3)).toContain("pivan-harness task-ci-wait --repository");
+    expect(stage(bundled, 3)).toContain("300-second invocation and 30-second cadence");
+    expect(stage(bundled, 3)).toContain("final bounded observation");
     expect(stage(bundled, 3)).toContain(
-      "A3, registration, observation and Done never create handoffs",
+      "Unattended merge handoffs/grants/execution and timeout fallbacks are retired",
     );
+    expect(stage(bundled, 3)).not.toContain("handoff with --request-id");
     expect(stage(bundled, 3)).toContain("## Pivan task");
     expect(stage(bundled, 4)).toContain("Do not create a stop or approval gate");
     expect(stage(bundled, 4)).toContain("first content line under `Terminal handoff`");
@@ -112,7 +114,7 @@ describe("dispatcher stage hierarchy and controls", () => {
     // Stage blocks are composed once; completion-only operations do not leak into startup.
     for (const token of [
       "one same-content retry",
-      "handoff with --request-id",
+      "task-ci-wait --repository",
       "terminal-evidence record",
       "task-finalize <task-path> --close-authorized",
       "scheduler exclusively owns automatic task-worktree disposal",
@@ -176,8 +178,8 @@ describe("dispatcher stage hierarchy and controls", () => {
       /confirm every PR required for the agreed delivery is merged using current provider facts[\s\S]*remaining task contract under saved gates/,
     ],
     [
-      "pending handoff",
-      /keep the task unfinished in Review\/PR \/ Runner merge pending[\s\S]*End the session without polling[\s\S]*no automatic close/,
+      "foreground delivery ownership",
+      /Retain foreground ownership through useful bounded feature-CI waits[\s\S]*provider confirmation[\s\S]*pending timeout alone is not a session-end gate/,
     ],
     [
       "failed or uncertain delivery",
@@ -236,8 +238,8 @@ describe("dispatcher stage hierarchy and controls", () => {
       expect(stage(prompt, 3)).toContain(
         "They do not globally block explicitly authorized analysis",
       );
-      expect(stage(prompt, 3)).toContain("Changed head/base requires fresh scope");
-      expect(stage(prompt, 3)).toContain("in-flight revocation is not rollback");
+      expect(stage(prompt, 3)).toContain("exact-head hosted requirements");
+      expect(stage(prompt, 3)).toContain("never replay or a rollback claim");
     }
   });
 

@@ -80,7 +80,8 @@ describe("retained Remote CI diagnostic asset", () => {
         "No urgency exemption, weakened assertions or unchanged rerun loops",
       );
       expect(prompt).toContain("Pending/red/unknown/skipped/unavailable coverage is not green");
-      expect(prompt).toContain("no Pi wait/watch/sleep/poll loop");
+      expect(prompt).toContain("bounded task-ci-wait observations");
+      expect(prompt).toContain("Unattended merging is retired");
       expect(prompt).toContain("PR publication while hosted CI is pending");
       expect(prompt).toContain("exact current PR head must actually succeed before merge");
       expect(prompt).toContain("never bulk-migrate old tasks");
@@ -94,7 +95,8 @@ describe("retained Remote CI diagnostic asset", () => {
       expect(prompt).toMatch(
         /every required repair delivery PR merged[\s\S]*only explicit operator acceptance/,
       );
-      expect(prompt).toContain("handoff leaves the repair task unfinished");
+      expect(prompt).toContain("Pending feature CI leaves the repair unfinished");
+      expect(prompt).toContain("progressing bounded timeout alone is not a session-end gate");
     },
   );
 

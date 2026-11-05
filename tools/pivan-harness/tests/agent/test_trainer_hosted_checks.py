@@ -8,7 +8,7 @@ import pytest
 import required_hosted_checks as gate
 from test_required_hosted_checks import HEAD, PR, exercise_merge_entrypoints
 from test_exact_merge_delegation import queued, stored, execute, mod
-from test_merge_handoff import delivery
+from test_exact_merge_delegation import seed
 
 EVALUATE = gate.evaluate
 
@@ -226,7 +226,7 @@ def test_trainer_topology_does_not_use_pivan_classifier(monkeypatch):
 
 
 @pytest.mark.parametrize("outcome", ["success", "queued", "failure", "changed-ci"])
-def test_acknowledged_trainer_handoff_real_persistence_and_executor(queued, delivery, monkeypatch, outcome):
+def test_legacy_trainer_handoff_cannot_execute_for_any_provider_result(queued, monkeypatch, outcome):
     path, request, pr = queued
     provider = TrainerProvider()
     request.update(mod.build_request(kanban_path=path, owner="codexa-bh", name="ai-garmin-trainer",
@@ -238,13 +238,10 @@ def test_acknowledged_trainer_handoff_real_persistence_and_executor(queued, deli
     data["remoteCi"]["activeRequests"] = [request]
     path.write_text(json.dumps(data))
     pr.update(provider.pr)
-    delivery.update(repository=REPOSITORY, requestId=request["requestId"])
     monkeypatch.setattr(gate, "evaluate", EVALUATE)
     monkeypatch.setattr(mod, "_gh_json", provider.query)
     monkeypatch.setattr(mod, "pr_view_for_request", lambda *args, **kwargs: pr)
-    provider.run.update(status="queued", conclusion=None)
-    assert mod.merge_handoff(path, delivery)["state"] == "granted"
-    saved = stored(queued)["remoteCi"]["activeRequests"][0]["mergeDelegation"]
+    saved = seed(queued, 2)
     assert saved["version"] == 2 and saved["history"][0]["action"] == "handoff"
     # Keep the exact acknowledged control, but replace only fresh provider evidence.
     after = trainer_case(outcome)
@@ -255,18 +252,9 @@ def test_acknowledged_trainer_handoff_real_persistence_and_executor(queued, deli
         pr.update(state="MERGED", mergedAt="2026-11-05T00:00:00Z", mergeCommit={"oid": "b" * 40})
         return SimpleNamespace(returncode=0, stdout="", stderr="")
     monkeypatch.setattr(mod, "gh_command", effect)
-    result = execute(queued)
-    assert len(effects) == (outcome == "success"), result
+    before = path.read_bytes()
+    with pytest.raises(RuntimeError, match="retired"):
+        execute(queued)
+    assert effects == [] and path.read_bytes() == before
     active = stored(queued)["remoteCi"]["activeRequests"][0]
-    if outcome == "success":
-        assert effects[0][-2:] == ["--match-head-commit", HEAD]
-        assert active["kind"] == "base" and active["mergeDelegation"]["state"] == "merged"
-    else:
-        assert active["kind"] == "feature"
-        # Existing observer preserves granted ownership on unavailable evidence;
-        # it records unavailable observation rather than inventing pending proof.
-        assert active["state"] == ("failed" if outcome == "failure" else "merge-pending")
-        if outcome == "changed-ci":
-            assert active["lastObservation"]["status"] == "merge-observation-unavailable"
-            assert "unsupported trainer" in active["lastObservation"]["error"]
-        assert active["mergeDelegation"]["history"] == saved["history"]
+    assert active["kind"] == "feature" and active["mergeDelegation"] == saved

@@ -36,18 +36,44 @@ Native app automation uses `pivan-harness app`, a versioned, allowlisted JSON in
 
 ## Exact delayed merge handoff
 
-After an ordinary authorized checked foreground merge is refused only for pending
-required checks, the live delivery session may use `task-merge <task> inspect
---request-id <id>`, then `handoff --request-id <id> --repository <owner/name> --pr
-<n> --head <sha> --base <branch> --generation <n> --pending-refusal <actual-refusal>`.
-Native checks its current admitted task/run/RPC/transcript/inode binding; there is
-no operator-message requirement or merge-delegation UI. The result distinguishes
-acknowledged ownership, native refusal and unknown submission; unknown retains
-submission identity for exact control/history/outcome reconciliation, never blind
-retry. CLI exits 2 for unknown, 1 for refusal, 0 for acknowledgment/inspection.
-Explicit genuine operator chat inspect/revoke remains available for legacy/current
-controls. Matching app/helper/readers/guidance are required, not installed patches.
-[Contract and compatibility](monitoring-workflows.md#exact-revocable-unattended-merge-t1230).
+Retired by T1602; this heading is a compatibility anchor. `task-merge grant|handoff`
+and direct unattended execution refuse without new effects. Strict historical
+v1/v2 records stay readable; `inspect` and genuinely authorized legacy `revoke`
+remain supported, preserving unknown/in-flight outcomes without replay or rollback
+claims. Old running participants can still complete previously issued requests;
+source delivery is not installed adoption or live revocation authority.
+[Compatibility](monitoring-workflows.md#exact-revocable-unattended-merge-t1230).
+
+## Bounded foreground CI observation
+
+```bash
+pivan-harness task-ci-wait --repository owner/name --pr 42 \
+  --head <full-lowercase-sha> --base main
+```
+
+Supported repositories use the same fresh provider/declared-coverage evaluator as
+checked foreground merge, never rollup-green guessing. Defaults: `--max-seconds 300`
+and `--interval-seconds 30`; explicit values must be finite in (0, 3600]. Observe
+immediately and at the cadence, reserving up to 15 seconds for a final bounded
+observation. Every provider request/pagination/identity read shares the monotonic
+budget and has a 30-second maximum. Incomplete deadline evidence cannot be green.
+SIGINT/SIGTERM terminates the owned provider process group, not unrelated processes.
+
+JSON stdout binds repository/PR/head/base and reports `outcome`, elapsed/budget,
+observation count/final flag, applicable checks, pending/failures, job/run/attempt
+identities/URLs and incomplete-observation diagnostics. Flushed stderr progress is
+compact. Exit codes: ready 0, terminal failed/cancelled CI 1, pending-timeout 2,
+changed-target 3, unknown-scope 4, provider/auth/network/budget error 5, user
+cancellation 130. A known failure remains primary if later discovery fails.
+Changed head/base never silently rebinds; revalidate the new delivery target.
+
+A progressing timeout permits another useful bounded invocation with no task-wide
+attempt cap, compulsory operator action, session end or background fallback.
+Diagnose failures, stalls and repeated infrastructure/auth/unknown-scope refusals
+instead of blind indefinite loops. Waiting never merges, mutates task lifecycle,
+registers delegation or reruns workflows. Retain foreground ownership through
+checked merge, provider confirmation and normal completion; post-merge main CI
+remains registered asynchronous monitoring, not this command's default target.
 
 ## Installed command
 
@@ -306,9 +332,9 @@ pivan-harness task-pr-merge --repo /path/to/source-worktree --pr 42 \
 ```
 
 This additive **foreground** command does not grant merge authority. Apply current
-caller/task/repository gates first. Existing `task-merge inspect|handoff|grant|revoke`
-controls the exact delayed effect (legacy grant remains explicit chat only); this command neither reads nor
-changes those grants, scheduler state, task lifecycle or CI enrollment. Source
+caller/task/repository gates first. Unattended `task-merge handoff|grant` effects are retired; only historical
+`inspect|revoke` compatibility remains. This command neither changes historical
+controls, scheduler state, task lifecycle nor CI enrollment. Source
 publication does not install the command: compatible installer adoption is separate.
 
 `--repo` requires an exact source checkout root, `--pr` an exact positive number or
@@ -317,7 +343,7 @@ defaults to `main`; a different base is checked explicitly and never mapped into
 main. Exactly one of `--squash`, `--merge`, or `--rebase` is required. Origin must
 identify a single github.com repository; inherited Git/gh routing is cleared.
 Draft, closed-unmerged, conflict, adverse/required review, unknown metadata and
-failed required-check states refuse mutation. Foreground and acknowledged delayed merge share `required_hosted_checks.py`: freshly discover branch protection plus inherited active ruleset status contexts, and complete current-head repository-declared workflow coverage. Actual success is required, not pending/neutral/skipped or empty-rollup success, even where protection does not enforce checks. Unknown/unauthorized/malformed/truncated scope refuses. Supported Pivan CI coverage pins reviewed workflow/classifier inputs, compares the whole feature delta, requires successful classification and all applicable jobs (both harness batches and their coordinator), and records conditional N/A separately. Latest exact-head/branch/workflow run and attempt/job evidence supersede older observations without deleting history; unrelated optional workflows are not requirements. Unsupported workflow topology refuses rather than guessing. Repository-aware trainer coverage is described below. A complete no-workflow tree plus positively discovered empty provider requirements gives an explicit hosted N/A basis. `merge.hostedChecks` reports state/reason and actual scope/run/attempt/N/A facts; pending-only refusals remain distinguishable for exact handoff. Ordinary GitHub protection still applies. No admin, auto, deletion or passthrough flags
+failed required-check states refuse mutation. Foreground merge and bounded observation share `required_hosted_checks.py`: freshly discover branch protection plus inherited active ruleset status contexts, and complete current-head repository-declared workflow coverage. Actual success is required, not pending/neutral/skipped or empty-rollup success, even where protection does not enforce checks. Unknown/unauthorized/malformed/truncated scope refuses. Supported Pivan CI coverage pins reviewed workflow/classifier inputs, compares the whole feature delta, requires successful classification and all applicable jobs (both harness batches and their coordinator), and records conditional N/A separately. Latest exact-head/branch/workflow run and attempt/job evidence supersede older observations without deleting history; unrelated optional workflows are not requirements. Unsupported workflow topology refuses rather than guessing. Repository-aware trainer coverage is described below. A complete no-workflow tree plus positively discovered empty provider requirements gives an explicit hosted N/A basis. `merge.hostedChecks` reports state/reason and actual scope/run/attempt/N/A facts; pending refusals remain distinguishable for bounded foreground observation. Ordinary GitHub protection still applies. No admin, auto, deletion or passthrough flags
 are accepted. Identity/gates are freshly checked immediately before the sole
 head-bound merge request, and the exact PR is queried afterwards without polling.
 GitHub's head match protects the mutation; the base is freshly checked, not an
