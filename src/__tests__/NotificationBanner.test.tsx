@@ -30,7 +30,7 @@ describe("background creator notification", () => {
     render(
       <Provider store={store}>
         <PiSessionSelectionContext.Provider value={selectSession}>
-          <NotificationBanner notification={notification} />
+          <NotificationBanner notification={notification} onViewDetails={vi.fn()} />
         </PiSessionSelectionContext.Provider>
       </Provider>,
     );
