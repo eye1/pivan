@@ -14,6 +14,7 @@ import tempfile
 import time
 
 import required_hosted_checks
+import repo_ci_expectations
 
 
 class ProviderError(RuntimeError):
@@ -93,7 +94,7 @@ def identity(query, repository, number, head, base):
 
 
 def wait(repository, number, head, base, *, max_seconds=300, interval=30,
-         clock=time.monotonic, pause=time.sleep, provider_factory=Provider, progress=None):
+         clock=time.monotonic, pause=time.sleep, provider_factory=Provider, progress=None, setup=None):
     start = clock()
     deadline = start + max_seconds
     reserve = min(15, max_seconds / 5)
@@ -107,10 +108,15 @@ def wait(repository, number, head, base, *, max_seconds=300, interval=30,
             provider = provider_factory(deadline if final else final_at, clock)
             try:
                 pr = identity(provider.query, repository, number, head, base)
-                observed = required_hosted_checks.evaluate(provider.query, repository, pr)
+                if setup is not None:
+                    setup.recheck()
+                observed = required_hosted_checks.evaluate(provider.query, repository, pr,
+                                                           setup.record if setup is not None else None)
                 # Always rebind after scope/job reads; old-head green cannot pass.
                 evidence = observed
                 identity(provider.query, repository, number, head, base)
+                if setup is not None:
+                    setup.recheck()
             except BudgetExpired as exc:
                 if final or (evidence and evidence["state"] == "failed"):
                     raise
@@ -147,6 +153,9 @@ def wait(repository, number, head, base, *, max_seconds=300, interval=30,
         # Never downgrade a known terminal failure to a harmless timeout.
         result.update(outcome="failed" if evidence and evidence["state"] == "failed" else "provider-error",
                       reason=str(exc), incompleteObservation=True)
+    except RuntimeError as exc:
+        result.update(outcome="failed" if evidence and evidence["state"] == "failed" else "unknown-scope",
+                      reason=str(exc), incompleteObservation=True)
     except (Cancelled, KeyboardInterrupt):
         result.update(outcome="cancelled", reason="Observation cancelled; no merge, handoff or lifecycle effect")
     if evidence:
@@ -165,20 +174,45 @@ def positive(value):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--repository", required=True)
-    parser.add_argument("--pr", required=True, type=int)
-    parser.add_argument("--head", required=True)
+    parser.add_argument("--pr", type=int)
+    parser.add_argument("--head")
+    parser.add_argument("--task", help="Absolute task in the admitted primary workspace (otherwise PIVAN_TASK_PATH)")
+    parser.add_argument("--discover-setup", action="store_true", help="Explicit initial acquisition/operator-requested refresh: print a candidate only, never infer CI=no")
     parser.add_argument("--base", required=True)
     parser.add_argument("--max-seconds", type=positive, default=300)
     parser.add_argument("--interval-seconds", type=positive, default=30)
     args = parser.parse_args(argv)
     if (not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", args.repository)
-            or args.pr <= 0 or not re.fullmatch(r"[0-9a-f]{40}", args.head)
+            or (not args.discover_setup and (not args.pr or args.pr <= 0 or not re.fullmatch(r"[0-9a-f]{40}", args.head or "")))
             or not args.base or args.base.startswith("-") or any(c.isspace() for c in args.base)):
         parser.error("exact repository, positive PR, full lowercase head and base branch required")
+    if args.discover_setup:
+        if args.pr is not None or args.head is not None or args.task is not None:
+            parser.error("setup discovery accepts repository/base and budget only, not PR/head/task")
+        old = {sig: signal.signal(sig, cancel) for sig in (signal.SIGINT, signal.SIGTERM)}
+        try:
+            provider = Provider(time.monotonic() + args.max_seconds)
+            print(json.dumps({"candidate": repo_ci_expectations.discover(provider.query, args.repository, args.base),
+                              "persisted": False}, sort_keys=True))
+            return 0
+        except RuntimeError as exc:
+            print(json.dumps({"outcome": "setup-unavailable", "reason": str(exc), "persisted": False}, sort_keys=True))
+            return 5
+        except (Cancelled, KeyboardInterrupt):
+            print(json.dumps({"outcome": "cancelled", "persisted": False}))
+            return 130
+        finally:
+            for sig, handler in old.items():
+                signal.signal(sig, handler)
+    try:
+        setup = repo_ci_expectations.load(args.task, args.repository, args.base)
+    except RuntimeError as exc:
+        print(json.dumps({"outcome": "unknown-scope", "reason": str(exc)}, sort_keys=True))
+        return 4
     old = {sig: signal.signal(sig, cancel) for sig in (signal.SIGINT, signal.SIGTERM)}
     try:
         result = wait(args.repository, args.pr, args.head, args.base, max_seconds=args.max_seconds,
-                      interval=args.interval_seconds, progress=lambda line: print(line, file=sys.stderr, flush=True))
+                      interval=args.interval_seconds, progress=lambda line: print(line, file=sys.stderr, flush=True), setup=setup)
     finally:
         for sig, handler in old.items():
             signal.signal(sig, handler)

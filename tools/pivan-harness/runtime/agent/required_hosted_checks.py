@@ -278,8 +278,8 @@ def observe_actions(query, prefix, repository, repo_id, pr, check, evidence, pen
     latest()
 
 
-def evaluate(query, repository, pr):
-    """Observe actual authoritative requirements; no applicability or merge effects."""
+def evaluate(query, repository, pr, setup=None):
+    """Observe fresh results against explicit saved setup, never discover settings."""
     pending, failed, evidence = [], [], {}
     try:
         require(isinstance(repository, str) and re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository),
@@ -290,14 +290,34 @@ def evaluate(query, repository, pr):
                 and re.fullmatch(r"[0-9a-f]{40}", pr.get("headRefOid") or "")
                 and pr.get("headRefName") and pr.get("baseRefName"), "exact PR/head/branch/base required")
         prefix = "repos/" + repository
-        requirements = provider_requirements(query, prefix, pr["baseRefName"])
-        require(requirements, "target branch has no authoritative required checks; repository protection owner must configure a trusted required CI completion check")
-        evidence.update(checks=sorted({name for name, _ in requirements}), providerRequired=sorted({name for name, _ in requirements}),
-                        providerSources=[{"context": name, "appId": app} for name, app in
-                                         sorted(requirements, key=lambda item: (item[0], item[1] or 0))],
+        require(setup is not None, "saved CI setup required; repository setup owner must save explicit expectations in repos.md")
+        require(setup["repository"].lower() == repository and setup["base"] == pr["baseRefName"],
+                "saved CI setup repository/base mismatch")
+        requirements = {(item["context"], item.get("appId")) for item in setup["checks"]}
+        creators = {item["context"]: item["statusCreatorId"] for item in setup["checks"] if "statusCreatorId" in item}
+        require(bool(requirements) == setup["hostedCi"], "contradictory saved CI mode/checks")
+        evidence.update(hostedCiExpected=setup["hostedCi"], setup={key: setup[key] for key in
+                        ("origin", "acquiredAt", "source", "limitations")},
+                        checks=sorted({name for name, _ in requirements}),
+                        providerRequired=sorted({name for name, _ in requirements}) if setup["origin"] == "provider-discovered" else [],
+                        expectedSources=setup["checks"],
+                        providerSources=setup["checks"] if setup["origin"] == "provider-discovered" else [],
                         sources=[], target={key: pr[key] for key in ("number", "headRefOid", "headRefName", "baseRefName")})
         repo_id = pull_identity(query, prefix, repository, pr)
         checks, statuses = results(query, prefix, pr["headRefOid"])
+        if not setup["hostedCi"]:
+            # Even explicit no-CI cannot hide known failing or contradictory live evidence.
+            for item in checks:
+                check_result([item], item["name"], pending, failed)
+            for item in statuses:
+                status_identity(item)
+                check_result([item], item["context"], pending, failed)
+            require(not checks and not statuses, "live hosted results contradict saved CI=no; ask repository setup owner to reconcile/refresh")
+            require(pull_identity(query, prefix, repository, pr) == repo_id, "PR source repository changed during observation")
+            rebound_checks, rebound_statuses = results(query, prefix, pr["headRefOid"])
+            require(not rebound_checks and not rebound_statuses, "live hosted results appeared during saved CI=no observation; reconcile setup")
+            return {**evidence, "state": "success", "hostedNotApplicable": True,
+                    "reason": "hosted CI not expected under explicit saved setup; local validation is not evaluated or certified"}
         observed = {}
         for name, app in sorted(requirements, key=lambda item: (item[0], item[1] or 0)):
             found = matching(checks, statuses, name, app)
@@ -306,6 +326,9 @@ def evaluate(query, repository, pr):
                 observed[name, app] = None
                 continue
             check = found[0]
+            if name in creators:
+                require("context" in check and (check.get("creator") or {}).get("id") == creators[name],
+                        "required legacy status creator does not match saved setup: " + name)
             if "context" in check:
                 observed[name, app] = status_identity(check)
                 evidence["sources"].append({"context": name, "kind": "status", "id": check["id"], "creatorId": check["creator"]["id"]})
@@ -333,15 +356,13 @@ def evaluate(query, repository, pr):
             found = matching(current_checks, current_statuses, name, app)
             current = None if not found else (status_identity(found[0]) if "context" in found[0] else check_identity(found[0]))
             require(current == fingerprint, "required current check/source/result changed during observation: " + name)
-        require(provider_requirements(query, prefix, pr["baseRefName"]) == requirements,
-                "target branch required-check scope changed during observation")
         require(pull_identity(query, prefix, repository, pr) == repo_id, "PR source repository changed during observation")
         evidence.update(pending=pending, failures=failed)
         if failed:
             return {**evidence, "state": "failed", "reason": "required hosted checks failed: " + ", ".join(failed)}
         if pending:
             return {**evidence, "state": "pending", "reason": "required status checks pending: " + ", ".join(pending)}
-        return {**evidence, "state": "success", "reason": "all authoritative exact-current-head required checks succeeded"}
+        return {**evidence, "state": "success", "reason": "all saved expected exact-current-head required checks succeeded"}
     except (RuntimeError, KeyError, TypeError, ValueError, AttributeError) as exc:
         return {**evidence, "state": "failed" if failed else "unknown", "pending": pending, "failures": failed,
                 "observationError": str(exc), "reason":

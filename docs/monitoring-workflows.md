@@ -263,13 +263,18 @@ provider/auth/network and unknown scope; never blindly wait indefinitely. Waitin
 cannot merge, enroll delegation, grant authority or change lifecycle. Post-merge
 main CI stays independently enrolled/asynchronous, not an ordinary close wait.
 
-Foreground wait and merge use the same fresh requirement evaluator: provider
-protection/inherited rules plus complete reviewed declared coverage, including
-repository-bound trainer PR Validate and Pivan release-metadata classification.
-Applicable running jobs are inspected before aggregate workflow completion, so
-terminal failure is not hidden by pending siblings. Skipped/neutral required
-coverage is not green; true classifier/topology N/A stays explicit. Exact head/base
-is rebound around observation; changes require revalidation. Later detail errors
+Foreground wait and merge use the same saved-setup/fresh-results evaluator:
+reviewed selected-workspace epic repos.md saves exact repository/base CI yes/no and
+trusted completion checks, refreshed only on operator request without recurring
+configuration discovery. CI=yes observes fresh exact-head/current-attempt/source
+results; repository CI owns applicability/N/A, not an installed classifier or
+workflow fingerprint. Explicit CI=no is hosted N/A, not tests passed or local
+validation certified. Missing/unknown/contradictory setup, live contradictions,
+failed guardrails and actual provider/review/protection refusals remain gates.
+Required running jobs are inspected before workflow aggregate completion; terminal
+failure is not hidden by pending siblings. Skipped/neutral required results are not
+green. Exact head/base and committed clean primary/main catalog content are rebound
+around observation; changes require revalidation. Later detail errors
 retain already-known failure/job/run/attempt evidence with a separate incomplete
 observation reason. Old-head green never transfers; foreground merge freshly
 rechecks all scope and ordinary provider/review/protection gates.

@@ -59,6 +59,16 @@ class Provider:
             self.statuses = [dict(id=8, context="Required CI", state="success", creator={"id": 7}),
                              dict(id=7, context="Required CI", state="failure", creator={"id": 7})]
 
+    def setup(self):
+        from saved_ci_fixtures import record
+        checks = [dict(context='Required CI', appId=15368 if self.workflow else 1)]
+        if self.mode == 'legacy': checks = [dict(context='Required CI', statusCreatorId=7)]
+        if self.mode == 'empty': checks = []
+        return record(self.repository, self.pr['baseRefName'], checks=checks)
+
+    def observe(self):
+        return gate.evaluate(self.query, self.repository, self.pr, self.setup())
+
     def set_required(self, status, conclusion):
         self.check.update(status=status, conclusion=conclusion)
         self.jobs[0].update(status=status, conclusion=conclusion)
@@ -134,6 +144,10 @@ def exercise_merge_entrypoints(tmp_path, monkeypatch, capsys, provider, state):
             response = {**current, "state": "MERGED", "mergedAt": "2026-11-04T00:00:00Z", "mergeCommit": {"oid": fixture.head}}
         return SimpleNamespace(stdout=json.dumps(response), stderr="", returncode=0)
     monkeypatch.setattr(POLICY, "run", foreground)
+    def recheck():
+        if getattr(provider, 'setup_race', False):
+            raise RuntimeError('saved CI setup changed during observation')
+    monkeypatch.setattr(POLICY.repo_ci_expectations, 'load', lambda *_: SimpleNamespace(record=provider.setup(), recheck=recheck))
     code = POLICY.main(["--repo", str(fixture.feature), "--pr", "42", "--head", fixture.head, "--squash", "--skip-main-sync"])
     report = json.loads(capsys.readouterr().out)
     assert report["merge"]["hostedChecks"]["state"] == state, report
@@ -166,8 +180,8 @@ def test_actions_success_at_real_foreground_entrypoint(tmp_path, monkeypatch, ca
 
 def test_empty_contract_is_not_green_even_without_workflows_or_with_green_rollup():
     provider = Provider("empty")
-    result = gate.evaluate(provider.query, provider.repository, provider.pr)
-    assert result["state"] == "unknown" and "protection owner" in result["reason"]
+    result = provider.observe()
+    assert result["state"] == "unknown" and "saved CI" in result["reason"]
     assert not any("check-runs" in call or "git/trees" in call for call in provider.calls)
 
 
@@ -177,7 +191,7 @@ def test_actions_provider_and_arbitrary_workflow_bytes_do_not_import_classifier(
     provider.jobs.append(dict(id=90, name="Optional experiment", run_id=20, run_attempt=2,
                               head_sha=HEAD, status="completed", conclusion="failure"))
     provider.run["conclusion"] = "failure"
-    result = gate.evaluate(provider.query, provider.repository, provider.pr)
+    result = provider.observe()
     assert result["state"] == "success", result
     assert result["checks"] == ["Required CI"] and result["run"] == 20 and result["attempt"] == 2
     assert not hasattr(gate, "coverage") and "notApplicable" not in result
@@ -187,11 +201,12 @@ def test_actions_provider_and_arbitrary_workflow_bytes_do_not_import_classifier(
 FAULTS = ["wrong-pr", "wrong-base", "fork", "wrong-source-repo-id", "wrong-head", "wrong-branch", "wrong-path",
           "wrong-workflow-id", "wrong-suite", "wrong-app-slug", "wrong-job-url", "wrong-job-result", "wrong-job-head",
           "old-attempt-job", "duplicate-job", "truncated-jobs", "duplicate-runs", "newer-run", "attempt-race",
-          "pr-race", "source-race", "requirements-race", "wrong-event", "wrong-details-url", "missing-workflow"]
+          "pr-race", "source-race", "setup-race", "wrong-event", "wrong-details-url", "missing-workflow"]
 
 
 def actions_case(fault):
     p = Provider(workflow=True)
+    p.setup_race = fault == 'setup-race'
     if fault == "wrong-pr": p.pull["number"] = 99
     if fault == "wrong-base": p.pull["base"]["ref"] = "other"
     if fault == "fork": p.pull["head"]["repo"] = dict(id=1, full_name="fork/repo")
@@ -222,8 +237,6 @@ def actions_case(fault):
             raw["head"]["sha"] = "f" * 40
         if fault == "source-race" and "/check-runs?" in endpoint and reads[endpoint] > 1:
             raw["check_runs"][0]["app"]["id"] = 2
-        if fault == "requirements-race" and endpoint.endswith("/protection") and reads[endpoint] > 1:
-            raw["required_status_checks"]["checks"].append(dict(context="Security", app_id=15368))
         return raw
     p.transform = transform
     return p
@@ -239,7 +252,7 @@ def test_actions_negative_entrypoints_never_issue_merge(tmp_path, monkeypatch, c
 def test_required_verdict_state_and_diagnostics(status, conclusion, state):
     provider = Provider(workflow=True)
     provider.set_required(status, conclusion)
-    result = gate.evaluate(provider.query, provider.repository, provider.pr)
+    result = provider.observe()
     assert result["state"] == state, result
     assert result["jobs"][0]["conclusion"] == conclusion
 
@@ -249,7 +262,7 @@ def test_superseded_job_never_transfers_previous_attempt_green():
     provider.jobs[0]["id"] = 51
     provider.jobs[0]["check_run_url"] = provider.jobs[0]["check_run_url"].replace("/50", "/51")
     provider.jobs[0].update(status="in_progress", conclusion=None)
-    result = gate.evaluate(provider.query, provider.repository, provider.pr)
+    result = provider.observe()
     assert result["state"] == "pending" and "no prior-attempt pass" in result["reason"]
 
 
@@ -261,7 +274,7 @@ def test_known_required_failure_remains_primary_after_later_observation_error():
             raise RuntimeError("detail deadline exhausted")
         return raw
     provider.transform = transform
-    result = gate.evaluate(provider.query, provider.repository, provider.pr)
+    result = provider.observe()
     assert result["state"] == "failed" and result["failures"] and result["jobs"]
     assert result["observationError"] == "detail deadline exhausted"
 
@@ -271,7 +284,7 @@ def test_optional_job_failure_cannot_replace_repository_owned_verdict():
     provider.set_required("in_progress", None)
     provider.jobs.append(dict(id=90, name="Optional", run_id=20, run_attempt=2, head_sha=HEAD,
                               status="completed", conclusion="failure"))
-    result = gate.evaluate(provider.query, provider.repository, provider.pr)
+    result = provider.observe()
     assert result["state"] == "pending" and not result["failures"]
     assert result["jobs"][1]["conclusion"] == "failure"  # Actual diagnostics, no applicability guess.
 
@@ -279,7 +292,7 @@ def test_optional_job_failure_cannot_replace_repository_owned_verdict():
 def test_legacy_collision_and_source_supersession_refuse():
     provider = Provider("legacy")
     provider.checks = [provider.check]
-    assert gate.evaluate(provider.query, provider.repository, provider.pr)["state"] == "unknown"
+    assert provider.observe()["state"] == "unknown"
     provider.checks = []
     reads = 0
     def transform(endpoint, raw):
@@ -289,7 +302,7 @@ def test_legacy_collision_and_source_supersession_refuse():
             if reads > 1: raw.insert(0, dict(id=9, context="Required CI", state="pending", creator={"id": 8}))
         return raw
     provider.transform = transform
-    assert gate.evaluate(provider.query, provider.repository, provider.pr)["state"] == "unknown"
+    assert provider.observe()["state"] == "unknown"
 
 
 @pytest.mark.parametrize("fault", ["unsupported-workflow-rule", "duplicate-required", "malformed-source", "malformed-status", "api-403"])
@@ -304,7 +317,8 @@ def test_provider_requirement_errors_never_become_empty_success(fault):
             if fault == "api-403": raise RuntimeError("HTTP403")
         return raw
     p.transform = transform
-    assert gate.evaluate(p.query, p.repository, p.pr)["state"] == "unknown"
+    with pytest.raises(RuntimeError):
+        gate.provider_requirements(p.query, 'repos/' + p.repository, p.pr['baseRefName'])
 
 
 @pytest.mark.parametrize("fault", ["context-alias", "invalid-status", "suite-head", "suite-app", "check-detail", "result-race", "base-race"])
@@ -325,7 +339,7 @@ def test_check_source_and_final_result_rebinding_refuses_malformed_or_changed_da
             raw["base"]["ref"] = "other"
         return raw
     provider.transform = transform
-    assert gate.evaluate(provider.query, provider.repository, provider.pr)["state"] == "unknown"
+    assert provider.observe()["state"] == "unknown"
 
 
 def test_neutral_base_tip_advance_does_not_transfer_or_invalidate_same_head_proof():
@@ -338,9 +352,10 @@ def test_neutral_base_tip_advance_does_not_transfer_or_invalidate_same_head_proo
             raw["base"]["sha"] = ("b" if reads == 1 else "c") * 40
         return raw
     provider.transform = transform
-    result = gate.evaluate(provider.query, provider.repository, provider.pr)
+    result = provider.observe()
     assert result["state"] == "success" and result["target"]["headRefOid"] == HEAD
-    assert result["providerSources"] == [{"context": "Required CI", "appId": 1}]
+    assert result["expectedSources"] == [{"context": "Required CI", "appId": 1}]
+    assert result["providerSources"] == []  # Operator facts are not provider-discovered facts.
     assert result["sources"][0]["appId"] == 1 and reads == 2
 
 
@@ -357,7 +372,7 @@ def test_actions_pr_base_tip_and_unrelated_repository_metadata_can_advance():
                     run["repository"]["pushed_at"] = "newer-unrelated-base-push"
         return raw
     provider.transform = transform
-    result = gate.evaluate(provider.query, provider.repository, provider.pr)
+    result = provider.observe()
     assert result["state"] == "success" and result["attempt"] == 2, result
 
 
@@ -377,8 +392,9 @@ def test_merge_evaluation_never_uses_observer_cached_dtos(monkeypatch):
     provider = Provider()
     monkeypatch.setattr(mod, "gh_json", lambda _: pytest.fail("merge admission reused observer cache"))
     monkeypatch.setattr(mod, "_gh_json", provider.query)
-    assert mod.merge_check_summary(PR, {"repository": {"owner": "example", "name": "fixture"}}) == ([], [])
-    assert sum("/rules/branches/" in call for call in provider.calls) == 2
+    with pytest.raises(RuntimeError, match='saved CI setup required'):
+        mod.merge_check_summary(PR, {"repository": {"owner": "example", "name": "fixture"}})
+    assert provider.calls == []  # Retired path cannot discover/adopt setup or cached approval.
 
 
 def test_actual_foreground_subprocess_imports_without_packaged_classifier(tmp_path):
@@ -386,7 +402,7 @@ def test_actual_foreground_subprocess_imports_without_packaged_classifier(tmp_pa
     fixture = Fixture(tmp_path)
     package = tmp_path / "observer-only-package"
     package.mkdir()
-    for name in ("rh-task-pr-merge.py", "required_hosted_checks.py"):
+    for name in ("rh-task-pr-merge.py", "required_hosted_checks.py", "repo_ci_expectations.py"):
         shutil.copyfile(gate.__file__.replace("required_hosted_checks.py", name), package / name)
     fixture.script = package / "rh-task-pr-merge.py"
     code, report = fixture.invoke("--skip-main-sync")

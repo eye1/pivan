@@ -36,6 +36,9 @@ if [[ $1 == pr && $2 == merge ]]; then
 fi
 if [[ $1 == api ]]; then
     case $2 in
+        */branches/*) echo 'HTTP 403 configuration unavailable' >&2; exit 1 ;;
+    esac
+    case $2 in
         */rules/branches/*) response=rules ;;
         */protection) response=protection ;;
         */branches/*) response=branch ;;
@@ -128,6 +131,9 @@ class Fixture:
         self.env.update(PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}", FIXTURE=str(root),
                         REAL_GIT=self.real_git, HEAD_SHA=self.head, MERGE_SHA=self.head)
         self.script = SCRIPT
+        from saved_ci_fixtures import workspace, record
+        self.task = workspace(root / 'workspace', record(checks=[dict(context='Fixture CI', appId=1)]))
+        self.env.update(PIVAN_WORKSPACE_ROOT=str(self.task.parents[2]), PIVAN_TASK_PATH=str(self.task))
 
     def git(self, repo, *args):
         return subprocess.run([self.real_git, "-C", str(repo), *args], capture_output=True,
@@ -145,6 +151,16 @@ class Fixture:
         for name, response in [('initial', initial), ('open', {**initial, **overrides}),
                                ('merged', {**merged, **overrides})]:
             (self.root / f'pr-{name}.json').write_text(json.dumps(response))
+        from saved_ci_fixtures import catalog, record
+        names = [item.get('name') or item.get('context') or 'test' for item in
+                 (overrides.get('statusCheckRollup', initial['statusCheckRollup']) or [{'name': 'Fixture CI'}])]
+        catalog_path = self.task.parent / 'repos.md'
+        value = (json.loads(environment['SAVED_SETUP']) if 'SAVED_SETUP' in environment else
+                 record(base=overrides.get('baseRefName', 'main'), checks=[dict(context=name, appId=1) for name in names]))
+        catalog_path.write_text(catalog(value))
+        workspace_root = self.task.parents[2]
+        self.git(workspace_root, 'add', '.')
+        self.git(workspace_root, 'commit', '--allow-empty', '-m', 'reviewed fixture expectations')
         from hosted_check_fixtures import no_workflows
         provider = no_workflows({**initial, **overrides})
         endpoints = {'branch': 'repos/example/fixture/branches/main',
@@ -160,6 +176,8 @@ class Fixture:
         for check in provider(['api', endpoints['checks']])['check_runs']:
             endpoint = 'repos/example/fixture/check-runs/' + str(check['id'])
             (self.root / f"provider-check-{check['id']}.json").write_text(json.dumps(provider(['api', endpoint])))
+        if environment.get('CI_EMPTY'):
+            (self.root / 'provider-checks.json').write_text(json.dumps(dict(total_count=0, check_runs=[])))
         result = subprocess.run([sys.executable, str(self.script), "--repo", str(self.feature),
                                  "--pr", "42", "--head", self.head, "--squash", *args],
                                 env=environment, capture_output=True, text=True)

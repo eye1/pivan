@@ -287,9 +287,20 @@ describe("app-owned prompt corpus", () => {
       expect(resume).toContain("Unattended merging is retired");
       expect(resume).toContain(ownerRoute);
       expect(resume).toContain("early iterative actual smoke after cheap checks/necessary build");
-      expect(resume).toMatch(/provider-required.*exact-head\/current-attempt\/source/);
+      expect(resume).toMatch(
+        /saved-setup\/fresh-results.*exact-head\/current-attempt\/source success/,
+      );
+      expect(resume).toContain("explicit repository/base CI yes/no");
+      expect(resume).toContain(
+        "refreshed only on operator request without recurring configuration discovery",
+      );
+      expect(resume).toContain("explicit CI=no is hosted N/A, not tests passed");
+      expect(resume).toContain(
+        "committed clean primary/main catalog, never feature-controlled setup",
+      );
       expect(resume).toMatch(/repository CI owns applicability/);
-      expect(resume).toContain("empty/unknown requirements refuse");
+      expect(resume).toContain("Missing/unknown/contradictory setup");
+      expect(resume).toContain("real provider/review/protection refusals remain gates");
       expect(resume).toContain("no automatic historical waiver");
       expect(resume).toContain("Stop/Pause");
     }
