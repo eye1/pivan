@@ -75,7 +75,7 @@ For Pivan delivery use `pivan-harness task-pr-merge` under rh-task's checked-mer
 gh pr view <pr-number> --repo <owner>/<repo> --json state,mergedAt,mergeCommit,url
 ```
 
-Create with `pivan-harness task-worktree --repo <repo-name> --branch <feature-branch>`. [rh-task disposal policy](../rh-task/SKILL.md#scheduler-owned-worktree-disposal) forbids model-initiated worktree removal, retention apply/sweep or broad cleanup, even after Done. Preserve worktrees/aliases through validation/delivery; report facts and independent process decisions. Scheduler disposal, separately scoped branch/ref deletion and confirmed operator manual removal are distinct. Completion grants neither merge nor cleanup.
+Create with `pivan-harness task-worktree --repo <repo-name> --branch <feature-branch>`. Pivan's scheduler exclusively owns automatic task-worktree disposal. Do not initiate task-worktree deletion, worktree removal, retention apply/sweep or broad cleanup, including after Done; follow [rh-task disposal policy](../rh-task/SKILL.md#scheduler-owned-worktree-disposal). Preserve worktrees/aliases through validation/delivery; report facts and independent process decisions. Scheduler disposal, separately scoped branch/ref deletion and confirmed operator manual removal are distinct. Completion grants neither merge nor cleanup.
 
 If `gh pr merge --delete-branch` was already run and returned the worktree collision after a remote merge attempt, do not rerun blindly. First check `gh pr view <pr-number> --repo <owner>/<repo> --json state,mergedAt,mergeCommit`; if merged, report the confirmed state and leave worktree disposal to Pivan's scheduler. If still open, resolve the reported merge/check gate before retrying the repo-qualified merge without `--delete-branch`.
 
