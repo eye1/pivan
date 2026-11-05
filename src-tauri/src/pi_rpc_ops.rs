@@ -19,6 +19,37 @@ use crate::harness_runtime::{INSTALLED_HARNESS_PYTHON, INSTALLED_HARNESS_RUNTIME
 const PIVAN_TOOL_BOUNDARY_GUARD_SOURCE: &str =
     include_str!("../../src/piExtensions/pivanToolBoundaryGuard.ts");
 const PIVAN_LOG_ORIGIN_SOURCE: &str = include_str!("../../src/piExtensions/pivanLogOrigin.mjs");
+const BOUNDARY_ASSETS: &[(&str, &str)] = &[
+    (
+        "toolBoundaryLegacy.ts",
+        include_str!("../../src/piExtensions/toolBoundaryLegacy.ts"),
+    ),
+    (
+        "pivanBoundaryRuntime.mjs",
+        include_str!("../../src/piExtensions/pivanBoundaryRuntime.mjs"),
+    ),
+    (
+        "toolBoundaryContext.ts",
+        include_str!("../../src/piExtensions/toolBoundaryContext.ts"),
+    ),
+    (
+        "toolBoundaryParser.ts",
+        include_str!("../../src/piExtensions/toolBoundaryParser.ts"),
+    ),
+    (
+        "toolBoundaryPaths.ts",
+        include_str!("../../src/piExtensions/toolBoundaryPaths.ts"),
+    ),
+    (
+        "toolBoundaryPolicy.ts",
+        include_str!("../../src/piExtensions/toolBoundaryPolicy.ts"),
+    ),
+    ("pivanLogOrigin.mjs", PIVAN_LOG_ORIGIN_SOURCE),
+    (
+        "pivanToolBoundaryGuard.ts",
+        PIVAN_TOOL_BOUNDARY_GUARD_SOURCE,
+    ),
+];
 
 // ── Public types ──
 
@@ -61,6 +92,7 @@ impl Drop for PiRpcSessionHandle {
         }
         if let Some(path) = &self.shell_context_path {
             let _ = fs::remove_file(path);
+            let _ = fs::remove_file(crate::tool_boundary_context::manifest_path(path));
             crate::managed_python::cleanup(path);
         }
     }
@@ -248,6 +280,15 @@ impl RpcGlobalState {
         session_id: &str,
         enabled: Option<bool>,
     ) -> Result<bool, String> {
+        self.tool_boundary_guard_with_mode(session_id, enabled, None)
+    }
+
+    pub(crate) fn tool_boundary_guard_with_mode(
+        &self,
+        session_id: &str,
+        enabled: Option<bool>,
+        mode: Option<&str>,
+    ) -> Result<bool, String> {
         let mut sessions = self.0.lock().map_err(|e| e.to_string())?;
         let handle = sessions
             .get_mut(session_id)
@@ -258,8 +299,9 @@ impl RpcGlobalState {
             .ok_or("Session tool-boundary guard is unavailable")?
             .lock()
             .map_err(|e| e.to_string())?;
-        if let Some(enabled) = enabled {
-            guard.publish(enabled)?;
+        if enabled.is_some() || mode.is_some() {
+            let enabled = enabled.unwrap_or_else(|| guard.enabled());
+            guard.publish_options(enabled, mode)?;
         }
         Ok(guard.enabled())
     }
@@ -607,11 +649,22 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
             .env("PIVAN_WORKTREE_ROOT", &worktree_root)
             .env("PIVAN_HARNESS_PYTHON", installed_harness_python())
             .env("BASH_ENV", &shell_context_path)
+            .env(
+                "PIVAN_TOOL_BOUNDARY_EXECUTION_CONTEXT",
+                crate::tool_boundary_context::manifest_path(&shell_context_path),
+            )
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .current_dir(&workspace_root);
 
+        if pi_command.source == "bundled" {
+            let root = Path::new(&pi_command.pi_path).ancestors().nth(5)
+                .ok_or("Bundled parser dependency root unavailable")?;
+            command.env("PIVAN_TOOL_BOUNDARY_PARSER_ROOT", root);
+        } else {
+            command.env_remove("PIVAN_TOOL_BOUNDARY_PARSER_ROOT");
+        }
         if let Some(channel) = &task_created_channel {
             command.env("PIVAN_TASK_CREATED_CHANNEL", &channel.directory);
         } else {
@@ -837,11 +890,6 @@ fn pi_rpc_command_args(guard_path: &Path, skill_package: &Path) -> Vec<String> {
         // Plain --skill additions do not; this package has no executable extension.
         "--extension".to_string(),
         skill_package.to_string_lossy().to_string(),
-        "--extension".to_string(),
-        guard_path
-            .with_file_name("pivan-log-origin.mjs")
-            .to_string_lossy()
-            .to_string(),
         "--append-system-prompt".to_string(),
         skill_package
             .join("pivan-skill-context.txt")
@@ -870,23 +918,15 @@ fn materialize_pivan_tool_boundary_guard() -> Result<PathBuf, String> {
             guard_dir.display()
         )
     })?;
-    let origin_path = guard_dir.join("pivan-log-origin.mjs");
-    if fs::read_to_string(&origin_path).ok().as_deref() != Some(PIVAN_LOG_ORIGIN_SOURCE) {
-        fs::write(&origin_path, PIVAN_LOG_ORIGIN_SOURCE)
-            .map_err(|e| format!("Failed to materialize Pivan origin observer: {e}"))?;
+    for (name, source) in BOUNDARY_ASSETS {
+        let path = guard_dir.join(name);
+        if fs::read_to_string(&path).ok().as_deref() != Some(source) {
+            fs::write(&path, source).map_err(|error| {
+                format!("Failed to materialize Pivan boundary asset {name}: {error}")
+            })?;
+        }
     }
-    let guard_path = guard_dir.join("pivan-tool-boundary-guard.ts");
-    match fs::read_to_string(&guard_path) {
-        Ok(existing) if existing == PIVAN_TOOL_BOUNDARY_GUARD_SOURCE => return Ok(guard_path),
-        _ => {}
-    }
-    fs::write(&guard_path, PIVAN_TOOL_BOUNDARY_GUARD_SOURCE).map_err(|error| {
-        format!(
-            "Failed to write Pivan Pi tool boundary guard {}: {error}",
-            guard_path.display()
-        )
-    })?;
-    Ok(guard_path)
+    Ok(guard_dir.join("pivanBoundaryRuntime.mjs"))
 }
 
 pub(crate) fn pivan_app_support_root() -> PathBuf {
@@ -1047,12 +1087,37 @@ fn write_pi_rpc_shell_context_file(
     content.push_str(&crate::managed_git_tools::shell_context()?);
     crate::managed_python::materialize(path, installed_harness_python())?;
     content.push_str(&crate::managed_python::shell_context(path));
-    fs::write(path, content).map_err(|error| {
+    fs::write(path, &content).map_err(|error| {
         format!(
             "Failed to write Pi RPC shell context {}: {error}",
             path.display()
         )
-    })
+    })?;
+    // Only generator-owned literal exports are authorization inputs. Source alias
+    // values still reload per call, but are intentionally not attested here.
+    let mut literals = std::collections::BTreeMap::new();
+    for line in render_pi_rpc_shell_context(
+        workspace_root,
+        repositories_root,
+        worktree_root,
+        context.as_ref(),
+    )
+    .lines()
+    .take_while(|line| !line.starts_with("# Source repository/"))
+    {
+        if let Some((name, value)) = line.strip_prefix("export ").and_then(|v| v.split_once('=')) {
+            if let Some(value) = value.strip_prefix('\'').and_then(|v| v.strip_suffix('\'')) {
+                literals.insert(name.to_string(), value.replace("'\\''", "'"));
+            }
+        }
+    }
+    crate::tool_boundary_context::publish(
+        path,
+        &content,
+        crate::managed_git_tools::child_path("")?.trim_end_matches(':'),
+        &crate::managed_python::adapter_dir(path),
+        literals,
+    )
 }
 
 fn render_pi_rpc_shell_context(
@@ -1129,7 +1194,7 @@ if [ -n "${PIVAN_LOG_ORIGIN_RECEIPT:-}" ]; then
 __pivan_capture_log_origin() {
   local __pivan_log_status="${1:-0}"
   if [ -n "${PIVAN_LOG_ORIGIN_RECEIPT:-}" ] && [ -x "${PIVAN_HARNESS_PYTHON:-}" ] && [ "$(builtin type -t cd)" = builtin ] && [ -z "${CDPATH:-}" ]; then
-    "$PIVAN_HARNESS_PYTHON" - <<'PIVAN_ORIGIN_PY' >/dev/null 2>&1
+    "$PIVAN_HARNESS_PYTHON" -I -B - <<'PIVAN_ORIGIN_PY' >/dev/null 2>&1
 import json, os, re
 try:
     names = re.compile(r'^(?:PIVAN_(?:WORKSPACE_ROOT|TASK_PATH|TASK_SCRATCH|EPIC_PATH|REPO_PATH|REPOSITORIES_ROOT|WORKTREE_ROOT|SOURCE_WORKTREE|EPIC_ID|REPO_NAME)|PIVAN_SOURCE_REPO_[0-9]+_WORKTREE)$')
@@ -1191,7 +1256,7 @@ fn push_source_context_loader(lines: &mut Vec<String>) {
             .to_string(),
     );
     lines.push(
-        "  if __pivan_source_context_exports=$(\"$__pivan_context_python\" - \"$PIVAN_TASK_PATH\" <<'PY'".to_string(),
+        "  if __pivan_source_context_exports=$(\"$__pivan_context_python\" -I -B - \"$PIVAN_TASK_PATH\" <<'PY'".to_string(),
     );
     for line in SOURCE_CONTEXT_PYTHON.lines() {
         lines.push(line.to_string());
@@ -2146,8 +2211,6 @@ mod tests {
                 "/pivan/guard.ts".to_string(),
                 "--extension".to_string(),
                 "/pivan/skill package".to_string(),
-                "--extension".to_string(),
-                "/pivan/pivan-log-origin.mjs".to_string(),
                 "--append-system-prompt".to_string(),
                 "/pivan/skill package/pivan-skill-context.txt".to_string(),
             ]
@@ -2256,8 +2319,101 @@ mod tests {
         assert!(content.contains("export PIVAN_REPO_NAME='repo'\\''s-name'"));
         assert!(content.contains("unset PIVAN_REPO_PATH"));
         assert!(content.contains("export PIVAN_SOURCE_REPO_COUNT='0'"));
-        assert!(content.contains("\"$__pivan_context_python\" - \"$PIVAN_TASK_PATH\""));
+        assert!(content.contains("\"$__pivan_context_python\" -I -B - \"$PIVAN_TASK_PATH\""));
         assert!(!content.contains("bad\npath"));
+    }
+
+    #[test]
+    fn tool_boundary_context_manifest_matches_native_writer_and_literal_quoting() {
+        use sha2::{Digest, Sha256};
+        let root = tempdir().unwrap();
+        let path = root.path().join("context.sh");
+        write_pi_rpc_shell_context_file(
+            &path,
+            root.path(),
+            root.path(),
+            root.path(),
+            &Some(PiRpcShellContextInput {
+                repo_name: Some("repo's-name".into()),
+                ..Default::default()
+            }),
+        )
+        .unwrap();
+        let script = fs::read(&path).unwrap();
+        let value: serde_json::Value = serde_json::from_slice(
+            &fs::read(crate::tool_boundary_context::manifest_path(&path)).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            value["startupSha256"],
+            format!("{:x}", Sha256::digest(&script))
+        );
+        assert_eq!(value["literals"]["PIVAN_REPO_NAME"], "repo's-name");
+        assert!(value["literals"].get("PIVAN_SOURCE_WORKTREE").is_none());
+        assert!(Path::new(value["pathPrepend"].as_str().unwrap()).is_absolute());
+        assert_eq!(
+            value["pythonBin"],
+            crate::managed_python::adapter_dir(&path).to_str().unwrap()
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn tool_boundary_context_startup_preserves_cwd_and_source_exports_with_isolated_imports() {
+        let root = tempdir().unwrap();
+        let workspace = root.path().canonicalize().unwrap();
+        let task = workspace.join("epics/E0005-pivan/T0825-context");
+        let scratch = test_task_scratch(&task);
+        fs::create_dir_all(scratch.join("source-worktree")).unwrap();
+        write_kanban(
+            &task,
+            serde_json::json!([{"name":"pivan","featureBranch":"fixture","pullRequests":[]} ]),
+        );
+        // A safe authored failure sentinel, not a historical command or private input.
+        fs::write(
+            workspace.join("json.py"),
+            "raise ImportError('project module must not import')\n",
+        )
+        .unwrap();
+        let startup = workspace.join("context.sh");
+        fs::write(
+            &startup,
+            render_pi_rpc_shell_context_with_harness_python(
+                &workspace,
+                &workspace.join("repos"),
+                &workspace.join("trees"),
+                Some(&PiRpcShellContextInput {
+                    task_path: Some(task.to_string_lossy().into_owned()),
+                    ..Default::default()
+                }),
+                &test_python3_path(),
+            ),
+        )
+        .unwrap();
+        let output = Command::new("/bin/bash")
+            .current_dir(&workspace)
+            .args([
+                "-c",
+                "pwd -P; printf '%s|%s' \"$PIVAN_SOURCE_REPO\" \"$PIVAN_SOURCE_WORKTREE\"",
+            ])
+            .env("BASH_ENV", &startup)
+            .env("PYTHONPATH", &workspace)
+            .output()
+            .unwrap();
+        assert!(output.status.success());
+        assert!(
+            output.stderr.is_empty(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert_eq!(
+            String::from_utf8(output.stdout).unwrap(),
+            format!(
+                "{}\npivan|{}",
+                workspace.display(),
+                scratch.join("source-worktree").display()
+            )
+        );
     }
 
     fn test_python3_path() -> String {
@@ -2626,13 +2782,57 @@ mod tests {
         assert_eq!(
             guard_path,
             home.path().join(
-                "Library/Application Support/com.pivan.app/pi-extensions/pivan-tool-boundary-guard.ts"
+                "Library/Application Support/com.pivan.app/pi-extensions/pivanBoundaryRuntime.mjs"
             )
         );
-        assert_eq!(
-            fs::read_to_string(guard_path).unwrap(),
-            PIVAN_TOOL_BOUNDARY_GUARD_SOURCE
-        );
+        for (name, source) in BOUNDARY_ASSETS {
+            assert_eq!(
+                fs::read_to_string(guard_path.parent().unwrap().join(name)).unwrap(),
+                *source
+            );
+        }
+        // Optional local diagnostic export of the actual native-produced bytes.
+        // Ordinary CI still executes every assertion above; no test is skipped.
+        if let Some(output) = std::env::var_os("PIVAN_BOUNDARY_SMOKE_EXPORT") {
+            let output = PathBuf::from(output);
+            assert!(output.is_absolute() && !output.exists());
+            fs::create_dir_all(output.join("extensions")).unwrap();
+            for (name, _) in BOUNDARY_ASSETS {
+                fs::copy(
+                    guard_path.parent().unwrap().join(name),
+                    output.join("extensions").join(name),
+                )
+                .unwrap();
+            }
+            let workspace = output.join("workspace");
+            let task = workspace.join("epics/E0005-pivan/T0825-native-smoke");
+            let scratch = test_task_scratch(&task);
+            fs::create_dir_all(scratch.join("source-worktree")).unwrap();
+            write_kanban(
+                &task,
+                serde_json::json!([{"name":"fixture","featureBranch":"fixture","pullRequests":[]} ]),
+            );
+            fs::write(workspace.join("safe.txt"), "native fixture\n").unwrap();
+            write_pi_rpc_shell_context_file(
+                &output.join("context.sh"),
+                &workspace,
+                &output.join("repos"),
+                &output.join("trees"),
+                &Some(PiRpcShellContextInput {
+                    task_path: Some(task.to_string_lossy().into_owned()),
+                    ..Default::default()
+                }),
+            )
+            .unwrap();
+            let mut mode =
+                crate::tool_boundary_guard::SessionToolBoundaryGuard::new(&output).unwrap();
+            for name in ["baseline", "shadow", "strict"] {
+                mode.publish_options(true, Some(name)).unwrap();
+                fs::copy(mode.config_path(), output.join(format!("mode-{name}.json"))).unwrap();
+            }
+            mode.publish(false).unwrap();
+            fs::copy(mode.config_path(), output.join("mode-off.json")).unwrap();
+        }
     }
 
     #[test]

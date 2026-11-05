@@ -2,6 +2,7 @@
 // built-in delegate retains Pi's schema, prompt, renderers, truncation and lifecycle.
 import {
   createBashToolDefinition,
+  createLocalBashOperations,
   SettingsManager,
   getAgentDir,
 } from "@earendil-works/pi-coding-agent";
@@ -41,7 +42,7 @@ function freshDiagnosticEnvironment(env) {
   return result;
 }
 
-export default function pivanLogOrigin(pi) {
+export default function pivanLogOrigin(pi, beforeBashSpawn) {
   let settings;
   const configure = (_event, ctx) => {
     // Same public merger and trust policy used by Pi. This snapshot configures the
@@ -58,6 +59,15 @@ export default function pivanLogOrigin(pi) {
       configure(undefined, ctx);
       const prefix = settings.getShellCommandPrefix();
       const shellPath = settings.getShellPath();
+      const guardedOperations = (internalPrefix) => ({
+        async exec(command, cwd, options) {
+          await beforeBashSpawn?.(
+            { command, cwd, env: options.env ?? { ENV: "unavailable" } },
+            { shellPath, configuredPrefix: prefix, userCommand: args.command, internalPrefix },
+          );
+          return createLocalBashOperations({ shellPath }).exec(command, cwd, options);
+        },
+      });
       // These configurations cannot admit an observationally quiet Bash hook.
       // Delegate unchanged rather than alter a custom shell/debug program or
       // invent facts. The UI leaves their unproven relative/variable paths plain.
@@ -72,6 +82,7 @@ export default function pivanLogOrigin(pi) {
         return createBashToolDefinition(ctx.cwd, {
           shellPath,
           commandPrefix: prefix,
+          operations: guardedOperations(undefined),
           spawnHook: (context) => ({
             ...context,
             env: freshDiagnosticEnvironment(context.env),
@@ -143,6 +154,7 @@ export default function pivanLogOrigin(pi) {
       const delegate = createBashToolDefinition(ctx.cwd, {
         shellPath,
         commandPrefix: prefix ? `${prefix}\n${capturePrefix}` : capturePrefix,
+        operations: guardedOperations(capturePrefix),
         spawnHook: (context) => ({
           ...context,
           env: {

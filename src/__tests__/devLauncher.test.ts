@@ -40,6 +40,17 @@ function fixture(useAlias = false) {
   const cli = resolve(bundle, "node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js");
   const manifest = JSON.parse(readFileSync(resolve(bundle, "package.json"), "utf8"));
   const version = manifest.dependencies["@earendil-works/pi-coding-agent"];
+  // Installation is mocked, but the mandatory parser ABI probe runs real Node/WASM.
+  for (const [name, files] of Object.entries({
+    "web-tree-sitter": ["package.json", "web-tree-sitter.js", "web-tree-sitter.wasm"],
+    "tree-sitter-bash": ["package.json", "tree-sitter-bash.wasm"],
+  })) {
+    for (const file of files) {
+      const target = resolve(root, "parser-fixture", name, file);
+      mkdirSync(dirname(target), { recursive: true });
+      copyFileSync(resolve("node_modules", name, file), target);
+    }
+  }
   function executable(name: string, body: string) {
     const path = resolve(root, "bin", name);
     writeFileSync(path, `#!/bin/bash\nset -e\n${body}\n`);
@@ -65,6 +76,13 @@ if [ "$1" = install ] || [ "$1" = ci ]; then
     mkdir -p "$3/node_modules/@earendil-works/pi-coding-agent/dist/bundle"
     printf '%s\\n' "$TEST_INSTALL_VERSION" > "$3/node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js"
   fi
+  if [ "$TEST_SKIP_PARSER" != 1 ]; then
+    mkdir -p "$3/node_modules"
+    cp -R "$TEST_ROOT/parser-fixture/." "$3/node_modules/"
+    if [ "$TEST_CORRUPT_PARSER" = 1 ]; then
+      printf broken > "$3/node_modules/tree-sitter-bash/tree-sitter-bash.wasm"
+    fi
+  fi
   if [ "$1" = install ]; then
     echo '{}' > "$3/package-lock.json"
   fi
@@ -72,7 +90,15 @@ if [ "$1" = install ] || [ "$1" = ci ]; then
 fi
 exit 99`,
   );
-  executable("node", `head -n 1 "$1"`);
+  executable(
+    "node",
+    `
+if [ "$1" = --input-type=module ]; then
+  echo abi >> "$TEST_ROOT/parser-probes"
+  exec "$TEST_REAL_NODE" "$@"
+fi
+head -n 1 "$1"`,
+  );
   executable("npx", `printf '%s\\n' "$@" > "$TEST_ROOT/launched"`);
   const env = {
     ...process.env,
@@ -85,6 +111,9 @@ exit 99`,
     TEST_PREP_ERROR: "",
     TEST_INSTALL_VERSION: version,
     TEST_SKIP_CLI: "",
+    TEST_SKIP_PARSER: "",
+    TEST_CORRUPT_PARSER: "",
+    TEST_REAL_NODE: process.execPath,
     PIVAN_WORKSPACE_ROOT: root,
     PIVAN_PRIMARY_REPO_PATH: root,
     PIVAN_DEV_INSTANCE_ID: "t0865",
@@ -229,6 +258,42 @@ describe.each([false, true])("shared bundled Pi preparation (alias=%s)", (useAli
     expect(readFileSync(resolve(root, "installs"), "utf8")).toBe("ci\n");
     expect(inputs()).toEqual(before);
   });
+
+  it.each(["missing-wasm", "wrong-version"])("repairs warm parser assets: %s", (damage) => {
+    const { root, bundle, prepare, inputs } = fixture(useAlias);
+    const before = inputs();
+    expect(prepare().status).toBe(0);
+    const grammar = resolve(bundle, "node_modules/tree-sitter-bash");
+    if (damage === "missing-wasm") rmSync(resolve(grammar, "tree-sitter-bash.wasm"));
+    else {
+      const path = resolve(grammar, "package.json");
+      writeFileSync(
+        path,
+        JSON.stringify({ ...JSON.parse(readFileSync(path, "utf8")), version: "0.0.0" }),
+      );
+    }
+    const repaired = prepare();
+    expect(repaired.status, repaired.stderr).toBe(0);
+    expect(repaired.stdout).toContain("boundary WASM parser verified");
+    expect(readFileSync(resolve(root, "installs"), "utf8")).toBe("ci\nci\n");
+    expect(inputs()).toEqual(before);
+  });
+
+  it.each([{ TEST_SKIP_PARSER: "1" }, { TEST_CORRUPT_PARSER: "1" }])(
+    "refuses incomplete parser installation before launch: %j",
+    (extra) => {
+      const { root, launch, inputs } = fixture(useAlias);
+      const before = inputs();
+      const result = launch(extra);
+      expect(result.status).toBe(1);
+      expect(result.stderr.length).toBeGreaterThan(0);
+      expect(readFileSync(resolve(root, "parser-probes"), "utf8")).toContain("abi");
+      expect(result.stdout).not.toContain("Bundled Pi CLI ready:");
+      expect(result.stdout).not.toContain("Pivan launching");
+      expect(existsSync(resolve(root, "launched"))).toBe(false);
+      expect(inputs()).toEqual(before);
+    },
+  );
 
   it("retains missing-lock bootstrap installation", () => {
     const { root, bundle, prepare } = fixture(useAlias);

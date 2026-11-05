@@ -22,6 +22,29 @@ if ! command -v npm >/dev/null 2>&1; then
   exit 1
 fi
 
+parser_assets_ready() {
+  node --input-type=module - "$BUNDLE_DIR" <<'JS'
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+const bundle = process.argv[2];
+const root = join(bundle, 'node_modules');
+const expected = JSON.parse(readFileSync(join(bundle, 'package.json'))).dependencies;
+for (const name of ['web-tree-sitter', 'tree-sitter-bash']) {
+  if (JSON.parse(readFileSync(join(root, name, 'package.json'))).version !== expected[name]) throw new Error('Boundary parser version mismatch');
+}
+const { Parser, Language } = await import(pathToFileURL(join(root, 'web-tree-sitter/web-tree-sitter.js')));
+await Parser.init({ locateFile: (name) => join(root, 'web-tree-sitter', name) });
+const parser = new Parser();
+try {
+  parser.setLanguage(await Language.load(join(root, 'tree-sitter-bash/tree-sitter-bash.wasm')));
+  const tree = parser.parse('pwd -P');
+  if (!tree || tree.rootNode.hasError) throw new Error('Boundary parser probe failed');
+  tree.delete();
+} finally { parser.delete(); }
+JS
+}
+
 needs_install=0
 if [ ! -f "$PACKAGE_LOCK" ] || [ ! -f "$CLI_ENTRY" ]; then
   needs_install=1
@@ -30,6 +53,10 @@ else
   if [ "$actual_version" != "$EXPECTED_VERSION" ]; then
     needs_install=1
   fi
+fi
+
+if [ "$needs_install" -eq 0 ] && ! parser_assets_ready >/dev/null 2>&1; then
+  needs_install=1
 fi
 
 if [ "$needs_install" -eq 1 ]; then
@@ -59,4 +86,5 @@ if [ "$actual_version" != "$EXPECTED_VERSION" ]; then
   exit 1
 fi
 
-echo "Bundled Pi CLI ready: $actual_version"
+parser_assets_ready
+echo "Bundled Pi CLI ready: $actual_version; boundary WASM parser verified"

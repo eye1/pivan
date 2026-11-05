@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 pub(crate) struct SessionToolBoundaryGuard {
     directory: tempfile::TempDir,
     enabled: bool,
+    mode: &'static str,
 }
 
 impl SessionToolBoundaryGuard {
@@ -18,24 +19,40 @@ impl SessionToolBoundaryGuard {
         let mut guard = Self {
             directory,
             enabled: true,
+            mode: "baseline",
         };
         guard.publish(true)?;
         Ok(guard)
     }
 
     pub(crate) fn publish(&mut self, enabled: bool) -> Result<(), String> {
+        self.publish_options(enabled, None)
+    }
+
+    pub(crate) fn publish_options(
+        &mut self,
+        enabled: bool,
+        mode: Option<&str>,
+    ) -> Result<(), String> {
+        let mode = match mode.unwrap_or(self.mode) {
+            "baseline" => "baseline",
+            "shadow" => "shadow",
+            "strict" => "strict",
+            _ => return Err("Unknown tool-boundary mode".into()),
+        };
         let mut staged =
             tempfile::NamedTempFile::new_in(self.directory.path()).map_err(|e| e.to_string())?;
         write!(
             staged,
             "{}",
-            serde_json::json!({"schemaVersion": 1, "enabled": enabled})
+            serde_json::json!({"schemaVersion": 1, "enabled": enabled, "mode": mode})
         )
         .map_err(|e| e.to_string())?;
         staged
             .persist(self.config_path())
             .map_err(|e| e.to_string())?;
         self.enabled = enabled;
+        self.mode = mode;
         Ok(())
     }
 
@@ -64,7 +81,7 @@ mod tests {
         assert_ne!(a.config_path(), b.config_path());
         assert_eq!(
             read(&a),
-            serde_json::json!({"schemaVersion":1,"enabled":true})
+            serde_json::json!({"schemaVersion":1,"enabled":true,"mode":"baseline"})
         );
         let path = a.config_path();
         for enabled in [false, true, false] {
@@ -78,6 +95,24 @@ mod tests {
         assert_eq!(read(&b)["enabled"], true);
         let resumed = SessionToolBoundaryGuard::new(cache.path()).unwrap();
         assert_eq!(read(&resumed)["enabled"], true);
+    }
+
+    #[test]
+    fn modes_are_atomic_session_local_nonpersistent_and_survive_enabled_toggle() {
+        let cache = tempfile::tempdir().unwrap();
+        let mut a = SessionToolBoundaryGuard::new(cache.path()).unwrap();
+        let b = SessionToolBoundaryGuard::new(cache.path()).unwrap();
+        a.publish_options(true, Some("strict")).unwrap();
+        a.publish(false).unwrap();
+        assert_eq!(read(&a)["mode"], "strict");
+        assert_eq!(read(&b)["mode"], "baseline");
+        let before = read(&a);
+        assert!(a.publish_options(true, Some("invalid")).is_err());
+        assert_eq!(read(&a), before);
+        a.publish_options(true, Some("baseline")).unwrap();
+        assert_eq!(read(&a)["mode"], "baseline");
+        let resumed = SessionToolBoundaryGuard::new(cache.path()).unwrap();
+        assert_eq!(read(&resumed)["mode"], "baseline");
     }
 
     #[test]
