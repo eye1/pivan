@@ -63,8 +63,8 @@ describe("CockpitGeneralWidgets complete file list", () => {
     const activityWidget = within(screen.getByLabelText("Activity timing"));
     expect(original.getByText("Total").nextElementSibling?.textContent).toBe("15h 10m");
     expect(activityWidget.getByText("Total").nextElementSibling?.textContent).toBe("15h 10m");
-    expect(original.getByText("Unknown").nextElementSibling?.textContent).toBe("15h 00m (98.9%)");
-    expect(screen.getByText("Model wait").nextElementSibling?.textContent).toBe("10m 00s (1.1%)");
+    expect(original.getByText("Unknown").nextElementSibling?.textContent).toBe("15h 00m");
+    expect(screen.getByText("Model wait").nextElementSibling?.textContent).toBe("10m 00s");
     expect(screen.queryByText(/Timing breakdown differs/)).toBeNull();
     view.rerender(
       <CockpitGeneralWidgets {...props} activityRange={{ ...props.activityRange, endMs: 2000 }} />,
@@ -82,7 +82,7 @@ describe("CockpitGeneralWidgets complete file list", () => {
     act(() => vi.advanceTimersByTime(10000));
     expect(original.getByText("Total").nextElementSibling?.textContent).toBe("—");
     expect(screen.queryByText(/Timing breakdown differs/)).toBeNull();
-    expect(screen.getByText("Model wait").nextElementSibling?.textContent).toBe("10m 00s (100.0%)");
+    expect(screen.getByText("Model wait").nextElementSibling?.textContent).toBe("10m 00s");
   });
   it.each([false, true])(
     "applies the file-only 5 KiB aggregate cutoff (qualifying: %s)",

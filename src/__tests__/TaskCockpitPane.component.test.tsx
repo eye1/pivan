@@ -297,7 +297,7 @@ it("projects confirmed tool-union timing without the removed live-status row", a
     act(() => vi.advanceTimersByTime(8999));
     expect(statistics.textContent).not.toContain("Model wait");
     act(() => vi.advanceTimersByTime(1));
-    expect(statistics.textContent).toContain("Model wait10s (100.0%)");
+    expect(statistics.textContent).toContain("Model wait10s");
     expect(store.getState().piRpc.sessions["rpc-1"].sessionTiming?.totals.tool).toBe(1250);
   } finally {
     cleanup();
@@ -1875,9 +1875,9 @@ describe("TaskCockpitPane — with data", () => {
     expect(row.textContent).toContain("Total2m 05s");
     for (const [field, label] of [
       ["Avg first", "1.3s"],
-      ["Operator wait", "1m 18s (2.1%)"],
-      ["Model wait", "1h 01m (96.9%)"],
-      ["Model stream", "37s (1.0%)"],
+      ["Operator wait", "1m 18s"],
+      ["Model wait", "1h 01m"],
+      ["Model stream", "37s"],
     ]) {
       const region =
         field === "Avg first"
@@ -1910,7 +1910,7 @@ describe("TaskCockpitPane — with data", () => {
     expect(
       within(within(row).getByLabelText("Timing breakdown")).getByText("Operator wait")
         .nextElementSibling?.textContent,
-    ).toBe("1m 18s (2.1%)");
+    ).toBe("1m 18s");
     expect(row.textContent).not.toContain("Analyze optimizations");
     expect(
       within(row as HTMLElement).queryByRole("button", {

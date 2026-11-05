@@ -37,19 +37,25 @@ it("renders adjacent peer charts inside one summary with the same sampled Total 
   expect(
     Array.from(layout.querySelectorAll(".cockpit-timing-heading"), (node) => node.textContent),
   ).toEqual(["Session timing", "Activity timing"]);
-  expect(original.getByText("Model wait").nextElementSibling).toHaveTextContent("30s (30.0%)");
-  expect(original.getByText("Model stream").nextElementSibling).toHaveTextContent("30s (30.0%)");
+  expect(original.getByText("Model wait").nextElementSibling?.textContent).toBe("30s");
+  expect(original.getByText("Model stream").nextElementSibling?.textContent).toBe("30s");
+  for (const chart of [original, activity])
+    expect(chart.getByText("Operator wait").closest("dl")).not.toHaveTextContent("%");
+  fireEvent.focus(original.getByText("Model wait").parentElement!);
+  expect(screen.getByRole("tooltip")).toHaveTextContent("Model wait · 30s (30.0%)");
+  fireEvent.keyDown(document, { key: "Escape" });
   for (const [name, value] of [
     ["Total", "1m 40s"],
-    ["Thinking / model wait", "30s (30.0%)"],
-    ["Tools", "15s (15.0%)"],
-    ["Messages", "15s (15.0%)"],
-    ["Operator wait", "15s (15.0%)"],
-    ["Unknown", "25s (25.0%)"],
+    ["Thinking / model wait", "30s"],
+    ["Tools", "15s"],
+    ["Messages", "15s"],
+    ["Operator wait", "15s"],
+    ["Unknown", "25s"],
   ])
-    expect(activity.getByText(name).nextElementSibling).toHaveTextContent(value);
+    expect(activity.getByText(name).nextElementSibling?.textContent).toBe(value);
   expect(activity.getByText("Partial coverage · some output unsplit")).toBeVisible();
   fireEvent.focus(activity.getByText("Tools").parentElement!);
+  expect(screen.getByRole("tooltip")).toHaveTextContent("Tools · 15s (15.0%)");
   expect(screen.getByRole("tooltip")).toHaveTextContent(
     "Tool-argument generation plus the exclusive union of confirmed execution",
   );
@@ -62,7 +68,9 @@ it("uses lower-bound common coverage and unavailable Messages for coarse legacy,
   render(
     <CockpitActivityTiming totals={legacy.totals} elapsed={{ ms: 100000, label: "1m 40s" }} />,
   );
-  expect(screen.getByText("Unknown").nextElementSibling).toHaveTextContent("55s (55.0%)");
+  expect(screen.getByText("Unknown").nextElementSibling?.textContent).toBe("55s");
+  fireEvent.focus(screen.getByText("Unknown").parentElement!);
+  expect(screen.getByRole("tooltip")).toHaveTextContent("Unknown · 55s (55.0%)");
   expect(screen.getByText("Messages").nextElementSibling).toHaveTextContent("—");
   expect(document.querySelector('.cockpit-timing-slice[data-timing-category="stream"]')).toBeNull();
 });

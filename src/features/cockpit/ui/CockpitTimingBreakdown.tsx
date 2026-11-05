@@ -49,7 +49,9 @@ export function CockpitTimingBreakdown({
   partial = false,
   messagesUnavailable = false,
   heading,
+  legendPercentages = true,
 }: {
+  legendPercentages?: boolean;
   heading?: string;
   activity?: boolean;
   partial?: boolean;
@@ -73,12 +75,14 @@ export function CockpitTimingBreakdown({
           ? "<0.1"
           : (share * 100).toFixed(1)
         : null;
-    const value =
+    const durationLabel =
       activity && component.key === "stream" && messagesUnavailable
         ? "—"
         : validTimingMs(duration)
-          ? `${formatSessionElapsedMs(duration)}${percent !== null ? ` (${percent}%)` : ""}`
+          ? formatSessionElapsedMs(duration)
           : "—";
+    const value =
+      durationLabel !== "—" && percent !== null ? `${durationLabel} (${percent}%)` : durationLabel;
     const meaning = activity
       ? {
           wait: {
@@ -97,7 +101,7 @@ export function CockpitTimingBreakdown({
           unknown: { label: component.label, hint: component.hint },
         }[component.key]
       : component;
-    return { ...component, ...meaning, duration, share, value };
+    return { ...component, ...meaning, duration, share, value, durationLabel };
   });
   const legend = rows.filter(
     ({ key, duration }) =>
@@ -257,7 +261,7 @@ export function CockpitTimingBreakdown({
         </dl>
       </div>
       <dl className="cockpit-timing-legend">
-        {legend.map(({ key, colorClass, label, value }) => (
+        {legend.map(({ key, colorClass, label, value, durationLabel }) => (
           <div
             key={key}
             tabIndex={0}
@@ -269,7 +273,7 @@ export function CockpitTimingBreakdown({
               <span aria-hidden="true" className={`cockpit-timing-key ${colorClass}`} />
               {label}
             </dt>
-            <dd>{value}</dd>
+            <dd>{legendPercentages ? value : durationLabel}</dd>
           </div>
         ))}
       </dl>

@@ -490,7 +490,10 @@ cadence and disclosure continuity follow T1604 above. Display retention no longe
 A distinct peer donut beside the original timing chart in the existing Indicators
 summary projects the same sampled exclusive timing snapshot and Total. It is not
 an additional panel. On normal wide panes metrics → original timing → activity
-timing → compact context treemap share one row; smaller panes reflow whole regions.
+timing → context treemap share one row; smaller panes reflow whole regions.
+Compactness comes from tighter gaps and intrinsic label columns, not shrinking visuals:
+retain 104px donuts and the original 120px treemap. Peer legends show durations only;
+normalized percentages remain in accessible hover/focus tooltips, not beside labels.
 Both timing charts share one presentation sampler and either active disclosure
 pauses routine refreshes. The activity categories are:
 Tools = execution + supported argument generation; Thinking / model wait = known wait +

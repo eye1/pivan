@@ -852,8 +852,7 @@ button.task-inline-link {
   min-width: 0;
 }
 .cockpit-call-statistics-layout--activity .cockpit-timing {
-  --cockpit-timing-size: 96px;
-  gap: 6px 8px;
+  gap: 6px;
 }
 .cockpit-timing-heading {
   grid-column: 1 / -1;
@@ -1094,9 +1093,15 @@ button.task-inline-link {
 
 .cockpit-context-composition-body {
   display: grid;
-  grid-template-columns: 64px minmax(0, 140px);
-  gap: 8px;
+  grid-template-columns: 120px minmax(0, max-content);
+  gap: 6px;
   align-items: center;
+}
+
+@container cockpit-context (max-width: 280px) {
+  .cockpit-context-composition-body {
+    grid-template-columns: minmax(0, 120px);
+  }
 }
 
 .cockpit-context-treemap {
@@ -1139,9 +1144,11 @@ button.task-inline-link {
 
 .cockpit-context-composition dl {
   margin: 0;
+  width: max-content;
+  max-width: 100%;
   display: grid;
-  font-size: 10px;
-  line-height: 1.35;
+  font-size: 12px;
+  line-height: 1.4;
   gap: 3px;
   grid-template-columns: minmax(0, 1fr);
 }

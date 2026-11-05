@@ -20,6 +20,7 @@ export function CockpitActivityTiming({
     <section className="cockpit-activity-timing" aria-label="Activity timing">
       <CockpitTimingBreakdown
         activity
+        legendPercentages={false}
         heading="Activity timing"
         totals={activity.totals}
         partial={activity.partial}

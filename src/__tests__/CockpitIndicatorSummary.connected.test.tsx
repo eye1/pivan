@@ -95,7 +95,7 @@ it("samples timing without throttling accepted facts and wires call/tool complet
         }),
       );
     });
-    expect(streamValue()).toBe("10s (100.0%)");
+    expect(streamValue()).toBe("10s");
   }
   expect(store.getState().piRpc.sessions["rpc-1"].activityRange?.endMs).toBe(103000);
   expect(store.getState().piRpc.sessions["rpc-1"].responseMeasurement?.measurement.sequence).toBe(
@@ -111,7 +111,7 @@ it("samples timing without throttling accepted facts and wires call/tool complet
       }),
     ),
   );
-  expect(streamValue()).toBe("13s (100.0%)");
+  expect(streamValue()).toBe("13s");
   expect(screen.getByRole("tooltip")).toHaveTextContent("13s (100.0%)");
   act(() => {
     store.dispatch(toolUseStarted({ sessionId: "rpc-1", id: "one", name: "bash", input: {} }));
