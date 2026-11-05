@@ -68,7 +68,7 @@ it.each([1, 12])(
       "Model wait",
       "Model stream",
       "Tool execute",
-      "Idle",
+      "Operator wait",
       "Unknown",
     ]);
     expect(screen.getByText("Cost").parentElement?.textContent).toBe("Cost$1.25");
