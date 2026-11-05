@@ -292,9 +292,12 @@ describe("shared project opening via real trees and tool links", () => {
     expect(store.getState().tabs.order).toHaveLength(0);
   });
 
-  it("ordinary-reader rejection stays truthful without tail or external fallback", async () => {
+  it("ordinary-reader rejection remains truthful when native fallback is ineligible", async () => {
     const store = fixture();
-    invoke.mockRejectedValue(new Error("outside ordinary reader authority"));
+    invoke.mockImplementation(async (command) => {
+      if (command === "open_outside_preview_in_default_app") return false;
+      throw new Error("outside ordinary reader authority");
+    });
     renderWithProviders(<ToolLogText text="/tmp/unavailable.txt" mode="output" />, { store });
     fireEvent.click(screen.getByRole("button", { name: "/tmp/unavailable.txt" }));
     await waitFor(() =>
@@ -302,7 +305,13 @@ describe("shared project opening via real trees and tool links", () => {
         "outside ordinary reader authority",
       ),
     );
-    expect(invoke.mock.calls).toEqual([["read_workspace_file", { path: "/tmp/unavailable.txt" }]]);
+    expect(invoke.mock.calls).toEqual([
+      ["read_workspace_file", { path: "/tmp/unavailable.txt" }],
+      [
+        "open_outside_preview_in_default_app",
+        { workspace: "/ws", path: "/tmp/unavailable.txt", log: false },
+      ],
+    ]);
     expect(store.getState().tabs.order).toHaveLength(0);
   });
 });
