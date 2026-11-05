@@ -380,14 +380,24 @@ impl<R: Runtime> EventLoopEmitter<R> {
                 tool_call_id,
                 tool_name,
                 args_json,
-            } => self.handle_tool_call_end(
-                content_index,
-                tool_call_id,
-                tool_name,
-                args_json,
-                tool_call_acc,
-                pending_file_edits,
-            ),
+            } => {
+                self.handle_tool_call_end(
+                    content_index,
+                    tool_call_id,
+                    tool_name,
+                    args_json,
+                    tool_call_acc,
+                    pending_file_edits,
+                );
+                self.handle_progress(
+                    "model_output_end".into(),
+                    "Model output ended".into(),
+                    None,
+                    None,
+                    None,
+                    None,
+                );
+            }
             PiRpcEvent::Error {
                 message,
                 is_context_overflow,

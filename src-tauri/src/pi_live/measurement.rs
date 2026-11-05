@@ -89,6 +89,20 @@ impl ReceiptMeasurements {
                     self.identity = id;
                 }
                 let update = &value["assistantMessageEvent"];
+                if matches!(
+                    update["type"].as_str(),
+                    Some(
+                        "text_start"
+                            | "thinking_start"
+                            | "toolcall_start"
+                            | "text_end"
+                            | "thinking_end"
+                            | "toolcall_end"
+                    )
+                ) {
+                    self.measurements.output_boundary(now);
+                    return Some(self.measurements.snapshot(now));
+                }
                 if !matches!(
                     update["type"].as_str(),
                     Some("text_delta" | "thinking_delta" | "toolcall_delta")
@@ -99,7 +113,9 @@ impl ReceiptMeasurements {
                 if delta.is_empty() {
                     return None;
                 }
-                if let Some(tokenizer) = TOKENIZER.as_ref() {
+                if update["type"] == "thinking_delta" {
+                    self.measurements.thinking(now);
+                } else if let Some(tokenizer) = TOKENIZER.as_ref() {
                     self.measurements
                         .output(now, delta, |text| tokenizer.encode_ordinary(text).len());
                 } else {
@@ -264,6 +280,36 @@ impl ReceiptMeasurements {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn typed_thinking_and_boundaries_keep_answer_numerator_and_clock_matched() {
+        let mut m = ReceiptMeasurements::new(20);
+        m.observe(&json!({"type":"turn_start"}), 0);
+        m.observe(
+            &json!({"type":"message_start","message":{"role":"assistant","id":"a"}}),
+            1,
+        );
+        let delta = |kind: &str, text: &str| json!({"type":"message_update","message":{"id":"a"},"assistantMessageEvent":{"type":kind,"delta":text}});
+        m.observe(&delta("thinking_delta", "long visible thinking"), 1000);
+        let thinking = m.measurements.current_snapshot(5000);
+        assert_eq!(thinking.first_ms, None);
+        assert!(!thinking.output_active);
+        m.observe(&delta("text_delta", "answer words"), 6000);
+        m.observe(&delta("text_end", ""), 8000);
+        m.observe(&delta("thinking_delta", "more thinking"), 9000);
+        m.observe(&delta("toolcall_delta", "{\"path\":\"fixture\"}"), 12000);
+        m.observe(&delta("toolcall_end", ""), 13000);
+        let final_event = json!({"type":"message_end","message":{"role":"assistant","id":"a","stopReason":"stop","usage":{"output":999}}});
+        m.observe(&final_event, 15000);
+        let summary = m.measurements.statistics.summary.clone();
+        assert_eq!(summary.answer.first_ms_sum, 6000.0);
+        assert_eq!(summary.answer.output_ms_sum, 3000.0);
+        assert!(summary.answer.output_tokens_sum > 0.0 && summary.answer.output_tokens_sum < 999.0);
+        m.observe(&final_event, 20000);
+        assert!(m.observe(&delta("text_delta", "late"), 21000).is_none());
+        assert_eq!(m.measurements.statistics.summary, summary);
+        assert!(m.measurements.statistics.saved().valid());
+    }
 
     #[test]
     fn incremental_outcomes_retries_and_chunks_do_not_recompute_aggregates() {

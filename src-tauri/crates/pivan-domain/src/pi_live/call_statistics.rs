@@ -15,6 +15,25 @@ pub enum Outcome {
     Unavailable,
 }
 
+/// Corrected non-thinking basis; legacy provider/any-output scalars remain separate.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AnswerSummary {
+    pub first_ms_sum: f64,
+    pub first_measured_count: u64,
+    pub output_tokens_sum: f64,
+    pub output_ms_sum: f64,
+    pub rate_measured_count: u64,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Answer {
+    pub first_ms: Option<u64>,
+    pub output_ms: u64,
+    pub output_tokens: Option<f64>,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Summary {
@@ -33,6 +52,8 @@ pub struct Summary {
     pub output_tokens_sum: f64,
     pub rate_duration_ms_sum: f64,
     pub rate_measured_count: u64,
+    #[serde(default)]
+    pub answer: AnswerSummary,
 }
 
 impl Summary {
@@ -78,6 +99,21 @@ impl Summary {
             && (self.rate_measured_count != 0
                 || self.output_tokens_sum == 0.0 && self.rate_duration_ms_sum == 0.0)
             && (self.rate_measured_count == 0 || self.rate_duration_ms_sum > 0.0)
+            && self.answer.first_measured_count <= self.duration_measured_count
+            && self.answer.rate_measured_count <= self.completed.min(self.duration_measured_count)
+            && [
+                self.answer.first_ms_sum,
+                self.answer.output_ms_sum,
+                self.answer.output_tokens_sum,
+            ]
+            .into_iter()
+            .all(valid_number)
+            && self.answer.first_ms_sum <= self.duration_ms_sum
+            && self.answer.output_ms_sum <= self.duration_ms_sum
+            && (self.answer.first_measured_count != 0 || self.answer.first_ms_sum == 0.0)
+            && (self.answer.rate_measured_count != 0
+                || self.answer.output_ms_sum == 0.0 && self.answer.output_tokens_sum == 0.0)
+            && (self.answer.rate_measured_count == 0 || self.answer.output_ms_sum > 0.0)
     }
 
     fn add(&mut self, other: &Self) {
@@ -95,6 +131,11 @@ impl Summary {
         self.output_tokens_sum += other.output_tokens_sum;
         self.rate_duration_ms_sum += other.rate_duration_ms_sum;
         self.rate_measured_count += other.rate_measured_count;
+        self.answer.first_ms_sum += other.answer.first_ms_sum;
+        self.answer.first_measured_count += other.answer.first_measured_count;
+        self.answer.output_ms_sum += other.answer.output_ms_sum;
+        self.answer.output_tokens_sum += other.answer.output_tokens_sum;
+        self.answer.rate_measured_count += other.answer.rate_measured_count;
     }
 }
 
@@ -117,6 +158,8 @@ pub struct Record {
     pub duration_ms: Option<u64>,
     pub first_ms: Option<u64>,
     pub output_tokens: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answer: Option<Answer>,
 }
 impl Record {
     fn valid(&self) -> bool {
@@ -131,6 +174,13 @@ impl Record {
                 .is_none_or(|n| self.duration_ms.is_some_and(|d| n <= d))
             && self.output_tokens.is_none_or(valid_number)
             && (self.outcome == Outcome::Completed || self.output_tokens.is_none())
+            && self.answer.as_ref().is_none_or(|a| {
+                self.duration_ms.is_some_and(|d| {
+                    a.output_ms <= d && a.first_ms.is_none_or(|f| f <= d && a.output_ms <= d - f)
+                }) && a.output_tokens.is_none_or(valid_number)
+                    && (a.output_ms == 0 && a.output_tokens.is_none() || a.first_ms.is_some())
+                    && (self.outcome == Outcome::Completed || a.output_tokens.is_none())
+            })
     }
 }
 
@@ -169,6 +219,11 @@ impl SavedStatistics {
             && r.duration_ms_sum <= s.duration_ms_sum
             && r.output_tokens_sum <= s.output_tokens_sum
             && r.rate_duration_ms_sum <= s.rate_duration_ms_sum
+            && r.answer.first_ms_sum <= s.answer.first_ms_sum
+            && r.answer.first_measured_count <= s.answer.first_measured_count
+            && r.answer.output_tokens_sum <= s.answer.output_tokens_sum
+            && r.answer.output_ms_sum <= s.answer.output_ms_sum
+            && r.answer.rate_measured_count <= s.answer.rate_measured_count
     }
 }
 
@@ -210,6 +265,19 @@ impl Statistics {
             if let Some(first) = record.first_ms {
                 self.summary.first_ms_sum += first as f64;
                 self.summary.first_measured_count += 1;
+            }
+        }
+        if let Some(answer) = &record.answer {
+            if let Some(first) = answer.first_ms {
+                self.summary.answer.first_ms_sum += first as f64;
+                self.summary.answer.first_measured_count += 1;
+            }
+            if record.outcome == Outcome::Completed && answer.output_ms > 0 {
+                if let Some(tokens) = answer.output_tokens {
+                    self.summary.answer.output_tokens_sum += tokens;
+                    self.summary.answer.output_ms_sum += answer.output_ms as f64;
+                    self.summary.answer.rate_measured_count += 1;
+                }
             }
         }
         self.add_rate(&record);
@@ -307,6 +375,7 @@ mod tests {
             duration_ms: duration,
             first_ms: first,
             output_tokens: output,
+            answer: None,
         }
     }
     #[test]

@@ -70,7 +70,13 @@ describe("exclusive current-connection timing", () => {
     at(4000);
     store.dispatch(textReceived({ sessionId: "a", delta: "output" }));
     const baseline = captureSessionTiming(timing()!, "a", "/saved/a", 7000, 7)!;
-    expect(baseline.totals).toEqual({ idle: 0, wait: 2000, stream: 3000, tool: 0 });
+    expect(baseline.totals).toEqual({
+      idle: 0,
+      wait: 2000,
+      stream: 3000,
+      tool: 0,
+      split: { thinking: 0, text: 3000, arguments: 0 },
+    });
     const fresh = createTestStore();
     at(30000);
     fresh.dispatch(sessionConnecting("a"));
@@ -95,7 +101,13 @@ describe("exclusive current-connection timing", () => {
     at(32000);
     expect(
       projectSessionTiming(fresh.getState().piRpc.sessions.a.sessionTiming, Date.now()),
-    ).toEqual({ idle: 0, wait: 2000, stream: 3000, tool: 2000 });
+    ).toEqual({
+      idle: 0,
+      wait: 2000,
+      stream: 3000,
+      tool: 2000,
+      split: { thinking: 0, text: 3000, arguments: 0 },
+    });
     expect(validTimingBaseline({ ...baseline, totals: { ...baseline.totals, wait: NaN } })).toBe(
       false,
     );
@@ -218,8 +230,19 @@ describe("exclusive current-connection timing", () => {
     store.dispatch(turnIdle("a"));
     at(22000);
     store.dispatch(turnIdle("a"));
-    expect(totals()).toEqual({ idle: 2000, wait: 8000, stream: 5000, tool: 4000 });
-    expect(Object.values(totals()!).reduce((sum, value) => sum + value, 0)).toBe(19000);
+    expect(totals()).toEqual({
+      idle: 2000,
+      wait: 8000,
+      stream: 5000,
+      tool: 4000,
+      split: { thinking: 3000, text: 1000, arguments: 1000 },
+    });
+    expect(
+      [totals()!.idle, totals()!.wait, totals()!.stream, totals()!.tool].reduce(
+        (sum, value) => sum + value,
+        0,
+      ),
+    ).toBe(19000);
   });
 
   it("does not infer phases from unknown runs, empty preparation, output-only tools or history", () => {
@@ -450,18 +473,18 @@ describe("exclusive current-connection timing", () => {
     })!;
     const view = render(<CockpitCallStatistics timing={finalWait} />);
     expect(finalWait.totals).toMatchObject({ idle: 2000, wait: 1000 });
-    expect(screen.getByText("Idle").nextElementSibling?.textContent).toBe("2s (100.0%)");
-    fireEvent.focus(screen.getByText("Idle").parentElement!);
+    expect(screen.getByText("Operator wait").nextElementSibling?.textContent).toBe("2s (100.0%)");
+    fireEvent.focus(screen.getByText("Operator wait").parentElement!);
     expect(screen.getByRole("tooltip")).toHaveTextContent(
       "Completed connected operator waits only.",
     );
     expect(screen.queryByText("Timing details")).toBeNull();
     act(() => vi.advanceTimersByTime(90000));
-    expect(screen.getByText("Idle").nextElementSibling?.textContent).toBe("2s (100.0%)");
+    expect(screen.getByText("Operator wait").nextElementSibling?.textContent).toBe("2s (100.0%)");
     view.unmount();
     act(() => vi.advanceTimersByTime(90000));
     render(<CockpitCallStatistics timing={finalWait} />);
-    expect(screen.getByText("Idle").nextElementSibling?.textContent).toBe("2s (100.0%)");
+    expect(screen.getByText("Operator wait").nextElementSibling?.textContent).toBe("2s (100.0%)");
   });
 
   it("accepts validated native first-output facts, rejects stale observations and isolates sessions", () => {

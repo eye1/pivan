@@ -339,7 +339,12 @@ export function createPiRpcEventRouter(
         ensureTurnRunning();
         facts.responsePhaseChanged({
           sessionId: payload.sessionId,
-          phase: payload.eventType === "model_output_start" ? "output" : "paused",
+          phase:
+            payload.eventType === "model_output_start"
+              ? "output"
+              : payload.eventType === "model_output_end"
+                ? "ended"
+                : "paused",
           ...(["auto_retry_start", "auto_retry_end", "summarization_retry_scheduled"].includes(
             payload.eventType ?? "",
           )
@@ -347,7 +352,8 @@ export function createPiRpcEventRouter(
             : {}),
         });
       }
-      if (payload.eventType === "model_output_start") return;
+      if (payload.eventType === "model_output_start" || payload.eventType === "model_output_end")
+        return;
       const parts = [sanitizePiDiagnostic(payload.message ?? payload.eventType ?? "Pi progress")];
       if (typeof payload.attempt === "number") {
         parts.push(

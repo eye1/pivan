@@ -25,29 +25,33 @@ versus zero semantics change. Numeric updates do not announce help on every tick
   emits `turn_start` before request preparation; this is the observation start.
   Assistant `message_start` may occur only when provider streaming starts and is
   used for correlation, **not** to discard first-output wait.
-- `Live ~N tok/s` counts text, visible thinking and tool-argument deltas using offline
+- `Live ~N tok/s` counts non-thinking text and tool-argument deltas using offline
   cl100k BPE (`tiktoken-rs` 0.7, MIT). Its bundled vocabulary requires no runtime
   downloads. Different model tokenizers, hidden reasoning and fixed-block boundaries
   mean this is an approximation, never an exact provider token counter. Only one
   UTF-8-safe 4096-byte block is retokenized; sealed blocks retain counts, not content.
-  The recent window is five seconds with 100ms cumulative-count buckets (at most
-  53 samples including the baseline). Silence ages/decays the numerator; neither
+  The recent window is five seconds of eligible output time with 100ms cumulative-count
+  buckets (at most 53 samples including the baseline). Typed starts/ends, thinking and
+  exclusions close output intervals on the same native receipt clock; repeated same-subtype
+  deltas retain real within-output silence. Thinking/wait never dilutes this denominator.
+  While eligible output is active, silence ages/decays the numerator; neither
   final provider usage nor repeated accumulated tool previews enter it. The Session
   CLI shows Live only when this numeric estimate is available, including valid or
   rounded zero during silence; it never shows an empty `Live —` chip.
-- `Last N tok/s` divides final `message.usage.output` by the **full** observed attempt
-  duration, including initial wait and gaps. Input/cache/total/reasoning fields are
-  not added. Valid zero differs from missing/negative/nonfinite usage; missing usage,
-  correlation or positive duration yields `Last —`. Hidden-reasoning-only attempts
-  can have a valid Last average without a visible First or live rate. Last is shown
+- `Last ~N tok/s` is the **previous** completed response's approximate observed
+  text/tool-argument token count divided by matching positive eligible output time.
+  Thinking, initial wait and tools are excluded on both sides. Final provider-combined
+  output is never substituted for this numerator. Missing subtype/tokenizer/correlation
+  evidence or positive output time yields `Last —`; measured zero remains zero.
+  Thinking-only attempts provide neither an answer rate nor a First sample. Last is shown
   only when numeric Live is unavailable (including waiting, excluded phases or
   invalid receipt-clock extrapolation). It returns with the same numeric/zero/
   unavailable value; hiding its chip does not discard completed measurement facts.
   Wait and First remain independent, and Indicators statistics is unchanged. The
   last-output receipt remains an internal measurement fact; no Gap badge or tooltip
   is projected, including during silence or when receipt-clock extrapolation is invalid.
-- `Wait` grows until the first nonempty countable delta; `First` then freezes.
-  Empty starts do not count. The retained last-output time remains available to the
+- `Wait` grows through thinking until the first supported nonempty text/tool-argument
+  delta; `First` then freezes. Thinking and empty starts do not count. The retained last-output time remains available to the
   completed measurement model but is not presented as a live gap. Receipt-calibrated
   frontend display ages add to native relative offsets, never subtract epochs from
   native clocks. Backwards or greater-than-60-second extrapolation is unavailable
@@ -136,12 +140,12 @@ Avg first → Output → Nohup calls reading order in compact three-column track
 Cost/Cache hit/Calls, then Avg first/Output/Nohup calls (T1534). Optional
 Compactions and Operator replies follow, sharing a row when their complete pairs fit and wrapping when needed; no storage-status caption is rendered. Its coordinated
 timing region centers reported Total in a five-category donut, with Model wait →
-Model stream → Tool execute → Idle → Unknown duration legend (T1495). The regions sit alongside
+Model stream → Tool execute → Operator wait → Unknown duration legend (T1495/T1611). The regions sit alongside
 one another when panel width permits, then reflow as whole regions before squeezing
 metric columns. Numeric values stay on one line; the intrinsic-width legend keeps
 labels and durations with normalized percentages together without stretching them across the panel (T1500).
 Very narrow panels reflow whole groups and use two metric columns.
-Idle is shown only in timing, not duplicated as a scalar. Total first and Response remain collected but are no longer
+Operator wait is shown only in timing, not duplicated as a scalar. Total first and Response remain collected but are no longer
 rendered. Short hints remain available by pointer/focus without explanatory disclosures;
 measurement-coverage counts are retained in the summary data but
 not displayed beside Avg first or Output. Metric entries wrap and provide pointer/focus
@@ -149,7 +153,9 @@ access without per-tick live announcements. Calls are distinct observed
 response attempts, including pending work, without a pending suffix. Pending,
 retry, failure, cancelled, interrupted and incomplete counters remain collected,
 but pending annotations and Retries/Failures entries are not displayed in this row.
-First-output average is the sum of known waits divided by their measured count.
+First-output average is the sum of known request-preparation-to-first-text/tool-argument
+waits divided by their matching measured count, including preceding thinking. Old
+any-output samples remain separate and never enter corrected Avg first.
 Avg first alone rounds sub-hour seconds to the nearest tenth (positive ties upward),
 omits trailing `.0` and carries into minutes/hours before rendering, e.g. `37.6s`,
 `1m 08.4s`, `1h 00m`. At/above one hour the existing whole-minute format is unchanged.
@@ -160,11 +166,13 @@ duration to add. Total response time includes reliably observed finalized attemp
 regardless of success, stopping before tools, backoff, questions or compaction.
 It is not whole-session elapsed time.
 
-Effective output tok/s is summed final provider output divided by summed positive
-full durations of **exactly the same eligible successful attempts**. It includes
-wait and gaps, is not an average of per-call rates, and never uses live estimates.
-Known zero usage is eligible; missing/invalid usage, nonpositive duration, failures
-and interruptions are not. Coverage counts for measured timings, first outputs and
+Output displays approximate observed non-thinking tokens divided by summed positive
+eligible output time of **exactly the same successful attempts**, not an average of
+per-call rates. It uses the existing offline tokenizer, not final provider-combined
+usage. Thinking, initial wait, execution and exclusions do not enter the denominator;
+within-output silence does. Missing tokenizer/subtype evidence, nonpositive output
+time, failures and interruptions are ineligible. Known observed zero is distinct
+from missing. Billing/provider usage and original full-duration counters remain separate. Coverage counts for measured timings, first outputs and
 successful rates remain separately collected and validated; they are not displayed
 in the statistics row. An unavailable metric renders an em dash, not zero.
 
@@ -180,7 +188,10 @@ start a fresh cycle. Repeated ordinal-free retry facts are conservatively one
 observed boundary until a reliable new cycle, rather than guessed extra retries.
 
 Native app-data `response-measurements/v1/` holds versioned atomic numeric snapshots
-keyed by a SHA-256 of canonical transcript path, workspace and bounded session-header
+(the directory name remains compatible; T1611 writes envelope v2 and reads strict v1
+legacy data). Corrected numeric `answer` records/summary have their own first sums/counts
+and observed output tokens/time; old aggregate fields are retained, not relabeled.
+Snapshots are keyed by a SHA-256 of canonical transcript path, workspace and bounded session-header
 ID. No transcript, UI preference or task-folder writes occur. Only explicit runtime
 saved-session associations trigger restore; paths/header/workspace, schema, byte and
 record bounds, numeric ranges and contribution consistency are validated. Invalid
@@ -337,7 +348,7 @@ hot-path IO are added. Streaming snapshots/chunks do not accumulate again within
   Silence and terminal errors are not idle evidence.
 - Model wait includes known pre-output/post-response waits during an active run,
   explicit retry/backoff and compaction. Unknown progress pauses observed coverage.
-- Model stream starts on nonempty text, visible thinking/tool arguments or a validated
+- Raw compatible Model stream starts on nonempty text, visible thinking/tool arguments or a validated
   native first-output observation, and includes silent gaps until response end.
   Empty output-start metadata, tool preparation without output and history do not count.
 - Tool execute uses confirmed execution receipts only. Parallel tools count one
@@ -378,6 +389,8 @@ still starts blank until explicit Resume. Formatting retains unbounded hours. Th
 activity wall span, not continuous uptime, provider work or a sum of measured phases. Cost keeps the existing snapshot and
 two-decimal dollars. Phase totals recover from lightweight `session-timing/v1/` native
 snapshots (T1527), separate from response-measurement statistics and Pi transcripts.
+T1611 writes envelope v2 with an optional validated stream-only thinking/text/argument
+split on the same identity/revision/cut; strict v1 remains readable as coarse-only history.
 They are not historically backfilled and may differ from both this activity interval
 and restored native call statistics. Exact canonical transcript/workspace/header identity,
 live-handle observed association/epoch, per-read lease and on-disk revision checks fence
@@ -406,8 +419,13 @@ coverage are documented here; missing epochs render unavailable, measured zeros 
 
 ### Timing donut presentation (T1488)
 
+The original chart projects supported thinking out of raw Model stream into Model wait
+exactly once, preserving Total/execution/completed operator waits. Legacy `idle` storage
+keys remain unchanged; visible copy is Operator wait. A concise partial qualifier marks
+unsplit output, including untyped boundaries, without implying an exact historical split.
+
 Slices normalize the four observed durations (Model wait, Model stream, Tool execute,
-Idle) plus **Unknown** to their displayed sum, not session activity Total (T1495/T1527/T1568).
+Operator wait) plus **Unknown** to their displayed sum, not session activity Total (T1495/T1527/T1568).
 For valid Total and known coverage, Unknown is `max(0, Total - sum(known))`.
 It may include offline/unobserved intervals and is **not measured active work**.
 Legacy/missing coverage shows known categories unavailable and all valid Total as Unknown.
@@ -467,10 +485,38 @@ positive known components may still show relative shares. Unsafe derived geometr
 fall back without changing measurements. Phase reconnect/reset and collection semantics remain unchanged; the timing-only presentation
 cadence and disclosure continuity follow T1604 above. Display retention no longer shortens Total.
 
+### Separate Activity timing widget (T1611)
+
+A distinct peer donut beside the original timing chart in the existing Indicators
+summary projects the same sampled exclusive timing snapshot and Total. It is not
+an additional panel. On normal wide panes metrics → original timing → activity
+timing → context treemap share one row; smaller panes reflow whole regions.
+Compactness comes from tighter gaps and intrinsic label columns, not shrinking visuals:
+retain 104px donuts and the original 120px treemap. Peer legends show durations only;
+normalized percentages remain in accessible hover/focus tooltips, not beside labels.
+Both timing charts share one presentation sampler and either active disclosure
+pauses routine refreshes. The activity categories are:
+Tools = execution + supported argument generation; Thinking / model wait = known wait +
+supported thinking; Messages = supported assistant text; Operator wait = completed
+exclusive waits. Unknown is the unfiltered Total remainder, including unsplit legacy
+stream and uncovered activity. Concurrent executions count once, not their summed tool
+durations. Unsupported Messages coverage shows a dash rather than historical measured zero.
+The same raw 2-second threshold, displayed-sum percentages, accessible focus/hover/Escape
+mechanics and calm visibility-aware sampler apply; acquisition is never render-throttled.
+Invalid fine splits (including split sum above raw stream) use unavailable/neutral geometry.
+
+Only the first credible nonempty subtype observation opens fine attribution; consecutive
+same-kind updates do not restart it. Switches flush ordered accepted streams before the
+next subtype, and text/argument end facts stop attribution through the existing progress
+route. Empty metadata cannot invent a subtype; ambiguous boundaries leave coverage unsplit.
+Execution > active question > compaction/wait > output precedence remains session-owned.
+Numeric fine/coarse snapshots recover together once, with no open clock/reset/offline
+backfill, transcript reconstruction or per-token IO. Source delivery does not install it.
+
 ## Estimated current-context composition (T1510)
 
-Indicators adds Context composition beside the existing metrics and timing regions;
-all three reflow without changing the Session usage bar. It follows the selected
+Indicators places compact Context composition beside metrics and the two peer timing
+regions; they reflow together without changing the Session usage bar. It follows the selected
 Cockpit RPC identity, including taskless sessions, not Sidebar task selection.
 Every in-range numeric share uses **total model capacity** as denominator. Pi's
 current `contextUsage.tokens` supplies occupied space; cumulative usage/cost never
@@ -530,7 +576,9 @@ existing rounded capacity shares and removes only its visible heading. Positive
 categories receive proportional rectangle areas with stable category colors and
 thin separators; zero categories receive no invented area. T1567 ranks positive
 projected shares, including Free, by descending value with canonical category ties.
-Both tiles and the single-column 12px legend retain the top five. One sixth Other
+Both tiles and the compact single-column legend retain the top five. T1611 reduces
+the treemap to a 64px-wide preview and the legend to 10px text with tighter spacing,
+without changing category shares, acquisition, accessible disclosures or thresholds. One sixth Other
 category aggregates the remainder only above 0.1% of chart capacity; exactly 0.1%
 is omitted, reserving its original area without a visible tile. Integer-tenths
 comparison preserves that boundary. Visible shares are never renormalized or inflated.

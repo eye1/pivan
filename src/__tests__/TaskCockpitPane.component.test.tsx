@@ -275,7 +275,8 @@ it("projects confirmed tool-union timing without the removed live-status row", a
     expect(screen.queryByLabelText("Live AI session status")).toBeNull();
     expect(
       statistics.querySelectorAll(".cockpit-call-statistics-metrics dt, .cockpit-timing dt"),
-    ).toHaveLength(7);
+    ).toHaveLength(9); // Metrics, both Totals and unavailable legacy Messages.
+    expect(within(statistics).getByLabelText("Activity timing")).toBeInTheDocument();
     expect(statistics.textContent).not.toContain("Tool execute"); // Exact-zero row is absent.
     expect(store.getState().piRpc.sessions["rpc-1"].sessionTiming?.phase).toBe("tool");
 
@@ -296,7 +297,7 @@ it("projects confirmed tool-union timing without the removed live-status row", a
     act(() => vi.advanceTimersByTime(8999));
     expect(statistics.textContent).not.toContain("Model wait");
     act(() => vi.advanceTimersByTime(1));
-    expect(statistics.textContent).toContain("Model wait10s (100.0%)");
+    expect(statistics.textContent).toContain("Model wait10s");
     expect(store.getState().piRpc.sessions["rpc-1"].sessionTiming?.totals.tool).toBe(1250);
   } finally {
     cleanup();
@@ -1874,11 +1875,15 @@ describe("TaskCockpitPane — with data", () => {
     expect(row.textContent).toContain("Total2m 05s");
     for (const [field, label] of [
       ["Avg first", "1.3s"],
-      ["Idle", "1m 18s (2.1%)"],
-      ["Model wait", "1h 01m (96.9%)"],
-      ["Model stream", "37s (1.0%)"],
+      ["Operator wait", "1m 18s"],
+      ["Model wait", "1h 01m"],
+      ["Model stream", "37s"],
     ]) {
-      expect(within(row).getByText(field).nextElementSibling?.textContent).toBe(label);
+      const region =
+        field === "Avg first"
+          ? within(row)
+          : within(within(row).getByLabelText("Timing breakdown"));
+      expect(region.getByText(field).nextElementSibling?.textContent).toBe(label);
     }
     expect(store.getState().piRpc.sessions["rpc-1"].sessionTiming?.totals).toEqual({
       idle: 78_000,
@@ -1899,10 +1904,13 @@ describe("TaskCockpitPane — with data", () => {
     act(() => store.dispatch(textReceived({ sessionId: "rpc-1", delta: "stream" })));
     expect(screen.getByLabelText("Session call statistics").textContent).toContain("Model stream");
     act(() => store.dispatch(turnIdle("rpc-1")));
-    expect(screen.getByLabelText("Session call statistics").textContent).toContain("Idle");
+    expect(screen.getByLabelText("Session call statistics").textContent).toContain("Operator wait");
     // Settlement retains the completed Idle seeded by T1304, never charging the new open wait.
     expect(store.getState().piRpc.sessions["rpc-1"].sessionTiming?.totals.idle).toBe(78_000);
-    expect(screen.getByText("Idle").nextElementSibling?.textContent).toBe("1m 18s (2.1%)");
+    expect(
+      within(within(row).getByLabelText("Timing breakdown")).getByText("Operator wait")
+        .nextElementSibling?.textContent,
+    ).toBe("1m 18s");
     expect(row.textContent).not.toContain("Analyze optimizations");
     expect(
       within(row as HTMLElement).queryByRole("button", {
@@ -1944,7 +1952,10 @@ describe("TaskCockpitPane — with data", () => {
     expect(row.textContent).not.toContain("Connected");
     expect(row.textContent).not.toContain("0%");
     expect(row.textContent).toContain("Cost$0.00");
-    expect(within(row).getByText("Total").nextElementSibling?.textContent).toBe("—");
+    expect(
+      within(within(row).getByLabelText("Timing breakdown")).getByText("Total").nextElementSibling
+        ?.textContent,
+    ).toBe("—");
     expect(within(row).getByText("Model wait").nextElementSibling?.textContent).toBe("—");
     expect(row.textContent).not.toContain("Think:");
     expect(row.textContent).not.toContain("Elapsed");

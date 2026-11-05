@@ -1,14 +1,20 @@
 /** Frontend-observed exclusive coverage; native storage holds numeric snapshots only. */
 export type PiTimingPhase = "idle" | "wait" | "stream" | "tool";
+export type PiStreamSubtype = "thinking" | "text" | "arguments";
+export type PiTimingTotals = Record<PiTimingPhase, number> & {
+  /** Disjoint supported portions of raw stream; absence means legacy coverage. */
+  split?: Record<PiStreamSubtype, number>;
+};
 export type PiIdleBoundary =
   { type: "start" | "complete"; questionId: string | null } | { type: "discard" };
 export interface PiSessionTiming {
-  totals: Record<PiTimingPhase, number>;
+  totals: PiTimingTotals;
+  streamSubtype?: PiStreamSubtype | null;
   /** False until credible work or a validated saved baseline exists. */
   observed?: boolean;
   durableRestored?: boolean;
   /** Same-native captured coverage already including the durable baseline. */
-  durableCovered?: Record<PiTimingPhase, number>;
+  durableCovered?: PiTimingTotals;
   phase: PiTimingPhase | null;
   boundaryAt: number;
   modelPhase: "wait" | "stream" | null;
@@ -20,18 +26,24 @@ export interface PiTimingBaseline {
   sessionId: string;
   sessionPath: string;
   generation: number;
-  totals: Record<PiTimingPhase, number>;
+  totals: PiTimingTotals;
   pendingIdle: PiSessionTiming["pendingIdle"];
   durableRestored?: boolean;
   observed?: boolean;
 }
 
-export function validTimingTotals(
-  totals: Record<PiTimingPhase, number> | null | undefined,
-): boolean {
+export function validTimingTotals(totals: PiTimingTotals | null | undefined): boolean {
   if (!totals) return false;
   const values = [totals.idle, totals.wait, totals.stream, totals.tool];
-  return values.every(validMs) && validMs(values.reduce((sum, value) => sum + value, 0));
+  const split = totals.split;
+  return (
+    values.every(validMs) &&
+    validMs(values.reduce((sum, value) => sum + value, 0)) &&
+    (split === undefined ||
+      (split !== null &&
+        [split.thinking, split.text, split.arguments].every(validMs) &&
+        split.thinking + split.text + split.arguments <= totals.stream))
+  );
 }
 
 const validMs = (n: unknown): n is number =>
@@ -95,12 +107,20 @@ export function transitionSessionTiming(
   phase: PiTimingPhase | null,
   at: number,
   idleBoundary?: PiIdleBoundary,
+  subtype?: PiStreamSubtype | null,
 ): PiSessionTiming | undefined {
+  const streamSubtype =
+    phase === "stream"
+      ? subtype === undefined
+        ? (previous?.streamSubtype ?? null)
+        : subtype
+      : null;
   if (!Number.isFinite(at) || at < 0 || at > Number.MAX_SAFE_INTEGER)
     return previous && idleBoundary ? { ...previous, pendingIdle: null } : previous;
   if (!previous) {
     return {
       totals: { idle: 0, wait: 0, stream: 0, tool: 0 },
+      streamSubtype,
       observed: phase !== null && phase !== "idle",
       phase,
       boundaryAt: at,
@@ -111,18 +131,23 @@ export function transitionSessionTiming(
   }
   // A backwards wall clock discards uncertain coverage, including a pending operator wait.
   if (at < previous.boundaryAt)
-    return { ...previous, phase: null, boundaryAt: at, pendingIdle: null };
+    return { ...previous, phase: null, streamSubtype: null, boundaryAt: at, pendingIdle: null };
   if (
     idleBoundary?.type === "start" &&
     previous.pendingIdle?.questionId === idleBoundary.questionId
   )
     idleBoundary = undefined;
-  if (phase === previous.phase && !idleBoundary) return previous;
-  const totals = { ...previous.totals };
+  if (
+    phase === previous.phase &&
+    streamSubtype === (previous.streamSubtype ?? null) &&
+    !idleBoundary
+  )
+    return previous;
+  const totals = projectSessionTiming(previous, at)!;
   let pendingIdle = previous.pendingIdle ? { ...previous.pendingIdle } : null;
   if (previous.phase === "idle") {
     if (pendingIdle) pendingIdle.ms += at - previous.boundaryAt;
-  } else if (previous.phase) totals[previous.phase] += at - previous.boundaryAt;
+  }
   if (idleBoundary?.type === "complete") {
     if (pendingIdle?.questionId === idleBoundary.questionId) totals.idle += pendingIdle.ms;
     pendingIdle = null;
@@ -136,6 +161,7 @@ export function transitionSessionTiming(
     totals,
     pendingIdle,
     phase,
+    streamSubtype,
     boundaryAt: at,
     observed:
       previous.observed !== false || (phase !== null && phase !== "idle") || totals.idle > 0,
@@ -145,7 +171,10 @@ export function transitionSessionTiming(
 /** Open Idle is never projected; other known phases retain the visibility-independent delta. */
 export function projectSessionTiming(timing: PiSessionTiming | null | undefined, now: number) {
   if (!timing) return null;
-  const totals = { ...timing.totals };
+  const totals = {
+    ...timing.totals,
+    ...(timing.totals.split ? { split: { ...timing.totals.split } } : {}),
+  };
   const delta = now - timing.boundaryAt;
   if (
     timing.phase &&
@@ -155,6 +184,10 @@ export function projectSessionTiming(timing: PiSessionTiming | null | undefined,
     now <= Number.MAX_SAFE_INTEGER
   ) {
     totals[timing.phase] += delta;
+    if (timing.phase === "stream" && timing.streamSubtype) {
+      totals.split ??= { thinking: 0, text: 0, arguments: 0 };
+      totals.split[timing.streamSubtype] += delta;
+    }
   }
   return totals;
 }

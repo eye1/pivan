@@ -316,7 +316,9 @@ export const piRpcSlice = createSlice({
       } else if (action.payload.phase === "paused") {
         observeTiming(session, action.payload.timingWait ? "wait" : null);
       }
-      // Empty output-start metadata is not first visible/countable output.
+      if (action.payload.phase === "output")
+        observeTiming(session, undefined, Date.now(), undefined, null);
+      // Empty metadata cuts fine attribution; it never invents a subtype.
     },
 
     turnIdle(state, action: PayloadAction<string>) {
@@ -354,7 +356,8 @@ export const piRpcSlice = createSlice({
       const session = state.sessions[sid];
       if (!session) return;
       if (session.isRunning && session.liveResponse) session.liveResponse.phase = "streaming";
-      if (session.isRunning && delta.length) observeTiming(session, "stream");
+      if (session.isRunning && delta.length)
+        observeTiming(session, "stream", Date.now(), undefined, "text");
       // Accumulate into last text entry instead of creating per-delta entries
       const log = session.activityLog;
       const lastEntry = log.length > 0 ? log[log.length - 1] : null;
@@ -381,7 +384,8 @@ export const piRpcSlice = createSlice({
       const session = state.sessions[sid];
       if (!session) return;
       if (session.isRunning && session.liveResponse) session.liveResponse.phase = "streaming";
-      if (session.isRunning && delta.length) observeTiming(session, "stream");
+      if (session.isRunning && delta.length)
+        observeTiming(session, "stream", Date.now(), undefined, "thinking");
       // Accumulate into last incomplete thinking entry instead of creating per-delta entries
       const log = session.activityLog;
       const lastEntry = log.length > 0 ? log[log.length - 1] : null;
@@ -407,6 +411,8 @@ export const piRpcSlice = createSlice({
     thinkingEnded(state, action: PayloadAction<string>) {
       const session = state.sessions[action.payload];
       if (!session) return;
+      if (session.isRunning && session.sessionTiming?.streamSubtype === "thinking")
+        observeTiming(session, "wait");
       for (let i = session.activityLog.length - 1; i >= 0; i--) {
         const entry = session.activityLog[i];
         if (entry.type === "thinking") {
@@ -469,7 +475,9 @@ export const piRpcSlice = createSlice({
       if (!state.sessions[sid].isRunning) return;
       if (state.sessions[sid].liveResponse) state.sessions[sid].liveResponse.phase = "streaming";
       if (input.length && state.sessions[sid].liveResponse?.tools[id] !== "completed")
-        observeTiming(state.sessions[sid], "stream");
+        observeTiming(state.sessions[sid], "stream", Date.now(), undefined, "arguments");
+      else if (!input.length)
+        observeTiming(state.sessions[sid], undefined, Date.now(), undefined, null);
       const log = state.sessions[sid].activityLog;
       // Find existing streaming entry for this tool call and update it
       let existing: (PiRpcActivityEntry & { type: "tool-call-streaming" }) | null = null;

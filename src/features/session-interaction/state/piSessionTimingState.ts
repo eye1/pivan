@@ -6,7 +6,8 @@ import {
   type PiTimingBaseline,
   validTimingBaseline,
   validTimingTotals,
-  type PiTimingPhase,
+  type PiTimingTotals,
+  type PiStreamSubtype,
 } from "../../../shared/piSessionTiming";
 import type { PiResponseObservation } from "../../../shared/piResponseMeasurement";
 import type { PiRpcSessionState, PiRpcState } from "./piRpcSlice";
@@ -31,6 +32,7 @@ export function observeTiming(
   modelPhase?: PiSessionTiming["modelPhase"],
   at = Date.now(),
   idleBoundary?: PiIdleBoundary,
+  subtype?: PiStreamSubtype | null,
 ) {
   if (!session.isConnected) return;
   const model = modelPhase === undefined ? (session.sessionTiming?.modelPhase ?? null) : modelPhase;
@@ -45,7 +47,7 @@ export function observeTiming(
           : !session.error && (session.status === "idle" || session.status === "connected")
             ? "idle"
             : null;
-  const next = transitionSessionTiming(session.sessionTiming, phase, at, idleBoundary);
+  const next = transitionSessionTiming(session.sessionTiming, phase, at, idleBoundary, subtype);
   if (next && (next !== session.sessionTiming || next.modelPhase !== model))
     session.sessionTiming = { ...next, modelPhase: model };
 }
@@ -78,6 +80,7 @@ function recoverTimingBaseline(state: PiRpcState, action: PayloadAction<PiTiming
     durableRestored: baseline.durableRestored,
     durableCovered: baseline.durableRestored ? { ...baseline.totals } : undefined,
     phase: current?.phase ?? null,
+    streamSubtype: current?.streamSubtype ?? null,
     boundaryAt: at,
     modelPhase: current?.modelPhase ?? null,
     pendingIdle: matchingIdle ? { ...pending } : (current?.pendingIdle ?? null),
@@ -91,7 +94,7 @@ function receiveDurableTiming(
     sessionId: string;
     sessionPath: string;
     connectionGeneration: number;
-    totals: Record<PiTimingPhase, number> | null;
+    totals: PiTimingTotals | null;
   }>,
 ) {
   const { sessionId, sessionPath, connectionGeneration, totals } = action.payload;
@@ -111,6 +114,14 @@ function receiveDurableTiming(
   if (totals) {
     for (const key of ["idle", "wait", "stream", "tool"] as const)
       merged[key] += Math.max(0, totals[key] - (current.durableCovered?.[key] ?? 0));
+    if (totals.split) {
+      merged.split = { ...(current.totals.split ?? { thinking: 0, text: 0, arguments: 0 }) };
+      for (const key of ["thinking", "text", "arguments"] as const)
+        merged.split[key] += Math.max(
+          0,
+          totals.split[key] - (current.durableCovered?.split?.[key] ?? 0),
+        );
+    }
     if (!validTimingTotals(merged)) return;
   }
   session.timingRestoreApplied = true;
@@ -186,7 +197,11 @@ function receiveTimingMeasurement(
   // Phase accounting follows reducer application order, like stream/tool facts.
   // Buffered measurements retain an earlier receivedAt only for rate calibration;
   // replaying that receipt here falsely looks like a backwards wall clock.
-  if (measurement?.phase === "streaming" && measurement.firstMs !== null)
+  if (
+    measurement?.phase === "streaming" &&
+    measurement.firstMs !== null &&
+    measurement.outputActive !== false
+  )
     observeTiming(session, "stream");
   else if (
     measurement?.phase === "waiting" ||

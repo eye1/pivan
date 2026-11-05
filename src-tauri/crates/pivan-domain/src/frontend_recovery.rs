@@ -72,6 +72,29 @@ pub struct TimingTotals {
     pub wait: f64,
     pub stream: f64,
     pub tool: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub split: Option<StreamSplit>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct StreamSplit {
+    pub thinking: f64,
+    pub text: f64,
+    pub arguments: f64,
+}
+
+impl TimingTotals {
+    pub fn valid(&self) -> bool {
+        let valid = |n: f64| n.is_finite() && (0.0..=9_007_199_254_740_991.0).contains(&n);
+        let values = [self.idle, self.wait, self.stream, self.tool];
+        values.into_iter().all(valid)
+            && valid(values.iter().sum())
+            && self.split.as_ref().is_none_or(|s| {
+                [s.thinking, s.text, s.arguments].into_iter().all(valid)
+                    && s.thinking + s.text + s.arguments <= self.stream
+            })
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -142,14 +165,7 @@ impl Checkpoint {
                 || !valid_string(&timing.session_path)
                 || !timing.session_path.starts_with('/')
                 || !ids.insert(&timing.session_id)
-                || ![
-                    timing.totals.idle,
-                    timing.totals.wait,
-                    timing.totals.stream,
-                    timing.totals.tool,
-                ]
-                .into_iter()
-                .all(valid_ms)
+                || !timing.totals.valid()
                 || timing.pending_idle.as_ref().is_some_and(|idle| {
                     !valid_ms(idle.ms)
                         || idle

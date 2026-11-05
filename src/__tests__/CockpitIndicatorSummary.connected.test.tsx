@@ -63,7 +63,14 @@ it("samples timing without throttling accepted facts and wires call/tool complet
             receivedAt: 100000,
           },
           sessionTiming: {
-            totals: { wait: 0, stream: 10000, tool: 0, idle: 0 },
+            totals: {
+              wait: 0,
+              stream: 10000,
+              tool: 0,
+              idle: 0,
+              split: { thinking: 0, text: 10000, arguments: 0 },
+            },
+            streamSubtype: "text",
             phase: "stream",
             boundaryAt: 100000,
             modelPhase: "stream",
@@ -88,7 +95,7 @@ it("samples timing without throttling accepted facts and wires call/tool complet
         }),
       );
     });
-    expect(streamValue()).toBe("10s (100.0%)");
+    expect(streamValue()).toBe("10s");
   }
   expect(store.getState().piRpc.sessions["rpc-1"].activityRange?.endMs).toBe(103000);
   expect(store.getState().piRpc.sessions["rpc-1"].responseMeasurement?.measurement.sequence).toBe(
@@ -104,7 +111,7 @@ it("samples timing without throttling accepted facts and wires call/tool complet
       }),
     ),
   );
-  expect(streamValue()).toBe("13s (100.0%)");
+  expect(streamValue()).toBe("13s");
   expect(screen.getByRole("tooltip")).toHaveTextContent("13s (100.0%)");
   act(() => {
     store.dispatch(toolUseStarted({ sessionId: "rpc-1", id: "one", name: "bash", input: {} }));
@@ -172,7 +179,7 @@ it("forwards session-owned response measurements through the connected General w
   );
   expect(screen.getByLabelText("Session call statistics").textContent).not.toContain("Retrying");
   const statistics = screen.getByLabelText("Session call statistics");
-  expect(statistics.textContent).toMatch(/Avg first1s.*Output14\.3 tok\/s/);
+  expect(statistics.textContent).toMatch(/Avg first1s.*Output~14\.3 tok\/s/);
   expect(statistics.querySelector(".cockpit-call-statistics-storage")).toBeNull();
   expect(statistics.querySelector(".cockpit-call-statistics-metrics")?.textContent).not.toMatch(
     /Saved|Restored|Saving|Ephemeral|Unavailable/,
@@ -194,7 +201,13 @@ it("forwards session-owned response measurements through the connected General w
     "Model wait",
     "Model stream",
     "Tool execute",
-    "Idle",
+    "Operator wait",
+    "Unknown",
+    "Total",
+    "Thinking / model wait",
+    "Messages",
+    "Tools",
+    "Operator wait",
     "Unknown",
   ]);
   expect(statistics.querySelector("dl > div > dt")?.textContent).toBe("Cost");
