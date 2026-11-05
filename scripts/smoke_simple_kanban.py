@@ -303,7 +303,7 @@ def main():
             assert "started Pi RPC session" in (task / "trace.md").read_text()
             assert not (task / "plan.md").exists() and not (task / "tech-spec.md").exists()
         bridge("click-selector", '[title="Open Kanban board (⌘6)"]')
-        bridge("wait-for-selector", '.kanban-lane[aria-label="QA lane"] .kanban-card-main[title*="T0001"]', "10000")
+        bridge("wait-for-selector", '.kanban-lane[aria-label="Validation lane"] .kanban-card-main[title*="T0001"]', "10000")
         bridge("capture-self", str(screenshots / "01-explicit-qa.png"))
         first = state()
         if args.continuation:

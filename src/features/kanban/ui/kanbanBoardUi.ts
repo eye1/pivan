@@ -113,9 +113,9 @@ export function loadKanbanFilterPrefs(): Partial<KanbanFilterPrefs> {
 
 export function normalizePersistedLaneIds(value: unknown): KanbanLaneId[] | null {
   if (!Array.isArray(value)) return null;
-  const supported = value.filter((lane): lane is KanbanLaneId =>
-    ALL_LANE_IDS.includes(lane as KanbanLaneId),
-  );
+  const supported = [
+    ...new Set(value.map((lane) => (lane === "integrate" ? "review-pr" : lane))),
+  ].filter((lane): lane is KanbanLaneId => ALL_LANE_IDS.includes(lane as KanbanLaneId));
   return supported.length > 0 ? supported : ALL_LANE_IDS;
 }
 

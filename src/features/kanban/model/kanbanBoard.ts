@@ -13,7 +13,7 @@ import {
 } from "../../../shared/taskCreation";
 import { parseImplementationTimestamp } from "./kanbanImplementationTimestamp";
 
-export type KanbanLaneId = "intake" | "coding" | "qa" | "review-pr" | "integrate" | "done";
+export type KanbanLaneId = "intake" | "coding" | "qa" | "review-pr" | "done";
 export type KanbanTaskAgeFilterValue = "1d" | "2d" | "3d" | "7d" | "14d" | "30d" | "all";
 
 export type KanbanLane = {
@@ -39,20 +39,14 @@ export const KANBAN_LANES: KanbanLane[] = [
   {
     id: "qa",
     canonicalValue: "QA",
-    title: "QA",
-    description: "Guardrails, tests, and smoke evidence",
+    title: "Validation",
+    description: "Assess readiness against agreed requirements",
   },
   {
     id: "review-pr",
     canonicalValue: "Review/PR",
-    title: "Review/PR",
-    description: "PR and review feedback",
-  },
-  {
-    id: "integrate",
-    canonicalValue: "Integrate",
-    title: "Integrate",
-    description: "Merge, build, deploy, and release gates",
+    title: "Delivery",
+    description: "Get validated output to its agreed destination",
   },
   {
     id: "done",
@@ -113,7 +107,11 @@ const LANE_BY_ID = Object.fromEntries(KANBAN_LANES.map((lane) => [lane.id, lane]
 >;
 
 const KANBAN_LANE_BY_CANONICAL_VALUE: Partial<Record<KanbanMetadata["currentLane"], KanbanLaneId>> =
-  Object.fromEntries(KANBAN_LANES.map((lane) => [lane.canonicalValue, lane.id]));
+  {
+    ...Object.fromEntries(KANBAN_LANES.map((lane) => [lane.canonicalValue, lane.id])),
+    Integrate: "review-pr",
+    Cancelled: "done",
+  };
 
 function laneFromMetadata(metadata: KanbanMetadata | null): KanbanLaneId | null {
   return metadata ? (KANBAN_LANE_BY_CANONICAL_VALUE[metadata.currentLane] ?? null) : null;
@@ -198,7 +196,7 @@ function deriveKanbanLane(task: TaskSummary): { laneId: KanbanLaneId; reason: st
 
   const progress = progressForLane(task);
   if (progress >= 100) return { laneId: "done", reason: "100% progress" };
-  if (progress >= 95) return { laneId: "integrate", reason: "95–99% progress" };
+  if (progress >= 95) return { laneId: "review-pr", reason: "95–99% progress" };
   if (progress >= 85) return { laneId: "review-pr", reason: "85–94% progress" };
   if (progress >= 70) return { laneId: "qa", reason: "70–84% progress" };
   return { laneId: "coding", reason: "active task under 70% progress" };
@@ -213,9 +211,7 @@ function nextActionForLane(laneId: KanbanLaneId) {
     case "qa":
       return "Run guardrails and capture smoke evidence.";
     case "review-pr":
-      return "Open/update PR and process review.";
-    case "integrate":
-      return "Confirm merge/build/deploy approvals.";
+      return "Deliver the output to its agreed destination.";
     case "done":
       return "Closed or cancelled.";
   }
@@ -229,6 +225,7 @@ const GENERIC_CARD_TEXT = new Set([
   "continue implementation on the task branch",
   "run guardrails and capture smoke evidence",
   "open/update pr and process review",
+  "deliver the output to its agreed destination",
   "confirm merge/build/deploy approvals",
   "closed or cancelled",
 ]);
@@ -551,6 +548,7 @@ export function getKanbanLaneTitle(laneId: KanbanLaneId) {
 
 export function formatKanbanLane(value: string | null | undefined) {
   if (!value) return "Implementation";
+  if (value === "Cancelled") return "Cancelled";
   const laneId = KANBAN_LANE_BY_CANONICAL_VALUE[value as KanbanMetadata["currentLane"]];
   return laneId ? getKanbanLaneTitle(laneId) : value;
 }

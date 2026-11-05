@@ -10,7 +10,7 @@ import {
   remoteCiRequestAttempt,
 } from "../model/remoteCiPresentation";
 import type { KanbanRemoteCiRequest } from "../../../shared/kanban";
-import { getKanbanGuardrailStatus, type KanbanCard } from "../model/kanbanBoard";
+import { formatKanbanLane, getKanbanGuardrailStatus, type KanbanCard } from "../model/kanbanBoard";
 import { useTaskGitInventory } from "../../git/hooks/useTaskGitInventory";
 import { buildKanbanAutonomyPolicy } from "../model/kanbanAutonomy";
 import { buildKanbanBranchPrSnapshot, type KanbanBranchPrSnapshot } from "../model/kanbanBranchPr";
@@ -599,7 +599,7 @@ export function KanbanTaskDetailContent({
             {metadata.transitions.map((transition, index) => {
               const laneChange =
                 transition.fromLane && transition.toLane
-                  ? `${transition.fromLane} → ${transition.toLane}`
+                  ? `${formatKanbanLane(transition.fromLane)} → ${formatKanbanLane(transition.toLane)}`
                   : transition.phase;
               const transitionDetail =
                 transition.reason ?? transition.evidence ?? transition.nextAction ?? null;

@@ -355,7 +355,7 @@ describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
           .getAllByRole("listitem")
           .map((item) => item.textContent),
       ).toEqual([
-        "2026-10-12T14:00:00Z — Implementation → QA — Ready for smoke.",
+        "2026-10-12T14:00:00Z — Implementation → Validation — Ready for smoke.",
         "2026-10-12T14:01:00Z — qa — Focused checks passed.",
         "Recorded branch differs from scan.",
         "Local evidence retained.",

@@ -1,5 +1,5 @@
 import type { KanbanTask as TaskSummary } from "../domain/runContract";
-import type { KanbanLane, KanbanMetadata } from "../../../shared/kanban";
+import type { KanbanMetadata } from "../../../shared/kanban";
 import {
   parseImplementationTimestamp,
   resolveLegacyImplementationStart,
@@ -217,17 +217,6 @@ function normalizedHitlGates(gates: Partial<KanbanStartHitlGates> | null | undef
   return normalizeKanbanStartHitlGates(gates);
 }
 
-function laneForRunState(runState: string): KanbanLane {
-  if (["queued", "preflight", "starting", "running", "handoff-writing"].includes(runState)) {
-    return "Coding";
-  }
-  if (runState === "succeeded") return "Review/PR";
-  if (["blocked", "needs-operator", "failed", "timeout", "cancelled"].includes(runState)) {
-    return "Review/PR";
-  }
-  return "Coding";
-}
-
 function substateForRunState(request: EffectiveSchedulerRequest) {
   if (request.terminalSubstate) return request.terminalSubstate;
   if (
@@ -314,7 +303,6 @@ export function buildKanbanSchedulerFiles({
   const metadata = ensureKanbanMetadata(task, existingKanbanContent, timestamp);
   metadata.modeType ??= "Dispatcher-managed";
   metadata.autonomyLevel ??= "A3";
-  metadata.ownerSession = null;
   metadata.lastUpdated = toKanbanTimestamp(timestamp);
   if (effectiveRequest.hitlGates !== undefined)
     metadata.hitlGates = {
@@ -365,11 +353,14 @@ export function buildKanbanSchedulerFiles({
     !effectiveRequest.implementationStartedAt &&
     metadata.currentLane !== "Intake";
   recordWorkerObservation(metadata, task, timestamp, effectiveRequest);
-  // Resume/heartbeat reaffirms the saved declaration; running is not a lane move.
+  // Worker observations describe operation, not dominant work. Only an actual
+  // fresh Start selects Implementation; Resume, failure and settlement retain stage.
+  const freshStart =
+    effectiveRequest.implementationStartedAt && effectiveRequest.runState === "running";
   const retainCompletedLifecycle =
-    metadata.currentLane === "Done" && !effectiveRequest.implementationStartedAt;
+    ["Done", "Cancelled"].includes(metadata.currentLane) && !freshStart;
+  if (freshStart) metadata.currentLane = "Coding";
   if (!reaffirmPhase && !retainCompletedLifecycle) {
-    metadata.currentLane = laneForRunState(effectiveRequest.runState);
     metadata.substate = substateForRunState(effectiveRequest);
   }
   metadata.handoffNextAction = effectiveRequest.nextAction;

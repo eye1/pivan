@@ -3,6 +3,31 @@
 T0995 separated execution coordination, presentation and native authority, including
 preservation of saved QA/review/deploy HITL gates on explicit Resume.
 
+## Five-stage projection and compatible writes (T1612)
+
+The board projects five ordered stages: Intake, Implementation, Validation,
+Delivery and Done. [The task stage guide](../src-tauri/harness-skills/.agents/skills/rh-task/kanban-stages.md)
+owns semantic selection and boundary examples; planner/Create/spec, execution,
+Resume and review routes load it conditionally for Kanban work.
+
+Schema-v1 wire vocabulary is unchanged: Coding → Implementation, QA → Validation,
+Review/PR and legacy Integrate → Delivery, Done → Done. Cancelled groups with Done
+but retains cancellation identity. Board IDs remain intake/coding/qa/review-pr/done;
+persisted integrate filter selections normalize to review-pr and deduplicate.
+Projection/filter normalization never rewrites task records or historical transitions.
+Missing-metadata percentage bands keep their derived provenance and map their old
+Review/Integrate groups into Delivery without adding inference or writes.
+
+Canonical `kanban-transition` adds validation/delivery phase aliases for QA/Review/PR;
+legacy qa/review-pr remain accepted. Operational presets preserve currentLane while
+updating their existing substate/run-state. Bookkeeping remains same-lane and cannot
+change execution or PR metadata. The pre-close done preset is not finalization.
+Scheduler observations (including failed/succeeded settlement and Resume) preserve
+selected stage/ownership/controls; explicit fresh Start retains Implementation entry.
+Strict malformed-known-field/unsupported-version refusals and opaque extensions
+are unchanged. No schema migration or scan-time mutation occurs; old installed
+helpers may retain old preset semantics until separately authorized adoption.
+
 ## T1131 restored-flow contract
 
 The tracked tree is restored from pre-T1045 commit
