@@ -1,62 +1,44 @@
 use super::*;
 use std::collections::VecDeque;
 struct Effects {
-    identities: Vec<Value>,
-    fail: bool,
     observation: Value,
 }
 impl RemoteEffects for Effects {
     fn observe(&mut self) -> Result<Value, String> {
         Ok(self.observation.clone())
     }
-    fn execute_delegation(&mut self, identity: &Value) -> Result<Value, String> {
-        self.identities.push(identity.clone());
-        if self.fail {
-            Err("cancelled; effects unknown".into())
-        } else {
-            Ok(serde_json::json!({"path":"task", "changed":false,"resolved":2,"active":0}))
-        }
-    }
 }
 #[test]
 fn observation_without_delegations_never_requests_merge() {
     let mut effects = Effects {
-        identities: vec![],
-        fail: false,
         observation: serde_json::json!({"items":[{"path":"task","resolved":1,"active":0,"changed":true}]}),
     };
-    let result = observe_and_delegate(&mut effects).unwrap();
-    assert!(effects.identities.is_empty());
+    let result = observe_only(&mut effects).unwrap();
     let raw: Value = serde_json::from_slice(&result.stdout).unwrap();
     assert_eq!(raw["changed"], 1);
     assert_eq!(raw["resolved"], 1);
 }
 #[test]
-fn delegation_preserves_exact_identity_and_prior_partial_effect_counts() {
+fn legacy_delegations_are_ignored_without_an_executor_capability() {
     let identity = serde_json::json!({"taskPath":"task","requestId":"request","expectedHead":"sha","expectedGeneration":"7"});
     let mut effects = Effects {
-        identities: vec![],
-        fail: false,
         observation: serde_json::json!({"items":[{"path":"task","resolved":1,"changed":true}],"delegations":[identity]}),
     };
-    let result = observe_and_delegate(&mut effects).unwrap();
-    assert_eq!(effects.identities, [identity]);
+    let result = observe_only(&mut effects).unwrap();
     let raw: Value = serde_json::from_slice(&result.stdout).unwrap();
-    assert_eq!(raw["resolved"], 3);
+    assert_eq!(raw["resolved"], 1);
     assert_eq!(raw["changed"], 1);
+    assert!(raw.get("delegations").is_none());
 }
 #[test]
-fn uncertain_delegation_stops_without_retry_or_fabricated_success() {
+fn malformed_legacy_identities_cannot_create_effects() {
     let mut effects = Effects {
-        identities: vec![],
-        fail: true,
         observation: serde_json::json!({"items":[],"delegations":[{"id":1},{"id":2}]}),
     };
-    assert_eq!(
-        observe_and_delegate(&mut effects).unwrap_err(),
-        "cancelled; effects unknown"
-    );
-    assert_eq!(effects.identities, [serde_json::json!({"id":1})]);
+    let result = observe_only(&mut effects).unwrap();
+    let raw: Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert!(raw.get("delegations").is_none());
+    assert_eq!(raw["resolved"], 0);
 }
 struct Observer {
     responses: VecDeque<Result<RemoteCiCommandResult, String>>,

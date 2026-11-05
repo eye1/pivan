@@ -475,12 +475,12 @@ describe("kanbanScheduler", () => {
         expect(prompt).toContain(reviewPr ? "Review/PR gate:" : "Selected HITL gates: none");
         expect(prompt).not.toMatch(/{{|}}/);
         for (const token of [
-          "task-merge <task-path> inspect",
-          "handoff with --request-id",
-          "--repository",
+          "task-ci-wait --repository",
           "--pr <n>",
-          "--pending-refusal",
-          "Native task/run/RPC binding",
+          "--head <full-sha>",
+          "final bounded observation",
+          "Unattended merge handoffs/grants/execution and timeout fallbacks are retired",
+          "diagnose",
         ])
           expect(prompt).toContain(token);
         expect(prompt).not.toContain(

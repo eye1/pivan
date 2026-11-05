@@ -1,4 +1,4 @@
-"""Authoritative current-head requirements, plus both actual merge entrypoints."""
+"""Authoritative current-head requirements, foreground merge and retired executor."""
 import base64
 import copy
 import json
@@ -29,7 +29,7 @@ class Provider:
                         repository={"full_name": "example/fixture"}, run_attempt=2, status="completed", conclusion="success")
         self.jobs = [dict(id=i + 1, name=name, run_id=20, head_sha=HEAD, run_attempt=2,
                           status="completed", conclusion="success") for i, name in enumerate(
-                              ["Classify changed paths", *gate.coverage.DOMAINS])]
+                              ["Classify changed paths", *gate.coverage.DOMAINS, "Required CI"])]
 
     def query(self, args):
         endpoint = args[1]
@@ -140,17 +140,11 @@ def exercise_merge_entrypoints(tmp_path, monkeypatch, capsys, provider, state):
     monkeypatch.setattr(mod, "pr_view_for_request", lambda _: next(views))
     effects = []
     monkeypatch.setattr(mod, "gh_command", lambda args: effects.append(args) or SimpleNamespace(returncode=0))
-    if state == "unknown":
-        with pytest.raises(RuntimeError, match="unavailable"):
-            mod.process_merge_pending_request(path, data, request, [], begin_execution=lambda _: None)
-    else:
-        action, updated, _ = mod.process_merge_pending_request(path, data, request, [], begin_execution=lambda _: None)
-        assert (action == "merged") == (state == "success")
-        if state != "success":
-            assert updated["state"] == ("failed" if state == "failed" else "merge-pending")
-    assert len(effects) == (state == "success")
-    if effects:
-        assert effects[0][-2:] == ["--match-head-commit", fixture.head]
+    # Retirement is unconditional, even with a previously valid persisted grant
+    # and green checks. The foreground evaluator above remains authoritative.
+    with pytest.raises(RuntimeError, match="retired"):
+        mod.process_merge_pending_request(path, data, request, [], begin_execution=lambda _: pytest.fail("execution marker written"))
+    assert effects == []
     if repository != "example/fixture" and state == "success":
         assert report["merge"]["hostedChecks"]["policy"] == "trainer-pr-v1"
         assert report["merge"]["hostedChecks"]["run"] == 20
@@ -160,7 +154,7 @@ def exercise_merge_entrypoints(tmp_path, monkeypatch, capsys, provider, state):
 def test_workflow_scope_conditional_na_and_optional_failure():
     provider = Provider(workflow=True)
     # Only frontend changed relative to merge-base: harness/Rust explicitly N/A.
-    provider.jobs = [job for job in provider.jobs if job["name"] == "Classify changed paths" or gate.coverage.DOMAINS.get(job["name"]) == "node_ci"]
+    provider.jobs = [job for job in provider.jobs if job["name"] in {"Classify changed paths", "Required CI"} or gate.coverage.DOMAINS.get(job["name"]) == "node_ci"]
     provider.jobs.append(dict(id=90, name="Optional experiment", run_id=20, head_sha=HEAD, run_attempt=2,
                               status="completed", conclusion="failure"))
     result = gate.evaluate(provider.query, "example/fixture", PR)
@@ -253,7 +247,7 @@ class ReleaseProvider(Provider):
         from scripts.tests.test_release_metadata import snapshots
         old, new, self.blobs = snapshots(after=after)
         self.trees = {"c" * 40: old, HEAD: new}
-        self.jobs = [self.jobs[0]]
+        self.jobs = [job for job in self.jobs if job["name"] in {"Classify changed paths", "Required CI"}]
         self.jobs.append(dict(id=90, name="Release-note fragments", run_id=20, head_sha=HEAD, run_attempt=2,
                               status="completed", conclusion="success"))
 
@@ -276,7 +270,7 @@ def test_release_current_head_requires_real_lightweight_success_without_heavy_jo
     provider = ReleaseProvider()
     result = gate.evaluate(provider.query, "example/fixture", PR)
     assert result["state"] == "success", result
-    assert result["checks"] == ["Classify changed paths"]
+    assert result["checks"] == ["Classify changed paths", "Required CI"]
     assert set(gate.coverage.DOMAINS) <= set(result["notApplicable"])
     provider.jobs[0]["conclusion"] = "failure"
     assert gate.evaluate(provider.query, "example/fixture", PR)["state"] == "failed"

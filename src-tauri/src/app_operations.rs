@@ -27,9 +27,7 @@ pub(crate) enum Operation<'a> {
     InspectRemoteCiRepair(&'a Value),
     CreateRemoteCiRepair(&'a Value),
     BeginRemoteCiRepair(&'a Value),
-    ExecuteDelegation(&'a Value),
     MergeControl(&'a Value),
-    MergeHandoff(&'a Value),
     Regenerate {
         epic: &'a str,
         task: &'a str,
@@ -76,11 +74,7 @@ impl Operation<'_> {
             Self::BeginRemoteCiRepair(binding) => {
                 ("remote-ci.repair-start", (*binding).clone(), 30)
             }
-            Self::ExecuteDelegation(identity) => {
-                ("remote-ci.execute-delegation", (*identity).clone(), 180)
-            }
             Self::MergeControl(control) => ("remote-ci.merge-control", (*control).clone(), 60),
-            Self::MergeHandoff(handoff) => ("remote-ci.merge-handoff", (*handoff).clone(), 60),
             Self::Regenerate { epic, task } => (
                 "summaries.regenerate",
                 json!({"epic": epic, "task": task}),
@@ -216,8 +210,7 @@ fn decode(raw: &[u8], id: &str, operation: &str) -> Result<Value, String> {
         "source-worktree.remove-destructive" => &["destructive-worktree-only-removal"],
         "workspace.check-and-repair" | "summaries.regenerate" => &["generated-summaries"],
         "remote-ci.observe" => &["local-ci-evidence"],
-        "remote-ci.execute-delegation" => &["checked-pr-merge", "local-ci-evidence"],
-        "remote-ci.merge-control" | "remote-ci.merge-handoff" => &["merge-delegation-control"],
+        "remote-ci.merge-control" => &["merge-delegation-control"],
         "processes.cleanup-safe" => &["safe-stale-process-termination"],
         "task.publication-reconcile" => &["exact-task-publication"],
         _ => return Err("Unknown native app operation".to_string()),
@@ -372,30 +365,8 @@ fn validate_result(operation: &str, value: &Value) -> Result<(), String> {
                     .get("items")
                     .and_then(Value::as_array)
                     .is_some_and(|items| items.iter().all(item))
-                && value
-                    .get("delegations")
-                    .and_then(Value::as_array)
-                    .is_some_and(|items| {
-                        items.iter().all(|identity| {
-                            identity.as_object().is_some_and(|object| object.len() == 4)
-                                && [
-                                    "taskPath",
-                                    "requestId",
-                                    "expectedHead",
-                                    "expectedGeneration",
-                                ]
-                                .iter()
-                                .all(|key| {
-                                    identity
-                                        .get(key)
-                                        .and_then(Value::as_str)
-                                        .is_some_and(|value| !value.is_empty())
-                                })
-                        })
-                    })
         }
-        "remote-ci.execute-delegation" => item(value),
-        "remote-ci.merge-control" | "remote-ci.merge-handoff" => {
+        "remote-ci.merge-control" => {
             ["taskPath", "requestId", "headSha", "state", "message"]
                 .iter()
                 .all(|key| value.get(key).and_then(Value::as_str).is_some())

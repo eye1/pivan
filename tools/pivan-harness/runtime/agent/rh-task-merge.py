@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Hand off one exact delayed merge from a live delivery session; inspect/revoke controls."""
+"""Inspect/revoke historical merge controls. New unattended effects are retired."""
 import argparse
 import hashlib
 import importlib.util
@@ -18,6 +18,8 @@ def load(name):
 
 
 def submit(args):
+    if args.action != "revoke":
+        raise ValueError("Unattended merge grants/handoffs retired; use task-ci-wait and checked foreground merge")
     start = load("task-start")
     channel, binding = start.context()
     task = start.canonical(args.task, Path(binding["workspaceRoot"]))
@@ -27,18 +29,10 @@ def submit(args):
                "requestId": args.request_id, "expectedHead": args.head, "baseBranch": args.base,
                "generation": str(args.generation)}
     prefix = "merge"
-    if args.action == "handoff":
-        # Wire support only, never authority; native memory admits the live binding.
-        if binding.get("mergeHandoff") != 1:
-            raise ValueError("Live app lacks merge-handoff v1 support; coordinate matching app/runtime/readers/guidance. Delivery remains unfinished; never fabricate a legacy grant")
-        prefix = "handoff"
-        payload.update(mergeHandoff=1, repository=args.repository, prNumber=str(args.pr),
-                       pendingRefusal=args.pending_refusal)
-    else:
-        message = successor.read_record(channel / "operator-message.json")["id"] if args.operator_message == "latest" else args.operator_message
-        if not isinstance(message, str) or len(message) != 64:
-            raise ValueError("Cite a genuine native operator message naming this exact merge action")
-        payload.update(mergeControl=1, operatorMessageId=message, action=args.action)
+    message = successor.read_record(channel / "operator-message.json")["id"] if args.operator_message == "latest" else args.operator_message
+    if not isinstance(message, str) or len(message) != 64:
+        raise ValueError("Cite a genuine native operator message naming this exact revoke action")
+    payload.update(mergeControl=1, operatorMessageId=message, action=args.action)
     # Bind duplicate submission identity to this native channel, not editable task state.
     payload["id"] = hashlib.sha256((str(channel) + json.dumps(payload, sort_keys=True)).encode()).hexdigest()
     successor.publish(channel / f"{prefix}-request-{payload['id']}.json", payload)
@@ -70,6 +64,8 @@ def main():
     parser.add_argument("--pending-refusal", help="Actual pending-required-check-only foreground merge refusal")
     args = parser.parse_args()
     try:
+        if args.action in {"grant", "handoff"}:
+            raise ValueError("Unattended merge grants/handoffs retired; use task-ci-wait and checked foreground merge")
         if args.action == "inspect":
             remote = load("kanban-remote-ci")
             path = remote.resolve_kanban(args.task)

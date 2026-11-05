@@ -81,7 +81,7 @@ describe("app-owned prompt corpus", () => {
       );
     }
     expect(readFileSync("src-tauri/workspace-scaffold/AGENTS.md", "utf8")).toMatch(
-      /Only explicit operator acceptance of this particular unfinished delivery[\s\S]*pending-only merge handoff are not that acceptance/,
+      /Only explicit operator acceptance of this particular unfinished delivery[\s\S]*Autonomy, Start and attribution are not that acceptance/,
     );
     // Backend-only transition and preflight must not omit the owner route.
     for (const id of ["kanban-preflight-resume", "kanban-transition-resume"]) {
@@ -157,7 +157,7 @@ describe("app-owned prompt corpus", () => {
     expect(prepared.prompt).toContain("advertised native Pi skill location");
     expect(prepared.prompt).toContain("rh-task/SKILL.md#delivery-before-agent-completion");
     expect(prepared.prompt).toMatch(
-      /Only explicit operator acceptance[\s\S]*pending-only merge handoff cannot supply it/,
+      /Only explicit operator acceptance[\s\S]*autonomy, Start or actor attribution cannot supply it/,
     );
     // Common future spec defaults reach the actual Create entrypoint, not just a constant.
     expect(prepared.prompt).toMatch(
@@ -254,7 +254,8 @@ describe("app-owned prompt corpus", () => {
       expect(resume).toMatch(
         /all required delivery PRs merged[\s\S]*only explicit operator acceptance/,
       );
-      expect(resume).toContain("pending-only handoff leaves the task unfinished");
+      expect(resume).toContain("bounded task-ci-wait observations");
+      expect(resume).toContain("Unattended merging is retired");
       expect(resume).toContain(ownerRoute);
       expect(resume).toContain("early iterative actual smoke after cheap checks/necessary build");
       expect(resume).toContain("exact-current-head applicable required hosted success gates merge");

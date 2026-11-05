@@ -25,8 +25,8 @@ post-merge main CI, installation or release. Independent task-specific gates rem
 `kanban-terminal-state` is now read-only structural inspection, not admission. Its
 legacy `RESULT: close-eligible` spelling means supported saved representation only.
 The finalizer does not call it. Frontend handoff records no longer classify prose or
-require PR sentences/selectors. Delegated merge does not assess terminal evidence;
-its independent persisted authority, head/check/protection controls remain.
+require PR sentences/selectors. Unattended merging is retired. Bounded foreground CI observation and checked
+foreground merge do not assess terminal reports; head/check/protection gates remain.
 
 Finalization records one actual closure instant and identity in checklist metadata
 (`Closed at` / `Closure ID`) alongside status, including non-Kanban completion.
@@ -419,7 +419,7 @@ Each authority has exactly `id`, `kind`, `task`, `declaration`, `requirementRef`
 - `source` is exactly `{ "path": "plan.md", "sha256": "<current file hash>" }`.
   The canonical same-task non-symlink plan must still exist with unchanged bytes.
 - `quote` must equal the instruction recognized by the **existing** finite
-  [canonical-plan smoke-omission owner](pivan-harness-cli.md#terminal-failure-evidence).
+  [canonical-plan smoke-omission owner](../tools/pivan-harness/runtime/agent/rh-kanban-terminal-state.py).
   No new language classifier is added. This is a compatibility reference to
   already recorded consent, not a mechanism to create it. Foreign, conditional,
   ambiguous, hypothetical, absent or revoked/unrecognized provenance refuses.

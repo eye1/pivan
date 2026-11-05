@@ -65,9 +65,7 @@ function remoteCiRequestStateLabel(request: KanbanRemoteCiRequest) {
     return "merge in flight / unknown";
   if (request.mergeDelegation?.state === "revoked") return "queued merge revoked";
   if (request.state === "merge-pending")
-    return request.mergeDelegation?.state === "granted"
-      ? "Pivan merge pending"
-      : "merge waiting — delivery session owns next action";
+    return "unattended merge retired — delivery session owns next action";
   if (request.state === "pending") return "hosted checks pending";
   if (request.state === "failed") return "hosted checks failed — repair available";
   return "remote runner unavailable";
@@ -81,9 +79,7 @@ function remoteCiRequestDetail(request: KanbanRemoteCiRequest) {
   if (control?.state === "revoked")
     return "Unstarted queued merge revoked. PR/check observations remain available; delivery is unfinished.";
   if (request.state === "merge-pending") {
-    return control?.state === "granted"
-      ? `Pivan acknowledged this exact head → ${control.baseBranch} (generation ${control.generation}); current checks and controls still apply.`
-      : "No Pivan merge handoff acknowledged. The authorized delivery session owns the next action; CI observation alone never queues a merge.";
+    return "Historical queued controls are inert in this runtime. The authorized delivery session owns bounded CI observation and checked foreground merge; monitoring cannot merge.";
   }
   return null;
 }

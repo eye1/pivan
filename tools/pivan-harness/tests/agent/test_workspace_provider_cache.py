@@ -10,7 +10,7 @@ import pytest
 from fixtures.observer_workload import workload, Provider
 import test_rh_kanban_remote_ci as remote
 from incremental_ci_jobs import job
-from test_exact_merge_delegation import queued, control, execute, stored
+from test_exact_merge_delegation import queued, control, execute, stored, seed
 
 mod = remote.mod
 NOW = "2026-10-10T16:30:00Z"
@@ -32,7 +32,7 @@ def test_shared_queries_and_semantic_parity(tmp_path):
     provider = Provider()
     result = observe(tmp_path, provider)
     assert (result["tasks"], result["resolved"], result["active"], result["unavailable"]) == (8, 5, 0, 1)
-    assert result["delegations"] == []
+    assert "delegations" not in result
     assert len(provider.calls) == 8  # Four identities/group; no alarm input-tree equivalence reads.
     assert sum(provider.calls.values()) == 8
     after = {path: path.read_bytes() for path in saved}
@@ -125,37 +125,40 @@ def test_workspace_exception_restores_outer_cache(tmp_path):
     assert mod._PROVIDER_CACHE is None
 
 
-def test_fresh_grant_admission_reconciliation_and_mutation_invalidation(queued):
+def test_fresh_legacy_provider_reconciliation_bypasses_evidence_cache_without_effects(queued):
     path, request, pr = queued
+    seed(queued)
     merged = {**pr, "state": "MERGED", "mergedAt": NOW, "mergeCommit": {"oid": "b" * 40}}
     reads = []
     def provider(args):
         reads.append(args)
         if args == ["cached-evidence"]:
-            return {"state": "before" if len(reads) == 1 else "after"}
-        return copy.deepcopy(merged if len(reads) >= 5 else pr)
+            return {"state": "before"}
+        return copy.deepcopy(pr if len(reads) == 2 else merged)
     @mod.provider_cached
     def sweep():
         assert mod.gh_json(["cached-evidence"])["state"] == "before"
-        control(queued)  # fresh grant
-        assert execute(queued)["resolved"] == 1  # fresh observation, admission, reconciliation
-        assert mod.gh_json(["cached-evidence"])["state"] == "after"
-    with patch.object(mod, "_gh_json", side_effect=provider), patch.object(mod, "now_iso", return_value=NOW), patch.object(mod.subprocess, "run",
-            return_value=subprocess.CompletedProcess([], 0, "", "")) as mutation:
+        with pytest.raises(RuntimeError, match="retired"):
+            control(queued)
+        assert mod.observe_kanban(path)["resolved"] == 0
+        assert mod.observe_kanban(path)["resolved"] == 1  # Fresh provider confirmation, not a merge effect.
+        assert mod.gh_json(["cached-evidence"])["state"] == "before"
+    with patch.object(mod, "_gh_json", side_effect=provider), patch.object(mod, "now_iso", return_value=NOW), patch.object(mod, "gh_command") as mutation:
         sweep()
-    assert len(reads) == 6
-    assert mutation.call_args.args[0][-2:] == ["--match-head-commit", request["requiredSha"]]
+        mutation.assert_not_called()
+    assert len(reads) == 3
     assert stored(queued)["remoteCi"]["activeRequests"][0]["mergeDelegation"]["state"] == "merged"
 
 
 def test_sweep_never_merges_and_revocation_survives_cached_evidence(queued):
     path, _, pr = queued
     with patch.object(mod, "_gh_json", return_value=pr), patch.object(mod, "gh_command") as merge:
-        control(queued)
-        assert len(mod.observe_workspace_result(path.parents[3])["delegations"]) == 1
+        seed(queued)
+        assert "delegations" not in mod.observe_workspace_result(path.parents[3])
         control(queued, "revoke", 1)
-        assert mod.observe_workspace_result(path.parents[3])["delegations"] == []
-        # Legacy mutating sweep has no exact execution identity and cannot gain one from the cache.
-        mod.observe_workspace_result(path.parents[3], allow_merge=True)
+        assert "delegations" not in mod.observe_workspace_result(path.parents[3])
+        # Neither old grants nor cached evidence can revive an executor.
+        with pytest.raises(RuntimeError, match="retired"):
+            mod.observe_workspace_result(path.parents[3], allow_merge=True)
         merge.assert_not_called()
     assert stored(queued)["remoteCi"]["activeRequests"][0]["mergeDelegation"]["state"] == "revoked"

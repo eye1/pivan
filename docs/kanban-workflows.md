@@ -177,20 +177,22 @@ revoked and in-flight/unknown facts without calling every registered PR queued.
 Raw errors remain visible. No Pivan acknowledgment means the authorized delivery
 session still owns the next action, not an invented operator approval step.
 
-The live delivery session attempts ordinary authorized checked merging first and
-may explicitly hand off one pending-required-check-only delay through the
-[native handoff contract](monitoring-workflows.md#exact-revocable-unattended-merge-t1230).
-Persisted v1 legacy controls remain readable and genuinely revocable through
-explicit chat/CLI; v2 session handoffs retain distinct provenance. No replacement
-advanced panel is added. Existing Stop/Pause stays unchanged. Facts never navigate,
-grant, launch or certify delivery; ordinary foreground authority is preserved.
+T1602 retires unattended merge production/execution. The authorized delivery
+session keeps ownership through useful bounded `task-ci-wait` observations,
+checked merge and provider confirmation, then normal completion. A progressing
+timeout is not a mandatory session end or operator gate; main CI stays asynchronous.
+[Legacy compatibility](monitoring-workflows.md#exact-revocable-unattended-merge-t1230)
+keeps strict v1/v2 history/in-flight facts readable and authorized revoke available,
+without replay, migration or an executable runner promise. No replacement advanced
+panel is added. Stop/Pause and all independent gates remain. Facts never navigate,
+grant, launch or certify delivery.
 
 ## Dispatcher instruction hierarchy (T1484)
 
 The dispatcher presents six stages: current run/controls, packet and immediate work,
 conditional validation/recovery, conditional delivery, boundary-only stops/reporting,
 and completion/resources. Current saved controls and task/epic/repo policy still
-win; headings grant no action authority. The exact pending-only merge handoff stays
+win; headings grant no action authority. Bounded foreground CI observation and checked merge stay
 in delivery, while optional reports, attributed completion and scheduler-owned
 resources are finishing guidance, not startup checkpoints.
 

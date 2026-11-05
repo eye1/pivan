@@ -138,7 +138,7 @@ Examples, not a whitelist:
 
 - **Neutral main:** unrelated docs/fragments with relevant source/tests/config/dependencies/environment unchanged → retain unaffected test evidence, refresh formatting/links/contracts/current smoke. Sync alone does not require full rerun.
 - **Relevant main:** changed shared prompts/consumers/fixtures/config/dependencies → fresh affected behavior + adjacent regression/integration. Mixed changes still need affected checks; uncertain integration broadens relevant coverage, not automatically every suite.
-- **Local/hosted split:** sufficient targeted local checks/smoke permit PR publication while hosted CI is pending. Before merge, inspect the exact current PR head's complete applicable required workflow scope/results, including both Vitest shards and both harness batches when applicable, plus provider-required contexts. Pending/skipped/unavailable/missing/stale evidence is not green; unknown required scope refuses. Actual declared conditional N/A stays separate. No Pi polling or protection bypass. Post-merge main monitoring remains registered asynchronous hygiene.
+- **Local/hosted split:** sufficient targeted local checks/smoke permit PR publication while hosted CI is pending. Before merge, inspect the exact current PR head's complete applicable required workflow scope/results, including both Vitest shards and both harness batches when applicable, plus provider-required contexts. Pending/skipped/unavailable/missing/stale evidence is not green; unknown required scope refuses. Actual declared conditional N/A stays separate. Retain foreground ownership through useful bounded task-ci-wait observations and checked merge; diagnose stalls/failures/unknown scope, without protection bypass or background fallback. Post-merge main monitoring remains registered asynchronous hygiene.
 - **Local-only:** Linux cannot prove macOS/native/artifact/build/toolchain behavior. Refresh required local evidence; changed environment invalidates affected retained results. Unknown impact/missing replacement needs broader local coverage or escalation.
 - **Suite growth:** prefer a rendered-prompt fixture when text is the contract; retain integration where it uniquely proves behavior. Consider runtime × frequency × concurrency, without quarantine, weakened assertions, blind retries or a new reporting ritual.
 
@@ -432,7 +432,8 @@ skills and current task/epic/run gates. [Task PR](pivan-harness-cli.md#task-pr-s
 product contracts. Under [agent completion policy](../src-tauri/harness-skills/.agents/skills/rh-task/SKILL.md#delivery-before-agent-completion),
 ordinary agent close requires every agreed delivery PR confirmed merged and remaining
 agreed work complete; only explicit operator acceptance permits this particular
-unfinished delivery. A pending-only handoff can end a session, not finish its task;
-no polling or automatic closer follows. Ordinary merge is not installed/released
+unfinished delivery. Keep foreground ownership through useful bounded feature-CI
+waits, checked merge and provider confirmation, then normal completion; unattended
+merging is retired. A progressing timeout alone is not a session-end gate. Ordinary merge is not installed/released
 proof and need not wait for post-merge main CI. CI observation, A3 and Done are not
 merge/launch/cleanup authority.
