@@ -138,7 +138,7 @@ Examples, not a whitelist:
 
 - **Neutral main:** unrelated docs/fragments with relevant source/tests/config/dependencies/environment unchanged → retain unaffected test evidence, refresh formatting/links/contracts/current smoke. Sync alone does not require full rerun.
 - **Relevant main:** changed shared prompts/consumers/fixtures/config/dependencies → fresh affected behavior + adjacent regression/integration. Mixed changes still need affected checks; uncertain integration broadens relevant coverage, not automatically every suite.
-- **Local/hosted split:** sufficient targeted local checks/smoke permit PR publication while hosted CI is pending. Before merge, inspect the exact current PR head's complete applicable required workflow scope/results, including both Vitest shards and both harness batches when applicable, plus provider-required contexts. Pending/skipped/unavailable/missing/stale evidence is not green; unknown required scope refuses. Actual declared conditional N/A stays separate. Retain foreground ownership through useful bounded task-ci-wait observations and checked merge; diagnose stalls/failures/unknown scope, without protection bypass or background fallback. Post-merge main monitoring remains registered asynchronous hygiene.
+- **Local/hosted split:** sufficient targeted local checks/smoke permit PR publication while hosted CI is pending. Before merge, freshly observe nonempty authoritative provider requirements and actual exact-head/current-attempt/check-source success. Repository CI's required completion verdict owns classifier/applicable-job coverage (including both Vitest shards and harness batches when selected); installed Pivan does not reconstruct it. Pending/skipped/unavailable/missing/stale required evidence is not green; empty/unknown requirements refuse with the protection owner. Repository conditional N/A stays separate. Retain foreground ownership through useful bounded task-ci-wait observations and checked merge; diagnose stalls/failures/unknown scope, without protection bypass or background fallback. Post-merge main monitoring remains registered asynchronous hygiene.
 - **Local-only:** Linux cannot prove macOS/native/artifact/build/toolchain behavior. Refresh required local evidence; changed environment invalidates affected retained results. Unknown impact/missing replacement needs broader local coverage or escalation.
 - **Suite growth:** prefer a rendered-prompt fixture when text is the contract; retain integration where it uniquely proves behavior. Consider runtime × frequency × concurrency, without quarantine, weakened assertions, blind retries or a new reporting ritual.
 
@@ -166,13 +166,15 @@ other protection/review settings. Workflow publication alone does not configure 
 contract. CI-definition review still matters; the verdict does not prove that future
 workflow changes preserve validation semantics.
 
-T1605 introduces this prerequisite before removing the installed merge evaluator's
-duplicate applicability policy. Until that later source/adoption stage, old installed
-helpers can still refuse changed workflow fingerprints. Do not patch installed bytes,
-relax checks or run unreviewed PR code to authorize its own merge. Any operator-performed
-ordinary protected bootstrap merge or compatible installation needs its own authority.
-Historical input bindings remain for independent alarm/coverage interpretation; adding
-this verdict never transfers old-head or old-attempt success to it.
+Repository CI owns applicability/N/A; Pivan's shared merge/wait observer reads the
+nonempty authoritative protection/inherited required-result contract, not workflow
+bytes or a packaged classifier. Exact head/current attempt and check/app/workflow
+source still bind; empty/unknown requirements identify the repository protection owner.
+Independent historical input bindings remain for alarm/coverage interpretation only.
+No old-head or old-attempt pass transfers. Older installed helpers may still refuse
+changed fingerprints until separately authorized compatible adoption. Never patch
+installed bytes, relax checks or use unreviewed PR code to authorize its own merge;
+operator bootstrap/installation effects retain their actual authority boundaries.
 
 Caches: setup-node keys npm cache on `package-lock.json`, never `node_modules`; Rust caches `src-tauri`/target with separate routine matrix and nightly macOS keys, never cross-OS/matrix reuse.
 
@@ -192,13 +194,14 @@ normal conservative coverage. The output is `release_metadata_only`, not docs-on
 Existing note/ownership checks stay independently applicable. Path-only callers and
 local fast/full profiles gain no metadata exemption.
 
-The packaged current-head merge evaluator uses the same proof on complete provider
-trees and bounded, hash-verified inert blobs, bound to reviewed whole workflow/
-classifier versions. Old reviewed versions retain path-only decoding; unknown
-versions/content refuse, and old-head green never transfers. The implementation PR
-itself selects heavy CI. A local fixture pass is not a live hosted fast-path run.
-Source delivery requires compatible installed runtime adoption before the new
-workflow can be evaluated there; it does not install/restart anything.
+This content proof executes in repository CI, not current merge admission. The
+provider-required completion verdict includes classification and every applicable
+result. The observer never reclassifies provider trees or recognizes workflow bytes;
+changing a legitimate workflow/classifier requires CI review, not an installed hash
+update. Independent historical per-job coverage still uses reviewed versions and
+bounded inert blobs; unknown historical inputs refuse there, not as a second current
+merge policy. Source/local fixtures do not prove live hosted or installed adoption;
+no source delivery installs or restarts the operator app.
 For main history, Actions run/commit APIs do **not** expose `event.before`; a single
 parent cannot prove a one-commit push. If main metadata N/A would rely on guessing
 that range, historical applicability conservatively reports unavailable rather
@@ -323,9 +326,9 @@ Inspect the category/job log and repair or normally rerun only under the task's
 existing authorization—never relax trust or bypass failed checks to recover.
 Portable fixture tests run in hosted harness and normal local harness pytest;
 new helper/script paths still classify conservatively to all domains/full local CI.
-The packaged incremental-input registry binds exact reviewed workflow/classifier
-versions, including the prior routine topology so frozen provider evidence remains
-readable. Unknown versions/unavailable decoders still refuse; a workflow-version
+The independent historical incremental-input registry binds exact reviewed
+workflow/classifier versions, including prior topology so frozen provider evidence
+remains readable; foreground merge/wait admission does not import that registry. Unknown versions/unavailable decoders still refuse; a workflow-version
 change itself selects all domains and never inherits a prior pass. Preserve raw
 provider captures when maintaining these bindings; validate both version/negative
 contracts and complete portable harness under its normal eight-worker profile.
