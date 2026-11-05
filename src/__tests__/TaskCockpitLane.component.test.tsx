@@ -84,7 +84,7 @@ describe("TaskCockpitPane — Kanban header projection", () => {
     {
       label: "explicit lane over contradictory progress",
       overrides: { progressPercent: 0, kanban: makeKanbanMetadata({ currentLane: "QA" }) },
-      expected: "QA",
+      expected: "Validation",
     },
     {
       label: "legacy task without metadata",
@@ -127,11 +127,11 @@ describe("TaskCockpitPane — Kanban header projection", () => {
         ),
       ),
     );
-    expect(screen.getByLabelText("Kanban lane: QA")).toBeTruthy();
+    expect(screen.getByLabelText("Kanban lane: Validation")).toBeTruthy();
     expect(screen.queryByLabelText("Kanban lane: Implementation")).toBeNull();
     act(() => store.dispatch(taskRemembered({ sessionId: 1, taskPath: second.path })));
-    expect(screen.getByLabelText("Kanban lane: Review/PR")).toBeTruthy();
-    expect(screen.queryByLabelText("Kanban lane: QA")).toBeNull();
+    expect(screen.getByLabelText("Kanban lane: Delivery")).toBeTruthy();
+    expect(screen.queryByLabelText("Kanban lane: Validation")).toBeNull();
     act(() =>
       store.dispatch(
         workspaceLoaded(

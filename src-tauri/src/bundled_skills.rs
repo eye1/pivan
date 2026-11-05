@@ -336,7 +336,11 @@ mod tests {
         assert!(root.join(".agents/skills/rh-task/task-state.md").is_file());
         assert_eq!(
             fs::read(root.join(".agents/skills/rh-task/kanban-stages.md")).unwrap(),
-            include_bytes!("../harness-skills/.agents/skills/rh-task/kanban-stages.md")
+            ASSETS
+                .iter()
+                .find(|(path, _)| *path == ".agents/skills/rh-task/kanban-stages.md")
+                .unwrap()
+                .1
         );
         let smoke = root.join(".agents/skills/smoke-testing/SKILL.md");
         assert_eq!(

@@ -61,13 +61,15 @@ def transition(installed, phase="qa", *args):
     ("implementation", ("Coding", "Running", "running")),
     ("coding", ("Coding", "Running", "running")),
     ("qa", ("QA", "Running", "running")),
+    ("validation", ("QA", "Running", "running")),
     ("review-pr", ("Review/PR", "PR open", "running")),
-    ("runner-merge-pending", ("Review/PR", "Runner merge pending", "running")),
-    ("needs-operator", ("Review/PR", "Needs operator", "needs-operator")),
-    ("ci-failed", ("Review/PR", "CI failed", "failed")),
-    ("validation-failed", ("Review/PR", "Validation failed", "failed")),
-    ("blocked", ("Review/PR", "Blocked", "blocked")),
-    ("done", ("Review/PR", "Done evidence pending", "succeeded")),
+    ("delivery", ("Review/PR", "Delivering", "running")),
+    ("runner-merge-pending", ("Coding", "Runner merge pending", "running")),
+    ("needs-operator", ("Coding", "Needs operator", "needs-operator")),
+    ("ci-failed", ("Coding", "CI failed", "failed")),
+    ("validation-failed", ("Coding", "Validation failed", "failed")),
+    ("blocked", ("Coding", "Blocked", "blocked")),
+    ("done", ("Coding", "Done evidence pending", "succeeded")),
 ])
 def test_transition_preset_decisions_write_only_metadata(transition_workspace, monkeypatch, phase, expected):
     workspace, task = transition_workspace
@@ -83,7 +85,9 @@ def test_transition_preset_decisions_write_only_metadata(transition_workspace, m
 
 @pytest.mark.parametrize("phase,expected", [
     ("qa", ("QA", "Running", "running")),
-    ("done", ("Review/PR", "Done evidence pending", "succeeded")),
+    ("validation", ("QA", "Running", "running")),
+    ("delivery", ("Review/PR", "Delivering", "running")),
+    ("done", ("Coding", "Done evidence pending", "succeeded")),
 ])
 def test_packaged_transition_dispatch_does_not_complete_lifecycle(installed, phase, expected):
     before = (installed[2] / "checklist.md").read_bytes()
