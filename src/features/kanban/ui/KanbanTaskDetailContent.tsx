@@ -4,6 +4,11 @@ import { useAppSelector } from "../../../store/hooks";
 import type { CiMonitorRecord } from "../../../shared/monitoring";
 import type { TaskSummary } from "../../../types";
 import { RemoteCiRepairControl } from "./RemoteCiRepairControl";
+import {
+  remoteCiRequestGroups,
+  remoteCiHistoryGroups,
+  remoteCiRequestAttempt,
+} from "../model/remoteCiPresentation";
 import type { KanbanRemoteCiRequest } from "../../../shared/kanban";
 import { getKanbanGuardrailStatus, type KanbanCard } from "../model/kanbanBoard";
 import { useTaskGitInventory } from "../../git/hooks/useTaskGitInventory";
@@ -347,7 +352,8 @@ export function KanbanTaskDetailContent({
           <div className="kanban-detail-stack">
             {metadata.remoteCi.activeRequests.length ? (
               <ul className="kanban-detail-list compact" aria-label="Active remote CI requests">
-                {metadata.remoteCi.activeRequests.map((request) => {
+                {remoteCiRequestGroups(metadata.remoteCi).map((group) => {
+                  const request = group[0];
                   const detail = remoteCiRequestDetail(request);
                   return (
                     <li key={request.requestId}>
@@ -356,7 +362,17 @@ export function KanbanTaskDetailContent({
                       <span className="kanban-branch-muted">
                         {` · ${remoteCiRequestStateLabel(request)} · ${request.targetRef}@${request.requiredSha.slice(0, 12)}`}
                       </span>
+                      <span className="kanban-branch-muted">
+                        {` · ${task.id} · ${request.workflow.path ?? request.workflow.id ?? "workflow identity incomplete"} · Run ${request.lastObservation?.runId ?? "unknown"} · attempt ${remoteCiRequestAttempt(request, metadata.remoteCi?.runHistory ?? []) ?? "unknown"} · enrollment ${request.requestId.slice(-8)}`}
+                      </span>
                       {detail ? <p className="kanban-branch-muted">{detail}</p> : null}
+                      <details className="remote-ci-record-details">
+                        <summary>
+                          Enrollment details ({group.length}{" "}
+                          {group.length === 1 ? "record" : "records · shared run"})
+                        </summary>
+                        <pre>{JSON.stringify(group, null, 2)}</pre>
+                      </details>
                       {request.lastObservation?.runUrl ? (
                         <a
                           className="kanban-pr-link"
@@ -382,26 +398,41 @@ export function KanbanTaskDetailContent({
             <h4>Remote CI run history</h4>
             {metadata.remoteCi.runHistory.length ? (
               <ul className="kanban-detail-list compact" aria-label="Remote CI run history">
-                {metadata.remoteCi.runHistory.slice(-5).map((run, index) => (
-                  <li key={`${run.runId ?? "run"}:${run.observedAt}:${index}`}>
-                    {run.runUrl ? (
-                      <a
-                        className="kanban-pr-link"
-                        href={run.runUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        Run {run.runId ?? "unknown"}
-                      </a>
-                    ) : (
-                      `Run ${run.runId ?? "unknown"}`
-                    )}
-                    <span className="kanban-branch-muted">
-                      {` · ${run.conclusion ?? run.status ?? "unknown"} · ${run.branch ?? "branch unknown"}@${run.headSha?.slice(0, 12) ?? "sha unknown"}`}
-                    </span>
-                    {run.mergeError ? <p>{run.mergeError}</p> : null}
-                  </li>
-                ))}
+                {remoteCiHistoryGroups(metadata.remoteCi.runHistory)
+                  .slice(-5)
+                  .map((group, index) => {
+                    const run = group[0];
+                    return (
+                      <li key={`${run.runId ?? "run"}:${run.observedAt}:${index}`}>
+                        {run.runUrl ? (
+                          <a
+                            className="kanban-pr-link"
+                            href={run.runUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            Run {run.runId ?? "unknown"}
+                          </a>
+                        ) : (
+                          `Run ${run.runId ?? "unknown"}`
+                        )}
+                        <span className="kanban-branch-muted">
+                          {` · attempt ${run.attempt ?? "unknown"} · ${run.repository.owner}/${run.repository.name} · ${run.workflow.path ?? run.workflow.id ?? run.workflow.name} · ${run.conclusion ?? run.status ?? "unknown"} · ${run.branch ?? "branch unknown"}@${run.headSha?.slice(0, 12) ?? "sha unknown"}`}
+                        </span>
+                        {run.coverage ? (
+                          <span className="kanban-branch-muted">{` · scope ${run.coverage.requiredSha.slice(0, 12)} · ${new Set(group.flatMap((receipt) => receipt.coverage?.requiredChecks ?? [])).size} checks`}</span>
+                        ) : null}
+                        <details className="remote-ci-record-details">
+                          <summary>
+                            {group.length} {group.length === 1 ? "receipt" : "receipts"} ·{" "}
+                            {run.observedAt}
+                          </summary>
+                          <pre>{JSON.stringify(group, null, 2)}</pre>
+                        </details>
+                        {run.mergeError ? <p>{run.mergeError}</p> : null}
+                      </li>
+                    );
+                  })}
               </ul>
             ) : (
               <p className="kanban-branch-muted">No remote CI runs recorded.</p>

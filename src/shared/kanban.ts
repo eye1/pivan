@@ -105,7 +105,15 @@ export type KanbanMergeDelegation = {
   }>;
 };
 
+export type KanbanRemoteCiEnrollmentIdentity = {
+  version: 1;
+  repository: KanbanRemoteCiRepository;
+  workflow: KanbanRemoteCiWorkflow;
+  requiredChecks: string[];
+};
+
 export type KanbanRemoteCiRequest = {
+  enrollmentIdentity?: KanbanRemoteCiEnrollmentIdentity;
   requestId: string;
   epicId: string;
   epicPath: string;
@@ -140,6 +148,7 @@ export type KanbanRemoteCiCoverage = {
 };
 
 export type KanbanRemoteCiRunHistory = {
+  enrollmentIdentity?: KanbanRemoteCiEnrollmentIdentity;
   coverage?: KanbanRemoteCiCoverage;
   mergeDelegation?: KanbanMergeDelegation;
   mergeError?: string;

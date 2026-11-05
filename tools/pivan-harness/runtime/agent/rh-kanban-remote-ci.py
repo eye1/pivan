@@ -151,6 +151,11 @@ def deterministic_request_id(payload: dict[str, Any]) -> str:
         "requiredSha": payload["requiredSha"],
         "pullRequest": payload["pullRequest"],
     }
+    # Enriched base enrollment retains the original legacy digest inputs. This
+    # is identity compatibility, never an execution grant or coverage receipt.
+    identity = payload.get("enrollmentIdentity")
+    if identity is not None:
+        stable.update({key: identity[key] for key in ("repository", "workflow", "requiredChecks")})
     digest = hashlib.sha256(json.dumps(stable, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()[:16]
     return f"{payload['epicId']}-{payload['taskId']}-{payload['repository']['owner']}-{payload['repository']['name']}-{payload['kind']}-{digest}"
 
@@ -260,6 +265,93 @@ def semantic_request_equal(left: dict[str, Any], right: dict[str, Any]) -> bool:
                 and request_target_branch(left) == request_target_branch(right))
 
 
+def enrollment_workflow(left: dict[str, Any], right: dict[str, Any], repository: dict[str, Any]) -> dict[str, Any] | None:
+    """Bind optional workflow detail conservatively, outside the commit lock."""
+    keys = ("name", "path", "id")
+    if any(left.get(key) and right.get(key) and left[key] != right[key] for key in keys):
+        return None
+    # Unknown extension conflicts cannot be resolved by provider identity.
+    if any(left.get(key) != value for key, value in right.items() if key not in keys):
+        return None
+    merged = {**right, **left}
+    for key in keys:
+        merged[key] = left.get(key) or right.get(key)
+    if left == right or any(left.get(key) and left.get(key) == right.get(key) for key in ("path", "id")):
+        return merged
+    try:
+        raw = gh_json(["api", f"repos/{repository['owner']}/{repository['name']}/actions/workflows?per_page=100&page=1"])
+        workflows = raw.get("workflows") if isinstance(raw, dict) else None
+        if (not isinstance(workflows, list) or type(raw.get("total_count")) is not int
+                or raw["total_count"] != len(workflows) or len(workflows) > 100):
+            return None
+        def matches(workflow, supplied):
+            return (isinstance(workflow, dict) and all(workflow.get(key) is not None for key in keys)
+                    and all(not supplied.get(key) or str(workflow[key]) == supplied[key] for key in keys))
+        a = [item for item in workflows if matches(item, left)]
+        b = [item for item in workflows if matches(item, right)]
+        if len(a) != 1 or len(b) != 1 or a[0] != b[0]:
+            return None
+        return merged  # Binding is proof, not a reason to backfill unsupplied display fields.
+    except (RuntimeError, KeyError, TypeError, ValueError):
+        return None  # Unavailable/ambiguous binding retains independent contracts.
+
+
+def enroll_base_request(active: list[dict[str, Any]], request: dict[str, Any]) -> dict[str, Any]:
+    """Shared producer upsert; legacy IDs/history/control bytes never migrate."""
+    if request.get("kind") != "base":
+        for existing in active:
+            if semantic_request_equal(existing, request):
+                return existing
+        active.append(request)
+        return request
+    for existing in active:
+        if not all(existing.get(key) == request.get(key) for key in
+                   ("epicId", "epicPath", "taskId", "taskPath", "kind", "targetBranch", "targetRef", "requiredSha", "pullRequest")):
+            continue
+        if not repository_equal(existing.get("repository"), request.get("repository")):
+            continue
+        # Incoming default state is not an observation. Conflicting explicit
+        # control or opaque provenance remains independent rather than combined.
+        if request.get("lastObservation") is not None and request["lastObservation"] != existing.get("lastObservation"):
+            continue
+        known = {"requestId", "epicId", "epicPath", "taskId", "taskPath", "repository", "kind", "workflow",
+                 "requiredChecks", "targetBranch", "targetRef", "requiredSha", "pullRequest", "registeredAt",
+                 "state", "lastObservation", "enrollmentIdentity"}
+        if any(key not in known and value != existing.get(key) for key, value in request.items()):
+            continue
+        if any(key not in {"label", "owner", "name"} and value != existing["repository"].get(key)
+               for key, value in request["repository"].items()):
+            continue
+        workflow = enrollment_workflow(existing["workflow"], request["workflow"], request["repository"])
+        if workflow is None:
+            continue
+        checks = sorted(set(existing["requiredChecks"]) | set(request["requiredChecks"]))
+        # Missing optional data never creates a write. Only actual enrichment
+        # records original hash inputs, once, before changing effective scope.
+        if checks != existing["requiredChecks"] or workflow != existing["workflow"]:
+            existing.setdefault("enrollmentIdentity", {"version": 1, **copy.deepcopy({
+                key: existing[key] for key in ("repository", "workflow", "requiredChecks")})})
+            existing["requiredChecks"] = checks
+            existing["workflow"] = workflow
+        return existing
+    active.append(request)
+    return request
+
+
+def enroll_request(metadata: dict[str, Any], request: dict[str, Any]) -> tuple[dict[str, Any], bool]:
+    """One enrollment owner for registration and provider-confirmed base reconciliation."""
+    remote = metadata.setdefault("remoteCi", {"activeRequests": [], "runHistory": []})
+    active = remote["activeRequests"]
+    count = len(active)
+    chosen = enroll_base_request(active, request)
+    if len(active) > count:
+        retired_id = retired_request_id(chosen, remote["runHistory"], metadata)
+        if retired_id is not None:
+            active.pop()
+            return {**chosen, "requestId": retired_id}, True
+    return chosen, False
+
+
 def retired_request_id(request: dict[str, Any], history: list[dict[str, Any]],
                        metadata: dict[str, Any]) -> str | None:
     """Reconstruct the immutable digest; history alone cannot invent a contract.
@@ -281,8 +373,19 @@ def retired_request_id(request: dict[str, Any], history: list[dict[str, Any]],
                 or not workflow_equal(original.get("workflow"), request.get("workflow"))):
                 continue
             candidate = {**request, "repository": original["repository"], "workflow": original["workflow"]}
+            if request.get("kind") == "base" and original.get("enrollmentIdentity") is not None:
+                # The legacy digest no longer encodes effective enrichment. A
+                # new requirement cannot borrow an older retired scope merely
+                # because original hash inputs reconstruct the same ID.
+                scope = entry.get("coverage") or {}
+                if (scope.get("requiredSha") != request.get("requiredSha")
+                        or not set(request.get("requiredChecks") or []) <= set(scope.get("requiredChecks") or [])):
+                    continue
+                candidate["enrollmentIdentity"] = original["enrollmentIdentity"]
             rid = deterministic_request_id(candidate)
             if rid in (entry.get("requestIds") or []):
+                if enrollment_workflow(original["workflow"], request["workflow"], request["repository"]) is None:
+                    continue
                 identity = candidate
                 identity["requestId"] = rid
                 break
@@ -330,6 +433,8 @@ def upsert_request(kanban_path: Path, request: dict[str, Any]) -> dict[str, Any]
 
 @provider_cached
 def _upsert_request(kanban_path: Path, request: dict[str, Any]) -> dict[str, Any]:
+    target = kanban_path.parent.stat(follow_symlinks=False)
+    target_identity = target.st_dev, target.st_ino
     original_text = kanban_path.read_text()
     metadata = json.loads(original_text)
     load_validator().validate(metadata, profile="active")
@@ -339,19 +444,11 @@ def _upsert_request(kanban_path: Path, request: dict[str, Any]) -> dict[str, Any
     active = remote_ci["activeRequests"]
     if not isinstance(active, list):
         raise SystemExit("remoteCi.activeRequests must be an array")
-    for existing in active:
-        if isinstance(existing, dict) and semantic_request_equal(existing, request):
-            # Keep the hashed payload and adverse observation byte-for-byte. Do
-            # not enrich immutable identity and accidentally invalidate its ID.
-            request = existing
-            break
-    else:
-        retired_id = retired_request_id(request, remote_ci["runHistory"], metadata)
-        if retired_id is not None:
-            if kanban_path.read_text() != original_text:
-                raise SystemExit(f"refusing to overwrite concurrently changed kanban.json: {kanban_path}")
-            return {"changed": False, "requestId": retired_id, "kanban": str(kanban_path), "resolved": True}
-        active.append(request)
+    request, retired = enroll_request(metadata, request)
+    if retired:
+        if kanban_path.read_text() != original_text:
+            raise SystemExit(f"refusing to overwrite concurrently changed kanban.json: {kanban_path}")
+        return {"changed": False, "requestId": request["requestId"], "kanban": str(kanban_path), "resolved": True}
     if request.get("kind") == "base":
         active[:], _ = remove_superseded_feature_requests(metadata, active, remote_ci["runHistory"])
     # Keep active requests stable for deterministic diffs.
@@ -359,7 +456,7 @@ def _upsert_request(kanban_path: Path, request: dict[str, Any]) -> dict[str, Any
     validator = load_validator()
     validator.validate(metadata, profile="active")
     with operation_lock(kanban_path, name="remote-ci-control.lock"):
-        changed = atomic_write_if_changed(kanban_path, original_text, metadata)
+        changed = atomic_write_if_changed(kanban_path, original_text, metadata, expected_identity=target_identity)
     return {"changed": changed, "requestId": request["requestId"], "kanban": str(kanban_path)}
 
 
@@ -390,12 +487,13 @@ def check_items(item: dict[str, Any]) -> list[dict[str, Any]]:
     return [check for check in raw if isinstance(check, dict)] if isinstance(raw, list) else []
 
 
-def workflow_from_repo(repo_path: Path | None) -> dict[str, str | None]:
+def workflow_from_repo(repo_path: Path | None, workflow_name: str | None = None) -> dict[str, str | None]:
     if repo_path is None:
         return {"name": None, "path": None, "id": None}
     workflow_root = repo_path / ".github" / "workflows"
     if not workflow_root.is_dir():
         return {"name": None, "path": None, "id": None}
+    candidates = []
     for workflow_path in sorted([*workflow_root.glob("*.yml"), *workflow_root.glob("*.yaml")]):
         name = None
         try:
@@ -406,18 +504,23 @@ def workflow_from_repo(repo_path: Path | None) -> dict[str, str | None]:
                     break
         except OSError:
             pass
-        return {"name": name, "path": str(workflow_path.relative_to(repo_path)), "id": None}
-    return {"name": None, "path": None, "id": None}
+        if workflow_name is None or name == workflow_name:
+            candidates.append({"name": name, "path": str(workflow_path.relative_to(repo_path)), "id": None})
+    if len(candidates) == 1:
+        return candidates[0]
+    return {"name": workflow_name, "path": None, "id": None}
 
 
 def workflow_from_pr(item: dict[str, Any], repo_path: Path | None) -> dict[str, str | None]:
-    for check in check_items(item):
-        workflow_name = first_nonempty(check.get("workflowName"), check.get("workflow"))
-        if workflow_name:
-            workflow = workflow_from_repo(repo_path)
-            workflow["name"] = workflow_name
-            return workflow
-    return workflow_from_repo(repo_path)
+    names = {name for check in check_items(item)
+             if (name := first_nonempty(check.get("workflowName"), check.get("workflow")))}
+    if len(names) > 1:
+        raise SystemExit("multiple PR workflow identities require explicit per-workflow enrollment")
+    name = next(iter(names), None)
+    workflow = workflow_from_repo(repo_path, name)
+    if name:
+        workflow["name"] = name
+    return workflow
 
 
 def required_checks_from_pr(item: dict[str, Any]) -> list[str]:
@@ -440,10 +543,12 @@ def existing_request_contract(
     kanban_path: Path,
     owner: str,
     name: str,
+    *, pull_request: dict[str, Any] | None = None,
 ) -> tuple[dict[str, str | None], list[str]] | None:
     metadata = json.loads(kanban_path.read_text())
     remote_ci = metadata.get("remoteCi") if isinstance(metadata, dict) else None
     active = remote_ci.get("activeRequests") if isinstance(remote_ci, dict) else None
+    contracts = []
     for request in active if isinstance(active, list) else []:
         repository = request.get("repository") if isinstance(request, dict) else None
         workflow = request.get("workflow") if isinstance(request, dict) else None
@@ -454,9 +559,21 @@ def existing_request_contract(
             and isinstance(workflow, dict)
             and any(workflow.get(key) for key in ("name", "path", "id"))
         ):
+            if pull_request is not None and not pull_request_equal(request.get("pullRequest"), pull_request):
+                continue
             checks = request.get("requiredChecks")
-            return dict(workflow), list(checks) if isinstance(checks, list) else []
-    return None
+            contracts.append((dict(workflow), list(checks) if isinstance(checks, list) else []))
+            if pull_request is None:
+                return contracts[0]  # Compatibility: outcomes reader asks only whether enrollment exists.
+    if not contracts:
+        return None
+    workflow, checks = contracts[0]
+    for candidate, required in contracts[1:]:
+        merged = enrollment_workflow(workflow, candidate, {"owner": owner, "name": name})
+        if merged is None:
+            raise SystemExit("ambiguous enrolled PR workflows; supply explicit per-workflow enrollment")
+        workflow, checks = merged, sorted(set(checks) | set(required))
+    return workflow, checks
 
 
 def repository_equal(left: dict[str, Any] | None, right: dict[str, Any] | None) -> bool:
@@ -780,7 +897,8 @@ def register_pr_json(args: argparse.Namespace) -> int:
         workflow = workflow_from_pr(item, repo_path)
         required_checks = required_checks_from_pr(item)
         if not any(workflow.values()):
-            existing_contract = existing_request_contract(kanban_path, owner, name)
+            existing_contract = existing_request_contract(kanban_path, owner, name,
+                pull_request={"number": number, "url": item.get("url")})
             if existing_contract is None:
                 outputs.append({
                     "changed": False,
@@ -1350,6 +1468,7 @@ def history_from_observation(request: dict[str, Any], observation: dict[str, Any
             pass  # Missing/malformed provider age remains unproven legacy history.
     return {
         **({"coverage": coverage} if coverage is not None else {}),
+        **({"enrollmentIdentity": copy.deepcopy(request["enrollmentIdentity"])} if request.get("enrollmentIdentity") else {}),
         **({"mergeDelegation": copy.deepcopy(request["mergeDelegation"])} if request.get("mergeDelegation") else {}),
         **({"mergeError": observation["error"]} if is_delegated_request(request) and observation.get("error") else {}),
         "runId": observation["runId"],
@@ -1373,7 +1492,7 @@ def history_from_observation(request: dict[str, Any], observation: dict[str, Any
 # Absent optional known fields (especially coverage) must never be backfilled
 # from a previous receipt; that could invent a cleanup/merge witness.
 REMOTE_CI_KNOWN_KEYS = {
-    "history": {"runId", "attempt", "runUrl", "repository", "workflow", "branch", "headSha", "status", "conclusion", "observedAt", "requestIds", "epicId", "taskId", "checks", "coverage", "mergeDelegation", "mergeError"},
+    "history": {"runId", "attempt", "runUrl", "repository", "workflow", "branch", "headSha", "status", "conclusion", "observedAt", "requestIds", "epicId", "taskId", "checks", "coverage", "mergeDelegation", "mergeError", "enrollmentIdentity"},
     "observation": {"runId", "runUrl", "branch", "headSha", "status", "conclusion", "observedAt", "error", "checks"},
     "repository": {"label", "owner", "name"},
     "workflow": {"name", "path", "id"},
@@ -1408,11 +1527,13 @@ def retain_remote_ci_extensions(original: dict[str, Any], updated: dict[str, Any
 
 def dedupe_history(history: list[dict[str, Any]], entry: dict[str, Any], cap: int = 20) -> list[dict[str, Any]]:
     key = (entry.get("runId"), entry.get("attempt"), tuple(entry.get("requestIds") or []), entry.get("conclusion"), entry.get("status"),
-           (entry.get("mergeDelegation") or {}).get("generation"), entry.get("mergeError"))
+           (entry.get("mergeDelegation") or {}).get("generation"), entry.get("mergeError"),
+           json.dumps(entry.get("enrollmentIdentity"), sort_keys=True))
     retained = []
     for item in history:
         item_key = (item.get("runId"), item.get("attempt"), tuple(item.get("requestIds") or []), item.get("conclusion"), item.get("status"),
-                    (item.get("mergeDelegation") or {}).get("generation"), item.get("mergeError"))
+                    (item.get("mergeDelegation") or {}).get("generation"), item.get("mergeError"),
+                    json.dumps(item.get("enrollmentIdentity"), sort_keys=True))
         if item_key == key:
             entry = retain_remote_ci_extensions(item, entry, "history")
             original = {k: v for k, v in item.items() if k != "observedAt"}
@@ -2343,6 +2464,7 @@ def _observe_kanban(path: Path, *, allow_merge: bool, request_id: str | None,
         if len(matches) != 1 or matches[0].get("requiredSha") != expected_head:
             raise RuntimeError("stale delegation: request missing, duplicated, or head changed; observe again")
     active = []
+    base_enrollments = []
     history = remote_ci.get("runHistory") if isinstance(remote_ci.get("runHistory"), list) else []
     source_active, superseded = remove_superseded_feature_requests(metadata, remote_ci["activeRequests"], history)
     resolved = superseded
@@ -2442,7 +2564,7 @@ def _observe_kanban(path: Path, *, allow_merge: bool, request_id: str | None,
         if action == "merged":
             resolved += 1
             if base_request is not None:
-                active.append(base_request)
+                base_enrollments.append(base_request)
             continue
         assert updated is not None
         if request.get("requestId") in diagnostics and updated.get("lastObservation"):
@@ -2454,6 +2576,10 @@ def _observe_kanban(path: Path, *, allow_merge: bool, request_id: str | None,
             == {k: v for k, v in new_observation.items() if k != "observedAt"}):
             updated = {**updated, "lastObservation": old_observation}
         active.append(updated)
+    remote_ci["activeRequests"] = active
+    remote_ci["runHistory"] = history
+    for base_request in base_enrollments:
+        enroll_request(metadata, base_request)
     active, covered_features = remove_superseded_feature_requests(metadata, active, history)
     resolved += covered_features
     remote_ci["activeRequests"] = active

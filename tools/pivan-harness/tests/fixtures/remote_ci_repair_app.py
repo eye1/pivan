@@ -100,6 +100,8 @@ def query(workspace, args, timeout=None):
             return {"full_name": "codexa-fixture/repair-fixture", "default_branch": "main"}
         if endpoint == prefix + "/actions/workflows/7":
             return {"id": 7, "path": raw["path"], "name": "CI"}
+        if selected.get("enrollmentSmoke") and endpoint == prefix + "/actions/workflows?per_page=100&page=1":
+            return {"total_count": 1, "workflows": [{"id": 7, "path": raw["path"], "name": "CI"}]}
         if endpoint.startswith(prefix + f"/actions/runs/42/attempts/{attempt}/jobs?"):
             return {"total_count": 2, "jobs": [{"id": job, "run_id": 42, "run_attempt": attempt, "head_sha": sha, "head_branch": "main",
                 "workflow_name": "CI", "name": "Tests", "status": "completed", "conclusion": "failure",
@@ -109,7 +111,7 @@ def query(workspace, args, timeout=None):
         if endpoint == "user":
             return {"login": "fixture"}
     if args[:2] == ["run", "list"]:
-        return [{"databaseId": 42, "headSha": sha, "headBranch": "main", "workflowName": "CI", "workflowDatabaseId": 7,
+        return [{**({"attempt": attempt} if selected.get("enrollmentSmoke") else {}), "databaseId": 42, "headSha": sha, "headBranch": "main", "workflowName": "CI", "workflowDatabaseId": 7,
             "status": "completed", "conclusion": "failure", "event": "push", "url": raw["html_url"],
             "createdAt": raw["created_at"], "updatedAt": raw["updated_at"]}]
     raise RuntimeError("Unsupported synthetic provider query; no live network fallback")

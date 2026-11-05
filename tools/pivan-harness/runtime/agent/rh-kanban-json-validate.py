@@ -149,6 +149,15 @@ def validate(
         for index, check in enumerate(item["checks"]):
             remote_ci_check(check, f"{path}.checks[{index}]")
 
+    def remote_ci_enrollment_identity(value: Any, path: str) -> dict[str, Any]:
+        identity = required_object(value, {"version", "repository", "workflow", "requiredChecks"}, path)
+        if type(identity["version"]) is not int or identity["version"] != 1:
+            raise ValidationError(f"{path}.version must be 1")
+        remote_ci_repository(identity["repository"], f"{path}.repository")
+        remote_ci_workflow(identity["workflow"], f"{path}.workflow")
+        string_array(identity["requiredChecks"], f"{path}.requiredChecks")
+        return identity
+
     def validate_remote_ci(value: Any) -> None:
         item = required_object(value, {"activeRequests", "runHistory"}, "remoteCi")
         if not isinstance(item["activeRequests"], list):
@@ -177,6 +186,17 @@ def validate(
             remote_ci_repository(req["repository"], f"{path}.repository")
             remote_ci_workflow(req["workflow"], f"{path}.workflow")
             string_array(req["requiredChecks"], f"{path}.requiredChecks")
+            if "enrollmentIdentity" in req:
+                identity_path = f"{path}.enrollmentIdentity"
+                identity = remote_ci_enrollment_identity(req["enrollmentIdentity"], identity_path)
+                if req["kind"] != "base":
+                    raise ValidationError(f"{identity_path} requires a base request")
+                if (any(identity["repository"][key] != req["repository"][key] for key in ("owner", "name"))
+                        or not set(identity["requiredChecks"]) <= set(req["requiredChecks"])
+                        or any((key not in req["workflow"] or req["workflow"][key] != value)
+                               for key, value in identity["workflow"].items()
+                               if key not in {"name", "path", "id"} or value)):
+                    raise ValidationError(f"{identity_path} conflicts with effective enrollment")
             nullable_string(req["targetBranch"], f"{path}.targetBranch")
             nullable_timestamp(req["registeredAt"], f"{path}.registeredAt")
             if req["registeredAt"] is None:
@@ -194,6 +214,8 @@ def validate(
             run = required_object(history, keys | ({"coverage"} if isinstance(history, dict) and "coverage" in history else set())
                                | ({"mergeDelegation"} if isinstance(history, dict) and "mergeDelegation" in history else set())
                                | ({"mergeError"} if isinstance(history, dict) and "mergeError" in history else set()), path)
+            if "enrollmentIdentity" in run:
+                remote_ci_enrollment_identity(run["enrollmentIdentity"], f"{path}.enrollmentIdentity")
             if "mergeError" in run:
                 non_empty_string(run["mergeError"], f"{path}.mergeError")
             if "mergeDelegation" in run:

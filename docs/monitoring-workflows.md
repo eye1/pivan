@@ -71,6 +71,44 @@ Diagnostic formatting grants no ticket, Start or delivery exception. Local Check
 and sync retain their own launch contracts; selection, ownership, history and
 authority are independent of supplied text.
 
+## Equivalent post-merge enrollment (T1609)
+
+Registration and provider-confirmed merged-feature reconciliation share the same
+base-request upsert. Same task/directory, repository, PR, branch/ref, revision and
+workflow obligations retain their original request ID, registration time, adverse
+observation and control provenance. Required check inventories accumulate, never
+shrink; replaying unchanged or smaller inventories does not rewrite the record.
+Feature execution controls and alarm recovery remain independently owned.
+
+Workflow names alone cannot bridge sparse and rich descriptors. A common path/ID
+with no conflicting identifiers, or complete unambiguous provider workflow discovery,
+binds them. Failed, truncated or ambiguous discovery keeps independent contracts;
+provide the exact workflow path/ID to resolve ambiguity. Local checkout discovery
+never pairs a reported name with the first unrelated workflow file.
+
+When effective base workflow/check inputs enrich a legacy hashed request, optional
+`enrollmentIdentity` retains version 1 and the original `repository`, `workflow` and
+`requiredChecks` digest inputs. Current digest consumers reconstruct the original
+ID while coverage consumers inspect the cumulative effective requirements. The
+extension cannot shrink scope, transfer repositories or change known workflow
+identity; it cannot appear on feature requests. New receipts retain the same typed
+optional identity for exact digest reconstruction after retirement/restart; it does
+not prove a passing outcome or coverage. Original raw receipts stay untouched rather
+than being retrofitted with compatibility data. Python, TypeScript and native
+readers preserve compatible opaque fields. Old opaque-preserving readers retain
+it, but old digest-only proof readers can conservatively refuse enriched contracts.
+Ship compatible participants together; source delivery is not installed adoption.
+
+Existing duplicate IDs and all receipts remain intact, with no migration, alias
+control or destructive collapse. Task Details groups only matching base obligations
+with the same observed run and positively bound attempt, matching status/error,
+control and opaque facts. Original scopes/IDs remain in expandable enrollment
+details; the single repair control uses an original failed request and unchanged
+native admission. Different runs/attempts/scopes and ambiguous/error observations
+stay visible. History groups identical execution receipts before the five-row
+limit and exposes original receipts. Raw monitor totals are unchanged; grouping
+is not recovery, coverage proof or repair/Start/merge authority.
+
 ## Local Remote CI validator reuse (T1390)
 
 The Python observer retains one successfully loaded validator implementation per
@@ -463,10 +501,10 @@ the cursor is safe but may delay fairness; very slow freshness reads can still b
 unavailable. These bounds are controlled-fixture evidence, not production latency
 or installed-adoption guarantees.
 
-Registration compares semantic task/repository/workflow/kind/ref/revision/check/PR
-contracts while preserving existing immutable ID payloads and adverse observations.
-Optional display labels or compatible workflow details do not create a second active
-contract. Retired enrollment reconstructs the original digest from the supplied
+Registration compares semantic task/repository/workflow/kind/ref/revision/PR
+contracts while preserving immutable ID inputs and adverse observations. Base check
+inventories and provider-bound workflow detail use [compatible enrichment](#equivalent-post-merge-enrollment-t1609).
+Optional display labels do not create a second active contract. Retired enrollment reconstructs the original digest from the supplied
 contract and retained identity facts, then requires sufficient positive success
 coverage. Missing/evicted or contradictory proof conservatively enrolls rather than
 inventing success. Materially changed contracts enroll independently. Already-passed

@@ -652,6 +652,34 @@
   font-size: 11px;
 }
 
+.remote-ci-record-details > summary {
+  display: block;
+  cursor: pointer;
+  list-style: none;
+}
+
+.remote-ci-record-details > summary::before {
+  content: "▸ ";
+}
+
+.remote-ci-record-details[open] > summary::before {
+  content: "▾ ";
+}
+
+/* Explicit hiding also preserves native disclosure semantics in DOM captures. */
+.remote-ci-record-details:not([open]) > pre {
+  display: none;
+}
+
+.remote-ci-record-details > pre {
+  max-height: 240px;
+  margin: 6px 0;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 11px;
+}
+
 .kanban-pr-ci-section h4 {
   margin: 10px 0 5px;
   color: var(--text-soft);

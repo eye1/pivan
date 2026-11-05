@@ -91,7 +91,16 @@ def test_changed_or_conflicting_contract_never_aliases_active_identity(tmp_path,
     different["requestId"] = mod.deterministic_request_id(different)
     mod.upsert_request(task / "kanban.json", different)
     active = json.loads((task / "kanban.json").read_text())["remoteCi"]["activeRequests"]
-    assert len(active) == 2 and request in active
+    if change == "checks":
+        # T1609 deliberately changes base enrollment: cumulative inventory is
+        # one obligation while the original digest and adverse facts stay fixed.
+        assert len(active) == 1
+        assert active[0]["requiredChecks"] == sorted(set(different["requiredChecks"]))
+        assert active[0]["requestId"] == request["requestId"]
+        assert mod.deterministic_request_id(active[0]) == request["requestId"]
+        assert active[0]["lastObservation"] == request["lastObservation"]
+    else:
+        assert len(active) == 2 and request in active
 
 
 def test_legacy_optional_detail_duplicates_clear_with_all_history_and_no_foreign_changes(tmp_path):
@@ -157,7 +166,9 @@ def test_enrichment_reuses_immutable_active_id_and_preserves_failure(tmp_path):
     light["lastObservation"] = None
     light["state"] = "pending"
     light["requestId"] = mod.deterministic_request_id(light)
-    result = mod.upsert_request(task / "kanban.json", light)
+    provider = {"total_count": 1, "workflows": [{"id": 7, "name": "CI", "path": ".github/workflows/ci.yaml"}]}
+    with patch.object(mod, "gh_json", return_value=provider):
+        result = mod.upsert_request(task / "kanban.json", light)
     active = json.loads((task / "kanban.json").read_text())["remoteCi"]["activeRequests"]
     assert len(active) == 1
     assert active[0] == request
@@ -178,7 +189,9 @@ def test_equivalent_retired_registration_is_noop_but_changed_scope_enrolls(tmp_p
     light["workflow"]["path"] = None
     light["requestId"] = mod.deterministic_request_id(light)
     before = path.read_bytes()
-    result = mod.upsert_request(path, light)
+    provider = {"total_count": 1, "workflows": [{"id": 7, "name": "CI", "path": ".github/workflows/ci.yaml"}]}
+    with patch.object(mod, "gh_json", return_value=provider):
+        result = mod.upsert_request(path, light)
     assert not result["changed"] and path.read_bytes() == before
     assert result["requestId"] == request["requestId"]
     changed = copy.deepcopy(light)

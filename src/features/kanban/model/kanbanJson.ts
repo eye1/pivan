@@ -16,6 +16,7 @@ import type {
   KanbanRemoteCi,
   KanbanRemoteCiCheck,
   KanbanRemoteCiCoverage,
+  KanbanRemoteCiEnrollmentIdentity,
   KanbanRemoteCiObservation,
   KanbanRemoteCiRepository,
   KanbanRemoteCiWorkflow,
@@ -488,6 +489,22 @@ function remoteCiCoverage(value: unknown, path: string): KanbanRemoteCiCoverage 
   };
 }
 
+function remoteCiEnrollmentIdentity(
+  value: unknown,
+  path: string,
+): KanbanRemoteCiEnrollmentIdentity {
+  const identity = record(value, path);
+  requiredKeys(identity, ["version", "repository", "workflow", "requiredChecks"], path);
+  if (identity.version !== 1) throw new Error(`${path}.version must be 1`);
+  return {
+    ...identity,
+    version: 1,
+    repository: remoteCiRepository(identity.repository, `${path}.repository`),
+    workflow: remoteCiWorkflow(identity.workflow, `${path}.workflow`),
+    requiredChecks: strings(identity.requiredChecks, `${path}.requiredChecks`),
+  };
+}
+
 function remoteCi(value: unknown, path = "kanban.json.remoteCi"): KanbanRemoteCi {
   const item = record(value, path);
   requiredKeys(item, REMOTE_CI_KEYS, path);
@@ -503,6 +520,35 @@ function remoteCi(value: unknown, path = "kanban.json.remoteCi"): KanbanRemoteCi
     );
     if (!Array.isArray(request.requiredChecks))
       throw new Error(`${path}.activeRequests[${index}].requiredChecks must be an array.`);
+    let enrollmentIdentity;
+    if ("enrollmentIdentity" in request) {
+      const identityPath = `${path}.activeRequests[${index}].enrollmentIdentity`;
+      const identity = remoteCiEnrollmentIdentity(request.enrollmentIdentity, identityPath);
+      const { repository, workflow, requiredChecks } = identity;
+      const effectiveChecks = strings(request.requiredChecks, `${identityPath}.effectiveChecks`);
+      const currentRepository = record(request.repository, `${identityPath}.effectiveRepository`);
+      const currentWorkflow = record(request.workflow, `${identityPath}.effectiveWorkflow`);
+      if (
+        identity.version !== 1 ||
+        request.kind !== "base" ||
+        repository.owner !== currentRepository.owner ||
+        repository.name !== currentRepository.name ||
+        requiredChecks.some((check) => !effectiveChecks.includes(check)) ||
+        Object.entries(workflow).some(
+          ([key, value]) =>
+            (["name", "path", "id"].includes(key) ? Boolean(value) : true) &&
+            (!(key in currentWorkflow) || currentWorkflow[key] !== value),
+        )
+      )
+        throw new Error(`${identityPath} conflicts with effective enrollment`);
+      enrollmentIdentity = {
+        ...identity,
+        version: 1 as const,
+        repository,
+        workflow,
+        requiredChecks,
+      };
+    }
     const pullRequest =
       request.pullRequest === null
         ? null
@@ -519,6 +565,7 @@ function remoteCi(value: unknown, path = "kanban.json.remoteCi"): KanbanRemoteCi
       throw new Error(`${path}.activeRequests[${index}].state is invalid.`);
     return {
       ...request,
+      ...(enrollmentIdentity ? { enrollmentIdentity } : {}),
       ...("mergeDelegation" in request
         ? {
             mergeDelegation: mergeDelegation(
@@ -588,6 +635,14 @@ function remoteCi(value: unknown, path = "kanban.json.remoteCi"): KanbanRemoteCi
       throw new Error(`${path}.runHistory[${index}].checks must be an array.`);
     return {
       ...history,
+      ...("enrollmentIdentity" in history
+        ? {
+            enrollmentIdentity: remoteCiEnrollmentIdentity(
+              history.enrollmentIdentity,
+              `${path}.runHistory[${index}].enrollmentIdentity`,
+            ),
+          }
+        : {}),
       ...("coverage" in history
         ? { coverage: remoteCiCoverage(history.coverage, `${path}.runHistory[${index}].coverage`) }
         : {}),
