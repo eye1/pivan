@@ -487,7 +487,12 @@ cadence and disclosure continuity follow T1604 above. Display retention no longe
 
 ### Separate Activity timing widget (T1611)
 
-A distinct Indicators card projects the same exclusive raw timing snapshot and Total:
+A distinct peer donut beside the original timing chart in the existing Indicators
+summary projects the same sampled exclusive timing snapshot and Total. It is not
+an additional panel. On normal wide panes metrics → original timing → activity
+timing → compact context treemap share one row; smaller panes reflow whole regions.
+Both timing charts share one presentation sampler and either active disclosure
+pauses routine refreshes. The activity categories are:
 Tools = execution + supported argument generation; Thinking / model wait = known wait +
 supported thinking; Messages = supported assistant text; Operator wait = completed
 exclusive waits. Unknown is the unfiltered Total remainder, including unsplit legacy
@@ -507,8 +512,8 @@ backfill, transcript reconstruction or per-token IO. Source delivery does not in
 
 ## Estimated current-context composition (T1510)
 
-Indicators adds Context composition beside the existing metrics and timing regions;
-all three reflow without changing the Session usage bar. It follows the selected
+Indicators places compact Context composition beside metrics and the two peer timing
+regions; they reflow together without changing the Session usage bar. It follows the selected
 Cockpit RPC identity, including taskless sessions, not Sidebar task selection.
 Every in-range numeric share uses **total model capacity** as denominator. Pi's
 current `contextUsage.tokens` supplies occupied space; cumulative usage/cost never
@@ -568,7 +573,9 @@ existing rounded capacity shares and removes only its visible heading. Positive
 categories receive proportional rectangle areas with stable category colors and
 thin separators; zero categories receive no invented area. T1567 ranks positive
 projected shares, including Free, by descending value with canonical category ties.
-Both tiles and the single-column 12px legend retain the top five. One sixth Other
+Both tiles and the compact single-column legend retain the top five. T1611 reduces
+the treemap to a 64px-wide preview and the legend to 10px text with tighter spacing,
+without changing category shares, acquisition, accessible disclosures or thresholds. One sixth Other
 category aggregates the remainder only above 0.1% of chart capacity; exactly 0.1%
 is omitted, reserving its original area without a visible tile. Integer-tenths
 comparison preserves that boundary. Visible shares are never renormalized or inflated.

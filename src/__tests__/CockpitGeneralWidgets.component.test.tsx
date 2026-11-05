@@ -59,7 +59,7 @@ describe("CockpitGeneralWidgets complete file list", () => {
       },
     };
     const view = render(<CockpitGeneralWidgets {...props} />);
-    const original = within(screen.getByLabelText("Session call statistics"));
+    const original = within(screen.getByLabelText("Timing breakdown"));
     const activityWidget = within(screen.getByLabelText("Activity timing"));
     expect(original.getByText("Total").nextElementSibling?.textContent).toBe("15h 10m");
     expect(activityWidget.getByText("Total").nextElementSibling?.textContent).toBe("15h 10m");

@@ -203,6 +203,12 @@ it("forwards session-owned response measurements through the connected General w
     "Tool execute",
     "Operator wait",
     "Unknown",
+    "Total",
+    "Thinking / model wait",
+    "Messages",
+    "Tools",
+    "Operator wait",
+    "Unknown",
   ]);
   expect(statistics.querySelector("dl > div > dt")?.textContent).toBe("Cost");
   expect(within(statistics).getByText("Calls").parentElement?.textContent).toBe("Calls5");

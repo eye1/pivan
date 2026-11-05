@@ -849,12 +849,18 @@ button.task-inline-link {
 }
 
 .cockpit-activity-timing {
-  container-type: inline-size;
+  min-width: 0;
 }
-.cockpit-activity-timing .cockpit-timing {
-  justify-content: start;
-  padding-top: 0;
-  border-top: 0;
+.cockpit-call-statistics-layout--activity .cockpit-timing {
+  --cockpit-timing-size: 96px;
+  gap: 6px 8px;
+}
+.cockpit-timing-heading {
+  grid-column: 1 / -1;
+  margin: 0 0 2px;
+  color: var(--text-soft);
+  font-size: 11px;
+  font-weight: 600;
 }
 .cockpit-timing-coverage {
   grid-column: 1 / -1;
@@ -862,13 +868,6 @@ button.task-inline-link {
   color: var(--text-soft);
   font-size: 10px;
 }
-@container (max-width: 420px) {
-  .cockpit-activity-timing .cockpit-timing {
-    grid-template-columns: minmax(0, 1fr);
-    justify-items: start;
-  }
-}
-
 .cockpit-timing-chart {
   position: relative;
   display: grid;
@@ -1090,13 +1089,13 @@ button.task-inline-link {
   flex-wrap: wrap;
   align-items: baseline;
   gap: 4px 10px;
-  margin-bottom: 8px;
+  margin-bottom: 4px;
 }
 
 .cockpit-context-composition-body {
   display: grid;
-  grid-template-columns: minmax(0, min(120px, 32%)) minmax(0, 220px);
-  gap: 12px;
+  grid-template-columns: 64px minmax(0, 140px);
+  gap: 8px;
   align-items: center;
 }
 
@@ -1141,9 +1140,9 @@ button.task-inline-link {
 .cockpit-context-composition dl {
   margin: 0;
   display: grid;
-  font-size: 12px;
-  line-height: 1.4;
-  gap: 6px;
+  font-size: 10px;
+  line-height: 1.35;
+  gap: 3px;
   grid-template-columns: minmax(0, 1fr);
 }
 
@@ -1202,6 +1201,47 @@ button.task-inline-link {
     border-left: 1px solid #42454b;
     padding: 0 0 0 16px;
     align-self: center;
+  }
+}
+
+/* The complete summary keeps both charts at the same hierarchy, not in a
+   second panel. Reflow whole regions before squeezing legend/value pairs. */
+@container cockpit-statistics (640px <= width < 1040px) {
+  .cockpit-call-statistics-layout--activity {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .cockpit-call-statistics-layout--activity > .cockpit-call-statistics-metrics,
+  .cockpit-call-statistics-layout--activity > .cockpit-context-composition {
+    grid-column: 1 / -1;
+  }
+  .cockpit-call-statistics-layout--activity .cockpit-timing {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+    padding: 12px 0 0;
+    border-left: 0;
+    border-top: 1px solid #42454b;
+  }
+  .cockpit-call-statistics-layout--activity > .cockpit-context-composition {
+    padding: 12px 0 0;
+    border-left: 0;
+    border-top: 1px solid #42454b;
+  }
+}
+@container cockpit-statistics (min-width: 1040px) {
+  .cockpit-call-statistics-layout--activity {
+    grid-template-columns: max-content max-content max-content minmax(0, 1fr);
+    gap: 10px;
+    align-items: center;
+  }
+  .cockpit-call-statistics-layout--activity
+    .cockpit-call-statistics-values:not(.cockpit-call-statistics-extra) {
+    grid-template-columns: repeat(3, max-content);
+    gap: 10px;
+  }
+  .cockpit-call-statistics-layout--activity .cockpit-timing,
+  .cockpit-call-statistics-layout--activity > .cockpit-context-composition {
+    padding-left: 10px;
   }
 }
 

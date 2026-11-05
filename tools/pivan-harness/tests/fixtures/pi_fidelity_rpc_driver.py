@@ -62,13 +62,18 @@ def main():
             active = False
         elif kind == "get_entries":
             data = {"entries": [json.loads(line) for line in session.read_text().splitlines()[1:]]}
+        elif kind == "get_messages":
+            data = {"messages": [entry["message"] for line in session.read_text().splitlines()[1:]
+                                 if (entry := json.loads(line)).get("type") == "message"]}
         elif kind == "get_state":
             data = {"sessionId": identity, "sessionFile": str(session), "sessionName": name,
                     "isStreaming": active, "isCompacting": False, "pendingMessageCount": 0,
-                    "model": model, "thinkingLevel": "off"}
+                    "model": model, "thinkingLevel": "off",
+                    "messageCount": sum(json.loads(line).get("type") == "message" for line in session.read_text().splitlines()[1:])}
         elif kind == "get_session_stats":
             data = {"sessionId": identity, "sessionFile": str(session), "cost": 0,
-                    "assistantMessages": 1, "tokens": {"input": 0, "cacheRead": 0, "cacheWrite": 0}}
+                    "assistantMessages": 1, "tokens": {"input": 0, "cacheRead": 0, "cacheWrite": 0},
+                    "contextUsage": {"tokens": 100000, "contextWindow": 200000}}
         elif kind == "get_available_models":
             data = {"models": [model]}
         elif kind == "get_available_thinking_levels":

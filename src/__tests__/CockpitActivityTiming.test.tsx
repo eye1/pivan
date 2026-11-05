@@ -18,15 +18,25 @@ const timing: PiSessionTiming = {
   modelPhase: null,
   pendingIdle: null,
 };
-it("renders distinct widgets with the same Total and exclusive supported categories", () => {
+it("renders adjacent peer charts inside one summary with the same sampled Total and exclusive categories", () => {
   render(
-    <>
-      <CockpitCallStatistics timing={timing} elapsed={{ ms: 100000, label: "1m 40s" }} />
-      <CockpitActivityTiming timing={timing} elapsed={{ ms: 100000, label: "1m 40s" }} />
-    </>,
+    <CockpitCallStatistics
+      includeActivityTiming
+      timing={timing}
+      elapsed={{ ms: 100000, label: "1m 40s" }}
+    />,
   );
   const original = within(screen.getByLabelText("Timing breakdown"));
-  const activity = within(screen.getByLabelText("Activity timing"));
+  const activityRegion = screen.getByLabelText("Activity timing");
+  const activity = within(activityRegion);
+  const layout = document.querySelector(".cockpit-call-statistics-layout")!;
+  expect(layout.children[1]).toBe(screen.getByLabelText("Timing breakdown"));
+  expect(layout.children[2]).toBe(activityRegion);
+  expect(layout.children[3]).toBe(screen.getByLabelText("Context composition"));
+  expect(document.querySelectorAll(".cockpit-session-widget")).toHaveLength(1);
+  expect(
+    Array.from(layout.querySelectorAll(".cockpit-timing-heading"), (node) => node.textContent),
+  ).toEqual(["Session timing", "Activity timing"]);
   expect(original.getByText("Model wait").nextElementSibling).toHaveTextContent("30s (30.0%)");
   expect(original.getByText("Model stream").nextElementSibling).toHaveTextContent("30s (30.0%)");
   for (const [name, value] of [
@@ -49,7 +59,9 @@ it("renders distinct widgets with the same Total and exclusive supported categor
 });
 it("uses lower-bound common coverage and unavailable Messages for coarse legacy, not fabricated zero", () => {
   const legacy = { ...timing, totals: { wait: 20000, stream: 40000, tool: 10000, idle: 15000 } };
-  render(<CockpitActivityTiming timing={legacy} elapsed={{ ms: 100000, label: "1m 40s" }} />);
+  render(
+    <CockpitActivityTiming totals={legacy.totals} elapsed={{ ms: 100000, label: "1m 40s" }} />,
+  );
   expect(screen.getByText("Unknown").nextElementSibling).toHaveTextContent("55s (55.0%)");
   expect(screen.getByText("Messages").nextElementSibling).toHaveTextContent("—");
   expect(document.querySelector('.cockpit-timing-slice[data-timing-category="stream"]')).toBeNull();
@@ -57,10 +69,7 @@ it("uses lower-bound common coverage and unavailable Messages for coarse legacy,
 it("does not draw plausible geometry from corrupt fine coverage", () => {
   render(
     <CockpitActivityTiming
-      timing={{
-        ...timing,
-        totals: { ...timing.totals, split: { thinking: 90000, text: 0, arguments: 0 } },
-      }}
+      totals={{ ...timing.totals, split: { thinking: 90000, text: 0, arguments: 0 } }}
       elapsed={{ ms: 100000, label: "1m 40s" }}
     />,
   );
