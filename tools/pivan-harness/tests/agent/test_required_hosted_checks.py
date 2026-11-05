@@ -29,7 +29,7 @@ class Provider:
                         repository={"full_name": "example/fixture"}, run_attempt=2, status="completed", conclusion="success")
         self.jobs = [dict(id=i + 1, name=name, run_id=20, head_sha=HEAD, run_attempt=2,
                           status="completed", conclusion="success") for i, name in enumerate(
-                              ["Classify changed paths", *gate.coverage.DOMAINS])]
+                              ["Classify changed paths", *gate.coverage.DOMAINS, "Required CI"])]
 
     def query(self, args):
         endpoint = args[1]
@@ -154,7 +154,7 @@ def exercise_merge_entrypoints(tmp_path, monkeypatch, capsys, provider, state):
 def test_workflow_scope_conditional_na_and_optional_failure():
     provider = Provider(workflow=True)
     # Only frontend changed relative to merge-base: harness/Rust explicitly N/A.
-    provider.jobs = [job for job in provider.jobs if job["name"] == "Classify changed paths" or gate.coverage.DOMAINS.get(job["name"]) == "node_ci"]
+    provider.jobs = [job for job in provider.jobs if job["name"] in {"Classify changed paths", "Required CI"} or gate.coverage.DOMAINS.get(job["name"]) == "node_ci"]
     provider.jobs.append(dict(id=90, name="Optional experiment", run_id=20, head_sha=HEAD, run_attempt=2,
                               status="completed", conclusion="failure"))
     result = gate.evaluate(provider.query, "example/fixture", PR)
@@ -247,7 +247,7 @@ class ReleaseProvider(Provider):
         from scripts.tests.test_release_metadata import snapshots
         old, new, self.blobs = snapshots(after=after)
         self.trees = {"c" * 40: old, HEAD: new}
-        self.jobs = [self.jobs[0]]
+        self.jobs = [job for job in self.jobs if job["name"] in {"Classify changed paths", "Required CI"}]
         self.jobs.append(dict(id=90, name="Release-note fragments", run_id=20, head_sha=HEAD, run_attempt=2,
                               status="completed", conclusion="success"))
 
@@ -270,7 +270,7 @@ def test_release_current_head_requires_real_lightweight_success_without_heavy_jo
     provider = ReleaseProvider()
     result = gate.evaluate(provider.query, "example/fixture", PR)
     assert result["state"] == "success", result
-    assert result["checks"] == ["Classify changed paths"]
+    assert result["checks"] == ["Classify changed paths", "Required CI"]
     assert set(gate.coverage.DOMAINS) <= set(result["notApplicable"])
     provider.jobs[0]["conclusion"] = "failure"
     assert gate.evaluate(provider.query, "example/fixture", PR)["state"] == "failed"

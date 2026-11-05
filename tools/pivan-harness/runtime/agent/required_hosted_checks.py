@@ -288,6 +288,10 @@ def declared_coverage(query, repository, pr, inputs, pending, failed, evidence):
     old = tree(query, prefix, merge_base["sha"])
     classification = coverage.classify_input_trees(query, repo, old, inputs)
     expected = {"Classify changed paths"}
+    # T1605's reviewed always-run verdict is additive until its separately owned
+    # provider-only observer transition. Never treat that verdict as optional.
+    if inputs.get(".github/workflows/ci.yaml") == "5967374f6ec9c98b8782b0c98de21fc735ef6fa2":
+        expected.add("Required CI")
     expected.update(name for name, domain in coverage.DOMAINS.items() if getattr(classification, domain))
     if classification.release_notes_changed:
         expected.add("Release-note fragments")

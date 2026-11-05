@@ -106,6 +106,16 @@ def test_failed_applicable_job_not_hidden_by_pending_siblings(conclusion):
     assert result["run"] == 20 and result["attempt"] == 2
 
 
+@pytest.mark.parametrize("status,conclusion,expected", [("in_progress", None, "pending"), ("completed", "failure", "failed"), ("completed", "skipped", "failed"), ("completed", "neutral", "failed")])
+def test_incoming_required_ci_verdict_is_never_an_optional_failure(status, conclusion, expected):
+    provider = Provider(workflow=True)
+    job = next(job for job in provider.jobs if job["name"] == "Required CI")
+    job.update(status=status, conclusion=conclusion)
+    provider.run.update(status="in_progress", conclusion=None)
+    result = gate.evaluate(provider.query, "example/fixture", PR)
+    assert result["state"] == expected and "Required CI" in result["checks"]
+
+
 def test_known_failure_survives_later_detail_refusal():
     provider = Provider(workflow=True)
     provider.run.update(status="in_progress", conclusion=None)
