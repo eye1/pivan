@@ -55,6 +55,19 @@ function sections(prompt: string) {
   return result.map(({ lines, ...heading }) => ({ ...heading, body: lines.join("\n").trim() }));
 }
 
+function expectUiPlanningRoute(prompt: string) {
+  const common = sections(prompt).find(({ title }) => title.startsWith("Ready-to-create"))!;
+  const route = common.body.split("\n").find((line) => line.startsWith("- For UI-affecting"))!;
+  expect(route).toMatch(/read applicable repository UI design\/copy guidance before finalizing/);
+  expect(route).toMatch(
+    /presentation.*state, accessibility.*limitation.*existing plan\/technical packet/,
+  );
+  expect(route).toContain("Do not add a mandatory UI form");
+  expect(route).toContain("non-UI work or repositories without that guidance");
+  // Generic planning discovers the repo owner, not Pivan's product policy everywhere.
+  expect(prompt).not.toContain("product-overview.md#ui-design-and-copy");
+}
+
 function literal(section: string, language = "text") {
   const match = new RegExp(`^(${"`"}{3,})${language}\\n([\\s\\S]*?)\\n\\1(?:\\n|$)`).exec(section);
   expect(match).not.toBeNull();
@@ -132,6 +145,7 @@ for (const path of ["direct", "compiled asset"] as const) {
           };
           const prompt = render(intake);
           const parts = sections(prompt);
+          expectUiPlanningRoute(prompt);
           const title = (prefix: string) => parts.find(({ title }) => title.startsWith(prefix))!;
           expect(parts.filter(({ level }) => level <= 2).map(({ title }) => title)).toEqual([
             "Guided task creation",
@@ -191,6 +205,19 @@ for (const path of ["direct", "compiled asset"] as const) {
         },
       );
     }
+
+    it.each(["Clarify a UI label and its error state", "Repair a non-UI file parser"])(
+      "keeps UI discovery conditional without reclassifying operator intent: %s",
+      (idea) => {
+        const prompt = render({ idea, category: "general", target: { mode: "new" } });
+        expectUiPlanningRoute(prompt);
+        const operator = sections(prompt).find(({ title }) =>
+          title.startsWith("Operator additions"),
+        )!;
+        expect(literal(operator.body)).toBe(idea);
+        expect(prompt).not.toContain("## UI design and copy");
+      },
+    );
 
     it.each([false, true])(
       "bounds the manifest separately from retention (autostart=%s)",
@@ -264,6 +291,7 @@ for (const path of ["direct", "compiled asset"] as const) {
           ? buildGuidedCreateTaskPrompt(input)
           : prepareWorkspaceGuidedCreateTaskPrompt(input)(asset);
       const parts = sections(prompt);
+      expectUiPlanningRoute(prompt);
       const template = parts.find(({ title }) => title.startsWith("Selected task template"))!;
       expect(literal(template.body)).toBe(guidedCreateTaskCategoryGuidance(intake));
       expect(template.body).not.toContain("Current task count:");
@@ -281,6 +309,30 @@ for (const path of ["direct", "compiled asset"] as const) {
     });
   });
 }
+
+it("resolves Pivan planning, presentation and smoke routes to one UI owner", () => {
+  const ownerPath = "docs/product-overview.md";
+  const owner = readFileSync(ownerPath, "utf8");
+  const router = readFileSync("docs/pivan-overview.md", "utf8");
+  const smoke = readFileSync("docs/dev-bridge.md", "utf8");
+  const route = /\]\((product-overview\.md)#([^)]+)\)/g;
+  for (const consumer of [router, smoke]) {
+    const links = [...consumer.matchAll(route)];
+    expect(links.length).toBeGreaterThan(0);
+    for (const [, path, anchor] of links) {
+      expect(`docs/${path}`).toBe(ownerPath);
+      const headings = [...owner.matchAll(/^## (.+)$/gm)].map(([, heading]) =>
+        heading
+          .toLowerCase()
+          .replace(/[^a-z0-9 -]/g, "")
+          .replace(/ /g, "-"),
+      );
+      expect(headings).toContain(anchor);
+    }
+  }
+  expect(router.indexOf("#ui-design-and-copy")).toBeLessThan(router.indexOf("## Optional managed"));
+  expect(smoke.split("## Risk-selected smoke recipe")[1]).toContain("#ui-design-and-copy");
+});
 
 it("fails closed for missing or unknown compiled layout keys", () => {
   const render = prepareWorkspaceGuidedCreateTaskPrompt({
