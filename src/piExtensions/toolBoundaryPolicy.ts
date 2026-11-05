@@ -1,7 +1,12 @@
 import { basename, isAbsolute } from "node:path";
-import type { BoundBashContext } from "./toolBoundaryContext";
-import { parseShell, staticWord, UNRESOLVED_LITERAL, type ShellNode } from "./toolBoundaryParser";
-import type { PathObserver, PathOutcome } from "./toolBoundaryPaths";
+import type { BoundBashContext } from "./toolBoundaryContext.ts";
+import {
+  parseShell,
+  staticWord,
+  UNRESOLVED_LITERAL,
+  type ShellNode,
+} from "./toolBoundaryParser.ts";
+import type { PathObserver, PathOutcome } from "./toolBoundaryPaths.ts";
 
 export type GuardDecision = {
   outcome: "permitted" | "forbidden" | "unknown";

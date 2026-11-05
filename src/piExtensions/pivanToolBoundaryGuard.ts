@@ -1,23 +1,31 @@
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
-import { bindBashContext, trustedSystemExecutable, type SpawnContext } from "./toolBoundaryContext";
-import { canonicalObserver } from "./toolBoundaryPaths";
-import { classifyBash, decision as parserDecision, type GuardDecision } from "./toolBoundaryPolicy";
+import {
+  bindBashContext,
+  trustedSystemExecutable,
+  type SpawnContext,
+} from "./toolBoundaryContext.ts";
+import { canonicalObserver } from "./toolBoundaryPaths.ts";
+import {
+  classifyBash,
+  decision as parserDecision,
+  type GuardDecision,
+} from "./toolBoundaryPolicy.ts";
 import {
   decideBashCommand,
   decideToolCall,
   resolveAllowedRoots,
   type BoundaryDecision,
-} from "./toolBoundaryLegacy";
+} from "./toolBoundaryLegacy.ts";
 export {
   decideBashCommand,
   decideToolCall,
   resolveAllowedRoots,
   normalizeCandidatePath,
   extractPathCandidates,
-} from "./toolBoundaryLegacy";
-export type { AllowedRoots, BoundaryDecision } from "./toolBoundaryLegacy";
+} from "./toolBoundaryLegacy.ts";
+export type { AllowedRoots, BoundaryDecision } from "./toolBoundaryLegacy.ts";
 
 type ToolCallEvent = { toolName: string; input: unknown };
 type PiLikeApi = {

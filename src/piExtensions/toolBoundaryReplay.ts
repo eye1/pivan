@@ -2,8 +2,8 @@ import { constants, createReadStream, openSync, fstatSync, closeSync } from "nod
 import { createHash } from "node:crypto";
 import { isAbsolute, join, basename } from "node:path";
 import { StringDecoder } from "node:string_decoder";
-import { decideToolCall, type AllowedRoots } from "./toolBoundaryLegacy";
-import { classifyBash, decision, type GuardDecision } from "./toolBoundaryPolicy";
+import { decideToolCall, type AllowedRoots } from "./toolBoundaryLegacy.ts";
+import { classifyBash, decision, type GuardDecision } from "./toolBoundaryPolicy.ts";
 
 export type ReplayManifest = {
   sourceRoot: string;
