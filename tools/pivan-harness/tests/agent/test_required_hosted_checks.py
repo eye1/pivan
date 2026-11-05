@@ -1,5 +1,4 @@
-"""Authoritative current-head requirements, foreground merge and retired executor."""
-import base64
+"""Provider-only required results, exact source/attempt binding and zero-effect refusals."""
 import copy
 import json
 from types import SimpleNamespace
@@ -7,7 +6,6 @@ from types import SimpleNamespace
 import pytest
 
 import required_hosted_checks as gate
-from hosted_check_fixtures import no_workflows
 from test_rh_task_pr_merge import POLICY, Fixture
 from test_rh_kanban_remote_ci import mod, canonical
 
@@ -18,96 +16,118 @@ PR = dict(number=42, url="https://github.com/example/fixture/pull/42", state="OP
 
 
 class Provider:
-    def __init__(self, mode="success", workflow=False):
-        self.mode, self.workflow, self.calls = mode, workflow, []
-        self.pr = copy.deepcopy(PR)
-        self.pr["statusCheckRollup"] = [{"name": "required", "status": "completed", "conclusion": "success"}]
-        self.base = no_workflows(self.pr)
-        self.inputs = dict(gate.coverage.SUPPORTED_INPUTS)
-        self.inputs["src/file.ts"] = "b" * 40
-        self.run = dict(id=20, head_sha=HEAD, head_branch="feature", event="push", path=".github/workflows/ci.yaml",
-                        repository={"full_name": "example/fixture"}, run_attempt=2, status="completed", conclusion="success")
-        self.jobs = [dict(id=i + 1, name=name, run_id=20, head_sha=HEAD, run_attempt=2,
-                          status="completed", conclusion="success") for i, name in enumerate(
-                              ["Classify changed paths", *gate.coverage.DOMAINS, "Required CI"])]
+    def __init__(self, mode="success", workflow=False, repository="example/fixture"):
+        self.repository, self.mode, self.workflow, self.calls = repository, mode, workflow, []
+        self.pr = {**copy.deepcopy(PR), "url": f"https://github.com/{repository}/pull/42"}
+        repo = {"id": 99, "full_name": repository}
+        self.pull = dict(number=42, state="open", html_url=self.pr["url"],
+                         head=dict(ref="feature", sha=HEAD, repo=repo), base=dict(ref="main", repo=repo))
+        self.protected = True
+        self.requirements = [{"context": "Required CI", "app_id": 15368 if workflow else 1}]
+        self.rules = []
+        self.check = dict(id=50, name="Required CI", head_sha=HEAD,
+                          app=dict(id=15368 if workflow else 1, slug="github-actions" if workflow else "fixture-ci"),
+                          check_suite=dict(id=40), status="completed", conclusion="success",
+                          details_url=f"https://github.com/{repository}/actions/runs/20/job/50" if workflow else "https://ci.example.invalid/run/20")
+        self.checks = [self.check]
+        self.suite = dict(id=40, head_sha=HEAD, app=self.check["app"])
+        self.statuses = []
+        self.run = dict(id=20, workflow_id=30, check_suite_id=40, head_sha=HEAD, head_branch="feature",
+                        event="push", path=".github/workflows/ci.yaml", repository=repo, head_repository=repo,
+                        run_attempt=2, status="completed", conclusion="success", pull_requests=[])
+        self.runs = [self.run]
+        self.workflow_info = dict(id=30, path=".github/workflows/ci.yaml", state="active")
+        self.jobs = [dict(id=50, name="Required CI", run_id=20, head_sha=HEAD, run_attempt=2,
+                          status="completed", conclusion="success",
+                          check_run_url=f"https://api.github.com/repos/{repository}/check-runs/50")]
+        self.transform = lambda endpoint, value: value
+        self.detail_reads = 0
+        if mode in {"pending", "queued", "in_progress"}: self.set_required(mode, None)
+        if mode in {"failure", "cancelled", "timed_out", "action_required", "skipped", "neutral"}:
+            self.set_required("completed", mode)
+        if mode == "missing": self.checks = []
+        if mode == "empty": self.requirements = []
+        if mode == "wrong-app": self.check["app"] = {"id": 2, "slug": "wrong"}
+        if mode == "stale": self.check["head_sha"] = "f" * 40
+        if mode == "ruleset":
+            self.requirements = []
+            self.rules = [dict(type="required_status_checks", parameters={
+                "required_status_checks": [{"context": "Required CI", "integration_id": self.check["app"]["id"]}]})]
+        if mode == "legacy":
+            self.requirements = [{"context": "Required CI", "app_id": -1}]
+            self.checks = []
+            self.statuses = [dict(id=8, context="Required CI", state="success", creator={"id": 7}),
+                             dict(id=7, context="Required CI", state="failure", creator={"id": 7})]
+
+    def set_required(self, status, conclusion):
+        self.check.update(status=status, conclusion=conclusion)
+        self.jobs[0].update(status=status, conclusion=conclusion)
+
+    def rebind_head(self, head):
+        def replace(value):
+            if isinstance(value, dict): return {key: replace(item) for key, item in value.items()}
+            if isinstance(value, list): return [replace(item) for item in value]
+            return head if value == HEAD else value
+        for key in ("pr", "pull", "check", "checks", "suite", "run", "runs", "jobs"):
+            setattr(self, key, replace(getattr(self, key)))
 
     def query(self, args):
         endpoint = args[1]
         self.calls.append(endpoint)
-        if self.mode == "api":
-            raise RuntimeError("credentials/API unavailable")
-        if "/git/trees/" in endpoint:
-            values = self.inputs if self.workflow else {}
-            if "/" + "c" * 40 + "?" in endpoint:
-                values = dict(gate.coverage.SUPPORTED_INPUTS)
-            return {"truncated": self.mode == "truncated-tree", "tree": [
-                dict(path=k, sha=v, type="blob") for k, v in values.items()]}
-        if "/compare/" in endpoint:
-            return {"merge_base_commit": {"sha": "c" * 40}}
-        if "/actions/workflows/" in endpoint:
-            return {"total_count": 1, "workflow_runs": [copy.deepcopy(self.run)]}
-        if "/actions/runs/20/jobs" in endpoint:
-            return {"total_count": len(self.jobs), "jobs": copy.deepcopy(self.jobs)}
-        if "/actions/runs/20" in endpoint:
-            return copy.deepcopy(self.run)
-        raw = self.base(args)
-        if "/protection" in endpoint:
-            if self.mode == "ruleset":
-                raw["required_status_checks"] = None
-            if self.mode == "legacy":
-                raw["required_status_checks"]["checks"] = [{"context": "required", "app_id": -1}]
-        if "/rules/branches/" in endpoint and self.mode == "ruleset":
-            return [{"type": "required_status_checks", "parameters": {
-                "required_status_checks": [{"context": "required", "integration_id": 1}]}}]
-        if "/check-runs" in endpoint:
-            check = raw["check_runs"][0]
-            if self.mode in {"pending", "queued", "in_progress"}:
-                check.update(status=self.mode, conclusion=None)
-            if self.mode in {"failure", "cancelled", "timed_out", "action_required", "skipped", "neutral"}:
-                check["conclusion"] = self.mode
-            if self.mode == "stale":
-                check["head_sha"] = "f" * 40
-            if self.mode == "wrong-app":
-                check["app"]["id"] = 2
-            if self.mode in {"missing", "legacy"}:
-                raw = {"total_count": 0, "check_runs": []}
-            if self.mode == "malformed":
-                raw = []
-            if self.mode == "truncated-checks":
-                raw["total_count"] = 2
-        if "/statuses" in endpoint and self.mode == "legacy":
-            return [{"id": 8, "context": "required", "state": "success"},
-                    {"id": 7, "context": "required", "state": "failure"}]
-        return raw
+        if self.mode == "api": raise RuntimeError("credentials/API unavailable")
+        prefix = "repos/" + self.repository
+        assert endpoint.startswith(prefix + "/"), endpoint
+        tail = endpoint[len(prefix):]
+        path = tail.split("?", 1)[0]
+        if path == "/branches/" + self.pr["baseRefName"]:
+            raw = dict(name=self.pr["baseRefName"], protected=self.protected)
+        elif path.endswith("/protection"):
+            raw = dict(url="https://api.github.com/fixture/protection", required_status_checks={
+                "contexts": list(dict.fromkeys(item["context"] for item in self.requirements)), "checks": self.requirements})
+        elif path.startswith("/rules/branches/"): raw = self.rules
+        elif path == "/pulls/42": raw = self.pull
+        elif path.endswith("/check-runs") and "/commits/" in path:
+            raw = dict(total_count=len(self.checks), check_runs=self.checks)
+            if self.mode == "malformed": raw = []
+            if self.mode == "truncated-checks": raw["total_count"] += 1
+        elif path.endswith("/statuses"): raw = self.statuses
+        elif path.startswith("/check-runs/"):
+            raw = next(item for item in self.checks if item["id"] == int(path.rsplit("/", 1)[1]))
+        elif path == "/check-suites/40": raw = self.suite
+        elif path == "/actions/workflows/30": raw = self.workflow_info
+        elif path == "/actions/workflows/30/runs": raw = dict(total_count=len(self.runs), workflow_runs=self.runs)
+        elif path == "/actions/runs/20":
+            self.detail_reads += 1
+            raw = self.run
+        elif path.startswith("/actions/runs/20/attempts/") and path.endswith("/jobs"):
+            raw = dict(total_count=len(self.jobs), jobs=self.jobs)
+        else: raise AssertionError("unexpected provider query (including forbidden content/classification): " + endpoint)
+        return self.transform(endpoint, copy.deepcopy(raw))
 
 
-@pytest.mark.parametrize("mode,state", [("success", "success"), ("ruleset", "success"), ("legacy", "success"),
-    ("pending", "pending"), ("queued", "pending"), ("in_progress", "pending"), ("missing", "pending"),
-    *[(name, "failed") for name in ("failure", "cancelled", "timed_out", "action_required", "skipped", "neutral")],
-    *[(name, "unknown") for name in ("api", "stale", "malformed", "truncated-tree", "truncated-checks")]])
-def test_same_provider_matrix_at_both_merge_entrypoints(tmp_path, monkeypatch, capsys, mode, state):
+MATRIX = [("success", "success"), ("ruleset", "success"), ("legacy", "success"),
+          *[(name, "pending") for name in ("pending", "queued", "in_progress", "missing")],
+          *[(name, "failed") for name in ("failure", "cancelled", "timed_out", "action_required", "skipped", "neutral")],
+          *[(name, "unknown") for name in ("api", "stale", "malformed", "truncated-checks", "empty", "wrong-app")]]
+
+
+@pytest.mark.parametrize("mode,state", MATRIX)
+def test_same_provider_matrix_at_foreground_and_retired_entrypoint(tmp_path, monkeypatch, capsys, mode, state):
     exercise_merge_entrypoints(tmp_path, monkeypatch, capsys, Provider(mode), state)
 
 
 def exercise_merge_entrypoints(tmp_path, monkeypatch, capsys, provider, state):
-    repository = getattr(provider, "repository", "example/fixture")
-    # Real foreground main with a disposable Git root; only provider I/O replaced.
+    repository = provider.repository
     (tmp_path / "git").mkdir()
     fixture = Fixture(tmp_path / "git")
     fixture.git(fixture.primary, "remote", "set-url", "origin", f"https://github.com/{repository}.git")
-    current = {**provider.pr, "headRefOid": fixture.head}
-    if repository == "example/fixture":
-        provider.pr["headRefOid"] = fixture.head
-        provider.base = no_workflows(provider.pr)
-    else:
-        provider.rebind_head(fixture.head)
+    provider.rebind_head(fixture.head)
+    current = copy.deepcopy(provider.pr)
     calls = []
     actual_run = POLICY.run
     def foreground(args, cwd, **kwargs):
-        if args[0] != "gh":
-            return actual_run(args, cwd, **kwargs)
-        if args[1] == "api":
-            return SimpleNamespace(stdout=json.dumps(provider.query(args[1:])), returncode=0)
+        if args[0] != "gh": return actual_run(args, cwd, **kwargs)
+        if args[1] == "api": return SimpleNamespace(stdout=json.dumps(provider.query(args[1:])), returncode=0)
         calls.append(args)
         response = current
         if any(call[1:3] == ["pr", "merge"] for call in calls):
@@ -116,14 +136,9 @@ def exercise_merge_entrypoints(tmp_path, monkeypatch, capsys, provider, state):
     monkeypatch.setattr(POLICY, "run", foreground)
     code = POLICY.main(["--repo", str(fixture.feature), "--pr", "42", "--head", fixture.head, "--squash", "--skip-main-sync"])
     report = json.loads(capsys.readouterr().out)
-    assert report["merge"]["hostedChecks"]["state"] == state
+    assert report["merge"]["hostedChecks"]["state"] == state, report
     assert (code == 0) == (state == "success")
     assert sum(call[1:3] == ["pr", "merge"] for call in calls) == (state == "success")
-
-    # Each entrypoint observes the same race from its own fresh discovery.
-    if hasattr(provider, "detail_reads"):
-        provider.detail_reads = 0
-    # Real delayed processing with real task/control identity and the same evidence.
     path = tmp_path / "epics/E0005-fixture/T1230-fixture/kanban.json"
     path.parent.mkdir(parents=True)
     owner, name = repository.split("/")
@@ -134,214 +149,247 @@ def exercise_merge_entrypoints(tmp_path, monkeypatch, capsys, provider, state):
     request["mergeDelegation"] = {"state": "granted", "headSha": fixture.head, "baseBranch": "main", "version": 1}
     data = canonical()
     path.write_text(json.dumps(data))
-    monkeypatch.setattr(mod, "_gh_json", provider.query)
-    merged = {**current, "state": "MERGED", "mergeCommit": {"oid": fixture.head}, "mergedAt": "2026-11-04T00:00:00Z"}
-    views = iter([current, merged])
-    monkeypatch.setattr(mod, "pr_view_for_request", lambda _: next(views))
     effects = []
-    monkeypatch.setattr(mod, "gh_command", lambda args: effects.append(args) or SimpleNamespace(returncode=0))
-    # Retirement is unconditional, even with a previously valid persisted grant
-    # and green checks. The foreground evaluator above remains authoritative.
+    monkeypatch.setattr(mod, "_gh_json", provider.query)
+    # Retired compatibility first observes PR state for safe already-merged
+    # reconciliation; keep that provider boundary explicit, never exercise gh.
+    monkeypatch.setattr(mod, "pr_view_for_request", lambda _: current)
+    monkeypatch.setattr(mod, "gh_command", lambda args: effects.append(args))
     with pytest.raises(RuntimeError, match="retired"):
         mod.process_merge_pending_request(path, data, request, [], begin_execution=lambda _: pytest.fail("execution marker written"))
     assert effects == []
-    if repository != "example/fixture" and state == "success":
-        assert report["merge"]["hostedChecks"]["policy"] == "trainer-pr-v1"
-        assert report["merge"]["hostedChecks"]["run"] == 20
-        assert report["merge"]["hostedChecks"]["attempt"] == 2
 
 
-def test_workflow_scope_conditional_na_and_optional_failure():
+def test_actions_success_at_real_foreground_entrypoint(tmp_path, monkeypatch, capsys):
+    exercise_merge_entrypoints(tmp_path, monkeypatch, capsys, Provider(workflow=True), "success")
+
+
+def test_empty_contract_is_not_green_even_without_workflows_or_with_green_rollup():
+    provider = Provider("empty")
+    result = gate.evaluate(provider.query, provider.repository, provider.pr)
+    assert result["state"] == "unknown" and "protection owner" in result["reason"]
+    assert not any("check-runs" in call or "git/trees" in call for call in provider.calls)
+
+
+def test_actions_provider_and_arbitrary_workflow_bytes_do_not_import_classifier():
     provider = Provider(workflow=True)
-    # Only frontend changed relative to merge-base: harness/Rust explicitly N/A.
-    provider.jobs = [job for job in provider.jobs if job["name"] in {"Classify changed paths", "Required CI"} or gate.coverage.DOMAINS.get(job["name"]) == "node_ci"]
-    provider.jobs.append(dict(id=90, name="Optional experiment", run_id=20, head_sha=HEAD, run_attempt=2,
-                              status="completed", conclusion="failure"))
-    result = gate.evaluate(provider.query, "example/fixture", PR)
+    provider.run["path"] = provider.workflow_info["path"] = ".github/workflows/new-ci.yaml"
+    provider.jobs.append(dict(id=90, name="Optional experiment", run_id=20, run_attempt=2,
+                              head_sha=HEAD, status="completed", conclusion="failure"))
+    provider.run["conclusion"] = "failure"
+    result = gate.evaluate(provider.query, provider.repository, provider.pr)
     assert result["state"] == "success", result
-    assert set(gate.coverage.HARNESS_CHECKS) <= set(result["notApplicable"])
-    assert result["attempt"] == 2 and result["run"] == 20
+    assert result["checks"] == ["Required CI"] and result["run"] == 20 and result["attempt"] == 2
+    assert not hasattr(gate, "coverage") and "notApplicable" not in result
+    assert not any(marker in call for call in provider.calls for marker in ("/git/", "/contents/", "/compare/"))
 
 
-@pytest.mark.parametrize("change,state", [("wrong-branch", "unknown"), ("old-head", "unknown"), ("wrong-workflow", "unknown"),
-    ("old-attempt", "unknown"), ("pending", "pending"), ("failed", "failed"), ("missing", "pending"),
-    ("skipped", "failed"), ("unknown-workflow", "unknown"), ("unsupported-input", "unknown")])
-def test_declared_workflow_rejects_incomplete_or_unrelated_evidence(change, state):
+FAULTS = ["wrong-pr", "wrong-base", "fork", "wrong-source-repo-id", "wrong-head", "wrong-branch", "wrong-path",
+          "wrong-workflow-id", "wrong-suite", "wrong-app-slug", "wrong-job-url", "wrong-job-result", "wrong-job-head",
+          "old-attempt-job", "duplicate-job", "truncated-jobs", "duplicate-runs", "newer-run", "attempt-race",
+          "pr-race", "source-race", "requirements-race", "wrong-event", "wrong-details-url", "missing-workflow"]
+
+
+def actions_case(fault):
+    p = Provider(workflow=True)
+    if fault == "wrong-pr": p.pull["number"] = 99
+    if fault == "wrong-base": p.pull["base"]["ref"] = "other"
+    if fault == "fork": p.pull["head"]["repo"] = dict(id=1, full_name="fork/repo")
+    if fault == "wrong-source-repo-id": p.run["head_repository"] = dict(id=1, full_name=p.repository)
+    if fault == "wrong-head": p.run["head_sha"] = "f" * 40
+    if fault == "wrong-branch": p.run["head_branch"] = "main"
+    if fault == "wrong-path": p.run["path"] = ".github/workflows/nightly.yaml"
+    if fault == "wrong-workflow-id": p.workflow_info["id"] = 31
+    if fault == "wrong-suite": p.run["check_suite_id"] = 41
+    if fault == "wrong-app-slug": p.check["app"]["slug"] = "other"
+    if fault == "wrong-job-url": p.jobs[0]["check_run_url"] = "https://api.github.com/repos/other/repo/check-runs/50"
+    if fault == "wrong-job-result": p.jobs[0]["conclusion"] = "failure"
+    if fault == "wrong-job-head": p.jobs[0]["head_sha"] = "f" * 40
+    if fault == "old-attempt-job": p.jobs[0]["run_attempt"] = 1
+    if fault == "duplicate-job": p.jobs.append(copy.deepcopy(p.jobs[0]))
+    if fault == "duplicate-runs": p.runs.append(copy.deepcopy(p.run))
+    if fault == "newer-run": p.runs.append({**p.run, "id": 21})
+    if fault == "wrong-event": p.run["event"] = "schedule"
+    if fault == "wrong-details-url": p.check["details_url"] = p.check["details_url"].replace("example/fixture", "wrong/repository")
+    if fault == "missing-workflow": p.workflow_info["state"] = "disabled_manually"
+    reads = {}
+    def transform(endpoint, raw):
+        reads[endpoint] = reads.get(endpoint, 0) + 1
+        if fault == "truncated-jobs" and "/jobs?" in endpoint: raw["total_count"] += 1
+        if fault == "attempt-race" and endpoint.endswith("/actions/runs/20") and reads[endpoint] > 1:
+            raw["run_attempt"] = 3
+        if fault == "pr-race" and endpoint.endswith("/pulls/42") and reads[endpoint] > 1:
+            raw["head"]["sha"] = "f" * 40
+        if fault == "source-race" and "/check-runs?" in endpoint and reads[endpoint] > 1:
+            raw["check_runs"][0]["app"]["id"] = 2
+        if fault == "requirements-race" and endpoint.endswith("/protection") and reads[endpoint] > 1:
+            raw["required_status_checks"]["checks"].append(dict(context="Security", app_id=15368))
+        return raw
+    p.transform = transform
+    return p
+
+
+@pytest.mark.parametrize("fault", FAULTS)
+def test_actions_negative_entrypoints_never_issue_merge(tmp_path, monkeypatch, capsys, fault):
+    exercise_merge_entrypoints(tmp_path, monkeypatch, capsys, actions_case(fault), "unknown")
+
+
+@pytest.mark.parametrize("status,conclusion,state", [("in_progress", None, "pending"), ("completed", "success", "success"),
+    *[("completed", conclusion, "failed") for conclusion in ("failure", "cancelled", "skipped", "neutral", "timed_out")]])
+def test_required_verdict_state_and_diagnostics(status, conclusion, state):
     provider = Provider(workflow=True)
-    if change == "wrong-branch": provider.run["head_branch"] = "main"
-    if change == "old-head": provider.run["head_sha"] = "f" * 40
-    if change == "wrong-workflow": provider.run["path"] = ".github/workflows/nightly.yaml"
-    if change == "old-attempt": provider.run["run_attempt"] = 0
-    if change == "pending": provider.run["status"] = "in_progress"
-    if change == "failed": provider.run["conclusion"] = "failure"
-    if change == "missing": provider.jobs = [j for j in provider.jobs if j["name"] != "Frontend Tests (Vitest 2/2)"]
-    if change == "skipped": provider.jobs[1]["conclusion"] = "skipped"
-    if change == "unknown-workflow": provider.inputs[".github/workflows/unknown.yaml"] = "f" * 40
-    if change == "unsupported-input": provider.inputs[".github/workflows/ci.yaml"] = "f" * 40
-    assert gate.evaluate(provider.query, "example/fixture", PR)["state"] == state
+    provider.set_required(status, conclusion)
+    result = gate.evaluate(provider.query, provider.repository, provider.pr)
+    assert result["state"] == state, result
+    assert result["jobs"][0]["conclusion"] == conclusion
 
 
-def test_both_harness_batches_are_required():
+def test_superseded_job_never_transfers_previous_attempt_green():
     provider = Provider(workflow=True)
-    provider.inputs["tools/pivan-harness/runtime/agent/new.py"] = "d" * 40
-    provider.jobs = [job for job in provider.jobs if job["name"] != "Harness tests (Linux 2/2)"]
-    result = gate.evaluate(provider.query, "example/fixture", PR)
-    assert result["state"] == "pending" and "Linux 2/2" in result["reason"]
+    provider.jobs[0]["id"] = 51
+    provider.jobs[0]["check_run_url"] = provider.jobs[0]["check_run_url"].replace("/50", "/51")
+    provider.jobs[0].update(status="in_progress", conclusion=None)
+    result = gate.evaluate(provider.query, provider.repository, provider.pr)
+    assert result["state"] == "pending" and "no prior-attempt pass" in result["reason"]
 
 
-def test_paginated_complete_evidence_and_truncation():
+def test_known_required_failure_remains_primary_after_later_observation_error():
+    provider = Provider(workflow=True)
+    provider.set_required("completed", "failure")
+    def transform(endpoint, raw):
+        if endpoint.endswith("/actions/runs/20") and provider.detail_reads > 1:
+            raise RuntimeError("detail deadline exhausted")
+        return raw
+    provider.transform = transform
+    result = gate.evaluate(provider.query, provider.repository, provider.pr)
+    assert result["state"] == "failed" and result["failures"] and result["jobs"]
+    assert result["observationError"] == "detail deadline exhausted"
+
+
+def test_optional_job_failure_cannot_replace_repository_owned_verdict():
+    provider = Provider(workflow=True)
+    provider.set_required("in_progress", None)
+    provider.jobs.append(dict(id=90, name="Optional", run_id=20, run_attempt=2, head_sha=HEAD,
+                              status="completed", conclusion="failure"))
+    result = gate.evaluate(provider.query, provider.repository, provider.pr)
+    assert result["state"] == "pending" and not result["failures"]
+    assert result["jobs"][1]["conclusion"] == "failure"  # Actual diagnostics, no applicability guess.
+
+
+def test_legacy_collision_and_source_supersession_refuse():
+    provider = Provider("legacy")
+    provider.checks = [provider.check]
+    assert gate.evaluate(provider.query, provider.repository, provider.pr)["state"] == "unknown"
+    provider.checks = []
+    reads = 0
+    def transform(endpoint, raw):
+        nonlocal reads
+        if "/statuses?" in endpoint:
+            reads += 1
+            if reads > 1: raw.insert(0, dict(id=9, context="Required CI", state="pending", creator={"id": 8}))
+        return raw
+    provider.transform = transform
+    assert gate.evaluate(provider.query, provider.repository, provider.pr)["state"] == "unknown"
+
+
+@pytest.mark.parametrize("fault", ["unsupported-workflow-rule", "duplicate-required", "malformed-source", "malformed-status", "api-403"])
+def test_provider_requirement_errors_never_become_empty_success(fault):
+    p = Provider()
+    if fault == "unsupported-workflow-rule": p.rules = [{"type": "workflows", "parameters": {}}]
+    if fault == "duplicate-required": p.requirements.append(copy.deepcopy(p.requirements[0]))
+    if fault == "malformed-source": p.requirements[0]["app_id"] = True
+    def transform(endpoint, raw):
+        if endpoint.endswith("/protection"):
+            if fault == "malformed-status": raw["required_status_checks"] = []
+            if fault == "api-403": raise RuntimeError("HTTP403")
+        return raw
+    p.transform = transform
+    assert gate.evaluate(p.query, p.repository, p.pr)["state"] == "unknown"
+
+
+@pytest.mark.parametrize("fault", ["context-alias", "invalid-status", "suite-head", "suite-app", "check-detail", "result-race", "base-race"])
+def test_check_source_and_final_result_rebinding_refuses_malformed_or_changed_data(fault):
+    provider = Provider()
+    if fault == "context-alias": provider.check["context"] = "Required CI"
+    if fault == "invalid-status": provider.check["status"] = "success"
+    if fault == "suite-head": provider.suite["head_sha"] = "f" * 40
+    if fault == "suite-app": provider.suite["app"] = {"id": 9}
+    reads = {}
+    def transform(endpoint, raw):
+        reads[endpoint] = reads.get(endpoint, 0) + 1
+        if fault == "check-detail" and endpoint.endswith("/check-runs/50"):
+            raw["check_suite"]["id"] = 41
+        if fault == "result-race" and "/check-runs?" in endpoint and reads[endpoint] > 1:
+            raw["check_runs"][0].update(status="in_progress", conclusion=None)
+        if fault == "base-race" and endpoint.endswith("/pulls/42") and reads[endpoint] > 1:
+            raw["base"]["ref"] = "other"
+        return raw
+    provider.transform = transform
+    assert gate.evaluate(provider.query, provider.repository, provider.pr)["state"] == "unknown"
+
+
+def test_neutral_base_tip_advance_does_not_transfer_or_invalidate_same_head_proof():
+    provider = Provider()
+    reads = 0
+    def transform(endpoint, raw):
+        nonlocal reads
+        if endpoint.endswith("/pulls/42"):
+            reads += 1
+            raw["base"]["sha"] = ("b" if reads == 1 else "c") * 40
+        return raw
+    provider.transform = transform
+    result = gate.evaluate(provider.query, provider.repository, provider.pr)
+    assert result["state"] == "success" and result["target"]["headRefOid"] == HEAD
+    assert result["providerSources"] == [{"context": "Required CI", "appId": 1}]
+    assert result["sources"][0]["appId"] == 1 and reads == 2
+
+
+def test_actions_pr_base_tip_and_unrelated_repository_metadata_can_advance():
+    provider = Provider(workflow=True)
+    provider.run["event"] = "pull_request"
+    provider.run["pull_requests"] = [dict(number=42, head=dict(ref="feature", sha=HEAD, repo={"id": 99}),
+                                         base=dict(ref="main", sha="b" * 40, repo={"id": 99}))]
+    def transform(endpoint, raw):
+        if provider.detail_reads > 1:
+            for run in raw.get("workflow_runs", [raw]) if isinstance(raw, dict) else []:
+                if run.get("workflow_id") == 30:
+                    run["pull_requests"][0]["base"]["sha"] = "c" * 40
+                    run["repository"]["pushed_at"] = "newer-unrelated-base-push"
+        return raw
+    provider.transform = transform
+    result = gate.evaluate(provider.query, provider.repository, provider.pr)
+    assert result["state"] == "success" and result["attempt"] == 2, result
+
+
+def test_paginated_evidence_requires_complete_counts_and_unique_ids():
     items = [{"id": i + 1} for i in range(101)]
     calls = []
     def query(args):
         calls.append(args)
         return {"total_count": 101, "items": items[:100] if len(calls) == 1 else items[100:]}
     assert gate.pages(query, "fixture", "items") == items and len(calls) == 2
-    with pytest.raises(gate.Gate, match="truncated"):
-        gate.pages(lambda _: {"total_count": 101, "items": items[:99]}, "fixture", "items")
-
-
-def test_declared_conditional_na_is_not_skipped_required_success():
-    provider = Provider(workflow=True)
-    provider.pr["statusCheckRollup"][0]["name"] = "Harness tooling (Linux)"
-    provider.base = no_workflows(provider.pr)
-    base = provider.query
-    def query(args):
-        raw = base(args)
-        if "/check-runs" in args[1]:
-            raw["check_runs"][0].update(conclusion="skipped", app={"id": 1, "slug": "github-actions"},
-                details_url="https://github.com/example/fixture/actions/runs/20/job/200")
-        return raw
-    result = gate.evaluate(query, "example/fixture", PR)
-    assert result["state"] == "success", result
-    assert "Harness tooling (Linux)" in result["notApplicable"]
-    provider.inputs["tools/pivan-harness/runtime/agent/new.py"] = "d" * 40
-    assert gate.evaluate(query, "example/fixture", PR)["state"] == "failed"
-
-
-def test_changed_attempt_during_job_discovery_refuses():
-    provider = Provider(workflow=True)
-    base = provider.query
-    reads = 0
-    def query(args):
-        nonlocal reads
-        raw = base(args)
-        if args[1].endswith("actions/runs/20"):
-            reads += 1
-            if reads > 1: raw["run_attempt"] = 3
-        return raw
-    assert gate.evaluate(query, "example/fixture", PR)["state"] == "unknown"
+    for raw in ({"total_count": 101, "items": items[:99]}, {"total_count": 0, "items": items[:1]},
+                {"total_count": 2, "items": [items[0], items[0]]}, {"total_count": True, "items": []}):
+        with pytest.raises(gate.Gate): gate.pages(lambda _: raw, "fixture", "items")
 
 
 def test_merge_evaluation_never_uses_observer_cached_dtos(monkeypatch):
     provider = Provider()
     monkeypatch.setattr(mod, "gh_json", lambda _: pytest.fail("merge admission reused observer cache"))
     monkeypatch.setattr(mod, "_gh_json", provider.query)
-    failed, pending = mod.merge_check_summary(PR, {"repository": {"owner": "example", "name": "fixture"}})
-    assert failed == pending == []
-    assert any("/rules/branches/" in call for call in provider.calls)
+    assert mod.merge_check_summary(PR, {"repository": {"owner": "example", "name": "fixture"}}) == ([], [])
+    assert sum("/rules/branches/" in call for call in provider.calls) == 2
 
 
-class ReleaseProvider(Provider):
-    def __init__(self, after=None):
-        super().__init__(workflow=True)
-        from scripts.tests.test_release_metadata import snapshots
-        old, new, self.blobs = snapshots(after=after)
-        self.trees = {"c" * 40: old, HEAD: new}
-        self.jobs = [job for job in self.jobs if job["name"] in {"Classify changed paths", "Required CI"}]
-        self.jobs.append(dict(id=90, name="Release-note fragments", run_id=20, head_sha=HEAD, run_attempt=2,
-                              status="completed", conclusion="success"))
-
-    def query(self, args):
-        endpoint = args[1]
-        if "/git/trees/" in endpoint:
-            revision = endpoint.split("/git/trees/", 1)[1].split("?", 1)[0]
-            values = {**{path: ("100644", sha) for path, sha in gate.coverage.SUPPORTED_INPUTS.items()},
-                      **self.trees[revision]}
-            return {"truncated": False, "tree": [dict(path=path, mode=mode, sha=sha, type="blob")
-                                                    for path, (mode, sha) in values.items()]}
-        if "/git/blobs/" in endpoint:
-            sha = endpoint.rsplit("/", 1)[1]
-            content = self.blobs[sha].encode()
-            return dict(sha=sha, encoding="base64", size=len(content), content=base64.b64encode(content).decode())
-        return super().query(args)
-
-
-def test_release_current_head_requires_real_lightweight_success_without_heavy_jobs():
-    provider = ReleaseProvider()
-    result = gate.evaluate(provider.query, "example/fixture", PR)
-    assert result["state"] == "success", result
-    assert result["checks"] == ["Classify changed paths", "Required CI"]
-    assert set(gate.coverage.DOMAINS) <= set(result["notApplicable"])
-    provider.jobs[0]["conclusion"] = "failure"
-    assert gate.evaluate(provider.query, "example/fixture", PR)["state"] == "failed"
-    provider.jobs = []
-    assert gate.evaluate(provider.query, "example/fixture", PR)["state"] == "pending"
-
-
-@pytest.mark.parametrize("fault", ["missing-mode", "mode-change", "wrong-sha", "truncated-blob", "oversize", "api", "unsupported", "stale-head", "old-attempt", "drift"])
-def test_release_provider_unknown_or_substantive_inputs_never_skip(fault):
-    from scripts.tests.test_release_metadata import metadata
-    after = metadata("0.3.3")
-    if fault == "drift":
-        after["package-lock.json"] = after["package-lock.json"].replace('"version": "0.3.3"', '"version": "0.3.4"', 1)
-    provider = ReleaseProvider(after)
-    base = provider.query
-    def query(args):
-        if fault == "api" and "/git/blobs/" in args[1]:
-            raise RuntimeError("content unavailable")
-        raw = base(args)
-        if "/git/trees/" in args[1]:
-            item = next(item for item in raw["tree"] if item["path"] == "package.json")
-            if fault == "missing-mode": item.pop("mode")
-            if fault == "mode-change": item["mode"] = "100755"
-            if fault == "unsupported": raw["tree"][0]["sha"] = "f" * 40
-        if "/git/blobs/" in args[1]:
-            if fault == "wrong-sha": raw["sha"] = "f" * 40
-            if fault == "truncated-blob": raw["content"] = "eA=="
-            if fault == "oversize": raw["size"] = 10_000_000
-        return raw
-    if fault == "stale-head": provider.run["head_sha"] = "f" * 40
-    if fault == "old-attempt": provider.run["run_attempt"] = 0
-    result = gate.evaluate(query, "example/fixture", PR)
-    assert result["state"] in {"unknown", "pending"}, result
-    assert result["state"] != "success"
-
-
-def test_release_mixed_source_and_notes_followup_remains_heavy():
-    from scripts.tests.test_release_metadata import metadata
-    provider = ReleaseProvider({**metadata("0.3.3"), "src/source.ts": "source", "release-notes/notes.md": "followup"})
-    result = gate.evaluate(provider.query, "example/fixture", PR)
-    assert result["state"] == "pending"
-    assert set(gate.coverage.DOMAINS) <= set(result["checks"])
-
-
-def test_release_legacy_decoder_stays_path_only_and_main_push_base_is_not_guessed():
-    provider = ReleaseProvider()
-    base = provider.query
-    legacy = gate.coverage.SUPPORTED_INPUT_VERSIONS[1]
-    def query(args):
-        if args[1].endswith("/commits/" + HEAD):
-            return {"sha": HEAD, "parents": [{"sha": "c" * 40}]}
-        raw = base(args)
-        if "/git/trees/" in args[1]:
-            for item in raw["tree"]:
-                if item["path"] in legacy: item["sha"] = legacy[item["path"]]
-        return raw
-    result = gate.evaluate(query, "example/fixture", PR)
-    assert result["state"] == "pending" and set(gate.coverage.DOMAINS) <= set(result["checks"])
-    def current(args):
-        if args[1].endswith("/commits/" + HEAD):
-            return {"sha": HEAD, "parents": [{"sha": "c" * 40}]}
-        return base(args)
-    with pytest.raises(RuntimeError, match="actual main push base unavailable"):
-        gate.coverage.push_classification(current, {"owner": "example", "name": "fixture"}, HEAD)
-
-
-def test_provider_source_mismatch_never_counts_as_success():
-    provider = Provider("ruleset")
-    base = provider.query
-    def query(args):
-        raw = base(args)
-        if "/check-runs" in args[1]: raw["check_runs"][0]["app"]["id"] = 2
-        return raw
-    assert gate.evaluate(query, "example/fixture", PR)["state"] == "pending"
+def test_actual_foreground_subprocess_imports_without_packaged_classifier(tmp_path):
+    import shutil
+    fixture = Fixture(tmp_path)
+    package = tmp_path / "observer-only-package"
+    package.mkdir()
+    for name in ("rh-task-pr-merge.py", "required_hosted_checks.py"):
+        shutil.copyfile(gate.__file__.replace("required_hosted_checks.py", name), package / name)
+    fixture.script = package / "rh-task-pr-merge.py"
+    code, report = fixture.invoke("--skip-main-sync")
+    assert code == 0 and report["merge"]["status"] == "merged", report
+    assert len(fixture.merges()) == 1
+    assert not any("/git/" in " ".join(call["args"]) for call in fixture.calls("gh"))

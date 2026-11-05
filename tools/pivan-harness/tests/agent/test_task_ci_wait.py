@@ -96,21 +96,21 @@ def test_changed_target_after_scope_never_green_and_failure_retained(monkeypatch
 
 
 @pytest.mark.parametrize("conclusion", ["failure", "cancelled", "timed_out", "action_required", "skipped", "neutral"])
-def test_failed_applicable_job_not_hidden_by_pending_siblings(conclusion):
+def test_required_failure_not_hidden_by_pending_workflow_siblings(conclusion):
     provider = Provider(workflow=True)
     provider.run.update(status="in_progress", conclusion=None)
-    provider.jobs[1]["conclusion"] = conclusion
-    provider.jobs[2].update(status="in_progress", conclusion=None)
+    provider.set_required("completed", conclusion)
+    provider.jobs.append(dict(id=90, name="Sibling", status="in_progress", conclusion=None,
+                              run_id=20, run_attempt=2, head_sha=HEAD))
     result = gate.evaluate(provider.query, "example/fixture", PR)
-    assert result["state"] == "failed" and result["jobs"][1]["conclusion"] == conclusion
+    assert result["state"] == "failed" and result["jobs"][0]["conclusion"] == conclusion
     assert result["run"] == 20 and result["attempt"] == 2
 
 
 @pytest.mark.parametrize("status,conclusion,expected", [("in_progress", None, "pending"), ("completed", "failure", "failed"), ("completed", "skipped", "failed"), ("completed", "neutral", "failed")])
 def test_incoming_required_ci_verdict_is_never_an_optional_failure(status, conclusion, expected):
     provider = Provider(workflow=True)
-    job = next(job for job in provider.jobs if job["name"] == "Required CI")
-    job.update(status=status, conclusion=conclusion)
+    provider.set_required(status, conclusion)
     provider.run.update(status="in_progress", conclusion=None)
     result = gate.evaluate(provider.query, "example/fixture", PR)
     assert result["state"] == expected and "Required CI" in result["checks"]
@@ -119,7 +119,7 @@ def test_incoming_required_ci_verdict_is_never_an_optional_failure(status, concl
 def test_known_failure_survives_later_detail_refusal():
     provider = Provider(workflow=True)
     provider.run.update(status="in_progress", conclusion=None)
-    provider.jobs[1]["conclusion"] = "failure"
+    provider.set_required("completed", "failure")
     original = provider.query
     reads = 0
     def query(args):
@@ -134,10 +134,11 @@ def test_known_failure_survives_later_detail_refusal():
     assert result["failures"] and result["jobs"]
 
 
-@pytest.mark.parametrize("status,conclusion,expected", [("in_progress", None, "pending"), ("completed", "failure", "success")])
+@pytest.mark.parametrize("status,conclusion,expected", [("in_progress", None, "success"), ("completed", "failure", "success")])
 def test_optional_failed_job_is_not_promoted_to_required(status, conclusion, expected):
     provider = Provider(workflow=True)
     provider.run.update(status=status, conclusion=conclusion)
+    # Workflow aggregate and optional failures cannot replace the required verdict.
     provider.jobs.append(dict(id=90, name="Optional", status="completed", conclusion="failure",
                               run_id=20, run_attempt=2, head_sha=HEAD))
     assert gate.evaluate(provider.query, "example/fixture", PR)["state"] == expected
@@ -153,24 +154,43 @@ def cli(tmp_path):
     binary = tmp_path / "bin"
     binary.mkdir()
     gh = binary / "gh"
-    gh.write_text('''#!/usr/bin/env python3
-import json, os, sys, time
-from pathlib import Path
-args=sys.argv[1:]
-with open(os.environ['CALLS'], 'a') as log: log.write(json.dumps(args)+'\\n')
-if os.environ.get('STALL'): time.sleep(20)
-if args[:2]==['pr','view']:
- print(json.dumps(dict(number=42,url='https://github.com/example/fixture/pull/42',state='OPEN',headRefOid='a'*40,headRefName='feature',baseRefName='main')))
-elif args[0]=='api':
- endpoint=args[1]
- if '/branches/main' in endpoint and '/rules/' not in endpoint: result=dict(name='main',protected=False)
- elif '/rules/branches/' in endpoint: result=[dict(type='required_status_checks', parameters=dict(required_status_checks=[dict(context='Required',integration_id=1)]))] if os.environ.get('PENDING') else []
- elif '/check-runs?' in endpoint: result=dict(total_count=1, check_runs=[dict(id=1,name='Required',head_sha='a'*40,app=dict(id=1),status='in_progress',conclusion=None)])
- elif '/statuses?' in endpoint: result=[]
- elif '/git/trees/' in endpoint: result=dict(truncated=False,tree=[])
- else: raise SystemExit('unexpected API '+endpoint)
- print(json.dumps(result))
-else: raise SystemExit('MUTATION FORBIDDEN')
+    responses = tmp_path / "provider"
+    responses.mkdir()
+    provider = Provider()
+    (responses / "pr.json").write_text(json.dumps(provider.pr))
+    endpoints = {"branch": "branches/main", "protection": "branches/main/protection",
+                 "rules": "rules/branches/main?per_page=100&page=1", "pull": "pulls/42",
+                 "checks": f"commits/{HEAD}/check-runs?filter=latest&per_page=100&page=1",
+                 "statuses": f"commits/{HEAD}/statuses?per_page=100&page=1",
+                 "check-detail": "check-runs/50", "suite": "check-suites/40"}
+    for name, endpoint in endpoints.items():
+        (responses / f"{name}.json").write_text(json.dumps(provider.query(["api", "repos/example/fixture/" + endpoint])))
+    provider.set_required("in_progress", None)
+    for name in ("checks", "check-detail"):
+        (responses / f"{name}-pending.json").write_text(json.dumps(provider.query(["api", "repos/example/fixture/" + endpoints[name]])))
+    gh.write_text('''#!/bin/sh
+printf '%s\\n' "$*" >> "$CALLS"
+if [ -n "${STALL:-}" ]; then sleep 20; fi
+case "$1 $2" in
+  'pr view') response=pr ;;
+  'api '*)
+    case "$2" in
+      */branches/main/protection) response=protection ;;
+      */branches/main) response=branch ;;
+      */rules/branches/*) response=rules ;;
+      */pulls/42) response=pull ;;
+      */check-runs/50) response=check-detail ;;
+      */check-suites/40) response=suite ;;
+      */check-runs\\?*) response=checks ;;
+      */statuses\\?*) response=statuses ;;
+      *) echo 'UNEXPECTED API OR MUTATION' >&2; exit 97 ;;
+    esac ;;
+  *) echo 'MUTATION FORBIDDEN' >&2; exit 97 ;;
+esac
+case "$response" in
+  checks|check-detail) if [ -n "${PENDING:-}" ]; then response="$response-pending"; fi ;;
+esac
+exec /bin/cat "$PROVIDER_FIXTURES/$response.json"
 ''')
     gh.chmod(0o755)
     root = Path(__file__).resolve().parents[4]
@@ -180,7 +200,8 @@ else: raise SystemExit('MUTATION FORBIDDEN')
     driver.write_text("import contextlib, os, sys\nsys.path.insert(0, " + repr(str(root / "tools/pivan-harness")) + ")\nimport cli\ncli.execution_environment=lambda *_: contextlib.nullcontext(os.environ.copy())\nraise SystemExit(cli.main())\n")
     command = [sys.executable, str(driver), "--workspace", str(workspace),
                "task-ci-wait", "--repository", "example/fixture", "--pr", "42", "--head", HEAD, "--base", "main"]
-    env = {**os.environ, "PATH": str(binary) + os.pathsep + os.environ["PATH"], "CALLS": str(tmp_path / "calls")}
+    env = {**os.environ, "PATH": str(binary) + os.pathsep + os.environ["PATH"],
+           "CALLS": str(tmp_path / "calls"), "PROVIDER_FIXTURES": str(responses)}
     # Direct runtime isolates provider fixture from managed executable selection.
     direct = [sys.executable, str(Path(waiter.__file__)), *command[5:]]
     return command, direct, env, tmp_path
@@ -192,8 +213,9 @@ def test_actual_public_cli_ready_zero_effect_and_argument_routing(cli):
     assert result.returncode == 0, result.stdout + result.stderr
     report = json.loads(result.stdout)
     assert report["outcome"] == "ready" and "CI success" in result.stderr
-    calls = [json.loads(line) for line in (root / "calls").read_text().splitlines()]
-    assert all(call[:2] == ["pr", "view"] or call[0] == "api" for call in calls)
+    calls = (root / "calls").read_text().splitlines()
+    assert all(call.startswith(("pr view ", "api repos/")) for call in calls)
+    assert not any("/git/" in call for call in calls)
 
 
 def test_actual_process_pending_deadline_final_observation_and_useful_reinvocation(cli):
@@ -202,26 +224,6 @@ def test_actual_process_pending_deadline_final_observation_and_useful_reinvocati
     # startup under hosted suite contention. Keep actual provider child processes,
     # but use a lightweight finite transport fixture inside the scaled 1s reserve.
     # Slow/expired provider children and cancellation keep their separate real tests.
-    (root / "bin/gh").write_text('''#!/bin/sh
-printf '%s\\n' "$*" >> "$CALLS"
-head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-case "$1 $2" in
-  'pr view') printf '{"number":42,"url":"https://github.com/example/fixture/pull/42","state":"OPEN","headRefOid":"%s","headRefName":"feature","baseRefName":"main"}\\n' "$head" ;;
-  'api '*)
-    case "$2" in
-      */rules/branches/main\\?*)
-        if [ -n "${PENDING:-}" ]; then
-          printf '%s\\n' '[{"type":"required_status_checks","parameters":{"required_status_checks":[{"context":"Required","integration_id":1}]}}]'
-        else printf '%s\\n' '[]'; fi ;;
-      */branches/main) printf '%s\\n' '{"name":"main","protected":false}' ;;
-      */git/trees/*) printf '%s\\n' '{"truncated":false,"tree":[]}' ;;
-      */check-runs\\?*) printf '{"total_count":1,"check_runs":[{"id":1,"name":"Required","head_sha":"%s","app":{"id":1},"status":"in_progress","conclusion":null}]}\\n' "$head" ;;
-      */statuses\\?*) printf '%s\\n' '[]' ;;
-      *) exit 97 ;;
-    esac ;;
-  *) exit 97 ;;
-esac
-''')
     result = subprocess.run([*command, "--max-seconds", "5", "--interval-seconds", "1"],
                             env={**env, "PENDING": "1"}, capture_output=True, text=True, timeout=8)
     report = json.loads(result.stdout)

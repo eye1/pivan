@@ -442,6 +442,11 @@ consumers or authorize live historical-task recovery.
 
 ## Incremental obligation resolution (T1238)
 
+This is independent historical per-job coverage, not current merge/wait admission.
+The [provider-required result observer](pivan-harness-cli.md#foreground-pr-merge-and-primary-sync)
+does not import this classifier/input registry; repository CI owns current applicability.
+Do not remove these retained-history algorithms when changing the merge contract.
+
 T1465 separates outcome-based alarm retirement from the retained per-check
 coverage algorithm described in this section. Base resolution, merged-feature
 attribution and retained alarm readers now share the outcome rule above.

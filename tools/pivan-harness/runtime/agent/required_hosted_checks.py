@@ -1,14 +1,12 @@
-"""Fresh merge-only GitHub requirements; never alarm/history or publication proof.
+"""Fresh provider-required results for foreground merge and bounded observation.
 
-Supported coverage is reviewed Pivan push/classifier or repository-bound trainer
-PR validation. Other topologies refuse, never guessing from rollup names.
-A complete tree with no workflows provides an explicit hosted N/A basis.
+Repository CI owns applicability. This observer never reads workflow contents,
+classifies paths or imports independent historical coverage/alarm policy.
 """
 from __future__ import annotations
 
+import re
 from urllib.parse import quote, urlencode
-
-import incremental_ci_coverage as coverage
 
 
 class Gate(RuntimeError):
@@ -21,102 +19,112 @@ def refuse(reason):
     raise Gate("unknown", reason)
 
 
+def require(condition, reason):
+    if not condition:
+        refuse(reason)
+
+
+def positive(value):
+    return type(value) is int and value > 0
+
+
 def pages(query, endpoint, key=None, *, identities=True):
     """Complete bounded discovery; counts and duplicate identities cannot drift."""
     result, total, seen = [], None, set()
     for page in range(1, 11):
         raw = query(["api", endpoint + ("&" if "?" in endpoint else "?") + f"per_page=100&page={page}"])
-        if key and not isinstance(raw, dict):
-            refuse("malformed provider evidence envelope")
+        require(not key or isinstance(raw, dict), "malformed provider evidence envelope")
         batch = raw.get(key) if key else raw
-        if not isinstance(batch, list) or len(batch) > 100:
-            refuse("malformed/paginated provider requirements or evidence")
+        require(isinstance(batch, list) and len(batch) <= 100, "malformed/paginated provider evidence")
         if key:
             count = raw.get("total_count")
-            if type(count) is not int or count < 0 or count > 1000 or (total is not None and count != total):
-                refuse("incomplete provider evidence count")
+            require(type(count) is int and 0 <= count <= 1000 and (total is None or count == total),
+                    "incomplete provider evidence count")
             total = count
         for item in batch:
-            if not isinstance(item, dict):
-                refuse("malformed provider evidence item")
-            identity = item.get("id")
+            require(isinstance(item, dict), "malformed provider evidence item")
             if identities:
-                if type(identity) is not int or identity <= 0 or identity in seen:
-                    refuse("duplicate/missing provider evidence identity")
+                identity = item.get("id")
+                require(positive(identity) and identity not in seen, "duplicate/missing provider evidence identity")
                 seen.add(identity)
         result.extend(batch)
+        require(total is None or len(result) <= total, "provider evidence exceeds declared count")
         if total is not None and len(result) == total:
             return result
         if len(batch) < 100:
-            if total is not None:
-                refuse("truncated provider evidence")
+            require(total is None, "truncated provider evidence")
             return result
     refuse("provider pagination exceeds supported bound")
 
 
-def tree(query, prefix, revision):
-    raw = query(["api", f"{prefix}/git/trees/{revision}?recursive=1"])
-    if not isinstance(raw, dict) or raw.get("truncated") is not False or not isinstance(raw.get("tree"), list):
-        refuse("incomplete repository workflow/input tree")
-    result = coverage.InputTree()
-    for item in raw["tree"]:
-        if (not isinstance(item, dict) or not item.get("path") or not item.get("sha")
-                or item.get("type") not in {"tree", "blob", "commit"} or item["path"] in result):
-            refuse("malformed repository input tree")
-        if item["type"] != "tree":
-            result[item["path"]] = item["sha"]
-            result.modes[item["path"]] = item.get("mode")
-    return result
-
-
 def provider_requirements(query, prefix, base):
-    branch = query(["api", f"{prefix}/branches/{quote(base, safe='')}"])
-    if not isinstance(branch, dict) or branch.get("name") != base or type(branch.get("protected")) is not bool:
-        refuse("provider branch requirements unavailable")
+    branch_path = f"{prefix}/branches/{quote(base, safe='')}"
+    branch = query(["api", branch_path])
+    require(isinstance(branch, dict) and branch.get("name") == base
+            and type(branch.get("protected")) is bool, "provider branch requirements unavailable")
     required = set()
 
     def add(items, app_key):
-        if not isinstance(items, list):
-            refuse("malformed required status contexts")
+        require(isinstance(items, list), "malformed required status contexts")
+        seen = set()
         for item in items:
-            if (not isinstance(item, dict) or not isinstance(item.get("context"), str) or not item["context"]
-                    or (item.get(app_key) is not None and type(item[app_key]) is not int)):
-                refuse("malformed required status context/source")
+            require(isinstance(item, dict) and isinstance(item.get("context"), str) and item["context"],
+                    "malformed required status context")
             app = item.get(app_key)
-            required.add((item["context"], app if app is not None and app >= 0 else None))
+            require(app is None or (type(app) is int and (app == -1 or app > 0)),
+                    "malformed required status source")
+            pair = (item["context"], None if app == -1 else app)
+            require(pair not in seen, "duplicate required status context/source")
+            seen.add(pair)
+            required.add(pair)
 
-    # Protected=false is positive evidence, not a guessed interpretation of 404.
     if branch["protected"]:
-        protection = query(["api", f"{prefix}/branches/{quote(base, safe='')}/protection"])
-        if not isinstance(protection, dict) or not protection.get("url"):
-            refuse("provider protection unavailable")
+        protection = query(["api", branch_path + "/protection"])
+        require(isinstance(protection, dict) and protection.get("url"), "provider protection unavailable")
         status = protection.get("required_status_checks")
         if status is not None:
-            if not isinstance(status, dict) or not isinstance(status.get("contexts"), list):
-                refuse("malformed branch status requirements")
+            require(isinstance(status, dict) and isinstance(status.get("contexts"), list),
+                    "malformed branch status requirements")
             add(status.get("checks", []), "app_id")
+            contexts = status["contexts"]
+            require(all(isinstance(name, str) and name for name in contexts) and len(set(contexts)) == len(contexts),
+                    "malformed/duplicate legacy required contexts")
             named = {name for name, _ in required}
-            add([{"context": name} for name in status["contexts"] if name not in named], "app_id")
-    # This endpoint includes active inherited rulesets; inability to read is unknown.
+            add([{"context": name} for name in contexts if name not in named], "app_id")
+    # Includes active inherited rules. 401/403/404 never imply an empty contract.
     for rule in pages(query, f"{prefix}/rules/branches/{quote(base, safe='')}", identities=False):
-        if not isinstance(rule.get("type"), str):
-            refuse("malformed branch rules")
+        require(isinstance(rule.get("type"), str), "malformed branch rules")
         if rule["type"] == "required_status_checks":
             parameters = rule.get("parameters")
-            if not isinstance(parameters, dict):
-                refuse("missing ruleset status requirements")
+            require(isinstance(parameters, dict), "missing ruleset status requirements")
             add(parameters.get("required_status_checks"), "integration_id")
         elif rule["type"] == "workflows":
-            refuse("required ruleset workflows need a supported coverage decoder")
+            refuse("required ruleset workflows are not supported; repository protection owner must expose a supported required-check contract")
     return required
+
+
+def pull_identity(query, prefix, repository, pr):
+    pull = query(["api", f"{prefix}/pulls/{pr['number']}"])
+    require(isinstance(pull, dict), "current PR identity unavailable")
+    head, base = pull.get("head"), pull.get("base")
+    require(isinstance(head, dict) and isinstance(base, dict), "malformed PR source/base")
+    require(positive(pull.get("number")) and pull["number"] == pr["number"] and pull.get("state") == "open"
+            and str(pull.get("html_url", "")).lower() == f"https://github.com/{repository}/pull/{pr['number']}"
+            and head.get("sha") == pr["headRefOid"] and head.get("ref") == pr["headRefName"]
+            and base.get("ref") == pr["baseRefName"], "current PR/head/base identity changed")
+    repos = [side.get("repo") for side in (head, base)]
+    require(all(isinstance(repo, dict) and positive(repo.get("id"))
+                and str(repo.get("full_name", "")).lower() == repository for repo in repos)
+            and repos[0]["id"] == repos[1]["id"],
+            "PR source repository mismatch; fork/synthetic-head coverage needs a supported provider contract")
+    return repos[0]["id"]
 
 
 def check_result(items, name, pending, failed):
     if not items:
         pending.append(name + " (missing)")
         return
-    if len(items) != 1:
-        refuse("ambiguous required check identity: " + name)
+    require(len(items) == 1, "ambiguous required check identity: " + name)
     item = items[0]
     status = str(item.get("status") or item.get("state") or "").lower()
     conclusion = str(item.get("conclusion") or "").lower()
@@ -130,262 +138,211 @@ def check_result(items, name, pending, failed):
         refuse("unknown required check result: " + name)
 
 
-TRAINER_REPOSITORY = "codexa-bh/ai-garmin-trainer"
-TRAINER_INPUTS = {
-    ".github/workflows/ci.yml": "660dd8cdacd8e2a73d1605b8995a1ecc37e592cc",
-    ".github/workflows/nightly-macos.yml": "c3670e0dfe75fcd7b8883594f8ce7e0b1cd0ea14",
-}
+def check_identity(item):
+    require(positive(item.get("id")) and isinstance(item.get("name"), str) and item["name"]
+            and isinstance(item.get("app"), dict) and positive(item["app"].get("id"))
+            and isinstance(item.get("check_suite"), dict) and positive(item["check_suite"].get("id")),
+            "required check app/suite identity unavailable")
+    return tuple(item.get(key) for key in ("id", "name", "head_sha", "details_url", "status", "conclusion")) + (
+        item["app"]["id"], item["app"].get("slug"), item["check_suite"]["id"])
 
 
-def trainer_repository(value):
-    return (isinstance(value, dict) and value.get("id") == 1337209032
-            and str(value.get("full_name", "")).lower() == TRAINER_REPOSITORY)
+def matching(checks, statuses, name, app):
+    found = [item for item in checks if item.get("name") == name and (app is None or item["app"].get("id") == app)]
+    legacy = [item for item in statuses if item.get("context") == name] if app is None else []
+    if legacy:
+        found.append(max(legacy, key=lambda item: item["id"]))
+    require(len(found) <= 1, "ambiguous required status/check source: " + name)
+    if not found and any(item.get("name") == name for item in checks):
+        refuse("required check producing app does not match protection: " + name)
+    return found
 
 
-def trainer_pull(query, prefix, pr):
-    """REST identity adds source repository proof absent from caller rollups."""
-    pull = query(["api", f"{prefix}/pulls/{pr['number']}"])
-    if not isinstance(pull, dict):
-        refuse("trainer PR identity unavailable")
-    head, base = pull.get("head") or {}, pull.get("base") or {}
-    if (pull.get("number") != pr["number"] or pull.get("state") != "open"
-            or str(pull.get("html_url", "")).lower() != str(pr["url"]).lower()
-            or head.get("sha") != pr["headRefOid"] or head.get("ref") != pr["headRefName"]
-            or base.get("ref") != "main" or pr["baseRefName"] != "main"
-            or not trainer_repository(head.get("repo")) or not trainer_repository(base.get("repo"))):
-        refuse("trainer current PR/head/base/source identity mismatch; forks unsupported")
-    return pull
+def status_identity(item):
+    creator = item.get("creator")
+    require(isinstance(creator, dict) and positive(creator.get("id")), "legacy status creator identity unavailable")
+    return tuple(item.get(key) for key in ("id", "context", "state", "target_url")) + (creator["id"],)
 
 
-def trainer_run_identity(run, pr, workflow):
-    if (not isinstance(run, dict) or type(run.get("id")) is not int or run["id"] <= 0
-            or run.get("workflow_id") != workflow["id"] or run.get("path") != workflow["path"]
-            or run.get("event") != "pull_request" or run.get("head_sha") != pr["headRefOid"]
-            or run.get("head_branch") != pr["headRefName"]
-            or not trainer_repository(run.get("repository")) or not trainer_repository(run.get("head_repository"))
-            or type(run.get("check_suite_id")) is not int or run["check_suite_id"] <= 0
-            or type(run.get("run_attempt")) is not int or run["run_attempt"] <= 0):
-        refuse("trainer workflow/run/attempt/source identity mismatch; synthetic heads unsupported")
-    links = run.get("pull_requests")
-    if not isinstance(links, list):
-        refuse("trainer run PR relationship unavailable")
-    if links:
-        if len(links) != 1 or not isinstance(links[0], dict):
-            refuse("ambiguous trainer run PR relationship")
-        link = links[0]
-        head, base = link.get("head") or {}, link.get("base") or {}
-        if (link.get("number") != pr["number"] or head.get("sha") != pr["headRefOid"]
-                or head.get("ref") != pr["headRefName"] or base.get("ref") != "main"
-                or (head.get("repo") or {}).get("id") != 1337209032
-                or (base.get("repo") or {}).get("id") != 1337209032):
-            refuse("trainer run PR/head/base relationship mismatch")
-
-
-def trainer_coverage(query, repository, pr, inputs, workflows, pending, failed, evidence):
-    # Whole reviewed topology: nightly has schedule/manual only, not a broad
-    # filename exemption. Any changed/added/removed workflow needs review.
-    if workflows != TRAINER_INPUTS.keys() or any(inputs[path] != sha for path, sha in TRAINER_INPUTS.items()):
-        refuse("unsupported trainer declared workflow scope/inputs; inspect before merge")
-    prefix = "repos/" + repository
-    trainer_pull(query, prefix, pr)
-    workflow = query(["api", f"{prefix}/actions/workflows/ci.yml"])
-    if (not isinstance(workflow, dict) or type(workflow.get("id")) is not int or workflow["id"] <= 0
-            or workflow.get("path") != ".github/workflows/ci.yml" or workflow.get("state") != "active"):
-        refuse("trainer workflow identity unavailable")
-    query_string = urlencode({"head_sha": pr["headRefOid"], "branch": pr["headRefName"], "event": "pull_request"})
-    endpoint = f"{prefix}/actions/workflows/ci.yml/runs?{query_string}"
-    runs = pages(query, endpoint, "workflow_runs")
-    evidence.update(policy="trainer-pr-v1", checks=["Validate"],
-                    notApplicable=["nightly-macos.yml: reviewed schedule/manual-only workflow, not PR coverage"])
-    if not runs:
-        pending.append("Validate (current PR workflow missing)")
-        return evidence
-    run = max(runs, key=lambda item: item["id"])
-    trainer_run_identity(run, pr, workflow)
-    if not run["pull_requests"]:
-        # GitHub private-repository runs can omit PR links (observed in PR145).
-        # Prove one same-repository PR for this source head/branch. Combined with
-        # pull_request event and the pinned *main-only* trigger this proves the
-        # target, without equating a synthetic merge SHA with the source head.
-        associated = pages(query, f"{prefix}/commits/{pr['headRefOid']}/pulls")
-        relevant = [item for item in associated
-                    if (item.get("head") or {}).get("sha") == pr["headRefOid"]
-                    and (item.get("head") or {}).get("ref") == pr["headRefName"]
-                    and (item.get("base") or {}).get("ref") == "main"]
-        if len(relevant) != 1 or relevant[0].get("number") != pr["number"]:
-            refuse("trainer run source head has missing/ambiguous PR association")
-        for side in ("head", "base"):
-            if not trainer_repository((relevant[0].get(side) or {}).get("repo")):
-                refuse("trainer associated PR repository mismatch")
-    fields = ("id", "workflow_id", "check_suite_id", "head_sha", "head_branch", "event", "path",
-              "run_attempt", "repository", "head_repository", "pull_requests")
-    fresh = query(["api", f"{prefix}/actions/runs/{run['id']}"])
-    if not isinstance(fresh, dict) or any(fresh.get(field) != run.get(field) for field in fields):
-        refuse("trainer workflow changed during merge evaluation")
-    evidence.update(run=run["id"], attempt=run["run_attempt"])
-    if fresh.get("status") != "completed":
-        if fresh.get("status") not in {"queued", "pending", "in_progress", "waiting", "requested"}:
-            refuse("unknown trainer workflow status")
-        pending.append("Validate (current PR attempt pending)")
-    elif fresh.get("conclusion") != "success":
-        failed.append("trainer CI (" + str(fresh.get("conclusion")) + ")")
-    jobs = pages(query, f"{prefix}/actions/runs/{run['id']}/attempts/{run['run_attempt']}/jobs", "jobs")
-    if len(jobs) > 1:
-        refuse("ambiguous trainer Validate job identity")
-    for job in jobs:
-        if (job.get("run_id") != run["id"] or job.get("head_sha") != pr["headRefOid"]
-                or job.get("run_attempt") != run["run_attempt"] or job.get("name") != "Validate"):
-            refuse("trainer mixed workflow/job/head/current-attempt evidence")
-        if job.get("check_run_url") != f"https://api.github.com/{prefix}/check-runs/{job['id']}":
-            refuse("trainer job check source mismatch")
-        check = query(["api", f"{prefix}/check-runs/{job['id']}"])
-        if (not isinstance(check, dict) or any(check.get(key) != job.get(key) for key in
-                ("id", "name", "head_sha", "status", "conclusion"))
-                or (check.get("app") or {}).get("id") != 15368
-                or (check.get("app") or {}).get("slug") != "github-actions"
-                or (check.get("check_suite") or {}).get("id") != run["check_suite_id"]
-                or check.get("details_url") != f"https://github.com/{repository}/actions/runs/{run['id']}/job/{job['id']}"):
-            refuse("trainer Validate check/app/suite/run identity mismatch")
-    retain_jobs(evidence, jobs)
-    check_result(jobs, "Validate", pending, failed)
-    settled = query(["api", f"{prefix}/actions/runs/{run['id']}"])
-    if not isinstance(settled, dict) or any(settled.get(key) != fresh.get(key) for key in (*fields, "status", "conclusion")):
-        refuse("trainer current workflow attempt changed during job discovery")
-    latest = pages(query, endpoint, "workflow_runs")
-    if not latest or max(latest, key=lambda item: item["id"]) != run:
-        refuse("trainer latest workflow changed during job discovery")
-    trainer_pull(query, prefix, pr)
-    return evidence
+def results(query, prefix, head):
+    checks = pages(query, f"{prefix}/commits/{head}/check-runs?filter=latest", "check_runs")
+    statuses = pages(query, f"{prefix}/commits/{head}/statuses")
+    for item in checks:
+        require(item.get("head_sha") == head and isinstance(item.get("app"), dict)
+                and positive(item["app"].get("id")) and "context" not in item
+                and isinstance(item.get("name"), str) and item["name"]
+                and item.get("status") in {"queued", "pending", "in_progress", "waiting", "requested", "completed"},
+                "stale or malformed provider check/source")
+    for item in statuses:
+        require(isinstance(item.get("context"), str) and item["context"], "malformed legacy status context")
+    return checks, statuses
 
 
 def retain_jobs(evidence, jobs):
-    evidence["jobs"] = [{key: job.get(key) for key in
-                         ("id", "name", "run_id", "run_attempt", "head_sha", "status", "conclusion", "html_url")}
-                        for job in jobs]
+    fields = ("id", "name", "run_id", "run_attempt", "head_sha", "status", "conclusion", "html_url")
+    saved = {item["id"]: item for item in evidence.get("jobs", [])}
+    saved.update({job["id"]: {key: job.get(key) for key in fields} for job in jobs})
+    evidence["jobs"] = list(saved.values())
 
 
-def declared_coverage(query, repository, pr, inputs, pending, failed, evidence):
-    prefix = "repos/" + repository
-    workflows = {path for path in inputs if path.startswith(".github/workflows/") and path.endswith((".yml", ".yaml"))}
-    if not workflows:
-        return {"notApplicable": ["complete current-head tree declares no hosted workflows"], "checks": []}
-    if repository.lower() == TRAINER_REPOSITORY:
-        return trainer_coverage(query, repository.lower(), pr, inputs, workflows, pending, failed, evidence)
-    optional = {
-        ".github/workflows/memory-analysis.yaml": "56b874650b6f71db26da130f56bee54db73b4648",
-        ".github/workflows/nightly-macos-validation.yaml": "9433dde83f9fcad39f66e354f8926536adb25cb3",
-    }
-    if (workflows - {".github/workflows/ci.yaml"} - optional.keys()
-            or any(inputs[path] != optional[path] for path in workflows & optional.keys())):
-        refuse("unsupported declared workflow scope; inspect before merge")
-    repo = dict(zip(("owner", "name"), repository.split("/")))
-    # Fingerprints bind conditions, classifier and both complete harness batches.
-    coverage.complete_tree(query, repo, pr["headRefOid"])
-    compare = query(["api", f"{prefix}/compare/{quote(pr['baseRefName'], safe='')}...{pr['headRefOid']}"])
-    merge_base = compare.get("merge_base_commit") if isinstance(compare, dict) else None
-    if not isinstance(merge_base, dict) or not merge_base.get("sha"):
-        refuse("feature classification merge-base unavailable")
-    old = tree(query, prefix, merge_base["sha"])
-    classification = coverage.classify_input_trees(query, repo, old, inputs)
-    expected = {"Classify changed paths"}
-    # T1605's reviewed always-run verdict is additive until its separately owned
-    # provider-only observer transition. Never treat that verdict as optional.
-    if inputs.get(".github/workflows/ci.yaml") == "5967374f6ec9c98b8782b0c98de21fc735ef6fa2":
-        expected.add("Required CI")
-    expected.update(name for name, domain in coverage.DOMAINS.items() if getattr(classification, domain))
-    if classification.release_notes_changed:
-        expected.add("Release-note fragments")
-    if coverage._classifier.has_scaffold_changes(classification.files):
-        expected.add("Scaffold ownership")
-    query_string = urlencode({"head_sha": pr["headRefOid"], "branch": pr["headRefName"], "event": "push"})
-    runs = pages(query, f"{prefix}/actions/workflows/ci.yaml/runs?{query_string}", "workflow_runs")
-    if not runs:
-        pending.append("CI (current-head workflow missing)")
-        return {"checks": sorted(expected), "notApplicable": []}
-    # Provider monotonically increasing run IDs select the latest run, never a
-    # cherry-picked older green run or an unrelated branch/workflow/attempt.
-    run = max(runs, key=lambda item: item["id"])
-    if (run.get("head_sha") != pr["headRefOid"] or run.get("head_branch") != pr["headRefName"]
-            or run.get("event") != "push" or run.get("path") != ".github/workflows/ci.yaml"
-            or (run.get("repository") or {}).get("full_name", "").lower() != repository.lower()
-            or type(run.get("run_attempt")) is not int or run["run_attempt"] <= 0):
-        refuse("current-head workflow/run/attempt identity mismatch")
-    # Query current detail, not an older list entry after a rerun began.
-    fresh = query(["api", f"{prefix}/actions/runs/{run['id']}"])
-    for field in ("id", "head_sha", "head_branch", "event", "path", "run_attempt", "repository"):
-        if not isinstance(fresh, dict) or fresh.get(field) != run.get(field):
-            refuse("workflow changed during merge evaluation")
-    if fresh.get("status") not in {"completed", "queued", "in_progress", "waiting", "requested", "pending"}:
-        refuse("unknown current workflow status")
-    evidence.update(checks=sorted(expected), run=run["id"], attempt=run["run_attempt"], notApplicable=[])
-    if fresh.get("status") != "completed":
-        pending.append("CI (current attempt pending)")
-    jobs = pages(query, f"{prefix}/actions/runs/{run['id']}/jobs?filter=latest", "jobs")
+def observe_actions(query, prefix, repository, repo_id, pr, check, evidence, pending, failed):
+    match = re.fullmatch(r"https://github\.com/" + re.escape(repository)
+                         + r"/actions/runs/([1-9][0-9]*)/job/" + str(check["id"]), check.get("details_url") or "")
+    require(match is not None and check["app"].get("slug") == "github-actions", "Actions check/run URL or app mismatch")
+    run_id = int(match[1])
+    endpoint = f"{prefix}/actions/runs/{run_id}"
+    run = query(["api", endpoint])
+    require(isinstance(run, dict) and positive(run.get("id")) and run["id"] == run_id and positive(run.get("workflow_id"))
+            and positive(run.get("run_attempt")) and positive(run.get("check_suite_id"))
+            and run["check_suite_id"] == check["check_suite"]["id"]
+            and run.get("head_sha") == pr["headRefOid"] and run.get("head_branch") == pr["headRefName"]
+            and run.get("event") in {"push", "pull_request"}, "workflow/run/head/branch/attempt identity mismatch")
+    for key in ("repository", "head_repository"):
+        repo = run.get(key)
+        require(isinstance(repo, dict) and positive(repo.get("id")) and repo["id"] == repo_id
+                and str(repo.get("full_name", "")).lower() == repository, "workflow repository/source mismatch")
+    workflow = query(["api", f"{prefix}/actions/workflows/{run['workflow_id']}"])
+    require(isinstance(workflow, dict) and positive(workflow.get("id")) and workflow["id"] == run["workflow_id"]
+            and workflow.get("state") == "active" and workflow.get("path") == run.get("path")
+            and isinstance(run.get("path"), str) and re.fullmatch(r"\.github/workflows/[^/]+\.ya?ml", run["path"]),
+            "workflow identity/path unavailable or mismatched")
+    if run["event"] == "pull_request":
+        links = run.get("pull_requests")
+        require(isinstance(links, list), "workflow PR relationship unavailable")
+        # Private repositories can omit links; REST PR plus exact same-repo
+        # source head/branch above is still bound, without a pinned trigger decoder.
+        if links:
+            require(len(links) == 1 and isinstance(links[0], dict), "ambiguous workflow PR relationship")
+            link = links[0]
+            require(link.get("number") == pr["number"]
+                    and (link.get("head") or {}).get("sha") == pr["headRefOid"]
+                    and (link.get("head") or {}).get("ref") == pr["headRefName"]
+                    and (link.get("base") or {}).get("ref") == pr["baseRefName"]
+                    and all(((link.get(side) or {}).get("repo") or {}).get("id") == repo_id for side in ("head", "base")),
+                    "workflow PR/head/base/source relationship mismatch")
+    search = f"{prefix}/actions/workflows/{run['workflow_id']}/runs?" + urlencode(
+        {"head_sha": pr["headRefOid"], "branch": pr["headRefName"], "event": run["event"]})
+    fields = ("id", "workflow_id", "check_suite_id", "head_sha", "head_branch", "event", "path", "run_attempt")
+
+    def run_identity(value):
+        require(isinstance(value, dict) and all(positive(value.get(key)) for key in
+                ("id", "workflow_id", "check_suite_id", "run_attempt")), "workflow detail identity unavailable")
+        repos = []
+        for key in ("repository", "head_repository"):
+            repo = value.get(key)
+            require(isinstance(repo, dict) and positive(repo.get("id")), "workflow source identity unavailable")
+            repos.append((repo["id"], str(repo.get("full_name", "")).lower()))
+        links = value.get("pull_requests", []) if value.get("event") == "pull_request" else []
+        require(isinstance(links, list) and len(links) <= 1, "workflow PR relationship changed")
+        linked = []
+        for link in links:
+            head, base = link.get("head") or {}, link.get("base") or {}
+            linked.append((link.get("number"), head.get("sha"), head.get("ref"), base.get("ref"),
+                           (head.get("repo") or {}).get("id"), (base.get("repo") or {}).get("id")))
+        # Source identity matters; mutable base-tip SHA and unrelated repo DTO
+        # fields do not create an endless revalidation/main-tip requirement.
+        return tuple(value.get(key) for key in fields), tuple(repos), tuple(linked)
+
+    bound_run = run_identity(run)
+
+    def latest():
+        runs = pages(query, search, "workflow_runs")
+        require(runs and all(item.get("head_sha") == pr["headRefOid"] and item.get("head_branch") == pr["headRefName"]
+                            and item.get("workflow_id") == run["workflow_id"] and item.get("event") == run["event"] for item in runs),
+                "latest workflow source discovery unavailable/mismatched")
+        chosen = max(runs, key=lambda item: item["id"])
+        require(run_identity(chosen) == bound_run, "newer workflow/run/attempt supersedes required check")
+
+    latest()
+    evidence.update(run=run_id, attempt=run["run_attempt"])
+    jobs = pages(query, endpoint + f"/attempts/{run['run_attempt']}/jobs", "jobs")
     for job in jobs:
-        if (job.get("run_id") != run["id"] or job.get("head_sha") != pr["headRefOid"]
-                or not job.get("name") or type(job.get("run_attempt")) is not int
-                or not 1 <= job["run_attempt"] <= run["run_attempt"]):
-            refuse("mixed workflow job/head/attempt evidence")
-    retain_jobs(evidence, [job for job in jobs if job.get("name") in expected])
-    for name in sorted(expected):
-        check_result([job for job in jobs if job.get("name") == name], name, pending, failed)
-    if fresh.get("status") == "completed" and fresh.get("conclusion") != "success":
-        optional_failure_only = (fresh.get("conclusion") == "failure" and not pending and not failed and any(
-            job.get("name") not in expected and job.get("status") == "completed"
-            and job.get("conclusion") in {"failure", "cancelled", "timed_out", "action_required"} for job in jobs))
-        if not optional_failure_only:
-            failed.append("CI (" + str(fresh.get("conclusion")) + ")")
-    settled = query(["api", f"{prefix}/actions/runs/{run['id']}"])
-    if (not isinstance(settled, dict) or any(settled.get(field) != fresh.get(field) for field in
-            ("id", "head_sha", "head_branch", "event", "path", "run_attempt", "repository", "status", "conclusion"))):
-        refuse("current workflow attempt changed during job discovery")
-    # N/A is classification/topology evidence, never a synthetic successful job.
-    inactive = sorted((set(coverage.DOMAINS) | {"Scaffold ownership", "Release-note fragments"}) - expected)
-    return {"checks": sorted(expected), "run": run["id"], "attempt": run["run_attempt"], "notApplicable": inactive}
+        require(positive(job.get("run_id")) and job["run_id"] == run_id and job.get("head_sha") == pr["headRefOid"]
+                and positive(job.get("run_attempt")) and job["run_attempt"] == run["run_attempt"]
+                and isinstance(job.get("name"), str) and job["name"],
+                "mixed current workflow job/head/attempt evidence")
+    retain_jobs(evidence, jobs)
+    candidates = [job for job in jobs if job.get("name") == check["name"]]
+    require(len(candidates) <= 1, "ambiguous required current-attempt job")
+    if not candidates or candidates[0].get("id") != check["id"]:
+        pending.append(check["name"] + " (current-attempt check missing; no prior-attempt pass)")
+    else:
+        job = candidates[0]
+        require(job.get("check_run_url") == f"https://api.github.com/{prefix}/check-runs/{check['id']}"
+                and all(job.get(key) == check.get(key) for key in ("name", "head_sha", "status", "conclusion")),
+                "required check/job/source result mismatch")
+        check_result([check], check["name"], pending, failed)
+    # Preserve already-bound failure diagnostics if a subsequent detail read fails.
+    settled = query(["api", endpoint])
+    require(run_identity(settled) == bound_run, "current workflow attempt changed during discovery")
+    latest()
 
 
 def evaluate(query, repository, pr):
-    """Return success/pending/failed/unknown plus ordinary diagnostic facts."""
+    """Observe actual authoritative requirements; no applicability or merge effects."""
     pending, failed, evidence = [], [], {}
     try:
+        require(isinstance(repository, str) and re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository),
+                "invalid repository identity")
+        repository = repository.lower()
+        require(positive(pr.get("number"))
+                and str(pr.get("url", "")).lower() == f"https://github.com/{repository}/pull/{pr['number']}"
+                and re.fullmatch(r"[0-9a-f]{40}", pr.get("headRefOid") or "")
+                and pr.get("headRefName") and pr.get("baseRefName"), "exact PR/head/branch/base required")
         prefix = "repos/" + repository
         requirements = provider_requirements(query, prefix, pr["baseRefName"])
-        head = pr["headRefOid"]
-        inputs = tree(query, prefix, head)
-        evidence.update(declared_coverage(query, repository, pr, inputs, pending, failed, evidence))
-        if requirements:
-            checks = pages(query, f"{prefix}/commits/{head}/check-runs?filter=latest", "check_runs")
-            statuses = pages(query, f"{prefix}/commits/{head}/statuses")
-            for item in checks:
-                if item.get("head_sha") != head or not isinstance(item.get("app"), dict):
-                    refuse("stale or malformed provider check/source")
-            for name, app in sorted(requirements, key=lambda item: (item[0], item[1] or 0)):
-                matches = [item for item in checks if item.get("name") == name and (app is None or item["app"].get("id") == app)]
-                legacy = [item for item in statuses if item.get("context") == name] if app is None else []
-                if legacy:
-                    # Status API is reverse chronological; latest ID supersedes
-                    # older raw outcomes without deleting provider history.
-                    matches.append(max(legacy, key=lambda item: item["id"]))
-                declared_na = (
-                    evidence.get("policy") != "trainer-pr-v1"
-                    and name in evidence.get("notApplicable", []) and evidence.get("run")
-                    and len(matches) == 1 and matches[0].get("status") == "completed"
-                    and matches[0].get("conclusion") == "skipped"
-                    and (matches[0].get("app") or {}).get("slug") == "github-actions"
-                    and str(matches[0].get("details_url") or "").startswith(
-                        f"https://github.com/{repository}/actions/runs/{evidence['run']}/job/")
-                )
-                if not declared_na:
-                    check_result(matches, name, pending, failed)
-        evidence.update(providerRequired=sorted(name for name, _ in requirements), pending=pending, failures=failed)
+        require(requirements, "target branch has no authoritative required checks; repository protection owner must configure a trusted required CI completion check")
+        evidence.update(checks=sorted({name for name, _ in requirements}), providerRequired=sorted({name for name, _ in requirements}),
+                        providerSources=[{"context": name, "appId": app} for name, app in
+                                         sorted(requirements, key=lambda item: (item[0], item[1] or 0))],
+                        sources=[], target={key: pr[key] for key in ("number", "headRefOid", "headRefName", "baseRefName")})
+        repo_id = pull_identity(query, prefix, repository, pr)
+        checks, statuses = results(query, prefix, pr["headRefOid"])
+        observed = {}
+        for name, app in sorted(requirements, key=lambda item: (item[0], item[1] or 0)):
+            found = matching(checks, statuses, name, app)
+            if not found:
+                pending.append(name + " (missing)")
+                observed[name, app] = None
+                continue
+            check = found[0]
+            if "context" in check:
+                observed[name, app] = status_identity(check)
+                evidence["sources"].append({"context": name, "kind": "status", "id": check["id"], "creatorId": check["creator"]["id"]})
+                check_result([check], name, pending, failed)
+                continue
+            fingerprint = check_identity(check)
+            detail = query(["api", f"{prefix}/check-runs/{check['id']}"])
+            require(isinstance(detail, dict) and check_identity(detail) == fingerprint, "required check changed during detail discovery")
+            if check["app"]["id"] == 15368:
+                observe_actions(query, prefix, repository, repo_id, pr, check, evidence, pending, failed)
+            else:
+                suite = query(["api", f"{prefix}/check-suites/{check['check_suite']['id']}"])
+                require(isinstance(suite, dict) and positive(suite.get("id")) and suite["id"] == check["check_suite"]["id"]
+                        and suite.get("head_sha") == pr["headRefOid"]
+                        and positive((suite.get("app") or {}).get("id"))
+                        and suite["app"]["id"] == check["app"]["id"], "required check suite/head/source mismatch")
+                retain_jobs(evidence, [check])
+                check_result([check], name, pending, failed)
+            evidence["sources"].append({"context": name, "kind": "check-run", "id": check["id"],
+                                        "appId": check["app"]["id"], "suiteId": check["check_suite"]["id"],
+                                        "detailsUrl": check.get("details_url")})
+            observed[name, app] = fingerprint
+        current_checks, current_statuses = results(query, prefix, pr["headRefOid"])
+        for (name, app), fingerprint in observed.items():
+            found = matching(current_checks, current_statuses, name, app)
+            current = None if not found else (status_identity(found[0]) if "context" in found[0] else check_identity(found[0]))
+            require(current == fingerprint, "required current check/source/result changed during observation: " + name)
+        require(provider_requirements(query, prefix, pr["baseRefName"]) == requirements,
+                "target branch required-check scope changed during observation")
+        require(pull_identity(query, prefix, repository, pr) == repo_id, "PR source repository changed during observation")
+        evidence.update(pending=pending, failures=failed)
         if failed:
             return {**evidence, "state": "failed", "reason": "required hosted checks failed: " + ", ".join(failed)}
         if pending:
             return {**evidence, "state": "pending", "reason": "required status checks pending: " + ", ".join(pending)}
-        return {**evidence, "state": "success", "reason": "all applicable exact-current-head required hosted checks succeeded"}
+        return {**evidence, "state": "success", "reason": "all authoritative exact-current-head required checks succeeded"}
     except (RuntimeError, KeyError, TypeError, ValueError, AttributeError) as exc:
-        # Detail/identity discovery can fail after an applicable terminal failure.
-        # Keep that adverse observation primary, with the incomplete scope separate.
         return {**evidence, "state": "failed" if failed else "unknown", "pending": pending, "failures": failed,
                 "observationError": str(exc), "reason":
                 ("required hosted checks failed: " + ", ".join(failed) + "; incomplete observation: " if failed else
