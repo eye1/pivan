@@ -362,14 +362,6 @@
       "reason": "ctypes foreign function declaration consumed internally by ctypes on invocation; sets ABI argument/return types for safe native calls."
     },
     {
-      "fingerprint": "985641ac733a0eb311ccd25320eeb66193ca76833726b4f5ad35072c287b29c1",
-      "kind": "function",
-      "path": "tools/pivan-harness/runtime/agent/task_retention_orphans.py",
-      "symbol": "discover",
-      "disposition": "debt",
-      "reason": "discover helper has no production caller under current retention discovery; retained existing debt without executing any disposal."
-    },
-    {
       "fingerprint": "09bbc7b0133ef98c83cbdef34a3ec08958e9032649d55584a5bcba3cc0c5f53c",
       "kind": "variable",
       "path": "tools/pivan-harness/runtime/agent/task_retention_policy.py",
