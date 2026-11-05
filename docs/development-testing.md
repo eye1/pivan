@@ -63,30 +63,25 @@ Docs-only changes use targeted formatting, `git diff --check`, link/anchor/sourc
 
 ### Early behavior feedback and stable-head validation
 
-Prefer cheap affected checks plus the necessary build, then early risk-selected
-**actual behavior smoke**. Diagnose/fix and repeat affected checks/smoke until stable
-before repeating expensive suites. A build, readiness/transport or an empty fixture
-is not behavior proof. Follow the [risk-selected recipe](dev-bridge.md#risk-selected-smoke-recipe)
-and [sequencing owner](../src-tauri/harness-skills/.agents/skills/delivery-engineering/SKILL.md#early-smoke-and-stable-head-validation).
+Prefer cheap affected checks/necessary build, then early **actual behavior smoke**
+of changed and adjacent risks using the [repository recipe](dev-bridge.md#risk-selected-smoke-recipe).
+Diagnose/fix and refresh affected checks/smoke until stable before repeating expensive
+suites. Build/readiness/transport/empty fixtures alone prove no behavior.
 
-At the timely final delivery point integrate the current base, review incoming and
-whole-branch/local/environment impact, refresh affected checks/current relevant smoke,
-then publish/update on sufficient local evidence. Aim for one final expensive hosted
-validation on the stable current PR head before checked merge, avoiding repeated
-expensive validation after smoke-driven corrections. This is a preference, not a
-mandatory stage machine: intentional early PRs/hosted feedback and remote-produced-
-artifact smoke after its necessary build are valid tradeoffs. Native/macOS/build/
-artifact and explicit stronger saved gates remain binding; no full-local entry toll.
+At final delivery integrate/review current base and whole-branch/local/environment
+impact, refresh affected evidence/current smoke, and publish on sufficient local
+evidence. Aim for final required hosted validation on the stable PR head. This is a
+preference, not a stage machine: early hosted feedback and remote-artifact smoke after
+its build are valid. Native/macOS/build/artifact/saved gates bind; no full-local entry toll.
 
-Code changed after smoke/green CI needs fresh affected local checks/smoke and all
-applicable required hosted checks successful on the resulting current PR head; old-head
-green stays history, never transfers. A same-code launcher/fixture/infrastructure
-refusal is diagnosed in its own layer: unrelated valid same-head CI is not automatically
-invalidated, but required smoke remains unsatisfied. Neutral integration retains only
-demonstrably unaffected source-qualified evidence; adjacent/shared/uncertain inputs
-broaden relevant coverage. Later main-tip advancement alone does not demand endless
-sync/full-suite/smoke cycles; actual conflict/compatibility, provider up-to-date/
-merge-queue and required integration-candidate checks still bind. No check-name shortcut.
+Code changed after smoke/green CI needs fresh affected checks/smoke and required hosted
+success on the resulting head; old-head green never transfers. Diagnose same-code
+launcher/fixture/infrastructure refusals in their own layer: unrelated valid same-head
+CI remains evidence, required smoke remains unsatisfied. [Adaptive validation](#adaptive-validation-and-parallel-worktrees)
+owns retained-input limits; main-tip movement alone needs no endless sync/full-suite/smoke
+cycle. Actual conflict/compatibility, provider up-to-date/merge-queue and required
+integration-candidate checks still bind; no check-name shortcut.
+Managed guidance shares this [sequencing owner](../src-tauri/harness-skills/.agents/skills/delivery-engineering/SKILL.md#early-smoke-and-stable-head-validation).
 
 ### Checkout-local compiler reuse and admission
 
@@ -138,7 +133,7 @@ Examples, not a whitelist:
 
 - **Neutral main:** unrelated docs/fragments with relevant source/tests/config/dependencies/environment unchanged → retain unaffected test evidence, refresh formatting/links/contracts/current smoke. Sync alone does not require full rerun.
 - **Relevant main:** changed shared prompts/consumers/fixtures/config/dependencies → fresh affected behavior + adjacent regression/integration. Mixed changes still need affected checks; uncertain integration broadens relevant coverage, not automatically every suite.
-- **Local/hosted split:** sufficient targeted local checks/smoke permit PR publication while hosted CI is pending. Before merge, freshly observe nonempty authoritative provider requirements and actual exact-head/current-attempt/check-source success. Repository CI's required completion verdict owns classifier/applicable-job coverage (including all three Vitest shards and both harness batches when selected); installed Pivan does not reconstruct it. Pending/skipped/unavailable/missing/stale required evidence is not green; empty/unknown requirements refuse with the protection owner. Repository conditional N/A stays separate. Retain foreground ownership through useful bounded task-ci-wait observations and checked merge; diagnose stalls/failures/unknown scope, without protection bypass or background fallback. Post-merge main monitoring remains registered asynchronous hygiene.
+- **Local/hosted split:** publish on sufficient targeted local evidence with hosted CI pending. Merge requires nonempty authoritative provider requirements and actual exact-head/current-attempt/trusted-source success. Repository CI's required completion verdict owns applicable-job coverage (all three Vitest shards and both harness batches when selected), not installed Pivan. Missing/stale/pending/skipped/unavailable is not green; empty/unknown scope refuses to the protection owner. Conditional N/A is separate. Managed foreground wait/merge and asynchronous main monitoring follow [rh-task](../src-tauri/harness-skills/.agents/skills/rh-task/SKILL.md#unified-run-contract).
 - **Local-only:** Linux cannot prove macOS/native/artifact/build/toolchain behavior. Refresh required local evidence; changed environment invalidates affected retained results. Unknown impact/missing replacement needs broader local coverage or escalation.
 - **Suite growth:** prefer a rendered-prompt fixture when text is the contract; retain integration where it uniquely proves behavior. Consider runtime × frequency × concurrency, without quarantine, weakened assertions, blind retries or a new reporting ritual.
 
@@ -426,17 +421,13 @@ substantive targeted validation or required smoke blocks publication/merge, not 
 failed checks, reviews, conflicts or branch protection. Manual deploy/release/install
 and operator-app restart are separate actions, not normal contribution validation.
 
-When using optional Pivan task management, follow your workspace AGENTS/advertised
-skills and current task/epic/run gates. [Task PR](pivan-harness-cli.md#task-pr-selection-and-remote-ci-outcomes),
-[foreground merge](pivan-harness-cli.md#foreground-pr-merge-and-primary-sync),
+Optional managed work follows workspace AGENTS/advertised skills and current
+task/epic/run gates. [rh-task](../src-tauri/harness-skills/.agents/skills/rh-task/SKILL.md#unified-run-contract)
+owns foreground CI/checked-merge ownership and [delivery before agent close](../src-tauri/harness-skills/.agents/skills/rh-task/SKILL.md#delivery-before-agent-completion).
+Product mechanics: [PR](pivan-harness-cli.md#task-pr-selection-and-remote-ci-outcomes),
+[merge](pivan-harness-cli.md#foreground-pr-merge-and-primary-sync),
 [monitoring](monitoring-workflows.md#exact-revocable-unattended-merge-t1230),
-[completion](terminal-evidence.md#attributed-completion-t1229) and
-[resource retention](task-scratch.md#automatic-terminal-task-retention) own their
-product contracts. Under [agent completion policy](../src-tauri/harness-skills/.agents/skills/rh-task/SKILL.md#delivery-before-agent-completion),
-ordinary agent close requires every agreed delivery PR confirmed merged and remaining
-agreed work complete; only explicit operator acceptance permits this particular
-unfinished delivery. Keep foreground ownership through useful bounded feature-CI
-waits, checked merge and provider confirmation, then normal completion; unattended
-merging is retired. A progressing timeout alone is not a session-end gate. Ordinary merge is not installed/released
-proof and need not wait for post-merge main CI. CI observation, A3 and Done are not
-merge/launch/cleanup authority.
+[completion](terminal-evidence.md#attributed-completion-t1229),
+[retention](task-scratch.md#automatic-terminal-task-retention).
+Ordinary merge is not installed/released proof or a wait for post-merge main CI;
+CI observation, A3 and Done grant no subsequent action.

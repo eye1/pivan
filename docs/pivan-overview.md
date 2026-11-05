@@ -95,33 +95,21 @@ Product contracts are separate: [source worktrees](pivan-harness-cli.md#source-s
 [foreground CI and retired-handoff compatibility](monitoring-workflows.md#exact-revocable-unattended-merge-t1230),
 [starts/chains](task-successors.md), [attributed completion](terminal-evidence.md#attributed-completion-t1229),
 and [scheduler retention](task-scratch.md#automatic-terminal-task-retention).
-Sufficient impact-selected local tests/guards/current smoke permit PR publication
-while hosted CI is pending; no default full-local or completed-hosted publication
-barrier. Before merge, use the [provider-required result contract](pivan-harness-cli.md#foreground-pr-merge-and-primary-sync):
-repository CI owns applicability/N/A; Pivan observes nonempty authoritative requirements
-and actual exact-head/current-attempt/check-source success. Empty or unknown requirements
-and skipped required results refuse; no installed workflow-content classifier is used. Preserve broad failures,
-explicit stronger saved obligations and deliberate prospective scoped updates under
-[adaptive validation](development-testing.md#adaptive-validation-and-parallel-worktrees).
-Linux cannot prove macOS behavior.
-Keep CI registered and retain foreground ownership through useful bounded
-`task-ci-wait` observations, checked merge and provider confirmation, then normal
-completion. Unattended merging is retired; progressing timeout alone is not a
-session-end or operator-action gate. Diagnose stalls/failures/unknown scope rather
-than blind loops. Post-merge main stays asynchronous. Stop/Pause and independent
-safety/provider/ownership/human gates still bind.
+For managed execution follow [rh-task's unified run contract](../src-tauri/harness-skills/.agents/skills/rh-task/SKILL.md#unified-run-contract):
+sufficient targeted local evidence permits publication with hosted CI pending;
+checked merge needs nonempty authoritative requirements and actual exact-head/current-attempt/trusted-source
+success. Repository CI owns applicability, not an installed classifier; unknown scope
+or skipped required results refuse. Retain foreground bounded CI/checked merge/provider
+confirmation; no unattended fallback or timeout-only abandonment. Post-merge main stays asynchronous.
 
-Completion capability is an attributed operator/authorized-session judgment, not worker/test/
-provider certification. [Agent policy](../src-tauri/harness-skills/.agents/skills/rh-task/SKILL.md#delivery-before-agent-completion)
-requires all agreed delivery PRs confirmed merged and remaining work complete before
-ordinary close. Only explicit operator acceptance permits this particular unfinished
-delivery; autonomy, Start, attribution and a pending-only handoff are not acceptance.
-A real interruption or gate can leave the task unfinished with exact next action;
-pending timeout alone does not require session end or a background fallback. Legitimate no-PR tasks gain no PR requirement; ordinary merge does not
-require waiting for post-merge main CI or installed/released proof. Preserve adverse
-facts and genuine exception/disposition; Done grants no merge/start/deploy/cleanup. Report incompatible older
-participants without patching installed files or fabricating evidence. Source
-delivery does not install behavior or authorize operator-app restart.
+[Agent completion policy](../src-tauri/harness-skills/.agents/skills/rh-task/SKILL.md#delivery-before-agent-completion)
+requires every agreed PR merged and remaining work complete, unless the operator
+explicitly accepts this particular unfinished delivery. Done certifies no evidence or
+subsequent action. Preserve failures, stronger saved obligations and scoped-update
+provenance under [adaptive validation](development-testing.md#adaptive-validation-and-parallel-worktrees),
+plus Stop/Pause and independent safety/provider/ownership/human gates. Legitimate no-PR
+tasks gain no PR requirement. Source delivery is not installed/released proof or
+install/restart authority; report old-participant refusals without patches or fabricated evidence.
 
 ## Behavior routes and code evidence
 
