@@ -176,31 +176,6 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.storage-category-help {
-  flex: 1;
-  min-width: 0;
-}
-.storage-category-help summary {
-  cursor: help;
-  width: fit-content;
-}
-.storage-category-help summary::after {
-  content: " ⓘ";
-}
-/* Explicit as well as native details semantics: DOM capture clones must not
-   paint closed help over neighboring rows. */
-.storage-category-help:not([open]) > p {
-  display: none;
-}
-.storage-category-help summary:focus-visible {
-  outline: 1px solid var(--accent);
-  outline-offset: 2px;
-}
-.storage-category-help p {
-  margin: 4px 0;
-  line-height: 1.4;
-  color: var(--text-main);
-}
 .storage-usage-row dt small {
   font-size: 9px;
 }

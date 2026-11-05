@@ -71,7 +71,7 @@ const categoryDefinition = (label: string) =>
     .querySelector("dd")!;
 
 describe("storage footer facts", () => {
-  it("keeps six keyboard-operable help disclosures bound to sorted identities, provenance and warnings without reads", () => {
+  it("keeps six plain labels and concise hints passive while preserving accessible warnings", () => {
     const store = storeWithRoot();
     const value = snapshot();
     value.categories[0] = {
@@ -97,33 +97,31 @@ describe("storage footer facts", () => {
     receive(store, value);
     const before = store.getState();
     const view = renderWithProviders(<StorageUsageFooter />, { store });
-    const summaries = Array.from(view.container.querySelectorAll<HTMLElement>("summary"));
-    expect(summaries).toHaveLength(6);
-    for (const summary of summaries) {
-      summary.focus();
-      expect(summary).toHaveFocus();
-      expect(summary.closest("details")).not.toHaveAttribute("open");
-      expect(summary.nextElementSibling).toHaveTextContent(
-        "not an atomic total or reclaimable space",
-      );
+    expect(
+      view.container.querySelectorAll("details, summary, p, .storage-category-help"),
+    ).toHaveLength(0);
+    for (const label of labels) {
+      const term = screen.getByText(label, { selector: "dt span" });
+      expect(term).not.toHaveAttribute("title");
+      fireEvent.mouseEnter(term);
+      fireEvent.focus(term);
+      fireEvent.click(term);
+      const hint = categoryDefinition(label)
+        .querySelector(".storage-usage-value")
+        ?.getAttribute("title");
+      if (hint) {
+        expect(hint.length).toBeLessThan(80);
+        expect(hint).not.toMatch(/\n|historical|mixed-age|reused/i);
+      }
     }
-    const main = screen.getByText("Main repos", { selector: "summary span" }).closest("details")!;
-    expect(main).toHaveTextContent("app-wide");
-    expect(main).toHaveTextContent(
-      "2 root estimates reused without remeasurement or unchanged-content verification",
+    const main = categoryDefinition("Main repos");
+    expect(main).toHaveAttribute("aria-label", expect.stringContaining("Resource limit"));
+    expect(main).toHaveAttribute(
+      "aria-label",
+      expect.stringContaining("Mixed-time shared allocation uncertainty"),
     );
-    expect(main).toHaveTextContent("age uncertain");
-    expect(main).toHaveTextContent("Historical");
-    expect(main).toHaveTextContent("Resource limit");
-    expect(main).toHaveTextContent("Mixed-time shared allocation uncertainty");
-    main.setAttribute("open", "");
-    expect(main.querySelector("p")).toBeVisible();
-    expect(
-      screen.getByText("Disposable scratches", { selector: "summary span" }).closest("details"),
-    ).toHaveTextContent("Physical membership is not deletion eligibility");
-    expect(
-      screen.getByText("Task files", { selector: "summary span" }).closest("details"),
-    ).toHaveTextContent("selected workspace’s epics folder");
+    expect(main).toHaveAttribute("aria-description", "Measurement clock changed; age uncertain");
+    expect(view.container.textContent).not.toMatch(/remeasurement|reclaimable|Historical cache/);
     expect(store.getState()).toBe(before);
     expect(read).not.toHaveBeenCalled();
   });
@@ -506,7 +504,7 @@ describe("storage footer facts", () => {
     expect(screen.queryByText("Incomplete", { exact: true })).not.toBeInTheDocument();
     expect(read).not.toHaveBeenCalled();
   });
-  it("shows six ordered rows, loading and real empty zeros with category-local help but no About panel", () => {
+  it("shows six ordered plain rows, loading and real empty zeros without help or About", () => {
     const store = storeWithRoot();
     const view = renderWithProviders(<StorageUsageFooter />, { store });
     expect(screen.getByText("Measuring…")).toBeInTheDocument();
@@ -528,8 +526,9 @@ describe("storage footer facts", () => {
     expect(footer.getByText("Storage")).toBeInTheDocument();
     expect(footer.queryByText("About")).toBeNull();
     expect(footer.queryByText(/APFS blocks|including recovery data|Bars: largest/)).toBeNull();
-    expect(view.container.querySelectorAll(".storage-category-help summary")).toHaveLength(6);
-    expect(view.container.querySelectorAll(".storage-category-help[open]")).toHaveLength(0);
+    expect(
+      view.container.querySelectorAll(".storage-category-help, details, summary"),
+    ).toHaveLength(0);
     expect(view.container.querySelector(".storage-usage-help, ul")).toBeNull();
     expect(view.container.querySelectorAll(".storage-usage-value[title]")).toHaveLength(6);
     expect(read).not.toHaveBeenCalled();
@@ -642,7 +641,9 @@ describe("storage footer facts", () => {
     );
     expect(screen.queryByText("About")).toBeNull();
     expect(view.container.querySelector(".storage-usage-help")).toBeNull();
-    expect(view.container.querySelectorAll(".storage-category-help summary")).toHaveLength(6);
+    expect(
+      view.container.querySelectorAll(".storage-category-help, details, summary"),
+    ).toHaveLength(0);
     act(() => receive(store, snapshot()));
     expect(Array.from(fills, (fill) => fill.style.width)).toEqual(Array(6).fill("0%"));
   });

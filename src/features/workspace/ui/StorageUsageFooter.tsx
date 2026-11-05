@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { useAppSelector } from "../../../store/hooks";
-import type { StorageUsageSnapshot } from "../../../services/storageUsage";
 
 const ROWS = [
   "Main repos",
@@ -9,14 +8,6 @@ const ROWS = [
   "Artifacts",
   "Disposable scratches",
   "Other scratches",
-] as const;
-const CATEGORY_HELP = [
-  "Allocated space in admitted configured main repository checkouts, app-wide (not just this workspace). Includes hidden, ignored, dependency and build data.",
-  "Allocated space in admitted configured worktree checkouts, app-wide (not just this workspace).",
-  "Allocated space in the selected workspace’s epics folder, including task packets and their content.",
-  "Allocated space in the selected workspace’s artifacts folder.",
-  "Allocated space in physical tmp/Edddd/Tdddd/disposable folders in the selected workspace. Physical membership is not deletion eligibility or a promise that space can be reclaimed.",
-  "Allocated space in the rest of the selected workspace’s tmp folder, including evidence, default, legacy and unclassified scratches.",
 ] as const;
 const REASONS: Record<string, string> = {
   "time-budget": "Time limit",
@@ -72,37 +63,6 @@ function calculationAge(observed: number | null | undefined, now: number): strin
   return `Calculated ${amount} ${unit}${amount === 1 ? "" : "s"} ago`;
 }
 
-function categoryHelp(
-  index: number,
-  row: StorageUsageSnapshot["categories"][number] | undefined,
-  age: string | undefined,
-  quality: string,
-  reasons: string[],
-) {
-  const provenance = row?.provenance?.version === 1 ? row.provenance : undefined;
-  const reuse = provenance?.reusedRoots
-    ? `${provenance.reusedRoots} root estimates reused without remeasurement or unchanged-content verification.`
-    : "";
-  const refresh = provenance
-    ? row?.stale || row?.retained || provenance.unknownRoots || provenance.historicalRoots
-      ? "Refresh or admission pending; older available readings may be retained."
-      : "Within the owner’s refresh policy; age alone does not mean stale."
-    : "Legacy timing/refresh detail may be unavailable.";
-  return [
-    CATEGORY_HELP[index],
-    "Best-effort allocated-block estimate; mixed measurement times, not an atomic total or reclaimable space.",
-    age ?? "Measurement age unavailable.",
-    provenance?.historicalRoots ? "Historical cache awaits current identity admission." : "",
-    provenance && provenance.oldestAt !== provenance.newestAt ? "Mixed-age root estimates." : "",
-    reuse,
-    refresh,
-    quality,
-    ...reasons,
-  ]
-    .filter(Boolean)
-    .join(" ");
-}
-
 export function StorageUsageFooter() {
   const [now, setNow] = useState(Date.now);
   const root = useAppSelector((state) => state.workspace.summary?.root);
@@ -137,17 +97,21 @@ export function StorageUsageFooter() {
     const value = bytes === null ? "Not measured" : formatAllocated(bytes);
     const calculated = bytes === null ? undefined : calculationAge(observed, now);
     const provenance = row?.provenance?.version === 1 ? row.provenance : undefined;
-    const age = provenance?.clockUncertain
-      ? "Measurement clock changed; age uncertain"
-      : provenance && typeof observed === "number" && observed > now
-        ? "Measurement clock is ahead; refresh due"
-        : calculated && provenance
-          ? `Oldest sample: ${calculated.toLowerCase()}${provenance.oldestAt !== provenance.newestAt ? "; mixed-age root estimates" : ""}${provenance.historicalRoots ? "; historical cache awaiting verification" : ""}`
-          : calculated;
+    const age =
+      bytes === null
+        ? undefined
+        : provenance?.clockUncertain
+          ? "Measurement clock changed; age uncertain"
+          : provenance && typeof observed === "number" && observed > now
+            ? "Measurement clock is ahead; refresh due"
+            : provenance?.historicalRoots
+              ? "Historical sample awaiting verification"
+              : calculated && provenance
+                ? `Oldest sample: ${calculated.toLowerCase()}`
+                : calculated;
     if (snapshot?.refresh?.cacheWriteError || snapshot?.refresh?.cacheError)
       reasons.push("Cache write failed; current measurements are memory-only");
-    const help = categoryHelp(index, row, age, quality, reasons);
-    return { label, index, bytes, partial, retained, old, quality, reasons, value, age, help };
+    return { label, index, bytes, partial, retained, old, quality, reasons, value, age };
   }).sort((a, b) => {
     // Order only display rows: native tuple positions remain category identities.
     if (a.bytes === null) return b.bytes === null ? a.index - b.index : 1;
@@ -180,15 +144,10 @@ export function StorageUsageFooter() {
         <span>{status === "Partial" ? "" : status}</span>
       </div>
       <dl>
-        {rows.map(({ label, bytes, partial, old, quality, reasons, value, age, help }) => (
+        {rows.map(({ label, bytes, partial, old, quality, reasons, value, age }) => (
           <div className="storage-usage-row" key={label}>
             <dt>
-              <details className="storage-category-help">
-                <summary title={help} onFocus={() => setNow(Date.now())}>
-                  <span>{label}</span>
-                </summary>
-                <p>{help}</p>
-              </details>
+              <span>{label}</span>
               {quality && quality !== "Retained" && quality !== "Partial" && (
                 <small>{quality}</small>
               )}

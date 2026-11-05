@@ -220,18 +220,13 @@ captions remain visible; Retained row and Partial row/heading captions are omitt
 without replacement text. Quality styling and accessible diagnostic facts remain
 unchanged. Hovering a known value shows its short relative
 calculation age from that value's observation, including retained values. Versioned
-multi-root values use the oldest contribution, identify mixed-age/historical samples
-and qualify detected/future-clock uncertainty rather than claiming a fresh calculation.
-Unavailable provenance does not invent an age. There is no rendered timestamp history.
-The former About panel remains removed. Each category label now has local expandable
-help, keyboard-operable through its native summary and also available on hover. It explains
-allocated space/scope, original sample age, mixed-age/historical/clock uncertainty,
-reuse without remeasurement or unchanged-content verification, and pending refresh/quality
-reasons. Essential warnings are not title-only: expanded text and accessible row diagnostics
-retain them without restoring visible Retained/Partial captions. Healthy within-policy reuse
-is not called stale merely because a sample is older. Disposable help explicitly separates
-physical membership from deletion eligibility. Help uses no scan/refresh capability;
-short panes keep their independent scrolling and the footer's bounded scroll area.
+multi-root values use the oldest contribution; historical samples and detected/future-clock
+uncertainty are qualified rather than claiming a fresh calculation. Unavailable provenance does not invent an age.
+There is no rendered timestamp history. Category labels are plain, without expandable help
+or explanatory tooltips. Accessible row diagnostics retain quality and reasons without
+restoring visible Retained/Partial captions. Healthy within-policy reuse is not called stale
+merely because a sample is older. Short panes keep their independent scrolling and the
+footer's bounded scroll area; interaction does not request scans or refreshes.
 The scope, scale and accounting definitions above still apply.
 
 Direct fixtures cover allocation/sparse files/hard links/aliases, disjoint physical
