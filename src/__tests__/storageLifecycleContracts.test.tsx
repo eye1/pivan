@@ -84,10 +84,8 @@ it("keeps old within-policy cached measurements honest, sorted and passive witho
   const main = screen
     .getByText("Main repos", { selector: "dt span" })
     .closest(".storage-usage-row")!;
-  expect(main.querySelector(".storage-usage-value")).toHaveAttribute(
-    "title",
-    "Oldest sample: calculated 12 hours ago",
-  );
+  expect(main.querySelector(".storage-usage-value")).not.toHaveAttribute("title");
+  expect(main.querySelector("dd")).not.toHaveAttribute("aria-description");
   expect(view.container.querySelectorAll("dt small")).toHaveLength(0);
   expect(view.container.querySelector(".storage-usage-heading")).toHaveTextContent(/^Storage$/);
   expect(screen.getAllByRole("term")[0]).toHaveTextContent("Main repos");
@@ -102,10 +100,7 @@ it("keeps old within-policy cached measurements honest, sorted and passive witho
     "aria-label",
     expect.stringContaining("Cache write failed; current measurements are memory-only"),
   );
-  expect(main.querySelector(".storage-usage-value")).not.toHaveAttribute(
-    "title",
-    "Calculated just now",
-  );
+  expect(main.querySelector(".storage-usage-value")).not.toHaveAttribute("title");
 });
 it("does not label a future versioned measurement as freshly calculated", () => {
   const value = store();
@@ -118,18 +113,16 @@ it("does not label a future versioned measurement as freshly calculated", () => 
   };
   publish(value, snapshot);
   const view = renderWithProviders(<StorageUsageFooter />, { store: value });
-  expect(view.container.querySelector(".storage-usage-value")).toHaveAttribute(
-    "title",
-    "Measurement clock is ahead; refresh due",
-  );
+  expect(
+    view.container.querySelectorAll(".storage-usage-value[title], dd[aria-description]"),
+  ).toHaveLength(0);
   const changed = structuredClone(snapshot);
   changed.categories[0].observedAt = Date.now() - 60_000;
   changed.categories[0].provenance = { ...changed.categories[0].provenance!, clockUncertain: true };
   act(() => publish(value, changed));
-  expect(view.container.querySelector(".storage-usage-value")).toHaveAttribute(
-    "title",
-    "Measurement clock changed; age uncertain",
-  );
+  expect(
+    view.container.querySelectorAll(".storage-usage-value[title], dd[aria-description]"),
+  ).toHaveLength(0);
   const historical = structuredClone(changed);
   historical.categories[0].observedAt = Date.now() - 1_000;
   historical.categories[0].provenance = {
@@ -138,10 +131,9 @@ it("does not label a future versioned measurement as freshly calculated", () => 
     historicalRoots: 1,
   };
   act(() => publish(value, historical));
-  expect(view.container.querySelector(".storage-usage-value")).toHaveAttribute(
-    "title",
-    "Historical sample awaiting verification",
-  );
+  expect(
+    view.container.querySelectorAll(".storage-usage-value[title], dd[aria-description]"),
+  ).toHaveLength(0);
   const unknown = structuredClone(historical);
   unknown.categories[0].allocatedBytes = null;
   unknown.categories[0].provenance!.clockUncertain = true;
