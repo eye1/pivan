@@ -7,7 +7,6 @@ import json
 import os
 from pathlib import Path
 import sys
-import time
 import uuid
 
 MARKER = "# Disposable guided-prompt capture workspace\n"
@@ -102,9 +101,18 @@ def run_rpc(args: list[str], incoming=None, emit=None) -> int:
     directory = capture_directory(run)
     name, thinking = "Guided prompt capture", "medium"
     sequence, total = 0, 0
+    listeners_ready, pending_settlement = False, False
+
+    def settle():
+        emit({"type": "agent_start"})
+        emit({"type": "agent_end", "messages": []})
+        emit({"type": "agent_settled"})
+
     while True:
         line = incoming.readline(MAX_REQUEST_BYTES + 1)
         if not line:
+            if pending_settlement:
+                settle()  # Finite stream/CLI fixtures have no live listener handshake.
             return 0
         request = None
         try:
@@ -151,13 +159,16 @@ def run_rpc(args: list[str], incoming=None, emit=None) -> int:
                 raise ValueError("unsupported capture fixture RPC command")
             emit({"type": "response", "command": kind, "id": request.get("id"), "success": True, "data": data})
             if kind == "prompt":
-                # Real providers respond asynchronously. Give the launched UI's
-                # post-registration event subscriptions a bounded scheduling turn;
-                # otherwise a zero-latency fixture settles before they can attach.
-                time.sleep(0.25)
-                emit({"type": "agent_start"})
-                emit({"type": "agent_end", "messages": []})
-                emit({"type": "agent_settled"})
+                if listeners_ready:
+                    settle()
+                else:
+                    pending_settlement = True
+            elif kind == "get_state" and pending_settlement:
+                # The real workflow refreshes state after all event listeners attach.
+                # Wait for that existing handshake, not an arbitrary startup sleep.
+                listeners_ready = True
+                pending_settlement = False
+                settle()
         except (ValueError, OSError, TypeError, KeyError, UnicodeError, RecursionError):
             # Fixed error avoids leaking arbitrary prompt/path data. Never acknowledge failed capture.
             message = "Prompt capture failed (input, limit or artifact write); no provider/publication fallback"

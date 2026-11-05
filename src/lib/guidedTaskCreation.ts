@@ -12,6 +12,7 @@ const GUIDED_CREATE_TASK_CATEGORY_IDS = [
   "increase-test-coverage",
   "improve-code-abstraction-refactoring",
   "improve-documentation",
+  "optimize-ci",
 ] as const;
 
 type GuidedCreateTaskCategoryId = (typeof GUIDED_CREATE_TASK_CATEGORY_IDS)[number];
@@ -29,6 +30,29 @@ export type GuidedCreateTaskCategorySpec = {
   readonly requiresFrictionLookback?: boolean;
   readonly guidance: (input: GuidedCreateTaskCategoryGuidanceInput) => string;
 };
+
+// Selected-type-only policy; both prompt layouts consume this canonical value.
+const OPTIMIZE_CI_GUIDANCE = [
+  "Category-specific analysis: Optimize CI",
+  "- Resolve the selected epic/repository from its current context; proportionately assess current CI, trustworthy prior task findings, retained measurements and delivered improvements. Verify their source, configuration and environment relevance; build on useful records without hard-coding a repository or rereading all historical tickets.",
+  "- Standing direction: reach and sustain each total CI run within five minutes, with fast reliable feedback and justified validation ROI. This is an aspiration, not a mandatory outcome of every investment, a percentage quota or permission to move necessary work outside the reported number.",
+  "- Rank promising opportunities by expected value, effort/cost, confidence and regression risk. Select one coherent, independently verifiable and reversible investment matched to operator appetite; clarify appetite only when material. The candidate menu is selective, not an exhaustive audit or a checklist to implement in full.",
+  "- Form the concrete selected improvement ticket before implementation. Save its bounded outcome, acceptance, evidence, limitations, validation and affected-risk disposition in ordinary plan/spec/checklist state. Only an independently authorized Start permits implementation; category selection grants no implementation, successor creation/start, release or deploy authority.",
+  "- After the selected ticket is started, implement that scope, compare relevant before/after evidence with truthful limitations, and retain useful findings, rejected/deferred options and next opportunities in ordinary task/repository evidence for later investments. No new database or mandatory report ceremony. Completion concerns the selected agreed outcome, not five minutes or every outstanding opportunity.",
+  "- When bottlenecks are unknown, bounded telemetry/profiling can itself be the justified investment, delivering better attribution without claimed speed savings. If expected returns are poor, retain the reason and use the normal no-task outcome rather than fabricating an optimization ticket. No full audit or benchmark ritual on every use.",
+  "Candidate menu — consider only relevant options:",
+  "- Excessive test bloat and expensive tests with poor regression ROI; per-run bottlenecks, long critical paths and overhead outside test execution.",
+  "- Correct change-aware selection of runs/checks, including adjacent/shared impact and mixed, deleted or renamed inputs where relevant; handle uncertain impact conservatively.",
+  "- Evidence-backed deletion, consolidation or replacement of low-value tests is valid scoped work. Obsolete one-time migration/historical-edit assertions (for example, keeping a removed UI element removed) are candidates; meaningful ongoing absence/security invariants still protect real risks and are not automatically obsolete.",
+  "- Pragmatic parallelism, sharding, faster hardware, caching and build reuse: prefer useful speed over marginal hardware cost, without wasteful contention, unsafe cache reuse or diminishing-return parallelism.",
+  "- Diagnose flakiness from unreliable dependencies, shared state, ordering/concurrency and retries; do not normalize rerunning until green. Use targeted telemetry/profiling when existing evidence cannot identify expensive tests, stages or overhead.",
+  "- Replace fixed sleeps with simulated timers or bounded event/condition waits as appropriate to the behavior being proved; consider other evidence-backed opportunities inside the selected boundary.",
+  "Honest measurement and safety:",
+  "- Define the relevant complete CI run and meaningful wall-clock start/end boundaries before claiming improvement: elapsed feedback across required applicable checks, not summed worker time or only the fastest job. Expose queue, setup/build, critical-path, retry/rerun and other overhead; make excluded/exceptional work visible.",
+  "- Distinguish local/hosted, warm/cold cache, hardware, source, selection, environment and comparable workload as applicable. Use proportionate existing evidence; report unavailable measurements, confounders and regressions, never invented precision or savings.",
+  "- Preserve justified regression confidence and actual required delivery gates, not every historical test. Deliberate explained test removal/replacement or narrowed execution needs affected-risk disposition and appropriate validation; it is distinct from deleting failing tests to obtain green, hiding failures, opportunistically weakening assertions or offloading necessary validation solely to claim five minutes.",
+  "- No protection/failed-guardrail bypass, silent removal of required checks, automatic quarantine or new lifecycle/approval machinery. The menu does not authorize changing a future repository's required checks; normal operator decisions and repository/platform/smoke/human gates remain authoritative.",
+].join("\n");
 
 export const GUIDED_CREATE_TASK_CATEGORIES = [
   {
@@ -92,6 +116,12 @@ export const GUIDED_CREATE_TASK_CATEGORIES = [
         "- Optimize for compact agent-facing documentation: a brief useful codebase summary plus high-value read-on-demand routing that avoids expensive whole-codebase parsing without adding excessive mandatory context.",
         "- Check duplicate or overlapping documentation tasks before drafting, and keep the candidate to one small, high-value docs improvement unless the operator explicitly asks for a broader audit.",
       ].join("\n"),
+  },
+  {
+    id: "optimize-ci",
+    label: "Optimize CI",
+    description: "Choose one evidence-led CI investment for fast, reliable feedback.",
+    guidance: () => OPTIMIZE_CI_GUIDANCE,
   },
 ] as const satisfies readonly GuidedCreateTaskCategorySpec[];
 

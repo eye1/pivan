@@ -50,6 +50,10 @@ other returned statuses exit 0. No native request/outcome fields are added.
 | `autostartImplementation`  | Omitted → false, **regardless of remembered manual-dialog preference**. True captures existing verified creator-to-worker handoff consent; it grants no bypass of saved gates.        |
 | `implementationOverrides`  | Same optional selection shape, independent of planning; rejected unless autostart is explicitly true. No global preference writes.                                                    |
 
+For the permanent **Optimize CI** built-in, supply `"taskType": "optimize-ci"`.
+Its selected guidance follows the same persisted request and guided-planning path;
+no friction lookback or new request fields are needed. See [task types](epic-task-templates.md).
+
 Unknown fields, malformed types, unsupported types/presets, unavailable/foreign
 epics and invalid identifier/size bounds reject before launch. Thinking-only or
 unset-model choices retain the normal App Settings/Pi default semantics.

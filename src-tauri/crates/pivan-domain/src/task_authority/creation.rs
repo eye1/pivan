@@ -74,6 +74,7 @@ impl Request {
                 | "increase-test-coverage"
                 | "improve-code-abstraction-refactoring"
                 | "improve-documentation"
+                | "optimize-ci"
         ) && !preset.is_some_and(|name| {
             !name.is_empty()
                 && name.len() <= 80
@@ -138,6 +139,29 @@ mod tests {
             explicit.input.planning_overrides,
             explicit.input.implementation_overrides
         );
+    }
+    #[test]
+    fn built_in_types_survive_serialized_request_round_trip_without_execution_consent() {
+        for category in [
+            "general",
+            "friction-scan",
+            "increase-test-coverage",
+            "improve-code-abstraction-refactoring",
+            "improve-documentation",
+            "optimize-ci",
+        ] {
+            let mut input = serde_json::json!({"epicId":"E0005","idea":"one investment\n`literal`","taskType":category});
+            if category == "friction-scan" {
+                input["frictionLookbackSessions"] = serde_json::json!(5);
+            }
+            let original = request(input).unwrap();
+            assert!(original.validate().is_ok(), "{category}");
+            let decoded: Request =
+                serde_json::from_slice(&serde_json::to_vec(&original).unwrap()).unwrap();
+            assert_eq!(decoded, original);
+            assert_eq!(decoded.input.task_type.as_deref(), Some(category));
+            assert!(!decoded.input.autostart_implementation);
+        }
     }
     #[test]
     fn rejects_invalid_schema_type_preset_and_implicit_execution() {

@@ -28,6 +28,22 @@ def test_defaults_preserve_idea_as_data_without_implying_implementation(channel)
     assert not (channel / "nope").exists()
 
 
+def test_optimize_ci_identity_survives_immutable_request_readback_and_replay(channel):
+    value = {"epicId": "E0005", "idea": "one investment\n`literal`", "taskType": "optimize-ci"}
+    request_id = "f" * 32
+    result = creator.request(value, request_id, wait=0)
+    assert result["status"] == "unknown"  # persistence is not startup
+    path = channel / f"create-request-{request_id}.json"
+    original = path.read_bytes()
+    payload = json.loads(original)
+    assert payload == {"version": 1, "id": request_id, "input": value}
+    assert "autostartImplementation" not in payload["input"]
+    assert creator.request(value, request_id, wait=0) == result
+    assert path.read_bytes() == original
+    assert len(list(channel.glob("create-request-*.json"))) == 1
+    assert not list(channel.glob("epics/*"))
+
+
 def test_exact_replay_returns_retained_outcome_and_changed_payload_refuses(channel):
     value = {"epicId": "E0005", "idea": "idea"}
     creator.request(value, "b" * 32, wait=0)

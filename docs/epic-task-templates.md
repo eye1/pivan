@@ -1,13 +1,13 @@
 # Epic-local task templates
 
-Create task always offers General and its four built-in types. An existing epic
+Create task always offers General and its five built-in types, including **Optimize CI**. An existing epic
 can add guidance-only presets from `epics/<E000N-slug>/task-templates/*.md`.
 These are workspace-authored content, not installed scaffold defaults. They do
 not replace the common guided-creation contract, add form fields, or grant
 execution/release consent. With a valid epic-local preset selected, **Rough idea
 is optional**: Proceed starts clarification from its guidance and asks for
 material missing details. Additional text and supported ready screenshots are
-preserved. General and the four built-in types still need text or supported
+preserved. General and the five built-in types still need text or supported
 ready screenshots; pending/invalid attachments block Proceed for every type.
 
 The initial Create prompt groups supplied context separately from common creation
@@ -23,6 +23,13 @@ remain separate; image manifests are literal JSON data followed by retention
 instructions only when images exist. Common successor-chain declaration rules
 remain present without autostart; only the captured-opt-in execution handoff is
 conditional. These provenance labels do not add consent or precedence rules.
+
+Optimize CI uses permanent source-owned guidance to select one evidence-led CI
+investment, building on relevant prior findings. Its five-minute total-run direction
+is not a per-ticket quota: bounded profiling and justified no-task outcomes are valid.
+It permits explained low-value test removal while preserving justified regression
+confidence and actual delivery gates. The selected scope is saved in ordinary task
+state; selecting the type adds no execution consent or remembered type preference.
 
 ## Author a preset
 
