@@ -452,8 +452,9 @@ sessions. Native provisioning of an empty receipt channel and its
 `ready-capability.json` descriptor is allowed, not a ready/Start request. The
 scenario crosses the existing second-precision guided-ID boundary between launches,
 retains three idle actors until supervisor shutdown, and does not certify the
-separate per-session Close UI. The fixture schedules events 250 ms after the RPC
-acknowledgment so real post-registration subscribers can observe settlement.
+separate per-session Close UI. The fixture defers initial settlement until the existing post-subscription
+`get_state` refresh, so real subscribers are attached without a fixed startup sleep.
+Later prompts settle immediately; finite-stream CLI fixtures settle at EOF.
 Always run owned `stop`, including after a failed scenario; never retry session-creating
 commands blindly. Inspect retained `prompt-smoke.jsonl`, launcher logs and captures
 on failure. Captured RPC/DOM/memory plus Git/channel evidence is stronger than a

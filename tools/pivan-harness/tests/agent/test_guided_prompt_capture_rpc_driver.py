@@ -66,6 +66,25 @@ class PromptCaptureTests(unittest.TestCase):
         for path in (self.run / "captures").rglob("*"):
             self.assertEqual(path.stat().st_mode & 0o077, 0)
 
+    def test_live_startup_settlement_waits_for_post_prompt_listener_snapshot(self):
+        # Earlier model/preference snapshots do not prove the event workflow attached.
+        result, events = self.invoke([
+            {"type": "get_state", "id": "preferences"},
+            {"type": "prompt", "id": "initial", "message": "one investment"},
+            {"type": "get_commands", "id": "unrelated"},
+            {"type": "get_state", "id": "listeners-attached"},
+            {"type": "prompt", "id": "follow-up", "message": "inert"},
+        ])
+        self.assertEqual(result, 0)
+        self.assertEqual([event["type"] for event in events[:4]], ["response"] * 4)
+        self.assertEqual(events[3]["id"], "listeners-attached")
+        self.assertEqual([event["type"] for event in events[4:7]],
+                         ["agent_start", "agent_end", "agent_settled"])
+        self.assertEqual(events[7]["id"], "follow-up")
+        self.assertEqual([event["type"] for event in events[8:]],
+                         ["agent_start", "agent_end", "agent_settled"])
+        self.assertEqual(len(self.records()), 2)
+
     def test_commands_are_inert_and_present_channel_stays_unchanged(self):
         channel = self.run / "channel"
         channel.mkdir()
