@@ -86,7 +86,7 @@ export function CockpitTimingBreakdown({
     const meaning = activity
       ? {
           wait: {
-            label: "Thinking / model wait",
+            label: "Model wait",
             hint: "Observed thinking and known model waits, including retries and compaction.",
           },
           stream: {

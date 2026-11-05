@@ -11,8 +11,18 @@ interface PiAnswer {
   outputMs: number;
   outputTokens: number | null;
 }
+interface PiTextOutput {
+  outputMs: number;
+  outputTokens: number | null;
+}
+interface PiTextSummary {
+  outputTokensSum: number;
+  outputMsSum: number;
+  rateMeasuredCount: number;
+}
 interface PiCallSummary {
   answer?: PiAnswerSummary;
+  text?: PiTextSummary;
   calls: number;
   retries: number;
   completed: number;
@@ -38,12 +48,13 @@ export interface PiCallStatistics {
 }
 
 export interface PiResponseMeasurement {
+  throughputBasis?: "textStream";
   generation?: number;
   sequence: number;
   attempt: number;
   phase: "idle" | "waiting" | "streaming" | "tools" | "retrying" | "compacting" | "unavailable";
   elapsedMs: number;
-  /** Present only for the corrected, matched non-thinking basis. */
+  /** Text-block elapsed time only when throughputBasis is textStream. */
   outputElapsedMs?: number;
   outputActive?: boolean;
   firstMs: number | null;
@@ -54,6 +65,7 @@ export interface PiResponseMeasurement {
     durationMs: number;
     outputTokens: number | null;
     answer?: PiAnswer | null;
+    text?: PiTextOutput | null;
   } | null;
   retryAttempt: number | null;
   retryDelayMs: number | null;
@@ -67,7 +79,10 @@ export interface PiResponseObservation {
 }
 
 const nonnegative = (value: unknown): value is number =>
-  typeof value === "number" && Number.isFinite(value) && value >= 0;
+  typeof value === "number" &&
+  Number.isFinite(value) &&
+  value >= 0 &&
+  value <= Number.MAX_SAFE_INTEGER;
 const optionalNumber = (value: unknown) => value === null || nonnegative(value);
 
 function validCallStatistics(value: PiCallStatistics): boolean {
@@ -113,6 +128,16 @@ function validCallStatistics(value: PiCallStatistics): boolean {
     (s.durationMeasuredCount > 0 || s.durationMsSum === 0) &&
     (s.rateMeasuredCount > 0 || (s.outputTokensSum === 0 && s.rateDurationMsSum === 0)) &&
     (s.rateMeasuredCount === 0 || s.rateDurationMsSum > 0) &&
+    (s.text === undefined ||
+      ([s.text.outputTokensSum, s.text.outputMsSum].every(nonnegative) &&
+        [s.text.outputTokensSum, s.text.outputMsSum].every((n) => n <= Number.MAX_SAFE_INTEGER) &&
+        Number.isSafeInteger(s.text.rateMeasuredCount) &&
+        s.text.rateMeasuredCount >= 0 &&
+        s.text.rateMeasuredCount <= Math.min(s.completed, s.durationMeasuredCount) &&
+        s.text.outputMsSum <= s.durationMsSum &&
+        (s.text.rateMeasuredCount > 0
+          ? s.text.outputMsSum > 0
+          : s.text.outputMsSum === 0 && s.text.outputTokensSum === 0))) &&
     (s.answer === undefined ||
       ([s.answer.firstMsSum, s.answer.outputTokensSum, s.answer.outputMsSum].every(
         (n) => nonnegative(n) && n <= Number.MAX_SAFE_INTEGER,
@@ -135,6 +160,7 @@ function validCallStatistics(value: PiCallStatistics): boolean {
 export function validResponseMeasurement(value: PiResponseMeasurement): boolean {
   return Boolean(
     value &&
+    (value.throughputBasis === undefined || value.throughputBasis === "textStream") &&
     (value.generation === undefined ||
       (Number.isSafeInteger(value.generation) && value.generation > 0)) &&
     Number.isSafeInteger(value.sequence) &&
@@ -149,9 +175,10 @@ export function validResponseMeasurement(value: PiResponseMeasurement): boolean 
       (nonnegative(value.outputElapsedMs) &&
         value.outputElapsedMs <= value.elapsedMs &&
         typeof value.outputActive === "boolean" &&
-        (value.firstMs === null
-          ? !value.outputActive && value.outputElapsedMs === 0
-          : value.outputElapsedMs <= value.elapsedMs - value.firstMs))) &&
+        (value.throughputBasis === "textStream" ||
+          (value.firstMs === null
+            ? !value.outputActive && value.outputElapsedMs === 0
+            : value.outputElapsedMs <= value.elapsedMs - value.firstMs)))) &&
     optionalNumber(value.firstMs) &&
     optionalNumber(value.lastMs) &&
     (value.firstMs === null || value.firstMs <= value.elapsedMs) &&
@@ -174,6 +201,11 @@ export function validResponseMeasurement(value: PiResponseMeasurement): boolean 
       (nonnegative(value.completed?.attempt) &&
         nonnegative(value.completed?.durationMs) &&
         optionalNumber(value.completed?.outputTokens) &&
+        (value.completed.text == null ||
+          (value.throughputBasis === "textStream" &&
+            nonnegative(value.completed.text.outputMs) &&
+            value.completed.text.outputMs <= value.completed.durationMs &&
+            optionalNumber(value.completed.text.outputTokens))) &&
         (value.completed.answer == null ||
           (optionalNumber(value.completed.answer.firstMs) &&
             (value.completed.answer.firstMs === null ||
@@ -205,8 +237,8 @@ export function responseMeasurementLabels(observation: PiResponseObservation, no
     const rate =
       clockValid &&
       m.outputActive === true &&
+      m.throughputBasis === "textStream" &&
       m.outputElapsedMs !== undefined &&
-      m.firstMs !== null &&
       tokens !== null &&
       outputElapsed > 0
         ? tokens / (Math.min(outputElapsed, 5000) / 1000)
@@ -215,9 +247,9 @@ export function responseMeasurementLabels(observation: PiResponseObservation, no
       hasLiveRate = true;
       labels.push({
         text: `Live ~${rate.toFixed(0)} tok/s`,
-        title: "Approximate non-thinking output speed over five seconds of output time.",
+        title: "Approximate text speed over five seconds of text-stream time.",
         detail:
-          "Approximate observed text/tool-argument tokens, offline cl100k BPE; recent five seconds of eligible output time. Thinking, model wait and tools are excluded on the same native receipt clock. Not provider compute speed.",
+          "Approximate text tokens, offline cl100k BPE; recent five seconds inside text start/end boundaries, including the first-chunk wait. Thinking and tools are excluded. Native receipt observation, not provider compute speed.",
       });
     }
     labels.push({
@@ -243,21 +275,21 @@ export function responseMeasurementLabels(observation: PiResponseObservation, no
   }
   if (hasLiveRate) return labels;
   const last = m.completed;
-  const answer = last?.answer;
+  const text = last?.text;
   const rate =
-    answer?.outputTokens != null && answer.outputMs > 0
-      ? answer.outputTokens / (answer.outputMs / 1000)
+    text?.outputTokens != null && text.outputMs > 0
+      ? text.outputTokens / (text.outputMs / 1000)
       : null;
   labels.push({
     text: `Last ${rate === null ? "—" : `~${rate.toFixed(0)} tok/s`}`,
     title:
       rate === null
         ? "Last response speed is unavailable."
-        : "Previous completed non-thinking output speed.",
+        : "Previous completed text-stream speed.",
     detail:
       rate === null
-        ? "Previous completed output speed unavailable: missing matched non-thinking tokens and positive output time. Legacy provider-combined rates are not reused."
-        : "Previous completed response: approximate observed text/tool-argument tokens divided by matching native output time. Excludes thinking, initial wait and tools; provider usage and billing remain separate.",
+        ? "Previous text speed unavailable: missing matched text tokens and positive text-stream time. Legacy combined rates are not reused."
+        : "Previous completed response: approximate text tokens divided by matching text start/end time, including the first-chunk wait. Excludes thinking and tools; provider usage and billing remain separate.",
   });
   return labels;
 }

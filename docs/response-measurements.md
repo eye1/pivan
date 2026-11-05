@@ -25,25 +25,29 @@ versus zero semantics change. Numeric updates do not announce help on every tick
   emits `turn_start` before request preparation; this is the observation start.
   Assistant `message_start` may occur only when provider streaming starts and is
   used for correlation, **not** to discard first-output wait.
-- `Live ~N tok/s` counts non-thinking text and tool-argument deltas using offline
+- `Live ~N tok/s` counts only matching `text_delta` text using offline
   cl100k BPE (`tiktoken-rs` 0.7, MIT). Its bundled vocabulary requires no runtime
   downloads. Different model tokenizers, hidden reasoning and fixed-block boundaries
   mean this is an approximation, never an exact provider token counter. Only one
   UTF-8-safe 4096-byte block is retokenized; sealed blocks retain counts, not content.
   The recent window is five seconds of eligible output time with 100ms cumulative-count
-  buckets (at most 53 samples including the baseline). Typed starts/ends, thinking and
-  exclusions close output intervals on the same native receipt clock; repeated same-subtype
-  deltas retain real within-output silence. Thinking/wait never dilutes this denominator.
+  buckets (at most 53 samples including the baseline). Matching `text_start` opens timing;
+  `text_end` closes it on the same native receipt clock. Time before the first chunk and
+  within-block silence count; gaps between blocks, thinking and tool arguments/execution do not.
+  Block indices prevent overlap/repeated boundaries from adding time. Missing, unmatched or
+  backwards boundaries invalidate the text estimate rather than infer an interval.
   While eligible output is active, silence ages/decays the numerator; neither
   final provider usage nor repeated accumulated tool previews enter it. The Session
   CLI shows Live only when this numeric estimate is available, including valid or
   rounded zero during silence; it never shows an empty `Live —` chip.
 - `Last ~N tok/s` is the **previous** completed response's approximate observed
-  text/tool-argument token count divided by matching positive eligible output time.
-  Thinking, initial wait and tools are excluded on both sides. Final provider-combined
+  text token count divided by summed matching positive text start/end intervals.
+  Initial turn wait before text_start, thinking and tools are excluded on both sides;
+  text_start-to-first-chunk wait is included. Final provider-combined
   output is never substituted for this numerator. Missing subtype/tokenizer/correlation
   evidence or positive output time yields `Last —`; measured zero remains zero.
-  Thinking-only attempts provide neither an answer rate nor a First sample. Last is shown
+  Thinking-only attempts provide neither a text rate nor a First sample. Tool arguments
+  can establish First without supplying text throughput. Last is shown
   only when numeric Live is unavailable (including waiting, excluded phases or
   invalid receipt-clock extrapolation). It returns with the same numeric/zero/
   unavailable value; hiding its chip does not discard completed measurement facts.
@@ -60,6 +64,11 @@ versus zero semantics change. Numeric updates do not announce help on every tick
   Only a credible subsequent `turn_start` restarts it. Tools/Retrying/Compacting
   replace current rates, not a fabricated zero. Generic retry is not rate limiting;
   the existing native diagnostic classifier supplies the explicit rate-limit flag.
+
+Same-millisecond or upstream-buffered receipt can provide no positive interval, so its
+rate is unavailable, not padded, capped or claimed as provider generation speed. A
+measured positive empty text block is known zero; missing evidence is not zero. Each
+block's token count is sealed separately, using the existing bounded estimator.
 
 ## Identity, ownership and ordering
 
@@ -166,11 +175,11 @@ duration to add. Total response time includes reliably observed finalized attemp
 regardless of success, stopping before tools, backoff, questions or compaction.
 It is not whole-session elapsed time.
 
-Output displays approximate observed non-thinking tokens divided by summed positive
-eligible output time of **exactly the same successful attempts**, not an average of
+Output displays approximate observed text tokens divided by summed positive
+matching text start/end time of **exactly the same successful attempts**, not an average of
 per-call rates. It uses the existing offline tokenizer, not final provider-combined
-usage. Thinking, initial wait, execution and exclusions do not enter the denominator;
-within-output silence does. Missing tokenizer/subtype evidence, nonpositive output
+usage. Text-start-to-first-chunk wait and within-block silence count. Thinking,
+arguments, execution and gaps between text blocks do not. Missing tokenizer/subtype evidence, nonpositive output
 time, failures and interruptions are ineligible. Known observed zero is distinct
 from missing. Billing/provider usage and original full-duration counters remain separate. Coverage counts for measured timings, first outputs and
 successful rates remain separately collected and validated; they are not displayed
@@ -188,9 +197,14 @@ start a fresh cycle. Repeated ordinal-free retry facts are conservatively one
 observed boundary until a reliable new cycle, rather than guessed extra retries.
 
 Native app-data `response-measurements/v1/` holds versioned atomic numeric snapshots
-(the directory name remains compatible; T1611 writes envelope v2 and reads strict v1
-legacy data). Corrected numeric `answer` records/summary have their own first sums/counts
-and observed output tokens/time; old aggregate fields are retained, not relabeled.
+(the directory name remains compatible). T1626 writes strict envelope v3 to
+`<identity-hash>.text.json`, leaving the legacy `<identity-hash>.json` bytes unchanged.
+It reads v3 first, or strict v1/v2 only when the prospective file is absent; corrupt or
+unsupported data never falls back or gets overwritten. Numeric `text` records/summary
+hold only the new text-only rates; `answer` retains independent corrected First and
+legacy combined rates, never used as a text-rate fallback. Legacy scalar totals beyond
+retained records survive. Older clients cannot misread the prospective filename;
+rollback does not transfer new text-only observations into legacy storage.
 Snapshots are keyed by a SHA-256 of canonical transcript path, workspace and bounded session-header
 ID. No transcript, UI preference or task-folder writes occur. Only explicit runtime
 saved-session associations trigger restore; paths/header/workspace, schema, byte and
@@ -496,7 +510,7 @@ retain 104px donuts and the original 120px treemap. Peer legends show durations 
 normalized percentages remain in accessible hover/focus tooltips, not beside labels.
 Both timing charts share one presentation sampler and either active disclosure
 pauses routine refreshes. The activity categories are:
-Tools = execution + supported argument generation; Thinking / model wait = known wait +
+Tools = execution + supported argument generation; Model wait = known wait +
 supported thinking; Messages = supported assistant text; Operator wait = completed
 exclusive waits. Unknown is the unfiltered Total remainder, including unsplit legacy
 stream and uncovered activity. Concurrent executions count once, not their summed tool
