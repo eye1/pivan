@@ -134,6 +134,8 @@ assert(shadow.at(-1).data.counts["allow:unknown:literal-binding-unresolved"] >= 
 const reviewedShadow = {
   calls: shadow.length,
   aggregate: shadow.at(-1).data,
+  comparisonElapsedMs: shadow.map((entry) => entry.data.elapsedMs),
+  maximumComparisonMs: Math.max(...shadow.map((entry) => entry.data.elapsedMs)),
   disposition:
     "Four static supported calls permitted; unsupported format and unbound late alias remained advisory unknown; all six retained baseline execution.",
 };
