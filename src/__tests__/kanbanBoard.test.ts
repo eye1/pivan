@@ -392,6 +392,99 @@ describe("kanbanBoard derivation", () => {
     expect(card?.overlays.projectionOnly).toBe(true);
   });
 
+  it.each(["T1625", "T1626", "T1627", "T1628", "T0282"])(
+    "does not derive QA failure for incident %s from shared policy prose",
+    (id) => {
+      const task = makeTaskSummary({
+        id,
+        kanban: makeKanbanMetadata({
+          handoffResumePrompt:
+            "Missing/unknown/contradictory setup, live contradictions, failed guardrails and real provider/review/protection refusals remain gates.",
+        }),
+      });
+      const [card] = deriveKanbanCards([makeEpicSummary({ tasks: [task] })]);
+      expect(card.overlays.qaFailed).toBe(false);
+    },
+  );
+
+  it.each([
+    "QA failed",
+    " Validation   failed ",
+    "Failed guardrail",
+    "Failed guardrail — Needs operator",
+  ])("recognizes supported current failure state %s", (substate) => {
+    const task = makeTaskSummary({ kanban: makeKanbanMetadata({ substate }) });
+    const [card] = deriveKanbanCards([makeEpicSummary({ tasks: [task] })]);
+    expect(card.overlays.qaFailed).toBe(true);
+  });
+
+  it.each([
+    "No QA failed result",
+    'Historical "QA failed"',
+    "Not a failed guardrail",
+    "Validation failed previously",
+    "CI failed",
+  ])("does not treat descriptive substate %s as current QA failure", (substate) => {
+    const task = makeTaskSummary({ kanban: makeKanbanMetadata({ substate }) });
+    const [card] = deriveKanbanCards([makeEpicSummary({ tasks: [task] })]);
+    expect(card.overlays.qaFailed).toBe(false);
+  });
+
+  it.each(["passed", "skipped", "running", "not-required", "needs-operator"] as const)(
+    "does not infer failure from descriptive fields with guardrail status %s",
+    (status) => {
+      const prose = 'No "test failed" or smoke failed; historical failed guardrails.';
+      const task = makeTaskSummary({
+        kanban: makeKanbanMetadata({
+          handoffNextAction: prose,
+          handoffResumePrompt: prose,
+          handoffEvidence: prose,
+          warnings: [prose],
+          pushback: {
+            failedCheck: prose,
+            observed: prose,
+            expected: prose,
+            repro: prose,
+            evidence: prose,
+            returnCriteria: prose,
+          },
+          guardrails: [
+            makeKanbanGuardrail({
+              status,
+              label: prose,
+              group: prose,
+              evidence: prose,
+              reason: prose,
+              command: prose,
+            }),
+          ],
+          historicalExecutionEvidence: [{ field: "failure", value: prose, reason: prose }],
+        }),
+      });
+      const [card] = deriveKanbanCards([makeEpicSummary({ tasks: [task] })]);
+      expect(card.overlays.qaFailed).toBe(false);
+      expect(card.task.kanban?.historicalExecutionEvidence).toHaveLength(1);
+    },
+  );
+
+  it("keeps missing metadata and actual running failed guardrails distinct", () => {
+    const tasks = [
+      makeTaskSummary({ id: "T0010", kanban: null }),
+      makeTaskSummary({
+        id: "T0011",
+        kanban: makeKanbanMetadata({
+          substate: "Running",
+          handoffEvidence: "Everything passed",
+          guardrails: [makeKanbanGuardrail({ status: "failed", label: "Passed" })],
+        }),
+      }),
+    ];
+    const cards = deriveKanbanCards([makeEpicSummary({ tasks })]);
+    expect(cards.find((card) => card.task.id === "T0010")?.overlays.qaFailed).toBe(false);
+    expect(cards.find((card) => card.task.id === "T0011")?.overlays.qaFailed).toBe(true);
+    expect(cards.find((card) => card.task.id === "T0011")?.overlays.running).toBe(true);
+  });
+
   it("derives richer guardrail state overlays", () => {
     const [card] = deriveKanbanCards([
       {
