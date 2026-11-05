@@ -1,6 +1,6 @@
 # rh-task helper — task-state sweep
 
-Run before switching tasks, ending a session, releasing a lock, after significant plan/scope decisions, and first in task close. Read current task state before writing; persist deltas, then verify/sync as applicable. These helper instructions may be reused under the runtime/AGENTS guidance-reuse rule when usable and unchanged; Resume alone does not require rereading them. Missing/changed/uncertain guidance still needs a genuine read. Reuse never skips this sweep or fresh mutable task/control checks.
+Run before task switches, session end, lock release, after significant plan/scope decisions, and first in close. Read current task/control truth, persist deltas, verify/sync. Reuse these instructions under [the guidance-reuse rule](SKILL.md#reusing-loaded-guidance), never the sweep or mutable checks.
 
 ## 0. Friction + learning scan (mandatory)
 
@@ -92,7 +92,7 @@ For requested executable-chain creation/link changes, first read the active epic
 
 ## 3. Independent lifecycle, worker and delivery facts
 
-Apply [Delivery before agent completion](SKILL.md#delivery-before-agent-completion): all required delivery PRs must be confirmed merged before ordinary agent close; only explicit operator acceptance permits this particular unfinished delivery. Pending feature CI leaves the task unfinished, not merge work checked off; keep foreground ownership through useful bounded task-ci-wait observations and checked merge under rh-task's unified run contract. Record actual worker/test/provider outcomes separately from the operator/session's completion judgment. Do not infer failure, approval or merge from handoff prose, percentages or a report selector. Preserve open PRs, red CI/history, monitoring and pending next actions with an explicit disposition; completion must not silently discard them or rewrite a worker to `succeeded`.
+Apply [Delivery before agent completion](SKILL.md#delivery-before-agent-completion) and the [foreground delivery contract](SKILL.md#unified-run-contract): all agreed PRs merged before ordinary close, unless the operator explicitly accepts this particular unfinished delivery. Pending feature CI stays unfinished; retain useful bounded observation/checked-merge ownership. Record worker/test/provider facts separately from lifecycle judgment. Prose, percentages and reports imply no approval/merge/success; preserve open PRs, red history, monitoring and pending dispositions, never rewrite a worker to `succeeded`.
 
 For optional read-only structural diagnostics:
 
@@ -102,7 +102,7 @@ pivan-harness kanban-terminal-state --soft-exit <task-path> [--pr-json <workspac
 
 This is not mandatory state-transition admission. With the attributed-completion capability, legacy `RESULT: close-eligible` means supported lifecycle/handoff shape, never approval or sufficient engineering evidence. `safe-to-continue` is not a worker-start grant; structural `failed` describes an unsupported/unreadable input, not failed tests. Supplied PR JSON is optional scratch observation. Optional evidence/readiness tools validate their own reports only; missing, damaged, stale or adverse reports do not block ordinary lifecycle operations.
 
-Engineering judgment still requires appropriate validation, useful diagnosis and truthful limitations. Pending/cancelled/unavailable hosted coverage is not green; real protection/check/review/credential restrictions still constrain delivery. Existing background merge/start controls, native settlement, Stop/Pause and resource ownership remain independent. A notification or Done status never grants repair, successor launch, merge or deletion. Follow `task-lifecycle.md` for explicit attributed close and partial-effect handling; report an older installed participant's limitations without evasion.
+Validation/diagnosis and truthful limits remain required; pending/cancelled/unavailable is not green. Protection/check/review/credentials, native settlement, Stop/Pause and resource controls remain independent. Notifications/Done grant no repair/start/merge/deletion. Read `task-lifecycle.md` for close/partial effects; report installed limitations without evasion.
 
 ## 4. Sync generated progress
 
