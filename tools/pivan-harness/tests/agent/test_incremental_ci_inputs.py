@@ -77,6 +77,19 @@ def test_matrix_children_follow_exact_reviewed_frontend_topology(version, names,
         assert coverage.matrix_obligation_checks(query, request, success, checks, False) == expected
 
 
+def test_pre_python_gate_three_shard_history_is_not_reinterpreted():
+    previous = coverage.SUPPORTED_INPUT_VERSIONS[-1]
+    assert previous['.github/workflows/ci.yaml'] == '644bc925d9a3c6de2a73d10441ce163efa4ea508'
+    assert coverage.frontend_checks(previous) == coverage.FRONTEND
+    old = tree({**previous, 'src/App.tsx': 'same'})
+    new = tree({'src/App.tsx': 'same'})
+    def query(args):
+        return old if '/before?' in args[1] else new
+    # Adding the classification gate never inherits an earlier run's green.
+    for name in (*coverage.FRONTEND, *coverage.HARNESS_CHECKS, 'Required CI'):
+        assert not coverage.unchanged_inputs(query, REPO, 'before', 'after', name)
+
+
 def test_reviewed_version_requires_the_available_packaged_classifier(monkeypatch):
     raw = tree({})
     monkeypatch.setattr(coverage, "_blob", "unavailable-classifier")

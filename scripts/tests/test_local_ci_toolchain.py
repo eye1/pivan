@@ -34,6 +34,7 @@ failures = {
     "backend-unittest": ("python3", ["-m", "unittest", "scripts.tests.test_rust_backend_guardrails"], 43),
     "frontend-tests": ("npm", ["test"], 44),
     "app-build": ("npm", ["fixture-app-build", "--bundles", "app"], 45),
+    "python-analysis": ("python3", ["scripts/check_python_dead_code.py"], 46),
 }
 for failure in scenario.split(","):
     if failure in failures:
@@ -407,6 +408,17 @@ class TestLocalCiToolchain(unittest.TestCase):
         ])
         self.assertIn("profile passed (full)", output)
 
+    def test_python_analysis_runs_once_and_failure_blocks_expensive_delivery(self):
+        for profile in ("frontend", "rust", "harness", "full"):
+            with self.subTest(profile=profile):
+                output = self.run_ci(profile=profile, scenario="python-analysis", success=False)
+                scans = [c for c in self.commands() if c['args'] == ['scripts/check_python_dead_code.py']]
+                self.assertEqual(len(scans), 1)
+                self.assertEqual(self.last_result.returncode, 46)
+                self.assertIn("stage=Python dead code", output)
+                self.assertFalse(any(c['name'] in ('npm', 'cargo', 'rustup') for c in self.commands()))
+                (self.root / "commands.jsonl").unlink()
+
     def test_declared_stages_match_dispatch_and_keep_profiles_isolated(self):
         for tier, profiles in (("fast", FAST_STAGES), ("final", FINAL_STAGES)):
             for profile, expected in profiles.items():
@@ -415,6 +427,8 @@ class TestLocalCiToolchain(unittest.TestCase):
                 with self.subTest(profile=profile, tier=tier):
                     output = self.run_ci(profile=profile, tier=tier)
                     stages = re.findall(r"^━━━ (.*?) ━━━$", output, re.M)
+                    if tier == "final" and profile not in ("none", "exempt"):
+                        expected = ("Python dead code",) + expected
                     self.assertEqual(stages, ["Classification", *expected])
                     checks = self.selected_checks()
                     self.assertEqual(len(checks), len(set(checks)), checks)

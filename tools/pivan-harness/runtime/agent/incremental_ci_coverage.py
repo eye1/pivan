@@ -18,7 +18,7 @@ import remote_ci_attempts as attempts
 # conditional expressions, dependencies and the classifier's fail-closed policy.
 SUPPORTED_INPUTS = {
     "scripts/ci_path_classifier.py": "e76ddf956bbb585af5d5b9f1f049a3fa1332efbb",
-    ".github/workflows/ci.yaml": "644bc925d9a3c6de2a73d10441ce163efa4ea508",
+    ".github/workflows/ci.yaml": "036341a57ee3af4afdb64748f6667287289ec1db",
     "scripts/harness_test_batches.py": "6773195f88336053662ccabd060d8c51d1840f03",
 }
 # Preserve both pre-batch workflow versions for frozen provider facts. The new
@@ -53,6 +53,12 @@ SUPPORTED_INPUT_VERSIONS = (
         ".github/workflows/ci.yaml": "6b7557c03404cc979ddc320be64091d9f959aaf1",
         "scripts/harness_test_batches.py": "6773195f88336053662ccabd060d8c51d1840f03",
     },
+    # Pre-Python-ratchet three-shard version stays readable as historical fact.
+    {
+        "scripts/ci_path_classifier.py": "e76ddf956bbb585af5d5b9f1f049a3fa1332efbb",
+        ".github/workflows/ci.yaml": "644bc925d9a3c6de2a73d10441ce163efa4ea508",
+        "scripts/harness_test_batches.py": "6773195f88336053662ccabd060d8c51d1840f03",
+    },
 )
 _CLASSIFIER = Path(__file__).with_name("ci_path_classifier.py")
 _content = _CLASSIFIER.read_bytes()
@@ -74,8 +80,9 @@ FRONTEND = tuple(f"Frontend Tests (Vitest {index}/3)" for index in (1, 2, 3))
 
 def frontend_checks(tree):
     """Select concrete historical members only after complete_tree binds a version."""
-    return (FRONTEND if tree[".github/workflows/ci.yaml"] == SUPPORTED_INPUTS[".github/workflows/ci.yaml"]
-            else LEGACY_FRONTEND)
+    return (FRONTEND if tree[".github/workflows/ci.yaml"] in {
+        SUPPORTED_INPUTS[".github/workflows/ci.yaml"], "644bc925d9a3c6de2a73d10441ce163efa4ea508",
+    } else LEGACY_FRONTEND)
 
 
 DOMAINS = {

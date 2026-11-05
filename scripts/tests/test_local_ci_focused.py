@@ -167,7 +167,7 @@ class TestStageTimings(unittest.TestCase):
 
     def test_success_and_exempt_timings_preserve_stage_enrollment(self):
         expected = [
-            "Initialization", "Classification", "Rust final prerequisites",
+            "Initialization", "Classification", "Python dead code", "Rust final prerequisites",
             "Tool availability", "Rust format", "Rust backend guardrails",
             "Rust clippy", "Rust build", "Rust tests", "cargo-udeps",
             "Release-note fragments",

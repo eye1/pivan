@@ -149,6 +149,8 @@ class LocalCiDecision:
                 index = stages.index("Tool availability") + 1
                 stages = stages[:index] + ("npm dependencies",) + stages[index:]
             stages += ("Tauri app build (no raw DMG)",)
+        if tier == "final" and self.required:
+            stages = ("Python dead code",) + stages
         return (("Scaffold ownership",) + stages) if has_scaffold_changes(self.files) else stages
 
     def to_payload(self, tier: str) -> dict[str, object]:

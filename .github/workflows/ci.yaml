@@ -48,6 +48,17 @@ jobs:
         run: |
           python3 scripts/ci_path_classifier.py --push \
             --github-output "$GITHUB_OUTPUT" --summary "$GITHUB_STEP_SUMMARY"
+      - uses: actions/setup-python@v6
+        if: ${{ steps.classify.outputs.full_ci == 'true' }}
+        with:
+          python-version: "3.12"
+      - name: Install pinned Python analysis tool
+        if: ${{ steps.classify.outputs.full_ci == 'true' }}
+        run: |
+          python3 -m pip --isolated --disable-pip-version-check install --only-binary=:all: --no-deps -r scripts/python-dead-code-requirements.txt
+      - name: Python production dead code
+        if: ${{ steps.classify.outputs.full_ci == 'true' }}
+        run: python3 scripts/check_python_dead_code.py
 
   scaffold-integrity:
     name: Scaffold ownership
@@ -146,7 +157,7 @@ jobs:
           python-version: "3.12"
       - name: Install pinned harness test dependencies
         run: |
-          python3 -m pip --isolated --disable-pip-version-check install --only-binary=:all: --no-deps -r scripts/pivan-python-requirements.txt
+          python3 -m pip --isolated --disable-pip-version-check install --only-binary=:all: --no-deps -r scripts/pivan-python-requirements.txt -r scripts/python-dead-code-requirements.txt
       - name: Compatible Git for isolated fixtures
         run: bash scripts/prepare-ci-git.sh "$RUNNER_TEMP/pivan-test-git" "$GITHUB_PATH"
       - name: Runner capacity
@@ -173,7 +184,7 @@ jobs:
           python-version: "3.12"
       - name: Install pinned harness test dependencies
         run: |
-          python3 -m pip --isolated --disable-pip-version-check install --only-binary=:all: --no-deps -r scripts/pivan-python-requirements.txt
+          python3 -m pip --isolated --disable-pip-version-check install --only-binary=:all: --no-deps -r scripts/pivan-python-requirements.txt -r scripts/python-dead-code-requirements.txt
       - name: Compatible Git for isolated fixtures
         run: bash scripts/prepare-ci-git.sh "$RUNNER_TEMP/pivan-test-git" "$GITHUB_PATH"
       - name: Runner capacity

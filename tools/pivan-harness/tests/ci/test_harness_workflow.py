@@ -59,6 +59,41 @@ def test_scaffold_integrity_enrollment_is_independent_of_heavyweight_domains():
     assert integrity < script.index('if [ "$applicable" != "true" ]')
 
 
+def test_python_dead_code_gate_enrolls_once_at_authoritative_failure_boundary():
+    text = WORKFLOW.read_text()
+    classify = text.split("  classify-changes:", 1)[1].split("  scaffold-integrity:", 1)[0]
+    assert text.count("run: python3 scripts/check_python_dead_code.py") == 1
+    for step in ("Install pinned Python analysis tool", "Python production dead code"):
+        block = classify.split(f"      - name: {step}", 1)[1].split("      - ", 1)[0]
+        assert "steps.classify.outputs.full_ci == 'true'" in block
+        assert "continue-on-error" not in block
+        if step == "Install pinned Python analysis tool":
+            # The trailing colon in --only-binary=:all: is invalid in a plain
+            # YAML scalar before whitespace. Keep the pip command literal.
+            assert "run: |\n          python3 -m pip " in block
+    assert classify.index("id: classify") < classify.index("Python production dead code")
+    assert "python-version: \"3.12\"" in classify
+    assert "scripts/python-dead-code-requirements.txt" in classify
+    # Existing verdict already refuses failed classification; no new job/context.
+    required = (ROOT / "scripts/required_ci.py").read_text()
+    assert '"classify-changes"' in required
+    from scripts.ci_path_classifier import classify_paths
+    for path in ("scripts/check-rust-backend-guardrails.py", "src-tauri/new.py",
+                 "tools/pivan-harness/cli.py", "scripts/python-dead-code.json",
+                 "scripts/python-dead-code-requirements.txt", "unknown/new.py"):
+        assert classify_paths([path]).full_ci
+    assert not classify_paths(["docs/guide.md"]).full_ci
+    assert not classify_paths(["release-notes/unreleased/example.md"]).full_ci
+    local = LOCAL_FULL_CI.read_text()
+    assert local.count("python3 scripts/check_python_dead_code.py") == 1
+    section = local.split('if [ "$TIER" = "final" ]; then', 1)[1].split("fi", 1)[0]
+    assert "python3 scripts/check_python_dead_code.py" in section
+    for batch in (1, 2):
+        job = text.split(f"  harness-batch-{batch}:", 1)[1].split("\n  harness-", 1)[0]
+        assert "-r scripts/python-dead-code-requirements.txt" in job
+    assert "-r scripts/python-dead-code-requirements.txt" in NIGHTLY_WORKFLOW.read_text()
+
+
 def test_pivan_ci_owns_portable_harness_tests():
     text = WORKFLOW.read_text()
 

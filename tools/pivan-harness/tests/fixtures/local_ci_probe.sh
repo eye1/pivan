@@ -18,6 +18,7 @@ case "$scenario:$name:$*" in
   *backend-unittest*:python3:'-m unittest scripts.tests.test_rust_backend_guardrails') echo 'intentional backend-unittest failure' >&2; exit 43 ;;
   *frontend-tests*:npm:test) echo 'intentional frontend-tests failure' >&2; exit 44 ;;
   *app-build*:npm:'fixture-app-build --bundles app') echo 'intentional app-build failure' >&2; exit 45 ;;
+  *python-analysis*:python3:scripts/check_python_dead_code.py) echo 'intentional python-analysis failure' >&2; exit 46 ;;
 esac
 case "$name" in
   python3)
