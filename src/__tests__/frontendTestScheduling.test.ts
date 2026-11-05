@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import type { TestSpecification, Vitest } from "vitest/node";
 import FrontendSequencer, { estimatedSeconds } from "../../tooling/vitest-sequencer";
 
-function partition(names: string[], index: number, count = 2, root = "/checkout") {
+function partition(names: string[], index: number, count = 3, root = "/checkout") {
   const sequencer = new FrontendSequencer({ config: { root, shard: { index, count } } } as Vitest);
   const files = names.map(
     (name) =>
@@ -29,12 +29,13 @@ describe("frontend cost-aware distribution", () => {
       "EditorArea.test.tsx",
       ...Array.from({ length: 120 }, (_, index) => `new-${index}.test.tsx`),
     ];
-    const batches = await Promise.all([partition(names, 1), partition(names, 2)]);
+    const batches = await Promise.all([1, 2, 3].map((index) => partition(names, index)));
+    expect(batches.every((batch) => batch.length > 0)).toBe(true);
     expect(new Set(batches.flat()).size).toBe(names.length);
     expect(batches.flat()).toHaveLength(names.length);
     expect(batches.flat().sort()).toEqual(names.map((name) => `/src/__tests__/${name}`).sort());
-    for (const index of [1, 2]) {
-      expect(await partition([...names].reverse(), index, 2, "/other checkout")).toEqual(
+    for (const index of [1, 2, 3]) {
+      expect(await partition([...names].reverse(), index, 3, "/other checkout")).toEqual(
         batches[index - 1],
       );
     }
@@ -44,7 +45,7 @@ describe("frontend cost-aware distribution", () => {
         0,
       ),
     );
-    expect(Math.abs(loads[0] - loads[1])).toBeLessThan(1.2);
+    expect(Math.max(...loads) - Math.min(...loads)).toBeLessThan(1.2);
   });
 
   it("does not fabricate work for empty shards and supports Vitest's shard count", async () => {
@@ -140,7 +141,8 @@ it("actual CLI keeps default-full/new-file enrollment, isolation, cleanup and fa
       };
     };
     expect(execute().numPassedTests).toBe(5);
-    const shards = [execute("--shard=1/2"), execute("--shard=2/2")];
+    const shards = [1, 2, 3].map((index) => execute(`--shard=${index}/3`));
+    expect(shards.every((shard) => shard.numPassedTests > 0)).toBe(true);
     expect(shards.reduce((sum, shard) => sum + shard.numPassedTests, 0)).toBe(5);
     const names = shards.flatMap((shard) => shard.testResults.map((spec) => spec.name));
     expect(names.sort()).toEqual(full.map((spec) => spec.file).sort());
