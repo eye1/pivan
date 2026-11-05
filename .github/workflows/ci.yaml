@@ -54,7 +54,8 @@ jobs:
           python-version: "3.12"
       - name: Install pinned Python analysis tool
         if: ${{ steps.classify.outputs.full_ci == 'true' }}
-        run: python3 -m pip --isolated --disable-pip-version-check install --only-binary=:all: --no-deps -r scripts/python-dead-code-requirements.txt
+        run: |
+          python3 -m pip --isolated --disable-pip-version-check install --only-binary=:all: --no-deps -r scripts/python-dead-code-requirements.txt
       - name: Python production dead code
         if: ${{ steps.classify.outputs.full_ci == 'true' }}
         run: python3 scripts/check_python_dead_code.py

@@ -18,7 +18,7 @@ import remote_ci_attempts as attempts
 # conditional expressions, dependencies and the classifier's fail-closed policy.
 SUPPORTED_INPUTS = {
     "scripts/ci_path_classifier.py": "e76ddf956bbb585af5d5b9f1f049a3fa1332efbb",
-    ".github/workflows/ci.yaml": "8c1033c143d7643b5294d5c106510f30a3cd0266",
+    ".github/workflows/ci.yaml": "036341a57ee3af4afdb64748f6667287289ec1db",
     "scripts/harness_test_batches.py": "6773195f88336053662ccabd060d8c51d1840f03",
 }
 # Preserve both pre-batch workflow versions for frozen provider facts. The new

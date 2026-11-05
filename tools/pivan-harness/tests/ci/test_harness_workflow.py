@@ -67,6 +67,10 @@ def test_python_dead_code_gate_enrolls_once_at_authoritative_failure_boundary():
         block = classify.split(f"      - name: {step}", 1)[1].split("      - ", 1)[0]
         assert "steps.classify.outputs.full_ci == 'true'" in block
         assert "continue-on-error" not in block
+        if step == "Install pinned Python analysis tool":
+            # The trailing colon in --only-binary=:all: is invalid in a plain
+            # YAML scalar before whitespace. Keep the pip command literal.
+            assert "run: |\n          python3 -m pip " in block
     assert classify.index("id: classify") < classify.index("Python production dead code")
     assert "python-version: \"3.12\"" in classify
     assert "scripts/python-dead-code-requirements.txt" in classify
