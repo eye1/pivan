@@ -332,6 +332,48 @@ describe.each(["direct", "compiled asset"] as const)("input provenance — %s", 
     },
   );
 
+  it("routes the bounded Optimize CI investment contract only when selected", async () => {
+    const intake: GuidedCreateTaskIntake = {
+      idea: "Use prior findings; spend one small investment. {{literal}}",
+      category: "optimize-ci",
+      target: custom.target,
+    };
+    expect(validateGuidedCreateTaskIntake(intake, workspace).valid).toBe(true);
+    expect(validateGuidedCreateTaskIntake({ ...intake, idea: " " }, workspace).valid).toBe(false);
+    expect(guidedCreateTaskCategorySpec(intake.category)?.requiresFrictionLookback).not.toBe(true);
+    const prompt = await render(intake);
+    const { template, operator } = sections(prompt);
+    expect(literalPayload(template, "End of original template/type guidance.")).toBe(
+      guidedCreateTaskCategoryGuidance(intake),
+    );
+    expect(literalPayload(operator, "End of operator additions.")).toBe(intake.idea);
+    // Selected semantics, not an exhaustive prose snapshot or a speed benchmark.
+    for (const safeguard of [
+      "trustworthy prior task findings",
+      "one coherent, independently verifiable and reversible investment",
+      "normal no-task outcome",
+      "bounded telemetry/profiling",
+      "not a mandatory outcome of every investment",
+      "not summed worker time or only the fastest job",
+      "mixed, deleted or renamed inputs",
+      "ongoing absence/security invariants",
+      "not every historical test",
+      "distinct from deleting failing tests to obtain green",
+      "No protection/failed-guardrail bypass",
+    ])
+      expect(template).toContain(safeguard);
+    expect(prompt).not.toContain("Autostart implementation — captured operator opt-in");
+    for (const category of [
+      "general",
+      ...GUIDED_CREATE_TASK_CATEGORIES.map((spec) => spec.id),
+    ] as const) {
+      if (category === "optimize-ci") continue;
+      const other = await render({ ...intake, category, frictionLookbackSessions: 5 });
+      expect(other).not.toContain("Category-specific analysis: Optimize CI");
+      expect(other).not.toContain("each total CI run within five minutes");
+    }
+  });
+
   it("retains image-only absence, attachment safety and independently opted-in handoff tails", async () => {
     const prompt = await render({
       ...custom,

@@ -11,6 +11,7 @@ export const GUIDED_CREATE_TASK_REQUIRED_CONTRACT = [
   "Relevant repos/files/docs/epics/tasks analyzed",
   "Duplicate/overlap check against existing tasks",
   "Implementation constraints from epic/docs/code analysis",
+  "For UI-affecting work, discover and read applicable repository UI design/copy guidance before finalizing. Choose the smallest clear presentation for what the operator needs to understand/do; carry proportionate presentation, relevant state, accessibility and consequential-limitation decisions into the existing plan/technical packet. Do not add a mandatory UI form or impose another product's policy on non-UI work or repositories without that guidance.",
   "Open assumptions explicitly listed with resolutions, or explicitly marked unavailable with why",
   "No unresolved material ambiguity, duplicate/overlap uncertainty, policy gate, or high-impact scope concern remains before ticket creation",
 ] as const;

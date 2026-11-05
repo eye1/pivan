@@ -1703,6 +1703,16 @@ describe("EditorArea component", () => {
     );
     expect(taskTypeInput).toHaveValue("improve documentation");
 
+    fireEvent.click(taskTypeInput);
+    fireEvent.change(taskTypeInput, { target: { value: "optimize" } });
+    const optimizeList = await screen.findByRole("listbox", { name: "Task type options" });
+    expect(within(optimizeList).getAllByRole("option")).toHaveLength(1);
+    fireEvent.click(within(optimizeList).getByRole("option", { name: "Optimize CI" }));
+    expect(taskTypeInput).toHaveValue("Optimize CI");
+    expect(categoryHelp).toHaveTextContent("Choose one evidence-led CI investment");
+    expect(within(dialog).queryByLabelText("Recent AI session lookback")).toBeNull();
+    expect(screen.getByRole("button", { name: "Proceed" })).toBeDisabled();
+
     fireEvent.click(epicInput);
     const epicList = await screen.findByRole("listbox", { name: "Epic options" });
     expect(

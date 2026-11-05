@@ -53,6 +53,10 @@ prereads remain binding until their owner deliberately updates them; no historic
 
 ## Required delivery sections
 
+Before finalizing UI-affecting plans, read [UI design and copy](product-overview.md#ui-design-and-copy)
+and carry proportionate presentation intent into the existing plan/technical packet.
+Use the same guidance and packet intent during UI implementation and review.
+
 For repository changes read [preparation](development-testing.md#prepare-a-checkout),
 [validation](development-testing.md#validation) through adaptive examples (CI internals
 are conditional), and [proposing a change](development-testing.md#propose-a-change).
@@ -120,7 +124,7 @@ delivery does not install behavior or authorize operator-app restart.
 
 Code changes first read codebase [Source map](agent-codebase-guide.md#source-map), [Frontend ownership](agent-codebase-guide.md#frontend-feature-ownership), [Ownership rules](agent-codebase-guide.md#ownership-rules). Pure docs/CI/release omit unrelated frontend reads. Then select below; inspect actual implementations and matching tests, not filenames alone.
 
-- **Presentation:** matching [feature boundary](frontend-feature-boundaries.md) and linked specialist contract if behavior/lifetime changes. Inventory: `tooling/frontend-ownership.json`; component tests: `src/__tests__/`.
+- **Presentation:** [UI design and copy](product-overview.md#ui-design-and-copy) for planning, implementation and rendered review; matching [feature boundary](frontend-feature-boundaries.md) and linked specialist contract if behavior/lifetime changes. Inventory: `tooling/frontend-ownership.json`; component tests: `src/__tests__/`.
 - **State/selectors/thunks/controlled views:** [Quick rules](state-architecture.md#quick-rules-for-state-touching-agents), [A10–A15](state-architecture.md#architecture-rules-a10-a15), matching feature; as applicable [Selectors](state-architecture.md#selectors), [Action naming](state-architecture.md#action-naming-and-cross-slice-reactions), [Testing](state-architecture.md#testing-strategy), [checklist](state-architecture.md#adding-or-changing-state-checklist). Start `src/store/store.ts`, feature state and reducer/selector/thunk tests.
 - **Persistence/editor:** [localStorage](state-architecture.md#localstorage-persistence), [Editor rule](state-architecture.md#editor-content-rule), [Editor boundary](state-architecture.md#editor-document-boundary) as applicable. `src/store/slices/uiPrefsSlice.ts`, `src/features/editor/`, `src/__tests__/tabsSlice.test.ts`.
 - **Watcher/native sync:** state routes plus [Backpressure](state-architecture.md#side-effects-and-event-backpressure), [Watcher facts](state-architecture.md#file-watcher-facts), [Git](state-architecture.md#git-workflow-boundary)/[Workspace](state-architecture.md#workspace-browsing-boundary); event intro, unsupported paths, [Watcher refresh](integration-event-sources.md#file-watcher-artifact-and-git-metadata-refresh), [Native sync](integration-event-sources.md#native-git-sync), [Sources](integration-event-sources.md#on-demand-sources-browser). `src/app/events/fileWatcher.ts`, `src/features/workspace/domain/fileWatcherRoutes.ts`, `src-tauri/src/file_watcher.rs`, `src-tauri/src/git_ops.rs`, `src/__tests__/fileWatcherListener.test.ts`.
