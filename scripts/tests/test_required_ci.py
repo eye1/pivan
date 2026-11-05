@@ -1,0 +1,199 @@
+"""Behavioral completion and wiring contracts for the repository CI verdict."""
+import copy
+import itertools
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import unittest
+
+from scripts import required_ci as ci
+from scripts.ci_path_classifier import classify_paths
+
+ROOT = Path(__file__).resolve().parents[2]
+HEAD = "a" * 40
+
+
+def fixture(paths):
+    outputs = classify_paths(paths).as_github_outputs()
+    needs = {"classify-changes": {"result": "success", "outputs": outputs}}
+    jobs = [{"name": "Classify changed paths", "status": "completed", "conclusion": "success"}]
+    for dependency, (flag, names) in ci.DEPENDENCIES.items():
+        result = "success" if outputs[flag] == "true" else "skipped"
+        needs[dependency] = {"result": result, "outputs": {}}
+        jobs.extend({"name": name, "status": "completed", "conclusion": result} for name in names)
+    for identity, job in enumerate(jobs, 1):
+        job.update(id=identity, run_id=42, run_attempt=2, head_sha=HEAD)
+    return needs, jobs
+
+
+def evaluate(needs, jobs):
+    return ci.verdict(needs, jobs, run_id=42, attempt=2, head=HEAD)
+
+
+class RequiredCiTests(unittest.TestCase):
+    def test_all_domain_and_conditional_combinations(self):
+        paths = ("src/App.tsx", "src-tauri/src/lib.rs", "tools/pivan-harness/cli.py",
+                 "src-tauri/workspace-scaffold/AGENTS.md", "release-notes/unreleased/T1605.md")
+        for choices in itertools.product((False, True), repeat=len(paths)):
+            with self.subTest(choices=choices):
+                needs, jobs = fixture([path for path, chosen in zip(paths, choices) if chosen] or ["README.md"])
+                result = evaluate(needs, jobs)
+                self.assertEqual(result["state"], "success")
+                inactive = {job["name"] for job in jobs if job["conclusion"] == "skipped"}
+                self.assertEqual(set(result["notApplicable"]), inactive)
+        # A metadata-only classification is not docs-only and still requires classification.
+        needs, jobs = fixture(["README.md"])
+        needs["classify-changes"]["outputs"].update(docs_only="false", release_metadata_only="true")
+        self.assertEqual(evaluate(needs, jobs)["state"], "success")
+
+    def test_every_applicable_job_must_be_present_unambiguous_and_successful(self):
+        original_needs, original_jobs = fixture([".github/workflows/ci.yaml", "release-notes/unreleased/T1605.md",
+                                                 "src-tauri/workspace-scaffold/AGENTS.md"])
+        for target in original_jobs:
+            for fault in ("missing", "duplicate", "failure", "cancelled", "skipped", "neutral", "timed_out", "pending"):
+                with self.subTest(job=target["name"], fault=fault):
+                    jobs = copy.deepcopy(original_jobs)
+                    job = next(item for item in jobs if item["name"] == target["name"])
+                    if fault == "missing":
+                        jobs.remove(job)
+                    elif fault == "duplicate":
+                        jobs.append({**job, "id": 1000})
+                    elif fault == "pending":
+                        job.update(status="in_progress", conclusion=None)
+                    else:
+                        job["conclusion"] = fault
+                    with self.assertRaises(ci.InvalidVerdict):
+                        evaluate(original_needs, jobs)
+
+    def test_every_group_result_and_inactive_group_is_checked(self):
+        for paths in (["README.md"], [".github/workflows/ci.yaml", "release-notes/a.md",
+                                         "src-tauri/workspace-scaffold/AGENTS.md"]):
+            original, jobs = fixture(paths)
+            for dependency in original:
+                for result in (None, "", "failure", "cancelled", "skipped", "success"):
+                    if result == original[dependency]["result"]:
+                        continue
+                    needs = copy.deepcopy(original)
+                    needs[dependency]["result"] = result
+                    with self.subTest(paths=paths, dependency=dependency, result=result):
+                        with self.assertRaises(ci.InvalidVerdict):
+                            evaluate(needs, jobs)
+        needs, jobs = fixture(["README.md"])
+        jobs[1]["conclusion"] = "success"
+        with self.assertRaisesRegex(ci.InvalidVerdict, "contradicts classification"):
+            evaluate(needs, jobs)
+
+    def test_outputs_and_dependency_contract_fail_closed(self):
+        for fault in ("missing-group", "extra-group", "missing-output", "extra-output", "empty", "boolean",
+                      "uppercase", "inconsistent-domain", "ambiguous-category", "no-category", "malformed"):
+            needs, jobs = fixture(["README.md"])
+            outputs = needs["classify-changes"]["outputs"]
+            if fault == "missing-group": needs.pop("node-checks")
+            elif fault == "extra-group": needs["unreviewed-job"] = {"result": "success"}
+            elif fault == "missing-output": outputs.pop("node_ci")
+            elif fault == "extra-output": outputs["new_policy"] = "false"
+            elif fault == "empty": outputs["node_ci"] = ""
+            elif fault == "boolean": outputs["node_ci"] = False
+            elif fault == "uppercase": outputs["node_ci"] = "False"
+            elif fault == "inconsistent-domain": outputs["node_ci"] = "true"
+            elif fault == "ambiguous-category": outputs["release_metadata_only"] = "true"
+            elif fault == "no-category": outputs["docs_only"] = "false"
+            else: needs["classify-changes"] = None
+            with self.subTest(fault=fault), self.assertRaises(ci.InvalidVerdict):
+                evaluate(needs, jobs)
+
+    def test_job_source_and_current_attempt_are_bound(self):
+        for field, value in (("run_id", 43), ("run_attempt", 1), ("head_sha", "b" * 40),
+                             ("id", None), ("name", None)):
+            needs, jobs = fixture(["README.md"])
+            jobs[0][field] = value
+            with self.subTest(field=field), self.assertRaises(ci.InvalidVerdict):
+                evaluate(needs, jobs)
+        needs, jobs = fixture(["README.md"])
+        jobs[1]["id"] = jobs[0]["id"]
+        with self.assertRaises(ci.InvalidVerdict): evaluate(needs, jobs)
+        for raw in (None, [], {}, [None]):
+            with self.subTest(raw=raw), self.assertRaises(ci.InvalidVerdict): evaluate(needs, raw)
+
+    def test_complete_pagination_and_unknown_scope(self):
+        rows = [{"id": i} for i in range(1, 102)]
+        calls = []
+        def query(page):
+            calls.append(page)
+            return {"total_count": 101, "jobs": rows[(page - 1) * 100:page * 100]}
+        self.assertEqual(ci.current_jobs(query), rows)
+        self.assertEqual(calls, [1, 2])
+        for raw in ({}, [], {"total_count": 0, "jobs": []}, {"total_count": 101, "jobs": rows[:99]},
+                    {"total_count": True, "jobs": []}, {"total_count": 1, "jobs": rows[:2]},
+                    {"total_count": 1001, "jobs": rows[:100]}):
+            with self.subTest(raw=str(raw)[:100]), self.assertRaises(ci.InvalidVerdict):
+                ci.current_jobs(lambda page: raw)
+        with self.assertRaises(ci.InvalidVerdict):
+            ci.current_jobs(lambda page: {"total_count": 101 if page == 1 else 102,
+                                          "jobs": rows[:100] if page == 1 else rows[100:]})
+        with self.assertRaises(OSError): ci.current_jobs(lambda page: (_ for _ in ()).throw(OSError("provider 403")))
+
+    def test_actual_script_boundary_success_and_negative_provider_cases(self):
+        # A fresh process executes the real script entry, with only HTTP replaced.
+        # No production transport escape hatch or remote mutations are introduced.
+        runner = '''import io, json, os, runpy
+from urllib import request
+payload = json.loads(os.environ["FIXTURE_JOBS"])
+def response(req, timeout):
+    assert req.full_url == "https://api.github.com/repos/example/repo/actions/runs/42/attempts/2/jobs?per_page=100&page=1"
+    assert timeout == 20 and req.get_method() == "GET" and req.data is None
+    if payload == "provider-error": raise OSError("fixture provider unavailable")
+    return io.BytesIO(json.dumps(payload).encode())
+request.urlopen = response
+runpy.run_path(os.environ["SCRIPT"], run_name="__main__")
+'''
+        for scenario in ("success", "failed-member", "missing-member", "old-attempt", "bad-output", "truncated", "provider-error"):
+            needs, jobs = fixture([".github/workflows/ci.yaml"])
+            payload = {"total_count": len(jobs), "jobs": jobs}
+            if scenario == "failed-member": jobs[3]["conclusion"] = "failure"
+            elif scenario == "missing-member":
+                jobs.pop(3)
+                payload["total_count"] = len(jobs)
+            elif scenario == "old-attempt": jobs[0]["run_attempt"] = 1
+            elif scenario == "bad-output": needs["classify-changes"]["outputs"]["node_ci"] = ""
+            elif scenario == "truncated": payload["total_count"] += 1
+            elif scenario == "provider-error": payload = "provider-error"
+            env = {**os.environ, "SCRIPT": str(ROOT / "scripts/required_ci.py"), "GITHUB_REPOSITORY": "example/repo",
+                   "GITHUB_SHA": HEAD, "GITHUB_RUN_ID": "42", "GITHUB_RUN_ATTEMPT": "2", "GH_TOKEN": "fixture-only",
+                   "CI_NEEDS": json.dumps(needs), "FIXTURE_JOBS": json.dumps(payload)}
+            result = subprocess.run([sys.executable, "-c", runner], env=env, capture_output=True, text=True, timeout=10)
+            with self.subTest(scenario=scenario):
+                self.assertEqual(result.returncode, 0 if scenario == "success" else 1, result.stdout + result.stderr)
+                self.assertNotIn("fixture-only", result.stdout + result.stderr)
+                if scenario == "success": self.assertEqual(json.loads(result.stdout)["state"], "success")
+                else: self.assertIn("Required CI refused:", result.stderr)
+
+    def test_workflow_wires_all_dependencies_and_always_runs(self):
+        text = (ROOT / ".github/workflows/ci.yaml").read_text()
+        jobs = set(re.findall(r"^  ([a-z][\w-]*):$", text.split("jobs:\n", 1)[1], re.M))
+        self.assertEqual(jobs, {"required-ci", "classify-changes", *ci.DEPENDENCIES})
+        final = text.split("  required-ci:\n", 1)[1]
+        self.assertIn("name: Required CI\n", final)
+        self.assertIn("if: ${{ always() }}", final)
+        self.assertIn("CI_NEEDS: ${{ toJSON(needs) }}", final)
+        self.assertIn("run: python3 scripts/required_ci.py", final)
+        self.assertIn("actions: read", final)
+        self.assertNotIn("write", final)
+        dependency_line = re.search(r"^    needs:\s*\[([^\]]+)\]", final, re.M)
+        self.assertIsNotNone(dependency_line)
+        dependencies = {name.strip() for name in dependency_line[1].split(",") if name.strip()}
+        self.assertEqual(dependencies, jobs - {"required-ci"})
+        self.assertNotIn("continue-on-error", text)
+        self.assertIn("scripts.tests.test_required_ci", text)
+        # Every concrete matrix member must be represented, without a YAML policy engine.
+        for group in ("node-checks", "rust-checks"):
+            body = text.split("  " + group + ":\n", 1)[1].split("    steps:", 1)[0]
+            names = re.findall(r"^            name: (.+)$", body, re.M)
+            self.assertEqual(set(names), set(ci.DEPENDENCIES[group][1]))
+
+
+if __name__ == "__main__":
+    unittest.main()
