@@ -26,6 +26,8 @@
         "src/features/kanban/model/kanbanBranchPr.ts",
         "src/features/kanban/model/kanbanImplementationTimestamp.ts",
         "src/features/kanban/model/kanbanJson.ts",
+        "src/features/kanban/model/remoteCiPresentation.ts",
+        "src/features/kanban/model/remoteCiIdentityJson.ts",
         "src/features/kanban/model/kanbanProvenance.ts",
         "src/features/kanban/model/modelIdentity.ts",
         "src/features/kanban/model/mergeHandoffSession.ts",

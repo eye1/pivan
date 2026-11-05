@@ -309,6 +309,15 @@ history is not registered as a new feature-CI request. `--dry-run` performs no
 GitHub calls. Relative task/body paths remain relative to the invocation directory;
 `--task` accepts either a task folder or its `kanban.json`.
 
+Base registration and provider-confirmed merged-feature reconciliation share the
+[compatible enrollment owner](monitoring-workflows.md#equivalent-post-merge-enrollment-t1609).
+Equivalent base registration accumulates required checks without replacing the
+original ID, observations or control provenance. Sparse workflow identity requires
+unambiguous binding; ambiguous or unavailable discovery cannot coalesce contracts.
+The optional original-hash identity extension is not a passing coverage receipt;
+older digest-only readers may conservatively refuse enriched requests. Existing
+legacy duplicate IDs/history are retained, not migrated or dismissed.
+
 Authoritative PR metadata is printed before remote-CI registration. Non-Kanban
 tasks retain warning-success. For Kanban tasks, only the structured skip
 `workflow identity unavailable and repository is not enrolled` for the intended

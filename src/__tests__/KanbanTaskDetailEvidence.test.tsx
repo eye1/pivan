@@ -3,6 +3,8 @@ import { fireEvent, screen, within } from "@testing-library/react";
 import { KanbanTaskDetailContent } from "../features/kanban/ui/KanbanTaskDetailContent";
 import { deriveKanbanCards } from "../features/kanban/model/kanbanBoard";
 import type { KanbanRemoteCiRequest } from "../shared/kanban";
+import { inspectRemoteCiRepair } from "../services/remoteCiRepair";
+vi.mock("../services/remoteCiRepair", () => ({ inspectRemoteCiRepair: vi.fn() }));
 import { renderWithProviders } from "./test-utils";
 import {
   makeCiMonitorRecord,
@@ -235,6 +237,51 @@ describe.each(["kanban", "cockpit"] as const)("%s shared PR/CI evidence", (mode)
     );
   });
 
+  it("presents one proven shared failure and inspects its original owning request", async () => {
+    const duplicate = { ...request, requestId: "base-2", requiredChecks: ["Harness"] };
+    const run = {
+      ...request.lastObservation!,
+      attempt: 1,
+      repository: request.repository,
+      workflow: request.workflow,
+      observedAt: "2026-09-09T08:01:00Z",
+      requestIds: [request.requestId, duplicate.requestId],
+      epicId: request.epicId,
+      taskId: request.taskId,
+    };
+    const card = cardFor(
+      makeKanbanMetadata({ remoteCi: { activeRequests: [request, duplicate], runHistory: [run] } }),
+    );
+    const onRepair = vi.fn();
+    vi.mocked(inspectRemoteCiRepair).mockResolvedValue({
+      runId: 7,
+      attempt: 1,
+      headSha: request.requiredSha,
+      failures: [{ jobId: 71, name: "Harness", selection: "original-job" }],
+    });
+    renderWithProviders(
+      <KanbanTaskDetailContent
+        card={card}
+        mode={mode}
+        onOpenArtifact={vi.fn()}
+        onRemoteCiRepair={onRepair}
+      />,
+    );
+    const active = screen.getByRole("list", { name: "Active remote CI requests" });
+    expect(within(active).getAllByRole("listitem")).toHaveLength(1);
+    expect(active).toHaveTextContent("T0914");
+    expect(active).toHaveTextContent("attempt 1");
+    expect(active).toHaveTextContent("2 records · shared run");
+    expect(active).toHaveTextContent("base-2");
+    fireEvent.click(
+      within(active).getByRole("button", { name: "Select failed job for repair task" }),
+    );
+    await screen.findByRole("combobox", { name: "Failed job" });
+    expect(inspectRemoteCiRepair).toHaveBeenCalledWith(card.task.path, request.requestId);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(onRepair).not.toHaveBeenCalled();
+  });
+
   it("retains pending requests without observations or run URLs", () => {
     renderWithProviders(
       <KanbanTaskDetailContent
@@ -263,7 +310,7 @@ describe.each(["kanban", "cockpit"] as const)("%s shared PR/CI evidence", (mode)
     expect(within(active).queryByRole("link")).toBeNull();
   });
 
-  it("preserves the last five history rows in order, including exact duplicate runs", () => {
+  it("shows the last five distinct history groups while retaining duplicate receipts", () => {
     const run = {
       runId: 7,
       attempt: 1,
@@ -308,7 +355,9 @@ describe.each(["kanban", "cockpit"] as const)("%s shared PR/CI evidence", (mode)
       within(history)
         .getAllByRole("link")
         .map((link) => link.textContent),
-    ).toEqual(["Run 3", "Run 4", "Run 5", "Run 7", "Run 7"]);
+    ).toEqual(["Run 2", "Run 3", "Run 4", "Run 5", "Run 7"]);
+    expect(history).toHaveTextContent("2 receipts");
+    expect(history).toHaveTextContent("attempt 1");
     for (const link of within(history).getAllByRole("link", { name: "Run 7" })) {
       expect(link).toHaveAttribute("href", run.runUrl);
       expect(link).toHaveAttribute("target", "_blank");

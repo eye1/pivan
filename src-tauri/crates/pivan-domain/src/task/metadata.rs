@@ -243,6 +243,12 @@ pub struct KanbanRemoteCiPullRequest {
 #[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct KanbanRemoteCiRequest {
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_enrollment_identity"
+    )]
+    pub enrollment_identity: Option<KanbanRemoteCiEnrollmentIdentity>,
     #[serde(flatten)]
     pub extensions: KanbanExtensions,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -270,7 +276,36 @@ pub struct KanbanRemoteCiRequest {
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct KanbanRemoteCiEnrollmentIdentity {
+    #[serde(flatten)]
+    pub extensions: KanbanExtensions,
+    pub version: u32,
+    pub repository: KanbanRemoteCiRepository,
+    pub workflow: KanbanRemoteCiWorkflow,
+    pub required_checks: Vec<String>,
+}
+
+#[cfg(test)]
+mod enrollment_tests;
+
+fn deserialize_enrollment_identity<'de, D>(
+    deserializer: D,
+) -> Result<Option<KanbanRemoteCiEnrollmentIdentity>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    KanbanRemoteCiEnrollmentIdentity::deserialize(deserializer).map(Some)
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct KanbanRemoteCiRunHistory {
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_enrollment_identity"
+    )]
+    pub enrollment_identity: Option<KanbanRemoteCiEnrollmentIdentity>,
     #[serde(flatten)]
     pub extensions: KanbanExtensions,
     #[serde(
@@ -712,6 +747,47 @@ impl KanbanRemoteCi {
                 return Err(format!("{path}.kind is invalid"));
             }
             validate_remote_ci_workflow(&request.workflow, &format!("{path}.workflow"))?;
+            if let Some(identity) = &request.enrollment_identity {
+                let identity_path = format!("{path}.enrollmentIdentity");
+                validate_remote_ci_repository(
+                    &identity.repository,
+                    &format!("{identity_path}.repository"),
+                )?;
+                validate_remote_ci_workflow(
+                    &identity.workflow,
+                    &format!("{identity_path}.workflow"),
+                )?;
+                let original = &identity.workflow;
+                let effective = &request.workflow;
+                if identity.version != 1
+                    || request.kind != "base"
+                    || identity.repository.owner != request.repository.owner
+                    || identity.repository.name != request.repository.name
+                    || identity
+                        .required_checks
+                        .iter()
+                        .any(|check| !request.required_checks.contains(check))
+                    || [
+                        (&original.name, &effective.name),
+                        (&original.path, &effective.path),
+                        (&original.id, &effective.id),
+                    ]
+                    .iter()
+                    .any(|(before, after)| {
+                        before
+                            .as_ref()
+                            .is_some_and(|value| !value.is_empty() && Some(value) != after.as_ref())
+                    })
+                    || original
+                        .extensions
+                        .iter()
+                        .any(|(key, value)| effective.extensions.get(key) != Some(value))
+                {
+                    return Err(format!(
+                        "{identity_path} conflicts with effective enrollment"
+                    ));
+                }
+            }
             require_non_empty(&request.target_ref, &format!("{path}.targetRef"))?;
             require_non_empty(&request.required_sha, &format!("{path}.requiredSha"))?;
             if !is_kanban_timestamp(&request.registered_at) {
@@ -740,6 +816,19 @@ impl KanbanRemoteCi {
 
         for (index, history) in self.run_history.iter().enumerate() {
             let path = format!("remoteCi.runHistory[{index}]");
+            if let Some(identity) = &history.enrollment_identity {
+                if identity.version != 1 {
+                    return Err(format!("{path}.enrollmentIdentity.version must be 1"));
+                }
+                validate_remote_ci_repository(
+                    &identity.repository,
+                    &format!("{path}.enrollmentIdentity.repository"),
+                )?;
+                validate_remote_ci_workflow(
+                    &identity.workflow,
+                    &format!("{path}.enrollmentIdentity.workflow"),
+                )?;
+            }
             if let Some(control) = &history.merge_delegation {
                 control.validate()?;
             }
