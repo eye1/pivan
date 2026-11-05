@@ -89,11 +89,14 @@ jobs:
               npm run -s lint
               npm run -s build
           - id: frontend-tests-1
-            name: Frontend Tests (Vitest 1/2)
-            command: npm test -- --shard=1/2
+            name: Frontend Tests (Vitest 1/3)
+            command: npm test -- --shard=1/3
           - id: frontend-tests-2
-            name: Frontend Tests (Vitest 2/2)
-            command: npm test -- --shard=2/2
+            name: Frontend Tests (Vitest 2/3)
+            command: npm test -- --shard=2/3
+          - id: frontend-tests-3
+            name: Frontend Tests (Vitest 3/3)
+            command: npm test -- --shard=3/3
           - id: knip
             name: Dead Code Check (knip)
             command: npx knip --production

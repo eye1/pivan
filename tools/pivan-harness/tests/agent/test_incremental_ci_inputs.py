@@ -42,6 +42,41 @@ def test_reviewed_version_change_never_carries_forward_domain_coverage():
         assert not coverage.unchanged_inputs(query, REPO, "before", "after", name)
 
 
+@pytest.mark.parametrize("version,names", [
+    (coverage.SUPPORTED_INPUTS, coverage.LEGACY_FRONTEND),
+    (coverage.SUPPORTED_INPUT_VERSIONS[1], coverage.FRONTEND),
+])
+def test_absent_topology_names_never_inherit_even_identical_inputs(version, names):
+    raw = tree(version)
+    for name in names:
+        assert not coverage.unchanged_inputs(lambda args: raw, REPO, "before", "after", name)
+
+
+@pytest.mark.parametrize("version,names", [
+    (coverage.SUPPORTED_INPUTS, coverage.FRONTEND),
+    (coverage.SUPPORTED_INPUT_VERSIONS[1], coverage.LEGACY_FRONTEND),
+])
+@pytest.mark.parametrize("fault", [None, "missing", "failed", "duplicate", "wrong-topology"])
+def test_matrix_children_follow_exact_reviewed_frontend_topology(version, names, fault):
+    expected = {name for name, domain in coverage.DOMAINS.items()
+                if domain in {"node_ci", "rust_ci"} and name not in (*coverage.FRONTEND, *coverage.LEGACY_FRONTEND)} | set(names)
+    checks = [dict(name=name, status="completed", conclusion="success") for name in sorted(expected)]
+    third_or_second = next(job for job in checks if job["name"] == names[-1])
+    if fault == "missing": checks.remove(third_or_second)
+    elif fault == "failed": third_or_second["conclusion"] = "failure"
+    elif fault == "duplicate": checks.append(dict(third_or_second))
+    elif fault == "wrong-topology":
+        third_or_second["name"] = (coverage.LEGACY_FRONTEND if names == coverage.FRONTEND else coverage.FRONTEND)[0]
+    success = {"headSha": "head"}
+    query = lambda args: tree(version)
+    request = {"repository": REPO}
+    if fault:
+        with pytest.raises(RuntimeError, match="matrix children|workflow topology"):
+            coverage.matrix_obligation_checks(query, request, success, checks, False)
+    else:
+        assert coverage.matrix_obligation_checks(query, request, success, checks, False) == expected
+
+
 def test_reviewed_version_requires_the_available_packaged_classifier(monkeypatch):
     raw = tree({})
     monkeypatch.setattr(coverage, "_blob", "unavailable-classifier")
@@ -50,15 +85,20 @@ def test_reviewed_version_requires_the_available_packaged_classifier(monkeypatch
 
 
 @pytest.mark.parametrize("changed", ["src-tauri/src/measurement_storage.rs", "release-notes/unreleased/T1238.md"])
-def test_complete_unchanged_frontend_inputs_can_carry_forward(changed):
-    old = tree({changed: "old", "src/App.tsx": "same"})
-    new = tree({changed: "new", "src/App.tsx": "same"})
+@pytest.mark.parametrize("version,names", [
+    (coverage.SUPPORTED_INPUTS, coverage.FRONTEND),
+    (coverage.SUPPORTED_INPUT_VERSIONS[1], coverage.LEGACY_FRONTEND),
+])
+def test_complete_unchanged_frontend_inputs_can_carry_forward(changed, version, names):
+    old = tree({**version, changed: "old", "src/App.tsx": "same"})
+    new = tree({**version, changed: "new", "src/App.tsx": "same"})
     calls = []
     def query(args):
         calls.append(args)
         return old if "/before?" in args[1] else new
-    assert coverage.unchanged_inputs(query, REPO, "before", "after", "Frontend Tests (Vitest 1/2)")
-    assert len(calls) == 2
+    for name in names:
+        assert coverage.unchanged_inputs(query, REPO, "before", "after", name)
+    assert len(calls) == 2 * len(names)
 
 
 @pytest.mark.parametrize("changed", ["src/App.tsx", "package-lock.json", "vite.config.ts", "unknown/input", "scripts/ci_path_classifier.py", ".github/workflows/ci.yaml", "scripts/harness_test_batches.py"])
@@ -69,9 +109,9 @@ def test_frontend_shared_and_supported_version_changes_refuse(changed):
         return old if "/before?" in args[1] else new
     if changed in coverage.SUPPORTED_INPUTS:
         with pytest.raises(RuntimeError, match="unsupported workflow/classifier"):
-            coverage.unchanged_inputs(query, REPO, "before", "after", "Frontend Tests (Vitest 1/2)")
+            coverage.unchanged_inputs(query, REPO, "before", "after", "Frontend Tests (Vitest 1/3)")
     else:
-        assert not coverage.unchanged_inputs(query, REPO, "before", "after", "Frontend Tests (Vitest 1/2)")
+        assert not coverage.unchanged_inputs(query, REPO, "before", "after", "Frontend Tests (Vitest 1/3)")
 
 
 @pytest.mark.parametrize("fault", ["truncated", "missing-completeness", "missing-tree", "malformed", "duplicate", "unsupported"])
