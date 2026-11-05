@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { CockpitGeneralWidgets } from "../features/cockpit/ui/CockpitGeneralWidgets";
 import { deriveAiSessionContext } from "../shared/aiSessionContext";
 import type { PiRpcActivityEntry } from "../shared/piActivity";
@@ -17,8 +17,12 @@ function read(id: string, path: string, bytes: number): PiRpcActivityEntry {
   };
 }
 
+afterEach(() => vi.useRealTimers());
+
 describe("CockpitGeneralWidgets complete file list", () => {
-  it("projects complete session Total rather than the retained tail, preserving Unknown and real overcoverage", () => {
+  it("projects complete session Total on the sampled cadence, preserving Unknown and real overcoverage", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(60_000_000);
     const activity: PiRpcActivityEntry[] = [
       { type: "user-input", text: "tail", ts: 47_318_803 },
       { type: "text", delta: "last", ts: 54_627_787 },
@@ -62,9 +66,20 @@ describe("CockpitGeneralWidgets complete file list", () => {
     view.rerender(
       <CockpitGeneralWidgets {...props} activityRange={{ ...props.activityRange, endMs: 2000 }} />,
     );
-    expect(screen.getByText(/Timing breakdown differs/)).toBeDefined();
+    act(() => vi.advanceTimersByTime(9999));
+    expect(screen.queryByText(/Timing breakdown differs/)).toBeNull();
+    expect(screen.getByText("Total").nextElementSibling?.textContent).toBe("15h 10m");
+    act(() => vi.advanceTimersByTime(1));
+    expect(screen.getByText(/Timing breakdown differs/)).toHaveTextContent(
+      "Timing breakdown differs from total by 9m 59s (59900.0%).",
+    );
+    expect(screen.getByText("Total").nextElementSibling?.textContent).toBe("1s");
+    expect(screen.queryByText("Unknown")).toBeNull();
     view.rerender(<CockpitGeneralWidgets {...props} activityRange={undefined} />);
+    act(() => vi.advanceTimersByTime(10000));
     expect(screen.getByText("Total").nextElementSibling?.textContent).toBe("—");
+    expect(screen.queryByText(/Timing breakdown differs/)).toBeNull();
+    expect(screen.getByText("Model wait").nextElementSibling?.textContent).toBe("10m 00s (100.0%)");
   });
   it.each([false, true])(
     "applies the file-only 5 KiB aggregate cutoff (qualifying: %s)",

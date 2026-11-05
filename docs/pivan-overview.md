@@ -92,7 +92,7 @@ at advertised native Pi paths, not legacy workspace copies.
 Product contracts are separate: [source worktrees](pivan-harness-cli.md#source-setup-and-worktree-contracts),
 [PR publication](pivan-harness-cli.md#task-pr-selection-and-remote-ci-outcomes),
 [checked foreground merge](pivan-harness-cli.md#foreground-pr-merge-and-primary-sync),
-[exact delayed handoff and async CI](monitoring-workflows.md#exact-revocable-unattended-merge-t1230),
+[foreground CI and retired-handoff compatibility](monitoring-workflows.md#exact-revocable-unattended-merge-t1230),
 [starts/chains](task-successors.md), [attributed completion](terminal-evidence.md#attributed-completion-t1229),
 and [scheduler retention](task-scratch.md#automatic-terminal-task-retention).
 Sufficient impact-selected local tests/guards/current smoke permit PR publication
@@ -103,18 +103,20 @@ conditional N/A is distinct from skipped required coverage. Preserve broad failu
 explicit stronger saved obligations and deliberate prospective scoped updates under
 [adaptive validation](development-testing.md#adaptive-validation-and-parallel-worktrees).
 Linux cannot prove macOS behavior.
-Keep CI registered; do not poll solely to wait. A3, observations, registration and
-Done never create a delayed merge handoff; only an acknowledged exact live-session
-handoff transfers a pending-only effect. Current Stop/Pause and independent safety,
-provider, ownership and human gates still bind their affected actions.
+Keep CI registered and retain foreground ownership through useful bounded
+`task-ci-wait` observations, checked merge and provider confirmation, then normal
+completion. Unattended merging is retired; progressing timeout alone is not a
+session-end or operator-action gate. Diagnose stalls/failures/unknown scope rather
+than blind loops. Post-merge main stays asynchronous. Stop/Pause and independent
+safety/provider/ownership/human gates still bind.
 
 Completion capability is an attributed operator/authorized-session judgment, not worker/test/
 provider certification. [Agent policy](../src-tauri/harness-skills/.agents/skills/rh-task/SKILL.md#delivery-before-agent-completion)
 requires all agreed delivery PRs confirmed merged and remaining work complete before
 ordinary close. Only explicit operator acceptance permits this particular unfinished
 delivery; autonomy, Start, attribution and a pending-only handoff are not acceptance.
-A session may end while its task stays unfinished, without polling or an automatic
-close promise. Legitimate no-PR tasks gain no PR requirement; ordinary merge does not
+A real interruption or gate can leave the task unfinished with exact next action;
+pending timeout alone does not require session end or a background fallback. Legitimate no-PR tasks gain no PR requirement; ordinary merge does not
 require waiting for post-merge main CI or installed/released proof. Preserve adverse
 facts and genuine exception/disposition; Done grants no merge/start/deploy/cleanup. Report incompatible older
 participants without patching installed files or fabricating evidence. Source

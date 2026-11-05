@@ -181,7 +181,7 @@ def trainer_run_identity(run, pr, workflow):
             refuse("trainer run PR/head/base relationship mismatch")
 
 
-def trainer_coverage(query, repository, pr, inputs, workflows, pending, failed):
+def trainer_coverage(query, repository, pr, inputs, workflows, pending, failed, evidence):
     # Whole reviewed topology: nightly has schedule/manual only, not a broad
     # filename exemption. Any changed/added/removed workflow needs review.
     if workflows != TRAINER_INPUTS.keys() or any(inputs[path] != sha for path, sha in TRAINER_INPUTS.items()):
@@ -195,8 +195,8 @@ def trainer_coverage(query, repository, pr, inputs, workflows, pending, failed):
     query_string = urlencode({"head_sha": pr["headRefOid"], "branch": pr["headRefName"], "event": "pull_request"})
     endpoint = f"{prefix}/actions/workflows/ci.yml/runs?{query_string}"
     runs = pages(query, endpoint, "workflow_runs")
-    evidence = {"policy": "trainer-pr-v1", "checks": ["Validate"],
-                "notApplicable": ["nightly-macos.yml: reviewed schedule/manual-only workflow, not PR coverage"]}
+    evidence.update(policy="trainer-pr-v1", checks=["Validate"],
+                    notApplicable=["nightly-macos.yml: reviewed schedule/manual-only workflow, not PR coverage"])
     if not runs:
         pending.append("Validate (current PR workflow missing)")
         return evidence
@@ -227,10 +227,11 @@ def trainer_coverage(query, repository, pr, inputs, workflows, pending, failed):
         if fresh.get("status") not in {"queued", "pending", "in_progress", "waiting", "requested"}:
             refuse("unknown trainer workflow status")
         pending.append("Validate (current PR attempt pending)")
-        return evidence
-    if fresh.get("conclusion") != "success":
+    elif fresh.get("conclusion") != "success":
         failed.append("trainer CI (" + str(fresh.get("conclusion")) + ")")
     jobs = pages(query, f"{prefix}/actions/runs/{run['id']}/attempts/{run['run_attempt']}/jobs", "jobs")
+    if len(jobs) > 1:
+        refuse("ambiguous trainer Validate job identity")
     for job in jobs:
         if (job.get("run_id") != run["id"] or job.get("head_sha") != pr["headRefOid"]
                 or job.get("run_attempt") != run["run_attempt"] or job.get("name") != "Validate"):
@@ -245,6 +246,7 @@ def trainer_coverage(query, repository, pr, inputs, workflows, pending, failed):
                 or (check.get("check_suite") or {}).get("id") != run["check_suite_id"]
                 or check.get("details_url") != f"https://github.com/{repository}/actions/runs/{run['id']}/job/{job['id']}"):
             refuse("trainer Validate check/app/suite/run identity mismatch")
+    retain_jobs(evidence, jobs)
     check_result(jobs, "Validate", pending, failed)
     settled = query(["api", f"{prefix}/actions/runs/{run['id']}"])
     if not isinstance(settled, dict) or any(settled.get(key) != fresh.get(key) for key in (*fields, "status", "conclusion")):
@@ -256,13 +258,19 @@ def trainer_coverage(query, repository, pr, inputs, workflows, pending, failed):
     return evidence
 
 
-def declared_coverage(query, repository, pr, inputs, pending, failed):
+def retain_jobs(evidence, jobs):
+    evidence["jobs"] = [{key: job.get(key) for key in
+                         ("id", "name", "run_id", "run_attempt", "head_sha", "status", "conclusion", "html_url")}
+                        for job in jobs]
+
+
+def declared_coverage(query, repository, pr, inputs, pending, failed, evidence):
     prefix = "repos/" + repository
     workflows = {path for path in inputs if path.startswith(".github/workflows/") and path.endswith((".yml", ".yaml"))}
     if not workflows:
         return {"notApplicable": ["complete current-head tree declares no hosted workflows"], "checks": []}
     if repository.lower() == TRAINER_REPOSITORY:
-        return trainer_coverage(query, repository.lower(), pr, inputs, workflows, pending, failed)
+        return trainer_coverage(query, repository.lower(), pr, inputs, workflows, pending, failed, evidence)
     optional = {
         ".github/workflows/memory-analysis.yaml": "56b874650b6f71db26da130f56bee54db73b4648",
         ".github/workflows/nightly-macos-validation.yaml": "9433dde83f9fcad39f66e354f8926536adb25cb3",
@@ -280,6 +288,10 @@ def declared_coverage(query, repository, pr, inputs, pending, failed):
     old = tree(query, prefix, merge_base["sha"])
     classification = coverage.classify_input_trees(query, repo, old, inputs)
     expected = {"Classify changed paths"}
+    # T1605's reviewed always-run verdict is additive until its separately owned
+    # provider-only observer transition. Never treat that verdict as optional.
+    if inputs.get(".github/workflows/ci.yaml") == "5967374f6ec9c98b8782b0c98de21fc735ef6fa2":
+        expected.add("Required CI")
     expected.update(name for name, domain in coverage.DOMAINS.items() if getattr(classification, domain))
     if classification.release_notes_changed:
         expected.add("Release-note fragments")
@@ -305,19 +317,24 @@ def declared_coverage(query, repository, pr, inputs, pending, failed):
             refuse("workflow changed during merge evaluation")
     if fresh.get("status") not in {"completed", "queued", "in_progress", "waiting", "requested", "pending"}:
         refuse("unknown current workflow status")
+    evidence.update(checks=sorted(expected), run=run["id"], attempt=run["run_attempt"], notApplicable=[])
     if fresh.get("status") != "completed":
         pending.append("CI (current attempt pending)")
-        return {"checks": sorted(expected), "run": run["id"], "attempt": run["run_attempt"], "notApplicable": []}
-    if fresh.get("conclusion") != "success":
-        failed.append("CI (" + str(fresh.get("conclusion")) + ")")
     jobs = pages(query, f"{prefix}/actions/runs/{run['id']}/jobs?filter=latest", "jobs")
     for job in jobs:
         if (job.get("run_id") != run["id"] or job.get("head_sha") != pr["headRefOid"]
                 or not job.get("name") or type(job.get("run_attempt")) is not int
                 or not 1 <= job["run_attempt"] <= run["run_attempt"]):
             refuse("mixed workflow job/head/attempt evidence")
+    retain_jobs(evidence, [job for job in jobs if job.get("name") in expected])
     for name in sorted(expected):
         check_result([job for job in jobs if job.get("name") == name], name, pending, failed)
+    if fresh.get("status") == "completed" and fresh.get("conclusion") != "success":
+        optional_failure_only = (fresh.get("conclusion") == "failure" and not pending and not failed and any(
+            job.get("name") not in expected and job.get("status") == "completed"
+            and job.get("conclusion") in {"failure", "cancelled", "timed_out", "action_required"} for job in jobs))
+        if not optional_failure_only:
+            failed.append("CI (" + str(fresh.get("conclusion")) + ")")
     settled = query(["api", f"{prefix}/actions/runs/{run['id']}"])
     if (not isinstance(settled, dict) or any(settled.get(field) != fresh.get(field) for field in
             ("id", "head_sha", "head_branch", "event", "path", "run_attempt", "repository", "status", "conclusion"))):
@@ -329,13 +346,13 @@ def declared_coverage(query, repository, pr, inputs, pending, failed):
 
 def evaluate(query, repository, pr):
     """Return success/pending/failed/unknown plus ordinary diagnostic facts."""
-    pending, failed = [], []
+    pending, failed, evidence = [], [], {}
     try:
         prefix = "repos/" + repository
         requirements = provider_requirements(query, prefix, pr["baseRefName"])
         head = pr["headRefOid"]
         inputs = tree(query, prefix, head)
-        evidence = declared_coverage(query, repository, pr, inputs, pending, failed)
+        evidence.update(declared_coverage(query, repository, pr, inputs, pending, failed, evidence))
         if requirements:
             checks = pages(query, f"{prefix}/commits/{head}/check-runs?filter=latest", "check_runs")
             statuses = pages(query, f"{prefix}/commits/{head}/statuses")
@@ -360,11 +377,16 @@ def evaluate(query, repository, pr):
                 )
                 if not declared_na:
                     check_result(matches, name, pending, failed)
-        evidence["providerRequired"] = sorted(name for name, _ in requirements)
+        evidence.update(providerRequired=sorted(name for name, _ in requirements), pending=pending, failures=failed)
         if failed:
             return {**evidence, "state": "failed", "reason": "required hosted checks failed: " + ", ".join(failed)}
         if pending:
             return {**evidence, "state": "pending", "reason": "required status checks pending: " + ", ".join(pending)}
         return {**evidence, "state": "success", "reason": "all applicable exact-current-head required hosted checks succeeded"}
     except (RuntimeError, KeyError, TypeError, ValueError, AttributeError) as exc:
-        return {"state": "unknown", "reason": "required hosted scope/evidence unavailable: " + str(exc)}
+        # Detail/identity discovery can fail after an applicable terminal failure.
+        # Keep that adverse observation primary, with the incomplete scope separate.
+        return {**evidence, "state": "failed" if failed else "unknown", "pending": pending, "failures": failed,
+                "observationError": str(exc), "reason":
+                ("required hosted checks failed: " + ", ".join(failed) + "; incomplete observation: " if failed else
+                 "required hosted scope/evidence unavailable: ") + str(exc)}

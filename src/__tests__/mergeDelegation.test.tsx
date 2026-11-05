@@ -107,7 +107,10 @@ describe("exact merge handoff wire and fact-only presentation", () => {
         vi.mocked(invoke).mock.calls.filter(([command]) => command === "remote_ci_merge_control"),
       ).toEqual([]);
       expect(screen.getByRole("list", { name: "Active remote CI requests" })).toHaveTextContent(
-        control ? "Pivan acknowledged this exact head" : "No Pivan merge handoff acknowledged",
+        "Historical queued controls are inert in this runtime",
+      );
+      expect(screen.getByRole("list", { name: "Active remote CI requests" })).toHaveTextContent(
+        "unattended merge retired — delivery session owns next action",
       );
     },
   );

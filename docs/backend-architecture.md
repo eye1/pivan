@@ -1118,25 +1118,18 @@ moved, not copied; command names, field omission/nulls and JSONL schema-v1 stay 
   failed helper validation is failed. No PR checks is unknown, never passed. Native
   GitHub executable selection/argv/error formatting and existing unbounded direct
   `gh` wait remain unchanged; this structural task does not invent a timeout.
-- **Remote:** `RemoteEffects::observe` is evidence-only, while
-  `execute_delegation` receives each exact returned identity separately. The helper
-  revalidates exact explicit grant/generation, Stop/Pause and current provider
-  task/repository/PR/head/base before a checked merge (T1230/T1425), not implicit A3 or prose policy.
-  Version-2 handoffs also recheck current structured gates and task directory identity. The
-  use case combines prior changed/resolved facts and aggregates items exactly as
-  before. A later failure retains earlier external effects and returns the original
-  error, not a success or rollback. Only the exact concurrent-Kanban-overwrite error
-  retries (three attempts, native 50 ms pauses), then suppresses publication; malformed,
-  unavailable and uncertain transport errors retain their prior outcomes. The two
-  timestamp/directory observations surrounding executable discovery intentionally
-  remain separate, not a cached authorization. Legacy native UI/chat
-  `remote-ci.merge-control` stays compatible for explicit controls. T1425 removes
-  the UI surface and adds a separate delivery-channel `remote-ci.merge-handoff`.
-  Native startup captures exact task/inode/run/RPC/transcript under exclusive
-  ownership, including exact Kanban Resume without rearming Start/close. Durable
-  unknown/outcome records prevent replay; normal settlement does not cancel the
-  acknowledged effect. Observation has no handoff capability. Final provider
-  reads bypass the sweep cache.
+- **Remote (T1602):** `RemoteEffects` exposes only `observe`; `observe_only`
+  aggregates fact counts without an executor port. Old helper `delegations` are
+  ignored, never called. Native/app execution and handoff operations/capabilities
+  are removed; stale channel submissions refuse without helper effects and existing
+  unknown/acknowledged outcomes remain untouched. Legacy `merge-control` retains
+  inspect/authorized revoke only; grants refuse. Strict v1/v2 history readers stay
+  compatible, with no migration or replay. Provider-confirmed already-merged legacy
+  records can still enroll base CI. Checked foreground merge and observation-only
+  bounded `task-ci-wait` share fresh repository-aware requirements; main monitoring
+  remains asynchronous. Only exact concurrent-Kanban-overwrite errors retry (three
+  native attempts/50ms pauses); other errors and independent close/observation CAS,
+  Stop/Pause, ownership, repair and notification controls remain unchanged.
 - **Publication:** local `SnapshotDelivery` checks cancellation once before history
   and emission; history failures remain diagnostic-only and emit failure records the
   original orchestration error. Remote `ObservationDelivery` independently checks
@@ -1237,11 +1230,10 @@ and fake-clock non-stacking/cancellation; they supplement real-adapter coverage.
 
 Question: “Why cannot remote observation itself authorize a merge?” Before, the
 answer required reading native query/process/retry and aggregation code together.
-Now `remote_ci::observe_and_delegate` exposes two distinct capabilities and exact
-identity forwarding, with core tests proving no delegation means no execution and
-uncertain effects do not become success. Native `NativeRemote` still shows the two
-versioned operations; external helper policy must still be read to establish actual
-merge eligibility. The explicit port adds indirection, not stronger authority or a
+Now `remote_ci::observe_only` exposes no execution capability at all, with core
+negative tests proving even old helper identities cannot request a merge. Native
+`NativeRemote` calls observation only; ordinary foreground delivery separately
+re-evaluates fresh provider requirements and declared coverage. The explicit port adds indirection, not stronger authority or a
 measured speed improvement. All callers/registrations use the migrated owners.
 Independent local/remote timer loops intentionally remain separate native mechanisms.
 No temporary production forwarding stack remains; the remote runner test binding

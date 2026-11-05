@@ -194,7 +194,7 @@ describe.each(["kanban", "cockpit"] as const)("%s shared PR/CI evidence", (mode)
   describe.each([true, false])("repair callback supplied: %s", (hasRepair) => {
     it.each([
       ["pending", "hosted checks pending"],
-      ["merge-pending", "merge waiting — delivery session owns next action"],
+      ["merge-pending", "unattended merge retired — delivery session owns next action"],
       ["failed", "hosted checks failed"],
       ["unavailable", "remote runner unavailable"],
     ] as const)(
@@ -256,7 +256,10 @@ describe.each(["kanban", "cockpit"] as const)("%s shared PR/CI evidence", (mode)
     const active = screen.getByRole("list", { name: "Active remote CI requests" });
     expect(within(active).getAllByRole("listitem")).toHaveLength(2);
     expect(active).toHaveTextContent("hosted checks pending");
-    expect(active).toHaveTextContent("merge waiting — delivery session owns next action");
+    expect(active).toHaveTextContent(
+      "unattended merge retired — delivery session owns next action",
+    );
+    expect(active).toHaveTextContent("Historical queued controls are inert in this runtime");
     expect(within(active).queryByRole("link")).toBeNull();
   });
 

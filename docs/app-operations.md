@@ -7,18 +7,16 @@ Both adapters use the packaged operational implementation and managed tools.
 
 ## Caller and effect inventory
 
-| Production owner                                            | App operation                  | Permitted effects / authority                                                                                                                                               | Parity coverage                                                   |
-| ----------------------------------------------------------- | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| `prerequisite_ops::check_harness_validation`                | `workspace.validate`           | Read selected workspace; no repair. Readiness owns 10-second deadline and repair guidance.                                                                                  | Native readiness and app contract tests; core validator tests     |
-| `ci_monitor_ops::run_local_check_command`                   | `workspace.check-and-repair`   | Explicit generated-summary repair followed by validation; existing strict-active-progress and local noise policy. Local scheduler/history remain native.                    | Native Check tests; generated-progress repair and validator tests |
-| `remote_ci_ops` observation                                 | `remote-ci.observe`            | GitHub reads and local evidence writes only; never merge/dispatch/finalize/cleanup. Returns exact delegation identities.                                                    | Remote CI tests, observation-no-mutation contract                 |
-| Live native task-delivery channel                           | `remote-ci.merge-handoff`      | Persist one exact pending-only session handoff; no merge, operator message or launch. Current native binding and structured gates required.                                 | Native/helper connected and negative/compatibility tests          |
-| `remote_ci_ops` delegated execution                         | `remote-ci.execute-delegation` | Checked PR merge only with an exact current legacy grant or acknowledged v2 session handoff; merge-pending alone grants nothing. Local observations and base-CI enrollment. | Identity/gates/head-match/reconciliation tests                    |
-| `git_ops::run_sync_progress`                                | `summaries.regenerate`         | Generated README/INDEX/epic status only, for explicit epic/task. Native conflict allowlist and marker checks remain upstream.                                               | Native sync conflict tests; sync-progress tests                   |
-| `task_created::ready::verified_digest`                      | `task.ready-verify`            | Read minimal consumed target files and return a directory-binding SHA-256 digest; no quality certificate, publication, consent, claim or launch mutation.                   | Shared verifier/legacy parity and guided-create claim tests       |
-| `dev_process_ops`                                           | `processes.cleanup-safe`       | Existing safe-only process termination policy; explicit mutation intent. Native disabled/missing-workspace/runtime skips and partial errors retained.                       | Cleanup parser, safe-only and app contract tests                  |
-| `managed_git_tools`, `runtime_cli_tools`, `harness_runtime` | Already separated              | Managed tool selection, runtime constants and readiness are typed internal contracts, not agent command invocations.                                                        | Existing managed-tool/runtime tests                               |
-| Pi startup `task_scratch`, task identity/created protocols  | Already separated              | Embedded pure path/protocol resources; Pi RPC remains independent.                                                                                                          | Existing scratch/protocol/package tests                           |
+| Production owner                                            | App operation                | Permitted effects / authority                                                                                                                             | Parity coverage                                                   |
+| ----------------------------------------------------------- | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| `prerequisite_ops::check_harness_validation`                | `workspace.validate`         | Read selected workspace; no repair. Readiness owns 10-second deadline and repair guidance.                                                                | Native readiness and app contract tests; core validator tests     |
+| `ci_monitor_ops::run_local_check_command`                   | `workspace.check-and-repair` | Explicit generated-summary repair followed by validation; existing strict-active-progress and local noise policy. Local scheduler/history remain native.  | Native Check tests; generated-progress repair and validator tests |
+| `remote_ci_ops` observation                                 | `remote-ci.observe`          | GitHub reads and local evidence writes only; never merge/dispatch/finalize/cleanup. No executor capability or delegation emission.                        | Remote CI tests, observation-no-mutation contract                 |
+| `git_ops::run_sync_progress`                                | `summaries.regenerate`       | Generated README/INDEX/epic status only, for explicit epic/task. Native conflict allowlist and marker checks remain upstream.                             | Native sync conflict tests; sync-progress tests                   |
+| `task_created::ready::verified_digest`                      | `task.ready-verify`          | Read minimal consumed target files and return a directory-binding SHA-256 digest; no quality certificate, publication, consent, claim or launch mutation. | Shared verifier/legacy parity and guided-create claim tests       |
+| `dev_process_ops`                                           | `processes.cleanup-safe`     | Existing safe-only process termination policy; explicit mutation intent. Native disabled/missing-workspace/runtime skips and partial errors retained.     | Cleanup parser, safe-only and app contract tests                  |
+| `managed_git_tools`, `runtime_cli_tools`, `harness_runtime` | Already separated            | Managed tool selection, runtime constants and readiness are typed internal contracts, not agent command invocations.                                      | Existing managed-tool/runtime tests                               |
+| Pi startup `task_scratch`, task identity/created protocols  | Already separated            | Embedded pure path/protocol resources; Pi RPC remains independent.                                                                                        | Existing scratch/protocol/package tests                           |
 
 Inventory searches cover native `pivan-harness` resolution, private `rh-*.py`
 paths and runtime references. CLI examples in diagnostics and conflict previews
@@ -100,58 +98,40 @@ source-test-only `RetentionSmoke` adapter exercises this same operation; no prod
 UI, new cleanup settings or general arbitrary-path API is added. A manifest is not
 live-effect authority. See [registration reconciliation and scope](task-scratch.md#automatic-terminal-task-retention).
 
-`remote-ci.execute-delegation` takes `taskPath`, `requestId`, `expectedHead` and
-`expectedGeneration` (decimal string). This is a reference, not permission: the
-executor rereads the exact request's explicit `mergeDelegation`, generation,
-Stop/Pause and authoritative GitHub repository/PR/head/base immediately before
-its execution marker. Version-2 handoffs also require current A3, no selected human
-gate, no canonical forbidden merge-action token, and unchanged task inode. A3 aliases, general policy prose, local reports, guardrail
-observations and lifecycle/worker outcomes neither grant nor revoke this effect.
-Real provider/check/review/credential refusals remain facts and action limitations.
-Legacy `kanban-remote-ci observe` is now fact-only; it cannot obtain implicit A3
-merge permission. Ordinary foreground LLM delivery still follows its instructions.
+T1602 removes `remote-ci.execute-delegation` and `remote-ci.merge-handoff` from
+native operations and portable capabilities. Old requests refuse with no effects,
+including direct helper attempts. Native/application observation has no executor
+port, ignores old helper identities, and never merges or starts a session.
+Ordinary foreground delivery uses bounded `task-ci-wait` and the independently
+checked foreground merge helper; post-merge CI remains asynchronous.
 
 `remote-ci.merge-control` takes string fields `taskPath`, `requestId`, `action`
-(`inspect|grant|revoke`), `expectedHead`, `baseBranch`, `generation`, `origin`
+(`inspect|revoke`; `grant` always refuses), `expectedHead`, `baseBranch`, `generation`, `origin`
 (`ui|chat`) and `messageId` (native chat message ID, or `none` for UI).
 Its declared effect is `merge-delegation-control`, never merge or launch.
 Inspection writes nothing. Native UI/chat producers establish origin; this local
 app subprocess interface is not a sandbox against arbitrary same-user code.
 The result names the task/request/repository/PR/head/base, generation, current
 state, control history, `inFlight` and acknowledgment message. History is bounded
-at 128 events; new grants stop at 127 so the current grant always retains one
-revocation slot. Capacity never authorizes deleting history or replaying a merge.
+at 128 events; retained histories are never rewritten to make new effect capacity. Capacity never authorizes deleting history or replaying a merge.
 
 Task Details no longer exposes merge-delegation controls (T1425). Legacy controls
 and v2 handoffs remain inspectable/revocable through genuine chat, which reuses live
 native operator-message membership, not editable message files:
-`pivan-harness task-merge <task> inspect --request-id <id>`, then `grant|revoke`
+`pivan-harness task-merge <task> inspect --request-id <id>`, then `revoke`
 with `--request-id <id> --head <sha> --base <branch> --generation <n>
 --operator-message latest`. The model interprets the operator's actual intent;
 generated prompts and tool output never supply consent. Native acknowledgment
 names the queued effect; unknown/timeout is not acknowledgment or permission to
 retry. No new session, launch ledger or foreground-work consent ritual is added.
 
-`remote-ci.merge-handoff` accepts bounded string fields `taskPath`, `requestId`,
-`expectedHead`, `baseBranch`, `generation`, `repository` (owner/name), `prNumber`,
-`rpcSessionId`, `runId`, `sessionPath`, `taskIdentity` (device:inode), `submissionId`
-and `pendingRefusal`. Effect: `merge-delegation-control` only. Native supplies the
-session provenance after checking its in-memory admitted worker binding and fresh
-scheduler linkage. Optional `mergeHandoff: 1` in the native start context advertises
-wire support only; new CLI/old app refuses before publishing, not an unknown
-unsupported request or legacy grant fallback. CLI: `task-merge <task> handoff --request-id <id> --repository
-<owner/name> --pr <n> --head <sha> --base <branch> --generation <n>
---pending-refusal <actual-foreground-refusal>`. No operator-message field.
-
-Enqueue requires an otherwise eligible exact open PR delayed only by pending
-checks, current structured controls and generation CAS. The persisted control is
-version 2, with `handoff` / `task-session` history, null messageId and `session`
-provenance; existing v1 history stays truthful. Acknowledged result has the same
-exact control inspection shape as merge-control. Native refuses invalid binding
-before submission; it persists unknown before the effect and retains unknown on
-transport uncertainty. Repeated submission IDs never replay. Normal worker
-settlement/restart does not cancel acknowledged ownership or claim merge success.
-See [admission, execution and compatibility](monitoring-workflows.md#exact-revocable-unattended-merge-t1230).
+No new native handoff support is advertised. Stale channel requests without an
+outcome receive a retained retirement refusal without calling a helper; existing
+unknown/acknowledged outcomes remain unchanged and never replay. Strict historical
+v1/v2 readers preserve provenance/opaque fields. Marked/unknown effects reconcile
+provider observations only; an already-issued external request can still complete.
+Source retirement is not installed adoption, live drain/revocation or rollback.
+See [compatibility](monitoring-workflows.md#exact-revocable-unattended-merge-t1230).
 
 ## Deterministic owning Remote CI Repair (T1545)
 

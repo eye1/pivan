@@ -405,26 +405,14 @@ it("distinguishes workspace-state validation from safe cleanup without claiming 
   const cleanup = within(
     screen.getByRole("article", { name: "Task worktree, scratch and origin cleanup" }),
   );
-  expect(
-    cleanup.getByText(
-      /using the installation-wide periods saved in App Settings, measured from current canonical Closed at/i,
-    ),
-  ).toBeInTheDocument();
-  expect(cleanup.getByText(/independent safety rules/i)).toBeInTheDocument();
+  expect(cleanup.getByText(/removes eligible closed-task worktrees, scratch/i)).toBeInTheDocument();
+  expect(cleanup.getByText(/using App Settings retention periods/i)).toBeInTheDocument();
   expect(
     cleanup.getByText(/Immediate at open\/resume; hourly after completion/i),
   ).toBeInTheDocument();
   expect(cleanup.getByText(/origin-only feature branches/i)).toBeInTheDocument();
-  expect(
-    cleanup.getByText(/saving settings does not run or accelerate cleanup/i),
-  ).toBeInTheDocument();
-  expect(
-    cleanup.getByText(/missing or invalid closure dates retain resources/i),
-  ).toBeInTheDocument();
-  expect(
-    cleanup.getByText(/local branch refs and whole workspace folders are preserved/i),
-  ).toBeInTheDocument();
-  expect(cleanup.getByText(/success may mean nothing was eligible to remove/i)).toBeInTheDocument();
+  expect(cleanup.getByText(/local branches and workspace folders stay/i)).toBeInTheDocument();
+  expect(cleanup.getByText(/success may remove nothing/i)).toBeInTheDocument();
   expect(await cleanup.findByText("success")).toBeInTheDocument();
   expect(cleanup.queryByText("Deleted")).not.toBeInTheDocument();
   expect(invoke.mock.calls.every(([command]) => command === "get_scheduler_observations")).toBe(
@@ -435,14 +423,10 @@ it("explains process-only safe cleanup and diagnostic heartbeat without overstat
   invoke.mockResolvedValue([{ ...native[0], jobId: "heartbeat", current: null }]);
   const view = renderDialog();
   const cleanup = within(screen.getByRole("article", { name: "Stale dev-process cleanup" }));
-  expect(cleanup.getByText(/leftover task-testing servers or app processes/i)).toBeInTheDocument();
-  expect(cleanup.getByText(/orphaned Vite dev server/i)).toBeInTheDocument();
-  expect(cleanup.getByText(/free memory and resources/i)).toBeInTheDocument();
-  expect(cleanup.getByText(/safe-only task and ownership checks/i)).toBeInTheDocument();
-  expect(cleanup.getByText(/skip active, protected or ambiguous groups/i)).toBeInTheDocument();
-  expect(cleanup.getByText(/processes, not files or worktrees/i)).toBeInTheDocument();
-  expect(cleanup.getByText(/success means no errors were reported/i)).toBeInTheDocument();
-  expect(cleanup.getByText(/nothing may have been stopped/i)).toBeInTheDocument();
+  expect(
+    cleanup.getByText(/safely stops eligible leftover task-testing processes/i),
+  ).toBeInTheDocument();
+  expect(cleanup.getByText(/success may mean no process was stopped/i)).toBeInTheDocument();
   const heartbeat = within(screen.getByRole("article", { name: "Native lifecycle heartbeat" }));
   expect(
     heartbeat.getByText(/periodically writes a bounded native-app diagnostic log entry/i),
@@ -458,6 +442,27 @@ it("explains process-only safe cleanup and diagnostic heartbeat without overstat
   expect(invoke.mock.calls.every(([command]) => command === "get_scheduler_observations")).toBe(
     true,
   );
+});
+it("keeps the three summaries compact without losing quiet-turn limitations", () => {
+  renderDialog();
+  const summaries = [
+    within(screen.getByRole("article", { name: "Stale dev-process cleanup" })).getByText(
+      /safely stops eligible/i,
+    ),
+    within(
+      screen.getByRole("article", { name: "Task worktree, scratch and origin cleanup" }),
+    ).getByText(/removes eligible closed-task/i),
+    within(screen.getByRole("article", { name: "Quiet-turn status checks" })).getByText(
+      /checks quiet running Pi turns/i,
+    ),
+  ];
+  for (const summary of summaries) {
+    // A short summary, not the previous policy paragraphs (49–89 words).
+    expect(summary.textContent!.trim().split(/\s+/).length).toBeLessThan(40);
+  }
+  expect(summaries[2]).toHaveTextContent(/only a matching inactive reply can settle a turn/i);
+  expect(summaries[2]).toHaveTextContent(/never restarts or replays work/i);
+  expect(summaries[2]).toHaveTextContent(/does not measure task progress or health/i);
 });
 it.each([true, false])(
   "omits both intro lines with valid dialog labeling and workspace filtering (workspace selected: %s)",

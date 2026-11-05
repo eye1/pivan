@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 
 #[test]
-fn native_observer_delegates_exact_identity_and_preserves_unrelated_state() {
+fn native_observer_ignores_legacy_identity_and_preserves_unrelated_state() {
     let root = tempfile::tempdir().unwrap();
     let bin = root.path().join(".test-bin");
     std::fs::create_dir(&bin).unwrap();
@@ -22,10 +22,7 @@ if r['operation'] == 'remote-ci.observe':
     result = dict(active=0, resolved=1, failed=0, unavailable=0, mergePending=0, changed=1, tasks=1, workspace=r['workspace'], items=[item], delegations=[dict(taskPath='fixture-task', requestId='exact', expectedHead='abc', expectedGeneration='7')])
     effects = ['local-ci-evidence']
 else:
-    assert r['operation'] == 'remote-ci.execute-delegation'
-    assert r['payload'] == dict(taskPath='fixture-task', requestId='exact', expectedHead='abc', expectedGeneration='7')
-    result = item
-    effects = ['checked-pr-merge', 'local-ci-evidence']
+    raise AssertionError('Observer must never call an executor')
 print(json.dumps(dict(version=1,id=r['id'],operation=r['operation'],ok=True,result=result,effects=effects,error=None)))
 "#).unwrap();
     use std::os::unix::fs::PermissionsExt;
@@ -33,12 +30,13 @@ print(json.dumps(dict(version=1,id=r['id'],operation=r['operation'],ok=True,resu
     std::fs::write(root.path().join("authored.md"), "protected").unwrap();
     let result = run_remote_ci_observer(root.path(), None).unwrap();
     let raw: Value = serde_json::from_slice(&result.stdout).unwrap();
-    assert_eq!(raw["resolved"], 2);
+    assert_eq!(raw["resolved"], 1);
+    assert!(raw.get("delegations").is_none());
     assert_eq!(raw["changed"], 1);
     assert_eq!(raw["items"][0]["changed"], true);
     assert_eq!(
         std::fs::read_to_string(root.path().join("calls.jsonl")).unwrap(),
-        "\"remote-ci.observe\"\n\"remote-ci.execute-delegation\"\n"
+        "\"remote-ci.observe\"\n"
     );
     assert_eq!(
         std::fs::read_to_string(root.path().join("authored.md")).unwrap(),

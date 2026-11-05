@@ -89,8 +89,8 @@ it("distinguishes loading/empty, labels, cancellation and unavailable review whi
     await act(async () => Promise.resolve());
     const reopenedGroup = screen.getByRole("article", { name: "Quiet-turn status checks" });
     expect(reopenedGroup).not.toHaveTextContent(/Routine inactive history|routin…-owner/i);
+    expect(reopenedGroup).toHaveTextContent(/does not measure task progress or health/);
     reopened.unmount();
-    expect(reopenedGroup).toHaveTextContent(/Publication and implementation-handoff/);
     expect(invoke.mock.calls.every(([command]) => command === "get_scheduler_observations")).toBe(
       true,
     );

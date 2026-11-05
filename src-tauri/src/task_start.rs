@@ -31,6 +31,7 @@ pub(crate) struct StartClaim {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Context {
     schema_version: u8,
+    // Read old contexts without advertising a new handoff capability.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     merge_handoff: Option<u8>,
     workspace_root: PathBuf,
@@ -47,7 +48,6 @@ pub(crate) struct Channel {
     invalidated: bool,
     completion_enabled: bool,
     worker_started: bool,
-    delivery: Option<merge_handoff::Delivery>,
     lease: retention::Lease,
     creation: creation::Requests,
 }
@@ -199,7 +199,7 @@ impl Channel {
         });
         let context = Context {
             schema_version: 1,
-            merge_handoff: Some(1),
+            merge_handoff: None,
             workspace_root: workspace.to_path_buf(),
             rpc_session_id: rpc.into(),
             task_path: if fresh { task.map(str::to_owned) } else { None },
@@ -223,7 +223,6 @@ impl Channel {
             invalidated: false,
             completion_enabled: fresh,
             worker_started: false,
-            delivery: merge_handoff::Delivery::capture(workspace, task, rpc, session),
             lease,
             creation,
         }))
@@ -457,7 +456,6 @@ impl Channel {
     pub(crate) fn settle(&mut self, cancelled: bool) -> Result<(), String> {
         if cancelled {
             self.completion_enabled = false;
-            self.delivery = None;
             self.messages.clear();
             return Ok(());
         }

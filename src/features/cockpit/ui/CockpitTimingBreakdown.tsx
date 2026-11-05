@@ -42,12 +42,19 @@ const chartBasis =
 export function CockpitTimingBreakdown({
   totals,
   elapsed,
+  comparison,
+  identity,
+  onInteractionChange,
 }: {
   totals: TimingComponents | null;
   elapsed?: PiSessionElapsed | null;
+  comparison?: { available: boolean; mismatch: string | null };
+  identity?: string;
+  onInteractionChange?: (active: boolean) => void;
 }) {
   const descriptionId = useId();
-  const { shares, mismatch, unknown } = timingDisplay(totals, elapsed?.ms);
+  const { shares, mismatch: rawMismatch, unknown } = timingDisplay(totals, elapsed?.ms);
+  const mismatch = comparison === undefined ? rawMismatch : comparison.mismatch;
   const displayed = { ...totals, unknown };
   const rows = components.map((component, index) => {
     const duration = displayed[component.key];
@@ -66,13 +73,10 @@ export function CockpitTimingBreakdown({
   const legend = rows.filter(
     ({ duration }) => !validTimingMs(duration) || duration >= TIMING_DISPLAY_MIN_MS,
   );
-  const snapshot = legend
-    .map(({ key, value, duration }) => `${key}:${duration}:${value}`)
-    .join(";");
   const [disclosure, setDisclosure] = useState<{
     key: string;
     anchor: Element;
-    snapshot: string;
+    identity: string | undefined;
   } | null>(null);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const cancelClose = () => {
@@ -83,9 +87,24 @@ export function CockpitTimingBreakdown({
     cancelClose();
     setDisclosure(null);
   };
-  // Discard, rather than merely hide, a disclosure invalidated by a live update.
-  if (disclosure && disclosure.snapshot !== snapshot) setDisclosure(null);
-  const active = disclosure?.snapshot === snapshot ? disclosure : null;
+  // Numeric changes update the same disclosure. Removal/identity changes discard it.
+  const eligible =
+    disclosure?.identity === identity &&
+    legend.some(({ key, duration }) => key === disclosure?.key && validTimingMs(duration));
+  if (disclosure && !eligible) setDisclosure(null);
+  const active = eligible ? disclosure : null;
+  const interacting = Boolean(active);
+  useEffect(() => {
+    if (!active?.anchor.parentElement) return;
+    const observer = new MutationObserver(() => {
+      if (!active.anchor.isConnected) setDisclosure(null);
+    });
+    observer.observe(active.anchor.parentElement, { childList: true });
+    return () => observer.disconnect();
+  }, [active]);
+  useEffect(() => {
+    onInteractionChange?.(interacting);
+  }, [interacting, onInteractionChange]);
   useEffect(() => {
     if (!active) return;
     const escape = (event: KeyboardEvent) => {
@@ -110,7 +129,7 @@ export function CockpitTimingBreakdown({
   const reveal = (event: { currentTarget: Element }) => {
     cancelClose();
     const anchor = event.currentTarget;
-    setDisclosure({ key: anchor.getAttribute("data-timing-category")!, anchor, snapshot });
+    setDisclosure({ key: anchor.getAttribute("data-timing-category")!, anchor, identity });
   };
   const trigger = {
     onMouseEnter: reveal,
@@ -144,6 +163,9 @@ export function CockpitTimingBreakdown({
       <div className="cockpit-timing-chart" tabIndex={0} aria-describedby={descriptionId}>
         <span id={descriptionId} className="cockpit-timing-description">
           {chartBasis} {shares ? "" : "No valid positive breakdown to draw."}
+          {comparison?.available === false
+            ? " Discrepancy comparison unavailable: no common activity cutoff for this timing sample."
+            : ""}
         </span>
         <svg viewBox="0 0 100 100" aria-hidden="true">
           <circle className="cockpit-timing-track" cx="50" cy="50" r="44" />

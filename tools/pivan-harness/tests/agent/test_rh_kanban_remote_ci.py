@@ -718,7 +718,7 @@ class RemoteCiRegistrationTests(unittest.TestCase):
             self.assertEqual(updated["remoteCi"]["activeRequests"], [])
             self.assertEqual(len(updated["remoteCi"]["runHistory"]), 1)
 
-    def test_observe_merge_pending_uses_ordinary_merge_and_registers_base(self):
+    def test_retired_merge_refuses_and_provider_confirmed_merge_registers_base(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             task = self.make_task(root)
@@ -776,9 +776,18 @@ class RemoteCiRegistrationTests(unittest.TestCase):
             with EnvGuard("PATH", f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}"), EnvGuard(
                 "GH_MERGED_MARKER", str(root / "merged.marker")
             ):
-                mod.merge_control(task / "kanban.json", request["requestId"], "grant", request["requiredSha"], "main", 0, "ui")
-                result = mod.observe_kanban(task / "kanban.json", allow_merge=True, request_id=request["requestId"],
-                                           expected_head=request["requiredSha"], expected_generation=1)
+                before = (task / "kanban.json").read_bytes()
+                with self.assertRaisesRegex(RuntimeError, "retired"):
+                    mod.merge_control(task / "kanban.json", request["requestId"], "grant", request["requiredSha"], "main", 0, "ui")
+                with self.assertRaisesRegex(RuntimeError, "retired"):
+                    mod.observe_kanban(task / "kanban.json", allow_merge=True, request_id=request["requestId"],
+                                       expected_head=request["requiredSha"], expected_generation=1)
+                self.assertEqual((task / "kanban.json").read_bytes(), before)
+                self.assertFalse((root / "merged.marker").exists())
+                # Independent provider confirmation (e.g. foreground delivery),
+                # not an unattended effect; observer still bridges base enrollment.
+                (root / "merged.marker").write_text("provider fixture already merged")
+                result = mod.observe_kanban(task / "kanban.json")
             self.assertTrue(result["changed"])
             self.assertEqual(result["resolved"], 1)
             updated = json.loads((task / "kanban.json").read_text())

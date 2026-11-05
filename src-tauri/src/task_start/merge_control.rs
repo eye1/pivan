@@ -73,8 +73,10 @@ impl Channel {
         {
             return Err("Merge control requires a live native operator message; generated prompts are not consent".into());
         }
-        if !matches!(request.action.as_str(), "grant" | "revoke") {
-            return Err("Unsupported merge control action".into());
+        if request.action != "revoke" {
+            return Err(
+                "Unattended merge grants retired; only explicit legacy revocation remains".into(),
+            );
         }
         let canonical = std::fs::canonicalize(&request.target).map_err(|e| e.to_string())?;
         if canonical != request.target
@@ -121,7 +123,7 @@ p=r['payload']
 assert r['operation']=='remote-ci.merge-control'
 assert p['origin']=='chat' and len(p['messageId'])==64
 with pathlib.Path(r['workspace'],'calls').open('a') as f: f.write(p['action']+'\n')
-v=dict(taskPath=p['taskPath'],requestId=p['requestId'],headSha=p['expectedHead'],state='granted',message='exact control acknowledged',generation=1,inFlight=False)
+v=dict(taskPath=p['taskPath'],requestId=p['requestId'],headSha=p['expectedHead'],state='revoked',message='legacy control revoked',generation=1,inFlight=False)
 print(json.dumps(dict(version=1,id=r['id'],operation=r['operation'],ok=True,result=v,effects=['merge-delegation-control'],error=None)))
 "#).unwrap();
         std::fs::set_permissions(&helper, std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -132,7 +134,7 @@ print(json.dumps(dict(version=1,id=r['id'],operation=r['operation'],ok=True,resu
         let stat = std::fs::metadata(&task).unwrap();
         let mut payload = json!({"mergeControl":1,"id":"a".repeat(64),"operatorMessageId":"f".repeat(64),
             "target":task,"targetIdentity":format!("{}:{}",stat.dev(),stat.ino()),"requestId":"exact",
-            "action":"grant","expectedHead":"head","baseBranch":"main","generation":"0"});
+            "action":"revoke","expectedHead":"head","baseBranch":"main","generation":"0"});
         let write_request = |channel: &Channel, payload: &serde_json::Value| {
             write(
                 &channel.directory.join(format!(
@@ -170,7 +172,22 @@ print(json.dumps(dict(version=1,id=r['id'],operation=r['operation'],ok=True,resu
         channel.reconcile_merge_controls(&root).unwrap();
         assert_eq!(
             std::fs::read_to_string(root.join("calls")).unwrap(),
-            "grant\n"
+            "revoke\n"
+        );
+        payload["id"] = json!("d".repeat(64));
+        payload["action"] = json!("grant");
+        write_request(&channel, &payload);
+        channel.reconcile_merge_controls(&root).unwrap();
+        let refused = read(
+            &channel
+                .directory
+                .join(format!("merge-outcome-{}.json", "d".repeat(64))),
+        )
+        .unwrap();
+        assert!(refused["message"].as_str().unwrap().contains("retired"));
+        assert_eq!(
+            std::fs::read_to_string(root.join("calls")).unwrap(),
+            "revoke\n"
         );
         channel.invalidate();
         payload["id"] = json!("c".repeat(64));
@@ -179,7 +196,7 @@ print(json.dumps(dict(version=1,id=r['id'],operation=r['operation'],ok=True,resu
         channel.reconcile_merge_controls(&root).unwrap();
         assert_eq!(
             std::fs::read_to_string(root.join("calls")).unwrap(),
-            "grant\n"
+            "revoke\n"
         );
     }
 
