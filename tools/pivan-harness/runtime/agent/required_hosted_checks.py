@@ -58,13 +58,14 @@ def tree(query, prefix, revision):
     raw = query(["api", f"{prefix}/git/trees/{revision}?recursive=1"])
     if not isinstance(raw, dict) or raw.get("truncated") is not False or not isinstance(raw.get("tree"), list):
         refuse("incomplete repository workflow/input tree")
-    result = {}
+    result = coverage.InputTree()
     for item in raw["tree"]:
         if (not isinstance(item, dict) or not item.get("path") or not item.get("sha")
                 or item.get("type") not in {"tree", "blob", "commit"} or item["path"] in result):
             refuse("malformed repository input tree")
         if item["type"] != "tree":
             result[item["path"]] = item["sha"]
+            result.modes[item["path"]] = item.get("mode")
     return result
 
 
@@ -277,8 +278,7 @@ def declared_coverage(query, repository, pr, inputs, pending, failed):
     if not isinstance(merge_base, dict) or not merge_base.get("sha"):
         refuse("feature classification merge-base unavailable")
     old = tree(query, prefix, merge_base["sha"])
-    paths = sorted(path for path in old.keys() | inputs.keys() if old.get(path) != inputs.get(path))
-    classification = coverage._classifier.classify_paths(paths)
+    classification = coverage.classify_input_trees(query, repo, old, inputs)
     expected = {"Classify changed paths"}
     expected.update(name for name, domain in coverage.DOMAINS.items() if getattr(classification, domain))
     if classification.release_notes_changed:

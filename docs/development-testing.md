@@ -152,6 +152,33 @@ Caches: setup-node keys npm cache on `package-lock.json`, never `node_modules`; 
 
 Required for runner, classifier, environment isolation, toolchain/preflight or hosted-job changes; ordinary feature work uses the commands and completion contract above. Exact implementation owners are `scripts/local-full-ci.sh`, `scripts/local_full_ci_applicability.py`, `scripts/ci_path_classifier.py`, their tests under `scripts/tests/`, and `.github/workflows/ci.yaml`. Inspect source before changing behavior; code is not authority to waive policy.
 
+Routine release metadata has a **content-proven hosted-only fast path**. The required
+`Classify changed paths` job compares immutable Git trees: the whole feature branch
+from `merge-base(origin/main, head)`, or main's actual `event.before..head` push range.
+Only coherent increasing `x.y.z` app-version edits in the five manifests/lockfiles
+plus optional `RELEASE_NOTES.md` / `release-notes/**/*.md` promotion qualify. JSON
+comparison masks only owned version fields (rejecting duplicates); validated TOML
+masks only the app package's exact version token. All other contents, file modes
+and identities remain significant. The same cheap job checks all five version
+mirrors, including both locks, without npm installation or Cargo. Invalid candidate
+mirrors fail the required lightweight job; substantive or unknown changes retain
+normal conservative coverage. The output is `release_metadata_only`, not docs-only.
+Existing note/ownership checks stay independently applicable. Path-only callers and
+local fast/full profiles gain no metadata exemption.
+
+The packaged current-head merge evaluator uses the same proof on complete provider
+trees and bounded, hash-verified inert blobs, bound to reviewed whole workflow/
+classifier versions. Old reviewed versions retain path-only decoding; unknown
+versions/content refuse, and old-head green never transfers. The implementation PR
+itself selects heavy CI. A local fixture pass is not a live hosted fast-path run.
+Source delivery requires compatible installed runtime adoption before the new
+workflow can be evaluated there; it does not install/restart anything.
+For main history, Actions run/commit APIs do **not** expose `event.before`; a single
+parent cannot prove a one-commit push. If main metadata N/A would rely on guessing
+that range, historical applicability conservatively reports unavailable rather
+than certifying skips. Current feature-PR evaluation has an authoritative merge-base
+and does not have that limitation. Provider-required checks still bind independently.
+
 Four exact script paths share domain ownership in local fast/final and hosted CI:
 
 | Exact path                                      | Domain / relevant test enrollment                                                                                               |

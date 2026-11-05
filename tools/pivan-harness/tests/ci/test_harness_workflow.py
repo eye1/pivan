@@ -444,6 +444,7 @@ LOCAL_CI_MODULES = (
     "scripts.tests.test_installer_python",
     "scripts.tests.test_local_ci_scratch",
     "scripts.tests.test_ci_path_classifier",
+    "scripts.tests.test_release_metadata",
 )
 LOCAL_CI_ENROLLMENT = "tools/pivan-harness/tests/ci/test_local_ci_regressions.py"
 
