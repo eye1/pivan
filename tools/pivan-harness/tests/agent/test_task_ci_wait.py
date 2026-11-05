@@ -215,14 +215,24 @@ def test_actual_process_deadline_and_cancellation(cli):
     result = subprocess.run([*direct, "--max-seconds", "0.3"], env={**env, "STALL": "1"}, capture_output=True, text=True, timeout=4)
     assert time.monotonic() - started < 3
     assert json.loads(result.stdout)["outcome"] == "provider-error"
-    process = subprocess.Popen(direct, env={**env, "STALL": "1"}, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-    for _ in range(100):
-        if (root / "calls").exists() and (root / "calls").stat().st_size: break
-        time.sleep(0.01)
-    time.sleep(0.1)
-    process.send_signal(signal.SIGTERM)
-    out, _ = process.communicate(timeout=3)
-    assert process.returncode == 130 and json.loads(out)["outcome"] == "cancelled"
+    entered = root / "cancellation-provider-entered"
+    process = subprocess.Popen(direct, env={**env, "STALL": "1", "CALLS": str(entered)},
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    try:
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            if entered.exists() and entered.stat().st_size:
+                break  # Provider child entry proves the wait's handlers are installed.
+            assert process.poll() is None, "observer exited before provider entry"
+            time.sleep(0.01)
+        assert entered.exists() and entered.stat().st_size, "provider did not enter within fixture startup bound"
+        process.send_signal(signal.SIGTERM)
+        out, _ = process.communicate(timeout=3)
+        assert process.returncode == 130 and json.loads(out)["outcome"] == "cancelled"
+    finally:
+        if process.poll() is None:
+            process.terminate()
+            process.communicate(timeout=3)
 
 
 @pytest.mark.parametrize("value", ["nan", "inf", "0", "-1", "3601"])
