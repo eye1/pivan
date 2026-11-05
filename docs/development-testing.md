@@ -35,7 +35,7 @@ python3 -m pip install --only-binary=:all: --no-deps -r scripts/pivan-python-req
 
 ## Validation
 
-[CI](../.github/workflows/ci.yaml) owns remote guardrails: lightweight docs/fragments; source-impacting Linux Node format/lint/build, two uninstrumented Vitest shards, knip, portable harness, and split Rust guardrails/clippy/build/tests. Routine push has no coverage/macOS proof. CI implementation/cache/toolchain details belong to the conditional [infrastructure reference](#ci-infrastructure-reference).
+[CI](../.github/workflows/ci.yaml) owns actual hosted jobs/applicability; do not reconstruct its matrix from this guide. Routine push proves neither coverage nor macOS behavior. CI implementation/cache/toolchain changes read the conditional [infrastructure reference](#ci-infrastructure-reference).
 
 The default delivery split is **targeted local publication evidence, required hosted success before merge**. Before pushing/opening/updating a PR, run all new/changed tests, relevant affected/adjacent regressions, impact-selected type/lint/build guards and current applicable smoke. Review the whole branch, incoming base, local dirty/untracked/rename/delete inputs and toolchain/environment; record the sufficiency rationale. Hosted checks may still be pending at publication. Unresolved substantive targeted failures and required smoke failures still block publication and route to diagnosis/repair.
 
@@ -49,15 +49,13 @@ npm run ci:local-full                  # explicit stronger profile, not a defaul
 npm run ci:local-full:applicability    # diff origin/main...HEAD plus local changes and print the decision
 ```
 
-Both tiers classify committed branch changes plus staged, unstaged, and untracked files against `origin/main`. Renames include both removed and added paths so moving a production resource into docs cannot hide assembly risk. Docs, release-note fragments, and committed PR smoke assets are normally exempt/neutral, even when their paths sit under frontend, native scaffold or harness prefixes. Embedded skill/Pi/icon and public resource paths are production inputs even when named Markdown; they are not neutral prose. Frontend-only, Rust-only, and portable-harness-only changes run only the relevant domain profile; docs plus one heavyweight domain stays narrow. Mixed heavyweight domains and dependency/workflow/build/config/unowned-script/asset/unknown changes fail closed to the complete non-coverage profile. Normal local tiers do not run frontend or Rust coverage; nightly macOS validation owns both coverage suites.
+Both tiers include committed + staged/unstaged/untracked changes against `origin/main`, with both rename sides. Neutral docs/fragments do not broaden a single-domain profile; mixed/unknown or failed discovery stays conservative. **Embedded skills/Pi/icons/public resources are production inputs even when named Markdown.** Moving them into docs does not erase assembly risk. Local tiers are non-coverage; nightly macOS owns coverage.
 
-Final profiles: frontend = cacheless formatting/lint/build/uninstrumented Vitest/knip/fragments; Rust = format/backend guardrails/clippy/build/serial tests/udeps/fragments; harness = portable pytest/Bash syntax/CLI diagnostics/fragments. Mixed/unknown = complete non-coverage profile + production app build. Missing prerequisites/failed stages block.
+Profile/stage/path inventories have executable owners: [`LocalCiDecision`, `FAST_STAGES`, `FINAL_STAGES`, `is_app_assembly_input`](../scripts/local_full_ci_applicability.py), [path classifier](../scripts/ci_path_classifier.py), [runner](../scripts/local-full-ci.sh) and [decision regression tests](../scripts/tests/test_local_full_ci_applicability.py). Use applicability output for the current decision, not an out-of-date prose whitelist. This selects profiles, **not evidence sufficiency**; partial/focused success never claims a complete profile. Missing prerequisites/failed stages block.
 
-Final assembly selection is orthogonal to test domains: `app_build_required` adds exactly one `./build-prod.sh --bundles app` after the selected checks for main Tauri/native integration (`src-tauri/src/`), build/config/dependency/resource inputs, bundled Pi/skills/icons, production frontend entry/Vite/TypeScript config and public resources. Narrow Rust assembly additionally installs checkout npm dependencies, not unrelated frontend/harness test suites. Ordinary frontend source is proved by its existing Vite build; pure Rust crate/test `.rs` files, portable harness-only work and neutral scaffold prose stay cheap. Non-prose native/scaffold inputs and unknown/mixed/discovery-error changes remain conservative. Fast tier never adds app assembly. JSON and text applicability report the same final assembly decision. Applicability selects the profile, not evidence sufficiency; partial/focused success is not its final pass.
+Final `app_build_required` independently adds one `./build-prod.sh --bundles app`, including needed npm dependencies for narrow Rust assembly, not unrelated suites. Fast never adds assembly. Preserve native/build/resource obligations and isolated compiler admission below. Scaffold changes, including Markdown, also require `python3 scripts/check_workspace_scaffold_drift.py --check-manifest`: schema/roles/complete enrollment, no live-workspace comparison or Tauri build. Adds/deletes/renames must match the manifest. This cheap check does not replace applicable Rust/build validation for non-prose/runtime inputs.
 
-Changed `src-tauri/workspace-scaffold/` paths also select a cheap ownership integrity check in both local tiers and hosted CI, including Markdown-only changes. The additive `scaffold_changed` output/payload does not add a heavyweight domain. `python3 scripts/check_workspace_scaffold_drift.py --check-manifest` validates schema, roles and complete embedded-path enrollment without comparing a live workspace or building Tauri. Added/deleted/renamed Markdown must still match the manifest. Manifest JSON, executable/config seeds and actual native/build/runtime source retain Rust coverage; unknown CI/control paths remain fail-closed. Hosted classification also runs the lightweight routing/ownership regression fixtures.
-
-Guidance meaning is reviewed, not sentence-snapshotted. Tests protect machine-observable path/schema/navigation, template rendering/customization and selected safety gates; benign wording, heading, attribution or emphasis changes need no editorial assertion maintenance. This is not an automatic judgment of policy quality.
+Review guidance meaning separately from machine-observable path/schema/navigation, rendering and selected safety tests. Neither prose snapshots nor passing tests certify policy quality.
 
 Docs-only changes use targeted formatting, `git diff --check`, link/anchor/source checks and fragment validation. Record exempt jobs as not applicable, not passed. Before failure/interruption recovery read [Isolated focused checks and failure recovery](#isolated-focused-checks-and-failure-recovery); before CI implementation/toolchain/isolation changes read the next section plus diagnostics and current source/tests.
 
@@ -395,39 +393,30 @@ For docs-only changes, a normal local set is formatting or targeted Prettier, `g
 
 ## Propose a change
 
-Iterate cheap checks/necessary build and actual behavior smoke early under the
-[sequencing preference](#early-behavior-feedback-and-stable-head-validation). At the
-timely final delivery point, fetch and merge the current base:
+Apply [Validation](#validation), its [sequencing preference](#early-behavior-feedback-and-stable-head-validation)
+and [adaptive impact review](#adaptive-validation-and-parallel-worktrees). At final delivery:
 
 ```bash
 git fetch origin main
 git merge origin/main --no-edit
 ```
 
-Review whole-branch and incoming impact, including deleted/renamed and local inputs.
-Select sufficient final checks under [Validation](#validation); synchronization alone
-is not a reason to repeat unchanged successful checks. Refresh affected evidence and
-current [smoke](dev-bridge.md#smoke-evidence-contract), then commit every reviewed
-deliverable and [required fragment](release-notes.md#close-time-checklist-for-agents).
-Confirm no intended deliverable remains uncommitted, push the feature branch and open
-a PR against main. Aim for one final complete feature CI run on the stable current
-head and one post-merge main run; intentional early hosted feedback is valid;
-post-push content changes require another feature run, never CI suppression.
+Review incoming/whole-branch/local/environment impact, refresh affected checks/current
+[smoke](dev-bridge.md#smoke-evidence-contract), and commit every reviewed deliverable
+plus [required fragment](release-notes.md#close-time-checklist-for-agents). Confirm
+nothing intended remains uncommitted; push the feature and open a main-targeted PR.
+Include intent, tested source/commands/results/limits, smoke, fragment decision and
+actual CI/merge state. Nonvisual work uses screenshot N/A + link/source/route proof;
+never commit/upload new screenshots.
 
-Include intent, tested source/commands/results/limits, smoke evidence, fragment decision
-and actual CI/check/merge state. For docs/nonvisual work record screenshot N/A plus
-link/anchor/source/reading-route evidence. No new image commits/uploads. Failed local
-substantive targeted validation or required smoke blocks publication/merge, not diagnosis. Required hosted checks may be pending at publication, but all applicable required checks must actually succeed on the exact current PR head before merge; unknown scope refuses. Never bypass
-failed checks, reviews, conflicts or branch protection. Manual deploy/release/install
-and operator-app restart are separate actions, not normal contribution validation.
+Publication may precede hosted completion; merge still requires actual exact-head
+required success under Validation's contract. Failures route to diagnosis, never
+suppression or bypass of checks/reviews/conflicts/protection. Aim for final stable-head
+feature CI and asynchronous post-merge main; early hosted feedback is valid, changed
+post-push content needs fresh feature CI. Manual deploy/release/install/operator-app
+restart are separate actions.
 
-Optional managed work follows workspace AGENTS/advertised skills and current
-task/epic/run gates. [rh-task](../src-tauri/harness-skills/.agents/skills/rh-task/SKILL.md#unified-run-contract)
-owns foreground CI/checked-merge ownership and [delivery before agent close](../src-tauri/harness-skills/.agents/skills/rh-task/SKILL.md#delivery-before-agent-completion).
-Product mechanics: [PR](pivan-harness-cli.md#task-pr-selection-and-remote-ci-outcomes),
-[merge](pivan-harness-cli.md#foreground-pr-merge-and-primary-sync),
-[monitoring](monitoring-workflows.md#exact-revocable-unattended-merge-t1230),
-[completion](terminal-evidence.md#attributed-completion-t1229),
-[retention](task-scratch.md#automatic-terminal-task-retention).
-Ordinary merge is not installed/released proof or a wait for post-merge main CI;
-CI observation, A3 and Done grant no subsequent action.
+Optional managed work follows workspace/epic/run gates and the source guide's
+[managed owner routes](pivan-overview.md#optional-managed-workflows), not a second
+procedure here. Merge is neither installed/released proof nor a wait for main CI;
+observation, A3 and Done grant no subsequent action.
