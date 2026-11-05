@@ -1448,7 +1448,7 @@ observations; existing schema/reverse-direction errors remain errors.
 `kanban-terminal-state` is read-only structural inspection with compatible strict/soft
 exit and RESULT spellings. `close-eligible` is not approval or proof of validation.
 It no longer classifies success/failure prose, queries PR providers or consumes optional
-report assessment. Finalizer and delegated merge have no report-based admission edge.
+report assessment. Finalizer and foreground merge have no report-based admission edge; unattended merging is retired.
 Missing, expired or damaged selectors/reports cannot veto supported completion.
 
 The session still owns engineering sufficiency and explains explicitly accepted unfinished

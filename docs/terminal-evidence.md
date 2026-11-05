@@ -419,7 +419,7 @@ Each authority has exactly `id`, `kind`, `task`, `declaration`, `requirementRef`
 - `source` is exactly `{ "path": "plan.md", "sha256": "<current file hash>" }`.
   The canonical same-task non-symlink plan must still exist with unchanged bytes.
 - `quote` must equal the instruction recognized by the **existing** finite
-  [canonical-plan smoke-omission owner](pivan-harness-cli.md#terminal-failure-evidence).
+  [canonical-plan smoke-omission owner](../tools/pivan-harness/runtime/agent/rh-kanban-terminal-state.py).
   No new language classifier is added. This is a compatibility reference to
   already recorded consent, not a mechanism to create it. Foreign, conditional,
   ambiguous, hypothetical, absent or revoked/unrecognized provenance refuses.

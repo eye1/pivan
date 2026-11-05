@@ -92,7 +92,7 @@ at advertised native Pi paths, not legacy workspace copies.
 Product contracts are separate: [source worktrees](pivan-harness-cli.md#source-setup-and-worktree-contracts),
 [PR publication](pivan-harness-cli.md#task-pr-selection-and-remote-ci-outcomes),
 [checked foreground merge](pivan-harness-cli.md#foreground-pr-merge-and-primary-sync),
-[exact delayed handoff and async CI](monitoring-workflows.md#exact-revocable-unattended-merge-t1230),
+[foreground CI and retired-handoff compatibility](monitoring-workflows.md#exact-revocable-unattended-merge-t1230),
 [starts/chains](task-successors.md), [attributed completion](terminal-evidence.md#attributed-completion-t1229),
 and [scheduler retention](task-scratch.md#automatic-terminal-task-retention).
 Sufficient impact-selected local tests/guards/current smoke permit PR publication
