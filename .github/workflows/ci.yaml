@@ -31,12 +31,13 @@ jobs:
       rust_ci: ${{ steps.classify.outputs.rust_ci }}
       harness_ci: ${{ steps.classify.outputs.harness_ci }}
       scaffold_changed: ${{ steps.classify.outputs.scaffold_changed }}
+      release_metadata_only: ${{ steps.classify.outputs.release_metadata_only }}
     steps:
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
       - name: Lightweight routing and ownership contracts
-        run: python3 -m unittest scripts.tests.test_ci_path_classifier scripts.tests.test_local_full_ci_applicability scripts.tests.test_scaffold_ownership
+        run: python3 -m unittest scripts.tests.test_ci_path_classifier scripts.tests.test_release_metadata scripts.tests.test_local_full_ci_applicability scripts.tests.test_scaffold_ownership
       - id: classify
         name: Decide CI scope
         shell: bash
@@ -45,84 +46,8 @@ jobs:
           AFTER: ${{ github.sha }}
           REF: ${{ github.ref }}
         run: |
-          python3 - <<'PY'
-          import json
-          import os
-          import re
-          import subprocess
-          import sys
-          from pathlib import Path
-
-          from scripts.ci_path_classifier import classify_paths, fail_closed as fail_closed_classification, write_github_outputs
-
-          before = os.environ.get("BEFORE", "")
-          after = os.environ["AFTER"]
-          ref = os.environ.get("REF", "")
-          output_path = Path(os.environ["GITHUB_OUTPUT"])
-          summary_path = Path(os.environ["GITHUB_STEP_SUMMARY"])
-
-          def emit_classification(classification) -> None:
-              write_github_outputs(classification, output_path, summary_path)
-
-          def is_zero_sha(value: str) -> bool:
-              return bool(re.fullmatch(r"0+", value or ""))
-
-          def git(*args: str) -> subprocess.CompletedProcess[str]:
-              return subprocess.run(["git", *args], text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-
-          def event_changed_files() -> list[str]:
-              event_path = os.environ.get("GITHUB_EVENT_PATH")
-              if not event_path:
-                  return []
-              try:
-                  payload = json.loads(Path(event_path).read_text(encoding="utf-8"))
-              except (OSError, json.JSONDecodeError):
-                  return []
-              files: set[str] = set()
-              for commit in payload.get("commits", []):
-                  for key in ("added", "modified", "removed"):
-                      files.update(commit.get(key, []))
-              head_commit = payload.get("head_commit") or {}
-              for key in ("added", "modified", "removed"):
-                  files.update(head_commit.get(key, []))
-              if not files and after:
-                  show = git("show", "--pretty=", "--name-only", after)
-                  if show.returncode == 0:
-                      files.update(line for line in show.stdout.splitlines() if line)
-              return sorted(files)
-
-          def fail_closed(reason: str) -> None:
-              emit_classification(fail_closed_classification(event_changed_files(), reason))
-              sys.exit(0)
-
-          files: list[str] = []
-          if ref != "refs/heads/main":
-              git("fetch", "--no-tags", "origin", "main")
-              merge_base = git("merge-base", "origin/main", after)
-              if merge_base.returncode == 0:
-                  base = merge_base.stdout.strip()
-                  diff = git("diff", "--name-only", base, after)
-                  if diff.returncode == 0:
-                      files = [line for line in diff.stdout.splitlines() if line]
-              if not files:
-                  fail_closed("Could not classify branch delta against origin/main; fail closed to full CI.")
-          else:
-              if not before or is_zero_sha(before):
-                  fail_closed("No usable before SHA; fail closed to full CI.")
-
-              if git("cat-file", "-e", f"{before}^{{commit}}").returncode != 0:
-                  fail_closed(f"Before SHA {before} is not available; fail closed to full CI.")
-
-              diff = git("diff", "--name-only", before, after)
-              if diff.returncode != 0:
-                  fail_closed("Changed-file diff failed; fail closed to full CI.")
-
-              files = [line for line in diff.stdout.splitlines() if line]
-              if not files:
-                  fail_closed("No changed files detected; fail closed to full CI.")
-
-          emit_classification(classify_paths(files))
-          PY
+          python3 scripts/ci_path_classifier.py --push \
+            --github-output "$GITHUB_OUTPUT" --summary "$GITHUB_STEP_SUMMARY"
 
   scaffold-integrity:
     name: Scaffold ownership
