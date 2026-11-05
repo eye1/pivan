@@ -18,8 +18,7 @@ export interface RecentsEntry {
   position: ViewPosition | null;
 }
 
-/** @public */
-export interface RecentsState {
+interface RecentsState {
   entries: RecentsEntry[];
 }
 

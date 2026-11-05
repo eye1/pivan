@@ -86,8 +86,7 @@ function loadNewSessionEpic(): NewSessionEpicPreference | null {
   return { workspaceRoot: value.workspaceRoot, epicId: value.epicId };
 }
 
-/** @public */
-export interface UiPrefsState {
+interface UiPrefsState {
   cleanup: {
     value: CleanupPreference | null;
     requestId: string | null;

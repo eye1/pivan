@@ -26,14 +26,6 @@ BUILTINS = frozenset(("Object", "Array", "String", "Function", "Map", "Set", "We
                       "JSLexicalEnvironment", "Internal", "(root)"))
 
 
-def digest_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
-
-
 def read_json(path: Path, maximum: int):
     """No aliases, FIFOs, links or unbounded reads, including a growth race."""
     path = Path(path)

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { EditRecord, DiffRecord } from "../shared/cockpitFacts";
-import type { AgentDiffTab, ProjectFileTab } from "../shared/editorTabs";
+import type { AgentDiffTab, OpenTab } from "../shared/editorTabs";
 import { tabsSlice } from "../features/editor/state/tabsSlice";
 import { diffRecordsSlice } from "../store/slices/diffRecordsSlice";
 import {
@@ -9,6 +9,8 @@ import {
   projectMemoryOwnership,
   type MemoryOwnershipInput,
 } from "../shared/diagnostics/memoryOwnership";
+
+type ProjectFileTab = Extract<OpenTab, { kind: "project-file" }>;
 
 const runtime = {
   sharedListeners: 2,

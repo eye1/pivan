@@ -4,7 +4,10 @@ import {
   type FileWatchEvent,
   type FileWatchRouterState,
 } from "../features/workspace/domain/fileWatcherRoutes";
-import type { OpenTab, ProjectFileTab, TaskArtifactTab } from "../shared/editorTabs";
+import type { OpenTab } from "../shared/editorTabs";
+
+type ProjectFileTab = Extract<OpenTab, { kind: "project-file" }>;
+type TaskArtifactTab = Extract<OpenTab, { kind: "task-artifact" }>;
 
 const ROOT = "/ws";
 
