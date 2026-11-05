@@ -540,6 +540,9 @@ artifact exceptions. Layer-specific launcher refusal is neither blanket invalida
 of unrelated same-head evidence nor satisfied required smoke; stronger gates remain.
 
 1. Name the changed invariants and adjacent affected surfaces before launching.
+   For UI-affecting work, use [UI design and copy](product-overview.md#ui-design-and-copy)
+   and the packet's presentation intent to judge actual changed/adjacent rendering,
+   including clarity, clutter and duplication—not just strings or render success.
    **Prefer supported quiet programmatic smoke** when actual app assertions and
    inspected captures prove them: static DOM/layout, native-IO recovery or nonvisual
    contracts need not require presentation. Docs-only work can use the evidence

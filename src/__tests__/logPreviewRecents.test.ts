@@ -114,7 +114,11 @@ describe("explicit log visits in Recent files", () => {
       result.dispatch(fileOpened({ path, source: "project" }));
       result.dispatch(fileOpened({ path: "/ws/other.md", source: "project" }));
       const before = result.getState().recents;
-      invoke.mockResolvedValue(snapshot({ state, text: "", message: state }));
+      invoke.mockImplementation(async (command: string) =>
+        command === "open_outside_preview_in_default_app"
+          ? false
+          : snapshot({ state, text: "", message: state }),
+      );
       await result.dispatch(openFile({ path, source: "project" }));
       expect(selectActiveTab(result.getState())).toMatchObject({
         kind: "log-preview",
@@ -126,7 +130,10 @@ describe("explicit log visits in Recent files", () => {
       result.dispatch(userTabActivated(null));
       result.dispatch(userOpenEditor());
       expect(selectActiveTab(result.getState())).toBe(retained);
-      expect(invoke).toHaveBeenCalledTimes(1);
+      expect(invoke.mock.calls.filter(([command]) => command === "read_log_tail")).toHaveLength(1);
+      expect(
+        invoke.mock.calls.filter(([command]) => command === "open_outside_preview_in_default_app"),
+      ).toHaveLength(state === "rejected" ? 1 : 0);
     },
   );
 

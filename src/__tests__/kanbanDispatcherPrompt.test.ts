@@ -72,6 +72,17 @@ describe("dispatcher stage hierarchy and controls", () => {
     );
     expect(stage(bundled, 1)).toContain("wait for actual scoped operator approval");
     expect(stage(bundled, 1)).toContain("bounded necessary repairs remain autonomous");
+    const uiRoute = stage(bundled, 1)
+      .split("\n")
+      .find((line) => line.startsWith("- For UI-affecting"))!;
+    expect(uiRoute).toMatch(
+      /read applicable repository UI design\/copy guidance.*packet's presentation intent before editing/,
+    );
+    expect(uiRoute).toContain("implementation and review/visual smoke");
+    expect(uiRoute).toContain("actual changed and adjacent rendering");
+    expect(uiRoute).toContain("not just string presence or render success");
+    expect(uiRoute).toContain("Keep non-UI work unchanged");
+    expect(bundled).not.toContain("product-overview.md#ui-design-and-copy");
     expect(stage(bundled, 1)).toContain("pivan-harness task-source-setup");
     expect(stage(bundled, 1)).toContain("Lane/state:");
     expect(stage(bundled, 1)).toContain("schema-v1 repository records");

@@ -28,6 +28,15 @@ const workspace = makeWorkspaceSummary({
 const template = makeReleaseTemplate();
 const empty = { templates: [], diagnostics: [] };
 const loaded = { templates: [template], diagnostics: [] };
+// Independent expected inventory: preserve exact built-ins alongside custom presets.
+const builtInLabels = [
+  "General task",
+  "friction scan",
+  "increase test coverage",
+  "improve code abstraction/refactoring",
+  "improve documentation",
+  "Optimize CI",
+];
 function epic(name = "E0005 — pivan") {
   fireEvent.click(screen.getByLabelText("Epic"));
   fireEvent.click(screen.getByRole("option", { name }));
@@ -95,13 +104,7 @@ describe("epic-local task picker", () => {
     type("General task");
     expect(screen.getByLabelText("Rough idea")).toHaveValue("Plan release, do not execute");
     fireEvent.change(screen.getByLabelText("Rough idea"), { target: { value: "" } });
-    for (const category of [
-      "General task",
-      "friction scan",
-      "increase test coverage",
-      "improve code abstraction/refactoring",
-      "improve documentation",
-    ]) {
+    for (const category of builtInLabels) {
       type(category);
       expect(screen.getByRole("button", { name: "Proceed" })).toBeDisabled();
     }
@@ -132,15 +135,8 @@ describe("epic-local task picker", () => {
     epic();
     await waitFor(() => expect(screen.queryByText("Loading epic task templates…")).toBeNull());
     fireEvent.click(screen.getByLabelText("Task type"));
-    expect(screen.getAllByRole("option")).toHaveLength(6);
-    for (const label of [
-      "General task",
-      "friction scan",
-      "increase test coverage",
-      "improve code abstraction/refactoring",
-      "improve documentation",
-      "Full release of Pivan",
-    ]) {
+    expect(screen.getAllByRole("option")).toHaveLength(builtInLabels.length + 1);
+    for (const label of [...builtInLabels, "Full release of Pivan"]) {
       expect(screen.getByRole("option", { name: new RegExp(label) })).toBeInTheDocument();
     }
     fireEvent.click(screen.getByRole("option", { name: /Full release of Pivan/ }));
@@ -169,12 +165,12 @@ describe("epic-local task picker", () => {
     const inputClass = input.className;
     fireEvent.click(input);
     const options = screen.getAllByRole("option");
-    expect(options).toHaveLength(6);
-    for (const option of options.slice(0, 5)) {
+    expect(options).toHaveLength(builtInLabels.length + 1);
+    for (const option of options.slice(0, builtInLabels.length)) {
       expect(option).not.toHaveClass("guided-create-epic-template-option");
     }
-    expect(options[5]).toHaveClass("guided-create-epic-template-option");
-    expect(options[5]).not.toHaveClass("selected", "active");
+    expect(options[builtInLabels.length]).toHaveClass("guided-create-epic-template-option");
+    expect(options[builtInLabels.length]).not.toHaveClass("selected", "active");
     fireEvent.change(input, { target: { value: "improve documentation" } });
     const filtered = screen.getAllByRole("option");
     expect(filtered).toHaveLength(2);
@@ -189,7 +185,7 @@ describe("epic-local task picker", () => {
     expect(screen.getByText(collision.description)).toBeInTheDocument();
 
     fireEvent.click(input);
-    const selected = screen.getAllByRole("option")[5];
+    const selected = screen.getAllByRole("option")[builtInLabels.length];
     expect(selected).toHaveClass("guided-create-epic-template-option", "selected", "active");
     expect(selected).toHaveAttribute("aria-selected", "true");
     fireEvent.mouseEnter(screen.getAllByRole("option")[0]);
@@ -220,7 +216,7 @@ describe("epic-local task picker", () => {
     expect(screen.getByRole("button", { name: "Proceed" })).toBeDisabled();
     await waitFor(() => expect(screen.queryByText("Loading epic task templates…")).toBeNull());
     fireEvent.click(screen.getByLabelText("Task type"));
-    expect(screen.getAllByRole("option")).toHaveLength(5);
+    expect(screen.getAllByRole("option")).toHaveLength(builtInLabels.length);
     fireEvent.click(screen.getByRole("option", { name: /friction scan/ }));
     expect(screen.getByLabelText("Recent AI session lookback")).toHaveValue("10");
     epic("New epic — clarify with AI");

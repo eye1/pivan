@@ -1,4 +1,5 @@
 mod adapters;
+pub(crate) mod external_fallback;
 pub(crate) mod log_tail;
 mod screenshots;
 use adapters::NativeWorkspace;
