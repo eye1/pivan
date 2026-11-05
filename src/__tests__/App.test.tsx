@@ -22,6 +22,7 @@ const mocks = vi.hoisted(() => ({
     autoDismissMs?: number;
   }>,
   workspaceSummary: null as { root: string; epics: [] } | null,
+  workspaceError: null as string | null,
 }));
 
 vi.mock("@tauri-apps/api/window", () => ({
@@ -33,6 +34,7 @@ beforeEach(() => {
   mocks.dispatch.mockClear();
   mocks.notifications = [];
   mocks.workspaceSummary = null;
+  mocks.workspaceError = null;
   vi.useRealTimers();
 });
 
@@ -77,7 +79,7 @@ vi.mock("../store/hooks", () => ({
         cockpitVisible: true,
         recentsPickerVisible: false,
         notifications: mocks.notifications,
-        workspaceError: null,
+        workspaceError: mocks.workspaceError,
       },
       modal: { createEntryRequest: null, deleteEntryRequest: null },
       recents: { entries: [] },
@@ -367,6 +369,31 @@ describe("App", () => {
 
     expect(screen.queryByRole("button", { name: "Mark startup ready" })).toBeNull();
     expect(container.querySelector(".top-layout")).toBeDefined();
+  });
+
+  it("wires workspace error disclosure and independent dismissal through the shell", async () => {
+    const { fireEvent, render, screen } = await import("@testing-library/react");
+    const { default: App } = await import("../App");
+    const height = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(28);
+    const scroll = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(80);
+    mocks.workspaceError = "workspace diagnostic\nsecond\nthird";
+    const view = render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "View details" }));
+    expect(screen.getByRole("dialog", { name: "Error details" })).toBeTruthy();
+    expect(screen.getByRole("region").textContent).toBe(mocks.workspaceError);
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(mocks.dispatch).not.toHaveBeenCalledWith({
+      type: "uiPrefs/workspaceErrorSet",
+      payload: null,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss workspace error" }));
+    expect(mocks.dispatch).toHaveBeenCalledWith({
+      type: "uiPrefs/workspaceErrorSet",
+      payload: null,
+    });
+    view.unmount();
+    height.mockRestore();
+    scroll.mockRestore();
   });
 
   it("auto-dismisses transient notifications after their timeout", async () => {
