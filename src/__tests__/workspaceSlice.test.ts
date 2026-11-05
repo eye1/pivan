@@ -1,7 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { workspaceSlice } from "../features/workspace/state/workspaceSlice";
-import type { WorkspaceState } from "../features/workspace/state/workspaceSlice";
 import { makeWorkspaceSummary } from "./factories/index";
+
+type WorkspaceState = ReturnType<typeof workspaceSlice.reducer>;
 
 const { reducer, actions } = workspaceSlice;
 

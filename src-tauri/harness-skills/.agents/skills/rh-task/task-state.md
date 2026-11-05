@@ -1,36 +1,18 @@
 # rh-task helper — task-state sweep
 
-Run before task switches, session end, lock release, after significant plan/scope decisions, and first in close. Read current task/control truth, persist deltas, verify/sync. Reuse these instructions under [the guidance-reuse rule](SKILL.md#reusing-loaded-guidance), never the sweep or mutable checks.
-
-For an existing Kanban task, read/reuse [stage semantics](kanban-stages.md) when selecting or reaffirming dominant work, including Resume and review/readiness. Current controls remain independent; non-Kanban sweeps gain no scheduler.
+Run before task switches, session end, lock release, after significant plan/scope decisions, and first in close. Read current task/control truth before writing. Reuse [loaded guidance](SKILL.md#reusing-loaded-guidance), never mutable checks or execution of this sweep. Existing Kanban work also reads/reuses [stage semantics](kanban-stages.md); non-Kanban work gains no scheduler.
 
 ## 0. Friction + learning scan (mandatory)
 
-Scan the conversation since the last `### YYYY-MM-DD HH:MM` trace entry. Include hidden overhead, not only operator-visible mistakes.
+Review conversation since the latest timestamped trace entry, including hidden overhead. Capture only **evidenced avoidable harness/process drag with a plausible reusable remedy**. A supported remedy hypothesis suffices; a completed fix is unnecessary.
 
 ### What counts as friction
 
-Capture only evidenced avoidable harness/process drag with a plausible reusable harness/workflow improvement. A specific incident can expose a general defect; task-specific detail alone neither qualifies nor excludes it. A supported remedy hypothesis is enough; a completed fix is not required.
+Operator input, failures/retries, scanner counts and historical labels are candidate signals, not findings. Inspect bounded context: what happened, why avoidable, and which reusable mechanism could prevent it. Task-specific incidents may reveal general defects. Without that evidence, keep consequential failures/decisions in ordinary task state, not a friction entry.
 
-1. Treat operator input, tool failures/retries, scanner counts/snippets and historical friction labels as **candidate signals**, not findings. Inspect bounded context for what happened and why it was avoidable.
-2. Identify the reusable mechanism that could prevent/reduce the drag. Ordinary implementation uncertainty or a signal without supporting context does not qualify.
-3. If unqualified, do not create/append a friction entry. Keep consequential decisions, actual validation failures, blockers and recovery evidence in normal trace/checklist state; do not erase adverse facts or log every message.
-4. If qualified, capture the generalized issue and plausible remedy in Finding, with incident references in Evidence. Capture is record-only; it neither creates work nor grants implementation approval.
+Use the dominant type in Finding: Operator disruption, Tooling breakdown, Hidden overhead, Duplicated work, Stale assumptions, or Reusable learning. These describe drag, not severity/scope/destination; overlapping types need no duplicate entries. Category describes the symptom using the schema below. For repeated shell failures record unsafe construction + safer form (`bash-cli`); for large dumps record why bounded reads/excerpts suffice and any known output-budget owner.
 
-**Types describe the drag, not its scope, severity or destination.** Choose the dominant type in Finding; use the compatible Category vocabulary for the observed symptom (mappings below are examples, not new stored values). Types can overlap; do not duplicate an incident merely to assign labels.
-
-| Type                | Distinction and qualifying example                                                                                                       | Category examples     |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
-| Operator disruption | Avoidable interaction/lifecycle disruption: repeated clarification caused by contradictory intake rules, not merely an operator response | correction, ambiguity |
-| Tooling breakdown   | Prescribed path fails: helper retries caused by contradictory instructions; identify the broken contract and remedy                      | tool-failure, retry   |
-| Hidden overhead     | Unnecessary effort/context: repeated dumps or setup that bounded reads/reusable setup could avoid, even on a successful run              | retry, other          |
-| Duplicated work     | Work redone because durable routing/state is missing: repeated rediscovery that a persistent owner/index could prevent                   | other                 |
-| Stale assumptions   | Outdated canonical task/branch/command facts cause a wrong action: operator corrects a wrong branch caused by stale routing              | correction, ambiguity |
-| Reusable learning   | Supported process improvement exposed by avoidable drag, even when work succeeds; not a catch-all for coding discoveries                 | learning              |
-
-For repeated command failures, record the unsafe construction and safer form (see `bash-cli`). For repeated large outputs, record the search/read/log pattern, why a bounded excerpt/artifact sufficed, and any existing output-budget task. A reusable harness fix need not have disrupted the operator visibly.
-
-Append only qualified findings to task-local `friction.md`, not trace. With none, leave any existing file unchanged; do not create one. Preserve existing fields/categories and historical entries; do not relabel history.
+Append qualified findings only to task-local `friction.md`. With none, leave any existing file unchanged; do not create one. Preserve fields/categories/history; never relabel old entries.
 
 ```markdown
 ← [checklist](checklist.md)
@@ -41,89 +23,73 @@ Append only qualified findings to task-local `friction.md`, not trace. With none
 
 - Scope: task | epic | harness
 - Category: correction | retry | tool-failure | ambiguity | learning | other
-- Finding: <type; generalized avoidable drag and plausible reusable remedy>
-- Evidence: <bounded incident/context and tool/command/operator prompt/task reference, no secrets>
-- Routed to: none | <existing owner reference, if known>
+- Finding: <dominant type; generalized avoidable drag and plausible reusable remedy>
+- Evidence: <bounded incident/context and command/prompt/task reference, no secrets>
+- Routed to: none | <existing owner reference>
 ```
 
 ### Non-examples
 
-Do not capture new requests, preferences, questionnaire answers, deliberate scope changes or normal clarifications merely because the operator spoke. “Actually use X” after a requirements change is not friction by itself; a correction qualifies only with evidence of avoidable reusable process drag, not automatic operator blame or failure.
-
-Ordinary code/test/format failures, unfamiliar-code exploration, bounded validation, immediately corrected one-off typos, task-local scope gaps and downstream bugs are not friction unless context establishes a reusable harness/workflow defect. Transient external/network/registry failure without a Pivan remedy is not friction; preserve its actual blocker/recovery evidence normally. Repeated failure alone is not proof.
+Requests/preferences, deliberate scope changes, normal clarification, ordinary coding/test/debugging uncertainty, bounded validation, one-off corrected typos and transient external failures are not findings by themselves. Repetition or operator correction alone proves no reusable defect; preserve actual adverse facts without logging every message or blaming the operator.
 
 ### Record-only boundary
 
-A sweep records qualified task, epic and harness findings only in this task's `friction.md`, regardless of severity or recurrence. It must not publish a ticket, reserve an ID, modify epic policy, invoke proposal/cost helpers, or interrupt the authorized task for improvement approval. If an existing owner is known, record its reference without creating or modifying that owner; otherwise use `none`. Historical routing values remain readable and unchanged.
+Capture stays here regardless of severity or recurrence. A sweep must not publish a ticket, reserve an ID, modify epic policy, invoke proposal/cost helpers or stop authorized work for improvement approval. Record an existing owner without creating or modifying that owner; otherwise use `none`. Historical routing stays unchanged.
 
-Explicit operator-invoked wrench or friction-scan intake separately evaluates evidence, ownership and duplicates and may create ordinary finalized `🟡 Not started` tasks through `task-lifecycle.md`. Capture does not invoke that intake. Continue authorized task work and bounded necessary repairs under the existing scope/safety rules; capture grants no unrelated improvement authority.
-
-If no findings exist, skip silently.
+Explicit operator-invoked wrench/friction intake separately uses ordinary complete Not started creation under the [creation flow](task-lifecycle.md#create-a-new-task). Sweeps invoke none of it and grant no unrelated implementation authority. Continue authorized work/eligible repair; with no finding, skip silently.
 
 ## 1. Append `trace.md`
 
-Record only the delta: decisions/outcomes, current state, validation and next action—not a transcript. The installed helper owns timestamp, heading, spacing and final newline; do not insert dates/headings manually.
+Persist meaningful deltas: outcome/decision, current state, actual validation and concrete next action—not a transcript. The installed helper owns timestamp/heading/spacing/newline:
 
 ```bash
-pivan-harness trace append <task>/trace.md \
-  --note "<optional single-line note>" \
-  --bullet "<outcome/decision>" \
-  --bullet "<current state>" \
-  --bullet "Next: <concrete action>"
+pivan-harness trace append <task>/trace.md --note "<optional note>" --bullet "<delta>" --bullet "Next: <action>"
 ```
 
-Omit `--note` if unnecessary. For rich Markdown/backticks/variables/pipes/quotes, write a UTF-8 body file in workspace-root `tmp/<epic-id>/<task-id>/`, one nonempty `- ` bullet per nonblank line, then pass `--body-file <path>`. Never interpolate rich Markdown into shell commands. `--bullet` and `--body-file` are mutually exclusive.
+For rich Markdown/backticks/variables/pipes/quotes, write a UTF-8 body file under workspace `tmp/<epic>/<task>/`, one nonempty `- ` bullet per nonblank line, and use `--body-file <path>` instead of `--bullet`. Never interpolate rich prose into shell commands or manually date trace headings.
 
 ## 2. Sync `checklist.md` to reality
 
-- Notes next action: current concrete action, with exact PR/branch/commit facts when relevant.
-- Phase bodies reflect actual work; a completed phase has no unchecked items. For checkbox-only/batch completion, use `checklist list` then `checklist check <file> <phase>/<item> [...]` as described in `SKILL.md` → Checklist shape. Direct edits, including mixed updates, remain allowed; completion does not replace verification, Notes/trace/lane upkeep, progress sync or close gates. Do not create or synchronize legacy What's left summaries.
-- Status/work items/blockers/outputs reflect reality. Progress is derived, never maintained metadata. Historical detail belongs below `## Notes`.
+Update status/work, blockers/outputs and Notes next action with relevant repo/PR/revision facts. Mark completed phase bodies; do not leave unchecked work in a completed phase. History belongs in trace. No legacy What's left maintenance, stored percentages/bars or replacement summaries. Apply [Checklist shape](SKILL.md#checklist-shape) for editing/list/check semantics.
 
-After **every** checklist or Kanban edit, declare or reaffirm `Lane/state: <lane> / <state>. Next action: <action>` in checklist Notes and trace, even when the lane did not change. Use the existing transition helper for saved Kanban lane/state; do not invent scheduler state for non-Kanban work. Declarations describe work, never grant action permission.
-
-After **every** checklist edit:
+Every checklist/Kanban edit reaffirms `Lane/state: <lane> / <state>. Next action: <action>` in checklist Notes and trace. Use the existing Kanban writer; declarations grant no action authority and non-Kanban work gains no scheduler. After every checklist edit:
 
 ```bash
 pivan-harness checklist verify <path>
 ```
 
-This read-only schema check validates supported status, metadata and phase shape, not engineering completeness. Unchecked work remains truthful and requires a disposition when intentionally accepting completion; it is not a runtime completion veto. Legacy summaries impose no requirements.
-
-For requested executable-chain creation/link changes, first read the active epic catalog's Pivan source `docs/task-successors.md` → **Guided creation recipe**. Validate complete schemas, canonical predecessor agreement and exact order/count against read-only root discovery; blockers/prose are insufficient. Report declaration, validation, approval and startup separately; validation must not obtain authority. Missing docs/capability is a limitation, not completion evidence.
+Verification is read-only schema checking, not engineering completeness or close authority. Unchecked accepted work needs truthful disposition, not fabricated completion. Requested executable-chain/link changes first read catalog-source `docs/task-successors.md` → Guided creation recipe; verify full schema, canonical blockers/order/count against root discovery. Declaration/validation/approval/start remain separate; missing capability is a blocker, never consent.
 
 ## 3. Independent lifecycle, worker and delivery facts
 
-Apply [Delivery before agent completion](SKILL.md#delivery-before-agent-completion) and the [foreground delivery contract](SKILL.md#unified-run-contract): all agreed PRs merged before ordinary close, unless the operator explicitly accepts this particular unfinished delivery. Pending feature CI stays unfinished; retain useful bounded observation/checked-merge ownership. Record worker/test/provider facts separately from lifecycle judgment. Prose, percentages and reports imply no approval/merge/success; preserve open PRs, red history, monitoring and pending dispositions, never rewrite a worker to `succeeded`.
+Apply [delivery before agent completion](SKILL.md#delivery-before-agent-completion) and [foreground delivery](SKILL.md#unified-run-contract). Record actual worker/test/provider results separately from lifecycle judgment; retain failures, open work and monitoring/disposition. Never rewrite a worker to `succeeded`, infer merge/approval from prose/percentages, or treat pending/skipped/unavailable as green.
 
-For optional read-only structural diagnostics:
+Optional structural inspection:
 
 ```bash
-pivan-harness kanban-terminal-state --soft-exit <task-path> [--pr-json <workspace>/tmp/<epic-id>/<task-id>/pr-<number>.json]
+pivan-harness kanban-terminal-state --soft-exit <task-path> [--pr-json <task-scratch>/pr-<number>.json]
 ```
 
-This is not mandatory state-transition admission. With the attributed-completion capability, legacy `RESULT: close-eligible` means supported lifecycle/handoff shape, never approval or sufficient engineering evidence. `safe-to-continue` is not a worker-start grant; structural `failed` describes an unsupported/unreadable input, not failed tests. Supplied PR JSON is optional scratch observation. Optional evidence/readiness tools validate their own reports only; missing, damaged, stale or adverse reports do not block ordinary lifecycle operations.
-
-Validation/diagnosis and truthful limits remain required; pending/cancelled/unavailable is not green. Protection/check/review/credentials, native settlement, Stop/Pause and resource controls remain independent. Notifications/Done grant no repair/start/merge/deletion. For close/partial effects read task-lifecycle's [judgment/preconditions](task-lifecycle.md#close-judgment-and-independent-obligations) and [ceremony](task-lifecycle.md#close-ceremony) sections; report installed limitations without evasion.
+`close-eligible` describes saved shape, not approval/evidence; `safe-to-continue` grants no worker Start; structural `failed` is not a product-test failure. Optional reports assess themselves: missing/damaged/stale/adverse reports neither grant nor veto attributed completion. Protection/check/review/credentials, Stop/Pause, native settlement/ownership and resource gates remain independent; notifications/Done grant no repair/start/merge/deletion. Close/partial effects use both lifecycle [judgment](task-lifecycle.md#close-judgment-and-independent-obligations) and [ceremony](task-lifecycle.md#close-ceremony); report installed limitations without evasion.
 
 ## 4. Sync generated progress
 
-After checklist verification, run exactly one sync; never manually edit generated INDEX task rows, README epic rows or canonical epic status:
+After checklist verification run one sync; never manually edit generated INDEX/README rows or canonical epic status:
 
 ```bash
 pivan-harness sync-progress <epic-slug> <task-id>
 ```
 
-Report the derived percentage from checklist verification: completed eligible phase leaves / total, nearest integer (ties up), empty 0%; Done 100%, Cancelled 0%. `[-]` cancels only that item, not its children; cancelled leaves, grouping parents, non-Phases sections and fenced examples do not count. Never maintain Progress metadata/bars or milestone weights. 100% does not authorize Done; preserve explicit lifecycle judgment and independent action/human controls. Sync writes generated summaries only. Before removing legacy metadata from a live workspace, obtain installation approval and prove compatible installed readers/writers.
+Report verifier-derived eligible phase-leaf progress, rounded nearest integer/ties up; empty 0%, Done 100%, Cancelled 0%. `[-]` cancels only that item, not eligible children. Grouping parents, cancelled leaves, other sections and fenced examples do not count. No percentage grants Done; sync writes summaries only. Live legacy-metadata migration needs installation approval and proven compatible readers/writers.
 
 ## 5. Close-only artifact promotion
 
-At close only, scan task-local `content/`. Use `git mv` to promote accepted/reused epic outputs to `epics/E000N-<epic>/content/` and update links. Inputs stay task-local; scratch stays in workspace-root `tmp/<epic-id>/<task-id>/`.
+At close scan task-local `content/`; `git mv` accepted/reused epic outputs to epic `content/` and update links. Inputs stay task-local; scratch stays workspace-root `tmp/<epic>/<task>/`.
 
 ## 6. Auto-verify when PR evidence exists
 
-Skip if the checklist has no PR references or the last `## YYYY-MM-DD HH:MM — /rh-verify` trace entry is under 10 minutes old. Otherwise run the active task's verification flow. If offline, append `verify skipped — no network` and continue; this auto-verify alone must not block.
+Skip if the checklist has no PR references or the last `## YYYY-MM-DD HH:MM — /rh-verify` trace entry is under 10 minutes old. Otherwise run the active task's verification flow. Offline: append `verify skipped — no network` and continue; this auto-verify alone must not block.
 
 ## Rules
 
-Read before writing; persist meaningful execution deltas immediately. The sweep reconciles concise, truthful state at breakpoints. Do not run `git add`, `git commit` or `git push` here: operational state persistence is separate from feature delivery. Never manually commit trace/checklist/lock/Kanban/generated progress into feature PRs.
+Read before writing and persist meaningful deltas immediately. Sweeps do not run `git add`, `git commit` or `git push`: operational persistence is separate from feature delivery. Never manually commit task state/locks/Kanban/generated progress into feature PRs.

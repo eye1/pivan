@@ -21,8 +21,7 @@ function areDirectoryEntriesEqual(a: FileTreeEntry[] | undefined, b: FileTreeEnt
   });
 }
 
-/** @public */
-export interface WorkspaceState {
+interface WorkspaceState {
   summary: WsSummary | null;
   storageUsage: { snapshot: StorageUsageSnapshot | null; error: string | null };
   /** App-session presentation assignments; never persisted or reset on summary replacement. */

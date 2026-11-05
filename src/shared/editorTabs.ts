@@ -27,12 +27,10 @@ type BaseTab = {
 };
 
 /** Normal workspace file opened from the project browser. Editable. */
-/** @public OpenTab discriminant */
-export type ProjectFileTab = BaseTab & { kind: "project-file" };
+type ProjectFileTab = BaseTab & { kind: "project-file" };
 
 /** Task artifact file (checklist, plan, trace) opened from the task explorer. Read-only. */
-/** @public OpenTab discriminant */
-export type TaskArtifactTab = BaseTab & { kind: "task-artifact" };
+type TaskArtifactTab = BaseTab & { kind: "task-artifact" };
 
 /** Singleton live cockpit tab. Marker shape only — content is in sessionsSlice (T057). */
 export type LiveCockpitTab = BaseTab & {
@@ -40,8 +38,7 @@ export type LiveCockpitTab = BaseTab & {
 };
 
 /** Git HEAD vs working-tree diff tab for a specific file. */
-/** @public OpenTab discriminant */
-export type GitDiffTab = BaseTab & { kind: "git-diff" };
+type GitDiffTab = BaseTab & { kind: "git-diff" };
 
 /** Per-file agent diff tab opened from the cockpit turn timeline. */
 export type AgentDiffTab = BaseTab & {

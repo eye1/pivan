@@ -152,12 +152,6 @@ def status_category(status: str | None) -> str:
     return "unknown"
 
 
-def _relative_file_set(root: Path) -> set[Path]:
-    if not root.is_dir():
-        return set()
-    return {path.relative_to(root) for path in root.rglob("*") if path.is_file()}
-
-
 def validate_plugin_registry(root: Path = ROOT) -> list[str]:
     violations: list[str] = []
     skills_root = root / ".agents" / "skills"
