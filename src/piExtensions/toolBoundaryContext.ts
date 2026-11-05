@@ -138,7 +138,8 @@ export function bindBashContext(
   for (const [name, value] of Object.entries(spawn.env)) {
     if (
       value &&
-      (/^(?:BASH_FUNC_|LD_|DYLD_)/.test(name) ||
+      (/^\s*\(\)\s*\{/.test(value) ||
+        /^(?:BASH_FUNC_|LD_|DYLD_)/.test(name) ||
         ["SHELLOPTS", "BASHOPTS", "ENV", "BASH_COMPAT", "BASH_ARGV0", "POSIXLY_CORRECT"].includes(
           name,
         ))

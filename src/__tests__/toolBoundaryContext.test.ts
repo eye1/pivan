@@ -50,6 +50,14 @@ function fixture() {
 }
 
 describe("native-owned bounded startup contract", () => {
+  it("does not trust legacy inherited function encodings under ordinary variable names", () => {
+    const f = fixture();
+    f.spawn.env.pwd = "() { printf synthetic; }";
+    expect(bindBashContext(f.spawn, f.options)).toMatchObject({
+      outcome: "unknown",
+      reasonCode: "ambient-shell-effects",
+    });
+  });
   it("models declared PATH/literals without evaluating startup or adopting stale aliases", () => {
     const f = fixture();
     const result = bindBashContext(f.spawn, f.options);

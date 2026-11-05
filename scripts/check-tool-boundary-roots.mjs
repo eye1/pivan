@@ -21,11 +21,13 @@ const fixture = resolve(process.argv[2]);
 const cwd = join(fixture, "workspace");
 const home = join(fixture, "fake-home");
 mkdirSync(join(home, ".pi/agent"), { recursive: true });
+mkdirSync(join(fixture, "temporary"));
 const config = join(fixture, "active.json");
 copyFileSync(join(fixture, "mode-strict.json"), config);
 for (const key of Object.keys(process.env)) if (key.startsWith("PIVAN_")) delete process.env[key];
 Object.assign(process.env, {
   HOME: home,
+  TMPDIR: join(fixture, "temporary"),
   PI_CODING_AGENT_DIR: join(home, ".pi/agent"),
   PIVAN_WORKSPACE_ROOT: cwd,
   PIVAN_TOOL_BOUNDARY_GUARD_CONFIG: config,
@@ -50,13 +52,10 @@ const loader = new sdk.DefaultResourceLoader({
 await loader.reload();
 const loaded = loader.getExtensions();
 assert.deepEqual(loaded.errors, []);
-const runner = new ExtensionRunner(
-  loaded.extensions,
-  loaded.runtime,
-  cwd,
-  sdk.SessionManager.inMemory(cwd),
-  {},
-);
+const entries = [];
+loaded.runtime.appendEntry = (type, data) => entries.push({ type, data });
+const manager = sdk.SessionManager.inMemory(cwd);
+const runner = new ExtensionRunner(loaded.extensions, loaded.runtime, cwd, manager, {});
 const errors = [];
 runner.onError((error) => errors.push(error));
 const evaluate = (path, toolName = "read") =>
@@ -86,6 +85,22 @@ const alias = join(fixture, "root-alias");
 symlinkSync(home, alias);
 process.env.PIVAN_WORKSPACE_ROOT = alias;
 await denied(join(alias, "unopened"), "write");
+process.env.PIVAN_WORKSPACE_ROOT = cwd;
+// Legacy function encoding is data only: the registered pre-exec hook must refuse it.
+process.env.pwd = "() { printf synthetic; }";
+const tool = loaded.extensions[0].tools.get("bash").definition;
+await assert.rejects(
+  tool.execute(
+    "inert-inherited-function",
+    { command: "pwd -P", timeout: 10 },
+    new AbortController().signal,
+    undefined,
+    { cwd, isProjectTrusted: () => false, sessionManager: manager },
+  ),
+  /ambient-shell-effects/,
+);
+delete process.env.pwd;
+assert.equal(entries.filter((entry) => entry.type === "pivan-boundary-shadow").length, 0);
 assert.deepEqual(errors, []);
 const hash = createHash("sha256");
 for (const name of readdirSync(join(fixture, "extensions")).sort())
@@ -102,8 +117,10 @@ const report = {
     "broad launch root denied",
     "broad catalog root denied",
     "canonical home-root redirect denied",
+    "legacy inherited function encoding refused before local execution",
   ],
   executedShellCalls: 0,
+  bashCallsRefusedBeforeExec: 1,
   shadowComparisons: 0,
   screenshot: "not applicable — nonvisual inert registered guard regression",
 };
