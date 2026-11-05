@@ -417,10 +417,8 @@ function SessionMaintenance({ rows, loading }: { rows: SchedulerRow[]; loading: 
         </p>
       )}
       <p>
-        Checks Pi RPC state when a turn appears to be running but has gone quiet. Only a matching
-        inactive reply can settle that turn; this never restarts or replays work. These bounded
-        observations are not task progress or health. Publication and implementation-handoff
-        diagnostics belong to the originating Session, not a recurring Scheduler job.
+        Checks quiet running Pi turns; only a matching inactive reply can settle a turn. This never
+        restarts or replays work and does not measure task progress or health.
       </p>
       {group.review.map(renderEntry)}
       {group.running.filter((entry) => !entry.needsReview).map(renderEntry)}
