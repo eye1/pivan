@@ -4,7 +4,15 @@ import { notificationDismiss, type Notification } from "../store/slices/uiPrefsS
 import { openCreatorSession } from "../features/session-launch/state/openCreatorSession";
 import { PiSessionSelectionContext } from "../features/session-launch/hooks/usePiSessionShell";
 
-export function NotificationBanner({ notification }: { notification: Notification }) {
+import { ErrorMessagePreview, type ErrorDetailsRequest } from "./ErrorMessagePreview";
+
+export function NotificationBanner({
+  notification,
+  onViewDetails,
+}: {
+  notification: Notification;
+  onViewDetails: ErrorDetailsRequest;
+}) {
   const dispatch = useAppDispatch();
   const selectSession = useContext(PiSessionSelectionContext);
 
@@ -18,7 +26,15 @@ export function NotificationBanner({ notification }: { notification: Notificatio
 
   return (
     <div className={`notification-banner ${notification.type}`}>
-      <span className="notification-banner-message">{notification.message}</span>
+      {notification.type === "error" ? (
+        <ErrorMessagePreview
+          message={notification.message}
+          className="notification-banner-message"
+          onViewDetails={onViewDetails}
+        />
+      ) : (
+        <span className="notification-banner-message">{notification.message}</span>
+      )}
       {notification.openCreator && (
         <button
           type="button"

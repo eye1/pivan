@@ -4,8 +4,8 @@ import { type TreeApi } from "react-arborist";
 import "./App.css";
 import { useAppDispatch, useAppSelector } from "./store/hooks";
 import type { RootState } from "./store/store";
-import { workspaceErrorSet, sidebarHiddenSet } from "./store/slices/uiPrefsSlice";
-import { selectWorkspaceError, selectSidebarHidden } from "./store/selectors/uiPrefsSelectors";
+import { sidebarHiddenSet } from "./store/slices/uiPrefsSlice";
+import { selectSidebarHidden } from "./store/selectors/uiPrefsSelectors";
 import type { ProjectTreeNode } from "./types";
 import { Sidebar } from "./surfaces/Sidebar";
 import { EditorArea } from "./surfaces/EditorArea";
@@ -23,7 +23,7 @@ import { useFileSearchAutoFocus } from "./features/workspace/hooks/useFileSearch
 import { CreateEntryModal } from "./features/workspace/ui/CreateEntryModal";
 import { DeleteEntryModal } from "./features/workspace/ui/DeleteEntryModal";
 import { RecentsPickerModal } from "./features/editor/ui/RecentsPickerModal";
-import { NotificationBanner } from "./components/NotificationBanner";
+import { GlobalErrorBanners } from "./components/GlobalErrorBanners";
 import { useShellLayout } from "./hooks/useShellLayout";
 import { useAppLifecycle } from "./hooks/useAppLifecycle";
 import { useDevBridge } from "./hooks/useDevBridge";
@@ -39,9 +39,7 @@ function App() {
   const backgroundJobsEnabled = !(
     import.meta.env.DEV && import.meta.env.VITE_PIVAN_MANUAL_DIAGNOSTIC === "1"
   );
-  const workspaceError = useAppSelector(selectWorkspaceError);
   const sidebarHidden = useAppSelector(selectSidebarHidden);
-  const notifications = useAppSelector((s: RootState) => s.uiPrefs.notifications);
 
   const sidebarView = useAppSelector((s: RootState) => s.uiPrefs.sidebarView);
   const workspace = useAppSelector((s: RootState) => s.workspace.summary);
@@ -93,21 +91,7 @@ function App() {
           ["--sidebar-width" as string]: `${sidebarWidth}px`,
         }}
       >
-        {workspaceError ? (
-          <div className="error-banner">
-            <span className="error-banner-message">{workspaceError}</span>
-            <button
-              type="button"
-              className="error-banner-dismiss"
-              onClick={() => dispatch(workspaceErrorSet(null))}
-            >
-              ×
-            </button>
-          </div>
-        ) : null}
-        {notifications.map((n) => (
-          <NotificationBanner key={n.id} notification={n} />
-        ))}
+        <GlobalErrorBanners />
 
         <div
           className="window-drag-strip"
