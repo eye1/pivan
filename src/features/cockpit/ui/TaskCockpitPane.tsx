@@ -215,6 +215,27 @@ export function TaskCockpitPane() {
   const timing = useAppSelector((state) =>
     selectPiSessionTimingForSession(state, livePiRpcSessionId),
   );
+  const timingIdentity = useAppSelector((state) => {
+    const session = livePiRpcSessionId ? state.piRpc.sessions[livePiRpcSessionId] : undefined;
+    return JSON.stringify([
+      livePiRpcSessionId,
+      session?.activeSessionPath,
+      session?.connectionGeneration,
+      session?.activityIdentityGeneration,
+    ]);
+  });
+  const timingBoundary = useAppSelector((state) => {
+    const session = livePiRpcSessionId ? state.piRpc.sessions[livePiRpcSessionId] : undefined;
+    return JSON.stringify([
+      session?.isConnected,
+      session?.isRunning,
+      session?.error,
+      Object.entries(session?.liveResponse?.tools ?? {})
+        .filter(([, status]) => status === "completed")
+        .map(([id]) => id)
+        .sort(),
+    ]);
+  });
   const responseMeasurement = useAppSelector((state) =>
     selectPiResponseMeasurementForSession(state, livePiRpcSessionId),
   );
@@ -382,6 +403,8 @@ export function TaskCockpitPane() {
         piSessionStatusSnapshot={piSessionStatusSnapshot}
         responseMeasurement={responseMeasurement}
         timing={timing}
+        timingIdentity={timingIdentity}
+        timingBoundary={timingBoundary}
         aiSessionContext={aiSessionContext}
         workspaceRoot={workspaceRoot}
         onOpenReadFile={handleReadFileOpen}

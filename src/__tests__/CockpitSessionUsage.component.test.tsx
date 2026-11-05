@@ -29,7 +29,10 @@ vi.mock("../features/session-launch/hooks/usePiSessionShell", () => ({
 vi.mock("../surfaces/PiSessionPanel", () => ({
   PiSessionHarnessDock: () => <div>Session fixture dock</div>,
 }));
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 it("renders session-owned cache usage only in connected Indicators and preserves adjacent Session", () => {
   const defaults = createTestStore().getState();
@@ -77,7 +80,10 @@ it("renders session-owned cache usage only in connected Indicators and preserves
   expect(screen.getByText("Cache hit").parentElement?.textContent).toBe("Cache hit0.0%");
 });
 
-it("keeps the mismatch floor and note slot session-owned across Indicators and Session", () => {
+it("keeps comparable mismatch floors and the note slot session-owned across Indicators and Session", () => {
+  vi.useFakeTimers();
+  // Recovery and activity cutoff must describe the same horizon, not years-apart clocks.
+  vi.setSystemTime(1000000100000);
   const defaults = createTestStore().getState();
   const store = createTestStore({
     harness: {
@@ -140,6 +146,24 @@ it("keeps the mismatch floor and note slot session-owned across Indicators and S
   act(() => store.dispatch(userLiveSessionChanged(1)));
   fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
   expect(document.querySelector(".cockpit-timing-note")?.textContent).toContain("1m 00s (60.0%)");
+  // A later recovery cannot reconstruct phase coverage at an earlier activity cutoff.
+  vi.setSystemTime(1000000100001);
+  act(() =>
+    store.dispatch(
+      piRpcSlice.actions.recoveryTimingApplied({
+        sessionId: "rpc-1",
+        sessionPath: "/saved-1",
+        generation: 1,
+        totals: { wait: 160000, stream: 0, tool: 0, idle: 0 },
+        pendingIdle: null,
+      }),
+    ),
+  );
+  expect(document.querySelector(".cockpit-timing-note")?.textContent).toBe("");
+  const chart = document.querySelector(".cockpit-timing-chart")!;
+  expect(document.getElementById(chart.getAttribute("aria-describedby")!)?.textContent).toContain(
+    "Discrepancy comparison unavailable: no common activity cutoff",
+  );
 });
 
 it("projects saved counts across selected sessions, reopen and Indicators remount without changing Session", () => {

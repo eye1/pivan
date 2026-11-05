@@ -348,7 +348,14 @@ hot-path IO are added. Streaming snapshots/chunks do not accumulate again within
 
 Semantic boundaries settle the preceding known category once; Idle portions remain
 bounded pending facts until explicit completion, never a projected live delta. A local
-visibility-aware 250ms clock projects other current live phases; it dispatches nothing.
+visibility-aware timing-only sampler projects other current live phases; it dispatches nothing.
+Routine presentation refreshes have a 10-second minimum interval (T1604), independent of
+fact collection, checkpoints and the separate Session response indicator clock. Parent/token
+updates retain a leading deadline and latest trailing inputs. Phase transitions, each completed
+LLM attempt (including calls inside an active run), confirmed tool completions, retries,
+terminal boundaries and identity replacement refresh immediately. Active pointer/focus disclosure
+defers routine sampling until 10 seconds after dismissal; semantic boundaries still update it.
+Hidden/offscreen views suspend timers and catch up once on return, without replaying ticks.
 Hidden tabs continue known wall time without completing an open operator wait. Backwards/nonfinite clocks cannot create negative/NaN totals;
 backwards boundaries discard uncertain live coverage rather than recounting it.
 Disconnect discards pending Idle and settles/freeze-stops other extrapolation. Reconnect and actual saved-session path
@@ -409,7 +416,10 @@ are never shrunk to fit Total. Unknown is derived, not a fifth live phase or sav
 operator waits only; a pending wait never grows the Idle value or slice. The center keeps the reported Total and existing duration format.
 Each actual positive arc offers its category, duration and normalized percentage on hover;
 the corresponding focusable legend row offers the same disclosure and category meaning.
-Escape, blur and pointer leave dismiss it; changing data discards stale disclosure.
+Escape, blur and pointer leave dismiss it. Numeric changes update a valid disclosure in place,
+with values and shares from the same displayed sample. Category removal/unavailability,
+session/connection identity replacement or anchor disconnection discards it; old data returning
+never resurrects a dismissed disclosure. The brief pointer-transfer bridge remains intact.
 Percentages use the displayed sum, not reported Total, with one decimal place and
 `<0.1%` for positive shares below rounding precision. Rounding need not sum to 100%.
 The chart's accessible description retains the measurement basis without per-tick live
@@ -418,6 +428,15 @@ are bounded by adjacent arc lengths so they do not erase tiny slices; a single 1
 has no artificial boundary.
 
 Only complete valid components and a positive valid Total can show the muted note.
+T1604 compares phase coverage at the accepted activity range's exact end, not at the
+later UI clock. The cutoff must be at/after the current phase boundary and no later than
+the sample time, with a complete valid range agreeing with Total. If it predates that
+boundary, historical per-phase decomposition is unavailable: the accessible chart description
+explicitly marks comparison unavailable until comparable evidence arrives. The UI never
+invents an activity end, truncates measured totals or suppresses all running-session notes.
+Live slice values may continue past the activity cutoff; their geometry and Unknown still
+use the sampled full observations. The warning alone uses common-cutoff coverage. Frozen
+legacy direct consumers without range provenance retain their existing comparison.
 Both `abs(wait + stream + tool + idle + unknown - total) >= 60_000` milliseconds AND
 `abs(wait + stream + tool + idle + unknown - total) / total > 0.02` must hold before display
 rounding (T1500). Under 60 seconds and exactly 2% or below hide it, in either
@@ -445,8 +464,8 @@ ring. There are no minimum-angle slices. Adding the residual resolves positive d
 known overruns still use the unchanged absolute/relative discrepancy thresholds.
 Zero/missing/invalid Total suppresses the percentage note, but valid
 positive known components may still show relative shares. Unsafe derived geometry/ratios
-fall back without changing measurements. Existing projection/visibility clock,
-phase reconnect/reset semantics are unchanged; display retention no longer shortens Total.
+fall back without changing measurements. Phase reconnect/reset and collection semantics remain unchanged; the timing-only presentation
+cadence and disclosure continuity follow T1604 above. Display retention no longer shortens Total.
 
 ## Estimated current-context composition (T1510)
 
