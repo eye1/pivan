@@ -112,7 +112,8 @@ export function storageExecutionLabel(attempt: JobAttempt): string | null {
     refresh.cacheWriteError ||
     refresh.cacheError !== undefined ||
     !["persisted", "loaded", "cold"].includes(refresh.cacheState);
-  return warnings ? "Completed with warnings" : "Completed";
+  if (attempt.outcome === "incomplete") return "Completed with warnings";
+  return warnings ? "Success with warnings" : "Success";
 }
 
 export interface JobObservation {

@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { useAppSelector } from "../../../store/hooks";
 
 const ROWS = [
@@ -43,28 +42,7 @@ function formatAllocated(bytes: number): string {
   return `${(bytes / 1024 ** index).toLocaleString(undefined, { maximumFractionDigits: index ? 1 : 0 })} ${units[index]}`;
 }
 
-function calculationAge(observed: number | null | undefined, now: number): string | undefined {
-  if (
-    typeof observed !== "number" ||
-    !Number.isFinite(observed) ||
-    observed < 0 ||
-    observed > 8.64e15
-  ) {
-    return undefined;
-  }
-  const minutes = Math.floor(Math.max(0, now - observed) / 60_000);
-  if (minutes < 1) return "Calculated just now";
-  const [amount, unit] =
-    minutes < 60
-      ? [minutes, "minute"]
-      : minutes < 1440
-        ? [Math.floor(minutes / 60), "hour"]
-        : [Math.floor(minutes / 1440), "day"];
-  return `Calculated ${amount} ${unit}${amount === 1 ? "" : "s"} ago`;
-}
-
 export function StorageUsageFooter() {
-  const [now, setNow] = useState(Date.now);
   const root = useAppSelector((state) => state.workspace.summary?.root);
   const facts = useAppSelector((state) => state.workspace.storageUsage);
   if (!root) return null;
@@ -95,23 +73,9 @@ export function StorageUsageFooter() {
       bytes === null ? "" : retained ? "Retained" : old ? "Stale" : partial ? "Partial" : "";
     const reasons = (row?.reasons ?? []).map((reason) => REASONS[reason] ?? "Incomplete");
     const value = bytes === null ? "Not measured" : formatAllocated(bytes);
-    const calculated = bytes === null ? undefined : calculationAge(observed, now);
-    const provenance = row?.provenance?.version === 1 ? row.provenance : undefined;
-    const age =
-      bytes === null
-        ? undefined
-        : provenance?.clockUncertain
-          ? "Measurement clock changed; age uncertain"
-          : provenance && typeof observed === "number" && observed > now
-            ? "Measurement clock is ahead; refresh due"
-            : provenance?.historicalRoots
-              ? "Historical sample awaiting verification"
-              : calculated && provenance
-                ? `Oldest sample: ${calculated.toLowerCase()}`
-                : calculated;
     if (snapshot?.refresh?.cacheWriteError || snapshot?.refresh?.cacheError)
       reasons.push("Cache write failed; current measurements are memory-only");
-    return { label, index, bytes, partial, retained, old, quality, reasons, value, age };
+    return { label, index, bytes, partial, retained, old, quality, reasons, value };
   }).sort((a, b) => {
     // Order only display rows: native tuple positions remain category identities.
     if (a.bytes === null) return b.bytes === null ? a.index - b.index : 1;
@@ -144,7 +108,7 @@ export function StorageUsageFooter() {
         <span>{status === "Partial" ? "" : status}</span>
       </div>
       <dl>
-        {rows.map(({ label, bytes, partial, old, quality, reasons, value, age }) => (
+        {rows.map(({ label, bytes, partial, old, quality, reasons, value }) => (
           <div className="storage-usage-row" key={label}>
             <dt>
               <span>{label}</span>
@@ -152,10 +116,7 @@ export function StorageUsageFooter() {
                 <small>{quality}</small>
               )}
             </dt>
-            <dd
-              aria-label={[`${label}: ${value}`, quality, ...reasons].filter(Boolean).join(", ")}
-              aria-description={age}
-            >
+            <dd aria-label={[`${label}: ${value}`, quality, ...reasons].filter(Boolean).join(", ")}>
               <span
                 className={`storage-usage-track${bytes === null ? " storage-usage-unknown" : ""}${old || partial ? " storage-usage-incomplete" : ""}`}
                 aria-hidden="true"
@@ -165,13 +126,7 @@ export function StorageUsageFooter() {
                   style={{ width: `${bytes !== null && scale > 0 ? (bytes / scale) * 100 : 0}%` }}
                 />
               </span>
-              <span
-                className="storage-usage-value"
-                title={age}
-                onMouseEnter={() => setNow(Date.now())}
-              >
-                {value}
-              </span>
+              <span className="storage-usage-value">{value}</span>
             </dd>
           </div>
         ))}

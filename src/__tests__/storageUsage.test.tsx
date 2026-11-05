@@ -71,7 +71,7 @@ const categoryDefinition = (label: string) =>
     .querySelector("dd")!;
 
 describe("storage footer facts", () => {
-  it("keeps six plain labels and concise hints passive while preserving accessible warnings", () => {
+  it("keeps six plain labels and values passive without hints while preserving accessible warnings", () => {
     const store = storeWithRoot();
     const value = snapshot();
     value.categories[0] = {
@@ -106,13 +106,15 @@ describe("storage footer facts", () => {
       fireEvent.mouseEnter(term);
       fireEvent.focus(term);
       fireEvent.click(term);
-      const hint = categoryDefinition(label)
-        .querySelector(".storage-usage-value")
-        ?.getAttribute("title");
-      if (hint) {
-        expect(hint.length).toBeLessThan(80);
-        expect(hint).not.toMatch(/\n|historical|mixed-age|reused/i);
-      }
+      const definition = categoryDefinition(label);
+      const value = definition.querySelector(".storage-usage-value")!;
+      expect(value).not.toHaveAttribute("title");
+      expect(definition).not.toHaveAttribute("aria-description");
+      fireEvent.mouseEnter(value);
+      fireEvent.focus(value);
+      fireEvent.click(value);
+      expect(value).not.toHaveAttribute("title");
+      expect(definition).not.toHaveAttribute("aria-description");
     }
     const main = categoryDefinition("Main repos");
     expect(main).toHaveAttribute("aria-label", expect.stringContaining("Resource limit"));
@@ -120,7 +122,7 @@ describe("storage footer facts", () => {
       "aria-label",
       expect.stringContaining("Mixed-time shared allocation uncertainty"),
     );
-    expect(main).toHaveAttribute("aria-description", "Measurement clock changed; age uncertain");
+    expect(main).not.toHaveAttribute("aria-description");
     expect(view.container.textContent).not.toMatch(/remeasurement|reclaimable|Historical cache/);
     expect(store.getState()).toBe(before);
     expect(read).not.toHaveBeenCalled();
@@ -164,10 +166,8 @@ describe("storage footer facts", () => {
           `${label}: ${values[index]}, ${diagnostic}, Time limit`,
         );
         expect(definition.querySelector(".storage-usage-value")).toHaveTextContent(values[index]);
-        expect(definition.querySelector(".storage-usage-value")).toHaveAttribute(
-          "title",
-          `Calculated ${index + 1} minute${index ? "s" : ""} ago`,
-        );
+        expect(definition.querySelector(".storage-usage-value")).not.toHaveAttribute("title");
+        expect(definition).not.toHaveAttribute("aria-description");
         expect(definition.querySelector(".storage-usage-track")).toHaveClass(
           "storage-usage-incomplete",
         );
@@ -213,7 +213,7 @@ describe("storage footer facts", () => {
     expect(view.container.querySelectorAll("dt small")).toHaveLength(0);
     expect(read).not.toHaveBeenCalled();
   });
-  it("keeps each sorted value's observation age, updates on hover, and never reads or mutates facts", () => {
+  it("keeps sorted values free of age hints across interactions and snapshot changes", () => {
     vi.setSystemTime(new Date("2026-01-01T12:00:00Z"));
     const now = Date.now();
     const store = storeWithRoot();
@@ -231,16 +231,21 @@ describe("storage footer facts", () => {
     renderWithProviders(<StorageUsageFooter />, { store });
     for (const [index, label] of labels.entries()) {
       const definition = categoryDefinition(label);
-      const hint = `Calculated ${index + 1} minute${index ? "s" : ""} ago`;
-      expect(definition.querySelector(".storage-usage-value")).toHaveAttribute("title", hint);
-      expect(definition).toHaveAttribute("aria-description", hint);
+      const displayed = definition.querySelector(".storage-usage-value")!;
+      expect(displayed).toHaveTextContent(`${value.categories[index].allocatedBytes} B`);
+      expect(displayed).not.toHaveAttribute("title");
+      expect(definition).not.toHaveAttribute("aria-description");
+      fireEvent.mouseEnter(displayed);
+      fireEvent.focus(displayed);
+      fireEvent.click(displayed);
+      expect(displayed).not.toHaveAttribute("title");
+      expect(definition).not.toHaveAttribute("aria-description");
     }
     vi.setSystemTime(now + 60_000);
     fireEvent.mouseEnter(categoryDefinition("Main repos").querySelector(".storage-usage-value")!);
-    expect(categoryDefinition("Main repos").querySelector(".storage-usage-value")).toHaveAttribute(
-      "title",
-      "Calculated 2 minutes ago",
-    );
+    expect(
+      categoryDefinition("Main repos").querySelector(".storage-usage-value"),
+    ).not.toHaveAttribute("title");
     expect(store.getState()).toBe(before);
     expect(read).not.toHaveBeenCalled();
     const update = snapshot({ generation: 2 });
@@ -251,12 +256,14 @@ describe("storage footer facts", () => {
       observedAt: now + 60_000,
     };
     act(() => receive(store, update));
-    expect(categoryDefinition("Main repos").querySelector(".storage-usage-value")).toHaveAttribute(
-      "title",
-      "Calculated just now",
-    );
+    for (const label of labels) {
+      expect(categoryDefinition(label).querySelector(".storage-usage-value")).not.toHaveAttribute(
+        "title",
+      );
+      expect(categoryDefinition(label)).not.toHaveAttribute("aria-description");
+    }
   });
-  it("omits invalid age claims, keeps legacy fallback and clamps future observations", () => {
+  it("omits age hints while preserving legacy fallback and unknown observations", () => {
     vi.setSystemTime(new Date("2026-01-01T12:00:00Z"));
     const now = Date.now();
     const store = storeWithRoot();
@@ -279,20 +286,23 @@ describe("storage footer facts", () => {
     };
     receive(store, value);
     renderWithProviders(<StorageUsageFooter />, { store });
-    expect(categoryDefinition("Main repos").querySelector(".storage-usage-value")).toHaveAttribute(
-      "title",
-      "Calculated 1 hour ago",
+    expect(categoryDefinition("Main repos")).toHaveAttribute("aria-label", "Main repos: 0 B");
+    expect(categoryDefinition("Worktrees")).toHaveAttribute(
+      "aria-label",
+      "Worktrees: Not measured",
     );
-    for (const label of ["Worktrees", "Task files", "Artifacts", "Disposable scratches"]) {
+    expect(categoryDefinition("Task files")).toHaveAttribute(
+      "aria-label",
+      "Task files: Not measured",
+    );
+    for (const label of labels) {
       expect(categoryDefinition(label).querySelector(".storage-usage-value")).not.toHaveAttribute(
         "title",
       );
+      expect(categoryDefinition(label)).not.toHaveAttribute("aria-description");
     }
-    expect(
-      categoryDefinition("Other scratches").querySelector(".storage-usage-value"),
-    ).toHaveAttribute("title", "Calculated just now");
   });
-  it("formats day ages, rejects out-of-range timestamps, and clears hints on workspace changes", () => {
+  it("omits hints for historical and invalid timestamps and across workspace changes", () => {
     vi.setSystemTime(new Date("2026-01-05T12:00:00Z"));
     const now = Date.now();
     const store = storeWithRoot();
@@ -318,23 +328,20 @@ describe("storage footer facts", () => {
     };
     receive(store, value);
     renderWithProviders(<StorageUsageFooter />, { store });
-    expect(categoryDefinition("Main repos").querySelector(".storage-usage-value")).toHaveAttribute(
-      "title",
-      "Calculated 1 day ago",
-    );
-    expect(categoryDefinition("Worktrees").querySelector(".storage-usage-value")).toHaveAttribute(
-      "title",
-      "Calculated 2 days ago",
-    );
-    for (const label of ["Task files", "Artifacts"]) {
+    for (const label of labels) {
       expect(categoryDefinition(label).querySelector(".storage-usage-value")).not.toHaveAttribute(
         "title",
       );
+      expect(categoryDefinition(label)).not.toHaveAttribute("aria-description");
     }
     act(() => store.dispatch(workspaceLoaded(makeWorkspaceSummary({ root: "/fixture/B" }))));
-    expect(
-      categoryDefinition("Main repos").querySelector(".storage-usage-value"),
-    ).not.toHaveAttribute("title");
+    for (const label of labels) {
+      expect(categoryDefinition(label).querySelector(".storage-usage-value")).not.toHaveAttribute(
+        "title",
+      );
+      expect(categoryDefinition(label)).not.toHaveAttribute("aria-description");
+      expect(categoryDefinition(label)).toHaveAttribute("aria-label", `${label}: Not measured`);
+    }
     expect(read).not.toHaveBeenCalled();
   });
   it("sorts numeric bytes across units and qualities without losing category associations", () => {
@@ -530,7 +537,9 @@ describe("storage footer facts", () => {
       view.container.querySelectorAll(".storage-category-help, details, summary"),
     ).toHaveLength(0);
     expect(view.container.querySelector(".storage-usage-help, ul")).toBeNull();
-    expect(view.container.querySelectorAll(".storage-usage-value[title]")).toHaveLength(6);
+    expect(
+      view.container.querySelectorAll(".storage-usage-value[title], dd[aria-description]"),
+    ).toHaveLength(0);
     expect(read).not.toHaveBeenCalled();
     view.unmount();
   });

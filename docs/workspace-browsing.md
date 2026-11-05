@@ -218,11 +218,8 @@ reading, not disk capacity. Values are right-aligned outside every bar track;
 unknown dashed tracks remain distinct from measured zero. Stale row and heading
 captions remain visible; Retained row and Partial row/heading captions are omitted
 without replacement text. Quality styling and accessible diagnostic facts remain
-unchanged. Hovering a known value shows its short relative
-calculation age from that value's observation, including retained values. Versioned
-multi-root values use the oldest contribution; historical samples and detected/future-clock
-uncertainty are qualified rather than claiming a fresh calculation. Unavailable provenance does not invent an age.
-There is no rendered timestamp history. Category labels are plain, without expandable help
+unchanged. Storage values have no calculation-age hover hints or age-only accessible
+descriptions, and there is no rendered timestamp history. Category labels are plain, without expandable help
 or explanatory tooltips. Accessible row diagnostics retain quality and reasons without
 restoring visible Retained/Partial captions. Healthy within-policy reuse is not called stale
 merely because a sample is older. Short panes keep their independent scrolling and the
