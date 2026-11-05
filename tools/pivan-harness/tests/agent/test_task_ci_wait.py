@@ -197,7 +197,31 @@ def test_actual_public_cli_ready_zero_effect_and_argument_routing(cli):
 
 
 def test_actual_process_pending_deadline_final_observation_and_useful_reinvocation(cli):
-    command, _, env, _ = cli
+    command, _, env, root = cli
+    # This scenario measures wait orchestration, not repeated Python interpreter
+    # startup under hosted suite contention. Keep actual provider child processes,
+    # but use a lightweight finite transport fixture inside the scaled 1s reserve.
+    # Slow/expired provider children and cancellation keep their separate real tests.
+    (root / "bin/gh").write_text('''#!/bin/sh
+printf '%s\\n' "$*" >> "$CALLS"
+head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+case "$1 $2" in
+  'pr view') printf '{"number":42,"url":"https://github.com/example/fixture/pull/42","state":"OPEN","headRefOid":"%s","headRefName":"feature","baseRefName":"main"}\\n' "$head" ;;
+  'api '*)
+    case "$2" in
+      */rules/branches/main\\?*)
+        if [ -n "${PENDING:-}" ]; then
+          printf '%s\\n' '[{"type":"required_status_checks","parameters":{"required_status_checks":[{"context":"Required","integration_id":1}]}}]'
+        else printf '%s\\n' '[]'; fi ;;
+      */branches/main) printf '%s\\n' '{"name":"main","protected":false}' ;;
+      */git/trees/*) printf '%s\\n' '{"truncated":false,"tree":[]}' ;;
+      */check-runs\\?*) printf '{"total_count":1,"check_runs":[{"id":1,"name":"Required","head_sha":"%s","app":{"id":1},"status":"in_progress","conclusion":null}]}\\n' "$head" ;;
+      */statuses\\?*) printf '%s\\n' '[]' ;;
+      *) exit 97 ;;
+    esac ;;
+  *) exit 97 ;;
+esac
+''')
     result = subprocess.run([*command, "--max-seconds", "5", "--interval-seconds", "1"],
                             env={**env, "PENDING": "1"}, capture_output=True, text=True, timeout=8)
     report = json.loads(result.stdout)
@@ -207,6 +231,7 @@ def test_actual_process_pending_deadline_final_observation_and_useful_reinvocati
     assert result.stderr.count("CI pending") == report["observations"]
     ready = subprocess.run(command, env=env, capture_output=True, text=True, timeout=5)
     assert ready.returncode == 0 and json.loads(ready.stdout)["outcome"] == "ready"
+    assert all(line.startswith(("pr view ", "api repos/")) for line in (root / "calls").read_text().splitlines())
 
 
 def test_actual_process_deadline_and_cancellation(cli):
