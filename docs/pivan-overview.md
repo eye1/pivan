@@ -97,9 +97,10 @@ Product contracts are separate: [source worktrees](pivan-harness-cli.md#source-s
 and [scheduler retention](task-scratch.md#automatic-terminal-task-retention).
 Sufficient impact-selected local tests/guards/current smoke permit PR publication
 while hosted CI is pending; no default full-local or completed-hosted publication
-barrier. Before merge, discover provider requirements and declared applicable CI and
-require actual success for the exact current PR head. Missing/unknown scope refuses;
-conditional N/A is distinct from skipped required coverage. Preserve broad failures,
+barrier. Before merge, use the [provider-required result contract](pivan-harness-cli.md#foreground-pr-merge-and-primary-sync):
+repository CI owns applicability/N/A; Pivan observes nonempty authoritative requirements
+and actual exact-head/current-attempt/check-source success. Empty or unknown requirements
+and skipped required results refuse; no installed workflow-content classifier is used. Preserve broad failures,
 explicit stronger saved obligations and deliberate prospective scoped updates under
 [adaptive validation](development-testing.md#adaptive-validation-and-parallel-worktrees).
 Linux cannot prove macOS behavior.

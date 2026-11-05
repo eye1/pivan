@@ -103,7 +103,9 @@ describe("dispatcher stage hierarchy and controls", () => {
       "every applicable required hosted check must actually succeed",
     );
     expect(stage(bundled, 3)).toContain("exact current repository/PR/head/base");
-    expect(stage(bundled, 3)).toContain("empty observed rollups");
+    expect(stage(bundled, 3)).toMatch(/repository CI owns applicability\/N\/A/);
+    expect(stage(bundled, 3)).toMatch(/nonempty authoritative protection\/inherited requirements/);
+    expect(stage(bundled, 3)).not.toContain("classifier-declared");
     expect(stage(bundled, 3)).toContain(
       "Post-merge main CI stays registered asynchronous monitoring",
     );
@@ -178,7 +180,7 @@ describe("dispatcher stage hierarchy and controls", () => {
     expect(stage(prompt, 2)).toMatch(rule);
     expect(stage(prompt, 2)).toContain("not a full-local entry toll before smoke");
     expect(stage(prompt, 3)).toContain("exact current repository/PR/head/base");
-    expect(stage(prompt, 3)).toContain("missing/unknown scope never prove success");
+    expect(stage(prompt, 3)).toMatch(/Empty\/unknown requirements.*never prove success/);
     expect(stage(prompt, 2)).toContain("Never skip/quarantine tests, weaken assertions");
   });
 

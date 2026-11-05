@@ -258,7 +258,9 @@ describe("app-owned prompt corpus", () => {
       expect(resume).toContain("Unattended merging is retired");
       expect(resume).toContain(ownerRoute);
       expect(resume).toContain("early iterative actual smoke after cheap checks/necessary build");
-      expect(resume).toContain("exact-current-head applicable required hosted success gates merge");
+      expect(resume).toMatch(/provider-required.*exact-head\/current-attempt\/source/);
+      expect(resume).toMatch(/repository CI owns applicability/);
+      expect(resume).toContain("empty/unknown requirements refuse");
       expect(resume).toContain("no automatic historical waiver");
       expect(resume).toContain("Stop/Pause");
     }

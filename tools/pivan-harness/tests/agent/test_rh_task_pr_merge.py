@@ -40,6 +40,9 @@ if [[ $1 == api ]]; then
         */protection) response=protection ;;
         */branches/*) response=branch ;;
         */git/trees/*) response=tree ;;
+        */pulls/*) response=pull ;;
+        */check-suites/*) response=suite ;;
+        */check-runs/[0-9]*) response="check-${2##*/}" ;;
         */check-runs*) response=checks ;;
         */statuses*) response=statuses ;;
         *) echo 'unexpected provider API' >&2; exit 1 ;;
@@ -148,10 +151,15 @@ class Fixture:
                      'protection': 'repos/example/fixture/branches/main/protection',
                      'rules': 'repos/example/fixture/rules/branches/main?per_page=100&page=1',
                      'tree': 'repos/example/fixture/git/trees/' + self.head + '?recursive=1',
+                     'pull': 'repos/example/fixture/pulls/42',
+                     'suite': 'repos/example/fixture/check-suites/10',
                      'checks': 'repos/example/fixture/commits/' + self.head + '/check-runs?filter=latest&per_page=100&page=1',
                      'statuses': 'repos/example/fixture/commits/' + self.head + '/statuses?per_page=100&page=1'}
         for name, endpoint in endpoints.items():
             (self.root / f'provider-{name}.json').write_text(json.dumps(provider(['api', endpoint])))
+        for check in provider(['api', endpoints['checks']])['check_runs']:
+            endpoint = 'repos/example/fixture/check-runs/' + str(check['id'])
+            (self.root / f"provider-check-{check['id']}.json").write_text(json.dumps(provider(['api', endpoint])))
         result = subprocess.run([sys.executable, str(self.script), "--repo", str(self.feature),
                                  "--pr", "42", "--head", self.head, "--squash", *args],
                                 env=environment, capture_output=True, text=True)
