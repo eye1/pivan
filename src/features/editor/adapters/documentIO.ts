@@ -9,6 +9,7 @@ import {
   readWorkspaceAssetDataUrl,
   writeWorkspaceFile,
   openWorkspacePathInDefaultApp,
+  openOutsidePreviewInDefaultApp,
 } from "../../../services/workspace";
 import { noteFileSaved, forgetFileSaved } from "../saveEcho";
 
@@ -21,6 +22,7 @@ export const documentIO: DocumentIO = {
     checkout ? writeSourceFile(checkout, path, content) : writeWorkspaceFile(path, content),
   openExternal: (path, checkout) =>
     checkout ? openSourceWithSystemApp(checkout, path) : openWorkspacePathInDefaultApp(path),
+  openOutside: (workspace, path) => openOutsidePreviewInDefaultApp(workspace, path, false),
   noteSaved: noteFileSaved,
   forgetSaved: forgetFileSaved,
 };

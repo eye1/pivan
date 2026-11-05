@@ -29,9 +29,28 @@ import { selectActiveTab, selectOpenTabs } from "./tabsSelectors";
 import { userOpenLogPreview } from "./logPreviewThunks";
 
 const documents = createDocumentOperations(documentIO);
-function documentState(dispatch: Dispatch<UnknownAction>, getState: () => unknown): DocumentState {
+function documentState(
+  dispatch: Dispatch<UnknownAction>,
+  getState: () => unknown,
+  signal?: AbortSignal,
+): DocumentState {
   const state = () => getState() as RootState;
+  const initial = state();
+  const owner = initial.workspace.summary;
+  const activation = initial.tabs.activationRequestId;
+  const activeTab = initial.tabs.activeTabId;
   return {
+    fallbackContext: () =>
+      owner
+        ? {
+            workspace: owner.root,
+            current: () =>
+              !signal?.aborted &&
+              state().workspace.summary === owner &&
+              state().tabs.activationRequestId === activation &&
+              state().tabs.activeTabId === activeTab,
+          }
+        : null,
     tabs: () => state().tabs.byId,
     catalog: () => state().sourceBrowser?.catalog ?? [],
     editRevision: (id) => state().tabs.editRevisionByTabId[id] ?? 0,
@@ -69,13 +88,26 @@ export const openFileWithSystemApp = command<void, { path: string; sourceCheckou
 );
 export const openFile = command<void, OpenDocumentRequest>(
   "tabs/openFile",
-  async (request, { dispatch, getState }) => {
+  async (request, { dispatch, getState, signal }) => {
     if (request.source === "project" && request.path.toLowerCase().endsWith(".log")) {
-      const workspace = (getState() as RootState).workspace.summary?.root;
-      if (workspace) await dispatch(userOpenLogPreview({ workspace, path: request.path })).unwrap();
+      const current = getState() as RootState;
+      const workspace = current.workspace.summary?.root;
+      const checkout =
+        request.sourceCheckout ||
+        current.sourceBrowser?.catalog.find((entry) => request.path.startsWith(`${entry.path}/`))
+          ?.path;
+      if (workspace)
+        await dispatch(
+          userOpenLogPreview(
+            { workspace, path: request.path, allowFallback: !checkout },
+            { signal },
+          ),
+        ).unwrap();
       return;
     }
-    await documents.open(request, documentState(dispatch, getState));
+    const initial = getState() as RootState;
+    dispatch(userTabActivated(initial.tabs.activeTabId));
+    await documents.open(request, documentState(dispatch, getState, signal));
   },
 );
 export const saveTabContent = command<void, SaveDocumentRequest>(

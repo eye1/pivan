@@ -14,12 +14,14 @@ export interface DocumentIO {
   readImage(path: string, checkout?: string): Promise<string>;
   writeText(path: string, content: string, checkout?: string): Promise<void>;
   openExternal(path: string, checkout?: string): Promise<void>;
+  openOutside(workspace: string, path: string): Promise<boolean>;
   noteSaved(path: string): void;
   forgetSaved(path: string): void;
 }
 export interface DocumentState {
   tabs(): Record<string, OpenTab>;
   catalog(): readonly { path: string }[];
+  fallbackContext(): { workspace: string; current(): boolean } | null;
   editRevision(tabId: string): number;
   activate(tabId: string): void;
   opened(tab: OpenTab): void;
@@ -86,8 +88,28 @@ export function createDocumentOperations(io: DocumentIO) {
 
   async function open(request: OpenDocumentRequest, state: DocumentState) {
     const route = documentRoute(request, state.catalog());
+    const context = state.fallbackContext();
+    async function reportOrFallback(error: unknown) {
+      if (!route.sourceCheckout && context?.current()) {
+        try {
+          if (await io.openOutside(context.workspace, route.path)) {
+            if (context.current()) state.clearError();
+            return;
+          }
+        } catch (launchError) {
+          if (context.current()) state.reportError(launchError, `open file ${request.path}`);
+          return;
+        }
+      }
+      if (!context || context.current()) state.reportError(error, `open file ${request.path}`);
+    }
     if (route.external) {
-      await openExternal(route, state);
+      try {
+        await io.openExternal(route.path, route.sourceCheckout);
+        if (!context || context.current()) state.clearError();
+      } catch (error) {
+        await reportOrFallback(error);
+      }
       return;
     }
     const existing = state.tabs()[route.tabId];
@@ -95,6 +117,7 @@ export function createDocumentOperations(io: DocumentIO) {
       state.activate(route.tabId);
       if (existing.sourceCheckout) await refresh({ sourcePath: request.path }, state);
       if (request.source !== "task-cockpit") state.recent(request.path, request.source);
+      state.clearError();
       return;
     }
     try {
@@ -104,7 +127,7 @@ export function createDocumentOperations(io: DocumentIO) {
       if (request.source !== "task-cockpit") state.recent(request.path, request.source);
       state.clearError();
     } catch (error) {
-      state.reportError(error, `open file ${request.path}`);
+      await reportOrFallback(error);
     }
   }
 

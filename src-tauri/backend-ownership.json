@@ -628,6 +628,7 @@
         "src/epic_task_template_ops.rs",
         "src/prompt_template_ops.rs",
         "src/workspace_ops/adapters.rs",
+        "src/workspace_ops/external_fallback.rs",
         "src/workspace_ops/log_tail.rs",
         "src/workspace_ops/screenshots.rs",
         "src/workspace_ops.rs",
@@ -857,6 +858,12 @@
       "src/web_inspector_ops.rs": {
         "owner": "outer:native-platform",
         "reason": "Delegate only native main-WebView readback and explicit disable; no enable wire command, frontend event or modal dependency."
+      }
+    },
+    "src/workspace_ops/external_fallback.rs": {
+      "crates/pivan-application/src/workspace/files.rs": {
+        "owner": "application:workspace",
+        "reason": "Use the existing FileRead default-app effect after fresh native fallback admission."
       }
     },
     "src/workspace_ops/log_tail.rs": {
@@ -2029,6 +2036,10 @@
       "src/workspace_ops/log_tail.rs": {
         "owner": "outer:workspace",
         "reason": "Delegate only the dedicated authorized bounded read-only log capability."
+      },
+      "src/workspace_ops/external_fallback.rs": {
+        "owner": "outer:workspace",
+        "reason": "Delegate explicit user-open fallback to fresh native root and file eligibility."
       },
       "crates/pivan-domain/src/workspace/log_tail.rs": {
         "owner": "domain:workspace",

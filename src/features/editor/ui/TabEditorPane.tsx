@@ -500,7 +500,6 @@ export function TabEditorPane({
             source: tab.kind === "project-file" ? "project" : "task-artifact",
           }),
         ).unwrap();
-        dispatch(workspaceErrorSet(null));
       } catch (error) {
         dispatch(workspaceErrorSet(formatError(error, `open link ${href}`)));
       }

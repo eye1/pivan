@@ -441,6 +441,19 @@ pub(crate) async fn read_log_tail(
 }
 
 #[tauri::command]
+pub(crate) async fn open_outside_preview_in_default_app(
+    workspace: String,
+    path: String,
+    log: bool,
+) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        workspace_ops::external_fallback::open_if_outside(&workspace, &path, log)
+    })
+    .await
+    .map_err(|error| format!("External open task failed: {error}"))?
+}
+
+#[tauri::command]
 pub(crate) fn read_workspace_file(path: String) -> Result<String, String> {
     workspace_ops::read_workspace_file(path)
 }

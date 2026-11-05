@@ -21,6 +21,7 @@ function fixture() {
   const state: DocumentState = {
     tabs: () => tabs,
     catalog: () => [{ path: "/repos/p" }],
+    fallbackContext: () => ({ workspace: "/ws", current: () => true }),
     editRevision: () => 0,
     activate: vi.fn(),
     opened: (tab) => {
@@ -51,6 +52,7 @@ function fixture() {
     openExternal: async (path) => {
       external.push(path);
     },
+    openOutside: vi.fn(async () => false),
     noteSaved: vi.fn(),
     forgetSaved: vi.fn(),
   };
@@ -141,6 +143,39 @@ describe("framework-independent document operations", () => {
     await f.operations.open({ path: "/ws/missing.md", source: "task-artifact" }, f.state);
     expect(f.state.reportError).toHaveBeenCalledWith(expect.any(Error), "open file /ws/missing.md");
     expect(Object.keys(f.tabs)).toHaveLength(1);
+  });
+  it("opens eligible outside files without a tab or recents and preserves noneligible errors", async () => {
+    const f = fixture();
+    f.io.openOutside = vi.fn(async (_workspace, path) => path === "/outside/a.md");
+    await f.operations.open({ path: "/outside/a.md", source: "task-cockpit" }, f.state);
+    expect(f.io.openOutside).toHaveBeenCalledWith("/ws", "/outside/a.md");
+    expect(Object.keys(f.tabs)).toHaveLength(0);
+    expect(f.state.recent).not.toHaveBeenCalled();
+    expect(f.state.clearError).toHaveBeenCalled();
+    await f.operations.open({ path: "/ws/missing.md", source: "project" }, f.state);
+    expect(f.state.reportError).toHaveBeenCalledWith(expect.any(Error), "open file /ws/missing.md");
+  });
+  it("reports the actual external-launch failure and retains the tab state", async () => {
+    const f = fixture();
+    f.io.openOutside = vi.fn(async () => {
+      throw new Error("no handler");
+    });
+    await f.operations.open({ path: "/outside/a.md", source: "project" }, f.state);
+    expect(f.state.reportError).toHaveBeenCalledWith(
+      expect.objectContaining({ message: "no handler" }),
+      "open file /outside/a.md",
+    );
+    expect(f.state.clearError).not.toHaveBeenCalled();
+    expect(Object.keys(f.tabs)).toHaveLength(0);
+  });
+  it("does not hand off stale requests or failed Sources reads", async () => {
+    const f = fixture();
+    f.state.fallbackContext = () => ({ workspace: "/ws", current: () => false });
+    await f.operations.open({ path: "/outside/a.md", source: "project" }, f.state);
+    expect(f.io.openOutside).not.toHaveBeenCalled();
+    f.state.fallbackContext = () => ({ workspace: "/ws", current: () => true });
+    await f.operations.open({ path: "/repos/p/missing.md", source: "project" }, f.state);
+    expect(f.io.openOutside).not.toHaveBeenCalled();
   });
   it("marks workspace saves before transport and clears the marker on failure", async () => {
     const f = fixture();

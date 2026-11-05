@@ -31,7 +31,7 @@ pub(crate) fn read(request: LogTailRequest) -> Result<LogTailSnapshot, String> {
     Ok(snapshot)
 }
 
-fn bounded_text(path: &Path) -> Option<String> {
+pub(super) fn bounded_text(path: &Path) -> Option<String> {
     let mut bytes = Vec::new();
     open_regular(path)
         .ok()?
@@ -44,7 +44,7 @@ fn bounded_text(path: &Path) -> Option<String> {
     String::from_utf8(bytes).ok()
 }
 
-fn authorized_roots(workspace: &Path) -> Result<Vec<PathBuf>, String> {
+pub(super) fn authorized_roots(workspace: &Path) -> Result<Vec<PathBuf>, String> {
     let mut roots = vec![workspace.canonicalize().map_err(|e| e.to_string())?];
     // The configured direct-clone catalog is the same catalog used by workspace
     // scanning. Admit concrete Git checkouts, never its parent or arbitrary children.

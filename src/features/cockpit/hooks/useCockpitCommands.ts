@@ -96,7 +96,6 @@ export function useCockpitCommands({
             source: tabPath.endsWith("/__pi_rpc_activity__.md") ? "project" : "task-artifact",
           }),
         ).unwrap();
-        dispatch(workspaceErrorSet(null));
       } catch (error) {
         dispatch(workspaceErrorSet(formatError(error, `open link ${href}`)));
       }
