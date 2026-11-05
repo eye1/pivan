@@ -9,7 +9,7 @@ import { ActivityEntry } from "../features/session-interaction/ui/PiActivityEntr
 import { StreamingToolCallCard } from "../features/session-interaction/ui/StreamingToolCallCard";
 import { sessionConnecting } from "../features/session-interaction/state/piRpcSlice";
 import { openFile } from "../features/editor/commands";
-import { userOpenLogPreview } from "../features/editor/state/logPreviewThunks";
+import { logSnapshot, userOpenLogPreview } from "../features/editor/state/logPreviewThunks";
 import {
   logPreviewOpened,
   logSnapshotReceived,
@@ -131,6 +131,49 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   vi.useRealTimers();
+});
+
+describe("outside log handoff", () => {
+  it("hands off a rejected explicit open once without a tab or recent entry", async () => {
+    const result = store();
+    invoke.mockImplementation(async (command: string) => {
+      if (command === "read_log_tail")
+        return { ...snapshot("", "/outside/build.log"), state: "rejected", message: "outside" };
+      if (command === "open_outside_preview_in_default_app") return true;
+      throw new Error(`Unexpected IO: ${command}`);
+    });
+    await result.dispatch(openFile({ path: "/outside/build.log", source: "project" }));
+    expect(invoke).toHaveBeenCalledWith("open_outside_preview_in_default_app", {
+      workspace: "/ws",
+      path: "/outside/build.log",
+      log: true,
+    });
+    expect(result.getState().tabs.order).toHaveLength(0);
+    expect(result.getState().recents.entries).toHaveLength(0);
+  });
+  it("never performs fallback from passive snapshot reads", async () => {
+    invoke.mockResolvedValue({ ...snapshot(), state: "rejected", message: "outside" });
+    await logSnapshot("/ws", "/outside/build.log");
+    expect(invoke).toHaveBeenCalledTimes(1);
+    expect(invoke).toHaveBeenCalledWith("read_log_tail", {
+      request: { workspace: "/ws", path: "/outside/build.log" },
+    });
+  });
+  it("does not hand off after a newer user navigation", async () => {
+    const result = store();
+    let finish!: (value: LogTailSnapshot) => void;
+    invoke.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const pending = result.dispatch(openFile({ path: "/outside/build.log", source: "project" }));
+    result.dispatch(userTabActivated(null));
+    finish({ ...snapshot("", "/outside/build.log"), state: "rejected", message: "outside" });
+    await pending;
+    expect(invoke).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("production tool event → shared rendering → editor command", () => {

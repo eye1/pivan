@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TabEditorPane } from "../features/editor/ui/TabEditorPane";
 import { useAppSelector } from "../store/hooks";
 import { selectActiveTab } from "../features/editor/state/tabsSelectors";
-import { userTabClosed } from "../features/editor/state/tabsSlice";
+import { userTabActivated, userTabClosed } from "../features/editor/state/tabsSlice";
 import {
   openFile,
   refreshOpenCleanTabsFromDisk,
@@ -15,6 +15,8 @@ import { renderWithProviders } from "./test-utils";
 import { sourceBrowserSlice } from "../features/workspace/state/sourceBrowserSlice";
 import { removeWorktreeRequestSet } from "../features/workspace/state/modalSlice";
 import { DeleteEntryModal } from "../features/workspace/ui/DeleteEntryModal";
+import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
+import { makeWorkspaceSummary } from "./factories/index";
 
 // Real document commands, native service wrappers, Redux and React editor wiring.
 // Only native transport, Monaco's imperative view and time are replaced.
@@ -104,6 +106,95 @@ async function openEditor() {
   const id = store.getState().tabs.activeTabId!;
   return { store, id };
 }
+
+it.each(["/outside/example.md", "/outside/example.png"])(
+  "uses the production adapter for outside handoff without opening a tab: %s",
+  async (outside) => {
+    const store = createTestStore();
+    store.dispatch(workspaceLoaded(makeWorkspaceSummary({ root: "/fixture" })));
+    transport.invoke.mockImplementation(
+      async (command: string, args: { workspace?: string; path: string; log?: boolean }) => {
+        if (command === "read_workspace_file" || command === "read_workspace_asset_data_url")
+          throw new Error("outside");
+        if (command === "open_outside_preview_in_default_app") {
+          expect(args).toEqual({ workspace: "/fixture", path: outside, log: false });
+          return true;
+        }
+        throw new Error(`Unexpected native command: ${command}`);
+      },
+    );
+    await store.dispatch(openFile({ path: outside, source: "task-cockpit" }));
+    expect(Object.values(store.getState().tabs.byId)).toHaveLength(0);
+    expect(store.getState().recents.entries).toHaveLength(0);
+    expect(store.getState().uiPrefs.workspaceError).toBeNull();
+    expect(
+      transport.invoke.mock.calls.filter(
+        ([name]) => name === "open_outside_preview_in_default_app",
+      ),
+    ).toHaveLength(1);
+  },
+);
+
+it("does not hand off after a newer document navigation", async () => {
+  const store = createTestStore();
+  store.dispatch(workspaceLoaded(makeWorkspaceSummary({ root: "/fixture" })));
+  let rejectRead!: (reason: Error) => void;
+  transport.invoke.mockImplementation((command: string) => {
+    if (command === "read_workspace_file")
+      return new Promise((_resolve, reject) => {
+        rejectRead = reject;
+      });
+    throw new Error(`Unexpected native command: ${command}`);
+  });
+  const pending = store.dispatch(openFile({ path: "/outside/a.md", source: "task-cockpit" }));
+  // Explicit Editor navigation advances the same activation generation.
+  store.dispatch(userTabActivated(null));
+  rejectRead(new Error("outside"));
+  await pending;
+  expect(
+    transport.invoke.mock.calls.some(([name]) => name === "open_outside_preview_in_default_app"),
+  ).toBe(false);
+});
+
+it("does not hand off an aborted open", async () => {
+  const store = createTestStore();
+  store.dispatch(workspaceLoaded(makeWorkspaceSummary({ root: "/fixture" })));
+  let rejectRead!: (reason: Error) => void;
+  transport.invoke.mockImplementation(
+    () =>
+      new Promise((_resolve, reject) => {
+        rejectRead = reject;
+      }),
+  );
+  const pending = store.dispatch(openFile({ path: "/outside/a.md", source: "project" }));
+  pending.abort();
+  rejectRead(new Error("outside"));
+  await pending;
+  await Promise.resolve();
+  expect(
+    transport.invoke.mock.calls.some(([name]) => name === "open_outside_preview_in_default_app"),
+  ).toBe(false);
+});
+
+it("keeps a handled missing-file error after a Markdown link click", async () => {
+  const store = createTestStore();
+  store.dispatch(workspaceLoaded(makeWorkspaceSummary({ root: "/fixture" })));
+  const markdown = "/fixture/links.md";
+  transport.invoke.mockImplementation(async (command: string, args: { path: string }) => {
+    if (command === "read_workspace_file" && args.path === markdown) return "[Missing](missing.md)";
+    if (command === "read_workspace_file") throw new Error("missing fixture");
+    if (command === "open_outside_preview_in_default_app") return false;
+    throw new Error(`Unexpected native command: ${command}`);
+  });
+  await store.dispatch(openFile({ path: markdown, source: "project" }));
+  const tab = Object.values(store.getState().tabs.byId)[0]!;
+  renderWithProviders(<TabEditorPane tab={tab} markdownMode="preview" />, { store });
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Missing" }));
+  });
+  expect(store.getState().uiPrefs.workspaceError).toContain("missing fixture");
+  expect(Object.keys(store.getState().tabs.byId)).toHaveLength(1);
+});
 
 it("preserves the connected open/edit/autosave/close/reopen story and unrelated state", async () => {
   const { store, id } = await openEditor();

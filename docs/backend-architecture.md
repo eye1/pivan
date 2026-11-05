@@ -198,7 +198,10 @@ no duplicate DTOs. The scan capability above is reused by lifecycle selection.
   rejects sibling-prefix, traversal and symlink escapes. Regular-file/text/asset
   limits remain unchanged. The native admission lease
   spans each mutation; invalidation precedes stale-content comparison immediately
-  before write. Limits, root-delete refusal, exclusive creation and errors retain
+  before write. Explicit outside-preview handoff is a separate native capability: it
+  checks selected workspace, route-specific roots and an existing regular target before
+  passing a single path argument to the OS default opener. It grants no file read or
+  mutation authority; uncertain classification does not launch. Limits, root-delete refusal, exclusive creation and errors retain
   their existing order. Canonical paths are observations, not reusable permits.
 - `SearchCatalog` retains native entry ordering, lazy metadata and PathBuf values
   until display. Application owns depth-first traversal, exclusions, trimmed query,

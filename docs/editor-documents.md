@@ -97,7 +97,7 @@ previews use native bounded admission, not Sources catalog availability; they ne
 acquire a source checkout or save/autosave authority. Separate inspection tab identity
 preserves existing editable project/Sources tabs and dirty buffers. Lexical click
 routing expresses intent only; native canonical containment remains the read authority.
-Explicit Sources editing and project `.log` routing retain their existing contracts.
+Explicit Sources editing and project `.log` routing retain their existing contracts. If an explicitly opened local regular file is outside the applicable native preview roots, the shared opener can delegate it to the OS default app without creating a tab or recording an internal visit. Native classification rechecks the selected workspace and path; invalid Sources requests, other read errors and stale or cancelled requests do not gain this fallback. Save and passive refresh never trigger it.
 
 Catalog-known project paths acquire an explicit source checkout; ordinary watcher/Pi
 refresh never reads Sources. Existing source tabs refresh only on explicit revisit or
@@ -134,7 +134,7 @@ system-open and non-project artifact/cockpit commands keep their existing behavi
 
 Only explicit activation opens/reuses a transient log tab keyed by owner workspace
 and admitted canonical path. The tab has no Monaco buffer, autosave, ordinary-file
-refresh, Sources watcher, or system-open fallback. Revisit from either tree or tool
+refresh or Sources watcher. An explicit outside-root log open may instead delegate to the system app after native log-root classification; admitted logs, including temporary-root logs, retain the viewer. Revisit from either tree or tool
 links reuses the preview and its setting/view; existing dirty document tabs remain
 intact rather than being migrated or replaced.
 

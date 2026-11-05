@@ -123,6 +123,11 @@ export function openWorkspacePathInDefaultApp(path: string) {
   return invoke<void>("open_workspace_path_in_default_app", { path });
 }
 
+/** Explicit user-open fallback; native rechecks selected workspace and route roots. */
+export function openOutsidePreviewInDefaultApp(workspace: string, path: string, log: boolean) {
+  return invoke<boolean>("open_outside_preview_in_default_app", { workspace, path, log });
+}
+
 export function readWorkspaceFile(path: string) {
   return invoke<string>("read_workspace_file", { path });
 }
