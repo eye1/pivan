@@ -317,11 +317,30 @@ defaults to `main`; a different base is checked explicitly and never mapped into
 main. Exactly one of `--squash`, `--merge`, or `--rebase` is required. Origin must
 identify a single github.com repository; inherited Git/gh routing is cleared.
 Draft, closed-unmerged, conflict, adverse/required review, unknown metadata and
-failed required-check states refuse mutation. Foreground and acknowledged delayed merge share `required_hosted_checks.py`: freshly discover branch protection plus inherited active ruleset status contexts, and complete current-head repository-declared workflow coverage. Actual success is required, not pending/neutral/skipped or empty-rollup success, even where protection does not enforce checks. Unknown/unauthorized/malformed/truncated scope refuses. Supported Pivan CI coverage pins reviewed workflow/classifier inputs, compares the whole feature delta, requires successful classification and all applicable jobs (both harness batches and their coordinator), and records conditional N/A separately. Latest exact-head/branch/workflow run and attempt/job evidence supersede older observations without deleting history; unrelated optional workflows are not requirements. Unsupported workflow topology refuses rather than guessing. A complete no-workflow tree plus positively discovered empty provider requirements gives an explicit hosted N/A basis. `merge.hostedChecks` reports state/reason and actual scope/run/attempt/N/A facts; pending-only refusals remain distinguishable for exact handoff. Ordinary GitHub protection still applies. No admin, auto, deletion or passthrough flags
+failed required-check states refuse mutation. Foreground and acknowledged delayed merge share `required_hosted_checks.py`: freshly discover branch protection plus inherited active ruleset status contexts, and complete current-head repository-declared workflow coverage. Actual success is required, not pending/neutral/skipped or empty-rollup success, even where protection does not enforce checks. Unknown/unauthorized/malformed/truncated scope refuses. Supported Pivan CI coverage pins reviewed workflow/classifier inputs, compares the whole feature delta, requires successful classification and all applicable jobs (both harness batches and their coordinator), and records conditional N/A separately. Latest exact-head/branch/workflow run and attempt/job evidence supersede older observations without deleting history; unrelated optional workflows are not requirements. Unsupported workflow topology refuses rather than guessing. Repository-aware trainer coverage is described below. A complete no-workflow tree plus positively discovered empty provider requirements gives an explicit hosted N/A basis. `merge.hostedChecks` reports state/reason and actual scope/run/attempt/N/A facts; pending-only refusals remain distinguishable for exact handoff. Ordinary GitHub protection still applies. No admin, auto, deletion or passthrough flags
 are accepted. Identity/gates are freshly checked immediately before the sole
 head-bound merge request, and the exact PR is queried afterwards without polling.
 GitHub's head match protects the mutation; the base is freshly checked, not an
 atomic lock against an unrelated concurrent retarget.
+
+For `codexa-bh/ai-garmin-trainer` PRs to `main`, the shared evaluator selects
+`trainer-pr-v1`, not the Pivan classifier. It pins the reviewed `ci.yml` blob
+`660dd8cdacd8e2a73d1605b8995a1ecc37e592cc` and `nightly-macos.yml` blob
+`c3670e0dfe75fcd7b8883594f8ce7e0b1cd0ea14`, with exactly those two workflows.
+Only the latest exact-source-head/branch `pull_request` run's current-attempt
+`Validate` job can satisfy declared coverage. REST PR/source repository, workflow,
+GitHub Actions app, check suite and job/run identity are bound; run/attempt/latest
+run and PR identity are rechecked after job discovery. Private-repository runs with
+empty PR links additionally need an unambiguous commit-to-PR association and the
+pinned main-only PR trigger. Forks, synthetic merge-head ambiguity, changed inputs,
+extra workflows and incomplete discovery refuse as unknown, not pending-only.
+Nightly's reviewed schedule/manual-only topology is reported N/A, never green;
+provider-required contexts remain additive, including any explicitly required
+nightly context. Scheduled, manual and main-push greens cannot substitute for PR
+Validate. Missing/pending coverage, failed required results and unknown identity
+remain distinct diagnostic states. Other repositories retain reviewed Pivan-input
+or complete-no-workflow behavior; lookalike trainer files confer no support.
+Source delivery does not update an installed evaluator or grant a merge/release.
 
 After a provider-confirmed merge, the default sync identifies the original primary
 checkout through shared Git worktree metadata, verifies its origin/base and clean
