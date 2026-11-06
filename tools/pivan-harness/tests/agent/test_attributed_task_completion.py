@@ -305,6 +305,9 @@ def test_busy_enrollment_public_close_and_explicit_recovery(completion_task, loc
     path = task / "kanban.json"
     before = json.loads(path.read_text())
     before["futureField"] = {"opaque": ["retain"]}
+    # Explicit hosted coverage retains the legacy task registration/lock owner;
+    # ordinary branch enrollment intentionally no longer acquires these locks.
+    before["stopConditions"] = ["hosted-ci"]
     path.write_text(json.dumps(before))
     pr = workspace / "merged-pr.json"
     pr.write_text(json.dumps({
