@@ -356,7 +356,9 @@ ordinary disposable start command. It requires the exact AGENTS marker
 `# Disposable Git comparison fixture` (with newline) and a regular
 `.comparison-provider.json` in that disposable workspace. Use `{"pulls": []}`
 for confirmed no-PR, GitHub REST-shaped pull records under `pulls` for target/head
-binding, or `{"error": "Fixture unavailable"}` for provider failure. The explicit
+binding, or `{"error": "Fixture unavailable"}` for provider failure. A `repositories`
+map keyed by `owner/name` supplies independent `oid`/`pulls` records for multi-repo
+fixtures; missing `oid` defaults to the fixture workspace's actual HEAD. The explicit
 fixture selects a generated, non-network gh adapter through the existing debug
 managed-tool root; unknown commands refuse. It starts no Pi worker, copies no
 credentials and changes no installed tool. Ordinary launch never inherits this
