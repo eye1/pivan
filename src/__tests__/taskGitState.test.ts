@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildTaskGitStateView } from "../features/git/domain/taskGitState";
+import { buildTaskGitStateView, taskComparisonRoots } from "../features/git/domain/taskGitState";
 import type { GitRepoStatus } from "../shared/git";
 import type { KanbanMetadata } from "../shared/kanban";
 import { makeKanbanMetadata } from "./factories/index";
@@ -98,6 +98,19 @@ describe("task git-state matching", () => {
 
     expect(view.status).toBe("no-match");
     expect(view.changedFileCount).toBe(0);
+  });
+
+  it("rejects duplicate roots, branch case mismatches and a renamed branch in the old worktree", () => {
+    const duplicate = repoStatus({ repoRoot: "/another/root" });
+    expect(taskComparisonRoots(metadata(), [repoStatus(), duplicate])).toEqual([]);
+    expect(
+      taskComparisonRoots(metadata(), [repoStatus({ branch: repoStatus().branch!.toUpperCase() })]),
+    ).toEqual([]);
+    expect(taskComparisonRoots(metadata(), [repoStatus({ branch: "renamed" })])).toEqual([]);
+    expect(taskComparisonRoots(metadata(), [repoStatus({ branch: null })])).toHaveLength(1);
+    expect(taskComparisonRoots(metadata(), [repoStatus({ files: [] })])).toEqual([
+      { root: repoStatus().repoRoot, base: "main", feature: repoStatus().branch },
+    ]);
   });
 
   it("reports clean when the matched task root has no changed files", () => {

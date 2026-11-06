@@ -24,6 +24,7 @@ use pivan_domain::git_inspection::{
     parse_git_status_line, GitChangedFile, GitRepoCandidate, GitRepoStatus, GitRootKind,
 };
 use pivan_domain::workspace::files::MAX_FILE_SIZE;
+mod comparison;
 pub(crate) mod inspection;
 
 static GIT_SYNC_LOCK: Mutex<()> = Mutex::new(());
@@ -190,6 +191,40 @@ use sync_test_bindings::*;
 pub(crate) fn list_all_git_changes(include_clean: bool) -> Result<Vec<GitRepoStatus>, String> {
     let workspace_root = current_workspace_root()?;
     scan_git_status_from_root(&workspace_root, include_clean)
+}
+
+pub(crate) fn observe_git_comparison(
+    root: String,
+    base: String,
+    refresh_target: bool,
+) -> Result<pivan_domain::git_comparison::GitComparison, String> {
+    let workspace = current_workspace_root()?;
+    let worktrees = pivan_worktrees_root();
+    comparison::observe(
+        &inspection::NativeDiff {
+            workspace: &workspace,
+            worktrees: worktrees.as_deref(),
+        },
+        &root,
+        &base,
+        refresh_target,
+    )
+}
+
+pub(crate) fn read_git_comparison_file(
+    comparison: pivan_domain::git_comparison::GitComparison,
+    entry: pivan_domain::git_comparison::ComparisonEntry,
+) -> Result<pivan_domain::git_comparison::ComparisonContent, String> {
+    let workspace = current_workspace_root()?;
+    let worktrees = pivan_worktrees_root();
+    comparison::content(
+        &inspection::NativeDiff {
+            workspace: &workspace,
+            worktrees: worktrees.as_deref(),
+        },
+        &comparison,
+        &entry,
+    )
 }
 
 pub(crate) fn read_git_head_file(path: String) -> Result<Option<String>, String> {

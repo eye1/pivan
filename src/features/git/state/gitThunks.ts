@@ -1,5 +1,7 @@
 import { createAsyncThunk } from "@reduxjs/toolkit";
 import {
+  observeGitComparison,
+  readGitComparisonFile,
   listAllGitChanges,
   readGitHeadFile,
   readGitImage,
@@ -14,6 +16,10 @@ import type { OpenTab } from "../../../shared/editorTabs";
 import type { WorkspaceAutoSyncPreference } from "../../../shared/workspaceAutoSync";
 import type { AppDispatch, RootState } from "../../../store/store";
 import {
+  comparisonReadStarted,
+  comparisonReadFinished,
+  comparisonContentStarted,
+  comparisonContentFinished,
   gitInventoryLoadStarted,
   gitDetailsReadStarted,
   gitDetailsReadFinished,
@@ -39,6 +45,83 @@ import { refreshWorkspaceSummary } from "../../workspace";
 import { createGitStatusRuntime, type StatusRequest } from "../application/statusRuntime";
 import { createGitSyncRuntime, type SyncFacts } from "../application/syncRuntime";
 import { gitClock } from "../adapters/clock";
+
+export const readTaskComparisons = createAsyncThunk<
+  void,
+  { contextId: string; roots: { root: string; base: string }[]; refreshTarget: boolean },
+  { state: RootState }
+>(
+  "git/readTaskComparisons",
+  async ({ contextId, roots, refreshTarget }, { dispatch, getState, requestId }) => {
+    dispatch(comparisonReadStarted({ contextId, requestId }));
+    const observations = [];
+    const errors: string[] = [];
+    // One metadata process chain per mounted context, at most 16 repositories.
+    for (const { root, base } of roots.slice(0, 16)) {
+      if (getState().git.comparisonContexts[contextId]?.requestId !== requestId) return;
+      try {
+        observations.push(await observeGitComparison(root, base, refreshTarget));
+      } catch (error) {
+        errors.push(`${root}: ${String(error)}`);
+      }
+    }
+    if (roots.length > 16) errors.push("Only the first 16 task repositories were inspected.");
+    dispatch(
+      comparisonReadFinished({
+        contextId,
+        requestId,
+        observations,
+        error: errors.length ? errors.join("; ") : undefined,
+      }),
+    );
+  },
+  {
+    condition: ({ contextId }, { getState }) =>
+      Boolean(
+        getState().git.comparisonContexts[contextId] &&
+        !getState().git.comparisonContexts[contextId].requestId,
+      ),
+  },
+);
+
+export const readTaskComparisonContent = createAsyncThunk<void, string, { state: RootState }>(
+  "git/readTaskComparisonContent",
+  async (contextId, { dispatch, getState, requestId }) => {
+    const context = getState().git.comparisonContexts[contextId];
+    if (!context?.selected || context.requestId) return;
+    const { selected } = context;
+    const observation = context.observations.find((item) => item.root === selected.root);
+    const entries =
+      context.mode === "branch" ? observation?.branchEntries : observation?.localEntries;
+    if (
+      !observation ||
+      !entries?.some((entry) => JSON.stringify(entry) === JSON.stringify(selected.entry))
+    )
+      return;
+    const selectionKey = JSON.stringify(selected);
+    dispatch(comparisonContentStarted({ contextId, requestId }));
+    let content;
+    try {
+      content = await readGitComparisonFile(observation, selected.entry);
+    } catch (error) {
+      content = { original: null, modified: null, notice: String(error) };
+    }
+    dispatch(
+      comparisonContentFinished({
+        contextId,
+        requestId,
+        selectionKey,
+        selectionRevision: context.selectionRevision,
+        observationKey: context.revision,
+        content,
+      }),
+    );
+  },
+  {
+    condition: (contextId, { getState }) =>
+      !getState().git.comparisonContexts[contextId]?.contentRequestId,
+  },
+);
 
 // App-session lifetime is intentional: thunk calls share one scan and independent
 // failure episodes. Redux remains the only owner of visible facts/admission state.

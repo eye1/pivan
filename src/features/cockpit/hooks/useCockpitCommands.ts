@@ -4,28 +4,22 @@ import { useAppDispatch } from "../../../store/hooks";
 import { openFile } from "../../editor/commands";
 import { cockpitAiToolInspected, workspaceErrorSet } from "../../../store/slices/uiPrefsSlice";
 import { cockpitDiffSelected } from "../../../store/slices/sessionsSlice";
-import { gitDiffPathSelected } from "../../git/state/gitSlice";
 import { selectLivePiRpcSessionId } from "../../../store/selectors/harnessSelectors";
 import { formatError } from "../../../lib/format";
 import { normalizePath } from "../../../parsers/path-helpers";
 import { resolveMarkdownLinkTarget } from "../../editor/domain/markdownLinks";
-import { loadDiff } from "../../git/commands";
 import type { CockpitDiffSelection } from "../../../shared/cockpitFacts";
-import type { GitChangedFile } from "../../../shared/git";
-import type { OpenTab } from "../../../shared/editorTabs";
 
 export function useCockpitCommands({
   livePiRpcSessionId,
   liveCockpitSessionId,
   inspectionSessionPath,
   inspectionActivityGeneration,
-  visibleTabs,
 }: {
   livePiRpcSessionId: string | null;
   liveCockpitSessionId: number | null;
   inspectionSessionPath: string | null;
   inspectionActivityGeneration: number;
-  visibleTabs: OpenTab[];
 }) {
   const dispatch = useAppDispatch();
   const handleInspectTool = useCallback(
@@ -109,16 +103,10 @@ export function useCockpitCommands({
     }
   }
 
-  function openGitDiff(file: GitChangedFile) {
-    dispatch(gitDiffPathSelected(file.path));
-    void dispatch(loadDiff({ path: file.path, openTabs: visibleTabs }));
-  }
-
   return {
     handleInspectTool,
     handleReadFileOpen,
     handleMarkdownLinkClick,
     selectDiff,
-    openGitDiff,
   };
 }

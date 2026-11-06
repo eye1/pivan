@@ -21,7 +21,7 @@ import {
   makeTaskSummary,
   makeWorkspaceSummary,
 } from "./factories/index";
-import type { GitRepoStatus } from "../shared/git";
+import type { GitRepoStatus, GitComparison } from "../shared/git";
 import type { KanbanMetadata } from "../shared/kanban";
 import {
   turnIdle,
@@ -53,6 +53,35 @@ const shell = await vi.hoisted(async () => {
 });
 const { readWorkspaceFile: readWorkspaceFileMock } = workspace.mocks;
 const gitServiceMocks = vi.hoisted(() => ({
+  observeGitComparison: vi.fn(async (root: string): Promise<GitComparison> => ({
+    root,
+    branch: "feature",
+    head: "a".repeat(40),
+    target: {
+      repository: "fixture/repo",
+      reference: "refs/remotes/origin/main",
+      source: "PR #1",
+      confirmed: true,
+      sha: "b".repeat(40),
+      mergeBase: "c".repeat(40),
+    },
+    branchError: null,
+    branchEntries: ["src/App.tsx", "src/NewFile.tsx"].map((path) => ({
+      path,
+      oldPath: null,
+      status: "M",
+      scope: "branch",
+    })),
+    localEntries: [],
+    branchLimited: false,
+    localLimited: false,
+    observedAt: 1,
+  })),
+  readGitComparisonFile: vi.fn(async () => ({
+    original: "base",
+    modified: "committed",
+    notice: null,
+  })),
   listAllGitChanges: vi.fn(async () => []),
   readGitHeadFile: vi.fn(async (path: string) => `head:${path}`),
   readGitWorkingTreeFile: vi.fn(async (path: string) => `worktree:${path}`),
@@ -85,6 +114,8 @@ vi.mock("../services/workspace", () => ({
 }));
 
 vi.mock("../services/git", () => ({
+  observeGitComparison: (root: string) => gitServiceMocks.observeGitComparison(root),
+  readGitComparisonFile: () => gitServiceMocks.readGitComparisonFile(),
   listAllGitChanges: () => gitServiceMocks.listAllGitChanges(),
   readGitHeadFile: (path: string) => gitServiceMocks.readGitHeadFile(path),
   readGitWorkingTreeFile: (path: string) => gitServiceMocks.readGitWorkingTreeFile(path),
@@ -652,6 +683,7 @@ describe("TaskCockpitPane — smoke", () => {
         return makeGitRepoStatus({
           repoRoot,
           displayName: `${repo.displayName}-additional-root`,
+          repoName: "other",
           files: repo.files.map((file) => ({
             ...file,
             path: `${repoRoot}/${file.repoRelativePath}`,
@@ -662,7 +694,15 @@ describe("TaskCockpitPane — smoke", () => {
         id: "T0347",
         slug: "cockpit-details-tab-kanban-reuse",
         path: "/ws/epics/E0007/T0347-cockpit-details-tab-kanban-reuse",
-        kanban: kanbanMetadata(),
+        kanban: kanbanMetadata({
+          repositories: repos.map((repo) => ({
+            name: repo.repoName!,
+            baseBranch: "main",
+            featureBranch: repo.branch,
+            deployTarget: null,
+            pullRequests: [],
+          })),
+        }),
       });
       const { store } = renderCockpit({
         workspace: {
@@ -693,6 +733,7 @@ describe("TaskCockpitPane — smoke", () => {
         },
         git: {
           allReposGitStatus: repos,
+          inventory: { statuses: repos, phase: "ready", error: null },
           selectedDiffPath: null,
           diffOriginalContent: null,
           diffModifiedContent: null,
@@ -709,32 +750,16 @@ describe("TaskCockpitPane — smoke", () => {
       expect(
         document.querySelector(".task-cockpit-git-state-tab.task-cockpit-split-tab"),
       ).toBeTruthy();
-      expect(
-        screen.getByText(
-          new RegExp(
-            `${rootCount * 2} git changed files across ${rootCount} matched task root`,
-            "i",
-          ),
-        ),
-      ).toBeTruthy();
+      await waitFor(() =>
+        expect(
+          screen.getByRole("button", { name: `Branch changes (${rootCount * 2})` }),
+        ).toBeTruthy(),
+      );
       expect(screen.queryByLabelText("Matched git roots")).toBeNull();
       const navigator = document.querySelector<HTMLElement>(".task-cockpit-git-repos")!;
-      expect(navigator.previousElementSibling?.className).toBe("task-cockpit-git-state-summary");
-      expect(navigator.querySelectorAll(".diff-repo-group")).toHaveLength(rootCount);
-      for (const repo of repos) {
-        expect(within(navigator).getByText(repo.displayName)).toBeTruthy();
-        const toggle = within(navigator).getByTitle(`Collapse ${repo.displayName}`);
-        expect(toggle.getAttribute("aria-expanded")).toBe("true");
-        fireEvent.click(toggle);
-        expect(toggle.getAttribute("aria-expanded")).toBe("false");
-        expect(
-          within(toggle.closest("section")!).queryByRole("button", { name: /App\.tsx/i }),
-        ).toBeNull();
-        fireEvent.click(toggle);
-        expect(toggle.getAttribute("aria-expanded")).toBe("true");
-      }
-      expect(within(navigator).getAllByText("Feature worktree")).toHaveLength(rootCount);
-      expect(within(navigator).getAllByText(/tracks origin\/main/)).toHaveLength(rootCount);
+      expect(navigator.querySelectorAll(".task-cockpit-comparison-repo")).toHaveLength(rootCount);
+      expect(within(navigator).getAllByText(/Conflicts: Unknown/)).toHaveLength(rootCount);
+      expect(screen.queryByText(/git changed files across/)).toBeNull();
       expect(screen.getByText(/Pick a changed file/i)).toBeTruthy();
       expect(screen.getByText(/Read-only/i)).toBeTruthy();
       expect(screen.queryByLabelText(/Commit actions/i)).toBeNull();
@@ -743,23 +768,20 @@ describe("TaskCockpitPane — smoke", () => {
         "/worktrees/repohub-gui/e0007-t0347-cockpit-details-tab-kanban-reuse/src/App.tsx";
       fireEvent.click(screen.getAllByRole("button", { name: /App\.tsx/i })[0]);
 
-      await waitFor(() =>
-        expect(gitServiceMocks.readGitHeadFile).toHaveBeenCalledWith(selectedPath),
-      );
-
+      await waitFor(() => expect(gitServiceMocks.readGitComparisonFile).toHaveBeenCalled());
       const state = store.getState();
-      expect(state.git.selectedDiffPath).toBe(selectedPath);
-      expect(state.git.diffOriginalContent).toBe(`head:${selectedPath}`);
-      expect(state.git.diffModifiedContent).toBe(`worktree:${selectedPath}`);
+      const comparison = Object.values(state.git.comparisonContexts)[0];
+      expect(comparison.selected?.root).toBe(repos[0].repoRoot);
+      expect(comparison.content?.modified).toBe("committed");
+      expect(state.git.selectedDiffPath).toBeNull();
+      expect(gitServiceMocks.readGitHeadFile).not.toHaveBeenCalled();
       expect(state.tabs.activeTabId).toBe("live-cockpit");
       expect(Object.keys(state.tabs.byId).some((tabId) => tabId.startsWith("git-diff:"))).toBe(
         false,
       );
       expect(screen.getByTestId("cockpit-git-read-only-diff-viewer")).toBeTruthy();
 
-      fireEvent.click(
-        screen.getAllByRole("button", { name: /Reveal src\/App\.tsx in file tree/i })[0],
-      );
+      fireEvent.click(screen.getAllByRole("button", { name: /Reveal src\/App\.tsx in Files/i })[0]);
       await waitFor(() =>
         expect(store.getState().workspace.projectSelectedPath).toBe(selectedPath),
       );
@@ -773,31 +795,13 @@ describe("TaskCockpitPane — smoke", () => {
       { status: "no-match", changedFileCount: 0, repos: [], repoLabels: ["pivan"] },
       "No matching task git root",
     ],
-    [
-      {
-        status: "clean",
-        changedFileCount: 0,
-        repos: [makeGitRepoStatus({ files: [] })],
-        repoLabels: ["repohub-gui"],
-      },
-      "Task working tree clean",
-    ],
   ])("preserves the Git empty state: %j", (view, title) => {
     renderWithProviders(
-      <TaskCockpitGitStateTab
-        view={view}
-        selectedDiffPath={null}
-        diffOriginalContent={null}
-        diffModifiedContent={null}
-        diffNotice={null}
-        isLoadingDiff={false}
-        onOpenDiff={vi.fn()}
-        onRevealFile={vi.fn()}
-      />,
+      <TaskCockpitGitStateTab view={view} taskPath="/ws/task" roots={[]} onRevealFile={vi.fn()} />,
     );
-    expect(screen.getByText(title)).toBeTruthy();
+    expect(screen.getAllByText(title).length).toBeGreaterThan(0);
     expect(screen.queryByLabelText("Matched git roots")).toBeNull();
-    expect(document.querySelector(".task-cockpit-git-repos")).toBeNull();
+    expect(screen.getByRole("button", { name: /Uncommitted changes/ })).toBeTruthy();
   });
 
   it("treats an unrelated globally selected git diff path as no Cockpit Git selection", () => {
@@ -829,6 +833,7 @@ describe("TaskCockpitPane — smoke", () => {
       },
       git: {
         allReposGitStatus: [makeGitRepoStatus()],
+        inventory: { statuses: [makeGitRepoStatus()], phase: "ready", error: null },
         selectedDiffPath: "/other/repo/src/Outside.ts",
         diffOriginalContent: "outside before",
         diffModifiedContent: "outside after",

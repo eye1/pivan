@@ -158,6 +158,7 @@
         "src/git_background.rs",
         "src/git_image.rs",
         "src/git_ops/inspection.rs",
+        "src/git_ops/comparison.rs",
         "src/git_ops/sync.rs",
         "src/git_ops.rs"
       ]
@@ -167,6 +168,7 @@
       "layer": "application",
       "role": "Framework-free capability use cases/ports and associated exceptional-flow tests.",
       "paths": [
+        "crates/pivan-application/src/git_comparison.rs",
         "crates/pivan-application/src/git_inspection/tests.rs",
         "crates/pivan-application/src/git_inspection.rs"
       ]
@@ -175,7 +177,10 @@
       "capability": "git_inspection",
       "layer": "domain",
       "role": "Framework-free capability values/policy and associated pure tests.",
-      "paths": ["crates/pivan-domain/src/git_inspection.rs"]
+      "paths": [
+        "crates/pivan-domain/src/git_inspection.rs",
+        "crates/pivan-domain/src/git_comparison.rs"
+      ]
     },
     {
       "capability": "git_sync",
@@ -860,6 +865,12 @@
         "reason": "CI observation embeds retained local-check evidence without storage authority."
       }
     },
+    "crates/pivan-application/src/git_comparison.rs": {
+      "crates/pivan-domain/src/git_comparison.rs": {
+        "owner": "domain:git_inspection",
+        "reason": "Pure comparison metadata parser and PR binding consume the inspection domain values."
+      }
+    },
     "crates/pivan-application/src/git_inspection.rs": {
       "crates/pivan-domain/src/git_inspection.rs": {
         "owner": "domain:git_inspection",
@@ -1189,6 +1200,10 @@
       }
     },
     "src/git_ops.rs": {
+      "crates/pivan-domain/src/git_comparison.rs": {
+        "owner": "domain:git_inspection",
+        "reason": "Freshly admitted comparison entrypoints pass inspection wire values."
+      },
       "src/workspace_auto_sync.rs": {
         "owner": "outer:workspace",
         "reason": "Recheck authoritative selected-root preference/revision after the Git mutex, before automatic mutation; manual paths are independent."
@@ -1236,6 +1251,28 @@
       "src/workspace_ops.rs": {
         "owner": "outer:workspace",
         "reason": "Fresh configured/selected-root or scaffold-drift observation; no cached authorization."
+      }
+    },
+    "src/git_ops/comparison.rs": {
+      "crates/pivan-application/src/git_comparison.rs": {
+        "owner": "application:git_inspection",
+        "reason": "Bounded native comparison adapter delegates pure NUL metadata parsing and provider binding."
+      },
+      "crates/pivan-application/src/git_inspection.rs": {
+        "owner": "application:git_inspection",
+        "reason": "Fresh path admission uses the existing inspection port, not cached permission."
+      },
+      "crates/pivan-domain/src/git_comparison.rs": {
+        "owner": "domain:git_inspection",
+        "reason": "Native effect observations return additive inspection DTOs."
+      },
+      "crates/pivan-domain/src/git_inspection.rs": {
+        "owner": "domain:git_inspection",
+        "reason": "Reuse pure GitHub remote normalization and binary text rejection."
+      },
+      "src/managed_git_tools.rs": {
+        "owner": "outer:readiness",
+        "reason": "Read-only Git/gh effects use managed tool selection and operation references."
       }
     },
     "src/git_ops/inspection.rs": {
@@ -1984,6 +2021,10 @@
       "crates/pivan-domain/src/ci_monitor.rs": {
         "owner": "domain:ci_monitor",
         "reason": "Command wire values import their pure domain owner directly."
+      },
+      "crates/pivan-domain/src/git_comparison.rs": {
+        "owner": "domain:git_inspection",
+        "reason": "Comparison transport imports pure additive wire values without native policy."
       },
       "crates/pivan-domain/src/git_inspection.rs": {
         "owner": "domain:git_inspection",

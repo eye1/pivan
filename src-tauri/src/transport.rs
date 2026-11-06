@@ -553,6 +553,29 @@ pub(crate) async fn list_all_git_changes(
 }
 
 #[tauri::command]
+pub(crate) async fn observe_git_comparison(
+    root: String,
+    base: String,
+    refresh_target: bool,
+) -> Result<pivan_domain::git_comparison::GitComparison, String> {
+    run_git_job("observe_git_comparison", move || {
+        git_ops::observe_git_comparison(root, base, refresh_target)
+    })
+    .await
+}
+
+#[tauri::command]
+pub(crate) async fn read_git_comparison_file(
+    comparison: pivan_domain::git_comparison::GitComparison,
+    entry: pivan_domain::git_comparison::ComparisonEntry,
+) -> Result<pivan_domain::git_comparison::ComparisonContent, String> {
+    run_git_job("read_git_comparison_file", move || {
+        git_ops::read_git_comparison_file(comparison, entry)
+    })
+    .await
+}
+
+#[tauri::command]
 pub(crate) async fn read_git_head_file(path: String) -> Result<Option<String>, String> {
     run_git_job("read_git_head_file", move || {
         git_ops::read_git_head_file(path)

@@ -1,5 +1,6 @@
 //! Capability use cases; dependencies point inward, runtime effects stay outside.
 pub mod ci_monitor;
+pub mod git_comparison;
 pub mod git_inspection;
 pub mod git_sync;
 pub mod local_ci_history;

@@ -12,6 +12,7 @@ export function TaskCockpitGitDiffPreviewPane({
   modifiedContent,
   diffNotice,
   isLoadingDiff,
+  comparisonLabel = "HEAD vs working-tree",
 }: {
   selectedFile: GitChangedFile | null;
   originalContent: string | null;
@@ -19,18 +20,19 @@ export function TaskCockpitGitDiffPreviewPane({
   modifiedContent: string | null;
   diffNotice: string | null;
   isLoadingDiff: boolean;
+  comparisonLabel?: string;
 }) {
   if (!selectedFile) {
     return (
       <EmptyState
         title="Pick a changed file"
-        body="Select a task git file from the left to inspect its HEAD vs working-tree diff here."
+        body={`Select a task git file from the left to inspect its ${comparisonLabel} diff here.`}
       />
     );
   }
 
   if (isLoadingDiff && !preview && originalContent === null && modifiedContent === null) {
-    return <EmptyState title="Loading diff" body="Preparing HEAD vs working-tree comparison…" />;
+    return <EmptyState title="Loading diff" body={`Preparing ${comparisonLabel} comparison…`} />;
   }
 
   const hasLoadedContent = originalContent !== null || modifiedContent !== null;
@@ -71,7 +73,7 @@ export function TaskCockpitGitDiffPreviewPane({
           title="Diff not loaded"
           body={
             diffNotice ??
-            "Select the file again or refresh Git to prepare the inline working-tree diff."
+            `Select the file again or refresh Git to prepare the inline ${comparisonLabel} diff.`
           }
         />
       )}

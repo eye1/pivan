@@ -1,7 +1,19 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { WorkspaceGitBackgroundSnapshot } from "../shared/gitBackground";
-import type { MultiRepoGitStatus } from "../shared/git";
+import type {
+  MultiRepoGitStatus,
+  GitComparison,
+  GitComparisonEntry,
+  GitComparisonContent,
+} from "../shared/git";
+
+export function observeGitComparison(root: string, base: string, refreshTarget: boolean) {
+  return invoke<GitComparison>("observe_git_comparison", { root, base, refreshTarget });
+}
+export function readGitComparisonFile(comparison: GitComparison, entry: GitComparisonEntry) {
+  return invoke<GitComparisonContent>("read_git_comparison_file", { comparison, entry });
+}
 import type { GitPreview } from "../types/gitPreview";
 import type { WorkspaceAutoSyncPreference } from "../shared/workspaceAutoSync";
 

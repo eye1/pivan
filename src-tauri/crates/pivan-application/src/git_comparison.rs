@@ -1,0 +1,155 @@
+//! Pure comparison parsing and provider binding. Native effects remain in the adapter.
+use pivan_domain::git_comparison::{ComparisonEntry, PullLookup};
+
+pub const FILE_LIMIT: usize = 500;
+
+pub fn name_status(bytes: &[u8], scope: &str) -> Result<(Vec<ComparisonEntry>, bool), String> {
+    let text = std::str::from_utf8(bytes).map_err(|_| "Non-UTF8 comparison paths unavailable")?;
+    let mut fields = text.split('\0').filter(|s| !s.is_empty());
+    let mut entries = Vec::new();
+    while let Some(status) = fields.next() {
+        let first = fields.next().ok_or("Incomplete Git path metadata")?;
+        let (old_path, path) = if status.starts_with('R') || status.starts_with('C') {
+            (
+                Some(first.to_string()),
+                fields.next().ok_or("Missing rename endpoint")?,
+            )
+        } else {
+            (None, first)
+        };
+        if entries.len() == FILE_LIMIT {
+            return Ok((entries, true));
+        }
+        entries.push(ComparisonEntry {
+            path: path.into(),
+            old_path,
+            status: status.into(),
+            scope: scope.into(),
+        });
+    }
+    Ok((entries, false))
+}
+
+/// Empty is the only confirmed no-PR result. Old heads and contradictory records
+/// must not silently become the task's recorded-base fallback.
+pub fn bind_pull(
+    json: &[u8],
+    repository: &str,
+    branch: &str,
+    head: &str,
+) -> Result<Option<(String, String, String)>, String> {
+    let lookup: PullLookup =
+        serde_json::from_slice(json).map_err(|e| format!("Invalid PR facts: {e}"))?;
+    if lookup.oid != head || lookup.has_next_page {
+        return Err("Published feature head differs or PR lookup is incomplete".into());
+    }
+    if lookup.pulls.iter().any(|pr| pr.head.repo.is_none()) {
+        return Err("PR feature repository unavailable".into());
+    }
+    let pulls: Vec<_> = lookup
+        .pulls
+        .iter()
+        .filter(|pr| {
+            pr.head.reference == branch
+                && pr
+                    .head
+                    .repo
+                    .as_ref()
+                    .is_some_and(|r| r.full_name.eq_ignore_ascii_case(repository))
+        })
+        .collect();
+    if pulls.is_empty() {
+        return Ok(None);
+    }
+    if pulls.len() != 1 {
+        return Err("Ambiguous PR targets".into());
+    }
+    let pr = &pulls[0];
+    if pr.head.reference != branch
+        || pr.head.sha != head
+        || pr
+            .head
+            .repo
+            .as_ref()
+            .is_none_or(|r| !r.full_name.eq_ignore_ascii_case(repository))
+    {
+        return Err("PR feature head is stale or does not match this repository".into());
+    }
+    let base = pr
+        .base
+        .repo
+        .as_ref()
+        .ok_or("PR base repository unavailable")?;
+    Ok(Some((
+        base.full_name.clone(),
+        pr.base.reference.clone(),
+        format!("PR #{}", pr.number),
+    )))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn parses_nul_paths_and_rename_endpoints_without_quoting_loss() {
+        let (entries, limited) = name_status(b"M\0space name\0R100\0old\0new\0", "branch").unwrap();
+        assert!(!limited);
+        assert_eq!(entries[0].path, "space name");
+        assert_eq!(entries[1].old_path.as_deref(), Some("old"));
+        assert_eq!(entries[1].path, "new");
+        assert!(name_status(b"R100\0old\0", "branch").is_err());
+    }
+    #[test]
+    fn bounds_metadata_and_does_not_treat_provider_failure_as_no_pr() {
+        let input = "M\0a\0".repeat(FILE_LIMIT + 1);
+        let (entries, limited) = name_status(input.as_bytes(), "staged").unwrap();
+        assert_eq!(entries.len(), FILE_LIMIT);
+        assert!(limited);
+        assert!(bind_pull(b"not json", "o/r", "feature", "abc").is_err());
+        assert_eq!(
+            bind_pull(
+                br#"{"oid":"abc","hasNextPage":false,"pulls":[]}"#,
+                "o/r",
+                "feature",
+                "abc"
+            )
+            .unwrap(),
+            None
+        );
+        assert!(bind_pull(
+            br#"{"oid":"abc","hasNextPage":true,"pulls":[]}"#,
+            "o/r",
+            "feature",
+            "abc"
+        )
+        .is_err());
+        let json = br#"{"oid":"abc","hasNextPage":false,"pulls":[{"number":7,"head":{"ref":"feature","sha":"abc","repo":{"full_name":"o/r"}},"base":{"ref":"release","sha":"base","repo":{"full_name":"o/base"}}}]}"#;
+        assert_eq!(
+            bind_pull(json, "o/r", "feature", "abc").unwrap(),
+            Some(("o/base".into(), "release".into(), "PR #7".into()))
+        );
+        assert!(bind_pull(json, "o/r", "feature", "new").is_err());
+        let mut facts: serde_json::Value = serde_json::from_slice(json).unwrap();
+        let duplicate = facts["pulls"][0].clone();
+        facts["pulls"].as_array_mut().unwrap().push(duplicate);
+        assert!(bind_pull(
+            &serde_json::to_vec(&facts).unwrap(),
+            "o/r",
+            "feature",
+            "abc"
+        )
+        .unwrap_err()
+        .contains("Ambiguous"));
+        facts["pulls"].as_array_mut().unwrap().pop();
+        facts["oid"] = serde_json::json!("new");
+        assert!(bind_pull(
+            &serde_json::to_vec(&facts).unwrap(),
+            "o/r",
+            "feature",
+            "new"
+        )
+        .unwrap_err()
+        .contains("stale"));
+        assert_eq!(bind_pull(json, "other/r", "feature", "abc").unwrap(), None);
+    }
+}

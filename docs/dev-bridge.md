@@ -349,6 +349,21 @@ fixture, disconnect, change operational files, and verify native outcome plus
 local Git refs/content before reconnecting. A held fixture Git hook can prove Off
 or root replacement permits admitted cleanup but denies obsolete follow-up pull.
 
+### Git comparison provider fixture (T1633)
+
+For credential-free comparison smoke, add `--git-comparison-fixture` to the
+ordinary disposable start command. It requires the exact AGENTS marker
+`# Disposable Git comparison fixture` (with newline) and a regular
+`.comparison-provider.json` in that disposable workspace. Use `{"pulls": []}`
+for confirmed no-PR, GitHub REST-shaped pull records under `pulls` for target/head
+binding, or `{"error": "Fixture unavailable"}` for provider failure. The explicit
+fixture selects a generated, non-network gh adapter through the existing debug
+managed-tool root; unknown commands refuse. It starts no Pi worker, copies no
+credentials and changes no installed tool. Ordinary launch never inherits this
+override. The receipt labels these provider facts synthetic; use real disposable
+Git commits/refs for topology, index/disk content and native reads. This is not
+live-provider or installed-app proof.
+
 ### Operator-driven manual diagnostic instance
 
 For an explicitly authorized diagnostic development instance, set

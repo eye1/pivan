@@ -1,0 +1,212 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { Provider } from "react-redux";
+import { createTestStore } from "./factories";
+import { TaskCockpitGitStateTab } from "../features/cockpit/ui/TaskCockpitGitStateTab";
+import { isGitSurfaceLive } from "../features/workspace/domain/fileWatcherRoutes";
+import { observeGitComparison, readGitComparisonFile } from "../services/git";
+import {
+  comparisonOpened,
+  comparisonClosed,
+  comparisonFileSelected,
+  comparisonModeChanged,
+} from "../features/git/state/gitSlice";
+import { readTaskComparisons, readTaskComparisonContent } from "../features/git/state/gitThunks";
+import type { GitComparison, GitComparisonContent, GitComparisonEntry } from "../shared/git";
+
+vi.mock("../services/git", async (original) => ({
+  ...(await original<typeof import("../services/git")>()),
+  observeGitComparison: vi.fn(),
+  readGitComparisonFile: vi.fn(),
+}));
+vi.mock("../shared/ui/ReadOnlyDiffViewer", () => ({
+  ReadOnlyDiffViewer: ({ original, modified }: { original: string; modified: string }) => (
+    <pre data-testid="comparison-content">
+      {original} → {modified}
+    </pre>
+  ),
+}));
+const entry: GitComparisonEntry = { path: "same.txt", oldPath: null, status: "M", scope: "branch" };
+function observation(overrides: Partial<GitComparison> = {}): GitComparison {
+  return {
+    root: "/repo",
+    branch: "feature",
+    head: "a".repeat(40),
+    target: {
+      repository: "o/r",
+      reference: "refs/remotes/origin/release",
+      source: "PR #7",
+      confirmed: true,
+      sha: "b".repeat(40),
+      mergeBase: "c".repeat(40),
+    },
+    branchError: null,
+    branchEntries: [entry],
+    localEntries: [
+      { ...entry, scope: "staged" },
+      { ...entry, scope: "unstaged" },
+    ],
+    branchLimited: false,
+    localLimited: false,
+    observedAt: 1,
+    ...overrides,
+  };
+}
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((r) => {
+    resolve = r;
+  });
+  return { promise, resolve };
+}
+function mount(value = observation()) {
+  vi.mocked(observeGitComparison).mockResolvedValue(value);
+  const store = createTestStore();
+  const reveal = vi.fn();
+  const result = render(
+    <Provider store={store}>
+      <TaskCockpitGitStateTab
+        taskPath="/task"
+        roots={[{ root: "/repo", base: "main" }]}
+        view={{ status: "clean", changedFileCount: 0, repos: [], repoLabels: ["o/r"] }}
+        onRevealFile={reveal}
+      />
+    </Provider>,
+  );
+  return { ...result, store, reveal };
+}
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.mocked(readGitComparisonFile).mockResolvedValue({
+    original: "base",
+    modified: "feature",
+    notice: null,
+  });
+});
+afterEach(cleanup);
+
+describe("task comparison acquisition and presentation", () => {
+  it("keeps committed clean-tree files, loads only selected content, and separates same-path local scopes", async () => {
+    const { store, reveal } = mount();
+    await screen.findByRole("button", { name: "Branch changes (1)" });
+    expect(screen.getByText(/origin\/release…feature/)).toBeTruthy();
+    expect(screen.getByText(/Conflicts: Unknown/)).toBeTruthy();
+    expect(readGitComparisonFile).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "same.txt · Merge-base → HEAD" }));
+    await screen.findByTestId("comparison-content");
+    expect(readGitComparisonFile).toHaveBeenLastCalledWith(observation(), entry);
+    expect(store.getState().git.selectedDiffPath).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Uncommitted changes (1)" }));
+    expect(screen.queryByTestId("comparison-content")).toBeNull();
+    expect(screen.getByRole("button", { name: "same.txt · HEAD → Index" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "same.txt · Index → Disk" }));
+    await waitFor(() =>
+      expect(readGitComparisonFile).toHaveBeenLastCalledWith(observation(), {
+        ...entry,
+        scope: "unstaged",
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Reveal same.txt in Files" }));
+    expect(reveal).toHaveBeenCalledWith({
+      path: "/repo/same.txt",
+      repoRelativePath: "same.txt",
+      status: "",
+    });
+    expect(Object.keys(store.getState().tabs.byId).some((id) => id.startsWith("git-diff:"))).toBe(
+      false,
+    );
+  });
+  it("shows unavailable target independently and keeps Uncommitted usable", async () => {
+    mount(observation({ target: null, branchError: "Provider unavailable", branchEntries: [] }));
+    await screen.findByText(/Branch comparison unavailable: Provider unavailable/);
+    expect(screen.queryByText("No committed branch changes")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Uncommitted changes (1)" }));
+    expect(screen.getByRole("button", { name: "same.txt · HEAD → Index" })).toBeTruthy();
+  });
+  it("bounds initial list rendering and visibly labels incomplete and last-known facts", async () => {
+    mount(
+      observation({
+        target: { ...observation().target!, confirmed: false },
+        branchLimited: true,
+        branchEntries: Array.from({ length: 200 }, (_, i) => ({ ...entry, path: `file-${i}` })),
+      }),
+    );
+    await screen.findByRole("button", { name: /Branch changes \(200\+ \/ incomplete\)/ });
+    expect(screen.getByText(/Last-known \/ unconfirmed/)).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: /Merge-base → HEAD$/ })).toHaveLength(100);
+    fireEvent.click(screen.getByRole("button", { name: "Show more files" }));
+    expect(screen.getAllByRole("button", { name: /Merge-base → HEAD$/ })).toHaveLength(200);
+  });
+  it("rejects same-path mode switches and ABA selection completions while bounding selected reads", async () => {
+    const first = deferred<GitComparisonContent>();
+    vi.mocked(readGitComparisonFile).mockReturnValueOnce(first.promise);
+    mount();
+    fireEvent.click(await screen.findByRole("button", { name: "same.txt · Merge-base → HEAD" }));
+    await waitFor(() => expect(readGitComparisonFile).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole("button", { name: "Uncommitted changes (1)" }));
+    fireEvent.click(screen.getByRole("button", { name: "same.txt · HEAD → Index" }));
+    expect(readGitComparisonFile).toHaveBeenCalledTimes(1);
+    await act(async () =>
+      first.resolve({ original: "wrong", modified: "stale branch", notice: null }),
+    );
+    await waitFor(() => expect(readGitComparisonFile).toHaveBeenCalledTimes(2));
+    expect(screen.queryByText(/stale branch/)).toBeNull();
+  });
+});
+
+describe("comparison context safety", () => {
+  it("does not publish a read into a closed/reopened context and deduplicates metadata", async () => {
+    const pending = deferred<GitComparison>();
+    vi.mocked(observeGitComparison).mockReturnValue(pending.promise);
+    const store = createTestStore();
+    store.dispatch(comparisonOpened("ctx"));
+    const args = {
+      contextId: "ctx",
+      roots: [{ root: "/repo", base: "main" }],
+      refreshTarget: true,
+    };
+    const request = store.dispatch(readTaskComparisons(args));
+    await store.dispatch(readTaskComparisons(args));
+    expect(observeGitComparison).toHaveBeenCalledTimes(1);
+    store.dispatch(comparisonClosed("ctx"));
+    store.dispatch(comparisonOpened("ctx"));
+    pending.resolve(observation());
+    await request;
+    expect(store.getState().git.comparisonContexts.ctx.observations).toEqual([]);
+  });
+  it("rejects an ABA result even when the same entry is selected again", async () => {
+    vi.mocked(observeGitComparison).mockResolvedValue(observation());
+    const pending = deferred<GitComparisonContent>();
+    vi.mocked(readGitComparisonFile).mockReturnValue(pending.promise);
+    const store = createTestStore();
+    store.dispatch(comparisonOpened("ctx"));
+    await store.dispatch(
+      readTaskComparisons({
+        contextId: "ctx",
+        roots: [{ root: "/repo", base: "main" }],
+        refreshTarget: true,
+      }),
+    );
+    const select = { contextId: "ctx", selected: { root: "/repo", entry } };
+    store.dispatch(comparisonFileSelected(select));
+    const read = store.dispatch(readTaskComparisonContent("ctx"));
+    store.dispatch(comparisonModeChanged({ contextId: "ctx", mode: "local" }));
+    store.dispatch(comparisonModeChanged({ contextId: "ctx", mode: "branch" }));
+    store.dispatch(comparisonFileSelected(select));
+    pending.resolve({ original: "old", modified: "stale", notice: null });
+    await read;
+    expect(store.getState().git.comparisonContexts.ctx.content).toBeNull();
+  });
+  it("activates only the existing narrow Git metadata interest while mounted", () => {
+    expect(
+      isGitSurfaceLive({
+        tabs: { byId: {} },
+        workspace: { summary: null, expandedPaths: [] },
+        git: { comparisonContexts: { ctx: {} } },
+      }),
+    ).toBe(true);
+    expect(
+      isGitSurfaceLive({ tabs: { byId: {} }, workspace: { summary: null, expandedPaths: [] } }),
+    ).toBe(false);
+  });
+});

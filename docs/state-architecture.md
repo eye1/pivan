@@ -228,6 +228,10 @@ Redux mirror or persistence is added. The existing Workspace modal owner is unch
 [Git workflows](git-workflows.md) owns framework-free status/explicit sync runtimes
 and fact-only projection of the Rust-owned automatic Git lifecycle. The existing `git` Redux slice remains
 the single home for visible status, selected diff, pending paths and diagnostics.
+Mounted Cockpit comparison contexts additionally own their separate branch/local mode,
+selection, bounded observations and stale-result identities; they never overwrite the
+Sidebar's path-only diff. Git-owned mounted lifetime adds only existing narrow metadata
+interest, not source watching or a new persistence/cache framework.
 App-session live runtime lifetime, workspace generation, request IDs and watcher teardown
 semantics are preserved; native execution and process cleanup remain outside policy.
 The same slice separately owns bounded mounted Details observations and their explicit
@@ -265,7 +269,7 @@ Current root reducer entries are registered in `src/store/store.ts`. The table b
 | `piRpc`           | Pi RPC connection/running status, activity log, selected/effective model and thinking facts, selected-model thinking capabilities, streaming text/thinking/tool/question/error state | `src/features/session-interaction/state/piRpcSlice.ts`, `src/features/session-interaction/state/piRpcSelectors.ts`                       |
 | `diffRecords`     | Full before/after edit records keyed by id with session/path indexes                                                                                                                 | `src/store/slices/diffRecordsSlice.ts`, `src/shared/diffRecords.ts`                                                                      |
 | `ciMonitor`       | Existing task PR records plus the local harness Check snapshot and local sweep status/error                                                                                          | `src/features/monitoring/state/ciMonitorSlice.ts`, `src/features/monitoring/state/ciMonitorSelectors.ts`                                 |
-| `remoteCiMonitor` | Versioned protected-branch facts, finite task results, last-known receipt and remote sweep/error lifecycle                                                                              | `src/features/monitoring/state/remoteCiMonitorSlice.ts`, `src/features/monitoring/state/remoteCiMonitorSelectors.ts`                     |
+| `remoteCiMonitor` | Versioned protected-branch facts, finite task results, last-known receipt and remote sweep/error lifecycle                                                                           | `src/features/monitoring/state/remoteCiMonitorSlice.ts`, `src/features/monitoring/state/remoteCiMonitorSelectors.ts`                     |
 
 The `sourceBrowser` slice independently owns the nonpersisted Sources catalog, shallow listings, request/error/generation lifecycle and controlled expansion/selection. It resets on workspace identity changes and has no watcher listeners. See [Sources browser](sources-browser.md) for refresh and capability ownership.
 
@@ -362,7 +366,7 @@ Current frontend routes include:
 | Directory changed under expanded project tree                                                                         | reload the affected directory                                                               |
 | `.lock` changed for live registered Pi RPC session                                                                    | remember/activate the task for that live session unless explicit Kanban context conflicts   |
 
-A14 applies: watcher routes update workspace/tabs/git/session facts, not UI intent. Canonical repository/worktree source-file churn is intentionally not a watcher route. Diff visibility and git-diff tabs derive transient native Git interest; manual-only Details observations and Sources do not. macOS uses explicit vnode paths and directory-only topology interest, not FSEvents ancestors. Scope changes preserve Workspace descriptors, reject stale ownership and never change tabs/selection/session intent. Exact open Workspace scratch files may retain freshness without recursive scratch/alias observation. Current observer failures publish error facts. Metadata/topology refresh remains automatic while Git is live; arbitrary external unstaged edits remain mount/focus/manual-refresh-driven. See the [native/control contract](integration-event-sources.md#file-watcher-artifact-and-git-metadata-refresh).
+A14 applies: watcher routes update workspace/tabs/git/session facts, not UI intent. Canonical repository/worktree source-file churn is intentionally not a watcher route. Diff visibility, git-diff tabs and mounted Cockpit comparisons derive transient native Git interest; manual-only Details observations and Sources do not. macOS uses explicit vnode paths and directory-only topology interest, not FSEvents ancestors. Scope changes preserve Workspace descriptors, reject stale ownership and never change tabs/selection/session intent. Exact open Workspace scratch files may retain freshness without recursive scratch/alias observation. Current observer failures publish error facts. Metadata/topology refresh remains automatic while Git is live; arbitrary external unstaged edits remain mount/focus/manual-refresh-driven. See the [native/control contract](integration-event-sources.md#file-watcher-artifact-and-git-metadata-refresh).
 
 ## Pi RPC event facts
 
