@@ -97,7 +97,7 @@ export function CockpitCallStatistics({
     },
     {
       label: "Output",
-      hint: "Approximate text and tool-argument output per second of matching Model stream time; observed delivery, not provider compute.",
+      hint: "Approximate text and tool-argument output per second of matching Model stream time.",
       value: sample.outputRate !== null ? `~${sample.outputRate.toFixed(1)} tok/s` : "—",
     },
     {
@@ -144,7 +144,11 @@ export function CockpitCallStatistics({
               <div
                 key={label}
                 title={hint}
-                aria-description={label === "Output" ? hint : undefined}
+                aria-description={
+                  label === "Output"
+                    ? `${hint} Observed delivery, not provider compute.`
+                    : undefined
+                }
                 tabIndex={label === "Nohup calls" && nohupTarget && onInspectTool ? undefined : 0}
               >
                 <dt>{label}</dt>
