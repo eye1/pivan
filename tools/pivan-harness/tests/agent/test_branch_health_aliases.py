@@ -5,13 +5,14 @@ import pytest
 import branch_health as health
 from branch_health_provider import Provider
 from branch_health_store import Store
-from test_branch_health import Github, NOW, REPO, SHA, enroll, observe, row, run, workspace
+from test_branch_health import Github, NOW, REPO, SHA, enroll, observe, reference, row, run, workspace
 
 
 def test_archival_aliases_coalesce_before_branch_reads_and_keep_stable_task_context(workspace):
     alias = 'example/old'
     association = {'taskPath': 'epics/E0001-test/T0001-test', 'pr': 1,
                    'prUrl': f'https://github.com/{alias}/pull/1', 'base': 'main', 'kind': 'delivery'}
+    reference(workspace, alias, 2)
     receipt = health.register(workspace, alias, association)
     enroll(workspace)
     github = Github()

@@ -7,18 +7,18 @@ repair worker or CI-driven Git sync.
 
 ## Contracts and single owners
 
-| Boundary | Owner / contract |
-| --- | --- |
-| Durable remote facts | `tools/pivan-harness/runtime/agent/branch_health_store.py`: selected-workspace Git-private atomic state, short persistence lock, generation checks and independent single-flight observation |
-| Provider evidence | `branch_health_provider.py`: bounded read-only GitHub repository/protection/tip/workflow/run/attempt/job evidence |
-| Enrollment/reduction | `branch_health.py`: canonical repositories, fair continuation, retained failures/history and finite task checked results |
-| Routine portable entry | `rh-kanban-remote-ci.py` registration and `observe_workspace_result`; app operation `remote-ci.observe` is observation-only |
-| Native projection/lifetime | Domain/application remote CI plus `src-tauri/src/remote_ci_ops`: validate versioned facts, retain the existing scheduler, no executor/notification callback |
-| Remote frontend lifetime | `features/monitoring/application/remoteMonitor.ts`, hooks/state: selected workspace root, subscribe before start, reject late/foreign snapshots |
-| Pure remote decisions | `features/monitoring/domain/branchHealth.ts`, indicator/policy helpers: versioned projection, branch attention and unavailable/freshness semantics |
-| Local lifetime/history | `application/localMonitor.ts` and existing local owners; no remote fact can clear a local failure |
-| UI | Existing monitoring indicators/details; Task Details separately projects finite checked results and read-only historical records |
-| Wire values | `shared/monitoring.ts`; exact public feature entrypoints/dependencies in `tooling/frontend-ownership.json` |
+| Boundary                   | Owner / contract                                                                                                                                                                             |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Durable remote facts       | `tools/pivan-harness/runtime/agent/branch_health_store.py`: selected-workspace Git-private atomic state, short persistence lock, generation checks and independent single-flight observation |
+| Provider evidence          | `branch_health_provider.py`: bounded read-only GitHub repository/protection/tip/workflow/run/attempt/job evidence                                                                            |
+| Enrollment/reduction       | `branch_health.py`: canonical repositories, fair continuation, retained failures/history and finite task checked results                                                                     |
+| Routine portable entry     | `rh-kanban-remote-ci.py` registration and `observe_workspace_result`; app operation `remote-ci.observe` is observation-only                                                                  |
+| Native projection/lifetime | Domain/application remote CI plus `src-tauri/src/remote_ci_ops`: validate versioned facts, retain the existing scheduler, no executor/notification callback                                  |
+| Remote frontend lifetime   | `features/monitoring/application/remoteMonitor.ts`, hooks/state: selected workspace root, subscribe before start, reject late/foreign snapshots                                              |
+| Pure remote decisions      | `features/monitoring/domain/branchHealth.ts`, indicator/policy helpers: versioned projection, branch attention and unavailable/freshness semantics                                           |
+| Local lifetime/history     | `application/localMonitor.ts` and existing local owners; no remote fact can clear a local failure                                                                                            |
+| UI                         | Existing monitoring indicators/details; Task Details separately projects finite checked results and read-only historical records                                                             |
+| Wire values                | `shared/monitoring.ts`; exact public feature entrypoints/dependencies in `tooling/frontend-ownership.json`                                                                                   |
 
 Application capabilities expose clocks, subscription/start/stop and facts, not
 Redux/React/native implementation. Monitoring never changes task selection,
@@ -36,14 +36,31 @@ workspace observation or mean CI passed.
 
 ### Enrollment and canonical identity
 
-Task/PR activity enrolls the involved GitHub repository once, with optional finite
-attribution. Ordinary registration does not append an indefinite task alarm.
-One read-only archival seed imports repository names from existing task inputs;
-it does not import failed feature state, notification work or retroactive results
-for every historical PR. Steady-state observation does not rescan task packets.
-Malformed/aliased/oversized archival inputs produce bounded diagnostics and never
-change their original bytes. Not every clone is enrolled; there is no new UI
-configuration, dismissal or enrollment ceremony.
+Task/PR activity enrolls repository identity with optional finite attribution, not
+an indefinite task alarm. T1639 prospectively replaces perpetual/cold polling with
+read-only task-reference eligibility: any canonically open referencing task, or a
+Done/Cancelled task with an actual valid zoned **Closed at** less than 72 elapsed
+hours ago. Exactly 72 hours expires; missing, invalid or future closure dates do
+not qualify. No mtime/first-seen fallback or historical backfill exists. Union all
+structured references; another open/recent reference keeps the repository active.
+Paused/stopped/blocked/legacy Proposed references grant observation, never execution.
+
+A rotating 256-task batch (10,000-task directory bound, 20-second read budget)
+reconciles root checklist lifecycle, structured Kanban repository/PR/remoteCi
+identities and durable explicit task associations. Logical catalog names need an
+unambiguous repository identity. No prose/clone/epic-wide catalog presence is a task
+reference. Failed/no-follow/replaced reads retain last-good input with diagnostics;
+unknown is not an empty healthy view. Removed authoritative references and closure
+are noticed in finite fair sweeps, without restarting the monitor. The archival
+identity seed remains read-only and creates no retroactive results/notifications.
+
+All routine provider paths, including pending finite attribution, require an active
+repository reference. Unassociated registration cannot bypass selection. Inactive
+repositories retain original identities, errors, failures, history and frozen finite
+results but do not add stale archival 404s to current unavailable counts. Unresolved
+inactive failures remain separately discoverable; expiry is not recovery. Reopening
+resumes from retained evidence. Outside eligibility, new regressions are not detected.
+No configuration/dismissal ceremony or permanent watchlist is introduced.
 
 Fresh provider numeric identity and canonical full name bind repository scope.
 Provider-proven aliases coalesce empty archival entries before branch reads,
@@ -70,7 +87,26 @@ or perpetual historical job-name inventory. A past passing optional workflow doe
 not become expected on every later path-filtered change; unresolved actual failed
 scope and independently discovered required contexts remain obligations.
 
-States are **Passed**, **Pending**, **Failed** and **Unavailable**. No observations,
+Protected branch-tip push/required proof remains separate from repository event
+contexts. Recent discovery includes schedule, workflow_dispatch, pull_request,
+pull_request_target and other bound events, plus nonprotected push refs. Contexts
+are independent `[workflowId,event,headBranch,prNumber|null]` scopes, never invented
+main attribution. PR events require one positively repository-bound PR; ambiguous
+contexts are explicitly unavailable. Schedule/manual/another PR green cannot clear
+a push/PR failure or certify a delivered revision. Recovery needs the same canonical
+workflow/event/ref/PR context and positively newer creation order, or a strictly
+higher attempt of the same run. Branch ancestry remains required where asserted;
+PR event recovery makes no delivered-commit/branch-inclusion claim.
+
+States are **Passed**, **Pending**, **Failed**, **Unavailable** and exact scoped
+**Not configured / N/A**. N/A consumes `repo_ci_expectations.Snapshot` from referenced
+canonical tasks and committed clean primary/main catalogs, not provider absence or
+a feature-controlled catalog. Missing/conflicting setup remains unknown. Only the
+configured base gets N/A; runs, check-runs, statuses or retained adverse evidence
+contradicting CI=no refuse to mask it. Configuration discovery is never refreshed or
+written by this reader. A configured main cannot certify undiscovered other scopes.
+
+No observations,
 no applicable proof or no discovered protected branches is not passed. Actual
 applicable failure/timed-out/action-required/error is adverse. Skipped/neutral/
 cancelled alone is neither passing proof nor an invented executable failure.
@@ -93,7 +129,7 @@ scratch cleanup or an unavailable provider.
 
 ### Persistence and bounded work
 
-The version-1 store is `<selected workspace Git dir>/pivan-branch-health/state.json`,
+The version-2 store is `<selected workspace Git dir>/pivan-branch-health/state.json`,
 not task metadata, task scratch or the retired disposable detail cache. Exact Git
 root and workspace/directory identity are pinned. Inherited Git routing is ignored;
 no ancestor repository is selected. Bounded regular-file/no-follow directory-fd IO,
@@ -108,7 +144,14 @@ provider read, finite validated pagination and rotating repository/branch/task
 continuation. Two pending finite task contexts receive a bounded attribution
 opportunity. Missing expected proof is pending only within the five-minute grace,
 then unavailable. Seven-day recency selects healthy detail work, not failure expiry;
-cold repositories still receive fair tip/discovery opportunities.
+eligible repositories still receive fair tip/discovery opportunities. Ineligible
+repositories receive no routine provider reads. Event discovery rotates two
+validated 100-run pages per repository opportunity over a seven-day window, capped
+at ten pages/1,000 provider runs with explicit incomplete/deferred diagnostics.
+Known unresolved contexts receive independent rotated workflow/event/ref recovery
+reads (four contexts per opportunity, first 100 relevant candidates), even outside
+the window. Limits do not evict adverse facts. Branch/event work alternates priority
+to prevent a branch quantum from permanently starving event observation.
 
 Healthy terminal job details can be reused only after fresh canonical workflow and
 run/attempt/revision/path/creation/update rebinds. Recent/adverse/changed or unknown
@@ -119,20 +162,33 @@ or unbounded retry loop.
 
 ### Wire, presentation and finite task results
 
-The existing snapshot `raw` carries explicit branch-health `schemaVersion: 1`,
+The existing snapshot `raw` carries explicit branch-health `schemaVersion: 2`,
 workspace/checked time, repository/branch observations, retained failures/history,
 finite task contexts and diagnostics. Deprecated task-count envelope fields remain
 zero compatibility placeholders, never branch totals. Native/application/frontend
 readers reject incompatible or contradictory payloads, duplicate repositories,
 empty positive proof and wrong-revision outcomes rather than synthesize success.
+Repository `eligibility` carries active/inactive/unknown, selection time and reference
+provenance; `branches` retains protected-tip proof and `contexts` independently carries
+event/ref/PR observations. Both containers exist even when never observed. Summary
+counts only active current contexts, with separate retained-unresolved and N/A totals.
+A validated v1 store upgrades only derived state in memory/on its next normal atomic
+write; all evidence remains intact. Old participants refuse v2; corrupt/unknown
+versions never reset to green. Matching helper/native/frontend adoption is required.
 
 The compact Remote CI widget stays reachable in healthy, pending, unavailable and
-failed states. Attention counts branches, never historical task/request debt.
+failed states. Attention counts current branch/event contexts, never historical
+task/request debt. Inactive repositories and unresolved evidence use existing details.
 Details name repository/branch/revision, state, freshness, current run/check links
 and retained failure links separately; read-only history/enrollment diagnostics
 remain on that surface. Text/ARIA/Copy retain honest error facts, not color alone.
 A failed current observation keeps the last-known valid receipt and original time
-while explicitly projecting unavailable. Workspace switches clear foreign facts.
+while explicitly projecting unavailable. Repository discovery/attempt, scoped
+last-check/attempt and overall poll times remain distinct. A surface-local 30-second
+presentation clock advances relative age without rewriting provider evidence;
+accessible exact timestamps and copied evidence remain stable. Missing/invalid/future
+times are honest, disclosure/focus survives ticks, and workspace switch/unmount disposes
+the timer. Workspace switches clear foreign facts.
 
 New task activity can create a finite delivered-PR or requested-revision context.
 Supplied merge metadata is input, not provider proof: PR URL/number/repository/base/

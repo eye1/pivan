@@ -24,7 +24,7 @@ REVISION = "9f8bdb3241f813f4037cb37d5d170b2ae6d13444"
 NOW = "2026-11-05T20:00:00Z"
 
 
-def setup(root):
+def setup(root, task_scoped=False):
     if not (root / ".git").exists():
         subprocess.run(["git", "init", "-q", str(root)], check=True)
     for name in ("AGENTS.md", "README.md"):
@@ -60,15 +60,67 @@ def setup(root):
             "deployTarget": None, "pullRequests": [{"number": 149, "url": f"https://github.com/{REPOSITORY}/pull/149",
             "state": "MERGED", "ci": None, "taskLink": str(task / "checklist.md")}]}]
         path.write_text(json.dumps(config, indent=2))
-        (task / "checklist.md").write_text("# Task T0280 — Protected branch incident fixture\n← [epic](../INDEX.md)\n\n## Status: ✅ Done\n**Epic:** E0007-fixture\n**Task creation state:** finalized\n**Technical specification:** not applicable — synthetic fixture\n\n## Goal\nRetain receipt-less historical input without a branch alarm.\n\n## Phases\n### Phase 1 — Fixture\n- [x] Retain source-shaped evidence.\n\n## Notes\nLane/state: Done / Complete. Next action: no worker launch.\n")
+        (task / "checklist.md").write_text("# Task T0280 — Protected branch incident fixture\n← [epic](../INDEX.md)\n\n## Status: ✅ Done\n**Closed at:** 2026-11-05T20:00:00Z\n**Epic:** E0007-fixture\n**Task creation state:** finalized\n**Technical specification:** not applicable — synthetic fixture\n\n## Goal\nRetain receipt-less historical input without a branch alarm.\n\n## Phases\n### Phase 1 — Fixture\n- [x] Retain source-shaped evidence.\n\n## Notes\nLane/state: Done / Complete. Next action: no worker launch.\n")
         (task.parent / "epic.md").write_text("# E0007 — Protected branch monitoring fixture\n\n## Status: 🟡 In progress\n")
         (task.parent / "INDEX.md").write_text("# E0007 — Fixture\n\n| ID | Name | Status | Progress |\n| --- | --- | --- | --- |\n| [T0280](T0280-incident/checklist.md) | Protected branch incident fixture | ✅ Done | 100% |\n")
+    if task_scoped:
+        (root / "task-scoped-fixture").write_text("synthetic task-scoped monitoring\n")
+        setup_task_scoped(root, task)
     return task
 
 
+def setup_task_scoped(root, task):
+    """Fresh synthetic packets only; never rewrite originals during observation."""
+    for number, repository, status, closed in [
+        (281, "example/archival", "✅ Done", "2026-11-01T00:00:00Z"),
+        (282, "example/unavailable", "🟡 In progress", None),
+        (283, "example/not-configured", "🟡 In progress", None),
+        (284, "example/unknown", "🟡 In progress", None),
+    ]:
+        target = task.parent / f"T{number:04d}-monitoring"
+        target.mkdir(exist_ok=True)
+        text = (task / "checklist.md").read_text().replace("T0280", f"T{number:04d}")
+        text = text.replace("## Status: ✅ Done", f"## Status: {status}").replace("**Closed at:** 2026-11-05T20:00:00Z\n", "")
+        if closed:
+            text = text.replace(f"## Status: {status}", f"## Status: {status}\n**Closed at:** {closed}")
+        (target / "checklist.md").write_text(text)
+        config = json.loads((task / "kanban.json").read_text())
+        config.pop("remoteCi", None)
+        config["currentLane"] = "Done" if closed else "Coding"
+        config["substate"] = "Complete" if closed else "Ready"
+        config["repositories"] = [{"name": repository, "baseBranch": "main", "featureBranch": None, "deployTarget": None, "pullRequests": []}]
+        (target / "kanban.json").write_text(json.dumps(config))
+    record = {"repository": "example/not-configured", "base": "main", "hostedCi": False, "checks": [],
+        "origin": "operator-declared", "acquiredAt": NOW, "source": "Synthetic operator explicitly configured no CI for main",
+        "limitations": "Disposable test fixture, not actual repository setup"}
+    (task.parent / "repos.md").write_text("```pivan-ci-expectations\n" + json.dumps({"schemaVersion": 1, "repositories": [record]}) + "\n```\n")
+    # Trusted N/A intentionally exercises committed primary/main catalog admission.
+    for args in (("symbolic-ref", "HEAD", "refs/heads/main"), ("add", "."),
+                 ("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "Synthetic monitoring fixture")):
+        subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
+
+
 class Github:
-    def __init__(self, scenario):
+    def __init__(self, scenario, task_scoped=False):
         self.scenario = scenario
+        self.task_scoped = task_scoped
+
+    def events(self):
+        rows = [self.run("main"), self.run("release/foo")]
+        if self.task_scoped:
+            for index, event in enumerate(("schedule", "workflow_dispatch", "pull_request", "pull_request_target")):
+                item = self.run("main")
+                number = 100 + index if self.scenario != "recovered" else 200 + index
+                item.update(id=number, event=event, name=f"CI · {event}",
+                    html_url=f"https://github.com/{REPOSITORY}/actions/runs/{number}",
+                    conclusion="success" if self.scenario == "recovered" else "failure",
+                    created_at="2026-11-05T19:20:00Z" if self.scenario == "recovered" else "2026-11-05T19:00:00Z")
+                if event.startswith("pull_request"):
+                    item["pull_requests"] = [{"number": 7, "url": f"https://api.github.com/repos/{REPOSITORY}/pulls/7"}]
+                    if event == "pull_request":
+                        item["head_branch"] = "feature/example"
+                rows.append(item)
+        return rows
 
     def run(self, branch):
         sentinel = branch == "release/foo"
@@ -85,6 +137,27 @@ class Github:
     def __call__(self, endpoint):
         if self.scenario == "unavailable":
             raise ValueError("synthetic provider HTTP 403; retained failure is not cleared")
+        if self.task_scoped and endpoint.startswith("repos/example/"):
+            repository = endpoint.split("/")[1:3]
+            name = "/".join(repository)
+            if name in {"example/archival", "example/unavailable"}:
+                raise ValueError("synthetic HTTP 404; not deletion or no-CI proof")
+            if endpoint == f"repos/{name}":
+                return {"id": 3 if name.endswith("not-configured") else 4, "full_name": name}
+            if "/branches?" in endpoint:
+                return [{"name": "main", "protected": True}]
+            if "/rules/branches/" in endpoint:
+                return []
+            if "/branches/main" in endpoint:
+                return {"name": "main", "protected": True, "commit": {"sha": REVISION},
+                        "protection": {"required_status_checks": {"contexts": [], "checks": []}}}
+            if "/actions/runs?" in endpoint:
+                return {"total_count": 0, "workflow_runs": []}
+            if "/check-runs?" in endpoint:
+                return {"total_count": 0, "check_runs": []}
+            if "/statuses?" in endpoint:
+                return []
+            raise AssertionError(endpoint)
         prefix = f"repos/{REPOSITORY}"
         if endpoint == prefix:
             return {"id": 1, "full_name": REPOSITORY}
@@ -99,14 +172,18 @@ class Github:
                     "protection": {"required_status_checks": {"contexts": [], "checks": []}}}
         if "/rules/branches/" in endpoint:
             return []
-        if "/actions/workflows/" in endpoint:
+        if "/actions/workflows/" in endpoint and "/runs?" not in endpoint:
             return {"id": 2, "path": ".github/workflows/ci.yml", "state": "active"}
-        if "/actions/runs?" in endpoint:
-            branch = parse_qs(urlsplit(endpoint).query)["branch"][0]
-            return {"total_count": 1, "workflow_runs": [self.run(branch)]}
+        if "/actions/runs?" in endpoint or "/runs?" in endpoint:
+            query = parse_qs(urlsplit(endpoint).query)
+            rows = [item for item in self.events() if
+                    ("branch" not in query or item["head_branch"] == query["branch"][0]) and
+                    ("head_sha" not in query or item["head_sha"] == query["head_sha"][0]) and
+                    ("event" not in query or item["event"] == query["event"][0])]
+            return {"total_count": len(rows), "workflow_runs": rows}
         if "/actions/runs/" in endpoint:
             number = int(endpoint.split("/actions/runs/")[1].split("/")[0])
-            item = self.run("main" if number == 42084929393 else "release/foo")
+            item = next(item for item in self.events() if item["id"] == number)
             if "/jobs?" in endpoint:
                 job = {"id": number * 10, "run_id": number, "head_sha": item["head_sha"],
                        "run_attempt": 1, "name": "Validate", "status": item["status"],
@@ -126,10 +203,10 @@ def main():
         args = sys.argv[2:]
         assert len(args) == 2 and args[0] == "api", "Synthetic GitHub accepts read-only exact API calls; no live fallback"
         scenario = (root / "provider-state").read_text().strip() if (root / "provider-state").exists() else "failure"
-        print(json.dumps(Github(scenario)(args[1])))
+        print(json.dumps(Github(scenario, (root / "task-scoped-fixture").exists())(args[1])))
         return
-    if len(sys.argv) == 3 and sys.argv[1] == "setup":
-        setup(Path(sys.argv[2]).resolve())
+    if len(sys.argv) in {3, 4} and sys.argv[1] == "setup":
+        setup(Path(sys.argv[2]).resolve(), "--task-scoped" in sys.argv[3:])
         return
     assert sys.argv[1:] == ["app"]
     request = json.load(sys.stdin)
@@ -142,8 +219,8 @@ def main():
     validate_workspace_ids(root)
     setup(root)
     scenario = (root / "provider-state").read_text().strip() if (root / "provider-state").exists() else "failure"
-    branch_health.Provider = lambda: Provider(Github(scenario))
-    branch_health.now_iso = lambda: NOW
+    branch_health.Provider = lambda: Provider(Github(scenario, (root / "task-scoped-fixture").exists()))
+    branch_health.now_iso = lambda: (root / "provider-time").read_text().strip() if (root / "provider-time").exists() else NOW
     with (root / "native-calls.jsonl").open("a") as stream:
         stream.write(json.dumps(request["operation"]) + "\n")
     print(json.dumps(app_interface.respond(request, "source-fixture")))

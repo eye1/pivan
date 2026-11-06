@@ -15,7 +15,10 @@ describe("RemoteCiIndicator protected-branch details", () => {
     const details = screen.getByRole("dialog");
     expect(details).toHaveTextContent("example/source");
     expect(details).toHaveTextContent("main · Failed");
-    expect(details).toHaveTextContent("checked 2026-11-05T20:00:00Z");
+    expect(screen.getByLabelText("Last checked: 2026-11-05T20:00:00Z")).toHaveAttribute(
+      "dateTime",
+      "2026-11-05T20:00:00Z",
+    );
     expect(screen.getByRole("link", { name: "Optional tests" })).toHaveAttribute(
       "href",
       "https://github.com/example/source/actions/runs/10",

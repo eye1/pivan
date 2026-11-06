@@ -39,7 +39,7 @@ function validBranch(name: string, row: unknown, repository: string): boolean {
     row.branch !== name ||
     row.repository !== repository ||
     typeof row.state !== "string" ||
-    !states.includes(row.state) ||
+    ![...states, "not-configured"].includes(row.state) ||
     !outcomes(row.failures, true) ||
     (row.outcomes !== undefined && !outcomes(row.outcomes, false, row.revision)) ||
     (row.history !== undefined &&
@@ -53,6 +53,8 @@ function validBranch(name: string, row: unknown, repository: string): boolean {
         ))) ||
     !nullableText(row.error) ||
     !optionalText(row.checkedAt) ||
+    !optionalText(row.attemptedAt) ||
+    (row.current !== undefined && typeof row.current !== "boolean") ||
     !optionalText(row.commitUrl) ||
     ["recoveryPending", "detached"].some(
       (key) => row[key] !== undefined && typeof row[key] !== "boolean",
@@ -60,6 +62,17 @@ function validBranch(name: string, row: unknown, repository: string): boolean {
     !(row.revision === null || revision(row.revision))
   )
     return false;
+  if (row.state === "not-configured")
+    return (
+      record(row.configuration) &&
+      row.configuration.hostedCi === false &&
+      row.configuration.repository === repository &&
+      row.configuration.base === name &&
+      typeof row.configuration.source === "string" &&
+      !row.error &&
+      Object.keys(row.failures as object).length === 0 &&
+      (!row.outcomes || Object.keys(row.outcomes as object).length === 0)
+    );
   return !(
     row.state === "passed" &&
     (!revision(row.revision) ||
@@ -77,13 +90,48 @@ function validRepository(repo: unknown, seen: Set<string>): boolean {
     typeof repo.repository !== "string" ||
     seen.has(repo.repository) ||
     !record(repo.branches) ||
+    !record(repo.contexts) ||
+    !record(repo.eligibility) ||
+    !["active", "inactive", "unknown"].includes(String(repo.eligibility.state)) ||
+    typeof repo.eligibility.checkedAt !== "string" ||
+    !Array.isArray(repo.eligibility.references) ||
+    !repo.eligibility.references.every(
+      (ref) =>
+        record(ref) &&
+        typeof ref.taskPath === "string" &&
+        typeof ref.status === "string" &&
+        nullableText(ref.closedAt) &&
+        nullableText(ref.base),
+    ) ||
     !nullableText(repo.error) ||
+    !nullableText(repo.eventError) ||
+    !optionalText(repo.attemptedAt) ||
     !optionalText(repo.discoveredAt)
   )
     return false;
   seen.add(repo.repository);
   const repository = repo.repository;
-  return Object.entries(repo.branches).every(([name, row]) => validBranch(name, row, repository));
+  return (
+    Object.entries(repo.branches).every(([name, row]) => validBranch(name, row, repository)) &&
+    Object.entries(repo.contexts).every(([key, row]) => {
+      if (!record(row) || !record(row.context)) return false;
+      const context = row.context;
+      return (
+        Number.isSafeInteger(context.workflowId) &&
+        Number(context.workflowId) > 0 &&
+        typeof context.event === "string" &&
+        Boolean(context.event) &&
+        typeof context.ref === "string" &&
+        Boolean(context.ref) &&
+        (context.pr === null || (Number.isSafeInteger(context.pr) && Number(context.pr) > 0)) &&
+        JSON.stringify([context.workflowId, context.event, context.ref, context.pr]) === key &&
+        row.state !== "not-configured" &&
+        !(row.current === false && record(row.failures) && Object.keys(row.failures).length > 0) &&
+        typeof row.branch === "string" &&
+        validBranch(row.branch, row, repository)
+      );
+    })
+  );
 }
 
 function validTask(task: unknown): boolean {
@@ -121,7 +169,7 @@ export function branchHealth(
   const value = snapshot?.raw;
   if (
     !record(value) ||
-    value.schemaVersion !== 1 ||
+    value.schemaVersion !== 2 ||
     value.workspace !== snapshot?.workspaceRoot ||
     typeof value.checkedAt !== "string" ||
     !nullableText(value.error) ||
@@ -138,9 +186,16 @@ export function branchHealth(
     return null;
   const summary = value.summary;
   if (
-    ["enrolledRepositories", "branches", "attention", "pending", "unavailable"].some(
-      (key) => !Number.isSafeInteger(summary[key]) || Number(summary[key]) < 0,
-    )
+    [
+      "enrolledRepositories",
+      "activeRepositories",
+      "retained",
+      "notConfigured",
+      "branches",
+      "attention",
+      "pending",
+      "unavailable",
+    ].some((key) => !Number.isSafeInteger(summary[key]) || Number(summary[key]) < 0)
   )
     return null;
   const seen = new Set<string>();
@@ -149,10 +204,42 @@ export function branchHealth(
     !value.tasks.every(validTask)
   )
     return null;
-  return value as unknown as BranchHealthSnapshot;
+  const health = value as unknown as BranchHealthSnapshot;
+  const active = health.repositories.filter((repo) => repo.eligibility.state === "active");
+  const rows = active.flatMap(currentRepositoryContexts);
+  const expected = {
+    enrolledRepositories: health.repositories.length,
+    activeRepositories: active.length,
+    branches: rows.length,
+    attention: rows.filter((row) => row.state === "failed" || Object.keys(row.failures).length)
+      .length,
+    pending: rows.filter((row) => row.state === "pending").length,
+    unavailable:
+      rows.filter((row) => row.state === "unavailable").length +
+      active.filter((repo) => repo.error || repo.eventError).length +
+      health.repositories.filter((repo) => repo.eligibility.state === "unknown").length,
+    notConfigured: rows.filter((row) => row.state === "not-configured").length,
+    retained: health.repositories
+      .filter((repo) => repo.eligibility.state !== "active")
+      .flatMap(repositoryContexts)
+      .filter((row) => Object.keys(row.failures).length).length,
+  };
+  return Object.entries(expected).every(([key, count]) => summary[key] === count) ? health : null;
+}
+
+export function repositoryContexts(repo: BranchHealthSnapshot["repositories"][number]) {
+  return [...Object.values(repo.branches), ...Object.values(repo.contexts)];
+}
+
+export function currentRepositoryContexts(repo: BranchHealthSnapshot["repositories"][number]) {
+  return [
+    ...Object.values(repo.branches),
+    ...Object.values(repo.contexts).filter((row) => row.current !== false),
+  ];
 }
 
 export function branchStateLabel(row: ProtectedBranchCi, observationUnavailable = false): string {
+  if (row.state === "not-configured" && !observationUnavailable) return "Not configured · N/A";
   if (row.detached) return "Unavailable · branch detached";
   if (observationUnavailable || row.state === "unavailable")
     return Object.keys(row.failures).length ? "Unavailable · failure retained" : "Unavailable";

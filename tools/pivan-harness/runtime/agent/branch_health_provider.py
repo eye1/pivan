@@ -139,12 +139,13 @@ class Provider:
                        if app is not None or not any(n == name and a is not None for n, a in requirements)},
                       key=lambda item: (item[0], item[1] or 0))
 
-    def run_identity(self, repository, branch, sha, run):
+    def run_identity(self, repository, branch, sha, run, context=None):
         require(type(run.get("id")) is int and run["id"] > 0
                 and type(run.get("workflow_id")) is int and run["workflow_id"] > 0
                 and type(run.get("run_attempt")) is int and run["run_attempt"] > 0
+                and isinstance(sha, str) and re.fullmatch(r"[a-f0-9]{40}", sha)
                 and run.get("head_sha") == sha and run.get("head_branch") == branch
-                and run.get("event") == "push"
+                and run.get("event") == (context["event"] if context else "push")
                 and str((run.get("repository") or {}).get("full_name", "")).lower() == repository
                 and run.get("html_url", "").lower() == f"https://github.com/{repository}/actions/runs/{run['id']}"
                 and isinstance(run.get("path"), str) and run["path"].startswith(".github/workflows/"),
@@ -152,15 +153,18 @@ class Provider:
         instant(run["created_at"])
         return run
 
-    def workflow(self, repository, branch, sha, run, *, previous=None, cold=False):
-        self.run_identity(repository, branch, sha, run)
+    def workflow(self, repository, branch, sha, run, *, previous=None, cold=False, context=None):
+        self.run_identity(repository, branch, sha, run, context)
         workflow = self.get(f"repos/{repository}/actions/workflows/{run['workflow_id']}")
         require(workflow.get("id") == run["workflow_id"] and workflow.get("path") == run["path"],
                 "canonical provider workflow identity mismatch")
         prefix = f"repos/{repository}/actions/runs/{run['id']}"
         def rebind():
             rebound = self.get(prefix)
-            self.run_identity(repository, branch, sha, rebound)
+            self.run_identity(repository, branch, sha, rebound, context)
+            if context:
+                from branch_health_events import run_context
+                require(run_context(repository, rebound) == context, "workflow event context changed during observation")
             require(all(rebound.get(key) == run.get(key) for key in
                         ("id", "run_attempt", "status", "conclusion", "workflow_id", "path", "created_at", "updated_at")),
                     "workflow attempt changed during observation")

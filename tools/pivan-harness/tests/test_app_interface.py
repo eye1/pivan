@@ -330,18 +330,22 @@ def test_public_observation_is_versioned_preserves_legacy_and_isolates_bad_seed(
     bad = root / "epics/E0001-demo/T0002-bad/kanban.json"
     bad.parent.mkdir()
     bad.write_text('{')
+    for target in (path.parent, bad.parent):
+        (target / 'checklist.md').write_text('## Status: 🟡 In progress\n')
     before = path.read_bytes()
     def query(endpoint):
         if endpoint == 'repos/acme/repo': return {'id': 1, 'full_name': 'acme/repo'}
         if endpoint.startswith('repos/acme/repo/branches?'): return []
+        if endpoint.startswith('repos/acme/repo/actions/runs?'): return {'total_count': 0, 'workflow_runs': []}
         raise AssertionError('unexpected provider query: ' + endpoint)
     with patch.object(branch_health, 'Provider', side_effect=lambda: Provider(query)):
         for _ in range(2):
             response = app.respond(request(root, 'remote-ci.observe'), 'test')
             assert response['ok'] and response['effects'] == ['local-ci-evidence']
             result = response['result']
-            assert result['schemaVersion'] == 1 and result['summary']['enrolledRepositories'] == 1
-            assert result['summary']['branches'] == 0 and len(result['diagnostics']) == 1
+            assert result['schemaVersion'] == 2 and result['summary']['enrolledRepositories'] == 1
+            assert result['summary']['activeRepositories'] == 1
+            assert result['summary']['branches'] == 0 and len(result['diagnostics']) == 2  # Seed and recurring reference read.
             assert 'delegations' not in result
     assert path.read_bytes() == before and bad.read_text() == '{'
 

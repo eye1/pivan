@@ -60,8 +60,12 @@ export type ProtectedBranchCi = {
   repository: string;
   branch: string;
   revision: string | null;
-  state: BranchCiOutcome["state"];
+  state: BranchCiOutcome["state"] | "not-configured";
   checkedAt?: string;
+  attemptedAt?: string;
+  context?: { workflowId: number; event: string; ref: string; pr: number | null };
+  current?: boolean;
+  configuration?: { repository: string; base: string; hostedCi: false; source: string };
   error?: string | null;
   recoveryPending?: boolean;
   detached?: boolean;
@@ -91,7 +95,7 @@ type TaskBranchCiResult = {
 };
 
 export type BranchHealthSnapshot = {
-  schemaVersion: 1;
+  schemaVersion: 2;
   diagnostics?: Array<{ path: string; reason: string }>;
   workspace: string;
   checkedAt: string;
@@ -99,12 +103,28 @@ export type BranchHealthSnapshot = {
     repository: string;
     error: string | null;
     discoveredAt?: string;
+    attemptedAt?: string;
+    eventError?: string | null;
+    eligibility: {
+      state: "active" | "inactive" | "unknown";
+      checkedAt: string;
+      references: Array<{
+        taskPath: string;
+        status: string;
+        closedAt: string | null;
+        base: string | null;
+      }>;
+    };
     branches: Record<string, ProtectedBranchCi>;
+    contexts: Record<string, ProtectedBranchCi>;
   }>;
   tasks: TaskBranchCiResult[];
   error: string | null;
   summary: {
     enrolledRepositories: number;
+    activeRepositories: number;
+    retained: number;
+    notConfigured: number;
     branches: number;
     attention: number;
     pending: number;
