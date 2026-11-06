@@ -50,7 +50,10 @@ export function ResponseMeasurementIndicators({
       document.removeEventListener("visibilitychange", updateTimer);
     };
   }, [ticking, executionStart]);
-  if (!observation && executionStart === null) return null;
+  const labels = observation
+    ? responseMeasurementLabels(observation, Math.max(now, observation.receivedAt))
+    : [];
+  if (labels.length === 0 && executionStart === null) return null;
   return (
     <span
       ref={element}
@@ -60,13 +63,13 @@ export function ResponseMeasurementIndicators({
           event.target.closest("details")?.removeAttribute("open");
         }
       }}
-      aria-label={observation ? "Response delivery measurements" : "Tool execution timing"}
+      aria-label={labels.length ? "Response delivery measurements" : "Tool execution timing"}
     >
       {execution && executionStart !== null ? (
         <details
           className="measurement-details response-measurement-details"
           name={disclosureGroup}
-          key={execution.toolId}
+          key={`execution:${execution.toolId}`}
         >
           <summary
             className="cockpit-general-session-status-value"
@@ -80,21 +83,18 @@ export function ResponseMeasurementIndicators({
           </span>
         </details>
       ) : null}
-      {observation &&
-        responseMeasurementLabels(observation, Math.max(now, observation.receivedAt)).map(
-          ({ text, title, detail }, index) => (
-            <details
-              className="measurement-details response-measurement-details"
-              name={disclosureGroup}
-              key={index}
-            >
-              <summary className="cockpit-general-session-status-value" title={title}>
-                {text}
-              </summary>
-              <span className="measurement-details-content">{detail}</span>
-            </details>
-          ),
-        )}
+      {labels.map(({ text, title, detail }) => (
+        <details
+          className="measurement-details response-measurement-details"
+          name={disclosureGroup}
+          key={text.split(" ")[0]}
+        >
+          <summary className="cockpit-general-session-status-value" title={title}>
+            {text}
+          </summary>
+          <span className="measurement-details-content">{detail}</span>
+        </details>
+      ))}
     </span>
   );
 }

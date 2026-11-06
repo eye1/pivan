@@ -48,7 +48,7 @@ function surface(
 }
 
 describe.each(["Session"] as const)("%s measurement placement", (kind) => {
-  it("keeps execution first through Last/Live transitions, tool switches and individual/absent inputs", () => {
+  it("keeps execution first through empty/Live transitions, tool switches and individual/absent inputs", () => {
     const execution = { toolId: "one", name: "bash", startedAt: 85_000 };
     const observation = {
       measurement: measurementFixture({ phase: "tools" }),
@@ -56,10 +56,10 @@ describe.each(["Session"] as const)("%s measurement placement", (kind) => {
     };
     const { rerender } = render(surface(kind, observation, execution));
     const labels = () =>
-      Array.from(
-        screen.getByLabelText("Response delivery measurements").querySelectorAll("summary"),
-      ).map((node) => node.textContent);
-    expect(labels()).toEqual(["Executing 15s", "Last ~20 tok/s"]);
+      Array.from(document.querySelectorAll(".pi-response-measurements summary")).map(
+        (node) => node.textContent,
+      );
+    expect(labels()).toEqual(["Executing 15s"]);
     rerender(
       surface(
         kind,
@@ -74,9 +74,10 @@ describe.each(["Session"] as const)("%s measurement placement", (kind) => {
     act(() => vi.advanceTimersByTime(1000));
     expect(labels()).toEqual(["Executing 16s", "Live ~26 tok/s", "First 2.0s"]);
     rerender(surface(kind, observation, { toolId: "two", name: "read", startedAt: 98_000 }));
-    expect(labels()).toEqual(["Executing 3s", "Last ~20 tok/s"]);
+    expect(labels()).toEqual(["Executing 3s"]);
     rerender(surface(kind, observation, null));
-    expect(labels()).toEqual(["Last ~20 tok/s"]);
+    expect(labels()).toEqual([]);
+    expect(screen.queryByLabelText("Response delivery measurements")).toBeNull();
     rerender(surface(kind, null, execution));
     expect(
       screen.getByLabelText("Tool execution timing").querySelector("summary")?.textContent,
@@ -108,7 +109,7 @@ describe.each(["Session"] as const)("%s measurement placement", (kind) => {
     expect(screen.getAllByText(/Executing/)).toHaveLength(1);
     expect(screen.getByText("Executing 3s")).toBeTruthy();
     expect(primary.textContent).not.toContain("Tools running");
-    expect(screen.getByText("Last ~20 tok/s")).toBeTruthy();
+    expect(screen.queryByText(/^Last /)).toBeNull();
     rerender(surface(kind, null, null));
     expect(screen.queryByText(/Executing/)).toBeNull();
     expect(right.innerHTML).toBe(originalRight);
@@ -124,10 +125,8 @@ describe.each(["Session"] as const)("%s measurement placement", (kind) => {
           execution,
         ),
       );
-      expect(
-        screen.getByLabelText("Response delivery measurements").querySelector("summary")
-          ?.textContent,
-      ).toBe("Last ~20 tok/s");
+      expect(screen.queryByLabelText("Response delivery measurements")).toBeNull();
+      expect(document.querySelector(".pi-response-measurements")).toBeNull();
       expect(screen.queryByText("Tools running")).toBeNull();
       expect(screen.queryByText(/Executing/)).toBeNull();
       for (const phase of ["streaming", "retrying", "compacting", "unavailable"] as const) {
@@ -139,8 +138,7 @@ describe.each(["Session"] as const)("%s measurement placement", (kind) => {
           ),
         );
         expect(screen.getAllByText("Executing 3s")).toHaveLength(1);
-        if (phase === "streaming") expect(screen.queryByText(/^Last /)).toBeNull();
-        else expect(screen.getByText("Last ~20 tok/s")).toBeTruthy();
+        expect(screen.queryByText(/^Last /)).toBeNull();
         expect(screen.queryByText("Tools running")).toBeNull();
         expect(screen.queryByText("Live —")).toBeNull();
         const signal =
@@ -150,8 +148,9 @@ describe.each(["Session"] as const)("%s measurement placement", (kind) => {
               ? "Retrying"
               : phase === "compacting"
                 ? "Compacting"
-                : "Last ~20 tok/s";
-        expect(screen.getByText(signal)).toBeTruthy();
+                : null;
+        if (signal) expect(screen.getByText(signal)).toBeTruthy();
+        else expect(screen.getByLabelText("Tool execution timing")).toBeTruthy();
       }
       rerender(surface(kind, null, execution));
       expect(screen.queryByLabelText("Response delivery measurements")).toBeNull();
@@ -201,6 +200,12 @@ describe.each(["Session"] as const)("%s measurement placement", (kind) => {
           receivedAt: Date.now(),
         }),
       );
+      expect(screen.queryByText(/^Last /)).toBeNull();
+      expect(right.innerHTML).toBe(originalRight);
+      if (["tools", "idle", "unavailable"].includes(phase)) {
+        expect(document.querySelector(".pi-response-measurements")).toBeNull();
+        continue;
+      }
       const group = screen.getByLabelText("Response delivery measurements");
       expect(container.querySelectorAll(".pi-response-measurements")).toHaveLength(1);
       expect(group.parentElement).toBe(primary);
@@ -216,17 +221,42 @@ describe.each(["Session"] as const)("%s measurement placement", (kind) => {
         expect(group.textContent).not.toContain("Last ");
       } else {
         expect(group.textContent).not.toContain("Live ");
-        expect(group.textContent).toContain("Last ~20 tok/s");
+        expect(group.textContent).not.toContain("Last ");
       }
       if (phase === "waiting") expect(group.textContent).toContain("Wait 4.5s");
-      if (phase === "tools")
-        expect(group.querySelector("summary")?.textContent).toBe("Last ~20 tok/s");
       if (phase === "retrying") expect(group.textContent).toContain("Rate limited");
     }
     rerender(surface(kind, null));
     expect(screen.queryByLabelText("Response delivery measurements")).toBeNull();
     expect(right.innerHTML).toBe(originalRight);
   });
+});
+
+it("does not transfer an open disclosure to another signal and preserves focus/Escape", () => {
+  const observation = { measurement: measurementFixture(), receivedAt: Date.now() };
+  const { rerender } = render(surface("Session", observation));
+  const live = screen.getByText("Live ~36 tok/s");
+  live.closest("details")!.open = true;
+  rerender(
+    surface("Session", {
+      ...observation,
+      measurement: measurementFixture({ samples: [], firstMs: null }),
+    }),
+  );
+  const wait = screen.getByText("Wait 4.5s");
+  expect(wait.closest("details")).not.toHaveAttribute("open");
+  wait.focus();
+  wait.closest("details")!.open = true;
+  fireEvent.keyDown(wait, { key: "Escape" });
+  expect(wait.closest("details")).not.toHaveAttribute("open");
+  expect(document.activeElement).toBe(wait);
+  rerender(
+    surface("Session", {
+      ...observation,
+      measurement: measurementFixture({ samples: [] }),
+    }),
+  );
+  expect(screen.getByText("First 2.0s").closest("details")).not.toHaveAttribute("open");
 });
 
 it("removes Indicators live signals while retaining cost and Total", () => {

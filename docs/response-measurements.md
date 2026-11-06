@@ -40,20 +40,16 @@ versus zero semantics change. Numeric updates do not announce help on every tick
   final provider usage nor repeated accumulated tool previews enter it. The Session
   CLI shows Live only when this numeric estimate is available, including valid or
   rounded zero during silence; it never shows an empty `Live —` chip.
-- `Last ~N tok/s` is the **previous** completed response's approximate observed
-  text token count divided by summed matching positive text start/end intervals.
-  Initial turn wait before text_start, thinking and tools are excluded on both sides;
-  text_start-to-first-chunk wait is included. Final provider-combined
-  output is never substituted for this numerator. Missing subtype/tokenizer/correlation
-  evidence or positive output time yields `Last —`; measured zero remains zero.
-  Thinking-only attempts provide neither a text rate nor a First sample. Tool arguments
-  can establish First without supplying text throughput. Last is shown
-  only when numeric Live is unavailable (including waiting, excluded phases or
-  invalid receipt-clock extrapolation). It returns with the same numeric/zero/
-  unavailable value; hiding its chip does not discard completed measurement facts.
-  Wait and First remain independent, and Indicators statistics is unchanged. The
-  last-output receipt remains an internal measurement fact; no Gap badge or tooltip
-  is projected, including during silence or when receipt-clock extrapolation is invalid.
+- No Last chip, disclosure or empty slot is projected (T1641), even when numeric
+  Live is unavailable. Completed text token counts and matching positive text
+  start/end intervals remain collected independently for weighted Indicators Output
+  and saved-summary recovery. Initial wait before text_start, thinking and tools
+  are excluded; text-start-to-first-chunk wait is included. Provider-combined output
+  is never substituted. Thinking-only attempts provide neither a text rate nor a
+  First sample; tool arguments can establish First without text throughput.
+  Wait and First remain independent. The last-output receipt remains an internal
+  fact; no Gap badge or tooltip is projected either. A group with no current labels
+  or valid execution timer renders nothing; execution-only groups retain Executing.
 - `Wait` grows through thinking until the first supported nonempty text/tool-argument
   delta; `First` then freezes. Thinking and empty starts do not count. The retained last-output time remains available to the
   completed measurement model but is not presented as a live gap. Receipt-calibrated
