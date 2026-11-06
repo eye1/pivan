@@ -150,26 +150,41 @@ not the newer metadata's revision label. Unsupported/binary notices remain actua
 service results. Authoritative disappearance is distinct from acquisition failure.
 Reselecting the same logical comparison is a no-op; Refresh Git retries explicitly.
 
-Relevant inventory changes and explicit watcher hints invalidate comparisons;
-unchanged/unrelated inventory and task-summary publications alone do not. Existing
-metadata queues conservatively cover shared Git refs; file hints match comparison
-roots, so unchanged path/status never suppresses actual content invalidation.
-A 50ms quiet window coalesces comparison bursts; an invalidation received during
-IO retains one newest follow-up. Focus/manual refresh can explicitly query the
-target. Manual Details observations retain their independent lifetime.
+Relevant inventory changes, accepted origin-bound Pi edit facts and exact watcher
+metadata hints invalidate comparisons; unchanged/unrelated inventory, task summaries,
+window focus and other checkouts' metadata do not. Observations expose `metadataPaths`
+for the checkout's own index/HEAD/log and shared feature/target refs/packed-refs;
+these routing strings confer no watch/read/write authority. Canonical file hints
+match comparison roots, so same-path byte changes remain relevant even when status
+is unchanged. Duplicate captured edit identities do not reacquire comparisons.
+A 50ms quiet window, with at most 250ms pre-read postponement, coalesces bursts;
+invalidation during IO retains one newest follow-up and selected content settles
+before that follow-up. Initial acquisition, actual inactive-return and explicit
+Refresh Git may query the target; ordinary edit/metadata hints reuse provider facts
+for the same head. No polling or retry timer is installed. Manual Details keeps its
+independent lifetime; arbitrary external unstaged source edits still need manual
+refresh when no admitted edit fact exists.
 
 Additive `observe_git_comparison` and `read_git_comparison_file` commands use fresh
 native admission and managed argument-array Git/gh reads on blocking jobs. GitHub
 commit-associated open-PR facts bind the origin repository and exact published
 feature branch/head, including fork-to-upstream PR targets. Only a complete
-matching-head lookup with no matching open PR permits the labeled recorded-base
-fallback; absent published refs, head mismatch or incomplete pagination remain
-unavailable. An unambiguous
+matching-head lookup with no matching open PR permits the labeled no-PR recorded-base
+fallback. A successful complete provider envelope with an explicitly absent published
+ref instead admits **Recorded base · unpublished branch**: a local comparison, never
+provider-confirmed no-PR or remote currency. Missing repository/fields, partial errors,
+head mismatch, incomplete pagination and malformed facts remain unavailable. An unambiguous
 matching configured remote-tracking ref supplies target and merge-base commits;
 local branches/upstream/main are never substituted and Refresh never fetches.
 Cached provider facts are visibly last-known/unconfirmed. Provider/ref/detached/
 merge-base failures leave Uncommitted usable. Remote currency/fetch time and merge
 conflicts remain Unknown, independent of comparison success.
+
+Initial unknown/loading and unavailable observations never assert zero/group-empty
+results. Valid empty branch comparisons show **No committed changes yet** and a direct
+Uncommitted action when local paths exist. Per-root failures retain last-known counts
+and content honestly; branch failure leaves local inspection usable. Error detail is
+available through disclosure rather than repeating raw provider output in the list.
 
 Metadata precedes content: NUL-delimited paths retain rename endpoints. Limits are
 500 entries per repository (incomplete counts labeled), 100 initially rendered

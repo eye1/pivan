@@ -38,6 +38,7 @@ export function useTaskComparisons(
   const contextId = JSON.stringify([instanceId, generation, taskPath, association]);
   const context = useAppSelector((state) => state.git.comparisonContexts[contextId]);
   const requestedEpoch = useRef<{ contextId: string; epoch: number } | null>(null);
+  const queuedAt = useRef<{ contextId: string; at: number } | null>(null);
   useEffect(() => {
     dispatch(comparisonOpened(contextId));
     return () => {
@@ -55,7 +56,10 @@ export function useTaskComparisons(
     const previous = requestedEpoch.current;
     if (previous?.contextId === contextId && previous.epoch === epoch) return;
     // Coalesce bursts, preserving the newest invalidation while IO is in flight.
+    if (queuedAt.current?.contextId !== contextId) queuedAt.current = { contextId, at: Date.now() };
+    const delay = Math.max(0, Math.min(50, 250 - (Date.now() - queuedAt.current.at)));
     const timer = window.setTimeout(() => {
+      queuedAt.current = null;
       requestedEpoch.current = { contextId, epoch };
       void dispatch(
         readTaskComparisons({
@@ -64,22 +68,21 @@ export function useTaskComparisons(
           refreshTarget: context.refreshTarget,
         }),
       );
-    }, 50);
+    }, delay);
     return () => window.clearTimeout(timer);
   }, [dispatch, contextId, association, context, active]);
   const refresh = useCallback(() => {
     dispatch(comparisonRefreshRequested(contextId));
   }, [dispatch, contextId]);
   useEffect(() => {
-    if (!active) return;
-    window.addEventListener("focus", refresh);
-    return () => window.removeEventListener("focus", refresh);
-  }, [refresh, active]);
-  useEffect(() => {
     if (
       active &&
       context?.selected &&
       !context.rootErrors[context.selected.root] &&
+      !(
+        context.mode === "branch" &&
+        context.observations.find((o) => o.root === context.selected!.root)?.branchError
+      ) &&
       !context.requestId &&
       !context.contentRequestId &&
       !context.contentKey

@@ -17,7 +17,11 @@ import {
 import { refreshOpenCleanTabsFromDisk } from "../../features/editor/commands";
 import { refreshWorkspaceSummary, ensureDirectoryLoaded } from "../../features/workspace";
 import { loadAllGitStatus, loadDiff } from "../../features/git/commands";
-import { comparisonInvalidated, gitSyncPathsMarked } from "../../features/git/state/gitSlice";
+import {
+  comparisonInvalidated,
+  comparisonMetadataChanged,
+  gitSyncPathsMarked,
+} from "../../features/git/state/gitSlice";
 import {
   processTaskActivatedForLivePiRpcSession,
   refreshCockpitContentForTouchedFiles,
@@ -256,7 +260,6 @@ export function startFileWatcherListener(
 
     const refreshGitFromMetadata = () => {
       if (!isGitSurfaceLive(getState())) return;
-      dispatch(comparisonInvalidated(null));
       dispatch(loadAllGitStatus({ background: true, throttle: true }));
       const selectedDiffPath = getState().git.selectedDiffPath;
       if (selectedDiffPath) {
@@ -283,6 +286,10 @@ export function startFileWatcherListener(
         });
         return;
       }
+      // Preserve the actual metadata identity instead of waking every task
+      // comparison for unrelated workspace/native-sync activity. The comparison
+      // owner coalesces only relevant hints, independently of Sidebar status.
+      dispatch(comparisonMetadataChanged(payload.path));
       coalescedDispatch(
         "refreshGitFromMetadata",
         refreshGitFromMetadata,

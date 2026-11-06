@@ -2,6 +2,11 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 import { diffRecordUpserted } from "../store/slices/diffRecordsSlice";
 import {
+  comparisonOpened,
+  comparisonReadStarted,
+  comparisonReadFinished,
+} from "../features/git/state/gitSlice";
+import {
   processGuidedTaskCreationEvidence,
   reconcileTaskCreatedReceipts,
   processPiRpcFileEdited,
@@ -1122,6 +1127,64 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
     );
   });
 
+  it("invalidates only matching comparisons for new canonical origin-bound edits, not duplicate or stale origins", async () => {
+    const store = createHarnessStore();
+    setupLivePiRpcSession(store, 1);
+    for (const [id, root] of [
+      ["matching", "/ws"],
+      ["other", "/other"],
+    ]) {
+      store.dispatch(comparisonOpened(id));
+      store.dispatch(comparisonReadStarted({ contextId: id, requestId: id }));
+      store.dispatch(
+        comparisonReadFinished({
+          contextId: id,
+          requestId: id,
+          observations: [
+            {
+              root,
+              branch: "feature",
+              head: "abc",
+              target: null,
+              branchError: "unavailable",
+              metadataPaths: [],
+              branchEntries: [],
+              localEntries: [],
+              branchLimited: false,
+              localLimited: false,
+              observedAt: 1,
+            },
+          ],
+        }),
+      );
+    }
+    const intent = store.getState().uiPrefs;
+    const payload = {
+      sessionId: 1,
+      filePath: "src/a.ts",
+      diffPayload: { before: "old", after: "new" },
+      rpcSessionId: "rpc-1",
+      toolCallId: "edit-one",
+      toolName: "edit",
+    };
+    await store.dispatch(processPiRpcFileEdited(payload));
+    expect(store.getState().git.comparisonContexts.matching.invalidationRevision).toBe(1);
+    expect(store.getState().git.comparisonContexts.other.invalidationRevision).toBe(0);
+    await store.dispatch(processPiRpcFileEdited(payload));
+    await store.dispatch(
+      processPiRpcFileEdited({ ...payload, rpcSessionId: "obsolete", toolCallId: "stale-edit" }),
+    );
+    expect(store.getState().git.comparisonContexts.matching.invalidationRevision).toBe(1);
+    await store.dispatch(
+      processPiRpcFileEdited({
+        ...payload,
+        diffPayload: { before: "new", after: "newer bytes" },
+        toolCallId: "edit-two",
+      }),
+    );
+    expect(store.getState().git.comparisonContexts.matching.invalidationRevision).toBe(2);
+    expect(store.getState().uiPrefs).toBe(intent);
+  });
   it("canonicalizes relative Pi edit paths to workspace paths", async () => {
     const store = createHarnessStore();
     setupLiveSession(store, 1);

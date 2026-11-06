@@ -419,8 +419,11 @@ For credential-free comparison smoke, add `--git-comparison-fixture` to the
 ordinary disposable start command. It requires the exact AGENTS marker
 `# Disposable Git comparison fixture` (with newline) and a regular
 `.comparison-provider.json` in that disposable workspace. Use `{"pulls": []}`
-for confirmed no-PR, GitHub REST-shaped pull records under `pulls` for target/head
-binding, or `{"error": "Fixture unavailable"}` for provider failure. A `repositories`
+for confirmed no-PR, `{"unpublished": true}` for a successful explicitly null published
+ref, GitHub REST-shaped pull records under `pulls` for target/head binding, or
+`{"error": "Fixture unavailable"}` for provider failure. The adapter supplies the raw
+GraphQL envelope consumed by the real parser; `response` may explicitly supply a
+partial/malformed envelope to test failure, never a no-PR substitute for unpublished. A `repositories`
 map keyed by `owner/name` supplies independent `oid`/`pulls` records for multi-repo
 fixtures; missing `oid` defaults to the fixture workspace's actual HEAD. The explicit
 fixture selects a generated, non-network gh adapter through the existing debug

@@ -54,6 +54,7 @@ pub struct GitComparison {
     pub branch: String,
     pub head: String,
     pub target: Option<ComparisonTarget>,
+    pub metadata_paths: Vec<String>,
     pub branch_error: Option<String>,
     pub branch_entries: Vec<ComparisonEntry>,
     pub local_entries: Vec<ComparisonEntry>,

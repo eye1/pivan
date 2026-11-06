@@ -97,6 +97,7 @@ export const readTaskComparisonContent = createAsyncThunk<void, string, { state:
       return;
     const { selected } = context;
     const observation = context.observations.find((item) => item.root === selected.root);
+    if (context.mode === "branch" && observation?.branchError) return;
     const entries =
       context.mode === "branch" ? observation?.branchEntries : observation?.localEntries;
     if (

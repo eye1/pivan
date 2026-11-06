@@ -30,6 +30,12 @@ function observation(overrides: Partial<GitComparison> = {}): GitComparison {
       sha: "b".repeat(40),
       mergeBase: "c".repeat(40),
     },
+    metadataPaths: [
+      "/primary/.git/worktrees/feature/index",
+      "/primary/.git/worktrees/feature/HEAD",
+      "/primary/.git/refs/heads/feature",
+      "/primary/.git/refs/remotes/origin/main",
+    ],
     branchError: null,
     branchEntries: [a, b],
     localEntries: [{ ...a, scope: "unstaged" }],
@@ -150,6 +156,51 @@ it("keeps accepted bytes and old provenance on content-only failure after new me
   await screen.findByText(/Read at HEAD dddddddd/);
   expect(screen.queryByText(/content read unavailable/)).toBeNull();
   expect(viewer()).toBe(initial);
+});
+
+it("retains same-head accepted branch review with old provenance through target failure while local facts stay independent", async () => {
+  mount();
+  const initial = await selectA();
+  vi.mocked(observeGitComparison).mockResolvedValueOnce(
+    observation({
+      target: null,
+      branchError: "Provider unavailable",
+      branchEntries: [],
+      observedAt: 2000,
+      localEntries: [{ ...b, scope: "unstaged" }],
+    }),
+  );
+  await refresh();
+  await screen.findByText("Comparison incomplete");
+  expect(screen.getByText("Last-known comparison")).toBeTruthy();
+  expect(viewer()).toBe(initial);
+  expect(screen.getByText(/Read at HEAD aaaaaaaa/).textContent).toContain(
+    "1970-01-01T00:00:00.001Z",
+  );
+  expect(screen.getByText(/Local ref observed/).textContent).toContain("1970-01-01T00:00:00.001Z");
+  expect(readGitComparisonFile).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole("button", { name: "Branch changes (2+ / incomplete)" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Uncommitted changes (1)" }));
+  expect(screen.getByRole("button", { name: `${b.path} · Index → Disk` })).toBeTruthy();
+  choose(b.path, "Index → Disk");
+  await waitFor(() => expect(readGitComparisonFile).toHaveBeenCalledTimes(2));
+});
+
+it("does not borrow old branch authority after head replacement with target failure", async () => {
+  mount();
+  await selectA();
+  vi.mocked(observeGitComparison).mockResolvedValueOnce(
+    observation({
+      head: "d".repeat(40),
+      target: null,
+      branchError: "Provider unavailable",
+      branchEntries: [],
+    }),
+  );
+  await refresh();
+  await screen.findByText("Branch comparison unavailable");
+  expect(screen.queryByRole("button", { name: `${a.path} · Merge-base → HEAD` })).toBeNull();
+  expect(screen.queryByTestId("cockpit-git-read-only-diff-viewer")).toBeNull();
 });
 
 it("retains only a failed root while accepting the other root and recovering metadata errors", async () => {

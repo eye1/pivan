@@ -3,7 +3,11 @@ import {
   startFileWatcherListener,
   syncNativeGitStartupForWorkspaceRoot,
 } from "../app/events/fileWatcher";
-import { gitSyncPathsMarked } from "../features/git/state/gitSlice";
+import {
+  comparisonInvalidated,
+  comparisonMetadataChanged,
+  gitSyncPathsMarked,
+} from "../features/git/state/gitSlice";
 
 const {
   handlers,
@@ -500,6 +504,11 @@ describe("fileWatcherListener pending git sync tracking", () => {
     handlers["git-metadata-changed"]?.({
       payload: { path: "/ws/repos/foo/.git/refs/heads/main", kind: "modified" },
     });
+    expect(dispatch).toHaveBeenCalledWith(comparisonMetadataChanged("/ws/.git/index"));
+    expect(dispatch).toHaveBeenCalledWith(
+      comparisonMetadataChanged("/ws/repos/foo/.git/refs/heads/main"),
+    );
+    expect(dispatch).not.toHaveBeenCalledWith(comparisonInvalidated(null));
     await vi.advanceTimersByTimeAsync(999);
     expect(mockLoadAllGitStatus).not.toHaveBeenCalled();
 

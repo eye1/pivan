@@ -13,6 +13,7 @@ import {
   comparisonFileSelected,
   comparisonModeChanged,
   comparisonInvalidated,
+  comparisonMetadataChanged,
 } from "../features/git/state/gitSlice";
 import { readTaskComparisons, readTaskComparisonContent } from "../features/git/state/gitThunks";
 import type { GitComparison, GitComparisonContent, GitComparisonEntry } from "../shared/git";
@@ -43,6 +44,13 @@ function observation(overrides: Partial<GitComparison> = {}): GitComparison {
       sha: "b".repeat(40),
       mergeBase: "c".repeat(40),
     },
+    metadataPaths: [
+      "/primary/.git/worktrees/feature/index",
+      "/primary/.git/worktrees/feature/HEAD",
+      "/primary/.git/refs/heads/feature",
+      "/primary/.git/refs/remotes/origin/main",
+      "/primary/.git/packed-refs",
+    ],
     branchError: null,
     branchEntries: [entry],
     localEntries: [
@@ -174,9 +182,51 @@ describe("task comparison acquisition and presentation", () => {
     expect(screen.getAllByText("No uncommitted changes")).toHaveLength(2);
   });
 
+  it("never presents initial unknown or unavailable comparisons as proven empty", async () => {
+    const pending = deferred<GitComparison>();
+    vi.mocked(observeGitComparison).mockReturnValue(pending.promise);
+    const store = createTestStore();
+    render(
+      <Provider store={store}>
+        <TaskCockpitGitStateTab
+          taskPath="/task"
+          roots={[{ root: "/repo", base: "main" }]}
+          view={{ status: "clean", changedFileCount: 0, repos: [], repoLabels: ["o/r"] }}
+          onRevealFile={vi.fn()}
+        />
+      </Provider>,
+    );
+    expect(screen.getByText("Reading comparison…")).toBeTruthy();
+    expect(screen.queryByText("Pick a changed file")).toBeNull();
+    await act(async () =>
+      pending.resolve(
+        observation({ target: null, branchError: "Provider unavailable", branchEntries: [] }),
+      ),
+    );
+    await screen.findByText(/Branch comparison unavailable/);
+    expect(screen.queryByText("0 files")).toBeNull();
+    expect(screen.queryByText("No changed files.")).toBeNull();
+    expect(screen.queryByText("No new files.")).toBeNull();
+  });
+  it("offers a direct accessible Uncommitted action for valid empty local implementation", async () => {
+    mount(
+      observation({
+        branchEntries: [],
+        target: {
+          ...observation().target!,
+          source: "Recorded base · unpublished branch",
+          confirmed: false,
+        },
+      }),
+    );
+    await screen.findByText("No committed changes yet");
+    fireEvent.click(screen.getByRole("button", { name: "View Uncommitted changes" }));
+    expect(screen.getByRole("button", { name: "same.txt · HEAD → Index" })).toBeTruthy();
+  });
   it("shows unavailable target independently and keeps Uncommitted usable", async () => {
     mount(observation({ target: null, branchError: "Provider unavailable", branchEntries: [] }));
-    await screen.findByText(/Branch comparison unavailable: Provider unavailable/);
+    await screen.findByText("Branch comparison unavailable");
+    expect(screen.getByText("Provider unavailable")).toBeTruthy();
     expect(screen.queryByText("No committed branch changes")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Uncommitted changes (1)" }));
     expect(screen.getByRole("button", { name: "same.txt · HEAD → Index" })).toBeTruthy();
@@ -213,6 +263,54 @@ describe("task comparison acquisition and presentation", () => {
 });
 
 describe("comparison context safety", () => {
+  it("stays idle across unrelated workspace/ref/focus publications and admits only bound worktree metadata", async () => {
+    const { store } = mount();
+    await screen.findByRole("button", { name: "Branch changes (1)" });
+    vi.useFakeTimers();
+    try {
+      const contextId = Object.keys(store.getState().git.comparisonContexts)[0];
+      const before = store.getState().git.comparisonContexts[contextId];
+      act(() => {
+        for (let i = 0; i < 25; i++) {
+          store.dispatch(comparisonMetadataChanged("/workspace/.git/index"));
+          store.dispatch(comparisonMetadataChanged("/primary/.git/refs/heads/other"));
+          store.dispatch(comparisonMetadataChanged("/repo/.git/refs/heads/other"));
+          store.dispatch(allReposGitStatusRefreshed([]));
+          window.dispatchEvent(new Event("focus"));
+        }
+      });
+      await act(async () => vi.advanceTimersByTimeAsync(30_000));
+      expect(store.getState().git.comparisonContexts[contextId]).toBe(before);
+      expect(observeGitComparison).toHaveBeenCalledTimes(1);
+      act(() => {
+        for (let i = 0; i < 30; i++)
+          store.dispatch(comparisonMetadataChanged("/primary/.git/worktrees/feature/index"));
+      });
+      await act(async () => vi.advanceTimersByTimeAsync(50));
+      expect(observeGitComparison).toHaveBeenCalledTimes(2);
+      expect(observeGitComparison).toHaveBeenLastCalledWith("/repo", "main", false);
+      await act(async () => vi.advanceTimersByTimeAsync(30_000));
+      expect(observeGitComparison).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("does not postpone acquisition indefinitely under continuous pre-read hints", async () => {
+    const { store } = mount();
+    await screen.findByRole("button", { name: "Branch changes (1)" });
+    vi.useFakeTimers();
+    try {
+      for (let i = 0; i < 15; i++) {
+        act(() => {
+          store.dispatch(comparisonInvalidated("/repo/same.txt"));
+        });
+        await act(async () => vi.advanceTimersByTimeAsync(20));
+      }
+      expect(observeGitComparison).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
   it("leaves idle and unchanged facts stable while explicit relevant invalidations retain freshness", () => {
     const store = createTestStore();
     store.dispatch(allReposGitStatusLoaded([]));
