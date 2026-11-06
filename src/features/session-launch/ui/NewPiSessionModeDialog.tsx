@@ -1,4 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useStore } from "react-redux";
+import type { RootState } from "../../../store/store";
+import { openResumeSessionPaths } from "../domain/resumeAvailability";
+import { mergePiSessionTabs, type PiSessionTabInfo } from "../domain/shellModel";
 import type {
   GuidedCreateTaskIntake,
   GuidedCreateTaskTemplateId,
@@ -75,12 +79,16 @@ function orderEpicsByDescendingNumericId(epics: readonly EpicSummary[]): EpicSum
     .map(({ epic }) => epic);
 }
 
+const NO_OPEN_TABS: readonly PiSessionTabInfo[] = [];
+
 export function NewPiSessionModeDialog({
   workspace,
+  openTabs,
   onCancel,
   onStart,
 }: {
   workspace: WorkspaceSummary | null;
+  openTabs?: readonly PiSessionTabInfo[];
   onCancel: () => void;
   onStart: (request: NewPiSessionModeDialogStart) => void | Promise<void>;
 }) {
@@ -89,6 +97,35 @@ export function NewPiSessionModeDialog({
     [workspace?.epics],
   );
   const dispatch = useAppDispatch();
+  const store = useStore<RootState>();
+  const rpcSessions = useAppSelector((state) => state.piRpc.sessions);
+  const openPaths = useMemo(
+    () => openResumeSessionPaths(openTabs ?? NO_OPEN_TABS, rpcSessions),
+    [openTabs, rpcSessions],
+  );
+  // Only membership is retained across the resolver await, never the workspace catalog.
+  const currentOpenTabs = useRef(openTabs);
+  useLayoutEffect(() => {
+    currentOpenTabs.current = openTabs;
+  }, [openTabs]);
+
+  function isResumeSessionOpenNow(path: string) {
+    const state = store.getState();
+    const registered = state.harness.piRpcSessionIds.flatMap((cockpitSessionId) => {
+      const sessionId = state.harness.piRpcSessionIdByCockpitId[cockpitSessionId];
+      return sessionId ? [{ sessionId, cockpitSessionId }] : [];
+    });
+    // Registration may arrive in the same microtask as path resolution, before React commits.
+    // Local pending tabs remain shell-owned; removed registered tabs must not linger here.
+    const local = (currentOpenTabs.current ?? NO_OPEN_TABS).filter(
+      (tab) =>
+        tab.cockpitSessionId === null ||
+        state.harness.piRpcSessionIds.includes(tab.cockpitSessionId),
+    );
+    return openResumeSessionPaths(mergePiSessionTabs(registered, local), state.piRpc.sessions).has(
+      path,
+    );
+  }
   const existingEpicId = useAppSelector((state) => selectNewSessionEpicId(state, workspace));
   const autostartImplementation = useAppSelector((state) =>
     workspace ? state.uiPrefs.guidedCreateAutostart : false,
@@ -203,9 +240,15 @@ export function NewPiSessionModeDialog({
   const modeValidationErrors =
     mode === "create-task" && !createTaskValidation.valid ? createTaskValidation.errors : [];
   const selectedResumeSession = useMemo(
-    () => resumeSessions.find((session) => session.path === selectedResumeSessionPath) ?? null,
-    [resumeSessions, selectedResumeSessionPath],
+    () =>
+      resumeSessions.find(
+        (session) => session.path === selectedResumeSessionPath && !openPaths.has(session.path),
+      ) ?? null,
+    [openPaths, resumeSessions, selectedResumeSessionPath],
   );
+  useEffect(() => {
+    if (openPaths.has(selectedResumeSessionPath)) setSelectedResumeSessionPath("");
+  }, [openPaths, selectedResumeSessionPath]);
   const resumeQuery = resumeFilter.trim();
   const resumeRequiredError =
     mode === "resume" && !resumeLoading && !selectedResumeSession
@@ -332,6 +375,9 @@ export function NewPiSessionModeDialog({
             "The selected session file is no longer available. Retry the search and choose another session.",
           );
         }
+        if (isResumeSessionOpenNow(path)) {
+          throw new Error("This session is already open. Choose another session to resume.");
+        }
       }
       await onStart({
         mode,
@@ -442,6 +488,7 @@ export function NewPiSessionModeDialog({
         {mode === "resume" ? (
           <NewPiSessionResumeFields
             resumeSessions={resumeSessions}
+            openSessionPaths={openPaths}
             selectedResumeSessionPath={selectedResumeSessionPath}
             resumeFilter={resumeFilter}
             resumeLoading={resumeLoading}
@@ -453,7 +500,9 @@ export function NewPiSessionModeDialog({
               invalidateResumeResults();
               setResumeLoadAttempt((attempt) => attempt + 1);
             }}
-            onSelectedResumeSessionPathChange={setSelectedResumeSessionPath}
+            onSelectedResumeSessionPathChange={(path) => {
+              if (!isResumeSessionOpenNow(path)) setSelectedResumeSessionPath(path);
+            }}
           />
         ) : null}
 

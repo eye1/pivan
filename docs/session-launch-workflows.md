@@ -127,6 +127,18 @@ command. No-model and unset choices retain App Settings/Pi default behavior.
 
 Resume has no model/thinking override controls and rejects old override effects at the launch boundary. Pi restores current-branch last-effective values; the existing history reply's `savedSettings` companion distinguishes saved settings from runtime fallback before startup can append defaults. `session-interaction/application/resumePreferences.ts` retains valid choices (including `off`) and applies App defaults only where restoration is absent/unusable, model before capability-verified thinking. Its typed adapter confirms effective state and uses independent non-refreshing provider auth plus file-only catalog discovery for model fallback, without opening a picker or writing global preferences. Real file/state/transport failures and absence of any usable model remain failures. Transient per-session Redux restoration state blocks input until preferences/history finish; late disposed replies cannot unblock another session.
 
+New AI Session Resume retains already-open histories as disabled rows with a visible,
+accessible **Already open** reason. Actual Sidebar/Cockpit tab membership joined to
+current `activeSessionPath` owns availability, regardless of connection/selection or
+Cockpit visibility. A local selected-resume tab retains its known target until RPC
+history identity is available; current RPC identity supersedes that launch target.
+Stale non-tab facts and labels never reserve files. Final-tab close restores
+eligibility without refetch or automatic selection. Selection/Start and the
+post-resolver handoff share exact-path eligibility; the latter rereads current
+registered membership and RPC identity rather than its render snapshot. This is
+frontend duplicate prevention, not an atomic cross-window/native file lock. Other
+Resume surfaces and launch preference/cancellation sampling are unchanged.
+
 Ordinary preference values are render-captured. Guided defaults are sampled at their
 original await boundaries. Guided thinking warning labels use only explicit model
 overrides; ordinary labels may include the saved default. These differences are

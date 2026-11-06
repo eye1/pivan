@@ -18,6 +18,26 @@ describe("capture color compatibility", () => {
   });
 
   it.each([
+    ["oklab(0.34 0 0)", 55.820959, 1],
+    ["oklab(34% -0 +0 / 25%)", 55.820959, 0.25],
+    ["oklab(0 0 0)", 0, 1],
+    ["oklab(1 0 0 / 0)", 255, 0],
+    ["oklab(.1 0 0)", 3.2946, 1],
+  ] as const)("preserves neutral WebKit Oklab as sRGB: %s", (input, channel, alpha) => {
+    const converted = captureCompatibleColor(input);
+    const values = converted.match(/[\d.]+/g)!.map(Number);
+    expect(converted.startsWith("rgba(")).toBe(true);
+    for (const value of values.slice(0, 3)) expect(value).toBeCloseTo(channel, 2);
+    expect(values[3]).toBe(alpha);
+  });
+
+  it.each([
+    "oklab(.34 .1 0)",
+    "oklab(.34 0 -.1)",
+    "oklab(1.1 0 0)",
+    "oklab(-.1 0 0)",
+    "oklab(.34 0 0 / 2)",
+    "oklab(none 0 0)",
     "rgb(12, 34, 56)",
     "rgba(12, 34, 56, 0.5)",
     "transparent",
@@ -93,6 +113,18 @@ describe("capture-self rendering boundary", () => {
         windowHeight: window.innerHeight,
       }),
     );
+  });
+
+  it("normalizes disabled Oklab controls only in the clone without changing live semantics", async () => {
+    const input = document.querySelector("input")!;
+    input.style.color = "oklab(0.34 0 0)";
+    input.style.borderTopColor = "oklab(0.34 0 0)";
+    const before = document.body.innerHTML;
+    await captureSelfScreenshot("out.png", "#footer");
+    expect(clonedTarget.querySelector("input")!.disabled).toBe(true);
+    expect(clonedTarget.querySelector("input")!.style.color).toBe("rgb(56, 56, 56)");
+    expect(clonedTarget.querySelector("input")!.style.borderTopColor).toBe("rgb(56, 56, 56)");
+    expect(document.body.innerHTML).toBe(before);
   });
 
   it("captures the body by default and normalizes its background override", async () => {
