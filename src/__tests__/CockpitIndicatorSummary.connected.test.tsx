@@ -179,7 +179,8 @@ it("forwards session-owned response measurements through the connected General w
   );
   expect(screen.getByLabelText("Session call statistics").textContent).not.toContain("Retrying");
   const statistics = screen.getByLabelText("Session call statistics");
-  expect(statistics.textContent).toMatch(/Avg first1s.*Output~14\.3 tok\/s/);
+  // Restored text-only summary has no matching runtime token/time population.
+  expect(statistics.textContent).toMatch(/Avg first1s.*Output—/);
   expect(statistics.querySelector(".cockpit-call-statistics-storage")).toBeNull();
   expect(statistics.querySelector(".cockpit-call-statistics-metrics")?.textContent).not.toMatch(
     /Saved|Restored|Saving|Ephemeral|Unavailable/,

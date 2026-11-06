@@ -61,6 +61,111 @@ function session() {
 }
 
 describe("exclusive current-connection timing", () => {
+  it("binds only empty native coverage, classifies raw arguments/thinking and rejects attachment or restore cuts", () => {
+    const { store, at, timing, totals } = session();
+    store.dispatch(turnRunning("a"));
+    const publish = (
+      sequence: number,
+      subtype: "text" | "arguments" | "thinking" | null,
+      activeTokens: number,
+    ) => {
+      store.dispatch(
+        responseMeasurementReceived({
+          sessionId: "a",
+          receivedAt: Date.now(),
+          measurement: measurementFixture({
+            generation: 9,
+            sequence,
+            attempt: 1,
+            phase: subtype ? "streaming" : "waiting",
+            completed: null,
+            firstMs: null,
+            lastMs: null,
+            modelOutput: {
+              finalizedTokens: 0,
+              finalizedAttempts: 0,
+              activeTokens,
+              complete: true,
+              subtype,
+            },
+          }),
+        }),
+      );
+    };
+    publish(1, null, 0);
+    expect(timing()?.outputGeneration).toBe(9);
+    at(2000);
+    publish(2, "text", 2);
+    at(4000);
+    publish(3, "thinking", 2);
+    at(14000);
+    publish(4, "arguments", 8);
+    at(22000);
+    expect(totals()?.split).toEqual({ thinking: 10000, text: 2000, arguments: 8000 });
+    store.dispatch(responsePhaseChanged({ sessionId: "a", phase: "output" }));
+    expect(timing()?.streamSubtype).toBe("arguments"); // Empty metadata cannot invent unsplit time.
+    const baseline = captureSessionTiming(timing()!, "a", "/saved/a", 22000, 9)!;
+    store.dispatch(sessionPathUpdated({ sessionId: "a", sessionPath: "/saved/a" }));
+    store.dispatch(piRpcSlice.actions.recoveryTimingApplied(baseline));
+    expect(timing()?.outputGeneration).toBeNull();
+    publish(5, "arguments", 8);
+    expect(timing()?.outputGeneration).toBeNull(); // Never rebind over an incompatible checkpoint.
+    const fresh = session();
+    fresh.store.dispatch(turnRunning("a"));
+    fresh.store.dispatch(
+      responseMeasurementReceived({
+        sessionId: "a",
+        receivedAt: Date.now(),
+        measurement: measurementFixture({
+          generation: 9,
+          attempt: 1,
+          modelOutput: {
+            finalizedTokens: 0,
+            activeTokens: 8,
+            finalizedAttempts: 0,
+            complete: true,
+            subtype: "arguments",
+          },
+        }),
+      }),
+    );
+    expect(fresh.timing()?.outputGeneration).toBeNull(); // Midstream attachment is not a full population.
+  });
+  it("invalidates only a newer malformed cut, not duplicate or stale native facts", () => {
+    const { store, timing } = session();
+    store.dispatch(turnRunning("a"));
+    const measurement = measurementFixture({
+      generation: 3,
+      sequence: 1,
+      attempt: 1,
+      phase: "waiting",
+      firstMs: null,
+      lastMs: null,
+      modelOutput: {
+        finalizedTokens: 0,
+        activeTokens: 0,
+        finalizedAttempts: 0,
+        complete: true,
+        subtype: null,
+      },
+    });
+    const publish = (m: typeof measurement) =>
+      store.dispatch(
+        responseMeasurementReceived({ sessionId: "a", measurement: m, receivedAt: Date.now() }),
+      );
+    publish(measurement);
+    expect(timing()?.outputGeneration).toBe(3);
+    publish({ ...measurement, modelOutput: { ...measurement.modelOutput!, activeTokens: NaN } });
+    expect(timing()?.outputGeneration).toBe(3); // Duplicate rejected without poisoning current facts.
+    publish({
+      ...measurement,
+      sequence: 2,
+      modelOutput: { ...measurement.modelOutput!, activeTokens: NaN },
+    });
+    expect(timing()?.outputGeneration).toBeNull();
+    expect(store.getState().piRpc.sessions.a.responseMeasurement?.measurement.sequence).toBe(1);
+  });
+
   it("retains only captured observations across a reset gap and resumes confirmed phases", () => {
     const { store, at, timing } = session();
     store.dispatch(sessionPathUpdated({ sessionId: "a", sessionPath: "/saved/a" }));

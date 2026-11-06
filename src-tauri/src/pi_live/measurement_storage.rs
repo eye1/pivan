@@ -354,7 +354,7 @@ impl StoredMeasurements {
                     // An unsolicited different identity cannot inherit the old accumulator.
                     if state.association.is_some() {
                         state.preserve_departing();
-                        state.receipt.measurements.reset();
+                        state.receipt.reset_identity();
                         state.epoch += 1;
                     }
                     state.receipt.measurements.saved_session_path =
@@ -662,6 +662,10 @@ mod tests {
         assert_eq!(current.call_statistics.summary.answer.output_ms_sum, 3000.0);
         assert_eq!(current.call_statistics.summary.text.output_tokens_sum, 20.0);
         assert_eq!(current.call_statistics.summary.text.output_ms_sum, 4000.0);
+        // Restored text-v3 facts never become new-basis runtime output.
+        assert_eq!(current.model_output.finalized_tokens, 0);
+        assert_eq!(current.model_output.active_tokens, 0);
+        assert_eq!(current.model_output.finalized_attempts, 0);
         assert_eq!(
             fs::read(root.join(identity.text_filename())).unwrap(),
             bytes
@@ -750,6 +754,15 @@ mod tests {
         ));
         assert_eq!(state.receipt.measurements.statistics.summary.calls, 1);
         assert!(state.identity.is_none());
+        state.receipt.observe(&serde_json::json!({"type":"message_update","message":{"id":"fresh"},"assistantMessageEvent":{"type":"toolcall_start","contentIndex":0}}), 1);
+        state.receipt.observe(&serde_json::json!({"type":"message_update","message":{"id":"fresh"},"assistantMessageEvent":{"type":"toolcall_delta","contentIndex":0,"delta":"{\"command\":\"fixture\"}"}}), 2);
+        let tokens = state
+            .receipt
+            .measurements
+            .current_snapshot(2)
+            .model_output
+            .active_tokens;
+        assert!(tokens > 0);
         assert!(apply_restore(
             &mut state,
             2,
@@ -758,6 +771,25 @@ mod tests {
         assert_eq!(state.receipt.measurements.statistics.summary.calls, 2);
         assert_eq!(state.receipt.measurements.statistics.summary.pending, 1);
         assert_eq!(state.receipt.measurements.statistics.summary.incomplete, 1);
+        assert_eq!(
+            state
+                .receipt
+                .measurements
+                .current_snapshot(3)
+                .model_output
+                .active_tokens,
+            tokens
+        );
+        assert_eq!(
+            state
+                .receipt
+                .measurements
+                .current_snapshot(3)
+                .model_output
+                .finalized_tokens,
+            0
+        );
+        assert!(state.receipt.measurements.restored);
     }
 
     #[test]

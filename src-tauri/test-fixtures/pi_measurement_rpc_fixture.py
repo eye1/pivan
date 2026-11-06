@@ -23,9 +23,9 @@ def run_measurement(prompt, root, emit, persist, cancelled):
         emit({"type": "message_start", "message": message})
         return message
 
-    def delta(message, text, kind="text_delta", index=0):
+    def delta(message, text, kind="text_delta", index=0, **extra):
         emit({"type": "message_update", "message": message,
-              "assistantMessageEvent": {"type": kind, "delta": text, "contentIndex": index}})
+              "assistantMessageEvent": {"type": kind, "delta": text, "contentIndex": index, **extra}})
 
     def finish(message, usage=100):
         if usage is not None:
@@ -36,6 +36,34 @@ def run_measurement(prompt, root, emit, persist, cancelled):
         persist({"type": "message", "message": message})
 
     message = start()
+    if prompt == "measurement-output":
+        delta(message, "", "text_start")
+        delta(message, "Observed text 世界🙂.")
+        if not gate("output-text"):
+            return
+        delta(message, "", "text_end")
+        delta(message, "", "thinking_start", 1)
+        delta(message, "Sparse thinking is excluded", "thinking_delta", 1)
+        if not gate("output-thinking"):
+            return
+        delta(message, "", "thinking_end", 1)
+        delta(message, "", "toolcall_start", 2, id="output-one", toolName="bash")
+        delta(message, '{"command":"fixture-only"}', "toolcall_delta", 2)
+        if not gate("output-arguments"):
+            return
+        delta(message, "", "toolcall_end", 2, toolCall={"id": "output-one", "name": "bash", "arguments": {"command": "fixture-only"}})
+        finish(message, 99999)
+        # Repeat/late envelopes are not new output.
+        emit({"type": "turn_end", "message": message})
+        emit({"type": "turn_start"})
+        second = start()
+        delta(second, "", "toolcall_start", id="output-two", toolName="bash")
+        delta(second, '{"command":"' + "second argument output " * 20 + '"}', "toolcall_delta")
+        if not gate("output-second"):
+            return
+        delta(second, "", "toolcall_end", toolCall={"id": "output-two", "name": "bash", "arguments": {"command": "second argument output " * 20}})
+        finish(second, 88888)
+        return
     if prompt in {"measurement-text", "measurement-short", "measurement-interrupt"}:
         delta(message, "", "text_start")
         if prompt == "measurement-text" and not gate("text-first"):

@@ -62,7 +62,6 @@ export function CockpitCallStatistics({
   const cacheHitRate = deriveCacheHitRate(usage);
   const s = statistics?.summary;
   const answer = s?.answer;
-  const text = s?.text;
   const nohupTarget = nohupCalls?.mostRecentId;
   const nohupValue =
     !nohupCalls || (nohupCalls.count === 0 && nohupCalls.unavailableInputs > 0)
@@ -98,10 +97,8 @@ export function CockpitCallStatistics({
     },
     {
       label: "Output",
-      hint: "Approximate text speed over matching text start/end time; thinking and tools excluded.",
-      value: text?.rateMeasuredCount
-        ? `~${(text.outputTokensSum / (text.outputMsSum / 1000)).toFixed(1)} tok/s`
-        : "—",
+      hint: "Approximate text and tool-argument output per second of matching Model stream time.",
+      value: sample.outputRate !== null ? `~${sample.outputRate.toFixed(1)} tok/s` : "—",
     },
     {
       label: "Nohup calls",
@@ -131,6 +128,14 @@ export function CockpitCallStatistics({
       ref={element}
       className="cockpit-session-widget cockpit-call-statistics"
       aria-label="Session call statistics"
+      data-output-tokens={
+        import.meta.env.DEV && sample.input.measurement?.modelOutput
+          ? sample.input.measurement.modelOutput.finalizedTokens +
+            sample.input.measurement.modelOutput.activeTokens
+          : undefined
+      }
+      data-output-stream-ms={import.meta.env.DEV ? corrected.totals?.stream : undefined}
+      data-output-sampled-at={import.meta.env.DEV ? sample.sampledAt : undefined}
     >
       <div className="cockpit-call-statistics-layout">
         <div className="cockpit-call-statistics-metrics">
@@ -139,6 +144,11 @@ export function CockpitCallStatistics({
               <div
                 key={label}
                 title={hint}
+                aria-description={
+                  label === "Output"
+                    ? `${hint} Observed delivery, not provider compute.`
+                    : undefined
+                }
                 tabIndex={label === "Nohup calls" && nohupTarget && onInspectTool ? undefined : 0}
               >
                 <dt>{label}</dt>

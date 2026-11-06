@@ -42,10 +42,10 @@ versus zero semantics change. Numeric updates do not announce help on every tick
   rounded zero during silence; it never shows an empty `Live —` chip.
 - No Last chip, disclosure or empty slot is projected (T1641), even when numeric
   Live is unavailable. Completed text token counts and matching positive text
-  start/end intervals remain collected independently for weighted Indicators Output
-  and saved-summary recovery. Initial wait before text_start, thinking and tools
-  are excluded; text-start-to-first-chunk wait is included. Provider-combined output
-  is never substituted. Thinking-only attempts provide neither a text rate nor a
+  start/end intervals remain collected independently for compatible saved-summary
+  recovery, not the corrected Indicators Output denominator. Initial wait before
+  text_start, thinking and tools are excluded from Live; text-start-to-first-chunk
+  wait is included. Provider-combined output is never substituted. Thinking-only attempts provide neither a text rate nor a
   First sample; tool arguments can establish First without text throughput.
   Wait and First remain independent. The last-output receipt remains an internal
   fact; no Gap badge or tooltip is projected either. A group with no current labels
@@ -171,18 +171,43 @@ duration to add. Total response time includes reliably observed finalized attemp
 regardless of success, stopping before tools, backoff, questions or compaction.
 It is not whole-session elapsed time.
 
-Output displays approximate observed text tokens divided by summed positive
-matching text start/end time of **exactly the same successful attempts**, not an average of
-per-call rates. It uses the existing offline tokenizer, not final provider-combined
-usage. Text-start-to-first-chunk wait and within-block silence count. Thinking,
-arguments, execution and gaps between text blocks do not. Missing tokenizer/subtype evidence, nonpositive output
-time, failures and interruptions are ineligible. Known observed zero is distinct
-from missing. Billing/provider usage and original full-duration counters remain separate. Coverage counts for measured timings, first outputs and
-successful rates remain separately collected and validated; they are not displayed
-in the statistics row. An unavailable metric renders an em dash, not zero.
+Output (T1642) displays approximate non-thinking text **plus raw streamed tool-argument**
+tokens divided by the **unrounded corrected Model stream duration from the same
+presentation sample**. It is a ratio of sums, not an average of call rates. The
+existing offline cl100k BPE estimator counts bounded UTF-8 blocks; thinking,
+metadata, cumulative tool previews, repeated finals, tool results and provider usage
+never add output tokens. Native receipt observation is not provider compute speed.
+The existing frontend exclusive classifier owns the denominator: nonempty output
+opens text/argument coverage, silence within that interval counts, and true ends
+return to Model wait. Supported thinking moves once to Model wait. Empty starts
+cannot open a new subtype or contribute time before the first nonempty delta.
+
+One runtime-only population in the measurement owner holds disjoint active and
+finalized token totals, including reliably observed failed/cancelled/interrupted
+attempts. Finalization replaces active output exactly once; late provider usage
+cannot alter it. Missing/malformed boundaries, unmatched native generations,
+partial unsplit timing and nonpositive stream time make Output unavailable, rather
+than silently keeping only successful calls or inventing zeros. A known zero token
+count over positive matching stream time renders `~0.0 tok/s`. Billing, First, Live
+and legacy successful text-rate counters remain independent.
+
+The timing owner binds comparable empty native coverage before output begins.
+Output and Model stream then freeze/catch up together under the existing 10-second
+sampler, semantic boundaries, disclosure and visibility rules. The activity-range
+comparison cutoff, formatted seconds and under-two-second legend filter are not
+Output's denominator. DEV-only numeric DOM attributes expose this existing sample
+for raw-fixture arithmetic assertions; they collect no additional facts or telemetry.
+
+No new output fields are persisted. Independently restored text-v3/timing-v2
+histories cannot prove matching new-basis coverage, and same-native frontend reset
+cannot match tokens in an uncaptured gap to its timing checkpoint: Output remains
+`—` for these incompatible populations while other valid measurements remain
+readable. No transcript rescan, historical reinterpretation or migration occurs.
 
 The pure measurement owner updates counters/sums at start, terminal, retry and
-correlated late-usage boundaries. Streaming updates only existing live observations;
+correlated late-usage boundaries. Raw deltas update only bounded current estimates;
+the new runtime output scalar totals are independent of persisted text-only rates.
+Streaming updates only existing live observations;
 summary selection copies scalars and causes no history scan or IO. The latest 200
 numeric records use a FIFO plus keyed lookup; eviction never subtracts lifetime
 aggregates. Native correlation metadata is also bounded. Late missing usage fills
@@ -506,7 +531,8 @@ removing the redundant Activity timing presentation does not remove those measur
 Only the first credible nonempty subtype observation opens fine attribution; consecutive
 same-kind updates do not restart it. Switches flush ordered accepted streams before the
 next subtype, and text/argument end facts stop attribution through the existing progress
-route. Empty metadata cannot invent a subtype; ambiguous boundaries leave coverage unsplit.
+route. Empty metadata cannot invent a subtype; runtime typed output deltas preserve the
+established classifier, while ambiguous legacy boundaries leave coverage unsplit.
 Execution > active question > compaction/wait > output precedence remains session-owned.
 Numeric fine/coarse snapshots recover together once, with no open clock/reset/offline
 backfill, transcript reconstruction or per-token IO. Source delivery does not install it.

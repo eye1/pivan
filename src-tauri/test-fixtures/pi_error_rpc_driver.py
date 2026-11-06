@@ -134,13 +134,13 @@ def rpc():
             state["active"] = False
             emit({"type": "agent_settled"})
             return
-        if message in {"measurement", "measurement-missing", "measurement-text", "measurement-short", "measurement-interrupt"}:
+        if message in {"measurement", "measurement-missing", "measurement-text", "measurement-short", "measurement-interrupt", "measurement-output"}:
             # Imported fixture helpers must not create __pycache__ under Tauri's watch root.
             sys.dont_write_bytecode = True
             from pi_measurement_rpc_fixture import run_measurement
             run_measurement(message, root, emit, persist, cancelled)
             state["active"] = False
-            emit({"type": "agent_settled"})
+            emit({"type": "agent_settled", "aborted": cancelled.is_set()})
             return
         if message.startswith("compaction-"):
             if message != "compaction-next":

@@ -8,6 +8,8 @@ export type PiTimingTotals = Record<PiTimingPhase, number> & {
 export type PiIdleBoundary =
   { type: "start" | "complete"; questionId: string | null } | { type: "discard" };
 export interface PiSessionTiming {
+  /** Runtime population fence, absent before first receipt; null means unmatched coverage. Never persisted. */
+  outputGeneration?: number | null;
   totals: PiTimingTotals;
   streamSubtype?: PiStreamSubtype | null;
   /** False until credible work or a validated saved baseline exists. */
@@ -131,7 +133,14 @@ export function transitionSessionTiming(
   }
   // A backwards wall clock discards uncertain coverage, including a pending operator wait.
   if (at < previous.boundaryAt)
-    return { ...previous, phase: null, streamSubtype: null, boundaryAt: at, pendingIdle: null };
+    return {
+      ...previous,
+      outputGeneration: null,
+      phase: null,
+      streamSubtype: null,
+      boundaryAt: at,
+      pendingIdle: null,
+    };
   if (
     idleBoundary?.type === "start" &&
     previous.pendingIdle?.questionId === idleBoundary.questionId

@@ -38,6 +38,126 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+describe("matched non-thinking Output sample", () => {
+  const model = (activeTokens = 0) =>
+    measurementFixture({
+      generation: 7,
+      modelOutput: {
+        finalizedTokens: 30,
+        activeTokens,
+        finalizedAttempts: 1,
+        complete: true,
+        subtype: "arguments",
+      },
+    });
+  const matched = (): PiSessionTiming => ({
+    ...timing(),
+    outputGeneration: 7,
+    streamSubtype: "arguments",
+    totals: {
+      idle: 0,
+      tool: 0,
+      wait: 3000,
+      stream: 17000,
+      split: { thinking: 7000, text: 4000, arguments: 6000 },
+    },
+  });
+
+  it("uses weighted text plus arguments / exact corrected stream, independent of thinking and native text clock", () => {
+    const input = { timing: matched(), measurement: model(90) };
+    const sampled = sampleTimingPresentation(input, 100000);
+    expect(sampled.outputRate).toBe(12); // (20+10 + 30+60) / (2+8), not mean(call rates).
+    input.timing.totals.stream += 40000;
+    input.timing.totals.split!.thinking += 40000;
+    expect(sampleTimingPresentation(input, 100000).outputRate).toBe(12);
+    input.timing.totals = {
+      idle: 0,
+      tool: 0,
+      wait: 0,
+      stream: 1,
+      split: { thinking: 0, text: 1, arguments: 0 },
+    };
+    expect(sampleTimingPresentation(input, 100000).outputRate).toBe(120000);
+    input.timing.totals.stream = 0;
+    input.timing.totals.split!.text = 0;
+    expect(sampleTimingPresentation(input, 100000).outputRate).toBeNull();
+  });
+
+  it("fails closed on partial/legacy/restored/unknown/foreign coverage and preserves measured zero", () => {
+    const input = { timing: matched(), measurement: model() };
+    const cases = [
+      { ...input, measurement: measurementFixture() },
+      { ...input, timing: { ...matched(), outputGeneration: null } },
+      { ...input, measurement: { ...model(), generation: 8 } },
+      {
+        ...input,
+        measurement: { ...model(), modelOutput: { ...model().modelOutput!, complete: false } },
+      },
+      { ...input, timing: { ...matched(), totals: { idle: 0, wait: 0, stream: 10000, tool: 0 } } },
+      {
+        ...input,
+        measurement: {
+          ...model(),
+          callStatistics: {
+            summary: {} as never,
+            persistence: "saved" as const,
+            restored: true,
+            sessionPath: "/saved/a",
+          },
+        },
+      },
+    ];
+    for (const value of cases)
+      expect(sampleTimingPresentation(value, 100000).outputRate).toBeNull();
+    expect(
+      sampleTimingPresentation(
+        {
+          ...input,
+          measurement: { ...model(), modelOutput: { ...model().modelOutput!, finalizedTokens: 0 } },
+        },
+        100000,
+      ).outputRate,
+    ).toBe(0);
+  });
+
+  it("freezes tokens and denominator together under parent renders, disclosure, finalization and hidden catchup", () => {
+    const phase = matched();
+    const draw = (tokens: number, finalized = false) => (
+      <CockpitCallStatistics
+        timing={phase}
+        timingPresentation={{
+          measurement: finalized
+            ? {
+                ...model(),
+                modelOutput: {
+                  ...model().modelOutput!,
+                  finalizedTokens: tokens,
+                  finalizedAttempts: 2,
+                },
+              }
+            : model(tokens),
+        }}
+      />
+    );
+    const view = render(draw(90));
+    expect(value("Output")).toBe("~12.0 tok/s");
+    advance(1000);
+    view.rerender(draw(210));
+    expect(value("Output")).toBe("~12.0 tok/s");
+    advance(9000);
+    expect(value("Model stream")).toBe("20s");
+    expect(value("Output")).toBe("~12.0 tok/s"); // 240 / 20, latest numerator only at shared refresh.
+    fireEvent.focus(screen.getByText("Model stream").parentElement!);
+    advance(10000);
+    view.rerender(draw(300));
+    expect(value("Output")).toBe("~12.0 tok/s");
+    view.rerender(draw(300, true));
+    expect(value("Output")).toBe("~10.0 tok/s"); // Final replaces active, never adds both.
+    expect(screen.getByRole("tooltip")).toHaveTextContent("30s");
+    expect(screen.queryByText(/Last/)).toBeNull();
+  });
+});
+
 describe("timing-only sampled presentation", () => {
   it("holds a leading 10s cooldown under continual parent/token renders and samples latest inputs", () => {
     const phase = timing();

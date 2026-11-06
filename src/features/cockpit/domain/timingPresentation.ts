@@ -3,6 +3,7 @@ import type { PiResponseMeasurement } from "../../../shared/piResponseMeasuremen
 import { projectSessionTiming, type PiSessionTiming } from "../../../shared/piSessionTiming";
 import { validActivityRange, type PiSessionElapsed } from "../../../shared/piSessionStatus";
 import { timingBreakdown } from "./timingBreakdown";
+import { correctedTiming } from "./activityTiming";
 
 export interface TimingPresentationInput {
   timing?: PiSessionTiming | null;
@@ -25,6 +26,10 @@ export function timingPresentationKey(input: TimingPresentationInput): string {
     input.timing?.boundaryAt,
     input.timing?.observed,
     input.timing?.durableRestored,
+    input.timing?.outputGeneration,
+    m?.modelOutput?.complete,
+    m?.modelOutput?.finalizedAttempts,
+    m?.callStatistics?.restored,
     m?.generation,
     m?.phase,
     m?.retryAttempt,
@@ -41,6 +46,21 @@ export function timingPresentationKey(input: TimingPresentationInput): string {
 export function sampleTimingPresentation(input: TimingPresentationInput, now: number) {
   const timing = input.timing?.observed === false ? null : input.timing;
   const totals = projectSessionTiming(timing, now);
+  const output = input.measurement?.modelOutput;
+  const corrected = correctedTiming(totals);
+  const streamMs = corrected.totals?.stream;
+  const outputRate =
+    output?.complete &&
+    input.timing?.outputGeneration === input.measurement?.generation &&
+    input.timing?.outputGeneration != null &&
+    !input.measurement?.callStatistics?.restored &&
+    !corrected.partial &&
+    streamMs !== undefined &&
+    streamMs > 0 &&
+    Number.isFinite(now) &&
+    now >= (timing?.boundaryAt ?? Infinity)
+      ? (output.finalizedTokens + output.activeTokens) / (streamMs / 1000)
+      : null;
   const range = input.activityRange;
   // Older direct consumers without range provenance can compare frozen totals only.
   // An open phase cannot be compared to an unknown activity cutoff.
@@ -60,6 +80,7 @@ export function sampleTimingPresentation(input: TimingPresentationInput, now: nu
     sampledAt: now,
     key: timingPresentationKey(input),
     totals,
+    outputRate: outputRate !== null && Number.isFinite(outputRate) ? outputRate : null,
     elapsed: input.elapsed,
     comparison: {
       available: comparable,

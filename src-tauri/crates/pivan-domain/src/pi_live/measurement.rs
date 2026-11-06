@@ -56,10 +56,68 @@ pub struct CallStatistics {
     pub session_path: Option<String>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum OutputSubtype {
+    Text,
+    Arguments,
+    Thinking,
+}
+
+/// Runtime-only population. Never serialized into SavedStatistics or reinterpreted from text v3.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelOutput {
+    pub finalized_tokens: usize,
+    pub active_tokens: usize,
+    pub finalized_attempts: u64,
+    pub complete: bool,
+    pub subtype: Option<OutputSubtype>,
+}
+impl Default for ModelOutput {
+    fn default() -> Self {
+        Self {
+            finalized_tokens: 0,
+            active_tokens: 0,
+            finalized_attempts: 0,
+            complete: true,
+            subtype: None,
+        }
+    }
+}
+
+/// One bounded block per independently defined estimate; no transcript retention/rescan.
+fn append_tokens(
+    block: &mut String,
+    sealed: &mut usize,
+    mut delta: &str,
+    tokenize: impl Fn(&str) -> usize,
+) -> usize {
+    while !delta.is_empty() {
+        let mut take = delta.len().min(BLOCK_BYTES - block.len());
+        while !delta.is_char_boundary(take) {
+            take -= 1;
+        }
+        if take == 0 {
+            *sealed += tokenize(block);
+            block.clear();
+            continue;
+        }
+        block.push_str(&delta[..take]);
+        delta = &delta[take..];
+        if block.len() == BLOCK_BYTES {
+            *sealed += tokenize(block);
+            block.clear();
+        }
+    }
+    *sealed + tokenize(block)
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Snapshot {
     pub throughput_basis: String,
+    pub model_output: ModelOutput,
     pub generation: u64,
     pub sequence: u64,
     pub attempt: u64,
@@ -80,6 +138,11 @@ pub struct Snapshot {
 #[derive(Default)]
 pub struct Measurements {
     phase: Phase,
+    model_output: ModelOutput,
+    model_block: String,
+    model_sealed: usize,
+    model_active: Option<(OutputSubtype, u64)>,
+    model_closed: Option<u64>,
     start: Option<u64>,
     attempt: u64,
     sequence: u64,
@@ -107,6 +170,78 @@ pub struct Measurements {
 }
 
 impl Measurements {
+    pub fn invalidate_model_output(&mut self) {
+        self.model_output.complete = false;
+    }
+
+    pub fn model_start(&mut self, now: u64, kind: OutputSubtype, index: u64) {
+        if self.start.is_none() || now < self.latest_time {
+            self.invalidate_model_output();
+            return;
+        }
+        if self.model_active == Some((kind, index)) || self.model_closed.is_some_and(|i| index <= i)
+        {
+            return;
+        }
+        if self.model_active.is_some() {
+            self.invalidate_model_output();
+        }
+        self.model_active = Some((kind, index));
+    }
+
+    pub fn model_delta(
+        &mut self,
+        now: u64,
+        kind: OutputSubtype,
+        index: u64,
+        delta: &str,
+        tokenize: impl Fn(&str) -> usize,
+    ) {
+        if delta.is_empty() {
+            return;
+        }
+        if self.start.is_none()
+            || now < self.latest_time
+            || self.model_active != Some((kind, index))
+        {
+            self.invalidate_model_output();
+            return;
+        }
+        self.model_output.active_tokens = append_tokens(
+            &mut self.model_block,
+            &mut self.model_sealed,
+            delta,
+            tokenize,
+        );
+        self.model_output.subtype = Some(kind);
+    }
+
+    pub fn model_end(&mut self, now: u64, kind: OutputSubtype, index: u64) {
+        if self.model_active.is_none() && self.model_closed == Some(index) {
+            return;
+        }
+        if now < self.latest_time || self.model_active != Some((kind, index)) {
+            self.invalidate_model_output();
+            return;
+        }
+        self.model_sealed = self.model_output.active_tokens;
+        self.model_block.clear();
+        self.model_active = None;
+        self.model_closed = Some(index);
+        self.model_output.subtype = None;
+    }
+
+    pub fn model_thinking(&mut self, now: u64, nonempty: bool) {
+        if self.model_active.is_some() || now < self.latest_time {
+            self.invalidate_model_output();
+        }
+        self.model_output.subtype = if self.start.is_some() && nonempty {
+            Some(OutputSubtype::Thinking)
+        } else {
+            None
+        };
+    }
+
     pub fn phase(&self) -> Phase {
         self.phase
     }
@@ -135,6 +270,15 @@ impl Measurements {
     }
 
     pub fn pause(&mut self, phase: Phase) {
+        if self.start.is_some() && self.statistics.summary.pending != 0 {
+            self.invalidate_model_output();
+        }
+        self.model_block.clear();
+        self.model_sealed = 0;
+        self.model_active = None;
+        self.model_closed = None;
+        self.model_output.active_tokens = 0;
+        self.model_output.subtype = None;
         if self.start.is_some() {
             self.statistics.finish(Record {
                 key: self.attempt_key(),
@@ -227,7 +371,7 @@ impl Measurements {
         &mut self,
         now: u64,
         index: u64,
-        mut delta: &str,
+        delta: &str,
         tokenize: impl Fn(&str) -> usize,
     ) {
         if delta.is_empty() {
@@ -242,28 +386,10 @@ impl Measurements {
             return;
         }
         let output_elapsed = self.output_elapsed(now);
-        // Fixed UTF-8-safe blocks make the approximation independent of RPC chunk splits.
-        // Only one block is retained/re-tokenized; model-specific counts remain approximate.
-        while !delta.is_empty() {
-            let mut take = delta.len().min(BLOCK_BYTES - self.block.len());
-            while !delta.is_char_boundary(take) {
-                take -= 1;
-            }
-            if take == 0 {
-                self.sealed_tokens += tokenize(&self.block);
-                self.block.clear();
-                continue;
-            }
-            self.block.push_str(&delta[..take]);
-            delta = &delta[take..];
-            if self.block.len() == BLOCK_BYTES {
-                self.sealed_tokens += tokenize(&self.block);
-                self.block.clear();
-            }
-        }
+        let tokens = append_tokens(&mut self.block, &mut self.sealed_tokens, delta, tokenize);
         let sample = Sample {
             at_ms: output_elapsed,
-            tokens: self.sealed_tokens + tokenize(&self.block),
+            tokens,
         };
         if self.samples.len() > 1
             && self
@@ -345,6 +471,13 @@ impl Measurements {
             return;
         };
         let duration = (now >= self.latest_time).then(|| now.saturating_sub(start));
+        if duration.is_none() || outcome == Outcome::Unavailable {
+            self.invalidate_model_output();
+        }
+        // Terminal evidence closes a reliably observed partial block, including failed/aborted output.
+        self.model_output.finalized_tokens += self.model_output.active_tokens;
+        self.model_output.active_tokens = 0;
+        self.model_output.finalized_attempts += 1;
         let answer = duration.map(|_| Answer {
             first_ms: self.first,
             output_ms: 0,
@@ -425,6 +558,7 @@ impl Measurements {
     pub fn current_snapshot(&self, now: u64) -> Snapshot {
         Snapshot {
             throughput_basis: "textStream".into(),
+            model_output: self.model_output.clone(),
             generation: self.generation.max(1),
             sequence: self.sequence,
             attempt: self.attempt,
@@ -452,6 +586,49 @@ impl Measurements {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn model_output_is_bounded_chunk_independent_disjoint_and_survives_record_eviction() {
+        let mut m = Measurements {
+            generation: 5,
+            ..Default::default()
+        };
+        let content = "世界🙂".repeat(1000);
+        for attempt in 0..205 {
+            m.start(attempt * 100);
+            m.model_start(attempt * 100, OutputSubtype::Arguments, 0);
+            let text = if attempt == 0 {
+                content.as_str()
+            } else {
+                "repeat"
+            };
+            for chunk in text.chars() {
+                m.model_delta(
+                    attempt * 100,
+                    OutputSubtype::Arguments,
+                    0,
+                    &chunk.to_string(),
+                    |s| s.chars().count(),
+                );
+                assert!(m.model_block.len() <= BLOCK_BYTES);
+            }
+            assert_eq!(m.model_output.active_tokens, text.chars().count());
+            m.finish_outcome(attempt * 100 + 1, None, Outcome::Cancelled);
+            assert_eq!(m.model_output.active_tokens, 0);
+        }
+        assert!(m.model_output.complete);
+        assert_eq!(
+            m.model_output.finalized_tokens,
+            content.chars().count() + 204 * 6
+        );
+        assert_eq!(m.model_output.finalized_attempts, 205);
+        assert_eq!(m.statistics.saved().records.len(), 200);
+        let before = m.current_snapshot(21000).model_output;
+        let after = m.current_snapshot(22000).model_output;
+        assert_eq!(before.finalized_tokens, after.finalized_tokens);
+        m.reset();
+        assert_eq!(m.current_snapshot(23000).model_output.finalized_tokens, 0);
+    }
 
     #[test]
     fn attachment_projection_is_read_only_and_identity_bound() {
