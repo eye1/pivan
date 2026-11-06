@@ -1,6 +1,6 @@
 //! Fact-only remote observation. No unattended merge capability.
 use pivan_domain::remote_ci::{
-    is_exact_concurrent_kanban_overwrite_error, snapshot_from_raw, unavailable_snapshot, value_u64,
+    is_exact_concurrent_kanban_overwrite_error, snapshot_from_raw, unavailable_snapshot,
     RemoteCiMonitorObservation, RemoteCiMonitorSnapshot, RemoteCiMonitorStartRequest,
 };
 use serde_json::Value;
@@ -59,23 +59,6 @@ pub fn observe_only(effects: &mut impl RemoteEffects) -> Result<RemoteCiCommandR
     // never calls to an executor, and are not advertised as current work.
     if let Some(object) = observed.as_object_mut() {
         object.remove("delegations");
-    }
-    if let Some(items) = observed.get("items").and_then(Value::as_array).cloned() {
-        for key in [
-            "active",
-            "resolved",
-            "failed",
-            "unavailable",
-            "mergePending",
-        ] {
-            observed[key] = Value::from(items.iter().map(|item| value_u64(item, key)).sum::<u64>());
-        }
-        observed["changed"] = Value::from(
-            items
-                .iter()
-                .filter(|item| item.get("changed").and_then(Value::as_bool) == Some(true))
-                .count(),
-        );
     }
     Ok(RemoteCiCommandResult {
         success: true,

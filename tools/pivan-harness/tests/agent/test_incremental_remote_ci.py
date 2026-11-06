@@ -103,29 +103,6 @@ def test_changed_or_conflicting_contract_never_aliases_active_identity(tmp_path,
         assert len(active) == 2 and request in active
 
 
-def test_legacy_optional_detail_duplicates_clear_with_all_history_and_no_foreign_changes(tmp_path):
-    task, request, runs, original, repair = fixture(tmp_path)
-    duplicate = copy.deepcopy(request)
-    duplicate["repository"]["label"] = None
-    duplicate["workflow"]["path"] = None
-    duplicate["requestId"] = mod.deterministic_request_id(duplicate)
-    raw = remote.canonical()
-    raw["remoteCi"] = {"activeRequests": [request, duplicate], "runHistory": []}
-    path = task / "kanban.json"
-    path.write_text(json.dumps(raw, indent=2) + "\n")
-    with patch.object(mod, "candidate_runs", return_value=runs), patch.object(mod, "base_sha_covered", return_value=True), patch.object(
-        mod, "relevant_checks", side_effect=lambda repo, run, names: original if mod.run_id(run) == 100 else repair
-    ), patch.object(mod, "unchanged_check_inputs", return_value=True):
-        result = mod.observe_kanban(path)
-    assert (result["active"], result["failed"], result["resolved"]) == (0, 0, 2)
-    after = json.loads(path.read_text())
-    assert {k: v for k, v in after.items() if k != "remoteCi"} == {k: v for k, v in raw.items() if k != "remoteCi"}
-    failed_ids = {rid for entry in after["remoteCi"]["runHistory"] if entry["conclusion"] == "failure" for rid in entry["requestIds"]}
-    assert failed_ids == {request["requestId"], duplicate["requestId"]}
-    before = path.read_bytes()
-    assert not mod.observe_kanban(path)["changed"] and path.read_bytes() == before
-
-
 def test_concurrent_retirement_and_noop_registration_refuse_stale_facts(tmp_path):
     task, request, _, _, _ = fixture(tmp_path)
     path = task / "kanban.json"

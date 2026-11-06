@@ -1124,22 +1124,8 @@ pub(crate) fn start_remote_ci_monitor_scheduler(
                 &observation,
                 cancelled.load(std::sync::atomic::Ordering::Acquire),
             );
-            let notification_snapshot = match &observation {
-                pivan_domain::remote_ci::RemoteCiMonitorObservation::Snapshot(snapshot) => {
-                    Some(snapshot.clone())
-                }
-                _ => None,
-            };
             let delivered = remote_ci_ops::deliver_observation(&app, &cancelled, observation);
             observer.finish(attempt, delivery_execution_outcome(outcome, delivered));
-            if let Some(snapshot) = notification_snapshot {
-                let app = app.clone();
-                let cancelled = cancelled.clone();
-                // Keep notification IO off the established monitor cadence; the durable lock coalesces overlap.
-                tauri::async_runtime::spawn_blocking(move || {
-                    crate::ci_notifications::observe(&app, &cancelled, &snapshot)
-                });
-            }
         });
     });
     Ok(())
@@ -1640,7 +1626,10 @@ pub(crate) fn pi_rpc_send_raw_inner<R: Runtime>(
         let cmd = val.get("type").and_then(|v| v.as_str()).unwrap_or("");
         match cmd {
             "ci_notifications_ready" => {
-                return crate::ci_notifications::mark_ready(&app, &session_id)
+                return Err(
+                    "Task-history CI notifications retired; inspect protected-branch CI details"
+                        .into(),
+                )
             }
             "get_settings" => {
                 let settings = pi_history::control_settings_snapshot()?;

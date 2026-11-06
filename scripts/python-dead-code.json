@@ -90,36 +90,12 @@
       "reason": "Legacy retained-coverage helper has no production caller; current disposal does not use CI as a retention veto."
     },
     {
-      "fingerprint": "7624275efe63929025e22d557d0a3642ea237376c4330b64f402f6be483a2a69",
-      "kind": "function",
-      "path": "tools/pivan-harness/runtime/agent/rh-kanban-remote-ci.py",
-      "symbol": "gh_command",
-      "disposition": "debt",
-      "reason": "Mutation wrapper has no production caller after unattended merging retirement; retained existing debt, no execution authority."
-    },
-    {
       "fingerprint": "af7e276a694ed2d2e3b2957abde393f80bb68c0d9ac8c4573613167e1df335d9",
       "kind": "function",
       "path": "tools/pivan-harness/runtime/agent/rh-kanban-remote-ci.py",
       "symbol": "proven_empty_cancellation",
       "disposition": "debt",
       "reason": "Compatibility cancellation predicate has no production caller; retained existing remote-observer debt."
-    },
-    {
-      "fingerprint": "54e27c27eda05974c20bdb7c383b58a17d2ad2e6020f8e7522392828ad32a2ef",
-      "kind": "function",
-      "path": "tools/pivan-harness/runtime/agent/rh-kanban-remote-ci.py",
-      "symbol": "merge_check_summary",
-      "disposition": "debt",
-      "reason": "Compatibility merge-summary wrapper has no production caller; actual merge uses required_hosted_checks directly elsewhere."
-    },
-    {
-      "fingerprint": "0f6acba8a339564619d820c0ab1ce96406dfca914033039ba452cd3f41171f65",
-      "kind": "variable",
-      "path": "tools/pivan-harness/runtime/agent/rh-kanban-remote-ci.py",
-      "symbol": "process_merge_pending_request.begin_execution",
-      "disposition": "debt",
-      "reason": "Unused inert compatibility argument on retired delegated execution path; retained signature debt, not an active callback."
     },
     {
       "fingerprint": "d054f8a67e0c9b7efbb0971595b1831ea12f6253f65fc5224dba6d22d06cad3f",

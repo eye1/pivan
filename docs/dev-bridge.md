@@ -242,6 +242,30 @@ checks. Use synthetic inputs only; captures remain local scratch, never uploads.
 This fixture proves dispatch/settlement and absence of operational effects, not
 creator behavior, image decoding or actual implementation autostart.
 
+#### Protected-branch monitoring (T1625)
+
+The explicit `--source-harness --branch-health-fixture` opt-in substitutes only
+synthetic read-only GitHub responses for the actual source app/helper/store/native/UI.
+It requires the exact `# Disposable protected-branch fixture` AGENTS marker created
+by `tools/pivan-harness/tests/fixtures/protected_branch_native.py setup <fresh-root>`.
+Initialize the fixture's local bare origin as required above; never point this driver
+at a live workspace. The launcher pins the in-source driver and refuses source or
+marker aliases/incompatible mode. It starts no Pi worker and has no live-provider
+fallback.
+
+Use a fresh disposable fixture/instance/port triple with ordinary managed launch
+and supervisor stop. The fixture's `provider-state` selects `failure`, `pending`,
+`unavailable` or `recovered`. Exercise actual monitor refresh through existing app
+controls; assert main Passed beside genuine protected release/foo failure, retained
+failure during newer pending/unavailable, then same-scope recovery/history. Explicit
+finite enrollment for its synthetic delivered PR can prove checked-result display;
+archival seed alone creates no task result. Assert original task packet bytes remain
+unchanged, historical receipt-less feature creates no branch alarm, current/retained
+run links and history/diagnostics remain reachable, and Task Details separates result
+from lifecycle/history. Inspect current captures and retain source/receipt/About and
+store proof. This proves the controlled helper/native/dev-app path, not actual GitHub,
+trusted native input, installed adoption or live incident repair.
+
 #### Deterministic owning Remote CI Repair (T1545)
 
 Use the fixed source-only `--rpc-fixture remote-ci-repair` with `--source-harness`.

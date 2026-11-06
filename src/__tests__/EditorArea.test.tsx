@@ -1204,6 +1204,7 @@ describe("EditorArea component", () => {
       "App Settings",
       "Scheduler",
       "About Pivan",
+      "workspace-ci-indicator",
       "memory-indicator",
     ]);
 
@@ -1254,7 +1255,8 @@ describe("EditorArea component", () => {
     const memoryIndicator = container.querySelector(".memory-indicator");
     const finalDivider = aboutButton.parentElement?.nextElementSibling;
 
-    expect(ciIndicators).toHaveLength(0);
+    expect(ciIndicators).toHaveLength(1);
+    expect(ciIndicators[0]).toHaveClass("workspace-ci-indicator--remote");
     expect(memoryIndicator).toBeTruthy();
     expect(finalDivider).toHaveClass("editor-toolbar-divider");
     expect(statusGroup).toHaveClass("editor-toolbar-group", "editor-toolbar-group--status");
@@ -1452,10 +1454,11 @@ describe("EditorArea component", () => {
   });
 
   it.each([false, true])(
-    "delays local Check while Remote CI remains immediate (task detail: %s)",
+    "keeps legacy task counts unavailable while Local Check retains its delay (task detail: %s)",
     (withTaskDetail) => {
       vi.useFakeTimers();
       const state = makeTabStoreState([]);
+      state.workspace = { ...state.workspace, summary: makeWorkspaceSummary({ root: "/ws" }) };
       state.ciMonitor = {
         recordsByTaskPath: {},
         workspaceHealth: {
@@ -1508,11 +1511,10 @@ describe("EditorArea component", () => {
       renderEditorArea(createTestStore(state));
 
       expect(screen.queryByRole("button", { name: /click to open repair session/i })).toBeNull();
-      const remoteStatus = screen.getByRole("status", { name: /Remote CI hygiene/i });
-      expect(remoteStatus.textContent).toBe(withTaskDetail ? "☁ CI ! 1" : "☁ CI !");
-      expect(remoteStatus.getAttribute("aria-label")).toContain(
-        withTaskDetail ? "1 task with unresolved CI alarms" : "task count unavailable",
-      );
+      const remoteStatus = screen.getByRole("status", { name: /Remote CI\./i });
+      expect(remoteStatus.textContent).toBe("☁ CI —");
+      expect(remoteStatus.getAttribute("aria-label")).toContain("incompatible observation");
+      expect(remoteStatus.getAttribute("aria-label")).not.toContain("task count");
 
       advanceWorkspaceCiDelay();
 

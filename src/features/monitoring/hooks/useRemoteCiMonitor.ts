@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { remoteCiActiveRequestKey } from "../domain/remoteCiMonitorPolicy";
+import { remoteCiWorkspaceKey } from "../domain/remoteCiMonitorPolicy";
 import { observeRemoteMonitor } from "../application/remoteMonitor";
 import { useAppDispatch, useAppSelector } from "../../../store/hooks";
 import {
@@ -16,13 +16,10 @@ import {
 
 export function useRemoteCiMonitor(enabled = true) {
   const dispatch = useAppDispatch();
-  const workspaceRoot = useAppSelector((state) => state.workspace.summary?.root ?? null);
-  const activeRequestKey = useAppSelector((state) =>
-    remoteCiActiveRequestKey(state.workspace.summary),
-  );
+  const workspaceRoot = useAppSelector((state) => remoteCiWorkspaceKey(state.workspace.summary));
   useEffect(() => {
     if (!enabled || !workspaceRoot) return;
-    return observeRemoteMonitor(workspaceRoot, activeRequestKey, {
+    return observeRemoteMonitor(workspaceRoot, workspaceRoot, {
       subscribe: onRemoteCiMonitorSnapshot,
       start: startRemoteCiMonitorScheduler,
       stop: stopRemoteCiMonitorScheduler,
@@ -31,7 +28,7 @@ export function useRemoteCiMonitor(enabled = true) {
         dispatch(remoteCiMonitorIdleDetected(snapshot));
       },
       sweepStarted: () => {
-        dispatch(remoteCiMonitorSweepStarted());
+        dispatch(remoteCiMonitorSweepStarted(workspaceRoot));
       },
       snapshotReceived: (snapshot) => {
         dispatch(remoteCiMonitorSnapshotReceived(snapshot));
@@ -40,5 +37,5 @@ export function useRemoteCiMonitor(enabled = true) {
         dispatch(remoteCiMonitorSweepFinished(result));
       },
     });
-  }, [activeRequestKey, dispatch, enabled, workspaceRoot]);
+  }, [dispatch, enabled, workspaceRoot]);
 }

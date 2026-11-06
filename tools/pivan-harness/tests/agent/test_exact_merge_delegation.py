@@ -1,6 +1,10 @@
 """Retired effects: real persistence/locks/readers with only provider I/O replaced."""
 import copy
 import json
+import io
+import subprocess
+from contextlib import redirect_stdout
+from types import SimpleNamespace
 from pathlib import Path
 from unittest.mock import patch
 
@@ -8,10 +12,14 @@ import pytest
 
 from test_rh_kanban_remote_ci import canonical, mod
 from test_attributed_task_completion import completion_task, public_finalize
+import branch_health
+from branch_health_provider import Provider
+from branch_health_store import Store
 
 
 @pytest.fixture
 def queued(tmp_path, monkeypatch):
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
     task = tmp_path / "epics/E0005-fixture/T1230-fixture"
     task.mkdir(parents=True)
     path = task / "kanban.json"
@@ -25,6 +33,7 @@ def queued(tmp_path, monkeypatch):
     path.write_text(json.dumps(data, indent=2) + "\n")
     pr = {"number": 42, "url": request["pullRequest"]["url"], "state": "OPEN", "headRefName": "feature",
           "headRefOid": request["requiredSha"], "baseRefName": "main", "isDraft": False, "statusCheckRollup": []}
+    monkeypatch.setattr(mod, "_gh_json", lambda *_: pytest.fail("unexpected unmocked provider query"))
     return path, request, pr
 
 
@@ -35,9 +44,19 @@ def control(queued, action="grant", generation=0, **kwargs):
 
 
 def execute(queued, generation=1):
-    path, request, _ = queued
-    return mod.observe_kanban(path, allow_merge=True, request_id=request["requestId"],
-                             expected_head=request["requiredSha"], expected_generation=generation)
+    return mod.observe_workspace_result(queued[0].parents[3], allow_merge=True)
+
+
+def observe_inert_records(root):
+    def query(endpoint):
+        if endpoint == "repos/example/fixture":
+            return {"id": 1, "full_name": "example/fixture"}
+        if endpoint.startswith("repos/example/fixture/branches?"):
+            return []  # Explicitly no protected branches; not a passing CI result.
+        raise AssertionError("unexpected provider query: " + endpoint)
+    provider = Provider(query)
+    with patch.object(branch_health, "Provider", return_value=provider):
+        return mod.observe_workspace_result(root)
 
 
 def stored(queued):
@@ -82,13 +101,12 @@ def test_shared_control_wire_and_unsupported_shape(queued, version):
 def test_every_old_record_inert_after_restart_or_direct_execution(queued, version, state, marker):
     if version: seed(queued, version, state, marker)
     before = queued[0].read_bytes()
-    with patch.object(mod, "pr_view_for_request", return_value=queued[2]), patch.object(mod, "gh_command") as merge:
-        for _ in range(2):
-            with pytest.raises(RuntimeError, match="retired"): execute(queued)
-            report = mod.observe_workspace_result(queued[0].parents[3])
-            assert "delegations" not in report and report["active"] == 1, report
-            assert report["resolved"] == 0 and report["unavailable"] == 0
-        merge.assert_not_called()
+    assert not hasattr(mod, "gh_command")
+    for _ in range(2):
+        with pytest.raises(RuntimeError, match="retired"): execute(queued)
+        report = observe_inert_records(queued[0].parents[3])
+        assert "delegations" not in report and report["schemaVersion"] == 1
+        assert report["summary"]["attention"] == report["summary"]["branches"] == 0
     assert queued[0].read_bytes() == before
 
 
@@ -119,16 +137,20 @@ def test_legacy_inspection_and_authorized_revocation_preserve_history_and_uncert
 
 
 @pytest.mark.parametrize("version", [1, 2])
-def test_provider_confirmed_merged_record_enrolls_base_without_replay(queued, version):
+def test_explicit_merged_enrollment_preserves_old_uncertain_control_without_replay(queued, version):
     wire = seed(queued, version, "executing", True)
+    before = queued[0].read_bytes()
     merged = {**queued[2], "state": "MERGED", "mergedAt": "2026-11-05T00:00:00Z", "mergeCommit": {"oid": "b" * 40}}
-    with patch.object(mod, "pr_view_for_request", return_value=merged), patch.object(mod, "gh_command") as merge:
-        result = mod.observe_kanban(queued[0])
-        merge.assert_not_called()
-    assert result["resolved"] == 1
-    base = stored(queued)["remoteCi"]["activeRequests"][0]
-    assert base["kind"] == "base" and base["requiredSha"] == "b" * 40
-    assert base["mergeDelegation"] == {**wire, "state": "merged"}
+    pr = queued[0].parents[3] / "merged.json"
+    pr.write_text(json.dumps(merged))
+    args = SimpleNamespace(task=queued[0].parent, repo_path=None, repo_label=None, kind="base", pr_json=pr,
+                           registered_at="2026-11-05T00:00:00Z", state="pending")
+    with redirect_stdout(io.StringIO()):
+        assert mod.register_pr_json(args) == 0
+    assert queued[0].read_bytes() == before and not hasattr(mod, "gh_command")
+    assert stored(queued)["remoteCi"]["activeRequests"][0]["mergeDelegation"] == wire
+    contexts = list(Store(queued[0].parents[3]).load()["tasks"].values())
+    assert len(contexts) == 1 and contexts[0]["revision"] == "b" * 40 and contexts[0]["result"] is None
 
 
 @pytest.mark.parametrize("granted", [False, True])
@@ -152,8 +174,7 @@ def test_public_completion_and_observation_preserve_history_not_effect_authority
     assert result.returncode == 0, result.stdout + result.stderr
     completed = stored(queue)
     assert completed["scheduler"] == before["scheduler"] and completed["remoteCi"] == before["remoteCi"]
-    with patch.object(mod, "pr_view_for_request", return_value=queue[2]), patch.object(mod, "gh_command") as merge:
-        observed = mod.observe_workspace_result(workspace)
-        assert observed["active"] == observed["mergePending"] == 1 and "delegations" not in observed
-        merge.assert_not_called()
+    observed = observe_inert_records(workspace)
+    assert "delegations" not in observed and observed["summary"]["attention"] == 0
+    assert not hasattr(mod, "gh_command")
     assert stored(queue) == completed

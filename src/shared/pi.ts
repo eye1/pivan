@@ -18,7 +18,10 @@ export function routePiCommand(text: string): PiCommandAction | null {
 
   switch (cmd) {
     case "ci-notifications-ready":
-      return { type: "rpc", json: JSON.stringify({ type: "ci_notifications_ready" }) };
+      return {
+        type: "error",
+        message: "Task-history CI notifications retired. Inspect protected-branch CI details.",
+      };
     case "model":
       return { type: "rpc", json: JSON.stringify({ type: "get_available_models" }) };
     case "help":

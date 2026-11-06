@@ -32,7 +32,15 @@ proof. No source merge itself installs, upgrades or restarts the operator app.
 
 ## Independent application contract
 
-Native app automation uses `pivan-harness app`, a versioned, allowlisted JSON interface, rather than agent command arguments or private script paths. See [App operational interface](app-operations.md) for the complete caller/effect matrix, wire schema, deadlines, cancellation and installer compatibility. Existing agent commands, help, exits and diagnostics remain supported. Legacy `kanban-remote-ci observe` is fact-only; the app separates observation, explicit session handoff/control production and checked execution over shared domain logic.
+Native app automation uses `pivan-harness app`, a versioned, allowlisted JSON interface, rather than agent command arguments or private script paths. See [App operational interface](app-operations.md) for the complete caller/effect matrix, wire schema, deadlines, cancellation and installer compatibility. Existing agent commands, help, exits and diagnostics remain supported. `kanban-remote-ci observe --workspace <exact-Git-workspace>` is fact-only protected-branch observation; unattended handoff/execution is retired. Checked foreground delivery and explicit legacy inspect/revoke remain separate.
+
+## Protected-branch monitoring enrollment (T1625)
+
+Routine `kanban-remote-ci register` / `register-pr-json`, task PR outcomes and finalizer tails enroll a durable workspace-owned repository plus optional finite task/PR revision context. Their version-1 receipt names `monitoring: "protected-branches"`, repository, association ID, generation and whether registration changed state. It is not hosted coverage, merge approval or task success. Duplicate activity coalesces canonical provider identity; new task activity does not append an indefinite historical alarm.
+
+`kanban-remote-ci observe` accepts `--workspace`, not a task selector. Its explicit version-1 result contains repositories/branches/current revisions, retained failures/history, finite task checked results, summary and diagnostics. Empty enrollment/proof is not passed. State lives under the exact selected workspace Git directory at `pivan-branch-health/state.json`; malformed/unsupported/unavailable identity refuses without resetting evidence. Archival seed is read-only repository input, not retrospective task settlement. See [monitoring ownership](monitoring-workflows.md#protected-branch-health-t1625) for budgets, aliases, persistence and adoption limits.
+
+Explicit saved hosted-CI gates keep their independently provider-bound workflow/per-job requirements. A repository monitoring receipt cannot satisfy them; missing coverage contract refuses even if monitoring enrollment succeeded. Protection discovery never overwrites saved checked-merge setup below. No live migration, notification replay, worker start, install or release follows from source delivery.
 
 ## Exact delayed merge handoff
 

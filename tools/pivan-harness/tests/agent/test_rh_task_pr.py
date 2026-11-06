@@ -8,6 +8,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from test_rh_kanban_remote_ci import canonical, mod as remote
+
 ROOT = Path(__file__).resolve().parents[4]
 HARNESS_ROOT = ROOT / "tools" / "pivan-harness"
 SCRIPT = HARNESS_ROOT / "runtime" / "agent" / "rh-task-pr.sh"
@@ -81,6 +83,9 @@ class TaskPrTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(prefix="pivan task pr ")
         self.root = Path(self.tmp.name)
+        self.workspace = self.root / 'workspace'
+        self.workspace.mkdir()
+        subprocess.run(['git', 'init', '-q', str(self.workspace)], check=True, capture_output=True)
         self.repo = self.root / "source repo with spaces"
         self.repo.mkdir()
         self.git("init", "-b", "main")
@@ -125,9 +130,11 @@ class TaskPrTest(unittest.TestCase):
         return sum(call["args"][:2] == ["pr", "create"] for call in self.calls())
 
     def task(self, metadata=None):
-        task = self.root / "epics" / "E0007-fixture" / "T0961-task-pr"
+        task = self.workspace / "epics" / "E0007-fixture" / "T0961-task-pr"
         task.mkdir(parents=True, exist_ok=True)
-        (task / "kanban.json").write_text(json.dumps(metadata or {}) + "\n")
+        value = canonical()
+        value.update(metadata or {})
+        (task / "kanban.json").write_text(json.dumps(value) + "\n")
         (task / "checklist.md").write_text("## Status: 🟡 In progress\n")
         return task
 
@@ -197,7 +204,7 @@ class TaskPrTest(unittest.TestCase):
             result = self.run_helper("--repo", str(self.repo), "--title", "helper", "--body-file", body.name,
                                      *task_arg, cwd=self.root)
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn("WARNING:", result.stderr)
+            self.assertIn('"monitoring": "protected-branches"', result.stdout)
         create = next(c["args"] for c in self.calls() if c["args"][:2] == ["pr", "create"])
         self.assertEqual(create[create.index("--body-file") + 1], str(body.resolve()))
         self.assertEqual(self.create_count(), 1)
@@ -279,7 +286,7 @@ class TaskPrTest(unittest.TestCase):
                 self.assertEqual(self.create_count(), before + 1)
                 self.assertRegex(result.stderr, "inspect|Inspect")
 
-    def test_non_kanban_and_recognized_skip_warn_after_existing_or_created_metadata(self):
+    def test_non_kanban_warns_but_ordinary_activity_enrolls_after_pr_metadata(self):
         for existing in ["0", "1"]:
             for kanban in [False, True]:
                 task = self.task()
@@ -289,8 +296,11 @@ class TaskPrTest(unittest.TestCase):
                                          env={**self.env, "GH_EXISTING": existing})
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertIn(f"{REPO_URL}/pull/42", result.stdout)
-                self.assertIn("WARNING:", result.stderr)
-                self.assertIn("not enrolled/unavailable" if kanban else "Kanban-only", result.stderr)
+                if kanban:
+                    self.assertIn('"monitoring": "protected-branches"', result.stdout)
+                    self.assertNotIn('remoteCi', json.loads((task / 'kanban.json').read_text()))
+                else:
+                    self.assertIn('Kanban-only', result.stderr)
                 Path(str(self.log) + ".created").unlink(missing_ok=True)
 
     def test_registration_bad_outputs_and_nonzero_remain_partial_failure(self):
@@ -331,7 +341,7 @@ class TaskPrTest(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("explicit hosted-CI gate", result.stderr)
 
-    def test_real_enrolled_registration_and_existing_contract_are_preserved(self):
+    def test_real_durable_enrollment_and_receipt_survive_workflow_file_removal(self):
         task = self.task({
             "schemaVersion": 1, "modeType": "Dispatcher-managed", "autonomyLevel": "A3",
             "ownerSession": None, "lastUpdated": "2026-09-21T09:00:00Z",
@@ -346,18 +356,45 @@ class TaskPrTest(unittest.TestCase):
         workflow.parent.mkdir(parents=True)
         workflow.write_text("name: CI\non: push\n")
         env = {**self.env, "GH_EXISTING": "1", "GH_PR_STATE": "MERGED"}
+        original = (task / 'kanban.json').read_bytes()
+        keys = None
         for _ in range(2):
             result = self.run_helper("--repo", str(self.repo), "--task", str(task), "--title", "helper", env=env)
             self.assertEqual(result.returncode, 0, result.stderr)
-            metadata = json.loads((task / "kanban.json").read_text())
-            requests = metadata["remoteCi"]["activeRequests"]
-            self.assertEqual(len(requests), 1)
-            self.assertEqual(requests[0]["pullRequest"]["number"], 43)
+            self.assertEqual((task / 'kanban.json').read_bytes(), original)
+            state = json.loads((self.workspace / '.git/pivan-branch-health/state.json').read_text())
+            self.assertEqual(list(state['repositories']), ['eye1/pivan'])
+            contexts = list(state['tasks'].values())
+            self.assertEqual(len(contexts), 1)
+            self.assertEqual(contexts[0]['pr'], 43)
+            self.assertIsNone(contexts[0]['result'])
+            if keys is not None: self.assertEqual(list(state['tasks']), keys)
+            keys = list(state['tasks'])
             workflow.unlink(missing_ok=True)
-        success = dict(changed=False, kanban=str(task / "kanban.json"), requestId=requests[0]["requestId"])
+        success = dict(schemaVersion=1, monitoring='protected-branches', repository='eye1/pivan',
+                       associationId=keys[0], generation=state['generation'], changed=False,
+                       kanban=str(task / 'kanban.json'))
         self.fake_registrar(json.dumps([success]))
         result = self.run_helper("--repo", str(self.repo), "--task", str(task), env=env)
         self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_legacy_receipt_still_requires_authoritative_pr_identity(self):
+        task = self.task()
+        request = remote.build_request(kanban_path=task / 'kanban.json', owner='eye1', name='pivan',
+            repo_label='pivan', kind='feature', workflow={'name':'CI','path':'.github/workflows/ci.yaml','id':None},
+            required_checks=[], target_branch='task/quoted-path', target_ref='refs/heads/task/quoted-path',
+            required_sha='a' * 40, pull_request={'number':43,'url':f'{REPO_URL}/pull/43'},
+            registered_at='2026-09-21T09:00:00Z', state='pending')
+        metadata = json.loads((task / 'kanban.json').read_text())
+        metadata['remoteCi'] = {'activeRequests':[request], 'runHistory':[]}
+        (task / 'kanban.json').write_text(json.dumps(metadata))
+        requests = metadata['remoteCi']['activeRequests']
+        success = dict(changed=False, kanban=str(task / 'kanban.json'), requestId=request['requestId'])
+        env = {**self.env, 'GH_EXISTING':'1', 'GH_PR_STATE':'MERGED'}
+        self.fake_registrar(json.dumps([success]))
+        authoritative = {**self.pr(), 'number':43, 'url':f'{REPO_URL}/pull/43', 'headRefOid':'a' * 40}
+        self.assertIsNone(outcomes.registration_result([success], authoritative, task, self.repo))
+        Path(str(self.log) + '.created').write_text('43')  # Provider fixture already has the matching OPEN PR.
         original = dict(requests[0])
         for field, wrong in [("requiredSha", "wrong"), ("kind", "base"), ("targetBranch", "other"),
                              ("pullRequest", {"number": 42, "url": f"{REPO_URL}/pull/42"}),

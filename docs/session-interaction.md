@@ -46,25 +46,17 @@ it does not change native prompt matching or credential semantics.
 
 ## Remote CI notification readiness (T1041)
 
-In the exact implementation session, `/ci-notifications-ready` explicitly asserts
-that the conversation is not awaiting your answer and may receive remote-CI failure
-context at its current history position. Pivan intercepts the command: it is not a
-model message, task approval, repair request or global opt-in. It requires verified
-scheduler/session provenance, a quiet native/RPC state and no active question.
+Retired by T1625. `/ci-notifications-ready` and stale readiness/control routes
+refuse new effects; protected-branch observations do not resume historical sessions
+or send task-history prompts. The candidate/executor/storage worker is removed,
+while existing ledgers, claims, receipts and uncertain effects remain untouched,
+without replay or a rollback claim. Retained historical-session safety adapters do
+not revive delivery. See [monitoring compatibility](monitoring-workflows.md#remote-failure-notifications-t1041).
 
-Readiness persists with the history fingerprint and retained name. It is consumed
-atomically with one delivery claim, and any conversation change also invalidates it.
-After inspecting the current history position, issue the command again only if it
-is safe. A fresh assertion retires an old resume reservation, never a delivery receipt. Idle, Done, empty queues and unrecognized prose never imply
-readiness. Ambiguous/legacy histories can remain queued indefinitely. Notification
-acceptance changes history; future delivery attempts need fresh readiness.
-
-Closed ready sessions can resume their exact existing file in the background with
-no UI navigation. Notification turns cannot approve/start successors, reopen tasks
-or run automatic repairs. Rejected/uncertain deliveries are retained rather than
-blindly retried. See [monitoring workflows](monitoring-workflows.md#remote-failure-notifications-t1041)
-for persistence, failure handling and evidence limits. The existing explicit repair
-button and ordinary Resume suppression remain unchanged.
+Old installed participants can still hold prior effects until separately authorized
+matching adoption. Source delivery does not install/restart the operator app, alter
+history or grant repair/Start/successor consent. Explicit repair and ordinary Resume
+retain their independent native gates.
 
 ## Questionnaire detection allocation cost (T1239)
 
