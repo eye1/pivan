@@ -48,11 +48,9 @@ export function CockpitTimingBreakdown({
   activity = false,
   partial = false,
   messagesUnavailable = false,
-  heading,
   legendPercentages = true,
 }: {
   legendPercentages?: boolean;
-  heading?: string;
   activity?: boolean;
   partial?: boolean;
   messagesUnavailable?: boolean;
@@ -199,7 +197,6 @@ export function CockpitTimingBreakdown({
       className="cockpit-timing"
       aria-label={activity ? "Activity timing breakdown" : "Timing breakdown"}
     >
-      {heading && <p className="cockpit-timing-heading">{heading}</p>}
       <div className="cockpit-timing-chart" tabIndex={0} aria-describedby={descriptionId}>
         <span id={descriptionId} className="cockpit-timing-description">
           {chartBasis} {shares ? "" : "No valid positive breakdown to draw."}
@@ -294,7 +291,6 @@ export function CockpitTimingBreakdown({
         )),
         document.body,
       )}
-      {partial && <p className="cockpit-timing-coverage">Partial coverage · some output unsplit</p>}
       {/* Keep the compact note row mounted so live discrepancies do not move adjacent widgets. */}
       <p className="cockpit-timing-note" aria-hidden={mismatch ? undefined : true}>
         {mismatch}

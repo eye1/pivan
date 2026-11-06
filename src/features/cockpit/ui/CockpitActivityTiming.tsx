@@ -21,7 +21,6 @@ export function CockpitActivityTiming({
       <CockpitTimingBreakdown
         activity
         legendPercentages={false}
-        heading="Activity timing"
         totals={activity.totals}
         partial={activity.partial}
         messagesUnavailable={activity.messagesUnavailable}

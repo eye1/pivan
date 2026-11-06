@@ -29,14 +29,17 @@ it("renders adjacent peer charts inside one summary with the same sampled Total 
   const original = within(screen.getByLabelText("Timing breakdown"));
   const activityRegion = screen.getByLabelText("Activity timing");
   const activity = within(activityRegion);
-  const layout = document.querySelector(".cockpit-call-statistics-layout")!;
+  const layout = document.querySelector<HTMLElement>(".cockpit-call-statistics-layout")!;
   expect(layout.children[1]).toBe(screen.getByLabelText("Timing breakdown"));
   expect(layout.children[2]).toBe(activityRegion);
   expect(layout.children[3]).toBe(screen.getByLabelText("Context composition"));
   expect(document.querySelectorAll(".cockpit-session-widget")).toHaveLength(1);
-  expect(
-    Array.from(layout.querySelectorAll(".cockpit-timing-heading"), (node) => node.textContent),
-  ).toEqual(["Session timing", "Activity timing"]);
+  expect(layout.querySelector(".cockpit-timing-heading, .cockpit-timing-coverage")).toBeNull();
+  expect(within(layout).queryByText("Session timing")).toBeNull();
+  expect(within(layout).queryByText("Activity timing")).toBeNull();
+  for (const chart of layout.querySelectorAll<HTMLElement>(".cockpit-timing-chart")) {
+    expect(chart).toHaveAccessibleDescription(/Partial coverage: unsplit output/);
+  }
   expect(original.getByText("Model wait").nextElementSibling?.textContent).toBe("30s");
   expect(original.getByText("Model stream").nextElementSibling?.textContent).toBe("30s");
   for (const chart of [original, activity])
@@ -53,7 +56,7 @@ it("renders adjacent peer charts inside one summary with the same sampled Total 
     ["Unknown", "25s"],
   ])
     expect(activity.getByText(name).nextElementSibling?.textContent).toBe(value);
-  expect(activity.getByText("Partial coverage · some output unsplit")).toBeVisible();
+  expect(within(layout).queryByText("Partial coverage · some output unsplit")).toBeNull();
   fireEvent.focus(activity.getByText("Tools").parentElement!);
   expect(screen.getByRole("tooltip")).toHaveTextContent("Tools · 15s (15.0%)");
   expect(screen.getByRole("tooltip")).toHaveTextContent(
@@ -72,6 +75,10 @@ it("uses lower-bound common coverage and unavailable Messages for coarse legacy,
   fireEvent.focus(screen.getByText("Unknown").parentElement!);
   expect(screen.getByRole("tooltip")).toHaveTextContent("Unknown · 55s (55.0%)");
   expect(screen.getByText("Messages").nextElementSibling).toHaveTextContent("—");
+  expect(document.querySelector(".cockpit-timing-chart")).toHaveAccessibleDescription(
+    /Partial coverage: unsplit output/,
+  );
+  expect(screen.queryByText("Partial coverage · some output unsplit")).toBeNull();
   expect(document.querySelector('.cockpit-timing-slice[data-timing-category="stream"]')).toBeNull();
 });
 it("does not draw plausible geometry from corrupt fine coverage", () => {
