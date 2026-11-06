@@ -317,19 +317,19 @@ describe("session statistics scalar projection", () => {
       </>
     );
     const view = render(renderBoth(first));
-    expect(metric("Output")).toBe("~100.0 tok/s");
+    expect(metric("Output")).toBe("100 tok/s");
     expect(screen.queryByText(/^Last /)).toBeNull();
     const waiting = publish(2, "waiting", 100, 1000, 1);
     view.rerender(renderBoth(waiting));
-    expect(metric("Output")).toBe("~100.0 tok/s");
+    expect(metric("Output")).toBe("100 tok/s");
     // Equal token counts over 1s and 9s: ratio of sums = 20, not mean rates ~55.6 or last ~11.1.
     const completed = publish(3, "idle", 200, 10000, 2);
     view.rerender(renderBoth(completed));
-    expect(metric("Output")).toBe("~20.0 tok/s");
+    expect(metric("Output")).toBe("20 tok/s");
     expect(document.querySelector(".pi-response-measurements")).toBeNull();
     const before = structuredClone(completed);
     view.rerender(renderBoth(completed, false));
-    expect(metric("Output")).toBe("~20.0 tok/s");
+    expect(metric("Output")).toBe("20 tok/s");
     view.rerender(renderBoth(completed));
     expect(completed).toEqual(before);
     expect(selectPiResponseMeasurementForSession(store.getState(), "weighted")).toBe(completed);
@@ -480,10 +480,41 @@ describe("matched text-stream delivery projection", () => {
     expect(metric("Output")).toBe("—");
     expect(metric("Avg first")).toBe("1.3s");
   });
+  it.each([
+    [0, "0"],
+    [2, "0"],
+    [505, "101"],
+    [507, "101"],
+    [508, "102"],
+    [509, "102"],
+    [5000, "1000"],
+  ])("rounds Live for %i tokens over five seconds", (tokens, expected) => {
+    const m = measurementFixture({
+      outputElapsedMs: 5000,
+      samples: [
+        { atMs: 0, tokens: 0 },
+        { atMs: 5000, tokens },
+      ],
+    });
+    expect(texts(m)[0]).toBe(`Live ${expected} tok/s`);
+  });
+  it.each([
+    [1, "1"],
+    [203, "102"],
+  ])("rounds Live positive half ties upward", (tokens, expected) => {
+    const m = measurementFixture({
+      outputElapsedMs: 2000,
+      samples: [
+        { atMs: 0, tokens: 0 },
+        { atMs: 2000, tokens },
+      ],
+    });
+    expect(texts(m)[0]).toBe(`Live ${expected} tok/s`);
+  });
   it("separates eligible output time from First/wait and ages only the current output window", () => {
     const m = measurementFixture();
-    expect(texts(m)).toEqual(["Live ~36 tok/s", "First 2.0s"]);
-    expect(texts(m, 6000)).toEqual(["Live ~0 tok/s", "First 2.0s"]);
+    expect(texts(m)).toEqual(["Live 36 tok/s", "First 2.0s"]);
+    expect(texts(m, 6000)).toEqual(["Live 0 tok/s", "First 2.0s"]);
     for (const now of [900, 62000]) expect(texts(m, now)).toEqual(["First 2.0s"]);
     const thinking = measurementFixture({
       phase: "streaming",
@@ -497,7 +528,7 @@ describe("matched text-stream delivery projection", () => {
     expect(texts(thinking, 2000)).toEqual(["Wait 5.5s"]);
     expect(labels(thinking)[0].title).toContain("first text");
     const delayed = { ...m, elapsedMs: 14500, firstMs: 12000, lastMs: 14000 };
-    expect(texts(delayed)).toEqual(["Live ~36 tok/s", "First 12.0s"]);
+    expect(texts(delayed)).toEqual(["Live 36 tok/s", "First 12.0s"]);
     for (const lastMs of [null, 0, 1500])
       expect(labels({ ...m, lastMs }).some((s) => `${s.text} ${s.title}`.includes("Gap"))).toBe(
         false,
@@ -541,11 +572,8 @@ describe("matched text-stream delivery projection", () => {
             ],
           }),
         ),
-      ).toEqual(["Live ~0 tok/s", "First 2.0s"]);
-    expect(texts(measurementFixture({ completed: null }))).toEqual([
-      "Live ~36 tok/s",
-      "First 2.0s",
-    ]);
+      ).toEqual(["Live 0 tok/s", "First 2.0s"]);
+    expect(texts(measurementFixture({ completed: null }))).toEqual(["Live 36 tok/s", "First 2.0s"]);
     expect(texts(measurementFixture({ samples: [] }))).toEqual(["First 2.0s"]);
     expect(
       texts(
@@ -647,12 +675,12 @@ describe("matched text-stream delivery projection", () => {
         measurement={{ measurement: measurementFixture(), receivedAt: 1000 }}
       />,
     );
-    expect(screen.getByText("Live ~36 tok/s")).toBeTruthy();
+    expect(screen.getByText("Live 36 tok/s")).toBeTruthy();
     expect(screen.queryByText(/^Last /)).toBeNull();
     for (const text of ["fixture/model", "Think: high", "Elapsed 5s"])
       expect(screen.getByText(text)).toBeTruthy();
     act(() => vi.advanceTimersByTime(5000));
-    expect(screen.getByText("Live ~0 tok/s")).toBeTruthy();
+    expect(screen.getByText("Live 0 tok/s")).toBeTruthy();
     expect(screen.queryByText(/^Gap /)).toBeNull();
     for (const phase of ["tools", "idle", "waiting", "streaming"] as const) {
       view.rerender(
@@ -668,7 +696,7 @@ describe("matched text-stream delivery projection", () => {
         />,
       );
       if (phase === "streaming") {
-        expect(screen.getByText("Live ~36 tok/s")).toBeTruthy();
+        expect(screen.getByText("Live 36 tok/s")).toBeTruthy();
         expect(screen.queryByText(/^Last /)).toBeNull();
       } else {
         expect(screen.queryByText(/^Live /)).toBeNull();

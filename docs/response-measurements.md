@@ -25,7 +25,7 @@ versus zero semantics change. Numeric updates do not announce help on every tick
   emits `turn_start` before request preparation; this is the observation start.
   Assistant `message_start` may occur only when provider streaming starts and is
   used for correlation, **not** to discard first-output wait.
-- `Live ~N tok/s` counts only matching `text_delta` text using offline
+- `Live N tok/s` counts only matching `text_delta` text using offline
   cl100k BPE (`tiktoken-rs` 0.7, MIT). Its bundled vocabulary requires no runtime
   downloads. Different model tokenizers, hidden reasoning and fixed-block boundaries
   mean this is an approximation, never an exact provider token counter. Only one
@@ -188,7 +188,7 @@ attempts. Finalization replaces active output exactly once; late provider usage
 cannot alter it. Missing/malformed boundaries, unmatched native generations,
 partial unsplit timing and nonpositive stream time make Output unavailable, rather
 than silently keeping only successful calls or inventing zeros. A known zero token
-count over positive matching stream time renders `~0.0 tok/s`. Billing, First, Live
+count over positive matching stream time renders `0 tok/s`. Billing, First, Live
 and legacy successful text-rate counters remain independent.
 
 The timing owner binds comparable empty native coverage before output begins.
