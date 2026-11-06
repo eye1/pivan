@@ -32,6 +32,8 @@
         "src/storage_usage/scan/incremental/tests.rs",
         "src/storage_usage/scan/incremental/roots/tests.rs",
         "src/storage_usage/scan/incremental/roots/tests/recovery.rs",
+        "src/storage_usage/scan/incremental/roots/tests/invalidation.rs",
+        "src/storage_usage/scan/incremental/roots/tests/owner_invalidation.rs",
         "src/storage_usage/scan/incremental/roots/tests/diagnostics.rs",
         "src/storage_usage/scan/incremental/roots/tests/checkpoints.rs",
         "src/storage_usage/scan/incremental/roots/cache/tests.rs",

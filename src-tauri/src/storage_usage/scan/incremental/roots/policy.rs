@@ -42,7 +42,9 @@ impl Policy {
             }
             Life::Unknown => (), // missing hints are not evidence of a reopen
         }
-        self.dirty = matches!(life, Life::Active);
+        // Lifecycle hints can add work, never consume an independent content
+        // invalidation. Only a completed measurement clears that obligation.
+        self.dirty |= matches!(life, Life::Active);
         self.life = life;
     }
     pub(super) fn age(&self) -> i64 {

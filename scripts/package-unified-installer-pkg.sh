@@ -22,6 +22,9 @@ HARNESS_LAUNCHER="/usr/local/bin/pivan-harness"
 APP_SIGN_IDENTITY="${PIVAN_CODESIGN_IDENTITY:-}"
 INSTALLER_SIGN_IDENTITY="${PIVAN_INSTALLER_SIGN_IDENTITY:-}"
 NO_SIGN=0
+UNSIGNED_INSTALLER=0
+EXPLICIT_INSTALLER_SIGN=0
+EXPLICIT_NO_SIGN=0
 SKIP_BUILD=0
 DRY_RUN=0
 PRINT_CONFIG=0
@@ -44,6 +47,8 @@ Options:
   --app-install-dir DIR      Absolute app install directory (default: /Applications)
   --sign-app IDENTITY        Codesign the installed app with this identity
   --sign-installer IDENTITY  Sign the installer PKG with this identity (defaults to --sign-app)
+  --unsigned-installer       Keep app signing; ignore installer identity from environment
+                             Requires app identity; conflicts with --sign-installer/--no-sign
   --no-sign                  Do not sign the app or installer package
   --skip-build               Reuse an existing target/release app bundle via install-prod.sh
   --dry-run                  Print config, check required tools, and run setup dry-run
@@ -66,8 +71,8 @@ Notes:
   - System Pi is optional and never installed by the prerequisite setup; GUI RPC
     uses Pivan's bundled pinned Pi by default. Install Pi manually if you need
     the terminal command for development or PIVAN_PI_RPC_SOURCE=system testing.
-  - When signing is enabled and no installer identity is supplied, the installer
-    signing identity defaults to the app signing identity.
+  - Unless --unsigned-installer is selected, when signing is enabled and no
+    installer identity is supplied, it defaults to the app signing identity.
   - Public no-warning distribution still requires Developer ID Application signing,
     Developer ID Installer signing, notarization/stapling, and explicit release approval.
   - This script never creates tags, GitHub releases, uploads, or notarization tickets.
@@ -114,10 +119,16 @@ while [ $# -gt 0 ]; do
     --sign-installer)
       if [ $# -lt 2 ]; then echo "--sign-installer requires a value" >&2; exit 2; fi
       INSTALLER_SIGN_IDENTITY="$2"
+      EXPLICIT_INSTALLER_SIGN=1
       NO_SIGN=0
       shift 2
       ;;
+    --unsigned-installer)
+      UNSIGNED_INSTALLER=1
+      shift
+      ;;
     --no-sign)
+      EXPLICIT_NO_SIGN=1
       APP_SIGN_IDENTITY=""
       INSTALLER_SIGN_IDENTITY=""
       NO_SIGN=1
@@ -153,7 +164,17 @@ case "$APP_INSTALL_DIR" in
 esac
 
 resolve_signing_identities() {
-  if [ "$NO_SIGN" -eq 1 ]; then
+  if [ "$UNSIGNED_INSTALLER" -eq 1 ]; then
+    if [ "$EXPLICIT_INSTALLER_SIGN" -eq 1 ] || [ "$EXPLICIT_NO_SIGN" -eq 1 ]; then
+      echo "--unsigned-installer conflicts with --sign-installer and --no-sign (any order)" >&2
+      exit 2
+    fi
+    if [ -z "$APP_SIGN_IDENTITY" ]; then
+      echo "--unsigned-installer requires --sign-app or PIVAN_CODESIGN_IDENTITY" >&2
+      exit 2
+    fi
+    INSTALLER_SIGN_IDENTITY=""
+  elif [ "$NO_SIGN" -eq 1 ]; then
     APP_SIGN_IDENTITY=""
     INSTALLER_SIGN_IDENTITY=""
   elif [ -z "$INSTALLER_SIGN_IDENTITY" ] && [ -n "$APP_SIGN_IDENTITY" ]; then
@@ -202,6 +223,7 @@ print_config() {
   echo "app_sign_identity=${APP_SIGN_IDENTITY:-<none>}"
   echo "installer_sign_identity=${INSTALLER_SIGN_IDENTITY:-<none>}"
   echo "no_sign=$NO_SIGN"
+  echo "unsigned_installer=$UNSIGNED_INSTALLER"
   echo "arch_label=$ARCH_LABEL"
   echo "setup_script=scripts/pivan_prereq_setup.sh"
 }

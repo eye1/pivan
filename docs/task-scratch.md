@@ -112,6 +112,17 @@ Names are fallback evidence, never a task record, ownership receipt or deletion 
 
 Scheduled scratch traversal may add only the owner-write bit to an already opened, identity-verified same-user read-only directory, so owned copied-package probes with `0555` parents and `0444` files can expire. This is preparation under existing exact disposal authority, not a chmod-on-EACCES retry: regular files are never made writable, aliases are not followed, and mount/replacement checks remain. Foreign ownership, attached ACLs (including Linux default ACLs), filesystem flags, special mode bits or unavailable protection inspection refuse preparation; no ACL/flag clearing or privilege fallback exists. Earlier removals or prepared directories can survive a later failure: reports stay failed/partial, not rolled back or fully reclaimed. Siblings continue and only the next ordinary hourly opportunity may reconsider surviving resources under fresh proof. A missing/replaced category marker or invalid content still refuses early category deletion; failure never grants reclassification. Shared manual/legacy cleanup and worktree-residual traversal do not opt into permission preparation.
 
+Before scratch recursive effects, cleanup advances/fsyncs the freshly pinned
+canonical task scratch root's mtime under the existing exclusive task-inode lease
+(T1645). This is a measurement dirty hint for storage, not eligibility, an effect
+journal or proof of removed bytes. Same-owner/no-follow/protection checks refuse
+rather than relaxing permissions for the hint. It covers nested partial mutation
+with surviving directories and interrupted/lost replies before later sweep phases.
+Storage only briefly observes a shared task lease at sample start/commit, never
+across traversal; busy coverage retains prior facts. The saved root stamp survives
+cache/restart comparison without consuming truncated reports. Cleanup failure stays
+failed and its original evidence remains; source rollback cannot restore data.
+
 **Physical worktrees:** bounded configured-root and verified-primary registration inventory is physical-first, not reconstructed from mutable branch metadata. Exclusive receipts bind exact workspace/epic/task/target identity. Verify nonprimary target, selected primary/common-Git/admin/receipt/target/ancestor identities at the effect boundary. Missing, foreign, replaced or nonexclusive ownership retains; never silently adopt it. Multiple receipt-owned targets for one task remain independent. Inventory caps remain 256 parents/primaries, 4,096 entries per namespace/registration directory and 16,384 combined observations; incomplete inventories preserve their targets. Diagnostics retain at most 128 details plus omissions.
 
 Removal uses guarded `git worktree remove --force --force -- <verified-absolute-target>`, preserving refs. The scheduled-only repeated force handles Git's worktree lock; it is not a manual-removal exception. A started-effect journal retains exact physical identity independently of report eviction. Retry requires the original surviving inode/admin/receipt/ancestor binding, not a replacement. Where Git removed only the `.git` link, reconstruct it exclusively inside that same proven inode before Git removal. Where registration/receipt are gone but the original journal-bound directory remains, existing pinned no-follow residual traversal may remove only that exact residual; no arbitrary recursive deletion or blanket prune.

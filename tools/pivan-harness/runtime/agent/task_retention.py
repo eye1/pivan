@@ -16,6 +16,7 @@ import signal
 import stat
 import subprocess
 import sys
+import time
 import uuid
 
 from task_resource_fence import (AdmissionBusy, admission, maintenance, state_directory,
@@ -269,7 +270,34 @@ def live_use(root, task, resources, app_pid=None):
     return None
 
 
-def remove_scratch(root, scratch, expected, ancestors, safety, *, before_remove=None, entry=None):
+def invalidate_scratch_measurement(root, scratch, expected, safety):
+    """Dirty the existing root stamp before effects, under the task EX lease.
+
+    Storage samples observe that lease only at start/commit. This metadata hint
+    survives partial mutation/lost replies and old cache slots without a journal,
+    report replay, byte subtraction or an end-of-sweep notification.
+    """
+    current, _ = scratch_preflight(root, scratch, safety)
+    if not identities.same(current, expected):
+        raise ValueError("scratch measurement root replaced before effect")
+    fd = os.open(scratch, DIRECTORY_FLAGS)
+    try:
+        if not identities.descriptor_matches(expected, fd):
+            raise ValueError("scratch measurement root changed before effect")
+        info = os.fstat(fd)
+        if (info.st_uid != os.geteuid() or getattr(info, "st_flags", 0)
+                or info.st_mode & (stat.S_ISUID | stat.S_ISGID | stat.S_ISVTX)
+                or safety.directory_has_acl(fd)):
+            raise ValueError("protected/foreign scratch measurement root; preserve")
+        # Advance even on clock rollback/coarse clocks. Never relax permissions.
+        os.utime(fd, ns=(info.st_atime_ns, max(time.time_ns(), info.st_mtime_ns + 1)))
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def remove_scratch(root, scratch, expected, ancestors, safety, *, before_remove=None, entry=None,
+                   measurement_root=None):
     descriptors = []
     try:
         fd = os.open(root, DIRECTORY_FLAGS)
@@ -304,6 +332,14 @@ def remove_scratch(root, scratch, expected, ancestors, safety, *, before_remove=
             target, target_identity = name, [info.st_dev, info.st_ino]
         else:
             target, target_identity = scratch.name, [current.st_dev, current.st_ino]
+        if measurement_root is not None:
+            if scratch == measurement_root:
+                measurement_identity = expected
+            elif scratch == measurement_root / "disposable":
+                measurement_identity = ancestors[len(measurement_root.relative_to(root).parts)]
+            else:
+                raise ValueError("scratch measurement root outside admitted effect")
+            invalidate_scratch_measurement(root, measurement_root, measurement_identity, safety)
         safety.remove_tree_at(fd, target, current.st_dev,
                               allow_repository_markers=True, allow_special_entries=True,
                               expected_identity=target_identity,
@@ -476,7 +512,8 @@ def apply_candidate(root, root_fd, fd, ledger, row, record, now, app_pid, parent
         ledger["reports"] = (ledger["reports"] + [{"at": iso(now), "task": row["task"], "state": "started", "resource": str(scratch)[:512]}])[-REPORT_LIMIT:]
         persist(fd, ledger)
         mutation_started = True
-        remove_scratch(root, scratch, *scratch_proof, safety, before_remove=recheck, entry=entry)
+        remove_scratch(root, scratch, *scratch_proof, safety, before_remove=recheck, entry=entry,
+                       measurement_root=task_scratch_path(task, root))
         row.update(state="deleted", reason="expired canonical " + ("disposable category" if category else "scratch entry" if entry else "scratch") + " removed independently of activity/content")
     except (OSError, ValueError, RuntimeError, TypeError, KeyError, subprocess.SubprocessError) as exc:
         row.update(state="failed" if mutation_started else "skipped", reason=str(exc)[:500])

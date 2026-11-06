@@ -101,7 +101,7 @@ python3 scripts/release_full.py cut --version "$VERSION" --task "$TASK_ID" --exe
 
 The cut helper requires clean input and performs fragment/version checks. Commit any reviewed task fragment before the cut; do not bypass its clean-tree gate. It updates version mirrors, promotes required fragments into `release-notes/releases/<version>.md`, refreshes the index and deletes consumed fragments. Preserve migration warnings; optional no-note fragments are not shipped.
 
-**Exclude release-only tickets during post-cut review.** The current helper also inserts a `- TNNNN — Cut Pivan ...` entry automatically. Before committing, remove that generated release-ticket bullet and its nested Technical/Risk lines from the new per-version notes. Remove any promoted entry that describes only routine release execution, but retain genuine product/tooling/policy changes and their migration warnings. Do not create a required fragment for the release ticket itself or rewrite historical releases. Verify the reviewed version notes and final GitHub release body contain no release-only ticket entries; `release-body` reads those reviewed notes. Signing caveats still belong in the release body's dedicated signing section.
+**Exclude release-only tickets during post-cut review.** The helper does not generate a cut-ticket note; the task ID remains required provenance, not a product change. Required fragments are promoted unchanged; optional no-note fragments remain unconsumed. With no required fragments, the new version notes explicitly state that there are no release-note changes. Review any promoted entry describing only routine release execution, but retain genuine product/tooling/policy changes and their migration warnings. Do not create a required fragment for the release ticket itself or rewrite historical releases. Verify the reviewed version notes and final GitHub release body contain no release-only ticket entries; `release-body` reads those reviewed notes. Signing caveats still belong in the release body's dedicated signing section.
 
 Review/commit the metadata diff, sync the feature branch with main, run version/fragment sanity checks, push, open a task-linked PR and merge only through the normal checked path. Local CI suites are not prerequisites for this routine cut or its PR publication. All applicable required hosted checks must succeed for the exact current release PR head before merge; preserve known-failure and independent merge gates. After confirmed merge, fetch and fast-forward **clean canonical main**, record its new `RELEASE_SHA`, and verify `HEAD == origin/main == RELEASE_SHA`. Register exact merged/base evidence through the existing task-linked remote-CI path without waiting for hosted success. If main moves after recording the release source, stop and re-evaluate the new source/version and applicable safety evidence; do not quietly build or tag different code.
 
@@ -113,42 +113,32 @@ From clean canonical main at the recorded `RELEASE_SHA`, with absolute task scra
 RELEASE_REPO="$(pwd -P)"
 IDENTITY='B1D2DCD7085F88489524026A29D2880481EF40C6'
 case "$(uname -m)" in arm64) ARCH=aarch64 ;; x86_64) ARCH=x64 ;; *) exit 1 ;; esac
-PKG="$PIVAN_TASK_SCRATCH/Install.Pivan_${VERSION}_${ARCH}.pkg"
-PAYLOAD="$RELEASE_REPO/tmp/unified-installer-pkg/payload"
+RELEASE_DISPOSABLE="$(pivan-harness task-scratch path "$PIVAN_TASK_PATH" --category disposable --create)"
+PKG="$RELEASE_DISPOSABLE/Install.Pivan_${VERSION}_${ARCH}.pkg"
 SCRIPTS="$RELEASE_REPO/tmp/unified-installer-pkg/scripts"
-APP="$PAYLOAD/Applications/Pivan.app"
 
 scripts/prepare_dev_checkout.sh
 ./build-prod.sh --bundles app
-scripts/package-unified-installer-pkg.sh --skip-build --no-sign \
-  --pkg-path "$PIVAN_TASK_SCRATCH/staging-only-unsigned.pkg"
-codesign --force --deep --options runtime --sign "$IDENTITY" "$APP"
-codesign --verify --deep --strict "$APP"
-pkgbuild --root "$PAYLOAD" --scripts "$SCRIPTS" \
-  --identifier com.pivan.installer --version "$VERSION" \
-  --install-location / --ownership recommended "$PKG"
+scripts/package-unified-installer-pkg.sh --skip-build \
+  --sign-app "$IDENTITY" --unsigned-installer --pkg-path "$PKG"
 ```
 
-**Stop at any failed command; never continue to packaging/publication after a failure.** Confirm `VERSION` equals canonical `package.json` before this block. The preparation step installs only checkout build dependencies; `--bundles app` avoids DMG/Finder flows. The package helper stages its app internally without changing the installed application. Do not set an installed-app destination or run the package's scripts yourself.
+**Stop at any failed command; never continue to packaging/publication after a failure.** Confirm `VERSION` equals canonical `package.json` before this block. The preparation step installs only checkout build dependencies; `--bundles app` avoids DMG/Finder flows. The package helper stages its app internally without changing the installed application. Its fixed checkout-local `tmp/unified-installer-pkg` is an isolated assembly exception: keep the selected build checkout exclusive through packaging and verification, with no concurrent build/package writer. The final package and extraction use registered disposable scratch; retain compact source/build/assertion/digest logs in evidence scratch. Do not set an installed-app destination or run the package's scripts yourself.
 
-Why the two packaging steps? Existing helpers reuse the app signing identity for installer signing, but native PKG tools reject Codexa Pivan as an installer identity. Here `--no-sign` creates **intermediate staging only**, then the payload app is signed and the same payload/scripts are repacked unsigned. **Never publish `staging-only-unsigned.pkg`, pass Codexa Pivan as an installer identity, or use `release_full.py publish` for this profile**: its rebuild would replace the verified artifact/use coupled signing. No helper implementation change or security bypass is required.
+`--unsigned-installer` keeps app signing and strict verification while suppressing installer signing, including an installer identity inherited from the environment. It requires an app identity and rejects explicit `--sign-installer` or `--no-sign` in either order. The helper stages the signed app and invokes `pkgbuild` **once**, producing only the final PKG. Callers without this option retain their existing signing defaults. **Never pass Codexa Pivan as an installer identity or use `release_full.py publish` for this profile**: its rebuild would replace the verified artifact/use coupled signing.
 
-Expand the final PKG into a new task-scratch directory; do not install it:
+Rollback reference for older source: the previous workaround staged with `--no-sign` into a discarded PKG, signed the payload app with the pinned identity, then ran unsigned `pkgbuild` again. That intermediate PKG is not publishable. Reverting helpers requires a reviewed source change, not silently dropping app signing or artifact checks.
+
+Verify the final PKG with the maintained artifact-only command. Use a fresh absent output directory under existing task scratch; it refuses reuse and never executes archived scripts, the app or Installer:
 
 ```bash
-EXPANDED="$PIVAN_TASK_SCRATCH/verified-package"
-pkgutil --expand-full "$PKG" "$EXPANDED"
-EXTRACTED_APP="$EXPANDED/Payload/Applications/Pivan.app"
-codesign --verify --deep --strict "$EXTRACTED_APP"
-codesign -dvv "$EXTRACTED_APP"
-codesign --display --extract-certificates="$PIVAN_TASK_SCRATCH/release-cert-" "$EXTRACTED_APP"
-openssl x509 -inform DER -in "$PIVAN_TASK_SCRATCH/release-cert-0" -noout -fingerprint -sha256
-pkgutil --check-signature "$PKG" > "$PIVAN_TASK_SCRATCH/pkg-signature.txt" 2>&1 || :
-grep -F 'Status: no signature' "$PIVAN_TASK_SCRATCH/pkg-signature.txt"
-shasum -a 256 "$PKG"
+python3 scripts/verify_release_artifact.py \
+  --pkg "$PKG" --version "$VERSION" --authority 'Codexa Pivan' \
+  --certificate-sha256 '6E:60:C7:C8:75:D4:07:A9:C9:AB:49:5C:D6:31:45:52:7D:40:38:D1:31:AE:E7:03:1B:92:8F:2B:F9:D8:2C:3F' \
+  --scripts-root "$SCRIPTS" --output-dir "$RELEASE_DISPOSABLE/verified-package"
 ```
 
-Require Authority=Codexa Pivan and the pinned SHA-256 fingerprint, a valid non-ad-hoc app signature, and the intentionally unsigned PKG result (`Status: no signature`; this reporting command may return nonzero for an unsigned package). Check `PackageInfo`, app `Info.plist` and `/Library/Pivan/harness/VERSION` inside the payload match `VERSION`; bundled Pi resources are present; canonical `/Library/Pivan` harness/prerequisites and `/usr/local/bin/pivan-harness` payload remain intact; archived installer scripts match the helper-generated scripts. Record SHA-256 and artifact-only smoke evidence. Do not launch Pivan or the installer to verify these facts.
+Require command success before publication. It verifies the **extracted** strict/non-ad-hoc app signature, Authority=Codexa Pivan and pinned certificate SHA-256; structurally parses the `PackageInfo` pkg-info version (not the XML declaration); checks both app plist versions and payload harness VERSION; checks canonical harness/reference/prerequisite/launcher and representative bundled Pi resources against their declared layout/versions; and compares every archived installer script's bytes and executable modes to the current generated set. It accepts pkgutil's expected unsigned status with exit 0/1, but rejects actual command errors or a signed PKG. It records the final SHA-256 and refuses a package that changes during verification. No output is a lifecycle certificate or source/build provenance proof: retain the exact source/build record, digest and native assertion log separately. Preserve failed diagnostics and choose a new output directory after repairs; do not clear unknown extraction contents. Do not launch Pivan or the installer to verify these facts.
 
 #### 4. Publish only the verified artifact
 

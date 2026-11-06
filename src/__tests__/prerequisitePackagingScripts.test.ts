@@ -96,6 +96,7 @@ function unifiedInstallerFixture() {
     resolve(root, "install-prod.sh"),
     `#!/bin/bash
 set -eu
+printf '%s\\n' "$@" > install-args.txt
 if [ "\${PIVAN_TEST_INSTALL_STATUS:-0}" -ne 0 ]; then
   exit "\${PIVAN_TEST_INSTALL_STATUS}"
 fi
@@ -127,6 +128,9 @@ function fakeUnifiedInstallerToolDir() {
   writeExecutable(
     resolve(dir, "pkgbuild"),
     `#!/bin/sh
+printf 'pkgbuild\\n' >> pkgbuild-calls.txt
+printf '%s\\n' "$@" > pkgbuild-args.txt
+if [ "\${PIVAN_TEST_PKGBUILD_STATUS:-0}" -ne 0 ]; then exit "\${PIVAN_TEST_PKGBUILD_STATUS}"; fi
 for arg in "$@"; do output="$arg"; done
 mkdir -p "$(dirname "$output")"
 : > "$output"
@@ -433,6 +437,109 @@ describe("Pivan prerequisite packaging scripts", () => {
     expect(noSign.result.stdout).toContain("app_sign_identity=<none>");
     expect(noSign.result.stdout).toContain("installer_sign_identity=<none>");
     expect(noSign.result.stdout).toContain("no_sign=1");
+  });
+
+  it("retains app signing, ignores installer environment and creates only one unsigned PKG", () => {
+    const root = unifiedInstallerFixture();
+    const { result } = runUnifiedInstallerFixture(
+      root,
+      [
+        "--skip-build",
+        "--unsigned-installer",
+        "--sign-app",
+        "Codexa Pivan",
+        "--pkg-path",
+        resolve(root, "output with spaces/Final.pkg"),
+      ],
+      { PIVAN_INSTALLER_SIGN_IDENTITY: "Environment Installer" },
+    );
+    expect(result.status, `${result.stdout}\n${result.stderr}`).toBe(0);
+    expect(readFileSync(resolve(root, "install-args.txt"), "utf8").split("\n")).toContain("--sign");
+    expect(readFileSync(resolve(root, "install-args.txt"), "utf8")).toContain("Codexa Pivan");
+    expect(readFileSync(resolve(root, "pkgbuild-calls.txt"), "utf8")).toBe("pkgbuild\n");
+    expect(readFileSync(resolve(root, "pkgbuild-args.txt"), "utf8").split("\n")).not.toContain(
+      "--sign",
+    );
+  });
+
+  it.each([
+    ["--unsigned-installer", "--sign-installer", "Installer"],
+    ["--sign-installer", "Installer", "--unsigned-installer"],
+    ["--unsigned-installer", "--no-sign"],
+    ["--no-sign", "--unsigned-installer"],
+    ["--no-sign", "--unsigned-installer", "--sign-app", "App"],
+  ])("rejects conflicting unsigned installer flags before effects: %j", (...args) => {
+    const root = unifiedInstallerFixture();
+    const { result } = runUnifiedInstallerFixture(root, args, { PIVAN_CODESIGN_IDENTITY: "App" });
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain("conflicts");
+    expect(readdirSync(root)).not.toContain("install-args.txt");
+    expect(readdirSync(root)).not.toContain("pkgbuild-calls.txt");
+  });
+
+  it("requires an app identity for the explicit unsigned installer profile", () => {
+    const root = unifiedInstallerFixture();
+    const { result } = runUnifiedInstallerFixture(root, ["--unsigned-installer"], {
+      PIVAN_CODESIGN_IDENTITY: "",
+    });
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain("requires --sign-app");
+  });
+
+  it("accepts the app identity environment with unsigned installer independent of flag order", () => {
+    const root = unifiedInstallerFixture();
+    const { result } = runUnifiedInstallerFixture(
+      root,
+      ["--unsigned-installer", "--print-config"],
+      {
+        PIVAN_CODESIGN_IDENTITY: "Codexa Pivan",
+        PIVAN_INSTALLER_SIGN_IDENTITY: "Ignored",
+      },
+    );
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("app_sign_identity=Codexa Pivan");
+    expect(result.stdout).toContain("installer_sign_identity=<none>");
+    expect(result.stdout).toContain("unsigned_installer=1");
+  });
+
+  it("preserves pkgbuild failure and restores temporary version on the new signing profile", () => {
+    const root = unifiedInstallerFixture();
+    const before = versionSnapshot(root);
+    const { result } = runUnifiedInstallerFixture(
+      root,
+      ["--version", "9.8.7", "--sign-app", "Codexa Pivan", "--unsigned-installer", "--skip-build"],
+      { PIVAN_TEST_PKGBUILD_STATUS: "43" },
+    );
+    expect(result.status).toBe(43);
+    expect(versionSnapshot(root)).toEqual(before);
+    expect(readFileSync(resolve(root, "pkgbuild-calls.txt"), "utf8")).toBe("pkgbuild\n");
+  });
+
+  it("preserves explicit separate app and installer signing dispatch", () => {
+    const root = unifiedInstallerFixture();
+    const { result } = runUnifiedInstallerFixture(root, [
+      "--skip-build",
+      "--sign-app",
+      "App Signer",
+      "--sign-installer",
+      "Installer Signer",
+    ]);
+    expect(result.status, `${result.stdout}\n${result.stderr}`).toBe(0);
+    expect(readFileSync(resolve(root, "install-args.txt"), "utf8")).toContain("App Signer");
+    expect(readFileSync(resolve(root, "pkgbuild-args.txt"), "utf8")).toContain(
+      "--sign\nInstaller Signer\n",
+    );
+  });
+
+  it("does not package after app staging/signing fails on the unsigned installer profile", () => {
+    const root = unifiedInstallerFixture();
+    const { result } = runUnifiedInstallerFixture(
+      root,
+      ["--skip-build", "--unsigned-installer", "--sign-app", "App Signer"],
+      { PIVAN_TEST_INSTALL_STATUS: "42" },
+    );
+    expect(result.status).toBe(42);
+    expect(readdirSync(root)).not.toContain("pkgbuild-calls.txt");
   });
 
   it("generates a deterministic pivan-harness launcher for the managed Python path", () => {
