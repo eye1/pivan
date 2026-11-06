@@ -434,7 +434,13 @@ def install_comparison_provider(run: Path, fixture: Path, env: dict[str, str]) -
         "data=data.get('repositories',{}).get(key,data)\n"
         "if 'error' in data:\n sys.exit(data['error'])\n"
         f"head=data.get('oid') or subprocess.check_output(['git','-C',{str(fixture)!r},'rev-parse','HEAD'],text=True).strip()\n"
-        "print(json.dumps({'oid':head,'hasNextPage':data.get('hasNextPage',False),'pulls':data['pulls']}))\n"
+        "if '--jq' in sys.argv:\n print(json.dumps({'oid':head,'hasNextPage':data.get('hasNextPage',False),'pulls':data['pulls']})); sys.exit(0)\n"
+        "if 'response' in data:\n print(json.dumps(data['response'])); sys.exit(0)\n"
+        "nodes=[]\n"
+        "for p in data.get('pulls',[]):\n"
+        " nodes.append({'number':p['number'],'state':'OPEN',**{prefix+name:p[prefix][field] for prefix in ['head','base'] for name,field in [('RefName','ref'),('RefOid','sha')]},**{prefix+'Repository':({'nameWithOwner':p[prefix]['repo']['full_name']} if p[prefix].get('repo') else None) for prefix in ['head','base']}})\n"
+        "ref=None if data.get('unpublished') else {'target':{'oid':head,'associatedPullRequests':{'pageInfo':{'hasNextPage':data.get('hasNextPage',False)},'nodes':nodes}}}\n"
+        "print(json.dumps({'data':{'repository':{'ref':ref}}}))\n"
     )
     adapter.chmod(0o700)
     # Debug native selection already supports an explicit tool root. Never alter

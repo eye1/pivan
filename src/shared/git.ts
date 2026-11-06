@@ -16,6 +16,8 @@ export type GitComparison = {
     sha: string;
     mergeBase: string;
   } | null;
+  /** Exact admitted Git metadata paths; directory entries have a trailing slash. */
+  metadataPaths: string[];
   branchError: string | null;
   branchEntries: GitComparisonEntry[];
   localEntries: GitComparisonEntry[];
@@ -43,7 +45,8 @@ export type GitComparisonContext = {
   mode: "branch" | "local";
   selected: GitComparisonSelection | null;
   selectionRevision: number;
-  observations: GitComparison[];
+  /** Accepted native facts; retained branch data keeps its own old time. */
+  observations: (GitComparison & { retainedBranchObservedAt?: number })[];
   revision: number;
   error: string | null;
   requestId: string | null;

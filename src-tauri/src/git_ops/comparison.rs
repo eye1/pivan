@@ -1,7 +1,7 @@
 //! Bounded, freshly admitted read-only Cockpit comparisons. No fetch/index/ref writes.
 use super::inspection::NativeDiff;
 use pivan_application::{
-    git_comparison::{bind_pull, name_status, FILE_LIMIT},
+    git_comparison::{bind_provider, name_status, ProviderTarget, FILE_LIMIT},
     git_inspection::GitPaths,
 };
 use pivan_domain::{
@@ -18,8 +18,7 @@ use std::{
 };
 
 const BYTE_LIMIT: usize = 512 * 1024;
-type TargetFact = (String, String, String);
-type TargetCache = VecDeque<(String, Result<Option<TargetFact>, String>)>;
+type TargetCache = VecDeque<(String, Result<ProviderTarget, String>)>;
 static TARGETS: OnceLock<Mutex<TargetCache>> = OnceLock::new();
 static CONTENT: OnceLock<Mutex<VecDeque<(String, ComparisonContent)>>> = OnceLock::new();
 type MetadataCache = VecDeque<(String, (Vec<ComparisonEntry>, bool))>;
@@ -167,7 +166,7 @@ fn provider(
     branch: &str,
     head: &str,
     refresh: bool,
-) -> Result<(Option<TargetFact>, bool), String> {
+) -> Result<(ProviderTarget, bool), String> {
     let key = format!("{}:{repo}:{branch}:{head}", root.display());
     let cache = TARGETS.get_or_init(|| Mutex::new(VecDeque::new()));
     if !refresh {
@@ -186,7 +185,6 @@ fn provider(
         .split_once('/')
         .ok_or("Missing repository owner/name")?;
     const QUERY: &str = "query($owner:String!,$name:String!,$branch:String!){repository(owner:$owner,name:$name){ref(qualifiedName:$branch){target{... on Commit{oid associatedPullRequests(first:100){pageInfo{hasNextPage} nodes{number state headRefName headRefOid headRepository{nameWithOwner} baseRefName baseRefOid baseRepository{nameWithOwner}}}}}}}}";
-    const PROJECTION: &str = r#"if .data.repository.ref == null then error("Published feature ref unavailable") else .data.repository.ref.target | {oid,hasNextPage:.associatedPullRequests.pageInfo.hasNextPage,pulls:[.associatedPullRequests.nodes[] | select(.state == "OPEN") | {number,head:{ref:.headRefName,sha:.headRefOid,repo:(if .headRepository == null then null else {full_name:.headRepository.nameWithOwner} end)},base:{ref:.baseRefName,sha:.baseRefOid,repo:(if .baseRepository == null then null else {full_name:.baseRepository.nameWithOwner} end)}}]} end"#;
     let json = output(crate::managed_git_tools::command("gh").args([
         "api",
         "graphql",
@@ -198,10 +196,8 @@ fn provider(
         &format!("name={name}"),
         "-f",
         &format!("branch=refs/heads/{branch}"),
-        "--jq",
-        PROJECTION,
     ]));
-    let result = json.and_then(|json| bind_pull(&json, repo, branch, head));
+    let result = json.and_then(|json| bind_provider(&json, repo, branch, head));
     let mut entries = cache.lock().map_err(|e| e.to_string())?;
     entries.retain(|(k, _)| k != &key);
     entries.push_back((key, result.clone()));
@@ -221,14 +217,22 @@ fn target(
         return Err("Detached HEAD: branch comparison unavailable".into());
     }
     let origin = repository(root, "origin")?;
-    let (pr, confirmed) = provider(root, &origin, branch, head, refresh)?;
-    let (repo, base, source) = pr.unwrap_or_else(|| {
-        (
+    let (outcome, fresh) = provider(root, &origin, branch, head, refresh)?;
+    let (repo, base, source, confirmed) = match outcome {
+        ProviderTarget::Published(Some((repo, base, source))) => (repo, base, source, fresh),
+        ProviderTarget::Published(None) => (
             origin,
             recorded_base.into(),
             "Recorded base (no open PR)".into(),
-        )
-    });
+            fresh,
+        ),
+        ProviderTarget::Unpublished => (
+            origin,
+            recorded_base.into(),
+            "Recorded base · unpublished branch".into(),
+            false,
+        ),
+    };
     if base.is_empty() {
         return Err("No recorded target branch".into());
     }
@@ -335,6 +339,56 @@ fn local_entries(root: &Path) -> Result<(Vec<ComparisonEntry>, bool), String> {
     staged.truncate(FILE_LIMIT);
     Ok((staged, limited))
 }
+fn metadata_paths(
+    root: &Path,
+    branch: &str,
+    target: Option<&ComparisonTarget>,
+) -> Result<Vec<String>, String> {
+    let directories = text(
+        root,
+        &[
+            "rev-parse",
+            "--path-format=absolute",
+            "--git-dir",
+            "--git-common-dir",
+        ],
+    )?;
+    let directories: Vec<_> = directories.lines().collect();
+    if directories.len() != 2 {
+        return Err("Git metadata directories unavailable".into());
+    }
+    let git = Path::new(directories[0])
+        .canonicalize()
+        .map_err(|e| e.to_string())?;
+    let common = Path::new(directories[1])
+        .canonicalize()
+        .map_err(|e| e.to_string())?;
+    let mut paths: Vec<_> = [
+        git.join("index"),
+        git.join("HEAD"),
+        git.join("logs/HEAD"),
+        common.join("packed-refs"),
+    ]
+    .into_iter()
+    .map(|p| p.display().to_string())
+    .collect();
+    if !branch.is_empty() {
+        paths.push(
+            common
+                .join(format!("refs/heads/{branch}"))
+                .display()
+                .to_string(),
+        );
+    }
+    paths.push(match target {
+        Some(target) => common.join(&target.reference).display().to_string(),
+        None => format!("{}/refs/", common.display()),
+    });
+    paths.sort();
+    paths.dedup();
+    Ok(paths)
+}
+
 pub(super) fn observe(
     reader: &NativeDiff<'_>,
     requested: &str,
@@ -362,7 +416,9 @@ pub(super) fn observe(
         Ok((target, entries, limited)) => (Some(target), entries, limited, None),
         Err(error) => (None, vec![], false, Some(error)),
     };
+    let metadata_paths = metadata_paths(&root, &branch, target.as_ref())?;
     Ok(GitComparison {
+        metadata_paths,
         root: root.display().to_string(),
         branch,
         head,
@@ -601,7 +657,10 @@ mod tests {
         seed(root, Ok(None));
         dir
     }
-    fn seed(root: &Path, fact: Result<Option<TargetFact>, String>) {
+    fn seed(root: &Path, fact: Result<Option<(String, String, String)>, String>) {
+        seed_outcome(root, fact.map(ProviderTarget::Published));
+    }
+    fn seed_outcome(root: &Path, fact: Result<ProviderTarget, String>) {
         let key = format!(
             "{}:fixture/comparison:feature:{}",
             root.canonicalize().unwrap().display(),
@@ -627,6 +686,59 @@ mod tests {
             std::fs::read(root.join(".git/index")).unwrap(),
             std::fs::read(root.join("file.txt")).unwrap(),
         )
+    }
+    #[test]
+    fn unpublished_local_base_is_not_no_pr_and_keeps_metadata_and_nonmutation_bounds() {
+        let dir = fixture();
+        let root = dir.path();
+        let reader = reader(root);
+        run(root, &["reset", "--hard", "origin/main"]);
+        std::fs::write(root.join("file.txt"), "local edit\n").unwrap();
+        let absent = || {
+            bind_provider(
+                br#"{"data":{"repository":{"ref":null}}}"#,
+                "fixture/comparison",
+                "feature",
+                &run(root, &["rev-parse", "HEAD"]),
+            )
+        };
+        seed_outcome(root, absent());
+        let before = snapshot(root);
+        let comparison = observe(&reader, root.to_str().unwrap(), "main", false).unwrap();
+        assert!(comparison.branch_entries.is_empty());
+        assert_eq!(comparison.local_entries.len(), 1);
+        let target = comparison.target.unwrap();
+        assert_eq!(target.source, "Recorded base · unpublished branch");
+        assert!(!target.confirmed);
+        assert!(comparison.metadata_paths.contains(
+            &root
+                .canonicalize()
+                .unwrap()
+                .join(".git/index")
+                .display()
+                .to_string()
+        ));
+        assert_eq!(before, snapshot(root));
+        run(root, &["add", "."]);
+        run(root, &["commit", "-m", "local implementation"]);
+        seed_outcome(root, absent());
+        let comparison = observe(&reader, root.to_str().unwrap(), "main", false).unwrap();
+        assert_eq!(comparison.branch_entries.len(), 1);
+        run(
+            root,
+            &[
+                "remote",
+                "add",
+                "duplicate",
+                "https://github.com/fixture/comparison.git",
+            ],
+        );
+        run(root, &["update-ref", "refs/remotes/duplicate/main", "HEAD"]);
+        assert!(observe(&reader, root.to_str().unwrap(), "main", false)
+            .unwrap()
+            .branch_error
+            .unwrap()
+            .contains("ambiguous"));
     }
     #[test]
     fn comparison_topology_staging_cache_and_nonmutation_story() {

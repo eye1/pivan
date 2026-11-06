@@ -11,6 +11,7 @@ import { fileEdited, taskActivated, piRpcSessionLabelChanged } from "../slices/h
 import { createdTaskSessionName } from "../../lib/piSessionName";
 import { renameCreatedTaskSession } from "../../features/session-launch/adapters/sessionNaming";
 import { diffRecordUpserted } from "../slices/diffRecordsSlice";
+import { comparisonInvalidated } from "../../features/git/state/gitSlice";
 import {
   taskRemembered,
   sessionCleared,
@@ -70,6 +71,15 @@ export const processPiRpcFileEdited = createAsyncThunk<
       toolCallId,
       toolName,
     });
+    // Reuse only a new accepted origin-bound edit fact. Tool/file duplicates
+    // already share this captured-history identity; they must not reacquire Git.
+    if (
+      !state.diffRecords.byId[record.id] &&
+      rpcSessionId &&
+      state.harness.piRpcSessionIds.includes(sessionId) &&
+      state.harness.piRpcSessionIdByCockpitId[sessionId] === rpcSessionId
+    )
+      dispatch(comparisonInvalidated(canonicalPath));
     dispatch(diffRecordUpserted(record));
     dispatch(fileEdited({ sessionId, filePaths: [canonicalPath], now, diffRecordId: record.id }));
     await dispatch(refreshTouchedFiles([canonicalPath])).unwrap();

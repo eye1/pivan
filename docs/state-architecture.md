@@ -237,7 +237,10 @@ Cockpit comparison contexts additionally own their separate branch/local mode,
 selection, bounded observations, accepted-content provenance and stale-result identities;
 they never overwrite the Sidebar's path-only diff. The lazily mounted same-task Git
 panel retains UI-only expansion/pagination/viewport mechanics across tab switches.
-Only active contexts acquire existing narrow metadata interest and focus reads;
+Only active contexts acquire existing narrow metadata interest; initial/return and
+explicit Refresh acquire target facts, while relevant admitted edit/metadata hints
+coalesce local observations without unconditional focus/provider churn. Same-signature
+native Git access-time hints are not mutations. Only active contexts refresh;
 association/task/workspace replacement discards the panel. This adds neither source
 watching nor a persistence/cache framework.
 App-session live runtime lifetime, workspace generation, request IDs and watcher teardown

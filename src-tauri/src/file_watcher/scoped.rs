@@ -385,12 +385,42 @@ const BACKEND: &str = portable::BACKEND;
 mod macos {
     use super::{descriptor_capacity, fs, BTreeMap, BTreeSet, Duration, PathBuf, Plan};
     use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
-    use std::os::unix::fs::OpenOptionsExt;
+    use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+
+    /// Access time is deliberately absent: opening Git metadata is observation,
+    /// not a comparison invalidation. Keep permissions/ownership and all mutation
+    /// stamps so real attribute changes and unknown reads remain honest hints.
+    #[derive(Clone, Debug, PartialEq, Eq)]
+    struct GitMetadataStamp {
+        size: u64,
+        mode: u32,
+        uid: u32,
+        gid: u32,
+        links: u64,
+        modified: (i64, i64),
+        changed: (i64, i64),
+    }
+    fn git_metadata_stamp(path: &std::path::Path, file: &fs::File) -> Option<GitMetadataStamp> {
+        if !super::is_git_metadata_path(path) && !super::git_container(path) {
+            return None;
+        }
+        let metadata = file.metadata().ok()?;
+        Some(GitMetadataStamp {
+            size: metadata.len(),
+            mode: metadata.mode(),
+            uid: metadata.uid(),
+            gid: metadata.gid(),
+            links: metadata.nlink(),
+            modified: (metadata.mtime(), metadata.mtime_nsec()),
+            changed: (metadata.ctime(), metadata.ctime_nsec()),
+        })
+    }
     pub(super) const BACKEND: &str = "explicit-kqueue-vnode";
     pub(super) struct Native {
         queue: OwnedFd,
         files: BTreeMap<PathBuf, fs::File>,
         directories: BTreeSet<PathBuf>,
+        git_stamps: BTreeMap<PathBuf, GitMetadataStamp>,
         vnode_floor: libc::c_int,
         batches: u64,
         additions: u64,
@@ -415,6 +445,7 @@ mod macos {
                 queue: unsafe { OwnedFd::from_raw_fd(fd) },
                 files: BTreeMap::new(),
                 directories: BTreeSet::new(),
+                git_stamps: BTreeMap::new(),
                 vnode_floor,
                 batches: 0,
                 additions: 0,
@@ -425,6 +456,8 @@ mod macos {
         pub(super) fn reconcile(&mut self, old: &Plan, next: &Plan) -> Result<(), String> {
             descriptor_capacity::ensure_capacity(next.len(), self.vnode_floor)?;
             self.files.retain(|path, _| old.get(path) == next.get(path));
+            self.git_stamps
+                .retain(|path, _| self.files.contains_key(path));
             let mut changes = Vec::new();
             for (path, value) in next {
                 if old.get(path) == Some(value) && self.files.contains_key(path) {
@@ -495,6 +528,9 @@ mod macos {
                     | libc::NOTE_LINK
                     | libc::NOTE_REVOKE;
                 changes.push(change);
+                if let Some(stamp) = git_metadata_stamp(path, &file) {
+                    self.git_stamps.insert(path.clone(), stamp);
+                }
                 self.files.insert(path.clone(), file);
             }
             self.directories = next
@@ -598,6 +634,18 @@ mod macos {
             for event in &events[..count as usize] {
                 let ident = event.ident;
                 if let Some(path) = by_fd.get(&ident) {
+                    let stamp = self
+                        .files
+                        .get(*path)
+                        .and_then(|file| git_metadata_stamp(path, file));
+                    if let Some(stamp) = stamp {
+                        let previous = self.git_stamps.insert((*path).clone(), stamp.clone());
+                        if event.fflags == libc::NOTE_ATTRIB && previous.as_ref() == Some(&stamp) {
+                            continue;
+                        }
+                    } else {
+                        self.git_stamps.remove(*path);
+                    }
                     topology |= self.directories.contains(*path)
                         || matches!(
                             path.file_name().and_then(|name| name.to_str()),
@@ -610,6 +658,42 @@ mod macos {
                 }
             }
             Ok((paths, topology))
+        }
+    }
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        use std::os::unix::fs::PermissionsExt;
+
+        #[test]
+        fn git_read_attributes_are_quiet_but_write_and_permission_changes_remain_facts() {
+            let dir = tempfile::tempdir().unwrap();
+            fs::create_dir(dir.path().join(".git")).unwrap();
+            let path = dir.path().join(".git/index");
+            fs::write(&path, "index fixture").unwrap();
+            let plan = Plan::from([(path.clone(), super::super::node(&path).unwrap().unwrap())]);
+            let mut native = Native::new().unwrap();
+            native.reconcile(&Plan::new(), &plan).unwrap();
+            for _ in 0..3 {
+                fs::read(&path).unwrap();
+            }
+            assert!(native
+                .receive(Duration::from_millis(250))
+                .unwrap()
+                .0
+                .is_empty());
+            fs::write(&path, "same size new").unwrap();
+            assert!(native
+                .receive(Duration::from_millis(250))
+                .unwrap()
+                .0
+                .contains(&path));
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o400)).unwrap();
+            assert!(native
+                .receive(Duration::from_millis(250))
+                .unwrap()
+                .0
+                .contains(&path));
         }
     }
     impl Drop for Native {

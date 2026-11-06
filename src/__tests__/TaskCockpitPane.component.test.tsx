@@ -65,6 +65,7 @@ const gitServiceMocks = vi.hoisted(() => ({
       sha: "b".repeat(40),
       mergeBase: "c".repeat(40),
     },
+    metadataPaths: [],
     branchError: null,
     branchEntries: ["src/App.tsx", "src/NewFile.tsx"].map((path) => ({
       path,
@@ -819,7 +820,7 @@ describe("TaskCockpitPane — smoke", () => {
     expect(screen.getByRole("button", { name: /Uncommitted changes/ })).toBeTruthy();
   });
 
-  it("treats an unrelated globally selected git diff path as no Cockpit Git selection", () => {
+  it("treats an unrelated globally selected git diff path as no Cockpit Git selection", async () => {
     const task = makeTaskSummary({
       id: "T0347",
       slug: "cockpit-details-tab-kanban-reuse",
@@ -857,7 +858,9 @@ describe("TaskCockpitPane — smoke", () => {
       uiPrefs: { activeCockpitRailPanel: "git" },
     });
 
-    expect(screen.getByText(/Pick a changed file/i)).toBeTruthy();
+    expect(screen.getByText("Comparison pending")).toBeTruthy();
+    expect(screen.queryByTestId("cockpit-git-read-only-diff-viewer")).toBeNull();
+    expect(await screen.findByText(/Pick a changed file/i)).toBeTruthy();
     expect(screen.queryByTestId("cockpit-git-read-only-diff-viewer")).toBeNull();
     expect(document.querySelector(".diff-file-row.active")).toBeNull();
   });

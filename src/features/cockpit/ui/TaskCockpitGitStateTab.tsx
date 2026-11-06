@@ -46,6 +46,33 @@ function comparisonLabels(context: GitComparisonContext | undefined, missingRoot
   };
 }
 
+function comparisonReadStatus(context: GitComparisonContext | undefined, view: TaskGitStateView) {
+  const loading = !context || context.revision === 0 || Boolean(context.requestId);
+  const message = context?.observations.length
+    ? null
+    : view.status === "loading"
+      ? "Loading task git state"
+      : view.status === "no-task-repos"
+        ? "No task repository metadata"
+        : view.status === "no-match"
+          ? "No matching task git root"
+          : null;
+  const selectedObservation = context?.observations.find((o) => o.root === context.selected?.root);
+  const stale = Boolean(
+    context?.selected &&
+    (context.rootErrors[context.selected.root] ||
+      (context.mode === "branch" && selectedObservation?.branchError)),
+  );
+  const reviewStatus = context?.contentError
+    ? `${context.contentObservation ? "Last successful comparison" : "Comparison unavailable"} · ${context.contentError}`
+    : stale
+      ? `${context?.contentObservation ? "Last successful comparison" : "Comparison unavailable"} · Refresh Git to retry`
+      : loading || context?.contentRequestId
+        ? "Refreshing comparison…"
+        : "";
+  return { loading, message, reviewStatus };
+}
+
 export function TaskCockpitGitStateTab({
   view,
   taskPath,
@@ -87,25 +114,8 @@ export function TaskCockpitGitStateTab({
         : null,
     [selected, selectedEntry],
   );
-  const loading = !context || Boolean(context.requestId);
-  const message = observations.length
-    ? null
-    : view.status === "loading"
-      ? "Loading task git state"
-      : view.status === "no-task-repos"
-        ? "No task repository metadata"
-        : view.status === "no-match"
-          ? "No matching task git root"
-          : null;
+  const { loading, message, reviewStatus } = comparisonReadStatus(context, view);
   const accepted = context?.contentObservation;
-  const stale = Boolean(context?.contentError || (selected && context?.rootErrors[selected.root]));
-  const reviewStatus = context?.contentError
-    ? `${accepted ? "Last successful comparison" : "Comparison unavailable"} · ${context.contentError}`
-    : stale
-      ? "Last successful comparison · Refresh Git to retry"
-      : loading || context?.contentRequestId
-        ? "Refreshing comparison…"
-        : "";
 
   return (
     <div className="task-cockpit-split-tab task-cockpit-git-state-tab" aria-label="Task Git State">
@@ -134,7 +144,9 @@ export function TaskCockpitGitStateTab({
                 ? `Last-known / incomplete: ${context.error}`
                 : (message ??
                   (mode === "branch"
-                    ? "Committed files"
+                    ? observations.some((o) => o.branchError)
+                      ? "Comparison incomplete · Refresh Git to retry"
+                      : "Committed files"
                     : "Staged and unstaged are separate comparisons. Unsaved editor buffers are not disk content."))}
           </span>
           {missingRoots > 0 ? (
@@ -151,6 +163,13 @@ export function TaskCockpitGitStateTab({
             const names = paths(entries);
             const target = observation.target;
             const expanded = !collapsedRoots.has(observation.root);
+            const available = mode !== "branch" || Boolean(target);
+            const lastKnown = Boolean(
+              context?.rootErrors[observation.root] ||
+              (mode === "branch" && observation.branchError && target),
+            );
+            const limited =
+              mode === "branch" ? observation.branchLimited : observation.localLimited;
             return (
               <section
                 className={`diff-repo-group task-cockpit-comparison-repo ${expanded ? "expanded" : "collapsed"}`}
@@ -182,7 +201,9 @@ export function TaskCockpitGitStateTab({
                         </span>
                         <span className="diff-repo-summary">
                           <span className="diff-repo-pill">
-                            {names.length} {names.length === 1 ? "file" : "files"}
+                            {!available
+                              ? "Unavailable"
+                              : `${lastKnown ? "Last-known · " : ""}${names.length}${limited ? "+" : ""} ${names.length === 1 ? "file" : "files"}`}
                           </span>
                           <span className="diff-repo-branch">
                             {observation.branch || "Detached HEAD"}
@@ -201,7 +222,10 @@ export function TaskCockpitGitStateTab({
                             <summary>
                               {target.reference.replace("refs/remotes/", "")}…{observation.branch} ·{" "}
                               {target.source}
-                              {target.confirmed ? "" : " · Last-known / unconfirmed"}
+                              {target.confirmed ||
+                              target.source === "Recorded base · unpublished branch"
+                                ? ""
+                                : " · Last-known / unconfirmed"}
                             </summary>
                             <p>
                               Target {target.sha.slice(0, 8)} · Remote currency unknown · Conflicts:
@@ -212,115 +236,137 @@ export function TaskCockpitGitStateTab({
                               {observation.head.slice(0, 8)}
                             </p>
                             <p>
-                              Local ref observed {new Date(observation.observedAt).toISOString()}.
-                              Fetch time unknown. Refresh does not fetch.
+                              Local ref observed{" "}
+                              {new Date(
+                                observation.retainedBranchObservedAt ?? observation.observedAt,
+                              ).toISOString()}
+                              . Fetch time unknown. Refresh does not fetch.
                             </p>
+                            {observation.branchError ? (
+                              <p>Refresh failed: {observation.branchError}</p>
+                            ) : null}
                           </details>
                         ) : (
-                          <p role="status">
-                            Branch comparison unavailable: {observation.branchError}
-                          </p>
+                          <div>
+                            <p role="status">Branch comparison unavailable</p>
+                            <details>
+                              <summary>Why unavailable?</summary>
+                              <p>{observation.branchError}</p>
+                            </details>
+                          </div>
                         )
                       ) : null}
                       <div className="task-cockpit-root-freshness" role="status">
-                        {context?.rootErrors[observation.root]
-                          ? `Last-known · ${context.rootErrors[observation.root]}`
-                          : ""}
+                        {lastKnown ? "Last-known · Refresh Git to retry" : ""}
                       </div>
                     </div>
-                    {names.length === 0 && (mode !== "branch" || target) ? (
-                      <p>
-                        {mode === "branch"
-                          ? "No committed branch changes"
-                          : "No uncommitted changes"}
-                      </p>
+                    {names.length === 0 && available ? (
+                      <div>
+                        <p>
+                          {lastKnown ? "Last-known · " : ""}
+                          {mode === "branch"
+                            ? "No committed changes yet"
+                            : "No uncommitted changes"}
+                        </p>
+                        {mode === "branch" && observation.localEntries.length > 0 ? (
+                          <button
+                            type="button"
+                            className="task-cockpit-comparison-local-action"
+                            onClick={() => changeMode("local")}
+                          >
+                            View Uncommitted changes
+                          </button>
+                        ) : null}
+                      </div>
                     ) : null}
-                    <div className="diff-file-groups compact">
-                      {[false, true].map((added) => {
-                        const visible = entries.filter(
-                          (entry) =>
-                            (entry.scope === "untracked" || entry.status === "A") === added &&
-                            names.slice(0, visibleCount).includes(entry.path),
-                        );
-                        return (
-                          <section key={String(added)}>
-                            <div className="section-title diff-subsection-title">
-                              {added ? "New files" : "Changed"}
-                            </div>
-                            {visible.length ? (
-                              <ul className="tree-list">
-                                {visible.map((entry) => {
-                                  const file = {
-                                    path: `${observation.root}/${entry.path}`,
-                                    repoRelativePath: entry.path,
-                                    status: "",
-                                  };
-                                  const identity = comparisonSelectionKey({
-                                    root: observation.root,
-                                    entry,
-                                  });
-                                  const isSelected = Boolean(
-                                    selected && identity === comparisonSelectionKey(selected),
-                                  );
-                                  const { dir, filename } = splitFilePath(entry.path);
-                                  return (
-                                    <li
-                                      className="diff-file-list-item task-cockpit-comparison-row"
-                                      key={identity}
-                                    >
-                                      <button
-                                        type="button"
-                                        className={`tree-button task-button diff-file-row${isSelected ? " active" : ""}`}
-                                        aria-label={`${entry.path} · ${scopeLabels[entry.scope]}`}
-                                        aria-pressed={isSelected}
-                                        onClick={() => select({ root: observation.root, entry })}
-                                      >
-                                        <span className="task-button-main">
-                                          <span className="tree-node-label diff-file-label">
-                                            <span className="diff-file-filename">{filename}</span>
-                                            {dir ? (
-                                              <span className="diff-file-dir">{dir}</span>
-                                            ) : null}
-                                          </span>
-                                          <span className="tree-meta">{rowStatus(entry)}</span>
-                                        </span>
-                                      </button>
-                                      <button
-                                        type="button"
-                                        className="task-cockpit-comparison-reveal"
-                                        title="Reveal in file tree"
-                                        aria-label={`Reveal ${entry.path} in Files`}
-                                        onClick={() => onRevealFile(file)}
-                                      >
-                                        <svg
-                                          viewBox="0 0 14 14"
-                                          width="11"
-                                          height="11"
-                                          aria-hidden="true"
-                                          fill="none"
-                                          stroke="currentColor"
-                                          strokeWidth="1.4"
-                                          strokeLinecap="round"
-                                          strokeLinejoin="round"
-                                        >
-                                          <path d="M2 3.5v8a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-5a1 1 0 0 0-1-1H7L6 4.5H3a1 1 0 0 0-1 1z" />
-                                          <path d="M9.5 7 7 9.5 4.5 7" fill="none" />
-                                          <path d="M7 4.5v5" />
-                                        </svg>
-                                      </button>
-                                    </li>
-                                  );
-                                })}
-                              </ul>
-                            ) : (
-                              <div className="muted-note">
-                                {added ? "No new files." : "No changed files."}
+                    {available && names.length > 0 ? (
+                      <div className="diff-file-groups compact">
+                        {[false, true].map((added) => {
+                          const visible = entries.filter(
+                            (entry) =>
+                              (entry.scope === "untracked" || entry.status === "A") === added &&
+                              names.slice(0, visibleCount).includes(entry.path),
+                          );
+                          return (
+                            <section key={String(added)}>
+                              <div className="section-title diff-subsection-title">
+                                {added ? "New files" : "Changed"}
                               </div>
-                            )}
-                          </section>
-                        );
-                      })}
-                    </div>
+                              {visible.length ? (
+                                <ul className="tree-list">
+                                  {visible.map((entry) => {
+                                    const file = {
+                                      path: `${observation.root}/${entry.path}`,
+                                      repoRelativePath: entry.path,
+                                      status: "",
+                                    };
+                                    const identity = comparisonSelectionKey({
+                                      root: observation.root,
+                                      entry,
+                                    });
+                                    const isSelected = Boolean(
+                                      selected && identity === comparisonSelectionKey(selected),
+                                    );
+                                    const { dir, filename } = splitFilePath(entry.path);
+                                    return (
+                                      <li
+                                        className="diff-file-list-item task-cockpit-comparison-row"
+                                        key={identity}
+                                      >
+                                        <button
+                                          type="button"
+                                          className={`tree-button task-button diff-file-row${isSelected ? " active" : ""}`}
+                                          aria-label={`${entry.path} · ${scopeLabels[entry.scope]}`}
+                                          aria-pressed={isSelected}
+                                          onClick={() => select({ root: observation.root, entry })}
+                                        >
+                                          <span className="task-button-main">
+                                            <span className="tree-node-label diff-file-label">
+                                              <span className="diff-file-filename">{filename}</span>
+                                              {dir ? (
+                                                <span className="diff-file-dir">{dir}</span>
+                                              ) : null}
+                                            </span>
+                                            <span className="tree-meta">{rowStatus(entry)}</span>
+                                          </span>
+                                        </button>
+                                        <button
+                                          type="button"
+                                          className="task-cockpit-comparison-reveal"
+                                          title="Reveal in file tree"
+                                          aria-label={`Reveal ${entry.path} in Files`}
+                                          onClick={() => onRevealFile(file)}
+                                        >
+                                          <svg
+                                            viewBox="0 0 14 14"
+                                            width="11"
+                                            height="11"
+                                            aria-hidden="true"
+                                            fill="none"
+                                            stroke="currentColor"
+                                            strokeWidth="1.4"
+                                            strokeLinecap="round"
+                                            strokeLinejoin="round"
+                                          >
+                                            <path d="M2 3.5v8a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-5a1 1 0 0 0-1-1H7L6 4.5H3a1 1 0 0 0-1 1z" />
+                                            <path d="M9.5 7 7 9.5 4.5 7" fill="none" />
+                                            <path d="M7 4.5v5" />
+                                          </svg>
+                                        </button>
+                                      </li>
+                                    );
+                                  })}
+                                </ul>
+                              ) : (
+                                <div className="muted-note">
+                                  {added ? "No new files." : "No changed files."}
+                                </div>
+                              )}
+                            </section>
+                          );
+                        })}
+                      </div>
+                    ) : null}
                     {names.length > visibleCount ? (
                       <button type="button" onClick={() => setVisibleCount((n) => n + 100)}>
                         Show more files
@@ -337,9 +383,11 @@ export function TaskCockpitGitStateTab({
         </div>
       </section>
       <section className="task-cockpit-column task-cockpit-git-diff-column">
-        {message ? (
+        {message ||
+        (!selected &&
+          (!observations.length || observations.every((o) => mode === "branch" && !o.target))) ? (
           <EmptyState
-            title={message}
+            title={message ?? (loading ? "Comparison pending" : "Comparison unavailable")}
             body="The cockpit will not guess from global dirty repositories."
           />
         ) : (

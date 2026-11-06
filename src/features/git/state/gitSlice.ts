@@ -203,6 +203,19 @@ export const gitSlice = createSlice({
           context.invalidationRevision += 1;
       }
     },
+    comparisonMetadataChanged(state, action: PayloadAction<string>) {
+      for (const context of Object.values(state.comparisonContexts)) {
+        if (
+          context.active &&
+          context.observations.some((observation) =>
+            observation.metadataPaths.some((path) =>
+              path.endsWith("/") ? action.payload.startsWith(path) : action.payload === path,
+            ),
+          )
+        )
+          context.invalidationRevision += 1;
+      }
+    },
     comparisonModeChanged(
       state,
       action: PayloadAction<{ contextId: string; mode: "branch" | "local" }>,
@@ -258,7 +271,24 @@ export const gitSlice = createSlice({
       const fresh = action.payload.observations ?? [];
       context.rootErrors = action.payload.rootErrors ?? {};
       context.observations = [
-        ...fresh,
+        ...fresh.map((observation) => {
+          const previous = context.observations.find((item) => item.root === observation.root);
+          if (
+            observation.branchError &&
+            previous?.target &&
+            previous.head === observation.head &&
+            previous.branch === observation.branch
+          ) {
+            return {
+              ...observation,
+              target: { ...previous.target, confirmed: false },
+              branchEntries: previous.branchEntries,
+              branchLimited: previous.branchLimited,
+              retainedBranchObservedAt: previous.retainedBranchObservedAt ?? previous.observedAt,
+            };
+          }
+          return observation;
+        }),
         ...context.observations.filter((observation) => context.rootErrors[observation.root]),
       ].sort((a, b) => a.root.localeCompare(b.root));
       context.revision += 1;
@@ -565,6 +595,7 @@ export const {
   comparisonVisibilityChanged,
   comparisonRefreshRequested,
   comparisonInvalidated,
+  comparisonMetadataChanged,
   comparisonModeChanged,
   comparisonFileSelected,
   comparisonReadStarted,
