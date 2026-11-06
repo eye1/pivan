@@ -660,6 +660,11 @@ mod macos {
             Ok((paths, topology))
         }
     }
+    impl Drop for Native {
+        fn drop(&mut self) {
+            eprintln!("[file_watcher] native lifetime: descriptors={} registration_batches={} registrations={} raw_events={} vanished_during_reconcile={}", self.files.len(), self.batches, self.additions, self.raw_events, self.vanished);
+        }
+    }
     #[cfg(test)]
     mod tests {
         use super::*;
@@ -694,11 +699,6 @@ mod macos {
                 .unwrap()
                 .0
                 .contains(&path));
-        }
-    }
-    impl Drop for Native {
-        fn drop(&mut self) {
-            eprintln!("[file_watcher] native lifetime: descriptors={} registration_batches={} registrations={} raw_events={} vanished_during_reconcile={}", self.files.len(), self.batches, self.additions, self.raw_events, self.vanished);
         }
     }
 }
