@@ -469,6 +469,7 @@ describe("TaskCockpitPane — smoke", () => {
     // Should render something — at least the outer container
     const cockpit = document.querySelector(".task-cockpit-pane");
     expect(cockpit).toBeDefined();
+    expect(cockpitTabLabels()).toEqual(["Session", "Indicators", "Diff", "Debug"]);
   });
 
   it("renders a header-only Planning indicator for an associated guided Create session", () => {
@@ -589,8 +590,11 @@ describe("TaskCockpitPane — smoke", () => {
     }
   });
 
-  it("renders the cockpit task tabs", () => {
-    renderCockpit();
+  it("renders the assigned cockpit task tabs before the catalog arrives", () => {
+    renderCockpit({
+      harness: { liveCockpitSessionId: 1 },
+      sessions: { byId: { 1: { taskPath: "/ws/epics/E0005-pivan/T1631-test" } } },
+    });
 
     const sessionTab = screen.getByRole("button", { name: /Session/i });
     expect(sessionTab).toBeTruthy();
@@ -631,7 +635,10 @@ describe("TaskCockpitPane — smoke", () => {
   });
 
   it("renders Smoke with a decorative camera and selects the existing smoke tab ID", () => {
-    const { store } = renderCockpit();
+    const { store } = renderCockpit({
+      harness: { liveCockpitSessionId: 1 },
+      sessions: { byId: { 1: { taskPath: "/ws/epics/E0005-pivan/T1631-test" } } },
+    });
     const smokeTab = screen.getByRole("button", { name: "Smoke" });
     expect(smokeTab.querySelector('[aria-hidden="true"]')).toHaveTextContent("📷");
     expect(screen.queryByRole("button", { name: "Smoke Screenshots" })).toBeNull();

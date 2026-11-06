@@ -15,6 +15,7 @@ describe("TaskCockpitTabs presentation", () => {
       const onSelectTab = vi.fn();
       const props = {
         activeTab: "general" as const,
+        hasAssignedTask: true,
         hasReadableTechSpec,
         frictionBadgeCount: 0,
         smokeBadgeCount: 0,
@@ -48,12 +49,50 @@ describe("TaskCockpitTabs presentation", () => {
 });
 
 describe("TaskCockpitTabs responsive placement", () => {
+  it("removes task controls without replacing or stealing focus from surviving buttons", () => {
+    const props = {
+      activeTab: "diff" as const,
+      hasAssignedTask: true,
+      hasReadableTechSpec: true,
+      diffBadgeCount: 9,
+      gitBadgeCount: 4,
+      frictionBadgeCount: 2,
+      smokeBadgeCount: 3,
+      checklistProgress: null,
+      onSelectTab: vi.fn(),
+    };
+    const { rerender } = render(<TaskCockpitTabs {...props} />);
+    const diff = screen.getByRole("button", { name: "Diff9" });
+    diff.focus();
+    rerender(<TaskCockpitTabs {...props} hasAssignedTask={false} />);
+    expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual([
+      "🤖Session",
+      "📊Indicators",
+      "🔺Diff9",
+      "🔍Debug",
+    ]);
+    expect(screen.getByRole("button", { name: "Diff9" })).toBe(diff);
+    expect(diff).toHaveFocus();
+    expect(diff).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Debug" }));
+    expect(props.onSelectTab).toHaveBeenCalledWith("ai");
+    rerender(<TaskCockpitTabs {...props} />);
+    const plan = screen.getByRole("button", { name: "Plan" });
+    plan.focus();
+    rerender(<TaskCockpitTabs {...props} hasAssignedTask={false} />);
+    expect(plan.isConnected).toBe(false);
+    // Passive context updates must not move focus into Session or another control.
+    expect(document.activeElement).toBe(document.body);
+    diff.focus();
+    expect(diff).toHaveFocus();
+  });
   it("still packs initially and selects tabs when ResizeObserver is unavailable", () => {
     vi.stubGlobal("ResizeObserver", undefined);
     const onSelectTab = vi.fn();
     const { unmount } = render(
       <TaskCockpitTabs
         activeTab="details"
+        hasAssignedTask
         hasReadableTechSpec={false}
         frictionBadgeCount={0}
         smokeBadgeCount={0}
@@ -94,6 +133,7 @@ describe("TaskCockpitTabs responsive placement", () => {
     const onSelectTab = vi.fn();
     const props = {
       activeTab: "details" as const,
+      hasAssignedTask: true,
       hasReadableTechSpec: false,
       frictionBadgeCount: 0,
       smokeBadgeCount: 0,
@@ -177,6 +217,7 @@ describe("TaskCockpitTabs badges", () => {
       render(
         <TaskCockpitTabs
           activeTab="plan"
+          hasAssignedTask
           hasReadableTechSpec={false}
           frictionBadgeCount={2}
           smokeBadgeCount={count}
@@ -207,6 +248,7 @@ describe("TaskCockpitTabs badges", () => {
     render(
       <TaskCockpitTabs
         activeTab="plan"
+        hasAssignedTask
         hasReadableTechSpec={true}
         checklistProgress={progress}
         frictionBadgeCount={2}
@@ -238,6 +280,7 @@ describe("TaskCockpitTabs badges", () => {
     const onSelectTab = vi.fn();
     const props = {
       activeTab: "plan" as const,
+      hasAssignedTask: true,
       hasReadableTechSpec: false,
       frictionBadgeCount: 12,
       smokeBadgeCount: 0,

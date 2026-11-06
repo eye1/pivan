@@ -51,7 +51,8 @@ function memory() {
   };
 }
 function dom() {
-  const label = visibleCockpitTabs(hasSpec).find((tab) => tab.id === activeTab)?.label ?? "unknown";
+  const label =
+    visibleCockpitTabs(hasSpec, true).find((tab) => tab.id === activeTab)?.label ?? "unknown";
   return {
     totalElements: 100,
     hiddenElements: 5,
@@ -146,7 +147,7 @@ beforeEach(() => {
         live = 0;
         return response({ ok: true });
       case "click-selector":
-        activeTab = visibleCockpitTabs(hasSpec)[command.index]?.id ?? "unknown";
+        activeTab = visibleCockpitTabs(hasSpec, true)[command.index]?.id ?? "unknown";
         return response({ ok: true });
       default:
         return response({ ok: true });
@@ -180,7 +181,7 @@ describe("profiling driver templates", () => {
     "uses the real Cockpit layout with TechSpec=%s and verifies sampled panels",
     async (techSpec) => {
       hasSpec = techSpec;
-      visibleCockpitTabs(techSpec).forEach((tab, index) =>
+      visibleCockpitTabs(techSpec, true).forEach((tab, index) =>
         expect(cockpitTabIndex(tab.id, techSpec)).toBe(index),
       );
       const result = await runRetentionSmoke(retentionArgs([...args(), "--settle-ms", "0"]));

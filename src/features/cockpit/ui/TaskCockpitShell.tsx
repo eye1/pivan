@@ -78,6 +78,7 @@ function observeCockpitTabLayout(nav: HTMLElement) {
 
 export function TaskCockpitTabs({
   activeTab,
+  hasAssignedTask,
   hasReadableTechSpec,
   diffBadgeCount,
   gitBadgeCount,
@@ -87,6 +88,7 @@ export function TaskCockpitTabs({
   onSelectTab,
 }: {
   activeTab: CockpitTabId;
+  hasAssignedTask: boolean;
   hasReadableTechSpec: boolean;
   diffBadgeCount: number;
   gitBadgeCount: number;
@@ -106,7 +108,7 @@ export function TaskCockpitTabs({
   return (
     <nav ref={navRef} className="task-cockpit-tabs" aria-label="Cockpit task tabs">
       <div className="task-cockpit-tab-rail">
-        {visibleCockpitTabs(hasReadableTechSpec).map((tab) => {
+        {visibleCockpitTabs(hasReadableTechSpec, hasAssignedTask).map((tab) => {
           const badge =
             tab.id === "diff" && diffBadgeCount > 0
               ? String(diffBadgeCount)
