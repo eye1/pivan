@@ -98,7 +98,7 @@ export function CockpitCallStatistics({
     {
       label: "Output",
       hint: "Approximate text and tool-argument output per second of matching Model stream time.",
-      value: sample.outputRate !== null ? `~${sample.outputRate.toFixed(1)} tok/s` : "—",
+      value: sample.outputRate !== null ? `${Math.round(sample.outputRate)} tok/s` : "—",
     },
     {
       label: "Nohup calls",
