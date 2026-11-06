@@ -33,7 +33,8 @@ describe("protected-branch indicator", () => {
     );
     expect(unavailable.label).toBe("☁ CI ! 1");
     expect(unavailable.tooltip).toContain("Unavailable · failure retained");
-    expect(unavailable.tooltip).toContain("HTTP 403");
+    expect(unavailable.tooltip).toContain("Protected CI access unavailable");
+    expect(unavailable.tooltip).not.toContain("HTTP 403");
   });
   it("makes healthy, pending, empty and unavailable details reachable without claiming empty passed", () => {
     const passed = protectedBranch({ state: "passed", failures: {} });
@@ -58,7 +59,7 @@ describe("protected-branch indicator", () => {
       const snapshot = { ...branchSnapshot(), raw };
       expect(branchHealth(snapshot)).toBeNull();
       expect(view(snapshot).tone).toBe("danger");
-      expect(view(snapshot).tooltip).toContain("incompatible observation");
+      expect(view(snapshot).tooltip).toContain("Protected CI verification incomplete");
     }
   });
   it("shows monitoring errors with retained branch facts and only safe actual links", () => {
@@ -67,7 +68,9 @@ describe("protected-branch indicator", () => {
       inFlight: false,
       lastError: "listen failed",
     });
-    expect(result.tooltip).toContain("listen failed");
+    expect(result.tooltip).toContain("Protected CI verification incomplete");
+    expect(result.error).toBe("listen failed");
+    expect(result.tooltip).not.toContain("listen failed");
     expect(result.tooltip).toContain("example/source");
     expect(branchCiLink("javascript:alert(1)")).toBeUndefined();
     expect(branchCiLink("https://github.com/example/source/actions/runs/10")).toBeDefined();

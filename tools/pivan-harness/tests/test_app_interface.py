@@ -344,7 +344,9 @@ def test_public_observation_is_versioned_preserves_legacy_and_isolates_bad_seed(
             assert response['ok'] and response['effects'] == ['local-ci-evidence']
             result = response['result']
             assert result['schemaVersion'] == 2 and result['summary']['enrolledRepositories'] == 1
-            assert result['summary']['activeRepositories'] == 1
+            assert result['repositories'][0]['eligibility']['state'] == 'active'  # Permission is distinct from actual monitored scope.
+            assert result['summary']['activeRepositories'] == 0  # No protected refs were discovered.
+            assert result['selectionIncomplete'] is True and result['summary']['unavailable'] > 0
             assert result['summary']['branches'] == 0 and len(result['diagnostics']) == 2  # Seed and recurring reference read.
             assert 'delegations' not in result
     assert path.read_bytes() == before and bad.read_text() == '{'

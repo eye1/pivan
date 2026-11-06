@@ -95,6 +95,7 @@ type TaskBranchCiResult = {
 };
 
 export type BranchHealthSnapshot = {
+  selectionIncomplete: boolean;
   schemaVersion: 2;
   diagnostics?: Array<{ path: string; reason: string }>;
   workspace: string;

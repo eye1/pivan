@@ -42,6 +42,8 @@ describe("historical task CI is not active branch health", () => {
     expect(result.label).toBe("☁ CI ! 1");
     expect(result.tooltip).toContain("Unavailable · failure retained");
     expect(result.tooltip).not.toContain("Recovery pending");
-    expect(result.tooltip).toContain("provider unavailable");
+    expect(result.error).toBe("provider unavailable"); // Original diagnostic remains a fact.
+    expect(result.tooltip).toContain("Protected CI verification incomplete");
+    expect(result.tooltip).not.toContain("provider unavailable");
   });
 });

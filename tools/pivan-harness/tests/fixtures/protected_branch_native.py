@@ -24,7 +24,7 @@ REVISION = "9f8bdb3241f813f4037cb37d5d170b2ae6d13444"
 NOW = "2026-11-05T20:00:00Z"
 
 
-def setup(root, task_scoped=False):
+def setup(root, task_scoped=False, correction=False):
     if not (root / ".git").exists():
         subprocess.run(["git", "init", "-q", str(root)], check=True)
     for name in ("AGENTS.md", "README.md"):
@@ -63,9 +63,11 @@ def setup(root, task_scoped=False):
         (task / "checklist.md").write_text("# Task T0280 — Protected branch incident fixture\n← [epic](../INDEX.md)\n\n## Status: ✅ Done\n**Closed at:** 2026-11-05T20:00:00Z\n**Epic:** E0007-fixture\n**Task creation state:** finalized\n**Technical specification:** not applicable — synthetic fixture\n\n## Goal\nRetain receipt-less historical input without a branch alarm.\n\n## Phases\n### Phase 1 — Fixture\n- [x] Retain source-shaped evidence.\n\n## Notes\nLane/state: Done / Complete. Next action: no worker launch.\n")
         (task.parent / "epic.md").write_text("# E0007 — Protected branch monitoring fixture\n\n## Status: 🟡 In progress\n")
         (task.parent / "INDEX.md").write_text("# E0007 — Fixture\n\n| ID | Name | Status | Progress |\n| --- | --- | --- | --- |\n| [T0280](T0280-incident/checklist.md) | Protected branch incident fixture | ✅ Done | 100% |\n")
-    if task_scoped:
+    if task_scoped or correction:
         (root / "task-scoped-fixture").write_text("synthetic task-scoped monitoring\n")
         setup_task_scoped(root, task)
+    if correction:
+        setup_correction(root, task)
     return task
 
 
@@ -100,9 +102,45 @@ def setup_task_scoped(root, task):
         subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
 
 
+def setup_correction(root, task):
+    """Combined T1644 incident, only during explicit fresh fixture setup."""
+    from branch_health_store import Store
+    (root / "correction-fixture").write_text("synthetic protected-only correction\n")
+    for number in (282, 284):
+        path = task.parent / f"T{number:04d}-monitoring/checklist.md"
+        path.write_text(path.read_text().replace("## Status: 🟡 In progress", "## Status: ✅ Done"))
+    for number in range(1000, 1270):
+        target = task.parent / f"T{number:04d}-undated"
+        target.mkdir()
+        (target / "checklist.md").write_text((task / "checklist.md").read_text().replace("T0280", f"T{number:04d}").replace("**Closed at:** 2026-11-05T20:00:00Z\n", ""))
+        (target / "kanban.json").write_text(json.dumps({"repositories": [{"name": "example/archival", "baseBranch": "main", "pullRequests": []}]}))
+    catalog = task.parent / "repos.md"
+    catalog.write_text(catalog.read_text().replace("Synthetic operator explicitly configured no CI for main", "PRIVATE_CHAT_PROVENANCE T0001 operator approval: do not display"))
+    def legacy(value):
+        branch_health.enroll(value, REPOSITORY)
+        branch_health.enroll(value, "example/archival")
+        value["repositories"]["example/archival"]["error"] = "Historical archival HTTP 404"
+        for number in range(7):
+            context = {"workflowId": 2, "event": "push", "ref": f"feature/legacy-{number}", "pr": None}
+            key = json.dumps([2, "push", context["ref"], None], separators=(",", ":"))
+            failed = {"scope": "workflow:2", "state": "failed", "revision": "c" * 40,
+                "runId": 700 + number, "attempt": 1, "createdAt": "2026-11-01T00:00:00Z",
+                "url": f"https://github.com/{REPOSITORY}/actions/runs/{700 + number}"}
+            value["repositories"][REPOSITORY]["contexts"][key] = {"repository": REPOSITORY,
+                "branch": f"push · {context['ref']}", "context": context, "current": True,
+                "state": "unavailable", "revision": "c" * 40, "failures": {"workflow:2": failed},
+                "outcomes": {"workflow:2": failed}, "history": []}
+    Store(root).update(legacy)
+    for args in (("add", "."), ("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "Synthetic combined corrective fixture")):
+        subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
+    (root / "provider-state").write_text("healthy")
+
+
 class Github:
-    def __init__(self, scenario, task_scoped=False):
-        self.scenario = scenario
+    def __init__(self, scenario, task_scoped=False, correction=False):
+        self.correction = correction
+        self.scenario = "recovered" if correction and scenario in {"healthy", "coverage"} else scenario
+        self.coverage = correction and scenario == "coverage"
         self.task_scoped = task_scoped
 
     def events(self):
@@ -110,15 +148,34 @@ class Github:
         if self.task_scoped:
             for index, event in enumerate(("schedule", "workflow_dispatch", "pull_request", "pull_request_target")):
                 item = self.run("main")
-                number = 100 + index if self.scenario != "recovered" else 200 + index
+                recovered_events = self.scenario == "recovered" or self.correction
+                number = 200 + index if recovered_events else 100 + index
                 item.update(id=number, event=event, name=f"CI · {event}",
                     html_url=f"https://github.com/{REPOSITORY}/actions/runs/{number}",
-                    conclusion="success" if self.scenario == "recovered" else "failure",
-                    created_at="2026-11-05T19:20:00Z" if self.scenario == "recovered" else "2026-11-05T19:00:00Z")
+                    conclusion="success" if recovered_events else "failure",
+                    created_at="2026-11-05T19:20:00Z" if recovered_events else "2026-11-05T19:00:00Z")
                 if event.startswith("pull_request"):
                     item["pull_requests"] = [{"number": 7, "url": f"https://api.github.com/repos/{REPOSITORY}/pulls/7"}]
                     if event == "pull_request":
                         item["head_branch"] = "feature/example"
+                rows.append(item)
+        if self.correction:
+            for item in rows:
+                if item["event"].startswith("pull_request"):
+                    item["pull_requests"] = []
+                elif item["event"] != "push":
+                    item["conclusion"] = "success"
+            for number in range(7):
+                item = self.run("main")
+                item.update(id=700 + number, head_branch=f"feature/legacy-{number}", conclusion="failure",
+                    html_url=f"https://github.com/{REPOSITORY}/actions/runs/{700 + number}")
+                rows.append(item)
+            for number in range(40):
+                item = self.run("main")
+                item.update(id=900 + number, event="pull_request" if number % 2 else "pull_request_target",
+                    head_branch=f"feature/pr-{number}" if number % 2 else "main",
+                    pull_requests=[] if number % 2 else [{}, {}], conclusion="failure",
+                    html_url=f"https://github.com/{REPOSITORY}/actions/runs/{900 + number}")
                 rows.append(item)
         return rows
 
@@ -126,6 +183,9 @@ class Github:
         sentinel = branch == "release/foo"
         revision = ("b" * 40 if self.scenario != "failure" else "a" * 40) if sentinel else REVISION
         conclusion = (None if self.scenario == "pending" else "success" if self.scenario == "recovered" else "failure") if sentinel else "success"
+        if sentinel and self.correction and self.scenario == "failure":
+            return {**Github("failure").run(branch), "id": 30, "head_sha": "d" * 40,
+                "html_url": f"https://github.com/{REPOSITORY}/actions/runs/30", "created_at": "2026-11-05T19:30:00Z"}
         return {"id": 20 if sentinel and self.scenario != "failure" else 10 if sentinel else 42084929393,
                 "workflow_id": 2, "run_attempt": 1, "head_sha": revision, "head_branch": branch,
                 "event": "push", "repository": {"full_name": REPOSITORY},
@@ -135,6 +195,10 @@ class Github:
                 "status": "in_progress" if conclusion is None else "completed", "conclusion": conclusion}
 
     def __call__(self, endpoint):
+        if self.correction:
+            root = Path(os.environ["PIVAN_WORKSPACE_ROOT"])
+            with (root / "provider-reads.jsonl").open("a") as stream:
+                stream.write(json.dumps(endpoint) + "\n")
         if self.scenario == "unavailable":
             raise ValueError("synthetic provider HTTP 403; retained failure is not cleared")
         if self.task_scoped and endpoint.startswith("repos/example/"):
@@ -180,11 +244,14 @@ class Github:
                     ("branch" not in query or item["head_branch"] == query["branch"][0]) and
                     ("head_sha" not in query or item["head_sha"] == query["head_sha"][0]) and
                     ("event" not in query or item["event"] == query["event"][0])]
-            return {"total_count": len(rows), "workflow_runs": rows}
+            page = int(query.get("page", [1])[0])
+            return {"total_count": len(rows), "workflow_runs": rows[(page - 1) * 100:page * 100]}
         if "/actions/runs/" in endpoint:
             number = int(endpoint.split("/actions/runs/")[1].split("/")[0])
             item = next(item for item in self.events() if item["id"] == number)
             if "/jobs?" in endpoint:
+                if self.coverage and item["head_branch"] == "release/foo":
+                    raise ValueError("Synthetic protected detail verification refused")
                 job = {"id": number * 10, "run_id": number, "head_sha": item["head_sha"],
                        "run_attempt": 1, "name": "Validate", "status": item["status"],
                        "conclusion": item["conclusion"], "html_url": item["html_url"] + f"/job/{number * 10}"}
@@ -203,10 +270,10 @@ def main():
         args = sys.argv[2:]
         assert len(args) == 2 and args[0] == "api", "Synthetic GitHub accepts read-only exact API calls; no live fallback"
         scenario = (root / "provider-state").read_text().strip() if (root / "provider-state").exists() else "failure"
-        print(json.dumps(Github(scenario, (root / "task-scoped-fixture").exists())(args[1])))
+        print(json.dumps(Github(scenario, (root / "task-scoped-fixture").exists(), (root / "correction-fixture").exists())(args[1])))
         return
     if len(sys.argv) in {3, 4} and sys.argv[1] == "setup":
-        setup(Path(sys.argv[2]).resolve(), "--task-scoped" in sys.argv[3:])
+        setup(Path(sys.argv[2]).resolve(), "--task-scoped" in sys.argv[3:], "--correction" in sys.argv[3:])
         return
     assert sys.argv[1:] == ["app"]
     request = json.load(sys.stdin)
@@ -219,7 +286,7 @@ def main():
     validate_workspace_ids(root)
     setup(root)
     scenario = (root / "provider-state").read_text().strip() if (root / "provider-state").exists() else "failure"
-    branch_health.Provider = lambda: Provider(Github(scenario, (root / "task-scoped-fixture").exists()))
+    branch_health.Provider = lambda: Provider(Github(scenario, (root / "task-scoped-fixture").exists(), (root / "correction-fixture").exists()))
     branch_health.now_iso = lambda: (root / "provider-time").read_text().strip() if (root / "provider-time").exists() else NOW
     with (root / "native-calls.jsonl").open("a") as stream:
         stream.write(json.dumps(request["operation"]) + "\n")

@@ -1514,7 +1514,8 @@ describe("EditorArea component", () => {
       expect(screen.queryByRole("button", { name: /click to open repair session/i })).toBeNull();
       const remoteStatus = screen.getByRole("status", { name: /Remote CI\./i });
       expect(remoteStatus.textContent).toBe("☁ CI —");
-      expect(remoteStatus.getAttribute("aria-label")).toContain("incompatible observation");
+      expect(remoteStatus.getAttribute("aria-label")).toBe("Remote CI. Protected CI unavailable");
+      expect(remoteStatus.getAttribute("aria-description")).toBe("Protected CI unavailable");
       expect(remoteStatus.getAttribute("aria-label")).not.toContain("task count");
 
       advanceWorkspaceCiDelay();

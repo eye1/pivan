@@ -173,6 +173,7 @@ export function branchHealth(
     value.workspace !== snapshot?.workspaceRoot ||
     typeof value.checkedAt !== "string" ||
     !nullableText(value.error) ||
+    typeof value.selectionIncomplete !== "boolean" ||
     !Array.isArray(value.repositories) ||
     !Array.isArray(value.tasks) ||
     !record(value.summary) ||
@@ -205,7 +206,8 @@ export function branchHealth(
   )
     return null;
   const health = value as unknown as BranchHealthSnapshot;
-  const active = health.repositories.filter((repo) => repo.eligibility.state === "active");
+  const eligible = health.repositories.filter((repo) => repo.eligibility.state === "active");
+  const active = eligible.filter(monitoredRepository);
   const rows = active.flatMap(currentRepositoryContexts);
   const expected = {
     enrolledRepositories: health.repositories.length,
@@ -215,12 +217,15 @@ export function branchHealth(
       .length,
     pending: rows.filter((row) => row.state === "pending").length,
     unavailable:
+      Number(Boolean(health.selectionIncomplete)) +
       rows.filter((row) => row.state === "unavailable").length +
       active.filter((repo) => repo.error || repo.eventError).length +
       health.repositories.filter((repo) => repo.eligibility.state === "unknown").length,
-    notConfigured: rows.filter((row) => row.state === "not-configured").length,
+    notConfigured: eligible
+      .flatMap((repo) => Object.values(repo.branches))
+      .filter((row) => row.state === "not-configured").length,
     retained: health.repositories
-      .filter((repo) => repo.eligibility.state !== "active")
+      .filter((repo) => !active.includes(repo))
       .flatMap(repositoryContexts)
       .filter((row) => Object.keys(row.failures).length).length,
   };
@@ -233,9 +238,45 @@ export function repositoryContexts(repo: BranchHealthSnapshot["repositories"][nu
 
 export function currentRepositoryContexts(repo: BranchHealthSnapshot["repositories"][number]) {
   return [
-    ...Object.values(repo.branches),
-    ...Object.values(repo.contexts).filter((row) => row.current !== false),
+    ...Object.values(repo.branches).filter(
+      (row) => !row.detached && row.state !== "not-configured",
+    ),
+    ...Object.values(repo.contexts).filter((row) => {
+      const context = row.context;
+      const branch = context && repo.branches[context.ref];
+      return (
+        row.current !== false &&
+        context &&
+        context.event !== "push" &&
+        !context.event.startsWith("pull_request") &&
+        context.pr === null &&
+        branch &&
+        !branch.detached &&
+        branch.state !== "not-configured"
+      );
+    }),
   ];
+}
+
+export function monitoredRepository(repo: BranchHealthSnapshot["repositories"][number]) {
+  const rows = Object.values(repo.branches);
+  return Boolean(
+    repo.error ||
+    repo.eventError ||
+    currentRepositoryContexts(repo).length ||
+    (!rows.length && !repo.discoveredAt),
+  );
+}
+
+export function branchDisplayName(row: ProtectedBranchCi): string {
+  if (!row.context) return row.branch;
+  const event =
+    row.context.event === "schedule"
+      ? "Scheduled"
+      : row.context.event === "workflow_dispatch"
+        ? "Manual"
+        : row.context.event.replace(/_/g, " ");
+  return `${event} · ${row.context.ref}`;
 }
 
 export function branchStateLabel(row: ProtectedBranchCi, observationUnavailable = false): string {

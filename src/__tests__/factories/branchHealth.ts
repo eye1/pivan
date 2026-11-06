@@ -1,3 +1,7 @@
+import {
+  currentRepositoryContexts,
+  monitoredRepository,
+} from "../../features/monitoring/domain/branchHealth";
 import type {
   BranchHealthSnapshot,
   ProtectedBranchCi,
@@ -64,8 +68,10 @@ export function branchSnapshot(rows = [protectedBranch()], root = "/ws"): Remote
     }
     repo.branches[row.branch] = row;
   }
+  const current = repositories.flatMap(currentRepositoryContexts);
   const raw: BranchHealthSnapshot = {
     schemaVersion: 2,
+    selectionIncomplete: false,
     workspace: root,
     checkedAt: "2026-11-05T20:00:00Z",
     repositories,
@@ -73,14 +79,14 @@ export function branchSnapshot(rows = [protectedBranch()], root = "/ws"): Remote
     error: null,
     summary: {
       enrolledRepositories: repositories.length,
-      activeRepositories: repositories.length,
+      activeRepositories: repositories.filter(monitoredRepository).length,
       retained: 0,
       notConfigured: rows.filter((row) => row.state === "not-configured").length,
-      branches: rows.length,
-      attention: rows.filter((row) => row.state === "failed" || Object.keys(row.failures).length)
+      branches: current.length,
+      attention: current.filter((row) => row.state === "failed" || Object.keys(row.failures).length)
         .length,
-      pending: rows.filter((row) => row.state === "pending").length,
-      unavailable: rows.filter((row) => row.state === "unavailable").length,
+      pending: current.filter((row) => row.state === "pending").length,
+      unavailable: current.filter((row) => row.state === "unavailable").length,
     },
   };
   return {

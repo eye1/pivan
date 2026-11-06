@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import time
 
 LIMIT = 131072
 FENCE = re.compile(r"^```pivan-ci-expectations\n(.*?)^```[ \t]*$", re.M | re.S)
@@ -79,17 +80,23 @@ def parse(text, repository, base):
     return selected
 
 
-def git(workspace, *args):
+def git(workspace, *args, deadline=None):
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-    result = subprocess.run(["git", "-C", str(workspace), *args], env=env,
-                            capture_output=True, text=True, timeout=10)
+    remaining = 10 if deadline is None else min(10, deadline - time.monotonic())
+    require(remaining > 0, "CI catalog observation budget exhausted")
+    try:
+        result = subprocess.run(["git", "-C", str(workspace), *args], env=env,
+                                capture_output=True, text=True, timeout=remaining)
+    except subprocess.TimeoutExpired as error:
+        raise RuntimeError("CI catalog observation read timed out; retain unknown setup") from error
     require(result.returncode == 0, "reviewed primary CI catalog Git read unavailable")
     return result.stdout.rstrip("\n")
 
 
 class Snapshot:
-    def __init__(self, workspace, task, repository, base):
+    def __init__(self, workspace, task, repository, base, *, deadline=None):
         self.workspace, self.task = workspace, task
+        self.deadline = deadline
         self.repository, self.base = repository, base
         text = self.read()
         self.digest = hashlib.sha256(text.encode()).hexdigest()
@@ -97,10 +104,12 @@ class Snapshot:
 
     def read(self):
         root, task = self.workspace, self.task
+        def read_git(*args):
+            return git(root, *args, deadline=self.deadline)
         require((root / ".git").is_dir() and not (root / ".git").is_symlink(),
                 "CI catalog must belong to the selected primary workspace, not a feature checkout")
-        require(Path(git(root, "rev-parse", "--show-toplevel")).resolve() == root
-                and git(root, "symbolic-ref", "--quiet", "HEAD") == "refs/heads/main",
+        require(Path(read_git("rev-parse", "--show-toplevel")).resolve() == root
+                and read_git("symbolic-ref", "--quiet", "HEAD") == "refs/heads/main",
                 "CI catalog primary workspace must be on main")
         relative = task.relative_to(root)
         require(len(relative.parts) == 3 and relative.parts[0] == "epics"
@@ -110,12 +119,12 @@ class Snapshot:
         path = task.parent / "repos.md"
         require(path.resolve(strict=True) == path, "symlinked CI catalog is not trusted")
         catalog = path.relative_to(root).as_posix()
-        require(not git(root, "status", "--porcelain", "--", catalog),
+        require(not read_git("status", "--porcelain", "--", catalog),
                 "CI catalog has unreviewed local changes")
         blob = "HEAD:" + catalog
-        size = git(root, "cat-file", "-s", blob)
+        size = read_git("cat-file", "-s", blob)
         require(size.isdigit() and int(size) <= LIMIT, "CI catalog exceeds size bound")
-        return git(root, "show", blob)
+        return read_git("show", blob)
 
     def recheck(self):
         require(hashlib.sha256(self.read().encode()).hexdigest() == self.digest,

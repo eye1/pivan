@@ -289,6 +289,18 @@ schedule/manual/PR/PR-target scopes. Use `provider-state` failure/recovered to c
 independent recovery. An optional zoned `provider-time` file controls only the
 synthetic observation clock: advancing it beyond the original task's real Closed at
 plus 72h must retain unresolved links under inactive evidence, not poll/recover them.
+T1644 adds `setup <fresh-root> --correction` to the same source fixture. This
+combines 270 undated terminal references, archival404, exact no-CI with sentinel
+private provenance, seven persisted feature-push failures, empty-association PR
+rows and healthy protected main/release refs. Run enough native observations for
+bounded reconciliation to converge: zero current alarms/unavailable, one monitored
+repository, preserved legacy contexts and no excluded detail/recovery reads in
+`provider-reads.jsonl`. `provider-state` values `healthy`, `failure` and `coverage`
+provide the healthy, exactly-one-real-protected-failure and protected-detail-refusal
+contrasts; healthy proof beside refused detail remains partial, never a total outage.
+Inspect compact/expanded/scrolled captures, grouped overflow, concise ARIA/Copy,
+keyboard/Close and independent local Check. No provider writes or worker launches.
+
 Never change original packet/catalog bytes during observation; compare hashes.
 Leave real wall time advancing to inspect relative labels without changing exact
 provider times, use the existing keyboard/Copy/Escape controls, and inspect expanded

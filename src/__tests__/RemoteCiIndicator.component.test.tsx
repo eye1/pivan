@@ -61,7 +61,8 @@ describe("RemoteCiIndicator protected-branch details", () => {
       />,
     );
     expect(screen.getByRole("dialog")).toHaveTextContent("Unavailable · failure retained");
-    expect(screen.getByRole("dialog")).toHaveTextContent("HTTP 403");
+    expect(screen.getByRole("dialog")).toHaveTextContent("Protected CI access unavailable");
+    expect(screen.getByRole("dialog")).not.toHaveTextContent("HTTP 403");
   });
   it("keeps the current pending run and the previous failure separately reachable", () => {
     const previous = protectedBranch().failures["workflow:1"];
@@ -144,8 +145,9 @@ describe("RemoteCiIndicator protected-branch details", () => {
     render(<RemoteCiIndicator snapshot={snapshot} inFlight={false} lastError={null} />);
     expect(screen.getByRole("status")).toHaveTextContent("☁ CI ✓");
     openIndicatorDetails(screen.getByRole("status"));
-    fireEvent.click(screen.getByText("Enrollment diagnostics"));
-    expect(screen.getByRole("dialog")).toHaveTextContent("Legacy input is malformed");
+    fireEvent.click(screen.getByText("Enrollment diagnostics (1)"));
+    expect(screen.getByRole("dialog")).toHaveTextContent("epics/E0007/T0002/kanban.json");
+    expect(screen.getByRole("dialog")).toHaveTextContent("Protected CI verification incomplete");
   });
   it("copies the same branch/error facts announced accessibly", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
@@ -160,8 +162,101 @@ describe("RemoteCiIndicator protected-branch details", () => {
     const indicator = screen.getByRole("status");
     openIndicatorDetails(indicator);
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Copy details" })));
-    expect(writeText.mock.calls[0][0]).toContain("provider unavailable");
-    expect(indicator.getAttribute("aria-label")).toContain(writeText.mock.calls[0][0]);
+    expect(writeText.mock.calls[0][0]).toContain("Protected CI verification incomplete");
+    expect(writeText.mock.calls[0][0]).not.toContain("provider unavailable");
+    expect(indicator.getAttribute("aria-label")).toContain("coverage incomplete");
+    expect(indicator.getAttribute("aria-description")).not.toContain("https://");
+    expect(indicator.getAttribute("aria-label")!.length).toBeLessThan(160);
     vi.unstubAllGlobals();
+  });
+  it("groups many protected failures with three examples and access to every distinct link", () => {
+    const rows = Array.from({ length: 12 }, (_, index) => {
+      const row = protectedBranch({ branch: `release/${index}` });
+      row.failures["workflow:1"].url =
+        `https://github.com/example/source/actions/runs/${100 + index}`;
+      return row;
+    });
+    render(<RemoteCiIndicator snapshot={branchSnapshot(rows)} inFlight={false} lastError={null} />);
+    openIndicatorDetails(screen.getByRole("status"));
+    const overflow = screen.getByText("More needs attention (9)").closest("details")!;
+    expect(overflow).not.toHaveAttribute("open");
+    expect(overflow.querySelectorAll(".remote-ci-branch")).toHaveLength(9);
+    expect(overflow.parentElement!.querySelectorAll(":scope > .remote-ci-branch")).toHaveLength(3);
+    fireEvent.click(screen.getByText("More needs attention (9)"));
+    expect(overflow).toHaveAttribute("open");
+    expect(
+      screen
+        .getAllByRole("link", { name: "Optional tests" })
+        .map((link) => link.getAttribute("href")),
+    ).toEqual(rows.map((row) => row.failures["workflow:1"].url));
+    expect(screen.getByRole("status").getAttribute("aria-description")!.length).toBeLessThan(160);
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+  it("omits exact no-CI/private provenance beside useful health and keeps partial coverage distinct", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    const hidden = protectedBranch({
+      repository: "hidden/no-ci",
+      state: "not-configured",
+      failures: {},
+      outcomes: {},
+      configuration: {
+        repository: "hidden/no-ci",
+        base: "main",
+        hostedCi: false,
+        source: "PRIVATE_CHAT_PROVENANCE T0001 approval",
+      },
+    });
+    const snapshot = branchSnapshot([
+      hidden,
+      protectedBranch({ state: "passed", failures: {} }),
+      protectedBranch({
+        branch: "release/foo",
+        state: "unavailable",
+        failures: {},
+        error: "RAW_EXCEPTION_WITH_PRIVATE_DETAIL",
+      }),
+    ]);
+    render(<RemoteCiIndicator snapshot={snapshot} inFlight={false} lastError={null} />);
+    const status = screen.getByRole("status");
+    expect(status).toHaveAttribute("aria-label", "Remote CI. Protected CI partially checked");
+    openIndicatorDetails(status);
+    const details = screen.getByRole("dialog");
+    expect(details).toHaveTextContent("main · Passed");
+    expect(details.querySelector(".remote-ci-branch > strong")).toHaveTextContent(
+      "release/foo · Unavailable",
+    );
+    for (const text of [
+      "hidden/no-ci",
+      "PRIVATE_CHAT_PROVENANCE",
+      "N/A",
+      "RAW_EXCEPTION_WITH_PRIVATE_DETAIL",
+    ])
+      expect(details).not.toHaveTextContent(text);
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Copy details" })));
+    expect(writeText.mock.calls[0][0].split("\n").length).toBeLessThanOrEqual(6);
+    expect(writeText.mock.calls[0][0]).not.toMatch(/PRIVATE|RAW_EXCEPTION|hidden\/no-ci|N\/A/);
+    vi.unstubAllGlobals();
+  });
+  it("puts relevant eligibility uncertainty before healthy repositories, outside retained history", () => {
+    const snapshot = branchSnapshot([
+      protectedBranch({ state: "passed", failures: {} }),
+      protectedBranch({ repository: "other/source", state: "passed", failures: {} }),
+    ]);
+    const raw = snapshot.raw as import("../shared/monitoring").BranchHealthSnapshot;
+    raw.repositories[1].eligibility.state = "unknown";
+    raw.summary.activeRepositories = 1;
+    raw.summary.branches = 1;
+    raw.summary.unavailable = 1;
+    render(<RemoteCiIndicator snapshot={snapshot} inFlight={false} lastError={null} />);
+    openIndicatorDetails(screen.getByRole("status"));
+    const details = screen.getByRole("dialog");
+    expect(details).toHaveTextContent("other/source · Eligibility verification needed");
+    expect(details.querySelector(".remote-ci-details > div > p > strong")).toHaveTextContent(
+      "other/source",
+    );
+    expect(details.querySelector(".remote-ci-branch > strong")).toHaveTextContent("Unavailable");
+    expect(details).not.toHaveTextContent("Inactive / retained repositories");
   });
 });

@@ -113,10 +113,12 @@ pub fn valid_branch_health(raw: &Value) -> bool {
         || raw["workspace"].as_str().is_none()
         || raw["checkedAt"].as_str().is_none()
         || !(raw["error"].is_null() || raw["error"].as_str().is_some())
+        || !raw["selectionIncomplete"].is_boolean()
     {
         return false;
     }
     let (mut branches_count, mut attention, mut pending, mut unavailable) = (0, 0, 0, 0);
+    unavailable += u64::from(raw["selectionIncomplete"] == true);
     let (mut active_repositories, mut retained, mut not_configured) = (0, 0, 0);
     let mut names = std::collections::HashSet::new();
     for repo in repositories {
@@ -147,7 +149,15 @@ pub fn valid_branch_health(raw: &Value) -> bool {
         {
             return false;
         }
-        active_repositories += u64::from(active);
+        let monitored = repo["error"].as_str().is_some_and(|text| !text.is_empty())
+            || repo["eventError"]
+                .as_str()
+                .is_some_and(|text| !text.is_empty())
+            || (branches.is_empty() && repo["discoveredAt"].as_str().is_none())
+            || branches
+                .values()
+                .any(|row| row["state"] != "not-configured" && row["detached"] != true);
+        active_repositories += u64::from(active && monitored);
         unavailable += u64::from(repo["eligibility"]["state"] == "unknown");
         unavailable += u64::from(
             active
@@ -223,14 +233,32 @@ pub fn valid_branch_health(raw: &Value) -> bool {
             {
                 return false;
             }
-            if !active {
+            if active && row["state"] == "not-configured" {
+                not_configured += 1;
+            }
+            let current = if event {
+                let context = &row["context"];
+                row["current"] != false
+                    && context["pr"].is_null()
+                    && context["event"]
+                        .as_str()
+                        .is_some_and(|event| event != "push" && !event.starts_with("pull_request"))
+                    && context["ref"]
+                        .as_str()
+                        .and_then(|name| branches.get(name))
+                        .is_some_and(|branch| {
+                            branch["detached"] != true && branch["state"] != "not-configured"
+                        })
+            } else {
+                row["detached"] != true && row["state"] != "not-configured"
+            };
+            if !active || !monitored {
                 retained += u64::from(!failures.is_empty());
-            } else if !event || row["current"] != false {
+            } else if current {
                 branches_count += 1;
                 attention += u64::from(!failures.is_empty() || row["state"] == "failed");
                 pending += u64::from(row["state"] == "pending");
                 unavailable += u64::from(row["state"] == "unavailable");
-                not_configured += u64::from(row["state"] == "not-configured");
             }
         }
     }
@@ -285,7 +313,7 @@ pub fn snapshot_from_raw(
         );
     }
     let summary = &raw["summary"];
-    let repositories = value_u64(summary, "enrolledRepositories");
+    let repositories = value_u64(summary, "activeRepositories");
     let branches = value_u64(summary, "branches");
     let attention = value_u64(summary, "attention");
     let unavailable = value_u64(summary, "unavailable");
@@ -295,9 +323,7 @@ pub fn snapshot_from_raw(
         "failed"
     } else if error.is_some() || unavailable > 0 {
         "unavailable"
-    } else if value_u64(summary, "activeRepositories") == 0
-        || branches == value_u64(summary, "notConfigured")
-    {
+    } else if repositories == 0 || branches == 0 {
         "unknown"
     } else if pending > 0 {
         "pending"
@@ -328,7 +354,7 @@ mod recovered_alarm_tests {
 
     fn current_health() -> Value {
         let revision = "a".repeat(40);
-        serde_json::json!({"schemaVersion": 2, "workspace": "/fixture", "checkedAt": "2026-11-05T20:00:00Z",
+        serde_json::json!({"schemaVersion": 2, "selectionIncomplete": false, "workspace": "/fixture", "checkedAt": "2026-11-05T20:00:00Z",
         "error": null, "tasks": [], "summary": {"enrolledRepositories": 1, "branches": 1,
             "attention": 0, "pending": 0, "unavailable": 0, "activeRepositories": 1, "retained": 0, "notConfigured": 0},
         "repositories": [{"repository": "example/source", "error": null, "contexts": {},
@@ -379,9 +405,78 @@ mod recovered_alarm_tests {
         row["outcomes"] = serde_json::json!({});
         row["configuration"] = serde_json::json!({"hostedCi": false, "repository": "example/source", "base": "main", "source": "Operator decision"});
         raw["summary"]["notConfigured"] = Value::from(1);
+        raw["summary"]["activeRepositories"] = Value::from(0);
+        raw["summary"]["branches"] = Value::from(0);
         assert!(valid_branch_health(&raw));
+        let snapshot = snapshot_from_raw(
+            RemoteCiMonitorStartRequest {
+                workspace_root: "/fixture".into(),
+                interval_ms: None,
+            },
+            "2026-11-05T20:00:00Z".into(),
+            raw.clone(),
+        );
+        assert_eq!(snapshot.state, "unknown");
+        assert!(snapshot
+            .summary
+            .starts_with("Remote CI: 0 repositories, 0 contexts"));
         raw["repositories"][0]["branches"]["main"]["failures"] = serde_json::json!({"workflow:1": {"scope": "workflow:1", "state": "failed", "revision": "a".repeat(40)}});
         assert!(!valid_branch_health(&raw));
+    }
+
+    #[test]
+    fn initial_selection_gap_is_not_empty_or_complete_healthy_evidence() {
+        let mut raw = current_health();
+        raw.as_object_mut().unwrap().remove("selectionIncomplete");
+        assert!(!valid_branch_health(&raw)); // An old producer cannot imply complete coverage.
+        raw["selectionIncomplete"] = Value::from(true);
+        raw["summary"]["unavailable"] = Value::from(1);
+        assert!(valid_branch_health(&raw));
+        let snapshot = snapshot_from_raw(
+            RemoteCiMonitorStartRequest {
+                workspace_root: "/fixture".into(),
+                interval_ms: None,
+            },
+            "2026-11-05T20:00:00Z".into(),
+            raw.clone(),
+        );
+        assert_eq!(snapshot.state, "unavailable");
+        assert_eq!(
+            snapshot.raw["repositories"][0]["branches"]["main"]["state"],
+            "passed"
+        );
+        raw["summary"]["unavailable"] = Value::from(0);
+        assert!(!valid_branch_health(&raw));
+        raw["selectionIncomplete"] = Value::from("unknown");
+        assert!(!valid_branch_health(&raw));
+    }
+
+    #[test]
+    fn omitted_no_ci_count_cannot_hide_a_genuinely_passed_monitored_scope() {
+        let mut raw = current_health();
+        let mut configured = raw["repositories"][0].clone();
+        configured["repository"] = Value::from("other/source");
+        let row = &mut configured["branches"]["main"];
+        row["repository"] = Value::from("other/source");
+        row["state"] = Value::from("not-configured");
+        row["outcomes"] = serde_json::json!({});
+        row["configuration"] = serde_json::json!({"hostedCi": false, "repository": "other/source", "base": "main", "source": "Private provenance"});
+        raw["repositories"].as_array_mut().unwrap().push(configured);
+        raw["summary"]["enrolledRepositories"] = Value::from(2);
+        raw["summary"]["notConfigured"] = Value::from(1);
+        let snapshot = snapshot_from_raw(
+            RemoteCiMonitorStartRequest {
+                workspace_root: "/fixture".into(),
+                interval_ms: None,
+            },
+            "2026-11-05T20:00:00Z".into(),
+            raw,
+        );
+        assert_eq!(snapshot.state, "passed", "{snapshot:?}");
+        assert!(snapshot
+            .summary
+            .starts_with("Remote CI: 1 repositories, 1 contexts"));
+        assert!(!snapshot.summary.contains("Private provenance"));
     }
 
     #[test]
