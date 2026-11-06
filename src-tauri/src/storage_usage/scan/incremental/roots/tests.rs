@@ -6,6 +6,10 @@ mod checkpoints;
 #[cfg(test)]
 mod diagnostics;
 #[cfg(test)]
+mod invalidation;
+#[cfg(test)]
+mod owner_invalidation;
+#[cfg(test)]
 mod recovery;
 
 struct Fixture {
@@ -63,6 +67,46 @@ impl Fixture {
         panic!("fixture did not finish");
     }
 }
+#[test]
+fn closed_scratch_child_deletion_remeasures_surviving_evidence_before_ttl() {
+    let f = Fixture::new();
+    let root = f.workspace.join("tmp/E0005/T0001");
+    let disposable = root.join("disposable");
+    fs::write(disposable.join("payload"), vec![1; 32768]).unwrap();
+    fs::create_dir(root.join("evidence")).unwrap();
+    fs::write(root.join("evidence/keep"), vec![2; 8192]).unwrap();
+    let identity = fs::metadata(&root).unwrap().ino();
+    let mut s = RootSession::default();
+    let cold = f.finish(&mut s, 1_000_000, 10000);
+    f.finish(&mut s, 1_000_000 + policy::FINAL_WINDOW + 1, 10000);
+    let before = f.finish(&mut s, 3_100_000, 10000);
+    assert!(cold.rows[4].allocated_bytes.unwrap() >= 32768);
+    fs::remove_dir_all(&disposable).unwrap();
+    assert_eq!(fs::metadata(&root).unwrap().ino(), identity);
+    assert_eq!(fs::read(root.join("evidence/keep")).unwrap(), vec![2; 8192]);
+    let after = f.cycle(&mut s, 3_400_000, 10000);
+    eprintln!(
+        "child deletion: before={:?} after={:?} steps={} refreshed={:?}",
+        before.rows[4].allocated_bytes,
+        after.rows[4].allocated_bytes,
+        after.steps,
+        after.refresh.as_ref().map(|r| r.refreshed)
+    );
+    assert_eq!(after.outcome, "success");
+    assert_eq!(after.rows[4].allocated_bytes, Some(0));
+    let expected_other: u64 = [
+        f.workspace.join("tmp"),
+        f.workspace.join("tmp/E0005"),
+        root.clone(),
+        root.join("evidence"),
+        root.join("evidence/keep"),
+    ]
+    .iter()
+    .map(|p| fs::symlink_metadata(p).unwrap().blocks() * 512)
+    .sum();
+    assert_eq!(after.rows[5].allocated_bytes, Some(expected_other));
+}
+
 #[test]
 fn root_coverage_reuse_removal_and_shared_transfer_match_reference() {
     let f = Fixture::new();

@@ -342,9 +342,51 @@ impl RootSession {
             retry_mono: None,
             final_mono: None,
         });
+        // A surviving scratch task directory is not evidence that its recursive
+        // sample is unchanged. Compare against the sample, not the last catalog
+        // descriptor: partial catalogs/reloads must not consume the dirty hint.
+        if desc.category == 5
+            && !desc.container
+            && record
+                .sample
+                .as_ref()
+                .is_some_and(|s| s.identity.stamp != desc.identity.stamp)
+        {
+            record.policy.dirty = true;
+            self.checkpoint_dirty = true;
+        }
         record.desc = desc;
         record.admitted = true;
         Ok(())
+    }
+    /// Observe the allocator/cleanup task-inode transaction only at sample
+    /// boundaries. Never wait or hold a lease across a walk; cleanup keeps its
+    /// independent authority. The helper advances the root stamp under EX before
+    /// effects, so a partial/crashed mutation cannot race a fresh cache sample.
+    fn scratch_sample_lease(&self, desc: &Descriptor) -> Result<Option<File>, &'static str> {
+        if desc.category != 5 || desc.container {
+            return Ok(None);
+        }
+        let Some((workspace, _, _, _)) = &self.binding else {
+            return Err("catalog-error");
+        };
+        if self.category_errors[2].is_some()
+            || self.catalog.as_ref().is_some_and(|c| !c.tasks_complete)
+        {
+            return Err("catalog-error"); // an incomplete owner inventory is not absence
+        }
+        let Some((_, task)) = self
+            .task_paths
+            .iter()
+            .find(|((epic, task), _)| desc.path == workspace.join("tmp").join(epic).join(task))
+        else {
+            return Ok(None); // no canonical cleanup owner (e.g. an orphan root)
+        };
+        let file = pin(task).map_err(io_reason)?;
+        if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_SH | libc::LOCK_NB) } != 0 {
+            return Err("filesystem-changed");
+        }
+        Ok(Some(file))
     }
     fn commit(
         &mut self,
@@ -353,6 +395,19 @@ impl RootSession {
         attempted_at: i64,
         mono: Instant,
     ) -> Result<(), &'static str> {
+        let desc = &self.records.get(key).ok_or("catalog-error")?.desc;
+        let _lease = self.scratch_sample_lease(desc)?;
+        let scratch_changed = if desc.category == 5 && !desc.container {
+            let current = pin(&desc.path)
+                .and_then(|f| Node::file(&f))
+                .map_err(io_reason)?;
+            if !current.same_directory(sample.identity) {
+                return Err("filesystem-changed");
+            }
+            current.stamp != sample.identity.stamp
+        } else {
+            false
+        };
         self.ordinal = self
             .ordinal
             .checked_add(1)
@@ -427,6 +482,10 @@ impl RootSession {
         record.sampled_mono = Some(mono);
         record.age_at_bind = 0;
         record.policy.complete();
+        // Finish this finite interval even during churn, but never promote a
+        // pre-invalidation walk to current. The next ordinary opportunity
+        // replaces it; no equal-sweep/quiet-interval completion requirement.
+        record.policy.dirty |= scratch_changed;
         self.checkpoint_dirty = true;
         Ok(())
     }
@@ -517,6 +576,7 @@ impl RootSession {
     }
     fn start(&self, key: &str, now: i64) -> Result<Walking, &'static str> {
         let record = self.records.get(key).ok_or("catalog-error")?;
+        let _lease = self.scratch_sample_lease(&record.desc)?;
         let file = pin(&record.desc.path).map_err(io_reason)?;
         let identity = Node::file(&file).map_err(io_reason)?;
         if !identity.same_directory(record.desc.identity) {

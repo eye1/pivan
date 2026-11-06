@@ -398,6 +398,16 @@ only copies facts. Native start/clear/exit compose its lifetime independently of
 existing jobs. Exact cross-owner edges and tests are enrolled in the backend
 inventory; there is no new domain/application layer solely for effectful traversal.
 
+T1645 additionally compares each scratch sample's persisted root mutable stamp
+with fresh catalog admission. Cleanup advances the canonical scratch root stamp
+before recursive effects under the existing task-inode exclusive transaction;
+short nonblocking shared observations at native sample start/commit exclude that
+transaction without holding a lease across a walk or delaying ordinary cleanup
+for a scan. Partial/lost effects remain independently failed/unknown. A completed
+pre-change interval stays dirty; old-slot recovery must compare the sample stamp,
+not just physical containment identity or the latest descriptor. This adds no
+journal, cache/wire format, cross-owner event bus or frontend refresh authority.
+
 Scratch display recognizes only opened physical `tmp/Edddd/Tdddd/disposable`
 directories within the admitted tmp traversal, independently of registrations,
 recovery holds or deletion eligibility. Other scratches is the complement;
