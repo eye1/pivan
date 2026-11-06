@@ -28,7 +28,7 @@ export interface FileWatchRouterState {
   uiPrefs?: {
     sidebarView?: string;
   };
-  git?: { comparisonContexts?: Record<string, unknown> };
+  git?: { comparisonContexts?: Record<string, { active?: boolean }> };
 }
 
 function normalizePath(path: string): string {
@@ -144,7 +144,7 @@ export function isGitSurfaceLive(state: FileWatchRouterState): boolean {
   return (
     state.uiPrefs?.sidebarView === "diff" ||
     hasOpenGitDiffTab(state) ||
-    Object.keys(state.git?.comparisonContexts ?? {}).length > 0
+    Object.values(state.git?.comparisonContexts ?? {}).some((context) => context.active !== false)
   );
 }
 

@@ -678,6 +678,18 @@ button.task-inline-link {
   overflow: hidden;
 }
 
+.task-cockpit-git-readonly-chip {
+  flex-shrink: 0;
+  align-self: center;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-soft);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
 .task-cockpit-comparison-controls {
   display: flex;
   flex-wrap: wrap;
@@ -685,9 +697,16 @@ button.task-inline-link {
   padding: 8px;
 }
 
-.task-cockpit-comparison-controls button,
-.task-cockpit-comparison-file button,
-.task-cockpit-comparison-repo > button {
+.task-cockpit-comparison-controls > button:nth-child(2),
+.task-cockpit-comparison-controls > button:nth-child(3) {
+  order: 1;
+}
+
+.task-cockpit-comparison-row .tree-meta {
+  white-space: nowrap;
+}
+
+.task-cockpit-comparison-controls button {
   padding: 5px 8px;
   border: 1px solid #52555c;
   border-radius: 5px;
@@ -697,29 +716,55 @@ button.task-inline-link {
   font-size: 11px;
 }
 
-.task-cockpit-comparison-controls button[aria-pressed="true"],
-.task-cockpit-comparison-file button[aria-pressed="true"] {
+.task-cockpit-comparison-controls button[aria-pressed="true"] {
   color: var(--text-heading);
   background: #3c485c;
   border-color: #8aa8d0;
 }
 
 .task-cockpit-comparison-controls button:focus-visible,
-.task-cockpit-comparison-file button:focus-visible {
+.task-cockpit-comparison-row button:focus-visible {
   outline: 2px solid #8aa8d0;
   outline-offset: 2px;
 }
 
-.task-cockpit-comparison-status,
-.task-cockpit-comparison-repo {
-  padding: 8px 10px;
+.task-cockpit-comparison-status {
+  flex: 0 0 48px;
+  box-sizing: border-box;
+  padding: 2px 10px;
+  overflow: auto;
+  font-size: 11px;
+  color: var(--text-soft);
+}
+
+.task-cockpit-comparison-status > span {
+  display: block;
+}
+
+.task-cockpit-comparison-details {
+  padding: 0 8px;
   font-size: 11px;
   color: var(--text-soft);
   overflow-wrap: anywhere;
 }
 
-.task-cockpit-comparison-repo {
-  border-top: 1px solid #393b40;
+.task-cockpit-root-freshness {
+  height: 18px;
+  overflow: auto;
+}
+
+.task-cockpit-review-status {
+  flex: 0 0 36px;
+  box-sizing: border-box;
+  padding: 2px 10px;
+  font-size: 11px;
+  color: var(--text-soft);
+  overflow: auto;
+}
+
+.task-cockpit-review-status > span {
+  display: block;
+  min-height: 15px;
 }
 
 .task-cockpit-comparison-repo p {
@@ -735,30 +780,29 @@ button.task-inline-link {
   cursor: pointer;
 }
 
-.task-cockpit-comparison-file {
-  padding: 8px 0;
-  border-bottom: 1px solid #393b40;
-}
-
-.task-cockpit-comparison-file > span {
-  display: block;
-  margin-bottom: 5px;
-  color: var(--text-heading);
-}
-
-.task-cockpit-comparison-file > div {
+.task-cockpit-comparison-row {
   display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
+  align-items: center;
+}
+
+.task-cockpit-comparison-row .diff-file-row {
+  flex: 1;
+  min-width: 0;
+}
+
+.task-cockpit-comparison-reveal {
+  flex-shrink: 0;
+  padding: 4px;
+  background: transparent;
+  border: 0;
+  color: var(--text-soft);
+  cursor: pointer;
 }
 
 .task-cockpit-git-repos {
   display: flex;
   flex-direction: column;
   gap: 8px;
-}
-
-.task-cockpit-git-repos {
   min-height: 0;
   overflow: auto;
 }

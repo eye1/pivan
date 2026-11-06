@@ -29,7 +29,17 @@ export type GitComparisonContent = {
   notice: string | null;
 };
 export type GitComparisonSelection = { root: string; entry: GitComparisonEntry };
+export function comparisonSelectionKey(selection: GitComparisonSelection): string {
+  const { root, entry } = selection;
+  return JSON.stringify([root, entry.path, entry.oldPath, entry.scope]);
+}
 export type GitComparisonContext = {
+  active: boolean;
+  invalidationRevision: number;
+  refreshTarget: boolean;
+  rootErrors: Record<string, string>;
+  contentError: string | null;
+  contentObservation: GitComparison | null;
   mode: "branch" | "local";
   selected: GitComparisonSelection | null;
   selectionRevision: number;
