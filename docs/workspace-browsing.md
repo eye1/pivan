@@ -99,6 +99,24 @@ most eight root cursors in fair 1,024-step slices, with resumable catalog and la
 directory frontiers. Completed roots are reused without traversal or timestamp
 renewal; no pane gesture, passive getter or UI timer schedules work.
 
+Scratch task samples also compare their saved root mutable stamp at each bounded
+catalog readmission (T1645). Removing an immediate disposable child dirties its
+surviving task root rather than reusing the old recursive allocation until the
+lifecycle TTL. Cleanup advances that pinned root's mtime before effects under the
+existing exclusive task-inode transaction, including deep partial failures and
+lost replies; it does not subtract bytes or turn failed cleanup into success.
+Native sampling takes short nonblocking shared observations of that transaction
+at start/commit, never across traversal. A busy transaction retains old facts;
+a changed-stamp interval can finish but stays dirty until replacement. The saved
+sample stamp, not an overwritten catalog descriptor, is compared after cache
+reload/previous-slot recovery. Mutable stamps remain hints, not containment identity.
+No new cache schema, journal, watcher, UI refresh request or cleanup authority is
+introduced. Unaffected stable roots retain reuse. On a warmed healthy small fixture
+without backlog, correction fits within two normal completion-delayed opportunities
+and the five-second passive projection (11 minutes); cold/restart, contention,
+unsafe/unreadable coverage and backlog retain bounded continuation, not that deadline.
+Arbitrary deep external edits retain the existing periodic best-effort policy.
+
 Canonical task metadata and physically bound existing worktree receipts provide
 bounded hints only. Active roots age after 15min, unknown owners after 6h and closed
 roots after 24h. Closure offers one persisted 30min final-refresh window; reopening

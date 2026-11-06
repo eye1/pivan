@@ -71,6 +71,30 @@ const categoryDefinition = (label: string) =>
     .querySelector("dd")!;
 
 describe("storage footer facts", () => {
+  it("projects decreasing native scratch values, preserving evidence and passive compact output", () => {
+    const store = storeWithRoot();
+    const before = snapshot();
+    before.categories[4] = { allocatedBytes: 40960, status: "complete", issues: 0 };
+    before.categories[5] = { allocatedBytes: 16384, status: "complete", issues: 0 };
+    receive(store, before);
+    const view = renderWithProviders(<StorageUsageFooter />, { store });
+    expect(displayedLabels().slice(0, 2)).toEqual([labels[4], labels[5]]);
+    const after = {
+      ...before,
+      observedAt: Date.now() + 300_000,
+      categories: [...before.categories],
+    };
+    after.categories[4] = { allocatedBytes: 0, status: "complete", issues: 0 };
+    act(() => receive(store, after as StorageUsageSnapshot));
+    expect(categoryDefinition(labels[4])).toHaveTextContent("0 B");
+    expect(categoryDefinition(labels[5])).toHaveTextContent("16 KiB");
+    expect(displayedLabels()[0]).toBe(labels[5]);
+    expect(
+      categoryDefinition(labels[5]).querySelector<HTMLElement>(".storage-usage-fill")!.style.width,
+    ).toBe("100%");
+    expect(view.container.querySelectorAll("dt small")).toHaveLength(0);
+    expect(read).not.toHaveBeenCalled();
+  });
   it("keeps six plain labels and values passive without hints while preserving accessible warnings", () => {
     const store = storeWithRoot();
     const value = snapshot();
