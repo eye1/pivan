@@ -2,11 +2,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, within } from "@testing-library/react";
 import { KanbanTaskDetailContent } from "../features/kanban/ui/KanbanTaskDetailContent";
 import { deriveKanbanCards } from "../features/kanban/model/kanbanBoard";
-import type { KanbanRemoteCiRequest } from "../shared/kanban";
+import type { KanbanRemoteCiRequest, KanbanRemoteCiRunHistory } from "../shared/kanban";
+import type { BranchHealthSnapshot } from "../shared/monitoring";
+import { branchSnapshot } from "./factories/branchHealth";
 import { inspectRemoteCiRepair } from "../services/remoteCiRepair";
 vi.mock("../services/remoteCiRepair", () => ({ inspectRemoteCiRepair: vi.fn() }));
 import { renderWithProviders } from "./test-utils";
 import {
+  createTestStore,
   makeCiMonitorRecord,
   makeKanbanMetadata,
   makePivanWorkspaceWithTasks,
@@ -344,6 +347,146 @@ describe.each(["kanban", "cockpit"] as const)("%s shared PR/CI evidence", (mode)
     );
     expect(active).toHaveTextContent("Historical queued controls are inert in this runtime");
     expect(within(active).queryByRole("link")).toBeNull();
+  });
+
+  it("explains incident-shaped observations without treating historical success as a delivered result", () => {
+    const history: KanbanRemoteCiRunHistory[] = [
+      [42181809515, "main", "22ab8c3e4dac2bac126528711f9bdac35f1a82e9", "07:49:24"],
+      [42183471775, "release-feature", "75f251446bf831d70126e3dd540257a040116541", "07:51:00"],
+      [42183643887, "main", "60bbd5868db3a0151977463f16fbfc1e495b36c7", "07:54:11"],
+    ].map(([runId, branch, headSha, time]) => ({
+      runId: Number(runId),
+      runUrl: `https://github.com/codexa-bh/pivan/actions/runs/${runId}`,
+      attempt: 1,
+      repository: { label: "pivan", owner: "codexa-bh", name: "pivan" },
+      workflow: request.workflow,
+      branch: String(branch),
+      headSha: String(headSha),
+      status: "completed",
+      conclusion: "success",
+      observedAt: `2026-11-06T${time}Z`,
+      requestIds: [`historical-${runId}`],
+      epicId: "E0005",
+      taskId: "T0914",
+      checks: [],
+    }));
+    history.push({
+      ...history[2],
+      observedAt: "2026-11-06T08:02:38Z",
+      requestIds: ["later-observation"],
+    });
+    history.forEach(Object.freeze);
+    const before = JSON.stringify(history);
+    const metadata = makeKanbanMetadata({ remoteCi: { activeRequests: [], runHistory: history } });
+    const snapshot = branchSnapshot([]);
+    (snapshot.raw as BranchHealthSnapshot).tasks = [
+      {
+        taskPath,
+        repository: "codexa-bh/pivan",
+        pr: 905,
+        prUrl: "https://github.com/codexa-bh/pivan/pull/905",
+        base: "main",
+        revision: history[2].headSha,
+        kind: "delivery",
+        result: {
+          state: "failed",
+          revision: history[2].headSha!,
+          deliveredRevision: history[2].headSha!,
+          checkedAt: "2026-11-06T08:03:00Z",
+          relation: "exact",
+          outcomes: {
+            "workflow:1": {
+              scope: "workflow:1",
+              state: "failed",
+              revision: history[2].headSha!,
+              name: "Delivered check",
+            },
+          },
+        },
+      },
+    ];
+    const initial = createTestStore().getState();
+    renderWithProviders(
+      <KanbanTaskDetailContent card={cardFor(metadata)} mode={mode} onOpenArtifact={vi.fn()} />,
+      {
+        preloadedState: {
+          workspace: { ...initial.workspace, summary: makePivanWorkspaceWithTasks([]) },
+          remoteCiMonitor: { ...initial.remoteCiMonitor, snapshot },
+        },
+      },
+    );
+    const section = screen.getByRole("region", { name: "PR/CI section" });
+    expect(within(section).getByRole("heading", { name: "Historical CI evidence" })).toBeVisible();
+    expect(within(section).getByRole("heading", { name: "Observed CI runs" })).toBeVisible();
+    expect(
+      within(section).getByText(
+        "CI evidence observed for this task may include pre-existing runs, not executions launched by the task.",
+      ),
+    ).toBeVisible();
+    const list = within(section).getByRole("list", { name: "Remote CI run history" });
+    const rows = within(list).getAllByRole("listitem");
+    expect(rows).toHaveLength(3);
+    expect(rows[2].querySelector("summary")).toHaveTextContent(
+      "2 receipts · Observed at 2026-11-06T07:54:11Z",
+    );
+    for (const [index, row] of rows.entries()) {
+      const details = row.querySelector("details")!;
+      fireEvent.click(details.querySelector("summary")!);
+      expect(details).toHaveAttribute("open");
+      expect(JSON.parse(details.querySelector("pre")!.textContent!)).toEqual(
+        index === 2 ? history.slice(2) : [history[index]],
+      );
+      expect(within(row).getByRole("link")).toHaveAttribute("href", history[index].runUrl);
+    }
+    const delivered = section.querySelector('[aria-label="Delivered revision CI results"]')!;
+    expect(delivered).toHaveTextContent("Failed");
+    expect(delivered).toHaveTextContent("exact delivered revision");
+    expect(delivered).not.toHaveTextContent("Passed");
+    expect(delivered).not.toHaveTextContent("Observed at");
+    expect(JSON.stringify(history)).toBe(before);
+  });
+
+  it("keeps sparse historical provenance unknown and does not manufacture a checked result", () => {
+    const run: KanbanRemoteCiRunHistory = Object.freeze({
+      runId: null,
+      attempt: null,
+      runUrl: null,
+      repository: request.repository,
+      workflow: { name: null, path: null, id: null },
+      branch: null,
+      headSha: null,
+      status: null,
+      conclusion: null,
+      observedAt: "2026-11-06T07:49:24Z",
+      requestIds: ["base-before-task"],
+      epicId: "E0005",
+      taskId: "T0914",
+      checks: [],
+    });
+    renderWithProviders(
+      <KanbanTaskDetailContent
+        card={cardFor(makeKanbanMetadata({ remoteCi: { activeRequests: [], runHistory: [run] } }))}
+        mode={mode}
+        onOpenArtifact={vi.fn()}
+      />,
+    );
+    const section = screen.getByRole("region", { name: "PR/CI section" });
+    expect(section).toHaveTextContent(
+      "may include pre-existing runs, not executions launched by the task",
+    );
+    expect(section).toHaveTextContent(
+      "No delivered-revision result available. Task completion is not CI proof.",
+    );
+    const list = within(section).getByRole("list", { name: "Remote CI run history" });
+    expect(list).toHaveTextContent("Run unknown");
+    expect(list).toHaveTextContent("attempt unknown");
+    expect(list).toHaveTextContent("branch unknown@sha unknown");
+    expect(list.querySelector("summary")).toHaveTextContent(
+      "1 receipt · Observed at 2026-11-06T07:49:24Z",
+    );
+    expect(JSON.parse(list.querySelector("pre")!.textContent!)).toEqual([run]);
+    expect(within(list).queryByRole("link")).toBeNull();
+    expect(list).not.toHaveTextContent(/Run created|baseline run|task-triggered|Passed|latest/i);
   });
 
   it("shows the last five distinct history groups while retaining duplicate receipts", () => {
