@@ -239,6 +239,22 @@ export function inferTaskForResumedPiSession({
   const explicitMatch = resolveBucket(explicitBucket, workspace);
   if (explicitMatch) return explicitMatch;
   if (explicitBucket.taskPaths.size > 1) return null;
+
+  // Wrench sessions inspect source tasks, including their artifacts/transcripts.
+  // Preserve that initial role on Resume without turning provenance into task
+  // execution context. Explicit task facts above still take precedence.
+  const firstPrompt = entries.find(
+    (entry) => entry.type === "initial-prompt" || entry.type === "user-input",
+  );
+  if (
+    firstPrompt &&
+    "text" in firstPrompt &&
+    firstPrompt.text.startsWith(
+      "You are a dedicated Pivan optimization-analysis session launched from the Cockpit wrench (General or Friction).",
+    )
+  ) {
+    return null;
+  }
   if (isGuidedCreateTaskSessionReference(session)) {
     const evidence = findGuidedTaskCreationEvidenceInActivity({ workspace, entries });
     return evidence

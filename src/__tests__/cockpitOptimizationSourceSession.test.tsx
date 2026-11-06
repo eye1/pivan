@@ -1,4 +1,9 @@
-import { act, cleanup } from "@testing-library/react";
+import { act, cleanup, waitFor } from "@testing-library/react";
+import { useOpenPiSession } from "../features/session-launch/hooks/usePiSessionShellActions";
+import { piRpcSendInput, piRpcStartSession } from "../services/piRpc";
+import { inferTaskForResumedPiSession } from "../lib/piSessionTaskInference";
+import { summaryRefreshed } from "../features/workspace/state/workspaceSlice";
+import { makePivanTask, makePivanWorkspaceWithTasks } from "./factories/index";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useCockpitOptimizationToolbarAction } from "../features/cockpit/hooks/useCockpitOptimizationToolbarAction";
 import { handlePiRpcResponse } from "./factories/sessionEventAdapterHarness";
@@ -8,12 +13,21 @@ import { piRpcSessionRegistered, userLiveSessionChanged } from "../store/slices/
 import {
   activityLoaded,
   sessionConnecting,
+  sessionConnected,
+  turnRunning,
   sessionStatusSnapshotUpdated,
 } from "../features/session-interaction/state/piRpcSlice";
 import { cockpitContentLoaded, taskRemembered } from "../store/slices/sessionsSlice";
 import { cockpitRailPanelSet } from "../store/slices/uiPrefsSlice";
 import { createTestStore } from "./factories/store";
 import { renderHookWithProviders } from "./test-utils";
+
+vi.mock("../services/piRpc", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../services/piRpc")>()),
+  piRpcStartSession: vi.fn(async () => 3),
+  piRpcSendInput: vi.fn(async () => undefined),
+  piRpcSendRawAndWaitForResponse: vi.fn(async () => ({ success: true })),
+}));
 
 vi.mock("../services/piRpcRefresh", () => ({
   refreshPiRpcCommands: vi.fn(),
@@ -29,7 +43,12 @@ afterEach(cleanup);
 function setup() {
   const store = createTestStore();
   store.dispatch(cockpitRailPanelSet("general"));
-  function receiveState(sessionId: string, sessionFile: unknown, messageCount = 81) {
+  function receiveState(
+    sessionId: string,
+    sessionFile: unknown,
+    messageCount = 81,
+    isStreaming = true,
+  ) {
     const setters: PiRpcEventSetters = {
       setCurrentModel: vi.fn(),
       setCurrentThinkingLevel: vi.fn(),
@@ -58,7 +77,7 @@ function setup() {
         sessionId,
         command: "get_state",
         success: true,
-        data: { sessionFile, messageCount, isStreaming: true },
+        data: { sessionFile, messageCount, isStreaming },
       },
       sessionId,
       dispatch: store.dispatch,
@@ -112,6 +131,77 @@ function setup() {
 }
 
 describe("Cockpit optimization source reference handoff", () => {
+  it.each([
+    ["general", true],
+    ["general", false],
+    ["friction", true],
+    ["friction", false],
+  ] as const)(
+    "launches through the real ordinary opener without claiming the %s source (running=%s)",
+    async (railPanel, isRunning) => {
+      vi.mocked(piRpcStartSession).mockClear();
+      vi.mocked(piRpcSendInput).mockClear();
+      const { store, loadFriction, receiveState } = setup();
+      const taskPath = loadFriction(1, "source");
+      store.dispatch(
+        summaryRefreshed(makePivanWorkspaceWithTasks([makePivanTask({ path: taskPath })])),
+      );
+      store.dispatch(cockpitRailPanelSet(railPanel));
+      receiveState("source", "/exact/source.jsonl", 81, isRunning);
+      store.dispatch(sessionConnected("source"));
+      if (isRunning) store.dispatch(turnRunning("source"));
+      const source = store.getState().sessions.byId[1];
+      vi.mocked(piRpcStartSession).mockImplementationOnce(async (_id, _prompt, options) => {
+        // Native admission reserves taskPath even when the incumbent is idle.
+        if (options?.sessionContext?.taskPath === taskPath) {
+          throw new Error("Resume refused: this session or task already has a live worker");
+        }
+        expect(options?.sessionPath).toBeUndefined();
+        return 3;
+      });
+      const readiness = { current: new Map() };
+      const { result } = renderHookWithProviders(
+        () => {
+          const openPiSession = useOpenPiSession({
+            dispatch: store.dispatch,
+            workspaceSummary: store.getState().workspace.summary,
+            defaultPiModel: null,
+            defaultPiThinkingLevel: null,
+            setPiTabs: vi.fn(),
+            setActivePiSessionId: vi.fn(),
+            setPiFocusCounter: vi.fn(),
+            responseReadinessBySessionIdRef: readiness,
+          });
+          return useCockpitOptimizationToolbarAction({
+            canOpenPiSession: true,
+            isLiveCockpitSurfaceVisible: true,
+            openPiSession,
+          });
+        },
+        { store },
+      );
+      act(() => result.current.onAnalyze());
+      await waitFor(() => expect(piRpcSendInput).toHaveBeenCalledTimes(1));
+      const destination = vi.mocked(piRpcStartSession).mock.calls[0][0];
+      expect(piRpcStartSession).toHaveBeenCalledWith(destination, undefined, {
+        sessionContext: null,
+      });
+      expect(piRpcSendInput).toHaveBeenCalledWith(destination, expect.stringContaining(taskPath));
+      expect(store.getState().piRpc.sessions[destination].isConnected).toBe(true);
+      expect(store.getState().sessions.byId[3]?.taskPath).toBeFalsy();
+      expect(store.getState().sessions.byId[1]).toEqual(source);
+      expect(store.getState().piRpc.sessions.source.isRunning).toBe(isRunning);
+      expect(store.getState().piRpc.sessions.source.activeSessionPath).toBe("/exact/source.jsonl");
+      const text = vi.mocked(piRpcSendInput).mock.calls[0][1];
+      expect(
+        inferTaskForResumedPiSession({
+          workspace: store.getState().workspace.summary,
+          session: { label: "Optimize from Cockpit" },
+          entries: [{ type: "user-input", text, ts: 1 }],
+        }),
+      ).toBeNull();
+    },
+  );
   it("hides task-only Friction actions for an unassigned session but retains Indicators analysis", () => {
     const { store } = setup();
     store.dispatch(cockpitRailPanelSet("friction"));

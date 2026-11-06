@@ -2721,11 +2721,7 @@ describe("EditorArea component", () => {
           label: "Optimize from Cockpit",
           sessionName: "Optimize from Cockpit",
           initialPrompt: expect.stringContaining("Cockpit wrench (General or Friction)"),
-          shellContext: {
-            taskPath: "/ws/epics/E0005-pivan/T0817-cockpit-general-optimization-toolbar-icon",
-            epicId: "E0005",
-            epicPath: "/ws/epics/E0005-pivan",
-          },
+          shellContext: null,
         }),
       );
       const call = mockOpenPiSession.mock.calls[mockOpenPiSession.mock.calls.length - 1]?.[0];
