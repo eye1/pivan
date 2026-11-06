@@ -27,7 +27,7 @@ def test_native_matrix_fixture_needs_no_site_packages(tmp_path):
     assert result.returncode == 0, result.stdout + result.stderr
     response = json.loads(result.stdout)
     assert response["ok"], response
-    assert response["result"]["schemaVersion"] == 1
+    assert response["result"]["schemaVersion"] == 2
     assert response["result"]["summary"]["enrolledRepositories"] == 1
     assert response["result"]["summary"]["attention"] == 0
     assert response["result"]["summary"]["unavailable"] > 0  # Legacy-only provider cannot prove branch health.
@@ -106,7 +106,7 @@ def test_finite_enrollment_survives_finalizer_without_legacy_task_alarm_rewrites
     assert registered.returncode == 0, registered.stdout + registered.stderr
     observed = public(tmp_path, "kanban-remote-ci", "observe", "--workspace", tmp_path)
     assert observed.returncode == 0, observed.stdout + observed.stderr
-    assert json.loads(observed.stdout)["schemaVersion"] == 1
+    assert json.loads(observed.stdout)["schemaVersion"] == 2
     assert all(task['result'] is None for task in json.loads(observed.stdout)['tasks'])
     settled = json.loads(path.read_text())["remoteCi"]
     finalized = public(tmp_path, "task-finalize", task, "--close-authorized", "--pr-json", tmp_path / "pr.json")
@@ -120,7 +120,7 @@ def test_finite_enrollment_survives_finalizer_without_legacy_task_alarm_rewrites
         restarted = public(tmp_path, "kanban-remote-ci", "observe", "--workspace", tmp_path)
         assert restarted.returncode == 0, restarted.stdout + restarted.stderr
         counts = json.loads(restarted.stdout)
-        assert counts["schemaVersion"] == 1 and counts["summary"]["attention"] == 0
+        assert counts["schemaVersion"] == 2 and counts["summary"]["attention"] == 0
         assert all(task['result'] is None for task in counts['tasks'])
         assert snapshot(task) == before
 
@@ -142,7 +142,7 @@ def test_historical_matrix_story_stays_inert_after_finalizer_and_restart(tmp_pat
     assert registered.returncode == 0, registered.stdout + registered.stderr
     observed = public(tmp_path, "kanban-remote-ci", "observe", "--workspace", tmp_path)
     assert observed.returncode == 0, observed.stdout + observed.stderr
-    assert json.loads(observed.stdout)["schemaVersion"] == 1
+    assert json.loads(observed.stdout)["schemaVersion"] == 2
     assert json.loads(observed.stdout)["summary"]["attention"] == 0
     raw = json.loads((task / "kanban.json").read_text())
     history = raw["remoteCi"]["runHistory"]
@@ -177,7 +177,7 @@ def test_historical_matrix_story_stays_inert_after_finalizer_and_restart(tmp_pat
     assert snapshot(task) == before
     restarted = public(tmp_path, "kanban-remote-ci", "observe", "--workspace", tmp_path)
     assert restarted.returncode == 0, restarted.stdout + restarted.stderr
-    assert json.loads(restarted.stdout)["schemaVersion"] == 1
+    assert json.loads(restarted.stdout)["schemaVersion"] == 2
     assert json.loads(restarted.stdout)["summary"]["attention"] == 0
     assert snapshot(task) == before
 
@@ -188,7 +188,7 @@ def test_branch_enrollment_and_attributed_lifecycle_preserve_legacy_history(tmp_
     observed = public(tmp_path, "kanban-remote-ci", "observe", "--workspace", tmp_path)
     assert observed.returncode == 0, observed.stdout + observed.stderr
     counts = json.loads(observed.stdout)
-    assert counts["schemaVersion"] == 1 and counts["summary"]["attention"] == 0
+    assert counts["schemaVersion"] == 2 and counts["summary"]["attention"] == 0
     raw = json.loads((task / "kanban.json").read_text())
     history = raw["remoteCi"]["runHistory"]
     assert any(run["runId"] == 100 and run["conclusion"] == "failure" for run in history)
@@ -205,7 +205,7 @@ def test_branch_enrollment_and_attributed_lifecycle_preserve_legacy_history(tmp_
     assert scoped.returncode == 0 and "close-eligible task lock" in scoped.stdout, scoped.stdout + scoped.stderr
     assert snapshot(task) == before
     repeated = public(tmp_path, "kanban-remote-ci", "observe", "--workspace", tmp_path)
-    assert repeated.returncode == 0 and json.loads(repeated.stdout)["schemaVersion"] == 1
+    assert repeated.returncode == 0 and json.loads(repeated.stdout)["schemaVersion"] == 2
     assert snapshot(task) == before
     result = public(tmp_path, "task-finalize", task, "--close-authorized", "--pr-json", tmp_path / "prs.json")
     assert result.returncode == 0 and "RESULT: finalized" in result.stdout, result.stdout + result.stderr
