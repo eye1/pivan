@@ -38,6 +38,9 @@ export function TaskCockpitGitStateTab({
     );
   const limited = observations.some((o) => (mode === "branch" ? o.branchLimited : o.localLimited));
   const branchUnavailable = observations.some((o) => o.branchError);
+  const missingRoots =
+    "repoLabels" in view ? Math.max(0, view.repoLabels.length - roots.length) : 0;
+  const incomplete = Boolean(context?.error) || missingRoots > 0;
   const selected = context?.selected;
   const selectedObservation = observations.find((o) => o.root === selected?.root);
   const selectedEntry =
@@ -79,13 +82,13 @@ export function TaskCockpitGitStateTab({
             {observations.length
               ? branchUnavailable && observations.every((o) => !o.target)
                 ? " (Unavailable)"
-                : ` (${count(false)}${branchUnavailable || observations.some((o) => o.branchLimited) ? "+ / incomplete" : ""})`
+                : ` (${count(false)}${branchUnavailable || incomplete || observations.some((o) => o.branchLimited) ? "+ / incomplete" : ""})`
               : ""}
           </button>
           <button type="button" aria-pressed={mode === "local"} onClick={() => changeMode("local")}>
             Uncommitted changes
             {observations.length
-              ? ` (${count(true)}${observations.some((o) => o.localLimited) ? "+" : ""})`
+              ? ` (${count(true)}${incomplete || observations.some((o) => o.localLimited) ? "+" : ""})`
               : ""}
           </button>
           <button type="button" onClick={refresh} disabled={loading}>
@@ -97,6 +100,12 @@ export function TaskCockpitGitStateTab({
           {loading ? <p>Reading comparison…</p> : null}
           {context?.error ? <p role="alert">Comparison unavailable: {context.error}</p> : null}
           {message ? <p>{message}</p> : null}
+          {!message && missingRoots > 0 ? (
+            <p role="status">
+              {missingRoots} recorded {missingRoots === 1 ? "repository has" : "repositories have"}{" "}
+              no unique matching checkout. Counts are incomplete.
+            </p>
+          ) : null}
         </div>
         <div className="task-cockpit-git-repos">
           {!loading &&

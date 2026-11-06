@@ -116,6 +116,22 @@ describe("task comparison acquisition and presentation", () => {
       false,
     );
   });
+  it("labels partial repository association and its incomplete counts", async () => {
+    vi.mocked(observeGitComparison).mockResolvedValue(observation());
+    render(
+      <Provider store={createTestStore()}>
+        <TaskCockpitGitStateTab
+          taskPath="/partial-task"
+          roots={[{ root: "/repo", base: "main" }]}
+          view={{ status: "clean", changedFileCount: 0, repos: [], repoLabels: ["o/r", "missing"] }}
+          onRevealFile={vi.fn()}
+        />
+      </Provider>,
+    );
+    await screen.findByRole("button", { name: "Branch changes (1+ / incomplete)" });
+    expect(screen.getByText(/1 recorded repository has no unique matching checkout/)).toBeTruthy();
+  });
+
   it("shows unavailable target independently and keeps Uncommitted usable", async () => {
     mount(observation({ target: null, branchError: "Provider unavailable", branchEntries: [] }));
     await screen.findByText(/Branch comparison unavailable: Provider unavailable/);
