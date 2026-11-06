@@ -16,7 +16,7 @@ import {
   makePivanWorkspaceWithTasks,
   makeKanbanTaskScenario,
 } from "./factories";
-import { renderWithProviders } from "./test-utils";
+import { renderWithProviders, openIndicatorDetails } from "./test-utils";
 
 const native = vi.hoisted(() => ({
   localListen: vi.fn(),
@@ -153,10 +153,16 @@ it("protects connected network errors, independent CI recovery and workspace dis
   expect(screen.getByText("CI —")).toBeInTheDocument();
   const remoteStatus = screen.getByText("☁ CI ! 1").closest("[role='status']")!;
   expect(remoteStatus).toHaveClass("workspace-ci-indicator--danger");
-  expect(remoteStatus.getAttribute("aria-label")).toContain(
-    "example/source · main · Unavailable · failure retained",
+  expect(remoteStatus.getAttribute("aria-label")).toContain("coverage incomplete");
+  expect(remoteStatus.getAttribute("aria-label")).not.toContain("remote check failed");
+  openIndicatorDetails(remoteStatus);
+  expect(screen.getByRole("dialog")).toHaveTextContent("example/source");
+  expect(screen.getByRole("dialog")).toHaveTextContent("main · Unavailable · failure retained");
+  expect(screen.getByRole("dialog")).toHaveTextContent("Protected CI verification incomplete");
+  expect(screen.getByRole("link", { name: "Optional tests" })).toHaveAttribute(
+    "href",
+    "https://github.com/example/source/actions/runs/10",
   );
-  expect(remoteStatus.getAttribute("aria-label")).toContain("remote check failed");
   act(() =>
     localCallbacks[0](
       makeCiMonitorSnapshot({ workspaceHealth: makeWorkspaceCiMonitorRecord({ state: "passed" }) }),

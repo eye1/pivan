@@ -188,7 +188,7 @@ def reconcile(workspace, value, now, enroll, *, deadline=None):
     value["referenceCursor"] = (cursor + processed) % max(1, len(paths))
     unread = any(str(path) not in cache for path in paths)
     value["selectionIncomplete"] = not complete or unread or any(reference.get("error") for reference in cache.values())
-    if unread:
+    if any(str(path) not in cache for path in ordered[processed:]):
         diagnostic("epics", "Task reference reconciliation continues in bounded rotating batches")
     for reference in cache.values():
         for name, _ in reference["repositories"]:
