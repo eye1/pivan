@@ -238,6 +238,66 @@ describe("session statistics scalar projection", () => {
       }
     },
   );
+  it("keeps weighted Output independent of Session presentation across unequal completed calls", () => {
+    const store = createTestStore();
+    store.dispatch(sessionConnecting("weighted"));
+    store.dispatch(sessionConnected("weighted"));
+    const publish = (
+      sequence: number,
+      phase: PiResponseMeasurement["phase"],
+      tokens: number,
+      ms: number,
+      count: number,
+    ) => {
+      const aggregate = statistics(2500, 2, tokens, ms, count);
+      aggregate.summary.durationMsSum = 20000;
+      const measurement = measurementFixture({ sequence, phase, callStatistics: aggregate });
+      expect(validResponseMeasurement(measurement)).toBe(true);
+      store.dispatch(
+        responseMeasurementReceived({ sessionId: "weighted", measurement, receivedAt: 1000 }),
+      );
+      return selectPiResponseMeasurementForSession(store.getState(), "weighted")!;
+    };
+    const first = publish(1, "idle", 100, 1000, 1);
+    const renderBoth = (observation: typeof first, showSession = true) => (
+      <>
+        {showSession && (
+          <PiHarnessStatusBar
+            currentModel="fixture"
+            currentThinkingLevel="high"
+            status="idle"
+            isCompacting={false}
+            compactionLabel={null}
+            measurement={observation}
+            contextPct={0}
+            turnCount={0}
+            sessionCost={null}
+            elapsed={null}
+            onOpenModelPicker={vi.fn()}
+            onOpenThinkingPicker={vi.fn()}
+          />
+        )}
+        <CockpitCallStatistics statistics={observation.measurement.callStatistics} />
+      </>
+    );
+    const view = render(renderBoth(first));
+    expect(metric("Output")).toBe("~100.0 tok/s");
+    expect(screen.queryByText(/^Last /)).toBeNull();
+    const waiting = publish(2, "waiting", 100, 1000, 1);
+    view.rerender(renderBoth(waiting));
+    expect(metric("Output")).toBe("~100.0 tok/s");
+    // Equal token counts over 1s and 9s: ratio of sums = 20, not mean rates ~55.6 or last ~11.1.
+    const completed = publish(3, "idle", 200, 10000, 2);
+    view.rerender(renderBoth(completed));
+    expect(metric("Output")).toBe("~20.0 tok/s");
+    expect(document.querySelector(".pi-response-measurements")).toBeNull();
+    const before = structuredClone(completed);
+    view.rerender(renderBoth(completed, false));
+    expect(metric("Output")).toBe("~20.0 tok/s");
+    view.rerender(renderBoth(completed));
+    expect(completed).toEqual(before);
+    expect(selectPiResponseMeasurementForSession(store.getState(), "weighted")).toBe(completed);
+  });
   it("rejects inconsistent raw and corrected scalars and preserves per-session identity", () => {
     const good = callStatisticsFixture();
     expect(validResponseMeasurement(measurementFixture({ callStatistics: good }))).toBe(true);
@@ -292,7 +352,7 @@ describe("session statistics scalar projection", () => {
 });
 
 describe("matched text-stream delivery projection", () => {
-  it("accepts text time before First through Redux and renders the same completed basis", () => {
+  it("accepts text time before First through Redux and retains completed facts without labels", () => {
     const store = createTestStore();
     store.dispatch(sessionConnecting("text"));
     store.dispatch(sessionConnected("text"));
@@ -327,7 +387,8 @@ describe("matched text-stream delivery projection", () => {
       },
     });
     expect(validResponseMeasurement(done)).toBe(true);
-    expect(texts(done)).toEqual(["Last ~20 tok/s"]);
+    expect(texts(done)).toEqual([]);
+    expect(done.completed?.text).toEqual({ outputMs: 300, outputTokens: 6 });
     const legacy = measurementFixture({
       phase: "idle",
       completed: {
@@ -337,7 +398,7 @@ describe("matched text-stream delivery projection", () => {
         answer: { firstMs: 350, outputMs: 300, outputTokens: 60 },
       },
     });
-    expect(texts(legacy)).toEqual(["Last —"]);
+    expect(texts(legacy)).toEqual([]);
     const old = callStatisticsFixture();
     delete old.summary.text;
     render(<CockpitCallStatistics statistics={old} />);
@@ -348,7 +409,7 @@ describe("matched text-stream delivery projection", () => {
     const m = measurementFixture();
     expect(texts(m)).toEqual(["Live ~36 tok/s", "First 2.0s"]);
     expect(texts(m, 6000)).toEqual(["Live ~0 tok/s", "First 2.0s"]);
-    for (const now of [900, 62000]) expect(texts(m, now)).toEqual(["First 2.0s", "Last ~20 tok/s"]);
+    for (const now of [900, 62000]) expect(texts(m, now)).toEqual(["First 2.0s"]);
     const thinking = measurementFixture({
       phase: "streaming",
       firstMs: null,
@@ -357,9 +418,9 @@ describe("matched text-stream delivery projection", () => {
       outputElapsedMs: 0,
       samples: [],
     });
-    expect(texts(thinking)).toEqual(["Wait 4.5s", "Last ~20 tok/s"]);
-    expect(texts(thinking, 2000)).toEqual(["Wait 5.5s", "Last ~20 tok/s"]);
-    expect(labels(thinking).at(-1)?.title).toContain("Previous");
+    expect(texts(thinking)).toEqual(["Wait 4.5s"]);
+    expect(texts(thinking, 2000)).toEqual(["Wait 5.5s"]);
+    expect(labels(thinking)[0].title).toContain("first text");
     const delayed = { ...m, elapsedMs: 14500, firstMs: 12000, lastMs: 14000 };
     expect(texts(delayed)).toEqual(["Live ~36 tok/s", "First 12.0s"]);
     for (const lastMs of [null, 0, 1500])
@@ -374,12 +435,13 @@ describe("matched text-stream delivery projection", () => {
     delete legacy.outputActive;
     legacy.completed = { attempt: 1, durationMs: 5000, outputTokens: 100 };
     expect(validResponseMeasurement(legacy)).toBe(true);
-    expect(texts(legacy)).toEqual(["Wait 4.5s", "Last —"]);
+    expect(texts(legacy)).toEqual(["Wait 4.5s"]);
   });
-  it("retains Last only when Live is unavailable, including valid rounded zero and exclusions", () => {
+  it("removes Last in every phase, preserving numeric Live including rounded zero and exclusions", () => {
     for (const phase of ["tools", "compacting", "retrying", "idle", "unavailable"] as const) {
-      expect(texts(measurementFixture({ phase }))).toContain("Last ~20 tok/s");
-      expect(texts(measurementFixture({ phase })).join(" ")).not.toContain("Live ~");
+      const expected =
+        phase === "compacting" ? ["Compacting"] : phase === "retrying" ? ["Retrying"] : [];
+      expect(texts(measurementFixture({ phase }))).toEqual(expected);
     }
     expect(
       texts(
@@ -409,7 +471,7 @@ describe("matched text-stream delivery projection", () => {
       "Live ~36 tok/s",
       "First 2.0s",
     ]);
-    expect(texts(measurementFixture({ samples: [] }))).toEqual(["First 2.0s", "Last ~20 tok/s"]);
+    expect(texts(measurementFixture({ samples: [] }))).toEqual(["First 2.0s"]);
     expect(
       texts(
         measurementFixture({
@@ -419,7 +481,7 @@ describe("matched text-stream delivery projection", () => {
           samples: [{ atMs: 0, tokens: 0 }],
         }),
       ),
-    ).toEqual(["First 0.0s", "Last ~20 tok/s"]);
+    ).toEqual(["First 0.0s"]);
     for (const text of [
       null,
       { outputMs: 0, outputTokens: 10 },
@@ -432,7 +494,7 @@ describe("matched text-stream delivery projection", () => {
             completed: { attempt: 1, durationMs: 5000, outputTokens: 900, text },
           }),
         ),
-      ).toEqual(["Last —"]);
+      ).toEqual([]);
     expect(
       texts(
         measurementFixture({
@@ -445,7 +507,7 @@ describe("matched text-stream delivery projection", () => {
           },
         }),
       ),
-    ).toEqual(["Last ~0 tok/s"]);
+    ).toEqual([]);
     expect(validResponseMeasurement(measurementFixture({ elapsedMs: NaN }))).toBe(false);
     expect(
       validResponseMeasurement(measurementFixture({ samples: [{ atMs: 0, tokens: -1 }] })),
@@ -535,15 +597,13 @@ describe("matched text-stream delivery projection", () => {
         expect(screen.queryByText(/^Last /)).toBeNull();
       } else {
         expect(screen.queryByText(/^Live /)).toBeNull();
-        expect(screen.getByText("Last ~20 tok/s").closest("details")).toHaveTextContent(
-          "matching text start/end time",
-        );
       }
+      expect(screen.queryByText(/^Last /)).toBeNull();
       if (phase === "waiting") expect(screen.getByText("Wait 4.5s")).toBeTruthy();
     }
     act(() => vi.advanceTimersByTime(60250));
     expect(screen.queryByText(/^Live /)).toBeNull();
-    expect(screen.getByText("Last ~20 tok/s")).toBeTruthy();
+    expect(screen.queryByText(/^Last /)).toBeNull();
     expect(document.querySelector("[aria-live]")).toBeNull();
   });
 });
