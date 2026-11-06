@@ -1,6 +1,81 @@
 use super::*;
 use std::process::{Command, Stdio};
 
+// Four independently cached category boundaries, including the artifact epic.
+#[test]
+fn remaining_categories_remeasure_surviving_parent_and_child_before_ttl() {
+    fn allocated(path: &Path) -> u64 {
+        let m = fs::symlink_metadata(path).unwrap();
+        m.blocks() * 512
+            + if m.is_dir() {
+                fs::read_dir(path)
+                    .unwrap()
+                    .map(|e| allocated(&e.unwrap().path()))
+                    .sum()
+            } else {
+                0
+            }
+    }
+    let mut failures = vec![];
+    for category in 0..4 {
+        for nested in [false, true] {
+            let f = Fixture::new();
+            let root = match category {
+                0 => f.repos.join("main"),
+                1 => f.trees.join("repo/task"),
+                2 => f.workspace.join("epics/E0005-test/T0001-task"),
+                _ => f.workspace.join("artifacts/E0005"),
+            };
+            fs::create_dir_all(root.join("content")).unwrap();
+            let payload = root.join(if nested { "content/payload" } else { "payload" });
+            fs::write(&payload, vec![7; 65536]).unwrap();
+            fs::write(root.join("content/keep"), vec![3; 8192]).unwrap();
+            let identities = (
+                fs::metadata(&root).unwrap().ino(),
+                fs::metadata(root.join("content")).unwrap().ino(),
+            );
+            let mut s = RootSession::default();
+            warm(&f, &mut s);
+            let key = s
+                .records
+                .values()
+                .find(|r| r.desc.path == root)
+                .unwrap()
+                .desc
+                .key();
+            let before = s.records[&key]
+                .sample
+                .as_ref()
+                .unwrap()
+                .non_shared_sample_bytes[category];
+            assert_eq!(before, allocated(&root));
+            fs::remove_file(payload).unwrap();
+            assert_eq!(fs::metadata(&root).unwrap().ino(), identities.0);
+            assert_eq!(
+                fs::metadata(root.join("content")).unwrap().ino(),
+                identities.1
+            );
+            let current = f.cycle(&mut s, 3_400_000, 10000);
+            assert_eq!(current.outcome, "success", "{}", current.cause);
+            let after = s.records[&key]
+                .sample
+                .as_ref()
+                .unwrap()
+                .non_shared_sample_bytes[category];
+            let expected = allocated(&root);
+            eprintln!("category={category} nested={nested} before={before} after={after} reference={expected} steps={}", current.steps);
+            if after != expected {
+                failures.push((category, nested, after, expected));
+            }
+            assert_eq!(fs::read(root.join("content/keep")).unwrap(), vec![3; 8192]);
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "surviving-parent stale samples: {failures:?}"
+    );
+}
+
 fn helper(f: &Fixture, action: &str) -> Command {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
     let mut command = Command::new("python3");

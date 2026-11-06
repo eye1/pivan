@@ -83,6 +83,7 @@ pub(in super::super) struct Session {
     churn_observed: bool,
     // Root-local callers retain contributions until their transaction commits.
     retain_completed: bool,
+    shallow: [u8; 32],
     scratch_root: Option<PathBuf>,
     frame_limit: Option<usize>,
     directory_limit: Option<usize>,
@@ -486,6 +487,9 @@ impl Session {
         };
         if node.device != frame.node.device {
             return Err("device-changed");
+        }
+        if self.retain_completed && frame.depth == 0 && frame.levels == 0 && frame.category < 4 {
+            roots::shallow::add(&mut self.shallow, name.as_bytes(), node);
         }
         let path = frame.path.join(name);
         if path.as_os_str().len() > MAX_PATH {

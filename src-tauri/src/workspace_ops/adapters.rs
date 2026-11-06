@@ -210,12 +210,14 @@ impl FileMutation for NativeWorkspace {
             .and_then(|mut file| file.write_all(content.as_bytes()))
             .map_err(|err| format!("Failed to create {}: {}", path.display(), err))
     }
-    fn remove_directory(&self, path: &Path) -> Result<(), String> {
-        fs::remove_dir_all(path)
+    fn remove_directory(&self, root: &Path, path: &Path) -> Result<(), String> {
+        let _observation = super::storage_change::begin_workspace_delete(root, path)?;
+        super::remove_storage_entry(path, true)
             .map_err(|err| format!("Failed to delete directory {}: {}", path.display(), err))
     }
-    fn remove_file(&self, path: &Path) -> Result<(), String> {
-        fs::remove_file(path)
+    fn remove_file(&self, root: &Path, path: &Path) -> Result<(), String> {
+        let _observation = super::storage_change::begin_workspace_delete(root, path)?;
+        super::remove_storage_entry(path, false)
             .map_err(|err| format!("Failed to delete file {}: {}", path.display(), err))
     }
 }

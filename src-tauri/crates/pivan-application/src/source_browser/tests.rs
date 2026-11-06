@@ -89,7 +89,7 @@ impl SourceAccess for MemorySource {
         }
         self.write(path, "")
     }
-    fn delete(&self, path: &Path, _: bool) -> Result<(), String> {
+    fn delete(&self, _: &Path, path: &Path, _: bool) -> Result<(), String> {
         self.files.borrow_mut().remove(path);
         Ok(())
     }

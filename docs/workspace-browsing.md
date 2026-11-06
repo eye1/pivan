@@ -117,6 +117,56 @@ and the five-second passive projection (11 minutes); cold/restart, contention,
 unsafe/unreadable coverage and backlog retain bounded continuation, not that deadline.
 Arbitrary deep external edits retain the existing periodic best-effort policy.
 
+T1650 extends surviving-parent invalidation to Main repos, Worktrees, Task files
+and Artifacts at their existing recursive sample boundaries. Artifacts normally
+has one recursive sample per epic directory, not per task. Root stamps and an
+order-independent SHA-256 fingerprint of immediate no-follow entry metadata are
+bound to the committed sample. The recursive walk collects the fingerprint at
+its root level; maintenance compares it using one resumable shallow stream with
+fixed-size state, at most 4,096 steps and one quarter of remaining cycle work.
+Wide passes continue fairly without treating a truncated pass as unchanged.
+Stable peers keep recursive samples and original observation times. No file-name
+inventory, recursive watcher or passive-read scan request is added.
+
+Existing admitted native Sources/Workspace deletion owners notify their affected
+measured root before effects, including deeper partial failures and lost replies.
+The owner pins a writable same-owner root without following aliases, takes a
+nonblocking exclusive directory-inode lease, advances/fsyncs its mutable stamp,
+and holds the lease through its original effect/result. Native sampling takes
+only short nonblocking shared observations at start/commit, never across a walk.
+Contention, identity or protection failures refuse before deletion; permissions
+and flags are never relaxed. Original filesystem errors/partial effects remain
+failed independently of subsequent measurement convergence. Physical worktree
+removal uses the same metadata protocol inside its existing proof boundary;
+registration-only and origin-ref operations do not. Storage traversal itself
+never writes measured contents. These hints grant no cleanup authority.
+
+Workspace sampling and descendant deletion also briefly acquire shared ancestors
+(`epics`/epic or `artifacts`) outer-to-inner. Deleting an ancestor container takes
+exclusive access to that container and marks only at-risk descendant recursive
+roots before effects. Fixed-depth no-follow discovery stops after at most two
+edges, 4,096 entry/EOF observations, 2 MiB cumulative root paths, 4,096-byte paths
+or 10 cooperative seconds. Discovery/refusal does not fall through to deletion;
+earlier metadata hints can survive without any content effect. At most three
+lock descriptors are retained, not one per task. The container lease spans the
+original effect, excluding compatible sample start/commit and descendant owner
+admission. These new pre-effect notification refusals are intentional; original
+filesystem outcomes remain unchanged after notification admission. Compatible
+app/helper adoption is required, not mixed-version coordination.
+
+An old finite interval may complete during churn but stays dirty after a known
+in-flight change; a root refresh runs at most once per opportunity. Sample-bound
+fingerprints/root stamps survive restart and previous-slot recovery. A previously
+sampled checkout that survives without an admissible physical `.git` retains
+historical unsafe coverage, not a fresh zero or broadened residual admission.
+Whole-root disappearance still removes its sample at completed catalog coverage.
+A missing task-metadata owner during cached scratch admission retains coverage;
+it is not proof that the surviving physical scratch root disappeared.
+The same warmed-fixture two-opportunity target applies; backlog/pressure/unsafe
+coverage have bounded continuation, not a deadline. Arbitrary deeper external
+edits that change neither root nor immediate-child metadata retain periodic
+lifecycle refresh. None of these signals is an atomic subtree equality proof.
+
 Canonical task metadata and physically bound existing worktree receipts provide
 bounded hints only. Active roots age after 15min, unknown owners after 6h and closed
 roots after 24h. Closure offers one persisted 30min final-refresh window; reopening
@@ -130,10 +180,14 @@ physical scratch definition, selected workspace and configured physical roots bi
 the namespace. Hydration is historical until current admission; incompatible or
 corrupt data is ignored. SHA-256-protected generations alternate between two atomic
 slots, retaining a valid prior slot on write/sync/rename failure. A nonblocking writer
-lease prevents conforming writers from racing. T1595's v2 namespace uses a local
-fixed little-endian binary codec, not full-map JSON or compression. It preserves
+lease prevents conforming writers from racing. T1595 introduced the local
+fixed little-endian binary codec, not full-map JSON or compression. T1650's v3
+namespace adds the fixed-size sample fingerprint within the existing payload cap;
+v1/v2 data cold-rebuilds without migration. The newest present prior-format
+namespace survives failed replacement; older superseded derived scopes retain
+normal bounded eviction. It preserves
 individual Node observations, directories, sample times/sequences and lifecycle facts;
-keys are derived from exact descriptors. V1 namespaces cold-rebuild without migration
+keys are derived from exact descriptors. Incompatible namespaces cold-rebuild without migration
 or false freshness; the same binding's old namespace survives failed replacement.
 At most four reserved slot files, one bounded replacement and lock/header overhead
 are retained. Each payload is bounded to 21,856,256 bytes: 96 KiB scope/framing,

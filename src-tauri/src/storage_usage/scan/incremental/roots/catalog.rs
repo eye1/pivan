@@ -253,6 +253,7 @@ impl Catalog {
             result.sample = Some((
                 frame.desc.clone(),
                 Sample {
+                    shallow: None,
                     identity: frame.desc.identity,
                     start: frame.start,
                     end: frame.end,

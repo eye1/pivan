@@ -20,7 +20,8 @@
         "src/storage_usage/scan/incremental/roots/catalog.rs",
         "src/storage_usage/scan/incremental/roots/cache.rs",
         "src/storage_usage/scan/incremental/roots/cache/codec.rs",
-        "src/storage_usage/scan/incremental/roots/policy.rs"
+        "src/storage_usage/scan/incremental/roots/policy.rs",
+        "src/storage_usage/scan/incremental/roots/shallow.rs"
       ]
     },
     {
@@ -33,6 +34,7 @@
         "src/storage_usage/scan/incremental/roots/tests.rs",
         "src/storage_usage/scan/incremental/roots/tests/recovery.rs",
         "src/storage_usage/scan/incremental/roots/tests/invalidation.rs",
+        "src/storage_usage/scan/incremental/roots/tests/categories.rs",
         "src/storage_usage/scan/incremental/roots/tests/owner_invalidation.rs",
         "src/storage_usage/scan/incremental/roots/tests/diagnostics.rs",
         "src/storage_usage/scan/incremental/roots/tests/checkpoints.rs",
@@ -618,6 +620,8 @@
         "src/epic_task_template_ops.rs",
         "src/prompt_template_ops.rs",
         "src/workspace_ops/adapters.rs",
+        "src/workspace_ops/storage_change.rs",
+        "src/workspace_ops/storage_change/inventory.rs",
         "src/workspace_ops/external_fallback.rs",
         "src/workspace_ops/log_tail.rs",
         "src/workspace_ops/screenshots.rs",
@@ -1746,7 +1750,11 @@
       },
       "src/workspace_ops.rs": {
         "owner": "outer:workspace",
-        "reason": "Fresh configured/selected-root or scaffold-drift observation; no cached authorization."
+        "reason": "Fresh configured roots and owner-local pre-effect metadata notification through the admitted Sources deletion boundary; no cached authorization."
+      },
+      "src/workspace_ops/storage_change.rs": {
+        "owner": "outer:workspace",
+        "reason": "Share the admitted native deletion root-inode notification with Workspace; metadata only, no scanner writes or new deletion authority."
       }
     },
     "src/task_created.rs": {

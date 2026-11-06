@@ -170,6 +170,12 @@ pub(super) fn encode(
                 MAX_DIRECTORY_IDS,
             )?;
             e.node(s.identity)?;
+            e.boolean(s.shallow.is_some())?;
+            if let Some(digest) = s.shallow {
+                for byte in digest {
+                    e.byte(byte)?;
+                }
+            }
             e.signed(s.start)?;
             e.signed(s.end)?;
             e.number(s.sequence)?;
@@ -366,6 +372,15 @@ pub(super) fn decode(
         };
         let sample = if d.boolean()? {
             let identity = d.node()?;
+            let shallow = if d.boolean()? {
+                let mut digest = [0; 32];
+                for byte in &mut digest {
+                    *byte = d.byte()?;
+                }
+                Some(digest)
+            } else {
+                None
+            };
             let start = d.signed()?;
             let end = d.signed()?;
             let sequence = d.number()?;
@@ -395,6 +410,7 @@ pub(super) fn decode(
             charge(&mut budget.directories, n, MAX_DIRECTORY_IDS).map_err(|_| "cache-invalid")?;
             let directories = d.vector(n, 16, |d| Ok((d.number()?, d.number()?)))?;
             Some(Sample {
+                shallow,
                 identity,
                 start,
                 end,
@@ -445,6 +461,7 @@ pub(super) fn decode(
         let retry_at = d.optional_time()?;
         let key = desc.key();
         let record = Record {
+            content_revision: 0,
             desc,
             sample,
             policy,

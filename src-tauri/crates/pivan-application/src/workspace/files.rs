@@ -40,8 +40,8 @@ pub trait FileMutation: FileRead {
     fn write_text(&self, path: &Path, content: &str) -> Result<(), String>;
     fn create_directory(&self, path: &Path) -> Result<(), String>;
     fn create_file_exclusive(&self, path: &Path, content: &str) -> Result<(), String>;
-    fn remove_directory(&self, path: &Path) -> Result<(), String>;
-    fn remove_file(&self, path: &Path) -> Result<(), String>;
+    fn remove_directory(&self, root: &Path, path: &Path) -> Result<(), String>;
+    fn remove_file(&self, root: &Path, path: &Path) -> Result<(), String>;
 }
 
 pub fn read_directory(
@@ -164,9 +164,9 @@ pub fn delete_entry(io: &impl FileMutation, root: &Path, requested: &str) -> Res
     }
     admission.record_write(root, &path)?;
     if io.path_is_directory(&path) {
-        io.remove_directory(&path)
+        io.remove_directory(root, &path)
     } else if io.path_is_file(&path) {
-        io.remove_file(&path)
+        io.remove_file(root, &path)
     } else {
         Err(format!("Path does not exist: {}", path.display()))
     }

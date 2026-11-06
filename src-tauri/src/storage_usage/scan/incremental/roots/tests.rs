@@ -2,6 +2,8 @@ use super::*;
 use std::fs;
 use std::os::unix::fs::MetadataExt;
 #[cfg(test)]
+mod categories;
+#[cfg(test)]
 mod checkpoints;
 #[cfg(test)]
 mod diagnostics;

@@ -1,5 +1,7 @@
 """Real Git retention fixtures: removal never deletes local or remote branches."""
+import fcntl
 import json
+import os
 from datetime import timedelta
 from pathlib import Path
 import shutil
@@ -50,6 +52,52 @@ def close_scratch(resources):
     from test_terminal_worktree_retention import close
     root, task, _, _, _, metadata = resources
     close(root, task, metadata, NOW)
+
+
+@pytest.mark.parametrize("action", ["partial", "timeout", "contended"])
+def test_physical_effect_notifies_before_partial_failure_and_refuses_contention(resources, monkeypatch, action):
+    root, task, scratch, primary, path, _ = resources
+    deep = path / "content/nested/deep"
+    deep.mkdir(parents=True)
+    (deep / "gone").write_bytes(b"x" * 65536)
+    (deep / "keep").write_bytes(b"y" * 8192)
+    old_root = path.stat()
+    old_child = (path / "content").stat()
+    held = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+    if action == "contended":
+        fcntl.flock(held, fcntl.LOCK_SH | fcntl.LOCK_NB)
+    calls = []
+    real_run = subprocess.run
+
+    def run(args, **kwargs):
+        if args[:3] == ["git", "-C", str(primary)] and args[3:5] == ["worktree", "remove"]:
+            assert args[-1] == str(path)
+            assert path.stat().st_mtime_ns > old_root.st_mtime_ns
+            # The native scanner cannot begin/commit while the owner can mutate.
+            with pytest.raises(BlockingIOError):
+                fcntl.flock(held, fcntl.LOCK_SH | fcntl.LOCK_NB)
+            calls.append(args)
+            (deep / "gone").unlink()
+            if action == "timeout":
+                raise subprocess.TimeoutExpired(args, 60)
+            return subprocess.CompletedProcess(args, 1, "", "deterministic partial effect")
+        return real_run(args, **kwargs)
+
+    monkeypatch.setattr(worktrees.subprocess, "run", run)
+    try:
+        result = retention.sweep(root, apply=True, now=NOW + timedelta(days=8))
+        assert result["counts"]["failed"] == 1, result
+        assert path.stat().st_ino == old_root.st_ino
+        assert (path / "content").stat().st_mtime_ns == old_child.st_mtime_ns
+        assert (deep / "keep").read_bytes() == b"y" * 8192
+        if action == "contended":
+            assert not calls and (deep / "gone").exists()
+            assert path.stat().st_mtime_ns == old_root.st_mtime_ns
+        else:
+            assert len(calls) == 1 and not (deep / "gone").exists()
+            fcntl.flock(held, fcntl.LOCK_SH | fcntl.LOCK_NB)  # owner released on error
+    finally:
+        os.close(held)
 
 
 def test_expired_merged_worktree_and_scratch_removed_branches_unchanged(resources):

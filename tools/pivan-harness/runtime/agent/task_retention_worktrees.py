@@ -1,8 +1,12 @@
 """Strict Git removal proof; target-scoped exceptions are explicit manual intent only."""
 from __future__ import annotations
 
+from contextlib import contextmanager
+import fcntl
 import json
 import os
+import stat
+import time
 from pathlib import Path
 import subprocess
 import sys
@@ -593,6 +597,33 @@ def inspect(root, task, resource, tasks=(), *, manual_legacy=None, manual=False,
     return proof
 
 
+@contextmanager
+def measurement_change(path, proof, *, scheduled):
+    """Only an already-admitted physical removal may notify its measured root.
+
+    Match native short SH sampling with EX through the original effect. A partial
+    or lost reply leaves a durable stamp; no byte delta, report or new permission.
+    """
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+    fd = os.open(path, flags)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        info = os.fstat(fd)
+        expected = proof["identity"]
+        if scheduled:
+            matches = identities.descriptor_matches(expected, fd) and identities.matches(expected, path)
+        else:
+            matches = (path_identity(path) == expected
+                       and [info.st_dev, info.st_ino, stat.S_IFMT(info.st_mode)] == expected[:3])
+        if not matches or info.st_uid != os.geteuid() or not info.st_mode & stat.S_IWUSR:
+            raise ValueError("worktree measurement notification identity/protection refused before effects")
+        os.utime(fd, ns=(info.st_atime_ns, max(time.time_ns(), info.st_mtime_ns + 1)))
+        os.fsync(fd)
+        yield
+    finally:
+        os.close(fd)
+
+
 def remove(root, task, resource, proof, tasks=(), *, before_remove=None, manual_legacy=None, manual=False, scheduled=False):
     if not scheduled and inspect(root, task, resource, tasks, manual_legacy=manual_legacy, manual=manual) != proof:
         raise ValueError("worktree changed immediately before removal")
@@ -626,8 +657,9 @@ def remove(root, task, resource, proof, tasks=(), *, before_remove=None, manual_
                 raise ValueError("scheduled residual changed at descriptor boundary")
             if before_remove is not None:
                 before_remove()
-            legacy_safety().remove_tree_at(parent, path.name, current.st_dev,
-                                          allow_repository_markers=True)
+            with measurement_change(path, proof, scheduled=scheduled):
+                legacy_safety().remove_tree_at(parent, path.name, current.st_dev,
+                                              allow_repository_markers=True)
         finally:
             os.close(parent)
         if os.path.lexists(path) or os.path.lexists(admin):
@@ -659,8 +691,9 @@ def remove(root, task, resource, proof, tasks=(), *, before_remove=None, manual_
         # Git requires force twice for an explicitly locked worktree. This is
         # scheduled-only: no unlock, process signals, ref deletion or manual waiver.
         args.extend(["--force", "--force"])
-    result = subprocess.run([*args, "--", str(path)],
-                            text=True, capture_output=True, timeout=60, check=False)
+    with measurement_change(path, proof, scheduled=scheduled):
+        result = subprocess.run([*args, "--", str(path)],
+                                text=True, capture_output=True, timeout=60, check=False)
     if result.returncode:
         raise RuntimeError("Git worktree removal failed; preserve residuals: " + result.stderr.strip()[:500])
     if scheduled and (os.path.lexists(path) or os.path.lexists(admin)):

@@ -25,7 +25,7 @@ pub trait SourceAccess {
     fn read(&self, path: &Path, image: bool) -> Result<String, String>;
     fn write(&self, path: &Path, content: &str) -> Result<(), String>;
     fn create(&self, path: &Path, directory: bool) -> Result<(), String>;
-    fn delete(&self, path: &Path, directory: bool) -> Result<(), String>;
+    fn delete(&self, checkout: &Path, path: &Path, directory: bool) -> Result<(), String>;
     fn open(&self, path: &Path) -> Result<(), String>;
 }
 
@@ -189,7 +189,7 @@ pub fn execute(
             ))
         }
         Delete { .. } => {
-            io.delete(&path, io.path_is_directory(&path))?;
+            io.delete(&checkout, &path, io.path_is_directory(&path))?;
             Ok(serde_json::Value::Null)
         }
         Open { .. } => {
