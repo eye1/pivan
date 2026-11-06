@@ -10,8 +10,8 @@ afterEach(() => {
 });
 
 describe("AI sessions sidebar cursor CSS", () => {
-  it.each(["", "active", "pi-session-tab-dragging", "active pi-session-tab-dragging"])(
-    "keeps the close cursor ordinary while preserving row cursor in state %s",
+  it.each(["", "active"])(
+    "removes drag styling and keeps the close cursor ordinary in state %s",
     (state) => {
       const style = document.createElement("style");
       style.textContent = css;
@@ -24,7 +24,8 @@ describe("AI sessions sidebar cursor CSS", () => {
         </div>`;
       const row = document.querySelector("button")!;
       const close = document.querySelector(".pi-session-close-button")!;
-      expect(getComputedStyle(row).cursor).toBe(state.includes("dragging") ? "grabbing" : "grab");
+      expect(getComputedStyle(row).cursor).not.toMatch(/grab/);
+      expect(css).not.toMatch(/pi-session-tab-(dragging|insert)|user-select: none/);
       expect(getComputedStyle(close).cursor).toBe("default");
       expect(getComputedStyle(close.firstElementChild!).cursor).toBe("default");
     },

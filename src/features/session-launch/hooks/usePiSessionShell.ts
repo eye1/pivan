@@ -3,7 +3,7 @@ import type { PiSessionOverrides } from "../../../lib/piSessionOverrides";
 import type { PiRpcShellContext } from "../../../services/piRpc";
 import type {
   PiSessionTabView as PiSessionModelTabView,
-  PiSessionInsertionEdge,
+  PiSessionLaunchIdentity,
 } from "../domain/shellModel";
 import type { PiResumeSessionSummary } from "../../../types/piRpc";
 
@@ -23,11 +23,12 @@ export interface PiSessionShellContextValue {
     sessionName?: string;
     initialPrompt?: string;
     shellContext?: PiRpcShellContext | null;
+    launchIdentity?: PiSessionLaunchIdentity;
     openResumePicker?: boolean;
     resumeSession?: PiResumeSessionSummary;
   }) => string | null;
   selectPiSession: (sessionId: string, options?: { showSession?: boolean }) => void;
-  reorderPiSession: (movedId: string, targetId: string, edge: PiSessionInsertionEdge) => void;
+  setSessionListInteraction: (held: boolean, safeRelease?: boolean) => void;
   renamePiSession: (sessionId: string, newName: string) => void;
   closePiSession: (sessionId: string) => Promise<void>;
   registerHarnessHost: (node: HTMLDivElement | null) => void;

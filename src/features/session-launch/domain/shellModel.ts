@@ -4,12 +4,15 @@ export interface PiSessionTabInfo {
   label: string;
   /** Selected history known before startup publishes activeSessionPath; current RPC identity wins. */
   resumeSessionPath?: string;
+  /** Transient launch intent, not a persisted assignment or a display-name fact. */
+  launchIdentity?: PiSessionLaunchIdentity;
 }
 
 export interface PiSessionTabView extends PiSessionTabInfo {
   status: string;
   isActive: boolean;
   taskProgressPercent?: number | null;
+  groupId?: string | null;
 }
 
 interface PiSessionTaskProgressFacts {
@@ -95,10 +98,8 @@ export function mergePiSessionTabs(
   return next;
 }
 
-export type PiSessionInsertionEdge = "before" | "after";
-
 /** Keep surviving positions, prune removed IDs, and append new arrivals once. */
-export function reconcilePiSessionOrder(order: string[], currentIds: string[]): string[] {
+function reconcilePiSessionOrder(order: string[], currentIds: string[]): string[] {
   const remaining = new Set(currentIds);
   const next = order.filter((id) => remaining.delete(id));
   for (const id of currentIds) {
@@ -109,19 +110,140 @@ export function reconcilePiSessionOrder(order: string[], currentIds: string[]): 
     : next;
 }
 
-/** A reorder is UI intent only; unknown/self/unchanged moves do nothing. */
-export function movePiSessionId(
-  order: string[],
-  movedId: string,
-  targetId: string,
-  edge: PiSessionInsertionEdge,
-): string[] {
-  if (movedId === targetId || !order.includes(movedId) || !order.includes(targetId)) {
-    return order;
+export interface PiSessionLaunchIdentity {
+  role: "epic" | "creator" | "task" | "other";
+  epicId?: string | null;
+}
+
+interface SessionSemanticIdentity extends PiSessionLaunchIdentity {
+  epicId: string | null;
+  taskNumber: number | null;
+}
+
+interface PiSessionPlacement {
+  sessionId: string;
+  cockpitSessionId: number | null;
+  launchIdentity: PiSessionLaunchIdentity;
+  identity: SessionSemanticIdentity;
+}
+
+export interface PiSessionPlacementState {
+  rows: PiSessionPlacement[];
+  removalHold: boolean;
+  pending: boolean;
+  release: number;
+}
+
+export interface PiSessionIdentityFacts {
+  tasks: ReadonlyMap<string, { epicId: string; taskId: string }>;
+  epicIds: ReadonlySet<string>;
+  sessionsById: Readonly<Record<number, { taskPath: string | null }>>;
+  contextByCockpitId: Readonly<
+    Record<number, { taskPath?: string | null; epicId?: string | null }>
+  >;
+}
+
+/** Bounded legacy launch names only; never extract task assignment from a title. */
+function initialSessionIdentity(tab: PiSessionTabInfo): PiSessionLaunchIdentity {
+  if (tab.launchIdentity) return tab.launchIdentity;
+  if (tab.sessionId.startsWith("guided-create-task-")) {
+    return { role: "creator", epicId: tab.label.match(/^Create task · [^·]+ · (E\d{4})$/)?.[1] };
   }
-  const next = order.filter((id) => id !== movedId);
-  next.splice(next.indexOf(targetId) + (edge === "after" ? 1 : 0), 0, movedId);
-  return next.every((id, index) => id === order[index]) ? order : next;
+  const epic = tab.label.match(/^Epic assistant(?: · | )(E\d{4})(?: · | )/);
+  if (epic) return { role: "epic", epicId: epic[1] };
+  return { role: tab.sessionId.startsWith("kanban-task-") ? "task" : "other" };
+}
+
+function semanticIdentity(
+  tab: PiSessionTabInfo,
+  launch: PiSessionLaunchIdentity,
+  facts: PiSessionIdentityFacts,
+): SessionSemanticIdentity {
+  const context =
+    tab.cockpitSessionId === null ? null : facts.contextByCockpitId[tab.cockpitSessionId];
+  const taskPath =
+    (tab.cockpitSessionId === null ? null : facts.sessionsById[tab.cockpitSessionId]?.taskPath) ??
+    context?.taskPath;
+  const task = taskPath ? facts.tasks.get(taskPath) : null;
+  // A present but stale/malformed assignment must not resurrect an old launch epic.
+  const epicId = taskPath ? task?.epicId : (context?.epicId ?? launch.epicId);
+  const taskMatch = task?.taskId.match(/^T(\d{4})$/);
+  return {
+    role: launch.role === "other" && task && !tab.launchIdentity ? "task" : launch.role,
+    epicId: epicId && /^E\d{4}$/.test(epicId) && facts.epicIds.has(epicId) ? epicId : null,
+    taskNumber: taskMatch && Number(taskMatch[1]) > 0 ? Number(taskMatch[1]) : null,
+  };
+}
+
+function sameIdentity(a: SessionSemanticIdentity, b: SessionSemanticIdentity) {
+  return a.epicId === b.epicId && a.role === b.role && a.taskNumber === b.taskNumber;
+}
+
+const roleRank = { epic: 0, creator: 1, task: 2, other: 3 };
+
+/** Stable display projection: live facts are separate; removal never flushes a sort. */
+export function reconcilePiSessionPlacement(
+  previous: PiSessionPlacementState,
+  tabs: PiSessionTabInfo[],
+  facts: PiSessionIdentityFacts,
+  held: boolean,
+  release: number,
+): PiSessionPlacementState {
+  const byId = new Map(tabs.map((tab) => [tab.sessionId, tab]));
+  const removed = previous.rows.some((row) => !byId.has(row.sessionId));
+  const order = reconcilePiSessionOrder(
+    previous.rows.map((row) => row.sessionId),
+    [...byId.keys()],
+  );
+  const priorById = new Map(previous.rows.map((row) => [row.sessionId, row]));
+  let semanticChange = false;
+  const desired = order.map((sessionId) => {
+    const tab = byId.get(sessionId)!;
+    const prior = priorById.get(sessionId);
+    const sameSession =
+      prior && (prior.cockpitSessionId === null || prior.cockpitSessionId === tab.cockpitSessionId);
+    const launchIdentity =
+      tab.launchIdentity ?? (sameSession ? prior.launchIdentity : initialSessionIdentity(tab));
+    const identity = semanticIdentity(tab, launchIdentity, facts);
+    if (!sameSession || !sameIdentity(prior.identity, identity)) semanticChange = true;
+    return { sessionId, cockpitSessionId: tab.cockpitSessionId, launchIdentity, identity };
+  });
+  const removalHold =
+    (previous.removalHold && previous.release === release) ||
+    (removed && (previous.pending || semanticChange));
+  let rows = desired;
+  if (held || removalHold) {
+    rows = desired.map((row) => {
+      const prior = priorById.get(row.sessionId);
+      return { ...row, identity: prior?.identity ?? { ...row.identity, epicId: null } };
+    });
+  } else if (semanticChange || previous.pending) {
+    rows.sort(
+      (a, b) =>
+        (a.identity.epicId ? Number(a.identity.epicId.slice(1)) : Infinity) -
+          (b.identity.epicId ? Number(b.identity.epicId.slice(1)) : Infinity) ||
+        roleRank[a.identity.role] - roleRank[b.identity.role] ||
+        (a.identity.taskNumber ?? Infinity) - (b.identity.taskNumber ?? Infinity),
+    );
+  }
+  const pending = (held || removalHold) && (semanticChange || previous.pending);
+  if (
+    previous.pending === pending &&
+    previous.removalHold === removalHold &&
+    previous.release === release &&
+    previous.rows.length === rows.length &&
+    rows.every((row, i) => {
+      const old = previous.rows[i];
+      return (
+        old.sessionId === row.sessionId &&
+        old.cockpitSessionId === row.cockpitSessionId &&
+        old.launchIdentity === row.launchIdentity &&
+        sameIdentity(old.identity, row.identity)
+      );
+    })
+  )
+    return previous;
+  return { rows, removalHold, pending, release };
 }
 
 export function findLiveRegisteredPiTab(

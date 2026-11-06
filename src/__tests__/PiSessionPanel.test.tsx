@@ -1246,7 +1246,7 @@ describe("PiSessionPanel", () => {
     expect(mockPiRpcStartSession).not.toHaveBeenCalled();
   });
 
-  it("appends a newly opened manual Pi session below existing registered task sessions", async () => {
+  it("places a newly opened manual session after semantic creator/task roles without changing selection", async () => {
     mockPiRpcStartSession.mockResolvedValueOnce(13);
     const { store } = renderPiSessionPanel();
 
@@ -1276,8 +1276,8 @@ describe("PiSessionPanel", () => {
     const tabs = screen.getAllByRole("tab");
     const titles = tabs.map((tab) => tab.getAttribute("title"));
     expect(titles.slice(0, 2)).toEqual([
-      "Pi Harness · T0183 kanban-pi-session-tab-task-naming",
       "Pi Harness · Create task · sidebar-pi-sessions-open-cockpit-session · E0007",
+      "Pi Harness · T0183 kanban-pi-session-tab-task-naming",
     ]);
     expect(titles[2]).toMatch(/^Pi Harness · Pi \d+$/);
     expect(tabs[2].getAttribute("aria-selected")).toBe("true");
