@@ -15,13 +15,6 @@ pub(crate) struct NotificationRpc {
 }
 
 impl NotificationRpc {
-    pub(crate) fn quiet(&self) -> bool {
-        !self.busy
-            && !self.question
-            && !self.notification_turn
-            && self.pending_notification.is_none()
-    }
-
     pub(super) fn command(&mut self, value: &Value) {
         let kind = value.get("type").and_then(Value::as_str).unwrap_or("");
         if kind.starts_with("get_") || matches!(kind, "session_info" | "list_sessions") {
@@ -148,7 +141,8 @@ mod tests {
             &serde_json::json!({"type":"response","id":"ours","command":"prompt","success":false}),
         );
         assert!(!rpc.notification_turn);
-        assert!(!rpc.quiet());
+        assert!(rpc.busy);
+        assert!(rpc.pending_notification.is_none());
     }
 
     #[test]
@@ -156,12 +150,12 @@ mod tests {
         let mut rpc = NotificationRpc::default();
         rpc.command(&serde_json::json!({"type":"prompt"}));
         rpc.observe(&serde_json::json!({"type":"agent_end"}));
-        assert!(!rpc.quiet());
+        assert!(rpc.busy);
         rpc.observe(&serde_json::json!({"type":"agent_settled"}));
-        assert!(rpc.quiet());
+        assert!(!rpc.busy);
         rpc.observe(&serde_json::json!({"type":"extension_ui_request","method":"confirm"}));
-        assert!(!rpc.quiet());
+        assert!(rpc.question);
         rpc.observe(&serde_json::json!({"type":"response","command":"get_state","success":true,"data":{"isStreaming":false}}));
-        assert!(!rpc.quiet());
+        assert!(rpc.question);
     }
 }
