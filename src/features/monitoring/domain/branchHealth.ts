@@ -1,8 +1,4 @@
-import type {
-  BranchHealthSnapshot,
-  ProtectedBranchCi,
-  RemoteCiMonitorSnapshot,
-} from "../../../shared/monitoring";
+import type { BranchHealthSnapshot, RemoteCiMonitorSnapshot } from "../../../shared/monitoring";
 
 function record(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -232,7 +228,7 @@ export function branchHealth(
   return Object.entries(expected).every(([key, count]) => summary[key] === count) ? health : null;
 }
 
-export function repositoryContexts(repo: BranchHealthSnapshot["repositories"][number]) {
+function repositoryContexts(repo: BranchHealthSnapshot["repositories"][number]) {
   return [...Object.values(repo.branches), ...Object.values(repo.contexts)];
 }
 
@@ -266,40 +262,6 @@ export function monitoredRepository(repo: BranchHealthSnapshot["repositories"][n
     currentRepositoryContexts(repo).length ||
     (!rows.length && !repo.discoveredAt),
   );
-}
-
-export function branchDisplayName(row: ProtectedBranchCi): string {
-  if (!row.context) return row.branch;
-  const event =
-    row.context.event === "schedule"
-      ? "Scheduled"
-      : row.context.event === "workflow_dispatch"
-        ? "Manual"
-        : row.context.event.replace(/_/g, " ");
-  return `${event} · ${row.context.ref}`;
-}
-
-export function branchStateLabel(row: ProtectedBranchCi, observationUnavailable = false): string {
-  if (row.state === "not-configured" && !observationUnavailable) return "Not configured · N/A";
-  if (row.detached) return "Unavailable · branch detached";
-  if (observationUnavailable || row.state === "unavailable")
-    return Object.keys(row.failures).length ? "Unavailable · failure retained" : "Unavailable";
-  if (row.state === "pending" && row.recoveryPending) return "Recovery pending";
-  if (Object.keys(row.failures).length) return "Failed";
-  return row.state === "passed" ? "Passed" : row.state === "pending" ? "Pending" : "Unavailable";
-}
-
-export function retainedBranchFailures(row: ProtectedBranchCi) {
-  return Object.values(row.failures).filter((failure) => {
-    const current = row.outcomes?.[failure.scope];
-    return (
-      !current ||
-      current.state !== "failed" ||
-      ["revision", "runId", "attempt"].some(
-        (key) => current[key as keyof typeof current] !== failure[key as keyof typeof failure],
-      )
-    );
-  });
 }
 
 export function branchCiLink(url: string | null | undefined): string | undefined {

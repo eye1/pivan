@@ -555,8 +555,8 @@ def _observe(store, workspace, provider, now):
         state["cursor"] = value["cursor"]
         state["taskCursor"] = value.get("taskCursor", 0)
         state["selectionIncomplete"] = value.get("selectionIncomplete", False)
-        for key in ("referenceCursor", "taskReferences", "referenceDiagnostics"):
-            state[key] = value.get(key, {} if key == "taskReferences" else [] if key == "referenceDiagnostics" else 0)
+        for key in ("referenceCursor", "taskReferences", "taskReferenceErrors", "referenceDiagnostics"):
+            state[key] = value.get(key, {} if key in {"taskReferences", "taskReferenceErrors"} else [] if key == "referenceDiagnostics" else 0)
     try:
         committed = store.update(commit)
         return snapshot(committed, now)

@@ -4,7 +4,7 @@ import {
   remoteCiMonitorSnapshotReceived,
   remoteCiMonitorSweepStarted,
 } from "../features/monitoring/state/remoteCiMonitorSlice";
-import { describeRemoteCiIndicator } from "../features/monitoring/domain/remoteCiIndicator";
+import { describeIndicator as describeRemoteCiIndicator } from "./factories/branchHealth";
 import { branchHealth } from "../features/monitoring/domain/branchHealth";
 import { createRemoteCiIdleSnapshot } from "../features/monitoring/domain/remoteCiMonitorPolicy";
 import { branchSnapshot, protectedBranch } from "./factories/branchHealth";
@@ -27,7 +27,7 @@ describe("last-known branch facts and current observation errors", () => {
     expect(next.lastError).toBe("store busy");
     const view = describeRemoteCiIndicator(next);
     expect(view.label).toBe("☁ CI ! 1");
-    expect(view.tooltip).toContain("Unavailable · failure retained");
+    expect(view.tooltip).toContain("Failed · Unavailable");
     expect(view.tooltip).not.toContain("Recovery pending");
     expect(original).toEqual(before);
   });

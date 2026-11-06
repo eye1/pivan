@@ -46,6 +46,11 @@ def validate(value, workspace):
     require(type(value.get("referenceCursor", 0)) is int and value.get("referenceCursor", 0) >= 0
             and isinstance(value.get("taskReferences", {}), dict), "invalid task reference continuation")
     require(type(value.get("selectionIncomplete", False)) is bool, "invalid repository selection completeness")
+    errors = value.get("taskReferenceErrors", {})
+    require(isinstance(errors, dict) and len(errors) <= 10000 and all(
+        isinstance(path, str) and re.fullmatch(r"epics/E[0-9]{4,}-[^/]+/T[0-9]{4,}-[^/]+", path)
+        and isinstance(error, str) and 0 < len(error) <= 300 for path, error in errors.items()),
+        "invalid task reference errors")
     for reference in value.get("taskReferences", {}).values():
         require(isinstance(reference, dict) and isinstance(reference.get("taskPath"), str)
                 and reference.get("status") in {"🟡 Not started", "🟡 In progress", "🔴 Blocked", "🔵 Proposed", "✅ Done", "❌ Cancelled"}

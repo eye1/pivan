@@ -52,7 +52,7 @@ describe("remote CI freshness and selected/retained evidence", () => {
     unmount();
     expect(vi.getTimerCount()).toBe(0);
   });
-  it("excludes archival 404 from current health while retaining unresolved links", () => {
+  it("excludes archival 404 and retained links from the widget without deleting facts", () => {
     const snapshot = branchSnapshot([
       protectedBranch({ state: "passed", failures: {} }),
       protectedBranch({
@@ -76,10 +76,9 @@ describe("remote CI freshness and selected/retained evidence", () => {
     render(<RemoteCiIndicator snapshot={snapshot} inFlight={false} lastError={null} />);
     expect(screen.getByRole("status")).toHaveTextContent("☁ CI ✓");
     openIndicatorDetails(screen.getByRole("status"));
-    fireEvent.click(screen.getByText("Inactive / retained repositories (1)"));
-    expect(screen.getByRole("dialog")).toHaveTextContent("Retained unresolved");
-    expect(screen.getByRole("dialog")).not.toHaveTextContent("old HTTP 404");
-    expect(screen.getAllByRole("link", { name: "Optional tests" }).length).toBeGreaterThan(1);
+    expect(screen.getByRole("dialog")).not.toHaveTextContent(/archival|retained|HTTP 404/i);
+    expect(screen.getAllByRole("link")).toHaveLength(1);
+    expect(raw.repositories[1].branches.main.failures).not.toEqual({});
   });
   it("omits exact no-CI and historical PR contexts from normal health", () => {
     const snapshot = branchSnapshot([
@@ -100,7 +99,7 @@ describe("remote CI freshness and selected/retained evidence", () => {
     );
     expect(screen.getByRole("status")).not.toHaveTextContent("✓");
     openIndicatorDetails(screen.getByRole("status"));
-    expect(screen.getByRole("dialog")).toHaveTextContent("Not monitoring any repositories");
+    expect(screen.getByRole("dialog")).toHaveTextContent("No current CI");
     expect(screen.getByRole("dialog")).not.toHaveTextContent("example/source");
     expect(screen.getByRole("dialog")).not.toHaveTextContent("Operator explicitly confirmed");
     const raw = snapshot.raw as BranchHealthSnapshot;
