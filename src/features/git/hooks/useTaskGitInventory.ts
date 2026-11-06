@@ -16,16 +16,25 @@ import {
   comparisonClosed,
   comparisonModeChanged,
   comparisonFileSelected,
+  comparisonRefreshRequested,
+  comparisonVisibilityChanged,
 } from "../state/gitSlice";
 import type { GitComparisonSelection } from "../../../shared/git";
 
 /** Git owns async facts and selection; the hook only owns mounted read lifetime. */
-export function useTaskComparisons(taskPath: string, roots: { root: string; base: string }[]) {
+export function useTaskComparisons(
+  taskPath: string,
+  roots: { root: string; base: string; feature?: string }[],
+  active = true,
+) {
   const dispatch = useAppDispatch();
   const instanceId = useId();
   const generation = useAppSelector((state) => state.git.workspaceGeneration);
-  const epoch = useAppSelector((state) => state.git.comparisonEpoch);
-  const association = JSON.stringify(roots);
+  const association = JSON.stringify(
+    roots
+      .map(({ root, base, feature }) => ({ root, base, feature }))
+      .sort((a, b) => a.root.localeCompare(b.root)),
+  );
   const contextId = JSON.stringify([instanceId, generation, taskPath, association]);
   const context = useAppSelector((state) => state.git.comparisonContexts[contextId]);
   const requestedEpoch = useRef<{ contextId: string; epoch: number } | null>(null);
@@ -36,37 +45,48 @@ export function useTaskComparisons(taskPath: string, roots: { root: string; base
     };
   }, [dispatch, contextId]);
   useEffect(() => {
-    if (!context || context.requestId) return;
+    dispatch(comparisonVisibilityChanged({ contextId, active }));
+  }, [dispatch, contextId, active]);
+  useEffect(() => {
+    // Let accepted metadata's selected read settle before the next metadata
+    // pass, otherwise sustained hints can starve content admission indefinitely.
+    if (!active || !context || context.requestId || context.contentRequestId) return;
+    const epoch = context.invalidationRevision;
     const previous = requestedEpoch.current;
     if (previous?.contextId === contextId && previous.epoch === epoch) return;
-    requestedEpoch.current = { contextId, epoch };
-    void dispatch(
-      readTaskComparisons({
-        contextId,
-        roots: JSON.parse(association),
-        refreshTarget: previous?.contextId !== contextId,
-      }),
-    );
-  }, [dispatch, contextId, epoch, association, context]);
+    // Coalesce bursts, preserving the newest invalidation while IO is in flight.
+    const timer = window.setTimeout(() => {
+      requestedEpoch.current = { contextId, epoch };
+      void dispatch(
+        readTaskComparisons({
+          contextId,
+          roots: JSON.parse(association),
+          refreshTarget: context.refreshTarget,
+        }),
+      );
+    }, 50);
+    return () => window.clearTimeout(timer);
+  }, [dispatch, contextId, association, context, active]);
   const refresh = useCallback(() => {
-    void dispatch(
-      readTaskComparisons({ contextId, roots: JSON.parse(association), refreshTarget: true }),
-    );
-  }, [dispatch, contextId, association]);
+    dispatch(comparisonRefreshRequested(contextId));
+  }, [dispatch, contextId]);
   useEffect(() => {
+    if (!active) return;
     window.addEventListener("focus", refresh);
     return () => window.removeEventListener("focus", refresh);
-  }, [refresh]);
+  }, [refresh, active]);
   useEffect(() => {
     if (
+      active &&
       context?.selected &&
+      !context.rootErrors[context.selected.root] &&
       !context.requestId &&
       !context.contentRequestId &&
       !context.contentKey
     ) {
       void dispatch(readTaskComparisonContent(contextId));
     }
-  }, [dispatch, contextId, context]);
+  }, [dispatch, contextId, context, active]);
   return {
     context,
     refresh,

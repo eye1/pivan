@@ -12,6 +12,7 @@ import {
   syncWorkspaceOnPiTurnDone,
   syncWorkspaceHarnessChanges,
 } from "../../../services/git";
+import { comparisonSelectionKey } from "../../../shared/git";
 import type { OpenTab } from "../../../shared/editorTabs";
 import type { WorkspaceAutoSyncPreference } from "../../../shared/workspaceAutoSync";
 import type { AppDispatch, RootState } from "../../../store/store";
@@ -56,12 +57,14 @@ export const readTaskComparisons = createAsyncThunk<
     dispatch(comparisonReadStarted({ contextId, requestId }));
     const observations = [];
     const errors: string[] = [];
+    const rootErrors: Record<string, string> = {};
     // One metadata process chain per mounted context, at most 16 repositories.
     for (const { root, base } of roots.slice(0, 16)) {
       if (getState().git.comparisonContexts[contextId]?.requestId !== requestId) return;
       try {
         observations.push(await observeGitComparison(root, base, refreshTarget));
       } catch (error) {
+        rootErrors[root] = String(error);
         errors.push(`${root}: ${String(error)}`);
       }
     }
@@ -71,6 +74,7 @@ export const readTaskComparisons = createAsyncThunk<
         contextId,
         requestId,
         observations,
+        rootErrors,
         error: errors.length ? errors.join("; ") : undefined,
       }),
     );
@@ -79,7 +83,8 @@ export const readTaskComparisons = createAsyncThunk<
     condition: ({ contextId }, { getState }) =>
       Boolean(
         getState().git.comparisonContexts[contextId] &&
-        !getState().git.comparisonContexts[contextId].requestId,
+        !getState().git.comparisonContexts[contextId].requestId &&
+        !getState().git.comparisonContexts[contextId].contentRequestId,
       ),
   },
 );
@@ -88,23 +93,29 @@ export const readTaskComparisonContent = createAsyncThunk<void, string, { state:
   "git/readTaskComparisonContent",
   async (contextId, { dispatch, getState, requestId }) => {
     const context = getState().git.comparisonContexts[contextId];
-    if (!context?.selected || context.requestId) return;
+    if (!context?.selected || context.requestId || context.rootErrors[context.selected.root])
+      return;
     const { selected } = context;
     const observation = context.observations.find((item) => item.root === selected.root);
     const entries =
       context.mode === "branch" ? observation?.branchEntries : observation?.localEntries;
     if (
       !observation ||
-      !entries?.some((entry) => JSON.stringify(entry) === JSON.stringify(selected.entry))
+      !entries?.some(
+        (entry) =>
+          comparisonSelectionKey({ root: selected.root, entry }) ===
+          comparisonSelectionKey(selected),
+      )
     )
       return;
-    const selectionKey = JSON.stringify(selected);
+    const selectionKey = comparisonSelectionKey(selected);
     dispatch(comparisonContentStarted({ contextId, requestId }));
     let content;
+    let error;
     try {
       content = await readGitComparisonFile(observation, selected.entry);
-    } catch (error) {
-      content = { original: null, modified: null, notice: String(error) };
+    } catch (failure) {
+      error = String(failure);
     }
     dispatch(
       comparisonContentFinished({
@@ -114,6 +125,8 @@ export const readTaskComparisonContent = createAsyncThunk<void, string, { state:
         selectionRevision: context.selectionRevision,
         observationKey: context.revision,
         content,
+        observation,
+        error,
       }),
     );
   },

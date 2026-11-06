@@ -17,7 +17,7 @@ import {
 import { refreshOpenCleanTabsFromDisk } from "../../features/editor/commands";
 import { refreshWorkspaceSummary, ensureDirectoryLoaded } from "../../features/workspace";
 import { loadAllGitStatus, loadDiff } from "../../features/git/commands";
-import { gitSyncPathsMarked } from "../../features/git/state/gitSlice";
+import { comparisonInvalidated, gitSyncPathsMarked } from "../../features/git/state/gitSlice";
 import {
   processTaskActivatedForLivePiRpcSession,
   refreshCockpitContentForTouchedFiles,
@@ -256,6 +256,7 @@ export function startFileWatcherListener(
 
     const refreshGitFromMetadata = () => {
       if (!isGitSurfaceLive(getState())) return;
+      dispatch(comparisonInvalidated(null));
       dispatch(loadAllGitStatus({ background: true, throttle: true }));
       const selectedDiffPath = getState().git.selectedDiffPath;
       if (selectedDiffPath) {
@@ -407,6 +408,9 @@ export function startFileWatcherListener(
         );
       }
       if (routes.refreshGitData) {
+        // Same path/status can still contain new bytes. Do not infer freshness
+        // from an unchanged multi-repo status publication or unrelated artifacts.
+        dispatch(comparisonInvalidated(payload.path));
         coalescedDispatch(
           "loadAllGitStatus",
           () => {

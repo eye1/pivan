@@ -135,13 +135,28 @@ unique paths and offers HEAD → index, index → disk and untracked content sep
 Unsaved editor buffers are not disk observations. Reveal keeps existing read-only
 Files navigation; inspection does not open an editor diff tab or acquire mutation authority.
 
-`useTaskComparisons` in the Git inventory hook owns mounted acquisition lifetime;
-`gitSlice` owns transient contexts, mode, selection, request/revision identities and
-accepted facts. Closing/task/workspace changes reject late completion. Selected
-reads are serial per context; ABA mode/selection changes cannot publish old content.
-Accepted live Git inventory facts refresh local comparisons through existing bounded
-metadata interest; focus/manual refresh can explicitly query the target. Manual
-Details observations retain their independent lifetime.
+`useTaskComparisons` in the Git inventory hook owns acquisition lifetime;
+`gitSlice` owns transient contexts, mode, semantic root/path/rename/scope selection,
+request/revision identities and accepted facts. T1646 lazily retains the current
+Git panel across same-task Cockpit tab switches, including expansion, pagination
+and viewport mechanics. Inactive panels acquire no focus reads or live metadata
+interest; returning revalidates. Task/workspace/checkout-association replacement
+unmounts the old panel and rejects late completion, without a persistent cache.
+Selected reads remain serial; ABA mode/selection changes cannot publish old content.
+Pending metadata/content reads preserve the successful same-comparison viewer;
+partial-root failures preserve only that root's last-known observation. Content
+acquisition failure retains accepted bytes with their own observation provenance,
+not the newer metadata's revision label. Unsupported/binary notices remain actual
+service results. Authoritative disappearance is distinct from acquisition failure.
+Reselecting the same logical comparison is a no-op; Refresh Git retries explicitly.
+
+Relevant inventory changes and explicit watcher hints invalidate comparisons;
+unchanged/unrelated inventory and task-summary publications alone do not. Existing
+metadata queues conservatively cover shared Git refs; file hints match comparison
+roots, so unchanged path/status never suppresses actual content invalidation.
+A 50ms quiet window coalesces comparison bursts; an invalidation received during
+IO retains one newest follow-up. Focus/manual refresh can explicitly query the
+target. Manual Details observations retain their independent lifetime.
 
 Additive `observe_git_comparison` and `read_git_comparison_file` commands use fresh
 native admission and managed argument-array Git/gh reads on blocking jobs. GitHub

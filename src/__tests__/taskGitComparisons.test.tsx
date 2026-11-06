@@ -12,6 +12,7 @@ import {
   allReposGitStatusRefreshed,
   comparisonFileSelected,
   comparisonModeChanged,
+  comparisonInvalidated,
 } from "../features/git/state/gitSlice";
 import { readTaskComparisons, readTaskComparisonContent } from "../features/git/state/gitThunks";
 import type { GitComparison, GitComparisonContent, GitComparisonEntry } from "../shared/git";
@@ -100,7 +101,9 @@ describe("task comparison acquisition and presentation", () => {
     expect(store.getState().git.selectedDiffPath).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Uncommitted changes (1)" }));
     expect(screen.queryByTestId("comparison-content")).toBeNull();
-    expect(screen.getByRole("button", { name: "same.txt · HEAD → Index" })).toBeTruthy();
+    const stagedRow = screen.getByRole("button", { name: "same.txt · HEAD → Index" });
+    expect(stagedRow.textContent).toContain("M · Staged");
+    expect(stagedRow.textContent).not.toContain("HEAD → Index");
     fireEvent.click(screen.getByRole("button", { name: "same.txt · Index → Disk" }));
     await waitFor(() =>
       expect(readGitComparisonFile).toHaveBeenLastCalledWith(observation(), {
@@ -108,7 +111,7 @@ describe("task comparison acquisition and presentation", () => {
         scope: "unstaged",
       }),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Reveal same.txt in Files" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Reveal same.txt in Files" })[0]);
     expect(reveal).toHaveBeenCalledWith({
       path: "/repo/same.txt",
       repoRelativePath: "same.txt",
@@ -118,6 +121,21 @@ describe("task comparison acquisition and presentation", () => {
       false,
     );
   });
+  it("keeps the selected review mounted and interactive throughout a pending refresh", async () => {
+    mount();
+    fireEvent.click(await screen.findByRole("button", { name: "same.txt · Merge-base → HEAD" }));
+    const viewer = await screen.findByTestId("comparison-content");
+    const pending = deferred<GitComparison>();
+    vi.mocked(observeGitComparison).mockReturnValueOnce(pending.promise);
+    fireEvent.click(screen.getByRole("button", { name: "Refresh Git" }));
+    await waitFor(() => expect(observeGitComparison).toHaveBeenCalledTimes(2));
+    expect(screen.getByRole("button", { name: "same.txt · Merge-base → HEAD" })).toBeTruthy();
+    expect(screen.getByTestId("comparison-content")).toBe(viewer);
+    expect(screen.queryByText("Pick a changed file")).toBeNull();
+    await act(async () => pending.resolve(observation({ observedAt: 2 })));
+    expect(await screen.findByTestId("comparison-content")).toBe(viewer);
+  });
+
   it("labels partial repository association and its incomplete counts", async () => {
     vi.mocked(observeGitComparison).mockResolvedValue(observation());
     render(
@@ -195,16 +213,20 @@ describe("task comparison acquisition and presentation", () => {
 });
 
 describe("comparison context safety", () => {
-  it("leaves idle Git/Details facts unchanged but invalidates mounted comparisons on accepted status", () => {
+  it("leaves idle and unchanged facts stable while explicit relevant invalidations retain freshness", () => {
     const store = createTestStore();
     store.dispatch(allReposGitStatusLoaded([]));
     const idle = store.getState().git;
     store.dispatch(allReposGitStatusRefreshed([]));
     expect(store.getState().git).toEqual(idle);
     store.dispatch(comparisonOpened("ctx"));
-    const epoch = store.getState().git.comparisonEpoch;
+    const context = store.getState().git.comparisonContexts.ctx;
     store.dispatch(allReposGitStatusRefreshed([]));
-    expect(store.getState().git.comparisonEpoch).toBe(epoch + 1);
+    expect(store.getState().git.comparisonContexts.ctx).toBe(context);
+    store.dispatch(comparisonInvalidated(null));
+    expect(store.getState().git.comparisonContexts.ctx.invalidationRevision).toBe(
+      context.invalidationRevision + 1,
+    );
     store.dispatch(comparisonClosed("ctx"));
     const closed = store.getState().git;
     store.dispatch(allReposGitStatusRefreshed([]));
