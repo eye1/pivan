@@ -54,22 +54,44 @@ describe("TaskCockpitDiffTab", () => {
     for (const [label, pressed] of [
       ["Worktree", "true"],
       ["Scratch", "false"],
-      ["Task harness", "false"],
+      ["Task", "false"],
     ]) {
       expect(
         within(cluster).getByRole("button", { name: label }).getAttribute("aria-pressed"),
       ).toBe(pressed);
     }
+    expect(within(cluster).queryByRole("button", { name: "Task harness" })).toBeNull();
+    expect(within(cluster).queryByText("Task harness")).toBeNull();
+    expect(within(cluster).getByRole("button", { name: "Task" })).toHaveAttribute(
+      "title",
+      "Captured workspace task and harness edits",
+    );
     expect(screen.queryByText(/Pinned|Following latest|Include harness/)).toBeNull();
   });
   it("toggles only the requested category through semantic buttons", () => {
     const { props } = renderDiffTab();
     fireEvent.click(screen.getByRole("button", { name: "Scratch" }));
     fireEvent.click(screen.getByRole("button", { name: "Worktree" }));
-    fireEvent.click(screen.getByRole("button", { name: "Task harness" }));
+    fireEvent.click(screen.getByRole("button", { name: "Task" }));
     expect(props.onCategoryToggle).toHaveBeenNthCalledWith(1, "scratch");
     expect(props.onCategoryToggle).toHaveBeenNthCalledWith(2, "worktree");
     expect(props.onCategoryToggle).toHaveBeenNthCalledWith(3, "taskHarness");
+  });
+  it("projects the enabled Task category without changing adjacent pressed states", () => {
+    renderDiffTab({ filters: { worktree: true, scratch: false, taskHarness: true } });
+    const cluster = screen.getByRole("group", { name: "Diff categories" });
+    expect(within(cluster).getByRole("button", { name: "Task" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(within(cluster).getByRole("button", { name: "Worktree" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(within(cluster).getByRole("button", { name: "Scratch" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
   });
   it("honestly renders no matches and all-off without a spinner or hidden-file pane", () => {
     const { rerender, props } = renderDiffTab({ files: [], selected: { path: "/hidden.ts" } });
