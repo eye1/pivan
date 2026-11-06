@@ -275,8 +275,8 @@ it("projects confirmed tool-union timing without the removed live-status row", a
     expect(screen.queryByLabelText("Live AI session status")).toBeNull();
     expect(
       statistics.querySelectorAll(".cockpit-call-statistics-metrics dt, .cockpit-timing dt"),
-    ).toHaveLength(9); // Metrics, both Totals and unavailable legacy Messages.
-    expect(within(statistics).getByLabelText("Activity timing")).toBeInTheDocument();
+    ).toHaveLength(7); // Metrics and the original Total.
+    expect(within(statistics).queryByLabelText("Activity timing")).toBeNull();
     expect(statistics.textContent).not.toContain("Tool execute"); // Exact-zero row is absent.
     expect(store.getState().piRpc.sessions["rpc-1"].sessionTiming?.phase).toBe("tool");
 
@@ -1956,11 +1956,11 @@ describe("TaskCockpitPane — with data", () => {
       within(within(row).getByLabelText("Timing breakdown")).getByText("Total").nextElementSibling
         ?.textContent,
     ).toBe("—");
-    for (const region of ["Timing breakdown", "Activity timing"])
-      expect(
-        within(within(row).getByLabelText(region)).getByText("Model wait").nextElementSibling
-          ?.textContent,
-      ).toBe("—");
+    expect(
+      within(within(row).getByLabelText("Timing breakdown")).getByText("Model wait")
+        .nextElementSibling?.textContent,
+    ).toBe("—");
+    expect(within(row).queryByLabelText("Activity timing")).toBeNull();
     expect(row.textContent).not.toContain("Think:");
     expect(row.textContent).not.toContain("Elapsed");
     expect(
