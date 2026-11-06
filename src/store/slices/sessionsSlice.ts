@@ -4,7 +4,6 @@ import type { CockpitDiffSelection } from "../../shared/cockpitFacts";
 export interface SessionState {
   taskPath: string | null;
   cockpitDiffSelection: CockpitDiffSelection | null;
-  cockpitFollowLatest: boolean;
   cockpitChecklistPath: string | null;
   cockpitChecklistContent: string;
   cockpitTracePath: string | null;
@@ -40,7 +39,6 @@ function createEmptySession(): SessionState {
   return {
     taskPath: null,
     cockpitDiffSelection: null,
-    cockpitFollowLatest: true,
     cockpitChecklistPath: null,
     cockpitChecklistContent: "",
     cockpitTracePath: null,
@@ -99,19 +97,10 @@ export const sessionsSlice = createSlice({
       action: PayloadAction<{
         sessionId: number;
         selection: CockpitDiffSelection | null;
-        source?: "auto" | "user";
       }>,
     ) {
       const session = ensureSession(state, action.payload.sessionId);
       session.cockpitDiffSelection = action.payload.selection;
-      if (action.payload.source === "user" && action.payload.selection) {
-        session.cockpitFollowLatest = false;
-      }
-    },
-
-    cockpitFollowLatestSet(state, action: PayloadAction<{ sessionId: number; enabled: boolean }>) {
-      const session = ensureSession(state, action.payload.sessionId);
-      session.cockpitFollowLatest = action.payload.enabled;
     },
 
     cockpitContentLoaded(
@@ -151,7 +140,6 @@ export const {
   sessionCleared,
   sessionRemoved,
   cockpitDiffSelected,
-  cockpitFollowLatestSet,
   cockpitContentLoaded,
 } = sessionsSlice.actions;
 

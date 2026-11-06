@@ -76,6 +76,7 @@ vi.mock("@tauri-apps/plugin-opener", () => ({
 
 vi.mock("../services/workspace", () => ({
   ...workspace.mocks,
+  getPivanWorktreeRootInfo: vi.fn(async () => ({ root: "/app/worktrees" })),
   listTaskScreenshots: vi.fn<typeof import("../services/workspace").listTaskScreenshots>(
     async () => [],
   ),
@@ -319,7 +320,6 @@ function renderCockpitWithAiActivity(
         "1": {
           taskPath: null,
           cockpitDiffSelection: null,
-          cockpitFollowLatest: true,
         },
       },
     },
@@ -427,7 +427,7 @@ describe("TaskCockpitPane — smoke", () => {
     const { store } = renderCockpit({
       workspace: { summary: makePivanWorkspaceWithTasks([task]) },
       harness: { liveCockpitSessionId: 1 },
-      sessions: { byId: { 1: { taskPath: task.path, cockpitFollowLatest: true } } },
+      sessions: { byId: { 1: { taskPath: task.path } } },
     });
     const dock = screen.getByTestId("pi-session-harness-dock");
     await act(async () => {
@@ -492,7 +492,6 @@ describe("TaskCockpitPane — smoke", () => {
           1: {
             taskPath: plannedTask.path,
             cockpitDiffSelection: null,
-            cockpitFollowLatest: true,
           },
         },
       },
@@ -520,7 +519,7 @@ describe("TaskCockpitPane — smoke", () => {
           piRpcSessionIds: [1],
           piRpcSessionIdByCockpitId: { 1: "rpc-1" },
         },
-        sessions: { byId: { 1: { taskPath: task.path, cockpitFollowLatest: true } } },
+        sessions: { byId: { 1: { taskPath: task.path } } },
         piRpc: {
           sessions: {
             "rpc-1": {
@@ -691,7 +690,6 @@ describe("TaskCockpitPane — smoke", () => {
               cockpitPlanPath: `${task.path}/plan.md`,
               cockpitPlanContent: "# Test Plan",
               cockpitDiffSelection: null,
-              cockpitFollowLatest: true,
             },
           },
         },
@@ -830,7 +828,6 @@ describe("TaskCockpitPane — smoke", () => {
             cockpitPlanPath: `${task.path}/plan.md`,
             cockpitPlanContent: "# Test Plan",
             cockpitDiffSelection: null,
-            cockpitFollowLatest: true,
           },
         },
       },
@@ -888,7 +885,6 @@ describe("TaskCockpitPane — with data", () => {
             cockpitPlanPath: "/ws/epics/E0007/T0001-test/plan.md",
             cockpitPlanContent: "# Test Plan",
             cockpitDiffSelection: null,
-            cockpitFollowLatest: true,
           },
         },
       },
@@ -938,7 +934,6 @@ describe("TaskCockpitPane — with data", () => {
             cockpitPlanPath: null,
             cockpitPlanContent: null,
             cockpitDiffSelection: null,
-            cockpitFollowLatest: true,
           },
         },
       },
@@ -1063,7 +1058,6 @@ describe("TaskCockpitPane — with data", () => {
             cockpitPlanPath: `${task.path}/plan.md`,
             cockpitPlanContent: "# Test Plan",
             cockpitDiffSelection: null,
-            cockpitFollowLatest: true,
           },
         },
       },
@@ -1249,7 +1243,6 @@ describe("TaskCockpitPane — with data", () => {
             cockpitPlanPath: null,
             cockpitPlanContent: null,
             cockpitDiffSelection: null,
-            cockpitFollowLatest: true,
           },
         },
       },
@@ -1289,7 +1282,6 @@ describe("TaskCockpitPane — with data", () => {
             cockpitPlanPath: "/ws/epics/E0007/T0001-test/plan.md",
             cockpitPlanContent: "# Test Plan",
             cockpitDiffSelection: null,
-            cockpitFollowLatest: true,
           },
         },
       },
@@ -1325,7 +1317,6 @@ describe("TaskCockpitPane — with data", () => {
             cockpitTechSpecPath: "/ws/epics/E0007/T0001-test/tech-spec.md",
             cockpitTechSpecContent: "# Tech Spec\n\n[Plan](plan.md)",
             cockpitDiffSelection: null,
-            cockpitFollowLatest: true,
           },
         },
       },
@@ -1376,7 +1367,6 @@ describe("TaskCockpitPane — with data", () => {
             cockpitTechSpecPath: "/ws/epics/E0007/T0001-test/tech-spec.md",
             cockpitTechSpecContent: null,
             cockpitDiffSelection: null,
-            cockpitFollowLatest: true,
           },
         },
       },
@@ -1425,7 +1415,6 @@ describe("TaskCockpitPane — with data", () => {
             cockpitPlanPath: "/ws/epics/E0007/T0001-test/plan.md",
             cockpitPlanContent: "# Test Plan",
             cockpitDiffSelection: null,
-            cockpitFollowLatest: true,
           },
         },
       },
@@ -1466,7 +1455,6 @@ describe("TaskCockpitPane — with data", () => {
             cockpitPlanPath: "/ws/epics/E0007/T0001-test/plan.md",
             cockpitPlanContent: "# Test Plan",
             cockpitDiffSelection: null,
-            cockpitFollowLatest: true,
           },
         },
       },
@@ -1503,7 +1491,6 @@ describe("TaskCockpitPane — with data", () => {
             cockpitPlanPath: "/ws/epics/E0007/T0001-test/plan.md",
             cockpitPlanContent: "# Test Plan",
             cockpitDiffSelection: null,
-            cockpitFollowLatest: true,
           },
         },
       },
@@ -1676,7 +1663,6 @@ describe("TaskCockpitPane — with data", () => {
           "1": {
             taskPath: null,
             cockpitDiffSelection: null,
-            cockpitFollowLatest: true,
           },
         },
       },
@@ -2015,7 +2001,6 @@ describe("TaskCockpitPane — with data", () => {
           "1": {
             taskPath: null,
             cockpitDiffSelection: null,
-            cockpitFollowLatest: true,
             aiSessionContext: {
               failedToolCalls: [
                 {
@@ -2299,7 +2284,6 @@ describe("TaskCockpitPane — with data", () => {
           "1": {
             taskPath: null,
             cockpitDiffSelection: null,
-            cockpitFollowLatest: true,
           },
         },
       },
@@ -2900,7 +2884,6 @@ describe("TaskCockpitPane — with data", () => {
           "1": {
             taskPath: null,
             cockpitDiffSelection: null,
-            cockpitFollowLatest: true,
           },
         },
       },
@@ -3102,7 +3085,7 @@ describe("TaskCockpitPane — with data", () => {
     expect(readWorkspaceFileMock).not.toHaveBeenCalled();
   });
 
-  it("counts visible edits in the Diff badge and lets operators include harness edits", () => {
+  it("counts the enabled category projection in both the Diff badge and summary", () => {
     const turn = {
       turnId: "turn-1",
       cockpitSessionId: 1,
@@ -3117,8 +3100,8 @@ describe("TaskCockpitPane — with data", () => {
           lastEditTs: 1001,
           edits: [{ ts: 1001, before: "old", after: "new" }],
         },
-        "/ws/repos/repohub-gui/src/App.tsx": {
-          path: "/ws/repos/repohub-gui/src/App.tsx",
+        "/ws/tmp/E0007/T0536/source-worktree/src/App.tsx": {
+          path: "/ws/tmp/E0007/T0536/source-worktree/src/App.tsx",
           firstEditTs: 1000,
           lastEditTs: 1003,
           edits: [
@@ -3126,8 +3109,8 @@ describe("TaskCockpitPane — with data", () => {
             { ts: 1003, before: "new", after: "newer" },
           ],
         },
-        "/ws/repos/repohub-gui/src/utils.ts": {
-          path: "/ws/repos/repohub-gui/src/utils.ts",
+        "/ws/tmp/E0007/T0536/source-worktree/src/utils.ts": {
+          path: "/ws/tmp/E0007/T0536/source-worktree/src/utils.ts",
           firstEditTs: 1000,
           lastEditTs: 1004,
           edits: [{ ts: 1004, before: "old", after: "new" }],
@@ -3145,21 +3128,21 @@ describe("TaskCockpitPane — with data", () => {
           "1": {
             taskPath: null,
             cockpitDiffSelection: null,
-            cockpitFollowLatest: true,
           },
         },
       },
+      workspace: { summary: makeWorkspaceSummary({ root: "/ws" }) },
     });
 
     const diffTab = screen.getByRole("button", { name: /Diff/i });
     expect(diffTab.querySelector(".task-cockpit-tab-badge")?.textContent).toBe("3");
 
     fireEvent.click(diffTab);
-    expect(screen.getByText(/Showing 3 edits across 2 files/)).toBeTruthy();
+    expect(screen.getByText(/3 captured edits across 2 files/)).toBeTruthy();
 
-    fireEvent.click(screen.getByLabelText(/Include harness\/task-state edits/));
+    fireEvent.click(screen.getByRole("button", { name: "Task harness" }));
     expect(diffTab.querySelector(".task-cockpit-tab-badge")?.textContent).toBe("4");
-    expect(screen.getByText(/Showing 4 edits across 3 files/)).toBeTruthy();
+    expect(screen.getByText(/4 captured edits across 3 files/)).toBeTruthy();
   });
 
   it("removes General file lists while Diff remains source-file filtered", () => {
@@ -3177,8 +3160,8 @@ describe("TaskCockpitPane — with data", () => {
           lastEditTs: 1001,
           edits: [{ ts: 1001, before: "old", after: "new" }],
         },
-        "/ws/repohub-gui/src/App.tsx": {
-          path: "/ws/repohub-gui/src/App.tsx",
+        "/ws/tmp/E0007/T0132/source-worktree/src/App.tsx": {
+          path: "/ws/tmp/E0007/T0132/source-worktree/src/App.tsx",
           firstEditTs: 1000,
           lastEditTs: 1002,
           edits: [{ ts: 1002, before: "old", after: "new" }],
@@ -3196,10 +3179,10 @@ describe("TaskCockpitPane — with data", () => {
           "1": {
             taskPath: null,
             cockpitDiffSelection: null,
-            cockpitFollowLatest: true,
           },
         },
       },
+      workspace: { summary: makeWorkspaceSummary({ root: "/ws" }) },
     });
 
     expect(screen.queryByText("Files read")).toBeNull();

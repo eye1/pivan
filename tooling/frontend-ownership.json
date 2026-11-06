@@ -220,6 +220,7 @@
         "src/features/cockpit/domain/timingPresentation.ts",
         "src/features/cockpit/hooks/useCockpitAiMessageBrowser.ts",
         "src/features/cockpit/hooks/useCockpitAutoSelect.ts",
+        "src/features/cockpit/hooks/useCockpitDiffRoot.ts",
         "src/features/cockpit/hooks/useSmokeScreenshots.ts",
         "src/features/cockpit/hooks/useTimingPresentation.ts",
         "src/features/cockpit/hooks/useSmokeScreenshotList.ts",

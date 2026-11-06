@@ -33,7 +33,7 @@ import type { KanbanMetadata } from "../shared/kanban";
 import type { PiRpcActivityEntry } from "../shared/piActivity";
 import {
   selectCockpitSessionFiles,
-  selectCockpitSessionFilesIncludingHarness,
+  selectCockpitCapturedFiles as selectCockpitSessionFilesIncludingHarness,
 } from "../features/cockpit/state/cockpitSelectors";
 
 // Real workflows, semantic session adapter, policy, codecs, preferences, activation and reducers.
@@ -412,9 +412,14 @@ describe("connected Kanban workflow baseline", () => {
       .dispatch(resumeKanbanSchedulerDispatcher({ task: { ...task, kanban: running } }))
       .unwrap();
     try {
-      await vi.waitFor(() => expect(selectCockpitSessionFiles(store.getState())).toHaveLength(1));
+      await vi.waitFor(() =>
+        expect(selectCockpitSessionFilesIncludingHarness(store.getState())).toHaveLength(1),
+      );
       expect(piRpcSendInput).not.toHaveBeenCalled();
-      expect(selectCockpitSessionFiles(store.getState())[0].path).toBe("/ws/src/example.ts");
+      expect(selectCockpitSessionFilesIncludingHarness(store.getState())[0].path).toBe(
+        "/ws/src/example.ts",
+      );
+      expect(selectCockpitSessionFiles(store.getState())).toEqual([]); // Captured, but not a task worktree.
     } finally {
       release("# checklist\n");
       await resumed;

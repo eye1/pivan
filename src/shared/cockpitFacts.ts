@@ -76,6 +76,15 @@ export type SessionActivity = {
   turns: CockpitTurn[];
 };
 
+export type CockpitDiffCategory = "worktree" | "scratch" | "taskHarness";
+export type CockpitDiffFilters = Record<CockpitDiffCategory, boolean>;
+
+export const DEFAULT_COCKPIT_DIFF_FILTERS: CockpitDiffFilters = {
+  worktree: true,
+  scratch: false,
+  taskHarness: false,
+};
+
 export type CockpitDiffSelection = {
   path: string;
 };

@@ -12,7 +12,7 @@ import {
   selectCockpitPlan,
   selectCockpitTechSpec,
   selectCockpitSessionFiles,
-  selectCockpitSessionFilesIncludingHarness,
+  selectCockpitCapturedFiles as selectCockpitSessionFilesIncludingHarness,
 } from "../features/cockpit/state/cockpitSelectors";
 import {
   agentBusy,
@@ -29,12 +29,15 @@ import {
 } from "../store/slices/sessionsSlice";
 import { diffRecordUpserted, diffRecordsClearedForSession } from "../store/slices/diffRecordsSlice";
 import { createTestStore } from "./factories/store";
+import { makeWorkspaceSummary } from "./factories/index";
+import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 
 // Real production reducers, selector graph and middleware registration; no native effects.
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => undefined) }));
 
 function seedSession(sessionId: number) {
-  const path = `/fixture/${sessionId}.ts`;
+  store.dispatch(workspaceLoaded(makeWorkspaceSummary({ root: "/fixture" })));
+  const path = `/fixture/tmp/E0005/T0001/source-worktree/${sessionId}.ts`;
   const payload = `synthetic-${sessionId}:` + "x".repeat(8192);
   store.dispatch(
     piRpcSessionRegistered({ cockpitSessionId: sessionId, rpcSessionId: `rpc-${sessionId}` }),

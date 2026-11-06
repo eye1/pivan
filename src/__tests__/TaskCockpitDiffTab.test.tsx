@@ -7,11 +7,7 @@ import { makeEditRecord } from "./factories/index";
 const { mockCockpitDiffPane } = vi.hoisted(() => ({
   mockCockpitDiffPane: vi.fn(() => <div data-testid="diff-pane" />),
 }));
-
-vi.mock("../features/cockpit/ui/CockpitDiffPane", () => ({
-  CockpitDiffPane: mockCockpitDiffPane,
-}));
-
+vi.mock("../features/cockpit/ui/CockpitDiffPane", () => ({ CockpitDiffPane: mockCockpitDiffPane }));
 vi.mock("../features/cockpit/ui/CockpitSessionFileList", () => ({
   CockpitSessionFileList: vi.fn(() => <div data-testid="session-file-list" />),
 }));
@@ -20,7 +16,6 @@ function makeSessionFile(path: string, editCount: number): CockpitSessionFile {
   const edits: EditRecord[] = Array.from({ length: editCount }, (_, index) =>
     makeEditRecord(1000 + index, index === 0 ? "old" : `new ${index - 1}`, `new ${index}`),
   );
-
   return {
     path,
     firstEditTs: edits[0]?.ts ?? 0,
@@ -33,75 +28,70 @@ function makeSessionFile(path: string, editCount: number): CockpitSessionFile {
     hunkCount: 0,
   };
 }
-
 function renderDiffTab(overrides: Partial<Parameters<typeof TaskCockpitDiffTab>[0]> = {}) {
-  const defaultFiles = [makeSessionFile("/ws/repos/pivan/src/App.tsx", 2)];
-  const harnessFile = makeSessionFile("/ws/epics/E0005/T0818/checklist.md", 2);
-
   const props: Parameters<typeof TaskCockpitDiffTab>[0] = {
-    files: defaultFiles,
-    defaultFiles,
-    filesIncludingHarness: [...defaultFiles, harnessFile],
+    files: [makeSessionFile("/ws/tmp/E0005/T1634/source-worktree/src/App.tsx", 2)],
     selected: null,
-    followLatest: false,
-    includeHarnessFiles: false,
+    filters: { worktree: true, scratch: false, taskHarness: false },
+    rootStatus: "ready",
     workspaceRoot: "/ws",
-    onIncludeHarnessFilesChange: vi.fn(),
+    onCategoryToggle: vi.fn(),
     onSelect: vi.fn(),
     onRevealFile: vi.fn(),
     onOpenAgentDiffTab: vi.fn(),
-    onFollowLatestChange: vi.fn(),
     ...overrides,
   };
-
-  const result = render(<TaskCockpitDiffTab {...props} />);
-  return { ...result, props };
+  return { ...render(<TaskCockpitDiffTab {...props} />), props };
 }
 
 describe("TaskCockpitDiffTab", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
-  it("renders the summary and both Diff browsing toggles in one toolbar cluster", () => {
+  beforeEach(() => vi.clearAllMocks());
+  it("renders one captured summary and three accessible independent category controls", () => {
     renderDiffTab();
-
-    expect(screen.getByText("Showing 2 edits across 1 file")).toBeTruthy();
-
-    const cluster = screen.getByLabelText("Diff browsing controls");
-    const includeHarness = within(cluster).getByRole("button", {
-      name: /Include harness\/task-state edits \+2 edits, 1 file/,
-    });
-    const followLatest = within(cluster).getByRole("button", { name: "Pinned" });
-
-    expect(includeHarness.getAttribute("aria-pressed")).toBe("false");
-    expect(followLatest.getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByText("2 captured edits across 1 file")).toBeTruthy();
+    const cluster = screen.getByRole("group", { name: "Diff categories" });
+    expect(within(cluster).getAllByRole("button")).toHaveLength(3);
+    for (const [label, pressed] of [
+      ["Worktree", "true"],
+      ["Scratch", "false"],
+      ["Task harness", "false"],
+    ]) {
+      expect(
+        within(cluster).getByRole("button", { name: label }).getAttribute("aria-pressed"),
+      ).toBe(pressed);
+    }
+    expect(screen.queryByText(/Pinned|Following latest|Include harness/)).toBeNull();
   });
-
-  it("toggles include-harness and follow-latest state through toolbar controls", () => {
-    const onIncludeHarnessFilesChange = vi.fn();
-    const onFollowLatestChange = vi.fn();
-    renderDiffTab({ onIncludeHarnessFilesChange, onFollowLatestChange, followLatest: true });
-
-    const cluster = screen.getByLabelText("Diff browsing controls");
-    fireEvent.click(
-      within(cluster).getByRole("button", { name: /Include harness\/task-state edits/ }),
-    );
-    fireEvent.click(within(cluster).getByRole("button", { name: "Following latest" }));
-
-    expect(onIncludeHarnessFilesChange).toHaveBeenCalledWith(true);
-    expect(onFollowLatestChange).toHaveBeenCalledWith(false);
+  it("toggles only the requested category through semantic buttons", () => {
+    const { props } = renderDiffTab();
+    fireEvent.click(screen.getByRole("button", { name: "Scratch" }));
+    fireEvent.click(screen.getByRole("button", { name: "Worktree" }));
+    fireEvent.click(screen.getByRole("button", { name: "Task harness" }));
+    expect(props.onCategoryToggle).toHaveBeenNthCalledWith(1, "scratch");
+    expect(props.onCategoryToggle).toHaveBeenNthCalledWith(2, "worktree");
+    expect(props.onCategoryToggle).toHaveBeenNthCalledWith(3, "taskHarness");
   });
-
-  it("keeps the selected-file pane free of follow-latest ownership props", () => {
-    renderDiffTab({ followLatest: true });
-
-    expect(mockCockpitDiffPane).toHaveBeenCalledWith(
-      expect.not.objectContaining({
-        followLatest: expect.anything(),
-        onFollowLatestChange: expect.anything(),
-      }),
+  it("honestly renders no matches and all-off without a spinner or hidden-file pane", () => {
+    const { rerender, props } = renderDiffTab({ files: [], selected: { path: "/hidden.ts" } });
+    expect(screen.getByText("No captured edits in enabled categories.")).toBeTruthy();
+    expect(screen.getByText("0 captured edits across 0 files")).toBeTruthy();
+    expect(mockCockpitDiffPane).toHaveBeenLastCalledWith(
+      expect.objectContaining({ selection: null, files: [] }),
       undefined,
     );
+    rerender(
+      <TaskCockpitDiffTab
+        {...props}
+        filters={{ worktree: false, scratch: false, taskHarness: false }}
+      />,
+    );
+    expect(screen.getByText("Select a category to show captured edits.")).toBeTruthy();
+  });
+  it("exposes unavailable root context without guessing or hiding enabled aliases", () => {
+    renderDiffTab({ rootStatus: "unavailable" });
+    expect(screen.getByRole("status").textContent).toBe(
+      "Worktree root unavailable; source aliases still shown.",
+    );
+    expect(screen.getByTestId("session-file-list")).toBeTruthy();
   });
 });

@@ -45,6 +45,7 @@ function makeUiPrefsState(overrides: Partial<UiPrefsState> = {}): UiPrefsState {
       tool: false,
       operator: false,
     },
+    cockpitDiffFilters: { worktree: true, scratch: false, taskHarness: false },
     cockpitAiSelection: null,
     smokeScreenshotBySession: {},
     notifications: [],
@@ -73,6 +74,31 @@ beforeEach(() => {
     removeItem: vi.fn((key: string) => {
       delete storage[key];
     }),
+  });
+});
+
+describe("Diff categories", () => {
+  it("allows all off, never persists, and resets at new store startup", () => {
+    let state = reducer(undefined, { type: "@@INIT" });
+    expect(state.cockpitDiffFilters).toEqual({
+      worktree: true,
+      scratch: false,
+      taskHarness: false,
+    });
+    state = reducer(state, actions.cockpitDiffCategoryToggled("worktree"));
+    expect(state.cockpitDiffFilters).toEqual({
+      worktree: false,
+      scratch: false,
+      taskHarness: false,
+    });
+    state = reducer(state, actions.cockpitDiffCategoryToggled("scratch"));
+    expect(state.cockpitDiffFilters.scratch).toBe(true);
+    expect(reducer(undefined, { type: "@@INIT" }).cockpitDiffFilters).toEqual({
+      worktree: true,
+      scratch: false,
+      taskHarness: false,
+    });
+    expect(localStorage.setItem).not.toHaveBeenCalled();
   });
 });
 
