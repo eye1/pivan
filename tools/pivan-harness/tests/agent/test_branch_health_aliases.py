@@ -61,6 +61,24 @@ def test_proven_same_entity_rename_retains_failure_pending_then_recovers(workspa
     assert row(recovered)['history'][0]['url'] == next(iter(failed.values()))['url']
 
 
+def test_protection_refusal_after_proven_rename_returns_retained_canonical_failure(workspace):
+    enroll(workspace)
+    github = Github()
+    github.runs = [run(conclusion='failure')]
+    failed = row(observe(workspace, github))['failures']
+    name = 'example/renamed'
+    renamed = renamed_query(github, name)
+    def refused(endpoint):
+        if '/branches?' in endpoint:
+            raise ValueError('HTTP 403 protection discovery refused')
+        return renamed(endpoint)
+    result = health.observe(workspace, provider=Provider(refused), now=NOW)
+    assert result['repositories'][0]['repository'] == name
+    assert result['summary']['attention'] == 1 and result['summary']['unavailable'] > 0
+    assert row(result)['failures'] == failed and not row(result).get('detached')
+    assert row(result)['state'] == 'unavailable'
+
+
 def test_replaced_numeric_identity_never_moves_or_discards_known_failure(workspace):
     enroll(workspace)
     github = Github()

@@ -76,12 +76,12 @@ describe("remote CI freshness and selected/retained evidence", () => {
     render(<RemoteCiIndicator snapshot={snapshot} inFlight={false} lastError={null} />);
     expect(screen.getByRole("status")).toHaveTextContent("☁ CI ✓");
     openIndicatorDetails(screen.getByRole("status"));
-    fireEvent.click(screen.getByText("Inactive / retained repositories (1) · 1 unresolved"));
+    fireEvent.click(screen.getByText("Inactive / retained repositories (1)"));
     expect(screen.getByRole("dialog")).toHaveTextContent("Retained unresolved");
     expect(screen.getByRole("dialog")).not.toHaveTextContent("old HTTP 404");
     expect(screen.getAllByRole("link", { name: "Optional tests" }).length).toBeGreaterThan(1);
   });
-  it("makes exact no-CI neutral and labels independent PR/event contexts", () => {
+  it("omits exact no-CI and historical PR contexts from normal health", () => {
     const snapshot = branchSnapshot([
       protectedBranch({
         state: "not-configured",
@@ -100,17 +100,19 @@ describe("remote CI freshness and selected/retained evidence", () => {
     );
     expect(screen.getByRole("status")).not.toHaveTextContent("✓");
     openIndicatorDetails(screen.getByRole("status"));
-    expect(screen.getByRole("dialog")).toHaveTextContent("Not configured · N/A");
+    expect(screen.getByRole("dialog")).toHaveTextContent("Not monitoring any repositories");
+    expect(screen.getByRole("dialog")).not.toHaveTextContent("example/source");
+    expect(screen.getByRole("dialog")).not.toHaveTextContent("Operator explicitly confirmed");
     const raw = snapshot.raw as BranchHealthSnapshot;
     const context = { workflowId: 3, event: "pull_request_target", ref: "main", pr: 7 };
     const scoped = protectedBranch({ branch: "PR #7 · pull_request_target · main", context });
     raw.repositories[0].contexts[JSON.stringify([3, context.event, "main", 7])] = scoped;
-    raw.summary.branches = 2;
-    raw.summary.attention = 1;
+    raw.summary.retained = 1;
     rerender(<RemoteCiIndicator snapshot={{ ...snapshot }} inFlight={false} lastError={null} />);
-    expect(screen.getByRole("status")).toHaveTextContent("☁ CI ! 1");
-    expect(screen.getByRole("dialog")).toHaveTextContent(
-      "PR #7 · pull_request_target · main · Failed",
+    expect(screen.getByRole("status")).not.toHaveTextContent("!");
+    expect(screen.getByRole("dialog")).not.toHaveTextContent("PR #7");
+    expect((snapshot.raw as BranchHealthSnapshot).repositories[0].contexts).toHaveProperty(
+      JSON.stringify([3, context.event, "main", 7]),
     );
   });
 });

@@ -1,11 +1,11 @@
 import type { RemoteCiMonitorSnapshot } from "../../../shared/monitoring";
 import {
   branchHealth,
+  branchDisplayName,
   branchStateLabel,
   branchCiLink,
-  retainedBranchFailures,
   currentRepositoryContexts,
-  repositoryContexts,
+  monitoredRepository,
 } from "./branchHealth";
 
 export type RemoteCiIndicatorView = {
@@ -17,6 +17,15 @@ export type RemoteCiIndicatorView = {
   ariaLabel: string;
   error: string | null;
 };
+
+/** Product copy, never exception/configuration/provenance text. Original facts remain stored. */
+export function protectedCoverageCause(error: string): string {
+  if (/budget|deferred|continuing|capped/i.test(error)) return "More protected CI checks remain";
+  if (/403|permission|access/i.test(error)) return "Protected CI access unavailable";
+  if (/404|repository.*unavailable/i.test(error)) return "Repository unavailable";
+  if (/protection|discovery|rules/i.test(error)) return "Protected branch discovery incomplete";
+  return "Protected CI verification incomplete";
+}
 
 export function describeRemoteCiIndicator({
   snapshot,
@@ -33,92 +42,77 @@ export function describeRemoteCiIndicator({
     snapshot?.error ??
     health?.error ??
     (snapshot && !health && (snapshot.raw !== null || snapshot.state !== "unknown")
-      ? "Protected-branch health unavailable: incompatible observation"
+      ? "Incompatible protected CI observation"
       : null);
-  const active = health?.repositories.filter((repo) => repo.eligibility.state === "active") ?? [];
+  const active =
+    health?.repositories.filter(
+      (repo) => repo.eligibility.state === "active" && monitoredRepository(repo),
+    ) ?? [];
   const branches = active.flatMap(currentRepositoryContexts);
-  const retained =
-    health?.repositories
-      .filter((repo) => repo.eligibility.state !== "active")
-      .flatMap(repositoryContexts)
-      .filter((row) => Object.keys(row.failures).length) ?? [];
   const attention = branches.filter(
     (row) => row.state === "failed" || Object.keys(row.failures).length,
   ).length;
   const unavailable =
+    Number(Boolean(health?.selectionIncomplete)) +
     branches.filter((row) => row.state === "unavailable" || row.error).length +
     active.filter((repo) => repo.error || repo.eventError).length +
     (health?.repositories.filter((repo) => repo.eligibility.state === "unknown").length ?? 0);
   const pending = branches.filter((row) => row.state === "pending").length;
-  const enrolled = active.length;
-  const configured = branches.filter((row) => row.state !== "not-configured");
+  const passed = branches.some((row) => row.state === "passed");
   const summary = attention
-    ? `${attention} CI context${attention === 1 ? " needs" : "s need"} attention`
+    ? `${attention} protected CI context${attention === 1 ? " needs" : "s need"} attention${unavailable || error ? " · coverage incomplete" : ""}`
     : error || unavailable
-      ? "Remote CI unavailable"
+      ? passed
+        ? "Protected CI partially checked"
+        : "Protected CI unavailable"
       : !health
         ? inFlight
-          ? "Checking remote CI"
+          ? "Checking protected CI"
           : "Remote CI not checked yet"
         : pending
-          ? "Remote CI pending"
-          : branches.length && !configured.length
-            ? "CI not configured · N/A"
-            : configured.length
-              ? "Remote CI passed"
-              : enrolled
-                ? health?.repositories.some((repo) => !repo.discoveredAt)
-                  ? "Waiting for protected-branch discovery"
-                  : "No protected branches discovered"
-                : retained.length
-                  ? `No active monitoring · ${retained.length} retained unresolved`
-                  : "Not monitoring any repositories";
+          ? "Protected CI pending"
+          : branches.length
+            ? "Protected CI passed"
+            : active.length
+              ? "No protected branches observed"
+              : "Not monitoring any repositories";
   const label = attention
     ? `☁ CI ! ${attention}`
     : error || unavailable
       ? "☁ CI —"
       : pending || (inFlight && !health)
         ? "☁ CI …"
-        : configured.length
+        : branches.length
           ? "☁ CI ✓"
           : "☁ CI —";
-  const rows = [...branches, ...retained].slice(0, 8).flatMap((row) => {
-    const repoError = health?.repositories.find(
-      (repo) => repo.repository === row.repository,
-    )?.error;
-    const outcomes = [
-      ...Object.values(row.outcomes ?? {}).map((outcome) => ({ outcome, retained: false })),
-      ...retainedBranchFailures(row).map((outcome) => ({ outcome, retained: true })),
-    ];
-    return [
-      `${retained.includes(row) ? "Retained unresolved · " : ""}${row.repository} · ${row.branch} · ${branchStateLabel(row, Boolean(error))} · ${row.revision?.slice(0, 12) ?? "revision unavailable"}`,
-      row.checkedAt ? `Last checked: ${row.checkedAt}` : "Never checked",
-      row.attemptedAt ? `Last attempted: ${row.attemptedAt}` : null,
-      row.configuration ? `Configuration: ${row.configuration.source}` : null,
-      branchCiLink(row.commitUrl) ?? null,
-      row.error && row.error !== repoError ? row.error : null,
-      ...outcomes
-        .slice(0, 8)
-        .map(
-          ({ outcome, retained }) =>
-            `${retained ? "Previous failure · " : ""}${outcome.name ?? outcome.scope} · ${outcome.state} · ${outcome.revision.slice(0, 12)}${branchCiLink(outcome.url) ? ` · ${outcome.url}` : ""}`,
-        ),
-      outcomes.length > 8 ? `${outcomes.length - 8} more observations in details` : null,
-    ];
-  });
+  const priority = [...branches].sort(
+    (a, b) =>
+      Number(Boolean(Object.keys(b.failures).length || b.state === "failed")) -
+      Number(Boolean(Object.keys(a.failures).length || a.state === "failed")),
+  );
+  const issues = priority
+    .filter((row) => row.state !== "passed" || Object.keys(row.failures).length)
+    .map((row) => {
+      const link = [...Object.values(row.failures), ...Object.values(row.outcomes ?? {})]
+        .map((item) => branchCiLink(item.url))
+        .find(Boolean);
+      return `${row.repository} · ${branchDisplayName(row)} · ${branchStateLabel(row, Boolean(error))}${row.error ? ` · ${protectedCoverageCause(row.error)}` : ""}${link ? ` · ${link}` : ""}${row.checkedAt ? ` · Last checked: ${row.checkedAt}` : ""}`;
+    });
+  for (const repo of active) {
+    if (repo.error || repo.eventError)
+      issues.push(
+        `${repo.repository} · ${protectedCoverageCause(repo.error || repo.eventError || "")}`,
+      );
+  }
+  const unknown =
+    health?.repositories.filter((repo) => repo.eligibility.state === "unknown").length ?? 0;
+  if (health?.selectionIncomplete) issues.push("Repository selection is still being checked");
+  if (unknown) issues.push(`${unknown} repositories awaiting eligibility verification`);
+  if (error) issues.unshift(protectedCoverageCause(error));
   const tooltip = [
     summary,
-    error ? `Error: ${error}` : null,
-    ...(health?.repositories.map(
-      (repo) =>
-        `${repo.repository} · ${repo.eligibility.state}${repo.error ? ` · ${repo.error}` : ""}${repo.eventError ? ` · ${repo.eventError}` : ""}`,
-    ) ?? []),
-    retained.length
-      ? `${retained.length} retained unresolved context(s); inactive monitoring is not recovery`
-      : null,
-    ...(health?.diagnostics?.map((item) => `Enrollment: ${item.path} · ${item.reason}`) ?? []),
-    ...rows,
-    branches.length > 8 ? `${branches.length - 8} more branches in details` : null,
+    ...issues.slice(0, 3),
+    issues.length > 3 ? `${issues.length - 3} more protected CI issues in details` : null,
     health ? `Overall poll: ${health.checkedAt}` : null,
   ]
     .filter(Boolean)
@@ -128,7 +122,7 @@ export function describeRemoteCiIndicator({
     tone:
       attention || error
         ? "danger"
-        : unavailable || !configured.length
+        : unavailable || !branches.length
           ? "unknown"
           : pending
             ? "pending"
@@ -136,7 +130,7 @@ export function describeRemoteCiIndicator({
     label,
     summary,
     tooltip,
-    ariaLabel: `Remote CI. ${tooltip}`,
+    ariaLabel: `Remote CI. ${summary}`,
     error,
   };
 }

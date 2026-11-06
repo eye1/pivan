@@ -90,15 +90,17 @@ def lifecycle(text, now):
     closed = None
     if state in TERMINAL:
         dates = re.findall(r"^\*\*Closed at:\*\*[ \t]*(.*?)[ \t]*$", text, re.M)
-        require(len(dates) == 1, "closed reference has no unique canonical Closed at")
+        require(len(dates) <= 1, "closed reference has no unique canonical Closed at")
+        if not dates:
+            return state, None  # Authoritative legacy exclusion, not failed input.
         closed = dates[0]
         require(instant(closed) <= instant(now), "closed reference has future Closed at")
     return state, closed
 
 
-def reconcile(workspace, value, now, enroll):
+def reconcile(workspace, value, now, enroll, *, deadline=None):
     """Rotate finite local reads; failed reads retain last-good facts, not empty health."""
-    deadline = time.monotonic() + 20
+    deadline = min(time.monotonic() + 20, deadline if deadline is not None else float("inf"))
     cache = value.setdefault("taskReferences", {})
     diagnostics, paths, catalogs = [], [], {}
     def diagnostic(path, error):
@@ -116,6 +118,7 @@ def reconcile(workspace, value, now, enroll):
         if epics is not None:
             try:
                 for epic in names(epics, r"E[0-9]{4,}-.+"):
+                    require(time.monotonic() < deadline, "Task reference discovery deferred by observation budget")
                     directory = os.open(epic, FLAGS, dir_fd=epics)
                     try:
                         relative = Path("epics") / epic
@@ -156,14 +159,18 @@ def reconcile(workspace, value, now, enroll):
                 descriptors.append(fd)
             text = read_file(fd, "checklist.md")
             state, closed = lifecycle(text, now)
-            try:
-                metadata = json.loads(read_file(fd, "kanban.json"))
-            except FileNotFoundError:
-                metadata = {}
-            refs = references(metadata, catalogs.get(relative.parts[1], {}))
+            excluded = state in TERMINAL and closed is None
+            if excluded:
+                refs = set()  # No repository metadata is needed to prove non-candidacy.
+            else:
+                try:
+                    metadata = json.loads(read_file(fd, "kanban.json"))
+                except FileNotFoundError:
+                    metadata = {}
+                refs = references(metadata, catalogs.get(relative.parts[1], {}))
             absolute = str(workspace / relative)
             for task in value["tasks"].values():
-                if task["taskPath"] in {str(relative), absolute}:
+                if not excluded and task["taskPath"] in {str(relative), absolute}:
                     refs.add((task["repository"], task.get("base")))
             # Pin the directory path too: replacement cannot lend an old fd eligibility.
             current = os.stat(workspace / relative, follow_symlinks=False)
@@ -179,7 +186,9 @@ def reconcile(workspace, value, now, enroll):
             for descriptor in reversed(descriptors):
                 os.close(descriptor)
     value["referenceCursor"] = (cursor + processed) % max(1, len(paths))
-    if processed < len(paths):
+    unread = any(str(path) not in cache for path in paths)
+    value["selectionIncomplete"] = not complete or unread or any(reference.get("error") for reference in cache.values())
+    if unread:
         diagnostic("epics", "Task reference reconciliation continues in bounded rotating batches")
     for reference in cache.values():
         for name, _ in reference["repositories"]:
@@ -199,18 +208,44 @@ def reconcile(workspace, value, now, enroll):
     value["referenceDiagnostics"] = diagnostics
 
 
-def no_ci(workspace, repo):
-    """Exact saved setup only. Conflicting epic records cannot establish N/A."""
-    records, errors = {}, set()
+def no_ci(workspace, repo, *, deadline=None, verified=None):
+    """Reuse exact trusted catalog/scope reads within this observation only."""
+    records, errors, snapshots = {}, set(), {}
     for ref in repo["eligibility"]["references"]:
+        if deadline is not None and time.monotonic() >= deadline:
+            return {}  # Unvisited/conflicting inputs cannot establish omission.
         if not ref.get("base"):
             continue
         try:
-            snapshot = Snapshot(workspace, Path(ref["taskPath"]), repo["repository"], ref["base"])
-            snapshot.recheck()
-            records.setdefault(ref["base"], []).append(snapshot.record)
+            task = Path(ref["taskPath"])
+            # Each association still binds a canonical, nonsymlink task. Only the
+            # shared catalog read is reused; no feature-controlled or dirty input.
+            relative = task.relative_to(workspace)
+            require(len(relative.parts) == 3 and relative.parts[0] == "epics"
+                    and re.fullmatch(r"E[0-9]{4,}-.+", relative.parts[1])
+                    and re.fullmatch(r"T[0-9]{4,}-.+", relative.parts[2])
+                    and task.resolve(strict=True) == task and task.is_dir()
+                    and (task / "checklist.md").is_file(), "canonical task context required")
+            key = (task.parent, repo["repository"], ref["base"])
+            if key not in snapshots:
+                snapshots[key] = None  # A failed trusted read is not retried per reference.
+                snapshots[key] = Snapshot(workspace, task, repo["repository"], ref["base"], deadline=deadline)
+            snapshot = snapshots[key]
+            if snapshot is None:
+                errors.add(ref["base"])
+            else:
+                records.setdefault(ref["base"], []).append(snapshot.record)
         except (OSError, ValueError, RuntimeError):
             errors.add(ref["base"])
+    for (_, _, base), snapshot in snapshots.items():
+        if snapshot is None:
+            continue
+        try:
+            snapshot.recheck()
+            if verified is not None:
+                verified.append(snapshot)
+        except (OSError, ValueError, RuntimeError, TimeoutError):
+            errors.add(base)
     result = {}
     for base, candidates in records.items():
         if base not in errors and all(record == candidates[0] for record in candidates) and not candidates[0]["hostedCi"]:

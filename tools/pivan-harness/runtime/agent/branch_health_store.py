@@ -41,10 +41,11 @@ def validate(value, workspace):
             "invalid branch-health generation")
     for name in ("repositories", "tasks"):
         require(isinstance(value.get(name), dict), "invalid branch-health " + name)
-    require(all(type(value.get(key, 0)) is int and value.get(key, 0) >= 0 for key in ("cursor", "taskCursor")),
+    require(all(type(value.get(key, 0)) is int and value.get(key, 0) >= 0 for key in ("cursor", "taskCursor", "seedCursor")),
             "invalid branch-health continuation cursor")
     require(type(value.get("referenceCursor", 0)) is int and value.get("referenceCursor", 0) >= 0
             and isinstance(value.get("taskReferences", {}), dict), "invalid task reference continuation")
+    require(type(value.get("selectionIncomplete", False)) is bool, "invalid repository selection completeness")
     for reference in value.get("taskReferences", {}).values():
         require(isinstance(reference, dict) and isinstance(reference.get("taskPath"), str)
                 and reference.get("status") in {"🟡 Not started", "🟡 In progress", "🔴 Blocked", "🔵 Proposed", "✅ Done", "❌ Cancelled"}
@@ -59,6 +60,13 @@ def validate(value, workspace):
                 and isinstance(repo.get("branches"), dict)
                 and (repo.get("providerId") is None or (type(repo["providerId"]) is int and repo["providerId"] > 0))
                 and type(repo.get("cursor", 0)) is int and repo.get("cursor", 0) >= 0, "invalid branch-health repository")
+        event_scope = repo.get("eventScope")
+        require(all(type(repo.get(key, 0)) is int and repo.get(key, 0) >= 0
+                    for key in ("eventScopeCursor", "contextCursor", "recoveryCursor"))
+                and type(repo.get("eventPage", 1)) is int and 1 <= repo.get("eventPage", 1) <= 10
+                and (event_scope is None or (isinstance(event_scope, list) and len(event_scope) == 2
+                     and all(isinstance(item, str) and item for item in event_scope))),
+                "invalid protected event continuation")
         aliases = repo.get("aliases", [])
         require(isinstance(aliases, list) and all(isinstance(alias, str)
                 and re.fullmatch(r"[a-z0-9_.-]+/[a-z0-9_.-]+", alias)

@@ -219,7 +219,7 @@ class Provider:
         first_seen = (previous.get("firstSeen") or now) if previous.get("revision") == sha else now
         requirements = self.requirements(repository, branch, detail)
         rows = self.pages(f"repos/{repository}/actions/runs?" + urlencode(
-            {"branch": branch, "head_sha": sha}), "workflow_runs")
+            {"branch": branch, "head_sha": sha, "event": "push"}), "workflow_runs")
         latest = {}
         errors = []
         for row in rows:

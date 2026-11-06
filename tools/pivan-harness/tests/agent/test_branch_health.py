@@ -338,7 +338,9 @@ def test_missing_branch_proof_is_not_borrowed_from_independent_events(workspace)
     assert row(scheduled)["state"] == "unavailable"
     assert next(iter(scheduled["repositories"][0]["contexts"].values()))["state"] == "passed"
     github.runs = [dict(run(), event="workflow_run")]
-    assert row(observe(workspace, github))["state"] == "unavailable"
+    # Keep time monotonic: independent events cannot replace missing push proof
+    # after its grace, but must not inject a branch-change error before it.
+    assert row(observe(workspace, github, "2026-11-05T20:08:00Z"))["state"] == "unavailable"
 
 
 def test_provider_detail_error_retains_bound_failure(workspace):

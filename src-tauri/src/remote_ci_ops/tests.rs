@@ -4,14 +4,22 @@ use pivan_domain::remote_ci::is_exact_concurrent_kanban_overwrite_error;
 use std::sync::atomic::Ordering;
 
 fn source_fixture(task_scoped: bool) -> tempfile::TempDir {
+    source_fixture_mode(if task_scoped {
+        Some("--task-scoped")
+    } else {
+        None
+    })
+}
+
+fn source_fixture_mode(mode: Option<&str>) -> tempfile::TempDir {
     use std::os::unix::fs::PermissionsExt;
     let root = tempfile::tempdir().unwrap();
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../tools/pivan-harness/tests/fixtures/protected_branch_native.py");
     let mut command = Command::new("python3");
     command.arg(&fixture).arg("setup").arg(root.path());
-    if task_scoped {
-        command.arg("--task-scoped");
+    if let Some(flag) = mode {
+        command.arg(flag);
     }
     let setup = command.output().unwrap();
     assert!(
@@ -82,8 +90,8 @@ fn native_task_selection_events_and_na_validate_the_actual_source_helper_wire() 
     let root = source_fixture(true);
     let first = query_remote_ci_monitor_snapshot(request(root.path()));
     assert_eq!(first.state, "failed", "{first:?}");
-    assert_eq!(first.raw["summary"]["activeRepositories"], 4);
-    assert_eq!(first.raw["summary"]["attention"], 5);
+    assert_eq!(first.raw["summary"]["activeRepositories"], 3);
+    assert_eq!(first.raw["summary"]["attention"], 3);
     let repos = first.raw["repositories"].as_array().unwrap();
     let archival = repos
         .iter()
@@ -99,11 +107,44 @@ fn native_task_selection_events_and_na_validate_the_actual_source_helper_wire() 
         .iter()
         .find(|repo| repo["repository"] == "codexa-bh/ai-garmin-trainer")
         .unwrap();
-    assert_eq!(source["contexts"].as_object().unwrap().len(), 4);
+    assert_eq!(source["contexts"].as_object().unwrap().len(), 2);
     std::fs::write(root.path().join("provider-state"), "recovered").unwrap();
     let next = query_remote_ci_monitor_snapshot(request(root.path()));
     assert_eq!(next.raw["summary"]["attention"], 0, "{next:?}");
     assert_eq!(next.raw["summary"]["unavailable"], 1); // Eligible 404 remains real.
+}
+
+#[test]
+fn native_combined_correction_excludes_seven_legacy_failures_and_preserves_one_real_failure() {
+    let root = source_fixture_mode(Some("--correction"));
+    let state_path = root.path().join(".git/pivan-branch-health/state.json");
+    let original: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&state_path).unwrap()).unwrap();
+    let legacy = &original["repositories"]["codexa-bh/ai-garmin-trainer"]["contexts"];
+    let mut current = query_remote_ci_monitor_snapshot(request(root.path()));
+    for _ in 0..2 {
+        current = query_remote_ci_monitor_snapshot(request(root.path()));
+    }
+    assert_eq!(current.raw["summary"]["attention"], 0, "{current:?}");
+    assert_eq!(current.raw["summary"]["unavailable"], 0, "{current:?}");
+    assert_eq!(current.raw["summary"]["activeRepositories"], 1);
+    assert_eq!(current.state, "passed");
+    std::fs::write(root.path().join("provider-state"), "failure").unwrap();
+    let failed = query_remote_ci_monitor_snapshot(request(root.path()));
+    assert_eq!(failed.raw["summary"]["attention"], 1, "{failed:?}");
+    let saved: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&state_path).unwrap()).unwrap();
+    for (key, row) in legacy.as_object().unwrap() {
+        assert_eq!(
+            &saved["repositories"]["codexa-bh/ai-garmin-trainer"]["contexts"][key],
+            row
+        );
+    }
+    let reads = std::fs::read_to_string(root.path().join("provider-reads.jsonl")).unwrap();
+    assert!(!reads.contains("branch=feature"));
+    for id in 700..707 {
+        assert!(!reads.contains(&format!("/actions/runs/{id}/")));
+    }
 }
 
 fn command_result(success: bool, stdout: &str, stderr: &str) -> RemoteCiCommandResult {

@@ -50,7 +50,9 @@ reconciles root checklist lifecycle, structured Kanban repository/PR/remoteCi
 identities and durable explicit task associations. Logical catalog names need an
 unambiguous repository identity. No prose/clone/epic-wide catalog presence is a task
 reference. Failed/no-follow/replaced reads retain last-good input with diagnostics;
-unknown is not an empty healthy view. Removed authoritative references and closure
+unknown is not an empty healthy view. Terminal packets without Closed at are
+cached authoritative exclusions, without reading unnecessary repository metadata;
+rotating reads notice reopening or a newly supplied canonical closure. Removed authoritative references and closure
 are noticed in finite fair sweeps, without restarting the monitor. The archival
 identity seed remains read-only and creates no retroactive results/notifications.
 
@@ -87,19 +89,22 @@ or perpetual historical job-name inventory. A past passing optional workflow doe
 not become expected on every later path-filtered change; unresolved actual failed
 scope and independently discovered required contexts remain obligations.
 
-Protected branch-tip push/required proof remains separate from repository event
-contexts. Recent discovery includes schedule, workflow_dispatch, pull_request,
-pull_request_target and other bound events, plus nonprotected push refs. Contexts
-are independent `[workflowId,event,headBranch,prNumber|null]` scopes, never invented
-main attribution. PR events require one positively repository-bound PR; ambiguous
-contexts are explicitly unavailable. Schedule/manual/another PR green cannot clear
-a push/PR failure or certify a delivered revision. Recovery needs the same canonical
-workflow/event/ref/PR context and positively newer creation order, or a strictly
-higher attempt of the same run. Branch ancestry remains required where asserted;
-PR event recovery makes no delivered-commit/branch-inclusion claim.
+Protected branch-tip push/required proof remains separate from independently bound
+non-PR event contexts on positively discovered protected refs (including schedule
+and workflow_dispatch). Repository eligibility never widens the protected-ref set.
+PR/PR-target and nonprotected pushes are excluded before association parsing,
+detail work or recovery reads, even when a PR base names main. The same predicate
+excludes persisted legacy contexts from current counters without changing their
+original bytes; they remain deliberately accessible historical evidence. Protection
+removal stops current/recovery work; failed discovery retains last-known scope and
+honest uncertainty. No default-branch-name assumption establishes protection.
+Schedule/manual green cannot clear a push failure or certify a delivered revision.
+Recovery needs the same canonical workflow/event/ref scope and positively newer
+creation order, or a strictly higher attempt of the same run, with ancestry proof.
 
-States are **Passed**, **Pending**, **Failed**, **Unavailable** and exact scoped
-**Not configured / N/A**. N/A consumes `repo_ci_expectations.Snapshot` from referenced
+States are **Passed**, **Pending**, **Failed** and **Unavailable**. Exact scoped
+CI=no is retained internally but omitted from normal rows, monitored totals,
+ARIA and Copy; an empty monitor is neutral, never Passed. The no-CI reader consumes `repo_ci_expectations.Snapshot` from referenced
 canonical tasks and committed clean primary/main catalogs, not provider absence or
 a feature-controlled catalog. Missing/conflicting setup remains unknown. Only the
 configured base gets N/A; runs, check-runs, statuses or retained adverse evidence
@@ -139,18 +144,29 @@ refuses without resetting to empty green. Provider I/O stays outside short locks
 concurrent enrollment survives observation. An independent observation lock prevents
 overlapping sweeps without excluding registration.
 
-Default bounds: 150-second sweep, 45-second repository quantum, 30-second maximum
-provider read, finite validated pagination and rotating repository/branch/task
-continuation. Two pending finite task contexts receive a bounded attribution
+Default bounds: 150-second whole observation, 45-second repository quantum,
+30-second maximum provider read, finite validated pagination and rotating
+repository/branch/task continuation. Local reference/archival/catalog work shares
+the deadline, leaving native-cap return/commit headroom. Archival import also rotates
+256-task batches. Equivalent trusted catalog/scope reads are reused only within an
+observation (including failed reads), retaining canonical-task checks and final
+clean-main/committed-catalog change detection; Git reads use the remaining deadline. Two pending finite task contexts receive a bounded attribution
 opportunity. Missing expected proof is pending only within the five-minute grace,
 then unavailable. Seven-day recency selects healthy detail work, not failure expiry;
 eligible repositories still receive fair tip/discovery opportunities. Ineligible
 repositories receive no routine provider reads. Event discovery rotates two
-validated 100-run pages per repository opportunity over a seven-day window, capped
-at ten pages/1,000 provider runs with explicit incomplete/deferred diagnostics.
+validated 100-run pages per repository opportunity over exact protected-ref/non-PR
+event queries and a seven-day window. Common schedule/manual opportunities alternate
+with the supported Actions trigger rotation; positively bound stored kinds remain included. Scope-bound
+continuation survives protection changes. Feature/PR floods never occupy these
+windows or produce their coverage warnings. Each actual protected query is capped
+at ten pages/1,000 scoped runs with explicit incomplete/deferred diagnostics.
+Observation is last-known health with bounded fair detection latency, not a claim
+that every possible new event has already been observed.
 Known unresolved contexts receive independent rotated workflow/event/ref recovery
 reads (four contexts per opportunity, first 100 relevant candidates), even outside
-the window. Limits do not evict adverse facts. Branch/event work alternates priority
+the window. Unused slots refresh known current healthy contexts; a context already
+discovered in that observation receives no duplicate manifest read. Limits do not evict adverse facts. Branch/event work alternates priority
 to prevent a branch quantum from permanently starving event observation.
 
 Healthy terminal job details can be reused only after fresh canonical workflow and
@@ -168,10 +184,17 @@ finite task contexts and diagnostics. Deprecated task-count envelope fields rema
 zero compatibility placeholders, never branch totals. Native/application/frontend
 readers reject incompatible or contradictory payloads, duplicate repositories,
 empty positive proof and wrong-revision outcomes rather than synthesize success.
-Repository `eligibility` carries active/inactive/unknown, selection time and reference
-provenance; `branches` retains protected-tip proof and `contexts` independently carries
+Required wire boolean `selectionIncomplete` carries unread/failed initial reference
+coverage independently of positively eligible repositories. Missing/invalid wire
+facts refuse old producers rather than assume completeness; existing persisted
+stores remain readable and the next normal observation derives the fact.
+It adds one unavailable coverage unit while preserving observed successes; after
+cache convergence it clears. Older strict readers refuse inconsistent partial
+totals rather than infer green. Repository `eligibility` carries
+active/inactive/unknown, selection time and reference provenance; `branches` retains protected-tip proof and `contexts` independently carries
 event/ref/PR observations. Both containers exist even when never observed. Summary
-counts only active current contexts, with separate retained-unresolved and N/A totals.
+counts only active protected current contexts and omits detached/no-CI scopes,
+with separate internal retained-unresolved and no-CI totals.
 A validated v1 store upgrades only derived state in memory/on its next normal atomic
 write; all evidence remains intact. Old participants refuse v2; corrupt/unknown
 versions never reset to green. Matching helper/native/frontend adoption is required.
@@ -181,7 +204,15 @@ failed states. Attention counts current branch/event contexts, never historical
 task/request debt. Inactive repositories and unresolved evidence use existing details.
 Details name repository/branch/revision, state, freshness, current run/check links
 and retained failure links separately; read-only history/enrollment diagnostics
-remain on that surface. Text/ARIA/Copy retain honest error facts, not color alone.
+remain on that surface. Normal copy translates relevant coverage causes to operator language, never raw
+exceptions or configuration/chat/task provenance. Tooltip/Copy use at most six
+lines (status, three priority issues, counted overflow, exact poll time); ARIA is
+only the concise status/coverage meaning. Details group repeated causes with at
+most three examples before counted disclosure of every remaining distinct scope.
+Failures lead, then coverage/eligibility uncertainty, then healthy rows; unknown
+eligibility is not buried as inactive history. Repository lists also show three
+examples before counted disclosure. Failure/run links, scoped exact times and
+deliberate retained history remain reachable.
 A failed current observation keeps the last-known valid receipt and original time
 while explicitly projecting unavailable. Repository discovery/attempt, scoped
 last-check/attempt and overall poll times remain distinct. A surface-local 30-second

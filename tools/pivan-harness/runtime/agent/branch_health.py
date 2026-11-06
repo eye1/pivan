@@ -16,7 +16,7 @@ from urllib.parse import quote
 from branch_health_provider import PROVIDER_ERRORS, Provider, instant, repository_name
 from branch_health_store import Store, require
 from branch_health_references import no_ci, reconcile
-from branch_health_events import observe_events
+from branch_health_events import observe_events, current_contexts, monitored
 
 
 def now_iso():
@@ -92,8 +92,10 @@ def legacy_directories(directory, prefix=""):
     return sorted(names)
 
 
-def legacy_packets(workspace, identity, diagnostic):
-    count = 0
+def legacy_packets(workspace, identity, diagnostic, *, progress=None, deadline=None):
+    count, position = 0, 0
+    progress = progress if progress is not None else {"cursor": 0}
+    start = progress["cursor"]
     with legacy_directory(workspace) as root:
         info = os.fstat(root)
         require([info.st_dev, info.st_ino] == identity, "legacy enrollment workspace directory replaced")
@@ -107,6 +109,14 @@ def legacy_packets(workspace, identity, diagnostic):
                             count += len(tasks)
                             require(count <= 10000, "legacy enrollment seed exceeds finite task bound")
                             for task in tasks:
+                                position += 1
+                                if position <= start:
+                                    continue
+                                if deadline is not None and time.monotonic() >= deadline:
+                                    return
+                                if position > start + 256:
+                                    return
+                                progress["cursor"] = position
                                 path = relative / task / "kanban.json"
                                 try:
                                     with legacy_directory(task, directory) as target:
@@ -119,6 +129,7 @@ def legacy_packets(workspace, identity, diagnostic):
                         diagnostic(relative, error)
         except FileNotFoundError:
             pass
+    progress["complete"] = True
 
 
 def read_legacy(path, directory=None):
@@ -132,7 +143,7 @@ def read_legacy(path, directory=None):
         return json.loads(raw)
 
 
-def seed(workspace, value):
+def seed(workspace, value, *, deadline=None):
     """Read-only once-per-store compatibility import, never an alarm import."""
     if value.get("seeded"):
         return
@@ -140,7 +151,8 @@ def seed(workspace, value):
     def diagnostic(path, error):
         if len(diagnostics) < 20:
             diagnostics.append({"path": str(path), "reason": str(error)[:300]})
-    for path, metadata in legacy_packets(workspace, value["workspaceIdentity"], diagnostic):
+    progress = {"cursor": value.get("seedCursor", 0), "complete": False}
+    for path, metadata in legacy_packets(workspace, value["workspaceIdentity"], diagnostic, progress=progress, deadline=deadline):
         try:
             require(isinstance(metadata, dict), "legacy enrollment metadata is not an object")
             remote = metadata.get("remoteCi") or {}
@@ -161,7 +173,8 @@ def seed(workspace, value):
                         enroll(value, match[1])
         except (OSError, ValueError, TypeError, KeyError, AttributeError) as error:
             diagnostic(path, error)
-    value["seeded"] = True
+    value["seedCursor"] = progress["cursor"]
+    value["seeded"] = progress["complete"]
     value["seedDiagnostics"] = diagnostics
 
 
@@ -243,7 +256,7 @@ def branch_result(repository, branch, previous, observed, provider, now):
 
 def unavailable_repository(repo, error):
     repo["error"] = str(error)[:500]
-    for row in [*repo["branches"].values(), *repo.get("contexts", {}).values()]:
+    for row in current_contexts(repo):
         row.update(state="unavailable", recoveryPending=False, error=repo["error"])
         if repo.get("attemptedAt"):
             row["attemptedAt"] = repo["attemptedAt"]
@@ -275,7 +288,19 @@ def canonical_enrollment(value, name, identity):
     return canonical
 
 
-def observe_repository(repository, repo, provider, now, identity=None, configured=None):
+def discover_branches(repository, repo, provider, now):
+    names = set(provider.protected_branches(repository))
+    repo["discoveredAt"] = now
+    for name, row in repo["branches"].items():
+        row["detached"] = name not in names
+    for name in names:
+        repo["branches"].setdefault(name, {"branch": name, "repository": repository,
+            "state": "unavailable", "revision": None, "failures": {}, "history": [],
+            "error": "Branch observation deferred by finite sweep budget"})
+    return names
+
+
+def observe_repository(repository, repo, provider, now, identity=None, configured=None, discovered=None):
     if identity is None:
         provider.begin_repository()
     try:
@@ -286,14 +311,13 @@ def observe_repository(repository, repo, provider, now, identity=None, configure
         configured = configured or {}
         discovery_error = None
         try:
-            names = provider.protected_branches(repository)
-            repo["discoveredAt"] = now
+            names = discover_branches(repository, repo, provider, now) if discovered is None else discovered
         except PROVIDER_ERRORS as error:
             if not configured:
                 raise
             names = []
             discovery_error = str(error)[:500]  # Exact main N/A cannot certify undiscovered branch scopes.
-        names = set(names) | set(configured)
+        names = set(names)  # Saved setup never grants protection or observation scope.
         repo["error"] = discovery_error
         for name in set(repo["branches"]) - set(names):
             row = repo["branches"][name]
@@ -316,7 +340,11 @@ def observe_repository(repository, repo, provider, now, identity=None, configure
                     runs = provider.pages(f"repos/{repository}/actions/runs?branch={quote(name, safe='')}", "workflow_runs")
                     checks = provider.pages(f"repos/{repository}/commits/{revision}/check-runs?filter=latest", "check_runs")
                     statuses = provider.pages(f"repos/{repository}/commits/{revision}/statuses")
-                    require(not runs and not checks and not statuses and not previous["failures"] and not any(item.get("runId") or item["state"] == "failed"
+                    retained_event = any(row["context"]["ref"] == name
+                        and row["context"]["event"] != "push" and not row["context"]["event"].startswith("pull_request")
+                        and (row["failures"] or any(item.get("runId") for item in row.get("outcomes", {}).values()))
+                        for row in repo.get("contexts", {}).values())
+                    require(not runs and not checks and not statuses and not previous["failures"] and not retained_event and not any(item.get("runId") or item["state"] == "failed"
                             for item in previous.get("outcomes", {}).values()),
                             "Saved CI=no contradicts observed workflow evidence; reconcile exact setup")
                     repo["branches"][name] = {**previous, "revision": revision, "state": "not-configured",
@@ -409,20 +437,21 @@ def snapshot(value, now, error=None):
     for repo in repositories:
         repo.setdefault("contexts", {})
         repo.setdefault("eligibility", {"state": "unknown", "checkedAt": now, "references": []})
-    active = [repo for repo in repositories if repo.get("eligibility", {}).get("state") == "active"]
-    branches = [row for repo in active for row in [*repo["branches"].values(),
-                *(row for row in repo.get("contexts", {}).values() if row.get("current", True))]]
+    eligible = [repo for repo in repositories if repo.get("eligibility", {}).get("state") == "active"]
+    active = [repo for repo in eligible if monitored(repo)]
+    branches = [row for repo in active for row in current_contexts(repo)]
     retained = [row for repo in repositories if repo not in active
                 for row in [*repo["branches"].values(), *repo.get("contexts", {}).values()] if row["failures"]]
     return {"schemaVersion": 2, "workspace": value["workspace"], "checkedAt": now,
             "repositories": repositories, "tasks": list(value["tasks"].values()),
             "diagnostics": value.get("referenceDiagnostics", []) + value.get("seedDiagnostics", []), "error": error,
+            "selectionIncomplete": value.get("selectionIncomplete", False),
             "summary": {"enrolledRepositories": len(repositories), "activeRepositories": len(active),
-                        "retained": len(retained), "notConfigured": sum(row["state"] == "not-configured" for row in branches),
+                        "retained": len(retained), "notConfigured": sum(row["state"] == "not-configured" for repo in eligible for row in repo["branches"].values()),
                         "branches": len(branches),
                         "attention": sum(bool(row["failures"]) or row["state"] == "failed" for row in branches),
                         "pending": sum(row["state"] == "pending" for row in branches),
-                        "unavailable": sum(row["state"] == "unavailable" for row in branches)
+                        "unavailable": int(value.get("selectionIncomplete", False)) + sum(row["state"] == "unavailable" for row in branches)
                                        + sum(bool(repo.get("error") or repo.get("eventError")) for repo in active)
                                        + sum(repo.get("eligibility", {}).get("state") == "unknown" for repo in repositories)}}
 
@@ -440,51 +469,72 @@ def _observe(store, workspace, provider, now):
     value = store.load()
     if not value.get("seeded"):
         seeded = copy.deepcopy(value)
-        seed(workspace, seeded)  # Archival compatibility IO is outside persistence locks.
+        seed(workspace, seeded, deadline=min(time.monotonic() + 10, provider.deadline - 10))  # Outside persistence locks.
         def commit_seed(state):
             if not state.get("seeded"):
                 for name, repo in seeded["repositories"].items():
                     state["repositories"].setdefault(name, repo)
                 for key, task in seeded["tasks"].items():
                     state["tasks"].setdefault(key, task)
-                state["seeded"] = True
+                state["seeded"] = seeded["seeded"]
+                state["seedCursor"] = seeded.get("seedCursor", 0)
                 state["seedDiagnostics"] = seeded.get("seedDiagnostics", [])
         value = store.update(commit_seed)
     original = copy.deepcopy(value)
-    reconcile(workspace, value, now, enroll)
+    reconcile(workspace, value, now, enroll, deadline=provider.deadline - 10)
     names = sorted(name for name, repo in value["repositories"].items() if repo["eligibility"]["state"] == "active")
     cursor = value.get("cursor", 0) % max(1, len(names))
     names = names[cursor:] + names[:cursor]
     attempted = 0
     provider.work_deadline = provider.deadline - 45  # Reserve a finite attribution opportunity.
-    observed_names = set()
+    observed_names, catalog_checks = set(), []
     for name in names[:4]:
         if time.monotonic() >= provider.work_deadline:
             break
         if name not in value["repositories"]:
             attempted += 1
             continue
+        current = name
         try:
             provider.begin_repository()
             value["repositories"][name]["attemptedAt"] = now
             identity = provider.repository(name, value["repositories"][name].get("providerId"))
             canonical = canonical_enrollment(value, name, identity)
+            current = canonical
             if canonical not in observed_names:
                 repo = value["repositories"][canonical]
+                configured = no_ci(workspace, repo, deadline=min(provider.quantum, provider.deadline - 10), verified=catalog_checks)
+                # Protection is refreshed before either event discovery/recovery or
+                # tip detail work. Failure retains last-good scope, never guesses.
+                discovered = discover_branches(canonical, repo, provider, now)
                 event_first = repo.get("eventFirst", False)
                 if event_first:
                     observe_events(canonical, repo, provider, now, branch_result)
-                observe_repository(canonical, repo, provider, now, identity, no_ci(workspace, repo))
+                observe_repository(canonical, repo, provider, now, identity, configured, discovered)
                 if not event_first:
                     observe_events(canonical, repo, provider, now, branch_result)
                 repo["eventFirst"] = not event_first
                 observed_names.add(canonical)
         except PROVIDER_ERRORS as error:
-            unavailable_repository(value["repositories"][name], error)
+            unavailable_repository(value["repositories"][current], error)
         attempted += 1
     value["cursor"] = (cursor + attempted) % max(1, len(names))
     provider.work_deadline = provider.deadline
     attribute_tasks(value, provider, now)
+    for catalog in catalog_checks:
+        try:
+            catalog.deadline = provider.deadline
+            catalog.recheck()  # Final change detection after provider work, before persistence.
+        except (OSError, ValueError, RuntimeError) as error:
+            for repo in value["repositories"].values():
+                row = repo["branches"].get(catalog.base)
+                if repo["repository"] == catalog.repository and row and row["state"] == "not-configured":
+                    row.update(state="unavailable", error=str(error)[:500])
+                    prior = original["repositories"].get(repo["repository"], {}).get("branches", {}).get(catalog.base, {})
+                    if prior.get("checkedAt"):
+                        row["checkedAt"] = prior["checkedAt"]
+                    else:
+                        row.pop("checkedAt", None)
     def commit(state):
         removed = set(original["repositories"]) - set(value["repositories"])
         for name in removed:
@@ -504,6 +554,7 @@ def _observe(store, workspace, provider, now):
                                           if task["repository"] in repo.get("aliases", []))
         state["cursor"] = value["cursor"]
         state["taskCursor"] = value.get("taskCursor", 0)
+        state["selectionIncomplete"] = value.get("selectionIncomplete", False)
         for key in ("referenceCursor", "taskReferences", "referenceDiagnostics"):
             state[key] = value.get(key, {} if key == "taskReferences" else [] if key == "referenceDiagnostics" else 0)
     try:

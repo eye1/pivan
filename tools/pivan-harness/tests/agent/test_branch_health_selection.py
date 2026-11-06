@@ -25,7 +25,7 @@ def test_exact_72h_union_reopen_removed_reference_and_no_provider_when_inactive(
     assert observe(workspace, github)["summary"]["activeRepositories"] == 1
 
 
-@pytest.mark.parametrize("closed", [None, "bad", "2026-11-05", "2026-11-06T00:00:00Z"])
+@pytest.mark.parametrize("closed", ["bad", "2026-11-05", "2026-11-06T00:00:00Z"])
 def test_invalid_or_absent_closed_date_is_not_a_candidate(workspace, closed):
     reference(workspace, state="✅ Done", closed=closed)
     github = Github()
@@ -95,16 +95,17 @@ def test_schedule_manual_pr_target_and_feature_scopes_do_not_borrow_recovery(wor
                     run(number=24, branch="feature", conclusion="failure")]
     first = observe(workspace, github)
     assert row(first)["state"] == "passed"
-    assert len(contexts(first)) == 5 and first["summary"]["attention"] == 4
+    assert len(contexts(first)) == 2 and first["summary"]["attention"] == 1
+    assert all(item["context"]["event"] in {"schedule", "workflow_dispatch"} for item in contexts(first))
     github.runs = [run(), event("workflow_dispatch", 25, attempt=2, created="2026-11-05T19:10:00Z")]
     second = observe(workspace, github)
-    assert sum(bool(item["failures"]) for item in contexts(second)) == 4
+    assert sum(bool(item["failures"]) for item in contexts(second)) == 1
     # A genuinely later schedule result recovers only that context.
     github.runs += [event(number=26, created="2026-11-05T19:15:00Z")]
     recovered = observe(workspace, github)
     schedule = next(item for item in contexts(recovered) if item["context"]["event"] == "schedule")
     assert not schedule["failures"] and schedule["history"]
-    assert recovered["summary"]["attention"] == 3
+    assert recovered["summary"]["attention"] == 0
 
 
 def test_event_same_attempt_stale_run_partial_and_ambiguous_pr_remain_adverse_or_unavailable(workspace):
@@ -120,8 +121,9 @@ def test_event_same_attempt_stale_run_partial_and_ambiguous_pr_remain_adverse_or
     assert stale["state"] == "unavailable" and stale["failures"]
     github.runs[-1] = event("pull_request", 30)  # No provable PR binding.
     unknown = observe(workspace, github)
-    assert "PR context" in unknown["repositories"][0]["eventError"]
-    assert unknown["summary"]["unavailable"] > 0
+    assert unknown["repositories"][0]["eventError"] is None
+    assert all(item["context"]["event"] != "pull_request" for item in contexts(unknown))
+    assert contexts(unknown)[0]["failures"]  # Exclusion does not recover the real schedule failure.
 
 
 def test_failed_event_detail_attempt_preserves_last_known_time_and_new_adverse_manifest(workspace):
@@ -152,24 +154,30 @@ def test_event_pages_continue_fairly_without_evicting_adverse_and_recover_outsid
     from urllib.parse import parse_qs, urlsplit
     enroll(workspace)
     github = Github()
-    github.runs += [event(number=1000 + number, branch=f"feature/{number}",
+    github.branches["release/foo"] = SHA
+    github.runs += [event(number=1000 + number, workflow=1000 + number, branch="release/foo",
                    conclusion="failure" if number == 200 else "success") for number in range(201)]
     def paged(endpoint):
-        if "/actions/runs?" in endpoint and "branch=" not in endpoint:
-            page = int(parse_qs(urlsplit(endpoint).query)["page"][0])
-            return {"total_count": len(github.runs), "workflow_runs": github.runs[(page-1)*100:page*100]}
+        if "/actions/runs?" in endpoint:
+            query = parse_qs(urlsplit(endpoint).query)
+            page = int(query["page"][0])
+            rows = [item for item in github.runs if all(item.get(key) == query[field][0]
+                    for key, field in (("head_branch", "branch"), ("event", "event"), ("head_sha", "head_sha")) if field in query)]
+            return {"total_count": len(rows), "workflow_runs": rows[(page-1)*100:page*100]}
         return github(endpoint)
-    first = health.observe(workspace, provider=Provider(paged), now=NOW)
-    assert "continuing" in first["repositories"][0]["eventError"]
+    health.observe(workspace, provider=Provider(paged), now=NOW)  # Main schedule/manual first.
+    health.observe(workspace, provider=Provider(paged), now=NOW)  # Fair other-event opportunity.
+    partial = health.observe(workspace, provider=Provider(paged), now=NOW)
+    assert "continuing" in partial["repositories"][0]["eventError"]
     second = health.observe(workspace, provider=Provider(paged), now=NOW)
     assert any(scoped["failures"] for scoped in contexts(second))
-    github.runs[-1] = event(number=2000, branch="feature/200", created="2026-11-06T00:00:00Z")
+    github.runs[-1] = event(number=2000, workflow=1200, branch="release/foo", created="2026-11-06T00:00:00Z")
     def no_recent(endpoint):
-        if "/actions/runs?" in endpoint and "branch=" not in endpoint:
+        if "/actions/runs?" in endpoint and "created=" in endpoint:
             return {"total_count": 0, "workflow_runs": []}
         return github(endpoint)
     recovered = health.observe(workspace, provider=Provider(no_recent), now="2026-11-20T00:00:00Z")
-    target = next(scoped for scoped in contexts(recovered) if scoped["context"]["ref"] == "feature/200")
+    target = next(scoped for scoped in contexts(recovered) if scoped["context"]["workflowId"] == 1200)
     assert not target["failures"] and target["history"]
 
 
