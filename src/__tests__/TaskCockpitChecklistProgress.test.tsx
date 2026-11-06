@@ -199,7 +199,7 @@ describe("Cockpit Checklist progress integration", () => {
     act(() => {
       store.dispatch(sessionCleared(2));
     });
-    expect(badge()).toBeNull();
+    expect(screen.queryByRole("button", { name: /Checklist/ })).toBeNull();
     act(() => load(2, "/ws/T0003", null));
     expect(badge()).toBeNull();
     act(() => load(2, "/ws/T0003", phases(1, 1)));
@@ -211,6 +211,6 @@ describe("Cockpit Checklist progress integration", () => {
     act(() => {
       store.dispatch(userLiveSessionChanged(null));
     });
-    expect(badge()).toBeNull();
+    expect(screen.queryByRole("button", { name: /Checklist/ })).toBeNull();
   });
 });

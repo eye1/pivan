@@ -224,6 +224,6 @@ describe("Cockpit Friction counter integration", () => {
     act(() => {
       store.dispatch(userLiveSessionChanged(null));
     });
-    expect(badge()).toBeNull();
+    expect(screen.queryByRole("button", { name: /Friction/ })).toBeNull();
   });
 });

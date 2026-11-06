@@ -15,22 +15,23 @@ const COCKPIT_TABS = [
 
 export type CockpitTabId = (typeof COCKPIT_TABS)[number]["id"];
 
-function isCockpitTabId(value: string): value is CockpitTabId {
-  return COCKPIT_TABS.some((tab) => tab.id === value);
-}
-
-export function visibleCockpitTabs(hasReadableTechSpec: boolean) {
-  return COCKPIT_TABS.filter((tab) => tab.id !== "tech-spec" || hasReadableTechSpec);
+export function visibleCockpitTabs(hasReadableTechSpec: boolean, hasAssignedTask: boolean) {
+  return COCKPIT_TABS.filter((tab) =>
+    hasAssignedTask
+      ? tab.id !== "tech-spec" || hasReadableTechSpec
+      : tab.id === "session" || tab.id === "general" || tab.id === "diff" || tab.id === "ai",
+  );
 }
 
 export function resolveActiveCockpitTab(
   activePanel: string | null | undefined,
   hasReadableTechSpec: boolean,
+  hasAssignedTask: boolean,
 ): CockpitTabId {
-  const panel = activePanel ?? "";
-  return isCockpitTabId(panel) && (panel !== "tech-spec" || hasReadableTechSpec)
-    ? panel
-    : "session";
+  return (
+    visibleCockpitTabs(hasReadableTechSpec, hasAssignedTask).find((tab) => tab.id === activePanel)
+      ?.id ?? "session"
+  );
 }
 
 export function makeTaskArtifactTab(
