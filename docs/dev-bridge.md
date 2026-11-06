@@ -203,14 +203,17 @@ own Git/origin as above. The fixture root is workspace.parent.
 
 - Send `measurement-text`: text_start waits for `release-measurement-text-first`,
   then a text delta waits for `release-measurement-text-end`. Assert active timing
-  before First, numeric Live after the delta, then completed Last and weighted
-  Indicators Output after closure. Thinking/arguments and a second short block
-  prove only text intervals/counts contribute. Gate delays are controlled receipt
-  evidence, not provider timing.
+  before First, numeric Live after the delta, then retained completed native text
+  facts and weighted Indicators Output after closure. Assert Last is absent in
+  every phase and no empty measurements group remains without execution/current
+  labels. Recompute Output from accepted matching token/time sums, using unequal
+  gated attempts to distinguish the ratio of sums from a mean of call rates.
+  Thinking/arguments and a second short block prove only text intervals/counts
+  contribute. Gate delays are controlled receipt evidence, not provider timing.
 - Send `measurement-short`: same-burst start/delta/end; inspect actual positive-ms
   or zero-ms eligibility, never impose a minimum or insert sleeps to beautify rates.
 - Send `measurement-interrupt`, then normal Stop: the unfinished text block must
-  not replace Last or add a successful text-rate contribution. First/usage and
+  not replace completed text facts or add a successful text-rate contribution. First/usage and
   authoritative settlement remain independent.
 
 Read native and accepted Redux numeric facts, inspect normal/constrained-width
