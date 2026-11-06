@@ -89,7 +89,6 @@ export function CockpitGeneralWidgets({
   return (
     <div className="task-cockpit-general-stack" aria-label="General tab session overview">
       <CockpitCallStatistics
-        includeActivityTiming
         statistics={responseMeasurement?.measurement.callStatistics}
         cost={piSessionStatusSnapshot.sessionCost}
         usage={piSessionStatusSnapshot.sessionUsage}

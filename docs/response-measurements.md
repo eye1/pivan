@@ -499,25 +499,13 @@ positive known components may still show relative shares. Unsafe derived geometr
 fall back without changing measurements. Phase reconnect/reset and collection semantics remain unchanged; the timing-only presentation
 cadence and disclosure continuity follow T1604 above. Display retention no longer shortens Total.
 
-### Separate Activity timing widget (T1611)
+### Timing attribution and Indicators presentation (T1611, T1630)
 
-A distinct peer donut beside the original timing chart in the existing Indicators
-summary projects the same sampled exclusive timing snapshot and Total. It is not
-an additional panel. On normal wide panes metrics → original timing → activity
-timing → context treemap share one row; smaller panes reflow whole regions.
-Compactness comes from tighter gaps and intrinsic label columns, not shrinking visuals:
-retain 104px donuts and the original 120px treemap. Peer legends show durations only;
-normalized percentages remain in accessible hover/focus tooltips, not beside labels.
-Both timing charts share one presentation sampler and either active disclosure
-pauses routine refreshes. The activity categories are:
-Tools = execution + supported argument generation; Model wait = known wait +
-supported thinking; Messages = supported assistant text; Operator wait = completed
-exclusive waits. Unknown is the unfiltered Total remainder, including unsplit legacy
-stream and uncovered activity. Concurrent executions count once, not their summed tool
-durations. Unsupported Messages coverage shows a dash rather than historical measured zero.
-The same raw 2-second threshold, displayed-sum percentages, accessible focus/hover/Escape
-mechanics and calm visibility-aware sampler apply; acquisition is never render-throttled.
-Invalid fine splits (including split sum above raw stream) use unavailable/neutral geometry.
+Indicators shows one timing donut alongside metrics and context composition. Its legend
+shows durations; normalized percentages remain in accessible hover/focus tooltips.
+An active disclosure pauses routine presentation refreshes, not acquisition. The
+underlying fine and coarse timing facts remain available for correction and recovery;
+removing the redundant Activity timing presentation does not remove those measurements.
 
 Only the first credible nonempty subtype observation opens fine attribution; consecutive
 same-kind updates do not restart it. Switches flush ordered accepted streams before the
@@ -529,8 +517,8 @@ backfill, transcript reconstruction or per-token IO. Source delivery does not in
 
 ## Estimated current-context composition (T1510)
 
-Indicators places compact Context composition beside metrics and the two peer timing
-regions; they reflow together without changing the Session usage bar. It follows the selected
+Indicators places compact Context composition beside metrics and the original timing
+region; they reflow together without changing the Session usage bar. It follows the selected
 Cockpit RPC identity, including taskless sessions, not Sidebar task selection.
 Every in-range numeric share uses **total model capacity** as denominator. Pi's
 current `contextUsage.tokens` supplies occupied space; cumulative usage/cost never

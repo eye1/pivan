@@ -45,15 +45,11 @@ export function CockpitTimingBreakdown({
   comparison,
   identity,
   onInteractionChange,
-  activity = false,
   partial = false,
-  messagesUnavailable = false,
   legendPercentages = true,
 }: {
   legendPercentages?: boolean;
-  activity?: boolean;
   partial?: boolean;
-  messagesUnavailable?: boolean;
   totals: TimingComponents | null;
   elapsed?: PiSessionElapsed | null;
   comparison?: { available: boolean; mismatch: string | null };
@@ -73,39 +69,13 @@ export function CockpitTimingBreakdown({
           ? "<0.1"
           : (share * 100).toFixed(1)
         : null;
-    const durationLabel =
-      activity && component.key === "stream" && messagesUnavailable
-        ? "—"
-        : validTimingMs(duration)
-          ? formatSessionElapsedMs(duration)
-          : "—";
+    const durationLabel = validTimingMs(duration) ? formatSessionElapsedMs(duration) : "—";
     const value =
       durationLabel !== "—" && percent !== null ? `${durationLabel} (${percent}%)` : durationLabel;
-    const meaning = activity
-      ? {
-          wait: {
-            label: "Model wait",
-            hint: "Observed thinking and known model waits, including retries and compaction.",
-          },
-          stream: {
-            label: "Messages",
-            hint: "Observed assistant text generation only; older unsplit output is Unknown.",
-          },
-          tool: {
-            label: "Tools",
-            hint: "Tool-argument generation plus the exclusive union of confirmed execution.",
-          },
-          idle: { label: component.label, hint: component.hint },
-          unknown: { label: component.label, hint: component.hint },
-        }[component.key]
-      : component;
-    return { ...component, ...meaning, duration, share, value, durationLabel };
+    return { ...component, duration, share, value, durationLabel };
   });
   const legend = rows.filter(
-    ({ key, duration }) =>
-      (activity && key === "stream" && messagesUnavailable) ||
-      !validTimingMs(duration) ||
-      duration >= TIMING_DISPLAY_MIN_MS,
+    ({ duration }) => !validTimingMs(duration) || duration >= TIMING_DISPLAY_MIN_MS,
   );
   const [disclosure, setDisclosure] = useState<{
     key: string;
@@ -193,10 +163,7 @@ export function CockpitTimingBreakdown({
     return { x: 50 + radius * Math.cos(angle), y: 50 + radius * Math.sin(angle) };
   };
   return (
-    <section
-      className="cockpit-timing"
-      aria-label={activity ? "Activity timing breakdown" : "Timing breakdown"}
-    >
+    <section className="cockpit-timing" aria-label="Timing breakdown">
       <div className="cockpit-timing-chart" tabIndex={0} aria-describedby={descriptionId}>
         <span id={descriptionId} className="cockpit-timing-description">
           {chartBasis} {shares ? "" : "No valid positive breakdown to draw."}

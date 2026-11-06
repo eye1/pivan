@@ -57,15 +57,15 @@ describe("timing-only sampled presentation", () => {
           timingPresentation={{ measurement: measurementFixture({ sequence: i }) }}
         />,
       );
-      expect(value()).toBe("10s (100.0%)");
+      expect(value()).toBe("10s");
       expect(value("Cost")).toBe(`$${i.toFixed(2)}`);
     }
     advance(999);
-    expect(value()).toBe("10s (100.0%)");
+    expect(value()).toBe("10s");
     advance(1);
-    expect(value()).toBe("20s (100.0%)");
+    expect(value()).toBe("20s");
     advance(10000);
-    expect(value()).toBe("30s (100.0%)");
+    expect(value()).toBe("30s");
     expect(phase.totals.stream).toBe(10000); // Sampling never writes facts.
   });
 
@@ -85,12 +85,12 @@ describe("timing-only sampled presentation", () => {
     const view = render(draw(null, 1));
     advance(1000);
     view.rerender(draw(1, 2));
-    expect(value()).toBe("11s (100.0%)");
+    expect(value()).toBe("11s");
     advance(1000);
     view.rerender(draw(1, 3));
-    expect(value()).toBe("11s (100.0%)");
+    expect(value()).toBe("11s");
     view.rerender(draw(2, 4));
-    expect(value()).toBe("12s (100.0%)");
+    expect(value()).toBe("12s");
   });
 
   it("extends routine deferral throughout focus and for 10s after dismissal; semantic refresh keeps it open", () => {
@@ -99,21 +99,21 @@ describe("timing-only sampled presentation", () => {
     const row = screen.getByText("Model stream").parentElement!;
     fireEvent.focus(row);
     advance(30000);
-    expect(value()).toBe("10s (100.0%)");
+    expect(value()).toBe("10s");
     expect(screen.getByRole("tooltip")).toHaveTextContent("10s (100.0%)");
     view.rerender(
       <CockpitCallStatistics timing={phase} timingPresentation={{ boundary: "tool-done" }} />,
     );
-    expect(value()).toBe("40s (100.0%)");
+    expect(value()).toBe("40s");
     expect(screen.getByRole("tooltip")).toHaveTextContent("40s (100.0%)");
     advance(20000);
-    expect(value()).toBe("40s (100.0%)");
+    expect(value()).toBe("40s");
     fireEvent.keyDown(document, { key: "Escape" });
     expect(screen.queryByRole("tooltip")).toBeNull();
     advance(9999);
-    expect(value()).toBe("40s (100.0%)");
+    expect(value()).toBe("40s");
     advance(1);
-    expect(value()).toBe("1m 10s (100.0%)");
+    expect(value()).toBe("1m 10s");
   });
 
   it("bridges pointer transfer into the portal and resumes a fresh cooldown on leave", () => {
@@ -124,12 +124,12 @@ describe("timing-only sampled presentation", () => {
     advance(100);
     fireEvent.mouseEnter(screen.getByRole("tooltip"));
     advance(20000);
-    expect(value()).toBe("10s (100.0%)");
+    expect(value()).toBe("10s");
     fireEvent.mouseLeave(screen.getByRole("tooltip"));
     advance(9999);
-    expect(value()).toBe("10s (100.0%)");
+    expect(value()).toBe("10s");
     advance(1);
-    expect(value()).toBe("40s (100.0%)");
+    expect(value()).toBe("40s");
   });
 
   it("refreshes phase/tool/terminal boundaries and invalidates identical-number identity changes", () => {
@@ -141,12 +141,12 @@ describe("timing-only sampled presentation", () => {
     advance(1000);
     view.rerender(<CockpitCallStatistics timing={phase} timingPresentation={{ identity: "b" }} />);
     expect(screen.queryByRole("tooltip")).toBeNull();
-    expect(value()).toBe("11s (100.0%)");
+    expect(value()).toBe("11s");
     advance(1000);
     view.rerender(
       <CockpitCallStatistics timing={{ ...phase, phase: "tool", boundaryAt: 102000 }} />,
     );
-    expect(value()).toBe("10s (100.0%)");
+    expect(value()).toBe("10s");
     advance(1000);
     view.rerender(
       <CockpitCallStatistics
@@ -164,15 +164,15 @@ describe("timing-only sampled presentation", () => {
     hidden.mockReturnValue(true);
     fireEvent(document, new Event("visibilitychange"));
     advance(30000);
-    expect(value()).toBe("10s (100.0%)");
+    expect(value()).toBe("10s");
     expect(vi.getTimerCount()).toBe(0);
     hidden.mockReturnValue(false);
     fireEvent(document, new Event("visibilitychange"));
-    expect(value()).toBe("40s (100.0%)");
+    expect(value()).toBe("40s");
     advance(9999);
-    expect(value()).toBe("40s (100.0%)");
+    expect(value()).toBe("40s");
     advance(1);
-    expect(value()).toBe("50s (100.0%)");
+    expect(value()).toBe("50s");
     view.unmount();
     expect(vi.getTimerCount()).toBe(0);
     fireEvent(document, new Event("visibilitychange"));
@@ -193,18 +193,18 @@ describe("timing-only sampled presentation", () => {
     );
     const view = render(<CockpitCallStatistics timing={timing()} />);
     advance(30000);
-    expect(value()).toBe("10s (100.0%)");
+    expect(value()).toBe("10s");
     act(() =>
       intersect(
         [{ isIntersecting: true } as IntersectionObserverEntry],
         {} as IntersectionObserver,
       ),
     );
-    expect(value()).toBe("40s (100.0%)");
+    expect(value()).toBe("40s");
     advance(9999);
-    expect(value()).toBe("40s (100.0%)");
+    expect(value()).toBe("40s");
     advance(1);
-    expect(value()).toBe("50s (100.0%)");
+    expect(value()).toBe("50s");
     view.unmount();
     expect(disconnect).toHaveBeenCalledOnce();
     expect(vi.getTimerCount()).toBe(0);

@@ -235,7 +235,6 @@
         "src/features/cockpit/ui/CockpitDiffPane.tsx",
         "src/features/cockpit/ui/CockpitCallStatistics.tsx",
         "src/features/cockpit/ui/CockpitTimingBreakdown.tsx",
-        "src/features/cockpit/ui/CockpitActivityTiming.tsx",
         "src/features/cockpit/ui/CockpitGeneralWidgets.tsx",
         "src/features/cockpit/ui/CockpitContextComposition.tsx",
         "src/features/cockpit/ui/CockpitSessionFileList.tsx",

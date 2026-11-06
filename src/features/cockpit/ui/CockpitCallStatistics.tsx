@@ -1,5 +1,3 @@
-import { useCallback, useRef } from "react";
-import { CockpitActivityTiming } from "./CockpitActivityTiming";
 import { correctedTiming } from "../domain/activityTiming";
 import { useTimingPresentation } from "../hooks/useTimingPresentation";
 import type { TimingPresentationInput } from "../domain/timingPresentation";
@@ -39,7 +37,6 @@ export function CockpitCallStatistics({
   elapsed,
   timing,
   timingPresentation,
-  includeActivityTiming = false,
   contextComposition,
   nohupCalls,
   onInspectTool,
@@ -54,8 +51,6 @@ export function CockpitCallStatistics({
   elapsed?: PiSessionElapsed | null;
   timing?: PiSessionTiming | null;
   timingPresentation?: Omit<TimingPresentationInput, "timing" | "elapsed">;
-  /** The complete Indicators summary includes the additional peer chart. */
-  includeActivityTiming?: boolean;
   contextComposition?: import("../../../shared/contextComposition").ContextComposition | null;
 }) {
   const { element, sample, onInteractionChange } = useTimingPresentation({
@@ -63,21 +58,6 @@ export function CockpitCallStatistics({
     timing,
     elapsed,
   });
-  const interactions = useRef({ original: false, activity: false });
-  const onOriginalInteraction = useCallback(
-    (active: boolean) => {
-      interactions.current.original = active;
-      onInteractionChange(active || interactions.current.activity);
-    },
-    [onInteractionChange],
-  );
-  const onActivityInteraction = useCallback(
-    (active: boolean) => {
-      interactions.current.activity = active;
-      onInteractionChange(active || interactions.current.original);
-    },
-    [onInteractionChange],
-  );
   const corrected = correctedTiming(sample.totals);
   const cacheHitRate = deriveCacheHitRate(usage);
   const s = statistics?.summary;
@@ -152,9 +132,7 @@ export function CockpitCallStatistics({
       className="cockpit-session-widget cockpit-call-statistics"
       aria-label="Session call statistics"
     >
-      <div
-        className={`cockpit-call-statistics-layout${includeActivityTiming ? " cockpit-call-statistics-layout--activity" : ""}`}
-      >
+      <div className="cockpit-call-statistics-layout">
         <div className="cockpit-call-statistics-metrics">
           <dl className="cockpit-call-statistics-values">
             {rows.map(({ label, value, hint }) => (
@@ -194,21 +172,13 @@ export function CockpitCallStatistics({
         </div>
         <CockpitTimingBreakdown
           totals={corrected.totals}
-          legendPercentages={!includeActivityTiming}
+          legendPercentages={false}
           partial={corrected.partial}
           elapsed={sample.elapsed}
           comparison={sample.comparison}
           identity={timingPresentation?.identity}
-          onInteractionChange={onOriginalInteraction}
+          onInteractionChange={onInteractionChange}
         />
-        {includeActivityTiming && (
-          <CockpitActivityTiming
-            totals={sample.totals}
-            elapsed={sample.elapsed}
-            identity={timingPresentation?.identity}
-            onInteractionChange={onActivityInteraction}
-          />
-        )}
         <CockpitContextComposition sample={contextComposition} />
       </div>
     </section>

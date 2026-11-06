@@ -91,9 +91,9 @@ describe("session statistics scalar projection", () => {
       "Model stream",
       "Operator wait",
     ]);
-    expect(metric("Model wait")).toBe("1h 01m (96.9%)");
-    expect(metric("Model stream")).toBe("37s (1.0%)");
-    expect(metric("Operator wait")).toBe("1m 18s (2.1%)");
+    expect(metric("Model wait")).toBe("1h 01m");
+    expect(metric("Model stream")).toBe("37s");
+    expect(metric("Operator wait")).toBe("1m 18s");
     expect(document.querySelector(".cockpit-timing-note")).toHaveTextContent(
       "Timing breakdown differs from total",
     );
@@ -142,7 +142,7 @@ describe("session statistics scalar projection", () => {
     expect(metric("Total")).toBe(label);
     for (const field of ["Operator wait", "Model wait", "Model stream", "Tool execute"]) {
       if (ms < 2000) expect(screen.queryByText(field)).toBeNull();
-      else expect(metric(field)).toBe(`${label} (25.0%)`);
+      else expect(metric(field)).toBe(label);
     }
     expect(projectSessionTiming(timing, 9999)).toEqual(timing.totals);
     expect(elapsed?.ms).toBe(ms);
