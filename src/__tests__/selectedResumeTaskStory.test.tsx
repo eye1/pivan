@@ -8,7 +8,7 @@ import {
   processTaskActivatedForLivePiRpcSession,
   refreshCockpitContentForTouchedFiles,
 } from "../store/thunks/harnessThunks";
-import { selectCockpitSessionFilesIncludingHarness } from "../features/cockpit/state/cockpitSelectors";
+import { selectCockpitCapturedFiles as selectCockpitSessionFilesIncludingHarness } from "../features/cockpit/state/cockpitSelectors";
 import { handlePiRpcResponse } from "../features/session-events/application/response";
 import { createSessionFacts } from "../features/session-events/events/factsAdapter";
 import type { PiRpcActivityEntry } from "../shared/piActivity";
@@ -45,6 +45,7 @@ vi.mock("../services/piRpc", async (original) => ({
   piRpcGetSettingsSnapshot: vi.fn(async () => ({ settings: {} })),
 }));
 vi.mock("../services/workspace", () => ({
+  getPivanWorktreeRootInfo: vi.fn(async () => ({ root: "/app/worktrees" })),
   scanCurrentWorkspace: () => io.scan(),
   readWorkspaceFile: (path: string) => io.read(path),
 }));
@@ -196,7 +197,8 @@ describe("task-associated selected Resume through the real shell", () => {
         // real activation seam must not withhold already-recorded edit facts.
         expect(selectCockpitSessionFilesIncludingHarness(store.getState())).toHaveLength(2);
         fireEvent.click(screen.getByRole("button", { name: /^Diff/ }));
-        fireEvent.click(screen.getByRole("button", { name: /Include harness\/task-state edits/ }));
+        fireEvent.click(screen.getByRole("button", { name: "Task harness" }));
+        fireEvent.click(screen.getByRole("button", { name: "Scratch" }));
         expect(screen.getByLabelText("Session diff files")).toHaveTextContent("checklist.md");
         expect(screen.getByLabelText("Session diff files")).toHaveTextContent("result.txt");
         expect(io.raw.mock.calls.some(([, json]) => JSON.parse(json).type === "prompt")).toBe(
@@ -324,7 +326,8 @@ describe("task-associated selected Resume through the real shell", () => {
     expect(io.read).toHaveBeenCalledWith(`${taskPath}/checklist.md`);
     expect(selectCockpitSessionFilesIncludingHarness(store.getState())).toHaveLength(2);
     fireEvent.click(screen.getByRole("button", { name: /^Diff/ }));
-    fireEvent.click(screen.getByRole("button", { name: /Include harness\/task-state edits/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Task harness" }));
+    fireEvent.click(screen.getByRole("button", { name: "Scratch" }));
     expect(screen.getByLabelText("Session diff files")).toHaveTextContent("checklist.md");
     expect(screen.getByLabelText("Session diff files")).toHaveTextContent("result.txt");
     await act(async () => {

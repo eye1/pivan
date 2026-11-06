@@ -5,6 +5,11 @@ import type { SidebarView, WorkspaceSummary } from "../../types";
 import type { ArtifactBackupProjection, ArtifactBackupSnapshot } from "../../shared/artifactBackup";
 import type { WorkspaceAutoSyncPreference } from "../../shared/workspaceAutoSync";
 import type { CleanupPreference } from "../../shared/taskCleanup";
+import {
+  DEFAULT_COCKPIT_DIFF_FILTERS,
+  type CockpitDiffCategory,
+  type CockpitDiffFilters,
+} from "../../shared/cockpitFacts";
 import type { DefaultPiModel } from "../../shared/piModel";
 import type { DefaultPiThinkingLevel } from "../../shared/piThinkingLevel";
 import {
@@ -135,6 +140,8 @@ interface UiPrefsState {
   appSettingsSection: "general" | "pi" | null;
   /** T379 — user-owned Latest AI category filters; session-scoped, not persisted. */
   cockpitAiActivityEnabledCategories: CockpitAiActivityEnabledCategories;
+  /** App-run-wide Diff intent; independent categories, including all off. Never persisted. */
+  cockpitDiffFilters: CockpitDiffFilters;
   /** Exact inspection pin; null follows Latest. One bounded, nonpersisted UI intent. */
   cockpitAiSelection: CockpitAiSelection | null;
   /** Lightweight per-open-session intent only; image resources stay in the active viewer. */
@@ -228,6 +235,7 @@ const initialState: UiPrefsState = {
   recentsPickerVisible: false, // not persisted — ephemeral UI state
   appSettingsSection: null,
   cockpitAiActivityEnabledCategories: DEFAULT_COCKPIT_AI_ACTIVITY_CATEGORIES, // not persisted — reset on app restart
+  cockpitDiffFilters: DEFAULT_COCKPIT_DIFF_FILTERS,
   cockpitAiSelection: null,
   smokeScreenshotBySession: {},
   notifications: [],
@@ -594,6 +602,10 @@ export const uiPrefsSlice = createSlice({
       const { cockpitSessionId, ...selection } = action.payload;
       state.smokeScreenshotBySession[cockpitSessionId] = selection;
     },
+    cockpitDiffCategoryToggled(state, action: PayloadAction<CockpitDiffCategory>) {
+      const category = action.payload;
+      state.cockpitDiffFilters[category] = !state.cockpitDiffFilters[category];
+    },
     /** T379 — user toggles Latest AI category filters; keep at least one category enabled. */
     cockpitAiActivityCategoryEnabledSet(
       state,
@@ -710,6 +722,7 @@ export const {
   recentsPickerShown: userRecentsPickerShown,
   recentsPickerHidden: userRecentsPickerHidden,
   cockpitAiActivityCategoryEnabledSet,
+  cockpitDiffCategoryToggled,
   cockpitAiToolInspected,
   cockpitAiMessageInspected,
   cockpitAiSelectionChanged,
