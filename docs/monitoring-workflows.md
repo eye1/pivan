@@ -52,7 +52,7 @@ unambiguous repository identity. No prose/clone/epic-wide catalog presence is a 
 reference. Failed/no-follow/replaced reads retain last-good input with diagnostics;
 unknown is not an empty healthy view. Terminal packets without Closed at are
 cached authoritative exclusions, without reading unnecessary repository metadata;
-rotating reads notice reopening or a newly supplied canonical closure. Removed authoritative references and closure
+rotating reads notice reopening or a newly supplied canonical closure. T1652's monitor-only reader recognizes one canonical `## Status:` while ignoring subordinate `**Status:**` only under Notes → Original proposal metadata; competing canonical/other status declarations still refuse. Shared lifecycle close/write/retention admission is unchanged. A bounded derived `taskReferenceErrors` map records first-invalid attempts separately from valid last-good references, without inventing status or membership. Successful rereads and authoritative removal clear errors; old stores default to an empty map. Unvisited/invalid input keeps global selection incomplete but never assigns relevance to an unassociated repository. Known relevant failed reads retain uncertainty; a positive independent reference wins union membership. Removed authoritative references and closure
 are noticed in finite fair sweeps, without restarting the monitor. The archival
 identity seed remains read-only and creates no retroactive results/notifications.
 
@@ -60,7 +60,7 @@ All routine provider paths, including pending finite attribution, require an act
 repository reference. Unassociated registration cannot bypass selection. Inactive
 repositories retain original identities, errors, failures, history and frozen finite
 results but do not add stale archival 404s to current unavailable counts. Unresolved
-inactive failures remain separately discoverable; expiry is not recovery. Reopening
+inactive failures remain in durable facts, outside the current-report widget; expiry is not recovery. Reopening
 resumes from retained evidence. Outside eligibility, new regressions are not detected.
 No configuration/dismissal ceremony or permanent watchlist is introduced.
 
@@ -95,7 +95,7 @@ and workflow_dispatch). Repository eligibility never widens the protected-ref se
 PR/PR-target and nonprotected pushes are excluded before association parsing,
 detail work or recovery reads, even when a PR base names main. The same predicate
 excludes persisted legacy contexts from current counters without changing their
-original bytes; they remain deliberately accessible historical evidence. Protection
+original bytes; they remain historical evidence outside the current-report widget. Protection
 removal stops current/recovery work; failed discovery retains last-known scope and
 honest uncertainty. No default-branch-name assumption establishes protection.
 Schedule/manual green cannot clear a push failure or certify a delivered revision.
@@ -199,27 +199,35 @@ A validated v1 store upgrades only derived state in memory/on its next normal at
 write; all evidence remains intact. Old participants refuse v2; corrupt/unknown
 versions never reset to green. Matching helper/native/frontend adoption is required.
 
-The compact Remote CI widget stays reachable in healthy, pending, unavailable and
-failed states. Attention counts current branch/event contexts, never historical
-task/request debt. Inactive repositories and unresolved evidence use existing details.
-Details name repository/branch/revision, state, freshness, current run/check links
-and retained failure links separately; read-only history/enrollment diagnostics
-remain on that surface. Normal copy translates relevant coverage causes to operator language, never raw
-exceptions or configuration/chat/task provenance. Tooltip/Copy use at most six
-lines (status, three priority issues, counted overflow, exact poll time); ARIA is
-only the concise status/coverage meaning. Details group repeated causes with at
-most three examples before counted disclosure of every remaining distinct scope.
-Failures lead, then coverage/eligibility uncertainty, then healthy rows; unknown
-eligibility is not buried as inactive history. Repository lists also show three
-examples before counted disclosure. Failure/run links, scoped exact times and
-deliberate retained history remain reachable.
-A failed current observation keeps the last-known valid receipt and original time
-while explicitly projecting unavailable. Repository discovery/attempt, scoped
-last-check/attempt and overall poll times remain distinct. A surface-local 30-second
-presentation clock advances relative age without rewriting provider evidence;
-accessible exact timestamps and copied evidence remain stable. Missing/invalid/future
-times are honest, disclosure/focus survives ticks, and workspace switch/unmount disposes
-the timer. Workspace switches clear foreign facts.
+T1652 prospectively replaces the previous diagnostic/history widget and shortened
+Copy contract. The widget shows only a concise status and the **complete current
+report**: repository/protected branch, result, last check, safe run link(s). A pure
+feature-owned projection supplies both rendering and the complete clipboard text,
+including passing and fourth-plus rows. It folds current protected scoped observations
+by branch for presentation only; strict wire context counts and underlying event,
+workflow, attempt and recovery identities are unchanged. Result order is Failed →
+Unavailable → Pending → Passed, then explicit repository/branch name order. Mixed
+adverse/unavailable/pending distinctions remain in the result field; all current and
+unresolved adverse links remain, sorted and deduplicated, without history narration.
+
+Unknown eligibility alone is not membership: zero-reference historical repositories
+never appear. A known qualifying last-good association may show Unavailable. Unknown
+global coverage makes concise status Unavailable without inventing an identity. A
+relevant scope without discovered protection has an absent branch/time/link, not an
+invented main. Exact no-CI and all excluded contexts remain absent. Empty is neutral.
+No diagnostic/provenance/eligibility/discovery/attempt/poll prose, task identities,
+historical trees, hidden historical DOM/ARIA, arbitrary row cutoffs or collapsed
+identity lists belong anywhere in the widget or Copy. Durable evidence and existing
+non-widget diagnostics/history consumers remain unchanged; no replacement diagnostic
+screen is introduced.
+
+The wrapping list scrolls within the existing bounded popover. Keyboard/focus/hover,
+Escape/Close, safe links and Copy success/failure semantics remain at their existing
+owners. A failed observation retains actual last-check time, never substitutes attempt,
+discovery or poll time. Folded rows use the oldest valid contributing check; any absent,
+invalid or future contribution makes that field absent. A local 30-second clock advances
+relative age without rewriting evidence; accessible exact time and complete Copy agree.
+Workspace switch/unmount disposes the timer and clears foreign facts.
 
 New task activity can create a finite delivered-PR or requested-revision context.
 Supplied merge metadata is input, not provider proof: PR URL/number/repository/base/

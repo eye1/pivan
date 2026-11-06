@@ -84,8 +84,27 @@ def references(metadata, logical):
     return result
 
 
+def monitoring_status(text):
+    """Read canonical lifecycle without lending historical metadata close authority."""
+    canonical = re.findall(r"^## Status:[ \t]*(.+)$", text, re.M)
+    if not canonical:
+        return status(text)  # Preserve standalone legacy admission and ambiguity checks.
+    require(len(canonical) == 1, "ambiguous canonical task lifecycle")
+    sections = []
+    for line in text.splitlines():
+        heading = re.fullmatch(r"(#{1,6})[ \t]+(.+)", line)
+        if heading:
+            depth, title = len(heading[1]), heading[2]
+            sections = [(level, name) for level, name in sections if level < depth]
+            sections.append((depth, title))
+        if re.match(r"^\*\*Status:\*\*", line):
+            require(dict(sections).get(2) == "Notes" and dict(sections).get(3) == "Original proposal metadata",
+                    "ambiguous canonical task lifecycle")
+    return canonical[0]
+
+
 def lifecycle(text, now):
-    state = status(text)
+    state = monitoring_status(text)
     require(state in OPEN | TERMINAL, "unknown canonical task lifecycle")
     closed = None
     if state in TERMINAL:
@@ -102,6 +121,7 @@ def reconcile(workspace, value, now, enroll, *, deadline=None):
     """Rotate finite local reads; failed reads retain last-good facts, not empty health."""
     deadline = min(time.monotonic() + 20, deadline if deadline is not None else float("inf"))
     cache = value.setdefault("taskReferences", {})
+    errors = value.setdefault("taskReferenceErrors", {})
     diagnostics, paths, catalogs = [], [], {}
     def diagnostic(path, error):
         if len(diagnostics) < 20:
@@ -141,8 +161,9 @@ def reconcile(workspace, value, now, enroll, *, deadline=None):
     finally:
         os.close(root)
     if complete:
-        for path in set(cache) - {str(path) for path in paths}:
-            del cache[path]  # Authoritative association removal, not a failed read.
+        for decisions in (cache, errors):
+            for path in set(decisions) - {str(path) for path in paths}:
+                del decisions[path]  # Authoritative removal, not a failed read.
     cursor = value.get("referenceCursor", 0) % max(1, len(paths))
     ordered = paths[cursor:] + paths[:cursor]
     processed = 0
@@ -178,17 +199,19 @@ def reconcile(workspace, value, now, enroll, *, deadline=None):
                     "task reference directory replaced")
             cache[str(relative)] = {"taskPath": absolute, "status": state, "closedAt": closed,
                                     "repositories": [[repo, base] for repo, base in sorted(refs, key=str)]}
+            errors.pop(str(relative), None)
         except (OSError, ValueError, KeyError, TypeError, AttributeError, RuntimeError) as error:
             diagnostic(relative, error)
+            errors[str(relative)] = str(error)[:300] or type(error).__name__
             if str(relative) in cache:
-                cache[str(relative)]["error"] = str(error)[:300]
+                cache[str(relative)]["error"] = errors[str(relative)]
         finally:
             for descriptor in reversed(descriptors):
                 os.close(descriptor)
     value["referenceCursor"] = (cursor + processed) % max(1, len(paths))
-    unread = any(str(path) not in cache for path in paths)
-    value["selectionIncomplete"] = not complete or unread or any(reference.get("error") for reference in cache.values())
-    if any(str(path) not in cache for path in ordered[processed:]):
+    unread = any(str(path) not in cache and str(path) not in errors for path in paths)
+    value["selectionIncomplete"] = not complete or unread or bool(errors) or any(reference.get("error") for reference in cache.values())
+    if any(str(path) not in cache and str(path) not in errors for path in ordered[processed:]):
         diagnostic("epics", "Task reference reconciliation continues in bounded rotating batches")
     for reference in cache.values():
         for name, _ in reference["repositories"]:
@@ -200,7 +223,7 @@ def reconcile(workspace, value, now, enroll, *, deadline=None):
         active = any(not reference.get("error") and any(identity in identities for identity, _ in reference["repositories"])
                      and (reference["status"] in OPEN or (reference["closedAt"] is not None and
                      0 <= instant(now) - instant(reference["closedAt"]) < WINDOW)) for reference in cache.values())
-        uncertain = not active and (not complete or any(str(path) not in cache for path in paths) or any(
+        uncertain = not active and bool(refs) and (not complete or any(
                      reference.get("error") for reference in cache.values()
                      if any(identity in identities for identity, _ in reference["repositories"])))
         repo["eligibility"] = {"state": "active" if active and not uncertain else "unknown" if uncertain else "inactive",

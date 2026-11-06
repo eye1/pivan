@@ -45,7 +45,7 @@ export type CiMonitorSnapshot = {
   workspaceHealth: WorkspaceCiMonitorRecord;
 };
 
-export type BranchCiOutcome = {
+type BranchCiOutcome = {
   scope: string;
   state: "passed" | "pending" | "failed" | "unavailable";
   revision: string;
