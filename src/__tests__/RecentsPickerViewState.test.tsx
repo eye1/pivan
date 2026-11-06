@@ -97,7 +97,7 @@ const piSessionShellTestValue: PiSessionShellContextValue = {
   canOpenPiSession: true,
   openPiSession: vi.fn(() => "pi-session-test"),
   selectPiSession: vi.fn(),
-  reorderPiSession: vi.fn(),
+  setSessionListInteraction: vi.fn(),
   renamePiSession: vi.fn(),
   closePiSession: vi.fn(async () => undefined),
   registerHarnessHost: vi.fn(),

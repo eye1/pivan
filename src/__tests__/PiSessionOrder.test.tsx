@@ -1,5 +1,5 @@
 import { useEffect, useState, type ComponentProps } from "react";
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PiSessionShellProvider, PiSessionsSidebarPane } from "../surfaces/PiSessionPanel";
 import {
@@ -12,6 +12,7 @@ import {
   piRpcSessionUnregistered,
   piRpcSessionLabelChanged,
 } from "../store/slices/harnessSlice";
+import { taskRemembered } from "../store/slices/sessionsSlice";
 import { summaryRefreshed } from "../features/workspace/state/workspaceSlice";
 import { sessionConnecting, turnRunning } from "../features/session-interaction/state/piRpcSlice";
 import {
@@ -19,7 +20,6 @@ import {
   piRpcStartSession,
   piRpcSendInput,
   piRpcSendRaw,
-  piRpcSendRawAndWaitForResponse,
 } from "../services/piRpc";
 import { makeTaskSummary } from "./factories/task";
 import { makeEpicSummary } from "./factories/epic";
@@ -43,11 +43,11 @@ vi.mock("../services/piRpc", async (importOriginal) => ({
     sessionId: "pending",
   })),
 }));
-// Keep the real provider, keyed harness stack and drafts, replacing only RPC panel IO.
 vi.mock("../features/session-interaction/ui/PiHarnessPanel", () => ({
   PiHarnessPanel: (props: ComponentProps<typeof PiHarnessPanel>) => {
     const [mountIdentity] = useState(() => crypto.randomUUID());
-    useEffect(() => props.onResponseListenerReady?.(), [props.onResponseListenerReady]);
+    const { onResponseListenerReady } = props;
+    useEffect(() => onResponseListenerReady?.(), [onResponseListenerReady]);
     return (
       <input
         data-testid={props.sessionId}
@@ -58,39 +58,40 @@ vi.mock("../features/session-interaction/ui/PiHarnessPanel", () => ({
     );
   },
 }));
-
 afterEach(() => vi.clearAllMocks());
 
 function mountShell() {
   const store = createTestStore();
+  const tasks = ["T0003", "T0284", "T1633"].map((id) =>
+    makeTaskSummary({ id, path: `/fixture/${id}`, progressPercent: 73 }),
+  );
   store.dispatch(
     summaryRefreshed({
       root: "/fixture",
-      epics: [],
+      epics: [makeEpicSummary({ id: "E0002", tasks }), makeEpicSummary({ id: "E0010", tasks: [] })],
       repos: [],
       currentUser: { name: "test", error: null },
     }),
   );
-  const register = (id: string, cockpitSessionId: number) =>
+  const register = (id: string, cockpitSessionId: number, taskId?: string) =>
     store.dispatch(
       piRpcSessionRegistered({
         rpcSessionId: id,
         cockpitSessionId,
         label: id,
-        context:
-          id === "b"
-            ? {
-                taskPath: "/fixture/task",
-                taskId: "T0001",
-                taskSlug: "test-task",
-                runId: null,
-                epicId: null,
-              }
-            : null,
+        context: taskId
+          ? {
+              taskPath: `/fixture/${taskId}`,
+              taskId,
+              taskSlug: "test",
+              runId: null,
+              epicId: "E0002",
+            }
+          : null,
       }),
     );
-  register("a", 1);
-  register("b", 2);
+  register("a", 1, "T1633");
+  register("b", 2, "T0284");
   register("c", 3);
   let current: PiSessionShellContextValue | undefined;
   function Observe() {
@@ -108,90 +109,96 @@ function mountShell() {
     if (!current) throw new Error("shell not mounted");
     return current;
   };
+  const assign = (sessionId: number, taskId: string) =>
+    store.dispatch(taskRemembered({ sessionId, taskPath: `/fixture/${taskId}` }));
   return {
     ...rendered,
     store,
     register,
     read,
     view,
+    assign,
     ids: () => read().tabs.map((tab) => tab.sessionId),
   };
 }
 
-describe("temporary session order through the connected provider", () => {
-  it("keeps selection, Redux, keyed mounts and drafts stable, reconciles facts and resets on provider remount", async () => {
+describe("stable automatic placement through the real provider", () => {
+  it("sorts semantic keys only, preserving selection, drafts, mounts, focus and live status", () => {
     const f = mountShell();
+    expect(f.ids()).toEqual(["b", "a", "c"]);
     act(() => f.read().selectPiSession("b"));
     const input = screen.getByTestId("b");
     fireEvent.change(input, { target: { value: "unsent draft" } });
-    const before = f.store.getState();
     const focus = f.read().focusCounter;
-    act(() => f.read().reorderPiSession("a", "c", "after"));
-    expect(f.ids()).toEqual(["b", "c", "a"]);
-    expect(f.store.getState()).toBe(before);
+    act(() => {
+      f.store.dispatch(
+        piRpcSessionLabelChanged({
+          cockpitSessionId: 2,
+          label: "Epic assistant · E0010 · cosmetic",
+        }),
+      );
+      f.store.dispatch(sessionConnecting("b"));
+      f.store.dispatch(turnRunning("b"));
+      f.assign(1, "T0003");
+    });
+    expect(f.ids()).toEqual(["a", "b", "c"]);
     expect(f.read().effectiveActivePiSessionId).toBe("b");
     expect(f.read().focusCounter).toBe(focus);
     expect(screen.getByTestId("b")).toBe(input);
     expect(input).toHaveValue("unsent draft");
+    expect(f.read().tabs.find((tab) => tab.sessionId === "b")).toMatchObject({
+      status: "running",
+      isActive: true,
+      taskProgressPercent: 73,
+      groupId: "E0002",
+    });
     expect(piRpcStartSession).not.toHaveBeenCalled();
     expect(piRpcCloseSession).not.toHaveBeenCalled();
     expect(piRpcSendInput).not.toHaveBeenCalled();
     expect(piRpcSendRaw).not.toHaveBeenCalled();
-    expect(piRpcSendRawAndWaitForResponse).not.toHaveBeenCalled();
-    act(() => {
-      f.store.dispatch(piRpcSessionLabelChanged({ cockpitSessionId: 2, label: "renamed" }));
-      f.store.dispatch(sessionConnecting("b"));
-      f.store.dispatch(turnRunning("b"));
-      f.store.dispatch(
-        summaryRefreshed({
-          ...f.store.getState().workspace.summary!,
-          currentUser: { name: "updated", error: null },
-          epics: [
-            makeEpicSummary({
-              tasks: [makeTaskSummary({ path: "/fixture/task", progressPercent: 73 })],
-            }),
-          ],
-        }),
-      );
-      f.register("d", 4);
-      f.store.dispatch(piRpcSessionUnregistered(3));
-    });
-    expect(f.ids()).toEqual(["b", "a", "d"]);
-    expect(f.read().tabs[0]).toMatchObject({
-      label: "renamed",
-      status: "running",
-      isActive: true,
-      taskProgressPercent: 73,
-    });
-    f.rerender(f.view(false));
-    f.rerender(f.view());
-    expect(f.ids()).toEqual(["b", "a", "d"]);
-    expect(screen.getByTestId("b")).toBe(input);
-    expect(input).toHaveValue("unsent draft");
-    act(() => f.read().reorderPiSession("gone", "b", "before"));
-    expect(f.ids()).toEqual(["b", "a", "d"]);
-    await act(async () => f.read().closePiSession("b"));
-    expect(f.ids()).toEqual(["a", "d"]);
-    expect(f.read().effectiveActivePiSessionId).toBe("d");
-    expect(f.store.getState().harness.liveCockpitSessionId).toBe(4);
-    act(() => f.read().reorderPiSession("d", "a", "before"));
-    expect(f.ids()).toEqual(["d", "a"]);
-    f.unmount();
-    let reset: PiSessionShellContextValue | undefined;
-    function ObserveReset() {
-      reset = usePiSessionShell();
-      return null;
-    }
-    renderWithProviders(
-      <PiSessionShellProvider>
-        <ObserveReset />
-      </PiSessionShellProvider>,
-      { store: f.store },
-    );
-    expect(reset?.tabs.map((tab) => tab.sessionId)).toEqual(["a", "d"]);
   });
 
-  it("appends arrivals before any move and keeps pending rows in position when registered", async () => {
+  it("coalesces reassignments while pointer and focus hold independently; removal never flushes", async () => {
+    const f = mountShell();
+    const list = screen.getByRole("tablist");
+    const [b, a] = screen.getAllByRole("tab");
+    const close = within(b).getByRole("button");
+    fireEvent.pointerEnter(list);
+    act(() => close.focus());
+    act(() => {
+      f.assign(1, "T0003");
+      f.register("d", 4, "T0003");
+    });
+    expect(f.ids()).toEqual(["b", "a", "c", "d"]);
+    expect(f.read().tabs.find((tab) => tab.sessionId === "d")?.groupId).toBeNull();
+    fireEvent.pointerLeave(list); // focus still independently holds
+    expect(f.ids()).toEqual(["b", "a", "c", "d"]);
+    fireEvent.pointerDown(close);
+    fireEvent.click(close);
+    await waitFor(() => expect(f.ids()).toEqual(["a", "c", "d"]));
+    fireEvent.blur(close, { relatedTarget: document.body });
+    fireEvent.pointerLeave(list);
+    expect(f.ids()).toEqual(["a", "c", "d"]);
+    expect(piRpcCloseSession).toHaveBeenCalledExactlyOnceWith("b");
+    expect(a).toBe(screen.getAllByRole("tab")[0]);
+    fireEvent.pointerDown(document.body);
+    expect(f.ids()).toEqual(["a", "d", "c"]);
+  });
+
+  it("current assignment wins over launch fallback, including stale identities; hidden list does not remount drafts", () => {
+    const f = mountShell();
+    act(() => f.assign(2, "missing"));
+    expect(f.ids()).toEqual(["a", "b", "c"]);
+    expect(f.read().tabs.find((tab) => tab.sessionId === "b")?.groupId).toBeNull();
+    const input = screen.getByTestId("b");
+    f.rerender(f.view(false));
+    f.rerender(f.view());
+    expect(screen.getByTestId("b")).toBe(input);
+    act(() => f.store.dispatch(piRpcSessionUnregistered(1)));
+    expect(f.ids()).toEqual(["b", "c"]);
+  });
+
+  it("keeps a pending epic launch's role/epic across registration and cosmetic rename", async () => {
     const f = mountShell();
     let resolveStart!: (id: number) => void;
     vi.mocked(piRpcStartSession).mockImplementationOnce(
@@ -202,22 +209,31 @@ describe("temporary session order through the connected provider", () => {
     );
     let pending: string | null = null;
     act(() => {
-      pending = f.read().openPiSession({ label: "pending" });
+      pending = f.read().openPiSession({
+        label: "assistant",
+        launchIdentity: { role: "epic", epicId: "E0002" },
+        shellContext: { epicId: "E0002" },
+      });
     });
-    if (!pending) throw new Error("missing pending ID");
-    const pendingId: string = pending;
-    expect(f.ids()).toEqual(["a", "b", "c", pendingId]);
-    act(() => f.register("d", 4));
-    expect(f.ids()).toEqual(["a", "b", "c", pendingId, "d"]);
-    act(() => f.read().reorderPiSession(pendingId, "b", "after"));
+    const pendingId = String(pending);
+    expect(f.ids()[0]).toBe(pendingId);
     const input = screen.getByTestId(pendingId);
     fireEvent.change(input, { target: { value: "pending draft" } });
     await act(async () => resolveStart(10));
     await waitFor(() =>
       expect(f.read().tabs.find((tab) => tab.sessionId === pendingId)?.cockpitSessionId).toBe(10),
     );
-    expect(f.ids()).toEqual(["a", "b", pendingId, "c", "d"]);
+    act(() =>
+      f.store.dispatch(
+        piRpcSessionLabelChanged({ cockpitSessionId: 10, label: "cosmetic rename" }),
+      ),
+    );
+    expect(f.ids()[0]).toBe(pendingId);
     expect(screen.getByTestId(pendingId)).toBe(input);
     expect(input).toHaveValue("pending draft");
+    await act(async () => f.read().closePiSession(pendingId));
+    expect(f.ids()).toEqual(["b", "a", "c"]);
+    expect(f.read().effectiveActivePiSessionId).toBe("c");
+    expect(f.store.getState().harness.liveCockpitSessionId).toBe(3);
   });
 });

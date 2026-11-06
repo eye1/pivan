@@ -639,6 +639,31 @@ describe("uiPrefsSlice — notifications", () => {
     ]);
   });
 
+  it("updates an existing notification in place while preserving distinct warnings", () => {
+    let state = reducer(
+      undefined,
+      actions.notificationPush({ id: "session-a", type: "warning", message: "Unavailable" }),
+    );
+    state = reducer(
+      state,
+      actions.notificationPush({
+        id: "session-b",
+        type: "warning",
+        message: "Another session unavailable",
+      }),
+    );
+    const latest = { id: "session-a", type: "error" as const, message: "Latest diagnostic" };
+    state = reducer(state, actions.notificationPush(latest));
+    state = reducer(state, actions.notificationPush(latest));
+    expect(state.notifications).toEqual([
+      latest,
+      { id: "session-b", type: "warning", message: "Another session unavailable" },
+    ]);
+    expect(reducer(state, actions.notificationDismiss("session-a")).notifications).toEqual([
+      { id: "session-b", type: "warning", message: "Another session unavailable" },
+    ]);
+  });
+
   it("dismisses notifications by id", () => {
     const prev = makeUiPrefsState({
       notifications: [

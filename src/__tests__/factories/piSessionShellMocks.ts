@@ -6,7 +6,7 @@ export function createPiSessionShellMock(overrides: Partial<PiSessionShellContex
   const {
     openPiSession,
     selectPiSession,
-    reorderPiSession,
+    setSessionListInteraction,
     renamePiSession,
     closePiSession,
     registerHarnessHost,
@@ -28,8 +28,8 @@ export function createPiSessionShellMock(overrides: Partial<PiSessionShellContex
     selectPiSession: vi.fn<PiSessionShellContextValue["selectPiSession"]>(
       selectPiSession ?? (() => {}),
     ),
-    reorderPiSession: vi.fn<PiSessionShellContextValue["reorderPiSession"]>(
-      reorderPiSession ?? (() => {}),
+    setSessionListInteraction: vi.fn<PiSessionShellContextValue["setSessionListInteraction"]>(
+      setSessionListInteraction ?? (() => {}),
     ),
     renamePiSession: vi.fn<PiSessionShellContextValue["renamePiSession"]>(
       renamePiSession ?? (() => {}),

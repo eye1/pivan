@@ -40,43 +40,20 @@
   background: #313336;
 }
 
-.pi-session-sidebar-list {
-  /* Separate list-start target; rows themselves only offer placement after. */
-  padding-top: 10px;
-}
-
-.pi-session-sidebar-list .pi-session-tab-button {
-  cursor: grab;
-  user-select: none;
-}
-
-.pi-session-sidebar-list .pi-session-tab-dragging {
-  cursor: grabbing;
-  opacity: 0.65;
+.pi-session-group-heading {
+  padding: 6px 6px 2px;
+  color: var(--text-muted);
+  font-size: 10px;
+  font-weight: 600;
 }
 
 .pi-session-sidebar-list .pi-session-close-button {
   cursor: default;
 }
 
-.pi-session-tab-insert-before::after,
-.pi-session-tab-insert-after::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  height: 3px;
-  background: var(--accent);
-  z-index: 2;
-  pointer-events: none;
-}
-
-.pi-session-tab-insert-before::after {
-  top: 0;
-}
-
-.pi-session-tab-insert-after::after {
-  bottom: 0;
+.pi-session-close-button:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 2px;
 }
 
 /* Selection stays separate from progress, including under shared tree hover styles. */

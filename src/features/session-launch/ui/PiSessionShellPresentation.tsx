@@ -1,11 +1,7 @@
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { Fragment, useEffect, useRef, type RefObject } from "react";
 import { EmptyState } from "../../../sharedComponents";
 import { usePiSessionShell, type PiSessionTabView } from "../hooks/usePiSessionShell";
-import {
-  movePiSessionId,
-  piSessionStatusClass,
-  type PiSessionInsertionEdge,
-} from "../domain/shellModel";
+import { piSessionStatusClass } from "../domain/shellModel";
 import { PiHarnessPanel } from "../../session-interaction/ui/PiHarnessPanel";
 import type {
   QuestionnaireDraft,
@@ -89,159 +85,122 @@ export function PiSessionHarnessStack({
   );
 }
 
-interface RowInsertion {
-  targetId: string;
-  edge: PiSessionInsertionEdge;
-}
-
-function rowInsertionAt(list: HTMLDivElement, x: number, y: number): RowInsertion | null {
-  const bounds = list.getBoundingClientRect();
-  if (x < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom) return null;
-  let previousRow: HTMLElement | null = null;
-  for (const row of list.querySelectorAll<HTMLElement>("[data-pi-session-id]")) {
-    const rect = row.getBoundingClientRect();
-    // Only the space before the first row targets the start of the list.
-    // Every row (including its upper half) and its following gap target after it.
-    if (y < rect.top) {
-      return previousRow
-        ? { targetId: previousRow.dataset.piSessionId!, edge: "after" }
-        : { targetId: row.dataset.piSessionId!, edge: "before" };
-    }
-    if (y <= rect.bottom) return { targetId: row.dataset.piSessionId!, edge: "after" };
-    previousRow = row;
-  }
-  return null;
-}
-
-/** Row-local mouse/trackpad gesture, deliberately independent of native file DnD. */
-function useSessionRowDrag(
+/** Local input lifetime only; provider owns the deferred display projection. */
+function useSessionListInteraction(
   tabs: PiSessionTabView[],
-  reorder: (movedId: string, targetId: string, edge: PiSessionInsertionEdge) => void,
+  setInteraction: (held: boolean, safeRelease?: boolean) => void,
+  list: RefObject<HTMLDivElement | null>,
 ) {
-  const gesture = useRef<{
-    sourceId: string;
-    pointerId: number;
-    x: number;
-    y: number;
-    dragging: boolean;
-    capture: HTMLElement;
-  } | null>(null);
-  const suppressClick = useRef(false);
-  const [feedback, setFeedback] = useState<{
-    sourceId: string;
-    insertion: RowInsertion | null;
-  } | null>(null);
+  const interaction = useRef({ pointer: false, focus: false, action: false, closing: false });
+  const actionTarget = useRef<string | null>(null);
+  const publish = (safeRelease = false) => {
+    const current = interaction.current;
+    setInteraction(
+      current.pointer || current.focus || current.action || current.closing,
+      safeRelease,
+    );
+  };
 
-  function finish() {
-    const current = gesture.current;
-    gesture.current = null;
-    if (current?.dragging) suppressClick.current = true;
-    if (current?.capture.hasPointerCapture(current.pointerId)) {
-      current.capture.releasePointerCapture(current.pointerId);
+  useEffect(() => {
+    if (
+      actionTarget.current &&
+      !tabs.some((tab) => `${tab.sessionId}:${tab.cockpitSessionId}` === actionTarget.current)
+    ) {
+      actionTarget.current = "cancelled";
     }
-    setFeedback(null);
-  }
+  }, [tabs]);
 
-  useEffect(
-    () => () => {
-      const current = gesture.current;
-      gesture.current = null;
-      if (current?.capture.hasPointerCapture(current.pointerId)) {
-        current.capture.releasePointerCapture(current.pointerId);
-      }
-    },
-    [],
-  );
-
-  function changesOrder(sourceId: string, insertion: RowInsertion) {
-    const order = tabs.map((tab) => tab.sessionId);
-    return movePiSessionId(order, sourceId, insertion.targetId, insertion.edge) !== order;
-  }
-
-  function validInsertion(event: ReactPointerEvent<HTMLDivElement>, sourceId: string) {
-    const insertion = rowInsertionAt(event.currentTarget, event.clientX, event.clientY);
-    return insertion && changesOrder(sourceId, insertion) ? insertion : null;
-  }
+  useEffect(() => {
+    // Fresh outside input is a safe boundary after close-induced blur/window loss.
+    // Blur, removal, unmount and async close settlement themselves never release.
+    const outside = (event: Event) => {
+      if (event.target instanceof Node && list.current?.contains(event.target)) return;
+      const focus = !!list.current?.contains(document.activeElement);
+      interaction.current = { pointer: false, focus, action: false, closing: false };
+      actionTarget.current = null;
+      setInteraction(focus, !focus);
+    };
+    const windowBlur = () => {
+      interaction.current.closing = true;
+      actionTarget.current = "cancelled";
+      setInteraction(true);
+    };
+    interaction.current.pointer = list.current?.matches(":hover") ?? false;
+    interaction.current.focus = !!list.current?.contains(document.activeElement);
+    setInteraction(interaction.current.pointer || interaction.current.focus);
+    document.addEventListener("pointerdown", outside, true);
+    document.addEventListener("keydown", outside, true);
+    window.addEventListener("blur", windowBlur);
+    return () => {
+      document.removeEventListener("pointerdown", outside, true);
+      document.removeEventListener("keydown", outside, true);
+      window.removeEventListener("blur", windowBlur);
+      // Retain any pending placement while the list is hidden/unmounted.
+      setInteraction(true);
+    };
+  }, [setInteraction, list]);
 
   return {
-    // Facts can change under a stationary pointer; never keep advertising a
-    // placement that has since become an unchanged/invalid move.
-    feedback:
-      feedback?.insertion && !changesOrder(feedback.sourceId, feedback.insertion)
-        ? { ...feedback, insertion: null }
-        : feedback,
+    begin(identity: string) {
+      actionTarget.current = identity;
+      interaction.current.action = true;
+      interaction.current.closing = false;
+      publish();
+    },
+    commit(identity: string, closing: boolean) {
+      const valid = actionTarget.current === null || actionTarget.current === identity;
+      actionTarget.current = null;
+      interaction.current.action = false;
+      if (valid && closing) interaction.current.closing = true;
+      publish();
+      return valid;
+    },
     handlers: {
-      onPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
-        suppressClick.current = false;
+      onPointerEnter() {
+        interaction.current.pointer = true;
+        publish();
+      },
+      onPointerMove(event: React.PointerEvent<HTMLDivElement>) {
+        if (event.buttons === 0 && !interaction.current.action) interaction.current.closing = false;
+        interaction.current.pointer = true;
+        publish();
+      },
+      onPointerLeave() {
+        interaction.current.pointer = false;
+        publish(
+          !interaction.current.closing && !interaction.current.action && !interaction.current.focus,
+        );
+      },
+      onFocusCapture() {
+        interaction.current.focus = true;
+        publish();
+      },
+      onBlurCapture(event: React.FocusEvent<HTMLDivElement>) {
         if (
-          gesture.current ||
-          event.button !== 0 ||
-          !event.isPrimary ||
-          event.pointerType === "touch"
+          event.relatedTarget instanceof Node &&
+          event.currentTarget.contains(event.relatedTarget)
         )
           return;
-        const target = event.target;
-        if (!(target instanceof Element) || target.closest(".pi-session-close-button")) return;
-        const row = target.closest<HTMLElement>("[data-pi-session-id]");
-        if (!row || !event.currentTarget.contains(row)) return;
-        gesture.current = {
-          sourceId: row.dataset.piSessionId!,
-          pointerId: event.pointerId,
-          x: event.clientX,
-          y: event.clientY,
-          dragging: false,
-          capture: row,
-        };
-        row.setPointerCapture(event.pointerId);
+        interaction.current.focus = false;
+        if (!event.relatedTarget) interaction.current.closing = true;
+        publish(
+          !interaction.current.closing && !interaction.current.action && !!event.relatedTarget,
+        );
       },
-      onPointerMove(event: ReactPointerEvent<HTMLDivElement>) {
-        const current = gesture.current;
-        if (!current || current.pointerId !== event.pointerId) return;
-        if (!tabs.some((tab) => tab.sessionId === current.sourceId)) {
-          finish();
-          return;
-        }
-        if (
-          !current.dragging &&
-          Math.hypot(event.clientX - current.x, event.clientY - current.y) < 6
-        )
-          return;
-        current.dragging = true;
-        event.preventDefault();
-        setFeedback({
-          sourceId: current.sourceId,
-          insertion: validInsertion(event, current.sourceId),
-        });
+      onKeyDownCapture(event: React.KeyboardEvent<HTMLDivElement>) {
+        if (event.key !== "Escape") return;
+        actionTarget.current = "cancelled";
+        interaction.current.action = false;
+        publish();
       },
-      onPointerUp(event: ReactPointerEvent<HTMLDivElement>) {
-        const current = gesture.current;
-        if (!current || current.pointerId !== event.pointerId) return;
-        const insertion = current.dragging ? validInsertion(event, current.sourceId) : null;
-        if (insertion && tabs.some((tab) => tab.sessionId === current.sourceId)) {
-          reorder(current.sourceId, insertion.targetId, insertion.edge);
-        }
-        finish();
+      onPointerCancel() {
+        actionTarget.current = "cancelled";
+        interaction.current.action = false;
+        publish();
       },
-      onPointerCancel(event: ReactPointerEvent<HTMLDivElement>) {
-        if (gesture.current?.pointerId === event.pointerId) finish();
-      },
-      onLostPointerCapture(event: ReactPointerEvent<HTMLDivElement>) {
-        if (gesture.current?.pointerId === event.pointerId) finish();
-      },
-      onKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
-        if (event.key === "Escape" && gesture.current) {
-          event.preventDefault();
-          finish();
-        }
-      },
-      onClickCapture(event: React.MouseEvent<HTMLDivElement>) {
-        if (event.detail > 0 && suppressClick.current) {
-          suppressClick.current = false;
-          event.preventDefault();
-          event.stopPropagation();
-        }
-      },
-      onDragStart(event: React.DragEvent<HTMLDivElement>) {
+      onContextMenu(event: React.MouseEvent<HTMLDivElement>) {
+        // Preserve useAppLifecycle's existing no-default-menu contract locally.
+        // There is no custom session menu; DOM leave/blur is NOT menu dismissal.
         event.preventDefault();
       },
     },
@@ -249,9 +208,10 @@ function useSessionRowDrag(
 }
 
 export function PiSessionsSidebarPane() {
-  const { tabs, canOpenPiSession, selectPiSession, closePiSession, reorderPiSession } =
+  const { tabs, canOpenPiSession, selectPiSession, closePiSession, setSessionListInteraction } =
     usePiSessionShell();
-  const { feedback, handlers } = useSessionRowDrag(tabs, reorderPiSession);
+  const listRef = useRef<HTMLDivElement>(null);
+  const interaction = useSessionListInteraction(tabs, setSessionListInteraction, listRef);
 
   return (
     <section className="task-surface pi-sessions-sidebar-surface" aria-label="AI Sessions">
@@ -272,53 +232,83 @@ export function PiSessionsSidebarPane() {
           className="pi-session-tab-list pi-session-sidebar-list"
           role="tablist"
           aria-label="AI sessions"
-          aria-description="Drop on a row to place after it, or in the space above the first row to move to the start."
-          {...handlers}
+          ref={listRef}
+          {...interaction.handlers}
         >
-          {tabs.map((tab) => (
-            <button
-              key={tab.sessionId}
-              type="button"
-              data-pi-session-id={tab.sessionId}
-              draggable={false}
-              className={`tree-button pi-session-tab-button ${piSessionStatusClass(tab.status)}${tab.isActive ? " active" : ""}${feedback?.sourceId === tab.sessionId ? " pi-session-tab-dragging" : ""}${feedback?.insertion?.targetId === tab.sessionId ? (feedback.insertion.edge === "before" ? " pi-session-tab-insert-before" : " pi-session-tab-insert-after") : ""}`}
-              onClick={() => selectPiSession(tab.sessionId)}
-              role="tab"
-              aria-selected={tab.isActive}
-              aria-description={
-                tab.taskProgressPercent != null
-                  ? `Task checklist progress: ${tab.taskProgressPercent}%`
-                  : undefined
-              }
-              title={`Pi Harness · ${tab.label}`}
-            >
-              {tab.taskProgressPercent != null ? (
-                <span
-                  className="pi-session-tab-progress-fill"
-                  style={{ width: `${tab.taskProgressPercent}%` }}
-                  aria-hidden="true"
-                />
+          {tabs.map((tab, index) => (
+            <Fragment key={tab.sessionId}>
+              {index === 0 || tabs[index - 1].groupId !== tab.groupId ? (
+                <div className="pi-session-group-heading" role="heading" aria-level={3}>
+                  {tab.groupId ?? "Other"}
+                </div>
               ) : null}
-              <span className="pi-session-tab-main">
-                <span className="pi-session-tab-label">
-                  <span className="pi-session-tab-status-dot" aria-hidden="true" />
-                  <span>{tab.label}</span>
-                </span>
-                <span className="pi-session-tab-subtitle">{tab.status}</span>
-              </span>
-              <span
-                className="pi-session-close-button"
-                role="button"
-                aria-label={`Close ${tab.label}`}
-                title={`Close ${tab.label}`}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  void closePiSession(tab.sessionId);
+              <button
+                key={tab.sessionId}
+                type="button"
+                data-pi-session-id={tab.sessionId}
+                draggable={false}
+                className={`tree-button pi-session-tab-button ${piSessionStatusClass(tab.status)}${tab.isActive ? " active" : ""}`}
+                onPointerDown={() => interaction.begin(`${tab.sessionId}:${tab.cockpitSessionId}`)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" || event.key === " ")
+                    interaction.begin(`${tab.sessionId}:${tab.cockpitSessionId}`);
                 }}
+                onClick={() => {
+                  if (interaction.commit(`${tab.sessionId}:${tab.cockpitSessionId}`, false))
+                    selectPiSession(tab.sessionId);
+                }}
+                role="tab"
+                aria-selected={tab.isActive}
+                aria-description={
+                  tab.taskProgressPercent != null
+                    ? `Task checklist progress: ${tab.taskProgressPercent}%`
+                    : undefined
+                }
+                title={`Pi Harness · ${tab.label}`}
               >
-                ×
-              </span>
-            </button>
+                {tab.taskProgressPercent != null ? (
+                  <span
+                    className="pi-session-tab-progress-fill"
+                    style={{ width: `${tab.taskProgressPercent}%` }}
+                    aria-hidden="true"
+                  />
+                ) : null}
+                <span className="pi-session-tab-main">
+                  <span className="pi-session-tab-label">
+                    <span className="pi-session-tab-status-dot" aria-hidden="true" />
+                    <span>{tab.label}</span>
+                  </span>
+                  <span className="pi-session-tab-subtitle">{tab.status}</span>
+                </span>
+                <span
+                  className="pi-session-close-button"
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`Close ${tab.label}`}
+                  title={`Close ${tab.label}`}
+                  onKeyDown={(event) => {
+                    if (event.key !== "Enter" && event.key !== " ") return;
+                    event.preventDefault();
+                    event.stopPropagation();
+                    interaction.begin(`${tab.sessionId}:${tab.cockpitSessionId}`);
+                  }}
+                  onKeyUp={(event) => {
+                    if (event.key !== "Enter" && event.key !== " ") return;
+                    event.preventDefault();
+                    event.stopPropagation();
+                    if (interaction.commit(`${tab.sessionId}:${tab.cockpitSessionId}`, true))
+                      void closePiSession(tab.sessionId);
+                  }}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    if (interaction.commit(`${tab.sessionId}:${tab.cockpitSessionId}`, true))
+                      void closePiSession(tab.sessionId);
+                  }}
+                >
+                  ×
+                </span>
+              </button>
+            </Fragment>
           ))}
         </div>
       )}

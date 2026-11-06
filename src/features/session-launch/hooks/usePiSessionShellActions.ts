@@ -146,6 +146,10 @@ export function useOpenPiSession({
           sessionId: sid,
           cockpitSessionId: null,
           label,
+          launchIdentity: options?.launchIdentity ?? {
+            role: "other",
+            epicId: shellContext?.epicId,
+          },
           ...(resumeSession ? { resumeSessionPath: resumeSession.path } : {}),
         },
       ]);

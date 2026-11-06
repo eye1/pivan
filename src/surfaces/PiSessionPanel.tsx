@@ -40,10 +40,9 @@ import {
   buildPiSessionTabViews,
   findLiveRegisteredPiTab,
   mergePiSessionTabs,
-  movePiSessionId,
-  reconcilePiSessionOrder,
+  reconcilePiSessionPlacement,
   planPiSessionClose,
-  type PiSessionInsertionEdge,
+  type PiSessionPlacementState,
   shouldAutoFocusRegisteredPiSession,
   type PiSessionTabInfo,
 } from "../features/session-launch/domain/shellModel";
@@ -68,6 +67,20 @@ function useTaskProgressByPath(workspaceSummary: RootState["workspace"]["summary
   );
 }
 
+function useSessionIdentityCatalog(workspaceSummary: RootState["workspace"]["summary"]) {
+  return useMemo(
+    () => ({
+      tasks: new Map(
+        workspaceSummary?.epics.flatMap((epic) =>
+          epic.tasks.map((task) => [task.path, { epicId: epic.id, taskId: task.id }] as const),
+        ) ?? [],
+      ),
+      epicIds: new Set(workspaceSummary?.epics.map((epic) => epic.id) ?? []),
+    }),
+    [workspaceSummary],
+  );
+}
+
 function useShellContextValue({
   tabs,
   activePiSessionId,
@@ -77,7 +90,7 @@ function useShellContextValue({
   workspaceRoot,
   openPiSession,
   selectPiSession,
-  reorderPiSession,
+  setSessionListInteraction,
   renamePiSession,
   closePiSession,
   registerHarnessHost,
@@ -95,7 +108,7 @@ function useShellContextValue({
       canOpenPiSession: Boolean(workspaceRoot),
       openPiSession,
       selectPiSession,
-      reorderPiSession,
+      setSessionListInteraction,
       renamePiSession,
       closePiSession,
       registerHarnessHost,
@@ -109,7 +122,7 @@ function useShellContextValue({
       workspaceRoot,
       openPiSession,
       selectPiSession,
-      reorderPiSession,
+      setSessionListInteraction,
       renamePiSession,
       closePiSession,
       registerHarnessHost,
@@ -196,24 +209,40 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
     () => mergePiSessionTabs(registeredPiTabs, piTabs),
     [piTabs, registeredPiTabs],
   );
-  const [piTabOrder, setPiTabOrder] = useState<string[]>([]);
-  const currentIds = useMemo(() => mergedPiTabs.map((tab) => tab.sessionId), [mergedPiTabs]);
-  const reconciledOrder = reconcilePiSessionOrder(piTabOrder, currentIds);
-  // Remember arrivals/removals before the next paint, including before the first
-  // manual move. Registration must not reclassify a pending row to the top.
-  if (reconciledOrder !== piTabOrder) setPiTabOrder(reconciledOrder);
+  const identityCatalog = useSessionIdentityCatalog(workspaceSummary);
+  const [placementControl, setPlacementControl] = useState({ held: false, release: 0 });
+  const setSessionListInteraction = useCallback((held: boolean, safeRelease = false) => {
+    setPlacementControl((previous) =>
+      previous.held === held && !safeRelease
+        ? previous
+        : { held, release: previous.release + Number(safeRelease) },
+    );
+  }, []);
+  const [placement, setPlacement] = useState<PiSessionPlacementState>({
+    rows: [],
+    removalHold: false,
+    pending: false,
+    release: 0,
+  });
+  const nextPlacement = reconcilePiSessionPlacement(
+    placement,
+    mergedPiTabs,
+    {
+      ...identityCatalog,
+      sessionsById: cockpitSessionsById,
+      contextByCockpitId: piSessionContextByCockpitId,
+    },
+    placementControl.held,
+    placementControl.release,
+  );
+  if (nextPlacement !== placement) setPlacement(nextPlacement);
   const displayedPiTabs = useMemo(() => {
     const byId = new Map(mergedPiTabs.map((tab) => [tab.sessionId, tab]));
-    return reconciledOrder.map((id) => byId.get(id)!);
-  }, [mergedPiTabs, reconciledOrder]);
-  const reorderPiSession = useCallback(
-    (movedId: string, targetId: string, edge: PiSessionInsertionEdge) => {
-      setPiTabOrder((order) =>
-        movePiSessionId(reconcilePiSessionOrder(order, currentIds), movedId, targetId, edge),
-      );
-    },
-    [currentIds],
-  );
+    return nextPlacement.rows.map((row) => ({
+      ...byId.get(row.sessionId)!,
+      groupId: row.identity.epicId,
+    }));
+  }, [mergedPiTabs, nextPlacement]);
   const creationSessionIds = useMemo(
     () =>
       new Set(
@@ -356,8 +385,9 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
 
   const selectPiSession = useCallback(
     (sessionId: string, options?: { showSession?: boolean }) => {
-      setActivePiSessionId(sessionId);
       const tab = displayedPiTabs.find((t) => t.sessionId === sessionId);
+      if (!tab) return;
+      setActivePiSessionId(sessionId);
       if (tab?.cockpitSessionId != null) {
         dispatch(userLiveSessionChanged(tab.cockpitSessionId));
       }
@@ -386,7 +416,8 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
         displayedPiTabs,
         effectiveActivePiSessionId,
       );
-      const closingCockpitSessionId = closingTab?.cockpitSessionId;
+      if (!closingTab) return;
+      const closingCockpitSessionId = closingTab.cockpitSessionId;
 
       await closeSession(responseReadinessBySessionIdRef.current.get(sessionId), {
         preserveTiming: () => flushSessionTiming(sessionId),
@@ -444,7 +475,7 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
     workspaceRoot,
     openPiSession,
     selectPiSession,
-    reorderPiSession,
+    setSessionListInteraction,
     renamePiSession,
     closePiSession,
     registerHarnessHost,
