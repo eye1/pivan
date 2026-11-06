@@ -101,7 +101,9 @@ describe("task comparison acquisition and presentation", () => {
     expect(store.getState().git.selectedDiffPath).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Uncommitted changes (1)" }));
     expect(screen.queryByTestId("comparison-content")).toBeNull();
-    expect(screen.getByRole("button", { name: "same.txt · HEAD → Index" })).toBeTruthy();
+    const stagedRow = screen.getByRole("button", { name: "same.txt · HEAD → Index" });
+    expect(stagedRow.textContent).toContain("M · Staged");
+    expect(stagedRow.textContent).not.toContain("HEAD → Index");
     fireEvent.click(screen.getByRole("button", { name: "same.txt · Index → Disk" }));
     await waitFor(() =>
       expect(readGitComparisonFile).toHaveBeenLastCalledWith(observation(), {

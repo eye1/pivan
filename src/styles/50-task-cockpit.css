@@ -697,6 +697,15 @@ button.task-inline-link {
   padding: 8px;
 }
 
+.task-cockpit-comparison-controls > button:nth-child(2),
+.task-cockpit-comparison-controls > button:nth-child(3) {
+  order: 1;
+}
+
+.task-cockpit-comparison-row .tree-meta {
+  white-space: nowrap;
+}
+
 .task-cockpit-comparison-controls button {
   padding: 5px 8px;
   border: 1px solid #52555c;

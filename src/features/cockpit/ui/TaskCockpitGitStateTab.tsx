@@ -13,6 +13,10 @@ const scopeLabels = {
   unstaged: "Index → Disk",
   untracked: "New on disk",
 };
+function rowStatus(entry: GitComparisonEntry) {
+  const localLabels = { staged: "Staged", unstaged: "Unstaged", untracked: "New" };
+  return entry.scope === "branch" ? entry.status : `${entry.status} · ${localLabels[entry.scope]}`;
+}
 function paths(entries: GitComparisonEntry[]) {
   return [...new Set(entries.map((entry) => entry.path))];
 }
@@ -177,7 +181,9 @@ export function TaskCockpitGitStateTab({
                           {observation.root.split("/").pop()}
                         </span>
                         <span className="diff-repo-summary">
-                          <span className="diff-repo-pill">{names.length} files</span>
+                          <span className="diff-repo-pill">
+                            {names.length} {names.length === 1 ? "file" : "files"}
+                          </span>
                           <span className="diff-repo-branch">
                             {observation.branch || "Detached HEAD"}
                           </span>
@@ -276,9 +282,7 @@ export function TaskCockpitGitStateTab({
                                               <span className="diff-file-dir">{dir}</span>
                                             ) : null}
                                           </span>
-                                          <span className="tree-meta">
-                                            {entry.status} · {scopeLabels[entry.scope]}
-                                          </span>
+                                          <span className="tree-meta">{rowStatus(entry)}</span>
                                         </span>
                                       </button>
                                       <button
