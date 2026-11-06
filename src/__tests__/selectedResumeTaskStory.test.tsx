@@ -197,7 +197,7 @@ describe("task-associated selected Resume through the real shell", () => {
         // real activation seam must not withhold already-recorded edit facts.
         expect(selectCockpitSessionFilesIncludingHarness(store.getState())).toHaveLength(2);
         fireEvent.click(screen.getByRole("button", { name: /^Diff/ }));
-        fireEvent.click(screen.getByRole("button", { name: "Task harness" }));
+        fireEvent.click(screen.getByRole("button", { name: "Task" }));
         fireEvent.click(screen.getByRole("button", { name: "Scratch" }));
         expect(screen.getByLabelText("Session diff files")).toHaveTextContent("checklist.md");
         expect(screen.getByLabelText("Session diff files")).toHaveTextContent("result.txt");
@@ -326,7 +326,7 @@ describe("task-associated selected Resume through the real shell", () => {
     expect(io.read).toHaveBeenCalledWith(`${taskPath}/checklist.md`);
     expect(selectCockpitSessionFilesIncludingHarness(store.getState())).toHaveLength(2);
     fireEvent.click(screen.getByRole("button", { name: /^Diff/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Task harness" }));
+    fireEvent.click(screen.getByRole("button", { name: "Task" }));
     fireEvent.click(screen.getByRole("button", { name: "Scratch" }));
     expect(screen.getByLabelText("Session diff files")).toHaveTextContent("checklist.md");
     expect(screen.getByLabelText("Session diff files")).toHaveTextContent("result.txt");

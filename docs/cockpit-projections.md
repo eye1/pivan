@@ -120,7 +120,7 @@ bounded preview/detail policies remain independent and unchanged.
 
 Diff projects captured session edits, not a complete disk or Git comparison. One
 visible-files selector drives its badge, list, edit totals and selection fallback.
-Worktree, Scratch and Task harness are independent filters; only Worktree starts
+Worktree, Scratch and Task are independent filters; only Worktree starts
 enabled. `uiPrefs.cockpitDiffFilters` is shared across Cockpit sessions for this app
 run, allows all off and is never persisted. Selected paths stay per session.
 

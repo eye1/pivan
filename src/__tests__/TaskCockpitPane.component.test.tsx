@@ -3155,7 +3155,7 @@ describe("TaskCockpitPane — with data", () => {
     fireEvent.click(diffTab);
     expect(screen.getByText(/3 captured edits across 2 files/)).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "Task harness" }));
+    fireEvent.click(screen.getByRole("button", { name: "Task" }));
     expect(diffTab.querySelector(".task-cockpit-tab-badge")?.textContent).toBe("4");
     expect(screen.getByText(/4 captured edits across 3 files/)).toBeTruthy();
   });

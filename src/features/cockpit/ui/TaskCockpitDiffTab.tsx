@@ -14,7 +14,7 @@ const CATEGORIES: { category: CockpitDiffCategory; label: string; title: string 
   { category: "scratch", label: "Scratch", title: "Captured task scratch edits" },
   {
     category: "taskHarness",
-    label: "Task harness",
+    label: "Task",
     title: "Captured workspace task and harness edits",
   },
 ];
