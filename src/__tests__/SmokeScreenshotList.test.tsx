@@ -37,6 +37,7 @@ function Surface({
     <>
       <TaskCockpitTabs
         activeTab={tab}
+        hasAssignedTask={Boolean(taskPath)}
         hasReadableTechSpec={false}
         diffBadgeCount={2}
         gitBadgeCount={3}
@@ -180,7 +181,11 @@ describe("Cockpit shared Smoke metadata", () => {
     async (missing) => {
       render(<Surface {...props} {...{ [missing]: null }} />);
       await tick(6000);
-      expect(badge()).toBeNull();
+      if (missing === "taskPath") {
+        expect(screen.queryByRole("button", { name: /^Smoke/ })).toBeNull();
+      } else {
+        expect(badge()).toBeNull();
+      }
       expect(listTaskScreenshots).not.toHaveBeenCalled();
     },
   );

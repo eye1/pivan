@@ -180,6 +180,7 @@ export function TaskCockpitPane() {
   const activeCockpitTab: CockpitTabId = resolveActiveCockpitTab(
     activeCockpitRailPanel,
     hasReadableTechSpec,
+    Boolean(cockpitTaskPath),
   );
   const cockpitAiActivityEnabledCategories = useAppSelector(
     (s: RootState) => s.uiPrefs.cockpitAiActivityEnabledCategories,
@@ -593,6 +594,7 @@ export function TaskCockpitPane() {
 
       <TaskCockpitTabs
         activeTab={activeCockpitTab}
+        hasAssignedTask={Boolean(cockpitTaskPath)}
         hasReadableTechSpec={hasReadableTechSpec}
         frictionBadgeCount={frictionEntryCount}
         smokeBadgeCount={smokeMetadata.files.length}

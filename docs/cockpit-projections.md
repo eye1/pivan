@@ -164,7 +164,13 @@ of production multi-GiB growth or prevention of every WebKit termination.
 
 ## Local smoke screenshot projection (T1180)
 
-Smoke is always available after Friction, including for empty tasks.
+Unassigned sessions show only Session, Indicators, Diff and Debug. Task-only tabs
+follow the live session's effective assignment, not Sidebar selection or catalog
+availability. An unavailable saved tab projects Session without changing saved user
+intent; the Session dock stays mounted. Assigned sessions retain the full rail, with
+Tech Spec conditional on readable content (including empty content).
+
+Smoke is available after Friction for assigned sessions, including empty tasks.
 It projects the Cockpit task identity, not Sidebar selection. Nonpersisted `uiPrefs`
 remembers a selected filename per open numeric Cockpit session, guarded by its RPC,
 workspace and task identity (T1494). User navigation writes that single owner through
