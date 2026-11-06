@@ -1,42 +1,91 @@
 import { describe, expect, it } from "vitest";
-import { describeRemoteCiIndicator } from "../features/monitoring/domain/remoteCiIndicator";
+import { describeIndicator as describeRemoteCiIndicator } from "./factories/branchHealth";
 import { branchHealth, branchCiLink } from "../features/monitoring/domain/branchHealth";
 import { branchSnapshot, protectedBranch } from "./factories/branchHealth";
+import type { BranchHealthSnapshot } from "../shared/monitoring";
 
 const view = (snapshot = branchSnapshot()) =>
-  describeRemoteCiIndicator({ snapshot, inFlight: false, lastError: null });
+  describeRemoteCiIndicator({
+    snapshot,
+    inFlight: false,
+    lastError: null,
+    now: Date.parse("2026-11-05T20:02:00Z"),
+  });
 
-describe("protected-branch indicator", () => {
-  it("counts branches, never old failed task/request totals", () => {
+describe("protected-branch current report", () => {
+  it("counts report branches, never historical task/request totals", () => {
     const snapshot = branchSnapshot();
     snapshot.failed = 999;
     expect(view(snapshot)).toMatchObject({ visible: true, label: "☁ CI ! 1", tone: "danger" });
     expect(view(snapshot).tooltip).toContain("example/source · main · Failed");
     expect(view(snapshot).tooltip).not.toContain("999");
   });
-  it("keeps distinct repositories and release branches isolated", () => {
-    const snapshot = branchSnapshot([
-      protectedBranch(),
-      protectedBranch({ branch: "release/foo" }),
-      protectedBranch({ repository: "other/source" }),
+  it("sorts severities then explicit repository and branch names independently of insertion", () => {
+    const rows = [
+      protectedBranch({ repository: "z/source", branch: "release/z" }),
+      protectedBranch({ repository: "a/source", branch: "release/z" }),
+      protectedBranch({ repository: "a/source", branch: "release/a" }),
+      protectedBranch({ branch: "unknown", state: "unavailable", failures: {} }),
+      protectedBranch({ branch: "pending", state: "pending", failures: {} }),
+      protectedBranch({ branch: "healthy", state: "passed", failures: {} }),
+    ];
+    const report = view(branchSnapshot(rows));
+    expect(report.rows.map((row) => `${row.repository}/${row.branch}`)).toEqual([
+      "a/source/release/a",
+      "a/source/release/z",
+      "z/source/release/z",
+      "example/source/unknown",
+      "example/source/pending",
+      "example/source/healthy",
     ]);
-    expect(view(snapshot).label).toBe("☁ CI ! 3");
-    expect(view(snapshot).tooltip).toContain("release/foo");
-    expect(view(snapshot).tooltip).toContain("other/source");
+    expect(view(branchSnapshot(rows.reverse())).tooltip).toBe(report.tooltip);
   });
-  it("retains actual failure during pending recovery and unavailable observation", () => {
-    expect(
-      view(branchSnapshot([protectedBranch({ state: "pending", recoveryPending: true })])).tooltip,
-    ).toContain("Recovery pending");
-    const unavailable = view(
-      branchSnapshot([protectedBranch({ state: "unavailable", error: "HTTP 403" })]),
+  it("folds more than three scoped observations without losing mixed results, times or links", () => {
+    const snapshot = branchSnapshot([protectedBranch({ state: "passed", failures: {} })]);
+    const raw = snapshot.raw as BranchHealthSnapshot;
+    for (let index = 1; index <= 5; index++) {
+      const context = { workflowId: index, event: "schedule", ref: "main", pr: null };
+      const row = protectedBranch({
+        context,
+        branch: "schedule · main",
+        state: index === 1 ? "unavailable" : index === 2 ? "pending" : "passed",
+        failures: {},
+        checkedAt: "2026-11-05T19:00:00Z",
+      });
+      if (index === 2) row.failures = protectedBranch().failures;
+      row.outcomes = {
+        [`workflow:${index}`]: {
+          scope: `workflow:${index}`,
+          state: index === 1 ? "unavailable" : index === 2 ? "pending" : "passed",
+          revision: "a".repeat(40),
+          url: `https://github.com/example/source/actions/runs/${index + 30}`,
+        },
+      };
+      raw.repositories[0].contexts[JSON.stringify([index, "schedule", "main", null])] = row;
+    }
+    raw.summary = { ...raw.summary, branches: 6, attention: 1, pending: 1, unavailable: 1 };
+    const report = view(snapshot);
+    expect(report.rows).toHaveLength(1);
+    expect(report.rows[0]).toMatchObject({
+      result: "Failed · Unavailable · Pending",
+      checkedAt: "2026-11-05T19:00:00Z",
+    });
+    expect(report.rows[0].runLinks).toHaveLength(7);
+    expect(report.label).toBe("☁ CI ! 1");
+    for (const url of report.rows[0].runLinks) expect(report.tooltip).toContain(url);
+    expect(raw.summary.branches).toBe(6); // No reinterpretation of the strict wire count.
+  });
+  it("retains adverse and pending links with unavailable precedence, without diagnostics", () => {
+    const report = view(
+      branchSnapshot([
+        protectedBranch({ state: "unavailable", recoveryPending: true, error: "HTTP403 PRIVATE" }),
+      ]),
     );
-    expect(unavailable.label).toBe("☁ CI ! 1");
-    expect(unavailable.tooltip).toContain("Unavailable · failure retained");
-    expect(unavailable.tooltip).toContain("Protected CI access unavailable");
-    expect(unavailable.tooltip).not.toContain("HTTP 403");
+    expect(report.rows[0].result).toBe("Failed · Unavailable");
+    expect(report.tooltip).not.toMatch(/HTTP403|PRIVATE|recovery|history|coverage|attempt|poll/i);
+    expect(report.rows[0].runLinks).toContain("https://github.com/example/source/actions/runs/10");
   });
-  it("makes healthy, pending, empty and unavailable details reachable without claiming empty passed", () => {
+  it("keeps healthy, pending, empty and unavailable reachable without empty green", () => {
     const passed = protectedBranch({ state: "passed", failures: {} });
     expect(view(branchSnapshot([passed]))).toMatchObject({
       visible: true,
@@ -44,10 +93,10 @@ describe("protected-branch indicator", () => {
       tone: "success",
     });
     expect(view(branchSnapshot([{ ...passed, state: "pending" }])).label).toBe("☁ CI …");
-    expect(view(branchSnapshot([])).summary).toBe("Not monitoring any repositories");
+    expect(view(branchSnapshot([])).summary).toBe("No current CI");
     expect(view(branchSnapshot([{ ...passed, state: "unavailable" }])).tone).toBe("unknown");
   });
-  it("rejects legacy/unknown versions and malformed rows instead of inferring green", () => {
+  it("rejects malformed or incompatible facts rather than inferring green", () => {
     for (const raw of [
       { items: [], failed: 0 },
       { schemaVersion: 99 },
@@ -58,21 +107,38 @@ describe("protected-branch indicator", () => {
     ]) {
       const snapshot = { ...branchSnapshot(), raw };
       expect(branchHealth(snapshot)).toBeNull();
-      expect(view(snapshot).tone).toBe("danger");
-      expect(view(snapshot).tooltip).toContain("Protected CI verification incomplete");
+      expect(view(snapshot)).toMatchObject({
+        tone: "danger",
+        tooltip: "Protected CI unavailable",
+        rows: [],
+      });
     }
   });
-  it("shows monitoring errors with retained branch facts and only safe actual links", () => {
+  it("keeps transport errors internal and only safe actual run links", () => {
     const result = describeRemoteCiIndicator({
       snapshot: branchSnapshot(),
       inFlight: false,
       lastError: "listen failed",
     });
-    expect(result.tooltip).toContain("Protected CI verification incomplete");
     expect(result.error).toBe("listen failed");
     expect(result.tooltip).not.toContain("listen failed");
-    expect(result.tooltip).toContain("example/source");
+    expect(result.rows[0].result).toBe("Failed · Unavailable");
     expect(branchCiLink("javascript:alert(1)")).toBeUndefined();
     expect(branchCiLink("https://github.com/example/source/actions/runs/10")).toBeDefined();
+  });
+  it.each([
+    undefined,
+    "bad",
+    "2026-11-06T20:00:00Z",
+    "2026-11-05",
+    "2026-02-30T20:00:00Z",
+    "2026-11-04T24:00:00Z",
+  ])("never invents a check time from %s or attemptedAt", (checkedAt) => {
+    const report = view(
+      branchSnapshot([protectedBranch({ checkedAt, attemptedAt: "2026-11-05T20:01:00Z" })]),
+    );
+    expect(report.rows[0].checkedAt).toBeNull();
+    expect(report.tooltip).toContain("Last checked: —");
+    expect(report.tooltip).not.toContain("20:01:00");
   });
 });

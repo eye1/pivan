@@ -36,6 +36,59 @@ import {
   getMemoryDiagnosticOwnershipStats,
 } from "../lib/memoryDiagnosticExport";
 
+async function captureProtectedReport(expectedInstance: string): Promise<DevBridgeResult> {
+  if (!import.meta.env.DEV) return fail("Protected report smoke is development-only");
+  const about = await getAboutInfo();
+  if (
+    !expectedInstance ||
+    about.devInstanceId !== expectedInstance ||
+    about.buildMode !== "development"
+  )
+    return fail("Protected report smoke instance mismatch");
+  const report = document.querySelector<HTMLElement>(".remote-ci-details");
+  const button = report
+    ?.closest('[role="dialog"]')
+    ?.querySelector<HTMLButtonElement>(".status-details-footer .status-details-copy-btn");
+  if (!report || !button) return fail("Open the current Remote CI report before copying");
+  const original = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+  let clipboard: string | null = null;
+  try {
+    // One explicit synthetic Copy; no native clipboard reads/writes or private history.
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        writeText: async (text: string) => {
+          clipboard = text;
+        },
+      },
+    });
+    button.click();
+    await Promise.resolve();
+    return {
+      ok: clipboard !== null,
+      interaction: "synthetic Copy owner with intercepted writeText; not native clipboard",
+      clipboard,
+      text: report.textContent,
+      attributes: Array.from(report.querySelectorAll("*")).flatMap((node) =>
+        Array.from(node.attributes).map((attribute) => [attribute.name, attribute.value]),
+      ),
+      collapsedLists: report.querySelectorAll("details").length,
+      aria: document.querySelector(".workspace-ci-indicator--remote")?.getAttribute("aria-label"),
+      rows: Array.from(report.querySelectorAll<HTMLElement>(".remote-ci-branch")).map((row) => ({
+        repository: row.querySelector("strong")?.textContent,
+        branchResult: row.children[1]?.textContent,
+        checkedAt: row.querySelector("time")?.getAttribute("datetime") ?? null,
+        links: Array.from(row.querySelectorAll("a")).map((link) => link.href),
+        width: row.getBoundingClientRect().width,
+        scrollWidth: row.scrollWidth,
+      })),
+    };
+  } finally {
+    if (original) Object.defineProperty(navigator, "clipboard", original);
+    else Reflect.deleteProperty(navigator, "clipboard");
+  }
+}
+
 const DEFAULT_WAIT_TIMEOUT_MS = 5_000;
 const WAIT_POLL_MS = 50;
 
@@ -596,6 +649,8 @@ export function useDevBridge() {
             : fail("Scheduler smoke is development-only and requires a known storage scenario");
         case "git-background-smoke":
           return handleGitBackgroundSmoke(command, store, dispatch);
+        case "protected-report-smoke":
+          return captureProtectedReport(command.expectedInstance);
         case "get-state":
           return {
             ok: true,

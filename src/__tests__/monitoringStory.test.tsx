@@ -153,13 +153,13 @@ it("protects connected network errors, independent CI recovery and workspace dis
   expect(screen.getByText("CI —")).toBeInTheDocument();
   const remoteStatus = screen.getByText("☁ CI ! 1").closest("[role='status']")!;
   expect(remoteStatus).toHaveClass("workspace-ci-indicator--danger");
-  expect(remoteStatus.getAttribute("aria-label")).toContain("coverage incomplete");
+  expect(remoteStatus.getAttribute("aria-label")).toContain("Unavailable");
   expect(remoteStatus.getAttribute("aria-label")).not.toContain("remote check failed");
   openIndicatorDetails(remoteStatus);
   expect(screen.getByRole("dialog")).toHaveTextContent("example/source");
-  expect(screen.getByRole("dialog")).toHaveTextContent("main · Unavailable · failure retained");
-  expect(screen.getByRole("dialog")).toHaveTextContent("Protected CI verification incomplete");
-  expect(screen.getByRole("link", { name: "Optional tests" })).toHaveAttribute(
+  expect(screen.getByRole("dialog")).toHaveTextContent("main · Failed · Unavailable");
+  expect(screen.getByRole("dialog")).not.toHaveTextContent("remote check failed");
+  expect(screen.getByRole("link", { name: "Run" })).toHaveAttribute(
     "href",
     "https://github.com/example/source/actions/runs/10",
   );

@@ -53,6 +53,7 @@ export type DevBridgeCommand = RequestFields &
         enabled?: boolean;
       }
     | { type: "scheduler-smoke"; storageScenario?: StorageSmokeScenario }
+    | { type: "protected-report-smoke"; expectedInstance: string }
     | { type: "get-state" }
     | { type: "get-window-bounds" }
     | {

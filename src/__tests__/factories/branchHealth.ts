@@ -8,6 +8,17 @@ import type {
   RemoteCiMonitorSnapshot,
 } from "../../shared/monitoring";
 
+import { describeRemoteCiIndicator } from "../../features/monitoring/domain/remoteCiIndicator";
+
+export function describeIndicator(
+  input: Omit<Parameters<typeof describeRemoteCiIndicator>[0], "time"> & { now?: number },
+) {
+  return describeRemoteCiIndicator({
+    ...input,
+    time: { now: input.now ?? Date.parse("2026-11-05T20:02:00Z"), parse: Date.parse },
+  });
+}
+
 export function protectedBranch(overrides: Partial<ProtectedBranchCi> = {}): ProtectedBranchCi {
   const row: ProtectedBranchCi = {
     repository: "example/source",

@@ -70,9 +70,9 @@ describe.each(["Session"] as const)("%s measurement placement", (kind) => {
         execution,
       ),
     );
-    expect(labels()).toEqual(["Executing 15s", "Live ~36 tok/s", "First 2.0s"]);
+    expect(labels()).toEqual(["Executing 15s", "Live 36 tok/s", "First 2.0s"]);
     act(() => vi.advanceTimersByTime(1000));
-    expect(labels()).toEqual(["Executing 16s", "Live ~26 tok/s", "First 2.0s"]);
+    expect(labels()).toEqual(["Executing 16s", "Live 26 tok/s", "First 2.0s"]);
     rerender(surface(kind, observation, { toolId: "two", name: "read", startedAt: 98_000 }));
     expect(labels()).toEqual(["Executing 3s"]);
     rerender(surface(kind, observation, null));
@@ -143,7 +143,7 @@ describe.each(["Session"] as const)("%s measurement placement", (kind) => {
         expect(screen.queryByText("Live —")).toBeNull();
         const signal =
           phase === "streaming"
-            ? /Live ~/
+            ? /Live /
             : phase === "retrying"
               ? "Retrying"
               : phase === "compacting"
@@ -217,7 +217,7 @@ describe.each(["Session"] as const)("%s measurement placement", (kind) => {
       expect(group.textContent).not.toContain("Live —");
       expect(group.textContent).not.toContain("Gap");
       if (phase === "streaming") {
-        expect(group.textContent).toContain("Live ~");
+        expect(group.textContent).toContain("Live ");
         expect(group.textContent).not.toContain("Last ");
       } else {
         expect(group.textContent).not.toContain("Live ");
@@ -235,7 +235,7 @@ describe.each(["Session"] as const)("%s measurement placement", (kind) => {
 it("does not transfer an open disclosure to another signal and preserves focus/Escape", () => {
   const observation = { measurement: measurementFixture(), receivedAt: Date.now() };
   const { rerender } = render(surface("Session", observation));
-  const live = screen.getByText("Live ~36 tok/s");
+  const live = screen.getByText("Live 36 tok/s");
   live.closest("details")!.open = true;
   rerender(
     surface("Session", {

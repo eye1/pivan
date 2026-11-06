@@ -342,7 +342,7 @@ describe("connected response measurements", () => {
       ),
     );
     const bar = document.querySelector(".pi-status-bar");
-    expect(bar?.textContent).toContain("Live ~36 tok/s");
+    expect(bar?.textContent).toContain("Live 36 tok/s");
     expect(bar?.textContent).not.toContain("Last ");
     expect(bar?.textContent).toContain("First 2.0s");
     expect(bar?.querySelector(".pi-status-primary .pi-response-measurements")).toBeTruthy();
@@ -376,7 +376,7 @@ describe("connected response measurements", () => {
       );
       expect(bar?.textContent).not.toContain("Live —");
       if (phase === "streaming") {
-        expect(bar?.textContent).toContain("Live ~36 tok/s");
+        expect(bar?.textContent).toContain("Live 36 tok/s");
         expect(bar?.textContent).not.toContain("Last ");
       } else {
         expect(bar?.textContent).not.toContain("Live ");

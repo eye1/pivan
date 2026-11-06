@@ -120,6 +120,25 @@ describe("matched non-thinking Output sample", () => {
     ).toBe(0);
   });
 
+  it.each([
+    [0, "0"],
+    [4, "0"],
+    [5, "1"],
+    [1014, "101"],
+    [1015, "102"],
+    [1016, "102"],
+    [10000, "1000"],
+  ])("rounds the rendered Output for %i tokens without changing its sample", (tokens, expected) => {
+    const measurement = {
+      ...model(),
+      modelOutput: { ...model().modelOutput!, finalizedTokens: tokens },
+    };
+    const input = { timing: matched(), measurement };
+    expect(sampleTimingPresentation(input, 100000).outputRate).toBe(tokens / 10);
+    render(<CockpitCallStatistics timing={input.timing} timingPresentation={{ measurement }} />);
+    expect(value("Output")).toBe(`${expected} tok/s`);
+  });
+
   it("freezes tokens and denominator together under parent renders, disclosure, finalization and hidden catchup", () => {
     const phase = matched();
     const draw = (tokens: number, finalized = false) => (
@@ -140,19 +159,19 @@ describe("matched non-thinking Output sample", () => {
       />
     );
     const view = render(draw(90));
-    expect(value("Output")).toBe("~12.0 tok/s");
+    expect(value("Output")).toBe("12 tok/s");
     advance(1000);
     view.rerender(draw(210));
-    expect(value("Output")).toBe("~12.0 tok/s");
+    expect(value("Output")).toBe("12 tok/s");
     advance(9000);
     expect(value("Model stream")).toBe("20s");
-    expect(value("Output")).toBe("~12.0 tok/s"); // 240 / 20, latest numerator only at shared refresh.
+    expect(value("Output")).toBe("12 tok/s"); // 240 / 20, latest numerator only at shared refresh.
     fireEvent.focus(screen.getByText("Model stream").parentElement!);
     advance(10000);
     view.rerender(draw(300));
-    expect(value("Output")).toBe("~12.0 tok/s");
+    expect(value("Output")).toBe("12 tok/s");
     view.rerender(draw(300, true));
-    expect(value("Output")).toBe("~10.0 tok/s"); // Final replaces active, never adds both.
+    expect(value("Output")).toBe("10 tok/s"); // Final replaces active, never adds both.
     expect(screen.getByRole("tooltip")).toHaveTextContent("30s");
     expect(screen.queryByText(/Last/)).toBeNull();
   });

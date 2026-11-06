@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { describeRemoteCiIndicator } from "../features/monitoring/domain/remoteCiIndicator";
+import { describeIndicator as describeRemoteCiIndicator } from "./factories/branchHealth";
 import { RemoteCiIndicator } from "../features/monitoring/ui/RemoteCiIndicator";
 import { openIndicatorDetails } from "./test-utils";
 import { branchSnapshot, protectedBranch } from "./factories/branchHealth";
@@ -32,7 +32,7 @@ describe("historical task CI is not active branch health", () => {
     expect(screen.queryByText("receipt-less-feature")).toBeNull();
     expect(screen.queryByRole("button", { name: /repair|start|merge/i })).toBeNull();
   });
-  it("shows later pending recovery and monitoring diagnostics without claiming success", () => {
+  it("keeps pending and failure results unavailable without diagnostic prose or false success", () => {
     const snapshot = branchSnapshot([protectedBranch({ state: "pending", recoveryPending: true })]);
     const result = describeRemoteCiIndicator({
       snapshot,
@@ -40,10 +40,10 @@ describe("historical task CI is not active branch health", () => {
       lastError: "provider unavailable",
     });
     expect(result.label).toBe("☁ CI ! 1");
-    expect(result.tooltip).toContain("Unavailable · failure retained");
+    expect(result.tooltip).toContain("Failed · Unavailable · Pending");
     expect(result.tooltip).not.toContain("Recovery pending");
     expect(result.error).toBe("provider unavailable"); // Original diagnostic remains a fact.
-    expect(result.tooltip).toContain("Protected CI verification incomplete");
+    expect(result.tooltip).toContain("Protected CI failed · Unavailable");
     expect(result.tooltip).not.toContain("provider unavailable");
   });
 });

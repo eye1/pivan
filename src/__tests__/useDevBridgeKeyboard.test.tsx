@@ -1,4 +1,7 @@
-import { act, cleanup, renderHook } from "@testing-library/react";
+import { act, cleanup, render, renderHook, screen } from "@testing-library/react";
+import { RemoteCiIndicator } from "../features/monitoring/ui/RemoteCiIndicator";
+import { branchSnapshot } from "./factories/branchHealth";
+import { openIndicatorDetails } from "./test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { onDevBridgeCommand, type DevBridgeCommand } from "../services/devBridgeEvents";
 import { useDevBridge } from "../hooks/useDevBridge";
@@ -52,6 +55,39 @@ afterEach(() => {
 });
 
 describe("full bridge keyboard commands", () => {
+  it("captures the actual current-report Copy owner and DOM without touching native clipboard", async () => {
+    const clipboard = { writeText: vi.fn(), readText: vi.fn() };
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: clipboard });
+    vi.mocked(getAboutInfo).mockResolvedValue({
+      buildMode: "development",
+      devInstanceId: "fixture",
+    } as Awaited<ReturnType<typeof getAboutInfo>>);
+    render(<RemoteCiIndicator snapshot={branchSnapshot()} inFlight={false} lastError={null} />);
+    expect(
+      await command({ type: "protected-report-smoke", expectedInstance: "foreign" }),
+    ).toMatchObject({ ok: false });
+    expect(
+      await command({ type: "protected-report-smoke", expectedInstance: "fixture" }),
+    ).toMatchObject({ ok: false });
+    openIndicatorDetails(screen.getByRole("status"));
+    const result = await command({ type: "protected-report-smoke", expectedInstance: "fixture" });
+    expect(result.ok).toBe(true);
+    expect(result.clipboard).toContain("example/source · main · Failed");
+    expect(result.rows).toHaveLength(1);
+    expect(result.rows[0].links).toEqual(["https://github.com/example/source/actions/runs/10"]);
+    expect(navigator.clipboard).toBe(clipboard);
+    expect(clipboard.writeText).not.toHaveBeenCalled();
+    expect(clipboard.readText).not.toHaveBeenCalled();
+    vi.stubEnv("DEV", false);
+    try {
+      expect(
+        await command({ type: "protected-report-smoke", expectedInstance: "fixture" }),
+      ).toMatchObject({ ok: false });
+    } finally {
+      vi.unstubAllEnvs();
+      Reflect.deleteProperty(navigator, "clipboard");
+    }
+  });
   it("observes frames without DOM/application/window effects, refuses overlap, and cancels on teardown", async () => {
     const identity = {
       pid: 42,

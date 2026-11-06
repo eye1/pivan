@@ -115,6 +115,40 @@ fn native_task_selection_events_and_na_validate_the_actual_source_helper_wire() 
 }
 
 #[test]
+fn native_current_report_isolates_invalid_selection_and_preserves_large_history() {
+    let root = source_fixture_mode(Some("--current-report"));
+    let state_path = root.path().join(".git/pivan-branch-health/state.json");
+    let original: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&state_path).unwrap()).unwrap();
+    let contexts = &original["repositories"]["codexa-bh/ai-garmin-trainer"]["contexts"];
+    assert_eq!(contexts.as_object().unwrap().len(), 196);
+    let mut observed = query_remote_ci_monitor_snapshot(request(root.path()));
+    for _ in 0..3 {
+        observed = query_remote_ci_monitor_snapshot(request(root.path()));
+    }
+    assert_eq!(
+        observed.raw["summary"]["activeRepositories"], 5,
+        "{observed:?}"
+    );
+    assert_eq!(observed.raw["summary"]["attention"], 0);
+    assert_eq!(observed.raw["selectionIncomplete"], true);
+    let repos = observed.raw["repositories"].as_array().unwrap();
+    let archival = repos
+        .iter()
+        .find(|repo| repo["repository"] == "example/archival")
+        .unwrap();
+    assert_eq!(archival["eligibility"]["state"], "inactive");
+    let source = repos
+        .iter()
+        .find(|repo| repo["repository"] == "codexa-bh/ai-garmin-trainer")
+        .unwrap();
+    for (key, value) in contexts.as_object().unwrap() {
+        assert_eq!(&source["contexts"][key], value);
+    }
+    assert_eq!(source["branches"]["main"]["state"], "passed");
+}
+
+#[test]
 fn native_combined_correction_excludes_seven_legacy_failures_and_preserves_one_real_failure() {
     let root = source_fixture_mode(Some("--correction"));
     let state_path = root.path().join(".git/pivan-branch-health/state.json");

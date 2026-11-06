@@ -279,7 +279,7 @@ export function responseMeasurementLabels(observation: PiResponseObservation, no
         : null;
     if (rate !== null) {
       labels.push({
-        text: `Live ~${rate.toFixed(0)} tok/s`,
+        text: `Live ${Math.round(rate)} tok/s`,
         title: "Approximate text speed over five seconds of text-stream time.",
         detail:
           "Approximate text tokens, offline cl100k BPE; recent five seconds inside text start/end boundaries, including the first-chunk wait. Thinking and tools are excluded. Native receipt observation, not provider compute speed.",
