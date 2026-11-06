@@ -379,6 +379,7 @@
         "src/features/monitoring/domain/localHarnessCheckDiagnostics.ts",
         "src/features/monitoring/domain/localHarnessCheckSummary.ts",
         "src/features/monitoring/domain/remoteCiIndicator.ts",
+        "src/features/monitoring/domain/remoteCiFreshness.ts",
         "src/features/monitoring/domain/remoteCiMonitorPolicy.ts",
         "src/features/monitoring/domain/workspaceCiIndicator.ts",
         "src/features/monitoring/domain/workspaceInput.ts",

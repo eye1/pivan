@@ -23,6 +23,7 @@ def queued(tmp_path, monkeypatch):
     task = tmp_path / "epics/E0005-fixture/T1230-fixture"
     task.mkdir(parents=True)
     path = task / "kanban.json"
+    (task / "checklist.md").write_text("## Status: 🟡 In progress\n")
     request = mod.build_request(kanban_path=path, owner="example", name="fixture", repo_label="fixture",
         kind="feature", workflow={"name": "CI", "path": None, "id": None}, required_checks=[],
         target_branch="feature", target_ref="refs/heads/feature", required_sha="a" * 40,
@@ -53,6 +54,8 @@ def observe_inert_records(root):
             return {"id": 1, "full_name": "example/fixture"}
         if endpoint.startswith("repos/example/fixture/branches?"):
             return []  # Explicitly no protected branches; not a passing CI result.
+        if endpoint.startswith("repos/example/fixture/actions/runs?"):
+            return {"total_count": 0, "workflow_runs": []}
         raise AssertionError("unexpected provider query: " + endpoint)
     provider = Provider(query)
     with patch.object(branch_health, "Provider", return_value=provider):
@@ -105,7 +108,7 @@ def test_every_old_record_inert_after_restart_or_direct_execution(queued, versio
     for _ in range(2):
         with pytest.raises(RuntimeError, match="retired"): execute(queued)
         report = observe_inert_records(queued[0].parents[3])
-        assert "delegations" not in report and report["schemaVersion"] == 1
+        assert "delegations" not in report and report["schemaVersion"] == 2
         assert report["summary"]["attention"] == report["summary"]["branches"] == 0
     assert queued[0].read_bytes() == before
 

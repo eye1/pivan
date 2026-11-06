@@ -503,6 +503,14 @@ button.harness-divergence-indicator--repair:focus-visible {
   margin: 5px 0;
 }
 
+.remote-ci-details details {
+  flex-shrink: 0;
+}
+
+.remote-ci-details details:not([open]) > :not(summary) {
+  display: none;
+}
+
 .remote-ci-branch + .remote-ci-branch {
   margin-top: 10px;
 }

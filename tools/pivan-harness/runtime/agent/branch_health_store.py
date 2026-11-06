@@ -34,7 +34,7 @@ def outcomes(value, state=None, expected_revision=None):
 
 
 def validate(value, workspace):
-    require(isinstance(value, dict) and type(value.get("schemaVersion")) is int and value["schemaVersion"] == 1,
+    require(isinstance(value, dict) and type(value.get("schemaVersion")) is int and value["schemaVersion"] in {1, 2},
             "unsupported branch-health store version; retain original state")
     require(value.get("workspace") == str(workspace), "branch-health workspace identity mismatch")
     require(type(value.get("generation")) is int and value["generation"] >= 0,
@@ -43,6 +43,16 @@ def validate(value, workspace):
         require(isinstance(value.get(name), dict), "invalid branch-health " + name)
     require(all(type(value.get(key, 0)) is int and value.get(key, 0) >= 0 for key in ("cursor", "taskCursor")),
             "invalid branch-health continuation cursor")
+    require(type(value.get("referenceCursor", 0)) is int and value.get("referenceCursor", 0) >= 0
+            and isinstance(value.get("taskReferences", {}), dict), "invalid task reference continuation")
+    for reference in value.get("taskReferences", {}).values():
+        require(isinstance(reference, dict) and isinstance(reference.get("taskPath"), str)
+                and reference.get("status") in {"🟡 Not started", "🟡 In progress", "🔴 Blocked", "🔵 Proposed", "✅ Done", "❌ Cancelled"}
+                and (reference.get("closedAt") is None or isinstance(reference["closedAt"], str))
+                and isinstance(reference.get("repositories"), list)
+                and all(isinstance(pair, list) and len(pair) == 2 and isinstance(pair[0], str)
+                        and (pair[1] is None or isinstance(pair[1], str)) for pair in reference["repositories"]),
+                "invalid task reference facts")
     seen_aliases = set(value["repositories"])
     for key, repo in value["repositories"].items():
         require(isinstance(repo, dict) and repo.get("repository") == key
@@ -56,9 +66,23 @@ def validate(value, workspace):
                 and len(aliases) == len(set(aliases)) and not seen_aliases.intersection(aliases),
                 "invalid or contradictory branch-health repository aliases")
         seen_aliases.update(aliases)
-        for branch, row in repo["branches"].items():
-            require(isinstance(row, dict) and row.get("branch") == branch and row.get("repository") == key
-                    and isinstance(row.get("state"), str) and row["state"] in {"pending", "passed", "failed", "unavailable"}
+        eligibility = repo.get("eligibility")
+        require(eligibility is None or (isinstance(eligibility, dict) and eligibility.get("state") in {"active", "inactive", "unknown"}
+                and isinstance(eligibility.get("checkedAt"), str) and isinstance(eligibility.get("references"), list)
+                and all(isinstance(ref, dict) and isinstance(ref.get("taskPath"), str)
+                        and isinstance(ref.get("status"), str) and (ref.get("closedAt") is None or isinstance(ref["closedAt"], str))
+                        for ref in eligibility["references"])), "invalid task eligibility")
+        require(isinstance(repo.get("contexts", {}), dict), "invalid event contexts")
+        for branch, row in [*repo["branches"].items(), *repo.get("contexts", {}).items()]:
+            event = branch in repo.get("contexts", {})
+            require(not event or (isinstance(row.get("context"), dict) and isinstance(row.get("current", True), bool)
+                    and type(row["context"].get("workflowId")) is int and row["context"]["workflowId"] > 0
+                    and all(isinstance(row["context"].get(field), str) and row["context"][field] for field in ("event", "ref"))
+                    and (row["context"].get("pr") is None or (type(row["context"]["pr"]) is int and row["context"]["pr"] > 0))
+                    and json.dumps([row["context"][field] for field in ("workflowId", "event", "ref", "pr")], separators=(",", ":")) == branch),
+                    "invalid independent event context")
+            require(isinstance(row, dict) and (event or row.get("branch") == branch) and row.get("repository") == key
+                    and isinstance(row.get("state"), str) and row["state"] in {"pending", "passed", "failed", "unavailable", "not-configured"}
                     and (row.get("revision") is None or bool(re.fullmatch(r"[a-f0-9]{40}", str(row["revision"]))))
                     and (row["state"] not in {"passed", "failed"} or isinstance(row.get("revision"), str))
                     and outcomes(row.get("failures"), "failed")
@@ -66,6 +90,11 @@ def validate(value, workspace):
                     and ("settled" not in row or outcomes(row["settled"], "passed"))
                     and isinstance(row.get("history"), list) and all(outcome(item) for item in row["history"]),
                     "invalid branch-health branch")
+            require(not (event and row.get("current") is False and row["failures"]), "unresolved event cannot be excluded from current scope")
+            require(row["state"] != "not-configured" or (not event and not row["failures"] and not row.get("outcomes")
+                    and not row.get("error") and isinstance(row.get("configuration"), dict)
+                    and row["configuration"].get("hostedCi") is False and row["configuration"].get("repository") == key
+                    and row["configuration"].get("base") == branch), "invalid no-CI scope")
             require(row["state"] != "passed" or (row.get("outcomes") and not row["failures"]
                     and not row.get("error") and outcomes(row["outcomes"], "passed", row["revision"])),
                     "passing branch has no complete applicable proof")
@@ -134,7 +163,7 @@ class Store:
             require((current.st_dev, current.st_ino) == (os.fstat(child).st_dev, os.fstat(child).st_ino),
                     "branch-health store directory replaced")
             if created:
-                initial = {"schemaVersion": 1, "workspace": str(self.workspace), "generation": 0,
+                initial = {"schemaVersion": 2, "workspace": str(self.workspace), "generation": 0,
                            "workspaceIdentity": self.workspace_identity,
                            "seeded": False, "cursor": 0, "repositories": {}, "tasks": {}}
                 self.publish(child, initial)
@@ -159,6 +188,9 @@ class Store:
         value = validate(json.loads(raw), self.workspace)
         require(value.get("workspaceIdentity") == self.workspace_identity,
                 "branch-health workspace generation replaced")
+        # Validated v1 facts are retained verbatim; only the derived store's
+        # version changes on its next normal atomic write. Old participants refuse.
+        value["schemaVersion"] = 2
         return value
 
     @contextmanager

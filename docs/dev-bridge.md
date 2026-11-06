@@ -269,6 +269,21 @@ from lifecycle/history. Inspect current captures and retain source/receipt/About
 store proof. This proves the controlled helper/native/dev-app path, not actual GitHub,
 trusted native input, installed adoption or live incident repair.
 
+T1639 adds `setup <fresh-root> --task-scoped` to that same driver, not a second
+fixture framework. It creates synthetic open/recent/expired references, an eligible
+404, exact committed primary/main no-CI setup, unknown/no-runs setup and independent
+schedule/manual/PR/PR-target scopes. Use `provider-state` failure/recovered to check
+independent recovery. An optional zoned `provider-time` file controls only the
+synthetic observation clock: advancing it beyond the original task's real Closed at
+plus 72h must retain unresolved links under inactive evidence, not poll/recover them.
+Never change original packet/catalog bytes during observation; compare hashes.
+Leave real wall time advancing to inspect relative labels without changing exact
+provider times, use the existing keyboard/Copy/Escape controls, and inspect expanded
+scrolled captures for overlap/readability. A fresh default fixture with recovered
+provider state proves the always-reachable healthy widget. Source helper/native
+fixtures and fake-clock regressions separately prove finite-result/clock cleanup
+boundaries; no fixture result proves real GitHub, trusted input or installed adoption.
+
 #### Deterministic owning Remote CI Repair (T1545)
 
 Use the fixed source-only `--rpc-fixture remote-ci-repair` with `--source-harness`.

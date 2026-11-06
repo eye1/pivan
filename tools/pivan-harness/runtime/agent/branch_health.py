@@ -11,9 +11,12 @@ from pathlib import Path
 import re
 import stat
 import time
+from urllib.parse import quote
 
 from branch_health_provider import PROVIDER_ERRORS, Provider, instant, repository_name
 from branch_health_store import Store, require
+from branch_health_references import no_ci, reconcile
+from branch_health_events import observe_events
 
 
 def now_iso():
@@ -37,7 +40,7 @@ def enroll(value, repository, association=None):
     requested = repository_name(repository)
     name = next((key for key, repo in value["repositories"].items() if requested in repo.get("aliases", [])), requested)
     value["repositories"].setdefault(name, {"repository": name, "providerId": None,
-                                           "branches": {}, "cursor": 0, "error": "Protected-branch discovery not observed yet"})
+                                           "branches": {}, "contexts": {}, "cursor": 0, "error": "Protected-branch discovery not observed yet"})
     if association:
         if association.get("prUrl"):
             urls = {f"https://github.com/{repo}/pull/{association.get('pr')}"
@@ -165,25 +168,38 @@ def seed(workspace, value):
 def branch_result(repository, branch, previous, observed, provider, now):
     row = {"repository": repository, "branch": branch, "state": "unavailable", "revision": None,
            "failures": {}, "history": [], **copy.deepcopy(previous), **observed,
-           "checkedAt": now, "error": observed.get("error"), "detached": False}
+           "attemptedAt": now, "error": observed.get("error"), "detached": False}
+    if not observed.get("error"):
+        row["checkedAt"] = now
+    needs_inclusion = not row.get("context", {}).get("pr")
+    def includes(older, newer):
+        # PR event recovery reports only the later same-PR event, never delivery
+        # or branch ancestry (pull_request_target revisions have different meaning).
+        return not needs_inclusion or provider.includes(repository, older, newer)
     failures = row["failures"]
     settled = row.setdefault("settled", {})
     for scope, adverse in observed.get("priorFailures", {}).items():
+        current_outcome = observed.get("outcomes", {}).get(scope, {})
+        if current_outcome.get("state") == "failed" and all(
+                current_outcome.get(key) == adverse.get(key) for key in ("revision", "runId", "attempt")):
+            continue  # One manifest/detail identity is not a superseded historical failure.
         current = failures.get(scope)
         success = settled.get(scope)
         covered = bool(success and success.get("createdAt") and adverse.get("createdAt")
                        and instant(success["createdAt"]) > instant(adverse["createdAt"])
-                       and provider.includes(repository, adverse["revision"], success["revision"]))
+                       and includes(adverse["revision"], success["revision"]))
         already_recovered = covered or any(item.get("disposition") == "recovered"
             and all(item.get(key) == adverse.get(key) for key in ("scope", "revision", "runId", "attempt"))
             for item in row["history"])
         if not already_recovered and (current is None or instant(adverse["createdAt"]) > instant(current["createdAt"])):
+            if current:
+                row["history"].append({**current, "disposition": "superseded-adverse"})
             failures[scope] = copy.deepcopy(adverse)
     row.pop("priorFailures", None)
     for scope, outcome in observed["outcomes"].items():
         before = failures.get(scope)
         if before and before["revision"] != outcome["revision"]:
-            require(provider.includes(repository, before["revision"], outcome["revision"]),
+            require(includes(before["revision"], outcome["revision"]),
                     "Branch revision order unavailable after force push; original failure retained")
         if before and before.get("runId") == outcome.get("runId") and before.get("runId"):
             require(outcome.get("attempt", 0) >= before.get("attempt", 0),
@@ -206,7 +222,7 @@ def branch_result(repository, branch, previous, observed, provider, now):
             else:
                 newer = bool(before.get("createdAt") and outcome.get("createdAt")
                              and instant(outcome["createdAt"]) > instant(before["createdAt"]))
-            if newer and provider.includes(repository, before["revision"], outcome["revision"]):
+            if newer and includes(before["revision"], outcome["revision"]):
                 row["history"].extend([{**before, "disposition": "recovered"},
                                        {**outcome, "disposition": "recovery"}])
                 del failures[scope]
@@ -227,8 +243,10 @@ def branch_result(repository, branch, previous, observed, provider, now):
 
 def unavailable_repository(repo, error):
     repo["error"] = str(error)[:500]
-    for row in repo["branches"].values():
+    for row in [*repo["branches"].values(), *repo.get("contexts", {}).values()]:
         row.update(state="unavailable", recoveryPending=False, error=repo["error"])
+        if repo.get("attemptedAt"):
+            row["attemptedAt"] = repo["attemptedAt"]
 
 
 def canonical_enrollment(value, name, identity):
@@ -237,16 +255,17 @@ def canonical_enrollment(value, name, identity):
     if canonical == name:
         return name
     target = value["repositories"].get(canonical)
-    require(not repo["branches"] or repo.get("providerId") == provider_id,
+    require(not (repo["branches"] or repo.get("contexts")) or repo.get("providerId") == provider_id,
             "Repository alias lacks original provider identity; evidence retained")
     require(target is None or target.get("providerId") in (None, provider_id),
             "Canonical repository identity changed; evidence retained")
-    require(not (repo["branches"] and target and target["branches"]),
+    require(not ((repo["branches"] or repo.get("contexts")) and target and (target["branches"] or target.get("contexts"))),
             "Canonical repository has independent observed contexts; evidence retained unavailable")
-    combined = copy.deepcopy(repo if repo["branches"] or target is None else target)
+    combined = copy.deepcopy(repo if repo["branches"] or repo.get("contexts") or target is None else target)
     combined.update(repository=canonical, providerId=provider_id,
                     aliases=sorted((set(repo.get("aliases", [])) | set((target or {}).get("aliases", [])) | {name}) - {canonical}))
-    for row in combined["branches"].values():
+    combined["eligibility"] = repo.get("eligibility", combined.get("eligibility"))
+    for row in [*combined["branches"].values(), *combined.get("contexts", {}).values()]:
         row["repository"] = canonical  # Same positively bound numeric provider entity; original receipts stay intact.
     value["repositories"][canonical] = combined
     del value["repositories"][name]
@@ -256,16 +275,26 @@ def canonical_enrollment(value, name, identity):
     return canonical
 
 
-def observe_repository(repository, repo, provider, now, identity=None):
+def observe_repository(repository, repo, provider, now, identity=None, configured=None):
     if identity is None:
         provider.begin_repository()
     try:
         provider_id, canonical = identity or provider.repository(repository, repo.get("providerId"))
         require(canonical == repository, "Repository alias requires workspace identity reconciliation")
         repo["providerId"] = provider_id
-        names = provider.protected_branches(repository)
-        repo["discoveredAt"] = now
-        repo["error"] = None
+        repo["attemptedAt"] = now
+        configured = configured or {}
+        discovery_error = None
+        try:
+            names = provider.protected_branches(repository)
+            repo["discoveredAt"] = now
+        except PROVIDER_ERRORS as error:
+            if not configured:
+                raise
+            names = []
+            discovery_error = str(error)[:500]  # Exact main N/A cannot certify undiscovered branch scopes.
+        names = set(names) | set(configured)
+        repo["error"] = discovery_error
         for name in set(repo["branches"]) - set(names):
             row = repo["branches"][name]
             row.update(state="unavailable", detached=True, recoveryPending=False, error="Branch deleted or no longer protected; evidence retained")
@@ -279,8 +308,22 @@ def observe_repository(repository, repo, provider, now, identity=None):
             previous = repo["branches"].get(name, {"branch": name, "repository": repository,
                         "state": "unavailable", "revision": None, "failures": {}, "history": []})
             try:
-                observed = provider.observe(repository, name, previous, now)
-                repo["branches"][name] = branch_result(repository, name, previous, observed, provider, now)
+                if name in configured:
+                    detail = provider.get(f"repos/{repository}/branches/{quote(name, safe='')}")
+                    revision = (detail.get("commit") or {}).get("sha")
+                    require(detail.get("name") == name and isinstance(revision, str) and re.fullmatch(r"[a-f0-9]{40}", revision),
+                            "Configured base identity unavailable")
+                    runs = provider.pages(f"repos/{repository}/actions/runs?branch={quote(name, safe='')}", "workflow_runs")
+                    checks = provider.pages(f"repos/{repository}/commits/{revision}/check-runs?filter=latest", "check_runs")
+                    statuses = provider.pages(f"repos/{repository}/commits/{revision}/statuses")
+                    require(not runs and not checks and not statuses and not previous["failures"] and not any(item.get("runId") or item["state"] == "failed"
+                            for item in previous.get("outcomes", {}).values()),
+                            "Saved CI=no contradicts observed workflow evidence; reconcile exact setup")
+                    repo["branches"][name] = {**previous, "revision": revision, "state": "not-configured",
+                        "configuration": configured[name], "checkedAt": now, "attemptedAt": now, "outcomes": {}, "error": None}
+                else:
+                    observed = provider.observe(repository, name, previous, now)
+                    repo["branches"][name] = branch_result(repository, name, previous, observed, provider, now)
             except PROVIDER_ERRORS as error:
                 partial = getattr(provider, "partial", None)
                 if (partial and partial.get("repository") == repository and partial.get("branch") == name
@@ -306,7 +349,8 @@ def observe_repository(repository, repo, provider, now, identity=None):
 
 def attribute_tasks(value, provider, now):
     # A terminal checked result is finite; later external regression cannot rewrite it.
-    pending = [(key, task) for key, task in value["tasks"].items() if task.get("result") is None]
+    pending = [(key, task) for key, task in value["tasks"].items() if task.get("result") is None
+               and value["repositories"][task["repository"]].get("eligibility", {}).get("state") == "active"]
     cursor = value.get("taskCursor", 0) % max(1, len(pending))
     pending = pending[cursor:] + pending[:cursor]
     processed = 0
@@ -361,16 +405,26 @@ def attribute_tasks(value, provider, now):
 
 
 def snapshot(value, now, error=None):
-    repositories = list(value["repositories"].values())
-    branches = [row for repo in repositories for row in repo["branches"].values()]
-    return {"schemaVersion": 1, "workspace": value["workspace"], "checkedAt": now,
+    repositories = copy.deepcopy(list(value["repositories"].values()))
+    for repo in repositories:
+        repo.setdefault("contexts", {})
+        repo.setdefault("eligibility", {"state": "unknown", "checkedAt": now, "references": []})
+    active = [repo for repo in repositories if repo.get("eligibility", {}).get("state") == "active"]
+    branches = [row for repo in active for row in [*repo["branches"].values(),
+                *(row for row in repo.get("contexts", {}).values() if row.get("current", True))]]
+    retained = [row for repo in repositories if repo not in active
+                for row in [*repo["branches"].values(), *repo.get("contexts", {}).values()] if row["failures"]]
+    return {"schemaVersion": 2, "workspace": value["workspace"], "checkedAt": now,
             "repositories": repositories, "tasks": list(value["tasks"].values()),
-            "diagnostics": value.get("seedDiagnostics", []), "error": error,
-            "summary": {"enrolledRepositories": len(repositories), "branches": len(branches),
+            "diagnostics": value.get("referenceDiagnostics", []) + value.get("seedDiagnostics", []), "error": error,
+            "summary": {"enrolledRepositories": len(repositories), "activeRepositories": len(active),
+                        "retained": len(retained), "notConfigured": sum(row["state"] == "not-configured" for row in branches),
+                        "branches": len(branches),
                         "attention": sum(bool(row["failures"]) or row["state"] == "failed" for row in branches),
                         "pending": sum(row["state"] == "pending" for row in branches),
                         "unavailable": sum(row["state"] == "unavailable" for row in branches)
-                                       + sum(bool(repo.get("error")) for repo in repositories)}}
+                                       + sum(bool(repo.get("error") or repo.get("eventError")) for repo in active)
+                                       + sum(repo.get("eligibility", {}).get("state") == "unknown" for repo in repositories)}}
 
 
 def observe(workspace, *, provider=None, now=None):
@@ -397,7 +451,8 @@ def _observe(store, workspace, provider, now):
                 state["seedDiagnostics"] = seeded.get("seedDiagnostics", [])
         value = store.update(commit_seed)
     original = copy.deepcopy(value)
-    names = sorted(value["repositories"])
+    reconcile(workspace, value, now, enroll)
+    names = sorted(name for name, repo in value["repositories"].items() if repo["eligibility"]["state"] == "active")
     cursor = value.get("cursor", 0) % max(1, len(names))
     names = names[cursor:] + names[:cursor]
     attempted = 0
@@ -411,10 +466,18 @@ def _observe(store, workspace, provider, now):
             continue
         try:
             provider.begin_repository()
+            value["repositories"][name]["attemptedAt"] = now
             identity = provider.repository(name, value["repositories"][name].get("providerId"))
             canonical = canonical_enrollment(value, name, identity)
             if canonical not in observed_names:
-                observe_repository(canonical, value["repositories"][canonical], provider, now, identity)
+                repo = value["repositories"][canonical]
+                event_first = repo.get("eventFirst", False)
+                if event_first:
+                    observe_events(canonical, repo, provider, now, branch_result)
+                observe_repository(canonical, repo, provider, now, identity, no_ci(workspace, repo))
+                if not event_first:
+                    observe_events(canonical, repo, provider, now, branch_result)
+                repo["eventFirst"] = not event_first
                 observed_names.add(canonical)
         except PROVIDER_ERRORS as error:
             unavailable_repository(value["repositories"][name], error)
@@ -441,6 +504,8 @@ def _observe(store, workspace, provider, now):
                                           if task["repository"] in repo.get("aliases", []))
         state["cursor"] = value["cursor"]
         state["taskCursor"] = value.get("taskCursor", 0)
+        for key in ("referenceCursor", "taskReferences", "referenceDiagnostics"):
+            state[key] = value.get(key, {} if key == "taskReferences" else [] if key == "referenceDiagnostics" else 0)
     try:
         committed = store.update(commit)
         return snapshot(committed, now)
