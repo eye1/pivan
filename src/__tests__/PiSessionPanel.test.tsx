@@ -150,7 +150,7 @@ function createStore(overrides: Record<string, unknown> = {}) {
   });
 }
 
-function PiSessionPanelHarness() {
+function PiSessionPanelHarness({ resumeLabel = "Previous session" }: { resumeLabel?: string }) {
   const { canOpenPiSession, openPiSession } = usePiSessionShell();
   return (
     <>
@@ -226,7 +226,7 @@ function PiSessionPanelHarness() {
             resumeSession: {
               id: "session-1",
               path: "/tmp/session.jsonl",
-              label: "Previous session",
+              label: resumeLabel,
               timestamp: "2026-07-22T10:00:00Z",
             },
             overrides: {
@@ -246,12 +246,12 @@ function PiSessionPanelHarness() {
   );
 }
 
-function renderPiSessionPanel(store = createStore()) {
+function renderPiSessionPanel(store = createStore(), resumeLabel?: string) {
   return {
     store,
     ...renderWithProviders(
       <PiSessionShellProvider>
-        <PiSessionPanelHarness />
+        <PiSessionPanelHarness resumeLabel={resumeLabel} />
       </PiSessionShellProvider>,
       { store },
     ),
@@ -1062,6 +1062,42 @@ describe("PiSessionPanel", () => {
         fireEvent.click(screen.getByTitle(/^Close /));
         await waitFor(() => expect(store.getState().harness.piRpcSessionIds).toEqual([]));
       }
+    },
+  );
+
+  it.each(["Epic assistant · E0007 · garmin", "Epic assistant E0007 garmin"])(
+    "groups selected Resume from its saved identity before delayed name confirmation: %s",
+    async (savedName: string) => {
+      const store = createStore({
+        workspace: {
+          summary: {
+            root: "/ws",
+            epics: [
+              { id: "E0005", tasks: [] },
+              { id: "E0007", tasks: [] },
+            ],
+            repos: [],
+          },
+        },
+        selection: { epicId: "E0005", taskPath: null, browsedPath: null },
+      });
+      renderPiSessionPanel(store, savedName);
+      fireEvent.click(screen.getByTitle("New Pi Session with Selected Resume"));
+      await waitFor(() => expect(store.getState().harness.piRpcSessionIds).toEqual([7]));
+      expect(screen.getAllByRole("heading").map((node) => node.textContent)).toContain("E0007");
+      expect(screen.queryByRole("heading", { name: "Other" })).toBeNull();
+      expect(screen.queryByRole("heading", { name: "E0005" })).toBeNull();
+      expect(mockPiRpcStartSession).toHaveBeenCalledWith(expect.any(String), undefined, {
+        sessionContext: null,
+        sessionPath: "/tmp/session.jsonl",
+      });
+      expect(mockPiRpcSendInput).not.toHaveBeenCalled();
+      expect(
+        mockPiRpcSendRawAndWaitForResponsePayload.mock.calls.some(
+          ([, json]) => JSON.parse(json).type === "set_session_name",
+        ),
+      ).toBe(false);
+      expect(store.getState().sessions.byId[7]?.taskPath ?? null).toBeNull();
     },
   );
 

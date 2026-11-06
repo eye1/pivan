@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildPiSessionTabViews,
+  epicAssistantLaunchIdentity,
   findLiveRegisteredPiTab,
   mergePiSessionTabs,
   reconcilePiSessionPlacement,
@@ -34,6 +35,62 @@ const localTabs: PiSessionTabInfo[] = [
 ];
 
 describe("piSessionShellModel", () => {
+  it.each([
+    ["Epic assistant · E0007 · garmin", "E0007"],
+    ["Epic assistant E0005 pivan", "E0005"],
+    ["Investigation E0007 garmin", null],
+    ["Epic assistant · E007 · garmin", null],
+    ["Epic assistant · E0007 garmin", null],
+    ["Epic assistant E0007 · garmin", null],
+    ["Epic assistant · E0007 · ", null],
+  ])("recognizes only bounded saved epic identity: %s", (label, epicId) => {
+    expect(epicAssistantLaunchIdentity(label)).toEqual(
+      epicId ? { role: "epic", epicId } : undefined,
+    );
+  });
+
+  it("carries selected identity across late catalog facts, holds, cosmetic names and disposal", () => {
+    const facts: PiSessionIdentityFacts = {
+      tasks: new Map([["/task", { epicId: "E0005", taskId: "T0001" }]]),
+      epicIds: new Set(["E0005"]),
+      sessionsById: {},
+      contextByCockpitId: {},
+    };
+    const tabs: PiSessionTabInfo[] = ["E0007", "E0005", "E9999"].map((epicId, i) => ({
+      sessionId: `resumed-${i}`,
+      cockpitSessionId: i,
+      label: "Pi pending",
+      launchIdentity: epicAssistantLaunchIdentity(`Epic assistant · ${epicId} · saved`),
+    }));
+    const initial: PiSessionPlacementState = {
+      rows: [],
+      pending: false,
+      removalHold: false,
+      release: 0,
+    };
+    const base = reconcilePiSessionPlacement(initial, tabs, facts, false, 0);
+    expect(base.rows.map((row) => row.identity.epicId)).toEqual(["E0005", null, null]);
+    const known = { ...facts, epicIds: new Set(["E0005", "E0007"]) };
+    const renamed = tabs.map((tab) => ({ ...tab, label: "Epic assistant E0005 cosmetic" }));
+    const held = reconcilePiSessionPlacement(base, renamed, known, true, 0);
+    expect(held.rows.map((row) => row.identity.epicId)).toEqual(["E0005", null, null]);
+    const released = reconcilePiSessionPlacement(held, renamed, known, false, 1);
+    expect(released.rows.map((row) => row.identity.epicId)).toEqual(["E0005", "E0007", null]);
+    const assigned = reconcilePiSessionPlacement(
+      released,
+      renamed,
+      {
+        ...known,
+        sessionsById: { 0: { taskPath: "/task" } },
+      },
+      false,
+      1,
+    );
+    expect(assigned.rows.find((row) => row.sessionId === "resumed-0")?.identity.epicId).toBe(
+      "E0005",
+    );
+    expect(reconcilePiSessionPlacement(released, [], known, false, 1).rows).toEqual([]);
+  });
   it("reconciles unique survivors, prunes removed identities and appends held arrivals once", () => {
     const tab = (sessionId: string): PiSessionTabInfo => ({
       sessionId,

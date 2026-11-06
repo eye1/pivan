@@ -42,7 +42,11 @@ import {
 import { loadSelectedResumeSessionState } from "../../../store/thunks/piResumeSessionThunks";
 import { LIVE_COCKPIT_TAB_ID } from "../../../shared/editorTabs";
 import { formatError } from "../../../lib/format";
-import type { PiSessionTabInfo, RegisteredPiSessionTab } from "../domain/shellModel";
+import {
+  epicAssistantLaunchIdentity,
+  type PiSessionTabInfo,
+  type RegisteredPiSessionTab,
+} from "../domain/shellModel";
 import type { PiSessionShellContextValue } from "./usePiSessionShell";
 
 let piTabCounter = 0;
@@ -146,10 +150,12 @@ export function useOpenPiSession({
           sessionId: sid,
           cockpitSessionId: null,
           label,
-          launchIdentity: options?.launchIdentity ?? {
-            role: "other",
-            epicId: shellContext?.epicId,
-          },
+          // Capture the selected saved identity once, not a temporary or later cosmetic name.
+          launchIdentity: options?.launchIdentity ??
+            (resumeSession ? epicAssistantLaunchIdentity(resumeSession.label) : undefined) ?? {
+              role: "other",
+              epicId: shellContext?.epicId,
+            },
           ...(resumeSession ? { resumeSessionPath: resumeSession.path } : {}),
         },
       ]);
