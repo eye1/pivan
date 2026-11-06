@@ -12,7 +12,7 @@ activation after the originating session is unregistered or its RPC mapping chan
 | Artifact IO ordering and fallback   | `features/cockpit/application/artifactReads.ts`: `createCockpitArtifactReads`, `ArtifactReadCapabilities`                                                             |
 | Task activation sequencing          | `features/cockpit/application/taskActivation.ts`: `activateCockpitTask`, `TaskActivationCapabilities`                                                                 |
 | Artifact parsing/projection         | `features/cockpit/domain/`: friction, read-only tabs, progress and optional Tech Spec; reusable checklist/trace parsing in `shared/documents/`                        |
-| Activity/inspection/diff projection | `features/cockpit/domain/`: activity browser, AI pin/stream projection, General widgets and session-file/diff-follow policy                                           |
+| Activity/inspection/diff projection | `features/cockpit/domain/`: activity browser, AI pin/stream projection, General widgets and session-file/category and stable-selection policy                         |
 | Redux read adapters                 | `features/cockpit/state/cockpitSelectors.ts`, `sessionsSelectors.ts`                                                                                                  |
 | Cockpit presentation                | `features/cockpit/ui/TaskCockpitPane.tsx`; hooks adapt projections and explicit user commands                                                                         |
 | Editor reuse                        | Shared `shared/ui/StructuredChecklistPane.tsx`, `StructuredTracePane.tsx`, and `shared/editWindow.ts`; see [editor documents](editor-documents.md)                    |
@@ -116,6 +116,30 @@ presentation builder supplies full/compact size and duration rows; correlation o
 metric-specific name precedence, thresholds, measurements, compact identities and
 bounded preview/detail policies remain independent and unchanged.
 
+## Captured Diff categories (T1634)
+
+Diff projects captured session edits, not a complete disk or Git comparison. One
+visible-files selector drives its badge, list, edit totals and selection fallback.
+Worktree, Scratch and Task harness are independent filters; only Worktree starts
+enabled. `uiPrefs.cockpitDiffFilters` is shared across Cockpit sessions for this app
+run, allows all off and is never persisted. Selected paths stay per session.
+
+Ownership is exclusive: explicit app-worktree-root children and supported task
+source aliases win over selected-workspace task scratch, then the actual workspace
+`epics/` subtree. Legacy recorded task-local aliases and `repos/_worktrees` remain
+classifiable without IO; primary clones, foreign roots and unresolved/traversing
+paths are excluded. The existing root capability is read once per mounted workspace
+with stale-completion rejection, never inferred from the repositories directory.
+Unavailable physical-root context is visible; known source aliases still work.
+While the capability read is pending, reconciliation does not erase a remembered
+physical-worktree selection during Cockpit remount.
+
+New edits refresh history and counts without replacing a still-visible selected
+path. Missing/hidden selection falls back to the newest visible file, or null for
+an empty result. There is no Diff follow/pin mode; shared edit tabs/All edits remain
+unchanged. Raw captured facts are retained independently for ingestion and lifetime
+regressions; filtering never rewrites history or grants file-read authority.
+
 ## Bulk derived-result lifetime (T1239)
 
 The module-level artifact and session-file selectors retain their latest computed
@@ -140,7 +164,13 @@ of production multi-GiB growth or prevention of every WebKit termination.
 
 ## Local smoke screenshot projection (T1180)
 
-Smoke is always available after Friction, including for empty tasks.
+Unassigned sessions show only Session, Indicators, Diff and Debug. Task-only tabs
+follow the live session's effective assignment, not Sidebar selection or catalog
+availability. An unavailable saved tab projects Session without changing saved user
+intent; the Session dock stays mounted. Assigned sessions retain the full rail, with
+Tech Spec conditional on readable content (including empty content).
+
+Smoke is available after Friction for assigned sessions, including empty tasks.
 It projects the Cockpit task identity, not Sidebar selection. Nonpersisted `uiPrefs`
 remembers a selected filename per open numeric Cockpit session, guarded by its RPC,
 workspace and task identity (T1494). User navigation writes that single owner through

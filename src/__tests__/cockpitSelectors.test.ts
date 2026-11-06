@@ -7,13 +7,13 @@ import {
   piRpcSessionRegistered,
   userLiveSessionChanged,
 } from "../store/slices/harnessSlice";
-import { cockpitDiffSelected, cockpitFollowLatestSet } from "../store/slices/sessionsSlice";
+import { cockpitDiffSelected } from "../store/slices/sessionsSlice";
 import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 import {
   selectCockpitIsPlanning,
   selectCockpitTaskPath,
   selectCockpitSessionFiles,
-  selectCockpitSessionFilesIncludingHarness,
+  selectCockpitCapturedFiles as selectCockpitSessionFilesIncludingHarness,
 } from "../features/cockpit/state/cockpitSelectors";
 import { createTestStore } from "./factories/store";
 import { makeWorkspaceSummary } from "./factories/index";
@@ -214,13 +214,13 @@ describe("selectCockpitSessionFiles", () => {
       }),
     );
 
-    const files = selectCockpitSessionFiles(store.getState() as RootState);
+    const files = selectCockpitSessionFilesIncludingHarness(store.getState() as RootState);
     expect(files.map((file) => file.path)).toEqual(["/same.ts", "/other.ts"]);
     expect(files[0].editCount).toBe(2);
     expect(files[0].edits.map((edit) => edit.before)).toEqual(["a", "b"]);
   });
 
-  it("filters root harness/task-state edits by default while retaining repos/** paths", () => {
+  it("excludes primary repositories and harness paths by default", () => {
     const store = seedTurns(createStore(), [
       { path: "/ws/epics/E0007/T0001-test/checklist.md", editCount: 2 },
       { path: "/ws/repos/pivan-workspace/epics/E0007/T0001-test/checklist.md", editCount: 3 },
@@ -228,14 +228,10 @@ describe("selectCockpitSessionFiles", () => {
     ]);
 
     const files = selectCockpitSessionFiles(store.getState() as RootState);
-    expect(files.map((file) => file.path)).toEqual([
-      "/ws/repos/pivan-workspace/epics/E0007/T0001-test/checklist.md",
-      "/ws/repos/repohub-gui/src/App.tsx",
-    ]);
-    expect(files.reduce((total, file) => total + file.editCount, 0)).toBe(4);
+    expect(files).toEqual([]);
   });
 
-  it("can opt in to root harness/task-state edits for Cockpit Diff", () => {
+  it("retains every captured fact independently of the visible filters", () => {
     const store = seedTurns(createStore(), [
       { path: "/ws/epics/E0007/T0001-test/checklist.md", editCount: 2 },
       { path: "/ws/repos/pivan-workspace/epics/E0007/T0001-test/checklist.md", editCount: 3 },
@@ -251,7 +247,7 @@ describe("selectCockpitSessionFiles", () => {
     expect(files.reduce((total, file) => total + file.editCount, 0)).toBe(6);
   });
 
-  it("retains canonical repositories-root source paths with harness-like names", () => {
+  it("excludes primary clones even when their names look like harness artifacts", () => {
     const store = createStore();
     store.dispatch(
       workspaceLoaded(makeWorkspaceSummary({ root: "/ws", repositoriesRoot: "/app/repositories" })),
@@ -265,10 +261,7 @@ describe("selectCockpitSessionFiles", () => {
     const defaultPaths = selectCockpitSessionFiles(store.getState() as RootState).map(
       (file) => file.path,
     );
-    expect(defaultPaths).toEqual([
-      "/app/repositories/pivan/epics/example/checklist.md",
-      "/app/repositories/pivan/README.md",
-    ]);
+    expect(defaultPaths).toEqual([]);
 
     const includingHarnessPaths = selectCockpitSessionFilesIncludingHarness(
       store.getState() as RootState,
@@ -287,9 +280,10 @@ describe("selectCockpitSessionFiles", () => {
       { path: "/ws/README.md", editCount: 1 },
     ]);
 
-    const defaultPaths = selectCockpitSessionFiles(store.getState() as RootState).map(
-      (file) => file.path,
-    );
+    const defaultPaths = selectCockpitSessionFiles(
+      store.getState() as RootState,
+      "/app/worktrees",
+    ).map((file) => file.path);
     expect(defaultPaths).toEqual([
       "/app/worktrees/pivan/t0827-cockpit-diff/epics/example/plan.md",
       "/app/worktrees/pivan/t0827-cockpit-diff/trace.md",
@@ -305,9 +299,8 @@ describe("selectCockpitSessionFiles", () => {
 function desiredCockpitDiff(store: EnhancedStore) {
   const state = store.getState() as RootState;
   return deriveDesiredCockpitDiff(
-    selectCockpitSessionFiles(state),
+    selectCockpitSessionFilesIncludingHarness(state),
     state.sessions.byId[1]?.cockpitDiffSelection ?? null,
-    state.sessions.byId[1]?.cockpitFollowLatest ?? true,
   );
 }
 
@@ -356,7 +349,7 @@ describe("deriveDesiredCockpitDiff", () => {
     expect(result).toEqual({ path: "/a.ts" });
   });
 
-  it("follows newest file when follow-latest is enabled", () => {
+  it("keeps an older selected file when another file receives a new edit", () => {
     const store = createStore();
     store.dispatch(agentBusy({ sessionId: 1, now: 1000, note: "first" }));
     store.dispatch(
@@ -385,10 +378,10 @@ describe("deriveDesiredCockpitDiff", () => {
       }),
     );
 
-    expect(desiredCockpitDiff(store)).toEqual({ path: "/new.ts" });
+    expect(desiredCockpitDiff(store)).toEqual({ path: "/old.ts" });
   });
 
-  it("keeps a manually pinned different file when follow-latest is disabled", () => {
+  it("keeps an explicit selection stable across turns", () => {
     const store = createStore();
     store.dispatch(agentBusy({ sessionId: 1, now: 1000, note: "first" }));
     store.dispatch(
@@ -402,7 +395,6 @@ describe("deriveDesiredCockpitDiff", () => {
     store.dispatch(agentIdle({ sessionId: 1, now: 1200 }));
     const oldSelection = { path: "/old.ts" };
     store.dispatch(cockpitDiffSelected({ sessionId: 1, selection: oldSelection }));
-    store.dispatch(cockpitFollowLatestSet({ sessionId: 1, enabled: false }));
 
     store.dispatch(agentBusy({ sessionId: 1, now: 2000, note: "second" }));
     store.dispatch(
@@ -417,7 +409,7 @@ describe("deriveDesiredCockpitDiff", () => {
     expect(desiredCockpitDiff(store)).toEqual(oldSelection);
   });
 
-  it("follows a manually pinned file when a newer diff for the same path arrives", () => {
+  it("keeps selected path while its live edit history updates", () => {
     const store = createStore();
     store.dispatch(agentBusy({ sessionId: 1, now: 1000, note: "first" }));
     store.dispatch(
@@ -435,7 +427,6 @@ describe("deriveDesiredCockpitDiff", () => {
         selection: { path: "/same.ts" },
       }),
     );
-    store.dispatch(cockpitFollowLatestSet({ sessionId: 1, enabled: false }));
 
     store.dispatch(agentBusy({ sessionId: 1, now: 2000, note: "second" }));
     store.dispatch(
@@ -448,5 +439,10 @@ describe("deriveDesiredCockpitDiff", () => {
     );
 
     expect(desiredCockpitDiff(store)).toEqual({ path: "/same.ts" });
+    expect(
+      selectCockpitSessionFilesIncludingHarness(store.getState())[0].edits.map(
+        (edit) => edit.after,
+      ),
+    ).toEqual(["new", "newer"]);
   });
 });

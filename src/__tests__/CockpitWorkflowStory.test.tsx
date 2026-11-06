@@ -118,7 +118,7 @@ describe("connected Cockpit assignment, artifacts and inspection", () => {
           processPiRpcFileEdited({
             sessionId: 1,
             rpcSessionId: "rpc-1",
-            filePath: "/ws/repos/demo/file.ts",
+            filePath: "/ws/tmp/E0001/T0996/source-worktree/file.ts",
             diffPayload: { before: "old", after: "new", source: "pi-rpc-tool-result-diff" },
           }),
         )
@@ -127,7 +127,7 @@ describe("connected Cockpit assignment, artifacts and inspection", () => {
     selectTab("Diff");
     expect(screen.getByLabelText("Session diff files")).toHaveTextContent("file.ts");
     expect(store.getState().sessions.byId[1].cockpitDiffSelection?.path).toBe(
-      "/ws/repos/demo/file.ts",
+      "/ws/tmp/E0001/T0996/source-worktree/file.ts",
     );
     let release!: (value: string) => void;
     services.read.mockImplementationOnce(

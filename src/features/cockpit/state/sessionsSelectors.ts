@@ -12,6 +12,3 @@ const selectLiveSession = (s: RootState) => {
 
 export const selectCockpitDiffSelection = (s: RootState): CockpitDiffSelection | null =>
   selectLiveSession(s)?.cockpitDiffSelection ?? null;
-
-export const selectCockpitFollowLatest = (s: RootState): boolean =>
-  selectLiveSession(s)?.cockpitFollowLatest ?? true;

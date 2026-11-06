@@ -32,6 +32,7 @@ import {
 } from "../../../store/slices/uiPrefsSlice";
 import { LIVE_COCKPIT_TAB_ID } from "../../../shared/editorTabs";
 import { useArtifactBackupHelpSession } from "./useArtifactBackupHelpSession";
+import { openResumeSessionPaths } from "../domain/resumeAvailability";
 
 type OpenPiSession = PiSessionShellContextValue["openPiSession"];
 type OrdinaryPiSessionOptions = NonNullable<Parameters<OpenPiSession>[0]>;
@@ -211,6 +212,13 @@ export function useEditorPiSessionLaunchActions({
 
       if (mode === "resume") {
         if (!resumeSession?.path.trim()) throw new Error("Choose a session to resume.");
+        if (
+          openResumeSessionPaths(currentTabs.current, store.getState().piRpc.sessions).has(
+            resumeSession.path,
+          )
+        ) {
+          throw new Error("This session is already open. Choose another session to resume.");
+        }
         setShowManualPiSession(false);
         startOrdinaryPiSession({ resumeSession });
         return;
@@ -234,7 +242,7 @@ export function useEditorPiSessionLaunchActions({
       }
       startOrdinaryPiSession({ overrides });
     },
-    [dispatch, hideKanbanBoard, startOrdinaryPiSession, workspaceRoot],
+    [dispatch, hideKanbanBoard, startOrdinaryPiSession, store, workspaceRoot],
   );
 
   const startHarnessSyncRepairPiSession = useCallback(

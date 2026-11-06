@@ -225,6 +225,7 @@ function assertReadOnlyAttachment() {
       ![
         "pi_rpc_send_raw",
         "get_tool_boundary_guard_enabled",
+        "get_pivan_worktree_root_info", // Read-only app topology, not session startup.
         "source_browser",
         "pi_rpc_get_settings_snapshot",
         "pi_rpc_task_created_snapshot",

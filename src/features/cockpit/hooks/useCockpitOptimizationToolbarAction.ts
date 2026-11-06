@@ -59,7 +59,11 @@ export function useCockpitOptimizationToolbarAction({
   );
 
   const hasReadableTechSpec = cockpitTechSpec.content !== null;
-  const activeCockpitTab = resolveActiveCockpitTab(activeCockpitRailPanel, hasReadableTechSpec);
+  const activeCockpitTab = resolveActiveCockpitTab(
+    activeCockpitRailPanel,
+    hasReadableTechSpec,
+    Boolean(cockpitTaskPath),
+  );
   const visible =
     isLiveCockpitSurfaceVisible &&
     (activeCockpitTab === "general" || activeCockpitTab === "friction") &&

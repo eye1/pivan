@@ -112,6 +112,26 @@ function setup() {
 }
 
 describe("Cockpit optimization source reference handoff", () => {
+  it("hides task-only Friction actions for an unassigned session but retains Indicators analysis", () => {
+    const { store } = setup();
+    store.dispatch(cockpitRailPanelSet("friction"));
+    const openPiSession = vi.fn<PiSessionShellContextValue["openPiSession"]>(() => "destination");
+    const { result } = renderHookWithProviders(
+      () =>
+        useCockpitOptimizationToolbarAction({
+          canOpenPiSession: true,
+          isLiveCockpitSurfaceVisible: true,
+          openPiSession,
+        }),
+      { store },
+    );
+    expect(result.current.visible).toBe(false);
+    act(() => result.current.onAnalyze());
+    expect(openPiSession).not.toHaveBeenCalled();
+    act(() => store.dispatch(cockpitRailPanelSet("general")));
+    expect(result.current.visible).toBe(true);
+    expect(store.getState().uiPrefs.activeCockpitRailPanel).toBe("general");
+  });
   it.each(["general", "friction"] as const)(
     "carries live RPC metadata and updated friction into a source-isolated prompt from %s",
     (railPanel) => {
@@ -175,7 +195,8 @@ describe("Cockpit optimization source reference handoff", () => {
   it.each(["general", "friction"] as const)(
     "delivers grouping and complete-coverage instructions with compact evidence from %s",
     (railPanel) => {
-      const { store, receiveState } = setup();
+      const { store, receiveState, loadFriction } = setup();
+      loadFriction(1, "source");
       store.dispatch(cockpitRailPanelSet(railPanel));
       receiveState("source", "/exact/source.jsonl");
       store.dispatch(

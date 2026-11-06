@@ -140,7 +140,15 @@ export function useOpenPiSession({
 
       dispatch(sessionConnecting(sid));
       if (resumeSession) dispatch(sessionRestorationStarted(sid));
-      setPiTabs((prev) => [...prev, { sessionId: sid, cockpitSessionId: null, label }]);
+      setPiTabs((prev) => [
+        ...prev,
+        {
+          sessionId: sid,
+          cockpitSessionId: null,
+          label,
+          ...(resumeSession ? { resumeSessionPath: resumeSession.path } : {}),
+        },
+      ]);
       setActivePiSessionId(sid);
 
       const selectedResumeSessionStartOptions = {

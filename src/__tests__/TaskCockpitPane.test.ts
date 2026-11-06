@@ -32,7 +32,7 @@ describe("getSessionFiles cockpit projection", () => {
     ]);
   });
 
-  it("filters harness/task-management files out of session files", () => {
+  it("retains harness facts in the captured projection before category filtering", () => {
     const harnessTurn = makeCockpitTurn({
       turnId: "turn-harness",
       files: {
@@ -58,6 +58,7 @@ describe("getSessionFiles cockpit projection", () => {
 
     expect(getSessionFiles([harnessTurn, codeTurn]).map((file) => file.path)).toEqual([
       "/workspace/repohub-gui/src/App.tsx",
+      "/workspace/epics/E0007-repohub-gui/T0038-remaining-known-fixes-batch/checklist.md",
     ]);
   });
 

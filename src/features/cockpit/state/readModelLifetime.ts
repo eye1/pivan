@@ -6,7 +6,7 @@ import { diffRecordsSlice } from "../../../store/slices/diffRecordsSlice";
 import {
   selectCockpitArtifactView,
   selectCockpitSessionFiles,
-  selectCockpitSessionFilesIncludingHarness,
+  selectCockpitCapturedFiles,
 } from "./cockpitSelectors";
 
 const isCockpitLifetimeFact = isAnyOf(
@@ -31,7 +31,7 @@ export const cockpitReadModelLifetimeMiddleware: Middleware<object, RootState> =
         const state = api.getState();
         selectCockpitArtifactView(state);
         selectCockpitSessionFiles(state);
-        selectCockpitSessionFilesIncludingHarness(state);
+        selectCockpitCapturedFiles(state);
       }
     }
   };
