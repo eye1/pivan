@@ -171,7 +171,8 @@ it("retains same-head accepted branch review with old provenance through target 
     }),
   );
   await refresh();
-  await screen.findByText("Comparison incomplete · Refresh Git to retry");
+  await screen.findByText("Comparison incomplete");
+  expect(screen.getByText("Last-known comparison")).toBeTruthy();
   expect(viewer()).toBe(initial);
   expect(screen.getByText(/Read at HEAD aaaaaaaa/).textContent).toContain(
     "1970-01-01T00:00:00.001Z",

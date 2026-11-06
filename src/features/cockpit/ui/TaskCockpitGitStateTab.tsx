@@ -145,7 +145,7 @@ export function TaskCockpitGitStateTab({
                 : (message ??
                   (mode === "branch"
                     ? observations.some((o) => o.branchError)
-                      ? "Comparison incomplete · Refresh Git to retry"
+                      ? "Comparison incomplete"
                       : "Committed files"
                     : "Staged and unstaged are separate comparisons. Unsaved editor buffers are not disk content."))}
           </span>
@@ -257,7 +257,7 @@ export function TaskCockpitGitStateTab({
                         )
                       ) : null}
                       <div className="task-cockpit-root-freshness" role="status">
-                        {lastKnown ? "Last-known · Refresh Git to retry" : ""}
+                        {lastKnown ? "Last-known comparison" : ""}
                       </div>
                     </div>
                     {names.length === 0 && available ? (
@@ -388,7 +388,13 @@ export function TaskCockpitGitStateTab({
           (!observations.length || observations.every((o) => mode === "branch" && !o.target))) ? (
           <EmptyState
             title={message ?? (loading ? "Comparison pending" : "Comparison unavailable")}
-            body="The cockpit will not guess from global dirty repositories."
+            body={
+              message
+                ? "The cockpit will not guess from global dirty repositories."
+                : loading
+                  ? "Waiting for the first Git observation."
+                  : "Uncommitted changes can be inspected separately."
+            }
           />
         ) : (
           <TaskCockpitGitDiffPreviewPane
