@@ -195,7 +195,6 @@ export function CockpitCallStatistics({
         <CockpitTimingBreakdown
           totals={corrected.totals}
           legendPercentages={!includeActivityTiming}
-          heading={includeActivityTiming ? "Session timing" : undefined}
           partial={corrected.partial}
           elapsed={sample.elapsed}
           comparison={sample.comparison}
