@@ -144,9 +144,12 @@ passed. A later failure does not certify an older delivered revision failed.
 The first terminal result is frozen; later external regressions belong to branch
 health and never reopen the task or rewrite its worker/result.
 
-Legacy requests/history stay readable and explicitly historical. Done, merged,
-empty requests and enrollment alone never imply checked=true. Invalid/receipt-less
-historical runs have no fabricated Repair affordance.
+Legacy requests/history stay readable under **Historical CI evidence**. The shared
+Kanban/Cockpit Details view explains that observations may include pre-existing runs,
+not executions launched by the task, and labels receipt times **Observed at**.
+Grouping and raw receipt details are unchanged; historical success is not a finite
+revision result. Done, merged, empty requests and enrollment alone never imply
+checked=true. Invalid/receipt-less historical runs have no fabricated Repair affordance.
 
 ## Equivalent post-merge enrollment (T1609)
 

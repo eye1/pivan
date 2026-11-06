@@ -397,7 +397,11 @@ export function KanbanTaskDetailContent({
         </div>
         {metadata?.remoteCi ? (
           <div className="kanban-detail-stack">
-            <h4>Historical task CI records</h4>
+            <h4>Historical CI evidence</h4>
+            <p className="kanban-branch-muted">
+              CI evidence observed for this task may include pre-existing runs, not executions
+              launched by the task.
+            </p>
             {metadata.remoteCi.activeRequests.length ? (
               <ul className="kanban-detail-list compact" aria-label="Historical remote CI requests">
                 {remoteCiRequestGroups(metadata.remoteCi).map((group) => {
@@ -443,7 +447,7 @@ export function KanbanTaskDetailContent({
                 })}
               </ul>
             ) : null}
-            <h4>Remote CI run history</h4>
+            <h4>Observed CI runs</h4>
             {metadata.remoteCi.runHistory.length ? (
               <ul className="kanban-detail-list compact" aria-label="Remote CI run history">
                 {remoteCiHistoryGroups(metadata.remoteCi.runHistory)
@@ -472,8 +476,8 @@ export function KanbanTaskDetailContent({
                         ) : null}
                         <details className="remote-ci-record-details">
                           <summary>
-                            {group.length} {group.length === 1 ? "receipt" : "receipts"} ·{" "}
-                            {run.observedAt}
+                            {group.length} {group.length === 1 ? "receipt" : "receipts"} · Observed
+                            at {run.observedAt}
                           </summary>
                           <pre>{JSON.stringify(group, null, 2)}</pre>
                         </details>
