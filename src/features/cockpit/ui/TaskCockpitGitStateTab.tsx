@@ -288,7 +288,21 @@ export function TaskCockpitGitStateTab({
                                         aria-label={`Reveal ${entry.path} in Files`}
                                         onClick={() => onRevealFile(file)}
                                       >
-                                        ↗
+                                        <svg
+                                          viewBox="0 0 14 14"
+                                          width="11"
+                                          height="11"
+                                          aria-hidden="true"
+                                          fill="none"
+                                          stroke="currentColor"
+                                          strokeWidth="1.4"
+                                          strokeLinecap="round"
+                                          strokeLinejoin="round"
+                                        >
+                                          <path d="M2 3.5v8a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-5a1 1 0 0 0-1-1H7L6 4.5H3a1 1 0 0 0-1 1z" />
+                                          <path d="M9.5 7 7 9.5 4.5 7" fill="none" />
+                                          <path d="M7 4.5v5" />
+                                        </svg>
                                       </button>
                                     </li>
                                   );
