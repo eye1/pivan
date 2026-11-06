@@ -97,6 +97,12 @@ export function TaskCockpitGitStateTab({
         </div>
         <div className="task-cockpit-comparison-status" aria-live="polite">
           <span>Read-only · {mode === "branch" ? "Committed files" : "Unique local files"}</span>
+          {mode === "local" ? (
+            <p>
+              Staged and unstaged are separate comparisons. Unsaved editor buffers are not disk
+              content.
+            </p>
+          ) : null}
           {loading ? <p>Reading comparison…</p> : null}
           {context?.error ? <p role="alert">Comparison unavailable: {context.error}</p> : null}
           {message ? <p>{message}</p> : null}
@@ -150,17 +156,10 @@ export function TaskCockpitGitStateTab({
                     ) : (
                       <p role="status">Branch comparison unavailable: {observation.branchError}</p>
                     )
-                  ) : (
-                    <p>
-                      Staged and unstaged are separate comparisons. Unsaved editor buffers are not
-                      disk content.
-                    </p>
-                  )}
+                  ) : null}
                   {names.length === 0 && (mode !== "branch" || target) ? (
                     <p>
-                      {mode === "branch"
-                        ? "No committed branch changes"
-                        : "Task working tree clean"}
+                      {mode === "branch" ? "No committed branch changes" : "No uncommitted changes"}
                     </p>
                   ) : null}
                   {names.slice(0, visibleCount).map((path) => (

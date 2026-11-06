@@ -132,6 +132,28 @@ describe("task comparison acquisition and presentation", () => {
     expect(screen.getByText(/1 recorded repository has no unique matching checkout/)).toBeTruthy();
   });
 
+  it("explains local scope once and keeps empty-root copy repository-scoped", async () => {
+    vi.mocked(observeGitComparison).mockImplementation(async (root) =>
+      observation({ root, localEntries: [] }),
+    );
+    render(
+      <Provider store={createTestStore()}>
+        <TaskCockpitGitStateTab
+          taskPath="/multi"
+          roots={[
+            { root: "/repo", base: "main" },
+            { root: "/second", base: "release" },
+          ]}
+          view={{ status: "clean", changedFileCount: 0, repos: [], repoLabels: ["one", "two"] }}
+          onRevealFile={vi.fn()}
+        />
+      </Provider>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Uncommitted changes (0)" }));
+    expect(screen.getAllByText(/Unsaved editor buffers are not disk content/)).toHaveLength(1);
+    expect(screen.getAllByText("No uncommitted changes")).toHaveLength(2);
+  });
+
   it("shows unavailable target independently and keeps Uncommitted usable", async () => {
     mount(observation({ target: null, branchError: "Provider unavailable", branchEntries: [] }));
     await screen.findByText(/Branch comparison unavailable: Provider unavailable/);
