@@ -1,4 +1,5 @@
 import type { MutableRefObject } from "react";
+import type { CompactionRequestTracker } from "../../../shared/pi";
 import { observeJob } from "../../../lib/schedulerObservations";
 import type { AppDispatch } from "../../../store/store";
 import type { CommandEntry, SessionClock, SessionEventContext } from "../application/index";
@@ -20,6 +21,7 @@ export function createSessionEventContext(options: {
   cockpitSessionId: number | null;
   workspaceRoot?: string | null;
   pendingPromptPreviewRef: MutableRefObject<string | null>;
+  compactionRequests?: CompactionRequestTracker;
   dispatch: AppDispatch;
   setters: PiRpcEventSetters;
   setRpcCommands: (commands: CommandEntry[]) => void;
@@ -41,6 +43,7 @@ export function createSessionEventContext(options: {
     },
     sessionId,
     cockpitSessionId,
+    compactionRequests: options.compactionRequests,
     takePromptPreview: () => {
       const preview = pendingPromptPreviewRef.current;
       pendingPromptPreviewRef.current = null;

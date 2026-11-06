@@ -37,6 +37,7 @@ import {
 } from "../state/piRpcSlice";
 
 import { formatError, formatRelativeTime } from "../../../lib/format";
+import { createCompactionRequestTracker } from "../../../shared/pi";
 import { deriveSessionRangeElapsed } from "../../../shared/piSessionStatus";
 import { usePiActivityHydration } from "../hooks/usePiActivityHydration";
 import { derivePromptHistoryEntriesFromActivityLog } from "../domain/piPromptHistory";
@@ -184,6 +185,7 @@ export function PiHarnessPanel({
   // Keep this ownership local to the panel so RPC subscriptions do not depend on
   // extracted runtime hook callbacks or parent draft setter identity.
   const [availableModels, setAvailableModels] = useState<AvailableModel[]>([]);
+  const [compactionRequests] = useState(createCompactionRequestTracker);
   const [isCompacting, setIsCompacting] = useState(false);
   const [compactionLabel, setCompactionLabel] = useState<string | null>(null);
   const [resumeSessions, setResumeSessions] = useState<PiResumeSessionSummary[]>([]);
@@ -500,6 +502,7 @@ export function PiHarnessPanel({
     rpcSetters,
     workspaceRoot,
     cockpitSessionId == null ? undefined : onResponseListenerReady,
+    compactionRequests,
   );
 
   // Global display/command configuration only; never seeds effective thinking.
@@ -570,6 +573,7 @@ export function PiHarnessPanel({
     isRunning,
     canSend: !isRestoringSession,
     isCompacting,
+    compactionRequests,
     setIsCompacting,
     setCompactionLabel,
     dispatch,

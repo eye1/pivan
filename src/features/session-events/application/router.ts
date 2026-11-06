@@ -168,8 +168,17 @@ export function createPiRpcEventRouter(
     markCockpitBusy(promptPreview);
   };
 
+  const acceptCompactionSequence = (sequence: number | undefined) => {
+    if (sequence === undefined) return true; // Legacy transport: pair start/end only.
+    if (!Number.isSafeInteger(sequence) || sequence < 0 || sequence <= state.lastCompactionSequence)
+      return false;
+    state.lastCompactionSequence = sequence;
+    return true;
+  };
+
   const resetCompactionUi = () => {
     state.compactionActive = false;
+    state.compactionReason = null;
     present({ kind: "isCompacting", value: false });
     present({ kind: "compactionLabel", value: null });
   };
@@ -508,7 +517,7 @@ export function createPiRpcEventRouter(
     },
 
     handleDone(payload: PiRpcDonePayload) {
-      if (!shouldHandle(payload.sessionId)) return;
+      if (!shouldHandle(payload.sessionId) || (state.turnIdleSettled && !state.turnActive)) return;
       state.pendingKanbanCostRefresh = true;
       const wasActive = state.turnActive || !state.turnIdleSettled;
       settleTurnDone(payload.sessionId, payload.aborted);
@@ -517,40 +526,55 @@ export function createPiRpcEventRouter(
     },
 
     handleCompactionStart(payload: PiRpcCompactionStartPayload) {
-      if (!shouldHandle(payload.sessionId)) return;
+      if (!shouldHandle(payload.sessionId) || state.usageDisconnected) return false;
+      if (!acceptCompactionSequence(payload.recoverySequence) || state.compactionActive)
+        return false;
+      state.compactionReason = payload.reason;
       const label = compactionLabel(payload.reason);
-      const wasCompacting = state.compactionActive;
       state.compactionActive = true;
       present({ kind: "compactionLabel", value: label });
       present({ kind: "isCompacting", value: true });
       ensureTurnRunning();
-      if (!wasCompacting) {
-        facts.compactionStarted({ sessionId: payload.sessionId, reason: payload.reason });
-      }
+      facts.compactionStarted({ sessionId: payload.sessionId, reason: payload.reason });
+      return true;
     },
 
     handleCompactionEnd(payload: PiRpcCompactionEndPayload) {
-      if (!shouldHandle(payload.sessionId)) return;
-      state.compactionActive = false;
-      present({ kind: "isCompacting", value: false });
-      present({ kind: "compactionLabel", value: null });
+      // Pi can report exhausted overflow recovery without starting another
+      // compaction. Its native sequence still gives this diagnostic identity.
+      const standaloneFailure =
+        !state.compactionActive &&
+        payload.reason !== "manual" &&
+        Boolean(payload.errorMessage) &&
+        payload.recoverySequence !== undefined;
+      if (
+        !shouldHandle(payload.sessionId) ||
+        state.usageDisconnected ||
+        (!state.compactionActive && !standaloneFailure) ||
+        (state.compactionReason !== null && state.compactionReason !== payload.reason)
+      )
+        return false;
+      if (!acceptCompactionSequence(payload.recoverySequence)) return false;
+      resetCompactionUi();
+      const result = payload.result as { summary?: unknown } | null;
+      const outcomeUnknown =
+        !payload.aborted &&
+        !payload.errorMessage &&
+        (!result || typeof result.summary !== "string");
       facts.compactionEnded({
         sessionId: payload.sessionId,
         reason: payload.reason,
         aborted: payload.aborted,
         willRetry: payload.willRetry,
         errorMessage: payload.errorMessage ? sanitizePiDiagnostic(payload.errorMessage) : undefined,
+        ...(outcomeUnknown ? { outcomeUnknown: true } : {}),
       });
-      if (!payload.aborted && !payload.errorMessage) {
+      if (!payload.aborted && !payload.errorMessage && !outcomeUnknown) {
         // Persisted snapshots replace totals; duplicate end receipts never increment.
         effects.refreshSnapshot(payload.sessionId);
       }
-      if (payload.aborted && !payload.willRetry) {
-        state.turnActive = false;
-        state.turnIdleSettled = true;
-        markCockpitIdle();
-        runGitSync("turn-done");
-      }
+      // An operation ending (even cancellation) is not whole-run terminality.
+      return true;
     },
 
     handleResponse(payload: PiRpcResponsePayload) {
@@ -558,6 +582,19 @@ export function createPiRpcEventRouter(
       const runActive = state.turnActive;
       const terminalFailure = isTerminalPiRpcResponseFailure(payload, runActive);
       handlePiRpcResponse({ payload, sessionId, facts, present, effects, runActive, state });
+      if (
+        payload.success === true &&
+        ["new_session", "switch_session", "resume_session", "fork", "clone"].includes(
+          payload.command,
+        ) &&
+        (payload.data as { cancelled?: boolean } | null)?.cancelled !== true
+      ) {
+        deps.compactionRequests?.clear();
+        resetCompactionUi();
+        state.turnActive = false;
+        state.turnIdleSettled = true;
+        markCockpitIdle();
+      }
       if (terminalFailure) {
         state.turnActive = false;
         state.turnIdleSettled = true;
@@ -597,6 +634,7 @@ export function createPiRpcEventRouter(
         ensureTurnRunning();
         if (!state.compactionActive) {
           state.compactionActive = true;
+          state.compactionReason = "overflow";
           facts.compactionStarted({ sessionId: payload.sessionId, reason: "overflow" });
         }
         return;

@@ -7,6 +7,7 @@ import {
   promptSubmitted,
   userInputSent,
 } from "../features/session-interaction/state/piRpcSlice";
+import { createCompactionRequestTracker } from "../shared/pi";
 import { projectSessionTiming } from "../shared/piSessionTiming";
 import { responseMeasurementLabels } from "../shared/piResponseMeasurement";
 import type { AppDispatch } from "../store/store";
@@ -183,7 +184,9 @@ function fixture(overrides: Partial<SessionEffects> = {}, cockpitSessionId: numb
     ...overrides,
   };
   const observations = createObservationRegistry();
+  const compactionRequests = createCompactionRequestTracker();
   const context: SessionEventContext = {
+    compactionRequests,
     observations: {
       liveness: observations.observe("session-liveness", "/A", "s1", "15s", clock.now),
     },
@@ -202,6 +205,7 @@ function fixture(overrides: Partial<SessionEffects> = {}, cockpitSessionId: numb
   const start = () => createSessionEventWorkflow(context, transport.source, memory, ready, errors);
   return {
     observations,
+    compactionRequests,
     clock,
     published,
     present,
@@ -1128,7 +1132,7 @@ describe("session event application workflow", () => {
       if (boundary === "compaction")
         f.handlers.handleCompactionEnd!({ sessionId: "s1", reason: "manual" });
       expect(f.published.some((e) => e.kind === "turnIdle")).toBe(false);
-      await f.clock.advance(30_000);
+      if (boundary !== "compaction") await f.clock.advance(30_000);
       reply(f, "probe-2");
       expect(f.published.filter((e) => e.kind === "turnIdle")).toHaveLength(1);
       workflow.dispose();
@@ -1289,6 +1293,281 @@ describe("session event application workflow", () => {
     workflow.dispose();
   });
 
+  it.each(["event-first", "response-first", "response-only"])(
+    "coalesces correlated manual outcomes: %s",
+    async (order) => {
+      const f = fixture();
+      const workflow = f.start();
+      await workflow.ready;
+      f.compactionRequests.requested("compact-1");
+      const start = { sessionId: "s1", reason: "manual", recoverySequence: 10 };
+      const end = { ...start, recoverySequence: 11, result: { summary: "fixture" } };
+      const response = {
+        sessionId: "s1",
+        command: "compact",
+        responseId: "compact-1",
+        success: true,
+        data: end.result,
+      };
+      if (order !== "response-only") f.handlers.handleCompactionStart!(start);
+      if (order === "event-first") f.handlers.handleCompactionEnd!(end);
+      f.handlers.handleResponse!(response);
+      f.handlers.handleResponse!(response);
+      if (order !== "response-only") f.handlers.handleCompactionEnd!(end);
+      expect(f.published.filter((e) => e.kind === "compactionEnded")).toHaveLength(1);
+      expect(f.effects.probeState).toHaveBeenCalledTimes(1);
+      reply(f, "probe-1");
+      expect(f.published.filter((e) => e.kind === "turnIdle")).toHaveLength(1);
+      workflow.dispose();
+    },
+  );
+
+  it.each(["failure", "cancel", "unknown"])(
+    "reconciles manual %s without claiming success",
+    async (kind) => {
+      const f = fixture();
+      const workflow = f.start();
+      await workflow.ready;
+      f.handlers.handleCompactionStart!({ sessionId: "s1", reason: "manual" });
+      f.handlers.handleCompactionEnd!({
+        sessionId: "s1",
+        reason: "manual",
+        ...(kind === "failure"
+          ? { errorMessage: "bad api_key=secret" }
+          : kind === "cancel"
+            ? { aborted: true }
+            : {}),
+      });
+      const outcomes = f.published.filter((e) => e.kind === "compactionEnded");
+      expect(outcomes).toHaveLength(1);
+      expect(JSON.stringify(outcomes)).not.toContain("secret");
+      if (kind === "unknown") expect(outcomes[0].payload).toMatchObject({ outcomeUnknown: true });
+      reply(f, "probe-1");
+      expect(f.published.filter((e) => e.kind === "turnIdle")).toHaveLength(1);
+      workflow.dispose();
+    },
+  );
+
+  it("rejects stale/foreign compaction receipts across back-to-back episodes", async () => {
+    const f = fixture();
+    const workflow = f.start();
+    await workflow.ready;
+    const start = { sessionId: "s1", reason: "manual", recoverySequence: 1 };
+    const end = { ...start, recoverySequence: 2, result: { summary: "fixture" } };
+    f.compactionRequests.requested("old");
+    f.handlers.handleCompactionStart!(start);
+    f.handlers.handleCompactionEnd!(end);
+    reply(f, "probe-1");
+    f.compactionRequests.requested("new");
+    f.handlers.handleCompactionStart!({ ...start, recoverySequence: 3 });
+    f.handlers.handleCompactionEnd!(end);
+    f.handlers.handleCompactionEnd!({ ...end, sessionId: "foreign", recoverySequence: 99 });
+    f.handlers.handleResponse!({
+      sessionId: "s1",
+      command: "compact",
+      responseId: "old",
+      success: false,
+      data: {},
+      error: "old failure",
+    });
+    expect(f.published.filter((e) => e.kind === "compactionEnded")).toHaveLength(1);
+    f.handlers.handleCompactionEnd!({ ...end, recoverySequence: 4 });
+    expect(f.published.filter((e) => e.kind === "compactionEnded")).toHaveLength(2);
+    f.handlers.handleText!({ sessionId: "s1", delta: "new work" });
+    reply(f, "probe-2"); // Activity invalidated this manual probe.
+    expect(f.published.filter((e) => e.kind === "turnIdle")).toHaveLength(1);
+    f.handlers.handleDone!({ sessionId: "s1" });
+    expect(f.published.filter((e) => e.kind === "turnIdle")).toHaveLength(2);
+    workflow.dispose();
+  });
+
+  it.each([{ isStreaming: true }, { isCompacting: true }, { pendingMessageCount: 1 }])(
+    "preserves actual activity after manual end: %j",
+    async (active) => {
+      const f = fixture();
+      const workflow = f.start();
+      await workflow.ready;
+      f.handlers.handleCompactionStart!({ sessionId: "s1", reason: "manual" });
+      f.handlers.handleCompactionEnd!({
+        sessionId: "s1",
+        reason: "manual",
+        result: { summary: "fixture" },
+      });
+      reply(f, "probe-1", { ...inactiveState, ...active });
+      expect(f.published.filter((e) => e.kind === "turnIdle")).toHaveLength(0);
+      workflow.dispose();
+    },
+  );
+
+  it.each(["error", "switch"])("invalidates pending manual response on %s", async (boundary) => {
+    const f = fixture();
+    const workflow = f.start();
+    await workflow.ready;
+    f.compactionRequests.requested("compact-1");
+    if (boundary === "error")
+      f.handlers.handleError!({ sessionId: "s1", message: "Terminal fixture error" });
+    else {
+      f.handlers.handleCompactionStart!({ sessionId: "s1", reason: "manual" });
+      f.handlers.handleResponse!({
+        sessionId: "s1",
+        command: "switch_session",
+        success: true,
+        data: { cancelled: false },
+      });
+      expect(f.present.at(-1)).toEqual({ kind: "compactionLabel", value: null });
+    }
+    const before = f.published.length;
+    f.handlers.handleResponse!({
+      sessionId: "s1",
+      command: "compact",
+      responseId: "compact-1",
+      success: true,
+      data: { summary: "old" },
+    });
+    f.handlers.handleCompactionEnd!({
+      sessionId: "s1",
+      reason: "manual",
+      result: { summary: "old" },
+    });
+    expect(f.published).toHaveLength(before);
+    expect(f.effects.probeState).not.toHaveBeenCalled();
+    workflow.dispose();
+  });
+
+  it.each(["disconnect", "dispose", "done"])(
+    "discards request and probe correlation on %s",
+    async (boundary) => {
+      const f = fixture();
+      const workflow = f.start();
+      await workflow.ready;
+      f.compactionRequests.requested("compact-1");
+      f.handlers.handleCompactionStart!({ sessionId: "s1", reason: "manual" });
+      f.handlers.handleCompactionEnd!({
+        sessionId: "s1",
+        reason: "manual",
+        result: { summary: "fixture" },
+      });
+      if (boundary === "disconnect")
+        f.handlers.handleStatus!({ sessionId: "s1", status: "disconnected" });
+      else if (boundary === "done") f.handlers.handleDone!({ sessionId: "s1" });
+      else workflow.dispose();
+      const before = f.published.length;
+      f.retained.handleResponse!({
+        sessionId: "s1",
+        command: "compact",
+        responseId: "compact-1",
+        success: false,
+        data: {},
+        error: "late",
+      });
+      f.retained.handleResponse!({
+        sessionId: "s1",
+        command: "get_state",
+        responseId: "probe-1",
+        success: true,
+        data: inactiveState,
+      });
+      expect(f.published.length).toBe(before);
+      workflow.dispose();
+    },
+  );
+
+  it.each(["tool", "question"])(
+    "keeps %s liveness across manual cancellation",
+    async (boundary) => {
+      const f = fixture();
+      const workflow = f.start();
+      await workflow.ready;
+      f.handlers.handleCompactionStart!({ sessionId: "s1", reason: "manual" });
+      if (boundary === "tool")
+        f.handlers.handleToolUse!({ sessionId: "s1", id: "t", name: "bash", input: {} });
+      else f.handlers.handleQuestion!({ sessionId: "s1", id: "q", method: "confirm" });
+      f.handlers.handleCompactionEnd!({ sessionId: "s1", reason: "manual", aborted: true });
+      expect(f.effects.probeState).not.toHaveBeenCalled();
+      expect(f.published.some((e) => e.kind === "turnIdle")).toBe(false);
+      workflow.dispose();
+    },
+  );
+
+  it("retains sequenced standalone overflow exhaustion without duplicate diagnostics", async () => {
+    const f = fixture();
+    const workflow = f.start();
+    await workflow.ready;
+    f.handlers.handleAgentStart!({ sessionId: "s1" });
+    const failure = {
+      sessionId: "s1",
+      reason: "overflow",
+      errorMessage: "Recovery exhausted",
+      recoverySequence: 10,
+    };
+    f.handlers.handleCompactionEnd!(failure);
+    f.handlers.handleCompactionEnd!(failure);
+    expect(f.published.filter((e) => e.kind === "compactionEnded")).toHaveLength(1);
+    expect(f.published.some((e) => e.kind === "turnIdle")).toBe(false);
+    workflow.dispose();
+  });
+
+  it("reconciles a correlated compact rejection before any start, never from a foreign reply", async () => {
+    const f = fixture();
+    const workflow = f.start();
+    await workflow.ready;
+    f.compactionRequests.requested("compact-1");
+    const response = {
+      sessionId: "s1",
+      command: "compact",
+      responseId: "compact-1",
+      success: false,
+      data: {},
+      error: "Nothing to compact",
+    };
+    f.handlers.handleResponse!({ ...response, responseId: "old" });
+    expect(f.effects.probeState).not.toHaveBeenCalled();
+    f.handlers.handleResponse!(response);
+    expect(f.published).toContainEqual({
+      kind: "compactionEnded",
+      payload: expect.objectContaining({ errorMessage: "Nothing to compact" }),
+    });
+    reply(f, "probe-1");
+    expect(f.published.filter((e) => e.kind === "turnIdle")).toHaveLength(1);
+    workflow.dispose();
+  });
+
+  it("promptly probes manual completion and settles only on fresh inactivity, once", async () => {
+    const f = fixture({}, 7);
+    const workflow = f.start();
+    await workflow.ready;
+    f.handlers.handleCompactionStart!({ sessionId: "s1", reason: "manual" });
+    f.handlers.handleCompactionEnd!({
+      sessionId: "s1",
+      reason: "manual",
+      result: { summary: "fixture" },
+    });
+    expect(f.effects.probeState).toHaveBeenCalledTimes(1);
+    expect(f.published.filter((e) => e.kind === "turnIdle")).toHaveLength(0);
+    reply(f, "ordinary-refresh");
+    expect(f.published.filter((e) => e.kind === "turnIdle")).toHaveLength(0);
+    reply(f, "probe-1");
+    f.handlers.handleDone!({ sessionId: "s1" });
+    expect(f.published.filter((e) => e.kind === "turnIdle")).toHaveLength(1);
+    expect(f.effects.refreshStats).toHaveBeenCalledTimes(1);
+    expect(f.effects.flushGitSync).toHaveBeenCalledTimes(1);
+    workflow.dispose();
+  });
+
+  it("does not settle continuing work on compaction cancellation or duplicate end", async () => {
+    const f = fixture({}, 7);
+    const workflow = f.start();
+    await workflow.ready;
+    f.handlers.handleCompactionStart!({ sessionId: "s1", reason: "overflow" });
+    const end = { sessionId: "s1", reason: "overflow", aborted: true, willRetry: true };
+    f.handlers.handleCompactionEnd!(end);
+    f.handlers.handleCompactionEnd!(end);
+    expect(f.published.filter((e) => e.kind === "compactionEnded")).toHaveLength(1);
+    expect(f.published.filter((e) => e.kind === "agentIdle")).toHaveLength(0);
+    expect(f.effects.probeState).not.toHaveBeenCalled();
+    workflow.dispose();
+  });
+
   it("retains compaction lifecycle and normal quiet-state settlement without false missed-settlement diagnostic", async () => {
     const f = fixture();
     const workflow = f.start();
@@ -1298,7 +1577,6 @@ describe("session event application workflow", () => {
     f.handlers.handleCompactionEnd!({ sessionId: "s1", reason: "manual" });
     expect(f.published.filter((e) => e.kind === "compactionStarted")).toHaveLength(1);
     expect(f.present).toContainEqual({ kind: "isCompacting", value: false });
-    await f.clock.advance(30_000);
     reply(f, "probe-1");
     expect(f.published.filter((e) => e.kind === "turnIdle")).toHaveLength(1);
     expect(JSON.stringify(f.published)).not.toContain("reconciling missed settlement");

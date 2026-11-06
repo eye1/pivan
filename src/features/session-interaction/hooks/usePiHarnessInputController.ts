@@ -7,7 +7,12 @@ import {
   type KeyboardEvent,
   type MutableRefObject,
 } from "react";
-import { routePiCommand, type PiCommandAction } from "../../../shared/pi";
+import {
+  createCompactionRequestTracker,
+  routePiCommand,
+  type CompactionRequestTracker,
+  type PiCommandAction,
+} from "../../../shared/pi";
 import { executeSessionCommand, submitSessionPrompt } from "../application/inputCommands";
 import {
   piRpcDeleteTempImageAttachment,
@@ -26,6 +31,7 @@ import {
 import type { AppDispatch } from "../../../store/store";
 import {
   sessionError,
+  sessionDiagnostic,
   turnAborted,
   turnRunning,
   promptSubmitted,
@@ -46,6 +52,7 @@ interface UsePiHarnessInputControllerArgs {
   setInputText: (text: string) => void;
   inputRef: MutableRefObject<HTMLTextAreaElement | null>;
   pendingCockpitPromptRef: MutableRefObject<string | null>;
+  compactionRequests?: CompactionRequestTracker;
   isRunning: boolean;
   canSend?: boolean;
   isCompacting: boolean;
@@ -66,6 +73,7 @@ export function usePiHarnessInputController({
   setInputText,
   inputRef,
   pendingCockpitPromptRef,
+  compactionRequests,
   isRunning,
   canSend = true,
   isCompacting,
@@ -79,6 +87,8 @@ export function usePiHarnessInputController({
   onPromptSubmit,
   onAuthCommand,
 }: UsePiHarnessInputControllerArgs) {
+  const [fallbackCompactionRequests] = useState(createCompactionRequestTracker);
+  const compactRequests = compactionRequests ?? fallbackCompactionRequests;
   const promptHistoryCursorRef = useRef<number | null>(null);
   const draftBeforeHistoryNavigationRef = useRef("");
   const [pendingImageAttachments, setPendingImageAttachments] = useState<
@@ -275,6 +285,17 @@ export function usePiHarnessInputController({
         compactionRequested: () => {
           setIsCompacting(true);
           setCompactionLabel("Compacting context...");
+          const requestId = crypto.randomUUID();
+          compactRequests.requested(requestId);
+          return requestId;
+        },
+        compactionFailed: (error, requestId) => {
+          if (!compactRequests.failed(requestId)) return;
+          setIsCompacting(false);
+          setCompactionLabel(null);
+          dispatch(
+            sessionDiagnostic({ sessionId, message: formatError(error, "compact context") }),
+          );
         },
         turnStarted: () => dispatch(turnRunning(sessionId)),
         inputRecorded: (text) => dispatch(userInputSent({ sessionId, text })),
@@ -294,6 +315,7 @@ export function usePiHarnessInputController({
       });
     },
     [
+      compactRequests,
       dispatch,
       onAuthCommand,
       onRename,

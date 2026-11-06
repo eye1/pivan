@@ -56,7 +56,7 @@ def rpc():
     folder = Path.home() / ".pi/agent/sessions" / ("--" + str(workspace).lstrip("/").replace("/", "-") + "--")
     folder.mkdir(parents=True, exist_ok=True)
     session = Path(args[args.index("--session") + 1]) if "--session" in args else folder / (str(uuid.uuid4()) + ".jsonl")
-    state = {"name": "Pi error fixture", "active": False}
+    state = {"name": "Pi error fixture", "active": False, "compacting": False, "compactions": 0}
     lock = threading.Lock()
     cancelled = threading.Event()
     answered = threading.Event()
@@ -92,6 +92,32 @@ def rpc():
         emit({"type": "turn_end", "message": message, "toolResults": []})
         return message
 
+    def compact(request):
+        """Manual raw-protocol episode, deliberately without agent_settled."""
+        state["compacting"] = True
+        emit({"type": "compaction_start", "reason": "manual"})
+        mode_path = root / "compaction-mode"
+        mode = mode_path.read_text().strip() if mode_path.exists() else "success"
+        if mode == "hold":
+            deadline = time.monotonic() + 120
+            while not (root / "release-manual-compaction").exists() and time.monotonic() < deadline:
+                if cancelled.wait(0.05):
+                    break
+            mode = "success" if (root / "release-manual-compaction").exists() else "cancel"
+        result = {"summary": "Synthetic context summary", "firstKeptEntryId": "fixture-entry", "tokensBefore": 1000}
+        end = {"type": "compaction_end", "reason": "manual", "aborted": mode == "cancel", "willRetry": False}
+        if mode == "failure":
+            end["errorMessage"] = "Synthetic compaction failure api_key=fixture-secret"
+        elif mode != "cancel":
+            end["result"] = result
+            state["compactions"] += 1
+        state["compacting"] = False
+        emit(end)
+        emit({"type": "response", "command": "compact", "id": request.get("id"),
+              "success": mode not in {"failure", "cancel"},
+              **({"data": result} if mode not in {"failure", "cancel"}
+                 else {"error": "Compaction cancelled" if mode == "cancel" else end["errorMessage"]})})
+
     def run(message):
         state["active"] = True
         state["statistics"] = "statistics" in message
@@ -113,6 +139,27 @@ def rpc():
             sys.dont_write_bytecode = True
             from pi_measurement_rpc_fixture import run_measurement
             run_measurement(message, root, emit, persist, cancelled)
+            state["active"] = False
+            emit({"type": "agent_settled"})
+            return
+        if message.startswith("compaction-"):
+            if message != "compaction-next":
+                state["compacting"] = True
+                emit({"type": "compaction_start", "reason": "overflow"})
+                end = {"type": "compaction_end", "reason": "overflow", "aborted": message == "compaction-cancel", "willRetry": True}
+                if message == "compaction-failure":
+                    end["errorMessage"] = "Synthetic automatic compaction failure api_key=fixture-secret"
+                elif message != "compaction-cancel":
+                    end["result"] = {"summary": "Synthetic automatic context summary"}
+                    state["compactions"] += 1
+                state["compacting"] = False
+                emit(end)
+                deadline = time.monotonic() + 120
+                while not (root / "release-auto-compaction").exists() and time.monotonic() < deadline:
+                    if cancelled.wait(0.05):
+                        break
+            attempt = assistant()
+            emit({"type": "agent_end", "messages": [attempt], "willRetry": False})
             state["active"] = False
             emit({"type": "agent_settled"})
             return
@@ -181,6 +228,10 @@ def rpc():
         if kind == "prompt" and (state["active"] or (root / "notification-reject").exists()):
             emit({"type": "response", "command": kind, "id": request.get("id"), "success": False, "error": "Fixture already active"})
             continue
+        if kind == "compact":
+            cancelled.clear()
+            threading.Thread(target=compact, args=(request,), daemon=True).start()
+            continue
         if kind == "abort":
             cancelled.set()
         if kind == "extension_ui_response" and request.get("id") == "recovery-question":
@@ -210,7 +261,7 @@ def rpc():
             (root / "last-session-path").write_text(str(session))
             data = {"cancelled": False}
         elif kind == "get_state":
-            data = {"sessionName": state["name"], "sessionFile": str(session), "sessionId": session_id, "isStreaming": state["active"], "isCompacting": False, "pendingMessageCount": 0, "model": model, "thinkingLevel": "medium", "messageCount": 1}
+            data = {"sessionName": state["name"], "sessionFile": str(session), "sessionId": session_id, "isStreaming": state["active"], "isCompacting": state["compacting"], "pendingMessageCount": 0, "model": model, "thinkingLevel": "medium", "messageCount": 1}
         elif kind == "get_available_models":
             data = {"models": [model]}
         elif kind == "get_available_thinking_levels":
@@ -229,6 +280,8 @@ def rpc():
                     {"cost": 0, "tokens": {"input": 0, "output": 0, "total": 0}})
         elif kind == "set_model":
             data = model
+        if kind == "get_session_stats":
+            data.update(sessionId=session_id, sessionFile=str(session), sessionCompactionCount=state["compactions"])
         emit({"type": "response", "command": kind, "id": request.get("id"), "success": True, "data": data})
         if kind == "prompt":
             cancelled.clear()

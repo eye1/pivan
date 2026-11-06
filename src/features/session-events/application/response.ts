@@ -229,7 +229,7 @@ function messageFromErrorLike(value: unknown): string | null {
   );
 }
 
-function piRpcResponseErrorMessage(payload: PiRpcResponsePayload): string {
+export function piRpcResponseErrorMessage(payload: PiRpcResponsePayload): string {
   return sanitizePiDiagnostic(
     messageFromErrorLike(payload.error) ??
       stringField(payload.data, "message") ??
@@ -367,6 +367,9 @@ export function handlePiRpcResponse({
   // Late successful snapshots cannot revive facts for a disconnected identity.
   if (state?.usageDisconnected && payload.success !== false) return;
   projectSessionUsageResponse(payload, state, present);
+  // The workflow reconciles only the originating compact request. Uncorrelated
+  // responses cannot clear a newer episode or duplicate its event outcome.
+  if (command === "compact") return;
 
   if (payload.success === false) {
     const message = piRpcResponseErrorMessage(payload);
@@ -487,13 +490,6 @@ export function handlePiRpcResponse({
   if (command === "get_session_tree") {
     const tree = data as { entries?: TreeEntry[] };
     if (tree?.entries) present({ kind: "treeEntries", value: tree.entries });
-    return;
-  }
-
-  if (command === "compact") {
-    present({ kind: "isCompacting", value: false });
-    present({ kind: "compactionLabel", value: null });
-    effects.refreshSnapshot(sessionId);
     return;
   }
 }
