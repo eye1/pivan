@@ -10,6 +10,12 @@ fn warm_external_deletion_converges_through_real_owner_cooldown_and_passive_read
     fs::write(scratch.join("disposable/data"), vec![1; 32768]).unwrap();
     fs::create_dir(scratch.join("evidence")).unwrap();
     fs::write(scratch.join("evidence/keep"), vec![2; 8192]).unwrap();
+    // Physical-v1 includes directory blocks (e.g. ext4 allocates 4 KiB where
+    // APFS may allocate none). File length alone is not the expected sample.
+    let expected_disposable: u64 = [scratch.join("disposable"), scratch.join("disposable/data")]
+        .iter()
+        .map(|p| fs::symlink_metadata(p).unwrap().blocks() * 512)
+        .sum();
     let owner = StorageUsageState::default();
     owner.0.state.lock().unwrap().worker_started = true;
     owner.select(f.workspace.clone()).unwrap();
@@ -67,14 +73,14 @@ fn warm_external_deletion_converges_through_real_owner_cooldown_and_passive_read
     };
     assert_eq!(
         receive.recv_timeout(Duration::from_secs(3)).unwrap(),
-        (0, Some(32768))
+        (0, Some(expected_disposable))
     );
     published(310);
     clock.store(310, Ordering::Release);
     owner.0.wake.notify_all();
     assert_eq!(
         receive.recv_timeout(Duration::from_secs(3)).unwrap(),
-        (310, Some(32768))
+        (310, Some(expected_disposable))
     );
     published(620); // warmed final-close settled, catalog just checked
     let deleted_at = 321;

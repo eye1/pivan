@@ -305,7 +305,11 @@ fn external_removal_recreation_and_tiny_budget_preserve_shared_transfer_and_reus
     fs::write(child.join("new"), vec![3; 65536]).unwrap();
     let recreated = f.cycle(&mut s, 3_700_000, 10000);
     assert_reference(&f, &recreated);
-    assert_eq!(recreated.rows[4].allocated_bytes, Some(65536));
+    let expected: u64 = [&child, &child.join("new")]
+        .iter()
+        .map(|p| fs::symlink_metadata(p).unwrap().blocks() * 512)
+        .sum();
+    assert_eq!(recreated.rows[4].allocated_bytes, Some(expected));
     let reused = f.cycle(&mut s, 4_000_000, 10000);
     assert_eq!(reused.refresh.unwrap().refreshed, 0);
 }
