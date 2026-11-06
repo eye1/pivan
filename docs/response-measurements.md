@@ -435,8 +435,8 @@ coverage are documented here; missing epochs render unavailable, measured zeros 
 
 The original chart projects supported thinking out of raw Model stream into Model wait
 exactly once, preserving Total/execution/completed operator waits. Legacy `idle` storage
-keys remain unchanged; visible copy is Operator wait. A concise partial qualifier marks
-unsplit output, including untyped boundaries, without implying an exact historical split.
+keys remain unchanged; visible copy is Operator wait. The chart's accessible description
+identifies partial, unsplit output without implying an exact historical split.
 
 Slices normalize the four observed durations (Model wait, Model stream, Tool execute,
 Operator wait) plus **Unknown** to their displayed sum, not session activity Total (T1495/T1527/T1568).

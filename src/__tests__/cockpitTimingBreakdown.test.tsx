@@ -12,6 +12,20 @@ afterEach(() => {
 const components = (wait: number, stream = 0, tool = 0, idle = 0) => ({ wait, stream, tool, idle });
 
 describe("Cockpit timing presentation", () => {
+  it.each([true, false])(
+    "retains the chart description without a visible coverage band (partial=%s)",
+    (partial) => {
+      render(<CockpitTimingBreakdown totals={components(10000)} partial={partial} />);
+      const region = screen.getByRole("region", { name: "Timing breakdown" });
+      const chart = region.querySelector<HTMLElement>(".cockpit-timing-chart")!;
+      expect(chart).toHaveAccessibleDescription(/known categories plus the derived Unknown/);
+      if (partial) expect(chart).toHaveAccessibleDescription(/Partial coverage: unsplit output/);
+      else expect(chart).not.toHaveAccessibleDescription(/Partial coverage/);
+      expect(region.querySelector(".cockpit-timing-heading, .cockpit-timing-coverage")).toBeNull();
+      expect(screen.queryByText("Partial coverage · some output unsplit")).toBeNull();
+      expect(region.querySelector(".cockpit-timing-note")).not.toBeNull();
+    },
+  );
   it("keeps mounted category structure stable below 2s and cleans disclosures at threshold crossings", () => {
     const totals = components(10000, 2000);
     const view = render(
