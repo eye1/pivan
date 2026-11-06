@@ -22,6 +22,26 @@ def test_repeated_blocks_have_typed_boundaries_and_tools_settle(tmp_path):
     assert len(saved) == 1
 
 
+def test_output_holds_sparse_thinking_and_arguments_across_unequal_calls(tmp_path):
+    gates = []
+    class Release:
+        def wait(self, _):
+            # Release exactly the next gate: exercise the same held sequence without test sleeps.
+            name = ("output-text", "output-thinking", "output-arguments", "output-second")[len(gates)]
+            gates.append(name)
+            (tmp_path / f"release-measurement-{name}").touch()
+            return False
+    events, saved = [], []
+    fixture.run_measurement("measurement-output", tmp_path, events.append, saved.append, Release())
+    assert gates == ["output-text", "output-thinking", "output-arguments", "output-second"]
+    updates = [e["assistantMessageEvent"] for e in events if e["type"] == "message_update"]
+    assert [u["type"] for u in updates].count("toolcall_delta") == 2
+    assert [u["type"] for u in updates].count("thinking_delta") == 1
+    assert len(saved) == 2
+    assert saved[0]["message"]["usage"]["output"] == 99999
+    assert saved[1]["message"]["usage"]["output"] == 88888
+
+
 def test_buffered_short_has_no_artificial_delay(tmp_path):
     events = []
     fixture.run_measurement("measurement-short", tmp_path, events.append, lambda _: None, threading.Event())

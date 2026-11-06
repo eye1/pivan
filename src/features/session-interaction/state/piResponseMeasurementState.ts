@@ -27,6 +27,9 @@ export function receiveResponseMeasurement(
 
 export function endResponseMeasurement(session: PiRpcSessionState): void {
   if (!session.responseMeasurement) return;
+  const measurement = session.responseMeasurement.measurement;
+  if (measurement.modelOutput && ["waiting", "streaming"].includes(measurement.phase))
+    measurement.modelOutput.complete = false; // Frontend settlement alone cannot seal native tokens.
   session.responseMeasurement.measurement.phase = "idle";
   session.responseMeasurement.measurement.samples = [];
   session.responseMeasurement.measurement.outputActive = false;

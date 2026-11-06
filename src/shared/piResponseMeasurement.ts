@@ -47,7 +47,17 @@ export interface PiCallStatistics {
   sessionPath: string | null;
 }
 
+interface PiModelOutput {
+  finalizedTokens: number;
+  activeTokens: number;
+  finalizedAttempts: number;
+  complete: boolean;
+  subtype: "text" | "arguments" | "thinking" | null;
+}
+
 export interface PiResponseMeasurement {
+  /** Runtime-only, never restored from text-only saved statistics. */
+  modelOutput?: PiModelOutput;
   throughputBasis?: "textStream";
   generation?: number;
   sequence: number;
@@ -156,6 +166,30 @@ function validCallStatistics(value: PiCallStatistics): boolean {
   );
 }
 
+function validModelOutput(m: PiResponseMeasurement): boolean {
+  const output = m.modelOutput;
+  if (output === undefined) return true;
+  return Boolean(
+    output &&
+    m.generation &&
+    Object.keys(output).length === 5 &&
+    [output.finalizedTokens, output.activeTokens, output.finalizedAttempts].every(
+      (n) => Number.isSafeInteger(n) && n >= 0,
+    ) &&
+    Number.isSafeInteger(output.finalizedTokens + output.activeTokens) &&
+    output.finalizedAttempts <= m.attempt &&
+    (output.finalizedAttempts > 0 || output.finalizedTokens === 0) &&
+    typeof output.complete === "boolean" &&
+    (!output.complete ||
+      output.finalizedAttempts + (m.phase === "waiting" || m.phase === "streaming" ? 1 : 0) ===
+        m.attempt) &&
+    (m.phase !== "waiting" || (output.activeTokens === 0 && output.subtype === null)) &&
+    [null, "text", "arguments", "thinking"].includes(output.subtype) &&
+    (["waiting", "streaming"].includes(m.phase) ||
+      (output.activeTokens === 0 && output.subtype === null)),
+  );
+}
+
 /** Additive native facts fail closed when old/partial/malformed payloads arrive. */
 export function validResponseMeasurement(value: PiResponseMeasurement): boolean {
   return Boolean(
@@ -170,6 +204,7 @@ export function validResponseMeasurement(value: PiResponseMeasurement): boolean 
     ["idle", "waiting", "streaming", "tools", "retrying", "compacting", "unavailable"].includes(
       value.phase,
     ) &&
+    validModelOutput(value) &&
     nonnegative(value.elapsedMs) &&
     (value.outputElapsedMs === undefined ||
       (nonnegative(value.outputElapsedMs) &&

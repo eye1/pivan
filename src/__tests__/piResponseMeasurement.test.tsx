@@ -50,7 +50,7 @@ afterEach(() => {
 });
 
 describe("session statistics scalar projection", () => {
-  it("uses weighted corrected sums, preserves other metrics/order and keeps legacy sums separate", () => {
+  it("preserves other metrics/order but never mixes legacy text or provider sums into Output", () => {
     const fixture = statistics(2000);
     fixture.summary.firstMsSum = 7000; // legacy any-output data must not drive Avg first
     fixture.summary.outputTokensSum = 99999; // provider output must not drive Output
@@ -71,7 +71,7 @@ describe("session statistics scalar projection", () => {
       />,
     );
     expect(metric("Avg first")).toBe("1s");
-    expect(metric("Output")).toBe("~14.3 tok/s");
+    expect(metric("Output")).toBe("—");
     expect(metric("Cost")).toBe("$0.10");
     expect(metric("Cache hit")).toBe("60.0%");
     expect(
@@ -148,7 +148,7 @@ describe("session statistics scalar projection", () => {
     expect(elapsed?.ms).toBe(ms);
     expect(metric("Cost")).toBe("$0.21");
     expect(metric("Calls")).toBe("5");
-    expect(metric("Output")).toBe("~14.3 tok/s");
+    expect(metric("Output")).toBe("—"); // Legacy unpaired population, including zero-ms cases.
   });
   it.each([
     [0, "0s"],
@@ -181,7 +181,7 @@ describe("session statistics scalar projection", () => {
     expect(metric("Avg first")).toBe("1.3s");
     view.rerender(<CockpitCallStatistics statistics={statistics(0, 2, 0)} />);
     expect(metric("Avg first")).toBe("0s");
-    expect(metric("Output")).toBe("~0.0 tok/s");
+    expect(metric("Output")).toBe("—"); // Old text zero is not matched new-basis zero.
     view.rerender(<CockpitCallStatistics statistics={statistics(0, 0, 0, 0, 0)} />);
     expect(metric("Avg first")).toBe("—");
     expect(metric("Output")).toBe("—");
@@ -251,7 +251,21 @@ describe("session statistics scalar projection", () => {
     ) => {
       const aggregate = statistics(2500, 2, tokens, ms, count);
       aggregate.summary.durationMsSum = 20000;
-      const measurement = measurementFixture({ sequence, phase, callStatistics: aggregate });
+      aggregate.restored = false;
+      const measurement = measurementFixture({
+        sequence,
+        phase,
+        generation: 7,
+        attempt: count + (phase === "waiting" || phase === "streaming" ? 1 : 0),
+        callStatistics: aggregate,
+        modelOutput: {
+          finalizedTokens: tokens,
+          activeTokens: 0,
+          finalizedAttempts: count,
+          complete: true,
+          subtype: null,
+        },
+      });
       expect(validResponseMeasurement(measurement)).toBe(true);
       store.dispatch(
         responseMeasurementReceived({ sessionId: "weighted", measurement, receivedAt: 1000 }),
@@ -277,7 +291,29 @@ describe("session statistics scalar projection", () => {
             onOpenThinkingPicker={vi.fn()}
           />
         )}
-        <CockpitCallStatistics statistics={observation.measurement.callStatistics} />
+        <CockpitCallStatistics
+          statistics={observation.measurement.callStatistics}
+          timing={{
+            totals: {
+              idle: 0,
+              wait: 0,
+              stream: observation.measurement.modelOutput!.finalizedAttempts === 1 ? 1000 : 10000,
+              tool: 0,
+              split: {
+                thinking: 0,
+                text: 0,
+                arguments:
+                  observation.measurement.modelOutput!.finalizedAttempts === 1 ? 1000 : 10000,
+              },
+            },
+            outputGeneration: 7,
+            phase: null,
+            boundaryAt: 1000,
+            modelPhase: null,
+            pendingIdle: null,
+          }}
+          timingPresentation={{ measurement: observation.measurement }}
+        />
       </>
     );
     const view = render(renderBoth(first));
@@ -298,6 +334,45 @@ describe("session statistics scalar projection", () => {
     expect(completed).toEqual(before);
     expect(selectPiResponseMeasurementForSession(store.getState(), "weighted")).toBe(completed);
   });
+  it("strictly validates transient output without accepting partial or invented zero coverage", () => {
+    const output = {
+      finalizedTokens: 20,
+      activeTokens: 10,
+      finalizedAttempts: 1,
+      complete: true,
+      subtype: "arguments" as const,
+    };
+    expect(
+      validResponseMeasurement(measurementFixture({ generation: 3, modelOutput: output })),
+    ).toBe(true);
+    for (const modelOutput of [
+      { ...output, activeTokens: NaN },
+      { ...output, finalizedTokens: -1 },
+      { ...output, finalizedAttempts: 3 },
+      { ...output, finalizedAttempts: 0.5 },
+      { ...output, finalizedAttempts: 0 }, // No finalized tokens before a finalized attempt.
+      { ...output, finalizedTokens: Number.MAX_SAFE_INTEGER },
+      { ...output, subtype: "unknown" },
+      { ...output, complete: undefined },
+      { ...output, extra: 1 },
+      null,
+    ])
+      expect(
+        validResponseMeasurement(
+          measurementFixture({
+            generation: 3,
+            modelOutput,
+          } as unknown as Partial<PiResponseMeasurement>),
+        ),
+      ).toBe(false);
+    expect(validResponseMeasurement(measurementFixture({ modelOutput: output }))).toBe(false);
+    expect(
+      validResponseMeasurement(
+        measurementFixture({ generation: 3, phase: "idle", modelOutput: output }),
+      ),
+    ).toBe(false);
+  });
+
   it("rejects inconsistent raw and corrected scalars and preserves per-session identity", () => {
     const good = callStatisticsFixture();
     expect(validResponseMeasurement(measurementFixture({ callStatistics: good }))).toBe(true);

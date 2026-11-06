@@ -1,7 +1,7 @@
 //! Raw receipt adapter. Never forwards text, provider metadata or wall clocks in measurements.
 use crate::pi_protocol::text_mentions_provider_rate_limit_error;
 use pivan_domain::pi_live::call_statistics::{Key, Outcome, RECORD_LIMIT};
-use pivan_domain::pi_live::measurement::{Measurements, Phase, Snapshot};
+use pivan_domain::pi_live::measurement::{Measurements, OutputSubtype, Phase, Snapshot};
 use serde_json::Value;
 use std::{
     collections::{HashMap, HashSet, VecDeque},
@@ -46,6 +46,18 @@ impl ReceiptMeasurements {
         let mut result = Self::default();
         result.measurements.generation = generation;
         result
+    }
+
+    pub(super) fn reset_identity(&mut self) {
+        self.measurements.reset();
+        self.finals.clear();
+        self.final_order.clear();
+        self.retries.clear();
+        self.retries_without_ordinal.clear();
+        self.identity = None;
+        self.tools.clear();
+        self.tools_overflowed = false;
+        self.compacting = false;
     }
 
     pub(super) fn disconnect(&mut self, now: u64) -> Snapshot {
@@ -101,35 +113,91 @@ impl ReceiptMeasurements {
                             .filter(|i| *i <= 9_007_199_254_740_991)
                         else {
                             self.measurements.invalidate_text();
+                            self.measurements.invalidate_model_output();
                             return Some(self.measurements.snapshot(now));
                         };
                         match kind {
-                            "text_start" => self.measurements.text_start(now, index),
-                            "text_end" => self.measurements.text_end(now, index),
+                            "text_start" => {
+                                self.measurements
+                                    .model_start(now, OutputSubtype::Text, index);
+                                self.measurements.text_start(now, index);
+                            }
+                            "text_end" => {
+                                self.measurements.model_end(now, OutputSubtype::Text, index);
+                                self.measurements.text_end(now, index);
+                            }
                             _ => {
                                 let Some(delta) = update["delta"].as_str() else {
                                     self.measurements.invalidate_text();
+                                    self.measurements.invalidate_model_output();
                                     return Some(self.measurements.snapshot(now));
                                 };
                                 if let Some(tokenizer) = TOKENIZER.as_ref() {
+                                    self.measurements.model_delta(
+                                        now,
+                                        OutputSubtype::Text,
+                                        index,
+                                        delta,
+                                        |text| tokenizer.encode_ordinary(text).len(),
+                                    );
                                     self.measurements.text_delta(now, index, delta, |text| {
                                         tokenizer.encode_ordinary(text).len()
                                     });
                                 } else if !delta.is_empty() {
+                                    self.measurements.invalidate_model_output();
                                     self.measurements.output_without_estimate(now);
                                 }
                             }
                         }
                     }
-                    "toolcall_delta" => {
-                        self.measurements.exclude_text(now);
-                        if update["delta"].as_str().is_some_and(|s| !s.is_empty()) {
+                    kind @ ("toolcall_start" | "toolcall_delta" | "toolcall_end") => {
+                        // First/Live eligibility remains independent of the new token estimate.
+                        if kind == "toolcall_delta"
+                            && update["delta"].as_str().is_some_and(|s| !s.is_empty())
+                        {
                             self.measurements.first_output(now);
                         }
+                        self.measurements.exclude_text(now);
+                        let Some(index) = update["contentIndex"]
+                            .as_u64()
+                            .filter(|i| *i <= 9_007_199_254_740_991)
+                        else {
+                            self.measurements.invalidate_model_output();
+                            return Some(self.measurements.snapshot(now));
+                        };
+                        match kind {
+                            "toolcall_start" => {
+                                self.measurements
+                                    .model_start(now, OutputSubtype::Arguments, index)
+                            }
+                            "toolcall_end" => {
+                                self.measurements
+                                    .model_end(now, OutputSubtype::Arguments, index)
+                            }
+                            _ => match (update["delta"].as_str(), TOKENIZER.as_ref()) {
+                                (Some(delta), Some(tokenizer)) => {
+                                    self.measurements.model_delta(
+                                        now,
+                                        OutputSubtype::Arguments,
+                                        index,
+                                        delta,
+                                        |text| tokenizer.encode_ordinary(text).len(),
+                                    );
+                                }
+                                _ => self.measurements.invalidate_model_output(),
+                            },
+                        }
                     }
-                    "thinking_delta" => self.measurements.thinking(now),
-                    "thinking_start" | "thinking_end" | "toolcall_start" | "toolcall_end" => {
-                        self.measurements.exclude_text(now)
+                    "thinking_delta" => {
+                        self.measurements.model_thinking(
+                            now,
+                            update["delta"].as_str().is_some_and(|s| !s.is_empty()),
+                        );
+                        self.measurements.thinking(now);
+                    }
+                    "thinking_start" | "thinking_end" => {
+                        self.measurements.model_thinking(now, false);
+                        self.measurements.exclude_text(now);
                     }
                     _ => return None,
                 }
@@ -257,8 +325,15 @@ impl ReceiptMeasurements {
                     .pause_at(now, Phase::Unavailable, Outcome::Interrupted)
             }
             "agent_settled" | "error" => {
-                self.measurements
-                    .pause_at(now, Phase::Idle, Outcome::Unavailable);
+                self.measurements.pause_at(
+                    now,
+                    Phase::Idle,
+                    if event == "agent_settled" && value["aborted"] == true {
+                        Outcome::Cancelled
+                    } else {
+                        Outcome::Unavailable
+                    },
+                );
                 self.tools.clear();
                 self.tools_overflowed = false;
                 self.compacting = false;
@@ -272,15 +347,7 @@ impl ReceiptMeasurements {
                     ) =>
             {
                 // Keep sequence monotonic for this transport while discarding identity-specific results.
-                self.measurements.reset();
-                self.finals.clear();
-                self.final_order.clear();
-                self.retries.clear();
-                self.retries_without_ordinal.clear();
-                self.identity = None;
-                self.tools.clear();
-                self.tools_overflowed = false;
-                self.compacting = false;
+                self.reset_identity();
             }
             _ => return None,
         }
@@ -292,6 +359,90 @@ impl ReceiptMeasurements {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn model_output_counts_raw_arguments_not_thinking_usage_or_repeated_finals() {
+        let mut m = ReceiptMeasurements::new(40);
+        let event = |kind: &str, index: u64, text: &str| json!({"type":"message_update","message":{"id":"a"},"assistantMessageEvent":{"type":kind,"contentIndex":index,"delta":text}});
+        m.observe(&json!({"type":"turn_start"}), 0);
+        m.observe(&event("text_start", 0, ""), 10);
+        m.observe(&event("text_delta", 0, "Hello world"), 20);
+        m.observe(&event("text_end", 0, ""), 100);
+        m.observe(&event("thinking_delta", 1, "Not counted"), 200);
+        m.observe(&event("thinking_end", 1, ""), 10000);
+        m.observe(&event("toolcall_start", 2, ""), 10001);
+        m.observe(
+            &event("toolcall_delta", 2, "{\"command\":\"hello\"}"),
+            10002,
+        );
+        let expected = TOKENIZER
+            .as_ref()
+            .unwrap()
+            .encode_ordinary("Hello world")
+            .len()
+            + TOKENIZER
+                .as_ref()
+                .unwrap()
+                .encode_ordinary("{\"command\":\"hello\"}")
+                .len();
+        let active = m.measurements.current_snapshot(11000).model_output;
+        assert!(active.complete);
+        assert_eq!(active.active_tokens, expected);
+        assert_eq!(active.finalized_tokens, 0);
+        // A failed terminal is reliable output coverage even without a trailing block end.
+        let mut final_event = json!({"type":"message_end","message":{"role":"assistant","id":"a","stopReason":"error","usage":{"output":999}}});
+        m.observe(&final_event, 12000);
+        final_event["type"] = json!("turn_end");
+        m.observe(&final_event, 13000);
+        let done = m.measurements.current_snapshot(14000);
+        assert_eq!(done.model_output.finalized_tokens, expected);
+        assert_eq!(done.model_output.active_tokens, 0);
+        assert_eq!(done.model_output.finalized_attempts, 1);
+        assert!(done.model_output.complete);
+        assert_eq!(done.call_statistics.summary.failures, 1);
+        assert_eq!(done.call_statistics.summary.text.rate_measured_count, 0);
+        assert!(!serde_json::to_string(&m.measurements.statistics.saved())
+            .unwrap()
+            .contains("modelOutput"));
+    }
+
+    #[test]
+    fn model_output_identity_reset_clears_old_final_and_tool_fences() {
+        let mut m = ReceiptMeasurements::new(50);
+        let event = |kind: &str| json!({"type":"message_update","message":{"id":"reused"},"assistantMessageEvent":{"type":kind,"contentIndex":0,"delta":"word word"}});
+        let final_event = json!({"type":"message_end","message":{"role":"assistant","id":"reused","stopReason":"stop"}});
+        for epoch in 0..2 {
+            m.observe(&json!({"type":"turn_start"}), epoch * 100);
+            m.observe(&event("text_start"), epoch * 100 + 1);
+            m.observe(&event("text_delta"), epoch * 100 + 2);
+            m.observe(&event("text_end"), epoch * 100 + 3);
+            m.observe(&final_event, epoch * 100 + 4);
+            let snapshot = m.measurements.snapshot(epoch * 100 + 5);
+            assert_eq!(snapshot.model_output.finalized_attempts, 1);
+            assert_eq!(snapshot.model_output.finalized_tokens, 2);
+            assert!(snapshot.model_output.complete);
+            if epoch == 0 {
+                m.reset_identity();
+            }
+        }
+        assert_eq!(m.measurements.generation, 51);
+    }
+
+    #[test]
+    fn malformed_or_missing_argument_boundaries_poison_coverage_not_zero_fill() {
+        let mut m = ReceiptMeasurements::new(41);
+        m.observe(&json!({"type":"turn_start"}), 0);
+        m.observe(&json!({"type":"message_update","message":{"id":"a"},"assistantMessageEvent":{"type":"toolcall_delta","contentIndex":0,"delta":"legitimate repeated words"}}), 10);
+        assert!(!m.measurements.current_snapshot(10).model_output.complete);
+        m.observe(&json!({"type":"agent_settled"}), 20);
+        assert!(!m.measurements.current_snapshot(20).model_output.complete);
+        m.reset_identity();
+        m.observe(&json!({"type":"turn_start"}), 30);
+        m.observe(&json!({"type":"message_update","message":{"id":"b"},"assistantMessageEvent":{"type":"toolcall_delta","delta":"supported First, missing estimator index"}}), 40);
+        let snapshot = m.measurements.current_snapshot(40);
+        assert_eq!(snapshot.first_ms, Some(10));
+        assert!(!snapshot.model_output.complete);
+    }
 
     #[test]
     fn text_start_includes_delayed_first_chunk_and_short_buffered_blocks() {

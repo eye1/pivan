@@ -204,17 +204,30 @@ own Git/origin as above. The fixture root is workspace.parent.
 - Send `measurement-text`: text_start waits for `release-measurement-text-first`,
   then a text delta waits for `release-measurement-text-end`. Assert active timing
   before First, numeric Live after the delta, then retained completed native text
-  facts and weighted Indicators Output after closure. Assert Last is absent in
+  facts after closure. Assert Last is absent in
   every phase and no empty measurements group remains without execution/current
-  labels. Recompute Output from accepted matching token/time sums, using unequal
-  gated attempts to distinguish the ratio of sums from a mean of call rates.
-  Thinking/arguments and a second short block prove only text intervals/counts
-  contribute. Gate delays are controlled receipt evidence, not provider timing.
+  labels. Live remains text-only; corrected Indicators Output uses text plus
+  arguments and the shared sampled Model stream, not native text intervals.
+  Gate delays are controlled receipt evidence, not provider timing.
 - Send `measurement-short`: same-burst start/delta/end; inspect actual positive-ms
   or zero-ms eligibility, never impose a minimum or insert sleeps to beautify rates.
 - Send `measurement-interrupt`, then normal Stop: the unfinished text block must
-  not replace completed text facts or add a successful text-rate contribution. First/usage and
-  authoritative settlement remain independent.
+  not replace completed text facts or add a successful text-rate contribution.
+  Reliable observed cancelled output does contribute to the runtime Output population;
+  First/usage and authoritative settlement remain independent.
+- Send `measurement-output` (T1642): release `output-text`, `output-thinking`,
+  `output-arguments`, then `output-second` beneath the existing
+  `release-measurement-` prefix. Hold each relevant interval: text → sparse thinking
+  → arguments, then an unequal arguments-only call. Provider usage is deliberately
+  unrelated and repeated finals cannot add output. While a timing disclosure freezes
+  routine sampling, inspect DEV-only `data-output-tokens`, `data-output-stream-ms`
+  and `data-output-sampled-at` on `.cockpit-call-statistics` through the existing
+  bridge selector assertions. Recompute the displayed Output from those same-sample
+  unrounded values at active and final cuts; do not use rounded legend seconds.
+  Thinking changes Model wait, not the output denominator. Verify the short burst
+  without inserting delays, retained cancelled output after normal Escape/Stop,
+  and unavailable Output after same-native document reset when its token/time cut
+  cannot be proven. These numeric inspection attributes are absent in production.
 
 Read native and accepted Redux numeric facts, inspect normal/constrained-width
 Session/Indicators captures including activity Model wait, and record source and

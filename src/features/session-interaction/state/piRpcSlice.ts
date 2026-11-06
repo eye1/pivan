@@ -317,9 +317,12 @@ export const piRpcSlice = createSlice({
       } else if (action.payload.phase === "paused") {
         observeTiming(session, action.payload.timingWait ? "wait" : null);
       }
-      if (action.payload.phase === "output")
+      if (
+        action.payload.phase === "output" &&
+        !session.responseMeasurement?.measurement.modelOutput
+      )
         observeTiming(session, undefined, Date.now(), undefined, null);
-      // Empty metadata cuts fine attribution; it never invents a subtype.
+      // Runtime typed deltas own attribution; empty starts cannot create unsplit output.
     },
 
     turnIdle(state, action: PayloadAction<string>) {
@@ -477,7 +480,7 @@ export const piRpcSlice = createSlice({
       if (state.sessions[sid].liveResponse) state.sessions[sid].liveResponse.phase = "streaming";
       if (input.length && state.sessions[sid].liveResponse?.tools[id] !== "completed")
         observeTiming(state.sessions[sid], "stream", Date.now(), undefined, "arguments");
-      else if (!input.length)
+      else if (!input.length && !state.sessions[sid].responseMeasurement?.measurement.modelOutput)
         observeTiming(state.sessions[sid], undefined, Date.now(), undefined, null);
       const log = state.sessions[sid].activityLog;
       // Find existing streaming entry for this tool call and update it
