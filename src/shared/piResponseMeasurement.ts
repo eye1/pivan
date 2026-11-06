@@ -226,7 +226,6 @@ export function responseMeasurementLabels(observation: PiResponseObservation, no
   const elapsed = m.elapsedMs + (clockValid ? age : 0);
   const seconds = (ms: number) => `${(ms / 1000).toFixed(1)}s`;
   const labels: Array<{ text: string; title: string; detail: string }> = [];
-  let hasLiveRate = false;
   if (m.phase === "waiting" || m.phase === "streaming") {
     const latest = m.samples[m.samples.length - 1];
     const outputElapsed = (m.outputElapsedMs ?? 0) + (m.outputActive && clockValid ? age : 0);
@@ -244,7 +243,6 @@ export function responseMeasurementLabels(observation: PiResponseObservation, no
         ? tokens / (Math.min(outputElapsed, 5000) / 1000)
         : null;
     if (rate !== null) {
-      hasLiveRate = true;
       labels.push({
         text: `Live ~${rate.toFixed(0)} tok/s`,
         title: "Approximate text speed over five seconds of text-stream time.",
@@ -273,23 +271,5 @@ export function responseMeasurementLabels(observation: PiResponseObservation, no
         "Response timing excluded or unavailable; no tool/backoff/compaction time is counted as model output.",
     });
   }
-  if (hasLiveRate) return labels;
-  const last = m.completed;
-  const text = last?.text;
-  const rate =
-    text?.outputTokens != null && text.outputMs > 0
-      ? text.outputTokens / (text.outputMs / 1000)
-      : null;
-  labels.push({
-    text: `Last ${rate === null ? "—" : `~${rate.toFixed(0)} tok/s`}`,
-    title:
-      rate === null
-        ? "Last response speed is unavailable."
-        : "Previous completed text-stream speed.",
-    detail:
-      rate === null
-        ? "Previous text speed unavailable: missing matched text tokens and positive text-stream time. Legacy combined rates are not reused."
-        : "Previous completed response: approximate text tokens divided by matching text start/end time, including the first-chunk wait. Excludes thinking and tools; provider usage and billing remain separate.",
-  });
   return labels;
 }
