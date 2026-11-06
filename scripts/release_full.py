@@ -240,27 +240,12 @@ def release_notes_index(root: pathlib.Path, current_app_version: str) -> str:
     return "\n".join(lines).rstrip() + "\n"
 
 
-def release_cut_entry(task: str, version: str) -> str:
-    return (
-        f"- {task} — Cut Pivan `{version}` with synchronized app/package/Tauri/Cargo metadata, "
-        "promoted release notes, and a streamlined release handoff.\n"
-        "  - Technical: promotes pending release-note fragments into the per-version release file, clears consumed fragments, validates version consistency, and prepares the canonical release asset/checksum flow.\n"
-        "  - Risk/Migration: release signing/notarization status must still be recorded in the GitHub release body."
-    )
-
-
-def insert_release_cut_entry(section: str, entry: str) -> str:
-    marker = "### Changed\n"
-    if marker in section:
-        return section.replace(marker, marker + "\n" + entry + "\n\n", 1)
-    return (section.rstrip() + "\n\n### Changed\n\n" + entry + "\n").strip()
-
-
 def promote_release_notes(root: pathlib.Path, version: str, task: str, release_date: str) -> int:
     fragments = read_fragments(root)
     required = [fragment for fragment in fragments if fragment.required]
-    section = collected_markdown(required)
-    section = insert_release_cut_entry(section, release_cut_entry(task, version))
+    # The cut task is provenance, not a product change. Genuine tooling fragments
+    # remain untouched; optional no-note markers remain unconsumed.
+    section = collected_markdown(required) or "_No release-note changes in this version._"
 
     release_path = release_file_path(root, version)
     if release_path.exists():
@@ -704,9 +689,12 @@ def command_self_test(_: argparse.Namespace) -> int:
         archive = release_file_path(root, "0.1.1").read_text()
         assert "## 0.1.1 — 2026-01-02" in archive
         assert "T999 — Fixed an example" in archive
-        assert "T0998 — Cut Pivan `0.1.1`" in archive
+        assert "T0998" not in archive
+        assert "Cut Pivan" not in archive
         assert not list(frag_dir.glob("*.md"))
         body = release_body(root, "0.1.1", "Install.Pivan_0.1.1_aarch64.pkg", "abc123", "- App signed.\n- Installer signed.\n- Not notarized.")
+        assert "T0998" not in body
+        assert "Cut Pivan" not in body
         assert "sha256: abc123" in body
         assert "Install.Pivan_0.1.1_aarch64.pkg" in body
         assert "Install Pivan.pkg" in body

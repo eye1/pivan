@@ -66,6 +66,6 @@ During a release cut:
 
 1. Validate fragments with `--check`.
 2. Review generated Markdown and edit wording as needed.
-3. Copy required entries into the new dated `release-notes/releases/x.y.z.md` version file, excluding release-only bookkeeping. When using the cut helper, remove its automatically inserted `TNNNN — Cut Pivan ...` bullet and nested lines during post-cut review, as required by the [release runbook](../docs/release-notes.md#releaseversion-cut-runbook). Preserve genuine product/tooling/policy changes and migration warnings.
+3. Copy required entries into the new dated `release-notes/releases/x.y.z.md` version file, excluding release-only bookkeeping. The cut helper promotes required fragments without inserting a cut-ticket entry; with no required fragments it writes a readable no-changes statement. Review notes and the derived release body as required by the [release runbook](../docs/release-notes.md#releaseversion-cut-runbook). Preserve genuine product/tooling/policy changes and migration warnings; optional no-note markers remain unconsumed.
 4. Delete consumed fragment files from `release-notes/unreleased/` in the release-cut commit.
 5. Refresh `RELEASE_NOTES.md` as the small published-release index; do not commit generated preview output separately.
