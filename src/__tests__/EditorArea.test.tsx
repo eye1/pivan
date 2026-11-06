@@ -339,7 +339,8 @@ vi.mock("../utils", () => ({
   workspaceRelativePath: vi.fn((path: string) => path),
 }));
 
-vi.mock("../features/cockpit/domain/cockpit", () => ({
+vi.mock("../features/cockpit/domain/cockpit", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../features/cockpit/domain/cockpit")>()),
   DIFF_EDIT_WINDOW_SIZE: 5,
   computeEditWindow: (edits: unknown[], windowStart: number) => {
     const visibleEdits = edits.slice(windowStart, windowStart + 5);
