@@ -216,7 +216,7 @@ describe("selected saved-session Cockpit Diff integration", () => {
     expect(list).not.toHaveTextContent("failed.ts");
     await waitFor(() => expect(screen.getByText("created content")).toBeInTheDocument());
     expect(screen.getByText(/exact result diff was not available/)).toBeInTheDocument();
-    act(() => fireEvent.click(screen.getByRole("button", { name: "Task harness" })));
+    act(() => fireEvent.click(screen.getByRole("button", { name: "Task" })));
     expect(list).toHaveTextContent("checklist.md");
     await act(async () => {
       await store
