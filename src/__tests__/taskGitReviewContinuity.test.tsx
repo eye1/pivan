@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Provider } from "react-redux";
+import * as diffRows from "../shared/rendering/diffRows";
 import { createTestStore } from "./factories";
 import { TaskCockpitGitStateTab } from "../features/cockpit/ui/TaskCockpitGitStateTab";
 import { observeGitComparison, readGitComparisonFile } from "../services/git";
@@ -87,11 +88,17 @@ beforeEach(() => {
   vi.mocked(observeGitComparison).mockImplementation(async (root) => observation({ root }));
   vi.mocked(readGitComparisonFile).mockResolvedValue(content);
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 it("retains the real unified highlighted viewer, navigation and scroll across pending/reordered/status-only replacements", async () => {
+  const computations = vi.spyOn(diffRows, "buildDiffRows");
   const { container, reveal } = mount();
   const initial = await selectA();
+  const initialComputations = computations.mock.calls.length;
+  expect(initialComputations).toBeGreaterThan(0);
   expect(initial.className).toContain("--unified");
   expect(initial.className).toContain("--syntax-highlighted");
   const list = container.querySelector<HTMLElement>(".task-cockpit-git-repos")!;
@@ -115,6 +122,7 @@ it("retains the real unified highlighted viewer, navigation and scroll across pe
   await waitFor(() => expect(readGitComparisonFile).toHaveBeenCalledTimes(2));
   expect(viewer()).toBe(initial);
   expect([initial.scrollTop, initial.scrollLeft, list.scrollTop]).toEqual([150, 80, 95]);
+  expect(computations).toHaveBeenCalledTimes(initialComputations);
   expect(
     screen
       .getByRole("button", { name: `${a.path} · Merge-base → HEAD` })

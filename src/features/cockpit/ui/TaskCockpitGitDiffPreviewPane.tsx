@@ -1,9 +1,13 @@
+import { memo } from "react";
 import type { GitPreview } from "../../../types/gitPreview";
 import { GitImagePreview } from "../../git/ui/GitImagePreview";
 import type { GitChangedFile } from "../../../shared/git";
 import { inferLanguage } from "../../../parsers/path-helpers";
 import { EmptyState } from "../../../sharedComponents";
 import { ReadOnlyDiffViewer } from "../../../shared/ui/ReadOnlyDiffViewer";
+
+// Freshness/selection chrome changes must not recompute an unchanged wide diff.
+const ComparisonDiffViewer = memo(ReadOnlyDiffViewer);
 
 export function TaskCockpitGitDiffPreviewPane({
   selectedFile,
@@ -75,7 +79,7 @@ export function TaskCockpitGitDiffPreviewPane({
         <GitImagePreview key={selectedFile.path} preview={preview} path={selectedFile.path} />
       ) : hasLoadedContent ? (
         <div className="editor-pane diff-editor-pane">
-          <ReadOnlyDiffViewer
+          <ComparisonDiffViewer
             key={`cockpit-git-diff:${comparisonIdentity ?? selectedFile.path}`}
             original={originalContent ?? ""}
             modified={modifiedContent ?? ""}
