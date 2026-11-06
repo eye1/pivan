@@ -3,8 +3,9 @@ import {
   buildPiSessionTabViews,
   findLiveRegisteredPiTab,
   mergePiSessionTabs,
-  movePiSessionId,
-  reconcilePiSessionOrder,
+  reconcilePiSessionPlacement,
+  type PiSessionIdentityFacts,
+  type PiSessionPlacementState,
   piSessionStatusClass,
   planPiSessionClose,
   shouldAutoFocusRegisteredPiSession,
@@ -33,41 +34,203 @@ const localTabs: PiSessionTabInfo[] = [
 ];
 
 describe("piSessionShellModel", () => {
-  it("reconciles unique survivors and appends arrivals without retaining stale IDs", () => {
-    const order = ["c", "a", "b"];
-    expect(reconcilePiSessionOrder(order, ["a", "b", "c"])).toBe(order);
-    expect(reconcilePiSessionOrder(["c", "c", "gone", "a"], ["a", "b", "c", "d", "d"])).toEqual([
-      "c",
-      "a",
-      "b",
-      "d",
+  it("reconciles unique survivors, prunes removed identities and appends held arrivals once", () => {
+    const tab = (sessionId: string): PiSessionTabInfo => ({
+      sessionId,
+      cockpitSessionId: null,
+      label: sessionId,
+    });
+    const facts: PiSessionIdentityFacts = {
+      tasks: new Map(),
+      epicIds: new Set(),
+      sessionsById: {},
+      contextByCockpitId: {},
+    };
+    const initial: PiSessionPlacementState = {
+      rows: [],
+      pending: false,
+      removalHold: false,
+      release: 0,
+    };
+    const base = reconcilePiSessionPlacement(
+      initial,
+      [tab("c"), tab("a"), tab("b")],
+      facts,
+      false,
+      0,
+    );
+    expect(reconcilePiSessionPlacement(base, [tab("a"), tab("b"), tab("c")], facts, false, 0)).toBe(
+      base,
+    );
+    const next = reconcilePiSessionPlacement(
+      base,
+      [tab("a"), tab("c"), tab("d"), tab("d")],
+      facts,
+      true,
+      0,
+    );
+    expect(next.rows.map((row) => row.sessionId)).toEqual(["c", "a", "d"]);
+    expect(reconcilePiSessionPlacement(next, [], facts, false, 0).rows).toEqual([]);
+  });
+  it("orders numeric epic/role/task keys, keeping ties and missing identities stable", () => {
+    const tabs: PiSessionTabInfo[] = [
+      { sessionId: "other", cockpitSessionId: null, label: "T0001 E0001 arbitrary title" },
+      { sessionId: "ten", cockpitSessionId: 10, label: "task" },
+      { sessionId: "large", cockpitSessionId: 2, label: "A" },
+      { sessionId: "small", cockpitSessionId: 3, label: "Z" },
+      { sessionId: "tie", cockpitSessionId: 4, label: "B" },
+      { sessionId: "epic", cockpitSessionId: null, label: "Epic assistant · E0002 · two" },
+      {
+        sessionId: "guided-create-task-1",
+        cockpitSessionId: null,
+        label: "Create task · general · E0002",
+      },
+    ];
+    const facts: PiSessionIdentityFacts = {
+      epicIds: new Set(["E0002", "E0010"]),
+      tasks: new Map([
+        ["/ten", { epicId: "E0010", taskId: "T0003" }],
+        ["/large", { epicId: "E0002", taskId: "T1633" }],
+        ["/small", { epicId: "E0002", taskId: "T0003" }],
+      ]),
+      sessionsById: {
+        10: { taskPath: "/ten" },
+        2: { taskPath: "/large" },
+        3: { taskPath: "/small" },
+        4: { taskPath: "/small" },
+      },
+      contextByCockpitId: {},
+    };
+    const initial: PiSessionPlacementState = {
+      rows: [],
+      removalHold: false,
+      pending: false,
+      release: 0,
+    };
+    const sorted = reconcilePiSessionPlacement(initial, tabs, facts, false, 0);
+    expect(sorted.rows.map((row) => row.sessionId)).toEqual([
+      "epic",
+      "guided-create-task-1",
+      "small",
+      "tie",
+      "large",
+      "ten",
+      "other",
     ]);
-    expect(reconcilePiSessionOrder(order, [])).toEqual([]);
-    expect(reconcilePiSessionOrder([], ["a"])).toEqual(["a"]);
+    // Cosmetic role-looking rename cannot change a captured launch identity.
+    expect(
+      reconcilePiSessionPlacement(
+        sorted,
+        tabs.map((tab) => ({ ...tab, label: "Epic assistant · E0010 · renamed" })),
+        facts,
+        false,
+        0,
+      ),
+    ).toBe(sorted);
+    const stale = reconcilePiSessionPlacement(
+      sorted,
+      tabs,
+      {
+        ...facts,
+        sessionsById: { ...facts.sessionsById, 3: { taskPath: "/missing" } },
+        contextByCockpitId: { 3: { taskPath: "/small", epicId: "E0002" } },
+      },
+      false,
+      0,
+    );
+    expect(stale.rows.find((row) => row.sessionId === "small")?.identity.epicId).toBeNull();
   });
 
-  it.each([
-    ["a", "c", "after", ["b", "c", "a"]],
-    ["c", "a", "before", ["c", "a", "b"]],
-    ["a", "b", "after", ["b", "a", "c"]],
-    ["b", "a", "before", ["b", "a", "c"]],
-    ["a", "c", "before", ["b", "a", "c"]],
-    ["c", "a", "after", ["a", "c", "b"]],
-  ] as const)("moves %s %s %s by identity", (source, target, edge, expected) => {
-    const order = ["a", "b", "c"];
-    expect(movePiSessionId(order, source, target, edge)).toEqual(expected);
-    expect(order).toEqual(["a", "b", "c"]);
+  it("coalesces semantic changes while held and prunes without flushing even after close settlement", () => {
+    const tabs: PiSessionTabInfo[] = ["b", "a", "c"].map((sessionId) => ({
+      sessionId,
+      cockpitSessionId: null,
+      label: sessionId,
+    }));
+    const facts: PiSessionIdentityFacts = {
+      tasks: new Map(),
+      epicIds: new Set(["E0002", "E0010"]),
+      sessionsById: {},
+      contextByCockpitId: {},
+    };
+    const initial: PiSessionPlacementState = {
+      rows: [],
+      removalHold: false,
+      pending: false,
+      release: 0,
+    };
+    const base = reconcilePiSessionPlacement(initial, tabs, facts, false, 0);
+    const changed: PiSessionTabInfo[] = tabs.map((tab) => ({
+      ...tab,
+      launchIdentity: { role: "epic", epicId: tab.sessionId === "a" ? "E0002" : "E0010" },
+    }));
+    const held = reconcilePiSessionPlacement(base, changed, facts, true, 0);
+    expect(held.rows.map((row) => row.sessionId)).toEqual(["b", "a", "c"]);
+    expect(held.rows.map((row) => row.identity.epicId)).toEqual([null, null, null]);
+    const removed = reconcilePiSessionPlacement(held, changed.slice(0, 2), facts, false, 0);
+    expect(removed.rows.map((row) => row.sessionId)).toEqual(["b", "a"]);
+    expect(reconcilePiSessionPlacement(removed, changed.slice(0, 2), facts, false, 0)).toBe(
+      removed,
+    );
+    const released = reconcilePiSessionPlacement(removed, changed.slice(0, 2), facts, false, 1);
+    expect(released.rows.map((row) => row.sessionId)).toEqual(["a", "b"]);
+    expect(released.rows.map((row) => row.identity.epicId)).toEqual(["E0002", "E0010"]);
   });
 
-  it("keeps empty, single, foreign, self and identical moves inert", () => {
-    for (const order of [[], ["a"], ["a", "b", "c"]]) {
-      expect(movePiSessionId(order, "a", "a", "before")).toBe(order);
-      expect(movePiSessionId(order, "foreign", "a", "before")).toBe(order);
-      expect(movePiSessionId(order, "a", "gone", "after")).toBe(order);
-    }
-    const order = ["a", "b", "c"];
-    expect(movePiSessionId(order, "a", "b", "before")).toBe(order);
-    expect(movePiSessionId(order, "c", "b", "after")).toBe(order);
+  it("keeps known repair roles last, unnumbered role peers stable, and does not freeze future arrivals after a neutral removal", () => {
+    const facts: PiSessionIdentityFacts = {
+      tasks: new Map([["/task", { epicId: "E0002", taskId: "T0284" }]]),
+      epicIds: new Set(["E0002"]),
+      sessionsById: { 1: { taskPath: "/task" }, 2: { taskPath: "/task" } },
+      contextByCockpitId: {},
+    };
+    const tabs: PiSessionTabInfo[] = [
+      {
+        sessionId: "repair",
+        cockpitSessionId: 1,
+        label: "repair",
+        launchIdentity: { role: "other", epicId: "E0002" },
+      },
+      {
+        sessionId: "unnumbered-a",
+        cockpitSessionId: null,
+        label: "z",
+        launchIdentity: { role: "task", epicId: "E0002" },
+      },
+      {
+        sessionId: "unnumbered-b",
+        cockpitSessionId: null,
+        label: "a",
+        launchIdentity: { role: "task", epicId: "E0002" },
+      },
+      { sessionId: "task", cockpitSessionId: 2, label: "task" },
+    ];
+    const initial: PiSessionPlacementState = {
+      rows: [],
+      pending: false,
+      removalHold: false,
+      release: 0,
+    };
+    const sorted = reconcilePiSessionPlacement(initial, tabs, facts, false, 0);
+    expect(sorted.rows.map((row) => row.sessionId)).toEqual([
+      "task",
+      "unnumbered-a",
+      "unnumbered-b",
+      "repair",
+    ]);
+    const pruned = reconcilePiSessionPlacement(sorted, tabs.slice(1), facts, false, 0);
+    expect(pruned.removalHold).toBe(false);
+    const arrival: PiSessionTabInfo = {
+      sessionId: "epic",
+      cockpitSessionId: null,
+      label: "assistant",
+      launchIdentity: { role: "epic", epicId: "E0002" },
+    };
+    expect(
+      reconcilePiSessionPlacement(pruned, [...tabs.slice(1), arrival], facts, false, 0).rows.map(
+        (row) => row.sessionId,
+      ),
+    ).toEqual(["epic", "task", "unnumbered-a", "unnumbered-b"]);
   });
 
   it("projects mixed registered and local tabs without changing ordering or registration identity", () => {

@@ -237,6 +237,7 @@ export function useEditorPiSessionLaunchActions({
           sessionName: buildEpicAssistantPiSessionName(epic),
           initialPrompt,
           shellContext: buildEpicPiRpcShellContext(epic),
+          launchIdentity: { role: "epic", epicId: epic.id },
         });
         return;
       }

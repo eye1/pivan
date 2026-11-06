@@ -621,7 +621,10 @@ export const uiPrefsSlice = createSlice({
     },
     /** T084/T377 — push a notification; persistent unless it carries `autoDismissMs`. */
     notificationPush(state, action: PayloadAction<Notification>) {
-      state.notifications.push(action.payload);
+      // IDs also key the rendered banners: repeated observations update one slot.
+      const index = state.notifications.findIndex((notice) => notice.id === action.payload.id);
+      if (index < 0) state.notifications.push(action.payload);
+      else state.notifications[index] = action.payload;
     },
     notificationDismiss(state, action: PayloadAction<string>) {
       state.notifications = state.notifications.filter((n) => n.id !== action.payload);
