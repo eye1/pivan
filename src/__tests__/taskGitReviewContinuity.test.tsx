@@ -328,6 +328,28 @@ it("preserves active mode, Show more window, selection, expansion and viewer whi
   expect(screen.getByRole("button", { name: "file-149.ts · Index → Disk" })).toBeTruthy();
 });
 
+it("retains immutable rename endpoints but never reuses content for a different rename identity", async () => {
+  const renamed = { ...a, path: "src/new.ts", oldPath: "src/old.ts", status: "R100" };
+  vi.mocked(observeGitComparison).mockResolvedValue(observation({ branchEntries: [renamed] }));
+  mount();
+  await screen.findByRole("button", { name: "src/new.ts · Merge-base → HEAD" });
+  choose("src/new.ts");
+  const initial = await screen.findByTestId("cockpit-git-read-only-diff-viewer");
+  vi.mocked(observeGitComparison).mockResolvedValueOnce(
+    observation({ branchEntries: [{ ...renamed, status: "R90" }] }),
+  );
+  await refresh();
+  await waitFor(() => expect(readGitComparisonFile).toHaveBeenCalledTimes(2));
+  expect(viewer()).toBe(initial);
+  vi.mocked(observeGitComparison).mockResolvedValueOnce(
+    observation({ branchEntries: [{ ...renamed, oldPath: "src/other.ts" }] }),
+  );
+  await refresh();
+  await screen.findByText("Comparison no longer available");
+  expect(screen.queryByTestId("cockpit-git-read-only-diff-viewer")).toBeNull();
+  expect(readGitComparisonFile).toHaveBeenCalledTimes(2);
+});
+
 it("explains authoritative disappearance and preserves unsupported content semantics rather than stale invented bytes", async () => {
   mount();
   await selectA();
