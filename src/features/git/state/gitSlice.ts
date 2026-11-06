@@ -314,7 +314,7 @@ export const gitSlice = createSlice({
     allReposGitStatusLoaded(state, action: PayloadAction<MultiRepoGitStatus>) {
       state.isLoadingAllReposGitStatus = false;
       receiveInventory(state, action.payload);
-      state.comparisonEpoch += 1;
+      if (Object.keys(state.comparisonContexts).length > 0) state.comparisonEpoch += 1;
       const changes = projectGitChanges(action.payload);
       if (areRepoStatusesEqual(state.allReposGitStatus, changes)) return;
       state.allReposGitStatus = changes;
@@ -324,7 +324,7 @@ export const gitSlice = createSlice({
     /** Background git status refresh — updates data only, never changes user selection. */
     allReposGitStatusRefreshed(state, action: PayloadAction<MultiRepoGitStatus>) {
       receiveInventory(state, action.payload);
-      state.comparisonEpoch += 1;
+      if (Object.keys(state.comparisonContexts).length > 0) state.comparisonEpoch += 1;
       const changes = projectGitChanges(action.payload);
       if (areRepoStatusesEqual(state.allReposGitStatus, changes)) return;
       state.allReposGitStatus = changes;

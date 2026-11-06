@@ -8,6 +8,8 @@ import { observeGitComparison, readGitComparisonFile } from "../services/git";
 import {
   comparisonOpened,
   comparisonClosed,
+  allReposGitStatusLoaded,
+  allReposGitStatusRefreshed,
   comparisonFileSelected,
   comparisonModeChanged,
 } from "../features/git/state/gitSlice";
@@ -193,6 +195,21 @@ describe("task comparison acquisition and presentation", () => {
 });
 
 describe("comparison context safety", () => {
+  it("leaves idle Git/Details facts unchanged but invalidates mounted comparisons on accepted status", () => {
+    const store = createTestStore();
+    store.dispatch(allReposGitStatusLoaded([]));
+    const idle = store.getState().git;
+    store.dispatch(allReposGitStatusRefreshed([]));
+    expect(store.getState().git).toEqual(idle);
+    store.dispatch(comparisonOpened("ctx"));
+    const epoch = store.getState().git.comparisonEpoch;
+    store.dispatch(allReposGitStatusRefreshed([]));
+    expect(store.getState().git.comparisonEpoch).toBe(epoch + 1);
+    store.dispatch(comparisonClosed("ctx"));
+    const closed = store.getState().git;
+    store.dispatch(allReposGitStatusRefreshed([]));
+    expect(store.getState().git).toEqual(closed);
+  });
   it("does not publish a read into a closed/reopened context and deduplicates metadata", async () => {
     const pending = deferred<GitComparison>();
     vi.mocked(observeGitComparison).mockReturnValue(pending.promise);
