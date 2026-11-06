@@ -1,9 +1,7 @@
 import { useCallback, useMemo } from "react";
 import { deriveAiSessionContext } from "../../../shared/aiSessionContext";
 import { buildCockpitOptimizationSessionPrompt } from "../model/cockpitOptimizationSessionPrompt";
-import { buildTaskPiRpcShellContext } from "../../../lib/piRpcShellContext";
 import { resolveActiveCockpitTab } from "../domain/taskCockpitShell";
-import { findTaskForPath } from "../../workspace/model/project-tree";
 import {
   selectCockpitFriction,
   selectCockpitTaskPath,
@@ -69,13 +67,6 @@ export function useCockpitOptimizationToolbarAction({
     (activeCockpitTab === "general" || activeCockpitTab === "friction") &&
     Boolean(livePiRpcSessionId);
   const workspaceRoot = workspace?.root ?? null;
-  const task = useMemo(
-    () =>
-      cockpitTaskPath && workspace
-        ? (findTaskForPath(workspace, cockpitTaskPath)?.task ?? null)
-        : null,
-    [cockpitTaskPath, workspace],
-  );
   const aiSessionContext = useMemo(
     () => deriveAiSessionContext(piRpcActivityLog),
     [piRpcActivityLog],
@@ -117,12 +108,13 @@ export function useCockpitOptimizationToolbarAction({
       label: "Optimize from Cockpit",
       sessionName: "Optimize from Cockpit",
       initialPrompt: optimizationPromptModel.prompt,
-      shellContext: task ? buildTaskPiRpcShellContext(task) : null,
+      // Source task references are evidence, not this auxiliary session's execution identity.
+      shellContext: null,
     });
     if (!sessionId) {
       dispatch(workspaceErrorSet("Unable to start an optimization analysis AI session."));
     }
-  }, [disabled, dispatch, openPiSession, optimizationPromptModel.prompt, task, visible]);
+  }, [disabled, dispatch, openPiSession, optimizationPromptModel.prompt, visible]);
 
   return {
     visible,

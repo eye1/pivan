@@ -165,7 +165,14 @@ existing Cockpit wrench prompt owners use ordinary finalized Not started intake,
 including E0001 friction scans. Evidence qualification, bounded duplicates/grouping,
 no-ticket outcomes, destination resolution and normal clarification remain intact.
 The selected-entry wrench still requires conversational approval before delegation
-and never implements the remedy or adopts the source task. Both wrench owners delegate
+and never implements the remedy or adopts the source task. The General/Friction toolbar
+wrench opens a fresh workspace-scoped ordinary session with no source task shell
+context or source transcript resume. Its bounded prompt carries source references
+as provenance only. On Resume, the exact initial optimization-analysis prompt role
+excludes heuristic source-task adoption (including artifact-read activity); explicit
+task facts still take precedence. Native task/transcript admission remains unchanged,
+so genuine competing executors still refuse while idle sources retain ownership.
+Both wrench owners delegate
 new tickets to dedicated guided creators, retaining normal complete-contract formation; no new persisted Proposed stage or
 layer/cost ceremony is introduced. Qualitative guidance points to bundled
 `rh-task/task-lifecycle.md`, not duplicated tables in each consumer.

@@ -76,6 +76,57 @@ describe("inferTaskForResumedPiSession", () => {
     expect(result?.taskPath).toBe(task356.path);
   });
 
+  it.each(["initial-prompt", "user-input"] as const)(
+    "does not adopt Cockpit analysis provenance from persisted %s history",
+    (type) => {
+      const text = `You are a dedicated Pivan optimization-analysis session launched from the Cockpit wrench (General or Friction).\nSource task: ${task356.path}`;
+      const entries: PiRpcActivityEntry[] = [
+        type === "initial-prompt" ? { type, text, source: "manual", ts: 1 } : { type, text, ts: 1 },
+        { type: "tool-result", toolUseId: "read", content: task356.path, isError: false, ts: 2 },
+      ];
+      expect(
+        inferTaskForResumedPiSession({
+          workspace: workspace(),
+          session: { label: "renamed analysis" },
+          entries,
+        }),
+      ).toBeNull();
+      expect(
+        inferTaskForResumedPiSession({
+          workspace: workspace(),
+          session: { label: "analysis" },
+          entries: [
+            {
+              type: "initial-prompt",
+              text,
+              source: "kanban-dispatcher",
+              taskPath: task356.path,
+              ts: 1,
+            },
+          ],
+        })?.taskPath,
+      ).toBe(task356.path);
+    },
+  );
+
+  it("does not classify quoted analysis text in later activity as the initial role", () => {
+    expect(
+      inferTaskForResumedPiSession({
+        workspace: workspace(),
+        session: {},
+        entries: [
+          { type: "user-input", text: `Continue ${task356.path}`, ts: 1 },
+          {
+            type: "text",
+            delta:
+              "You are a dedicated Pivan optimization-analysis session launched from the Cockpit wrench (General or Friction).",
+            ts: 2,
+          },
+        ],
+      })?.taskPath,
+    ).toBe(task356.path);
+  });
+
   it("rejects ambiguous bare task IDs instead of guessing", () => {
     const otherT356 = makeTaskSummary({
       id: "T0356",
