@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useState, type ComponentProps } from "react";
 import { useCockpitDiffRoot } from "../hooks/useCockpitDiffRoot";
 import { useCockpitAutoSelect } from "../hooks/useCockpitAutoSelect";
 import { useCockpitFrictionProposalAction } from "../hooks/useCockpitFrictionProposalAction";
@@ -88,6 +88,23 @@ function useAiActivityCategoryChange() {
 // TaskCockpitPane — main live cockpit surface.
 // T129: the cockpit is a selected-task tabbed workspace. Checklist, trace,
 // friction, plan, tech spec, diff, and general session context live inside cockpit tabs.
+
+function RetainedGitPanel(props: ComponentProps<typeof TaskCockpitGitStateTab>) {
+  const active = props.active ?? true;
+  const [opened, setOpened] = useState(active);
+  // A one-way lazy mount, reset by the task/association key at the owner.
+  if (active && !opened) setOpened(true);
+  if (!active && !opened) return null;
+  return (
+    <section
+      className="task-cockpit-tab-panel tab-git"
+      hidden={!active}
+      style={!active ? { display: "none" } : undefined}
+    >
+      <TaskCockpitGitStateTab {...props} />
+    </section>
+  );
+}
 
 export function TaskCockpitPane() {
   const dispatch = useAppDispatch();
@@ -258,6 +275,11 @@ export function TaskCockpitPane() {
     () => taskComparisonRoots(cockpitKanbanCard?.task.kanban, allReposGitStatus),
     [cockpitKanbanCard?.task.kanban, allReposGitStatus],
   );
+  const gitPanelKey = JSON.stringify([
+    workspaceRoot,
+    cockpitTaskPath,
+    [...comparisonRoots].sort((a, b) => a.root.localeCompare(b.root)),
+  ]);
   const aiSessionContext = useMemo(
     () => deriveAiSessionContext(piRpcActivityLog),
     [piRpcActivityLog],
@@ -526,14 +548,7 @@ export function TaskCockpitPane() {
           />
         );
       case "git":
-        return (
-          <TaskCockpitGitStateTab
-            view={taskGitStateView}
-            taskPath={cockpitTaskPath ?? ""}
-            roots={comparisonRoots}
-            onRevealFile={(file) => dispatch(revealFileInProjectBrowser({ filePath: file.path }))}
-          />
-        );
+        return null; // Lazily mounted stable panel below retains same-context review mechanics.
       case "ai":
         return renderAiTraceTab();
       case "details":
@@ -582,7 +597,15 @@ export function TaskCockpitPane() {
       >
         {renderSessionTab()}
       </section>
-      {activeCockpitTab !== "session" && (
+      <RetainedGitPanel
+        key={gitPanelKey}
+        view={taskGitStateView}
+        taskPath={cockpitTaskPath ?? ""}
+        roots={comparisonRoots}
+        active={activeCockpitTab === "git"}
+        onRevealFile={(file) => dispatch(revealFileInProjectBrowser({ filePath: file.path }))}
+      />
+      {activeCockpitTab !== "session" && activeCockpitTab !== "git" && (
         <section className={`task-cockpit-tab-panel tab-${activeCockpitTab}`}>
           {renderActiveTab()}
         </section>

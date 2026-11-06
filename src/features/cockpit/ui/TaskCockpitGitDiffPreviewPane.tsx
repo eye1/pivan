@@ -13,6 +13,10 @@ export function TaskCockpitGitDiffPreviewPane({
   diffNotice,
   isLoadingDiff,
   comparisonLabel = "HEAD vs working-tree",
+  comparisonIdentity,
+  reviewStatus,
+  provenance,
+  unavailableReason,
 }: {
   selectedFile: GitChangedFile | null;
   originalContent: string | null;
@@ -21,12 +25,19 @@ export function TaskCockpitGitDiffPreviewPane({
   diffNotice: string | null;
   isLoadingDiff: boolean;
   comparisonLabel?: string;
+  comparisonIdentity?: string;
+  reviewStatus?: string;
+  provenance?: string;
+  unavailableReason?: string;
 }) {
   if (!selectedFile) {
     return (
       <EmptyState
-        title="Pick a changed file"
-        body={`Select a task git file from the left to inspect its ${comparisonLabel} diff here.`}
+        title={unavailableReason ? "Comparison no longer available" : "Pick a changed file"}
+        body={
+          unavailableReason ??
+          `Select a task git file from the left to inspect its ${comparisonLabel} diff here.`
+        }
       />
     );
   }
@@ -49,6 +60,12 @@ export function TaskCockpitGitDiffPreviewPane({
           </div>
         </div>
       </div>
+      {reviewStatus !== undefined ? (
+        <div className="task-cockpit-review-status" role="status">
+          <span title={provenance}>{provenance}</span>
+          <span>{reviewStatus}</span>
+        </div>
+      ) : null}
       {diffNotice ? (
         <div className="task-cockpit-git-diff-notice" role="note">
           {diffNotice}
@@ -59,7 +76,7 @@ export function TaskCockpitGitDiffPreviewPane({
       ) : hasLoadedContent ? (
         <div className="editor-pane diff-editor-pane">
           <ReadOnlyDiffViewer
-            key={`cockpit-git-diff:${selectedFile.path}`}
+            key={`cockpit-git-diff:${comparisonIdentity ?? selectedFile.path}`}
             original={originalContent ?? ""}
             modified={modifiedContent ?? ""}
             splitView={false}
@@ -73,7 +90,9 @@ export function TaskCockpitGitDiffPreviewPane({
           title="Diff not loaded"
           body={
             diffNotice ??
-            `Select the file again or refresh Git to prepare the inline ${comparisonLabel} diff.`
+            (comparisonIdentity
+              ? reviewStatus || `Refresh Git to prepare the inline ${comparisonLabel} diff.`
+              : `Select the file again or refresh Git to prepare the inline ${comparisonLabel} diff.`)
           }
         />
       )}

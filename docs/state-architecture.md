@@ -233,10 +233,13 @@ Redux mirror or persistence is added. The existing Workspace modal owner is unch
 [Git workflows](git-workflows.md) owns framework-free status/explicit sync runtimes
 and fact-only projection of the Rust-owned automatic Git lifecycle. The existing `git` Redux slice remains
 the single home for visible status, selected diff, pending paths and diagnostics.
-Mounted Cockpit comparison contexts additionally own their separate branch/local mode,
-selection, bounded observations and stale-result identities; they never overwrite the
-Sidebar's path-only diff. Git-owned mounted lifetime adds only existing narrow metadata
-interest, not source watching or a new persistence/cache framework.
+Cockpit comparison contexts additionally own their separate branch/local mode,
+selection, bounded observations, accepted-content provenance and stale-result identities;
+they never overwrite the Sidebar's path-only diff. The lazily mounted same-task Git
+panel retains UI-only expansion/pagination/viewport mechanics across tab switches.
+Only active contexts acquire existing narrow metadata interest and focus reads;
+association/task/workspace replacement discards the panel. This adds neither source
+watching nor a persistence/cache framework.
 App-session live runtime lifetime, workspace generation, request IDs and watcher teardown
 semantics are preserved; native execution and process cleanup remain outside policy.
 The same slice separately owns bounded mounted Details observations and their explicit

@@ -784,7 +784,17 @@ describe("TaskCockpitPane — smoke", () => {
       expect(Object.keys(state.tabs.byId).some((tabId) => tabId.startsWith("git-diff:"))).toBe(
         false,
       );
-      expect(screen.getByTestId("cockpit-git-read-only-diff-viewer")).toBeTruthy();
+      const retainedViewer = screen.getByTestId("cockpit-git-read-only-diff-viewer");
+      retainedViewer.scrollTop = 120;
+      retainedViewer.scrollLeft = 45;
+      fireEvent.click(screen.getByRole("button", { name: /^Diff/i }));
+      expect(Object.values(store.getState().git.comparisonContexts)[0].active).toBe(false);
+      fireEvent.click(gitTab);
+      expect(screen.getByTestId("cockpit-git-read-only-diff-viewer")).toBe(retainedViewer);
+      expect([retainedViewer.scrollTop, retainedViewer.scrollLeft]).toEqual([120, 45]);
+      expect(Object.values(store.getState().git.comparisonContexts)[0].selected?.root).toBe(
+        repos[0].repoRoot,
+      );
 
       fireEvent.click(screen.getAllByRole("button", { name: /Reveal src\/App\.tsx in Files/i })[0]);
       await waitFor(() =>
