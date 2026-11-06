@@ -657,7 +657,10 @@ fn lost_git_marker_retains_inadmissible_residual_until_physical_disappearance() 
     fs::remove_dir_all(&root).unwrap();
     let gone = f.cycle(&mut s, 3_700_000, 10000);
     assert_eq!(gone.outcome, "success");
-    assert_eq!(gone.rows[1].allocated_bytes, Some(0));
+    assert!(!s.records.values().any(|r| r.desc.path == root));
+    // Physical removal releases the checkout sample, not surviving catalog
+    // directory blocks (e.g. Linux allocates blocks where APFS may use zero).
+    assert_eq!(gone.rows[1].allocated_bytes, Some(allocated(&f.trees)));
 }
 
 #[test]
