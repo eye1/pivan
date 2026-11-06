@@ -24,7 +24,7 @@ function edit(
 }
 
 describe("getSessionFiles", () => {
-  it("filters harness paths and groups same-file edits across turns", () => {
+  it("groups all captured facts across turns before category filtering", () => {
     const older = makeTurn("older", {
       "/ws/src/App.tsx": {
         path: "/ws/src/App.tsx",
@@ -55,11 +55,15 @@ describe("getSessionFiles", () => {
     });
 
     const files = getSessionFiles([newer, older]);
-    expect(files.map((file) => file.path)).toEqual(["/ws/src/Other.ts", "/ws/src/App.tsx"]);
+    expect(files.map((file) => file.path)).toEqual([
+      "/ws/src/Other.ts",
+      "/ws/src/App.tsx",
+      "/ws/AGENTS.md",
+    ]);
     expect(files[1].edits.map((candidate) => candidate.before)).toEqual(["a", "b"]);
   });
 
-  it("keeps repos tree files even when their paths look like harness files", () => {
+  it("keeps raw source and harness facts independent of their visible category", () => {
     const files = getSessionFiles([
       makeTurn("turn", {
         "/ws/epics/E0007-repohub-gui/T0465/checklist.md": {
@@ -86,10 +90,11 @@ describe("getSessionFiles", () => {
     expect(files.map((file) => file.path)).toEqual([
       "/ws/repos/_worktrees/repohub-gui/e0007-t0465/epics/demo/trace.md",
       "/ws/repos/km-payment/README.md",
+      "/ws/epics/E0007-repohub-gui/T0465/checklist.md",
     ]);
   });
 
-  it("continues filtering root harness review paths outside repos", () => {
+  it("retains root documents in raw captured facts", () => {
     const files = getSessionFiles([
       makeTurn("turn", {
         "/ws/README.md": {
@@ -113,7 +118,11 @@ describe("getSessionFiles", () => {
       }),
     ]);
 
-    expect(files.map((file) => file.path)).toEqual(["/ws/src/App.tsx"]);
+    expect(files.map((file) => file.path)).toEqual([
+      "/ws/src/App.tsx",
+      "/ws/reports/2026-07-02.md",
+      "/ws/README.md",
+    ]);
   });
 
   it("keeps write/new/delete/hunk summary flags", () => {

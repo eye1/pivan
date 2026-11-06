@@ -12,7 +12,7 @@ activation after the originating session is unregistered or its RPC mapping chan
 | Artifact IO ordering and fallback   | `features/cockpit/application/artifactReads.ts`: `createCockpitArtifactReads`, `ArtifactReadCapabilities`                                                             |
 | Task activation sequencing          | `features/cockpit/application/taskActivation.ts`: `activateCockpitTask`, `TaskActivationCapabilities`                                                                 |
 | Artifact parsing/projection         | `features/cockpit/domain/`: friction, read-only tabs, progress and optional Tech Spec; reusable checklist/trace parsing in `shared/documents/`                        |
-| Activity/inspection/diff projection | `features/cockpit/domain/`: activity browser, AI pin/stream projection, General widgets and session-file/diff-follow policy                                           |
+| Activity/inspection/diff projection | `features/cockpit/domain/`: activity browser, AI pin/stream projection, General widgets and session-file/category and stable-selection policy                         |
 | Redux read adapters                 | `features/cockpit/state/cockpitSelectors.ts`, `sessionsSelectors.ts`                                                                                                  |
 | Cockpit presentation                | `features/cockpit/ui/TaskCockpitPane.tsx`; hooks adapt projections and explicit user commands                                                                         |
 | Editor reuse                        | Shared `shared/ui/StructuredChecklistPane.tsx`, `StructuredTracePane.tsx`, and `shared/editWindow.ts`; see [editor documents](editor-documents.md)                    |
@@ -115,6 +115,30 @@ with recency retained for ties and wholly unavailable sizes. A single tool-resul
 presentation builder supplies full/compact size and duration rows; correlation order,
 metric-specific name precedence, thresholds, measurements, compact identities and
 bounded preview/detail policies remain independent and unchanged.
+
+## Captured Diff categories (T1634)
+
+Diff projects captured session edits, not a complete disk or Git comparison. One
+visible-files selector drives its badge, list, edit totals and selection fallback.
+Worktree, Scratch and Task harness are independent filters; only Worktree starts
+enabled. `uiPrefs.cockpitDiffFilters` is shared across Cockpit sessions for this app
+run, allows all off and is never persisted. Selected paths stay per session.
+
+Ownership is exclusive: explicit app-worktree-root children and supported task
+source aliases win over selected-workspace task scratch, then the actual workspace
+`epics/` subtree. Legacy recorded task-local aliases and `repos/_worktrees` remain
+classifiable without IO; primary clones, foreign roots and unresolved/traversing
+paths are excluded. The existing root capability is read once per mounted workspace
+with stale-completion rejection, never inferred from the repositories directory.
+Unavailable physical-root context is visible; known source aliases still work.
+While the capability read is pending, reconciliation does not erase a remembered
+physical-worktree selection during Cockpit remount.
+
+New edits refresh history and counts without replacing a still-visible selected
+path. Missing/hidden selection falls back to the newest visible file, or null for
+an empty result. There is no Diff follow/pin mode; shared edit tabs/All edits remain
+unchanged. Raw captured facts are retained independently for ingestion and lifetime
+regressions; filtering never rewrites history or grants file-read authority.
 
 ## Bulk derived-result lifetime (T1239)
 

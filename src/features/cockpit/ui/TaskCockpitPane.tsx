@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
+import { useCockpitDiffRoot } from "../hooks/useCockpitDiffRoot";
 import { useCockpitAutoSelect } from "../hooks/useCockpitAutoSelect";
 import { useCockpitFrictionProposalAction } from "../hooks/useCockpitFrictionProposalAction";
 import { usePiSessionShell } from "../../session-launch/hooks/usePiSessionShell";
@@ -17,7 +18,7 @@ import {
   selectCockpitTechSpec,
   selectCockpitArtifactView,
   selectCockpitSessionFiles,
-  selectCockpitSessionFilesIncludingHarness,
+  selectCockpitDiffFilters,
 } from "../state/cockpitSelectors";
 import {
   selectPiRpcActivityLogForSession,
@@ -30,13 +31,13 @@ import {
   selectLiveCockpitSessionId,
   selectLivePiRpcSessionId,
 } from "../../../store/selectors/harnessSelectors";
-import { selectCockpitDiffSelection, selectCockpitFollowLatest } from "../state/sessionsSelectors";
+import { selectCockpitDiffSelection } from "../state/sessionsSelectors";
 import { openTaskArtifactForTask } from "../../editor/commands";
 import { resumeKanbanSchedulerDispatcher } from "../../kanban/state/kanbanThunks";
 import { revealFileInProjectBrowser } from "../../workspace";
-import { cockpitFollowLatestSet } from "../../../store/slices/sessionsSlice";
 import {
   cockpitAiActivityCategoryEnabledSet,
+  cockpitDiffCategoryToggled,
   cockpitRailPanelSet,
 } from "../../../store/slices/uiPrefsSlice";
 import { agentDiffTabOpened } from "../../editor/state/tabsSlice";
@@ -199,9 +200,10 @@ export function TaskCockpitPane() {
   const activityAvailable = useAppSelector((s) =>
     Boolean(livePiRpcSessionId && s.piRpc.sessions[livePiRpcSessionId]),
   );
-  const defaultCockpitSessionFiles = useAppSelector(selectCockpitSessionFiles);
-  const cockpitSessionFilesIncludingHarness = useAppSelector(
-    selectCockpitSessionFilesIncludingHarness,
+  const diffRoot = useCockpitDiffRoot(workspace?.root ?? null);
+  const diffFilters = useAppSelector(selectCockpitDiffFilters);
+  const cockpitSessionFiles = useAppSelector((state) =>
+    selectCockpitSessionFiles(state, diffRoot.root),
   );
   const piRpcActivityLog = useAppSelector((s: RootState) =>
     selectPiRpcActivityLogForSession(s, livePiRpcSessionId),
@@ -244,9 +246,6 @@ export function TaskCockpitPane() {
   );
 
   const cockpitDiffSelection = useAppSelector(selectCockpitDiffSelection);
-  const cockpitFollowLatest = useAppSelector(selectCockpitFollowLatest);
-
-  const [includeHarnessDiffFiles, setIncludeHarnessDiffFiles] = useState(false);
   const [dispatcherSaving, setDispatcherSaving] = useState(false);
   const [dispatcherError, setDispatcherError] = useState<string | null>(null);
   const workspaceRoot = workspace?.root ?? null;
@@ -260,9 +259,6 @@ export function TaskCockpitPane() {
       cockpitTaskPath,
     ),
   );
-  const cockpitSessionFiles = includeHarnessDiffFiles
-    ? cockpitSessionFilesIncludingHarness
-    : defaultCockpitSessionFiles;
   const diffEditCount = countSessionFileEdits(cockpitSessionFiles);
   const taskGitStateView = useMemo(
     () =>
@@ -311,7 +307,7 @@ export function TaskCockpitPane() {
     onEnabledCategoryChange: handleAiActivityCategoryEnabledChange,
   });
 
-  useCockpitAutoSelect(liveCockpitSessionId, cockpitSessionFiles);
+  useCockpitAutoSelect(liveCockpitSessionId, cockpitSessionFiles, diffRoot.status !== "loading");
 
   const {
     handleInspectTool,
@@ -544,21 +540,14 @@ export function TaskCockpitPane() {
           <TaskCockpitDiffTab
             key={liveCockpitSessionId}
             files={cockpitSessionFiles}
-            defaultFiles={defaultCockpitSessionFiles}
-            filesIncludingHarness={cockpitSessionFilesIncludingHarness}
             selected={cockpitDiffSelection}
-            followLatest={cockpitFollowLatest}
-            includeHarnessFiles={includeHarnessDiffFiles}
+            filters={diffFilters}
+            rootStatus={diffRoot.status}
             workspaceRoot={workspaceRoot}
-            onIncludeHarnessFilesChange={setIncludeHarnessDiffFiles}
+            onCategoryToggle={(category) => dispatch(cockpitDiffCategoryToggled(category))}
             onSelect={selectDiff}
             onRevealFile={(filePath) => dispatch(revealFileInProjectBrowser({ filePath }))}
             onOpenAgentDiffTab={(path, edits) => dispatch(agentDiffTabOpened({ path, edits }))}
-            onFollowLatestChange={(enabled) => {
-              if (liveCockpitSessionId !== null) {
-                dispatch(cockpitFollowLatestSet({ sessionId: liveCockpitSessionId, enabled }));
-              }
-            }}
           />
         );
       case "git":

@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { useAppDispatch, useAppSelector } from "../../../store/hooks";
 import { deriveDesiredCockpitDiff } from "../domain/diffSelection";
-import { selectCockpitDiffSelection, selectCockpitFollowLatest } from "../state/sessionsSelectors";
+import { selectCockpitDiffSelection } from "../state/sessionsSelectors";
 import { cockpitDiffSelected } from "../../../store/slices/sessionsSlice";
 import type { CockpitDiffSelection, CockpitSessionFile } from "../../../shared/cockpitFacts";
 
@@ -15,17 +15,15 @@ function sameSelection(a: CockpitDiffSelection | null, b: CockpitDiffSelection |
 export function useCockpitAutoSelect(
   liveCockpitSessionId: number | null,
   visibleFiles: CockpitSessionFile[],
+  projectionReady = true,
 ) {
   const dispatch = useAppDispatch();
   const current = useAppSelector(selectCockpitDiffSelection);
-  const followLatest = useAppSelector(selectCockpitFollowLatest);
-  const desired = deriveDesiredCockpitDiff(visibleFiles, current, followLatest);
+  const desired = deriveDesiredCockpitDiff(visibleFiles, current);
 
   useEffect(() => {
-    if (liveCockpitSessionId === null) return;
+    if (liveCockpitSessionId === null || !projectionReady) return;
     if (sameSelection(desired, current)) return;
-    dispatch(
-      cockpitDiffSelected({ sessionId: liveCockpitSessionId, selection: desired, source: "auto" }),
-    );
-  }, [desired, current, liveCockpitSessionId, dispatch]);
+    dispatch(cockpitDiffSelected({ sessionId: liveCockpitSessionId, selection: desired }));
+  }, [desired, current, liveCockpitSessionId, projectionReady, dispatch]);
 }

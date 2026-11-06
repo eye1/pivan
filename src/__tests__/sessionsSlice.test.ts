@@ -5,7 +5,6 @@ import {
   sessionCleared,
   sessionRemoved,
   cockpitDiffSelected,
-  cockpitFollowLatestSet,
 } from "../store/slices/sessionsSlice";
 import type { SessionsState } from "../store/slices/sessionsSlice";
 
@@ -68,7 +67,6 @@ describe("sessionsSlice — session cleared", () => {
     expect(s.byId[1]).toEqual({
       taskPath: null,
       cockpitDiffSelection: null,
-      cockpitFollowLatest: true,
       cockpitChecklistPath: null,
       cockpitChecklistContent: "",
       cockpitTracePath: null,
@@ -134,23 +132,14 @@ describe("sessionsSlice — cockpit diff selection", () => {
     expect(s.byId[1].cockpitDiffSelection).toBeNull();
   });
 
-  it("disables follow-latest only for explicit user selections", () => {
-    const sel = { path: "/a.ts" };
-    let s = reduce(
-      emptyState,
-      cockpitDiffSelected({ sessionId: 1, selection: sel, source: "auto" }),
+  it("stores only the path without a follow mode or changing another session", () => {
+    const s = reduce(
+      seedFullSession(emptyState, 2),
+      cockpitDiffSelected({ sessionId: 1, selection: { path: "/b.ts" } }),
     );
-    expect(s.byId[1].cockpitFollowLatest).toBe(true);
-
-    s = reduce(s, cockpitDiffSelected({ sessionId: 1, selection: sel, source: "user" }));
-    expect(s.byId[1].cockpitFollowLatest).toBe(false);
-  });
-
-  it("sets follow-latest explicitly", () => {
-    let s = reduce(emptyState, cockpitFollowLatestSet({ sessionId: 1, enabled: false }));
-    expect(s.byId[1].cockpitFollowLatest).toBe(false);
-    s = reduce(s, cockpitFollowLatestSet({ sessionId: 1, enabled: true }));
-    expect(s.byId[1].cockpitFollowLatest).toBe(true);
+    expect(s.byId[1].cockpitDiffSelection).toEqual({ path: "/b.ts" });
+    expect(s.byId[2].cockpitDiffSelection).toEqual({ path: "/a.ts" });
+    expect(s.byId[1]).not.toHaveProperty("cockpitFollowLatest");
   });
 });
 

@@ -105,7 +105,7 @@ export function useCockpitCommands({
 
   function selectDiff(selection: CockpitDiffSelection | null) {
     if (liveCockpitSessionId !== null) {
-      dispatch(cockpitDiffSelected({ sessionId: liveCockpitSessionId, selection, source: "user" }));
+      dispatch(cockpitDiffSelected({ sessionId: liveCockpitSessionId, selection }));
     }
   }
 

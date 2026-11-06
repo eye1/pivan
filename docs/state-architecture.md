@@ -73,7 +73,7 @@ Thunks may dispatch multiple actions only for multi-fact IO transactions, such a
 Pi RPC, file-watcher, native git, and backend events write only domain/session facts such as:
 
 - `harnessSlice.sessionStatuses`, `sessionActivity`, Pi RPC session registration/context;
-- `sessionsSlice` cockpit task path, diff selection/follow flag, checklist/trace/friction/plan content;
+- `sessionsSlice` cockpit task path, diff selected path, checklist/trace/friction/plan content;
 - `piRpcSlice` connection, running, activity, active question, and error facts;
 - `diffRecordsSlice`, `workspaceSlice`, `tabsSlice` content refreshes, and `gitSlice` status/diff/native-sync facts;
 - `ciMonitorSlice` local Check/legacy PR facts and `remoteCiMonitorSlice` versioned protected-branch health plus finite task checked-result facts; historical requests are read-only, not active alarms.
@@ -189,6 +189,11 @@ is introduced.
 
 ## Cockpit read-model boundary
 
+Diff category choice is app-run-wide nonpersisted `uiPrefs` intent, independent of
+session lifecycle. Its selected path remains per-session `sessions` state; no Diff
+follow flag is kept. [Captured Diff categories](cockpit-projections.md#captured-diff-categories-t1634)
+owns classification, capability-read lifetime and stable fallback semantics.
+
 [Cockpit projections](cockpit-projections.md) owns framework-free artifact reads,
 activation and activity/inspection projections. Redux adapters in
 `features/cockpit/state/` consume existing shared session/harness/diff owners; no
@@ -254,7 +259,7 @@ Current root reducer entries are registered in `src/store/store.ts`. The table b
 | Slice             | Owns                                                                                                                                                                                 | Primary source                                                                                                                           |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | `harness`         | Cockpit session statuses/activity, live session id, Pi RPC cockpit-id mappings, dispatcher/Kanban context                                                                            | `src/store/slices/harnessSlice.ts`, `src/store/selectors/harnessSelectors.ts`                                                            |
-| `sessions`        | Per-cockpit task path, cockpit diff selection/follow flag, task artifact content paths/text, including optional `tech-spec.md`                                                       | `src/store/slices/sessionsSlice.ts`, `src/features/cockpit/state/sessionsSelectors.ts`, `src/features/cockpit/state/cockpitSelectors.ts` |
+| `sessions`        | Per-cockpit task path, cockpit diff selected path, task artifact content paths/text, including optional `tech-spec.md`                                                               | `src/store/slices/sessionsSlice.ts`, `src/features/cockpit/state/sessionsSelectors.ts`, `src/features/cockpit/state/cockpitSelectors.ts` |
 | `selection`       | Selected epic/task and browsed task path                                                                                                                                             | `src/features/workspace/state/selectionSlice.ts`, `src/features/workspace/state/selectionSelectors.ts`                                   |
 | `tabs`            | Open tabs/order, active tab, activation request sequence, markdown modes, editor view snapshots, tab content metadata                                                                | `src/features/editor/state/tabsSlice.ts`, `src/features/editor/state/tabsSelectors.ts`                                                   |
 | `git`             | Multi-repo status, selected diff, diff payload text, loading/notice state, native git sync queue/in-flight state                                                                     | `src/features/git/state/gitSlice.ts`, `src/features/git/state/gitSelectors.ts`, public `src/features/git/commands.ts`                    |
@@ -265,7 +270,7 @@ Current root reducer entries are registered in `src/store/store.ts`. The table b
 | `piRpc`           | Pi RPC connection/running status, activity log, selected/effective model and thinking facts, selected-model thinking capabilities, streaming text/thinking/tool/question/error state | `src/features/session-interaction/state/piRpcSlice.ts`, `src/features/session-interaction/state/piRpcSelectors.ts`                       |
 | `diffRecords`     | Full before/after edit records keyed by id with session/path indexes                                                                                                                 | `src/store/slices/diffRecordsSlice.ts`, `src/shared/diffRecords.ts`                                                                      |
 | `ciMonitor`       | Existing task PR records plus the local harness Check snapshot and local sweep status/error                                                                                          | `src/features/monitoring/state/ciMonitorSlice.ts`, `src/features/monitoring/state/ciMonitorSelectors.ts`                                 |
-| `remoteCiMonitor` | Versioned protected-branch facts, finite task results, last-known receipt and remote sweep/error lifecycle                                                                              | `src/features/monitoring/state/remoteCiMonitorSlice.ts`, `src/features/monitoring/state/remoteCiMonitorSelectors.ts`                     |
+| `remoteCiMonitor` | Versioned protected-branch facts, finite task results, last-known receipt and remote sweep/error lifecycle                                                                           | `src/features/monitoring/state/remoteCiMonitorSlice.ts`, `src/features/monitoring/state/remoteCiMonitorSelectors.ts`                     |
 
 The `sourceBrowser` slice independently owns the nonpersisted Sources catalog, shallow listings, request/error/generation lifecycle and controlled expansion/selection. It resets on workspace identity changes and has no watcher listeners. See [Sources browser](sources-browser.md) for refresh and capability ownership.
 

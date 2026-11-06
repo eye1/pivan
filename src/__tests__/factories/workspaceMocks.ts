@@ -4,6 +4,7 @@ import type * as workspace from "../../services/workspace";
 type WorkspaceOperations = Pick<
   typeof workspace,
   | "readWorkspaceFile"
+  | "getPivanWorktreeRootInfo"
   | "readWorkspaceAssetDataUrl"
   | "readWorkspaceDirectory"
   | "writeWorkspaceFile"
@@ -16,6 +17,9 @@ export function createWorkspaceMocks(overrides: Partial<WorkspaceOperations> = {
     throw new Error(`Unconfigured workspace mock: ${operation}`);
   };
   const mocks = {
+    getPivanWorktreeRootInfo: vi.fn<WorkspaceOperations["getPivanWorktreeRootInfo"]>(
+      overrides.getPivanWorktreeRootInfo ?? unconfigured("getPivanWorktreeRootInfo"),
+    ),
     readWorkspaceFile: vi.fn<WorkspaceOperations["readWorkspaceFile"]>(
       overrides.readWorkspaceFile ?? unconfigured("readWorkspaceFile"),
     ),
