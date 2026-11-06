@@ -3,18 +3,17 @@ use pivan_application::remote_ci::REMOTE_CI_OBSERVER_MAX_ATTEMPTS;
 use pivan_domain::remote_ci::is_exact_concurrent_kanban_overwrite_error;
 use std::sync::atomic::Ordering;
 
-#[test]
-fn native_source_branch_health_keeps_incident_history_and_actual_failure_across_restart() {
+fn source_fixture(task_scoped: bool) -> tempfile::TempDir {
     use std::os::unix::fs::PermissionsExt;
     let root = tempfile::tempdir().unwrap();
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../tools/pivan-harness/tests/fixtures/protected_branch_native.py");
-    let setup = Command::new("python3")
-        .arg(&fixture)
-        .arg("setup")
-        .arg(root.path())
-        .output()
-        .unwrap();
+    let mut command = Command::new("python3");
+    command.arg(&fixture).arg("setup").arg(root.path());
+    if task_scoped {
+        command.arg("--task-scoped");
+    }
+    let setup = command.output().unwrap();
     assert!(
         setup.status.success(),
         "{}",
@@ -29,6 +28,12 @@ fn native_source_branch_health_keeps_incident_history_and_actual_failure_across_
     )
     .unwrap();
     std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    root
+}
+
+#[test]
+fn native_source_branch_health_keeps_incident_history_and_actual_failure_across_restart() {
+    let root = source_fixture(false);
     let task = root
         .path()
         .join("epics/E0007-fixture/T0280-incident/kanban.json");
@@ -41,7 +46,7 @@ fn native_source_branch_health_keeps_incident_history_and_actual_failure_across_
     };
     let first = observe();
     assert_eq!(first.state, "failed", "{first:?}");
-    assert_eq!(first.raw["schemaVersion"], 1);
+    assert_eq!(first.raw["schemaVersion"], 2);
     assert_eq!(first.raw["summary"]["branches"], 2);
     assert_eq!(first.raw["summary"]["attention"], 1);
     assert_eq!(
@@ -70,6 +75,35 @@ fn native_source_branch_health_keeps_incident_history_and_actual_failure_across_
     assert_eq!(std::fs::read(&task).unwrap(), original);
     let calls = std::fs::read_to_string(root.path().join("native-calls.jsonl")).unwrap();
     assert!(calls.lines().all(|line| line == "\"remote-ci.observe\""));
+}
+
+#[test]
+fn native_task_selection_events_and_na_validate_the_actual_source_helper_wire() {
+    let root = source_fixture(true);
+    let first = query_remote_ci_monitor_snapshot(request(root.path()));
+    assert_eq!(first.state, "failed", "{first:?}");
+    assert_eq!(first.raw["summary"]["activeRepositories"], 4);
+    assert_eq!(first.raw["summary"]["attention"], 5);
+    let repos = first.raw["repositories"].as_array().unwrap();
+    let archival = repos
+        .iter()
+        .find(|repo| repo["repository"] == "example/archival")
+        .unwrap();
+    assert_eq!(archival["eligibility"]["state"], "inactive");
+    let configured = repos
+        .iter()
+        .find(|repo| repo["repository"] == "example/not-configured")
+        .unwrap();
+    assert_eq!(configured["branches"]["main"]["state"], "not-configured");
+    let source = repos
+        .iter()
+        .find(|repo| repo["repository"] == "codexa-bh/ai-garmin-trainer")
+        .unwrap();
+    assert_eq!(source["contexts"].as_object().unwrap().len(), 4);
+    std::fs::write(root.path().join("provider-state"), "recovered").unwrap();
+    let next = query_remote_ci_monitor_snapshot(request(root.path()));
+    assert_eq!(next.raw["summary"]["attention"], 0, "{next:?}");
+    assert_eq!(next.raw["summary"]["unavailable"], 1); // Eligible 404 remains real.
 }
 
 fn command_result(success: bool, stdout: &str, stderr: &str) -> RemoteCiCommandResult {

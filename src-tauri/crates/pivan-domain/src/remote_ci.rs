@@ -109,7 +109,7 @@ pub fn valid_branch_health(raw: &Value) -> bool {
     else {
         return false;
     };
-    if raw["schemaVersion"].as_u64() != Some(1)
+    if raw["schemaVersion"].as_u64() != Some(2)
         || raw["workspace"].as_str().is_none()
         || raw["checkedAt"].as_str().is_none()
         || !(raw["error"].is_null() || raw["error"].as_str().is_some())
@@ -117,6 +117,7 @@ pub fn valid_branch_health(raw: &Value) -> bool {
         return false;
     }
     let (mut branches_count, mut attention, mut pending, mut unavailable) = (0, 0, 0, 0);
+    let (mut active_repositories, mut retained, mut not_configured) = (0, 0, 0);
     let mut names = std::collections::HashSet::new();
     for repo in repositories {
         let (Some(name), Some(branches)) =
@@ -127,13 +128,58 @@ pub fn valid_branch_health(raw: &Value) -> bool {
         if !names.insert(name) || !(repo["error"].is_null() || repo["error"].as_str().is_some()) {
             return false;
         }
-        unavailable += u64::from(repo["error"].as_str().is_some_and(|text| !text.is_empty()));
-        for (branch, row) in branches {
-            if row["branch"].as_str() != Some(branch.as_str())
+        let (Some(contexts), Some(references)) = (
+            repo["contexts"].as_object(),
+            repo["eligibility"]["references"].as_array(),
+        ) else {
+            return false;
+        };
+        let active = repo["eligibility"]["state"] == "active";
+        if !matches!(
+            repo["eligibility"]["state"].as_str(),
+            Some("active" | "inactive" | "unknown")
+        ) || repo["eligibility"]["checkedAt"].as_str().is_none()
+            || !references.iter().all(|reference| {
+                reference["taskPath"].as_str().is_some()
+                    && reference["status"].as_str().is_some()
+                    && (reference["closedAt"].is_null() || reference["closedAt"].as_str().is_some())
+            })
+        {
+            return false;
+        }
+        active_repositories += u64::from(active);
+        unavailable += u64::from(repo["eligibility"]["state"] == "unknown");
+        unavailable += u64::from(
+            active
+                && ["error", "eventError"]
+                    .iter()
+                    .any(|field| repo[field].as_str().is_some_and(|text| !text.is_empty())),
+        );
+        for (branch, row) in branches.iter().chain(contexts.iter()) {
+            let event = contexts.contains_key(branch);
+            if event {
+                let context = &row["context"];
+                let key = serde_json::json!([
+                    context["workflowId"],
+                    context["event"],
+                    context["ref"],
+                    context["pr"]
+                ])
+                .to_string();
+                if key != *branch
+                    || context["workflowId"].as_u64().is_none_or(|id| id == 0)
+                    || context["event"].as_str().is_none_or(str::is_empty)
+                    || context["ref"].as_str().is_none_or(str::is_empty)
+                    || !(context["pr"].is_null() || context["pr"].as_u64().is_some_and(|id| id > 0))
+                {
+                    return false;
+                }
+            }
+            if (!event && row["branch"].as_str() != Some(branch.as_str()))
                 || row["repository"].as_str() != Some(name)
                 || !matches!(
                     row["state"].as_str(),
-                    Some("passed" | "pending" | "failed" | "unavailable")
+                    Some("passed" | "pending" | "failed" | "unavailable" | "not-configured")
                 )
                 || !(row["revision"].is_null() || valid_revision(&row["revision"]))
                 || !valid_outcomes(&row["failures"], None, Some("failed"))
@@ -157,14 +203,42 @@ pub fn valid_branch_health(raw: &Value) -> bool {
             {
                 return false;
             }
-            branches_count += 1;
-            attention += u64::from(!failures.is_empty() || row["state"] == "failed");
-            pending += u64::from(row["state"] == "pending");
-            unavailable += u64::from(row["state"] == "unavailable");
+            if row["state"] == "not-configured"
+                && (event
+                    || !failures.is_empty()
+                    || !row["outcomes"]
+                        .as_object()
+                        .is_some_and(|items| items.is_empty())
+                    || !row["error"].is_null()
+                    || row["configuration"]["hostedCi"] != false
+                    || row["configuration"]["repository"].as_str() != Some(name)
+                    || row["configuration"]["base"].as_str() != Some(branch)
+                    || row["configuration"]["source"].as_str().is_none())
+            {
+                return false;
+            }
+            if event
+                && (row.get("current").is_some_and(|value| !value.is_boolean())
+                    || (row["current"] == false && !failures.is_empty()))
+            {
+                return false;
+            }
+            if !active {
+                retained += u64::from(!failures.is_empty());
+            } else if !event || row["current"] != false {
+                branches_count += 1;
+                attention += u64::from(!failures.is_empty() || row["state"] == "failed");
+                pending += u64::from(row["state"] == "pending");
+                unavailable += u64::from(row["state"] == "unavailable");
+                not_configured += u64::from(row["state"] == "not-configured");
+            }
         }
     }
     let expected = [
         ("enrolledRepositories", repositories.len() as u64),
+        ("activeRepositories", active_repositories),
+        ("retained", retained),
+        ("notConfigured", not_configured),
         ("branches", branches_count),
         ("attention", attention),
         ("pending", pending),
@@ -221,7 +295,9 @@ pub fn snapshot_from_raw(
         "failed"
     } else if error.is_some() || unavailable > 0 {
         "unavailable"
-    } else if repositories == 0 || branches == 0 {
+    } else if value_u64(summary, "activeRepositories") == 0
+        || branches == value_u64(summary, "notConfigured")
+    {
         "unknown"
     } else if pending > 0 {
         "pending"
@@ -232,7 +308,7 @@ pub fn snapshot_from_raw(
         checked_at,
         workspace_root: request.workspace_root,
         state: state.to_string(),
-        summary: format!("Protected-branch CI: {repositories} repositories, {branches} branches, {attention} need attention, {pending} pending, {unavailable} unavailable"),
+        summary: format!("Remote CI: {repositories} repositories, {branches} contexts, {attention} need attention, {pending} pending, {unavailable} unavailable"),
         // Deprecated wire slots stay zero for old readers. Branch counts live
         // only in the explicit versioned payload, never masquerade as tasks.
         active: 0,
@@ -252,10 +328,11 @@ mod recovered_alarm_tests {
 
     fn current_health() -> Value {
         let revision = "a".repeat(40);
-        serde_json::json!({"schemaVersion": 1, "workspace": "/fixture", "checkedAt": "2026-11-05T20:00:00Z",
+        serde_json::json!({"schemaVersion": 2, "workspace": "/fixture", "checkedAt": "2026-11-05T20:00:00Z",
         "error": null, "tasks": [], "summary": {"enrolledRepositories": 1, "branches": 1,
-            "attention": 0, "pending": 0, "unavailable": 0},
-        "repositories": [{"repository": "example/source", "error": null, "branches": {"main": {
+            "attention": 0, "pending": 0, "unavailable": 0, "activeRepositories": 1, "retained": 0, "notConfigured": 0},
+        "repositories": [{"repository": "example/source", "error": null, "contexts": {},
+        "eligibility": {"state": "active", "checkedAt": "2026-11-05T20:00:00Z", "references": []}, "branches": {"main": {
             "repository": "example/source", "branch": "main", "revision": revision,
             "state": "passed", "error": null, "failures": {},
             "outcomes": {"workflow:1": {"scope": "workflow:1", "revision": revision, "state": "passed"}}
@@ -280,6 +357,31 @@ mod recovered_alarm_tests {
             }
             assert!(!valid_branch_health(&raw), "{change}");
         }
+    }
+
+    #[test]
+    fn inactive_404_is_not_current_unavailable_and_old_participants_refuse() {
+        let mut raw = current_health();
+        raw["repositories"][0]["eligibility"]["state"] = Value::from("inactive");
+        raw["repositories"][0]["error"] = Value::from("old HTTP 404");
+        raw["summary"]["activeRepositories"] = Value::from(0);
+        raw["summary"]["branches"] = Value::from(0);
+        assert!(valid_branch_health(&raw));
+        raw["schemaVersion"] = Value::from(1);
+        assert!(!valid_branch_health(&raw));
+    }
+
+    #[test]
+    fn explicit_no_ci_is_neutral_but_never_hides_actual_failure() {
+        let mut raw = current_health();
+        let row = &mut raw["repositories"][0]["branches"]["main"];
+        row["state"] = Value::from("not-configured");
+        row["outcomes"] = serde_json::json!({});
+        row["configuration"] = serde_json::json!({"hostedCi": false, "repository": "example/source", "base": "main", "source": "Operator decision"});
+        raw["summary"]["notConfigured"] = Value::from(1);
+        assert!(valid_branch_health(&raw));
+        raw["repositories"][0]["branches"]["main"]["failures"] = serde_json::json!({"workflow:1": {"scope": "workflow:1", "state": "failed", "revision": "a".repeat(40)}});
+        assert!(!valid_branch_health(&raw));
     }
 
     #[test]

@@ -60,14 +60,18 @@ class Github:
                     "protection": {"required_status_checks": {"contexts": [], "checks": []}}}
         if "/rules/branches/" in endpoint:
             return []
-        if "/actions/workflows/" in endpoint:
+        if "/actions/workflows/" in endpoint and "/runs?" not in endpoint:
             workflow = int(endpoint.rsplit("/", 1)[1])
             return {"id": workflow, "path": f".github/workflows/{workflow}.yml", "state": "active"}
-        if "/actions/runs?" in endpoint:
+        if "/actions/runs?" in endpoint or "/runs?" in endpoint:
             from urllib.parse import parse_qs, urlsplit
             query = parse_qs(urlsplit(endpoint).query)
-            rows = [r for r in self.runs if r["head_branch"] == query["branch"][0]
-                    and ("head_sha" not in query or r["head_sha"] == query["head_sha"][0])]
+            rows = [r for r in self.runs if ("branch" not in query or r["head_branch"] == query["branch"][0])
+                    and ("head_sha" not in query or r["head_sha"] == query["head_sha"][0])
+                    and ("event" not in query or r["event"] == query["event"][0])]
+            if "/actions/workflows/" in endpoint:
+                workflow = int(endpoint.split("/actions/workflows/")[1].split("/")[0])
+                rows = [r for r in rows if r["workflow_id"] == workflow]
             return {"total_count": len(rows), "workflow_runs": copy.deepcopy(rows)}
         if "/actions/runs/" in endpoint:
             number = int(endpoint.split("/actions/runs/")[1].split("/")[0])
@@ -78,6 +82,10 @@ class Github:
                          "conclusion": item["conclusion"], "html_url": item["html_url"] + f"/job/{number * 100}"}]
                 return {"total_count": len(jobs), "jobs": jobs}
             return copy.deepcopy(item)
+        if "/check-runs?" in endpoint:
+            return {"total_count": 0, "check_runs": []}
+        if "/statuses?" in endpoint:
+            return []
         if "/compare/" in endpoint:
             older = endpoint.split("/compare/")[1].split("...")[0]
             return {"status": "ahead", "merge_base_commit": {"sha": older}}
@@ -92,7 +100,16 @@ def row(snapshot, branch="main"):
     return snapshot["repositories"][0]["branches"][branch]
 
 
+def reference(workspace, repository=REPO, number=1, state="🟡 In progress", closed=None):
+    task = workspace / f"epics/E0001-test/T{number:04d}-reference"
+    task.mkdir(parents=True, exist_ok=True)
+    (task / "checklist.md").write_text(f"## Status: {state}\n" + (f"**Closed at:** {closed}\n" if closed else ""))
+    (task / "kanban.json").write_text(json.dumps({"repositories": [{"name": repository, "baseBranch": "main", "pullRequests": []}]}))
+    return task
+
+
 def enroll(workspace):
+    reference(workspace)
     Store(workspace).update(lambda value: health.enroll(value, REPO))
 
 
@@ -101,7 +118,8 @@ def test_empty_is_not_passed_and_seed_only_once(workspace):
     task = workspace / "epics/E0001-test/T0001-example"
     task.mkdir(parents=True)
     (task / "kanban.json").write_text("not json")
-    assert observe(workspace, Github())["diagnostics"] == []  # No archival rescan.
+    (task / "checklist.md").write_text("## Status: 🟡 In progress\n")
+    assert any("Expecting value" in item["reason"] for item in observe(workspace, Github())["diagnostics"])  # New local activity is reconciled.
 
 
 def test_receiptless_incident_seed_does_not_import_feature_alarm(workspace):
@@ -217,6 +235,7 @@ def test_repeated_enrollment_and_fair_repository_rotation(workspace):
     store = Store(workspace)
     def many(value):
         for number in range(6):
+            reference(workspace, f"example/repo{number}", number + 1)
             health.enroll(value, f"example/repo{number}")
     store.update(many)
     generation = store.load()["generation"]
@@ -224,11 +243,11 @@ def test_repeated_enrollment_and_fair_repository_rotation(workspace):
     assert store.load()["generation"] == generation
     class Cold(Provider):
         def __init__(self):
-            super().__init__()
+            super().__init__(lambda _: {"total_count": 0, "workflow_runs": []})
             self.seen = []
         def repository(self, repository, expected):
             self.seen.append(repository)
-            return 1
+            return 1, repository
         def protected_branches(self, repository):
             return []
     provider = Cold()
@@ -238,6 +257,7 @@ def test_repeated_enrollment_and_fair_repository_rotation(workspace):
 
 
 def test_finite_task_result_and_repeat_feature_base_enrollment(workspace):
+    enroll(workspace)
     task = {"taskPath": str(workspace / "epics/E0001-test/T0001-one"), "pr": 1,
             "prUrl": f"https://github.com/{REPO}/pull/1", "base": "main",
             "revision": None, "kind": "delivery"}
@@ -254,6 +274,7 @@ def test_finite_task_result_and_repeat_feature_base_enrollment(workspace):
 
 
 def test_later_included_success_is_recovery_not_exact_revision_pass(workspace):
+    enroll(workspace)
     task = {"taskPath": "fixture-task", "pr": 1, "prUrl": f"https://github.com/{REPO}/pull/1",
             "base": "main", "revision": "b" * 40, "kind": "delivery"}
     health.register(workspace, REPO, task)
@@ -265,6 +286,7 @@ def test_later_included_success_is_recovery_not_exact_revision_pass(workspace):
 
 
 def test_unverified_supplied_merge_and_unmerged_pr_cannot_be_attributed(workspace):
+    enroll(workspace)
     task = {"taskPath": "fixture-task", "pr": 1, "prUrl": f"https://github.com/{REPO}/pull/1",
             "base": "main", "revision": "b" * 40, "kind": "delivery"}
     health.register(workspace, REPO, task)
@@ -305,14 +327,16 @@ def test_provider_pins_github_host_without_inheriting_a_different_provider(monke
     assert calls == [["gh", "api", "--hostname", "github.com", f"repos/{REPO}"]]
 
 
-def test_missing_grace_unknown_event_and_unrelated_schedule(workspace):
+def test_missing_branch_proof_is_not_borrowed_from_independent_events(workspace):
     enroll(workspace)
     github = Github()
     github.runs = []
     assert row(observe(workspace, github))["state"] == "pending"
     assert row(observe(workspace, github, "2026-11-05T20:06:00Z"))["state"] == "unavailable"
     github.runs = [dict(run(), event="schedule")]
-    assert row(observe(workspace, github, "2026-11-05T20:07:00Z"))["state"] == "unavailable"
+    scheduled = observe(workspace, github, "2026-11-05T20:07:00Z")
+    assert row(scheduled)["state"] == "unavailable"
+    assert next(iter(scheduled["repositories"][0]["contexts"].values()))["state"] == "passed"
     github.runs = [dict(run(), event="workflow_run")]
     assert row(observe(workspace, github))["state"] == "unavailable"
 
