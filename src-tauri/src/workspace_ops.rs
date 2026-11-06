@@ -1,4 +1,6 @@
 mod adapters;
+pub(crate) mod storage_change;
+pub(crate) use storage_change::{begin_storage_change, remove_storage_entry};
 pub(crate) mod external_fallback;
 pub(crate) mod log_tail;
 mod screenshots;
@@ -298,6 +300,11 @@ pub(crate) fn create_workspace_file(
         &name,
         content.as_deref(),
     )
+}
+
+#[cfg(test)]
+pub(crate) fn delete_storage_fixture(root: &Path, path: &Path) -> Result<(), String> {
+    files::delete_entry(&NativeWorkspace, root, &path.to_string_lossy())
 }
 
 pub(crate) fn delete_workspace_entry(path: String) -> Result<(), String> {

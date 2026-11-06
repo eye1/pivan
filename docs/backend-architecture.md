@@ -375,8 +375,8 @@ must be re-admitted, and write/lease failure preserves valid memory/older disk d
 Optional bounded `cacheError` stage/cause codes distinguish binding, lease contention,
 serialization/payload/allocation, eviction and filesystem stages without raw paths or OS logs.
 Root diagnostics may include process-local failure stage/resource limit; historical hydrated
-errors retain their cause but may lack those details. T1595 replaces the bounded
-whole-map JSON checkpoint with a count-derived binary v2 disk boundary; old namespaces
+errors retain their cause but may lack those details. T1595 replaced the bounded
+whole-map JSON checkpoint with a count-derived binary disk boundary; old namespaces
 cold-rebuild, while failed replacement preserves old bytes. One payload at a time,
 cumulative preallocation bounds and cancellable scalar/vector work avoid compression
 expansion and two-slot buffer amplification. Accounting/admission caps, diagnostics,
@@ -407,6 +407,40 @@ for a scan. Partial/lost effects remain independently failed/unknown. A complete
 pre-change interval stays dirty; old-slot recovery must compare the sample stamp,
 not just physical containment identity or the latest descriptor. This adds no
 journal, cache/wire format, cross-owner event bus or frontend refresh authority.
+
+T1650 adds a sample-bound fixed-size immediate-entry fingerprint for the four
+non-scratch recursive categories and one bounded resumable worker-local shallow
+observer. The v3 derived namespace persists it; incompatible v1/v2 data cold-rebuilds
+without live migration. Failed replacement preserves the newest present prior-format
+namespace within the unchanged slot cap; older superseded derived scopes remain
+subject to normal bounded eviction. Shared/directory accounting
+still replaces transactionally. A known invalidation during a finite walk remains
+dirty after commit, and each root refreshes at most once per opportunity.
+Previously sampled source residuals without physical `.git` retain historical
+unsafe coverage until physical disappearance or fresh admission, never fresh zero.
+
+`workspace_ops/storage_change.rs` owns the native pre-effect metadata notification,
+not the read-only scanner. Application deletion ports pass their already-admitted
+checkout/workspace root; native Sources/Workspace pin the affected measured root,
+require a writable same-owner inode, take nonblocking EX, advance/fsync its stamp,
+and hold it through the unchanged filesystem effect/error. Identity/protection or
+lease refusal occurs before effects, without permission relaxation. Scan start/commit
+briefly take SH, never across traversal. Physical worktree removal implements the
+same bounded primitive after its existing proof checks; registration-only and origin
+operations are unchanged. This is no mutation bus, report consumer, new frontend
+refresh API or deletion authority. Original partial/lost outcomes stay independent.
+Workspace container deletes additionally use fixed-depth descriptor-relative
+`storage_change/inventory.rs` notification beneath EX on the target container;
+compatible samples and descendant owners acquire outer-to-inner SH ancestors.
+Discovery charges at most 4,096 entries/EOF, 2 MiB root paths, 4,096-byte paths
+and 10 cooperative seconds, with at most three retained lock descriptors. A bound,
+unsafe/replaced/device/protection or busy notification refuses before content
+effects; already-written metadata hints are not deletion success. No list of all
+names or recursive content scan is retained. Original post-admission filesystem
+errors stay unchanged; new notification refusals are intentional behavior.
+Root/immediate-child external changes converge through normal opportunities;
+arbitrary deeper external changes retain lifecycle refresh. See the exact
+[cost and boundary contract](workspace-browsing.md#files-storage-estimates-t1512).
 
 Scratch display recognizes only opened physical `tmp/Edddd/Tdddd/disposable`
 directories within the admitted tmp traversal, independently of registrations,

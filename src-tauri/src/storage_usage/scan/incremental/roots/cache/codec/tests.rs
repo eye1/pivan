@@ -25,6 +25,7 @@ fn record() -> Record {
         birth: Some([i64::MIN, 999999999]),
     };
     Record {
+        content_revision: 0,
         desc: Descriptor {
             path: "/fixture/tmp/root".into(),
             category: 5,
@@ -32,6 +33,7 @@ fn record() -> Record {
             identity: node,
         },
         sample: Some(Sample {
+            shallow: Some([17; 32]),
             identity: node,
             start: 1,
             end: 2,

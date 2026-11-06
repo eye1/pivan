@@ -2,6 +2,11 @@ use super::*;
 
 #[test]
 fn legacy_namespace_survives_failed_format_replacement_and_scope_eviction() {
+    for version in [1, 2] {
+        legacy_namespace(version);
+    }
+}
+fn legacy_namespace(version: u8) {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().canonicalize().unwrap();
     let workspace = root.join("workspace");
@@ -9,14 +14,14 @@ fn legacy_namespace_survives_failed_format_replacement_and_scope_eviction() {
     let path = root.join("cache");
     let mut cache = Cache::open(&path, &workspace, None, None).unwrap();
     let mut legacy_scope = cache.scope.clone();
-    legacy_scope.version = 1;
+    legacy_scope.version = version;
     let legacy = Sha256::digest(serde_json::to_vec(&legacy_scope).unwrap())
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect::<String>();
     let payload =
         serde_json::to_vec(&serde_json::json!({"scope": legacy_scope, "records": {}})).unwrap();
-    let mut bytes = b"PIVST001".to_vec();
+    let mut bytes = format!("PIVST{version:03}").into_bytes();
     bytes.extend_from_slice(&1u64.to_le_bytes());
     bytes.extend_from_slice(&digest(1, &payload));
     bytes.extend_from_slice(&payload);

@@ -157,6 +157,9 @@ def execute(root, requested, *, expected=None, confirmation=None, app_pid=None, 
                     verify_coordination_lock(common, name, fd)
                 if retention.cancelled(app_pid, parent_stream):
                     raise ValueError('Workspace operation cancelled immediately before removal')
+                from task_retention_worktrees import measurement_change
+                locks.enter_context(measurement_change(
+                    Path(requested), {'identity': proof['identities'][3]}, scheduled=False))
                 started = True
                 effect = subprocess.run(
                     ['git', '-C', proof['primary'], 'worktree', 'remove', '--force', '--', requested],

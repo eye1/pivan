@@ -127,6 +127,22 @@ failed and its original evidence remains; source rollback cannot restore data.
 
 Removal uses guarded `git worktree remove --force --force -- <verified-absolute-target>`, preserving refs. The scheduled-only repeated force handles Git's worktree lock; it is not a manual-removal exception. A started-effect journal retains exact physical identity independently of report eviction. Retry requires the original surviving inode/admin/receipt/ancestor binding, not a replacement. Where Git removed only the `.git` link, reconstruct it exclusively inside that same proven inode before Git removal. Where registration/receipt are gone but the original journal-bound directory remains, existing pinned no-follow residual traversal may remove only that exact residual; no arbitrary recursive deletion or blanket prune.
 
+Before an already-admitted physical worktree effect, its owner also pins the
+same writable same-owner directory inode, takes nonblocking EX, advances/fsyncs
+its mutable stamp and holds the descriptor through Git or residual traversal
+(T1650). Native storage sample start/commit briefly take SH, never a walk-long
+lease. Busy/changed/protected notification refuses before effects without relaxing
+permissions or flags. This covers surviving-root deep partial failures and lost
+replies; it neither subtracts allocation nor turns a failed removal into success.
+A residual without admissible physical `.git` stays historical/unsafe in storage,
+not a newly admitted root or fresh zero. Registration-only/origin operations and
+all independent scheduled/manual proofs are unchanged. The explicitly confirmed
+Sources discard owner uses the same notification after fresh topology/coordination
+checks and before starting Git, without task-history/receipt eligibility or changed
+single-force/manual confirmation rules. Notification refusal is pre-effect;
+partial Git errors/timeouts stay failed and retain residual evidence. Storage
+itself remains read-only toward measured contents; this protocol grants no cleanup.
+
 **Absent-directory registrations:** a prunable label is not permission. Require current exclusive receipt, verified topology/admin/common-Git/HEAD and independent current exact target/HEAD association, or an actual original-target started-effect journal. Without this authority retain with a diagnostic; no candidate history lookup repairs it. Keep the journaled bounded registration inventory and atomic maintenance-owned non-directory reservation at the absent name. Remove only pinned no-follow entries; release only the transaction's own guard after confirmed registration absence. Lost reservations, recreated targets, unexpected entries or replacements retain. Registration reconciliation and physical removal remain distinct counts; already absent is not newly deleted. Partial registration uncertainty preserves its associated origin ref.
 
 **Origin refs:** selected-workspace resolution is explicit, never basename-only or rescued by a same-named managed clone. Primary/top-level/common-Git and a single matching fetch/push origin must agree. Reject credential-bearing/unsupported provider URLs. GitHub.com origins are supported. Obtain only exact repository/default identity, once per verified binding; unknown/authentication/transport/malformed identity retains. Exclude current default/base/shared refs and current cross-task conflicts. Validate ref grammar and full inventory SHA. No ancestry, object fetch, delivery/PR/local-work, branch-protection/rules/visibility capability proof or repeated provider bracketing remains. Server-enforced protection still binds and refusal is reported, never bypassed.

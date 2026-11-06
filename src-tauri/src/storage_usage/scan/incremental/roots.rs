@@ -27,6 +27,7 @@ mod accounting;
 mod cache;
 mod catalog;
 mod policy;
+pub(super) mod shallow;
 #[cfg(test)]
 mod tests;
 
@@ -127,6 +128,8 @@ struct Record {
     retry_mono: Option<Instant>,
     #[serde(skip)]
     final_mono: Option<Instant>,
+    #[serde(skip)]
+    content_revision: u64,
 }
 impl Record {
     fn rebase(&mut self, now: i64, mono: Instant) {
@@ -208,6 +211,7 @@ struct Walking {
     last_wall: i64,
     clock_changed: bool,
     identity: Node,
+    content_revision: u64,
 }
 #[derive(Default)]
 pub(in super::super::super) struct RootSession {
@@ -235,6 +239,7 @@ pub(in super::super::super) struct RootSession {
     cache: Option<cache::Cache>,
     cache_status: &'static str,
     checkpoint_dirty: bool,
+    shallow: shallow::Observer,
 }
 fn open_small(path: &Path, cap: u64) -> Option<File> {
     let parent = pin(path.parent()?).ok()?;
@@ -341,11 +346,12 @@ impl RootSession {
             age_at_bind: 0,
             retry_mono: None,
             final_mono: None,
+            content_revision: 0,
         });
-        // A surviving scratch task directory is not evidence that its recursive
-        // sample is unchanged. Compare against the sample, not the last catalog
+        // A surviving recursive root is not evidence that its contents are
+        // unchanged. Compare against the sample, not the last catalog
         // descriptor: partial catalogs/reloads must not consume the dirty hint.
-        if desc.category == 5
+        if matches!(desc.category, 0..=3 | 5)
             && !desc.container
             && record
                 .sample
@@ -353,11 +359,44 @@ impl RootSession {
                 .is_some_and(|s| s.identity.stamp != desc.identity.stamp)
         {
             record.policy.dirty = true;
+            record.content_revision = record.content_revision.saturating_add(1);
             self.checkpoint_dirty = true;
         }
         record.desc = desc;
         record.admitted = true;
         Ok(())
+    }
+    fn root_sample_lease(&self, desc: &Descriptor) -> Result<Vec<File>, &'static str> {
+        if desc.category >= 4 || desc.container {
+            return Ok(vec![]);
+        }
+        let mut paths = Vec::with_capacity(3);
+        if matches!(desc.category, 2 | 3) {
+            let workspace = &self.binding.as_ref().ok_or("catalog-error")?.0;
+            paths.push(workspace.join(if desc.category == 2 {
+                "epics"
+            } else {
+                "artifacts"
+            }));
+            if desc.category == 2 {
+                paths.push(desc.path.parent().ok_or("catalog-error")?.to_owned());
+            }
+        }
+        paths.push(desc.path.clone());
+        let mut leases = Vec::with_capacity(3);
+        for path in paths {
+            let file = pin(&path).map_err(io_reason)?;
+            if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_SH | libc::LOCK_NB) } != 0 {
+                return Err("filesystem-changed");
+            }
+            let original = Node::file(&file).map_err(io_reason)?;
+            let current = pin(&path).and_then(|f| Node::file(&f)).map_err(io_reason)?;
+            if !original.same_directory(current) {
+                return Err("filesystem-changed");
+            }
+            leases.push(file);
+        }
+        Ok(leases)
     }
     /// Observe the allocator/cleanup task-inode transaction only at sample
     /// boundaries. Never wait or hold a lease across a walk; cleanup keeps its
@@ -382,7 +421,13 @@ impl RootSession {
         else {
             return Ok(None); // no canonical cleanup owner (e.g. an orphan root)
         };
-        let file = pin(task).map_err(io_reason)?;
+        let file = pin(task).map_err(|error| {
+            if error.kind() == std::io::ErrorKind::NotFound {
+                "catalog-error" // missing owner is not disappearance of the measured scratch root
+            } else {
+                io_reason(error)
+            }
+        })?;
         if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_SH | libc::LOCK_NB) } != 0 {
             return Err("filesystem-changed");
         }
@@ -397,7 +442,8 @@ impl RootSession {
     ) -> Result<(), &'static str> {
         let desc = &self.records.get(key).ok_or("catalog-error")?.desc;
         let _lease = self.scratch_sample_lease(desc)?;
-        let scratch_changed = if desc.category == 5 && !desc.container {
+        let _root_lease = self.root_sample_lease(desc)?;
+        let content_changed = if matches!(desc.category, 0..=3 | 5) && !desc.container {
             let current = pin(&desc.path)
                 .and_then(|f| Node::file(&f))
                 .map_err(io_reason)?;
@@ -485,7 +531,7 @@ impl RootSession {
         // Finish this finite interval even during churn, but never promote a
         // pre-invalidation walk to current. The next ordinary opportunity
         // replaces it; no equal-sweep/quiet-interval completion requirement.
-        record.policy.dirty |= scratch_changed;
+        record.policy.dirty |= content_changed;
         self.checkpoint_dirty = true;
         Ok(())
     }
@@ -577,6 +623,7 @@ impl RootSession {
     fn start(&self, key: &str, now: i64) -> Result<Walking, &'static str> {
         let record = self.records.get(key).ok_or("catalog-error")?;
         let _lease = self.scratch_sample_lease(&record.desc)?;
+        let _root_lease = self.root_sample_lease(&record.desc)?;
         let file = pin(&record.desc.path).map_err(io_reason)?;
         let identity = Node::file(&file).map_err(io_reason)?;
         if !identity.same_directory(record.desc.identity) {
@@ -631,6 +678,7 @@ impl RootSession {
             last_wall: now,
             clock_changed: false,
             identity,
+            content_revision: record.content_revision,
         })
     }
     pub(in super::super::super) fn cycle(
@@ -708,6 +756,7 @@ impl RootSession {
         let work_started = Instant::now();
         if cancelled.load(Ordering::Acquire) {
             self.cursors.clear();
+            self.shallow = shallow::Observer::default();
             self.catalog = None;
             self.catalog_checked_at = None;
             self.catalog_due_mono = None;
@@ -941,9 +990,22 @@ impl RootSession {
                         .map(|(k, _)| k.clone())
                         .collect();
                     for key in absent {
-                        self.remove_record(&key);
+                        let record = &self.records[&key];
+                        let inadmissible_residual = record.desc.category <= 1
+                            && !record.desc.container
+                            && !matches!(pin(&record.desc.path), Err(e) if e.kind() == std::io::ErrorKind::NotFound);
+                        if inadmissible_residual {
+                            if let Some(record) = self.records.get_mut(&key) {
+                                record.admitted = false;
+                                record.fail("unsafe-or-unreadable", event_at, monotonic());
+                            }
+                            self.checkpoint_dirty = true;
+                        } else {
+                            self.remove_record(&key);
+                        }
                     }
-                    self.cursors.retain(|w| self.records.contains_key(&w.key));
+                    self.cursors
+                        .retain(|w| self.records.get(&w.key).is_some_and(|r| r.admitted));
                     self.worktree_hints
                         .retain(|key, _| self.records.contains_key(key));
                     if !c.failed {
@@ -1091,6 +1153,24 @@ impl RootSession {
             .filter(|r| r.admitted && !r.desc.container)
             .count()
             .saturating_sub(hint_reads);
+        // Use the existing shallow work allowance, never recursive observation.
+        // One pass may span opportunities; an incomplete pass proves no equality.
+        for _ in 0..CATALOG_STEPS.min(max.saturating_sub(steps) / 4) {
+            if unsafe_scope || cancelled.load(Ordering::Acquire) || started.elapsed() >= duration {
+                break;
+            }
+            steps += 1;
+            match self.shallow.step(&mut self.records) {
+                Ok(false) => break,
+                Ok(true) => self.checkpoint_dirty |= self.shallow.changed,
+                Err(_) => {
+                    self.checkpoint_dirty |= self.shallow.changed;
+                    // Admission/normal root refresh owns the truthful error. An
+                    // interrupted metadata pass must not manufacture equality.
+                    break;
+                }
+            }
+        }
         let mut failed_keys = HashSet::new();
         while !unsafe_scope
             && steps < max
@@ -1104,6 +1184,7 @@ impl RootSession {
                     r.admitted
                         && !r.desc.container
                         && !failed_keys.contains(*key)
+                        && !refreshed_keys.contains(*key)
                         && (self.cursors.iter().any(|w| &w.key == *key) || r.selectable(now, mono))
                         && (self.cursors.iter().any(|w| &w.key == *key)
                             || self.cursors.len() < MAX_CURSORS)
@@ -1177,7 +1258,9 @@ impl RootSession {
             if result.outcome == "success" {
                 let walk = self.cursors.remove(index);
                 let sampled_at = wall_clock();
+                let content_changed = self.records[&key].content_revision != walk.content_revision;
                 let sample = Sample {
+                    shallow: (self.records[&key].desc.category < 4).then_some(walk.walker.shallow),
                     identity: walk.identity,
                     start: walk.start.min(sampled_at),
                     end: walk.end.max(sampled_at),
@@ -1209,6 +1292,11 @@ impl RootSession {
                     }
                     failed_keys.insert(key.clone());
                 } else {
+                    if content_changed {
+                        if let Some(record) = self.records.get_mut(&key) {
+                            record.policy.dirty = true;
+                        }
+                    }
                     refreshed += 1;
                     refreshed_keys.insert(key.clone());
                 }
@@ -1260,6 +1348,7 @@ impl RootSession {
                 (
                     w.key.clone(),
                     Sample {
+                        shallow: None,
                         identity: w.identity,
                         start: w.start.min(observed_now),
                         end: w.end.max(observed_now),
@@ -1453,6 +1542,7 @@ impl RootSession {
         let was_cancelled = cancelled.load(Ordering::Acquire);
         if was_cancelled {
             self.cursors.clear();
+            self.shallow = shallow::Observer::default();
             self.catalog = None;
             cause = "cancelled";
         }

@@ -49,6 +49,51 @@ def remove(resources, token, confirmation=destructive.CONFIRMATION):
     return destructive.execute(resources[0], str(resources[4]), expected=token, confirmation=confirmation)
 
 
+@pytest.mark.parametrize('action', ['partial', 'timeout', 'contended'])
+def test_confirmed_manual_effect_notifies_surviving_root_before_partial_or_lost_result(resources, monkeypatch, action):
+    _, _, scratch, primary, path, _ = resources
+    deep = path / 'content/nested/deep'
+    deep.mkdir(parents=True)
+    (deep / 'gone').write_bytes(b'x' * 65536)
+    (deep / 'keep').write_bytes(b'y' * 8192)
+    before = path.stat()
+    child = (path / 'content').stat()
+    token = inspect(resources)['token']
+    observer = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+    if action == 'contended':
+        destructive.fcntl.flock(observer, destructive.fcntl.LOCK_SH | destructive.fcntl.LOCK_NB)
+    real_run = subprocess.run
+    effects = []
+
+    def run(args, **kwargs):
+        if args[:5] == ['git', '-C', str(primary), 'worktree', 'remove']:
+            assert path.stat().st_mtime_ns > before.st_mtime_ns
+            with pytest.raises(BlockingIOError):
+                destructive.fcntl.flock(observer, destructive.fcntl.LOCK_SH | destructive.fcntl.LOCK_NB)
+            effects.append(args)
+            (deep / 'gone').unlink()
+            if action == 'timeout':
+                raise subprocess.TimeoutExpired(args, 60)
+            return subprocess.CompletedProcess(args, 1, '', 'deterministic partial effect')
+        return real_run(args, **kwargs)
+
+    monkeypatch.setattr(destructive.subprocess, 'run', run)
+    try:
+        result = remove(resources, token)
+        assert result['state'] == ('refused' if action == 'contended' else 'failed'), result
+        assert path.stat().st_ino == before.st_ino
+        assert (path / 'content').stat().st_mtime_ns == child.st_mtime_ns
+        assert (deep / 'keep').read_bytes() == b'y' * 8192 and scratch.exists()
+        if action == 'contended':
+            assert not effects and (deep / 'gone').exists()
+            assert path.stat().st_mtime_ns == before.st_mtime_ns
+        else:
+            assert len(effects) == 1 and not (deep / 'gone').exists()
+            destructive.fcntl.flock(observer, destructive.fcntl.LOCK_SH | destructive.fcntl.LOCK_NB)
+    finally:
+        os.close(observer)
+
+
 @pytest.mark.parametrize('condition', ['dirty', 'untracked', 'nonterminal', 'malformed', 'missing',
                                      'unordered', 'task-lock', 'receiptless', 'corrupt-receipt', 'undelivered'])
 def test_explicit_loss_acceptance_ignores_task_history_and_preserves_resources(resources, condition):

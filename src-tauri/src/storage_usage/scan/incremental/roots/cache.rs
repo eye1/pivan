@@ -22,7 +22,7 @@ mod codec;
 use codec::MAX_PAYLOAD;
 const MAX_FILES: usize = 4; // two slots per scope, two warm scopes
 const HEADER: usize = 48;
-const MAGIC: &[u8; 8] = b"PIVST002";
+const MAGIC: &[u8; 8] = b"PIVST003";
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct Scope {
@@ -167,7 +167,7 @@ impl Cache {
         let directory = open_at(parent.as_raw_fd(), &child).map_err(|_| "cache-unavailable")?;
         let node = Node::file(&directory).map_err(|_| "cache-unavailable")?;
         let scope = Scope {
-            version: 2,
+            version: 3,
             semantics: 1,
             scratch: "physical-v1".into(),
             admission_policy: "physical-checkout-depth-1-2/root-remainders-v1".into(),
@@ -531,15 +531,32 @@ impl Cache {
         let fresh = open_at(self.directory.as_raw_fd(), &c".".to_owned())
             .map_err(|_| "cache-write-error")?;
         let stream = Directory::new(&fresh).map_err(|_| "cache-write-error")?;
-        // Preserve this binding's v1 checkpoint through a failed v2 replacement.
-        // It remains a cold-rebuild namespace, not authoritative hydrated data.
-        let mut legacy_scope = self.scope.clone();
-        legacy_scope.version = 1;
-        let legacy =
-            Sha256::digest(serde_json::to_vec(&legacy_scope).map_err(|_| "cache-write-error")?)
+        // Protect the newest present prior-format namespace through failed
+        // replacement. Older superseded derived scopes retain normal eviction;
+        // protecting every historical format would exceed the fixed slot cap.
+        let mut legacy = None;
+        for version in (1..self.scope.version).rev() {
+            let mut scope = self.scope.clone();
+            scope.version = version;
+            let base = Sha256::digest(serde_json::to_vec(&scope).map_err(|_| "cache-write-error")?)
                 .iter()
                 .map(|b| format!("{b:02x}"))
                 .collect::<String>();
+            let mut present = false;
+            for slot in 0..2 {
+                let name = CString::new(format!("{base}.{slot}.cache"))
+                    .map_err(|_| "cache-write-error")?;
+                match file_at(&self.directory, &name, libc::O_RDONLY) {
+                    Ok(_) => present = true,
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
+                    Err(_) => return Err("cache-write-error"),
+                }
+            }
+            if present {
+                legacy = Some(base);
+                break;
+            }
+        }
         let mut protected = 0;
         let mut groups: BTreeMap<String, (i64, Vec<CString>)> = BTreeMap::new();
         let mut entries = 0;
@@ -592,7 +609,7 @@ impl Cache {
             if text[..64] == self.base {
                 continue;
             }
-            if text[..64] == legacy {
+            if legacy.as_deref() == Some(&text[..64]) {
                 protected += 1;
                 continue;
             }

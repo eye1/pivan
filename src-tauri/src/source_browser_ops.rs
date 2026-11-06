@@ -180,13 +180,9 @@ impl SourceAccess for NativeSource {
         }
         .map_err(|e| e.to_string())
     }
-    fn delete(&self, path: &Path, directory: bool) -> Result<(), String> {
-        if directory {
-            fs::remove_dir_all(path)
-        } else {
-            fs::remove_file(path)
-        }
-        .map_err(|e| e.to_string())
+    fn delete(&self, checkout: &Path, path: &Path, directory: bool) -> Result<(), String> {
+        let _observation = crate::workspace_ops::begin_storage_change(checkout, path)?;
+        crate::workspace_ops::remove_storage_entry(path, directory).map_err(|e| e.to_string())
     }
     fn open(&self, path: &Path) -> Result<(), String> {
         let status = if cfg!(target_os = "macos") {
@@ -212,6 +208,15 @@ pub(crate) fn execute(request: SourceRequest) -> Result<serde_json::Value, Strin
     let repositories = pivan_repositories_root().ok_or("Repositories root is unavailable")?;
     let worktrees = pivan_worktrees_root().ok_or("Worktrees root is unavailable")?;
     execute_with_roots(request, &repositories, &worktrees)
+}
+
+#[cfg(test)]
+pub(crate) fn execute_storage_fixture(
+    request: SourceRequest,
+    repositories: &Path,
+    worktrees: &Path,
+) -> Result<serde_json::Value, String> {
+    execute_with_roots(request, repositories, worktrees)
 }
 
 fn execute_with_roots(

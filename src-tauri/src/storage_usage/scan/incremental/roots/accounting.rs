@@ -325,6 +325,8 @@ pub(super) struct Membership {
 #[derive(Clone, Serialize, Deserialize)]
 pub(super) struct Sample {
     pub identity: Node,
+    #[serde(default)]
+    pub shallow: Option<[u8; 32]>,
     pub start: i64,
     pub end: i64,
     #[serde(default)]
@@ -509,6 +511,7 @@ mod tests {
             birth: None,
         };
         Sample {
+            shallow: None,
             identity: Node {
                 directory: true,
                 regular: false,
