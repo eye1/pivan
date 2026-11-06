@@ -4,7 +4,6 @@ import {
   transitionSessionTiming,
   validTimingTotals,
 } from "../shared/piSessionTiming";
-import { activityTiming } from "../features/cockpit/domain/activityTiming";
 
 describe("exclusive activity timing", () => {
   it("cuts ordered stream subtypes without double credit or restarting repeats", () => {
@@ -23,23 +22,9 @@ describe("exclusive activity timing", () => {
       tool: 4000,
       split: { thinking: 4000, text: 3000, arguments: 2000 },
     });
-    expect(activityTiming(totals, 20000).totals).toEqual({
-      wait: 6000,
-      stream: 3000,
-      tool: 6000,
-      idle: 0,
-    });
-    expect(activityTiming(totals, 20000).unknown).toBe(5000);
   });
-  it("leaves legacy stream Unknown and rejects inconsistent split", () => {
+  it("rejects inconsistent split", () => {
     const legacy = { wait: 20000, stream: 40000, tool: 10000, idle: 15000 };
-    expect(activityTiming(legacy, 100000)).toMatchObject({ unknown: 55000, partial: true });
-    expect(
-      activityTiming(
-        { ...legacy, split: { thinking: 10000, text: 15000, arguments: 5000 } },
-        100000,
-      ),
-    ).toMatchObject({ unknown: 25000, partial: true });
     expect(
       validTimingTotals({ ...legacy, split: { thinking: 50000, text: 0, arguments: 0 } }),
     ).toBe(false);

@@ -22,7 +22,7 @@ it("renders one corrected timing chart between metrics and context", () => {
   render(<CockpitCallStatistics timing={timing} elapsed={{ ms: 100000, label: "1m 40s" }} />);
   const originalRegion = screen.getByLabelText("Timing breakdown");
   const original = within(originalRegion);
-  const layout = document.querySelector(".cockpit-call-statistics-layout")!;
+  const layout = document.querySelector<HTMLElement>(".cockpit-call-statistics-layout")!;
   expect(layout.children).toHaveLength(3);
   expect(layout.children[1]).toBe(originalRegion);
   expect(layout.children[2]).toBe(screen.getByLabelText("Context composition"));

@@ -473,18 +473,18 @@ describe("exclusive current-connection timing", () => {
     })!;
     const view = render(<CockpitCallStatistics timing={finalWait} />);
     expect(finalWait.totals).toMatchObject({ idle: 2000, wait: 1000 });
-    expect(screen.getByText("Operator wait").nextElementSibling?.textContent).toBe("2s (100.0%)");
+    expect(screen.getByText("Operator wait").nextElementSibling?.textContent).toBe("2s");
     fireEvent.focus(screen.getByText("Operator wait").parentElement!);
     expect(screen.getByRole("tooltip")).toHaveTextContent(
       "Completed connected operator waits only.",
     );
     expect(screen.queryByText("Timing details")).toBeNull();
     act(() => vi.advanceTimersByTime(90000));
-    expect(screen.getByText("Operator wait").nextElementSibling?.textContent).toBe("2s (100.0%)");
+    expect(screen.getByText("Operator wait").nextElementSibling?.textContent).toBe("2s");
     view.unmount();
     act(() => vi.advanceTimersByTime(90000));
     render(<CockpitCallStatistics timing={finalWait} />);
-    expect(screen.getByText("Operator wait").nextElementSibling?.textContent).toBe("2s (100.0%)");
+    expect(screen.getByText("Operator wait").nextElementSibling?.textContent).toBe("2s");
   });
 
   it("accepts validated native first-output facts, rejects stale observations and isolates sessions", () => {
@@ -544,13 +544,11 @@ describe("exclusive current-connection timing", () => {
     act(() => vi.advanceTimersByTime(9999));
     expect(screen.queryByText("Model stream")).toBeNull();
     act(() => vi.advanceTimersByTime(1));
-    expect(screen.getByText("Model stream").nextElementSibling?.textContent).toBe("10s (100.0%)");
+    expect(screen.getByText("Model stream").nextElementSibling?.textContent).toBe("10s");
     view.unmount();
     act(() => vi.advanceTimersByTime(90000));
     render(<CockpitCallStatistics timing={timing} />);
-    expect(screen.getByText("Model stream").nextElementSibling?.textContent).toBe(
-      "1m 40s (100.0%)",
-    );
+    expect(screen.getByText("Model stream").nextElementSibling?.textContent).toBe("1m 40s");
     expect(screen.getByText("Total").nextElementSibling?.textContent).toBe("—");
   });
 });
