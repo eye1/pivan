@@ -40,6 +40,7 @@ function statistics(
     summary: {
       ...fixture.summary,
       answer: { firstMsSum, firstMeasuredCount, outputTokensSum, outputMsSum, rateMeasuredCount },
+      text: { outputTokensSum, outputMsSum, rateMeasuredCount },
     },
   };
 }
@@ -186,6 +187,7 @@ describe("session statistics scalar projection", () => {
     expect(metric("Output")).toBe("—");
     const legacy = callStatisticsFixture();
     delete legacy.summary.answer;
+    delete legacy.summary.text;
     view.rerender(<CockpitCallStatistics statistics={legacy} />);
     expect(metric("Calls")).toBe("5");
     expect(metric("Avg first")).toBe("—");
@@ -289,7 +291,59 @@ describe("session statistics scalar projection", () => {
   });
 });
 
-describe("matched non-thinking delivery projection", () => {
+describe("matched text-stream delivery projection", () => {
+  it("accepts text time before First through Redux and renders the same completed basis", () => {
+    const store = createTestStore();
+    store.dispatch(sessionConnecting("text"));
+    store.dispatch(sessionConnected("text"));
+    const beforeFirst = measurementFixture({
+      firstMs: null,
+      lastMs: null,
+      elapsedMs: 300,
+      outputElapsedMs: 200,
+      outputActive: true,
+      samples: [{ atMs: 0, tokens: 0 }],
+      completed: null,
+    });
+    expect(validResponseMeasurement(beforeFirst)).toBe(true);
+    store.dispatch(
+      responseMeasurementReceived({
+        sessionId: "text",
+        measurement: beforeFirst,
+        receivedAt: 1000,
+      }),
+    );
+    expect(selectPiResponseMeasurementForSession(store.getState(), "text")?.measurement).toEqual(
+      beforeFirst,
+    );
+    const done = measurementFixture({
+      phase: "idle",
+      completed: {
+        attempt: 1,
+        durationMs: 401,
+        outputTokens: 999,
+        text: { outputMs: 300, outputTokens: 6 },
+        answer: { firstMs: 350, outputMs: 0, outputTokens: null },
+      },
+    });
+    expect(validResponseMeasurement(done)).toBe(true);
+    expect(texts(done)).toEqual(["Last ~20 tok/s"]);
+    const legacy = measurementFixture({
+      phase: "idle",
+      completed: {
+        attempt: 1,
+        durationMs: 5000,
+        outputTokens: 999,
+        answer: { firstMs: 350, outputMs: 300, outputTokens: 60 },
+      },
+    });
+    expect(texts(legacy)).toEqual(["Last —"]);
+    const old = callStatisticsFixture();
+    delete old.summary.text;
+    render(<CockpitCallStatistics statistics={old} />);
+    expect(metric("Output")).toBe("—");
+    expect(metric("Avg first")).toBe("1.3s");
+  });
   it("separates eligible output time from First/wait and ages only the current output window", () => {
     const m = measurementFixture();
     expect(texts(m)).toEqual(["Live ~36 tok/s", "First 2.0s"]);
@@ -315,6 +369,7 @@ describe("matched non-thinking delivery projection", () => {
   });
   it("never reuses provider-combined legacy rates or first output", () => {
     const legacy = measurementFixture();
+    delete legacy.throughputBasis;
     delete legacy.outputElapsedMs;
     delete legacy.outputActive;
     legacy.completed = { attempt: 1, durationMs: 5000, outputTokens: 100 };
@@ -365,16 +420,16 @@ describe("matched non-thinking delivery projection", () => {
         }),
       ),
     ).toEqual(["First 0.0s", "Last ~20 tok/s"]);
-    for (const answer of [
+    for (const text of [
       null,
-      { firstMs: 2000, outputMs: 0, outputTokens: 10 },
-      { firstMs: 2000, outputMs: 1000, outputTokens: null },
+      { outputMs: 0, outputTokens: 10 },
+      { outputMs: 1000, outputTokens: null },
     ])
       expect(
         texts(
           measurementFixture({
             phase: "idle",
-            completed: { attempt: 1, durationMs: 5000, outputTokens: 900, answer },
+            completed: { attempt: 1, durationMs: 5000, outputTokens: 900, text },
           }),
         ),
       ).toEqual(["Last —"]);
@@ -386,7 +441,7 @@ describe("matched non-thinking delivery projection", () => {
             attempt: 1,
             durationMs: 5000,
             outputTokens: 900,
-            answer: { firstMs: 2000, outputMs: 1000, outputTokens: 0 },
+            text: { outputMs: 1000, outputTokens: 0 },
           },
         }),
       ),
@@ -395,9 +450,14 @@ describe("matched non-thinking delivery projection", () => {
     expect(
       validResponseMeasurement(measurementFixture({ samples: [{ atMs: 0, tokens: -1 }] })),
     ).toBe(false);
-    expect(validResponseMeasurement(measurementFixture({ outputElapsedMs: 3000 }))).toBe(false);
+    expect(validResponseMeasurement(measurementFixture({ outputElapsedMs: 5000 }))).toBe(false);
     expect(
       validResponseMeasurement(measurementFixture({ firstMs: null, outputActive: true })),
+    ).toBe(true);
+    expect(
+      validResponseMeasurement(
+        measurementFixture({ throughputBasis: undefined, firstMs: null, outputActive: true }),
+      ),
     ).toBe(false);
   });
   it("rejects duplicate/foreign/disconnected observations, preserves clear and resets identity", () => {
@@ -476,7 +536,7 @@ describe("matched non-thinking delivery projection", () => {
       } else {
         expect(screen.queryByText(/^Live /)).toBeNull();
         expect(screen.getByText("Last ~20 tok/s").closest("details")).toHaveTextContent(
-          "matching native output time",
+          "matching text start/end time",
         );
       }
       if (phase === "waiting") expect(screen.getByText("Wait 4.5s")).toBeTruthy();

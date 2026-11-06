@@ -193,6 +193,30 @@ native default insertion. Combine with input/default-insertion regressions and n
 send/source-lifetime fixtures; launch isolation alone proves no Pi/provider behavior. Inspect captured PNGs and retain local textual evidence with the
 compatibility `pr_smoke_assets.sh` helper; never promote new images into Git.
 
+#### Text-stream measurement smoke (T1626)
+
+Use `--source-harness --rpc-fixture pi-measurement` with fixture AGENTS.md exactly
+`# Disposable Pi error smoke workspace\n`. This whitelisted source-only driver
+emits raw JSONL through native receipt/domain/progress and the actual frontend
+validator, not injected measurements or provider requests. Initialize the fixture's
+own Git/origin as above. The fixture root is workspace.parent.
+
+- Send `measurement-text`: text_start waits for `release-measurement-text-first`,
+  then a text delta waits for `release-measurement-text-end`. Assert active timing
+  before First, numeric Live after the delta, then completed Last and weighted
+  Indicators Output after closure. Thinking/arguments and a second short block
+  prove only text intervals/counts contribute. Gate delays are controlled receipt
+  evidence, not provider timing.
+- Send `measurement-short`: same-burst start/delta/end; inspect actual positive-ms
+  or zero-ms eligibility, never impose a minimum or insert sleeps to beautify rates.
+- Send `measurement-interrupt`, then normal Stop: the unfinished text block must
+  not replace Last or add a successful text-rate contribution. First/usage and
+  authoritative settlement remain independent.
+
+Read native and accepted Redux numeric facts, inspect normal/constrained-width
+Session/Indicators captures including activity Model wait, and record source and
+receipt identity plus limits. No live app-data, provider calls or installed-app effects.
+
 #### Saved operator-message indicator smoke (T1487)
 
 Use `--source-harness --rpc-fixture operator-messages` with a disposable fixture

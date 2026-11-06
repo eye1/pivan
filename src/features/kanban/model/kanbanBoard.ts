@@ -437,14 +437,12 @@ function deriveOverlays({
     metadataText.includes("operator approval") ||
     metadataText.includes("operator decision");
   const qaFailed =
-    substate.includes("failed guardrail") ||
-    substate.includes("qa failed") ||
-    schedulerState === "failed" ||
-    schedulerState === "timeout" ||
-    hasGuardrailStatus(metadata, ["failed"]) ||
-    metadataText.includes("failed guardrail") ||
-    metadataText.includes("test failed") ||
-    metadataText.includes("smoke failed");
+    [
+      "qa failed",
+      "validation failed",
+      "failed guardrail",
+      "failed guardrail — needs operator",
+    ].includes(substate.trim().replace(/\s+/g, " ")) || hasGuardrailStatus(metadata, ["failed"]);
   const smokeRequired = needsSmoke(metadata);
   const skippedGuardrail = hasGuardrailStatus(metadata, ["skipped"]);
   const highRisk =

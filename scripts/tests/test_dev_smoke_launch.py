@@ -730,6 +730,7 @@ else:
     def test_rpc_fixture_requires_explicit_source_and_marked_workspace(self):
         self.source_package()
         for kind, filename, marker in (
+            ('pi-measurement', 'pi_error_rpc_driver.py', '# Disposable Pi error smoke workspace\n'),
             ('simple-kanban', 'simple_kanban_rpc_driver.py', '# Disposable simple Kanban rollback smoke\n'),
             ('operator-messages', 'operator_messages_rpc_driver.py', '# Disposable operator-message count smoke\n'),
             ('guided-prompt-capture', 'guided_prompt_capture_rpc_driver.py', '# Disposable guided-prompt capture workspace\n'),
@@ -737,7 +738,8 @@ else:
             ('task-ready', 'task_ready_rpc_driver.py', '# Disposable task-created smoke workspace\n'),
             ('task-create-session', 'task_create_session_rpc_driver.py', '# Disposable task-created smoke workspace\n'),
         ):
-            driver = self.repo / 'tools/pivan-harness/tests/fixtures' / filename
+            driver_root = 'src-tauri/test-fixtures' if kind == 'pi-measurement' else 'tools/pivan-harness/tests/fixtures'
+            driver = self.repo / driver_root / filename
             driver.parent.mkdir(parents=True, exist_ok=True)
             driver.write_text('# fixed source fixture\n')
             for index, (source, marked) in enumerate(((False, True), (True, False), (True, True))):

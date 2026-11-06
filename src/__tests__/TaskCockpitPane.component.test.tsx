@@ -1956,7 +1956,11 @@ describe("TaskCockpitPane — with data", () => {
       within(within(row).getByLabelText("Timing breakdown")).getByText("Total").nextElementSibling
         ?.textContent,
     ).toBe("—");
-    expect(within(row).getByText("Model wait").nextElementSibling?.textContent).toBe("—");
+    for (const region of ["Timing breakdown", "Activity timing"])
+      expect(
+        within(within(row).getByLabelText(region)).getByText("Model wait").nextElementSibling
+          ?.textContent,
+      ).toBe("—");
     expect(row.textContent).not.toContain("Think:");
     expect(row.textContent).not.toContain("Elapsed");
     expect(

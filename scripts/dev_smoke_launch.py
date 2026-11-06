@@ -439,6 +439,7 @@ def start_admitted(args, target: Path | None, build_fd: int) -> int:
     if fixture_name is not None:
         drivers = {
             "pi-fidelity": ("pi_fidelity_rpc_driver.py", "# Disposable Pi fidelity smoke\n"),
+            "pi-measurement": ("pi_error_rpc_driver.py", "# Disposable Pi error smoke workspace\n"),
             "simple-kanban": ("simple_kanban_rpc_driver.py", "# Disposable simple Kanban rollback smoke\n"),
             "operator-messages": ("operator_messages_rpc_driver.py", "# Disposable operator-message count smoke\n"),
             "guided-prompt-capture": ("guided_prompt_capture_rpc_driver.py", "# Disposable guided-prompt capture workspace\n"),
@@ -448,7 +449,8 @@ def start_admitted(args, target: Path | None, build_fd: int) -> int:
             "task-create-session": ("task_create_session_rpc_driver.py", "# Disposable task-created smoke workspace\n"),
         }
         driver, marker = drivers[fixture_name]
-        rpc_driver = REPO / "tools/pivan-harness/tests/fixtures" / driver
+        driver_root = "src-tauri/test-fixtures" if fixture_name == "pi-measurement" else "tools/pivan-harness/tests/fixtures"
+        rpc_driver = REPO / driver_root / driver
         if (not args.source_harness or not rpc_driver.is_file()
                 or not inside(rpc_driver.resolve(), REPO.resolve())
                 or (fixture / "AGENTS.md").read_text() != marker):
@@ -540,7 +542,7 @@ def main() -> int:
     launch.add_argument("--source-harness", action="store_true", help="use and probe only this checkout's source harness (no installed fallback)")
     launch.add_argument("--branch-health-fixture", action="store_true", help="explicit protected-branch provider fixture; requires marked workspace/source harness and starts no Pi worker")
     launch.add_argument("--present-window", action="store_true", help="opt in to visible/focused dev startup without always-on-top; readiness is not a live-smoke pass")
-    launch.add_argument("--rpc-fixture", choices=("pi-fidelity", "simple-kanban", "operator-messages", "guided-prompt-capture", "task-created", "task-ready", "task-create-session", "remote-ci-repair"), help="explicit disposable provider-free fixture; never inherited")
+    launch.add_argument("--rpc-fixture", choices=("pi-fidelity", "pi-measurement", "simple-kanban", "operator-messages", "guided-prompt-capture", "task-created", "task-ready", "task-create-session", "remote-ci-repair"), help="explicit disposable provider-free fixture; never inherited")
     launch.add_argument("--port", type=int, required=True)
     launch.add_argument("--hmr-port", type=int)
     launch.add_argument("--bridge-port", type=int, required=True)
