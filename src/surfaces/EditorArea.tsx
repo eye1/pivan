@@ -601,6 +601,7 @@ export function EditorArea() {
       {piSessionLaunchActions.newSessionDialog.open ? (
         <NewPiSessionModeDialog
           workspace={workspaceSummary}
+          openTabs={piSessionTabs}
           onCancel={piSessionLaunchActions.newSessionDialog.cancel}
           onStart={piSessionLaunchActions.newSessionDialog.start}
         />

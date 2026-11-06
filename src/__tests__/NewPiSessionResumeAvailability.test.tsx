@@ -1,0 +1,218 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { makeWorkspaceSummary, renderWithProviders } from "./test-utils";
+import { createTestStore } from "./factories/store";
+import { workspaceSlice } from "../features/workspace/state/workspaceSlice";
+import { PiSessionShellProvider } from "../surfaces/PiSessionPanel";
+import { usePiSessionShell } from "../features/session-launch/hooks/usePiSessionShell";
+import { NewPiSessionModeDialog } from "../features/session-launch/ui/NewPiSessionModeDialog";
+import { piRpcSessionRegistered } from "../store/slices/harnessSlice";
+import {
+  sessionConnecting,
+  sessionDisconnected,
+  sessionPathUpdated,
+} from "../features/session-interaction/state/piRpcSlice";
+import type { PiResumeSessionSummary } from "../types/piRpc";
+
+const mocks = vi.hoisted(() => ({
+  invoke: vi.fn<(command: string, args?: Record<string, unknown>) => Promise<unknown>>(),
+  start: vi.fn(),
+}));
+vi.mock("@tauri-apps/api/core", () => ({ invoke: mocks.invoke }));
+vi.mock("../services/devBridgeEvents", () => ({ onDevBridgeCommand: vi.fn(async () => () => {}) }));
+// Keep actual shell membership/launch/close owners, without mounting unrelated RPC listeners.
+vi.mock("../features/session-launch/ui/PiSessionShellPresentation", () => ({
+  PiSessionHarnessStack: () => null,
+}));
+
+const workspace = makeWorkspaceSummary({ root: "/fixture", epics: [] });
+function makeStore() {
+  return createTestStore({
+    workspace: { ...workspaceSlice.getInitialState(), summary: workspace },
+  });
+}
+const histories: PiResumeSessionSummary[] = [
+  { id: "one", path: "/sessions/one.jsonl", label: "Same name", timestamp: "" },
+  { id: "two", path: "/sessions/two.jsonl", label: "Same name", timestamp: "" },
+];
+
+function Harness() {
+  const shell = usePiSessionShell();
+  return (
+    <>
+      <NewPiSessionModeDialog
+        workspace={workspace}
+        openTabs={shell.tabs}
+        onStart={mocks.start}
+        onCancel={() => {}}
+      />
+      {shell.tabs.map((tab) => (
+        <button key={tab.sessionId} onClick={() => void shell.closePiSession(tab.sessionId)}>
+          Close {tab.sessionId}
+        </button>
+      ))}
+      <button onClick={() => shell.openPiSession({ resumeSession: histories[0] })}>
+        Pending resume
+      </button>
+    </>
+  );
+}
+
+function openHistory(store: ReturnType<typeof createTestStore>, sid: string, path?: string) {
+  store.dispatch(sessionConnecting(sid));
+  if (path) store.dispatch(sessionPathUpdated({ sessionId: sid, sessionPath: path }));
+  store.dispatch(sessionDisconnected(sid));
+  store.dispatch(
+    piRpcSessionRegistered({
+      cockpitSessionId: sid === "first" ? 1 : 2,
+      rpcSessionId: sid,
+      label: "Unrelated label",
+    }),
+  );
+}
+
+async function setup(store = makeStore()) {
+  renderWithProviders(
+    <PiSessionShellProvider>
+      <Harness />
+    </PiSessionShellProvider>,
+    { store },
+  );
+  fireEvent.click(screen.getByLabelText(/Resume existing session/));
+  await screen.findByRole("radiogroup", { name: "Recent AI sessions" });
+  return {
+    store,
+    rows: () => screen.getAllByRole<HTMLInputElement>("radio", { name: /Same name/ }),
+    start: screen.getByRole("button", { name: "Start resume existing session" }),
+  };
+}
+
+beforeEach(() => {
+  mocks.start.mockReset();
+  mocks.invoke.mockReset().mockImplementation(async (command, args) => {
+    if (command === "pi_rpc_list_sessions_snapshot") return { sessions: histories };
+    if (command === "pi_rpc_resolve_session_path") return args?.sessionPath;
+    if (command === "pi_rpc_get_available_models_snapshot") return { models: [] };
+    if (command === "pi_rpc_get_settings_snapshot") return { settings: {} };
+    if (command === "read_epic_task_templates") return { templates: [], diagnostics: [] };
+    return null;
+  });
+});
+afterEach(cleanup);
+
+describe("New AI Session Resume open-file availability", () => {
+  it("retains disconnected background rows with an accessible reason and leaves same-label files eligible", async () => {
+    const store = makeStore();
+    openHistory(store, "first", histories[0].path);
+    // Retained RPC facts without a tab do not reserve a history.
+    store.dispatch(sessionConnecting("stale"));
+    store.dispatch(sessionPathUpdated({ sessionId: "stale", sessionPath: histories[1].path }));
+    const { rows, start } = await setup(store);
+    expect(rows()).toHaveLength(2);
+    expect(rows()[0]).toBeDisabled();
+    expect(rows()[0]).toHaveAccessibleDescription("Already open");
+    expect(rows()[1]).toBeEnabled();
+    fireEvent.click(rows()[0]);
+    fireEvent.keyDown(rows()[0], { key: " " });
+    expect(rows()[0]).not.toBeChecked();
+    expect(start).toBeDisabled();
+    expect(mocks.start).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText("Search all local sessions"), {
+      target: { value: "Same" },
+    });
+    const group = await screen.findByRole("radiogroup", { name: "Matching local AI sessions" });
+    expect(within(group).getAllByRole("radio")[0]).toBeDisabled();
+    fireEvent.click(rows()[1]);
+    fireEvent.click(start);
+    await waitFor(() =>
+      expect(mocks.start).toHaveBeenCalledWith(
+        expect.objectContaining({ mode: "resume", resumeSession: histories[1] }),
+      ),
+    );
+  });
+
+  it("invalidates a selection on open, retains all-open results, and recovers only after the final tab closes", async () => {
+    const { store, rows, start } = await setup();
+    fireEvent.click(rows()[0]);
+    expect(start).toBeEnabled();
+    act(() => {
+      openHistory(store, "first", histories[0].path);
+      openHistory(store, "second", histories[0].path);
+    });
+    expect(rows()[0]).toBeDisabled();
+    expect(rows()[0]).not.toBeChecked();
+    expect(start).toBeDisabled();
+    fireEvent.click(screen.getByText("Close first"));
+    await waitFor(() => expect(screen.queryByText("Close first")).toBeNull());
+    expect(rows()[0]).toBeDisabled();
+    fireEvent.click(screen.getByText("Close second"));
+    await waitFor(() => expect(rows()[0]).toBeEnabled());
+    expect(start).toBeDisabled(); // never auto-select another history
+    act(() => {
+      openHistory(store, "first", histories[0].path);
+      openHistory(store, "second", histories[1].path);
+    });
+    expect(rows().every((row) => row.disabled)).toBe(true);
+    expect(screen.getAllByText("Already open")).toHaveLength(2);
+    expect(start).toBeDisabled();
+  });
+
+  it("rejects a target that becomes open during exact-path resolution", async () => {
+    let resolvePath: (path: string) => void = () => {
+      throw new Error("resolver not called");
+    };
+    const fallback = mocks.invoke.getMockImplementation()!;
+    mocks.invoke.mockImplementation((command, args) =>
+      command === "pi_rpc_resolve_session_path"
+        ? new Promise<string>((resolve) => {
+            resolvePath = resolve;
+          })
+        : fallback(command, args),
+    );
+    const { store, rows, start } = await setup();
+    fireEvent.click(rows()[0]);
+    fireEvent.click(start);
+    await act(async () => {
+      openHistory(store, "first", histories[0].path);
+      resolvePath(histories[0].path);
+    });
+    expect(mocks.start).not.toHaveBeenCalled();
+    expect(await screen.findByRole("alert")).toHaveTextContent("already open");
+    expect(start).toBeDisabled();
+  });
+
+  it("uses current RPC identity after await and does not block unknown identity", async () => {
+    const store = makeStore();
+    openHistory(store, "first");
+    const { rows, start } = await setup(store);
+    expect(rows().every((row) => !row.disabled)).toBe(true);
+    const fallback = mocks.invoke.getMockImplementation()!;
+    mocks.invoke.mockImplementation(async (command, args) => {
+      if (command === "pi_rpc_resolve_session_path") {
+        // Same microtask: the check must read Redux, not a render-captured path set.
+        store.dispatch(sessionPathUpdated({ sessionId: "first", sessionPath: histories[0].path }));
+        return histories[0].path;
+      }
+      return fallback(command, args);
+    });
+    fireEvent.click(rows()[0]);
+    fireEvent.click(start);
+    await screen.findByRole("alert");
+    expect(mocks.start).not.toHaveBeenCalled();
+  });
+
+  it("reserves a known pending resume target before history/startup publication", async () => {
+    const fallback = mocks.invoke.getMockImplementation()!;
+    mocks.invoke.mockImplementation((command, args) =>
+      command === "pi_rpc_load_session_activity" ? new Promise(() => {}) : fallback(command, args),
+    );
+    const { rows } = await setup();
+    fireEvent.click(screen.getByText("Pending resume"));
+    await waitFor(() => expect(rows()[0]).toBeDisabled());
+    expect(rows()[1]).toBeEnabled();
+    expect(mocks.invoke).not.toHaveBeenCalledWith("pi_rpc_start_session", expect.anything());
+    const close = screen.getByRole("button", { name: /^Close pi-session-/ });
+    fireEvent.click(close);
+    await waitFor(() => expect(rows()[0]).toBeEnabled());
+  });
+});

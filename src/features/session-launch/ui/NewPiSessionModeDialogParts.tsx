@@ -321,6 +321,7 @@ export function NewPiSessionCreateTaskFields({
 
 export function NewPiSessionResumeFields({
   resumeSessions,
+  openSessionPaths,
   selectedResumeSessionPath,
   resumeFilter,
   resumeLoading,
@@ -332,6 +333,7 @@ export function NewPiSessionResumeFields({
   onSelectedResumeSessionPathChange,
 }: {
   resumeSessions: PiResumeSessionSummary[];
+  openSessionPaths: ReadonlySet<string>;
   selectedResumeSessionPath: string;
   resumeFilter: string;
   resumeLoading: boolean;
@@ -399,14 +401,10 @@ export function NewPiSessionResumeFields({
           role="radiogroup"
           aria-label={resumeFilter.trim() ? "Matching local AI sessions" : "Recent AI sessions"}
         >
-          {resumeSessions.map((session) => (
+          {resumeSessions.map((session, index) => (
             <label
               key={session.path}
-              className={
-                session.path === selectedResumeSessionPath
-                  ? "new-pi-session-resume-option selected"
-                  : "new-pi-session-resume-option"
-              }
+              className={`new-pi-session-resume-option${session.path === selectedResumeSessionPath ? " selected" : ""}${openSessionPaths.has(session.path) ? " already-open" : ""}`}
             >
               <input
                 type="radio"
@@ -414,10 +412,21 @@ export function NewPiSessionResumeFields({
                 value={session.path}
                 checked={session.path === selectedResumeSessionPath}
                 onChange={() => onSelectedResumeSessionPathChange(session.path)}
-                disabled={starting}
+                disabled={starting || openSessionPaths.has(session.path)}
+                aria-describedby={
+                  openSessionPaths.has(session.path) ? `resume-open-reason-${index}` : undefined
+                }
               />
               <span>
                 <strong>{session.label}</strong>
+                {openSessionPaths.has(session.path) ? (
+                  <small
+                    className="new-pi-session-resume-reason"
+                    id={`resume-open-reason-${index}`}
+                  >
+                    Already open
+                  </small>
+                ) : null}
                 <small>{formatRelativeTime(session.timestamp)}</small>
                 <small title={session.path}>{session.path}</small>
               </span>

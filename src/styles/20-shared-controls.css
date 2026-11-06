@@ -487,7 +487,17 @@
   line-height: 1.25;
 }
 
-.new-pi-session-resume-option:hover {
+.new-pi-session-resume-option.already-open {
+  cursor: default;
+  color: var(--text-muted);
+}
+
+.new-pi-session-resume-option .new-pi-session-resume-reason {
+  color: var(--text-main);
+  font-weight: 650;
+}
+
+.new-pi-session-resume-option:not(.already-open):hover {
   border-color: var(--border-strong);
   background: var(--bg-surface-soft);
 }

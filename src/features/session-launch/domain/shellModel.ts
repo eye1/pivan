@@ -2,6 +2,8 @@ export interface PiSessionTabInfo {
   sessionId: string;
   cockpitSessionId: number | null;
   label: string;
+  /** Selected history known before startup publishes activeSessionPath; current RPC identity wins. */
+  resumeSessionPath?: string;
 }
 
 export interface PiSessionTabView extends PiSessionTabInfo {

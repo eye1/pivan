@@ -1924,6 +1924,42 @@ describe("EditorArea component", () => {
     expect(mockOpenPiSession.mock.calls[0][0]).not.toHaveProperty("initialPrompt");
   });
 
+  it("wires actual shell membership into Resume availability without hiding histories", async () => {
+    const history = {
+      id: "open",
+      path: "/sessions/open.jsonl",
+      label: "Still visible",
+      timestamp: "",
+    };
+    const fallback = mockTauriInvoke.getMockImplementation();
+    mockTauriInvoke.mockImplementation((command, args) =>
+      command === "pi_rpc_list_sessions_snapshot"
+        ? Promise.resolve({ sessions: [history] })
+        : fallback(command, args),
+    );
+    shell.value.tabs = [
+      {
+        sessionId: "rpc-open",
+        cockpitSessionId: null,
+        label: "Different label",
+        status: "disconnected",
+        isActive: false,
+        resumeSessionPath: history.path,
+      },
+    ];
+    renderEditorArea(createTestStore(makeTabStoreState([])));
+    fireEvent.click(screen.getByTitle("New AI Session (⌘⇧N)"));
+    const dialog = await screen.findByRole("dialog", { name: "New AI Session" });
+    fireEvent.click(within(dialog).getByLabelText(/Resume existing session/));
+    const row = await within(dialog).findByRole("radio", { name: /Still visible/ });
+    expect(row).toBeDisabled();
+    expect(row).toHaveAccessibleDescription("Already open");
+    expect(
+      within(dialog).getByRole("button", { name: "Start resume existing session" }),
+    ).toBeDisabled();
+    expect(mockOpenPiSession).not.toHaveBeenCalled();
+  });
+
   it("searches beyond recent results and resumes the exact older match", async () => {
     const recent = { id: "recent", path: "/recent.jsonl", label: "Recent session", timestamp: "" };
     const older = {
