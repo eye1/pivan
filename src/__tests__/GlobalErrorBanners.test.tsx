@@ -87,6 +87,41 @@ describe("global error details", () => {
     expect(store.getState().uiPrefs.notifications.map((n) => n.id)).toEqual(["b"]);
   });
 
+  it("renders one banner per repeated notification ID and leaves no orphan banners after dismissal", () => {
+    const errors = vi.spyOn(console, "error");
+    const { store, container } = setup();
+    act(() =>
+      store.dispatch(
+        notificationPush({ id: "session-a", type: "warning", message: "Unavailable" }),
+      ),
+    );
+    const original = container.querySelector(".notification-banner");
+    act(() => {
+      store.dispatch(
+        notificationPush({ id: "session-b", type: "warning", message: "Other warning" }),
+      );
+      store.dispatch(
+        notificationPush({ id: "session-a", type: "warning", message: "Updated diagnostic" }),
+      );
+      store.dispatch(
+        notificationPush({ id: "session-a", type: "warning", message: "Updated diagnostic" }),
+      );
+    });
+    expect(container.querySelectorAll(".notification-banner")).toHaveLength(2);
+    expect(container.querySelector(".notification-banner")).toBe(original);
+    expect(screen.queryByText("Unavailable")).toBeNull();
+    expect(screen.getByText("Updated diagnostic")).toBeTruthy();
+    fireEvent.click(
+      within(original as HTMLElement).getByRole("button", { name: "Dismiss notification" }),
+    );
+    expect(container.querySelectorAll(".notification-banner")).toHaveLength(1);
+    expect(screen.getByText("Other warning")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss notification" }));
+    expect(container.querySelectorAll(".notification-banner")).toHaveLength(0);
+    expect(store.getState().uiPrefs.notifications).toEqual([]);
+    expect(errors).not.toHaveBeenCalled();
+  });
+
   it("retains expired notification details and does not restart its timer on open or close", () => {
     vi.useFakeTimers();
     const { store, container } = setup();
