@@ -57,6 +57,11 @@ def test_confirmed_foreground_delivery_closes_with_base_ci_still_pending(complet
     closed = json.loads(path.read_text())
     assert closed["currentLane"] == "Done" and closed["scheduler"] == scheduler
     assert "## Status: ✅ Done" in (task / "checklist.md").read_text()
-    base = [item for item in closed["remoteCi"]["activeRequests"] if item["kind"] == "base"]
-    assert len(base) == 1 and base[0]["requiredSha"] == git.head and base[0]["state"] == "pending"
-    assert "mergeDelegation" not in base[0]
+    assert closed["remoteCi"] == metadata["remoteCi"]  # Legacy packet remains historical, byte-values unchanged.
+    from branch_health_store import Store
+    enrolled = Store(workspace).load()
+    assert "example/fixture" in enrolled["repositories"]
+    associations = list(enrolled["tasks"].values())
+    assert len(associations) == 1
+    assert associations[0]["revision"] == git.head and associations[0]["base"] == "main"
+    assert associations[0]["result"] is None  # Enrollment/Done is not a fabricated CI pass.

@@ -301,14 +301,15 @@ def test_parent_loss_and_incompatible_participant_preserve_resources(workspace, 
     assert scratch.exists()
 
 
-def test_observer_and_apply_coordinate_before_scratch_lock_allocation(workspace):
-    from test_rh_kanban_remote_ci import mod as remote, canonical
+def test_legacy_operation_and_apply_coordinate_before_scratch_lock_allocation(workspace):
+    from test_rh_kanban_remote_ci import mod as remote
     from task_resource_fence import admission
     root, task, scratch = workspace
     proven_close(root, task, NOW - timedelta(days=8))
     with admission(root, exclusive=True):
-        # Idle inspection remains non-mutating even during a sweep.
-        assert remote.observe_kanban(task / "kanban.json")["active"] == 0
+        # Explicit legacy operations retain the resource admission boundary;
+        # routine branch monitoring no longer allocates task scratch locks.
+        assert not hasattr(remote, "observe_kanban")
         with pytest.raises(RuntimeError, match="admission busy"):
             with remote.operation_lock(task / "kanban.json"):
                 pytest.fail("real observation admitted during deletion")

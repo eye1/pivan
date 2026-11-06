@@ -335,7 +335,7 @@ def register_base_remote_ci(ctx: FinalizeContext, pr_json: Path | None, result: 
             detail = (command.stderr or command.stdout).strip() or "base remote CI registration failed"
             result.blockers.append(detail)
         return False
-    result.changed.append("registered base remote CI request")
+    result.changed.append("enrolled protected-branch repository and delivered-revision result context")
     return True
 
 

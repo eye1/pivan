@@ -18,13 +18,13 @@ export type RemoteMonitorCapabilities = {
   sweepFailed: (result: { checkedAt: string; error: string }) => void;
 };
 
-/** Active request identity owns this lifetime, independently of local Check. */
+/** Selected workspace owns this lifetime, independently of task requests and local Check. */
 export function observeRemoteMonitor(
   workspaceRoot: string,
-  activeRequestKey: string,
+  workspaceKey: string,
   ports: RemoteMonitorCapabilities,
 ): (() => void) | undefined {
-  if (!activeRequestKey) {
+  if (!workspaceKey) {
     ports.idleDetected(createRemoteCiIdleSnapshot(workspaceRoot, ports.checkedAt()));
     void ports.stop();
     return;

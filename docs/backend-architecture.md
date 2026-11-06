@@ -1118,18 +1118,19 @@ moved, not copied; command names, field omission/nulls and JSONL schema-v1 stay 
   failed helper validation is failed. No PR checks is unknown, never passed. Native
   GitHub executable selection/argv/error formatting and existing unbounded direct
   `gh` wait remain unchanged; this structural task does not invent a timeout.
-- **Remote (T1602):** `RemoteEffects` exposes only `observe`; `observe_only`
-  aggregates fact counts without an executor port. Old helper `delegations` are
-  ignored, never called. Native/app execution and handoff operations/capabilities
-  are removed; stale channel submissions refuse without helper effects and existing
-  unknown/acknowledged outcomes remain untouched. Legacy `merge-control` retains
-  inspect/authorized revoke only; grants refuse. Strict v1/v2 history readers stay
-  compatible, with no migration or replay. Provider-confirmed already-merged legacy
-  records can still enroll base CI. Checked foreground merge and observation-only
-  bounded `task-ci-wait` share fresh repository-aware requirements; main monitoring
-  remains asynchronous. Only exact concurrent-Kanban-overwrite errors retry (three
-  native attempts/50ms pauses); other errors and independent close/observation CAS,
-  Stop/Pause, ownership, repair and notification controls remain unchanged.
+- **Remote (T1625):** `RemoteEffects` exposes only `observe`; `observe_only`
+  validates versioned protected-branch facts without an executor port. Deprecated
+  task-count envelope slots stay zero, never branch totals. Python's Git-private
+  branch-health store/provider/reducer own canonical repository enrollment, bounded
+  observation, retained failures/history and finite task results. Routine observation
+  does not mutate/scan historical task alarms after read-only archival seeding.
+  Empty/incompatible/contradictory positive proof is unavailable, not forged green.
+  Task-history notification candidate/executor/storage and its scheduler callback
+  are removed; disk receipts/uncertain effects remain untouched. No snapshot starts
+  workers, repairs, merges or changes lifecycle. Legacy inspect/authorized revoke
+  and strict inert v1/v2 readers remain; grant/handoff refuse. Checked foreground
+  merge/`task-ci-wait`, saved setup and explicit hosted coverage retain independent
+  fresh proof gates. Main monitoring is asynchronous. See [monitoring ownership](monitoring-workflows.md).
 - **Publication:** local `SnapshotDelivery` checks cancellation once before history
   and emission; history failures remain diagnostic-only and emit failure records the
   original orchestration error. Remote `ObservationDelivery` independently checks

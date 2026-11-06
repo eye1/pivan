@@ -1,0 +1,33 @@
+{
+  "provenance": {
+    "persisted": "Read-only E0007/T0280 kanban.json on 2026-11-05; paths sanitized. Original adverse receipt is absent; no cause is inferred.",
+    "supplied": "PR149 merge9f8bdb3241f813f4037cb37d5d170b2ae6d13444, repaired feature9cbdd933b8ae7d57b83ba08ccee2e1bb281742fa and successful provider runs42083727774/42084929393 were supplied in intake.",
+    "provider": "Provider envelopes, protected-failure sentinel and multi-branch observations in tests are reconstructed/synthetic, not a fresh incident provider capture."
+  },
+  "remoteCi": {
+    "activeRequests": [{
+      "requestId": "E0007-T0280-codexa-bh-ai-garmin-trainer-feature-9ce1af3fe77a7215",
+      "repository": {"owner": "codexa-bh", "name": "ai-garmin-trainer"},
+      "kind": "feature",
+      "requiredSha": "e5732b0b57cb567d9c06e9278c1f33d7e7ebb452",
+      "state": "failed",
+      "lastObservation": null
+    }],
+    "runHistory": [{
+      "repository": {"owner": "codexa-bh", "name": "ai-garmin-trainer"},
+      "workflow": {"name": "CI", "path": ".github/workflows/ci.yml", "id": "336269697"},
+      "runId": 42084929393,
+      "attempt": 1,
+      "branch": "main",
+      "headSha": "9f8bdb3241f813f4037cb37d5d170b2ae6d13444",
+      "status": "completed",
+      "conclusion": "success",
+      "observedAt": "2026-11-05T18:35:59Z",
+      "runUrl": "https://github.com/codexa-bh/ai-garmin-trainer/actions/runs/42084929393"
+    }]
+  },
+  "repositories": [{
+    "baseBranch": "main",
+    "pullRequests": [{"number": 149, "url": "https://github.com/codexa-bh/ai-garmin-trainer/pull/149", "state": "MERGED"}]
+  }]
+}

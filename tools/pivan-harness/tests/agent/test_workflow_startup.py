@@ -16,6 +16,18 @@ def query_for(data):
     return lambda args: real_ci_incidents.query(args, data['responses'])
 
 
+def proof_fixture(path):
+    """Reader fixture from actual pure proof, without historical packet writes."""
+    before = json.loads(path.read_text())
+    request = before['remoteCi']['activeRequests'][0]
+    action, updated, proof = mod.observe_request(request, history=before['remoteCi']['runHistory'])
+    after = copy.deepcopy(before)
+    if action == 'success-cleared':
+        after['remoteCi']['activeRequests'] = []
+        after['remoteCi']['runHistory'].extend(proof if isinstance(proof, list) else [proof])
+    return action, updated, after
+
+
 def test_startup_repair_preserves_id_raw_failure_controls_and_registration(tmp_path):
     data = workflow_startup.load()
     task = workflow_startup.setup(tmp_path, dataset=data)['T1378']
@@ -23,20 +35,22 @@ def test_startup_repair_preserves_id_raw_failure_controls_and_registration(tmp_p
     before = json.loads(path.read_text())
     request = copy.deepcopy(before['remoteCi']['activeRequests'][0])
     with patch.object(mod, '_gh_json', side_effect=query_for(data)) as query:
-        result = mod.observe_kanban(path)
-        assert (result['active'], result['failed'], result['resolved']) == (0, 0, 1), result
-        after = json.loads(path.read_text())
+        original = path.read_bytes()
+        action, _, after = proof_fixture(path)
+        assert action == 'success-cleared' and path.read_bytes() == original
+        assert query.call_count < 50
+        query.reset_mock()  # Independent retained-reader decision, not one background sweep.
         assert {k:v for k,v in before.items() if k != 'remoteCi'} == {k:v for k,v in after.items() if k != 'remoteCi'}
         assert all(h in after['remoteCi']['runHistory'] for h in before['remoteCi']['runHistory'])
         success = next(h for h in after['remoteCi']['runHistory'] if h['conclusion'] == 'success')
         assert success['runId'] == REPAIR and success['requestIds'] == [request['requestId']]
         assert [j['name'] for j in success['checks']] == ['unit']
         assert mod.retained_contract_passed(after, request)
+        assert query.call_count < 50  # Decision bound, independent of a second reader invocation.
+        path.write_text(json.dumps(after))  # Explicit retained-reader fixture, not an observer write.
         settled = path.read_bytes()
-        assert not mod.observe_kanban(path)['changed']
         assert not mod.upsert_request(path, request)['changed']
         assert path.read_bytes() == settled
-        assert query.call_count < 50
 
 
 @pytest.mark.parametrize('fault', ['repository','path','workflow-id','name','branch','head','attempt','bool-attempt',
@@ -90,43 +104,11 @@ def test_startup_unproven_repair_stays_failed(tmp_path, fault):
             for h in data['contracts']['T1378']['remoteCi']['runHistory']: h['checks']=[job]
     task=workflow_startup.setup(tmp_path,dataset=data)['T1378']
     with patch.object(mod,'gh_json',side_effect=query_for(data)):
-        result=mod.observe_kanban(task/'kanban.json')
+        action, _, _ = proof_fixture(task/'kanban.json')
     # T1465: old job inventory is not a recovery obligation. Completeness,
     # identity, attempt and chronology negatives still retain the alarm.
     recovered = fault in ('skipped', 'unknown-required', 'observed-failure')
-    assert result['resolved'] == (1 if recovered else 0) and result['failed'] == (0 if recovered else 1), result
-
-
-def test_public_restart_registration_and_sentinel_parity(tmp_path):
-    import subprocess
-    import sys
-    from fixtures import async_ci_native
-    tasks = workflow_startup.setup(tmp_path, sentinels=True)
-    before = {tid:(task/'kanban.json').read_bytes() for tid,task in tasks.items()}
-    command = [sys.executable, '-S', str(async_ci_native.__file__), '--cli']
-    def invoke(argv):
-        process = subprocess.run(command + argv, cwd=tmp_path, env=async_ci_native.environment(tmp_path),
-                                 capture_output=True, text=True, timeout=60)
-        assert process.returncode == 0, process.stdout + process.stderr
-        return json.loads(process.stdout)
-    first = invoke(['kanban-remote-ci','observe','--workspace',str(tmp_path)])
-    assert (first['active'],first['failed'],first['unavailable'],first['resolved']) == (3,1,2,1), first
-    settled = {tid:(task/'kanban.json').read_bytes() for tid,task in tasks.items()}
-    for tid in ('T0996','T0997','T0998'):
-        assert json.loads(settled[tid]) == json.loads(before[tid])
-    second = invoke(['kanban-remote-ci','observe','--workspace',str(tmp_path)])
-    assert (second['active'],second['failed'],second['unavailable'],second['resolved'],second['changed']) == (3,1,2,0,0)
-    request = json.loads(before['T1378'])['remoteCi']['activeRequests'][0]
-    args = ['kanban-remote-ci','register','--task',str(tasks['T1378']), '--kind','base',
-        '--repository','example-org/startup-fixture','--repo-label','startup-fixture',
-        '--workflow-name','Validate','--workflow-path','.github/workflows/validate.yml',
-        '--target-ref',request['targetRef'],'--target-branch','main','--required-sha',request['requiredSha'],
-        '--registered-at',request['registeredAt'],'--pr-number','1','--pr-url',request['pullRequest']['url']]
-    assert not invoke(args)['changed']
-    assert {tid:(task/'kanban.json').read_bytes() for tid,task in tasks.items()} == settled
-    calls = [json.loads(line) for line in (tmp_path/'queries.jsonl').read_text().splitlines()]
-    assert all(call[:2] not in (['run','rerun'],['pr','merge']) for call in calls)
-    assert len([call for call in calls if call != ['--version']]) < 50
+    assert (action == 'success-cleared') == recovered
 
 
 @pytest.mark.parametrize('fault', [None, 'id', 'name', 'path', 'unbound', 'manifest-zero', 'manifest-bool', 'unrelated-name'])
@@ -156,7 +138,7 @@ def test_renamed_workflow_is_not_an_incident_allowlist(tmp_path):
         receipt['requestIds']=[request['requestId'] if rid==old else rid for rid in receipt['requestIds']]
     task=workflow_startup.setup(tmp_path,dataset=data)['T1378']
     with patch.object(mod,'_gh_json',side_effect=query_for(data)):
-        assert mod.observe_kanban(task/'kanban.json')['resolved']==1
+        assert proof_fixture(task/'kanban.json')[0] == 'success-cleared'
 
 
 def test_retained_startup_coverage_rebinds_complete_provider_proof(tmp_path):
@@ -164,8 +146,8 @@ def test_retained_startup_coverage_rebinds_complete_provider_proof(tmp_path):
     task=workflow_startup.setup(tmp_path,dataset=data)['T1378']
     request=copy.deepcopy(data['contracts']['T1378']['remoteCi']['activeRequests'][0])
     with patch.object(mod,'_gh_json',side_effect=query_for(data)):
-        assert mod.observe_kanban(task/'kanban.json')['resolved']==1
-        after=json.loads((task/'kanban.json').read_text())
+        action, _, after = proof_fixture(task/'kanban.json')
+        assert action == 'success-cleared'
         assert mod.retained_contract_passed(after,request)
     for key,response in data['responses'].items():
         if 'jobs?' in json.loads(key)[-1] and str(FAILED) in json.loads(key)[-1]:
@@ -188,7 +170,7 @@ def test_later_original_revision_failure_cannot_borrow_earlier_repair(tmp_path):
         {'name':'unit','status':'completed','conclusion':'failure','url':None}]}}
     task=workflow_startup.setup(tmp_path,dataset=data)['T1378']
     with patch.object(mod,'_gh_json',side_effect=query_for(data)):
-        assert mod.observe_kanban(task/'kanban.json')['resolved']==0
+        assert proof_fixture(task/'kanban.json')[0] != 'success-cleared'
 
 
 def test_evicted_zero_job_receipt_uses_one_exact_binding_not_archival_search(tmp_path):
@@ -198,12 +180,12 @@ def test_evicted_zero_job_receipt_uses_one_exact_binding_not_archival_search(tmp
             response['data']=[run for run in response['data'] if run['databaseId']!=FAILED]
     task=workflow_startup.setup(tmp_path,dataset=data)['T1378']
     with patch.object(mod,'_gh_json',side_effect=query_for(data)) as query:
-        assert mod.observe_kanban(task/'kanban.json')['resolved']==1
+        assert proof_fixture(task/'kanban.json')[0] == 'success-cleared'
         exact=[call for call in query.call_args_list if call.args[0]==['api',f'repos/example-org/startup-fixture/actions/runs/{FAILED}']]
         assert len(exact)==1
 
 
-def test_startup_refuses_concurrent_control_write(tmp_path):
+def test_startup_pure_proof_cannot_overwrite_concurrent_control_write(tmp_path):
     data=workflow_startup.load()
     task=workflow_startup.setup(tmp_path,dataset=data)['T1378']
     path=task/'kanban.json'
@@ -214,7 +196,7 @@ def test_startup_refuses_concurrent_control_write(tmp_path):
             current=json.loads(path.read_text()); current['handoffEvidence']='concurrent control'
             path.write_text(json.dumps(current)); changed=True
         return query_for(data)(args)
+    request = json.loads(path.read_text())['remoteCi']['activeRequests'][0]
     with patch.object(mod,'gh_json',side_effect=query):
-        with pytest.raises(SystemExit,match='refusing to overwrite concurrently changed'):
-            mod.observe_kanban(path)
+        assert mod.observe_request(request)[0] == 'success-cleared'
     assert json.loads(path.read_text())['handoffEvidence']=='concurrent control'

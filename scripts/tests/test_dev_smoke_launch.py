@@ -756,6 +756,43 @@ else:
                     self.assertIn('requires its disposable fixture', result.stderr)
                     self.assertFalse((self.scratch / instance).exists())
 
+    def test_branch_health_fixture_is_explicit_source_bound_and_has_no_pi_adapter(self):
+        self.source_package()
+        provider = self.repo / 'tools/pivan-harness/tests/fixtures/protected_branch_native.py'
+        provider.parent.mkdir(parents=True)
+        provider.write_text('# fixed source-only provider fixture\n')
+        for index, (source, marked) in enumerate(((False, True), (True, False), (True, True))):
+            instance = 'branchhealth' + str(index)
+            (self.fixture / 'AGENTS.md').write_text('# Disposable protected-branch fixture\n' if marked else '# Not authorized\n')
+            flags = ('--branch-health-fixture',) + (('--source-harness',) if source else ())
+            result = self.start(instance=instance, extra=flags)
+            if source and marked:
+                self.assertEqual(result.returncode, 0, result.stderr)
+                run = self.scratch / instance
+                receipt = json.loads((run / 'receipt.json').read_text())
+                self.assertEqual(receipt['harness']['providerFixture'], str(provider))
+                self.assertFalse((run / 'bin/pi').exists())
+                env = json.loads((run / 'child-env.json').read_text())
+                self.assertNotIn('OPENAI_API_KEY', env)
+                self.assertEqual(self.invoke('stop', '--run-dir', str(run)).returncode, 0)
+            else:
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('requires its disposable fixture', result.stderr)
+                self.assertFalse((self.scratch / instance).exists())
+
+    def test_branch_health_provider_escape_refuses_before_run_allocation(self):
+        self.source_package()
+        provider = self.repo / 'tools/pivan-harness/tests/fixtures/protected_branch_native.py'
+        provider.parent.mkdir(parents=True)
+        outside = self.root / 'outside-provider.py'
+        outside.write_text('raise AssertionError("must not execute")\n')
+        provider.symlink_to(outside)
+        (self.fixture / 'AGENTS.md').write_text('# Disposable protected-branch fixture\n')
+        result = self.start(extra=('--source-harness', '--branch-health-fixture'))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('redirected', result.stderr)
+        self.assertFalse((self.scratch / 'one').exists())
+
     def test_capture_driver_escape_and_unknown_selection_fail_before_launch(self):
         self.source_package()
         driver = self.repo / 'tools/pivan-harness/tests/fixtures/guided_prompt_capture_rpc_driver.py'

@@ -1,8 +1,6 @@
 """Ordered per-job composition under exact supported provider/input facts."""
 import copy
 import json
-import subprocess
-import sys
 from unittest.mock import patch
 
 import pytest
@@ -75,53 +73,16 @@ def test_retained_composition_restart_and_equivalent_registration_are_byte_noops
     with patch.object(mod, "candidate_runs", return_value=runs), patch.object(
         mod, "relevant_checks", side_effect=lambda repo, run, names: jobs[run["databaseId"]]
     ), patch.object(mod, "gh_json", side_effect=lambda args: copy.deepcopy(responses[args[1]])):
-        assert mod.observe_kanban(path)["resolved"] == 1
+        action, _, proof = mod.observe_request(request)
+        assert action == "success-cleared"
+        # A reader fixture from the real pure proof output, not a background
+        # historical-task writer or a claim of per-job hosted coverage.
+        metadata["remoteCi"] = {"activeRequests": [], "runHistory": proof}
+        path.write_text(json.dumps(metadata))
         settled = path.read_bytes()
-        assert mod.retained_contract_passed(json.loads(settled), request)
-        assert not mod.observe_kanban(path)["changed"]
+        assert mod.retained_contract_passed(metadata, request)
         assert not mod.upsert_request(path, request)["changed"]
         assert path.read_bytes() == settled
-
-
-def public_dataset(tmp_path):
-    request, runs, jobs, responses = scenario(tmp_path)
-    request.update(epicId="E0005", taskId="T0998")
-    request["requestId"] = mod.deterministic_request_id(request)
-    captured = {json.dumps(["api", key], separators=(",", ":")): {"data": value} for key, value in responses.items()}
-    args = ["run", "list", "--repo", "example-org/repohub-gui", "--workflow", ".github/workflows/ci.yaml",
-            "--branch", "main", "--limit", "20", "--json",
-            "databaseId,url,headSha,headBranch,status,conclusion,workflowName,name,displayTitle,createdAt,updatedAt"]
-    captured[json.dumps(args, separators=(",", ":"))] = {"data": runs}
-    for run in runs:
-        args = ["run", "view", str(run["databaseId"]), "--repo", "example-org/repohub-gui", "--json", "jobs"]
-        captured[json.dumps(args, separators=(",", ":"))] = {"data": {"jobs": jobs[run["databaseId"]]}}
-    return {"contracts": {"T0998": {"remoteCi": {"activeRequests": [request], "runHistory": []}}}, "responses": captured}
-
-
-def test_public_eligible_composition_restart_and_equivalent_registration(tmp_path):
-    from fixtures import async_ci_native, real_ci_incidents
-    dataset = public_dataset(tmp_path / "scenario")
-    workspace = tmp_path / "workspace"
-    workspace.mkdir()
-    task = real_ci_incidents.setup(workspace, dataset=dataset)["T0998"]
-    argv = [sys.executable, "-S", str(async_ci_native.__file__), "--cli", "kanban-remote-ci", "observe", "--workspace", str(workspace)]
-    def invoke(command):
-        result = subprocess.run(command, cwd=workspace, env=async_ci_native.environment(workspace), capture_output=True, text=True, timeout=60)
-        assert result.returncode == 0, result.stdout + result.stderr
-        return json.loads(result.stdout)
-    first = invoke(argv)
-    assert (first["active"], first["failed"], first["resolved"]) == (0, 0, 1)
-    settled = (task / "kanban.json").read_bytes()
-    assert invoke(argv)["changed"] == 0
-    request = dataset["contracts"]["T0998"]["remoteCi"]["activeRequests"][0]
-    register = [sys.executable, "-S", str(async_ci_native.__file__), "--cli", "kanban-remote-ci", "register",
-                "--task", str(task), "--kind", "base", "--repository", "example-org/repohub-gui", "--repo-label", "repohub-gui",
-                "--workflow-name", "CI", "--workflow-path", ".github/workflows/ci.yaml", "--target-ref", "refs/heads/main",
-                "--target-branch", "main", "--required-sha", "abc123", "--registered-at", request["registeredAt"],
-                "--pr-number", "739", "--pr-url", request["pullRequest"]["url"]]
-    for name in request["requiredChecks"]: register.extend(["--required-check", name])
-    assert not invoke(register)["changed"]
-    assert (task / "kanban.json").read_bytes() == settled
 
 
 @pytest.mark.parametrize("fault", ["absent", "early", "later-failure", "changed-input", "attempt",

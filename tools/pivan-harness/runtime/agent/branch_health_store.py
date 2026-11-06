@@ -1,0 +1,212 @@
+"""Durable selected-workspace branch facts; never task or scratch owned."""
+from __future__ import annotations
+
+from contextlib import contextmanager
+import copy
+import fcntl
+import json
+import os
+import re
+from pathlib import Path
+import stat
+import subprocess
+
+MAX_BYTES = 8 * 1024 * 1024
+FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def outcome(value):
+    return (isinstance(value, dict) and isinstance(value.get("state"), str)
+            and value["state"] in {"passed", "pending", "failed", "unavailable"}
+            and isinstance(value.get("scope"), str) and bool(value["scope"])
+            and bool(re.fullmatch(r"[a-f0-9]{40}", str(value.get("revision", "")))))
+
+
+def outcomes(value, state=None, expected_revision=None):
+    return (isinstance(value, dict) and all(outcome(item) and item["scope"] == scope
+            and (state is None or item["state"] == state)
+            and (expected_revision is None or item["revision"] == expected_revision) for scope, item in value.items()))
+
+
+def validate(value, workspace):
+    require(isinstance(value, dict) and type(value.get("schemaVersion")) is int and value["schemaVersion"] == 1,
+            "unsupported branch-health store version; retain original state")
+    require(value.get("workspace") == str(workspace), "branch-health workspace identity mismatch")
+    require(type(value.get("generation")) is int and value["generation"] >= 0,
+            "invalid branch-health generation")
+    for name in ("repositories", "tasks"):
+        require(isinstance(value.get(name), dict), "invalid branch-health " + name)
+    require(all(type(value.get(key, 0)) is int and value.get(key, 0) >= 0 for key in ("cursor", "taskCursor")),
+            "invalid branch-health continuation cursor")
+    seen_aliases = set(value["repositories"])
+    for key, repo in value["repositories"].items():
+        require(isinstance(repo, dict) and repo.get("repository") == key
+                and isinstance(repo.get("branches"), dict)
+                and (repo.get("providerId") is None or (type(repo["providerId"]) is int and repo["providerId"] > 0))
+                and type(repo.get("cursor", 0)) is int and repo.get("cursor", 0) >= 0, "invalid branch-health repository")
+        aliases = repo.get("aliases", [])
+        require(isinstance(aliases, list) and all(isinstance(alias, str)
+                and re.fullmatch(r"[a-z0-9_.-]+/[a-z0-9_.-]+", alias)
+                and all(part not in {".", ".."} for part in alias.split("/")) for alias in aliases)
+                and len(aliases) == len(set(aliases)) and not seen_aliases.intersection(aliases),
+                "invalid or contradictory branch-health repository aliases")
+        seen_aliases.update(aliases)
+        for branch, row in repo["branches"].items():
+            require(isinstance(row, dict) and row.get("branch") == branch and row.get("repository") == key
+                    and isinstance(row.get("state"), str) and row["state"] in {"pending", "passed", "failed", "unavailable"}
+                    and (row.get("revision") is None or bool(re.fullmatch(r"[a-f0-9]{40}", str(row["revision"]))))
+                    and (row["state"] not in {"passed", "failed"} or isinstance(row.get("revision"), str))
+                    and outcomes(row.get("failures"), "failed")
+                    and ("outcomes" not in row or outcomes(row["outcomes"], expected_revision=row.get("revision")))
+                    and ("settled" not in row or outcomes(row["settled"], "passed"))
+                    and isinstance(row.get("history"), list) and all(outcome(item) for item in row["history"]),
+                    "invalid branch-health branch")
+            require(row["state"] != "passed" or (row.get("outcomes") and not row["failures"]
+                    and not row.get("error") and outcomes(row["outcomes"], "passed", row["revision"])),
+                    "passing branch has no complete applicable proof")
+    for task in value["tasks"].values():
+        require(isinstance(task, dict) and isinstance(task.get("taskPath"), str)
+                and isinstance(task.get("repository"), str) and task["repository"] in value["repositories"]
+                and (task.get("pr") is None or (type(task["pr"]) is int and task["pr"] > 0))
+                and all(task.get(key) is None or isinstance(task[key], str) for key in ("prUrl", "base", "revision", "diagnostic"))
+                and ("kind" not in task or (isinstance(task["kind"], str)
+                     and task["kind"] in {"delivery", "requested-revision"})), "invalid branch-health task association")
+        result = task.get("result")
+        require(result is None or (isinstance(result, dict) and isinstance(result.get("state"), str) and result["state"] in {"passed", "failed"}
+                and isinstance(result.get("checkedAt"), str)
+                and bool(re.fullmatch(r"[a-f0-9]{40}", str(result.get("revision", ""))))
+                and bool(re.fullmatch(r"[a-f0-9]{40}", str(result.get("deliveredRevision", ""))))
+                and isinstance(result.get("relation"), str) and result["relation"] in {"exact", "later-included-recovery"}
+                and bool(result.get("outcomes"))
+                and outcomes(result["outcomes"], "passed" if result["state"] == "passed" else None,
+                             result["revision"])), "invalid branch-health task result")
+    return value
+
+
+class Store:
+    def __init__(self, workspace):
+        self.workspace = Path(workspace).resolve(strict=True)
+        env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+        try:
+            result = subprocess.run(["git", "-C", str(self.workspace), "rev-parse", "--show-toplevel", "--absolute-git-dir"],
+                                    env=env, text=True, capture_output=True, check=True, timeout=10)
+        except (OSError, subprocess.SubprocessError) as error:
+            raise ValueError("branch-health selected workspace Git identity unavailable") from error
+        roots = result.stdout.splitlines()
+        require(len(roots) == 2 and Path(roots[0]).resolve(strict=True) == self.workspace,
+                "branch-health requires the exact selected workspace Git root; no ancestor routing")
+        self.git = Path(roots[1])
+        require(self.git.is_absolute() and self.git.resolve(strict=True) == self.git,
+                "branch-health Git state directory redirected")
+        self.workspace_identity = self.identity(self.workspace)
+        self.git_identity = self.identity(self.git)
+
+    @staticmethod
+    def identity(path):
+        info = os.stat(path, follow_symlinks=False)
+        require(stat.S_ISDIR(info.st_mode), "branch-health directory replaced")
+        return [info.st_dev, info.st_ino]
+
+    @contextmanager
+    def directory(self):
+        parent = os.open(self.git, FLAGS)
+        child = None
+        try:
+            require(self.identity(self.git) == self.git_identity
+                    and [os.fstat(parent).st_dev, os.fstat(parent).st_ino] == self.git_identity,
+                    "branch-health Git state directory replaced")
+            created = False
+            try:
+                os.mkdir("pivan-branch-health", 0o700, dir_fd=parent)
+                created = True
+            except FileExistsError:
+                pass
+            child = os.open("pivan-branch-health", FLAGS, dir_fd=parent)
+            fcntl.flock(child, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            require(self.identity(self.workspace) == self.workspace_identity,
+                    "branch-health workspace replaced")
+            current = os.stat("pivan-branch-health", dir_fd=parent, follow_symlinks=False)
+            require((current.st_dev, current.st_ino) == (os.fstat(child).st_dev, os.fstat(child).st_ino),
+                    "branch-health store directory replaced")
+            if created:
+                initial = {"schemaVersion": 1, "workspace": str(self.workspace), "generation": 0,
+                           "workspaceIdentity": self.workspace_identity,
+                           "seeded": False, "cursor": 0, "repositories": {}, "tasks": {}}
+                self.publish(child, initial)
+                os.fsync(parent)
+            yield child
+        finally:
+            if child is not None:
+                os.close(child)
+            os.close(parent)
+
+    def read(self, directory):
+        try:
+            fd = os.open("state.json", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+        except FileNotFoundError as error:
+            raise ValueError("branch-health state is missing from an existing store; retain bytes and reconcile, never reset to empty health") from error
+        with os.fdopen(fd, "rb") as stream:
+            info = os.fstat(stream.fileno())
+            require(stat.S_ISREG(info.st_mode) and info.st_size <= MAX_BYTES,
+                    "branch-health state exceeds regular-file bounds")
+            raw = stream.read(MAX_BYTES + 1)
+        require(len(raw) <= MAX_BYTES, "branch-health state too large")
+        value = validate(json.loads(raw), self.workspace)
+        require(value.get("workspaceIdentity") == self.workspace_identity,
+                "branch-health workspace generation replaced")
+        return value
+
+    @contextmanager
+    def observation(self):
+        # Observation single-flight is independent of the short persistence lock:
+        # concurrent enrollment remains available during provider reads.
+        with self.directory() as directory:
+            fd = os.open("observe.lock", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK,
+                         0o600, dir_fd=directory)
+        try:
+            require(stat.S_ISREG(os.fstat(fd).st_mode), "branch-health observation lock redirected")
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            yield
+        finally:
+            os.close(fd)
+
+    def load(self):
+        with self.directory() as directory:
+            return self.read(directory)
+
+    @staticmethod
+    def publish(directory, value):
+        raw = (json.dumps(value, sort_keys=True, ensure_ascii=False) + "\n").encode()
+        require(len(raw) <= MAX_BYTES, "branch-health capacity reached; retain unresolved facts")
+        try:
+            os.unlink("state.pending", dir_fd=directory)
+        except FileNotFoundError:
+            pass
+        fd = os.open("state.pending", os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+                     0o600, dir_fd=directory)
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(raw)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace("state.pending", "state.json", src_dir_fd=directory, dst_dir_fd=directory)
+        os.fsync(directory)
+
+    def update(self, change, *, expected=None):
+        with self.directory() as directory:
+            value = self.read(directory)
+            require(expected is None or value["generation"] == expected,
+                    "branch-health generation changed; observation deferred without overwriting enrollment")
+            original = copy.deepcopy(value)
+            change(value)
+            if value == original:
+                return value
+            value["generation"] += 1
+            value["workspaceIdentity"] = self.workspace_identity
+            validate(value, self.workspace)
+            self.publish(directory, value)
+            return value

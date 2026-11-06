@@ -15,13 +15,17 @@ import test_rh_kanban_remote_ci as fixtures
 mod = fixtures.mod
 
 
+def legacy_task(root):
+    return fixtures.RemoteCiRegistrationTests().make_task(root, hosted_gate=True)
+
+
 def base(task, checks=None):
     return fixtures.RemoteCiRegistrationTests().make_base_request(task, required_checks=checks or ["Node"])
 
 
-def test_public_registration_restart_and_additive_check_inventory():
+def test_explicit_coverage_registration_restart_and_additive_check_inventory():
     with tempfile.TemporaryDirectory() as tmp:
-        task = fixtures.RemoteCiRegistrationTests().make_task(Path(tmp))
+        task = legacy_task(Path(tmp))
         path = task / "kanban.json"
         args = [sys.executable, str(Path(mod.__file__)), "register", "--task", str(task), "--kind", "base",
                 "--repository", "example-org/repohub-gui", "--workflow-name", "CI", "--workflow-path", ".github/workflows/ci.yaml",
@@ -91,9 +95,9 @@ def test_exact_legacy_replay_preserves_old_path_provenance_without_following_it(
         assert path.read_bytes() == before
 
 
-def test_finalizer_style_pr_json_and_observer_producer_share_upsert():
+def test_explicit_hosted_pr_registrar_reuses_coverage_without_erasing_observation():
     with tempfile.TemporaryDirectory() as tmp:
-        task = fixtures.RemoteCiRegistrationTests().make_task(Path(tmp))
+        task = legacy_task(Path(tmp))
         path = task / "kanban.json"
         request = base(task)
         request["lastObservation"] = {"runId": 99, "runUrl": "https://github.com/example-org/repohub-gui/actions/runs/99",
@@ -112,14 +116,10 @@ def test_finalizer_style_pr_json_and_observer_producer_share_upsert():
         saved = json.loads(path.read_text())
         assert len(saved["remoteCi"]["activeRequests"]) == 1
         assert saved["remoteCi"]["activeRequests"][0]["lastObservation"] == request["lastObservation"]
-        feature = copy.deepcopy(request)
-        feature["kind"] = "feature"
-        feature["requestId"] = mod.deterministic_request_id(feature)
-        generated = mod.build_base_request_from_pr(path, feature, pr)
         with patch.object(mod, "gh_json", return_value=provider):
-            chosen = mod.enroll_base_request(saved["remoteCi"]["activeRequests"], generated)
-        assert chosen["requestId"] == request["requestId"]
-        assert len(saved["remoteCi"]["activeRequests"]) == 1
+            replay = mod.upsert_request(path, request)
+        assert replay["requestId"] == request["requestId"] and not replay["changed"]
+        assert json.loads(path.read_text())["remoteCi"]["activeRequests"][0]["lastObservation"] == request["lastObservation"]
 
 
 def test_distinct_scopes_and_conflicting_provenance_do_not_coalesce():
@@ -203,32 +203,6 @@ def test_retired_noop_receipt_also_refuses_replaced_directory():
                 assert False, "retired receipt escaped canonical target identity"
 
 
-def test_actual_observer_reconciles_base_without_resetting_existing_observation():
-    with tempfile.TemporaryDirectory() as tmp:
-        task = fixtures.RemoteCiRegistrationTests().make_task(Path(tmp))
-        path = task / "kanban.json"
-        old = base(task, ["Node", "Harness"])
-        feature = copy.deepcopy(old)
-        feature.update(kind="feature", state="merge-pending", requiredChecks=["Node"], requiredSha="feature-sha",
-                       targetBranch="feature", targetRef="refs/heads/feature")
-        feature["requestId"] = mod.deterministic_request_id(feature)
-        metadata = fixtures.canonical()
-        metadata["remoteCi"] = {"activeRequests": [old, feature], "runHistory": []}
-        path.write_text(json.dumps(metadata))
-        pr = {"number": 739, "url": old["pullRequest"]["url"], "baseRefName": "main", "state": "MERGED",
-              "mergeCommit": {"oid": "abc123"}, "mergedAt": "2026-07-22T13:00:00Z"}
-        with patch.object(mod, "pr_view_for_request", return_value=pr), patch.object(mod, "observe_request", side_effect=lambda request, **_: ("retained", request, None)):
-            result = mod.observe_kanban(path)
-        assert result["active"] == 1
-        assert result["failed"] == 1
-        saved = json.loads(path.read_text())["remoteCi"]["activeRequests"]
-        assert saved == [old]
-        before = path.read_bytes()
-        with patch.object(mod, "observe_request", side_effect=lambda request, **_: ("retained", request, None)):
-            assert not mod.observe_kanban(path)["changed"]
-        assert path.read_bytes() == before
-
-
 def test_local_workflow_discovery_never_pairs_a_name_with_first_unrelated_path():
     with tempfile.TemporaryDirectory() as tmp:
         repo = Path(tmp)
@@ -290,7 +264,7 @@ def test_additive_base_inventory_preserves_legacy_identity_and_adverse_facts():
 
 def test_enriched_retirement_survives_public_process_restart_without_reactivation():
     with tempfile.TemporaryDirectory() as tmp:
-        task = fixtures.RemoteCiRegistrationTests().make_task(Path(tmp))
+        task = legacy_task(Path(tmp))
         path = task / "kanban.json"
         original = base(task)
         original["pullRequest"] = None
@@ -326,9 +300,10 @@ def test_enriched_retirement_survives_public_process_restart_without_reactivatio
         assert current["activeRequests"][0]["requiredChecks"] == ["Harness", "New obligation", "Node"]
         legacy = copy.deepcopy(receipt)
         legacy.pop("enrollmentIdentity")
-        history = mod.dedupe_history([legacy], receipt)
-        assert history[0] == legacy and history[1] == receipt
-        assert mod.dedupe_history(history, receipt) == history
+        before_legacy = copy.deepcopy(legacy)
+        mod.retained_contract_passed({"remoteCi": {"activeRequests": [], "runHistory": [legacy]}}, enriched)
+        assert legacy == before_legacy and "enrollmentIdentity" not in legacy
+        assert not hasattr(mod, "dedupe_history")
 
 
 def test_sparse_workflow_requires_unique_provider_binding():

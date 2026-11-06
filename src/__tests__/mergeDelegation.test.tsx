@@ -106,10 +106,10 @@ describe("exact merge handoff wire and fact-only presentation", () => {
       expect(
         vi.mocked(invoke).mock.calls.filter(([command]) => command === "remote_ci_merge_control"),
       ).toEqual([]);
-      expect(screen.getByRole("list", { name: "Active remote CI requests" })).toHaveTextContent(
+      expect(screen.getByRole("list", { name: "Historical remote CI requests" })).toHaveTextContent(
         "Historical queued controls are inert in this runtime",
       );
-      expect(screen.getByRole("list", { name: "Active remote CI requests" })).toHaveTextContent(
+      expect(screen.getByRole("list", { name: "Historical remote CI requests" })).toHaveTextContent(
         "unattended merge retired — delivery session owns next action",
       );
     },

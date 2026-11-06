@@ -493,6 +493,38 @@ button.harness-divergence-indicator--repair:focus-visible {
   overflow-wrap: anywhere;
 }
 
+.remote-ci-details {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.remote-ci-details p {
+  margin: 5px 0;
+}
+
+.remote-ci-branch + .remote-ci-branch {
+  margin-top: 10px;
+}
+
+.remote-ci-details ul {
+  margin: 4px 0;
+  padding-left: 18px;
+}
+
+.remote-ci-details a {
+  color: #8ab4ff;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.remote-ci-details a:hover,
+.remote-ci-details a:focus-visible {
+  color: #b7d0ff;
+  outline: 1px solid currentColor;
+  outline-offset: 2px;
+}
+
 .local-check-details {
   display: flex;
   flex-direction: column;

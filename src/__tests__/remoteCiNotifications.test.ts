@@ -10,10 +10,10 @@ import { routePiCommand } from "../shared/pi";
 
 vi.mock("../services/remoteCiMonitor", () => ({ onRemoteCiNotificationSession: vi.fn() }));
 
-it("readiness routes to a native assertion, never a model prompt or task approval", () => {
+it("retired readiness cannot send a prompt or enable historical notification effects", () => {
   expect(routePiCommand("/ci-notifications-ready")).toEqual({
-    type: "rpc",
-    json: '{"type":"ci_notifications_ready"}',
+    type: "error",
+    message: "Task-history CI notifications retired. Inspect protected-branch CI details.",
   });
 });
 

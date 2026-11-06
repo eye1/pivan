@@ -1,10 +1,7 @@
-//! Correlated native RPC observations used by background notification delivery.
-use super::RpcGlobalState;
+//! Retained notification-only session safety observations; no background sender.
 use serde_json::Value;
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::mpsc::{self, Sender};
-use std::time::Duration;
+use std::sync::mpsc::Sender;
 
 #[derive(Default)]
 pub(crate) struct NotificationRpc {
@@ -112,55 +109,6 @@ impl NotificationRpc {
             _ => {}
         }
     }
-}
-
-pub(crate) fn request(
-    state: &RpcGlobalState,
-    session: &str,
-    command: Value,
-) -> Result<Value, String> {
-    request_guarded(state, session, command, |_| Ok(()))
-}
-
-pub(crate) fn request_guarded(
-    state: &RpcGlobalState,
-    session: &str,
-    mut command: Value,
-    verify: impl FnOnce(&mut super::PiRpcSessionHandle) -> Result<(), String>,
-) -> Result<Value, String> {
-    static NEXT: AtomicU64 = AtomicU64::new(1);
-    let id = format!(
-        "pivan-notification-{}-{}",
-        std::process::id(),
-        NEXT.fetch_add(1, Ordering::Relaxed)
-    );
-    command["id"] = Value::String(id.clone());
-    let (sender, receiver) = mpsc::channel();
-    {
-        let mut sessions = state.0.lock().map_err(|e| e.to_string())?;
-        let handle = sessions
-            .get_mut(session)
-            .ok_or("Notification recipient disconnected")?;
-        verify(handle)?;
-        if command.get("type").and_then(Value::as_str) == Some("prompt") {
-            handle.notification.pending_notification =
-                Some((id.clone(), handle.notification.sequence.wrapping_add(1)));
-        }
-        handle.notification.waiters.insert(id.clone(), sender);
-        if let Err(error) = handle.send_raw(&command.to_string()) {
-            handle.notification.waiters.remove(&id);
-            return Err(error);
-        }
-    }
-    let result = receiver
-        .recv_timeout(Duration::from_secs(5))
-        .map_err(|_| "Notification RPC response uncertain".to_string());
-    if let Ok(mut sessions) = state.0.lock() {
-        if let Some(handle) = sessions.get_mut(session) {
-            handle.notification.waiters.remove(&id);
-        }
-    }
-    result
 }
 
 #[cfg(test)]

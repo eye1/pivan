@@ -95,7 +95,7 @@ Read the canonical [onboarding state boundary](state-architecture.md#onboarding-
 
 ## Monitoring boundary
 
-Read the canonical [monitoring state boundary](state-architecture.md#monitoring-boundary) and [monitoring contract](monitoring-workflows.md) for independent local/remote lifetimes and user-owned repair.
+Read the canonical [monitoring state boundary](state-architecture.md#monitoring-boundary) and [monitoring contract](monitoring-workflows.md) for independent local/protected-branch lifetimes, finite task results and user-owned repair. Durable remote facts live in the workspace Git-private branch-health store; ordinary observation does not reconcile historical task alarms or send task-history notifications.
 
 ## Preferences and diagnostics boundary
 

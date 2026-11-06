@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Register task-linked asynchronous remote CI requests in an existing Kanban task.
+"""Task-triggered protected-branch monitoring and narrow legacy adapters.
 
-This helper is intentionally narrow: it only updates the optional top-level
-remoteCi domain of an already-existing kanban.json, writes only on meaningful
-registration changes, and leaves every lifecycle/lane/evidence field untouched.
+Ordinary registration/observation use the durable workspace branch-health owner;
+no historical task alarm sweep, retrospective repair or lifecycle mutation runs.
+Explicit saved hosted-coverage enrollment retains its schema-v1 proof adapter.
+Historical merge controls support inspection/revocation only, never execution.
 """
 from __future__ import annotations
 
@@ -20,43 +21,21 @@ import os
 import re
 import subprocess
 import sys
-import time
 from pathlib import Path
 from typing import Any
 
 PR_URL_RE = re.compile(r"^https://github\.com/([^/]+)/([^/]+)/pull/(\d+)$")
 TIMESTAMP_RE = r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})$"
 _PROVIDER_CACHE = None
-_DETAIL_STORE = None
 _OBSERVATION_BUDGET = None
-_PROVIDER_ACCOUNT = None
 _VALIDATOR_CACHE = None
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from remote_ci_details import Budget, DetailStore, ObservationBudgetExceeded, identity as detail_identity
+from remote_ci_details import ObservationBudgetExceeded, identity as detail_identity
 import remote_ci_attempts as attempts
-import required_hosted_checks
-
-
-def workspace_observation(function):
-    @wraps(function)
-    def wrapped(root, **kwargs):
-        global _DETAIL_STORE, _OBSERVATION_BUDGET, _PROVIDER_ACCOUNT
-        previous = _DETAIL_STORE, _OBSERVATION_BUDGET, _PROVIDER_ACCOUNT
-        _DETAIL_STORE, _OBSERVATION_BUDGET, _PROVIDER_ACCOUNT = DetailStore(root.resolve()), Budget(), None
-        try:
-            try:
-                _DETAIL_STORE.open(create=False)
-            except OSError:
-                pass
-            return function(root, **kwargs)
-        finally:
-            _DETAIL_STORE.close()
-            _DETAIL_STORE, _OBSERVATION_BUDGET, _PROVIDER_ACCOUNT = previous
-    return wrapped
 
 
 def provider_cached(function):
-    """One bounded query cache per operation/decision, including a workspace sweep."""
+    """One bounded ephemeral query cache per explicit legacy proof decision."""
     @wraps(function)
     def wrapped(*args, **kwargs):
         global _PROVIDER_CACHE
@@ -483,9 +462,24 @@ def _upsert_request(kanban_path: Path, request: dict[str, Any]) -> dict[str, Any
 
 
 def register(args: argparse.Namespace) -> int:
-    kanban_path = resolve_kanban(args.task)
-    request = normalize_request(args, kanban_path)
-    print(json.dumps(upsert_request(kanban_path, request), sort_keys=True))
+    kanban_path = resolve_kanban(args.task).resolve()
+    task_identity(kanban_path)
+    if not args.required_sha.strip():
+        raise SystemExit("required SHA is missing; refusing to invent revision attribution")
+    metadata = json.loads(kanban_path.read_text())
+    load_validator().validate(metadata, profile="active")
+    from terminal_gate_facts import owner as gate_owner
+    hosted_gate = gate_owner("rh-kanban-terminal-state").kanban_requires_hosted_ci_gate(metadata)
+    request = normalize_request(args, kanban_path) if hosted_gate else None
+    import branch_health
+    association = {"taskPath": str(kanban_path.parent), "pr": args.pr_number,
+                   "prUrl": args.pr_url, "base": request_target_branch({"targetBranch": args.target_branch, "targetRef": args.target_ref}),
+                   "revision": args.required_sha if args.kind == "base" else None,
+                   "kind": "delivery" if args.pr_number else "requested-revision"}
+    result = branch_health.register(kanban_path.parents[3], args.repository, association)
+    if request is not None:
+        result = upsert_request(kanban_path, request)
+    print(json.dumps({**result, "kanban": str(kanban_path)}, sort_keys=True))
     return 0
 
 
@@ -907,6 +901,19 @@ def register_pr_json(args: argparse.Namespace) -> int:
     outputs = []
     for item in pr_items(args.pr_json):
         owner, name = repository_from_pr_url(item.get("url"))
+        # New background enrollment owns repository/branch facts, not another
+        # indefinite task alarm. Explicit legacy hosted coverage stays separate.
+        import branch_health
+        from terminal_gate_facts import owner as gate_owner
+        metadata = json.loads(kanban_path.read_text())
+        load_validator().validate(metadata, profile="active")
+        association = {"taskPath": str(kanban_path.parent.resolve()), "pr": item.get("number"),
+                       "prUrl": item.get("url"), "base": item.get("baseRefName"),
+                       "revision": merge_commit_sha(item) if args.kind == "base" else None, "kind": "delivery"}
+        enrollment = branch_health.register(kanban_path.resolve().parents[3], f"{owner}/{name}", association)
+        if not gate_owner("rh-kanban-terminal-state").kanban_requires_hosted_ci_gate(metadata):
+            outputs.append({**enrollment, "kanban": str(kanban_path)})
+            continue
         number = item.get("number") if isinstance(item.get("number"), int) else None
         if args.kind == "feature":
             target_branch = first_nonempty(item.get("headRefName"))
@@ -922,14 +929,7 @@ def register_pr_json(args: argparse.Namespace) -> int:
             existing_contract = existing_request_contract(kanban_path, owner, name,
                 pull_request={"number": number, "url": item.get("url")})
             if existing_contract is None:
-                outputs.append({
-                    "changed": False,
-                    "kanban": str(kanban_path),
-                    "repository": f"{owner}/{name}",
-                    "skipped": True,
-                    "reason": "workflow identity unavailable and repository is not enrolled",
-                })
-                continue
+                raise SystemExit("Repository monitoring enrolled; explicit hosted-CI gate still requires a provider-bound workflow contract")
             workflow, existing_checks = existing_contract
             if not required_checks:
                 required_checks = existing_checks
@@ -1013,21 +1013,6 @@ def _run_gh_json(args: list[str], timeout: float) -> Any:
         raise RuntimeError(f"failed to parse gh JSON: {exc}") from exc
 
 
-def gh_command(args: list[str]) -> subprocess.CompletedProcess[str]:
-    # Ordinary checked merge changes provider facts; its follow-up must not see
-    # the pre-merge DTO cached during this operation.
-    if _PROVIDER_CACHE is not None:
-        _PROVIDER_CACHE.clear()
-    return subprocess.run(
-        ["gh", *args],
-        text=True,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        check=False,
-        env={**os.environ, "GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never"},
-    )
-
-
 def workflow_selector(workflow: dict[str, Any]) -> str | None:
     return first_nonempty(workflow.get("path"), workflow.get("name"), workflow.get("id"))
 
@@ -1085,39 +1070,14 @@ def relevant_checks(repository: dict[str, Any], run: dict[str, Any], required_ch
         # Bind its raw head_repository before treating that outcome as recovery.
         attempt_raw = attempts.provider_run(gh_json, repository, run)
         run.update(attempts.manifest(attempt_raw))
-    key = detail_identity(repository, run, required_checks) if _DETAIL_STORE else None
-    if key is not None and attempt_raw is not None:
-        key = ["attempt-jobs-v1", *key]  # Old CLI-only cache entries are not complete attempt proof.
-    if key is not None:
-        global _PROVIDER_ACCOUNT
-        if _PROVIDER_ACCOUNT is None:
-            try:
-                account = gh_json(["api", "user"])
-                _PROVIDER_ACCOUNT = account.get("id") if isinstance(account, dict) and type(account.get("id")) is int and account["id"] > 0 else False
-            except RuntimeError:
-                _PROVIDER_ACCOUNT = False
-        if _PROVIDER_ACCOUNT is not False:
-            key = [os.environ.get("GH_HOST", "github.com"), _PROVIDER_ACCOUNT, *key]
-            try:
-                _DETAIL_STORE.open()
-                cached = _DETAIL_STORE.get(key)
-            except OSError:
-                cached = None
-            if cached is not None:
-                return cached
-        else:
-            key = None
     args = ["run", "view", str(rid), "--repo", f"{repository['owner']}/{repository['name']}", "--json", "jobs"]
-    # Pin the manifest's attempt on cacheable detail reads, so a rerun between
-    # manifest and detail cannot store new-attempt jobs under the old identity.
+    # Pin complete manifests to their exact attempt, independently of branch health.
     if detail_identity(repository, run, required_checks) is not None:
         args.extend(["--attempt", str(run["attempt"])])
     if attempt_raw is not None:
         normalized = attempts.jobs(gh_json, repository, attempt_raw)
         if run_terminal_success(run) and not normalized:
             raise RuntimeError("rerun CI proof unavailable: missing provider attempt jobs")
-        if key is not None and _DETAIL_STORE.fd is not None:
-            _DETAIL_STORE.put(key, normalized)
         return normalized
     data = gh_json(args)
     jobs = data.get("jobs") if isinstance(data, dict) else None
@@ -1136,8 +1096,6 @@ def relevant_checks(repository: dict[str, Any], run: dict[str, Any], required_ch
             "conclusion": first_nonempty(job.get("conclusion")),
             "detailsUrl": first_nonempty(job.get("url"), job.get("htmlUrl")),
         })
-    if key is not None and _DETAIL_STORE.fd is not None:
-        _DETAIL_STORE.put(key, normalized)
     return normalized
 
 
@@ -1415,7 +1373,7 @@ def request_target_branch(request: dict[str, Any]) -> str | None:
         return target_branch
     target_ref = first_nonempty(request.get("targetRef"))
     if target_ref:
-        return target_ref.rsplit("/", 1)[-1]
+        return target_ref.removeprefix("refs/heads/")
     return None
 
 
@@ -1484,75 +1442,6 @@ def history_from_observation(request: dict[str, Any], observation: dict[str, Any
 # Only these Kanban subobjects participate in lossless observation updates.
 # Absent optional known fields (especially coverage) must never be backfilled
 # from a previous receipt; that could invent a cleanup/merge witness.
-REMOTE_CI_KNOWN_KEYS = {
-    "history": {"runId", "attempt", "runUrl", "repository", "workflow", "branch", "headSha", "status", "conclusion", "observedAt", "requestIds", "epicId", "taskId", "checks", "coverage", "mergeDelegation", "mergeError", "enrollmentIdentity"},
-    "observation": {"runId", "runUrl", "branch", "headSha", "status", "conclusion", "observedAt", "error", "checks"},
-    "repository": {"label", "owner", "name"},
-    "workflow": {"name", "path", "id"},
-    "check": {"name", "status", "conclusion", "detailsUrl"},
-    "coverage": {"version", "requiredSha", "createdAt", "requiredChecks", "merge"},
-    "merge": {"featureRequestId", "featureSha", "featureBranch", "mergeSha", "prUrl"},
-    "delegation": {"version", "generation", "headSha", "baseBranch", "state", "executionStartedAt", "history"},
-    "event": {"generation", "action", "origin", "messageId", "at"},
-}
-
-
-def retain_remote_ci_extensions(original: dict[str, Any], updated: dict[str, Any], kind: str) -> dict[str, Any]:
-    result = {**{key: value for key, value in original.items() if key not in REMOTE_CI_KNOWN_KEYS[kind]}, **updated}
-    children = {
-        "history": {"repository": ("repository", ("owner", "name")), "workflow": ("workflow", ("name", "path", "id")),
-                    "coverage": ("coverage", ("version", "requiredSha")), "mergeDelegation": ("delegation", ("version", "headSha", "baseBranch"))},
-        "coverage": {"merge": ("merge", ("featureRequestId", "featureSha", "mergeSha"))},
-    }
-    for key, (child_kind, identity) in children.get(kind, {}).items():
-        before, after = original.get(key), updated.get(key)
-        if isinstance(before, dict) and isinstance(after, dict) and all(before.get(field) == after.get(field) for field in identity):
-            result[key] = retain_remote_ci_extensions(before, after, child_kind)
-    arrays = {"history": ("checks", "check", "name"), "observation": ("checks", "check", "name"),
-              "delegation": ("history", "event", "generation")}
-    if kind in arrays:
-        key, child_kind, identity = arrays[kind]
-        before = {item[identity]: item for item in original.get(key, [])}
-        result[key] = [retain_remote_ci_extensions(before[item[identity]], item, child_kind)
-                       if item[identity] in before else item for item in updated.get(key, [])]
-    return result
-
-
-def dedupe_history(history: list[dict[str, Any]], entry: dict[str, Any], cap: int = 20) -> list[dict[str, Any]]:
-    key = (entry.get("runId"), entry.get("attempt"), tuple(entry.get("requestIds") or []), entry.get("conclusion"), entry.get("status"),
-           (entry.get("mergeDelegation") or {}).get("generation"), entry.get("mergeError"),
-           json.dumps(entry.get("enrollmentIdentity"), sort_keys=True))
-    retained = []
-    for item in history:
-        item_key = (item.get("runId"), item.get("attempt"), tuple(item.get("requestIds") or []), item.get("conclusion"), item.get("status"),
-                    (item.get("mergeDelegation") or {}).get("generation"), item.get("mergeError"),
-                    json.dumps(item.get("enrollmentIdentity"), sort_keys=True))
-        if item_key == key:
-            entry = retain_remote_ci_extensions(item, entry, "history")
-            original = {k: v for k, v in item.items() if k != "observedAt"}
-            observed = {k: v for k, v in entry.items() if k != "observedAt"}
-            if original == observed or ("coverage" not in original and original == {k: v for k, v in observed.items() if k != "coverage"}):
-                # Never retrofit an unchanged legacy raw receipt just to add a
-                # cleanup witness. New observations carry scope at first append.
-                return history
-        if item_key != key:
-            retained.append(item)
-    retained.append(entry)
-    if len(retained) <= cap:
-        return retained
-    failures = [item for item in retained if str(item.get("conclusion") or "").lower() in FAILURE_CONCLUSIONS]
-    successes = [item for item in retained if str(item.get("conclusion") or "").lower() in SUCCESS_CONCLUSIONS]
-    keep = []
-    if failures:
-        keep.append(failures[-1])
-    if successes:
-        keep.append(successes[-1])
-    for item in retained:
-        if item not in keep:
-            keep.append(item)
-    return keep[-cap:]
-
-
 def candidate_runs(request: dict[str, Any]) -> list[dict[str, Any]]:
     workflow = workflow_selector(request["workflow"])
     if not workflow:
@@ -1562,7 +1451,7 @@ def candidate_runs(request: dict[str, Any]) -> list[dict[str, Any]]:
         "list",
         "--repo", f"{request['repository']['owner']}/{request['repository']['name']}",
         "--workflow", workflow,
-        "--branch", request["targetBranch"] or request["targetRef"].rsplit("/", 1)[-1],
+        "--branch", request_target_branch(request) or "",
         "--limit", "20",
         "--json", "databaseId,url,headSha,headBranch,status,conclusion,workflowName,name,displayTitle,createdAt,updatedAt,attempt,workflowDatabaseId,event",
     ]
@@ -1759,170 +1648,7 @@ def provider_creation_precedes(older_run: dict[str, Any], newer_run: dict[str, A
         return False
 
 
-def base_success_covers_feature(feature: dict[str, Any], base: dict[str, Any], entry: dict[str, Any],
-                               history: list[dict[str, Any]]) -> bool:
-    """Relate merged PR coverage only after re-reading missing v1 provider order.
-
-    The base observer already proved merge-revision inclusion and passed jobs.
-    Retained feature failures still need their distinct older provider identities;
-    append order/observedAt and a later unrelated main green are not that proof.
-    """
-    if (not feature_superseded_by_base(feature, base)
-        or feature.get("requestId") != deterministic_request_id(feature)):
-        return False
-    failures = [item for item in history if feature["requestId"] in (item.get("requestIds") or [])
-                and item.get("repository") == feature["repository"] and item.get("workflow") == feature["workflow"]
-                and item.get("epicId") == feature["epicId"] and item.get("taskId") == feature["taskId"]
-                and receipt_is_adverse(item)]
-    previous = feature.get("lastObservation") or {}
-    if receipt_is_adverse(previous):
-        failures.append(previous)
-    if not failures:
-        return False  # No original contract to correlate; do not invent history.
-    # The base workflow outcome settles the alarm, not the old job inventory.
-    if not alarm_outcome_passed(feature, entry, entry.get("checks") or [], failures)[0]:
-        return False
-    try:
-        pr = pr_view_for_request(feature, fresh=False)
-        if (str(pr.get("state") or "").lower() != "merged"
-            or pr.get("number") != (feature.get("pullRequest") or {}).get("number")
-            or pr.get("url") != (feature.get("pullRequest") or {}).get("url")
-            or not pr.get("headRefOid")
-            or not base_sha_covered(feature["repository"], feature["requiredSha"], pr["headRefOid"])
-            or pr.get("baseRefName") != request_target_branch(base)
-            or merge_commit_sha(pr) != base.get("requiredSha")):
-            return False  # Do not assume feature ancestry across a squash merge.
-        successes = [run for run in candidate_runs(base) if run_id(run) == entry.get("runId")
-                     and run_head_sha(run) == entry.get("headSha") and replacement_run_matches_request(base, run)]
-        if len(successes) != 1:
-            return False
-        runs = candidate_runs(feature)
-        for failed in failures:
-            if failed.get("status") in PENDING_STATUSES:
-                provider = retained_provider_run(feature, failed, runs)
-                matches = [provider] if provider is not None and run_terminal_failure(provider) else []
-            else:
-                matches = [run for run in runs if run_id(run) == failed.get("runId")
-                           and run.get("conclusion") == failed.get("conclusion")]
-            matches = [run for run in matches if run_head_sha(run) == failed.get("headSha") == feature["requiredSha"]
-                       and run_branch(run) == failed.get("branch") and replacement_run_matches_request(feature, run)]
-            if len(matches) != 1 or not provider_success_is_newer(matches[0], successes[0]):
-                return False
-        return True
-    except (RuntimeError, KeyError, TypeError, ValueError):
-        return False  # Missing/evicted/ambiguous provider order keeps the feature enrolled.
-
-
 @provider_cached
-def retrospective_feature_success(metadata: dict[str, Any], feature: dict[str, Any],
-                                  history: list[dict[str, Any]]) -> tuple[dict[str, Any] | None, str]:
-    """Evaluate retained success without a base enrollment, migration or effect.
-
-    A repair PR need not be the original PR: its run must include the original
-    merge. Tree equality is job applicability only, never the inclusion bridge.
-    """
-    reason = "stranded CI proof unavailable: no applicable base success"
-    coverage_reason = None
-    branch = request_base_branch(metadata, feature)
-    if not branch or feature.get("requestId") != deterministic_request_id(feature):
-        return None, "stranded CI proof unavailable: missing base or immutable feature identity"
-
-    def same_scope(entry):
-        return (entry.get("epicId") == feature.get("epicId") and entry.get("taskId") == feature.get("taskId")
-                and repository_equal(entry.get("repository"), feature.get("repository"))
-                and workflow_equal(entry.get("workflow"), feature.get("workflow")))
-
-    candidates = [entry for entry in history if same_scope(entry) and entry.get("branch") == branch
-                  and entry.get("status") == "completed" and entry.get("conclusion") == "success"]
-    try:
-        pr = pr_view_for_request(feature, fresh=False)
-        if (str(pr.get("state") or "").lower() != "merged"
-            or not pull_request_equal(pr, feature.get("pullRequest"))
-            or pr.get("url") != (feature.get("pullRequest") or {}).get("url")
-            or pr.get("baseRefName") != branch or not merge_commit_sha(pr) or not pr.get("headRefOid")):
-            return None, "stranded CI proof unavailable: original merged PR/base bridge mismatch"
-        if not base_sha_covered(feature["repository"], feature["requiredSha"], pr["headRefOid"]):
-            return None, "stranded CI proof unavailable: enrolled head not included in final PR head"
-        # Query context only. No new request is registered, persisted or retired;
-        # the feature's check scope, not a retired base digest, owns coverage.
-        query = {**feature, "kind": "base", "targetBranch": branch, "targetRef": f"refs/heads/{branch}",
-                 "requiredSha": merge_commit_sha(pr)}
-        query["requestId"] = deterministic_request_id(query)
-        base_runs = candidate_runs(query)
-        feature_runs = candidate_runs(feature)
-        retained_failures = [entry for entry in history if same_scope(entry)
-                             and feature["requestId"] in (entry.get("requestIds") or [])
-                             and receipt_is_adverse(entry)]
-        previous = feature.get("lastObservation") or {}
-        if receipt_is_adverse(previous):
-            retained_failures.append(previous)
-        retained_failures = uncorroborated_adverse(retained_failures)
-        retained_base_failures = [entry for entry in history if same_scope(entry) and entry.get("branch") == branch
-                                 and entry.get("conclusion") in FAILURE_CONCLUSIONS
-                                 and base_sha_covered(feature["repository"], query["requiredSha"], entry.get("headSha"))]
-        if not retained_failures:
-            return None, "stranded CI proof unavailable: missing original adverse contract"
-        failures = []
-        for failed, context, runs in ([(item, feature, feature_runs) for item in retained_failures]
-                                      + [(item, query, base_runs) for item in retained_base_failures]):
-            provider = retained_provider_run(context, failed, runs, explain=True)
-            if provider is None or not run_terminal_failure(provider):
-                return None, "stranded CI proof unavailable: missing/ambiguous original provider run or attempt"
-            failures.append((provider, failed.get("checks") or [], context is query))
-        for context, runs in ((feature, feature_runs), (query, base_runs)):
-            for run in runs:
-                if (not replacement_run_matches_request(context, run)
-                    or not (run_terminal_failure(run) or run_pending(run))
-                    or not base_sha_covered(feature["repository"], context["requiredSha"], run_head_sha(run))):
-                    continue
-                failures.append((run, None, context is query))
-        # Both retained successes and ordinary provider successes are candidates.
-        # A pinned delivery settles at the first complete proof, not at the newest
-        # unrelated main run. Original-revision and feature failures still bind.
-        successes = [(run, None) for run in base_runs if replacement_run_matches_request(query, run)
-                     and run_terminal_success(run)]
-        for entry in candidates:
-            provider = retained_provider_run(query, entry, base_runs)
-            if provider is not None:
-                successes = [(run, receipt) for run, receipt in successes if run_id(run) != run_id(provider)]
-                successes.append((provider, entry))
-        for success, entry in sorted(successes, key=lambda pair: run_sort_key(pair[0])):
-            try:
-                if not base_sha_covered(feature["repository"], query["requiredSha"], run_head_sha(success)):
-                    reason = "stranded CI proof unavailable: original merge not included in replacement"
-                    continue
-                scoped = [(failed, jobs) for failed, jobs, is_base in failures
-                          if not (is_base and run_terminal_failure(failed) and run_head_sha(failed) != query["requiredSha"]
-                                  and provider_creation_precedes(success, failed))]
-                evidence = []
-                for failed, jobs in scoped:
-                    jobs = jobs if jobs is not None else relevant_checks(feature["repository"], failed, feature.get("requiredChecks") or [])
-                    if run_pending(failed) and not required_check_failed(jobs):
-                        continue
-                    if (not jobs and not proven_empty_adverse(query if run_branch(failed) == branch else feature, failed, jobs)) or not provider_success_is_newer(failed, success):
-                        break
-                    evidence.append({**failed, "headSha": run_head_sha(failed), "checks": jobs})
-                else:
-                    jobs = relevant_checks(feature["repository"], success, feature.get("requiredChecks") or [])
-                    if entry is not None and jobs != entry.get("checks"):
-                        reason = "stranded CI proof unavailable: retained success jobs differ from provider"
-                        continue
-                    receipt = entry or history_from_observation(feature, observation_from_run(feature, success, jobs), run=success)
-                    covered, error = alarm_outcome_passed(feature, receipt, jobs, evidence)
-                    if covered:
-                        return receipt, ""
-                    reason = f"stranded CI unresolved: {error}"
-                    if coverage_reason is None:
-                        coverage_reason = reason
-                    continue
-                reason = "stranded CI proof unavailable: distinct newer provider order or attempt not proven"
-            except (RuntimeError, KeyError, TypeError, ValueError) as exc:
-                reason = f"stranded CI proof unavailable: {exc}"
-    except (RuntimeError, KeyError, TypeError, ValueError) as exc:
-        reason = f"stranded CI proof unavailable: {exc}"
-    return None, (coverage_reason or reason)[:500]
-
-
 def observe_request(request: dict[str, Any], *, history: list[dict[str, Any]] = ()) -> tuple[str, dict[str, Any] | None, dict[str, Any] | list[dict[str, Any]] | None]:
     # Returns action: success-cleared | retained | unchanged, updated request, optional history.
     runs = candidate_runs(request)
@@ -2094,80 +1820,6 @@ def pr_view_for_request(request: dict[str, Any], *, fresh: bool = True, handoff:
     ])
 
 
-def merge_check_summary(pr: dict[str, Any], request: dict[str, Any]) -> tuple[list[str], list[str]]:
-    repository = f"{request['repository']['owner']}/{request['repository']['name']}"
-    # Merge admission must not reuse the observer's invocation-local DTO cache.
-    evidence = required_hosted_checks.evaluate(_gh_json, repository, pr)
-    if evidence["state"] == "unknown":
-        raise RuntimeError(evidence["reason"])
-    return ([evidence["reason"]] if evidence["state"] == "failed" else [],
-            [evidence["reason"]] if evidence["state"] == "pending" else [])
-
-
-def build_base_request_from_pr(kanban_path: Path, feature: dict[str, Any], pr: dict[str, Any]) -> dict[str, Any]:
-    workflow = feature.get("workflow") if isinstance(feature.get("workflow"), dict) else {"name": None, "path": None, "id": None}
-    merge_sha = merge_commit_sha(pr)
-    if not merge_sha:
-        raise RuntimeError("merged PR metadata is missing merge commit SHA")
-    base_branch = first_nonempty(pr.get("baseRefName")) or "main"
-    base = build_request(
-        kanban_path=kanban_path,
-        owner=feature["repository"]["owner"],
-        name=feature["repository"]["name"],
-        repo_label=feature["repository"].get("label"),
-        kind="base",
-        workflow=dict(workflow),
-        required_checks=list(feature.get("requiredChecks") or []),
-        target_branch=base_branch,
-        target_ref=f"refs/heads/{base_branch}",
-        required_sha=merge_sha,
-        pull_request={"number": pr.get("number"), "url": pr.get("url")},
-        registered_at=now_iso(),
-        state="pending",
-    )
-    if feature.get("mergeDelegation"):
-        base["mergeDelegation"] = {**copy.deepcopy(feature["mergeDelegation"]), "state": "merged"}
-    return base
-
-
-def process_merge_pending_request(
-    kanban_path: Path,
-    metadata: dict[str, Any],
-    request: dict[str, Any],
-    history: list[dict[str, Any]],
-    *,
-    allow_merge: bool = True,
-    begin_execution=None,
-) -> tuple[str, dict[str, Any] | None, list[dict[str, Any]]]:
-    validate_delegation_identity(kanban_path, request)
-    pr = pr_view_for_request(request)
-    pull_request = request["pullRequest"]
-    if pr.get("number") != pull_request.get("number") or pr.get("url") != pull_request.get("url"):
-        raise RuntimeError("stale delegation: authoritative PR identity does not match")
-    state = str(pr.get("state") or "").upper()
-    if state in {"MERGED", "CLOSED"} and (pr.get("mergedAt") or pr.get("mergeCommit")):
-        return "merged", build_base_request_from_pr(kanban_path, request, pr), history
-    updated = dict(request)
-    if not allow_merge or request.get("state") != "merge-pending":
-        # Observation keeps delegation intact; only the separate mutation operation
-        # may evaluate/execute it. Already-merged reconciliation above is read-only.
-        return "retained", updated, history
-    raise RuntimeError("Unattended merge retired; the authorized foreground delivery session owns checked merge. Existing in-flight effects require provider observation, never replay.")
-
-
-def malformed_kanban_result(path: Path, exc: json.JSONDecodeError) -> dict[str, Any]:
-    return {
-        "path": str(path),
-        "changed": False,
-        "active": 0,
-        "resolved": 0,
-        "failed": 0,
-        "unavailable": 1,
-        "mergePending": 0,
-        "error": f"Failed to parse kanban.json: {exc}",
-    }
-
-
 def validate_delegation_identity(path: Path, request: dict[str, Any]) -> None:
     epic_id, epic_path, task_id, task_path = task_identity(path.resolve())
     expected = {"epicId": epic_id, "epicPath": epic_path, "taskId": task_id, "taskPath": task_path}
@@ -2328,291 +1980,11 @@ def operation_lock(path: Path, *, name: str = "remote-ci-operation.lock"):
                 fcntl.flock(handle, fcntl.LOCK_UN)
 
 
-def request_diagnostics(requests: list[dict[str, Any]], history: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Observation-only classification; never coverage, persisted state or authority.
-
-    A raw failed state includes cancellations. Only positively observed executable
-    failures get that label; absent/mixed/incomplete proof stays visibly unknown.
-    """
-    details = []
-    for request in requests:
-        if not isinstance(request, dict) or request.get("state") != "failed":
-            continue
-        observation = request.get("lastObservation") or {}
-        adverse = [entry for entry in history
-                   if request["requestId"] in (entry.get("requestIds") or [])
-                   and entry.get("conclusion") in FAILURE_CONCLUSIONS
-                   and repository_equal(entry.get("repository"), request["repository"])
-                   and entry.get("epicId") == request.get("epicId") and entry.get("taskId") == request.get("taskId")
-                   and workflow_equal(entry.get("workflow"), request["workflow"])]
-        if observation.get("conclusion") in FAILURE_CONCLUSIONS:
-            adverse.append(observation)
-        executable = any(job.get("status") == "completed" and job.get("conclusion") in FAILURE_CONCLUSIONS - {"cancelled"}
-                         for entry in adverse for job in entry.get("checks") or [])
-        cancellation = bool(adverse) and all(
-            entry.get("status") == "completed" and entry.get("conclusion") == "cancelled"
-            and entry.get("checks") and all(job.get("status") == "completed"
-                and job.get("conclusion") in {"cancelled", "success", "skipped"} for job in entry["checks"])
-            for entry in adverse)
-        category = "executable-failure" if executable else "historical-cancellation" if cancellation else "unknown"
-        detail = {"requestId": request["requestId"], "category": category}
-        if observation.get("error"):
-            detail["reason"] = " ".join(str(observation["error"]).split())[:500]
-        rid = observation.get("runId")
-        url = observation.get("runUrl")
-        repository = request["repository"]
-        if type(rid) is int and rid > 0 and url == f"https://github.com/{repository['owner']}/{repository['name']}/actions/runs/{rid}":
-            detail["runUrl"] = url
-        details.append(detail)
-    return details
-
-
-def observe_kanban(path: Path, *, allow_merge: bool = False, request_id: str | None = None,
-                   expected_head: str | None = None, expected_generation: int | None = None) -> dict[str, Any]:
-    if allow_merge:
-        raise RuntimeError("Unattended merge execution retired; observation cannot execute a merge")
-    # Idle observation is read-only: do not allocate scratch or a lock inode.
-    # Validation still runs for empty/history-only records, and explicit stale
-    # delegations must retain their refusal rather than taking this shortcut.
-    original = path.read_text()
-    try:
-        metadata = json.loads(original)
-    except json.JSONDecodeError as exc:
-        return malformed_kanban_result(path, exc)
-    load_validator().validate(metadata, profile="active")
-    remote_ci = metadata.get("remoteCi") or {}
-    if request_id is None and not remote_ci.get("activeRequests"):
-        return {"path": str(path), "changed": False, "active": 0, "resolved": 0,
-                "failed": 0, "unavailable": 0, "mergePending": 0}
-    # The preflight is not mutation authority. Real work reloads and validates
-    # authoritative metadata after acquiring the existing operation lock.
-    if _DETAIL_STORE:
-        try:
-            _DETAIL_STORE.open()
-        except OSError:
-            pass
-    with operation_lock(path):
-        try:
-            return _observe_kanban(path, allow_merge=allow_merge, request_id=request_id, expected_head=expected_head,
-                                   expected_generation=expected_generation)
-        except ObservationBudgetExceeded as exc:
-            # Retained-history attribution and postprocessing also perform
-            # proof reads outside the per-request loop. If they exhaust time,
-            # report current persisted facts, never a fatal/unshaped response.
-            current = json.loads(path.read_text())
-            load_validator().validate(current, profile="active")
-            requests = (current.get("remoteCi") or {}).get("activeRequests") or []
-            return {"path": str(path), "changed": False, "active": len(requests), "resolved": 0,
-                    "failed": sum(item.get("state") == "failed" for item in requests),
-                    "unavailable": len(requests),
-                    "mergePending": sum(item.get("state") == "merge-pending" for item in requests),
-                    "error": str(exc),
-                    "requestDiagnostics": request_diagnostics(requests, (current.get("remoteCi") or {}).get("runHistory") or [])}
-
-
-@provider_cached
-def _observe_kanban(path: Path, *, allow_merge: bool, request_id: str | None,
-                    expected_head: str | None, expected_generation: int | None = None) -> dict[str, Any]:
-    target = path.parent.stat(follow_symlinks=False)
-    target_identity = (target.st_dev, target.st_ino)
-    original = path.read_text()
-    try:
-        metadata = json.loads(original)
-    except json.JSONDecodeError as exc:
-        return malformed_kanban_result(path, exc)
-    validator = load_validator()
-    validator.validate(metadata, profile="active")
-    remote_ci = metadata.get("remoteCi")
-    if not isinstance(remote_ci, dict) or not isinstance(remote_ci.get("activeRequests"), list):
-        if request_id is not None:
-            raise RuntimeError("stale delegation: persisted remote CI request is missing")
-        return {"path": str(path), "changed": False, "active": 0, "resolved": 0, "failed": 0, "unavailable": 0, "mergePending": 0}
-    if request_id is not None:
-        matches = [item for item in remote_ci["activeRequests"] if isinstance(item, dict) and item.get("requestId") == request_id]
-        if len(matches) != 1 or matches[0].get("requiredSha") != expected_head:
-            raise RuntimeError("stale delegation: request missing, duplicated, or head changed; observe again")
-    active = []
-    base_enrollments = []
-    history = remote_ci.get("runHistory") if isinstance(remote_ci.get("runHistory"), list) else []
-    source_active, superseded = remove_superseded_feature_requests(metadata, remote_ci["activeRequests"], history)
-    resolved = superseded
-    diagnostics = {}
-    deferred = 0
-    budget_error = None
-    stranded_active = []
-    for feature in source_active:
-        if (isinstance(feature, dict) and feature.get("kind") == "feature"
-            and pr_record_merged(metadata, feature) and request_id is None):
-            try:
-                receipt, reason = retrospective_feature_success(metadata, feature, history)
-            except ObservationBudgetExceeded as exc:
-                receipt, reason = None, str(exc)
-            if receipt is not None:
-                # Keep the exact raw successful jobs/identity. Only attribution
-                # changes; move the receipt after its retained original failures.
-                attributed = copy.deepcopy(receipt)
-                attributed["requestIds"] = list(dict.fromkeys([*receipt["requestIds"], feature["requestId"]]))
-                history = [item for item in history if item is not receipt] + [attributed]
-                resolved += 1
-                continue
-            diagnostics[feature["requestId"]] = reason
-        stranded_active.append(feature)
-    source_active = stranded_active
-    # Registration sorts base IDs first. Observe originals before replacements
-    # so a refresh cannot append an old feature failure after its proven success.
-    source_active = sorted(source_active, key=lambda item: isinstance(item, dict) and item.get("kind") == "base")
-    for request in source_active:
-        if not isinstance(request, dict):
-            active.append(request)
-            continue
-        base_request = None
-        if request_id is not None and request.get("requestId") != request_id:
-            active.append(request)
-            continue
-        try:
-            if is_delegated_request(request):
-                action, updated, history = process_merge_pending_request(path, metadata, request, history, allow_merge=allow_merge,
-                                                                          begin_execution=None)
-                entry = None
-                if updated and updated.get("lastObservation") and updated.get("lastObservation") != request.get("lastObservation"):
-                    history = dedupe_history(history, history_from_observation(updated, updated["lastObservation"]))
-                if action == "merged":
-                    base_request = updated
-                    updated = None
-            else:
-                action, updated, entry = observe_request(request, history=history)
-        except ObservationBudgetExceeded as exc:
-            # Keep original failed/pending facts, including the exact raw receipt.
-            # Deferred is an additional unavailable observation, not success.
-            active.append(request)
-            deferred += 1
-            budget_error = str(exc)
-            continue
-        except RuntimeError as exc:
-            updated = dict(request)
-            delegated = is_delegated_request(request)
-            refused = str(exc).startswith(("stale delegation:", "delegated merge refused:", "delegated merge requires"))
-            updated["state"] = "merge-pending" if delegated and not refused and request.get("state") == "merge-pending" else "unavailable"
-            updated["lastObservation"] = {
-                "runId": None,
-                "runUrl": None,
-                "branch": request.get("targetBranch"),
-                "headSha": None,
-                "status": ("merge-refused" if refused else "merge-observation-unavailable") if delegated else None,
-                "conclusion": None,
-                "observedAt": now_iso(),
-                "error": str(exc),
-                "checks": [],
-            }
-            action = "retained"
-            entry = history_from_observation(updated, updated["lastObservation"]) if delegated else None
-        if updated:
-            before, after = request.get("lastObservation"), updated.get("lastObservation")
-            if (isinstance(before, dict) and isinstance(after, dict) and before.get("runId") is not None
-                    and before.get("runId") == after.get("runId") and before.get("headSha") == after.get("headSha")):
-                updated["lastObservation"] = retain_remote_ci_extensions(before, after, "observation")
-        if entry is not None:
-            for observed_entry in entry if isinstance(entry, list) else [entry]:
-                if action == "success-cleared" and request.get("kind") == "base" and observed_entry.get("conclusion") == "success":
-                    for feature in source_active:
-                        if (isinstance(feature, dict) and feature_superseded_by_base(feature, request)
-                            and pr_record_merged(metadata, feature)
-                            and base_success_covers_feature(feature, request, observed_entry, history)):
-                            observed_entry["requestIds"].append(feature["requestId"])
-                if request.get("requestId") in diagnostics and any(
-                    {key: value for key, value in saved.items() if key != "observedAt"}
-                    == {key: value for key, value in observed_entry.items() if key != "observedAt"}
-                    for saved in history
-                ):
-                    continue  # A refused repair must not refresh away original raw receipts.
-                history = dedupe_history(history, observed_entry)
-        if action == "success-cleared":
-            resolved += 1
-            continue
-        if action == "merged":
-            resolved += 1
-            if base_request is not None:
-                base_enrollments.append(base_request)
-            continue
-        assert updated is not None
-        if request.get("requestId") in diagnostics and updated.get("lastObservation"):
-            updated = copy.deepcopy(updated)
-            updated["lastObservation"]["error"] = diagnostics[request["requestId"]]
-        old_observation = request.get("lastObservation") or {}
-        new_observation = updated.get("lastObservation") or {}
-        if (old_observation and {k: v for k, v in old_observation.items() if k != "observedAt"}
-            == {k: v for k, v in new_observation.items() if k != "observedAt"}):
-            updated = {**updated, "lastObservation": old_observation}
-        active.append(updated)
-    remote_ci["activeRequests"] = active
-    remote_ci["runHistory"] = history
-    for base_request in base_enrollments:
-        enroll_request(metadata, base_request, kanban_path=path)
-    active, covered_features = remove_superseded_feature_requests(metadata, active, history)
-    resolved += covered_features
-    remote_ci["activeRequests"] = active
-    remote_ci["runHistory"] = history
-    failed = sum(isinstance(item, dict) and item.get("state") == "failed" for item in active)
-    unavailable = sum(isinstance(item, dict) and item.get("state") == "unavailable" for item in active)
-    merge_pending = sum(isinstance(item, dict) and item.get("state") == "merge-pending" for item in active)
-    validator.validate(metadata, profile="active")
-    with operation_lock(path, name="remote-ci-control.lock"):
-        changed = atomic_write_if_changed(path, original, metadata, observation_only=request_id is None,
-                                          expected_identity=target_identity)
-    result = {"path": str(path), "changed": changed, "active": len(active), "resolved": resolved, "failed": failed, "unavailable": unavailable + deferred, "mergePending": merge_pending}
-    result["requestDiagnostics"] = request_diagnostics(active, history)
-    if budget_error:
-        result["error"] = budget_error
-    return result
-
-
-@provider_cached
-@workspace_observation
 def observe_workspace_result(root: Path, *, allow_merge: bool = False) -> dict[str, Any]:
-    # Share identical evidence queries across tasks only for this invocation.
-    # Fresh merge reads bypass this cache; checked mutations still invalidate it.
-    root = root.resolve()
-    if not root.is_dir():
-        raise RuntimeError(f"workspace root is not a directory: {root}")
-    results = []
     if allow_merge:
         raise RuntimeError("Unattended merge execution retired; observation only")
-    paths = sorted(root.glob("epics/*/T*/kanban.json"))
-    cursor = _DETAIL_STORE.cursor if _DETAIL_STORE else None
-    if cursor and any(str(path.relative_to(root)) == cursor for path in paths):
-        start = next(index for index, path in enumerate(paths) if str(path.relative_to(root)) == cursor)
-        paths = paths[start:] + paths[:start]
-    last_attempted = None
-    for index, path in enumerate(paths):
-        if _OBSERVATION_BUDGET:
-            _OBSERVATION_BUDGET.begin_task()
-            if _OBSERVATION_BUDGET.deadline > time.monotonic():
-                last_attempted = index
-        try:
-            path.resolve().relative_to(root / "epics")
-            result = observe_kanban(path, allow_merge=allow_merge)
-            results.append(result)
-        except (OSError, ValueError, RuntimeError, KeyError, TypeError, AttributeError) as exc:
-            results.append({"path": str(path), "changed": False, "active": 0, "resolved": 0, "failed": 0, "unavailable": 1, "mergePending": 0, "error": str(exc)})
-    # Rotate only when a budget was hit; normal complete sweeps keep stable order.
-    if _DETAIL_STORE and _DETAIL_STORE.fd is not None and last_attempted is not None:
-        exhausted = any("budget" in str(item.get("error", "")) for item in results)
-        next_cursor = str(paths[(last_attempted + 1) % len(paths)].relative_to(root)) if exhausted else None
-        _DETAIL_STORE.dirty |= next_cursor != _DETAIL_STORE.cursor
-        _DETAIL_STORE.cursor = next_cursor
-    results.sort(key=lambda item: item["path"])
-    summary = {
-        "workspace": str(root),
-        "tasks": len(results),
-        "changed": sum(1 for item in results if item["changed"]),
-        "active": sum(item["active"] for item in results),
-        "resolved": sum(item["resolved"] for item in results),
-        "failed": sum(item["failed"] for item in results),
-        "unavailable": sum(item["unavailable"] for item in results),
-        "mergePending": sum(item.get("mergePending", 0) for item in results),
-        "items": results,
-    }
-    return summary
+    import branch_health
+    return branch_health.observe(root)
 
 
 def observe_workspace(args: argparse.Namespace) -> int:
