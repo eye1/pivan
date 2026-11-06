@@ -328,8 +328,18 @@ describe("usePiRpcEvents", () => {
       vi.mocked(refreshPiRpcSessionSnapshot).mockClear();
       act(() => {
         handlers.compactionStart?.({ sessionId: "sid-1", reason });
-        handlers.compactionEnd?.({ sessionId: "sid-1", reason, willRetry: true });
-        handlers.compactionEnd?.({ sessionId: "sid-1", reason, willRetry: true });
+        handlers.compactionEnd?.({
+          sessionId: "sid-1",
+          reason,
+          result: { summary: "fixture" },
+          willRetry: true,
+        });
+        handlers.compactionEnd?.({
+          sessionId: "sid-1",
+          reason,
+          result: { summary: "fixture" },
+          willRetry: true,
+        });
       });
       expect(refreshPiRpcSessionSnapshot).toHaveBeenCalledWith("sid-1");
       expect(count()).toBe(1);
@@ -346,7 +356,10 @@ describe("usePiRpcEvents", () => {
     expect(count()).toBe(2);
     for (const failure of [{ aborted: true, willRetry: true }, { errorMessage: "Failed" }]) {
       vi.mocked(refreshPiRpcSessionSnapshot).mockClear();
-      act(() => handlers.compactionEnd?.({ sessionId: "sid-1", reason: "overflow", ...failure }));
+      act(() => {
+        handlers.compactionStart?.({ sessionId: "sid-1", reason: "overflow" });
+        handlers.compactionEnd?.({ sessionId: "sid-1", reason: "overflow", ...failure });
+      });
       expect(refreshPiRpcSessionSnapshot).not.toHaveBeenCalled();
       expect(count()).toBe(2);
     }
@@ -1771,8 +1784,11 @@ describe("usePiRpcEvents", () => {
 
     act(() => {
       handlers.compactionStart?.({ sessionId: "sid-1", reason: "manual" });
-      handlers.compactionEnd?.({ sessionId: "sid-1", reason: "manual" });
-      vi.advanceTimersByTime(30_000);
+      handlers.compactionEnd?.({
+        sessionId: "sid-1",
+        reason: "manual",
+        result: { summary: "fixture" },
+      });
     });
 
     expect(probePiRpcState).toHaveBeenCalledWith("sid-1");
@@ -2088,7 +2104,12 @@ describe("usePiRpcEvents", () => {
         isContextOverflow: true,
       });
       handlers.compactionStart?.({ sessionId: "sid-1", reason: "overflow" });
-      handlers.compactionEnd?.({ sessionId: "sid-1", reason: "overflow", willRetry: true });
+      handlers.compactionEnd?.({
+        sessionId: "sid-1",
+        reason: "overflow",
+        result: { summary: "fixture" },
+        willRetry: true,
+      });
     });
 
     expect(dispatch).not.toHaveBeenCalledWith(

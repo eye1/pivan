@@ -486,6 +486,8 @@ describe("handlePiRpcResponse extra branches", () => {
       clearActivity({ sessionId: "sid-1", identityChanged: true }),
     );
 
+    vi.mocked(refreshPiRpcSessionSnapshot).mockClear();
+    vi.mocked(setters.setIsCompacting).mockClear();
     handlePiRpcResponse({
       payload: { sessionId: "sid-1", command: "compact", data: {} },
       sessionId: "sid-1",
@@ -493,7 +495,8 @@ describe("handlePiRpcResponse extra branches", () => {
       setters,
       setRpcCommands: vi.fn(),
     });
-    expect(setters.setIsCompacting).toHaveBeenCalledWith(false);
-    expect(refreshPiRpcSessionSnapshot).toHaveBeenCalledWith("sid-1");
+    // Uncorrelated old command replies cannot clear a newer compaction.
+    expect(setters.setIsCompacting).not.toHaveBeenCalled();
+    expect(refreshPiRpcSessionSnapshot).not.toHaveBeenCalled();
   });
 });

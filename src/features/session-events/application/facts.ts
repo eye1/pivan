@@ -1,3 +1,4 @@
+import type { PiCompactionOutcome } from "../../../shared/pi";
 import type { PiRpcDiffPayload } from "../../../types/piRpcDiff";
 
 /** Facts owned by existing state adapters, never navigation commands. */
@@ -7,13 +8,7 @@ export interface SessionFacts {
     measurement: import("../../../shared/piResponseMeasurement").PiResponseMeasurement;
     receivedAt: number;
   }): void;
-  compactionEnded(payload: {
-    sessionId: string;
-    reason: string;
-    aborted?: boolean;
-    willRetry?: boolean;
-    errorMessage?: string;
-  }): void;
+  compactionEnded(payload: PiCompactionOutcome): void;
   compactionStarted(payload: { sessionId: string; reason: string }): void;
   messageFinalized(payload: {
     sessionId: string;

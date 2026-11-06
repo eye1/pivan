@@ -372,8 +372,13 @@ describe("exclusive current-connection timing", () => {
       if (terminal === "aborted") store.dispatch(turnAborted("a"));
       if (terminal === "error") store.dispatch(sessionError({ sessionId: "a", message: "failed" }));
       if (terminal === "disconnect") store.dispatch(sessionDisconnected("a"));
-      if (terminal === "compaction-abort")
+      if (terminal === "compaction-abort") {
         store.dispatch(compactionEnded({ sessionId: "a", reason: "manual", aborted: true }));
+        // Operation cancellation must not end this still-unanswered question/run.
+        expect(store.getState().piRpc.sessions.a.isRunning).toBe(true);
+        expect(timing()?.pendingIdle).not.toBeNull();
+        store.dispatch(turnIdle("a")); // Only actual run settlement discards it.
+      }
       at(20000);
       store.dispatch(questionAnswered({ sessionId: "a", id: "q" }));
       expect(totals()?.idle).toBe(3000);

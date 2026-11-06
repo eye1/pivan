@@ -2,7 +2,11 @@ import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-li
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useRef, useState, type KeyboardEvent } from "react";
 import { usePiHarnessInputController } from "../features/session-interaction/hooks/usePiHarnessInputController";
-import { sessionError, piRpcSlice } from "../features/session-interaction/state/piRpcSlice";
+import {
+  sessionDiagnostic,
+  sessionError,
+  piRpcSlice,
+} from "../features/session-interaction/state/piRpcSlice";
 import { ActivityFeed } from "../features/session-interaction/ui/ActivityFeed";
 import { derivePromptHistoryEntriesFromActivityLog } from "../features/session-interaction/domain/piPromptHistory";
 import { createTestStore } from "./factories/index";
@@ -128,6 +132,26 @@ describe("usePiHarnessInputController", () => {
     act(() => result.current.handleSend());
     expect(onPromptSubmit).not.toHaveBeenCalled();
     expect(mockSendInput).not.toHaveBeenCalled();
+  });
+
+  it("sends manual compact with an operation ID and retains send failure without ending unrelated work", async () => {
+    const dispatch = vi.fn();
+    mockSendRaw.mockRejectedValueOnce(new Error("transport unavailable"));
+    const { result } = renderController({ initialInput: "/compact", dispatch });
+    await act(async () => result.current.handleSend());
+    expect(JSON.parse(mockSendRaw.mock.calls[0][1])).toEqual({
+      type: "compact",
+      id: expect.any(String),
+    });
+    expect(dispatch).toHaveBeenCalledWith(
+      sessionDiagnostic({
+        sessionId: "s1",
+        message: "Failed to compact context: transport unavailable",
+      }),
+    );
+    expect(dispatch.mock.calls.some(([action]) => action.type === "piRpc/sessionError")).toBe(
+      false,
+    );
   });
 
   it("resumes follow before recording/sending once, retaining later transport failure", async () => {

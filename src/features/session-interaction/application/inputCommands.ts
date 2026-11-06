@@ -30,7 +30,8 @@ export function submitSessionPrompt(
 
 type CommandPorts = {
   sendRaw: (json: string) => Promise<void>;
-  compactionRequested: () => void;
+  compactionRequested: () => string | void;
+  compactionFailed?: (error: unknown, requestId: string) => void;
   turnStarted: () => void;
   inputRecorded: (text: string) => void;
   rejected: (message: string) => void;
@@ -45,13 +46,23 @@ type CommandPorts = {
 export function executeSessionCommand(action: PiCommandAction | null, ports: CommandPorts) {
   if (!action) return;
   switch (action.type) {
-    case "rpc":
-      if (action.startCompacting) ports.compactionRequested();
+    case "rpc": {
+      const requestId = action.startCompacting ? ports.compactionRequested() : undefined;
+      const json = requestId
+        ? JSON.stringify({ ...JSON.parse(action.json), id: requestId })
+        : action.json;
       if (action.lockInput) ports.turnStarted();
-      void Promise.resolve(ports.sendRaw(action.json)).catch((error: unknown) =>
-        ports.failed(error, "send Pi RPC command"),
-      );
+      const failed = (error: unknown) => {
+        if (requestId && ports.compactionFailed) ports.compactionFailed(error, requestId);
+        else ports.failed(error, "send Pi RPC command");
+      };
+      try {
+        void Promise.resolve(ports.sendRaw(json)).catch(failed);
+      } catch (error) {
+        failed(error);
+      }
       break;
+    }
     case "rpc+dispatch":
       ports.inputRecorded(action.dispatchText);
       void Promise.resolve(ports.sendRaw(action.json)).catch((error: unknown) =>

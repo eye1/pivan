@@ -1,4 +1,5 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
+import type { PiCompactionOutcome } from "../../../shared/pi";
 import {
   startCompactHydration,
   succeedCompactHydration,
@@ -733,50 +734,47 @@ export const piRpcSlice = createSlice({
       });
     },
 
-    compactionEnded(
-      state,
-      action: PayloadAction<{
-        sessionId: string;
-        reason: string;
-        aborted?: boolean;
-        willRetry?: boolean;
-        errorMessage?: string;
-      }>,
-    ) {
-      const { sessionId: sid, reason, aborted, willRetry, errorMessage } = action.payload;
+    compactionEnded(state, action: PayloadAction<PiCompactionOutcome>) {
+      const {
+        sessionId: sid,
+        reason,
+        aborted,
+        willRetry,
+        errorMessage,
+        outcomeUnknown,
+      } = action.payload;
       const session = state.sessions[sid];
       if (!session) return;
       if (session.liveResponse) session.liveResponse.compacting = false;
       observeTiming(session, "wait");
 
+      const label = reason === "manual" ? "Compaction" : "Auto-compaction";
       if (errorMessage) {
-        session.error = errorMessage;
+        session.error = sanitizePiDiagnostic(errorMessage);
         // Compaction failure is diagnostic until Pi's authoritative settlement.
         session.status = session.isRunning ? "running" : "error";
-        addActivity(session, { type: "status", status: `error: ${errorMessage}`, ts: Date.now() });
-        return;
-      }
-
-      if (aborted) {
-        session.liveResponse = undefined;
-        session.status = "idle";
-        session.isRunning = false;
-        observeTiming(session, null, Date.now(), { type: "start", questionId: null });
         addActivity(session, {
           type: "status",
-          status: reason === "manual" ? "Compaction cancelled" : "Auto-compaction cancelled",
+          status: `${label} failed: ${session.error}`,
           ts: Date.now(),
         });
         return;
       }
 
-      session.status = "running";
-      session.isRunning = true;
+      if (aborted) {
+        addActivity(session, {
+          type: "status",
+          status: `${label} cancelled${willRetry ? "; continuing…" : ""}`,
+          ts: Date.now(),
+        });
+        return;
+      }
+
       addActivity(session, {
         type: "status",
-        status: willRetry
-          ? "Compaction complete; retrying..."
-          : "Compaction complete; awaiting Pi settlement",
+        status: outcomeUnknown
+          ? `${label} ended; result unavailable${willRetry ? "; continuing…" : ""}`
+          : `${reason === "manual" ? "Context compacted" : "Context auto-compacted"}${willRetry ? "; continuing…" : ""}`,
         ts: Date.now(),
       });
     },

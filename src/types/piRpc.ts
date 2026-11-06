@@ -76,11 +76,13 @@ export interface PiRpcQuestionPayload {
 
 export interface PiRpcCompactionStartPayload {
   sessionId: string;
+  recoverySequence?: number;
   reason: string;
 }
 
 export interface PiRpcCompactionEndPayload {
   sessionId: string;
+  recoverySequence?: number;
   reason: string;
   result?: unknown;
   aborted?: boolean;

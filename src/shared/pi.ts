@@ -11,6 +11,43 @@ export type PiCommandAction =
   | { type: "send-prompt" }
   | { type: "ignore" };
 
+export interface PiCompactionOutcome {
+  sessionId: string;
+  reason: string;
+  aborted?: boolean;
+  willRetry?: boolean;
+  errorMessage?: string;
+  outcomeUnknown?: boolean;
+}
+
+/** Bounded, panel-lifetime IO correlation, never rendered session state. */
+export function createCompactionRequestTracker() {
+  let pending: { requestId: string; completed: boolean } | null = null;
+  return {
+    requested(requestId: string) {
+      pending = { requestId, completed: false };
+    },
+    outcomeReceived() {
+      if (pending) pending.completed = true;
+    },
+    takeResponse(requestId: unknown): "pending" | "completed" | null {
+      if (!pending || pending.requestId !== requestId) return null;
+      const result = pending.completed ? "completed" : "pending";
+      pending = null;
+      return result;
+    },
+    failed(requestId: string) {
+      if (!pending || pending.requestId !== requestId || pending.completed) return false;
+      pending = null;
+      return true;
+    },
+    clear() {
+      pending = null;
+    },
+  };
+}
+export type CompactionRequestTracker = ReturnType<typeof createCompactionRequestTracker>;
+
 export function routePiCommand(text: string): PiCommandAction | null {
   if (!text.startsWith("/")) return null;
   const parts = text.slice(1).split(/\s+/);

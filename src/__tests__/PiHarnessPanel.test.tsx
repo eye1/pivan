@@ -1694,7 +1694,9 @@ describe("PiHarnessPanel — status bar", () => {
     fireEvent.change(textarea, { target: { value: "/compact" } });
     fireEvent.click(sendButton);
 
-    expect(mockSendRaw).toHaveBeenCalledWith("s1", JSON.stringify({ type: "compact" }));
+    const compactRequest = JSON.parse(mockSendRaw.mock.calls.at(-1)![1]);
+    expect(compactRequest).toEqual({ type: "compact", id: expect.any(String) });
+    expect(mockSendRaw.mock.calls.at(-1)![0]).toBe("s1");
     expect(screen.getByRole("status").textContent).toContain("Compacting context...");
     expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
   });

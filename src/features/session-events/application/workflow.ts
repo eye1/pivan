@@ -1,4 +1,5 @@
 import { createPiRpcEventRouter } from "./router";
+import { piRpcResponseErrorMessage } from "./response";
 import type { RecoveryEffectsFence } from "../../../shared/piRecovery";
 import { guardJobObserver } from "../../../shared/schedulerObservations";
 import {
@@ -11,7 +12,7 @@ import { TURN_DONE_GIT_SYNC_RETRY_DELAY_MS } from "../domain/routing";
 type SessionEventRouter = ReturnType<typeof createPiRpcEventRouter>;
 export type SessionEventSource = {
   [K in keyof SessionEventRouter]: (
-    handler: SessionEventRouter[K],
+    handler: (...args: Parameters<SessionEventRouter[K]>) => void,
     sessionId: string,
   ) => Promise<() => void>;
 } & {
@@ -156,18 +157,23 @@ export function createSessionEventWorkflow(
     listeners.splice(0).forEach((unlisten) => unlisten());
   };
 
-  livenessInterval = clock.interval(() => {
+  const probeInactivity = (manualCompaction = false) => {
     if (cancelled || !state.turnActive || pendingProbe || probeAttempts >= QUIET_STATE_MAX_ATTEMPTS)
       return;
     const now = clock.now();
-    if (now - lastProgressAt < QUIET_RUN_RECONCILE_AFTER_MS || now < nextProbeAt) return;
+    if (
+      !manualCompaction &&
+      (now - lastProgressAt < QUIET_RUN_RECONCILE_AFTER_MS || now < nextProbeAt)
+    )
+      return;
     probeAttempts += 1;
-    facts.statusReceived({
-      sessionId: sid,
-      status:
-        "Pi is quiet; checking RPC state. If it stays unresponsive, use Ctrl+C or Escape for manual recovery.",
-      running: true,
-    });
+    if (!manualCompaction)
+      facts.statusReceived({
+        sessionId: sid,
+        status:
+          "Pi is quiet; checking RPC state. If it stays unresponsive, use Ctrl+C or Escape for manual recovery.",
+        running: true,
+      });
     livenessObserver?.active(true);
     probeAttempt = livenessObserver?.start() ?? null;
     try {
@@ -188,7 +194,8 @@ export function createSessionEventWorkflow(
     } catch {
       failProbe();
     }
-  }, QUIET_RUN_RECONCILE_INTERVAL_MS);
+  };
+  livenessInterval = clock.interval(() => probeInactivity(), QUIET_RUN_RECONCILE_INTERVAL_MS);
 
   const runGitSync = (phase: "start" | "turn-done") => {
     if (!effects.gitEnabled()) return;
@@ -349,7 +356,36 @@ export function createSessionEventWorkflow(
       : "inactive";
   };
 
+  const handleCompactionEnd = (payload: Parameters<typeof router.handleCompactionEnd>[0]) => {
+    if (!router.handleCompactionEnd(payload)) return;
+    markProgress();
+    compactSettlementPending = !payload.willRetry;
+    if (payload.reason === "manual") {
+      context.compactionRequests?.outcomeReceived();
+      if (!payload.willRetry && !questionPending && executingTools.size === 0)
+        probeInactivity(true);
+    }
+  };
+
   const handleResponseWithLiveness = (payload: Parameters<typeof router.handleResponse>[0]) => {
+    if (payload.command === "compact") {
+      if (state.usageDisconnected || typeof payload.success !== "boolean") return;
+      const receipt = context.compactionRequests?.takeResponse(payload.responseId);
+      if (receipt === "pending") {
+        // Response-only compatibility: a matching request may finish its own
+        // operation, never independently observed newer/automatic work.
+        if (!state.turnActive) router.handleCompactionStart({ sessionId: sid, reason: "manual" });
+        if (state.compactionReason === "manual")
+          handleCompactionEnd({
+            sessionId: sid,
+            reason: "manual",
+            result: payload.success === true ? payload.data : undefined,
+            errorMessage:
+              payload.success === false ? piRpcResponseErrorMessage(payload) : undefined,
+          });
+      }
+      return;
+    }
     const probe = pendingProbe;
     // Ordinary/stale metadata still projects normally, but never owns quiet time or settlement.
     router.handleResponse(payload);
@@ -406,7 +442,10 @@ export function createSessionEventWorkflow(
       const wasActive = state.turnActive;
       handle(payload);
       livenessObserver?.active(state.turnActive);
-      if (wasActive && !state.turnActive) resetRunSafety();
+      if (wasActive && !state.turnActive) {
+        context.compactionRequests?.clear();
+        resetRunSafety();
+      }
     }, sid);
     if (cancelled) unlisten();
     else listeners.push(unlisten);
@@ -416,7 +455,14 @@ export function createSessionEventWorkflow(
     await register(source.handleResponse, handleResponseWithLiveness, { response: true });
     if (cancelled) return;
     onResponseListenerReady();
-    await register(source.handleStatus, router.handleStatus, { activity: false });
+    await register(
+      source.handleStatus,
+      (payload) => {
+        if (payload.status === "disconnected") context.compactionRequests?.clear();
+        router.handleStatus(payload);
+      },
+      { activity: false },
+    );
     await register(source.handleText, enqueueText, { buffered: true });
     await register(source.handleThinking, enqueueThinking, { buffered: true });
     await register(source.handleThinkingEnd, router.handleThinkingEnd);
@@ -436,7 +482,10 @@ export function createSessionEventWorkflow(
       questionPending = true;
       router.handleQuestion(payload);
     });
-    await register(source.handleDone, router.handleDone);
+    await register(source.handleDone, (payload) => {
+      context.compactionRequests?.clear();
+      router.handleDone(payload);
+    });
     await register(source.handleAgentStart, router.handleAgentStart);
     await register(source.handleAgentEnd, router.handleAgentEnd);
     await register(source.handleToolOutputUpdate, (payload) => {
@@ -465,12 +514,18 @@ export function createSessionEventWorkflow(
       },
       { buffered: true, activity: false },
     );
-    await register(source.handleCompactionStart, router.handleCompactionStart);
-    await register(source.handleCompactionEnd, (payload) => {
-      router.handleCompactionEnd(payload);
-      compactSettlementPending = !payload.aborted && !payload.willRetry && !payload.errorMessage;
+    await register(
+      source.handleCompactionStart,
+      (payload) => {
+        if (router.handleCompactionStart(payload)) markProgress();
+      },
+      { activity: false },
+    );
+    await register(source.handleCompactionEnd, handleCompactionEnd, { activity: false });
+    await register(source.handleError, (payload) => {
+      if (!payload.isContextOverflow) context.compactionRequests?.clear();
+      router.handleError(payload);
     });
-    await register(source.handleError, router.handleError);
     await register(source.handleWorkspaceCommands, router.handleWorkspaceCommands, {
       activity: false,
     });
@@ -492,6 +547,7 @@ export function createSessionEventWorkflow(
       receiptFence = recovered.receiptFence;
       state.turnActive = recovered.running;
       state.compactionActive = recovered.compacting;
+      state.compactionReason = null; // Recovery snapshot does not identify manual versus automatic.
       questionPending = recovered.questionPending;
       recovered.executingTools.forEach((id) => executingTools.add(id));
       recovered.release();
@@ -515,6 +571,7 @@ export function createSessionEventWorkflow(
   const dispose = () => {
     flushBufferedStreams();
     cancelled = true;
+    context.compactionRequests?.clear();
     resetRunSafety();
     livenessObserver?.dispose();
     if (delayedGitSyncRetry !== null) {

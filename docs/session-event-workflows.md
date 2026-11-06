@@ -57,6 +57,23 @@ alone are nonterminal. Terminal events and disposal clear probe timers and safet
 state; late replies/send failures never affect newer work. There is no automatic
 abort, reconnect, prompt replay or model request. Git flush retry stays 150ms.
 
+Manual composer compaction uses one panel-lifetime request ID/completed-bit tracker
+for IO correlation, not rendered session state. A matching response and its end
+event publish one concise outcome; uncorrelated replies cannot clear a newer episode.
+Current native `recoverySequence` fences reject stale/duplicate compaction receipts;
+legacy unsequenced events require a current matching start/end. Automatic exhausted
+overflow recovery may report a sequenced failure without a new start. Missing result
+metadata is visible as unavailable, never fabricated success. Start/progress chatter
+stays filtered, while compacted/cancelled/failed outcomes remain in the transcript.
+
+Manual end (including failure/cancel) promptly requests the same bounded correlated
+inactivity check instead of waiting for the quiet interval. Tools, questions, retry,
+new activity and complete active snapshots still exclude settlement. Compaction
+cancellation is not a run-terminal fact; automatic retry remains Running. Normal
+settlement, statistics and turn-done Git effects remain deduplicated. Disconnect,
+disposal and authoritative settlement discard request correlation. This is frontend
+reconciliation, not an extra compact request, provider retry or installed-app proof.
+
 T1571 removes the receipt/readiness interval and its Scheduler producer. A private native
 channel-directory owner emits `pi-rpc:publication-available` hints (session identity and
 availability only), never receipts or Start permission. The listener is installed before

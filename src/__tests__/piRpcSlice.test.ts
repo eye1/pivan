@@ -1071,8 +1071,34 @@ describe("piRpcSlice — compaction lifecycle", () => {
     expect(state.sessions["s1"].status).toBe("running");
     expect(state.sessions["s1"].isRunning).toBe(true);
     expect((state.sessions["s1"].activityLog[0] as { status: string }).status).toBe(
-      "Compaction complete; retrying...",
+      "Context auto-compacted; continuing…",
     );
+  });
+
+  it.each(["manual", "threshold", "overflow"])(
+    "keeps %s cancellation nonterminal until authoritative settlement",
+    (reason) => {
+      let state = withSession({ s1: { ...emptySession(), status: "running", isRunning: true } });
+      state = reduce(state, compactionStarted({ sessionId: "s1", reason }));
+      state = reduce(state, compactionEnded({ sessionId: "s1", reason, aborted: true }));
+      expect(state.sessions.s1.isRunning).toBe(true);
+      expect(state.sessions.s1.status).toBe("running");
+      expect(state.sessions.s1.liveResponse?.compacting).toBe(false);
+      state = reduce(state, turnIdle("s1"));
+      expect(state.sessions.s1.isRunning).toBe(false);
+    },
+  );
+
+  it("does not revive an idle run or claim success from a missing result", () => {
+    let state = withSession({ s1: { ...emptySession(), status: "idle", isRunning: false } });
+    state = reduce(
+      state,
+      compactionEnded({ sessionId: "s1", reason: "manual", outcomeUnknown: true }),
+    );
+    expect(state.sessions.s1.isRunning).toBe(false);
+    expect(state.sessions.s1.activityLog.at(-1)).toMatchObject({
+      status: "Compaction ended; result unavailable",
+    });
   });
 
   it("shows compaction failure without settling before the authoritative boundary", () => {

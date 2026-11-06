@@ -110,6 +110,8 @@ export function createSessionRoutingState(memory = createSessionEventMemory()) {
     turnIdleSettled: false,
     pendingKanbanCostRefresh: false,
     compactionActive: false,
+    compactionReason: null as string | null,
+    lastCompactionSequence: -1,
     usageIdentity: null as { id: string | null; path: string | null } | null,
     usageDisconnected: false,
     contextIdentityPending: false,
@@ -123,6 +125,7 @@ export interface SessionEventContext {
   };
   sessionId: string;
   cockpitSessionId: number | null;
+  compactionRequests?: import("../../../shared/pi").CompactionRequestTracker;
   takePromptPreview(): string | null;
   facts: SessionFacts;
   present(fact: SessionPresentation): void;

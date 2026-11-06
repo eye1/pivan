@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import type { AppDispatch } from "../store/store";
-import { mergeCommands } from "../shared/pi";
+import { mergeCommands, type CompactionRequestTracker } from "../shared/pi";
 import { sessionRecovery } from "../app/frontendRecovery";
 import { recoveredEffectsFence } from "../app/recoveryIdentity";
 import {
@@ -29,6 +29,7 @@ export function usePiRpcEvents(
   setters: PiRpcEventSetters,
   workspaceRoot?: string | null,
   onResponseListenerReady?: () => void,
+  compactionRequests?: CompactionRequestTracker,
 ) {
   const memory = useRef(createSessionEventMemory());
   /** Command sources as explicit state so merge is deterministic regardless of event order. */
@@ -84,6 +85,7 @@ export function usePiRpcEvents(
         cockpitSessionId,
         workspaceRoot,
         pendingPromptPreviewRef,
+        compactionRequests,
         dispatch,
         setters,
         setRpcCommands,
@@ -97,5 +99,13 @@ export function usePiRpcEvents(
       recoveredEffectsFence(sessionId),
     );
     return workflow.dispose;
-  }, [sessionId, cockpitSessionId, pendingPromptPreviewRef, dispatch, setters, workspaceRoot]);
+  }, [
+    sessionId,
+    cockpitSessionId,
+    pendingPromptPreviewRef,
+    compactionRequests,
+    dispatch,
+    setters,
+    workspaceRoot,
+  ]);
 }

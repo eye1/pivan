@@ -323,6 +323,24 @@ describe("ActivityFeed", () => {
     expect(screen.getByText("working output")).toBeTruthy();
     expect(screen.getByLabelText("Tool route: streaming arguments")).toBeTruthy();
   });
+  it.each([
+    "Context compacted",
+    "Context auto-compacted; continuing…",
+    "Compaction cancelled",
+    "Auto-compaction cancelled; continuing…",
+    "Compaction failed: provider unavailable",
+    "Auto-compaction failed: no model",
+    "Compaction ended; result unavailable",
+  ])("renders meaningful compaction outcome without start chatter: %s", (status) => {
+    const view = renderFeed([
+      { type: "status", status: "Compacting context...", ts: 1 },
+      { type: "status", status, ts: 2 },
+      { type: "compact", id: "old-outcome", originalType: "status", title: status, ts: 3 },
+    ]);
+    expect(view.container.textContent).not.toContain("Compacting context...");
+    expect(screen.getAllByText(status)).toHaveLength(2);
+  });
+
   it("classifies routine and actionable status activity conservatively", () => {
     const statuses = [
       "",
