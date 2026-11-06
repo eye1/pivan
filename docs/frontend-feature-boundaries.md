@@ -102,7 +102,7 @@ confirmation, auth distinctions and single form-state ownership remain unchanged
 
 [Monitoring workflows](monitoring-workflows.md) owns separate framework-free local
 and remote subscription lifetimes, pure diagnostic/view projections and existing
-state/UI adapters. Shared wire contracts preserve native transport; public repair
+state/UI adapters. Remote lifetime follows selected workspace, not historical task requests; versioned branch health and finite checked results replace task alarm counts. Shared wire contracts preserve native transport with explicit incompatible-participant refusal; public repair
 builders feed session-launch without moving launch authority or creating a cycle.
 Connected snapshot/recovery/disposal stories and production-adapter fixtures retain
 behavior and distinguish frontend history callbacks from native persistence.

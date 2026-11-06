@@ -99,6 +99,10 @@ impl Identity {
         Ok(())
     }
 
+    fn text_filename(&self) -> String {
+        self.filename().replace(".json", ".text.json")
+    }
+
     pub(super) fn filename(&self) -> String {
         let mut hash = Sha256::new();
         for field in [&self.transcript, &self.workspace, &self.header_id] {
@@ -118,14 +122,32 @@ struct Envelope {
     statistics: SavedStatistics,
 }
 fn load(root: &Path, identity: &Identity) -> Result<Option<SavedStatistics>, String> {
-    let path = root.join(identity.filename());
+    load_file(root, identity, false)
+}
+
+fn load_file(
+    root: &Path,
+    identity: &Identity,
+    legacy: bool,
+) -> Result<Option<SavedStatistics>, String> {
+    let path = root.join(if legacy {
+        identity.filename()
+    } else {
+        identity.text_filename()
+    });
     let file = match OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
         .open(path)
     {
         Ok(file) => file,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return if legacy {
+                Ok(None)
+            } else {
+                load_file(root, identity, true)
+            }
+        }
         Err(_) => return Err("Numeric snapshot unavailable".into()),
     };
     if !file.metadata().is_ok_and(|m| m.is_file()) {
@@ -138,8 +160,23 @@ fn load(root: &Path, identity: &Identity) -> Result<Option<SavedStatistics>, Str
     if bytes.len() as u64 > MAX_BYTES {
         return Err("Oversized numeric snapshot".into());
     }
-    let saved: Envelope = serde_json::from_slice(&bytes).map_err(|_| "Invalid numeric snapshot")?;
-    if !matches!(saved.schema_version, 1 | 2)
+    let value: Value = serde_json::from_slice(&bytes).map_err(|_| "Invalid numeric snapshot")?;
+    if legacy
+        && (value["statistics"]["summary"].get("text").is_some()
+            || value["statistics"]["records"]
+                .as_array()
+                .is_some_and(|records| records.iter().any(|r| r.get("text").is_some())))
+    {
+        return Err("Text facts in legacy snapshot".into());
+    }
+    let saved: Envelope = serde_json::from_value(value).map_err(|_| "Invalid numeric snapshot")?;
+    if (if legacy {
+        !matches!(saved.schema_version, 1 | 2)
+    } else {
+        saved.schema_version != 3
+    }) || (legacy
+        && (saved.statistics.summary.text != Default::default()
+            || saved.statistics.records.iter().any(|r| r.text.is_some())))
         || (saved.schema_version == 1
             && (saved.statistics.summary.answer != Default::default()
                 || saved.statistics.records.iter().any(|r| r.answer.is_some())))
@@ -170,7 +207,7 @@ fn save(
     }
     fs::create_dir_all(root).map_err(|_| "Metadata directory unavailable")?;
     let bytes = serde_json::to_vec(&Envelope {
-        schema_version: 2,
+        schema_version: 3,
         identity: identity.clone(),
         revision: revision.max(1),
         statistics,
@@ -184,7 +221,7 @@ fn save(
     file.write_all(&bytes)
         .and_then(|_| file.as_file().sync_all())
         .map_err(|_| "Snapshot write failed")?;
-    file.persist(root.join(identity.filename()))
+    file.persist(root.join(identity.text_filename()))
         .map_err(|_| "Snapshot replacement failed")?;
     Ok(())
 }
@@ -545,7 +582,7 @@ mod tests {
         assert_eq!(load(&root, &identity).unwrap().unwrap().summary.calls, 1);
         assert!(load(&root, &other).unwrap().is_none());
         assert_eq!(fs::read(&path).unwrap(), bytes);
-        let file = root.join(identity.filename());
+        let file = root.join(identity.text_filename());
         let mut envelope: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
         envelope["schemaVersion"] = serde_json::json!(99);
         fs::write(&file, serde_json::to_vec(&envelope).unwrap()).unwrap();
@@ -592,6 +629,10 @@ mod tests {
                 output_ms: 3000,
                 output_tokens: Some(60.0),
             }),
+            text: Some(pivan_domain::pi_live::call_statistics::TextOutput {
+                output_ms: 4000,
+                output_tokens: Some(20.0),
+            }),
         });
         save(&root, &identity, 1, old.saved()).unwrap();
         let (sender, receiver) = std::sync::mpsc::channel();
@@ -606,7 +647,7 @@ mod tests {
         let state = serde_json::json!({"type":"response","command":"get_state","success":true,"data":{"sessionFile":path}});
         runtime.observe(&state);
         let early = wait_for(&receiver, |s| s.call_statistics.restored);
-        let bytes = fs::read(root.join(identity.filename())).unwrap();
+        let bytes = fs::read(root.join(identity.text_filename())).unwrap();
         runtime.observe(&state);
         let current = wait_for(&receiver, |s| s.sequence > early.sequence);
         assert_eq!(
@@ -619,7 +660,12 @@ mod tests {
             60.0
         );
         assert_eq!(current.call_statistics.summary.answer.output_ms_sum, 3000.0);
-        assert_eq!(fs::read(root.join(identity.filename())).unwrap(), bytes);
+        assert_eq!(current.call_statistics.summary.text.output_tokens_sum, 20.0);
+        assert_eq!(current.call_statistics.summary.text.output_ms_sum, 4000.0);
+        assert_eq!(
+            fs::read(root.join(identity.text_filename())).unwrap(),
+            bytes
+        );
     }
 
     #[test]
@@ -755,6 +801,90 @@ mod tests {
         assert_eq!(state.receipt.measurements.statistics.revision, revision);
         drop(state);
         drop(runtime);
+    }
+
+    #[test]
+    fn legacy_bytes_and_evicted_scalars_survive_prospective_text_save() {
+        use pivan_domain::pi_live::call_statistics::{
+            Answer, Key, Outcome, Record, Statistics, TextOutput,
+        };
+        for version in [1, 2] {
+            let temp = tempfile::tempdir().unwrap();
+            let (_, identity) = session(temp.path(), "legacy");
+            let root = temp.path().join("metadata");
+            fs::create_dir(&root).unwrap();
+            let mut old = Statistics::default();
+            for attempt in 1..=250 {
+                old.start();
+                old.finish(Record {
+                    key: Key {
+                        generation: 1,
+                        attempt,
+                    },
+                    outcome: Outcome::Completed,
+                    duration_ms: Some(1000),
+                    first_ms: Some(200),
+                    output_tokens: Some(999.0),
+                    answer: (version == 2).then_some(Answer {
+                        first_ms: Some(200),
+                        output_ms: 800,
+                        output_tokens: Some(99.0),
+                    }),
+                    text: None,
+                });
+            }
+            let mut value = serde_json::to_value(Envelope {
+                schema_version: version,
+                identity: identity.clone(),
+                revision: 1,
+                statistics: old.saved(),
+            })
+            .unwrap();
+            value["statistics"]["summary"]
+                .as_object_mut()
+                .unwrap()
+                .remove("text");
+            let bytes = serde_json::to_vec(&value).unwrap();
+            fs::write(root.join(identity.filename()), &bytes).unwrap();
+            let saved = load(&root, &identity).unwrap().unwrap();
+            assert_eq!(saved.summary.calls, 250);
+            assert_eq!(saved.summary.text.rate_measured_count, 0);
+            assert_eq!(saved.summary.output_tokens_sum, 249750.0);
+            let mut current = Statistics::default();
+            assert!(current.restore(saved));
+            current.start();
+            current.finish(Record {
+                key: Key {
+                    generation: 2,
+                    attempt: 1,
+                },
+                outcome: Outcome::Completed,
+                duration_ms: Some(401),
+                first_ms: Some(350),
+                output_tokens: None,
+                answer: Some(Answer {
+                    first_ms: Some(350),
+                    output_ms: 0,
+                    output_tokens: None,
+                }),
+                text: Some(TextOutput {
+                    output_ms: 300,
+                    output_tokens: Some(6.0),
+                }),
+            });
+            save(&root, &identity, 2, current.saved()).unwrap();
+            let restored = load(&root, &identity).unwrap().unwrap();
+            assert_eq!(restored.summary.calls, 251);
+            assert_eq!(restored.summary.text.output_tokens_sum, 6.0);
+            assert_eq!(restored.summary.text.output_ms_sum, 300.0);
+            assert_eq!(
+                restored.summary.answer.output_tokens_sum,
+                if version == 2 { 24750.0 } else { 0.0 }
+            );
+            assert_eq!(fs::read(root.join(identity.filename())).unwrap(), bytes);
+            fs::write(root.join(identity.text_filename()), b"corrupt prospective").unwrap();
+            assert!(load(&root, &identity).is_err()); // never hide corruption with legacy fallback
+        }
     }
 
     #[test]

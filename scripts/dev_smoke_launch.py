@@ -172,14 +172,18 @@ def source_harness_probe(env: dict[str, str]) -> dict:
             "probe": {"status": "passed", "version": version, "appCapabilities": True}}
 
 
-def install_source_harness(run: Path, selection: dict, env: dict[str, str], *, repair_fixture=False) -> None:
+def install_source_harness(run: Path, selection: dict, env: dict[str, str], *, repair_fixture=False, branch_health_fixture=False) -> None:
     adapter = run / "bin/pivan-harness"
     dispatch = run / "bin/source-harness.py"
     marker = run / "harness-invocation.json"
     selection.update(adapter=str(adapter), invocationMarker=str(marker))
     entry = selection["cli"]
-    if repair_fixture:
-        entry = str(REPO / "tools/pivan-harness/tests/fixtures/remote_ci_repair_app.py")
+    if repair_fixture or branch_health_fixture:
+        filename = "protected_branch_native.py" if branch_health_fixture else "remote_ci_repair_app.py"
+        provider = REPO / "tools/pivan-harness/tests/fixtures" / filename
+        if not provider.is_file() or not inside(provider.resolve(), REPO.resolve()):
+            raise ValueError("source provider fixture missing or redirected; no live fallback")
+        entry = str(provider)
         selection["providerFixture"] = entry
     # Fixed-size last-dispatch evidence, not an argv/payload audit. exec preserves
     # stdin, output, signals and exit status, including the native parent stream.
@@ -424,9 +428,18 @@ def start_admitted(args, target: Path | None, build_fd: int) -> int:
         env["PIVAN_DEV_PRESENT_WINDOW"] = "1"
     rpc_driver = None
     fixture_name = getattr(args, "rpc_fixture", None)
+    branch_fixture = getattr(args, "branch_health_fixture", False)
+    if branch_fixture and (not args.source_harness or fixture_name is not None
+            or (fixture / "AGENTS.md").read_text() != "# Disposable protected-branch fixture\n"):
+        raise ValueError("branch-health requires its disposable fixture and --source-harness, without a Pi fixture")
+    if branch_fixture:
+        provider = REPO / "tools/pivan-harness/tests/fixtures/protected_branch_native.py"
+        if not provider.is_file() or not inside(provider.resolve(), REPO.resolve()):
+            raise ValueError("source provider fixture missing or redirected; no live fallback")
     if fixture_name is not None:
         drivers = {
             "pi-fidelity": ("pi_fidelity_rpc_driver.py", "# Disposable Pi fidelity smoke\n"),
+            "pi-measurement": ("pi_error_rpc_driver.py", "# Disposable Pi error smoke workspace\n"),
             "simple-kanban": ("simple_kanban_rpc_driver.py", "# Disposable simple Kanban rollback smoke\n"),
             "operator-messages": ("operator_messages_rpc_driver.py", "# Disposable operator-message count smoke\n"),
             "guided-prompt-capture": ("guided_prompt_capture_rpc_driver.py", "# Disposable guided-prompt capture workspace\n"),
@@ -436,7 +449,8 @@ def start_admitted(args, target: Path | None, build_fd: int) -> int:
             "task-create-session": ("task_create_session_rpc_driver.py", "# Disposable task-created smoke workspace\n"),
         }
         driver, marker = drivers[fixture_name]
-        rpc_driver = REPO / "tools/pivan-harness/tests/fixtures" / driver
+        driver_root = "src-tauri/test-fixtures" if fixture_name == "pi-measurement" else "tools/pivan-harness/tests/fixtures"
+        rpc_driver = REPO / driver_root / driver
         if (not args.source_harness or not rpc_driver.is_file()
                 or not inside(rpc_driver.resolve(), REPO.resolve())
                 or (fixture / "AGENTS.md").read_text() != marker):
@@ -458,7 +472,7 @@ def start_admitted(args, target: Path | None, build_fd: int) -> int:
     (run / "bin/python3").symlink_to(sys.executable)
     env["PATH"] = str(run / "bin") + os.pathsep + env["PATH"]
     if harness is not None:
-        install_source_harness(run, harness, env, repair_fixture=fixture_name == "remote-ci-repair")
+        install_source_harness(run, harness, env, repair_fixture=fixture_name == "remote-ci-repair", branch_health_fixture=branch_fixture)
     if fixture_name == "remote-ci-repair":
         subprocess.run([str(Path(sys.executable).resolve()), "-B", str(REPO / "tools/pivan-harness/tests/fixtures/remote_ci_repair_app.py"),
                         "--environment", str(run), str(fixture)], check=True, env=env, cwd=REPO)
@@ -526,8 +540,9 @@ def main() -> int:
         launch.add_argument("--" + name, required=True)
     launch.add_argument("--task-path", help="explicit managed task identity; resolve evidence/disposable with source tooling")
     launch.add_argument("--source-harness", action="store_true", help="use and probe only this checkout's source harness (no installed fallback)")
+    launch.add_argument("--branch-health-fixture", action="store_true", help="explicit protected-branch provider fixture; requires marked workspace/source harness and starts no Pi worker")
     launch.add_argument("--present-window", action="store_true", help="opt in to visible/focused dev startup without always-on-top; readiness is not a live-smoke pass")
-    launch.add_argument("--rpc-fixture", choices=("pi-fidelity", "simple-kanban", "operator-messages", "guided-prompt-capture", "task-created", "task-ready", "task-create-session", "remote-ci-repair"), help="explicit disposable provider-free fixture; never inherited")
+    launch.add_argument("--rpc-fixture", choices=("pi-fidelity", "pi-measurement", "simple-kanban", "operator-messages", "guided-prompt-capture", "task-created", "task-ready", "task-create-session", "remote-ci-repair"), help="explicit disposable provider-free fixture; never inherited")
     launch.add_argument("--port", type=int, required=True)
     launch.add_argument("--hmr-port", type=int)
     launch.add_argument("--bridge-port", type=int, required=True)

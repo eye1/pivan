@@ -373,6 +373,7 @@
         "src/features/monitoring/application/localMonitor.ts",
         "src/features/monitoring/application/remoteMonitor.ts",
         "src/features/monitoring/domain/ciMonitor.ts",
+        "src/features/monitoring/domain/branchHealth.ts",
         "src/features/monitoring/domain/localCiHistoryPolicy.ts",
         "src/features/monitoring/domain/localHarnessCheckDiagnostics.ts",
         "src/features/monitoring/domain/localHarnessCheckSummary.ts",
@@ -769,7 +770,7 @@
       "monitoring"
     ],
     "preferences": ["session-interaction", "git", "onboarding"],
-    "kanban": ["session-interaction", "session-launch", "workspace", "editor", "git"],
+    "kanban": ["session-interaction", "session-launch", "workspace", "editor", "git", "monitoring"],
     "session-interaction": ["editor"],
     "editor": [],
     "session-launch": ["session-interaction", "editor", "monitoring"],

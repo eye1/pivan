@@ -75,6 +75,18 @@ def registration_result(output, pr, task, repo_path):
     require(isinstance(metadata, dict), "invalid Kanban metadata")
     registrar = load_sibling("rh-kanban-remote-ci")
     owner, name = registrar.repository_from_pr_url(pr["url"])
+    if result.get("monitoring") == "protected-branches":
+        from branch_health_store import Store
+        require(result.get("schemaVersion") == 1 and result.get("repository") == f"{owner}/{name}".lower(),
+                "unsupported branch-health enrollment receipt")
+        state = Store(kanban.resolve().parents[3]).load()
+        association = state["tasks"].get(result.get("associationId"))
+        require(isinstance(association, dict) and association.get("taskPath") == str(kanban.parent.resolve())
+                and association.get("pr") == pr["number"] and association.get("prUrl") == pr["url"]
+                and association.get("base") == pr["baseRefName"]
+                and association.get("repository") == f"{owner}/{name}".lower(),
+                "missing or mismatched durable repository enrollment")
+        return None
     if result.get("skipped") is True:
         require(result.get("reason") == NON_ENROLLED_REASON and result.get("changed") is False
                 and result.get("repository") == f"{owner}/{name}" and "requestId" not in result,

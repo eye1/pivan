@@ -3,27 +3,8 @@ import type { MonitorWorkspace } from "./workspaceInput";
 
 export const ACTIVE_REMOTE_CI_MONITOR_INTERVAL_MS = 60 * 1000;
 
-export function remoteCiActiveRequestKey(workspace: MonitorWorkspace | null | undefined): string {
-  if (!workspace) return "";
-
-  return workspace.epics
-    .flatMap((epic) => epic.tasks)
-    .flatMap((task) => task.kanban?.remoteCi?.activeRequests ?? [])
-    .map((request) =>
-      [
-        request.requestId,
-        request.taskId,
-        request.repository.owner,
-        request.repository.name,
-        request.workflow.id ?? request.workflow.path ?? request.workflow.name ?? "workflow",
-        request.kind,
-        request.targetRef,
-        request.requiredSha,
-        request.state,
-      ].join(":"),
-    )
-    .sort()
-    .join("|");
+export function remoteCiWorkspaceKey(workspace: MonitorWorkspace | null | undefined): string {
+  return workspace?.root ?? "";
 }
 
 export function createRemoteCiIdleSnapshot(
@@ -33,8 +14,8 @@ export function createRemoteCiIdleSnapshot(
   return {
     checkedAt,
     workspaceRoot,
-    state: "passed",
-    summary: "Remote CI hygiene idle: no active task-linked remote CI requests.",
+    state: "unknown",
+    summary: "No protected-branch CI observation yet.",
     active: 0,
     resolved: 0,
     failed: 0,

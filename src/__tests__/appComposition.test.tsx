@@ -318,8 +318,8 @@ it("connects the actual shell, settings and lifecycle without replacing feature 
   ]) {
     expect(native.listeners.get(event)?.size, event).toBe(1);
   }
-  // No remote request exists in this fixture: the real remote workflow stays idle.
-  expect(native.listeners.get("remote-ci-monitor:snapshot")?.size ?? 0).toBe(0);
+  // Selected-workspace observation discovers enrollment independently of old task requests.
+  expect(native.listeners.get("remote-ci-monitor:snapshot")?.size ?? 0).toBe(1);
   fireEvent.click(screen.getByRole("button", { name: /Reset workspace/i }));
   fireEvent.click(screen.getByRole("button", { name: /^Cancel$/i }));
   expect(

@@ -15,8 +15,9 @@ fn observation_without_delegations_never_requests_merge() {
     };
     let result = observe_only(&mut effects).unwrap();
     let raw: Value = serde_json::from_slice(&result.stdout).unwrap();
-    assert_eq!(raw["changed"], 1);
-    assert_eq!(raw["resolved"], 1);
+    assert!(raw.get("changed").is_none());
+    assert!(raw.get("resolved").is_none());
+    assert_eq!(raw["items"][0]["resolved"], 1);
 }
 #[test]
 fn legacy_delegations_are_ignored_without_an_executor_capability() {
@@ -26,8 +27,8 @@ fn legacy_delegations_are_ignored_without_an_executor_capability() {
     };
     let result = observe_only(&mut effects).unwrap();
     let raw: Value = serde_json::from_slice(&result.stdout).unwrap();
-    assert_eq!(raw["resolved"], 1);
-    assert_eq!(raw["changed"], 1);
+    assert!(raw.get("resolved").is_none());
+    assert_eq!(raw["items"][0]["changed"], true);
     assert!(raw.get("delegations").is_none());
 }
 #[test]
@@ -38,7 +39,7 @@ fn malformed_legacy_identities_cannot_create_effects() {
     let result = observe_only(&mut effects).unwrap();
     let raw: Value = serde_json::from_slice(&result.stdout).unwrap();
     assert!(raw.get("delegations").is_none());
-    assert_eq!(raw["resolved"], 0);
+    assert!(raw.get("resolved").is_none());
 }
 struct Observer {
     responses: VecDeque<Result<RemoteCiCommandResult, String>>,

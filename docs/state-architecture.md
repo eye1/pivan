@@ -76,7 +76,7 @@ Pi RPC, file-watcher, native git, and backend events write only domain/session f
 - `sessionsSlice` cockpit task path, diff selection/follow flag, checklist/trace/friction/plan content;
 - `piRpcSlice` connection, running, activity, active question, and error facts;
 - `diffRecordsSlice`, `workspaceSlice`, `tabsSlice` content refreshes, and `gitSlice` status/diff/native-sync facts;
-- `ciMonitorSlice` local Check/legacy PR facts and `remoteCiMonitorSlice` asynchronous task-linked remote-CI hygiene facts.
+- `ciMonitorSlice` local Check/legacy PR facts and `remoteCiMonitorSlice` versioned protected-branch health plus finite task checked-result facts; historical requests are read-only, not active alarms.
 
 User gestures own UI intent:
 
@@ -240,8 +240,11 @@ shadow of live inventory; closing removes them. Resources remains on live invent
 and remote CI slices under `features/monitoring/state/`. T1573 retires the transient
 network outage/recovery slice after removing its timer and badge; original failures
 remain in Git/CI diagnostics rather than a global connectivity projection. Independent capability
-lifetimes publish facts only; hooks own React/clock integration. Native schedulers
-and history remain authoritative. Repair confirmation/navigation remains user intent
+lifetimes publish facts only; hooks own React/clock integration. The selected-workspace remote lifetime is independent of old active-request keys;
+transport errors retain last-known receipt/time while projecting unavailable, and
+workspace switches clear foreign facts. Git-private branch-health persistence owns
+durable failures/history separately from task/scratch lifetime. Native schedulers
+and local history remain authoritative. Repair confirmation/navigation remains user intent
 composed with session-launch, never a snapshot effect.
 
 ## Slice boundaries
@@ -262,7 +265,7 @@ Current root reducer entries are registered in `src/store/store.ts`. The table b
 | `piRpc`           | Pi RPC connection/running status, activity log, selected/effective model and thinking facts, selected-model thinking capabilities, streaming text/thinking/tool/question/error state | `src/features/session-interaction/state/piRpcSlice.ts`, `src/features/session-interaction/state/piRpcSelectors.ts`                       |
 | `diffRecords`     | Full before/after edit records keyed by id with session/path indexes                                                                                                                 | `src/store/slices/diffRecordsSlice.ts`, `src/shared/diffRecords.ts`                                                                      |
 | `ciMonitor`       | Existing task PR records plus the local harness Check snapshot and local sweep status/error                                                                                          | `src/features/monitoring/state/ciMonitorSlice.ts`, `src/features/monitoring/state/ciMonitorSelectors.ts`                                 |
-| `remoteCiMonitor` | Independent asynchronous remote-CI hygiene snapshot, aggregate counts, and remote sweep/error lifecycle                                                                              | `src/features/monitoring/state/remoteCiMonitorSlice.ts`, `src/features/monitoring/state/remoteCiMonitorSelectors.ts`                     |
+| `remoteCiMonitor` | Versioned protected-branch facts, finite task results, last-known receipt and remote sweep/error lifecycle                                                                              | `src/features/monitoring/state/remoteCiMonitorSlice.ts`, `src/features/monitoring/state/remoteCiMonitorSelectors.ts`                     |
 
 The `sourceBrowser` slice independently owns the nonpersisted Sources catalog, shallow listings, request/error/generation lifecycle and controlled expansion/selection. It resets on workspace identity changes and has no watcher listeners. See [Sources browser](sources-browser.md) for refresh and capability ownership.
 

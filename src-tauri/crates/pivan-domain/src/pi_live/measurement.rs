@@ -1,5 +1,5 @@
 //! Transient response delivery observations. Times and tokenization are supplied by adapters.
-use super::call_statistics::{Answer, Key, Outcome, Record, Statistics, Summary};
+use super::call_statistics::{Answer, Key, Outcome, Record, Statistics, Summary, TextOutput};
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 
@@ -34,6 +34,7 @@ pub struct Completed {
     pub duration_ms: u64,
     pub output_tokens: Option<f64>,
     pub answer: Option<Answer>,
+    pub text: Option<TextOutput>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -58,6 +59,7 @@ pub struct CallStatistics {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Snapshot {
+    pub throughput_basis: String,
     pub generation: u64,
     pub sequence: u64,
     pub attempt: u64,
@@ -88,6 +90,9 @@ pub struct Measurements {
     sealed_tokens: usize,
     output_ms: u64,
     output_since: Option<u64>,
+    active_text: Option<u64>,
+    closed_text: Option<u64>,
+    saw_text: bool,
     estimate_available: bool,
     completed: Option<Completed>,
     retry_attempt: Option<u64>,
@@ -127,10 +132,6 @@ impl Measurements {
         self.retry_delay_ms = None;
         self.rate_limited = false;
         self.estimate_available = true;
-        self.samples.push_back(Sample {
-            at_ms: 0,
-            tokens: 0,
-        });
     }
 
     pub fn pause(&mut self, phase: Phase) {
@@ -142,6 +143,7 @@ impl Measurements {
                 first_ms: None,
                 output_tokens: None,
                 answer: None,
+                text: None,
             });
         }
         self.phase = phase;
@@ -153,6 +155,9 @@ impl Measurements {
         self.sealed_tokens = 0;
         self.output_ms = 0;
         self.output_since = None;
+        self.active_text = None;
+        self.closed_text = None;
+        self.saw_text = false;
         self.estimate_available = false;
         if phase != Phase::Retrying {
             self.retry_attempt = None;
@@ -173,19 +178,69 @@ impl Measurements {
         self.rate_limited = rate_limited;
     }
 
-    pub fn output(&mut self, now: u64, mut delta: &str, tokenize: impl Fn(&str) -> usize) {
-        let Some(start) = self.start else {
+    /// First output includes tool arguments, independently of text throughput eligibility.
+    pub fn first_output(&mut self, now: u64) {
+        if let Some(start) = self.start {
+            if now >= self.latest_time {
+                self.latest_time = now;
+                self.first.get_or_insert(now - start);
+                self.last = Some(now - start);
+                self.phase = Phase::Streaming;
+            }
+        }
+    }
+
+    pub fn invalidate_text(&mut self) {
+        self.estimate_available = false;
+        self.output_since = None;
+        self.active_text = None;
+        self.samples.clear();
+    }
+
+    pub fn text_start(&mut self, now: u64, index: u64) {
+        if self.start.is_none() || !self.estimate_available {
             return;
-        };
-        if delta.is_empty() || now < self.latest_time {
+        }
+        if now < self.latest_time || self.active_text.is_some_and(|active| active != index) {
+            self.invalidate_text();
+            return;
+        }
+        if self.active_text == Some(index) || self.closed_text.is_some_and(|closed| index <= closed)
+        {
+            self.latest_time = now;
             return;
         }
         self.latest_time = now;
-        let elapsed = now - start;
-        self.first.get_or_insert(elapsed);
-        self.last = Some(elapsed);
         self.phase = Phase::Streaming;
-        self.output_since.get_or_insert(now);
+        self.active_text = Some(index);
+        self.output_since = Some(now);
+        self.saw_text = true;
+        if self.samples.is_empty() {
+            self.samples.push_back(Sample {
+                at_ms: 0,
+                tokens: 0,
+            });
+        }
+    }
+
+    pub fn text_delta(
+        &mut self,
+        now: u64,
+        index: u64,
+        mut delta: &str,
+        tokenize: impl Fn(&str) -> usize,
+    ) {
+        if delta.is_empty() {
+            return;
+        }
+        let ordered = now >= self.latest_time;
+        self.first_output(now);
+        if !ordered || self.active_text != Some(index) {
+            self.invalidate_text();
+        }
+        if !self.estimate_available {
+            return;
+        }
         let output_elapsed = self.output_elapsed(now);
         // Fixed UTF-8-safe blocks make the approximation independent of RPC chunk splits.
         // Only one block is retained/re-tokenized; model-specific counts remain approximate.
@@ -227,40 +282,49 @@ impl Measurements {
     }
 
     pub fn output_without_estimate(&mut self, now: u64) {
-        let Some(start) = self.start else {
-            return;
-        };
-        if now < self.latest_time {
-            return;
-        }
-        self.latest_time = now;
-        self.first.get_or_insert(now - start);
-        self.last = Some(now - start);
-        self.phase = Phase::Streaming;
-        self.output_since.get_or_insert(now);
-        self.estimate_available = false;
-        self.samples.clear();
+        self.first_output(now);
+        self.invalidate_text();
     }
 
     fn output_elapsed(&self, now: u64) -> u64 {
         self.output_ms + self.output_since.map_or(0, |s| now.saturating_sub(s))
     }
 
-    /// Typed exclusion boundary on the same native receipt clock; no wall-clock subtraction.
-    pub fn output_boundary(&mut self, now: u64) {
-        if now < self.latest_time {
+    pub fn text_end(&mut self, now: u64, index: u64) {
+        if self.start.is_none() || !self.estimate_available {
+            return;
+        }
+        if self.active_text.is_none() && self.closed_text == Some(index) && now >= self.latest_time
+        {
+            self.latest_time = now;
+            return;
+        }
+        if now < self.latest_time || self.active_text != Some(index) {
+            self.invalidate_text();
             return;
         }
         self.output_ms = self.output_elapsed(now);
         self.output_since = None;
+        self.active_text = None;
+        self.closed_text = Some(index);
         self.latest_time = now;
+        // Seal this block's count: tokens never join across distinct text blocks.
+        self.sealed_tokens = self.samples.back().map_or(0, |s| s.tokens);
+        self.block.clear();
+    }
+
+    pub fn exclude_text(&mut self, now: u64) {
+        if now < self.latest_time || self.active_text.is_some() {
+            self.invalidate_text(); // a missing text_end cannot manufacture a matched interval
+        }
+        self.latest_time = self.latest_time.max(now);
     }
 
     pub fn thinking(&mut self, now: u64) {
-        if self.start.is_none() || now < self.latest_time {
+        if self.start.is_none() {
             return;
         }
-        self.output_boundary(now);
+        self.exclude_text(now);
         self.phase = Phase::Streaming;
     }
 
@@ -283,10 +347,15 @@ impl Measurements {
         let duration = (now >= self.latest_time).then(|| now.saturating_sub(start));
         let answer = duration.map(|_| Answer {
             first_ms: self.first,
-            output_ms: self.output_elapsed(now),
+            output_ms: 0,
+            output_tokens: None,
+        });
+        let text = duration.map(|_| TextOutput {
+            output_ms: self.output_ms,
             output_tokens: (outcome == Outcome::Completed
                 && self.estimate_available
-                && self.first.is_some())
+                && self.saw_text
+                && self.active_text.is_none())
             .then(|| self.samples.back().map(|s| s.tokens as f64))
             .flatten(),
         });
@@ -296,6 +365,7 @@ impl Measurements {
             duration_ms: duration,
             first_ms: duration.and(self.first),
             answer: answer.clone(),
+            text: text.clone(),
             output_tokens: (outcome == Outcome::Completed)
                 .then_some(output)
                 .flatten()
@@ -306,6 +376,7 @@ impl Measurements {
                 attempt: self.attempt,
                 duration_ms: now - start,
                 answer,
+                text,
                 output_tokens: output.filter(|n| n.is_finite() && *n >= 0.0),
             });
         }
@@ -353,6 +424,7 @@ impl Measurements {
     /// Read-only attachment projection: does not recount attempts or advance sequence.
     pub fn current_snapshot(&self, now: u64) -> Snapshot {
         Snapshot {
+            throughput_basis: "textStream".into(),
             generation: self.generation.max(1),
             sequence: self.sequence,
             attempt: self.attempt,
@@ -388,7 +460,9 @@ mod tests {
             ..Default::default()
         };
         measurements.start(10);
-        measurements.output(20, "observed", |_| 2);
+        measurements.text_start(15, 0);
+        measurements.text_delta(20, 0, "observed", |_| 2);
+        measurements.text_end(30, 0);
         measurements.finish(40, Some(8.0), true);
         let published = measurements.snapshot(40);
         let revision = measurements.statistics.revision;
@@ -426,23 +500,28 @@ mod tests {
                 .samples
                 .iter()
                 .all(|s| s.tokens == 0));
-            m.output(1000 + delay, "answer", |_| 20);
-            m.output(2000 + delay, " more", |_| 40);
-            m.thinking(3000 + delay);
-            m.output(8000 + delay, " end", |_| 60);
-            m.output_boundary(9000 + delay);
+            m.text_start(500 + delay, 0);
+            m.text_delta(1000 + delay, 0, "answer", |_| 20);
+            m.text_delta(2000 + delay, 0, " more", |_| 40);
+            m.text_end(3000 + delay, 0);
+            m.thinking(4000 + delay);
+            m.text_start(7500 + delay, 2);
+            m.text_delta(8000 + delay, 2, " end", |_| 20);
+            m.text_end(9000 + delay, 2);
             m.finish(10_000 + delay, Some(900.0), true);
             let s = m.current_snapshot(10_000 + delay);
-            let a = s.completed.unwrap().answer.unwrap();
-            assert_eq!(a.first_ms, Some(1000 + delay));
-            assert_eq!(a.output_ms, 3000);
-            assert_eq!(a.output_tokens, Some(60.0));
+            let completed = s.completed.unwrap();
+            assert_eq!(completed.answer.unwrap().first_ms, Some(1000 + delay));
+            let text = completed.text.unwrap();
+            assert_eq!(text.output_ms, 4000);
+            assert_eq!(text.output_tokens, Some(60.0));
             assert_eq!(
                 s.call_statistics.summary.answer.first_ms_sum,
                 (1000 + delay) as f64
             );
-            assert_eq!(s.call_statistics.summary.answer.output_ms_sum, 3000.0);
-            assert_eq!(s.call_statistics.summary.answer.output_tokens_sum, 60.0);
+            assert_eq!(s.call_statistics.summary.text.output_ms_sum, 4000.0);
+            assert_eq!(s.call_statistics.summary.text.output_tokens_sum, 60.0);
+            assert_eq!(s.call_statistics.summary.answer.output_tokens_sum, 0.0);
             assert!(m.statistics.saved().valid());
         }
     }
@@ -465,20 +544,24 @@ mod tests {
         };
         assert!(fresh.statistics.restore(legacy));
         fresh.start(10_000);
-        fresh.output(12_000, "text", |_| 10);
+        fresh.text_start(11_000, 0);
+        fresh.text_delta(12_000, 0, "text", |_| 10);
+        fresh.text_end(12_500, 0);
         fresh.finish(13_000, Some(700.0), true);
         assert_eq!(fresh.statistics.summary.answer.first_ms_sum, 2000.0);
         assert_eq!(fresh.statistics.summary.answer.first_measured_count, 1);
-        assert_eq!(fresh.statistics.summary.answer.output_tokens_sum, 10.0);
+        assert_eq!(fresh.statistics.summary.text.output_tokens_sum, 10.0);
     }
 
     #[test]
     fn response_average_includes_wait_and_excludes_following_tools() {
         let mut m = Measurements::default();
         m.start(0);
-        m.output(2000, "hello", |_| 1);
+        m.text_start(1000, 0);
+        m.text_delta(2000, 0, "hello", |_| 1);
         m.start(3000); // duplicate does not reset
-        m.output(4000, " world", |_| 2);
+        m.text_delta(4000, 0, " world", |_| 2);
+        m.text_end(4000, 0);
         let s = m.snapshot(4500);
         assert_eq!(s.first_ms, Some(2000));
         assert_eq!(s.elapsed_ms - s.last_ms.unwrap(), 500);
@@ -498,7 +581,8 @@ mod tests {
     fn retries_and_invalid_or_hidden_usage_never_join_attempts() {
         let mut m = Measurements::default();
         m.start(0);
-        m.output(2000, "partial", |_| 2);
+        m.text_start(1000, 0);
+        m.text_delta(2000, 0, "partial", |_| 2);
         m.retry(Some(1), Some(1000), true);
         m.finish(4000, Some(200.0), true);
         assert!(m.snapshot(4000).completed.is_none());
@@ -535,18 +619,100 @@ mod tests {
     }
 
     #[test]
+    fn matching_blocks_sum_time_and_counts_not_gaps_or_arguments() {
+        let mut m = Measurements::default();
+        m.start(0);
+        m.first_output(50); // independent tool-argument First
+        m.text_start(100, 0);
+        m.text_start(200, 0); // duplicate cannot restart
+        m.text_delta(350, 0, "one", str::len);
+        m.text_end(400, 0);
+        m.text_end(450, 0); // duplicate cannot add time
+        m.thinking(500);
+        m.first_output(900); // arguments do not contribute tokens/time
+        m.text_start(1000, 2);
+        m.text_delta(1100, 2, "two", str::len);
+        m.text_end(1200, 2);
+        m.finish(1300, Some(999.0), true);
+        let text = &m.statistics.summary.text;
+        assert_eq!(text.output_ms_sum, 500.0);
+        assert_eq!(text.output_tokens_sum, 6.0);
+        assert_eq!(text.rate_measured_count, 1);
+        assert_eq!(m.statistics.summary.answer.first_ms_sum, 50.0);
+        assert_eq!(m.statistics.summary.answer.output_ms_sum, 0.0);
+        assert!(m.statistics.saved().valid());
+    }
+
+    #[test]
+    fn empty_block_is_measured_zero_but_missing_and_malformed_are_unavailable() {
+        for case in 0..9 {
+            let mut m = Measurements::default();
+            m.start(0);
+            if case != 1 {
+                m.text_start(100, 0);
+            }
+            match case {
+                0 => {} // measured empty block
+                1 => m.text_delta(200, 0, "outside", str::len),
+                2 => m.text_start(200, 1), // overlap
+                3 => m.text_delta(90, 0, "backwards", str::len),
+                4 => m.thinking(200), // missing end before exclusion
+                5 => m.output_without_estimate(200),
+                6 => m.text_delta(200, 1, "foreign", str::len),
+                8 => {
+                    m.text_start(200, 0);
+                    m.text_delta(150, 0, "backwards after duplicate", str::len);
+                }
+                _ => m.text_delta(200, 0, "unfinished", str::len),
+            }
+            if case != 7 {
+                m.text_end(400, 0);
+            }
+            m.finish(500, Some(99.0), true);
+            assert_eq!(
+                m.statistics.summary.text.rate_measured_count,
+                u64::from(case == 0)
+            );
+            assert_eq!(m.statistics.summary.text.output_tokens_sum, 0.0);
+            assert!(m.statistics.saved().valid(), "case {case}");
+        }
+    }
+
+    #[test]
+    fn interrupt_reset_and_tool_only_cannot_publish_text_rate() {
+        let mut m = Measurements::default();
+        m.start(0);
+        m.text_start(100, 0);
+        m.text_delta(200, 0, "partial", str::len);
+        m.pause_at(300, Phase::Tools, Outcome::Interrupted);
+        assert!(m.completed.is_none());
+        assert_eq!(m.statistics.summary.text.rate_measured_count, 0);
+        m.start(400);
+        m.first_output(450);
+        m.finish(600, Some(500.0), true);
+        assert_eq!(m.statistics.summary.answer.first_ms_sum, 250.0); // interrupted 200 + tool-only 50
+        assert_eq!(m.statistics.summary.text.rate_measured_count, 0);
+        m.reset();
+        m.start(700);
+        m.text_end(800, 0);
+        m.finish(900, None, true);
+        assert_eq!(m.statistics.summary.text.rate_measured_count, 0);
+    }
+
+    #[test]
     fn bounded_samples_content_and_out_of_order_clock() {
         let mut m = Measurements::default();
         m.start(0);
-        m.output(1, "", str::len);
+        m.text_start(1, 0);
+        m.text_delta(1, 0, "", str::len);
         assert_eq!(m.snapshot(1).first_ms, None);
         for now in 2..20000 {
-            m.output(now, "世界🙂", str::len);
+            m.text_delta(now, 0, "世界🙂", str::len);
         }
         assert!(m.block.len() <= BLOCK_BYTES);
         assert!(m.samples.len() <= 53);
         let last = m.last;
-        m.output(100, "old", str::len);
+        m.text_delta(100, 0, "old", str::len);
         assert_eq!(m.last, last);
         m.finish(20000, Some(9.0), false);
         assert!(m.snapshot(20000).completed.is_none());

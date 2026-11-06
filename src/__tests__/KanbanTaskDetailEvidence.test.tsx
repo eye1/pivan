@@ -28,7 +28,7 @@ const request: KanbanRemoteCiRequest = {
   requiredChecks: [],
   targetBranch: "main",
   targetRef: "refs/heads/main",
-  requiredSha: "abcdef1234567890",
+  requiredSha: "abcdef1234567890".padEnd(40, "0"),
   pullRequest: null,
   registeredAt: "2026-09-09T08:00:00Z",
   state: "failed",
@@ -36,7 +36,7 @@ const request: KanbanRemoteCiRequest = {
     runId: 7,
     runUrl: "https://github.com/owner/app/actions/runs/7",
     branch: "main",
-    headSha: "abcdef1234567890",
+    headSha: "abcdef1234567890".padEnd(40, "0"),
     status: "completed",
     conclusion: "failure",
     observedAt: "2026-09-09T08:01:00Z",
@@ -77,7 +77,9 @@ describe.each(["kanban", "cockpit"] as const)("%s shared PR/CI evidence", (mode)
     expect(section).toHaveTextContent("No repository PR/CI metadata recorded.");
     expect(section).toHaveTextContent(message);
     expectNoEmptyGroups(section);
-    expect(within(section).queryByRole("list", { name: "Active remote CI requests" })).toBeNull();
+    expect(
+      within(section).queryByRole("list", { name: "Historical remote CI requests" }),
+    ).toBeNull();
     expect(within(section).queryByRole("link")).toBeNull();
   });
 
@@ -197,7 +199,7 @@ describe.each(["kanban", "cockpit"] as const)("%s shared PR/CI evidence", (mode)
     it.each([
       ["pending", "hosted checks pending"],
       ["merge-pending", "unattended merge retired — delivery session owns next action"],
-      ["failed", "hosted checks failed"],
+      ["failed", "historical failure — inspect current run"],
       ["unavailable", "remote runner unavailable"],
     ] as const)(
       "retains compact %s evidence and offers selection only for failed requests",
@@ -217,7 +219,7 @@ describe.each(["kanban", "cockpit"] as const)("%s shared PR/CI evidence", (mode)
         );
         const section = screen.getByRole("region", { name: "PR/CI section" });
         expectNoEmptyGroups(section);
-        const active = within(section).getByRole("list", { name: "Active remote CI requests" });
+        const active = within(section).getByRole("list", { name: "Historical remote CI requests" });
         expect(active).toHaveTextContent("base · owner/app · CI");
         expect(active).toHaveTextContent(label);
         expect(active).toHaveTextContent("refs/heads/main@abcdef123456");
@@ -276,7 +278,7 @@ describe.each(["kanban", "cockpit"] as const)("%s shared PR/CI evidence", (mode)
         onRemoteCiRepair={onRepair}
       />,
     );
-    const active = screen.getByRole("list", { name: "Active remote CI requests" });
+    const active = screen.getByRole("list", { name: "Historical remote CI requests" });
     expect(within(active).getAllByRole("listitem")).toHaveLength(1);
     expect(active).toHaveTextContent("T0914");
     expect(active).toHaveTextContent("attempt 1");
@@ -288,6 +290,32 @@ describe.each(["kanban", "cockpit"] as const)("%s shared PR/CI evidence", (mode)
     expect(inspectRemoteCiRepair).toHaveBeenCalledWith(card.task.path, request.requestId);
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(onRepair).not.toHaveBeenCalled();
+  });
+
+  it("does not offer repair for a receipt-less or incomplete historical run", () => {
+    const partial = {
+      ...request,
+      requestId: "partial",
+      requiredSha: "short",
+      lastObservation: request.lastObservation,
+    };
+    renderWithProviders(
+      <KanbanTaskDetailContent
+        card={cardFor(
+          makeKanbanMetadata({
+            remoteCi: {
+              activeRequests: [{ ...request, lastObservation: null }, partial],
+              runHistory: [],
+            },
+          }),
+        )}
+        mode={mode}
+        onOpenArtifact={vi.fn()}
+        onRemoteCiRepair={vi.fn()}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: "Repair failed run" })).toBeNull();
+    expect(inspectRemoteCiRepair).not.toHaveBeenCalled();
   });
 
   it("retains pending requests without observations or run URLs", () => {
@@ -308,7 +336,7 @@ describe.each(["kanban", "cockpit"] as const)("%s shared PR/CI evidence", (mode)
         onOpenArtifact={vi.fn()}
       />,
     );
-    const active = screen.getByRole("list", { name: "Active remote CI requests" });
+    const active = screen.getByRole("list", { name: "Historical remote CI requests" });
     expect(within(active).getAllByRole("listitem")).toHaveLength(2);
     expect(active).toHaveTextContent("hosted checks pending");
     expect(active).toHaveTextContent(

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { canReviewTaskProposal, isProposedTask } from "../../../shared/taskCreation";
 import { useAppSelector } from "../../../store/hooks";
+import { selectTaskBranchCiResults } from "../../monitoring/state/remoteCiMonitorSelectors";
 import type { CiMonitorRecord } from "../../../shared/monitoring";
 import type { TaskSummary } from "../../../types";
 import { RemoteCiRepairControl } from "./RemoteCiRepairControl";
@@ -8,6 +9,7 @@ import {
   remoteCiRequestGroups,
   remoteCiHistoryGroups,
   remoteCiRequestAttempt,
+  remoteCiHasRepairRun,
 } from "../model/remoteCiPresentation";
 import type { KanbanRemoteCiRequest } from "../../../shared/kanban";
 import { formatKanbanLane, getKanbanGuardrailStatus, type KanbanCard } from "../model/kanbanBoard";
@@ -72,7 +74,7 @@ function remoteCiRequestStateLabel(request: KanbanRemoteCiRequest) {
   if (request.state === "merge-pending")
     return "unattended merge retired — delivery session owns next action";
   if (request.state === "pending") return "hosted checks pending";
-  if (request.state === "failed") return "hosted checks failed — repair available";
+  if (request.state === "failed") return "historical failure — inspect current run";
   return "remote runner unavailable";
 }
 
@@ -143,6 +145,7 @@ export function KanbanTaskDetailContent({
   className,
 }: KanbanTaskDetailContentProps) {
   const task = card.task;
+  const checkedResults = useAppSelector((state) => selectTaskBranchCiResults(state, task.path));
   const metadata = card.metadata;
   const repositoryDisplay = metadata;
   const { inventory, refresh, refreshing, resourceInventory, refreshResources } =
@@ -348,10 +351,55 @@ export function KanbanTaskDetailContent({
             ) : null}
           </div>
         ) : null}
+        <div aria-label="Delivered revision CI results">
+          <h4>Delivered revision checks</h4>
+          {checkedResults.length ? (
+            checkedResults.map((checked) => (
+              <p key={`${checked.repository}:${checked.pr}:${checked.base}:${checked.revision}`}>
+                <strong>
+                  {checked.repository}
+                  {checked.pr ? ` · PR #${checked.pr}` : ""}
+                </strong>
+                {" · "}
+                {checked.result ? (
+                  <>
+                    {checked.result.state === "passed" ? "Passed" : "Failed"}
+                    {` · ${checked.result.revision.slice(0, 12)} · checked ${checked.result.checkedAt}`}
+                    {checked.result.relation === "later-included-recovery"
+                      ? " · recovery on a later included revision; not an exact-revision pass"
+                      : checked.kind === "requested-revision"
+                        ? " · exact requested revision"
+                        : " · exact delivered revision"}
+                  </>
+                ) : (
+                  (checked.diagnostic ?? "Not checked yet")
+                )}
+                {checked.runLinks.map((link) => (
+                  <span key={link.url}>
+                    {" · "}
+                    <a
+                      className="kanban-pr-link"
+                      href={link.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      {link.label}
+                    </a>
+                  </span>
+                ))}
+              </p>
+            ))
+          ) : (
+            <p className="kanban-branch-muted">
+              No delivered-revision result available. Task completion is not CI proof.
+            </p>
+          )}
+        </div>
         {metadata?.remoteCi ? (
           <div className="kanban-detail-stack">
+            <h4>Historical task CI records</h4>
             {metadata.remoteCi.activeRequests.length ? (
-              <ul className="kanban-detail-list compact" aria-label="Active remote CI requests">
+              <ul className="kanban-detail-list compact" aria-label="Historical remote CI requests">
                 {remoteCiRequestGroups(metadata.remoteCi).map((group) => {
                   const request = group[0];
                   const detail = remoteCiRequestDetail(request);
@@ -383,7 +431,7 @@ export function KanbanTaskDetailContent({
                           Open run
                         </a>
                       ) : null}
-                      {request.state === "failed" && onRemoteCiRepair ? (
+                      {remoteCiHasRepairRun(request) && onRemoteCiRepair ? (
                         <RemoteCiRepairControl
                           task={task}
                           request={request}

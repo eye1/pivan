@@ -118,47 +118,13 @@ def test_actual_remote_registration_retains_extensions_and_existing_adverse_fact
     assert after == expected
 
 
-def test_same_receipt_retains_nested_extensions_without_backfilling_known_witnesses():
-    history = fixture()["remoteCi"]["runHistory"]
-    entry = deepcopy(history[0])
-    entry.pop("future")
-    for key in ("repository", "workflow", "coverage"):
-        entry[key].pop("future")
-    entry["checks"][0].pop("future")
-    entry["coverage"]["merge"].pop("future")
-    entry["observedAt"] = "2026-10-09T01:00:00Z"
-    assert remote.dedupe_history(history, entry) == history
-    entry.pop("coverage")
-    after = remote.dedupe_history(history, entry)
-    assert "coverage" not in after[-1]
-    for key in ("future", "repository", "workflow", "checks"):
-        assert after[-1][key] == history[0][key]
-
-
-def test_actual_remote_observation_retains_same_run_extensions(completion_task, monkeypatch):
-    _, task = completion_task
+def test_retired_history_mutators_are_absent_and_opaque_packets_stay_readable():
     value = fixture()
-    # Ordinary CI observation, not the independent delegated-merge path.
-    value["remoteCi"]["activeRequests"][0].pop("mergeDelegation")
-    path = task / "kanban.json"
-    path.write_text(json.dumps(value))
-
-    def observed(request, **kwargs):
-        updated = deepcopy(request)
-        observation = updated["lastObservation"]
-        observation.pop("future")
-        observation["checks"][0].pop("future")
-        observation["observedAt"] = "2026-10-09T01:00:00Z"
-        observation["error"] = "Known failure detail"
-        return "retained", updated, None
-
-    monkeypatch.setattr(remote, "observe_request", observed)
-    assert remote.observe_kanban(path)["changed"]
-    after = json.loads(path.read_text())
-    expected = deepcopy(value)
-    expected["remoteCi"]["activeRequests"][0]["lastObservation"].update(
-        observedAt="2026-10-09T01:00:00Z", error="Known failure detail")
-    assert after == expected
+    before = deepcopy(value)
+    remote.load_validator().validate(value, profile="active")
+    assert value == before
+    for name in ("dedupe_history", "retain_remote_ci_extensions", "observe_kanban"):
+        assert not hasattr(remote, name)
 
 
 def test_attributed_finalization_preserves_extensions_without_certifying_failures(completion_task):

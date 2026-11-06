@@ -159,10 +159,13 @@ def test_selected_python_closes_and_syncs_with_poisoned_path(tmp_path, dispatch_
         metadata = json.loads((task / "kanban.json").read_text())
         assert metadata["currentLane"] == "Done"
         assert metadata["substate"] == "Complete"
-        requests = metadata["remoteCi"]["activeRequests"]
-        assert len(requests) == 1
-        assert requests[0]["kind"] == "base"
-        assert requests[0]["requiredSha"] == "a" * 40
+        assert "remoteCi" not in metadata  # Ordinary completion creates no task alarm.
+        state = json.loads((root / '.git/pivan-branch-health/state.json').read_text())
+        assert list(state['repositories']) == ['example-org/fixture']
+        contexts = list(state['tasks'].values())
+        assert len(contexts) == 1 and contexts[0]['pr'] == 12
+        assert contexts[0]['kind'] == 'delivery' and contexts[0]['revision'] == 'a' * 40
+        assert contexts[0]['result'] is None  # Enrollment is not provider proof.
 
 
 # Each refusal keeps the actual selected interpreter/child/partial-effect proof.

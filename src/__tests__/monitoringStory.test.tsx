@@ -8,7 +8,7 @@ import { useAppSelector } from "../store/hooks";
 import { selectWorkspaceCiMonitorRecord } from "../features/monitoring/state/ciMonitorSelectors";
 import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 import type { CiMonitorSnapshot, RemoteCiMonitorSnapshot } from "../shared/monitoring";
-import { createRemoteCiIdleSnapshot } from "../features/monitoring/domain/remoteCiMonitorPolicy";
+import { branchSnapshot, protectedBranch } from "./factories/branchHealth";
 import {
   createTestStore,
   makeCiMonitorSnapshot,
@@ -124,46 +124,21 @@ it("protects connected network errors, independent CI recovery and workspace dis
       error: "Could not resolve host: github.com",
     }),
   });
-  const unavailable = {
-    ...createRemoteCiIdleSnapshot("/ws", "2026-09-23T00:00:00Z"),
-    state: "unavailable" as const,
-    active: 1,
-    unavailable: 68,
-    summary: "Remote CI hygiene: 1 active, 0 failed, 68 unavailable",
-  };
+  const unavailable = branchSnapshot([
+    protectedBranch({ state: "unavailable", failures: {}, error: "HTTP 403" }),
+  ]);
   act(() => {
     localCallbacks[0](local);
     remoteCallbacks[0](unavailable);
   });
   act(() => vi.advanceTimersByTime(60_000));
   expect(screen.getByText("CI —")).toBeInTheDocument();
-  expect(document.querySelector(".workspace-ci-indicator--remote")).toBeNull();
+  expect(document.querySelector(".workspace-ci-indicator--remote")).toHaveTextContent("☁ CI —");
   expect(store.getState().remoteCiMonitor.snapshot).toEqual(unavailable);
   expect(native.remoteStart).toHaveBeenCalledTimes(1);
   expect(remoteDispose).not.toHaveBeenCalled();
 
-  const remote = {
-    ...createRemoteCiIdleSnapshot("/ws", "2026-09-23T00:00:00Z"),
-    state: "failed" as const,
-    failed: 1,
-    unavailable: 68,
-    error: "remote check failed",
-    raw: {
-      items: [
-        {
-          path: "/ws/epics/E0007-fixture/T1001-monitor/kanban.json",
-          failed: 1,
-          requestDiagnostics: [
-            {
-              requestId: "req",
-              category: "historical-cancellation",
-              reason: "Original attempt proof unavailable",
-            },
-          ],
-        },
-      ],
-    },
-  };
+  const remote = { ...branchSnapshot(), error: "remote check failed" };
   act(() => {
     localCallbacks[0](local);
     remoteCallbacks[0](remote);
@@ -178,10 +153,10 @@ it("protects connected network errors, independent CI recovery and workspace dis
   expect(screen.getByText("CI —")).toBeInTheDocument();
   const remoteStatus = screen.getByText("☁ CI ! 1").closest("[role='status']")!;
   expect(remoteStatus).toHaveClass("workspace-ci-indicator--danger");
-  expect(remoteStatus).toHaveAttribute(
-    "aria-label",
-    "Remote CI hygiene. Remote CI: 1 task with unresolved CI alarms\nError: remote check failed\nFailed requests: 1 (retained adverse obligations, not necessarily current failing jobs)\nUnresolved remote CI tasks:\n- E0007/T1001 monitor — 1 historical cancellation; reconciliation unresolved. Original attempt proof unavailable\nChecked: 2026-09-23T00:00:00Z\nUnavailable requests: 68 (may overlap retained alarms)",
+  expect(remoteStatus.getAttribute("aria-label")).toContain(
+    "example/source · main · Unavailable · failure retained",
   );
+  expect(remoteStatus.getAttribute("aria-label")).toContain("remote check failed");
   act(() =>
     localCallbacks[0](
       makeCiMonitorSnapshot({ workspaceHealth: makeWorkspaceCiMonitorRecord({ state: "passed" }) }),

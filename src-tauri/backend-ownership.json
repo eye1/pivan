@@ -76,24 +76,6 @@
       "paths": ["src/bundled_skills/retention/tests.rs"]
     },
     {
-      "capability": "ci-notifications",
-      "layer": "test",
-      "role": "Real disk and raw subprocess notification integration evidence.",
-      "paths": ["src/ci_notifications/tests.rs"]
-    },
-    {
-      "capability": "ci-notifications",
-      "layer": "outer",
-      "role": "Explicit history-bound readiness, durable claims and notification-only native composition; no task or UI authority.",
-      "paths": ["src/ci_notifications.rs", "src/ci_notifications/storage.rs"]
-    },
-    {
-      "capability": "ci_notification",
-      "layer": "domain",
-      "role": "Pure failure identity, provider evidence and notification-only wording.",
-      "paths": ["crates/pivan-domain/src/ci_notification.rs"]
-    },
-    {
       "capability": "ci-maintenance",
       "layer": "outer",
       "role": "Independent native scheduling, GitHub/helper transport and JSONL storage; no implicit launch authority.",
@@ -665,11 +647,6 @@
       "memory_ops": "Fresh native app birth identity for the closed inspection status/revoke transport; no cached footprint or process discovery authorizes effects.",
       "web_inspector_ops": "Direct main-WebView status and disable-only revocation without frontend/DOM mediation; no inspection-enable wire command."
     },
-    "src/ci_notifications.rs": {
-      "pi_rpc_ops": "Reuse correlated RPC and exact-file notification startup with resource admission and without task authority.",
-      "session_id_ops": "Allocate a native recipient identifier, never select UI.",
-      "workspace_ops": "Revalidate the selected workspace before notification effects."
-    },
     "src/git_background.rs": {
       "git_ops": "Run fixed cleanup/pull effects behind the existing Git mutex, selected-root preference and resource admission."
     },
@@ -873,52 +850,6 @@
         "reason": "Consume dedicated read-only snapshot DTOs and hard tail byte limit; descriptor IO stays native."
       }
     },
-    "crates/pivan-domain/src/ci_notification.rs": {
-      "crates/pivan-domain/src/task/identity.rs": {
-        "owner": "domain:task",
-        "reason": "Reuse canonical task identity rather than guess notification recipients."
-      }
-    },
-    "src/ci_notifications.rs": {
-      "crates/pivan-domain/src/ci_notification.rs": {
-        "owner": "domain:ci_notification",
-        "reason": "Pure eligibility, attempt identity and bounded notification wording."
-      },
-      "crates/pivan-domain/src/remote_ci.rs": {
-        "owner": "domain:remote_ci",
-        "reason": "Consume existing observation snapshots without changing polling or coverage."
-      },
-      "src/pi_rpc_ops.rs": {
-        "owner": "outer:pi-live",
-        "reason": "Exact-session continuation and correlated command acceptance under native admission."
-      },
-      "src/pi_live/notification.rs": {
-        "owner": "outer:pi-live",
-        "reason": "Quiet-state observations and guarded correlated prompt transport."
-      },
-      "src/pi_history.rs": {
-        "owner": "outer:pi-history",
-        "reason": "Resolve the existing Pi session root for exact-file containment."
-      },
-      "src/session_id_ops.rs": {
-        "owner": "outer:pi-live",
-        "reason": "Allocate background native session identity without UI selection."
-      },
-      "src/workspace_ops.rs": {
-        "owner": "outer:workspace",
-        "reason": "Fresh selected-workspace rejection at asynchronous boundaries."
-      },
-      "src/exec_env.rs": {
-        "owner": "outer:readiness",
-        "reason": "Resolve GitHub CLI for bounded read-only run detail."
-      }
-    },
-    "src/ci_notifications/storage.rs": {
-      "crates/pivan-domain/src/ci_notification.rs": {
-        "owner": "domain:ci_notification",
-        "reason": "Persist typed failure evidence in the app-owned receipt ledger."
-      }
-    },
     "crates/pivan-application/src/ci_monitor.rs": {
       "crates/pivan-domain/src/ci_monitor.rs": {
         "owner": "domain:ci_monitor",
@@ -1114,6 +1045,10 @@
       }
     },
     "src/app_operations.rs": {
+      "crates/pivan-domain/src/remote_ci.rs": {
+        "owner": "domain:remote_ci",
+        "reason": "Validate the versioned observation-only branch-health payload at the helper transport boundary; no merge or task authority."
+      },
       "src/task_resource_fence.rs": {
         "owner": "outer:task-authority",
         "reason": "T1429 retention-only native transport observations use shared pinned no-follow maintenance storage after helper termination; no lifecycle or deletion authority is added and the helper ledger is never written here."
@@ -2041,10 +1976,6 @@
       "crates/pivan-domain/src/workspace/log_tail.rs": {
         "owner": "domain:workspace",
         "reason": "Import the dedicated typed log-tail request/snapshot contract without widening ordinary file APIs."
-      },
-      "src/ci_notifications.rs": {
-        "owner": "outer:ci-notifications",
-        "reason": "Compose observed CI and explicit user readiness into notification-only delivery."
       },
       "src/web_inspector_ops.rs": {
         "owner": "outer:native-platform",

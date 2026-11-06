@@ -239,22 +239,6 @@ fn decode(raw: &[u8], id: &str, operation: &str) -> Result<Value, String> {
 }
 
 fn validate_result(operation: &str, value: &Value) -> Result<(), String> {
-    let counts = |item: &Value| {
-        [
-            "active",
-            "resolved",
-            "failed",
-            "unavailable",
-            "mergePending",
-        ]
-        .iter()
-        .all(|key| item.get(key).and_then(Value::as_u64).is_some())
-    };
-    let item = |item: &Value| {
-        counts(item)
-            && item.get("path").and_then(Value::as_str).is_some()
-            && item.get("changed").and_then(Value::as_bool).is_some()
-    };
     let valid = match operation {
         "storage.disposable-inventory" => {
             value.get("complete").and_then(Value::as_bool).is_some()
@@ -362,16 +346,7 @@ fn validate_result(operation: &str, value: &Value) -> Result<(), String> {
                 && value.get("stdout").and_then(Value::as_str).is_some()
                 && value.get("stderr").and_then(Value::as_str).is_some()
         }
-        "remote-ci.observe" => {
-            counts(value)
-                && value.get("changed").and_then(Value::as_u64).is_some()
-                && value.get("tasks").and_then(Value::as_u64).is_some()
-                && value.get("workspace").and_then(Value::as_str).is_some()
-                && value
-                    .get("items")
-                    .and_then(Value::as_array)
-                    .is_some_and(|items| items.iter().all(item))
-        }
+        "remote-ci.observe" => pivan_domain::remote_ci::valid_branch_health(value),
         "remote-ci.merge-control" => {
             ["taskPath", "requestId", "headSha", "state", "message"]
                 .iter()

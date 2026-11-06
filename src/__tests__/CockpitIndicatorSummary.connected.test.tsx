@@ -204,7 +204,7 @@ it("forwards session-owned response measurements through the connected General w
     "Operator wait",
     "Unknown",
     "Total",
-    "Thinking / model wait",
+    "Model wait",
     "Messages",
     "Tools",
     "Operator wait",

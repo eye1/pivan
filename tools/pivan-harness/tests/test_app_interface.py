@@ -158,6 +158,7 @@ def test_packaged_app_and_legacy_cli_without_source_checkout(tmp_path):
     package = tmp_path / "installed package"
     shutil.copytree(PACKAGE, package, ignore=shutil.ignore_patterns("tests", "__pycache__"))
     root = workspace(tmp_path)
+    subprocess.run(["git", "init", "-q", str(root)], check=True)
     env = {key: value for key, value in os.environ.items() if not key.startswith("PIVAN_")}
     env.pop("PYTHONPATH", None)
     for operation in ("capabilities", "remote-ci.observe"):
@@ -169,6 +170,13 @@ def test_packaged_app_and_legacy_cli_without_source_checkout(tmp_path):
     for args in (["--version"], ["--workspace", str(root), "kanban-remote-ci", "observe", "--workspace", str(root)]):
         result = subprocess.run([sys.executable, str(package / "cli.py"), *args], capture_output=True, text=True, cwd=root, env=env, timeout=20)
         assert result.returncode == 0, result.stderr
+
+
+def test_branch_observation_without_git_identity_returns_structured_refusal(tmp_path):
+    root = workspace(tmp_path)
+    response = app.respond(request(root, 'remote-ci.observe'), 'test')
+    assert not response['ok'] and 'Git identity unavailable' in response['error']['message']
+    assert not (root / '.git').exists()
 
 
 def test_native_callers_cannot_bypass_app_contract():
@@ -271,6 +279,7 @@ def remote_fixture(tmp_path):
     remote = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(remote)
     root = workspace(tmp_path)
+    subprocess.run(["git", "init", "-q", str(root)], check=True)
     task = root / "epics/E0001-demo/T0001-demo"
     task.mkdir(parents=True)
     path = task / "kanban.json"
@@ -296,56 +305,13 @@ def remote_fixture(tmp_path):
     return remote, path, req, metadata, pr
 
 
-def process_unit(remote, path, metadata, req):
-    # Unit seam only; test_exact_merge_delegation exercises the real durable boundary.
-    return remote.process_merge_pending_request(path, metadata, req, [], begin_execution=lambda _: None)
-
-
-def test_observation_never_merges_and_retains_delegation(tmp_path):
-    remote, path, req, metadata, pr = remote_fixture(tmp_path)
-    with patch.object(remote, "pr_view_for_request", return_value=pr), patch.object(remote, "gh_command", side_effect=AssertionError("observation must not mutate")):
-        action, updated, _ = remote.process_merge_pending_request(path, metadata, req, [], allow_merge=False)
-    assert action == "retained" and updated == req
-
-
-@pytest.mark.parametrize("change", ["head", "draft", "closed", "review", "revoked", "task", "request", "pr", "concurrent"])
-def test_stale_or_revoked_delegation_cannot_merge(tmp_path, change):
-    remote, path, req, metadata, pr = remote_fixture(tmp_path)
-    if change == "head": pr["headRefOid"] = "new"
-    if change == "draft": pr["isDraft"] = True
-    if change == "closed": pr["state"] = "CLOSED"
-    if change == "review": pr["reviewDecision"] = "REVIEW_REQUIRED"
-    if change == "revoked": req["mergeDelegation"]["state"] = "revoked"
-    if change == "task": req["taskId"] = "T0002"
-    if change == "request": req["requestId"] = "wrong"
-    if change == "pr": pr["number"] = 2
-    if change == "concurrent": path.write_text('{}')
-    with patch.object(remote, "pr_view_for_request", return_value=pr), patch.object(remote, "gh_command", side_effect=AssertionError("must not merge")):
-        with pytest.raises(RuntimeError):
-            remote.process_merge_pending_request(path, metadata, req, [])
-
-
-def test_checked_merge_is_head_bound_and_restart_reconciles(tmp_path):
-    remote, path, req, metadata, pr = remote_fixture(tmp_path)
-    merged = {**pr, "state": "MERGED", "mergedAt": "2026-09-20T11:00:00Z", "mergeCommit": {"oid": "merge-sha"}}
-    with patch.object(remote, "pr_view_for_request", return_value=pr), patch.object(remote, "gh_command") as merge:
-        with pytest.raises(RuntimeError, match="retired"):
-            process_unit(remote, path, metadata, req)
-        merge.assert_not_called()
-    with patch.object(remote, "pr_view_for_request", return_value=merged), patch.object(remote, "gh_command", side_effect=AssertionError("already merged")):
-        assert remote.process_merge_pending_request(path, metadata, req, [])[0] == "merged"
-
-
-def test_delegation_uses_its_own_authority_not_completion_evidence(tmp_path):
-    remote, path, req, metadata, pr = remote_fixture(tmp_path)
-    metadata["handoffEvidence"] = "Local validation failed; not a passing certificate."
-    path.write_text(json.dumps(metadata))
-    merged = {**pr, "state": "MERGED", "mergedAt": "2026-09-20T11:00:00Z", "mergeCommit": {"oid": "merge-sha"}}
-    with patch.object(remote, "pr_view_for_request", return_value=pr), patch.object(remote, "gh_command") as merge:
-        with pytest.raises(RuntimeError, match="retired"):
-            process_unit(remote, path, metadata, req)
-        merge.assert_not_called()
-    assert metadata["handoffEvidence"] == "Local validation failed; not a passing certificate."
+def test_removed_background_merge_executor_is_not_an_app_capability(tmp_path):
+    remote, path, *_ = remote_fixture(tmp_path)
+    before = path.read_bytes()
+    for name in ("process_merge_pending_request", "gh_command", "observe_kanban"):
+        assert not hasattr(remote, name)
+    result = app.respond(request(path.parents[3], "remote-ci.merge-handoff", {}), "test")
+    assert not result["ok"] and path.read_bytes() == before
 
 
 def test_duplicate_operation_lock_refuses_without_mutation(tmp_path):
@@ -356,43 +322,28 @@ def test_duplicate_operation_lock_refuses_without_mutation(tmp_path):
                 pytest.fail("duplicate operation acquired lock")
 
 
-@pytest.mark.parametrize("confirmation", ["unconfirmed", "unavailable", "wrong-pr"])
-def test_uncertain_merge_confirmation_retains_reconcilable_delegation(tmp_path, confirmation):
-    remote, path, req, metadata, pr = remote_fixture(tmp_path)
-    after = RuntimeError("network unavailable") if confirmation == "unavailable" else dict(pr)
-    if confirmation == "wrong-pr":
-        after.update(number=999, state="MERGED", mergeCommit={"oid": "wrong-merge"})
-    before = path.read_bytes()
-    with patch.object(remote, "pr_view_for_request", side_effect=[pr, after]), patch.object(remote, "gh_command") as merge:
-        with pytest.raises(RuntimeError, match="retired"):
-            process_unit(remote, path, metadata, req)
-        merge.assert_not_called()
-    assert path.read_bytes() == before
-
-
-def test_observation_noop_malformed_neighbor_and_post_merge_write_recovery(tmp_path):
-    remote, path, req, metadata, pr = remote_fixture(tmp_path)
+def test_public_observation_is_versioned_preserves_legacy_and_isolates_bad_seed(tmp_path):
+    import branch_health
+    from branch_health_provider import Provider
+    remote, path, *_ = remote_fixture(tmp_path)
     root = path.parents[3]
     bad = root / "epics/E0001-demo/T0002-bad/kanban.json"
     bad.parent.mkdir()
     bad.write_text('{')
-    with patch.object(remote, "pr_view_for_request", return_value=pr), patch.object(remote, "gh_command", side_effect=AssertionError("observation cannot merge")):
-        first = remote.observe_workspace_result(root, allow_merge=False)
-        before = path.read_bytes()
-        second = remote.observe_workspace_result(root, allow_merge=False)
-    assert first["tasks"] == second["tasks"] == 2
-    assert second["unavailable"] == 1 and second["mergePending"] == 1
-    assert not second["changed"] and path.read_bytes() == before
-    assert "delegations" not in second
-    merged = {**pr, "state": "MERGED", "mergedAt": "2026-09-20T11:00:00Z", "mergeCommit": {"oid": "merge-sha"}}
-    with patch.object(remote, "pr_view_for_request", side_effect=[pr, merged]), patch.object(remote, "gh_command", return_value=subprocess.CompletedProcess([], 0, "", "")), patch.object(remote, "atomic_write_if_changed", side_effect=SystemExit("concurrent write")):
-        with pytest.raises(SystemExit):
-            remote.observe_kanban(path)
-    assert json.loads(path.read_text())["remoteCi"]["activeRequests"][0]["kind"] == "feature"
-    with patch.object(remote, "pr_view_for_request", return_value=merged), patch.object(remote, "gh_command", side_effect=AssertionError("must reconcile not remerge")):
-        result = remote.observe_kanban(path, allow_merge=False)
-    assert result["resolved"] == 1
-    assert json.loads(path.read_text())["remoteCi"]["activeRequests"][0]["requiredSha"] == "merge-sha"
+    before = path.read_bytes()
+    def query(endpoint):
+        if endpoint == 'repos/acme/repo': return {'id': 1, 'full_name': 'acme/repo'}
+        if endpoint.startswith('repos/acme/repo/branches?'): return []
+        raise AssertionError('unexpected provider query: ' + endpoint)
+    with patch.object(branch_health, 'Provider', side_effect=lambda: Provider(query)):
+        for _ in range(2):
+            response = app.respond(request(root, 'remote-ci.observe'), 'test')
+            assert response['ok'] and response['effects'] == ['local-ci-evidence']
+            result = response['result']
+            assert result['schemaVersion'] == 1 and result['summary']['enrolledRepositories'] == 1
+            assert result['summary']['branches'] == 0 and len(result['diagnostics']) == 1
+            assert 'delegations' not in result
+    assert path.read_bytes() == before and bad.read_text() == '{'
 
 
 @pytest.mark.parametrize("status", ["failed", "needs-operator", "running", "not-started", None])
@@ -413,26 +364,6 @@ def test_prose_and_a3_alias_neither_grant_nor_revoke(tmp_path):
     del req["mergeDelegation"]
     with pytest.raises(RuntimeError, match="explicit grant"):
         remote.validate_delegation_authority(metadata, req, 1)
-
-
-@pytest.mark.parametrize("status,conclusion,expected", [("IN_PROGRESS", None, "merge-pending"), ("COMPLETED", "FAILURE", "failed")])
-def test_pending_and_failed_checks_never_bypass_github(tmp_path, status, conclusion, expected):
-    remote, path, req, metadata, pr = remote_fixture(tmp_path)
-    pr["statusCheckRollup"] = [{"name": "CI", "status": status, "conclusion": conclusion}]
-    with patch.object(remote, "pr_view_for_request", return_value=pr), patch.object(remote, "gh_command", side_effect=AssertionError("checks prevent mutation")):
-        with pytest.raises(RuntimeError, match="retired"):
-            remote.process_merge_pending_request(path, metadata, req, [])
-
-
-@pytest.mark.parametrize("message,expected", [("required status check pending", "merge-pending"), ("branch protection requires review", "unavailable")])
-def test_checked_merge_refusals_preserve_owner_and_do_not_bypass(tmp_path, message, expected):
-    remote, path, req, metadata, pr = remote_fixture(tmp_path)
-    before = path.read_bytes()
-    with patch.object(remote, "pr_view_for_request", return_value=pr), patch.object(remote, "gh_command", return_value=subprocess.CompletedProcess([], 1, "", message)) as merge:
-        with pytest.raises(RuntimeError, match="retired"):
-            process_unit(remote, path, metadata, req)
-        merge.assert_not_called()
-    assert path.read_bytes() == before
 
 
 def test_validation_repair_and_summary_share_legacy_behavior(tmp_path, monkeypatch):

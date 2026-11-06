@@ -193,6 +193,30 @@ native default insertion. Combine with input/default-insertion regressions and n
 send/source-lifetime fixtures; launch isolation alone proves no Pi/provider behavior. Inspect captured PNGs and retain local textual evidence with the
 compatibility `pr_smoke_assets.sh` helper; never promote new images into Git.
 
+#### Text-stream measurement smoke (T1626)
+
+Use `--source-harness --rpc-fixture pi-measurement` with fixture AGENTS.md exactly
+`# Disposable Pi error smoke workspace\n`. This whitelisted source-only driver
+emits raw JSONL through native receipt/domain/progress and the actual frontend
+validator, not injected measurements or provider requests. Initialize the fixture's
+own Git/origin as above. The fixture root is workspace.parent.
+
+- Send `measurement-text`: text_start waits for `release-measurement-text-first`,
+  then a text delta waits for `release-measurement-text-end`. Assert active timing
+  before First, numeric Live after the delta, then completed Last and weighted
+  Indicators Output after closure. Thinking/arguments and a second short block
+  prove only text intervals/counts contribute. Gate delays are controlled receipt
+  evidence, not provider timing.
+- Send `measurement-short`: same-burst start/delta/end; inspect actual positive-ms
+  or zero-ms eligibility, never impose a minimum or insert sleeps to beautify rates.
+- Send `measurement-interrupt`, then normal Stop: the unfinished text block must
+  not replace Last or add a successful text-rate contribution. First/usage and
+  authoritative settlement remain independent.
+
+Read native and accepted Redux numeric facts, inspect normal/constrained-width
+Session/Indicators captures including activity Model wait, and record source and
+receipt identity plus limits. No live app-data, provider calls or installed-app effects.
+
 #### Saved operator-message indicator smoke (T1487)
 
 Use `--source-harness --rpc-fixture operator-messages` with a disposable fixture
@@ -217,6 +241,30 @@ publishing `task-created` fixture or temporarily instrument it for capture-only
 checks. Use synthetic inputs only; captures remain local scratch, never uploads.
 This fixture proves dispatch/settlement and absence of operational effects, not
 creator behavior, image decoding or actual implementation autostart.
+
+#### Protected-branch monitoring (T1625)
+
+The explicit `--source-harness --branch-health-fixture` opt-in substitutes only
+synthetic read-only GitHub responses for the actual source app/helper/store/native/UI.
+It requires the exact `# Disposable protected-branch fixture` AGENTS marker created
+by `tools/pivan-harness/tests/fixtures/protected_branch_native.py setup <fresh-root>`.
+Initialize the fixture's local bare origin as required above; never point this driver
+at a live workspace. The launcher pins the in-source driver and refuses source or
+marker aliases/incompatible mode. It starts no Pi worker and has no live-provider
+fallback.
+
+Use a fresh disposable fixture/instance/port triple with ordinary managed launch
+and supervisor stop. The fixture's `provider-state` selects `failure`, `pending`,
+`unavailable` or `recovered`. Exercise actual monitor refresh through existing app
+controls; assert main Passed beside genuine protected release/foo failure, retained
+failure during newer pending/unavailable, then same-scope recovery/history. Explicit
+finite enrollment for its synthetic delivered PR can prove checked-result display;
+archival seed alone creates no task result. Assert original task packet bytes remain
+unchanged, historical receipt-less feature creates no branch alarm, current/retained
+run links and history/diagnostics remain reachable, and Task Details separates result
+from lifecycle/history. Inspect current captures and retain source/receipt/About and
+store proof. This proves the controlled helper/native/dev-app path, not actual GitHub,
+trusted native input, installed adoption or live incident repair.
 
 #### Deterministic owning Remote CI Repair (T1545)
 

@@ -112,34 +112,20 @@ describe("useRemoteCiMonitor", () => {
     expect(store.getState().remoteCiMonitor.snapshot).toBeNull();
   });
 
-  it("records an idle snapshot and stops the scheduler when no active request exists", async () => {
+  it("keeps monitoring enrolled repositories when task requests are empty", async () => {
     const store = createTestStore();
     store.dispatch(workspaceLoaded(workspaceWithActiveRequests([])));
 
     renderHookWithProviders(() => useRemoteCiMonitor(), { store });
     await flush();
 
-    expect(mockOnRemoteCiMonitorSnapshot).not.toHaveBeenCalled();
-    expect(mockStartRemoteCiMonitorScheduler).not.toHaveBeenCalled();
-    expect(mockStopRemoteCiMonitorScheduler).toHaveBeenCalledTimes(1);
-    expect(store.getState().remoteCiMonitor).toMatchObject({
-      inFlight: false,
-      lastError: null,
-      snapshot: {
-        workspaceRoot: "/ws",
-        state: "passed",
-        summary: "Remote CI hygiene idle: no active task-linked remote CI requests.",
-        active: 0,
-        resolved: 0,
-        failed: 0,
-        unavailable: 0,
-        mergePending: 0,
-        changedTasks: 0,
-        raw: null,
-        error: null,
-      },
+    expect(mockOnRemoteCiMonitorSnapshot).toHaveBeenCalledTimes(1);
+    expect(mockStartRemoteCiMonitorScheduler).toHaveBeenCalledWith({
+      workspaceRoot: "/ws",
+      intervalMs: 60_000,
     });
-    expect(store.getState().remoteCiMonitor.lastSweepAt).not.toBeNull();
+    expect(mockStopRemoteCiMonitorScheduler).not.toHaveBeenCalled();
+    expect(store.getState().remoteCiMonitor.snapshot).toBeNull();
   });
 
   it("starts the sweep, waits for the listener, and starts the active scheduler", async () => {

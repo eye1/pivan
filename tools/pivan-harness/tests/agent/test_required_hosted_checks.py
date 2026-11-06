@@ -165,15 +165,14 @@ def exercise_merge_entrypoints(tmp_path, monkeypatch, capsys, provider, state):
     request["mergeDelegation"] = {"state": "granted", "headSha": fixture.head, "baseBranch": "main", "version": 1}
     data = canonical()
     path.write_text(json.dumps(data))
-    effects = []
+    assert not hasattr(mod, "gh_command")
     monkeypatch.setattr(mod, "_gh_json", provider.query)
-    # Retired compatibility first observes PR state for safe already-merged
-    # reconciliation; keep that provider boundary explicit, never exercise gh.
+    # The historical unattended execution/reconciliation API is removed, not
+    # another route around fresh foreground admission. Its record stays inert.
     monkeypatch.setattr(mod, "pr_view_for_request", lambda _: current)
-    monkeypatch.setattr(mod, "gh_command", lambda args: effects.append(args))
-    with pytest.raises(RuntimeError, match="retired"):
-        mod.process_merge_pending_request(path, data, request, [], begin_execution=lambda _: pytest.fail("execution marker written"))
-    assert effects == []
+    before = path.read_bytes()
+    assert not hasattr(mod, "process_merge_pending_request")
+    assert path.read_bytes() == before
 
 
 def test_actions_success_at_real_foreground_entrypoint(tmp_path, monkeypatch, capsys):
@@ -390,13 +389,13 @@ def test_paginated_evidence_requires_complete_counts_and_unique_ids():
         with pytest.raises(gate.Gate): gate.pages(lambda _: raw, "fixture", "items")
 
 
-def test_merge_evaluation_never_uses_observer_cached_dtos(monkeypatch):
-    provider = Provider()
+def test_merge_evaluation_never_uses_observer_cached_dtos(tmp_path, monkeypatch, capsys):
+    provider = Provider("pending")
     monkeypatch.setattr(mod, "gh_json", lambda _: pytest.fail("merge admission reused observer cache"))
-    monkeypatch.setattr(mod, "_gh_json", provider.query)
-    with pytest.raises(RuntimeError, match='saved CI setup required'):
-        mod.merge_check_summary(PR, {"repository": {"owner": "example", "name": "fixture"}})
-    assert provider.calls == []  # Retired path cannot discover/adopt setup or cached approval.
+    monkeypatch.setattr(mod, "observe_workspace_result", lambda *_: pytest.fail("branch health used as merge approval"))
+    assert not hasattr(mod, "merge_check_summary")
+    exercise_merge_entrypoints(tmp_path, monkeypatch, capsys, provider, "pending")
+    assert provider.calls  # Fresh pending required checks refused the actual merge.
 
 
 def test_actual_foreground_subprocess_imports_without_packaged_classifier(tmp_path):

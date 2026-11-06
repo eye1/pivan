@@ -1,6 +1,5 @@
 """Trainer uses the same provider contract, never an installed topology decoder."""
 import json
-from types import SimpleNamespace
 
 import pytest
 
@@ -69,9 +68,8 @@ def test_legacy_trainer_handoff_never_executes(queued, monkeypatch, outcome):
     assert saved["version"] == 2 and saved["history"][0]["action"] == "handoff"
     monkeypatch.setattr(mod, "_gh_json", lambda _: pytest.fail("retired execution queried provider"))
     monkeypatch.setattr(mod, "pr_view_for_request", lambda *args, **kwargs: pr)
-    effects = []
-    monkeypatch.setattr(mod, "gh_command", lambda args: effects.append(args) or SimpleNamespace(returncode=0))
+    assert not hasattr(mod, "gh_command")
     before = path.read_bytes()
     with pytest.raises(RuntimeError, match="retired"): execute(queued)
-    assert effects == [] and path.read_bytes() == before
+    assert path.read_bytes() == before
     assert stored(queued)["remoteCi"]["activeRequests"][0]["mergeDelegation"] == saved

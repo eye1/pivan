@@ -1,0 +1,449 @@
+"""Task-triggered protected-branch health. Facts only; no task/worker effects."""
+from __future__ import annotations
+
+import copy
+from contextlib import contextmanager
+from datetime import datetime, timezone
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import stat
+import time
+
+from branch_health_provider import PROVIDER_ERRORS, Provider, instant, repository_name
+from branch_health_store import Store, require
+
+
+def now_iso():
+    return datetime.now(timezone.utc).isoformat()
+
+
+def association_key(repository, association):
+    identity = {key: association.get(key) for key in ("taskPath", "pr", "prUrl", "base", "kind")}
+    identity["repository"] = repository_name(repository)
+    return hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
+
+
+def context_key(value, name, association):
+    fields = ("taskPath", "pr", "base", "kind") if association.get("pr") else ("taskPath", "pr", "prUrl", "base", "kind")
+    return next((key for key, task in value["tasks"].items() if task["repository"] == name
+                 and all(task.get(field) == association.get(field) for field in fields)),
+                association_key(name, association))
+
+
+def enroll(value, repository, association=None):
+    requested = repository_name(repository)
+    name = next((key for key, repo in value["repositories"].items() if requested in repo.get("aliases", [])), requested)
+    value["repositories"].setdefault(name, {"repository": name, "providerId": None,
+                                           "branches": {}, "cursor": 0, "error": "Protected-branch discovery not observed yet"})
+    if association:
+        if association.get("prUrl"):
+            urls = {f"https://github.com/{repo}/pull/{association.get('pr')}"
+                    for repo in [name, *value["repositories"][name].get("aliases", [])]}
+            require(type(association.get("pr")) is int and association["pr"] > 0
+                    and isinstance(association["prUrl"], str) and association["prUrl"].lower() in urls, "Task PR URL does not match enrolled repository identity")
+        identity = context_key(value, name, association)
+        existing = value["tasks"].setdefault(identity, {"pr": None, "prUrl": None, "base": None, "revision": None,
+                                                    **association, "repository": name, "result": None})
+        if existing.get("prUrl") is None and association.get("prUrl"):
+            existing["prUrl"] = association["prUrl"]
+        revision = association.get("revision")
+        if revision:
+            require(existing.get("revision") in (None, revision), "Task delivered revision changed; retain original result")
+            existing["revision"] = revision
+    return name
+
+
+def register(workspace, repository, association):
+    store = Store(workspace)
+    name = repository_name(repository)
+    key = association_key(name, association)
+    generation = None
+    def registration(value):
+        nonlocal generation, name, key
+        generation = value["generation"]
+        name = enroll(value, name, association)
+        key = context_key(value, name, association)
+    result = store.update(registration)
+    return {"schemaVersion": 1, "monitoring": "protected-branches", "repository": name,
+            "associationId": key, "changed": result["generation"] != generation,
+            "generation": result["generation"]}
+
+
+@contextmanager
+def legacy_directory(path, parent=None):
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
+    try:
+        yield fd
+    finally:
+        os.close(fd)
+
+
+def legacy_directories(directory, prefix=""):
+    with os.scandir(directory) as entries:
+        names = [entry.name for entry in entries if entry.name.startswith(prefix)
+                 and (entry.is_symlink() or entry.is_dir(follow_symlinks=False))]
+    require(len(names) <= 10000, "legacy enrollment seed exceeds finite directory bound")
+    return sorted(names)
+
+
+def legacy_packets(workspace, identity, diagnostic):
+    count = 0
+    with legacy_directory(workspace) as root:
+        info = os.fstat(root)
+        require([info.st_dev, info.st_ino] == identity, "legacy enrollment workspace directory replaced")
+        try:
+            with legacy_directory("epics", root) as epics:
+                for epic in legacy_directories(epics):
+                    relative = Path("epics") / epic
+                    try:
+                        with legacy_directory(epic, epics) as directory:
+                            tasks = legacy_directories(directory, "T")
+                            count += len(tasks)
+                            require(count <= 10000, "legacy enrollment seed exceeds finite task bound")
+                            for task in tasks:
+                                path = relative / task / "kanban.json"
+                                try:
+                                    with legacy_directory(task, directory) as target:
+                                        yield path, read_legacy("kanban.json", target)
+                                except FileNotFoundError:
+                                    pass  # Non-Kanban tasks supply no enrollment input.
+                                except (OSError, ValueError) as error:
+                                    diagnostic(path, error)
+                    except OSError as error:
+                        diagnostic(relative, error)
+        except FileNotFoundError:
+            pass
+
+
+def read_legacy(path, directory=None):
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+    with os.fdopen(fd, "rb") as stream:
+        info = os.fstat(stream.fileno())
+        require(stat.S_ISREG(info.st_mode) and info.st_size <= 2 * 1024 * 1024,
+                "legacy enrollment exceeds regular-file bounds")
+        raw = stream.read(2 * 1024 * 1024 + 1)
+        require(len(raw) <= 2 * 1024 * 1024, "legacy enrollment exceeds regular-file bounds")
+        return json.loads(raw)
+
+
+def seed(workspace, value):
+    """Read-only once-per-store compatibility import, never an alarm import."""
+    if value.get("seeded"):
+        return
+    diagnostics = []
+    def diagnostic(path, error):
+        if len(diagnostics) < 20:
+            diagnostics.append({"path": str(path), "reason": str(error)[:300]})
+    for path, metadata in legacy_packets(workspace, value["workspaceIdentity"], diagnostic):
+        try:
+            require(isinstance(metadata, dict), "legacy enrollment metadata is not an object")
+            remote = metadata.get("remoteCi") or {}
+            require(isinstance(remote, dict), "legacy remote CI metadata is not an object")
+            for request in remote.get("activeRequests", []) + remote.get("runHistory", []):
+                repo = request.get("repository") or {}
+                require(isinstance(repo, dict) and isinstance(repo.get("owner"), str)
+                        and isinstance(repo.get("name"), str), "legacy repository identity unavailable")
+                enroll(value, f"{repo['owner']}/{repo['name']}")
+                # Legacy feature failures and receipt-less states are NOT branch facts.
+            for repo in metadata.get("repositories", []):
+                for pr in repo.get("pullRequests", []):
+                    match = re.fullmatch(r"https://github\.com/([^/]+/[^/]+)/pull/(\d+)", pr.get("url") or "")
+                    if match:
+                        # Archival inputs seed repository identity only. Creating
+                        # retroactive result work for every old PR would recreate
+                        # historical task debt and delay current attribution.
+                        enroll(value, match[1])
+        except (OSError, ValueError, TypeError, KeyError, AttributeError) as error:
+            diagnostic(path, error)
+    value["seeded"] = True
+    value["seedDiagnostics"] = diagnostics
+
+
+def branch_result(repository, branch, previous, observed, provider, now):
+    row = {"repository": repository, "branch": branch, "state": "unavailable", "revision": None,
+           "failures": {}, "history": [], **copy.deepcopy(previous), **observed,
+           "checkedAt": now, "error": observed.get("error"), "detached": False}
+    failures = row["failures"]
+    settled = row.setdefault("settled", {})
+    for scope, adverse in observed.get("priorFailures", {}).items():
+        current = failures.get(scope)
+        success = settled.get(scope)
+        covered = bool(success and success.get("createdAt") and adverse.get("createdAt")
+                       and instant(success["createdAt"]) > instant(adverse["createdAt"])
+                       and provider.includes(repository, adverse["revision"], success["revision"]))
+        already_recovered = covered or any(item.get("disposition") == "recovered"
+            and all(item.get(key) == adverse.get(key) for key in ("scope", "revision", "runId", "attempt"))
+            for item in row["history"])
+        if not already_recovered and (current is None or instant(adverse["createdAt"]) > instant(current["createdAt"])):
+            failures[scope] = copy.deepcopy(adverse)
+    row.pop("priorFailures", None)
+    for scope, outcome in observed["outcomes"].items():
+        before = failures.get(scope)
+        if before and before["revision"] != outcome["revision"]:
+            require(provider.includes(repository, before["revision"], outcome["revision"]),
+                    "Branch revision order unavailable after force push; original failure retained")
+        if before and before.get("runId") == outcome.get("runId") and before.get("runId"):
+            require(outcome.get("attempt", 0) >= before.get("attempt", 0),
+                    "Stale workflow attempt; original failure retained")
+        if before and outcome["state"] == "pending" and before["revision"] == outcome["revision"]:
+            newer = (outcome.get("attempt", 0) > before.get("attempt", 0)
+                     if before.get("runId") and before.get("runId") == outcome.get("runId")
+                     else bool(before.get("createdAt") and outcome.get("createdAt")
+                               and instant(outcome["createdAt"]) > instant(before["createdAt"])))
+            require(newer, "Pending result has no newer recovery identity; original failure retained")
+        if outcome["state"] == "failed":
+            if before != outcome:
+                if before:
+                    row["history"].append({**before, "disposition": "superseded-adverse"})
+                failures[scope] = copy.deepcopy(outcome)
+        elif outcome["state"] == "passed" and before:
+            same_revision = before["revision"] == outcome["revision"]
+            if same_revision and before.get("runId") and before.get("runId") == outcome.get("runId"):
+                newer = type(outcome.get("attempt")) is int and outcome["attempt"] > before.get("attempt", 0)
+            else:
+                newer = bool(before.get("createdAt") and outcome.get("createdAt")
+                             and instant(outcome["createdAt"]) > instant(before["createdAt"]))
+            if newer and provider.includes(repository, before["revision"], outcome["revision"]):
+                row["history"].extend([{**before, "disposition": "recovered"},
+                                       {**outcome, "disposition": "recovery"}])
+                del failures[scope]
+        if outcome["state"] == "passed":
+            settled[scope] = copy.deepcopy(outcome)
+    states = [outcome["state"] for outcome in row["outcomes"].values()]
+    row["state"] = ("unavailable" if row.get("error") else "failed" if "failed" in states else "unavailable" if "unavailable" in states
+                    else "pending" if "pending" in states else "passed" if states else "unavailable")
+    if failures and row["state"] == "passed":
+        row["state"] = "unavailable"
+        row["error"] = "Current success does not establish ordered recovery of retained failure"
+    row["recoveryPending"] = bool(failures and row["state"] == "pending")
+    # Unresolved failures live separately and never enter ordinary bounded eviction.
+    row["history"] = row["history"][-40:]
+    row["commitUrl"] = f"https://github.com/{repository}/commit/{row['revision']}"
+    return row
+
+
+def unavailable_repository(repo, error):
+    repo["error"] = str(error)[:500]
+    for row in repo["branches"].values():
+        row.update(state="unavailable", recoveryPending=False, error=repo["error"])
+
+
+def canonical_enrollment(value, name, identity):
+    provider_id, canonical = identity
+    repo = value["repositories"][name]
+    if canonical == name:
+        return name
+    target = value["repositories"].get(canonical)
+    require(not repo["branches"] or repo.get("providerId") == provider_id,
+            "Repository alias lacks original provider identity; evidence retained")
+    require(target is None or target.get("providerId") in (None, provider_id),
+            "Canonical repository identity changed; evidence retained")
+    require(not (repo["branches"] and target and target["branches"]),
+            "Canonical repository has independent observed contexts; evidence retained unavailable")
+    combined = copy.deepcopy(repo if repo["branches"] or target is None else target)
+    combined.update(repository=canonical, providerId=provider_id,
+                    aliases=sorted((set(repo.get("aliases", [])) | set((target or {}).get("aliases", [])) | {name}) - {canonical}))
+    for row in combined["branches"].values():
+        row["repository"] = canonical  # Same positively bound numeric provider entity; original receipts stay intact.
+    value["repositories"][canonical] = combined
+    del value["repositories"][name]
+    for task in value["tasks"].values():
+        if task["repository"] == name:
+            task["repository"] = canonical
+    return canonical
+
+
+def observe_repository(repository, repo, provider, now, identity=None):
+    if identity is None:
+        provider.begin_repository()
+    try:
+        provider_id, canonical = identity or provider.repository(repository, repo.get("providerId"))
+        require(canonical == repository, "Repository alias requires workspace identity reconciliation")
+        repo["providerId"] = provider_id
+        names = provider.protected_branches(repository)
+        repo["discoveredAt"] = now
+        repo["error"] = None
+        for name in set(repo["branches"]) - set(names):
+            row = repo["branches"][name]
+            row.update(state="unavailable", detached=True, recoveryPending=False, error="Branch deleted or no longer protected; evidence retained")
+        names = sorted(names)
+        cursor = repo.get("cursor", 0) % max(1, len(names))
+        rotated = names[cursor:] + names[:cursor]
+        attempted = 0
+        for name in rotated[:4]:
+            if time.monotonic() >= min(provider.deadline, provider.quantum):
+                break
+            previous = repo["branches"].get(name, {"branch": name, "repository": repository,
+                        "state": "unavailable", "revision": None, "failures": {}, "history": []})
+            try:
+                observed = provider.observe(repository, name, previous, now)
+                repo["branches"][name] = branch_result(repository, name, previous, observed, provider, now)
+            except PROVIDER_ERRORS as error:
+                partial = getattr(provider, "partial", None)
+                if (partial and partial.get("repository") == repository and partial.get("branch") == name
+                        and any(item["state"] == "failed" for item in partial["outcomes"].values())):
+                    try:
+                        repo["branches"][name] = branch_result(repository, name, previous,
+                            {**partial, "error": str(error)[:500]}, provider, now)
+                    except PROVIDER_ERRORS:
+                        repo["branches"][name] = {**previous, "state": "unavailable", "recoveryPending": False, "error": str(error)[:500]}
+                else:
+                    repo["branches"][name] = {**previous, "state": "unavailable", "recoveryPending": False, "error": str(error)[:500],
+                                               "attemptedAt": now}
+            attempted += 1
+        repo["cursor"] = (cursor + attempted) % max(1, len(names))
+        for name in rotated[attempted:]:
+            repo["branches"].setdefault(name, {"branch": name, "repository": repository,
+                "state": "unavailable", "revision": None, "failures": {}, "history": [],
+                "error": "Branch observation deferred by finite sweep budget"})
+    except PROVIDER_ERRORS as error:
+        unavailable_repository(repo, error)
+    return repo
+
+
+def attribute_tasks(value, provider, now):
+    # A terminal checked result is finite; later external regression cannot rewrite it.
+    pending = [(key, task) for key, task in value["tasks"].items() if task.get("result") is None]
+    cursor = value.get("taskCursor", 0) % max(1, len(pending))
+    pending = pending[cursor:] + pending[:cursor]
+    processed = 0
+    for _, task in pending[:2]:
+        if time.monotonic() >= provider.deadline:
+            break
+        processed += 1
+        repository = task["repository"]
+        repo = value["repositories"][repository]
+        try:
+            provider.begin_repository()
+            if task.get("pr"):
+                # Even supplied post-merge metadata is attribution input, not
+                # provider proof. Bind its actual PR/base/merge once before settling.
+                pr = provider.get(f"repos/{repository}/pulls/{task['pr']}")
+                declared_urls = {f"https://github.com/{name}/pull/{task['pr']}" for name in [repository, *repo.get("aliases", [])]}
+                require(pr.get("number") == task["pr"]
+                        and str(pr.get("html_url", "")).lower() == f"https://github.com/{repository}/pull/{task['pr']}"
+                        and str(task.get("prUrl", "")).lower() in declared_urls
+                        and str((pr.get("base", {}).get("repo") or {}).get("full_name", "")).lower() == repository,
+                        "task delivered PR identity unavailable")
+                if pr.get("merged") is not True:
+                    task["diagnostic"] = "Delivered revision not available; PR is not merged"
+                    continue
+                require(pr.get("base", {}).get("ref") == task.get("base"), "task delivery base changed")
+                revision = pr.get("merge_commit_sha")
+                require(isinstance(revision, str) and re.fullmatch(r"[a-f0-9]{40}", revision),
+                        "task delivered merge revision unavailable")
+                require(task.get("revision") in (None, revision), "task supplied merge revision differs from provider")
+                task["revision"] = revision
+            elif not task.get("revision"):
+                task["diagnostic"] = "Requested revision has no protected-branch delivery proof"
+                continue
+            branch = repo["branches"].get(task.get("base"))
+            if not branch or branch["state"] not in {"passed", "failed"} or branch.get("error"):
+                task["diagnostic"] = "Delivered revision checked result pending/unavailable"
+                continue
+            if provider.includes(repository, task["revision"], branch["revision"]):
+                # A later failure does not prove the old delivered revision failed.
+                if branch["revision"] != task["revision"] and branch["state"] != "passed":
+                    continue
+                task["result"] = {"state": branch["state"], "checkedAt": branch["checkedAt"],
+                    "revision": branch["revision"], "deliveredRevision": task["revision"],
+                    "relation": "exact" if branch["revision"] == task["revision"] else "later-included-recovery",
+                    "outcomes": {scope: {key: copy.deepcopy(item[key]) for key in
+                        ("scope", "name", "state", "revision", "runId", "attempt", "url", "reason", "createdAt", "path")
+                        if key in item} for scope, item in branch["outcomes"].items()}}
+                task.pop("diagnostic", None)
+        except PROVIDER_ERRORS as error:
+            task["diagnostic"] = str(error)[:500]
+    value["taskCursor"] = cursor + processed
+
+
+def snapshot(value, now, error=None):
+    repositories = list(value["repositories"].values())
+    branches = [row for repo in repositories for row in repo["branches"].values()]
+    return {"schemaVersion": 1, "workspace": value["workspace"], "checkedAt": now,
+            "repositories": repositories, "tasks": list(value["tasks"].values()),
+            "diagnostics": value.get("seedDiagnostics", []), "error": error,
+            "summary": {"enrolledRepositories": len(repositories), "branches": len(branches),
+                        "attention": sum(bool(row["failures"]) or row["state"] == "failed" for row in branches),
+                        "pending": sum(row["state"] == "pending" for row in branches),
+                        "unavailable": sum(row["state"] == "unavailable" for row in branches)
+                                       + sum(bool(repo.get("error")) for repo in repositories)}}
+
+
+def observe(workspace, *, provider=None, now=None):
+    workspace = Path(workspace).resolve(strict=True)
+    now = now or now_iso()
+    provider = provider or Provider()
+    store = Store(workspace)
+    with store.observation():
+        return _observe(store, workspace, provider, now)
+
+
+def _observe(store, workspace, provider, now):
+    value = store.load()
+    if not value.get("seeded"):
+        seeded = copy.deepcopy(value)
+        seed(workspace, seeded)  # Archival compatibility IO is outside persistence locks.
+        def commit_seed(state):
+            if not state.get("seeded"):
+                for name, repo in seeded["repositories"].items():
+                    state["repositories"].setdefault(name, repo)
+                for key, task in seeded["tasks"].items():
+                    state["tasks"].setdefault(key, task)
+                state["seeded"] = True
+                state["seedDiagnostics"] = seeded.get("seedDiagnostics", [])
+        value = store.update(commit_seed)
+    original = copy.deepcopy(value)
+    names = sorted(value["repositories"])
+    cursor = value.get("cursor", 0) % max(1, len(names))
+    names = names[cursor:] + names[:cursor]
+    attempted = 0
+    provider.work_deadline = provider.deadline - 45  # Reserve a finite attribution opportunity.
+    observed_names = set()
+    for name in names[:4]:
+        if time.monotonic() >= provider.work_deadline:
+            break
+        if name not in value["repositories"]:
+            attempted += 1
+            continue
+        try:
+            provider.begin_repository()
+            identity = provider.repository(name, value["repositories"][name].get("providerId"))
+            canonical = canonical_enrollment(value, name, identity)
+            if canonical not in observed_names:
+                observe_repository(canonical, value["repositories"][canonical], provider, now, identity)
+                observed_names.add(canonical)
+        except PROVIDER_ERRORS as error:
+            unavailable_repository(value["repositories"][name], error)
+        attempted += 1
+    value["cursor"] = (cursor + attempted) % max(1, len(names))
+    provider.work_deadline = provider.deadline
+    attribute_tasks(value, provider, now)
+    def commit(state):
+        removed = set(original["repositories"]) - set(value["repositories"])
+        for name in removed:
+            require(state["repositories"].get(name) == original["repositories"][name],
+                    "Concurrent repository enrollment changed; retained current facts")
+            del state["repositories"][name]
+        for name, repo in value["repositories"].items():
+            require(state["repositories"].get(name) == original["repositories"].get(name),
+                    "Concurrent branch observation changed; retained current facts")
+            state["repositories"][name] = repo
+        for key, task in value["tasks"].items():
+            if state["tasks"].get(key) == original["tasks"].get(key):
+                state["tasks"][key] = task
+        for task in state["tasks"].values():
+            if task["repository"] in removed:
+                task["repository"] = next(name for name, repo in value["repositories"].items()
+                                          if task["repository"] in repo.get("aliases", []))
+        state["cursor"] = value["cursor"]
+        state["taskCursor"] = value.get("taskCursor", 0)
+    try:
+        committed = store.update(commit)
+        return snapshot(committed, now)
+    except (OSError, ValueError) as error:
+        # No stale result can overwrite concurrent registration or workspace state.
+        return snapshot(store.load(), now, str(error))

@@ -4,7 +4,6 @@ mod artifact_backup;
 mod artifact_backup_preferences;
 mod bundled_skills;
 mod ci_monitor_ops;
-mod ci_notifications;
 #[cfg(test)]
 mod coverage_metadata_tests;
 mod dev_bridge;

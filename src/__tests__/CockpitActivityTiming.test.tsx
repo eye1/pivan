@@ -49,7 +49,7 @@ it("renders adjacent peer charts inside one summary with the same sampled Total 
   fireEvent.keyDown(document, { key: "Escape" });
   for (const [name, value] of [
     ["Total", "1m 40s"],
-    ["Thinking / model wait", "30s"],
+    ["Model wait", "30s"],
     ["Tools", "15s"],
     ["Messages", "15s"],
     ["Operator wait", "15s"],
@@ -57,6 +57,10 @@ it("renders adjacent peer charts inside one summary with the same sampled Total 
   ])
     expect(activity.getByText(name).nextElementSibling?.textContent).toBe(value);
   expect(within(layout).queryByText("Partial coverage · some output unsplit")).toBeNull();
+  expect(activity.queryByText("Thinking / model wait")).toBeNull();
+  fireEvent.focus(activity.getByText("Model wait").parentElement!);
+  expect(screen.getByRole("tooltip")).toHaveTextContent("Model wait · 30s (30.0%)");
+  fireEvent.keyDown(document, { key: "Escape" });
   fireEvent.focus(activity.getByText("Tools").parentElement!);
   expect(screen.getByRole("tooltip")).toHaveTextContent("Tools · 15s (15.0%)");
   expect(screen.getByRole("tooltip")).toHaveTextContent(

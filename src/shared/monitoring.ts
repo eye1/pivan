@@ -45,6 +45,73 @@ export type CiMonitorSnapshot = {
   workspaceHealth: WorkspaceCiMonitorRecord;
 };
 
+export type BranchCiOutcome = {
+  scope: string;
+  state: "passed" | "pending" | "failed" | "unavailable";
+  revision: string;
+  name?: string;
+  url?: string | null;
+  reason?: string;
+  runId?: number;
+  attempt?: number;
+};
+
+export type ProtectedBranchCi = {
+  repository: string;
+  branch: string;
+  revision: string | null;
+  state: BranchCiOutcome["state"];
+  checkedAt?: string;
+  error?: string | null;
+  recoveryPending?: boolean;
+  detached?: boolean;
+  commitUrl?: string;
+  failures: Record<string, BranchCiOutcome>;
+  outcomes?: Record<string, BranchCiOutcome>;
+  history?: Array<BranchCiOutcome & { disposition: string }>;
+};
+
+type TaskBranchCiResult = {
+  taskPath: string;
+  repository: string;
+  pr: number | null;
+  prUrl: string | null;
+  base: string | null;
+  revision: string | null;
+  kind?: "delivery" | "requested-revision";
+  diagnostic?: string;
+  result: {
+    state: "passed" | "failed";
+    checkedAt: string;
+    revision: string;
+    deliveredRevision: string;
+    relation: "exact" | "later-included-recovery";
+    outcomes: Record<string, BranchCiOutcome>;
+  } | null;
+};
+
+export type BranchHealthSnapshot = {
+  schemaVersion: 1;
+  diagnostics?: Array<{ path: string; reason: string }>;
+  workspace: string;
+  checkedAt: string;
+  repositories: Array<{
+    repository: string;
+    error: string | null;
+    discoveredAt?: string;
+    branches: Record<string, ProtectedBranchCi>;
+  }>;
+  tasks: TaskBranchCiResult[];
+  error: string | null;
+  summary: {
+    enrolledRepositories: number;
+    branches: number;
+    attention: number;
+    pending: number;
+    unavailable: number;
+  };
+};
+
 export type RemoteCiMonitorSnapshot = {
   checkedAt: string;
   workspaceRoot: string;

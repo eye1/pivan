@@ -109,9 +109,13 @@ pub(crate) fn query_remote_ci_monitor_observation(
     query_remote_ci_monitor_observation_cancellable(request, None)
 }
 pub(crate) fn query_remote_ci_monitor_observation_cancellable(
-    request: RemoteCiMonitorStartRequest,
+    mut request: RemoteCiMonitorStartRequest,
     cancelled: Option<&AtomicBool>,
 ) -> RemoteCiMonitorObservation {
+    // The helper and workspace owner use canonical identity (not /var aliases).
+    if let Ok(root) = Path::new(&request.workspace_root).canonicalize() {
+        request.workspace_root = root.to_string_lossy().into_owned();
+    }
     application::query(
         request,
         &mut NativeObservation {
