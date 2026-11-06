@@ -28,9 +28,9 @@ function statusMatchesRepo(status: GitRepoStatus, repo: KanbanRepository) {
 }
 
 function statusMatchesFeature(status: GitRepoStatus, repo: KanbanRepository) {
-  const feature = normalize(repo.featureBranch);
+  const feature = (repo.featureBranch ?? "").trim();
   if (!feature) return false;
-  return normalize(status.branch) === feature || normalize(status.worktreeName) === feature;
+  return status.branch === feature || (!status.branch && status.worktreeName === feature);
 }
 
 function findSafeMatchesForRepo(repo: KanbanRepository, statuses: MultiRepoGitStatus) {
@@ -39,10 +39,34 @@ function findSafeMatchesForRepo(repo: KanbanRepository, statuses: MultiRepoGitSt
 
   const feature = normalize(repo.featureBranch);
   if (feature) {
-    return candidates.filter((status) => statusMatchesFeature(status, repo));
+    const matches = candidates.filter((status) => statusMatchesFeature(status, repo));
+    return matches.length === 1 ? matches : [];
   }
 
   return candidates.length === 1 ? candidates : [];
+}
+
+export function taskComparisonRoots(
+  metadata: KanbanMetadata | null | undefined,
+  statuses: MultiRepoGitStatus | null | undefined,
+) {
+  return (metadata?.repositories ?? [])
+    .flatMap((repo) =>
+      findSafeMatchesForRepo(repo, statuses ?? []).map((status) => ({
+        root: status.repoRoot,
+        base: repo.baseBranch ?? "",
+        feature: repo.featureBranch ?? "",
+      })),
+    )
+    .filter(
+      (item, index, items) =>
+        items.findIndex((candidate) => candidate.root === item.root) === index &&
+        items.every(
+          (candidate) =>
+            candidate.root !== item.root ||
+            (candidate.base === item.base && candidate.feature === item.feature),
+        ),
+    );
 }
 
 function uniqueStatuses(statuses: GitRepoStatus[]) {

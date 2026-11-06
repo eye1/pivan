@@ -120,6 +120,36 @@ class SmokeLaunchTests(unittest.TestCase):
         path.write_text(body)
         path.chmod(0o755)
 
+    def test_git_comparison_provider_is_explicit_marked_and_fails_closed(self):
+        result = self.start("comparisonrefused", extra=("--git-comparison-fixture",))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("marked disposable", result.stdout + result.stderr)
+        run = self.scratch / "provider-unit"
+        (run / "bin").mkdir(parents=True)
+        env = {}
+        with self.assertRaisesRegex(ValueError, "missing or redirected"):
+            launcher.install_comparison_provider(run, self.fixture, env)
+        provider = self.fixture / ".comparison-provider.json"
+        provider.write_text('{"oid":"abc","pulls":[]}')
+        launcher.install_comparison_provider(run, self.fixture, env)
+        self.assertEqual(env["PIVAN_MANAGED_GIT_TOOLS_ROOT"], str(run / "fixture-git-tools"))
+        executable = run / "bin/gh"
+        result = subprocess.run([str(executable), "api", "graphql"], text=True, capture_output=True)
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(json.loads(result.stdout), {"oid": "abc", "hasNextPage": False, "pulls": []})
+        provider.write_text('{"oid":"abc","pulls":[],"repositories":{"fixture/secondary":{"oid":"def","pulls":[]}}}')
+        result = subprocess.run([str(executable), "api", "graphql", "-f", "owner=fixture", "-f", "name=secondary"], text=True, capture_output=True)
+        self.assertEqual(json.loads(result.stdout)["oid"], "def")
+        provider.write_text('{"error":"Fixture provider unavailable"}')
+        result = subprocess.run([str(executable), "api", "graphql"], text=True, capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Fixture provider unavailable", result.stderr)
+        result = subprocess.run([str(executable), "auth", "login"], text=True, capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        with patch.dict(os.environ, {**self.env, "PIVAN_MANAGED_GIT_TOOLS_ROOT": "/hostile/tools"}, clear=True):
+            env = launcher.child_environment(self.fixture, run, "gate", [1234, 1235, 1236])
+            self.assertNotIn("PIVAN_MANAGED_GIT_TOOLS_ROOT", env)
+
     def test_native_git_opt_in_is_explicit_and_forwarded_without_credentials(self):
         with patch.dict(os.environ, self.env, clear=True):
             os.environ.pop('VITE_PIVAN_DEV_NATIVE_GIT_SYNC', None)

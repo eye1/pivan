@@ -54,15 +54,7 @@ import { KanbanTaskDetailContent } from "../../kanban/ui/KanbanTaskDetailContent
 import { PiSessionHarnessDock } from "../../../surfaces/PiSessionPanel";
 import { deriveAiSessionContext } from "../../../shared/aiSessionContext";
 import type { AiActivityCategory } from "../domain/aiActivityBrowser";
-import {
-  selectAllReposGitStatus,
-  selectIsLoadingAllReposGitStatus,
-  selectSelectedDiffPath,
-  selectDiffOriginalContent,
-  selectDiffModifiedContent,
-  selectIsLoadingDiff,
-  selectDiffNotice,
-} from "../../git/state/gitSelectors";
+import { selectIsLoadingAllReposGitStatus } from "../../git/state/gitSelectors";
 import { selectCiMonitorRecordsByTaskPath } from "../../monitoring/state/ciMonitorSelectors";
 import {
   TaskCockpitChecklistTab,
@@ -80,8 +72,7 @@ import { TaskCockpitGitStateTab } from "./TaskCockpitGitStateTab";
 import { TaskCockpitHeader, TaskCockpitTabs } from "./TaskCockpitShell";
 import { SessionToolBoundaryGuard } from "../../session-interaction/ui/SessionToolBoundaryGuard";
 import { resolveActiveCockpitTab, type CockpitTabId } from "../domain/taskCockpitShell";
-import { buildTaskGitStateView } from "../../git/domain/taskGitState";
-import { selectVisibleTabs } from "../../editor/state/tabsSelectors";
+import { buildTaskGitStateView, taskComparisonRoots } from "../../git/domain/taskGitState";
 
 // This stable gesture needs dispatch, not the Pane's catalog/activity render scope.
 function useAiActivityCategoryChange() {
@@ -108,15 +99,8 @@ export function TaskCockpitPane() {
   const cockpitTaskPath = useAppSelector(selectCockpitTaskPath);
   const cockpitIsPlanning = useAppSelector(selectCockpitIsPlanning);
   const workspace = useAppSelector((s: RootState) => s.workspace.summary);
-  const allReposGitStatus = useAppSelector(selectAllReposGitStatus);
+  const allReposGitStatus = useAppSelector((state) => state.git.inventory.statuses);
   const isLoadingAllReposGitStatus = useAppSelector(selectIsLoadingAllReposGitStatus);
-  const selectedGitDiffPath = useAppSelector(selectSelectedDiffPath);
-  const diffOriginalContent = useAppSelector(selectDiffOriginalContent);
-  const diffPreview = useAppSelector((state) => state.git.diffPreview);
-  const diffModifiedContent = useAppSelector(selectDiffModifiedContent);
-  const diffNotice = useAppSelector(selectDiffNotice);
-  const isLoadingDiff = useAppSelector(selectIsLoadingDiff);
-  const visibleTabs = useAppSelector(selectVisibleTabs);
   const liveCockpitSessionIds = useAppSelector(selectActivePiRpcCockpitSessionIds);
   const ciMonitorRecordsByTaskPath = useAppSelector(selectCiMonitorRecordsByTaskPath);
   const cockpitEntry = useMemo(
@@ -270,14 +254,10 @@ export function TaskCockpitPane() {
       ),
     [allReposGitStatus, cockpitKanbanCard?.task.kanban, isLoadingAllReposGitStatus],
   );
-  const cockpitGitSelectedDiffPath = useMemo(() => {
-    if (!selectedGitDiffPath) return null;
-    return taskGitStateView.repos.some((repo) =>
-      repo.files.some((file) => file.path === selectedGitDiffPath),
-    )
-      ? selectedGitDiffPath
-      : null;
-  }, [selectedGitDiffPath, taskGitStateView.repos]);
+  const comparisonRoots = useMemo(
+    () => taskComparisonRoots(cockpitKanbanCard?.task.kanban, allReposGitStatus),
+    [cockpitKanbanCard?.task.kanban, allReposGitStatus],
+  );
   const aiSessionContext = useMemo(
     () => deriveAiSessionContext(piRpcActivityLog),
     [piRpcActivityLog],
@@ -310,19 +290,13 @@ export function TaskCockpitPane() {
 
   useCockpitAutoSelect(liveCockpitSessionId, cockpitSessionFiles, diffRoot.status !== "loading");
 
-  const {
-    handleInspectTool,
-    handleReadFileOpen,
-    handleMarkdownLinkClick,
-    selectDiff,
-    openGitDiff,
-  } = useCockpitCommands({
-    livePiRpcSessionId,
-    liveCockpitSessionId,
-    inspectionSessionPath,
-    inspectionActivityGeneration,
-    visibleTabs,
-  });
+  const { handleInspectTool, handleReadFileOpen, handleMarkdownLinkClick, selectDiff } =
+    useCockpitCommands({
+      livePiRpcSessionId,
+      liveCockpitSessionId,
+      inspectionSessionPath,
+      inspectionActivityGeneration,
+    });
 
   const selectedCompactIds =
     activeCockpitTab !== "ai"
@@ -555,13 +529,8 @@ export function TaskCockpitPane() {
         return (
           <TaskCockpitGitStateTab
             view={taskGitStateView}
-            selectedDiffPath={cockpitGitSelectedDiffPath}
-            diffOriginalContent={diffOriginalContent}
-            diffPreview={diffPreview}
-            diffModifiedContent={diffModifiedContent}
-            diffNotice={diffNotice}
-            isLoadingDiff={isLoadingDiff}
-            onOpenDiff={openGitDiff}
+            taskPath={cockpitTaskPath ?? ""}
+            roots={comparisonRoots}
             onRevealFile={(file) => dispatch(revealFileInProjectBrowser({ filePath: file.path }))}
           />
         );

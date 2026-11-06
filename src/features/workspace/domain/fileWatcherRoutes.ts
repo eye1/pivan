@@ -28,6 +28,7 @@ export interface FileWatchRouterState {
   uiPrefs?: {
     sidebarView?: string;
   };
+  git?: { comparisonContexts?: Record<string, unknown> };
 }
 
 function normalizePath(path: string): string {
@@ -140,7 +141,11 @@ function hasOpenGitDiffTab(state: FileWatchRouterState): boolean {
 
 /** Details is a manual observation, not an automatic Git consumer. */
 export function isGitSurfaceLive(state: FileWatchRouterState): boolean {
-  return state.uiPrefs?.sidebarView === "diff" || hasOpenGitDiffTab(state);
+  return (
+    state.uiPrefs?.sidebarView === "diff" ||
+    hasOpenGitDiffTab(state) ||
+    Object.keys(state.git?.comparisonContexts ?? {}).length > 0
+  );
 }
 
 /** Pure routing: maps a filesystem event to the set of thunks to dispatch. */

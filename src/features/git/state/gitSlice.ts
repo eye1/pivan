@@ -1,7 +1,13 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import type { WorkspaceGitBackgroundSnapshot } from "../../../shared/gitBackground";
 import type { GitPreview } from "../../../types/gitPreview";
-import type { MultiRepoGitStatus } from "../../../shared/git";
+import type {
+  MultiRepoGitStatus,
+  GitComparisonContext,
+  GitComparison,
+  GitComparisonContent,
+  GitComparisonSelection,
+} from "../../../shared/git";
 import { projectGitChanges, type GitStatusInventory } from "../domain/gitInventory";
 import { workspaceLoaded, summaryRefreshed } from "../../workspace/state/workspaceSlice";
 
@@ -16,6 +22,8 @@ interface DetailsGitObservation {
 
 /** @public Redux slice state — public API contract */
 export interface GitState {
+  comparisonContexts: Record<string, GitComparisonContext>;
+  comparisonEpoch: number;
   nativeBackground: WorkspaceGitBackgroundSnapshot | null;
   inventory: GitStatusInventory;
   workspaceRoot: string | null;
@@ -38,6 +46,8 @@ export interface GitState {
 }
 
 const initialState: GitState = {
+  comparisonContexts: {},
+  comparisonEpoch: 0,
   nativeBackground: null,
   inventory: { statuses: null, phase: "unknown", error: null },
   workspaceRoot: null,
@@ -133,6 +143,103 @@ export const gitSlice = createSlice({
   name: "git",
   initialState,
   reducers: {
+    comparisonOpened(state, action: PayloadAction<string>) {
+      state.comparisonContexts[action.payload] = {
+        mode: "branch",
+        selected: null,
+        selectionRevision: 0,
+        observations: [],
+        revision: 0,
+        error: null,
+        requestId: null,
+        contentRequestId: null,
+        contentKey: null,
+        content: null,
+      };
+    },
+    comparisonClosed(state, action: PayloadAction<string>) {
+      delete state.comparisonContexts[action.payload];
+    },
+    comparisonModeChanged(
+      state,
+      action: PayloadAction<{ contextId: string; mode: "branch" | "local" }>,
+    ) {
+      const context = state.comparisonContexts[action.payload.contextId];
+      if (!context || context.mode === action.payload.mode) return;
+      context.mode = action.payload.mode;
+      context.selectionRevision += 1;
+      context.selected = null;
+      context.content = null;
+      context.contentKey = null;
+    },
+    comparisonFileSelected(
+      state,
+      action: PayloadAction<{ contextId: string; selected: GitComparisonSelection }>,
+    ) {
+      const context = state.comparisonContexts[action.payload.contextId];
+      if (!context) return;
+      context.selected = action.payload.selected;
+      context.content = null;
+      context.contentKey = null;
+      context.selectionRevision += 1;
+    },
+    comparisonReadStarted(state, action: PayloadAction<{ contextId: string; requestId: string }>) {
+      const context = state.comparisonContexts[action.payload.contextId];
+      if (!context) return;
+      context.requestId = action.payload.requestId;
+      context.error = null;
+      context.content = null;
+      context.contentKey = null;
+    },
+    comparisonReadFinished(
+      state,
+      action: PayloadAction<{
+        contextId: string;
+        requestId: string;
+        observations?: GitComparison[];
+        error?: string;
+      }>,
+    ) {
+      const context = state.comparisonContexts[action.payload.contextId];
+      if (!context || context.requestId !== action.payload.requestId) return;
+      context.requestId = null;
+      context.observations = action.payload.observations ?? [];
+      context.revision += 1;
+      context.error = action.payload.error ?? null;
+      context.content = null;
+      context.contentKey = null;
+    },
+    comparisonContentStarted(
+      state,
+      action: PayloadAction<{ contextId: string; requestId: string }>,
+    ) {
+      const context = state.comparisonContexts[action.payload.contextId];
+      if (context) context.contentRequestId = action.payload.requestId;
+    },
+    comparisonContentFinished(
+      state,
+      action: PayloadAction<{
+        contextId: string;
+        requestId: string;
+        selectionKey: string;
+        selectionRevision: number;
+        observationKey: number;
+        content: GitComparisonContent;
+      }>,
+    ) {
+      const context = state.comparisonContexts[action.payload.contextId];
+      if (!context || context.contentRequestId !== action.payload.requestId) return;
+      context.contentRequestId = null;
+      if (
+        context.requestId ||
+        context.selectionRevision !== action.payload.selectionRevision ||
+        JSON.stringify(context.selected) !== action.payload.selectionKey ||
+        context.revision !== action.payload.observationKey
+      )
+        return;
+      context.contentKey = action.payload.selectionKey;
+      context.content = action.payload.content;
+    },
     nativeBackgroundReceived(state, action: PayloadAction<WorkspaceGitBackgroundSnapshot>) {
       const previous = state.nativeBackground;
       const next = action.payload;
@@ -207,6 +314,7 @@ export const gitSlice = createSlice({
     allReposGitStatusLoaded(state, action: PayloadAction<MultiRepoGitStatus>) {
       state.isLoadingAllReposGitStatus = false;
       receiveInventory(state, action.payload);
+      if (Object.keys(state.comparisonContexts).length > 0) state.comparisonEpoch += 1;
       const changes = projectGitChanges(action.payload);
       if (areRepoStatusesEqual(state.allReposGitStatus, changes)) return;
       state.allReposGitStatus = changes;
@@ -216,6 +324,7 @@ export const gitSlice = createSlice({
     /** Background git status refresh — updates data only, never changes user selection. */
     allReposGitStatusRefreshed(state, action: PayloadAction<MultiRepoGitStatus>) {
       receiveInventory(state, action.payload);
+      if (Object.keys(state.comparisonContexts).length > 0) state.comparisonEpoch += 1;
       const changes = projectGitChanges(action.payload);
       if (areRepoStatusesEqual(state.allReposGitStatus, changes)) return;
       state.allReposGitStatus = changes;
@@ -354,6 +463,8 @@ export const gitSlice = createSlice({
       selectDiffPath(state, null);
       state.inventory = { statuses: null, phase: "unknown", error: null };
       state.detailsObservations = {};
+      state.comparisonContexts = {};
+      state.comparisonEpoch += 1;
       state.allReposGitStatus = null;
       state.isLoadingAllReposGitStatus = false;
     };
@@ -369,6 +480,14 @@ export const gitSlice = createSlice({
 });
 
 export const {
+  comparisonOpened,
+  comparisonClosed,
+  comparisonModeChanged,
+  comparisonFileSelected,
+  comparisonReadStarted,
+  comparisonReadFinished,
+  comparisonContentStarted,
+  comparisonContentFinished,
   nativeBackgroundReceived,
   gitDetailsOpened,
   gitDetailsClosed,

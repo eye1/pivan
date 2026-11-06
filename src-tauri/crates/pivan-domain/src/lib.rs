@@ -1,6 +1,7 @@
 //! Framework-independent capability values and policy. No runtime effects.
 pub mod ci_monitor;
 pub mod frontend_recovery;
+pub mod git_comparison;
 pub mod git_inspection;
 pub mod git_sync;
 pub mod local_ci_history;

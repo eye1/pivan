@@ -5,7 +5,76 @@ import {
   gitDetailsClosed,
   gitDetailsAssociationChanged,
 } from "../state/gitSlice";
-import { loadAllGitStatus, readDetailsGitInventory } from "../state/gitThunks";
+import {
+  loadAllGitStatus,
+  readDetailsGitInventory,
+  readTaskComparisons,
+  readTaskComparisonContent,
+} from "../state/gitThunks";
+import {
+  comparisonOpened,
+  comparisonClosed,
+  comparisonModeChanged,
+  comparisonFileSelected,
+} from "../state/gitSlice";
+import type { GitComparisonSelection } from "../../../shared/git";
+
+/** Git owns async facts and selection; the hook only owns mounted read lifetime. */
+export function useTaskComparisons(taskPath: string, roots: { root: string; base: string }[]) {
+  const dispatch = useAppDispatch();
+  const instanceId = useId();
+  const generation = useAppSelector((state) => state.git.workspaceGeneration);
+  const epoch = useAppSelector((state) => state.git.comparisonEpoch);
+  const association = JSON.stringify(roots);
+  const contextId = JSON.stringify([instanceId, generation, taskPath, association]);
+  const context = useAppSelector((state) => state.git.comparisonContexts[contextId]);
+  const requestedEpoch = useRef<{ contextId: string; epoch: number } | null>(null);
+  useEffect(() => {
+    dispatch(comparisonOpened(contextId));
+    return () => {
+      dispatch(comparisonClosed(contextId));
+    };
+  }, [dispatch, contextId]);
+  useEffect(() => {
+    if (!context || context.requestId) return;
+    const previous = requestedEpoch.current;
+    if (previous?.contextId === contextId && previous.epoch === epoch) return;
+    requestedEpoch.current = { contextId, epoch };
+    void dispatch(
+      readTaskComparisons({
+        contextId,
+        roots: JSON.parse(association),
+        refreshTarget: previous?.contextId !== contextId,
+      }),
+    );
+  }, [dispatch, contextId, epoch, association, context]);
+  const refresh = useCallback(() => {
+    void dispatch(
+      readTaskComparisons({ contextId, roots: JSON.parse(association), refreshTarget: true }),
+    );
+  }, [dispatch, contextId, association]);
+  useEffect(() => {
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
+  }, [refresh]);
+  useEffect(() => {
+    if (
+      context?.selected &&
+      !context.requestId &&
+      !context.contentRequestId &&
+      !context.contentKey
+    ) {
+      void dispatch(readTaskComparisonContent(contextId));
+    }
+  }, [dispatch, contextId, context]);
+  return {
+    context,
+    refresh,
+    changeMode: (mode: "branch" | "local") => dispatch(comparisonModeChanged({ contextId, mode })),
+    select: (selected: GitComparisonSelection) =>
+      dispatch(comparisonFileSelected({ contextId, selected })),
+  };
+}
 import type { GitStatusInventory } from "../domain/gitInventory";
 
 const unknownInventory: GitStatusInventory = { statuses: null, phase: "unknown", error: null };

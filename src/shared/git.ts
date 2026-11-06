@@ -1,3 +1,47 @@
+export type GitComparisonEntry = {
+  path: string;
+  oldPath: string | null;
+  status: string;
+  scope: "branch" | "staged" | "unstaged" | "untracked";
+};
+export type GitComparison = {
+  root: string;
+  branch: string;
+  head: string;
+  target: {
+    repository: string;
+    reference: string;
+    source: string;
+    confirmed: boolean;
+    sha: string;
+    mergeBase: string;
+  } | null;
+  branchError: string | null;
+  branchEntries: GitComparisonEntry[];
+  localEntries: GitComparisonEntry[];
+  branchLimited: boolean;
+  localLimited: boolean;
+  observedAt: number;
+};
+export type GitComparisonContent = {
+  original: string | null;
+  modified: string | null;
+  notice: string | null;
+};
+export type GitComparisonSelection = { root: string; entry: GitComparisonEntry };
+export type GitComparisonContext = {
+  mode: "branch" | "local";
+  selected: GitComparisonSelection | null;
+  selectionRevision: number;
+  observations: GitComparison[];
+  revision: number;
+  error: string | null;
+  requestId: string | null;
+  contentRequestId: string | null;
+  contentKey: string | null;
+  content: GitComparisonContent | null;
+};
+
 /** Native Git status wire records shared by Git and task projections. */
 export type GitChangedFile = {
   path: string;

@@ -418,6 +418,31 @@ def start(args) -> int:
         return start_admitted(args, target, build_fd)
 
 
+def install_comparison_provider(run: Path, fixture: Path, env: dict[str, str]) -> None:
+    """Only explicit marked disposable smoke may replace provider effects."""
+    provider = fixture / ".comparison-provider.json"
+    if provider.is_symlink() or not provider.is_file():
+        raise ValueError("Git comparison provider fixture missing or redirected")
+    adapter = run / "bin/gh"
+    adapter.write_text(
+        f"#!{sys.executable}\nimport json,pathlib,sys,subprocess\n"
+        "if sys.argv[1:] == ['--version']:\n print('gh version 2.98.0 (synthetic comparison fixture)'); sys.exit(0)\n"
+        "if sys.argv[1:3] != ['api','graphql']:\n sys.exit('Unsupported fixture provider command')\n"
+        f"data=json.loads(pathlib.Path({str(provider)!r}).read_text())\n"
+        "fields=dict(arg.split('=',1) for arg in sys.argv if '=' in arg)\n"
+        "key=fields.get('owner','')+'/'+fields.get('name','')\n"
+        "data=data.get('repositories',{}).get(key,data)\n"
+        "if 'error' in data:\n sys.exit(data['error'])\n"
+        f"head=data.get('oid') or subprocess.check_output(['git','-C',{str(fixture)!r},'rev-parse','HEAD'],text=True).strip()\n"
+        "print(json.dumps({'oid':head,'hasNextPage':data.get('hasNextPage',False),'pulls':data['pulls']}))\n"
+    )
+    adapter.chmod(0o700)
+    # Debug native selection already supports an explicit tool root. Never alter
+    # installed tools or inherit this from the caller; the empty root makes this
+    # marked fixture's PATH provider the selected fallback, not real GitHub.
+    env["PIVAN_MANAGED_GIT_TOOLS_ROOT"] = str(run / "fixture-git-tools")
+
+
 def start_admitted(args, target: Path | None, build_fd: int) -> int:
     evidence_root = managed_paths(args)
     fixture, run = validate_paths(args.workspace, args.scratch, args.instance)
@@ -429,6 +454,10 @@ def start_admitted(args, target: Path | None, build_fd: int) -> int:
     rpc_driver = None
     fixture_name = getattr(args, "rpc_fixture", None)
     branch_fixture = getattr(args, "branch_health_fixture", False)
+    comparison_fixture = getattr(args, "git_comparison_fixture", False)
+    if comparison_fixture and (branch_fixture or fixture_name is not None or
+            (fixture / "AGENTS.md").read_text() != "# Disposable Git comparison fixture\n"):
+        raise ValueError("git-comparison requires its marked disposable workspace, without other provider fixtures")
     if branch_fixture and (not args.source_harness or fixture_name is not None
             or (fixture / "AGENTS.md").read_text() != "# Disposable protected-branch fixture\n"):
         raise ValueError("branch-health requires its disposable fixture and --source-harness, without a Pi fixture")
@@ -471,6 +500,8 @@ def start_admitted(args, target: Path | None, build_fd: int) -> int:
         (run / name).mkdir()
     (run / "bin/python3").symlink_to(sys.executable)
     env["PATH"] = str(run / "bin") + os.pathsep + env["PATH"]
+    if comparison_fixture:
+        install_comparison_provider(run, fixture, env)
     if harness is not None:
         install_source_harness(run, harness, env, repair_fixture=fixture_name == "remote-ci-repair", branch_health_fixture=branch_fixture)
     if fixture_name == "remote-ci-repair":
@@ -485,6 +516,7 @@ def start_admitted(args, target: Path | None, build_fd: int) -> int:
     selection.write_text(json.dumps({"workspaceRoot": str(fixture)}) + "\n", encoding="utf-8")
     receipt = {"schema": SCHEMA, "status": "starting", "workspace": str(fixture), "runDir": str(run), "home": env["HOME"], "instance": args.instance, "ports": ports, "launchLog": str(evidence / "launch.log")}
     receipt["presentWindow"] = args.present_window
+    receipt["syntheticGitComparisonProvider"] = comparison_fixture
     if evidence_root:
         receipt.update(evidenceDir=str(evidence), disposableDir=str(run), buildDir=env["CARGO_TARGET_DIR"], taskPath=str(args.task_path),
                        buildBinding=build_binding(target),
@@ -540,6 +572,7 @@ def main() -> int:
         launch.add_argument("--" + name, required=True)
     launch.add_argument("--task-path", help="explicit managed task identity; resolve evidence/disposable with source tooling")
     launch.add_argument("--source-harness", action="store_true", help="use and probe only this checkout's source harness (no installed fallback)")
+    launch.add_argument("--git-comparison-fixture", action="store_true", help="explicit disposable-only synthetic GitHub PR facts; no credentials/network or Pi worker")
     launch.add_argument("--branch-health-fixture", action="store_true", help="explicit protected-branch provider fixture; requires marked workspace/source harness and starts no Pi worker")
     launch.add_argument("--present-window", action="store_true", help="opt in to visible/focused dev startup without always-on-top; readiness is not a live-smoke pass")
     launch.add_argument("--rpc-fixture", choices=("pi-fidelity", "pi-measurement", "simple-kanban", "operator-messages", "guided-prompt-capture", "task-created", "task-ready", "task-create-session", "remote-ci-repair"), help="explicit disposable provider-free fixture; never inherited")

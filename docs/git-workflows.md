@@ -125,6 +125,51 @@ service calls followed by current status/diff refresh, not wrapper-only use case
 
 <a id="overlapping-production-instances-t1441"></a>
 
+## Cockpit branch and local comparisons (T1633)
+
+Cockpit Git defaults to committed **Branch changes**, independent of the Sidebar's
+path-only HEAD/disk preview. Complete inventory (including clean roots) matches
+recorded repository and exact case-sensitive feature branch; duplicate roots or
+contradictory targets are not chosen arbitrarily. **Uncommitted changes** counts
+unique paths and offers HEAD → index, index → disk and untracked content separately.
+Unsaved editor buffers are not disk observations. Reveal keeps existing read-only
+Files navigation; inspection does not open an editor diff tab or acquire mutation authority.
+
+`useTaskComparisons` in the Git inventory hook owns mounted acquisition lifetime;
+`gitSlice` owns transient contexts, mode, selection, request/revision identities and
+accepted facts. Closing/task/workspace changes reject late completion. Selected
+reads are serial per context; ABA mode/selection changes cannot publish old content.
+Accepted live Git inventory facts refresh local comparisons through existing bounded
+metadata interest; focus/manual refresh can explicitly query the target. Manual
+Details observations retain their independent lifetime.
+
+Additive `observe_git_comparison` and `read_git_comparison_file` commands use fresh
+native admission and managed argument-array Git/gh reads on blocking jobs. GitHub
+commit-associated open-PR facts bind the origin repository and exact published
+feature branch/head, including fork-to-upstream PR targets. Only a complete
+matching-head lookup with no matching open PR permits the labeled recorded-base
+fallback; absent published refs, head mismatch or incomplete pagination remain
+unavailable. An unambiguous
+matching configured remote-tracking ref supplies target and merge-base commits;
+local branches/upstream/main are never substituted and Refresh never fetches.
+Cached provider facts are visibly last-known/unconfirmed. Provider/ref/detached/
+merge-base failures leave Uncommitted usable. Remote currency/fetch time and merge
+conflicts remain Unknown, independent of comparison success.
+
+Metadata precedes content: NUL-delimited paths retain rename endpoints. Limits are
+500 entries per repository (incomplete counts labeled), 100 initially rendered
+paths with Show more, 16 task repositories, 512 KiB per process/content side and
+15 seconds per subprocess with kill/wait. The native bounded provider/committed
+metadata caches retain at most 16 identities; the committed text cache retains at
+most 8 pairs. Canonical root/branch/target repository/ref and all pinned commits
+key committed reuse; every cache hit still follows fresh path/revision admission.
+Local content is never cached. Binary/images, symlinks and oversized comparison
+content get an honest notice, not a mislabeled HEAD/disk image fallback. Existing
+Sidebar/editor/image APIs remain unchanged. Pure parsing/provider binding lives in
+application `git_comparison`; DTOs in domain; native process/filesystem effects in
+`git_ops/comparison.rs`. Native topology/staging/nonmutation and frontend context/
+lazy-read/limits tests complement the disposable app recipe.
+
 ## Production singleton admission (T1471)
 
 Ordinary production startup admits one Pivan per machine user before starting the

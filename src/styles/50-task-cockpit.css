@@ -678,32 +678,78 @@ button.task-inline-link {
   overflow: hidden;
 }
 
-.task-cockpit-git-state-summary {
+.task-cockpit-comparison-controls {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 12px;
-  border: 1px solid #393b40;
-  border-radius: 12px;
-  background: #26282c;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px;
 }
 
-.task-cockpit-git-state-summary p {
-  margin: 0;
+.task-cockpit-comparison-controls button,
+.task-cockpit-comparison-file button,
+.task-cockpit-comparison-repo > button {
+  padding: 5px 8px;
+  border: 1px solid #52555c;
+  border-radius: 5px;
+  background: #292c31;
   color: var(--text-soft);
-  font-size: 12px;
-}
-
-.task-cockpit-git-readonly-chip {
-  flex-shrink: 0;
-  padding: 3px 8px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
-  color: var(--text-soft);
+  cursor: pointer;
   font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+}
+
+.task-cockpit-comparison-controls button[aria-pressed="true"],
+.task-cockpit-comparison-file button[aria-pressed="true"] {
+  color: var(--text-heading);
+  background: #3c485c;
+  border-color: #8aa8d0;
+}
+
+.task-cockpit-comparison-controls button:focus-visible,
+.task-cockpit-comparison-file button:focus-visible {
+  outline: 2px solid #8aa8d0;
+  outline-offset: 2px;
+}
+
+.task-cockpit-comparison-status,
+.task-cockpit-comparison-repo {
+  padding: 8px 10px;
+  font-size: 11px;
+  color: var(--text-soft);
+  overflow-wrap: anywhere;
+}
+
+.task-cockpit-comparison-repo {
+  border-top: 1px solid #393b40;
+}
+
+.task-cockpit-comparison-repo p {
+  margin: 6px 0;
+}
+
+/* Explicit hiding also keeps DOM reconstruction from painting closed details. */
+.task-cockpit-comparison-repo details:not([open]) > p {
+  display: none;
+}
+
+.task-cockpit-comparison-repo summary {
+  cursor: pointer;
+}
+
+.task-cockpit-comparison-file {
+  padding: 8px 0;
+  border-bottom: 1px solid #393b40;
+}
+
+.task-cockpit-comparison-file > span {
+  display: block;
+  margin-bottom: 5px;
+  color: var(--text-heading);
+}
+
+.task-cockpit-comparison-file > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
 }
 
 .task-cockpit-git-repos {
