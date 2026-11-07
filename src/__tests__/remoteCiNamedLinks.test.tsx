@@ -91,6 +91,14 @@ describe("meaningful current report links", () => {
     row.outcomes = Object.fromEntries(Object.entries(row.outcomes!).reverse());
     expect(report(row).tooltip).toBe(expected.tooltip);
   });
+  it("accepts absent/null legacy workflow paths without accepting malformed metadata", () => {
+    const row = fixture();
+    Object.assign(row.outcomes!["workflow:2"], { path: null });
+    expect(report(row).rows[0].runLinks).toEqual([{ label: "Custom Pipeline Factory CI", url }]);
+    Object.assign(row.outcomes!["workflow:2"], { path: 17 });
+    expect(report(row).rows).toEqual([]);
+    expect(report(row).summary).toBe("Protected CI unavailable");
+  });
   it("uses existing workflow file context only to distinguish otherwise identical names", () => {
     const row = fixture();
     row.outcomes!["workflow:2"].path = ".github/workflows/factory.yml";

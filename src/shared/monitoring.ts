@@ -50,7 +50,7 @@ type BranchCiOutcome = {
   state: "passed" | "pending" | "failed" | "unavailable";
   revision: string;
   name?: string;
-  path?: string;
+  path?: string | null;
   url?: string | null;
   reason?: string;
   runId?: number;

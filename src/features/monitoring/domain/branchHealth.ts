@@ -19,7 +19,8 @@ function outcomes(value: unknown, failed = false, expectedRevision?: unknown): b
         (!failed || item.state === "failed") &&
         revision(item.revision) &&
         (expectedRevision === undefined || item.revision === expectedRevision) &&
-        ["name", "reason", "path"].every((key) => optionalText(item[key])) &&
+        ["name", "reason"].every((key) => optionalText(item[key])) &&
+        nullableText(item.path) &&
         nullableText(item.url) &&
         (item.runId === undefined ||
           (Number.isSafeInteger(item.runId) && Number(item.runId) > 0)) &&
