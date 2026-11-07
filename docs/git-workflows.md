@@ -150,8 +150,13 @@ live metadata interest. Detach/reopen retires request IDs and selection revision
 so old metadata/content cannot publish into a new incarnation of the same review.
 Return revalidates while retaining accepted visible content with its own provenance.
 The context owns collapse/pagination and detached scroll snapshots; live DOM owns
-list and viewer vertical/horizontal scroll. Layout detach transfers offsets; populated
-visible layout restores them once, without scroll-to-Redux callbacks or delayed jumps.
+list and viewer vertical/horizontal scroll. A component-local imperative fallback
+remembers the last measurable viewport, including visible zeros, because hidden
+WebKit elements report zero offsets. Scroll events update only that fallback;
+layout detach transfers current measurable offsets or the fallback to the existing
+review. Semantic selection changes invalidate its viewer offsets, not list position.
+Populated measurable visible layout restores once, without scroll-to-Redux callbacks
+or delayed jumps.
 Selected reads remain serial; ABA scope/selection changes cannot publish old content.
 Pending metadata/content reads preserve the successful same-comparison viewer;
 partial-root failures preserve only that root's last-known observation. Content

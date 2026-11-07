@@ -238,7 +238,10 @@ bounded observations, accepted-content provenance and stale-result identities;
 they never overwrite the Sidebar's path-only diff. Both local/committed groups are
 visible; selected entry scope, not a display mode, routes reads. Four recent reviews
 retain facts and collapse/pagination plus detached viewport snapshots across task
-and surface remount. Live DOM owns scroll until layout detach transfers offsets;
+and surface remount. Live DOM owns scroll; a component-local imperative fallback
+records its last measurable viewport for hidden-layout detach, including visible
+zeros. Layout detach transfers current measurable offsets or that fallback to the
+existing review; semantic selection changes invalidate viewer fallback. Measurable
 visible populated layout restores once, with no scroll callback dispatch loop.
 The lazily mounted same-task Git panel still retains its DOM across tab switches.
 Only active contexts acquire existing narrow metadata interest; initial/return and
