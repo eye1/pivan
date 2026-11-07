@@ -36,13 +36,19 @@ export function comparisonSelectionKey(selection: GitComparisonSelection): strin
   return JSON.stringify([root, entry.path, entry.oldPath, entry.scope]);
 }
 export type GitComparisonContext = {
+  /** Stable review identity; request IDs are retired on each detach/reopen. */
+  taskPath: string;
   active: boolean;
+  review: {
+    visibleCount: number;
+    collapsedRoots: string[];
+    viewport: { listTop: number; viewerTop: number; viewerLeft: number };
+  };
   invalidationRevision: number;
   refreshTarget: boolean;
   rootErrors: Record<string, string>;
   contentError: string | null;
   contentObservation: GitComparison | null;
-  mode: "branch" | "local";
   selected: GitComparisonSelection | null;
   selectionRevision: number;
   /** Accepted native facts; retained branch data keeps its own old time. */

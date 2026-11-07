@@ -99,6 +99,48 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+it("restores task A after a real unmount and task B without blanking accepted content during return", async () => {
+  const { store, unmount, element, container } = mount();
+  const initial = await selectA();
+  initial.scrollTop = 150;
+  initial.scrollLeft = 80;
+  container.querySelector<HTMLElement>(".task-cockpit-git-repos")!.scrollTop = 95;
+  unmount();
+  expect(Object.values(store.getState().git.comparisonContexts)[0].review.viewport).toEqual({
+    listTop: 95,
+    viewerTop: 150,
+    viewerLeft: 80,
+  });
+  const other = render(
+    <Provider store={store}>
+      <TaskCockpitGitStateTab
+        taskPath="/other"
+        roots={[]}
+        view={{ status: "no-task-repos", repos: [], changedFileCount: 0 }}
+        onRevealFile={vi.fn()}
+      />
+    </Provider>,
+  );
+  expect(screen.queryByTestId("cockpit-git-read-only-diff-viewer")).toBeNull();
+  other.unmount();
+  const pending = deferred<GitComparison>();
+  vi.mocked(observeGitComparison).mockReturnValueOnce(pending.promise);
+  render(element());
+  expect(viewer().textContent).toContain("after");
+  expect(screen.queryByText("Pick a changed file")).toBeNull();
+  await waitFor(() =>
+    expect([
+      viewer().scrollTop,
+      viewer().scrollLeft,
+      document.querySelector<HTMLElement>(".task-cockpit-git-repos")!.scrollTop,
+    ]).toEqual([150, 80, 95]),
+  );
+  await waitFor(() => expect(observeGitComparison).toHaveBeenCalledTimes(2));
+  await act(async () => pending.reject(new Error("return root offline")));
+  await screen.findByText(/Last-known \/ incomplete:.*return root offline/);
+  expect(viewer().textContent).toContain("after");
+});
+
 it("retains the real unified highlighted viewer, navigation and scroll across pending/reordered/status-only replacements", async () => {
   const computations = vi.spyOn(diffRows, "buildDiffRows");
   const { container, reveal } = mount();
@@ -116,7 +158,7 @@ it("retains the real unified highlighted viewer, navigation and scroll across pe
   await refresh();
   expect(viewer()).toBe(initial);
   expect(screen.queryByText("Pick a changed file")).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: `Reveal ${a.path} in Files` }));
+  fireEvent.click(screen.getAllByRole("button", { name: `Reveal ${a.path} in Files` })[0]);
   expect(reveal).toHaveBeenCalledWith({
     path: "/repo/src/a.ts",
     repoRelativePath: "src/a.ts",
@@ -179,8 +221,8 @@ it("retains same-head accepted branch review with old provenance through target 
   );
   expect(screen.getByText(/Local ref observed/).textContent).toContain("1970-01-01T00:00:00.001Z");
   expect(readGitComparisonFile).toHaveBeenCalledTimes(1);
-  expect(screen.getByRole("button", { name: "Branch changes (2+ / incomplete)" })).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Uncommitted changes (1)" }));
+  expect(screen.getByRole("heading", { name: "Committed (2) · Last-known" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Uncommitted (1)" })).toBeTruthy();
   expect(screen.getByRole("button", { name: `${b.path} · Index → Disk` })).toBeTruthy();
   choose(b.path, "Index → Disk");
   await waitFor(() => expect(readGitComparisonFile).toHaveBeenCalledTimes(2));
@@ -208,7 +250,7 @@ it("retains only a failed root while accepting the other root and recovering met
     { root: "/repo", base: "main" },
     { root: "/second", base: "main" },
   ]);
-  await screen.findByRole("button", { name: "Branch changes (4)" });
+  expect(await screen.findAllByRole("heading", { name: "Committed (2)" })).toHaveLength(2);
   const buttons = screen.getAllByRole("button", { name: `${a.path} · Merge-base → HEAD` });
   fireEvent.click(buttons[0]);
   const initial = await screen.findByTestId("cockpit-git-read-only-diff-viewer");
@@ -337,7 +379,7 @@ it("coalesces invalidation during in-flight metadata without losing the newest c
   await waitFor(() => expect(observeGitComparison).toHaveBeenCalledTimes(3));
 });
 
-it("preserves active mode, Show more window, selection, expansion and viewer while inactive without watcher interest", async () => {
+it("preserves Show more window, selection, expansion and viewer while inactive without watcher interest", async () => {
   const entries = Array.from({ length: 150 }, (_, n) => ({
     ...a,
     path: `file-${n}.ts`,
@@ -345,8 +387,7 @@ it("preserves active mode, Show more window, selection, expansion and viewer whi
   }));
   vi.mocked(observeGitComparison).mockResolvedValue(observation({ localEntries: entries }));
   const { rerender, element, store } = mount();
-  await screen.findByRole("button", { name: "Uncommitted changes (150)" });
-  fireEvent.click(screen.getByRole("button", { name: "Uncommitted changes (150)" }));
+  await screen.findByRole("heading", { name: "Uncommitted (150)" });
   fireEvent.click(screen.getByRole("button", { name: "Show more files" }));
   choose("file-149.ts", "Index → Disk");
   const initial = await screen.findByTestId("cockpit-git-read-only-diff-viewer");
@@ -367,9 +408,6 @@ it("preserves active mode, Show more window, selection, expansion and viewer whi
   expect(observeGitComparison).toHaveBeenCalledTimes(1);
   rerender(element(true));
   expect(viewer()).toBe(initial);
-  expect(
-    screen.getByRole("button", { name: "Uncommitted changes (150)" }).getAttribute("aria-pressed"),
-  ).toBe("true");
   expect(screen.getByTitle("Expand repo").getAttribute("aria-expanded")).toBe("false");
   fireEvent.click(screen.getByTitle("Expand repo"));
   expect(
@@ -425,7 +463,7 @@ it("canonicalizes root ordering without resetting a mounted review, while real t
     { root: "/second", base: "main" },
   ];
   const { rerender, element, store } = mount(roots);
-  await screen.findByRole("button", { name: "Branch changes (4)" });
+  expect(await screen.findAllByRole("heading", { name: "Committed (2)" })).toHaveLength(2);
   fireEvent.click(screen.getAllByRole("button", { name: `${a.path} · Merge-base → HEAD` })[0]);
   const initial = await screen.findByTestId("cockpit-git-read-only-diff-viewer");
   rerender(element(true, [...roots].reverse()));
@@ -450,7 +488,7 @@ it("canonicalizes root ordering without resetting a mounted review, while real t
   expect(screen.queryByTestId("cockpit-git-read-only-diff-viewer")).toBeNull();
   expect(
     Object.values(store.getState().git.comparisonContexts).every(
-      (context) => context.selected === null,
+      (context) => !context.active || context.selected === null,
     ),
   ).toBe(true);
 });
