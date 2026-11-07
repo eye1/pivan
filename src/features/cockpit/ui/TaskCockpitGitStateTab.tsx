@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
 import type { GitChangedFile, GitComparisonEntry, GitComparisonContext } from "../../../shared/git";
 import { comparisonSelectionKey } from "../../../shared/git";
 import { splitFilePath } from "../../../parsers/path-helpers";
@@ -49,6 +49,21 @@ function comparisonReadStatus(context: GitComparisonContext | undefined, view: T
   return { loading, message, reviewStatus };
 }
 
+function isMeasurable(element: HTMLElement | null | undefined) {
+  const box = element?.getClientRects()[0];
+  return Boolean(box && box.width > 0 && box.height > 0);
+}
+function readViewport(list: HTMLElement | null, preview: HTMLElement | null) {
+  if (!isMeasurable(list)) return null;
+  const viewer = preview?.querySelector<HTMLElement>(".read-only-diff-viewer");
+  if (viewer && !isMeasurable(viewer)) return null;
+  return {
+    listTop: list!.scrollTop,
+    viewerTop: viewer?.scrollTop ?? 0,
+    viewerLeft: viewer?.scrollLeft ?? 0,
+  };
+}
+
 export function TaskCockpitGitStateTab({
   view,
   taskPath,
@@ -70,6 +85,13 @@ export function TaskCockpitGitStateTab({
   const listRef = useRef<HTMLDivElement>(null);
   const previewRef = useRef<HTMLElement>(null);
   const restored = useRef<{ list?: string; viewer?: string }>({});
+  // Imperative fallback only: hidden WebKit DOM reports zero, not its last
+  // visible position. No scroll callback publishes to the retained review.
+  const lastVisible = useRef<{
+    contextId: string;
+    selectedKey: string | undefined;
+    viewport: GitComparisonContext["review"]["viewport"];
+  } | null>(null);
   const visibleCount = context?.review.visibleCount ?? 100;
   const collapsedRoots = context?.review.collapsedRoots ?? [];
   const observations = context?.observations ?? [];
@@ -99,31 +121,44 @@ export function TaskCockpitGitStateTab({
   const { loading, message, reviewStatus } = comparisonReadStatus(context, view);
   const accepted = context?.contentObservation;
 
-  // Live scroll is DOM-owned. Transfer a snapshot only at detach, not on scroll
-  // callbacks; the retained context is the sole owner while no panel is mounted.
+  const captureViewport = useCallback(() => {
+    if (!active) return;
+    const viewport = readViewport(listRef.current, previewRef.current);
+    if (viewport) lastVisible.current = { contextId, selectedKey, viewport };
+  }, [active, contextId, selectedKey]);
+  // Transfer only at detach, preferring current measurable DOM over the fallback.
+  // Effect cleanup on hide is too late: the ancestor's display:none is committed.
   useLayoutEffect(() => {
     const list = listRef.current;
     const preview = previewRef.current;
     return () => {
-      const viewer = preview?.querySelector<HTMLElement>(".read-only-diff-viewer");
-      saveViewport({
-        listTop: list?.scrollTop ?? 0,
-        viewerTop: viewer?.scrollTop ?? 0,
-        viewerLeft: viewer?.scrollLeft ?? 0,
-      });
+      const fallback = lastVisible.current;
+      const viewport =
+        readViewport(list, preview) ??
+        (fallback?.contextId === contextId ? fallback.viewport : null);
+      if (viewport) saveViewport(viewport);
     };
-  }, [saveViewport]);
+  }, [contextId, saveViewport]);
   useLayoutEffect(() => {
+    const fallback = lastVisible.current;
+    if (fallback?.contextId !== contextId) lastVisible.current = null;
+    else if (fallback.selectedKey !== selectedKey) {
+      lastVisible.current = {
+        contextId,
+        selectedKey,
+        viewport: { ...fallback.viewport, viewerTop: 0, viewerLeft: 0 },
+      };
+    }
     if (!active || !context) return;
     const viewerKey = JSON.stringify([contextId, selectedKey]);
     const viewport = context.review.viewport;
     const restore = () => {
-      if (listRef.current && restored.current.list !== contextId) {
-        listRef.current.scrollTop = viewport.listTop;
+      if (isMeasurable(listRef.current) && restored.current.list !== contextId) {
+        listRef.current!.scrollTop = viewport.listTop;
         restored.current.list = contextId;
       }
       const viewer = previewRef.current?.querySelector<HTMLElement>(".read-only-diff-viewer");
-      if (viewer && restored.current.viewer !== viewerKey) {
+      if (viewer && isMeasurable(viewer) && restored.current.viewer !== viewerKey) {
         viewer.scrollTop = viewport.viewerTop;
         viewer.scrollLeft = viewport.viewerLeft;
         restored.current.viewer = viewerKey;
@@ -132,10 +167,15 @@ export function TaskCockpitGitStateTab({
     // Layout effects run after the populated DOM is committed. Restore before
     // paint, never in a delayed frame that could overwrite a user's next scroll.
     restore();
-  }, [active, contextId, selectedKey, context]);
+    captureViewport();
+  }, [active, contextId, selectedKey, context, captureViewport]);
 
   return (
-    <div className="task-cockpit-split-tab task-cockpit-git-state-tab" aria-label="Task Git State">
+    <div
+      className="task-cockpit-split-tab task-cockpit-git-state-tab"
+      aria-label="Task Git State"
+      onScrollCapture={captureViewport}
+    >
       <section className="task-cockpit-column task-cockpit-git-list-column">
         <div className="task-cockpit-comparison-controls">
           <span className="section-title no-margin">Changes</span>

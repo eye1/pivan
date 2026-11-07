@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Provider } from "react-redux";
+import { Fragment, StrictMode } from "react";
 import * as diffRows from "../shared/rendering/diffRows";
 import { createTestStore } from "./factories";
 import { TaskCockpitGitStateTab } from "../features/cockpit/ui/TaskCockpitGitStateTab";
@@ -91,6 +92,14 @@ async function refresh() {
 }
 beforeEach(() => {
   vi.resetAllMocks();
+  // Modeled layout only: jsdom does not implement WebKit hidden geometry.
+  vi.spyOn(HTMLElement.prototype, "getClientRects").mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    return (this.closest("[hidden]")
+      ? []
+      : [new DOMRect(0, 0, 500, 500)]) as unknown as DOMRectList;
+  });
   vi.mocked(observeGitComparison).mockImplementation(async (root) => observation({ root }));
   vi.mocked(readGitComparisonFile).mockResolvedValue(content);
 });
@@ -139,6 +148,124 @@ it("restores task A after a real unmount and task B without blanking accepted co
   await act(async () => pending.reject(new Error("return root offline")));
   await screen.findByText(/Last-known \/ incomplete:.*return root offline/);
   expect(viewer().textContent).toContain("after");
+});
+
+it.each([
+  ["task", false],
+  ["surface", false],
+  ["surface", true],
+] as const)(
+  "preserves the last measurable review after hidden %s detach (StrictMode=%s), including pending/error return and newer scroll",
+  async (detach, strict) => {
+    const store = createTestStore();
+    const Mode = strict ? StrictMode : Fragment;
+    const element = (task = "/task", active = true) => (
+      <Provider store={store}>
+        <Mode>
+          <section hidden={!active} style={!active ? { display: "none" } : undefined}>
+            <TaskCockpitGitStateTab
+              key={task}
+              taskPath={task}
+              roots={[{ root: "/repo", base: "main" }]}
+              view={{ status: "clean", changedFileCount: 0, repos: [], repoLabels: ["repo"] }}
+              onRevealFile={vi.fn()}
+              active={active}
+            />
+          </section>
+        </Mode>
+      </Provider>
+    );
+    let panel = render(element());
+    const initial = await selectA();
+    const list = panel.container.querySelector<HTMLElement>(".task-cockpit-git-repos")!;
+    // Model actual WebKit getters returning zero once an ancestor is hidden.
+    for (const [node, key] of [
+      [list, "scrollTop"],
+      [initial, "scrollTop"],
+      [initial, "scrollLeft"],
+    ] as const) {
+      let value = 0;
+      Object.defineProperty(node, key, {
+        configurable: true,
+        get: () => (node.closest("[hidden]") ? 0 : value),
+        set: (next: number) => {
+          value = next;
+        },
+      });
+    }
+    list.scrollTop = 95;
+    fireEvent.scroll(list);
+    initial.scrollTop = 150;
+    initial.scrollLeft = 80;
+    fireEvent.scroll(initial);
+    panel.rerender(element("/task", false));
+    expect([list.scrollTop, initial.scrollTop, initial.scrollLeft]).toEqual([0, 0, 0]);
+    fireEvent.scroll(initial); // Hidden synthetic/native events must not erase the snapshot.
+    if (detach === "task") panel.rerender(element("/other", false));
+    else panel.unmount();
+    const retained = Object.values(store.getState().git.comparisonContexts).find(
+      (c) => c.taskPath === "/task",
+    )!;
+    expect(retained.review.viewport).toEqual({ listTop: 95, viewerTop: 150, viewerLeft: 80 });
+    const pending = deferred<GitComparison>();
+    vi.mocked(observeGitComparison).mockReturnValueOnce(pending.promise);
+    if (detach === "task") panel.rerender(element());
+    else panel = render(element());
+    const returned = viewer();
+    const returnedList = panel.container.querySelector<HTMLElement>(".task-cockpit-git-repos")!;
+    expect([returnedList.scrollTop, returned.scrollTop, returned.scrollLeft]).toEqual([
+      95, 150, 80,
+    ]);
+    expect(returned.textContent).toContain("after");
+    expect(screen.getByText(/Read at HEAD aaaaaaaa/)).toBeTruthy();
+    expect(
+      screen
+        .getByRole("button", { name: `${a.path} · Merge-base → HEAD` })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+    await waitFor(() => expect(observeGitComparison).toHaveBeenCalledTimes(2));
+    returned.scrollTop = 210;
+    returned.scrollLeft = 30;
+    returnedList.scrollTop = 65;
+    fireEvent.scroll(returned);
+    fireEvent.scroll(returnedList);
+    await act(async () => pending.reject(new Error("return root offline")));
+    await screen.findByText(/Last-known \/ incomplete:.*return root offline/);
+    expect([returnedList.scrollTop, returned.scrollTop, returned.scrollLeft]).toEqual([
+      65, 210, 30,
+    ]);
+    expect(screen.getByText(/Read at HEAD aaaaaaaa/)).toBeTruthy();
+    // A deliberate visible zero replaces the earlier nonzero fallback.
+    returnedList.scrollTop = returned.scrollTop = returned.scrollLeft = 0;
+    fireEvent.scroll(returned);
+    fireEvent.scroll(returnedList);
+    panel.rerender(element("/task", false));
+    panel.unmount();
+    expect(
+      Object.values(store.getState().git.comparisonContexts).find((c) => c.taskPath === "/task")!
+        .review.viewport,
+    ).toEqual({ listTop: 0, viewerTop: 0, viewerLeft: 0 });
+  },
+);
+
+it("starts an unopened review at zero and resets only viewer offsets on semantic replacement", async () => {
+  const { container, store, unmount } = mount();
+  const initial = await selectA();
+  const list = container.querySelector<HTMLElement>(".task-cockpit-git-repos")!;
+  expect([list.scrollTop, initial.scrollTop, initial.scrollLeft]).toEqual([0, 0, 0]);
+  list.scrollTop = 95;
+  initial.scrollTop = 150;
+  initial.scrollLeft = 80;
+  fireEvent.scroll(initial);
+  choose(b.path);
+  await waitFor(() => expect(readGitComparisonFile).toHaveBeenCalledTimes(2));
+  expect([list.scrollTop, viewer().scrollTop, viewer().scrollLeft]).toEqual([95, 0, 0]);
+  unmount();
+  expect(Object.values(store.getState().git.comparisonContexts)[0].review.viewport).toEqual({
+    listTop: 95,
+    viewerTop: 0,
+    viewerLeft: 0,
+  });
 });
 
 it("retains the real unified highlighted viewer, navigation and scroll across pending/reordered/status-only replacements", async () => {
