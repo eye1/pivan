@@ -314,6 +314,18 @@ selection must remain truthful while unrelated archival repositories stay absent
 healthy protected main/release rows remain useful. Observe multiple batches/restart;
 assert historical/task bytes unchanged and no excluded detail/recovery reads. Failure
 and coverage scenarios contrast genuine protected adversity with useful healthy rows.
+T1658 extends this same fixture with ordered updated chronology, six named required
+jobs bound to each passing parent, and distinct named report workflows. A fresh
+healthy observation followed by unchanged observations/restart can compare actual
+provider reads in `provider-reads.jsonl` (one record per provider request, not internal
+fixture delegation). With `--current-report`, set `provider-main-state` to `rerun`
+then `new-run` to exercise a higher attempt and same-SHA newer run; leave that file
+unchanged while testing independent protected release transitions. `provider-state`
+`failure` → `recovery-pending` → `unavailable` → `recovery-passed` retains the original
+failure through newer pending/provider refusal and proves ordered same-scope recovery.
+Inspect the named parent instead of six redundant passed job anchors, while keeping
+necessary adverse/pending links and the complete copied payload. These remain
+synthetic read-only provider scenarios, not real GitHub performance/input evidence.
 
 After opening the report in the actual isolated development app, the full bridge's
 `protected-report-smoke` command with `expectedInstance` captures rendered rows,

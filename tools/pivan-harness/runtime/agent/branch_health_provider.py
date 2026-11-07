@@ -171,21 +171,31 @@ class Provider:
         reusable_timestamp = False
         if isinstance(run.get("updated_at"), str):
             try:
-                instant(run["updated_at"])
-                reusable_timestamp = True
+                reusable_timestamp = instant(run["created_at"]) <= instant(run["updated_at"]) <= time.time()
             except ValueError:
                 pass  # Unknown immutable-detail identity is a fresh read, never a cache hit.
+        # `cold` is the caller's healthy-scope opt-in, not monitoring age.
+        # Only immutable details are reused; canonical identity and rebind stay fresh.
         if (cold and previous and previous.get("state") == "passed"
+                and previous.get("scope") == f"workflow:{run['workflow_id']}"
+                and previous.get("url") == run["html_url"]
+                and type(previous.get("runId")) is int and type(previous.get("attempt")) is int
                 and run.get("status") == "completed" and run.get("conclusion") == "success"
                 and reusable_timestamp
                 and all(previous.get(saved) == run.get(raw) for saved, raw in
                     (("runId", "id"), ("attempt", "run_attempt"), ("path", "path"),
                      ("createdAt", "created_at"), ("updatedAt", "updated_at")))
                 and previous.get("revision") == sha and isinstance(previous.get("checks"), list) and previous["checks"]
-                and all(isinstance(job, dict) and job.get("status") == "completed" and job.get("conclusion") in {"success", "skipped"}
-                        for job in previous["checks"])):
+                and all(isinstance(job, dict) and job.get("status") == "completed"
+                        and job.get("conclusion") in {"success", "skipped"}
+                        and isinstance(job.get("url"), str)
+                        and re.fullmatch(re.escape(run["html_url"]) + r"/job/[1-9][0-9]*", job["url"])
+                        for job in previous["checks"])
+                and len({job["url"] for job in previous["checks"]}) == len(previous["checks"])):
             rebind()
-            return copy.deepcopy(previous)
+            reused = copy.deepcopy(previous)
+            reused["name"] = run.get("name") or run["path"]
+            return reused
         jobs = self.pages(prefix + f"/attempts/{run['run_attempt']}/jobs", "jobs")
         identifiers = [job.get("id") for job in jobs]
         require(all(type(item) is int and item > 0 for item in identifiers)
@@ -247,8 +257,7 @@ class Provider:
         outcomes = {}
         self.partial = {"repository": repository, "branch": branch, "revision": sha,
                         "firstSeen": first_seen, "outcomes": outcomes}
-        cold = (previous.get("state") == "passed" and not previous.get("failures")
-                and first_seen and instant(now) - instant(first_seen) > RECENT_SECONDS)
+        cold = previous.get("state") == "passed" and not previous.get("failures")
         for key, row in latest.items():
             try:
                 outcomes[f"workflow:{key}"] = self.workflow(repository, branch, sha, row,

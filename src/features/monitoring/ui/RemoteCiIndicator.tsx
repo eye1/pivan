@@ -61,9 +61,14 @@ export function RemoteCiIndicator({
                 </span>
                 <span className="remote-ci-run-links">
                   {row.runLinks.length
-                    ? row.runLinks.map((url, index) => (
-                        <a key={url} href={url} target="_blank" rel="noopener noreferrer">
-                          Run{row.runLinks.length > 1 ? ` ${index + 1}` : ""}
+                    ? row.runLinks.map((link) => (
+                        <a
+                          key={`${link.label}:${link.url}`}
+                          href={link.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          {link.label}
                         </a>
                       ))
                     : "—"}

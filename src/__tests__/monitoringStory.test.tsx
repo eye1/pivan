@@ -159,7 +159,7 @@ it("protects connected network errors, independent CI recovery and workspace dis
   expect(screen.getByRole("dialog")).toHaveTextContent("example/source");
   expect(screen.getByRole("dialog")).toHaveTextContent("main · Failed · Unavailable");
   expect(screen.getByRole("dialog")).not.toHaveTextContent("remote check failed");
-  expect(screen.getByRole("link", { name: "Run" })).toHaveAttribute(
+  expect(screen.getByRole("link", { name: "Optional tests" })).toHaveAttribute(
     "href",
     "https://github.com/example/source/actions/runs/10",
   );
