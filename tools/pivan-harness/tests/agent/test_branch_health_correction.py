@@ -112,7 +112,7 @@ def test_catalog_validation_scales_with_distinct_trusted_scope_not_reference_cou
     calls.clear()
     (task.parent / "repos.md").write_text("dirty catalog")
     assert no_ci(workspace, repo) == {}
-    assert len(calls) == 3  # Failed shared inputs are not retried for every task.
+    assert len(calls) == 0  # Malformed local hints cannot nominate omission or spend trusted Git reads.
     # The actual incident shape: 135 distinct tasks sharing two trusted catalogs.
     import subprocess
     second = workspace / "epics/E0002-other"
