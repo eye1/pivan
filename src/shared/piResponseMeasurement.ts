@@ -53,6 +53,8 @@ interface PiModelOutput {
   finalizedAttempts: number;
   complete: boolean;
   subtype: "text" | "arguments" | "thinking" | null;
+  /** Absent on older native clients; null when no complete measurable interval exists. */
+  decode?: { basis: "nativeChunks"; tokens: number; elapsedMs: number } | null;
 }
 
 export interface PiResponseMeasurement {
@@ -172,7 +174,27 @@ function validModelOutput(m: PiResponseMeasurement): boolean {
   return Boolean(
     output &&
     m.generation &&
-    Object.keys(output).length === 5 &&
+    Object.keys(output).every((key) =>
+      [
+        "finalizedTokens",
+        "activeTokens",
+        "finalizedAttempts",
+        "complete",
+        "subtype",
+        "decode",
+      ].includes(key),
+    ) &&
+    (output.decode == null ||
+      (Object.keys(output.decode).length === 3 &&
+        output.decode.basis === "nativeChunks" &&
+        output.complete === true &&
+        Number.isSafeInteger(output.decode.tokens) &&
+        output.decode.tokens >= 0 &&
+        output.decode.tokens <= output.finalizedTokens + output.activeTokens &&
+        Number.isSafeInteger(output.decode.elapsedMs) &&
+        output.decode.elapsedMs > 0 &&
+        output.decode.elapsedMs <= Number.MAX_SAFE_INTEGER &&
+        m.attempt > 0)) &&
     [output.finalizedTokens, output.activeTokens, output.finalizedAttempts].every(
       (n) => Number.isSafeInteger(n) && n >= 0,
     ) &&

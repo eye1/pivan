@@ -1,9 +1,11 @@
 import type { PiSessionActivityRange } from "../../../shared/piActivity";
-import type { PiResponseMeasurement } from "../../../shared/piResponseMeasurement";
+import {
+  validResponseMeasurement,
+  type PiResponseMeasurement,
+} from "../../../shared/piResponseMeasurement";
 import { projectSessionTiming, type PiSessionTiming } from "../../../shared/piSessionTiming";
 import { validActivityRange, type PiSessionElapsed } from "../../../shared/piSessionStatus";
 import { timingBreakdown } from "./timingBreakdown";
-import { correctedTiming } from "./activityTiming";
 
 export interface TimingPresentationInput {
   timing?: PiSessionTiming | null;
@@ -47,19 +49,11 @@ export function sampleTimingPresentation(input: TimingPresentationInput, now: nu
   const timing = input.timing?.observed === false ? null : input.timing;
   const totals = projectSessionTiming(timing, now);
   const output = input.measurement?.modelOutput;
-  const corrected = correctedTiming(totals);
-  const streamMs = corrected.totals?.stream;
+  const decode = output?.decode;
+  // Both scalars belong to the same validated native snapshot, independent of timing/history.
   const outputRate =
-    output?.complete &&
-    input.timing?.outputGeneration === input.measurement?.generation &&
-    input.timing?.outputGeneration != null &&
-    !input.measurement?.callStatistics?.restored &&
-    !corrected.partial &&
-    streamMs !== undefined &&
-    streamMs > 0 &&
-    Number.isFinite(now) &&
-    now >= (timing?.boundaryAt ?? Infinity)
-      ? (output.finalizedTokens + output.activeTokens) / (streamMs / 1000)
+    input.measurement && validResponseMeasurement(input.measurement) && output?.complete && decode
+      ? decode.tokens / (decode.elapsedMs / 1000)
       : null;
   const range = input.activityRange;
   // Older direct consumers without range provenance can compare frozen totals only.

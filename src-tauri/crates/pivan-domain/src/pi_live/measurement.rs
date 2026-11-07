@@ -73,7 +73,25 @@ pub struct ModelOutput {
     pub finalized_attempts: u64,
     pub complete: bool,
     pub subtype: Option<OutputSubtype>,
+    pub decode: Option<Decode>,
 }
+
+/// Matching post-initial-receipt tokens and native first-to-last milliseconds.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Decode {
+    pub basis: String,
+    pub tokens: usize,
+    pub elapsed_ms: u64,
+}
+
+struct DecodeSpan {
+    first_ms: u64,
+    last_ms: u64,
+    baseline: usize,
+    tokens: usize,
+}
+
 impl Default for ModelOutput {
     fn default() -> Self {
         Self {
@@ -82,6 +100,7 @@ impl Default for ModelOutput {
             finalized_attempts: 0,
             complete: true,
             subtype: None,
+            decode: None,
         }
     }
 }
@@ -143,6 +162,9 @@ pub struct Measurements {
     model_sealed: usize,
     model_active: Option<(OutputSubtype, u64)>,
     model_closed: Option<u64>,
+    decode_span: Option<DecodeSpan>,
+    decode_tokens: usize,
+    decode_ms: u64,
     start: Option<u64>,
     attempt: u64,
     sequence: u64,
@@ -187,6 +209,7 @@ impl Measurements {
             self.invalidate_model_output();
         }
         self.model_active = Some((kind, index));
+        self.latest_time = now;
     }
 
     pub fn model_delta(
@@ -214,16 +237,70 @@ impl Measurements {
             tokenize,
         );
         self.model_output.subtype = Some(kind);
+        let tokens = self.model_output.active_tokens;
+        if let Some(span) = &mut self.decode_span {
+            if tokens < span.tokens {
+                // Cumulative BPE estimates can shrink. Never clamp uncertainty into zero.
+                self.invalidate_model_output();
+                return;
+            }
+            span.tokens = tokens;
+            span.last_ms = now;
+            if now == span.first_ms {
+                span.baseline = tokens;
+            }
+        } else {
+            self.decode_span = Some(DecodeSpan {
+                first_ms: now,
+                last_ms: now,
+                baseline: tokens,
+                tokens,
+            });
+        }
+        self.latest_time = now;
+    }
+
+    fn seal_decode(&mut self) {
+        if let Some(span) = self.decode_span.take() {
+            if span.last_ms > span.first_ms {
+                self.decode_tokens += span.tokens - span.baseline;
+                self.decode_ms += span.last_ms - span.first_ms;
+            }
+        }
+    }
+
+    fn decode(&self) -> Option<Decode> {
+        if !self.model_output.complete {
+            return None;
+        }
+        let mut tokens = self.decode_tokens;
+        let mut elapsed_ms = self.decode_ms;
+        if let Some(span) = &self.decode_span {
+            if span.last_ms > span.first_ms {
+                tokens += span.tokens - span.baseline;
+                elapsed_ms += span.last_ms - span.first_ms;
+            }
+        }
+        (elapsed_ms > 0).then(|| Decode {
+            basis: "nativeChunks".into(),
+            tokens,
+            elapsed_ms,
+        })
     }
 
     pub fn model_end(&mut self, now: u64, kind: OutputSubtype, index: u64) {
-        if self.model_active.is_none() && self.model_closed == Some(index) {
+        if self.model_active.is_none()
+            && self.model_closed == Some(index)
+            && now >= self.latest_time
+        {
             return;
         }
         if now < self.latest_time || self.model_active != Some((kind, index)) {
             self.invalidate_model_output();
             return;
         }
+        self.seal_decode();
+        self.latest_time = now;
         self.model_sealed = self.model_output.active_tokens;
         self.model_block.clear();
         self.model_active = None;
@@ -235,6 +312,7 @@ impl Measurements {
         if self.model_active.is_some() || now < self.latest_time {
             self.invalidate_model_output();
         }
+        self.latest_time = self.latest_time.max(now);
         self.model_output.subtype = if self.start.is_some() && nonempty {
             Some(OutputSubtype::Thinking)
         } else {
@@ -273,6 +351,7 @@ impl Measurements {
         if self.start.is_some() && self.statistics.summary.pending != 0 {
             self.invalidate_model_output();
         }
+        self.decode_span = None;
         self.model_block.clear();
         self.model_sealed = 0;
         self.model_active = None;
@@ -475,6 +554,7 @@ impl Measurements {
             self.invalidate_model_output();
         }
         // Terminal evidence closes a reliably observed partial block, including failed/aborted output.
+        self.seal_decode();
         self.model_output.finalized_tokens += self.model_output.active_tokens;
         self.model_output.active_tokens = 0;
         self.model_output.finalized_attempts += 1;
@@ -558,7 +638,10 @@ impl Measurements {
     pub fn current_snapshot(&self, now: u64) -> Snapshot {
         Snapshot {
             throughput_basis: "textStream".into(),
-            model_output: self.model_output.clone(),
+            model_output: ModelOutput {
+                decode: self.decode(),
+                ..self.model_output.clone()
+            },
             generation: self.generation.max(1),
             sequence: self.sequence,
             attempt: self.attempt,
@@ -586,6 +669,128 @@ impl Measurements {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn decode_pairs_exclude_initial_population_gaps_and_end_tail_without_tokenizer_work() {
+        use std::cell::Cell;
+        let calls = Cell::new(0);
+        let tokenize = |s: &str| {
+            calls.set(calls.get() + 1);
+            s.len()
+        };
+        let mut m = Measurements::default();
+        m.start(0);
+        m.model_start(100, OutputSubtype::Text, 0);
+        m.model_delta(1000, OutputSubtype::Text, 0, "12345", tokenize);
+        assert!(m.current_snapshot(1000).model_output.decode.is_none());
+        m.model_delta(1500, OutputSubtype::Text, 0, "6789", tokenize);
+        m.model_delta(2000, OutputSubtype::Text, 0, "abcdef", tokenize);
+        let d = m.current_snapshot(8000).model_output.decode.unwrap();
+        assert_eq!((d.tokens, d.elapsed_ms), (10, 1000));
+        m.model_end(9000, OutputSubtype::Text, 0);
+        m.model_end(9000, OutputSubtype::Text, 0);
+        m.model_thinking(10000, true);
+        m.model_start(11000, OutputSubtype::Arguments, 2);
+        m.model_delta(12000, OutputSubtype::Arguments, 2, "first", tokenize);
+        m.model_delta(
+            15000,
+            OutputSubtype::Arguments,
+            2,
+            &"a".repeat(30),
+            tokenize,
+        );
+        m.finish_outcome(20000, None, Outcome::Cancelled);
+        m.finish_outcome(21000, None, Outcome::Cancelled);
+        m.late_usage(Some(99999.0));
+        let s = m.current_snapshot(30000);
+        let d = s.model_output.decode.unwrap();
+        assert_eq!((d.tokens, d.elapsed_ms), (40, 4000));
+        assert!(s.model_output.complete);
+        assert_eq!(s.model_output.active_tokens, 0);
+        assert_eq!(calls.get(), 5);
+    }
+
+    #[test]
+    fn decode_bursts_do_not_poison_later_measurable_spans_and_reset_clears_pairs() {
+        let mut m = Measurements::default();
+        m.start(0);
+        m.model_start(0, OutputSubtype::Arguments, 0);
+        m.model_delta(1, OutputSubtype::Arguments, 0, &"a".repeat(50), str::len);
+        m.model_delta(1, OutputSubtype::Arguments, 0, "more", str::len);
+        m.model_end(5000, OutputSubtype::Arguments, 0);
+        assert!(m.current_snapshot(5000).model_output.decode.is_none());
+        m.model_start(6000, OutputSubtype::Text, 1);
+        m.model_delta(6000, OutputSubtype::Text, 1, "first", str::len);
+        m.model_delta(6000, OutputSubtype::Text, 1, "same", str::len);
+        m.model_delta(6001, OutputSubtype::Text, 1, "x", str::len);
+        let d = m.current_snapshot(10000).model_output.decode.unwrap();
+        assert_eq!((d.tokens, d.elapsed_ms), (1, 1)); // no cap or extrapolation
+        m.finish_outcome(10000, None, Outcome::Failed);
+        assert!(m.current_snapshot(10000).model_output.complete);
+        m.reset();
+        assert!(m.current_snapshot(11000).model_output.decode.is_none());
+    }
+
+    #[test]
+    fn decode_many_unicode_spans_keep_bounded_state_and_existing_estimator_call_count() {
+        use std::cell::Cell;
+        let actual = Cell::new(0);
+        let reference = Cell::new(0);
+        let mut m = Measurements::default();
+        m.start(0);
+        let unicode = "世界🙂".repeat(1000);
+        for index in 0..205 {
+            let mut block = String::new();
+            let mut sealed = 0;
+            m.model_start(index * 10, OutputSubtype::Arguments, index);
+            for (offset, delta) in [(1, unicode.as_str()), (3, " more")] {
+                append_tokens(&mut block, &mut sealed, delta, |s| {
+                    reference.set(reference.get() + 1);
+                    s.chars().count()
+                });
+                m.model_delta(
+                    index * 10 + offset,
+                    OutputSubtype::Arguments,
+                    index,
+                    delta,
+                    |s| {
+                        actual.set(actual.get() + 1);
+                        s.chars().count()
+                    },
+                );
+                assert!(m.model_block.len() <= BLOCK_BYTES);
+            }
+            m.model_end(index * 10 + 9, OutputSubtype::Arguments, index);
+            assert!(m.decode_span.is_none());
+        }
+        let d = m.current_snapshot(3000).model_output.decode.unwrap();
+        assert_eq!((d.tokens, d.elapsed_ms), (205 * 5, 205 * 2));
+        assert_eq!(actual.get(), reference.get());
+    }
+
+    #[test]
+    fn decode_estimator_zero_is_known_but_decrease_and_bad_boundaries_fail_closed() {
+        for case in 0..6 {
+            let mut m = Measurements::default();
+            m.start(0);
+            m.model_start(10, OutputSubtype::Text, 0);
+            m.model_delta(100, OutputSubtype::Text, 0, "a", |_| 5);
+            match case {
+                0 => m.model_delta(200, OutputSubtype::Text, 0, "b", |_| 5),
+                1 => m.model_delta(200, OutputSubtype::Text, 0, "b", |_| 4),
+                2 => m.model_delta(90, OutputSubtype::Text, 0, "b", |_| 6),
+                3 => m.model_start(200, OutputSubtype::Arguments, 1),
+                4 => m.model_thinking(200, true),
+                _ => m.model_delta(200, OutputSubtype::Text, 1, "b", |_| 6),
+            }
+            let s = m.current_snapshot(300);
+            assert_eq!(s.model_output.complete, case == 0, "case {case}");
+            if case == 0 {
+                let d = s.model_output.decode.unwrap();
+                assert_eq!((d.tokens, d.elapsed_ms), (0, 100));
+            }
+        }
+    }
 
     #[test]
     fn model_output_is_bounded_chunk_independent_disjoint_and_survives_record_eviction() {

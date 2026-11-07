@@ -207,7 +207,7 @@ own Git/origin as above. The fixture root is workspace.parent.
   facts after closure. Assert Last is absent in
   every phase and no empty measurements group remains without execution/current
   labels. Live remains text-only; corrected Indicators Output uses text plus
-  arguments and the shared sampled Model stream, not native text intervals.
+  arguments using matched native chunk-receipt intervals, not Model stream time.
   Gate delays are controlled receipt evidence, not provider timing.
 - Send `measurement-short`: same-burst start/delta/end; inspect actual positive-ms
   or zero-ms eligibility, never impose a minimum or insert sleeps to beautify rates.
@@ -215,19 +215,24 @@ own Git/origin as above. The fixture root is workspace.parent.
   not replace completed text facts or add a successful text-rate contribution.
   Reliable observed cancelled output does contribute to the runtime Output population;
   First/usage and authoritative settlement remain independent.
-- Send `measurement-output` (T1642): release `output-text`, `output-thinking`,
-  `output-arguments`, then `output-second` beneath the existing
-  `release-measurement-` prefix. Hold each relevant interval: text → sparse thinking
-  → arguments, then an unequal arguments-only call. Provider usage is deliberately
-  unrelated and repeated finals cannot add output. While a timing disclosure freezes
-  routine sampling, inspect DEV-only `data-output-tokens`, `data-output-stream-ms`
-  and `data-output-sampled-at` on `.cockpit-call-statistics` through the existing
-  bridge selector assertions. Recompute the displayed Output from those same-sample
-  unrounded values at active and final cuts; do not use rounded legend seconds.
-  Thinking changes Model wait, not the output denominator. Verify the short burst
-  without inserting delays, retained cancelled output after normal Escape/Stop,
-  and unavailable Output after same-native document reset when its token/time cut
-  cannot be proven. These numeric inspection attributes are absent in production.
+- Send `measurement-output` (T1656): release `output-first`, `output-text`,
+  `output-text-end`, `output-thinking`, `output-arguments`, `output-arguments-end`,
+  `output-second`, `output-second-end` beneath the `release-measurement-` prefix.
+  The first gate delays initial output; text/arguments/second gates release real
+  second nonempty chunks; end gates demonstrate excluded tail time. Hold unequal
+  text/argument receipt intervals, with sparse thinking and one unmeasurable block.
+  Provider usage is deliberately unrelated and repeated finals cannot add output.
+  Inspect accepted native `modelOutput.decode` facts and DEV-only
+  `data-output-tokens`, `data-output-receipt-ms`, `data-output-sampled-at` on
+  `.cockpit-call-statistics`. Recompute whole-number Output from the same sampled
+  pair, not rounded legend seconds. The pair must stay stable between receipts,
+  including thinking/end-tail holds; normal sampler/disclosure deferral is unchanged.
+  Run `measurement-short` in a fresh session: a single burst is always unavailable
+  regardless of end delay, with no inserted sleeps. For `measurement-interrupt`,
+  release `interrupt-second` before normal Stop to exercise reliable partial output.
+  Same-native attachment may use complete native decode facts independently of
+  timing recovery; old/malformed/foreign facts cannot create a pair. These numeric
+  inspection attributes are absent in production.
 
 Read native and accepted Redux numeric facts, inspect normal/constrained-width
 Session/Indicators captures including activity Model wait, and record source and

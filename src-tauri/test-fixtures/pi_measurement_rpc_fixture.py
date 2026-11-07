@@ -38,8 +38,13 @@ def run_measurement(prompt, root, emit, persist, cancelled):
     message = start()
     if prompt == "measurement-output":
         delta(message, "", "text_start")
+        if not gate("output-first"):
+            return
         delta(message, "Observed text 世界🙂.")
         if not gate("output-text"):
+            return
+        delta(message, " More separated text output.")
+        if not gate("output-text-end"):
             return
         delta(message, "", "text_end")
         delta(message, "", "thinking_start", 1)
@@ -48,18 +53,28 @@ def run_measurement(prompt, root, emit, persist, cancelled):
             return
         delta(message, "", "thinking_end", 1)
         delta(message, "", "toolcall_start", 2, id="output-one", toolName="bash")
-        delta(message, '{"command":"fixture-only"}', "toolcall_delta", 2)
+        delta(message, '{"command":"fixture-only', "toolcall_delta", 2)
         if not gate("output-arguments"):
             return
-        delta(message, "", "toolcall_end", 2, toolCall={"id": "output-one", "name": "bash", "arguments": {"command": "fixture-only"}})
+        delta(message, ' additional arguments"}', "toolcall_delta", 2)
+        if not gate("output-arguments-end"):
+            return
+        delta(message, "", "toolcall_end", 2, toolCall={"id": "output-one", "name": "bash", "arguments": {"command": "fixture-only additional arguments"}})
+        # An unmeasurable span contributes neither numerator nor denominator.
+        delta(message, "", "text_start", 3)
+        delta(message, "One burst only.", index=3)
+        delta(message, "", "text_end", 3)
         finish(message, 99999)
         # Repeat/late envelopes are not new output.
         emit({"type": "turn_end", "message": message})
         emit({"type": "turn_start"})
         second = start()
         delta(second, "", "toolcall_start", id="output-two", toolName="bash")
-        delta(second, '{"command":"' + "second argument output " * 20 + '"}', "toolcall_delta")
+        delta(second, '{"command":"', "toolcall_delta")
         if not gate("output-second"):
+            return
+        delta(second, "second argument output " * 20 + '"}', "toolcall_delta")
+        if not gate("output-second-end"):
             return
         delta(second, "", "toolcall_end", toolCall={"id": "output-two", "name": "bash", "arguments": {"command": "second argument output " * 20}})
         finish(second, 88888)
@@ -70,6 +85,8 @@ def run_measurement(prompt, root, emit, persist, cancelled):
             return
         delta(message, "Observed text 世界🙂.")
         if prompt == "measurement-interrupt":
+            if gate("interrupt-second"):
+                delta(message, " Reliably observed partial output.")
             gate("interrupt")
             return  # no text_end/final: cancellation cannot create a completed rate
         if prompt == "measurement-text" and not gate("text-end"):

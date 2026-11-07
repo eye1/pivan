@@ -11,25 +11,33 @@ export function receiveResponseMeasurement(
 ) {
   const { sessionId, measurement, receivedAt } = action.payload;
   const session = state.sessions[sessionId];
-  if (
-    !session?.isConnected ||
-    !Number.isFinite(receivedAt) ||
-    !validResponseMeasurement(measurement)
-  )
-    return;
+  if (!session?.isConnected || !Number.isFinite(receivedAt)) return;
   if (
     session.responseMeasurement &&
-    measurement.sequence <= session.responseMeasurement.measurement.sequence
+    measurement?.sequence <= session.responseMeasurement.measurement.sequence
   )
     return;
+  if (!validResponseMeasurement(measurement)) {
+    if (
+      Number.isSafeInteger(measurement?.sequence) &&
+      session.responseMeasurement?.measurement.modelOutput
+    ) {
+      // A rejected newer population cannot leave an apparently complete old native pair.
+      session.responseMeasurement.measurement.modelOutput.complete = false;
+      session.responseMeasurement.measurement.modelOutput.decode = null;
+    }
+    return;
+  }
   session.responseMeasurement = { measurement, receivedAt };
 }
 
 export function endResponseMeasurement(session: PiRpcSessionState): void {
   if (!session.responseMeasurement) return;
   const measurement = session.responseMeasurement.measurement;
-  if (measurement.modelOutput && ["waiting", "streaming"].includes(measurement.phase))
+  if (measurement.modelOutput && ["waiting", "streaming"].includes(measurement.phase)) {
     measurement.modelOutput.complete = false; // Frontend settlement alone cannot seal native tokens.
+    measurement.modelOutput.decode = null;
+  }
   session.responseMeasurement.measurement.phase = "idle";
   session.responseMeasurement.measurement.samples = [];
   session.responseMeasurement.measurement.outputActive = false;

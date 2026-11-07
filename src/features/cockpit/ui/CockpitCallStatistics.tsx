@@ -97,7 +97,7 @@ export function CockpitCallStatistics({
     },
     {
       label: "Output",
-      hint: "Approximate text and tool-argument output per second of matching Model stream time.",
+      hint: "Estimated speed of measurable streamed text and tool arguments; — when unavailable.",
       value: sample.outputRate !== null ? `${Math.round(sample.outputRate)} tok/s` : "—",
     },
     {
@@ -129,12 +129,11 @@ export function CockpitCallStatistics({
       className="cockpit-session-widget cockpit-call-statistics"
       aria-label="Session call statistics"
       data-output-tokens={
-        import.meta.env.DEV && sample.input.measurement?.modelOutput
-          ? sample.input.measurement.modelOutput.finalizedTokens +
-            sample.input.measurement.modelOutput.activeTokens
-          : undefined
+        import.meta.env.DEV ? sample.input.measurement?.modelOutput?.decode?.tokens : undefined
       }
-      data-output-stream-ms={import.meta.env.DEV ? corrected.totals?.stream : undefined}
+      data-output-receipt-ms={
+        import.meta.env.DEV ? sample.input.measurement?.modelOutput?.decode?.elapsedMs : undefined
+      }
       data-output-sampled-at={import.meta.env.DEV ? sample.sampledAt : undefined}
     >
       <div className="cockpit-call-statistics-layout">
