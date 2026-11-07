@@ -150,15 +150,34 @@ export const gitSlice = createSlice({
   name: "git",
   initialState,
   reducers: {
-    comparisonOpened(state, action: PayloadAction<string>) {
-      state.comparisonContexts[action.payload] = {
-        active: true,
+    comparisonOpened(
+      state,
+      action: PayloadAction<string | { contextId: string; taskPath: string }>,
+    ) {
+      const { contextId, taskPath } =
+        typeof action.payload === "string"
+          ? { contextId: action.payload, taskPath: action.payload }
+          : action.payload;
+      // Four recent reviews, not four mounted viewers. A real association change
+      // invalidates that task's previous facts, selection and viewport together.
+      for (const [id, context] of Object.entries(state.comparisonContexts)) {
+        if (id !== contextId && context.taskPath === taskPath) delete state.comparisonContexts[id];
+      }
+      const retained = state.comparisonContexts[contextId];
+      delete state.comparisonContexts[contextId];
+      state.comparisonContexts[contextId] = retained ?? {
+        taskPath,
+        active: false,
+        review: {
+          visibleCount: 100,
+          collapsedRoots: [],
+          viewport: { listTop: 0, viewerTop: 0, viewerLeft: 0 },
+        },
         invalidationRevision: 0,
         refreshTarget: true,
         rootErrors: {},
         contentError: null,
         contentObservation: null,
-        mode: "branch",
         selected: null,
         selectionRevision: 0,
         observations: [],
@@ -169,9 +188,40 @@ export const gitSlice = createSlice({
         contentKey: null,
         content: null,
       };
+      const opened = state.comparisonContexts[contextId];
+      opened.requestId = null;
+      opened.contentRequestId = null;
+      opened.selectionRevision += 1;
+      opened.invalidationRevision += 1;
+      opened.refreshTarget = true;
+      opened.active = true;
+      // Insertion order is recency; never evict another active consumer.
+      for (const id of Object.keys(state.comparisonContexts)) {
+        if (Object.keys(state.comparisonContexts).length <= 4) break;
+        if (!state.comparisonContexts[id].active) delete state.comparisonContexts[id];
+      }
     },
     comparisonClosed(state, action: PayloadAction<string>) {
-      delete state.comparisonContexts[action.payload];
+      const context = state.comparisonContexts[action.payload];
+      if (!context) return;
+      context.active = false;
+      context.requestId = null;
+      context.contentRequestId = null;
+      context.selectionRevision += 1;
+    },
+    comparisonReviewChanged(
+      state,
+      action: PayloadAction<{
+        contextId: string;
+        visibleCount?: number;
+        collapsedRoots?: string[];
+        viewport?: GitComparisonContext["review"]["viewport"];
+      }>,
+    ) {
+      const context = state.comparisonContexts[action.payload.contextId];
+      if (!context) return;
+      const { contextId: _id, ...review } = action.payload;
+      Object.assign(context.review, review);
     },
     comparisonVisibilityChanged(
       state,
@@ -216,20 +266,6 @@ export const gitSlice = createSlice({
           context.invalidationRevision += 1;
       }
     },
-    comparisonModeChanged(
-      state,
-      action: PayloadAction<{ contextId: string; mode: "branch" | "local" }>,
-    ) {
-      const context = state.comparisonContexts[action.payload.contextId];
-      if (!context || context.mode === action.payload.mode) return;
-      context.mode = action.payload.mode;
-      context.selectionRevision += 1;
-      context.selected = null;
-      context.content = null;
-      context.contentObservation = null;
-      context.contentError = null;
-      context.contentKey = null;
-    },
     comparisonFileSelected(
       state,
       action: PayloadAction<{ contextId: string; selected: GitComparisonSelection }>,
@@ -243,6 +279,8 @@ export const gitSlice = createSlice({
       )
         return;
       context.selected = action.payload.selected;
+      context.review.viewport.viewerTop = 0;
+      context.review.viewport.viewerLeft = 0;
       context.content = null;
       context.contentObservation = null;
       context.contentError = null;
@@ -299,7 +337,9 @@ export const gitSlice = createSlice({
           (item) => item.root === context.selected!.root,
         );
         const entries =
-          context.mode === "branch" ? observation?.branchEntries : observation?.localEntries;
+          context.selected.entry.scope === "branch"
+            ? observation?.branchEntries
+            : observation?.localEntries;
         const entry = entries?.find(
           (entry) =>
             comparisonSelectionKey({ root: observation!.root, entry }) ===
@@ -596,7 +636,7 @@ export const {
   comparisonRefreshRequested,
   comparisonInvalidated,
   comparisonMetadataChanged,
-  comparisonModeChanged,
+  comparisonReviewChanged,
   comparisonFileSelected,
   comparisonReadStarted,
   comparisonReadFinished,

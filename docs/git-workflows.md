@@ -127,22 +127,32 @@ service calls followed by current status/diff refresh, not wrapper-only use case
 
 ## Cockpit branch and local comparisons (T1633)
 
-Cockpit Git defaults to committed **Branch changes**, independent of the Sidebar's
-path-only HEAD/disk preview. Complete inventory (including clean roots) matches
+Cockpit Git shows **Uncommitted** then **Committed** simultaneously inside each
+repository, independent of the Sidebar's path-only HEAD/disk preview. Complete inventory (including clean roots) matches
 recorded repository and exact case-sensitive feature branch; duplicate roots or
-contradictory targets are not chosen arbitrarily. **Uncommitted changes** counts
-unique paths and offers HEAD → index, index → disk and untracked content separately.
+contradictory targets are not chosen arbitrarily. Each group counts
+unique paths within its repository (not scope rows); Uncommitted offers HEAD → index,
+index → disk and untracked content separately.
 Unsaved editor buffers are not disk observations. Reveal keeps existing read-only
 Files navigation; inspection does not open an editor diff tab or acquire mutation authority.
 
 `useTaskComparisons` in the Git inventory hook owns acquisition lifetime;
-`gitSlice` owns transient contexts, mode, semantic root/path/rename/scope selection,
-request/revision identities and accepted facts. T1646 lazily retains the current
-Git panel across same-task Cockpit tab switches, including expansion, pagination
-and viewport mechanics. Inactive panels acquire no focus reads or live metadata
-interest; returning revalidates. Task/workspace/checkout-association replacement
-unmounts the old panel and rejects late completion, without a persistent cache.
-Selected reads remain serial; ABA mode/selection changes cannot publish old content.
+`gitSlice` owns transient review contexts, semantic root/path/rename/scope selection,
+request/revision identities and accepted facts. Selection scope routes content and
+reconciliation; there is no exclusive display mode. T1646 retains the current
+Git panel across same-task tab switches. T1657 additionally retains four recent
+reviews across actual surface remount/task A-B-A, without retaining heavy panels.
+Opening promotes recency; eviction permits a cold reopening. Exact workspace root/
+generation, task and sorted checkout/base/feature association identify a review;
+root ordering is neutral, association replacement for that task and workspace reset
+invalidate incompatible facts/selection/viewport. Detached records acquire no IO or
+live metadata interest. Detach/reopen retires request IDs and selection revisions,
+so old metadata/content cannot publish into a new incarnation of the same review.
+Return revalidates while retaining accepted visible content with its own provenance.
+The context owns collapse/pagination and detached scroll snapshots; live DOM owns
+list and viewer vertical/horizontal scroll. Layout detach transfers offsets; populated
+visible layout restores them once, without scroll-to-Redux callbacks or delayed jumps.
+Selected reads remain serial; ABA scope/selection changes cannot publish old content.
 Pending metadata/content reads preserve the successful same-comparison viewer;
 partial-root failures preserve only that root's last-known observation. Content
 acquisition failure retains accepted bytes with their own observation provenance,
@@ -181,8 +191,9 @@ merge-base failures leave Uncommitted usable. Remote currency/fetch time and mer
 conflicts remain Unknown, independent of comparison success.
 
 Initial unknown/loading and unavailable observations never assert zero/group-empty
-results. Valid empty branch comparisons show **No committed changes yet** and a direct
-Uncommitted action when local paths exist. Per-root failures retain last-known counts
+results. A valid **Committed (0)** heading is sufficient; local rows remain visible
+without a mode switch or duplicate empty-state action. Refresh uses an accessible
+icon button; removal of the decorative read-only chip grants no write authority. Per-root failures retain last-known counts
 and content honestly; branch failure leaves local inspection usable. Error detail is
 available through disclosure rather than repeating raw provider output in the list.
 

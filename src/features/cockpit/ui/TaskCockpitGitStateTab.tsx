@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useRef } from "react";
 import type { GitChangedFile, GitComparisonEntry, GitComparisonContext } from "../../../shared/git";
 import { comparisonSelectionKey } from "../../../shared/git";
 import { splitFilePath } from "../../../parsers/path-helpers";
@@ -15,37 +15,13 @@ const scopeLabels = {
 };
 function rowStatus(entry: GitComparisonEntry) {
   const localLabels = { staged: "Staged", unstaged: "Unstaged", untracked: "New" };
-  return entry.scope === "branch" ? entry.status : `${entry.status} · ${localLabels[entry.scope]}`;
+  return entry.scope === "branch"
+    ? `${entry.status} · Committed`
+    : `${entry.status} · ${localLabels[entry.scope]}`;
 }
 function paths(entries: GitComparisonEntry[]) {
   return [...new Set(entries.map((entry) => entry.path))];
 }
-
-function comparisonLabels(context: GitComparisonContext | undefined, missingRoots: number) {
-  const observations = context?.observations ?? [];
-  const count = (local: boolean) =>
-    observations.reduce(
-      (total, observation) =>
-        total + paths(local ? observation.localEntries : observation.branchEntries).length,
-      0,
-    );
-  const incomplete = Boolean(context?.error) || missingRoots > 0;
-  const unavailable = observations.some((o) => o.branchError);
-  return {
-    branch: !observations.length
-      ? "Branch changes"
-      : unavailable && observations.every((o) => !o.target)
-        ? "Branch changes (Unavailable)"
-        : `Branch changes (${count(false)}${unavailable || incomplete || observations.some((o) => o.branchLimited) ? "+ / incomplete" : ""})`,
-    local: !observations.length
-      ? "Uncommitted changes"
-      : `Uncommitted changes (${count(true)}${incomplete || observations.some((o) => o.localLimited) ? "+" : ""})`,
-    limited: observations.some((o) =>
-      context?.mode === "branch" ? o.branchLimited : o.localLimited,
-    ),
-  };
-}
-
 function comparisonReadStatus(context: GitComparisonContext | undefined, view: TaskGitStateView) {
   const loading = !context || context.revision === 0 || Boolean(context.requestId);
   const message = context?.observations.length
@@ -61,7 +37,7 @@ function comparisonReadStatus(context: GitComparisonContext | undefined, view: T
   const stale = Boolean(
     context?.selected &&
     (context.rootErrors[context.selected.root] ||
-      (context.mode === "branch" && selectedObservation?.branchError)),
+      (context.selected.entry.scope === "branch" && selectedObservation?.branchError)),
   );
   const reviewStatus = context?.contentError
     ? `${context.contentObservation ? "Last successful comparison" : "Comparison unavailable"} · ${context.contentError}`
@@ -86,23 +62,29 @@ export function TaskCockpitGitStateTab({
   onRevealFile: (file: GitChangedFile) => void;
   active?: boolean;
 }) {
-  const { context, refresh, changeMode, select } = useTaskComparisons(taskPath, roots, active);
-  const [visibleCount, setVisibleCount] = useState(100);
-  const [collapsedRoots, setCollapsedRoots] = useState<Set<string>>(new Set());
-  const mode = context?.mode ?? "branch";
+  const { contextId, context, refresh, changeReview, saveViewport, select } = useTaskComparisons(
+    taskPath,
+    roots,
+    active,
+  );
+  const listRef = useRef<HTMLDivElement>(null);
+  const previewRef = useRef<HTMLElement>(null);
+  const restored = useRef<{ list?: string; viewer?: string }>({});
+  const visibleCount = context?.review.visibleCount ?? 100;
+  const collapsedRoots = context?.review.collapsedRoots ?? [];
   const observations = context?.observations ?? [];
   const missingRoots =
     "repoLabels" in view ? Math.max(0, view.repoLabels.length - roots.length) : 0;
-  const labels = comparisonLabels(context, missingRoots);
   const selected = context?.selected;
+  const selectedKey = selected ? comparisonSelectionKey(selected) : undefined;
   const selectedObservation = observations.find((o) => o.root === selected?.root);
   const selectedEntry =
     selectedObservation &&
-    (mode === "branch" ? selectedObservation.branchEntries : selectedObservation.localEntries).find(
-      (entry) =>
-        selected &&
-        comparisonSelectionKey({ root: selected.root, entry }) === comparisonSelectionKey(selected),
-    );
+    selected &&
+    (selected.entry.scope === "branch"
+      ? selectedObservation.branchEntries
+      : selectedObservation.localEntries
+    ).find((entry) => comparisonSelectionKey({ root: selected.root, entry }) === selectedKey);
   const selectedFile = useMemo(
     () =>
       selected && selectedEntry
@@ -117,24 +99,68 @@ export function TaskCockpitGitStateTab({
   const { loading, message, reviewStatus } = comparisonReadStatus(context, view);
   const accepted = context?.contentObservation;
 
+  // Live scroll is DOM-owned. Transfer a snapshot only at detach, not on scroll
+  // callbacks; the retained context is the sole owner while no panel is mounted.
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    const preview = previewRef.current;
+    return () => {
+      const viewer = preview?.querySelector<HTMLElement>(".read-only-diff-viewer");
+      saveViewport({
+        listTop: list?.scrollTop ?? 0,
+        viewerTop: viewer?.scrollTop ?? 0,
+        viewerLeft: viewer?.scrollLeft ?? 0,
+      });
+    };
+  }, [saveViewport]);
+  useLayoutEffect(() => {
+    if (!active || !context) return;
+    const viewerKey = JSON.stringify([contextId, selectedKey]);
+    const viewport = context.review.viewport;
+    const restore = () => {
+      if (listRef.current && restored.current.list !== contextId) {
+        listRef.current.scrollTop = viewport.listTop;
+        restored.current.list = contextId;
+      }
+      const viewer = previewRef.current?.querySelector<HTMLElement>(".read-only-diff-viewer");
+      if (viewer && restored.current.viewer !== viewerKey) {
+        viewer.scrollTop = viewport.viewerTop;
+        viewer.scrollLeft = viewport.viewerLeft;
+        restored.current.viewer = viewerKey;
+      }
+    };
+    // Layout effects run after the populated DOM is committed. Restore before
+    // paint, never in a delayed frame that could overwrite a user's next scroll.
+    restore();
+  }, [active, contextId, selectedKey, context]);
+
   return (
     <div className="task-cockpit-split-tab task-cockpit-git-state-tab" aria-label="Task Git State">
       <section className="task-cockpit-column task-cockpit-git-list-column">
-        <div className="task-cockpit-comparison-controls" role="group" aria-label="Git comparison">
+        <div className="task-cockpit-comparison-controls">
+          <span className="section-title no-margin">Changes</span>
           <button
             type="button"
-            aria-pressed={mode === "branch"}
-            onClick={() => changeMode("branch")}
+            className="secondary icon-button"
+            onClick={refresh}
+            disabled={loading}
+            title="Refresh Git"
+            aria-label="Refresh Git"
           >
-            {labels.branch}
+            <svg
+              viewBox="0 0 16 16"
+              width="14"
+              height="14"
+              aria-hidden="true"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.4"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M13.5 6A5.5 5.5 0 1 0 13 11M13.5 2.5V6H10" />
+            </svg>
           </button>
-          <button type="button" aria-pressed={mode === "local"} onClick={() => changeMode("local")}>
-            {labels.local}
-          </button>
-          <button type="button" onClick={refresh} disabled={loading}>
-            Refresh Git
-          </button>
-          <span className="task-cockpit-git-readonly-chip">Read-only</span>
         </div>
         <div className="task-cockpit-comparison-status" aria-live="polite">
           <span>
@@ -143,11 +169,7 @@ export function TaskCockpitGitStateTab({
               : context?.error
                 ? `Last-known / incomplete: ${context.error}`
                 : (message ??
-                  (mode === "branch"
-                    ? observations.some((o) => o.branchError)
-                      ? "Comparison incomplete"
-                      : "Committed files"
-                    : "Staged and unstaged are separate comparisons. Unsaved editor buffers are not disk content."))}
+                  (observations.some((o) => o.branchError) ? "Comparison incomplete" : ""))}
           </span>
           {missingRoots > 0 ? (
             <span>
@@ -156,20 +178,11 @@ export function TaskCockpitGitStateTab({
             </span>
           ) : null}
         </div>
-        <div className="task-cockpit-git-repos">
+        <div className="task-cockpit-git-repos" ref={listRef}>
           {observations.map((observation) => {
-            const entries =
-              mode === "branch" ? observation.branchEntries : observation.localEntries;
-            const names = paths(entries);
             const target = observation.target;
-            const expanded = !collapsedRoots.has(observation.root);
-            const available = mode !== "branch" || Boolean(target);
-            const lastKnown = Boolean(
-              context?.rootErrors[observation.root] ||
-              (mode === "branch" && observation.branchError && target),
-            );
-            const limited =
-              mode === "branch" ? observation.branchLimited : observation.localLimited;
+            const expanded = !collapsedRoots.includes(observation.root);
+            const failedRoot = Boolean(context?.rootErrors[observation.root]);
             return (
               <section
                 className={`diff-repo-group task-cockpit-comparison-repo ${expanded ? "expanded" : "collapsed"}`}
@@ -183,11 +196,10 @@ export function TaskCockpitGitStateTab({
                     aria-expanded={expanded}
                     title={`${expanded ? "Collapse" : "Expand"} ${observation.root.split("/").pop()}`}
                     onClick={() =>
-                      setCollapsedRoots((prev) => {
-                        const next = new Set(prev);
-                        if (next.has(observation.root)) next.delete(observation.root);
-                        else next.add(observation.root);
-                        return next;
+                      changeReview({
+                        collapsedRoots: expanded
+                          ? [...collapsedRoots, observation.root]
+                          : collapsedRoots.filter((root) => root !== observation.root),
                       })
                     }
                   >
@@ -199,15 +211,8 @@ export function TaskCockpitGitStateTab({
                         <span className="section-title no-margin">
                           {observation.root.split("/").pop()}
                         </span>
-                        <span className="diff-repo-summary">
-                          <span className="diff-repo-pill">
-                            {!available
-                              ? "Unavailable"
-                              : `${lastKnown ? "Last-known · " : ""}${names.length}${limited ? "+" : ""} ${names.length === 1 ? "file" : "files"}`}
-                          </span>
-                          <span className="diff-repo-branch">
-                            {observation.branch || "Detached HEAD"}
-                          </span>
+                        <span className="diff-repo-branch">
+                          {observation.branch || "Detached HEAD"}
                         </span>
                       </span>
                     </span>
@@ -215,177 +220,164 @@ export function TaskCockpitGitStateTab({
                 </div>
                 {expanded ? (
                   <div className="diff-repo-group-body">
-                    <div className="task-cockpit-comparison-details">
-                      {mode === "branch" ? (
-                        target ? (
-                          <details>
-                            <summary>
-                              {target.reference.replace("refs/remotes/", "")}…{observation.branch} ·{" "}
-                              {target.source}
-                              {target.confirmed ||
-                              target.source === "Recorded base · unpublished branch"
-                                ? ""
-                                : " · Last-known / unconfirmed"}
-                            </summary>
-                            <p>
-                              Target {target.sha.slice(0, 8)} · Remote currency unknown · Conflicts:
-                              Unknown
-                            </p>
-                            <p>
-                              {target.repository} · merge-base {target.mergeBase.slice(0, 8)} → HEAD{" "}
-                              {observation.head.slice(0, 8)}
-                            </p>
-                            <p>
-                              Local ref observed{" "}
-                              {new Date(
-                                observation.retainedBranchObservedAt ?? observation.observedAt,
-                              ).toISOString()}
-                              . Fetch time unknown. Refresh does not fetch.
-                            </p>
-                            {observation.branchError ? (
-                              <p>Refresh failed: {observation.branchError}</p>
-                            ) : null}
-                          </details>
-                        ) : (
-                          <div>
-                            <p role="status">Branch comparison unavailable</p>
-                            <details>
-                              <summary>Why unavailable?</summary>
-                              <p>{observation.branchError}</p>
-                            </details>
-                          </div>
-                        )
-                      ) : null}
-                      <div className="task-cockpit-root-freshness" role="status">
-                        {lastKnown ? "Last-known comparison" : ""}
-                      </div>
-                    </div>
-                    {names.length === 0 && available ? (
-                      <div>
-                        <p>
-                          {lastKnown ? "Last-known · " : ""}
-                          {mode === "branch"
-                            ? "No committed changes yet"
-                            : "No uncommitted changes"}
-                        </p>
-                        {mode === "branch" && observation.localEntries.length > 0 ? (
-                          <button
-                            type="button"
-                            className="task-cockpit-comparison-local-action"
-                            onClick={() => changeMode("local")}
-                          >
-                            View Uncommitted changes
-                          </button>
-                        ) : null}
-                      </div>
-                    ) : null}
-                    {available && names.length > 0 ? (
-                      <div className="diff-file-groups compact">
-                        {[false, true].map((added) => {
-                          const visible = entries.filter(
-                            (entry) =>
-                              (entry.scope === "untracked" || entry.status === "A") === added &&
-                              names.slice(0, visibleCount).includes(entry.path),
-                          );
-                          return (
-                            <section key={String(added)}>
-                              <div className="section-title diff-subsection-title">
-                                {added ? "New files" : "Changed"}
-                              </div>
-                              {visible.length ? (
-                                <ul className="tree-list">
-                                  {visible.map((entry) => {
-                                    const file = {
-                                      path: `${observation.root}/${entry.path}`,
-                                      repoRelativePath: entry.path,
-                                      status: "",
-                                    };
-                                    const identity = comparisonSelectionKey({
-                                      root: observation.root,
-                                      entry,
-                                    });
-                                    const isSelected = Boolean(
-                                      selected && identity === comparisonSelectionKey(selected),
-                                    );
-                                    const { dir, filename } = splitFilePath(entry.path);
-                                    return (
-                                      <li
-                                        className="diff-file-list-item task-cockpit-comparison-row"
-                                        key={identity}
-                                      >
-                                        <button
-                                          type="button"
-                                          className={`tree-button task-button diff-file-row${isSelected ? " active" : ""}`}
-                                          aria-label={`${entry.path} · ${scopeLabels[entry.scope]}`}
-                                          aria-pressed={isSelected}
-                                          onClick={() => select({ root: observation.root, entry })}
-                                        >
-                                          <span className="task-button-main">
-                                            <span className="tree-node-label diff-file-label">
-                                              <span className="diff-file-filename">{filename}</span>
-                                              {dir ? (
-                                                <span className="diff-file-dir">{dir}</span>
-                                              ) : null}
-                                            </span>
-                                            <span className="tree-meta">{rowStatus(entry)}</span>
-                                          </span>
-                                        </button>
-                                        <button
-                                          type="button"
-                                          className="task-cockpit-comparison-reveal"
-                                          title="Reveal in file tree"
-                                          aria-label={`Reveal ${entry.path} in Files`}
-                                          onClick={() => onRevealFile(file)}
-                                        >
-                                          <svg
-                                            viewBox="0 0 14 14"
-                                            width="11"
-                                            height="11"
-                                            aria-hidden="true"
-                                            fill="none"
-                                            stroke="currentColor"
-                                            strokeWidth="1.4"
-                                            strokeLinecap="round"
-                                            strokeLinejoin="round"
-                                          >
-                                            <path d="M2 3.5v8a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-5a1 1 0 0 0-1-1H7L6 4.5H3a1 1 0 0 0-1 1z" />
-                                            <path d="M9.5 7 7 9.5 4.5 7" fill="none" />
-                                            <path d="M7 4.5v5" />
-                                          </svg>
-                                        </button>
-                                      </li>
-                                    );
-                                  })}
-                                </ul>
+                    {(["local", "branch"] as const).map((group) => {
+                      const committed = group === "branch";
+                      const entries = committed
+                        ? observation.branchEntries
+                        : observation.localEntries;
+                      const names = paths(entries);
+                      const available = !committed || Boolean(target);
+                      const lastKnown =
+                        failedRoot || (committed && Boolean(observation.branchError && target));
+                      const limited = committed
+                        ? observation.branchLimited
+                        : observation.localLimited;
+                      return (
+                        <section
+                          key={group}
+                          className="task-cockpit-comparison-group"
+                          aria-label={committed ? "Committed" : "Uncommitted"}
+                        >
+                          <h3 className="section-title diff-subsection-title">
+                            {committed ? "Committed" : "Uncommitted"} (
+                            {available ? `${names.length}${limited ? "+" : ""}` : "Unavailable"})
+                            {lastKnown ? " · Last-known" : ""}
+                            {limited ? " · incomplete" : ""}
+                          </h3>
+                          {committed ? (
+                            <div className="task-cockpit-comparison-details">
+                              {target ? (
+                                <details>
+                                  <summary>
+                                    {target.reference.replace("refs/remotes/", "")}…
+                                    {observation.branch} · {target.source}
+                                    {target.confirmed ||
+                                    target.source === "Recorded base · unpublished branch"
+                                      ? ""
+                                      : " · Last-known / unconfirmed"}
+                                  </summary>
+                                  <p>
+                                    Target {target.sha.slice(0, 8)} · Remote currency unknown ·
+                                    Conflicts: Unknown
+                                  </p>
+                                  <p>
+                                    {target.repository} · merge-base {target.mergeBase.slice(0, 8)}{" "}
+                                    → HEAD {observation.head.slice(0, 8)}
+                                  </p>
+                                  <p>
+                                    Local ref observed{" "}
+                                    {new Date(
+                                      observation.retainedBranchObservedAt ??
+                                        observation.observedAt,
+                                    ).toISOString()}
+                                    . Fetch time unknown. Refresh does not fetch.
+                                  </p>
+                                  {observation.branchError ? (
+                                    <p>Refresh failed: {observation.branchError}</p>
+                                  ) : null}
+                                </details>
                               ) : (
-                                <div className="muted-note">
-                                  {added ? "No new files." : "No changed files."}
+                                <div>
+                                  <p role="status">Branch comparison unavailable</p>
+                                  <details>
+                                    <summary>Why unavailable?</summary>
+                                    <p>{observation.branchError}</p>
+                                  </details>
                                 </div>
                               )}
-                            </section>
-                          );
-                        })}
-                      </div>
-                    ) : null}
-                    {names.length > visibleCount ? (
-                      <button type="button" onClick={() => setVisibleCount((n) => n + 100)}>
-                        Show more files
-                      </button>
-                    ) : null}
+                              {lastKnown ? <div role="status">Last-known comparison</div> : null}
+                            </div>
+                          ) : null}
+                          {available && names.length > 0 ? (
+                            <ul className="tree-list">
+                              {entries
+                                .filter((entry) =>
+                                  names.slice(0, visibleCount).includes(entry.path),
+                                )
+                                .map((entry) => {
+                                  const identity = comparisonSelectionKey({
+                                    root: observation.root,
+                                    entry,
+                                  });
+                                  const { dir, filename } = splitFilePath(entry.path);
+                                  return (
+                                    <li
+                                      className="diff-file-list-item task-cockpit-comparison-row"
+                                      key={identity}
+                                    >
+                                      <button
+                                        type="button"
+                                        className={`tree-button task-button diff-file-row${identity === selectedKey ? " active" : ""}`}
+                                        aria-label={`${entry.path} · ${scopeLabels[entry.scope]}`}
+                                        aria-pressed={identity === selectedKey}
+                                        onClick={() => select({ root: observation.root, entry })}
+                                      >
+                                        <span className="task-button-main">
+                                          <span className="tree-node-label diff-file-label">
+                                            <span className="diff-file-filename">{filename}</span>
+                                            {dir ? (
+                                              <span className="diff-file-dir">{dir}</span>
+                                            ) : null}
+                                          </span>
+                                          <span className="tree-meta">{rowStatus(entry)}</span>
+                                        </span>
+                                      </button>
+                                      <button
+                                        type="button"
+                                        className="task-cockpit-comparison-reveal"
+                                        title="Reveal in file tree"
+                                        aria-label={`Reveal ${entry.path} in Files`}
+                                        onClick={() =>
+                                          onRevealFile({
+                                            path: `${observation.root}/${entry.path}`,
+                                            repoRelativePath: entry.path,
+                                            status: "",
+                                          })
+                                        }
+                                      >
+                                        <svg
+                                          viewBox="0 0 14 14"
+                                          width="11"
+                                          height="11"
+                                          aria-hidden="true"
+                                          fill="none"
+                                          stroke="currentColor"
+                                          strokeWidth="1.4"
+                                          strokeLinecap="round"
+                                          strokeLinejoin="round"
+                                        >
+                                          <path d="M2 3.5v8a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-5a1 1 0 0 0-1-1H7L6 4.5H3a1 1 0 0 0-1 1z" />
+                                          <path d="M9.5 7 7 9.5 4.5 7M7 4.5v5" />
+                                        </svg>
+                                      </button>
+                                    </li>
+                                  );
+                                })}
+                            </ul>
+                          ) : null}
+                          {names.length > visibleCount ? (
+                            <button
+                              type="button"
+                              onClick={() => changeReview({ visibleCount: visibleCount + 100 })}
+                            >
+                              Show more files
+                            </button>
+                          ) : null}
+                        </section>
+                      );
+                    })}
                   </div>
                 ) : null}
               </section>
             );
           })}
-          {labels.limited ? (
+          {observations.some((o) => o.branchLimited || o.localLimited) ? (
             <p role="note">Limited to 500 comparisons per repository; counts are incomplete.</p>
           ) : null}
         </div>
       </section>
-      <section className="task-cockpit-column task-cockpit-git-diff-column">
-        {message ||
-        (!selected &&
-          (!observations.length || observations.every((o) => mode === "branch" && !o.target))) ? (
+      <section className="task-cockpit-column task-cockpit-git-diff-column" ref={previewRef}>
+        {message || (!selected && !observations.length) ? (
           <EmptyState
             title={message ?? (loading ? "Comparison pending" : "Comparison unavailable")}
             body={
@@ -393,7 +385,7 @@ export function TaskCockpitGitStateTab({
                 ? "The cockpit will not guess from global dirty repositories."
                 : loading
                   ? "Waiting for the first Git observation."
-                  : "Uncommitted changes can be inspected separately."
+                  : "Refresh Git to retry."
             }
           />
         ) : (
@@ -403,7 +395,7 @@ export function TaskCockpitGitStateTab({
             modifiedContent={context?.content?.modified ?? null}
             diffNotice={context?.content?.notice ?? null}
             isLoadingDiff={Boolean(context?.contentRequestId)}
-            comparisonIdentity={selected ? comparisonSelectionKey(selected) : undefined}
+            comparisonIdentity={selectedKey}
             reviewStatus={reviewStatus}
             unavailableReason={context?.contentError ?? undefined}
             provenance={
@@ -411,13 +403,7 @@ export function TaskCockpitGitStateTab({
                 ? `Read at HEAD ${accepted.head.slice(0, 8)}${accepted.target && selectedEntry?.scope === "branch" ? ` · merge-base ${accepted.target.mergeBase.slice(0, 8)}` : ""} · ${new Date(accepted.observedAt).toISOString()}`
                 : undefined
             }
-            comparisonLabel={
-              selectedEntry
-                ? scopeLabels[selectedEntry.scope]
-                : mode === "branch"
-                  ? "Merge-base → HEAD"
-                  : "Index / disk"
-            }
+            comparisonLabel={selectedEntry ? scopeLabels[selectedEntry.scope] : "Git"}
           />
         )}
       </section>
