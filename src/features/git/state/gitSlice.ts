@@ -192,7 +192,9 @@ export const gitSlice = createSlice({
       opened.requestId = null;
       opened.contentRequestId = null;
       opened.selectionRevision += 1;
-      opened.invalidationRevision += 1;
+      // A first opening already has an unread epoch. Only a retained return
+      // needs a new epoch; preserve the initial invalidation fact contract.
+      if (retained) opened.invalidationRevision += 1;
       opened.refreshTarget = true;
       opened.active = true;
       // Insertion order is recency; never evict another active consumer.

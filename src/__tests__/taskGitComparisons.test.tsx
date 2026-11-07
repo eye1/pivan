@@ -266,6 +266,18 @@ describe("task comparison acquisition and presentation", () => {
 });
 
 describe("comparison context safety", () => {
+  it("preserves the first-open invalidation fact baseline and advances only retained return epochs", () => {
+    const store = createTestStore();
+    store.dispatch(comparisonOpened("ctx"));
+    expect(store.getState().git.comparisonContexts.ctx.invalidationRevision).toBe(0);
+    store.dispatch(comparisonClosed("ctx"));
+    store.dispatch(comparisonInvalidated(null));
+    expect(store.getState().git.comparisonContexts.ctx.invalidationRevision).toBe(0);
+    store.dispatch(comparisonOpened("ctx"));
+    expect(store.getState().git.comparisonContexts.ctx.invalidationRevision).toBe(1);
+    store.dispatch(comparisonInvalidated(null));
+    expect(store.getState().git.comparisonContexts.ctx.invalidationRevision).toBe(2);
+  });
   it("bounds recent reviews, promotes return recency, invalidates association replacement and keeps inactive hints quiet", () => {
     const store = createTestStore();
     const open = (id: string, taskPath = id) =>
