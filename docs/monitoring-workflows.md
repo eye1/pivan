@@ -197,7 +197,9 @@ Each group has at most six exact endpoints, 2 MiB per response, and one total
 subprocess timeout no longer than the existing 30-second/read and remaining
 repository/whole budget. A slow group cannot reset a quantum or finite attribution
 reservation. Completed exact-URL/status-bound siblings survive partial refusal or
-timeout; missing/malformed/refused results remain unavailable without batch replay.
+timeout; byte framing precedes per-response strict UTF-8/JSON decoding, so malformed
+text cannot poison a completed valid sibling or become valid via replacement.
+Missing/malformed/refused results remain unavailable without batch replay.
 All existing identity, producer, paging/completeness and recovery validators still
 run. A requirement refusal retains newly acquired adverse manifests, never green.
 

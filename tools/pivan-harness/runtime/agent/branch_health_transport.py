@@ -11,7 +11,7 @@ from branch_health_store import require
 
 MAX_BATCH = 6
 MAX_RESPONSE = 2 * 1024 * 1024
-END = re.compile(r"\nPIVAN-REST-END (\d{3}) (\S+)\n")
+END = re.compile(rb"\nPIVAN-REST-END (\d{3}) (\S+)\n")
 
 
 class RestBatch:
@@ -68,25 +68,27 @@ class RestBatch:
             # -q first disables ambient curl config. No redirects, retries, parallelism,
             # shell interpolation or credential-bearing argv/files. The parent bounds
             # the entire group, not merely each socket/transfer's inactivity time.
-            result = subprocess.run(["curl", "-q", "--config", "-"], input="\nnext\n".join(configs),
-                capture_output=True, text=True, timeout=remaining, check=False)
+            result = subprocess.run(["curl", "-q", "--config", "-"], input="\nnext\n".join(configs).encode("utf-8"),
+                capture_output=True, timeout=remaining, check=False)
             raw = result.stdout
         except subprocess.TimeoutExpired as error:
-            raw = error.stdout or ""
-            if isinstance(raw, bytes):
-                raw = raw.decode("utf-8", errors="replace")
+            raw = error.stdout or b""
         except OSError:
-            raw = ""  # Per-scope unavailable, never a scalar replay or stale fallback.
+            raw = b""  # Per-scope unavailable, never a scalar replay or stale fallback.
+        if isinstance(raw, str):
+            raw = raw.encode("utf-8")  # Additive injected subprocess seam.
+        # Frame bytes before decoding: one malformed UTF-8 response must neither
+        # discard a complete valid sibling nor become valid through replacement.
         parts = END.split(raw)
         results = {}
         for index, endpoint in enumerate(endpoints):
             offset = index * 3
             try:
-                require(len(parts) > offset + 2 and parts[offset + 1] == "200"
-                        and parts[offset + 2] == "https://api.github.com/" + endpoint,
+                require(len(parts) > offset + 2 and parts[offset + 1] == b"200"
+                        and parts[offset + 2] == ("https://api.github.com/" + endpoint).encode("utf-8"),
                         "fresh REST acquisition incomplete, refused or detached")
-                require(len(parts[offset].encode()) <= MAX_RESPONSE, "REST response exceeds payload bound")
-                value = json.loads(parts[offset])
+                require(len(parts[offset]) <= MAX_RESPONSE, "REST response exceeds payload bound")
+                value = json.loads(parts[offset].decode("utf-8"))
                 require(isinstance(value, (dict, list)), "REST response shape unavailable")
                 results[endpoint] = value
             except (ValueError, TypeError) as error:

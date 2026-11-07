@@ -23,7 +23,8 @@ def test_batch_is_serial_bounded_and_never_exposes_credentials_in_argv(monkeypat
         assert argv == ["curl", "-q", "--config", "-"]
         assert "private-token" not in repr(argv)
         assert kwargs["timeout"] <= 3
-        config = kwargs["input"]
+        assert isinstance(kwargs["input"], bytes)
+        config = kwargs["input"].decode("utf-8")
         assert "parallel" not in config and "location" not in config
         assert 'header = "Authorization: Bearer private-token"' in config
         return SimpleNamespace(returncode=0, stdout=envelope("repos/a/one", {"id": 1}) + envelope("repos/b/two", {"id": 2}), stderr="")
@@ -34,7 +35,7 @@ def test_batch_is_serial_bounded_and_never_exposes_credentials_in_argv(monkeypat
     assert [argv[0] for argv, _ in calls] == ["gh", "curl", "curl"]
 
 
-@pytest.mark.parametrize("bad", ["null", "malformed", "permission", "wrong-url", "duplicate", "missing"])
+@pytest.mark.parametrize("bad", ["null", "malformed", "invalid-utf8", "permission", "wrong-url", "duplicate", "missing"])
 def test_partial_failure_does_not_discard_or_launder_neighbor(monkeypatch, bad):
     def run(argv, **kwargs):
         if argv[0] == "gh":
@@ -47,7 +48,10 @@ def test_partial_failure_does_not_discard_or_launder_neighbor(monkeypatch, bad):
         if bad == "wrong-url": second = envelope("repos/other/replaced", {"id": 2})
         if bad == "duplicate": second = envelope("repos/a/one", {"id": 2})
         if bad == "missing": second = ""
-        return SimpleNamespace(returncode=0, stdout=first+second, stderr="")
+        output = first + second
+        if bad == "invalid-utf8":
+            output = first.encode() + b'{"id":2,"name":"\xff"}\nPIVAN-REST-END 200 https://api.github.com/repos/b/two\n'
+        return SimpleNamespace(returncode=0, stdout=output, stderr="")
     monkeypatch.setattr(subprocess, "run", run)
     result = RestBatch().read(["repos/a/one", "repos/b/two"], 3)
     assert result["repos/a/one"] == {"id": 1}
