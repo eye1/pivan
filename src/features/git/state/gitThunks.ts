@@ -82,7 +82,7 @@ export const readTaskComparisons = createAsyncThunk<
   {
     condition: ({ contextId }, { getState }) =>
       Boolean(
-        getState().git.comparisonContexts[contextId] &&
+        getState().git.comparisonContexts[contextId]?.active &&
         !getState().git.comparisonContexts[contextId].requestId &&
         !getState().git.comparisonContexts[contextId].contentRequestId,
       ),
@@ -93,13 +93,18 @@ export const readTaskComparisonContent = createAsyncThunk<void, string, { state:
   "git/readTaskComparisonContent",
   async (contextId, { dispatch, getState, requestId }) => {
     const context = getState().git.comparisonContexts[contextId];
-    if (!context?.selected || context.requestId || context.rootErrors[context.selected.root])
+    if (
+      !context?.active ||
+      !context.selected ||
+      context.requestId ||
+      context.rootErrors[context.selected.root]
+    )
       return;
     const { selected } = context;
     const observation = context.observations.find((item) => item.root === selected.root);
-    if (context.mode === "branch" && observation?.branchError) return;
+    if (selected.entry.scope === "branch" && observation?.branchError) return;
     const entries =
-      context.mode === "branch" ? observation?.branchEntries : observation?.localEntries;
+      selected.entry.scope === "branch" ? observation?.branchEntries : observation?.localEntries;
     if (
       !observation ||
       !entries?.some(

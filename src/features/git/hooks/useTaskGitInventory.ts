@@ -14,7 +14,7 @@ import {
 import {
   comparisonOpened,
   comparisonClosed,
-  comparisonModeChanged,
+  comparisonReviewChanged,
   comparisonFileSelected,
   comparisonRefreshRequested,
   comparisonVisibilityChanged,
@@ -28,23 +28,23 @@ export function useTaskComparisons(
   active = true,
 ) {
   const dispatch = useAppDispatch();
-  const instanceId = useId();
   const generation = useAppSelector((state) => state.git.workspaceGeneration);
+  const workspaceRoot = useAppSelector((state) => state.git.workspaceRoot);
   const association = JSON.stringify(
     roots
       .map(({ root, base, feature }) => ({ root, base, feature }))
       .sort((a, b) => a.root.localeCompare(b.root)),
   );
-  const contextId = JSON.stringify([instanceId, generation, taskPath, association]);
+  const contextId = JSON.stringify([generation, workspaceRoot, taskPath, association]);
   const context = useAppSelector((state) => state.git.comparisonContexts[contextId]);
   const requestedEpoch = useRef<{ contextId: string; epoch: number } | null>(null);
   const queuedAt = useRef<{ contextId: string; at: number } | null>(null);
   useEffect(() => {
-    dispatch(comparisonOpened(contextId));
+    dispatch(comparisonOpened({ contextId, taskPath }));
     return () => {
       dispatch(comparisonClosed(contextId));
     };
-  }, [dispatch, contextId]);
+  }, [dispatch, contextId, taskPath]);
   useEffect(() => {
     dispatch(comparisonVisibilityChanged({ contextId, active }));
   }, [dispatch, contextId, active]);
@@ -80,7 +80,7 @@ export function useTaskComparisons(
       context?.selected &&
       !context.rootErrors[context.selected.root] &&
       !(
-        context.mode === "branch" &&
+        context.selected.entry.scope === "branch" &&
         context.observations.find((o) => o.root === context.selected!.root)?.branchError
       ) &&
       !context.requestId &&
@@ -91,9 +91,17 @@ export function useTaskComparisons(
     }
   }, [dispatch, contextId, context, active]);
   return {
+    contextId,
     context,
     refresh,
-    changeMode: (mode: "branch" | "local") => dispatch(comparisonModeChanged({ contextId, mode })),
+    changeReview: (review: Omit<Parameters<typeof comparisonReviewChanged>[0], "contextId">) =>
+      dispatch(comparisonReviewChanged({ contextId, ...review })),
+    saveViewport: useCallback(
+      (viewport: { listTop: number; viewerTop: number; viewerLeft: number }) => {
+        dispatch(comparisonReviewChanged({ contextId, viewport }));
+      },
+      [dispatch, contextId],
+    ),
     select: (selected: GitComparisonSelection) =>
       dispatch(comparisonFileSelected({ contextId, selected })),
   };

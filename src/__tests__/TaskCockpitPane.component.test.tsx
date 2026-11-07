@@ -757,9 +757,7 @@ describe("TaskCockpitPane — smoke", () => {
         document.querySelector(".task-cockpit-git-state-tab.task-cockpit-split-tab"),
       ).toBeTruthy();
       await waitFor(() =>
-        expect(
-          screen.getByRole("button", { name: `Branch changes (${rootCount * 2})` }),
-        ).toBeTruthy(),
+        expect(screen.getAllByRole("heading", { name: "Committed (2)" })).toHaveLength(rootCount),
       );
       expect(screen.queryByLabelText("Matched git roots")).toBeNull();
       const navigator = document.querySelector<HTMLElement>(".task-cockpit-git-repos")!;
@@ -767,7 +765,7 @@ describe("TaskCockpitPane — smoke", () => {
       expect(within(navigator).getAllByText(/Conflicts: Unknown/)).toHaveLength(rootCount);
       expect(screen.queryByText(/git changed files across/)).toBeNull();
       expect(screen.getByText(/Pick a changed file/i)).toBeTruthy();
-      expect(screen.getByText(/Read-only/i)).toBeTruthy();
+      expect(screen.queryByText(/^Read-only$/i)).toBeNull();
       expect(screen.queryByLabelText(/Commit actions/i)).toBeNull();
 
       const selectedPath =
@@ -817,7 +815,8 @@ describe("TaskCockpitPane — smoke", () => {
     );
     expect(screen.getAllByText(title).length).toBeGreaterThan(0);
     expect(screen.queryByLabelText("Matched git roots")).toBeNull();
-    expect(screen.getByRole("button", { name: /Uncommitted changes/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Refresh Git" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: /Committed \(0\)/ })).toBeNull();
   });
 
   it("treats an unrelated globally selected git diff path as no Cockpit Git selection", async () => {
