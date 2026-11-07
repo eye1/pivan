@@ -10,7 +10,7 @@ repair worker or CI-driven Git sync.
 | Boundary                   | Owner / contract                                                                                                                                                                             |
 | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Durable remote facts       | `tools/pivan-harness/runtime/agent/branch_health_store.py`: selected-workspace Git-private atomic state, short persistence lock, generation checks and independent single-flight observation |
-| Provider evidence          | `branch_health_provider.py`: bounded read-only GitHub repository/protection/tip/workflow/run/attempt/job evidence                                                                            |
+| Provider evidence          | `branch_health_provider.py` and private `branch_health_transport.py`: bounded fresh GitHub repository/protection/tip/workflow/run/attempt/job acquisition                                    |
 | Enrollment/reduction       | `branch_health.py`: canonical repositories, fair continuation, retained failures/history and finite task checked results                                                                     |
 | Routine portable entry     | `rh-kanban-remote-ci.py` registration and `observe_workspace_result`; app operation `remote-ci.observe` is observation-only                                                                  |
 | Native projection/lifetime | Domain/application remote CI plus `src-tauri/src/remote_ci_ops`: validate versioned facts, retain the existing scheduler, no executor/notification callback                                  |
@@ -148,7 +148,11 @@ Default bounds: 150-second whole observation, 45-second repository quantum,
 30-second maximum provider read, finite validated pagination and rotating
 repository/branch/task continuation. Local reference/archival/catalog work shares
 the deadline, leaving native-cap return/commit headroom. Archival import also rotates
-256-task batches. Equivalent trusted catalog/scope reads are reused only within an
+256-task batches. A bounded, nonsymlink local catalog hint may only decline a CI=no
+omission candidate, avoiding irrelevant Git proof. Every actual omission still uses
+the unchanged committed clean primary/main Snapshot and final content/trust rechecks;
+local hints never establish setup truth or modify independent checked-merge readers.
+Equivalent trusted catalog/scope reads are reused only within an
 observation (including failed reads), retaining canonical-task checks and final
 clean-main/committed-catalog change detection; Git reads use the remaining deadline. Two pending finite task contexts receive a bounded attribution
 opportunity. Missing expected proof is pending only within the five-minute grace,
@@ -182,6 +186,31 @@ retain the prior checkedAt. No cached result approves a merge, certifies hosted
 coverage or ages out an unresolved failure. Budget exhaustion retains facts and
 explicit diagnostics; normal later polling continues fairly, without a new worker
 or unbounded retry loop.
+
+Selected branch first-page overviews (effective rules, exact-tip/recent push
+manifests, and applicable classic-required check/status manifests) are acquired in
+small sequential REST groups. Workflow identity and first job page, or identity and
+an admitted healthy run rebind, can share another group. There is no cross-poll
+response cache, concurrent request spray or GraphQL rollup admission. Later pages,
+full-detail final run rebinds and branch-tip rebinds remain fresh scalar reads.
+Each group has at most six exact endpoints, 2 MiB per response, and one total
+subprocess timeout no longer than the existing 30-second/read and remaining
+repository/whole budget. A slow group cannot reset a quantum or finite attribution
+reservation. Completed exact-URL/status-bound siblings survive partial refusal or
+timeout; byte framing precedes per-response strict UTF-8/JSON decoding, so malformed
+text cannot poison a completed valid sibling or become valid via replacement.
+Missing/malformed/refused results remain unavailable without batch replay.
+All existing identity, producer, paging/completeness and recovery validators still
+run. A requirement refusal retains newly acquired adverse manifests, never green.
+
+The observation-local transport uses configured `gh auth token --hostname github.com`
+once and sequential `curl -q --config -` transfers to fixed `api.github.com` URLs.
+Credentials travel only in subprocess stdin, never argv, files or diagnostics;
+ambient curl config, redirects, retries and parallelism are disabled. Missing
+credential/curl support refuses honestly. Scalar acquisition retains `gh api`.
+This reduces process/connection overhead, not the number of evidence HTTP GETs;
+controlled source-fixture timings and short service probes are not a production
+latency guarantee. Monitoring batches cannot certify finite delivery or checked merge.
 
 ### Wire, presentation and finite task results
 

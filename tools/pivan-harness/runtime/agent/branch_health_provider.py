@@ -14,6 +14,7 @@ from branch_health_store import require
 ADVERSE = {"failure", "timed_out", "action_required", "error", "startup_failure"}
 PENDING = {"queued", "requested", "waiting", "pending", "in_progress"}
 MAX_PAGES = 10
+MISSING = object()
 GRACE_SECONDS = 300
 RECENT_SECONDS = 7 * 86400
 PROVIDER_ERRORS = (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.TimeoutExpired)
@@ -34,11 +35,13 @@ def instant(value):
 
 
 class Provider:
-    def __init__(self, query=None):
+    def __init__(self, query=None, *, batch_query=None):
         self.deadline = time.monotonic() + 150
         self.quantum = self.deadline
         self.work_deadline = self.deadline
         self.query = query
+        self.batch_query = batch_query
+        self.transport = None
         self.partial = None
 
     def begin_repository(self):
@@ -54,12 +57,43 @@ class Provider:
         require(result.returncode == 0, "GitHub observation unavailable: " + result.stderr.strip()[:500])
         return json.loads(result.stdout)
 
-    def pages(self, endpoint, key=None):
+    def acquire(self, endpoints):
+        """Group only selected independent fresh reads, never cache across scopes."""
+        remaining = min(self.deadline, self.quantum) - time.monotonic()
+        require(remaining > 0, "branch-health provider budget exhausted; deferred to next sweep")
+        if self.query is not None and self.batch_query is None:
+            return {}  # Existing scalar fixture/consumer contract remains unchanged.
+        try:
+            if self.batch_query is not None:
+                result = self.batch_query(endpoints)
+            else:
+                from branch_health_transport import RestBatch
+                if self.transport is None:
+                    self.transport = RestBatch()
+                result = self.transport.read(endpoints, min(30, remaining))
+            require(isinstance(result, dict) and set(result) == set(endpoints),
+                    "fresh REST batch endpoint mapping incomplete")
+            return result
+        except PROVIDER_ERRORS as error:
+            return {endpoint: ValueError(str(error)[:300]) for endpoint in endpoints}
+
+    def acquired(self, endpoint, batch):
+        value = batch.get(endpoint, MISSING)
+        if isinstance(value, Exception):
+            raise value
+        return self.get(endpoint) if value is MISSING else value
+
+    def pages(self, endpoint, key=None, *, first=MISSING):
         rows = []
         total = None
         for page in range(1, MAX_PAGES + 1):
-            value = self.get(endpoint + ("&" if "?" in endpoint else "?")
-                             + f"per_page=100&page={page}")
+            if page == 1 and first is not MISSING:
+                if isinstance(first, Exception):
+                    raise first
+                value = first
+            else:
+                value = self.get(endpoint + ("&" if "?" in endpoint else "?")
+                                 + f"per_page=100&page={page}")
             require(key is None or isinstance(value, dict), "provider pagination envelope unavailable")
             batch = value.get(key) if key else value
             require(isinstance(batch, list) and len(batch) <= 100
@@ -106,7 +140,7 @@ class Provider:
                 "protected branch tip unavailable/detached")
         return sha, value
 
-    def requirements(self, repository, branch, detail):
+    def requirements(self, repository, branch, detail, *, first=MISSING):
         requirements = []
         protection = detail.get("protection")
         require(isinstance(protection, dict) and "required_status_checks" in protection,
@@ -124,7 +158,7 @@ class Provider:
             requirements.append((check["context"], None if check.get("app_id") == -1 else check.get("app_id")))
         # Active rules include inherited ruleset requirements. This is monitoring
         # discovery only, never acquisition/refresh of saved merge expectations.
-        rules = self.pages(f"repos/{repository}/rules/branches/{quote(branch, safe='')}")
+        rules = self.pages(f"repos/{repository}/rules/branches/{quote(branch, safe='')}", first=first)
         require(isinstance(rules, list), "effective branch rules unavailable")
         for rule in rules:
             if rule.get("type") in {"workflows", "required_workflows"}:
@@ -155,12 +189,10 @@ class Provider:
 
     def workflow(self, repository, branch, sha, run, *, previous=None, cold=False, context=None):
         self.run_identity(repository, branch, sha, run, context)
-        workflow = self.get(f"repos/{repository}/actions/workflows/{run['workflow_id']}")
-        require(workflow.get("id") == run["workflow_id"] and workflow.get("path") == run["path"],
-                "canonical provider workflow identity mismatch")
         prefix = f"repos/{repository}/actions/runs/{run['id']}"
+        batch = {}
         def rebind():
-            rebound = self.get(prefix)
+            rebound = self.acquired(prefix, batch)
             self.run_identity(repository, branch, sha, rebound, context)
             if context:
                 from branch_health_events import run_context
@@ -176,7 +208,7 @@ class Provider:
                 pass  # Unknown immutable-detail identity is a fresh read, never a cache hit.
         # `cold` is the caller's healthy-scope opt-in, not monitoring age.
         # Only immutable details are reused; canonical identity and rebind stay fresh.
-        if (cold and previous and previous.get("state") == "passed"
+        reusable = (cold and previous and previous.get("state") == "passed"
                 and previous.get("scope") == f"workflow:{run['workflow_id']}"
                 and previous.get("url") == run["html_url"]
                 and type(previous.get("runId")) is int and type(previous.get("attempt")) is int
@@ -191,12 +223,22 @@ class Provider:
                         and isinstance(job.get("url"), str)
                         and re.fullmatch(re.escape(run["html_url"]) + r"/job/[1-9][0-9]*", job["url"])
                         for job in previous["checks"])
-                and len({job["url"] for job in previous["checks"]}) == len(previous["checks"])):
+                and len({job["url"] for job in previous["checks"]}) == len(previous["checks"]))
+        workflow_endpoint = f"repos/{repository}/actions/workflows/{run['workflow_id']}"
+        jobs_endpoint = prefix + f"/attempts/{run['run_attempt']}/jobs"
+        first_jobs = jobs_endpoint + "?per_page=100&page=1"
+        # Final run rebind follows job acquisition, including all pages. Do not
+        # prefetch it with page one of a possibly paginated jobs connection.
+        batch = self.acquire([workflow_endpoint, prefix] if reusable else [workflow_endpoint, first_jobs])
+        workflow = self.acquired(workflow_endpoint, batch)
+        require(workflow.get("id") == run["workflow_id"] and workflow.get("path") == run["path"],
+                "canonical provider workflow identity mismatch")
+        if reusable:
             rebind()
             reused = copy.deepcopy(previous)
             reused["name"] = run.get("name") or run["path"]
             return reused
-        jobs = self.pages(prefix + f"/attempts/{run['run_attempt']}/jobs", "jobs")
+        jobs = self.pages(jobs_endpoint, "jobs", first=batch.get(first_jobs, MISSING))
         identifiers = [job.get("id") for job in jobs]
         require(all(type(item) is int and item > 0 for item in identifiers)
                 and len(set(identifiers)) == len(identifiers), "workflow jobs duplicate or incomplete")
@@ -223,15 +265,82 @@ class Provider:
                 "checks": [{"name": job.get("name"), "status": job.get("status"),
                             "conclusion": job.get("conclusion"), "url": job.get("html_url")} for job in jobs]}
 
+    def adverse_siblings(self, repository, branch, sha, previous, manifests):
+        """Incomplete discovery cannot erase a positively bound adverse sibling."""
+        outcomes = {}
+        for value in manifests:
+            if not isinstance(value, dict):
+                continue
+            rows, total = value.get("workflow_runs"), value.get("total_count")
+            if not (isinstance(rows, list) and len(rows) <= 100 and type(total) is int and total >= len(rows)
+                    and all(isinstance(row, dict) for row in rows)):
+                continue
+            ids = [row.get("id") for row in rows]
+            if not (all(type(item) is int and item > 0 for item in ids) and len(set(ids)) == len(ids)):
+                continue
+            for row in rows:
+                if row.get("conclusion") not in ADVERSE or row.get("head_sha") != sha:
+                    continue
+                try:
+                    self.run_identity(repository, branch, sha, row)
+                except PROVIDER_ERRORS:
+                    continue  # A sibling from another ref/event/repository is not evidence.
+                scope = f"workflow:{row['workflow_id']}"
+                known = previous.get("outcomes", {}).get(scope, {})
+                if known.get("runId") == row["id"] and row["run_attempt"] < known.get("attempt", 1):
+                    continue
+                if (known.get("runId") and known["runId"] != row["id"] and known.get("createdAt")
+                        and instant(row["created_at"]) <= instant(known["createdAt"])):
+                    continue
+                old = outcomes.get(scope)
+                if old and (instant(old["createdAt"]) > instant(row["created_at"]) or
+                        (old["createdAt"] == row["created_at"] and
+                         (old["runId"] != row["id"] or old["attempt"] >= row["run_attempt"]))):
+                    continue
+                outcomes[scope] = {"scope": scope, "state": "failed", "revision": sha,
+                    "runId": row["id"], "attempt": row["run_attempt"], "createdAt": row["created_at"],
+                    "path": row["path"], "name": row.get("name") or row["path"], "url": row["html_url"],
+                    "reason": "Fresh adverse manifest retained; scoped discovery/details incomplete"}
+        return outcomes
+
     def observe(self, repository, branch, previous, now):
         self.partial = None
         sha, detail = self.tip(repository, branch)
         first_seen = (previous.get("firstSeen") or now) if previous.get("revision") == sha else now
-        requirements = self.requirements(repository, branch, detail)
-        rows = self.pages(f"repos/{repository}/actions/runs?" + urlencode(
-            {"branch": branch, "head_sha": sha, "event": "push"}), "workflow_runs")
-        latest = {}
+        rules_endpoint = f"repos/{repository}/rules/branches/{quote(branch, safe='')}"
+        runs_endpoint = f"repos/{repository}/actions/runs?" + urlencode(
+            {"branch": branch, "head_sha": sha, "event": "push"})
+        cutoff = datetime.fromtimestamp(instant(now) - RECENT_SECONDS, timezone.utc).isoformat()
+        recent_endpoint = f"repos/{repository}/actions/runs?" + urlencode(
+            {"branch": branch, "event": "push", "created": ">=" + cutoff})
+        checks_endpoint = f"repos/{repository}/commits/{sha}/check-runs?filter=latest"
+        statuses_endpoint = f"repos/{repository}/commits/{sha}/statuses"
+        endpoints = [rules_endpoint, runs_endpoint, recent_endpoint]
+        classic = (detail.get("protection") or {}).get("required_status_checks") or {}
+        if isinstance(classic, dict) and (classic.get("contexts") or classic.get("checks")):
+            endpoints.extend([checks_endpoint, statuses_endpoint])
+        def first_page(endpoint):
+            return endpoint + ("&" if "?" in endpoint else "?") + "per_page=100&page=1"
+        batch = self.acquire([first_page(endpoint) for endpoint in endpoints])
+        def pages(endpoint, key=None):
+            return self.pages(endpoint, key, first=batch.get(first_page(endpoint), MISSING))
         errors = []
+        try:
+            requirements = self.requirements(repository, branch, detail,
+                first=batch.get(first_page(rules_endpoint), MISSING))
+        except PROVIDER_ERRORS as error:
+            # A sibling requirement refusal must not discard already acquired
+            # adverse manifests. Unknown requirements still prevent Passed.
+            requirements = []
+            errors.append(str(error))
+        try:
+            rows = pages(runs_endpoint, "workflow_runs")
+        except PROVIDER_ERRORS:
+            self.partial = {"repository": repository, "branch": branch, "revision": sha,
+                "firstSeen": first_seen, "outcomes": self.adverse_siblings(repository, branch, sha, previous,
+                    [batch.get(first_page(endpoint)) for endpoint in (runs_endpoint, recent_endpoint)])}
+            raise
+        latest = {}
         for row in rows:
             if row.get("event") in {"schedule", "workflow_dispatch", "pull_request", "pull_request_target"}:
                 continue
@@ -272,10 +381,8 @@ class Provider:
                     "createdAt": row["created_at"], "url": row["html_url"], "reason": str(error)[:500]}
         # A workflow that failed on a recently included branch revision must not
         # disappear merely because a different workflow ran at the current tip.
-        cutoff = datetime.fromtimestamp(instant(now) - RECENT_SECONDS, timezone.utc).isoformat()
         try:
-            recent = self.pages(f"repos/{repository}/actions/runs?" + urlencode(
-                {"branch": branch, "event": "push", "created": ">=" + cutoff}), "workflow_runs")
+            recent = pages(recent_endpoint, "workflow_runs")
         except PROVIDER_ERRORS as error:
             recent = []
             errors.append(str(error))
@@ -304,8 +411,8 @@ class Provider:
                                if instant(now) - instant(first_seen) < GRACE_SECONDS else "unavailable",
                                "revision": sha, "reason": "Expected branch-change workflow has no current revision result"}
         if requirements:
-            checks = self.pages(f"repos/{repository}/commits/{sha}/check-runs?filter=latest", "check_runs")
-            statuses = self.pages(f"repos/{repository}/commits/{sha}/statuses")
+            checks = pages(checks_endpoint, "check_runs")
+            statuses = pages(statuses_endpoint)
             for context, app in requirements:
                 candidates = [check for check in checks if check.get("name") == context
                               and (app is None or (check.get("app") or {}).get("id") == app)]

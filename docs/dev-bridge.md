@@ -326,6 +326,21 @@ failure through newer pending/provider refusal and proves ordered same-scope rec
 Inspect the named parent instead of six redundant passed job anchors, while keeping
 necessary adverse/pending links and the complete copied payload. These remain
 synthetic read-only provider scenarios, not real GitHub performance/input evidence.
+T1659 routes this same marked fixture through the provider's additive grouped-query
+seam. `provider-batches.jsonl` records exact requested endpoint groups, while
+`provider-reads.jsonl` still counts each logical evidence read. Set
+`provider-batch-refusal` to `example/report-alpha` to refuse only its main effective
+rules overview; verify its prior check time and useful neighboring repositories
+survive, then remove that exact synthetic selector for recovery. A value of
+`manifest:codexa-bh/ai-garmin-trainer` instead refuses its exact-tip run manifest
+while leaving the recent-run sibling intact; with `provider-state` failure, verify
+the newly acquired protected adverse run remains retained without refreshing its
+last-check time. Foreign/stale/ambiguous siblings cannot supply that negative proof.
+This injected seam
+proves grouping/partial reduction and actual helper/store/native/report integration,
+not curl process count or GitHub service latency. Separate source-pinned executable
+adapter measurements must count actual gh/curl/local Git processes and preserve
+identical successful discovery windows; never time a no-work refusal as a speedup.
 
 After opening the report in the actual isolated development app, the full bridge's
 `protected-report-smoke` command with `expectedInstance` captures rendered rows,

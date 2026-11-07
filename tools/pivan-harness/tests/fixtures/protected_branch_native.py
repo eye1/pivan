@@ -268,6 +268,28 @@ class Github:
                 stream.write(json.dumps(endpoint) + "\n")
         return self.query(endpoint)
 
+    def batch(self, endpoints):
+        """Exercise production grouping/partial mapping, never live transport."""
+        root = Path(os.environ["PIVAN_WORKSPACE_ROOT"])
+        assert (root / "AGENTS.md").read_text() == "# Disposable protected-branch fixture\n"
+        with (root / "provider-batches.jsonl").open("a") as stream:
+            stream.write(json.dumps(endpoints) + "\n")
+        refusal = root / "provider-batch-refusal"
+        refused = refusal.read_text().strip() if refusal.exists() else None
+        result = {}
+        for endpoint in endpoints:
+            try:
+                if refused and refused.startswith("manifest:"):
+                    target = refused.partition(":")[2]
+                    if endpoint.startswith(f"repos/{target}/actions/runs?") and "head_sha=" in endpoint:
+                        raise ValueError("synthetic partial current manifest refusal")
+                elif refused and endpoint.startswith(f"repos/{refused}/rules/branches/main?"):
+                    raise ValueError("synthetic partial overview permission refusal")
+                result[endpoint] = self(endpoint)
+            except ValueError as error:
+                result[endpoint] = error
+        return result
+
     def query(self, endpoint):
         if self.scenario == "unavailable":
             raise ValueError("synthetic provider HTTP 403; retained failure is not cleared")
@@ -376,7 +398,10 @@ def main():
     validate_workspace_ids(root)
     setup(root)
     scenario = (root / "provider-state").read_text().strip() if (root / "provider-state").exists() else "failure"
-    branch_health.Provider = lambda: Provider(Github(scenario, (root / "task-scoped-fixture").exists(), (root / "correction-fixture").exists(), (root / "current-report-fixture").exists()))
+    def provider():
+        github = Github(scenario, (root / "task-scoped-fixture").exists(), (root / "correction-fixture").exists(), (root / "current-report-fixture").exists())
+        return Provider(github, batch_query=github.batch)
+    branch_health.Provider = provider
     branch_health.now_iso = lambda: (root / "provider-time").read_text().strip() if (root / "provider-time").exists() else NOW
     with (root / "native-calls.jsonl").open("a") as stream:
         stream.write(json.dumps(request["operation"]) + "\n")

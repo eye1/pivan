@@ -251,7 +251,17 @@ def no_ci(workspace, repo, *, deadline=None, verified=None):
                     and (task / "checklist.md").is_file(), "canonical task context required")
             key = (task.parent, repo["repository"], ref["base"])
             if key not in snapshots:
-                snapshots[key] = None  # A failed trusted read is not retried per reference.
+                snapshots[key] = None  # A failed scoped read is not retried per reference.
+                # An untrusted local hint can only decline omission. Do not spend
+                # five Git processes proving catalogs that cannot even nominate
+                # this exact scope as CI=no. Every actual omission still requires
+                # the unchanged committed-clean-main Snapshot and final rechecks.
+                directory = os.open(task.parent, FLAGS)
+                try:
+                    hint = parse(read_file(directory, "repos.md"), repo["repository"], ref["base"])
+                finally:
+                    os.close(directory)
+                require(hint["hostedCi"] is False, "no exact no-CI omission candidate")
                 snapshots[key] = Snapshot(workspace, task, repo["repository"], ref["base"], deadline=deadline)
             snapshot = snapshots[key]
             if snapshot is None:
