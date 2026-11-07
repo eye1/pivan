@@ -98,7 +98,9 @@ describe("session statistics scalar projection", () => {
       "Timing breakdown differs from total",
     );
     expect(screen.getByText("Avg first").parentElement?.title).toContain("thinking");
-    expect(screen.getByText("Output").parentElement?.title).toContain("Approximate");
+    expect(screen.getByText("Output").parentElement?.title).toContain(
+      "Estimated speed of measurable streamed",
+    );
     expect(screen.getByRole("region", { name: "Context composition" })).toHaveAccessibleDescription(
       "Unavailable",
     );
@@ -264,6 +266,7 @@ describe("session statistics scalar projection", () => {
           finalizedAttempts: count,
           complete: true,
           subtype: null,
+          decode: { basis: "nativeChunks", tokens, elapsedMs: ms },
         },
       });
       expect(validResponseMeasurement(measurement)).toBe(true);
@@ -341,12 +344,22 @@ describe("session statistics scalar projection", () => {
       finalizedAttempts: 1,
       complete: true,
       subtype: "arguments" as const,
+      decode: { basis: "nativeChunks" as const, tokens: 10, elapsedMs: 1000 },
     };
     expect(
       validResponseMeasurement(measurementFixture({ generation: 3, modelOutput: output })),
     ).toBe(true);
     for (const modelOutput of [
       { ...output, activeTokens: NaN },
+      { ...output, decode: { ...output.decode, basis: "old" } },
+      { ...output, decode: { ...output.decode, tokens: 31 } },
+      { ...output, decode: { ...output.decode, tokens: -1 } },
+      { ...output, decode: { ...output.decode, tokens: 0.5 } },
+      { ...output, decode: { ...output.decode, elapsedMs: 0 } },
+      { ...output, decode: { ...output.decode, elapsedMs: Infinity } },
+      { ...output, decode: { ...output.decode, elapsedMs: 0.5 } },
+      { ...output, decode: { ...output.decode, extra: 1 } },
+      { ...output, complete: false },
       { ...output, finalizedTokens: -1 },
       { ...output, finalizedAttempts: 3 },
       { ...output, finalizedAttempts: 0.5 },

@@ -37,6 +37,7 @@ import { selectPiSessionTimingForSession } from "../features/session-interaction
 import { createTestStore } from "./factories/store";
 import { measurementFixture } from "./factories/piResponseMeasurement";
 import { CockpitCallStatistics } from "../features/cockpit/ui/CockpitCallStatistics";
+import { sampleTimingPresentation } from "../features/cockpit/domain/timingPresentation";
 
 afterEach(() => {
   cleanup();
@@ -164,6 +165,55 @@ describe("exclusive current-connection timing", () => {
     });
     expect(timing()?.outputGeneration).toBeNull();
     expect(store.getState().piRpc.sessions.a.responseMeasurement?.measurement.sequence).toBe(1);
+  });
+
+  it("accepts complete native attachment pairs independently of timing and rejects newer malformed pairs", () => {
+    const { store, timing } = session();
+    const measurement = measurementFixture({
+      generation: 7,
+      modelOutput: {
+        finalizedTokens: 30,
+        activeTokens: 10,
+        finalizedAttempts: 1,
+        complete: true,
+        subtype: "text",
+        decode: { basis: "nativeChunks", tokens: 20, elapsedMs: 1000 },
+      },
+    });
+    const publish = (sequence: number, elapsedMs = 1000) =>
+      store.dispatch(
+        responseMeasurementReceived({
+          sessionId: "a",
+          receivedAt: Date.now(),
+          measurement: {
+            ...measurement,
+            sequence,
+            modelOutput: {
+              ...measurement.modelOutput!,
+              decode: { basis: "nativeChunks", tokens: 20, elapsedMs },
+            },
+          },
+        }),
+      );
+    const rate = () =>
+      sampleTimingPresentation(
+        {
+          timing: timing(),
+          measurement: store.getState().piRpc.sessions.a.responseMeasurement?.measurement,
+        },
+        Date.now(),
+      ).outputRate;
+    publish(1);
+    expect(timing()?.outputGeneration).toBeNull(); // No matching frontend coverage needed.
+    expect(rate()).toBe(20);
+    publish(1, 0); // Stale malformed data cannot poison the accepted pair.
+    expect(rate()).toBe(20);
+    publish(2, 0);
+    expect(rate()).toBeNull();
+    publish(3);
+    expect(rate()).toBe(20);
+    store.dispatch(sessionDisconnected("a"));
+    expect(rate()).toBeNull();
   });
 
   it("retains only captured observations across a reset gap and resumes confirmed phases", () => {

@@ -91,11 +91,16 @@ impl ReceiptMeasurements {
             }
             "message_update" => {
                 let id = identity(&value["message"]);
-                if id.is_some()
-                    && (id.as_ref().is_some_and(|id| self.finals.contains_key(id))
-                        || self.identity.is_some() && id != self.identity)
-                {
-                    return None;
+                if id.as_ref().is_some_and(|id| self.finals.contains_key(id)) {
+                    return None; // known late output cannot belong to this attempt
+                }
+                if self.identity.is_some() && id.is_some() && id != self.identity {
+                    self.measurements.invalidate_model_output();
+                    return Some(self.measurements.snapshot(now));
+                }
+                if id.is_none() {
+                    // Keep independent Live/First handling, but missing identity cannot prove decode coverage.
+                    self.measurements.invalidate_model_output();
                 }
                 if self.identity.is_none() {
                     self.identity = id;
@@ -359,6 +364,45 @@ impl ReceiptMeasurements {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn native_decode_uses_raw_receipts_and_identity_not_preview_or_final_usage() {
+        let mut m = ReceiptMeasurements::new(60);
+        let event = |kind: &str, text: &str| json!({"type":"message_update","message":{"id":"a"},"assistantMessageEvent":{"type":kind,"contentIndex":0,"delta":text}});
+        m.observe(&json!({"type":"turn_start"}), 0);
+        m.observe(&event("toolcall_start", ""), 10);
+        m.observe(&event("toolcall_delta", "one"), 1000);
+        m.observe(&event("toolcall_delta", " two three"), 2000);
+        let s = m.measurements.current_snapshot(8000);
+        let d = s.model_output.decode.unwrap();
+        assert_eq!((d.tokens, d.elapsed_ms), (2, 1000));
+        m.observe(&event("toolcall_end", ""), 9000);
+        let end = json!({"type":"message_end","message":{"role":"assistant","id":"a","stopReason":"aborted","usage":{"output":99999}}});
+        m.observe(&end, 10000);
+        m.observe(&end, 20000);
+        let d = m
+            .measurements
+            .current_snapshot(30000)
+            .model_output
+            .decode
+            .unwrap();
+        assert_eq!((d.tokens, d.elapsed_ms), (2, 1000));
+        assert_eq!(m.measurements.statistics.summary.cancelled, 1);
+        m.reset_identity();
+        assert!(m
+            .measurements
+            .current_snapshot(30000)
+            .model_output
+            .decode
+            .is_none());
+        for message in [json!({}), json!({"id":"foreign"})] {
+            m.reset_identity();
+            m.observe(&json!({"type":"turn_start"}), 0);
+            m.observe(&event("toolcall_start", ""), 10);
+            m.observe(&json!({"type":"message_update","message":message,"assistantMessageEvent":{"type":"toolcall_delta","contentIndex":0,"delta":"unknown"}}), 20);
+            assert!(!m.measurements.current_snapshot(20).model_output.complete);
+        }
+    }
 
     #[test]
     fn model_output_counts_raw_arguments_not_thinking_usage_or_repeated_finals() {

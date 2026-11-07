@@ -27,15 +27,18 @@ def test_output_holds_sparse_thinking_and_arguments_across_unequal_calls(tmp_pat
     class Release:
         def wait(self, _):
             # Release exactly the next gate: exercise the same held sequence without test sleeps.
-            name = ("output-text", "output-thinking", "output-arguments", "output-second")[len(gates)]
+            name = ("output-first", "output-text", "output-text-end", "output-thinking", "output-arguments", "output-arguments-end", "output-second", "output-second-end")[len(gates)]
             gates.append(name)
             (tmp_path / f"release-measurement-{name}").touch()
             return False
     events, saved = [], []
     fixture.run_measurement("measurement-output", tmp_path, events.append, saved.append, Release())
-    assert gates == ["output-text", "output-thinking", "output-arguments", "output-second"]
+    assert gates == ["output-first", "output-text", "output-text-end", "output-thinking", "output-arguments", "output-arguments-end", "output-second", "output-second-end"]
     updates = [e["assistantMessageEvent"] for e in events if e["type"] == "message_update"]
-    assert [u["type"] for u in updates].count("toolcall_delta") == 2
+    assert [u["type"] for u in updates].count("toolcall_delta") == 4
+    assert [u["type"] for u in updates].count("text_delta") == 3
+    # Counted chunks actually bracket gates; holding an end alone is not decode evidence.
+    assert len([u for u in updates if u["contentIndex"] == 3 and u["type"] == "text_delta"]) == 1
     assert [u["type"] for u in updates].count("thinking_delta") == 1
     assert len(saved) == 2
     assert saved[0]["message"]["usage"]["output"] == 99999

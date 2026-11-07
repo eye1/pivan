@@ -7,7 +7,7 @@ import {
 } from "../features/cockpit/domain/timingPresentation";
 import { timingBreakdown } from "../features/cockpit/domain/timingBreakdown";
 import { projectSessionTiming, type PiSessionTiming } from "../shared/piSessionTiming";
-import { measurementFixture } from "./factories/piResponseMeasurement";
+import { callStatisticsFixture, measurementFixture } from "./factories/piResponseMeasurement";
 
 const timing = (phase: PiSessionTiming["phase"] = "stream"): PiSessionTiming => ({
   totals: { wait: 0, stream: 10000, tool: 0, idle: 0 },
@@ -48,6 +48,7 @@ describe("matched non-thinking Output sample", () => {
         finalizedAttempts: 1,
         complete: true,
         subtype: "arguments",
+        decode: { basis: "nativeChunks", tokens: 30 + activeTokens, elapsedMs: 10000 },
       },
     });
   const matched = (): PiSessionTiming => ({
@@ -63,7 +64,7 @@ describe("matched non-thinking Output sample", () => {
     },
   });
 
-  it("uses weighted text plus arguments / exact corrected stream, independent of thinking and native text clock", () => {
+  it("uses native matched sums independent of frontend timing, batching and idle age", () => {
     const input = { timing: matched(), measurement: model(90) };
     const sampled = sampleTimingPresentation(input, 100000);
     expect(sampled.outputRate).toBe(12); // (20+10 + 30+60) / (2+8), not mean(call rates).
@@ -77,32 +78,37 @@ describe("matched non-thinking Output sample", () => {
       stream: 1,
       split: { thinking: 0, text: 1, arguments: 0 },
     };
-    expect(sampleTimingPresentation(input, 100000).outputRate).toBe(120000);
+    expect(sampleTimingPresentation(input, 100000).outputRate).toBe(12);
     input.timing.totals.stream = 0;
     input.timing.totals.split!.text = 0;
-    expect(sampleTimingPresentation(input, 100000).outputRate).toBeNull();
+    expect(sampleTimingPresentation(input, 100000).outputRate).toBe(12);
+    expect(sampleTimingPresentation({ measurement: model(90) }, 999999).outputRate).toBe(12);
   });
 
-  it("fails closed on partial/legacy/restored/unknown/foreign coverage and preserves measured zero", () => {
+  it("fails closed on legacy, malformed and incomplete native pairs, not independent restored timing", () => {
     const input = { timing: matched(), measurement: model() };
     const cases = [
       { ...input, measurement: measurementFixture() },
-      { ...input, timing: { ...matched(), outputGeneration: null } },
-      { ...input, measurement: { ...model(), generation: 8 } },
+      { ...input, measurement: { ...model(), generation: undefined } },
+      {
+        ...input,
+        measurement: { ...model(), modelOutput: { ...model().modelOutput!, decode: null } },
+      },
+      {
+        ...input,
+        measurement: { ...model(), modelOutput: { ...model().modelOutput!, decode: undefined } },
+      },
       {
         ...input,
         measurement: { ...model(), modelOutput: { ...model().modelOutput!, complete: false } },
       },
-      { ...input, timing: { ...matched(), totals: { idle: 0, wait: 0, stream: 10000, tool: 0 } } },
       {
         ...input,
         measurement: {
           ...model(),
-          callStatistics: {
-            summary: {} as never,
-            persistence: "saved" as const,
-            restored: true,
-            sessionPath: "/saved/a",
+          modelOutput: {
+            ...model().modelOutput!,
+            decode: { basis: "nativeChunks" as const, tokens: 10, elapsedMs: 0 },
           },
         },
       },
@@ -113,11 +119,32 @@ describe("matched non-thinking Output sample", () => {
       sampleTimingPresentation(
         {
           ...input,
-          measurement: { ...model(), modelOutput: { ...model().modelOutput!, finalizedTokens: 0 } },
+          measurement: {
+            ...model(),
+            modelOutput: {
+              ...model().modelOutput!,
+              finalizedTokens: 0,
+              decode: { basis: "nativeChunks", tokens: 0, elapsedMs: 1 },
+            },
+          },
         },
         100000,
       ).outputRate,
     ).toBe(0);
+  });
+
+  it("allows complete same-native pairs with restored statistics and genuinely close receipts without a cap", () => {
+    const measurement = {
+      ...model(),
+      callStatistics: callStatisticsFixture(),
+      modelOutput: {
+        ...model().modelOutput!,
+        finalizedTokens: 150,
+        decode: { basis: "nativeChunks" as const, tokens: 120, elapsedMs: 1 },
+      },
+    };
+    expect(sampleTimingPresentation({ measurement }, 100000).outputRate).toBe(120000);
+    expect(sampleTimingPresentation({ measurement }, 999999).outputRate).toBe(120000);
   });
 
   it.each([
@@ -131,7 +158,11 @@ describe("matched non-thinking Output sample", () => {
   ])("rounds the rendered Output for %i tokens without changing its sample", (tokens, expected) => {
     const measurement = {
       ...model(),
-      modelOutput: { ...model().modelOutput!, finalizedTokens: tokens },
+      modelOutput: {
+        ...model().modelOutput!,
+        finalizedTokens: tokens,
+        decode: { basis: "nativeChunks" as const, tokens, elapsedMs: 10000 },
+      },
     };
     const input = { timing: matched(), measurement };
     expect(sampleTimingPresentation(input, 100000).outputRate).toBe(tokens / 10);
@@ -148,10 +179,13 @@ describe("matched non-thinking Output sample", () => {
           measurement: finalized
             ? {
                 ...model(),
+                phase: "idle",
                 modelOutput: {
                   ...model().modelOutput!,
+                  subtype: null,
                   finalizedTokens: tokens,
                   finalizedAttempts: 2,
+                  decode: { basis: "nativeChunks", tokens, elapsedMs: 30000 },
                 },
               }
             : model(tokens),
@@ -165,11 +199,11 @@ describe("matched non-thinking Output sample", () => {
     expect(value("Output")).toBe("12 tok/s");
     advance(9000);
     expect(value("Model stream")).toBe("20s");
-    expect(value("Output")).toBe("12 tok/s"); // 240 / 20, latest numerator only at shared refresh.
+    expect(value("Output")).toBe("24 tok/s"); // 240 / native 10s, latest pair at shared refresh.
     fireEvent.focus(screen.getByText("Model stream").parentElement!);
     advance(10000);
     view.rerender(draw(300));
-    expect(value("Output")).toBe("12 tok/s");
+    expect(value("Output")).toBe("24 tok/s");
     view.rerender(draw(300, true));
     expect(value("Output")).toBe("10 tok/s"); // Final replaces active, never adds both.
     expect(screen.getByRole("tooltip")).toHaveTextContent("30s");

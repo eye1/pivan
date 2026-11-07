@@ -171,38 +171,44 @@ duration to add. Total response time includes reliably observed finalized attemp
 regardless of success, stopping before tools, backoff, questions or compaction.
 It is not whole-session elapsed time.
 
-Output (T1642) displays approximate non-thinking text **plus raw streamed tool-argument**
-tokens divided by the **unrounded corrected Model stream duration from the same
-presentation sample**. It is a ratio of sums, not an average of call rates. The
-existing offline cl100k BPE estimator counts bounded UTF-8 blocks; thinking,
-metadata, cumulative tool previews, repeated finals, tool results and provider usage
-never add output tokens. Native receipt observation is not provider compute speed.
-The existing frontend exclusive classifier owns the denominator: nonempty output
-opens text/argument coverage, silence within that interval counts, and true ends
-return to Model wait. Supported thinking moves once to Model wait. Empty starts
-cannot open a new subtype or contribute time before the first nonempty delta.
+Output (T1656) is an estimated speed of measurable non-thinking text **plus raw
+streamed tool arguments**, using native chunk receipts, not the timing donut.
+For each supported content block, exclude all tokens present at its first nonempty
+receipt timestamp (including other chunks at that same timestamp). Divide the
+subsequent bounded cl100k token estimate by the matching first-to-last receipt
+interval. For example, cumulative estimates 5 at 1000ms, 9 at 1500ms and 15 at
+2000ms contribute 10 tokens / 1s = 10 tok/s, even if the end arrives at 9000ms.
+A second block contributing 30 tokens / 3s gives combined 40 / 4s = 10 tok/s:
+ratio of matching sums, never mean(call rates).
 
-One runtime-only population in the measurement owner holds disjoint active and
-finalized token totals, including reliably observed failed/cancelled/interrupted
-attempts. Finalization replaces active output exactly once; late provider usage
-cannot alter it. Missing/malformed boundaries, unmatched native generations,
-partial unsplit timing and nonpositive stream time make Output unavailable, rather
-than silently keeping only successful calls or inventing zeros. A known zero token
-count over positive matching stream time renders `0 tok/s`. Billing, First, Live
-and legacy successful text-rate counters remain independent.
+Single-chunk/same-timestamp blocks contribute neither side; no eligible interval
+shows `—`, not an extreme rate or fabricated zero. Valid unmeasurable blocks do not
+poison later measurable output. Thinking, initial wait, inter-block gaps, end-tail,
+metadata, cumulative tool previews, tool execution/results and provider usage are
+excluded. Distinct closely spaced receipts can still yield high rates due to upstream
+buffering; there is no cap, padding, smoothing or minimum-duration threshold. This
+is approximate delivery throughput, not exact model tokens or provider compute speed.
 
-The timing owner binds comparable empty native coverage before output begins.
-Output and Model stream then freeze/catch up together under the existing 10-second
-sampler, semantic boundaries, disclosure and visibility rules. The activity-range
-comparison cutoff, formatted seconds and under-two-second legend filter are not
-Output's denominator. DEV-only numeric DOM attributes expose this existing sample
-for raw-fixture arithmetic assertions; they collect no additional facts or telemetry.
+The runtime-only measurement owner keeps scalar per-block baselines and disjoint
+sealed/current contributions, reusing existing tokenizer results without another
+pass, timer, transcript or IO. Reliably observed failed/cancelled/interrupted output
+can participate. Repeated ends/finals/late usage cannot recount. Missing/malformed
+boundaries or identity, backwards time, incomplete population and declining
+cumulative BPE estimates fail coverage closed. An unchanged trustworthy estimate
+over a positive interval is known zero and can render `0 tok/s`. Billing, First,
+text-only Live and legacy successful text counters remain independent.
 
-No new output fields are persisted. Independently restored text-v3/timing-v2
-histories cannot prove matching new-basis coverage, and same-native frontend reset
-cannot match tokens in an uncaptured gap to its timing checkpoint: Output remains
-`—` for these incompatible populations while other valid measurements remain
-readable. No transcript rescan, historical reinterpretation or migration occurs.
+The existing visibility/disclosure-aware 10-second sampler and semantic boundaries
+sample the native pair together. Render batching, time since the last chunk,
+frontend phase clocks, partial timing and rounded legend durations do not alter it.
+DEV-only `data-output-tokens`, `data-output-receipt-ms` and
+`data-output-sampled-at` expose the same sampled pair, not new telemetry.
+
+No new output fields are persisted. Legacy/restored text-v3/timing-v2 histories
+alone yield `—`, never an old-arithmetic fallback. A validated authoritative
+same-native snapshot can provide the complete new-basis pair independently of a
+frontend timing checkpoint, including on attachment. No transcript rescan,
+historical reinterpretation, migration or promise of durable decode history occurs.
 
 The pure measurement owner updates counters/sums at start, terminal, retry and
 correlated late-usage boundaries. Raw deltas update only bounded current estimates;
