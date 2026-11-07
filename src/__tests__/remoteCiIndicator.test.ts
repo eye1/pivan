@@ -72,7 +72,8 @@ describe("protected-branch current report", () => {
     });
     expect(report.rows[0].runLinks).toHaveLength(7);
     expect(report.label).toBe("☁ CI ! 1");
-    for (const url of report.rows[0].runLinks) expect(report.tooltip).toContain(url);
+    for (const link of report.rows[0].runLinks)
+      expect(report.tooltip).toContain(`${link.label}: ${link.url}`);
     expect(raw.summary.branches).toBe(6); // No reinterpretation of the strict wire count.
   });
   it("retains adverse and pending links with unavailable precedence, without diagnostics", () => {
@@ -83,7 +84,10 @@ describe("protected-branch current report", () => {
     );
     expect(report.rows[0].result).toBe("Failed · Unavailable");
     expect(report.tooltip).not.toMatch(/HTTP403|PRIVATE|recovery|history|coverage|attempt|poll/i);
-    expect(report.rows[0].runLinks).toContain("https://github.com/example/source/actions/runs/10");
+    expect(report.rows[0].runLinks).toContainEqual({
+      label: "Optional tests",
+      url: "https://github.com/example/source/actions/runs/10",
+    });
   });
   it("keeps healthy, pending, empty and unavailable reachable without empty green", () => {
     const passed = protectedBranch({ state: "passed", failures: {} });

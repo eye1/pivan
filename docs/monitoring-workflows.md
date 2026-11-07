@@ -169,9 +169,16 @@ the window. Unused slots refresh known current healthy contexts; a context alrea
 discovered in that observation receives no duplicate manifest read. Limits do not evict adverse facts. Branch/event work alternates priority
 to prevent a branch quantum from permanently starving event observation.
 
-Healthy terminal job details can be reused only after fresh canonical workflow and
-run/attempt/revision/path/creation/update rebinds. Recent/adverse/changed or unknown
-identity gets full reads. No cached result approves a merge, certifies hosted
+Healthy terminal job details, including newly enrolled old runs and independently
+protected event scopes, can be reused after fresh canonical workflow and exact
+run/attempt/revision/path/creation/update rebinds, regardless of monitoring age.
+Admission requires a passed scope, ordered nonfuture chronology, nonempty terminal
+success/skipped job proof and unique parent-bound job URLs. Adverse, changed or
+unknown identity gets full reads. Repository/protection/requirements, new-run/check
+manifests and final run/tip rebinds stay fresh at the unchanged bounded cadence;
+there is no additional metadata cache. Successful lightweight revalidation advances
+health checkedAt, never the original run execution times; refused/deferred reads
+retain the prior checkedAt. No cached result approves a merge, certifies hosted
 coverage or ages out an unresolved failure. Budget exhaustion retains facts and
 explicit diagnostics; normal later polling continues fairly, without a new worker
 or unbounded retry loop.
@@ -208,7 +215,15 @@ by branch for presentation only; strict wire context counts and underlying event
 workflow, attempt and recovery identities are unchanged. Result order is Failed →
 Unavailable → Pending → Passed, then explicit repository/branch name order. Mixed
 adverse/unavailable/pending distinctions remain in the result field; all current and
-unresolved adverse links remain, sorted and deduplicated, without history narration.
+unresolved adverse links remain, without history narration. The same report model
+selects meaningful workflow/check labels and safe URLs for display and complete
+Copy. Only passed required jobs positively bound to a passed parent in the same
+ref/event/revision/run/attempt observation are omitted as redundant. Failed,
+pending, unavailable, unbound and distinct evidence stays flat and reachable.
+Names come from validated metadata, never URL parsing; missing names use honest
+nonordinal fallbacks. Duplicate names use event, result, attempt or existing workflow
+file context only as needed. Ordering is deterministic by label and semantic identity;
+Copy includes the same selected labels and full URLs without row/link cutoffs.
 
 Unknown eligibility alone is not membership: zero-reference historical repositories
 never appear. A known qualifying last-good association may show Unavailable. Unknown

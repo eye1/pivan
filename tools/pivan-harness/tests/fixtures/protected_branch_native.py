@@ -171,6 +171,12 @@ class Github:
         self.scenario = "recovered" if correction and scenario in {"healthy", "coverage"} else scenario
         self.coverage = correction and scenario == "coverage"
         self.task_scoped = task_scoped
+        self.main_state = "default"
+        if current_report:
+            path = Path(os.environ["PIVAN_WORKSPACE_ROOT"]) / "provider-main-state"
+            if path.exists():
+                self.main_state = path.read_text().strip()
+            assert self.main_state in {"default", "rerun", "new-run"}, "Unknown synthetic main scenario"
 
     def events(self):
         rows = [self.run("main"), self.run("release/foo")]
@@ -179,7 +185,8 @@ class Github:
                 item = self.run("main")
                 recovered_events = self.scenario == "recovered" or self.correction
                 number = 200 + index if recovered_events else 100 + index
-                item.update(id=number, event=event, name=f"CI · {event}",
+                item.update(id=number, event=event, name=f"CI · {event}", run_attempt=1,
+                    updated_at="2026-11-05T19:35:00Z",
                     html_url=f"https://github.com/{REPOSITORY}/actions/runs/{number}",
                     conclusion="success" if recovered_events else "failure",
                     created_at="2026-11-05T19:20:00Z" if recovered_events else "2026-11-05T19:00:00Z")
@@ -209,9 +216,10 @@ class Github:
         if self.current_report:
             for workflow in range(3, 6):
                 item = self.run("main")
-                item.update(id=210 + workflow, workflow_id=workflow, event="schedule", conclusion="success",
+                item.update(id=210 + workflow, workflow_id=workflow, event="schedule", conclusion="success", run_attempt=1,
+                    created_at="2026-11-05T19:00:00Z", updated_at="2026-11-05T19:35:00Z",
                     html_url=f"https://github.com/{REPOSITORY}/actions/runs/{210 + workflow}",
-                    path=f".github/workflows/report-{workflow}.yml")
+                    path=f".github/workflows/report-{workflow}.yml", name=f"Report {workflow}")
                 rows.append(item)
         return rows
 
@@ -222,24 +230,50 @@ class Github:
         if sentinel and self.correction and self.scenario == "failure":
             return {**Github("failure").run(branch), "id": 30, "head_sha": "d" * 40,
                 "html_url": f"https://github.com/{REPOSITORY}/actions/runs/30", "created_at": "2026-11-05T19:30:00Z"}
-        return {"id": 20 if sentinel and self.scenario != "failure" else 10 if sentinel else 42084929393,
+        item = {"id": 20 if sentinel and self.scenario != "failure" else 10 if sentinel else 42084929393,
                 "workflow_id": 2, "run_attempt": 1, "head_sha": revision, "head_branch": branch,
                 "event": "push", "repository": {"full_name": REPOSITORY},
                 "html_url": f"https://github.com/{REPOSITORY}/actions/runs/{20 if sentinel and self.scenario != 'failure' else 10 if sentinel else 42084929393}",
-                "path": ".github/workflows/ci.yml", "name": "CI", "created_at":
+                "path": ".github/workflows/ci.yml", "name": "Custom Pipeline Factory CI" if self.current_report else "CI",
+                "updated_at": "2026-11-05T19:35:00Z", "created_at":
                 "2026-11-05T19:10:00Z" if sentinel and self.scenario != "failure" else "2026-11-05T19:00:00Z",
                 "status": "in_progress" if conclusion is None else "completed", "conclusion": conclusion}
+        if self.current_report and sentinel and self.scenario in {"recovery-pending", "recovery-passed"}:
+            item.update(id=40, head_sha="e" * 40, created_at="2026-11-05T19:40:00Z",
+                        updated_at="2026-11-05T19:42:00Z", status="in_progress" if self.scenario == "recovery-pending" else "completed",
+                        conclusion=None if self.scenario == "recovery-pending" else "success",
+                        html_url=f"https://github.com/{REPOSITORY}/actions/runs/40")
+        if self.current_report and not sentinel and self.main_state != "default":
+            if self.main_state == "rerun":
+                item.update(run_attempt=2, updated_at="2026-11-05T19:45:00Z")
+            else:
+                item.update(id=42084929394, created_at="2026-11-05T19:46:00Z", updated_at="2026-11-05T19:47:00Z",
+                            html_url=f"https://github.com/{REPOSITORY}/actions/runs/42084929394")
+        return item
+
+    def job_names(self):
+        return ["CPF Dead Code", "CPF Frontend Coverage", "CPF Node/Frontend", "CPF Rust/Guardrails",
+                "CPF Rust Coverage", "CPF Rust Dependencies"] if self.current_report else ["Validate"]
+
+    def jobs(self, item):
+        return [{"id": item["id"] * 10 + index, "run_id": item["id"], "head_sha": item["head_sha"],
+                 "run_attempt": item["run_attempt"], "name": name, "status": item["status"],
+                 "conclusion": item["conclusion"], "html_url": item["html_url"] + f"/job/{item['id'] * 10 + index}"}
+                for index, name in enumerate(self.job_names())]
 
     def __call__(self, endpoint):
         if self.correction:
             root = Path(os.environ["PIVAN_WORKSPACE_ROOT"])
             with (root / "provider-reads.jsonl").open("a") as stream:
                 stream.write(json.dumps(endpoint) + "\n")
+        return self.query(endpoint)
+
+    def query(self, endpoint):
         if self.scenario == "unavailable":
             raise ValueError("synthetic provider HTTP 403; retained failure is not cleared")
         if self.correction and endpoint.startswith("repos/example/report-"):
             name = "/".join(endpoint.split("/")[1:3])
-            result = Github("healthy", correction=True, current_report=self.current_report)(endpoint.replace(f"repos/{name}", f"repos/{REPOSITORY}", 1))
+            result = Github("healthy", correction=True, current_report=self.current_report).query(endpoint.replace(f"repos/{name}", f"repos/{REPOSITORY}", 1))
             result = json.loads(json.dumps(result).replace(REPOSITORY, name))
             if endpoint == f"repos/{name}":
                 result["id"] = 10 + ("alpha", "bravo", "echo", "zulu").index(name.split("report-")[1])
@@ -275,8 +309,10 @@ class Github:
             return [{"name": branch, "protected": True} for branch in ("main", "release/foo")]
         if "/branches/" in endpoint and "/rules/" not in endpoint:
             branch = unquote(endpoint.split("/branches/")[1])
+            checks = ([{"context": name, "app_id": 15368} for name in self.job_names()]
+                      if self.current_report else [])
             return {"name": branch, "protected": True, "commit": {"sha": self.run(branch)["head_sha"]},
-                    "protection": {"required_status_checks": {"contexts": [], "checks": []}}}
+                    "protection": {"required_status_checks": {"contexts": [], "checks": checks}}}
         if "/rules/branches/" in endpoint:
             return []
         if "/actions/workflows/" in endpoint and "/runs?" not in endpoint:
@@ -299,11 +335,18 @@ class Github:
             if "/jobs?" in endpoint:
                 if self.coverage and item["head_branch"] == "release/foo":
                     raise ValueError("Synthetic protected detail verification refused")
-                job = {"id": number * 10, "run_id": number, "head_sha": item["head_sha"],
-                       "run_attempt": 1, "name": "Validate", "status": item["status"],
-                       "conclusion": item["conclusion"], "html_url": item["html_url"] + f"/job/{number * 10}"}
-                return {"total_count": 1, "jobs": [job]}
+                jobs = self.jobs(item)
+                return {"total_count": len(jobs), "jobs": jobs}
             return copy.deepcopy(item)
+        if "/check-runs?" in endpoint:
+            sha = endpoint.split("/commits/")[1].split("/")[0]
+            checks = [{**job, "app": {"id": 15368, "slug": "github-actions"}}
+                      for item in self.events() if item["event"] == "push" and item["head_sha"] == sha
+                      and item["head_branch"] in {"main", "release/foo"}
+                      for job in self.jobs(item)]
+            return {"total_count": len(checks), "check_runs": checks}
+        if "/statuses?" in endpoint:
+            return []
         if "/compare/" in endpoint:
             older = endpoint.split("/compare/")[1].split("...")[0]
             return {"status": "ahead", "merge_base_commit": {"sha": older}}

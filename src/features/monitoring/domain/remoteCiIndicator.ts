@@ -16,7 +16,7 @@ type CurrentCiRow = {
   result: string;
   severity: number;
   checkedAt: string | null;
-  runLinks: string[];
+  runLinks: Array<{ label: string; url: string }>;
 };
 
 export type RemoteCiIndicatorView = {
@@ -64,6 +64,87 @@ function knownRelevant(repo: BranchHealthSnapshot["repositories"][number], time:
   );
 }
 
+type Outcome = NonNullable<ProtectedBranchCi["outcomes"]>[string];
+
+/** Names and positive parent membership come from outcomes, never URL-derived names. */
+function reportLinks(repository: string, observations: ProtectedBranchCi[]) {
+  const links = observations.flatMap((row) => {
+    const evidence = [...Object.values(row.failures), ...Object.values(row.outcomes ?? {})];
+    const parentUrl = (outcome: Outcome) =>
+      outcome.runId
+        ? `https://github.com/${repository.toLowerCase()}/actions/runs/${outcome.runId}`
+        : null;
+    return evidence.flatMap((outcome) => {
+      const url = branchCiLink(outcome.url);
+      if (!url) return [];
+      const destination = url.toLowerCase();
+      if (!destination.startsWith(`https://github.com/${repository.toLowerCase()}/`)) return [];
+      const parent = parentUrl(outcome);
+      if (parent && destination !== parent && !destination.startsWith(`${parent}/job/`)) return [];
+      // Restrict grouping to this exact observation (ref/event/revision), and only
+      // positively bound passed required jobs. Adverse/unknown evidence stays flat.
+      if (
+        outcome.scope.startsWith("required:") &&
+        outcome.state === "passed" &&
+        parent &&
+        outcome.attempt &&
+        destination.startsWith(`${parent}/job/`) &&
+        evidence.some(
+          (candidate) =>
+            candidate.scope.startsWith("workflow:") &&
+            candidate.state === "passed" &&
+            candidate.runId === outcome.runId &&
+            candidate.attempt === outcome.attempt &&
+            candidate.revision === outcome.revision &&
+            candidate.url?.toLowerCase() === parent,
+        )
+      )
+        return [];
+      const name =
+        outcome.name?.trim() ||
+        (outcome.scope.startsWith("workflow:")
+          ? "Workflow run"
+          : outcome.scope.startsWith("required:")
+            ? "Required check"
+            : "CI report");
+      const event = row.context?.event ?? "push";
+      const identity = JSON.stringify([
+        event,
+        row.context?.ref ?? row.branch,
+        outcome.scope,
+        outcome.revision,
+        outcome.runId,
+        outcome.attempt,
+        outcome.state,
+        url,
+      ]);
+      return [{ name, url, event, outcome, identity }];
+    });
+  });
+  // Sort before deduplication so insertion order cannot choose a different name.
+  links.sort(
+    (a, b) =>
+      Number(Boolean(a.outcome.name?.trim())) - Number(Boolean(b.outcome.name?.trim())) ||
+      compareName(a.name, b.name) ||
+      compareName(a.identity, b.identity),
+  );
+  const unique = [...new Map(links.map((link) => [link.identity, link])).values()];
+  return unique
+    .map((link) => {
+      const peers = unique.filter((other) => other.name === link.name);
+      const details: string[] = [];
+      if (peers.some((other) => other.event !== link.event)) details.push(link.event);
+      if (peers.some((other) => other.outcome.state !== link.outcome.state))
+        details.push(link.outcome.state[0].toUpperCase() + link.outcome.state.slice(1));
+      if (peers.some((other) => other.outcome.attempt !== link.outcome.attempt))
+        details.push(link.outcome.attempt ? `Attempt ${link.outcome.attempt}` : "Attempt unknown");
+      if (peers.some((other) => other.outcome.path !== link.outcome.path))
+        details.push(link.outcome.path?.split("/").pop() || "Workflow path unknown");
+      return { label: [link.name, ...details].join(" · "), url: link.url };
+    })
+    .sort((a, b) => compareName(a.label, b.label) || compareName(a.url, b.url));
+}
+
 function reportRow(
   repository: string,
   branch: string | null,
@@ -93,15 +174,7 @@ function reportRow(
       ? [...times].sort((a, b) => a.instant! - b.instant! || compareName(a.value!, b.value!))[0]
           .value!
       : null;
-  const runLinks = [
-    ...new Set(
-      observations.flatMap((row) =>
-        [...Object.values(row.failures), ...Object.values(row.outcomes ?? {})]
-          .map((outcome) => branchCiLink(outcome.url))
-          .filter((url): url is string => Boolean(url)),
-      ),
-    ),
-  ].sort(compareName);
+  const runLinks = reportLinks(repository, observations);
   return {
     repository,
     branch,
@@ -189,7 +262,7 @@ export function describeRemoteCiIndicator({
     summary,
     ...rows.map(
       (row) =>
-        `${row.repository} · ${row.branch ?? "—"} · ${row.result} · Last checked: ${row.checkedAt ?? "—"} · ${row.runLinks.join(" · ") || "—"}`,
+        `${row.repository} · ${row.branch ?? "—"} · ${row.result} · Last checked: ${row.checkedAt ?? "—"} · ${row.runLinks.map((link) => `${link.label}: ${link.url}`).join(" · ") || "—"}`,
     ),
   ].join("\n");
   return {

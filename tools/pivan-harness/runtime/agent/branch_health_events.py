@@ -208,7 +208,8 @@ def observe_events(repository, repo, provider, now, reduce):
                    "url": run["html_url"], "reason": "Workflow event details deferred"}
         try:
             if time.monotonic() < min(provider.quantum, provider.deadline):
-                outcome = provider.workflow(repository, context["ref"], run["head_sha"], run, context=context)
+                outcome = provider.workflow(repository, context["ref"], run["head_sha"], run, context=context,
+                    previous=known, cold=previous.get("state") == "passed" and not previous.get("failures"))
             negative = adverse.get(key)
             prior = {scope: {"scope": scope, "state": "failed", "revision": negative["head_sha"],
                     "runId": negative["id"], "attempt": negative["run_attempt"], "createdAt": negative["created_at"],
