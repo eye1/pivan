@@ -44,8 +44,10 @@ def test_direct_feature_receipt_refuses_without_allocation(repair, incident):
     metadata = json.loads((task / "kanban.json").read_text())
     metadata["remoteCi"]["activeRequests"] = [{"requestId": "incident", "kind": "feature", "state": "failed"}]
     (task / "kanban.json").write_text(json.dumps(metadata))
-    with pytest.raises(ValueError, match="retired|protected"):
+    with pytest.raises(AttributeError):
         repair.inspect_failure(ws, str(task), "incident", query=provider)
+    with pytest.raises(ValueError, match="retired"):
+        repair.create_protected(ws, str(task.parent), json.dumps({"scope": "run-v1"}), "create-and-start", query=provider)
     assert len(list(task.parent.glob("T*"))) == 1
 
 

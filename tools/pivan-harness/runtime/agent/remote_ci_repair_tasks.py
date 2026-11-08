@@ -79,14 +79,6 @@ def verify_protected(workspace, facts, *, query=None):
     return fresh
 
 
-def inspect_failure(workspace, task_path, request_id, *, query=None):
-    raise ValueError("task-bound/feature repair is retired; select a failed protected run in Remote CI")
-
-
-def create_task(workspace, task_path, request_id, selection, action, *, query=None):
-    raise ValueError("task-bound/feature repair creation is retired; select a failed protected run in Remote CI")
-
-
 def logical_key(facts):
     if facts.get("scope") == protected.SCOPE:
         fields = ("workspace", "workspaceIdentity", "repository", "repositoryId", "runId", "attempt", "scope")
