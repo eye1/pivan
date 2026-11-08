@@ -681,9 +681,45 @@ button.task-inline-link {
 .task-cockpit-comparison-controls {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 6px;
   padding: 8px;
+}
+
+.task-cockpit-comparison-controls > .section-title {
+  margin-right: auto;
+}
+
+.task-cockpit-comparison-activity {
+  display: inline-flex;
+  flex: 0 0 14px;
+  width: 14px;
+  height: 14px;
+  color: var(--text-soft);
+}
+
+.task-cockpit-comparison-activity svg {
+  visibility: hidden;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-dasharray: 24 12;
+}
+
+.task-cockpit-comparison-activity[aria-busy="true"] svg {
+  visibility: visible;
+  animation: task-git-activity 1s linear infinite;
+}
+
+@keyframes task-git-activity {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .task-cockpit-comparison-activity[aria-busy="true"] svg {
+    animation: none;
+  }
 }
 
 .task-cockpit-comparison-row .tree-meta {

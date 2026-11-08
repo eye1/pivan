@@ -43,10 +43,12 @@ function comparisonReadStatus(context: GitComparisonContext | undefined, view: T
     ? `${context.contentObservation ? "Last successful comparison" : "Comparison unavailable"} · ${context.contentError}`
     : stale
       ? `${context?.contentObservation ? "Last successful comparison" : "Comparison unavailable"} · Refresh Git to retry`
-      : loading || context?.contentRequestId
-        ? "Refreshing comparison…"
-        : "";
-  return { loading, message, reviewStatus };
+      : "";
+  const statusMessage = context?.error
+    ? `Last-known / incomplete: ${context.error}`
+    : (message ??
+      (context?.observations.some((o) => o.branchError) ? "Comparison incomplete" : ""));
+  return { loading, message, statusMessage, reviewStatus };
 }
 
 function isMeasurable(element: HTMLElement | null | undefined) {
@@ -118,7 +120,8 @@ export function TaskCockpitGitStateTab({
         : null,
     [selected, selectedEntry],
   );
-  const { loading, message, reviewStatus } = comparisonReadStatus(context, view);
+  const { loading, message, statusMessage, reviewStatus } = comparisonReadStatus(context, view);
+  const busy = loading || Boolean(context?.contentRequestId);
   const accepted = context?.contentObservation;
 
   const captureViewport = useCallback(() => {
@@ -179,6 +182,16 @@ export function TaskCockpitGitStateTab({
       <section className="task-cockpit-column task-cockpit-git-list-column">
         <div className="task-cockpit-comparison-controls">
           <span className="section-title no-margin">Changes</span>
+          <span
+            className="task-cockpit-comparison-activity"
+            role="img"
+            aria-label="Git comparison activity"
+            aria-busy={busy}
+          >
+            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+              <circle cx="8" cy="8" r="5.5" />
+            </svg>
+          </span>
           <button
             type="button"
             className="secondary icon-button"
@@ -202,22 +215,18 @@ export function TaskCockpitGitStateTab({
             </svg>
           </button>
         </div>
-        <div className="task-cockpit-comparison-status" aria-live="polite">
-          <span>
-            {loading
-              ? "Reading comparison…"
-              : context?.error
-                ? `Last-known / incomplete: ${context.error}`
-                : (message ??
-                  (observations.some((o) => o.branchError) ? "Comparison incomplete" : ""))}
-          </span>
-          {missingRoots > 0 ? (
-            <span>
-              {missingRoots} recorded {missingRoots === 1 ? "repository has" : "repositories have"}{" "}
-              no unique matching checkout. Counts are incomplete.
-            </span>
-          ) : null}
-        </div>
+        {statusMessage || missingRoots > 0 ? (
+          <div className="task-cockpit-comparison-status" aria-live="polite">
+            {statusMessage ? <span>{statusMessage}</span> : null}
+            {missingRoots > 0 ? (
+              <span>
+                {missingRoots} recorded{" "}
+                {missingRoots === 1 ? "repository has" : "repositories have"} no unique matching
+                checkout. Counts are incomplete.
+              </span>
+            ) : null}
+          </div>
+        ) : null}
         <div className="task-cockpit-git-repos" ref={listRef}>
           {observations.map((observation) => {
             const target = observation.target;

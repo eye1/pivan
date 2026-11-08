@@ -35,6 +35,8 @@ export function comparisonSelectionKey(selection: GitComparisonSelection): strin
   const { root, entry } = selection;
   return JSON.stringify([root, entry.path, entry.oldPath, entry.scope]);
 }
+/** null means every root/path; a root's null means all its local bytes. */
+export type GitComparisonInvalidation = Record<string, string[] | null> | null;
 export type GitComparisonContext = {
   /** Stable review identity; request IDs are retired on each detach/reopen. */
   taskPath: string;
@@ -45,6 +47,8 @@ export type GitComparisonContext = {
     viewport: { listTop: number; viewerTop: number; viewerLeft: number };
   };
   invalidationRevision: number;
+  /** Pending facts only, consumed at read start so during-IO hints survive. */
+  dirtyRoots: GitComparisonInvalidation;
   refreshTarget: boolean;
   rootErrors: Record<string, string>;
   contentError: string | null;

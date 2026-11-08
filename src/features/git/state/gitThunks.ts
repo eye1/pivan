@@ -54,12 +54,19 @@ export const readTaskComparisons = createAsyncThunk<
 >(
   "git/readTaskComparisons",
   async ({ contextId, roots, refreshTarget }, { dispatch, getState, requestId }) => {
+    const invalidated = getState().git.comparisonContexts[contextId].dirtyRoots;
+    const readRoots = roots
+      .slice(0, 16)
+      .filter(
+        ({ root }) =>
+          refreshTarget || invalidated === null || Object.keys(invalidated).includes(root),
+      );
     dispatch(comparisonReadStarted({ contextId, requestId }));
     const observations = [];
     const errors: string[] = [];
     const rootErrors: Record<string, string> = {};
     // One metadata process chain per mounted context, at most 16 repositories.
-    for (const { root, base } of roots.slice(0, 16)) {
+    for (const { root, base } of readRoots) {
       if (getState().git.comparisonContexts[contextId]?.requestId !== requestId) return;
       try {
         observations.push(await observeGitComparison(root, base, refreshTarget));
@@ -74,6 +81,9 @@ export const readTaskComparisons = createAsyncThunk<
         contextId,
         requestId,
         observations,
+        readRoots: readRoots.map(({ root }) => root),
+        invalidated,
+        refreshTarget,
         rootErrors,
         error: errors.length ? errors.join("; ") : undefined,
       }),
