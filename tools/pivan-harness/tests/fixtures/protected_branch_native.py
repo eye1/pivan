@@ -176,7 +176,7 @@ class Github:
             path = Path(os.environ["PIVAN_WORKSPACE_ROOT"]) / "provider-main-state"
             if path.exists():
                 self.main_state = path.read_text().strip()
-            assert self.main_state in {"default", "rerun", "new-run"}, "Unknown synthetic main scenario"
+            assert self.main_state in {"default", "rerun", "new-run", "mixed-verdicts"}, "Unknown synthetic main scenario"
 
     def events(self):
         rows = [self.run("main"), self.run("release/foo")]
@@ -221,6 +221,15 @@ class Github:
                     html_url=f"https://github.com/{REPOSITORY}/actions/runs/{210 + workflow}",
                     path=f".github/workflows/report-{workflow}.yml", name=f"Report {workflow}")
                 rows.append(item)
+        if self.current_report and self.main_state == "mixed-verdicts":
+            # T1662: independently failed nightly beside passed push CI at the same tip.
+            # Other modes retain the original multi-link/parent-job/recovery scenarios.
+            rows = [item for item in rows if item["head_branch"] != "main" or item["event"] == "push"]
+            nightly = self.run("main")
+            nightly.update(id=213, workflow_id=3, event="schedule", conclusion="failure", run_attempt=1,
+                           html_url=f"https://github.com/{REPOSITORY}/actions/runs/213",
+                           path=".github/workflows/report-3.yml", name="Nightly macOS Validation")
+            rows.append(nightly)
         return rows
 
     def run(self, branch):
@@ -243,7 +252,9 @@ class Github:
                         updated_at="2026-11-05T19:42:00Z", status="in_progress" if self.scenario == "recovery-pending" else "completed",
                         conclusion=None if self.scenario == "recovery-pending" else "success",
                         html_url=f"https://github.com/{REPOSITORY}/actions/runs/40")
-        if self.current_report and not sentinel and self.main_state != "default":
+        if self.current_report and not sentinel and self.main_state == "mixed-verdicts":
+            item["name"] = "CI"
+        if self.current_report and not sentinel and self.main_state in {"rerun", "new-run"}:
             if self.main_state == "rerun":
                 item.update(run_attempt=2, updated_at="2026-11-05T19:45:00Z")
             else:

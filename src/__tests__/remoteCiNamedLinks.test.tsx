@@ -38,13 +38,105 @@ function fixture() {
 function report(row: ProtectedBranchCi) {
   return describeIndicator({ snapshot: branchSnapshot([row]), inFlight: false, lastError: null });
 }
+function incidentSnapshot() {
+  const ci = fixture();
+  ci.outcomes!["workflow:2"].name = "CI";
+  const nightly = protectedBranch({
+    context: { workflowId: 3, event: "schedule", ref: "main", pr: null },
+    failures: {
+      "workflow:3": {
+        ...ci.outcomes!["workflow:2"],
+        scope: "workflow:3",
+        name: "Nightly macOS Validation",
+        state: "failed",
+        runId: 20,
+        url: url.replace("/10", "/20"),
+      },
+    },
+    outcomes: {},
+  });
+  const snapshot = branchSnapshot([ci]);
+  const raw = snapshot.raw as import("../shared/monitoring").BranchHealthSnapshot;
+  raw.repositories[0].contexts[JSON.stringify([3, "schedule", "main", null])] = nightly;
+  raw.summary.branches = 2;
+  raw.summary.attention = 1;
+  return snapshot;
+}
 afterEach(() => vi.unstubAllGlobals());
 describe("meaningful current report links", () => {
+  it("shows same-revision independent nightly failure first without stamping the passed CI", async () => {
+    const snapshot = incidentSnapshot();
+    const before = structuredClone(snapshot);
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    const view = describeIndicator({ snapshot, inFlight: false, lastError: null });
+    expect(view.rows[0]).toMatchObject({
+      result: "Failed",
+      checkedAt: "2026-11-05T20:00:00Z",
+      runLinks: [
+        {
+          label: "Nightly macOS Validation — Failed",
+          url: url.replace("/10", "/20"),
+          verdict: "failed",
+        },
+        { label: "CI — Passed", url, verdict: "passed" },
+      ],
+    });
+    render(<RemoteCiIndicator snapshot={snapshot} inFlight={false} lastError={null} />);
+    openIndicatorDetails(screen.getByRole("status"));
+    expect(
+      screen.getAllByRole("link").map((link) => [link.textContent, link.getAttribute("href")]),
+    ).toEqual([
+      ["Nightly macOS Validation — Failed", url.replace("/10", "/20")],
+      ["CI — Passed", url],
+    ]);
+    expect(screen.getByRole("link", { name: "Nightly macOS Validation — Failed" })).toHaveAttribute(
+      "target",
+      "_blank",
+    );
+    expect(screen.getByRole("link", { name: "CI — Passed" })).toHaveAttribute(
+      "rel",
+      "noopener noreferrer",
+    );
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Copy details" })));
+    expect(writeText).toHaveBeenCalledWith(
+      `Protected CI failed\nexample/source · main · Failed · Last checked: 2026-11-05T20:00:00Z · Nightly macOS Validation — Failed: ${url.replace("/10", "/20")} · CI — Passed: ${url}`,
+    );
+    expect(snapshot).toEqual(before);
+  });
+  it("keeps retained failure and newer pending evidence distinct with stable semantic ordering", () => {
+    const snapshot = incidentSnapshot();
+    const raw = snapshot.raw as import("../shared/monitoring").BranchHealthSnapshot;
+    const nightly = raw.repositories[0].contexts[JSON.stringify([3, "schedule", "main", null])];
+    nightly.state = "pending";
+    nightly.outcomes = {
+      "workflow:3": {
+        ...nightly.failures["workflow:3"],
+        state: "pending",
+        runId: 30,
+        attempt: 2,
+        url: url.replace("/10", "/30"),
+      },
+    };
+    raw.summary.pending = 1;
+    const input = { snapshot, inFlight: false, lastError: null };
+    const view = describeIndicator(input);
+    expect(view.rows[0].runLinks.map((link) => link.label)).toEqual([
+      "Nightly macOS Validation · Attempt 1 — Failed",
+      "CI — Passed",
+      "Nightly macOS Validation · Attempt 2 — Pending",
+    ]);
+    const ci = raw.repositories[0].branches.main;
+    ci.outcomes = Object.fromEntries(Object.entries(ci.outcomes!).reverse());
+    nightly.failures = Object.fromEntries(Object.entries(nightly.failures).reverse());
+    nightly.outcomes = Object.fromEntries(Object.entries(nightly.outcomes!).reverse());
+    expect(describeIndicator(input).tooltip).toBe(view.tooltip);
+  });
   it("collapses only positively bound passed required children into the named parent", () => {
     expect(report(fixture()).rows[0].runLinks).toEqual([
-      { label: "Custom Pipeline Factory CI", url },
+      { label: "Custom Pipeline Factory CI — Passed", url, verdict: "passed" },
     ]);
-    expect(report(fixture()).tooltip).toContain(`Custom Pipeline Factory CI: ${url}`);
+    expect(report(fixture()).tooltip).toContain(`Custom Pipeline Factory CI — Passed: ${url}`);
   });
   it.each(["failed", "pending", "unavailable"] as const)(
     "keeps %s children beside a passed parent",
@@ -54,7 +146,17 @@ describe("meaningful current report links", () => {
       row.outcomes!["required:CPF 0:15368"].state = state;
       const links = report(row).rows[0].runLinks;
       expect(links).toHaveLength(2);
-      expect(links).toContainEqual({ label: "CPF 0", url: `${url}/job/100` });
+      expect(links).toContainEqual({
+        label: `CPF 0 — ${state[0].toUpperCase() + state.slice(1)}`,
+        url: `${url}/job/100`,
+        verdict: state,
+      });
+      expect(links).toContainEqual({
+        label: "Custom Pipeline Factory CI — Passed",
+        url,
+        verdict: "passed",
+      });
+      if (state === "failed") expect(links[0].verdict).toBe("failed");
     },
   );
   it("does not group other attempts, runs or unproven identities", () => {
@@ -73,7 +175,9 @@ describe("meaningful current report links", () => {
       "https://github.com/foreign/source/actions/runs/10/job/101";
     row.outcomes!["required:CPF 2:15368"].url =
       "https://github.com/example/source/actions/runs/99/job/102";
-    expect(report(row).rows[0].runLinks).toEqual([{ label: "Workflow run", url }]);
+    expect(report(row).rows[0].runLinks).toEqual([
+      { label: "Workflow run — Passed", url, verdict: "passed" },
+    ]);
   });
   it("keeps duplicate workflow names distinct and deterministic across events and attempts", () => {
     const row = fixture();
@@ -94,7 +198,9 @@ describe("meaningful current report links", () => {
   it("accepts absent/null legacy workflow paths without accepting malformed metadata", () => {
     const row = fixture();
     Object.assign(row.outcomes!["workflow:2"], { path: null });
-    expect(report(row).rows[0].runLinks).toEqual([{ label: "Custom Pipeline Factory CI", url }]);
+    expect(report(row).rows[0].runLinks).toEqual([
+      { label: "Custom Pipeline Factory CI — Passed", url, verdict: "passed" },
+    ]);
     Object.assign(row.outcomes!["workflow:2"], { path: 17 });
     expect(report(row).rows).toEqual([]);
     expect(report(row).summary).toBe("Protected CI unavailable");
@@ -110,33 +216,59 @@ describe("meaningful current report links", () => {
       url: url.replace("/10", "/20"),
     };
     expect(report(row).rows[0].runLinks.map((link) => link.label)).toEqual([
-      "Custom Pipeline Factory CI · factory.yml",
-      "Custom Pipeline Factory CI · security.yml",
+      "Custom Pipeline Factory CI · factory.yml — Passed",
+      "Custom Pipeline Factory CI · security.yml — Passed",
     ]);
   });
-  it("keeps distinct protected events and more than three useful links complete", () => {
+  it("keeps every verdict accessible and copied beyond three links regardless of observation order", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
     const snapshot = branchSnapshot([fixture()]);
     const raw = snapshot.raw as import("../shared/monitoring").BranchHealthSnapshot;
     for (let i = 1; i <= 4; i++) {
       const context = { workflowId: i + 2, event: "schedule", ref: "main", pr: null };
       const current = fixture();
       current.context = context;
+      current.state = (["failed", "pending", "unavailable", "passed"] as const)[i - 1];
       current.outcomes = {
         [`workflow:${i + 2}`]: {
           ...current.outcomes!["workflow:2"],
           scope: `workflow:${i + 2}`,
           runId: 20 + i,
           name: `Scheduled ${i}`,
+          state: current.state,
           url: `https://github.com/example/source/actions/runs/${20 + i}`,
         },
       };
       raw.repositories[0].contexts[JSON.stringify([i + 2, "schedule", "main", null])] = current;
     }
-    raw.summary.branches = 5;
-    const view = describeIndicator({ snapshot, inFlight: false, lastError: null });
-    expect(view.rows[0].runLinks).toHaveLength(5);
-    for (const link of view.rows[0].runLinks)
-      expect(view.tooltip).toContain(`${link.label}: ${link.url}`);
+    Object.assign(raw.summary, { branches: 5, attention: 1, pending: 1, unavailable: 1 });
+    const input = { snapshot, inFlight: false, lastError: null };
+    const view = describeIndicator(input);
+    expect(view.rows[0].runLinks.map((link) => link.label)).toEqual([
+      "Scheduled 1 — Failed",
+      "Custom Pipeline Factory CI — Passed",
+      "Scheduled 2 — Pending",
+      "Scheduled 3 — Unavailable",
+      "Scheduled 4 — Passed",
+    ]);
+    const before = structuredClone(snapshot);
+    render(<RemoteCiIndicator snapshot={snapshot} inFlight={false} lastError={null} />);
+    openIndicatorDetails(screen.getByRole("status"));
+    expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual(
+      view.rows[0].runLinks.map((link) => link.label),
+    );
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Copy details" })));
+    expect(writeText).toHaveBeenCalledWith(view.tooltip);
+    for (const link of view.rows[0].runLinks) {
+      expect(screen.getByRole("link", { name: link.label })).toHaveAttribute("href", link.url);
+      expect(writeText.mock.calls[0][0]).toContain(`${link.label}: ${link.url}`);
+    }
+    expect(snapshot).toEqual(before);
+    raw.repositories[0].contexts = Object.fromEntries(
+      Object.entries(raw.repositories[0].contexts).reverse(),
+    );
+    expect(describeIndicator(input)).toEqual(view);
   });
   it("renders and copies the exact same complete selected labels and URLs beyond three rows", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
@@ -145,7 +277,9 @@ describe("meaningful current report links", () => {
     const snapshot = branchSnapshot(rows);
     render(<RemoteCiIndicator snapshot={snapshot} inFlight={false} lastError={null} />);
     openIndicatorDetails(screen.getByRole("status"));
-    expect(screen.getAllByRole("link", { name: "Custom Pipeline Factory CI" })).toHaveLength(5);
+    expect(
+      screen.getAllByRole("link", { name: "Custom Pipeline Factory CI — Passed" }),
+    ).toHaveLength(5);
     expect(screen.getAllByRole("link")).toHaveLength(5);
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Copy details" })));
     expect(writeText).toHaveBeenCalledWith(

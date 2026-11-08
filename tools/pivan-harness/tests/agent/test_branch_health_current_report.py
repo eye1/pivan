@@ -86,6 +86,42 @@ def test_actual_app_fixture_large_history_and_protected_failure_contrast(tmp_pat
     assert not any(f"/actions/runs/{number}/" in call for number in range(700, 896) for call in calls)
 
 
+def test_actual_app_fixture_same_main_opposite_verdicts(tmp_path, monkeypatch):
+    import importlib.util
+    from pathlib import Path
+    from branch_health_provider import Provider
+    path = Path(__file__).parents[1] / "fixtures/protected_branch_native.py"
+    spec = importlib.util.spec_from_file_location("verdict_fixture", path)
+    fixture = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(fixture)
+    root = tmp_path / "fixture"
+    root.mkdir()
+    monkeypatch.setenv("PIVAN_WORKSPACE_ROOT", str(root))
+    fixture.setup(root, current_report=True)
+    (root / "provider-main-state").write_text("mixed-verdicts")
+    packets = {path: path.read_bytes() for path in root.glob("epics/*/*/*")}
+    original = copy.deepcopy(Store(root).load()["repositories"][fixture.REPOSITORY]["contexts"])
+    for _ in range(4):
+        github = fixture.Github("healthy", True, True, True)
+        result = health.observe(root, provider=Provider(github, batch_query=github.batch), now=NOW)
+    source = next(repo for repo in result["repositories"] if repo["repository"] == fixture.REPOSITORY)
+    main = source["branches"]["main"]
+    assert main["state"] == "passed"
+    assert main["outcomes"]["workflow:2"]["name"] == "CI"
+    assert len([scope for scope in main["outcomes"] if scope.startswith("required:")]) == 6
+    events = [row for row in source["contexts"].values() if row["context"]["ref"] == "main"]
+    assert len(events) == 1
+    nightly = events[0]
+    assert nightly["state"] == "failed"
+    outcome = nightly["failures"]["workflow:3"]
+    assert (outcome["name"], outcome["state"], outcome["runId"]) == ("Nightly macOS Validation", "failed", 213)
+    assert outcome["revision"] == main["revision"] == fixture.REVISION
+    assert outcome["url"] == f"https://github.com/{fixture.REPOSITORY}/actions/runs/213"
+    assert packets == {path: path.read_bytes() for path in root.glob("epics/*/*/*")}
+    saved = Store(root).load()["repositories"][fixture.REPOSITORY]["contexts"]
+    assert {key: saved[key] for key in original} == original
+
+
 def test_monitor_specific_historical_status_does_not_relax_shared_lifecycle():
     assert lifecycle(MIXED, NOW) == ("❌ Cancelled", None)
     with pytest.raises(ValueError, match="ambiguous"):

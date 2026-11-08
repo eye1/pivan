@@ -335,6 +335,11 @@ failure through newer pending/provider refusal and proves ordered same-scope rec
 Inspect the named parent instead of six redundant passed job anchors, while keeping
 necessary adverse/pending links and the complete copied payload. These remain
 synthetic read-only provider scenarios, not real GitHub performance/input evidence.
+T1662 adds `provider-main-state` value `mixed-verdicts` to the same current-report
+fixture: passed push **CI** beside independently failed scheduled **Nightly macOS
+Validation** on the same main revision. The report must show exactly those two
+links, failed nightly first, with each own verdict also in complete Copy. Other
+selector modes retain the multi-link, six-job and release recovery scenarios.
 T1659 routes this same marked fixture through the provider's additive grouped-query
 seam. `provider-batches.jsonl` records exact requested endpoint groups, while
 `provider-reads.jsonl` still counts each logical evidence read. Set

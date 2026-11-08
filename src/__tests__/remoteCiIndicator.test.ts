@@ -85,7 +85,8 @@ describe("protected-branch current report", () => {
     expect(report.rows[0].result).toBe("Failed · Unavailable");
     expect(report.tooltip).not.toMatch(/HTTP403|PRIVATE|recovery|history|coverage|attempt|poll/i);
     expect(report.rows[0].runLinks).toContainEqual({
-      label: "Optional tests",
+      label: "Optional tests — Failed",
+      verdict: "failed",
       url: "https://github.com/example/source/actions/runs/10",
     });
   });
