@@ -1046,7 +1046,10 @@ pub(crate) async fn remote_ci_repair_task(
     selection: Option<String>,
 ) -> Result<serde_json::Value, String> {
     if task_path.is_some() || request_id.is_some() {
-        return Err("Task-bound/feature repair is retired; select a failed protected run in Remote CI".into());
+        return Err(
+            "Task-bound/feature repair is retired; select a failed protected run in Remote CI"
+                .into(),
+        );
     }
     if !matches!(
         action.as_str(),

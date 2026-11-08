@@ -212,11 +212,7 @@ describe.each(["kanban", "cockpit"] as const)("%s shared PR/CI evidence", (mode)
           makeKanbanMetadata({ remoteCi: { activeRequests: [activeRequest], runHistory: [] } }),
         );
         renderWithProviders(
-          <KanbanTaskDetailContent
-            card={card}
-            mode={mode}
-            onOpenArtifact={vi.fn()}
-          />,
+          <KanbanTaskDetailContent card={card} mode={mode} onOpenArtifact={vi.fn()} />,
         );
         const section = screen.getByRole("region", { name: "PR/CI section" });
         expectNoEmptyGroups(section);
@@ -254,11 +250,7 @@ describe.each(["kanban", "cockpit"] as const)("%s shared PR/CI evidence", (mode)
       makeKanbanMetadata({ remoteCi: { activeRequests: [request, duplicate], runHistory: [run] } }),
     );
     renderWithProviders(
-      <KanbanTaskDetailContent
-        card={card}
-        mode={mode}
-        onOpenArtifact={vi.fn()}
-      />,
+      <KanbanTaskDetailContent card={card} mode={mode} onOpenArtifact={vi.fn()} />,
     );
     const active = screen.getByRole("list", { name: "Historical remote CI requests" });
     expect(within(active).getAllByRole("listitem")).toHaveLength(1);

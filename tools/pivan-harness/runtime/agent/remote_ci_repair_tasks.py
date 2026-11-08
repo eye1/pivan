@@ -180,6 +180,8 @@ def create_protected(workspace, epic_path, selection, action, *, query=None):
                 raise ValueError(f"retained repair owner overlaps this run/attempt: request {prior['key']}, task {prior.get('taskPath')}; reconcile known owner, no new allocation")
         facts = verify_protected(workspace, chosen, query=query)
         destination = bind_repair_epic(workspace, epic_path, facts["repository"])
+        if destination["hostedCi"] is False and destination["baseBranch"] == facts["branch"]:
+            raise ValueError("protected failed run contradicts saved CI=no; setup owner must reconcile before allocation")
         expected = destinations.get(epic_path) if isinstance(destinations, dict) else None
         if expected != {"identity": destination["epicIdentity"], "catalogDigest": destination["catalogDigest"]}:
             raise ValueError("chosen epic/catalog changed since inspection; refresh before allocation")

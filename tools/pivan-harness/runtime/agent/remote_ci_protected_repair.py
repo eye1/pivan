@@ -48,7 +48,8 @@ def selected(raw):
     require(value["repository"] == repository_name(value["repository"])
             and isinstance(value["headSha"], str) and re.fullmatch(r"[a-f0-9]{40}", value["headSha"])
             and all(isinstance(value[key], str) and value[key] for key in ("branch", "event", "workflowPath", "workflowName"))
-            and value["event"] not in {"pull_request", "pull_request_target"}
+            and re.fullmatch(r"[a-z][a-z0-9_]*", value["event"])
+            and not value["event"].startswith("pull_request")
             and value["workflowPath"].startswith(".github/workflows/"), "invalid protected run identity/event")
     return value
 
@@ -85,6 +86,8 @@ def inspect(workspace, raw, *, query):
     owner, name = repo.split("/")
     jobs = attempts.jobs(query, {"owner": owner, "name": name}, run)
     verify(query(["api", endpoint]))  # Rerun/recovery while paginating invalidates the whole snapshot.
+    require(provider.repository(repo, numeric) == (numeric, repo), "provider repository changed during inspection")
+    provider.tip(repo, locator["branch"])  # Protection removal during job acquisition also refuses.
     failures = [{"jobId": int(job["detailsUrl"].rsplit("/", 1)[1]), "name": job["name"],
                  "jobUrl": job["detailsUrl"], "conclusion": job["conclusion"]}
                 for job in jobs if job["conclusion"] in {"failure", "timed_out", "action_required"}]
@@ -103,7 +106,8 @@ def active_epic(workspace, raw):
             and re.fullmatch(r"E[0-9]{4}-[A-Za-z0-9_-]+", epic.name)
             and epic.resolve(strict=True) == epic and epic.is_dir(), "choose a canonical selected-workspace epic")
     status = re.findall(r"^\*\*Status:\*\*[ \t]*(.+)$", text(epic / "epic.md"), re.M)
-    require(len(status) == 1 and re.fullmatch(r"(?:🔵 )?Active(?: — .+)?", status[0]), "chosen epic is not canonically active")
+    require(len(status) == 1 and re.fullmatch(r"(?:🔵 Active(?: — .+)?|🟡 (?:Not started|In progress))", status[0]),
+            "chosen epic is not canonically active")
     return epic
 
 
@@ -113,7 +117,8 @@ def bind_epic(workspace, raw, repository, module):
     catalog = epic / "repos.md"
     body = text(catalog)
     relative = catalog.relative_to(workspace).as_posix()
-    require(not git(workspace, "status", "--porcelain", "--", relative)
+    require((workspace / ".git").is_dir() and not (workspace / ".git").is_symlink()
+            and not git(workspace, "status", "--porcelain", "--", relative)
             and git(workspace, "symbolic-ref", "--quiet", "HEAD") == "refs/heads/main"
             and git(workspace, "show", "HEAD:" + relative) == body.rstrip("\n"),
             "chosen epic catalog must be committed clean primary/main setup")
@@ -123,7 +128,7 @@ def bind_epic(workspace, raw, repository, module):
     matches = [row for row in records if row.get("repository", "").lower() == repository]
     require(len(matches) == 1, "chosen epic repository/base binding is absent or ambiguous; configure normal source setup")
     base = matches[0]["base"]
-    parse(body, repository, base)
+    setup = parse(body, repository, base)
     sys_path = str(Path(__file__).resolve().parent.parent)
     import sys
     if sys_path not in sys.path:
@@ -134,15 +139,21 @@ def bind_epic(workspace, raw, repository, module):
     candidates = []
     for name in module("rh-task-source-setup").repos_from_catalog(epic):
         primary = repository_path(name)
-        if not primary.is_dir() or primary.resolve() != primary:
+        if (not primary.is_dir() or primary.resolve() != primary or not (primary / ".git").is_dir()
+                or (primary / ".git").is_symlink()):
+            continue
+        root = publisher.run(["git", "-C", str(primary), "rev-parse", "--show-toplevel"]).stdout.strip()
+        if root != str(primary):
             continue
         origins = publisher.run(["git", "-C", str(primary), "remote", "get-url", "--all", "origin"]).stdout.splitlines()
         pushes = publisher.run(["git", "-C", str(primary), "remote", "get-url", "--push", "--all", "origin"]).stdout.splitlines()
         if len(origins) == 1 and origins == pushes and provider_repository(origins[0]) == repository:
-            candidates.append(name)
+            candidates.append((name, primary))
     require(len(candidates) == 1, "chosen epic declared clone/provider binding is missing or ambiguous; configure source setup")
-    return {"epicPath": str(epic), "epicIdentity": identity(epic), "catalogRepo": candidates[0], "baseBranch": base,
-            "catalogDigest": hashlib.sha256(body.encode()).hexdigest()}
+    name, primary = candidates[0]
+    return {"epicPath": str(epic), "epicIdentity": identity(epic), "catalogRepo": name, "baseBranch": base,
+            "catalogDigest": hashlib.sha256(body.encode()).hexdigest(), "hostedCi": setup["hostedCi"],
+            "clonePath": str(primary), "cloneIdentity": identity(primary)}
 
 
 def epics(workspace, repository, module):

@@ -293,10 +293,13 @@ fn validate_result(operation: &str, value: &Value) -> Result<(), String> {
                 && value["scope"] == "protected-run-v2"
                 && ["epics", "availableEpics"].iter().all(|key| {
                     value[key].as_array().is_some_and(|items| {
-                        items.len() <= 10000 && items.iter().all(|item| {
-                            item["path"].as_str().is_some_and(|path| !path.is_empty())
-                                && item["label"].as_str().is_some_and(|label| !label.is_empty())
-                        })
+                        items.len() <= 10000
+                            && items.iter().all(|item| {
+                                item["path"].as_str().is_some_and(|path| !path.is_empty())
+                                    && item["label"]
+                                        .as_str()
+                                        .is_some_and(|label| !label.is_empty())
+                            })
                     })
                 })
                 && value["selection"].as_str().is_some_and(|snapshot| {

@@ -3,7 +3,6 @@ import type { KanbanRemoteCiRequest, KanbanRemoteCiRunHistory } from "../shared/
 import {
   remoteCiHistoryGroups,
   remoteCiRequestGroups,
-  remoteCiHasRepairRun,
 } from "../features/kanban/model/remoteCiPresentation";
 import {
   parseKanbanJsonContent,
@@ -63,28 +62,8 @@ const duplicate = {
 };
 
 describe("Remote CI conservative presentation", () => {
-  it("offers inspection only with an original bound run, never a receipt-less historical alarm", () => {
-    const valid = {
-      ...request,
-      requiredSha: "a".repeat(40),
-      lastObservation: { ...request.lastObservation!, headSha: "a".repeat(40) },
-    };
-    expect(remoteCiHasRepairRun(valid)).toBe(true);
-    for (const invalid of [
-      { ...valid, lastObservation: null },
-      { ...valid, state: "unavailable" as const },
-      { ...valid, lastObservation: { ...valid.lastObservation, runId: null } },
-      {
-        ...valid,
-        lastObservation: {
-          ...valid.lastObservation,
-          runUrl: "https://github.com/other/repo/actions/runs/7",
-        },
-      },
-    ]) {
-      expect(remoteCiHasRepairRun(invalid)).toBe(false);
-    }
-  });
+  // Historical repair admission was retired in T1663. Direct refusal lives in
+  // helper/native tests; Task Details tests prove no historical producer remains.
   it("groups proven equivalent obligations and retains original IDs, scopes and adverse receipts", () => {
     const remote = {
       activeRequests: [request, duplicate],

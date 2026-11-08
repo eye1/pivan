@@ -1171,11 +1171,16 @@ for existing local commits; another task stub is not a publication workaround.
 The explicit Remote CI Repair UI uses narrow [app operations](app-operations.md#deterministic-owning-remote-ci-repair-t1545),
 not a new agent command or guided LLM planner. It expands the complete ordinary
 packet at this same canonical reservation/publication boundary and validates it
-before exposure. Git-private logical records bind one verified original/repository/
-run/attempt/job across concurrent clicks, pending publication and restart. Unknown
-allocation/Start cannot replay. Create-only is Not started/no worker; create-and-start
-uses an exact native publication key through ordinary Start, not a synthetic guided
-origin. Normal source setup/scratch/PR/CI/finalization bind the new task. Existing
+before exposure. T1663's protected-run-v2 logical records bind canonical workspace,
+provider repository/numeric identity and run/positive attempt/whole-run scope across
+concurrent clicks, epic choices, pending publication and restart. An original task
+receipt is neither required nor fabricated. Active epic/catalog/declared clone and
+saved-CI setup are explicit destination gates; old feature/task-bound creation and
+Start refuse. Complete immutable failure facts and conservative legacy/different-attempt
+overlap prevent new owners from bypassing uncertainty. Unknown allocation/Start cannot
+replay. Create-only remains Not started/no worker at the typed boundary; the current
+report UI offers one explicit Create and start gesture after epic choice, through
+ordinary native Start rather than synthetic guided provenance. Normal source setup/scratch/PR/CI/finalization bind the new task. Existing
 nonexclusive resources are not adopted. Matching app/helper/UI is required; source
 merge performs no installed update, historical migration or live repair.
 

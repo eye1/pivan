@@ -371,10 +371,12 @@ boundaries; no fixture result proves real GitHub, trusted input or installed ado
 
 Use the fixed source-only `--rpc-fixture remote-ci-repair` with `--source-harness`.
 It requires the same exact disposable marker as task-ready and substitutes only
-provider query/Pi transport. Native/helper/catalog verification, real local Git
-reservation/publication, exact native Start commitment, normal dispatcher/positive
-prompt acknowledgment and refusal remain real. No live provider or worker, original
-lifecycle rewrite, receipt adoption or disposal is smoke input.
+provider query/Pi transport. T1663 seeds a receipt-less protected scheduled failure
+beside passed push CI on the same main SHA, with a separate repository observation
+reference containing no failed-run receipt. Actual monitor/store/native/helper/catalog
+verification, local-bare-origin canonical publication, exact native Start commitment,
+normal dispatcher/positive prompt acknowledgment and refusal remain real. No live
+provider/worker, historical lifecycle rewrite, receipt adoption or disposal is input.
 
 ```bash
 python3 tools/pivan-harness/tests/fixtures/task_created_rpc_driver.py --prepare "$PIVAN_TASK_SCRATCH/disposable/repair-smoke"
@@ -389,19 +391,25 @@ env -u BASH_ENV -u ENV scripts/launch_dev_smoke.sh stop \
   --run-dir "$PIVAN_TASK_SCRATCH/disposable/repairsmoke"
 ```
 
-Use fresh fixture/instance/ports for another run. The script uses ordinary Show all
-to expose the synthetic Done original, then asserts whole-run scope with duplicate-label
-job IDs and an aggregate Required CI failure, Cancel, create-and-start/normal lifecycle,
-same-run replay without another worker, distinct-attempt create-only/no worker,
-complete all-failure emitted packets, stale-attempt refusal, and a real wrong-primary pre-allocation
-refusal retaining a visible logical request ID. Only the disposable fixture branch
-is temporarily switched and restored; the canonical guard refuses before reservation
-or push, with no unsafe source publication.
-It stores bounded
-bridge evidence, actual Git/private-record/scheduler proof and captures for inspection.
-A diagnostic error may be refreshed independently by the real observer; authored
-original packet, lifecycle, controls, failure association and history must remain
-unchanged. `--verify-only` observes the retained same fixture without replaying effects.
+Use fresh fixture/instance/ports for another run. The script opens the actual Remote CI report and exact failed nightly action,
+asserts report-only Copy, single/multiple/zero candidate selection, Cancel, explicit
+setup refusal, constrained/scrolled picker, create-and-start into the explicitly
+chosen second epic and normal positive prompt ACK. A duplicate gesture choosing a
+different epic retains the same owner without another worker. Stale/higher-attempt
+and recovered-after-observation inputs refuse rather than manufacture new failure
+or Start authority. Complete emitted packets retain duplicate-label job IDs and the
+aggregate failure. The fixture owns both active epic catalogs/canonical INDEX tables;
+only its local bare origin is mutated to exercise routing/setup changes. Cheap
+`test_remote_ci_protected_fixture.py` crosses actual monitor/catalog/publication into
+that same second-epic seed before native smoke.
+
+Bounded bridge evidence, real Git/private-record/scheduler identities and unique
+captures are retained. The unrelated observation-reference packet/controls/history
+must remain byte-identical and receipt-less. Local Check has no visible badge when
+there is no reportable result; its independent unchanged owner/connected tests remain
+separate. Focus moves into the stable picker group during inspection/creation/results
+so disabled initiating controls cannot abandon/dismiss the nonmodal report. Cancellation
+before normal dispatch retains publication without a fallback worker. `--verify-only` observes the retained same fixture without replaying effects.
 Read the images and record local smoke assets; source fixtures prove neither real
 GitHub/Pi behavior, trusted native input nor installed adoption. Separate disposable
 resource fixtures prove owning receipts/categories/closure and nonexclusive reuse

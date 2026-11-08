@@ -2563,7 +2563,7 @@ describe("EditorArea component", () => {
     },
   );
 
-  it("creates the selected owning repair task without the old ordinary-session bypass", async () => {
+  it("does not wire the retired historical/feature Kanban repair callback or session bypass", () => {
     vi.mocked(createRemoteCiRepair).mockResolvedValue({
       key: "a".repeat(64),
       taskPath: "/ws/epics/E0007-repohub-gui/T0999-repair",
@@ -2578,14 +2578,7 @@ describe("EditorArea component", () => {
     const store = createTestStore(state);
     renderEditorArea(store);
     fireEvent.click(screen.getByText("Trigger remote CI repair"));
-    await waitFor(() =>
-      expect(createRemoteCiRepair).toHaveBeenCalledWith(
-        "/ws/epics/E0007-repohub-gui/T0713-editor-area-pi-session-launch-boundary-refactor",
-        "selected-request",
-        "verified-selected-job",
-        "create-only",
-      ),
-    );
+    expect(createRemoteCiRepair).not.toHaveBeenCalled();
     expect(mockOpenPiSession).not.toHaveBeenCalled();
     expect(mockReadWorkspacePromptTemplate).not.toHaveBeenCalledWith("remote-ci-repair");
   });

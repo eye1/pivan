@@ -17,7 +17,12 @@ type CurrentCiRow = {
   result: string;
   severity: number;
   checkedAt: string | null;
-  runLinks: Array<{ label: string; url: string; verdict: Outcome["state"]; repair?: ProtectedRepairRun }>;
+  runLinks: Array<{
+    label: string;
+    url: string;
+    verdict: Outcome["state"];
+    repair?: ProtectedRepairRun;
+  }>;
 };
 
 export type RemoteCiIndicatorView = {
@@ -68,7 +73,11 @@ function knownRelevant(repo: BranchHealthSnapshot["repositories"][number], time:
 type Outcome = NonNullable<ProtectedBranchCi["outcomes"]>[string];
 
 /** Names and positive parent membership come from outcomes, never URL-derived names. */
-function reportLinks(repository: string, observations: ProtectedBranchCi[], repositoryId?: number | null) {
+function reportLinks(
+  repository: string,
+  observations: ProtectedBranchCi[],
+  repositoryId?: number | null,
+) {
   const links = observations.flatMap((row) => {
     const evidence = [...Object.values(row.failures), ...Object.values(row.outcomes ?? {})];
     const parentUrl = (outcome: Outcome) =>
@@ -119,18 +128,37 @@ function reportLinks(repository: string, observations: ProtectedBranchCi[], repo
         outcome.state,
         url,
       ]);
-      const workflow = evidence.find((candidate) =>
-        /^workflow:[1-9][0-9]*$/.test(candidate.scope) &&
-        candidate.runId === outcome.runId && candidate.attempt === outcome.attempt &&
-        candidate.revision === outcome.revision && candidate.path && candidate.name,
+      const workflow = evidence.find(
+        (candidate) =>
+          /^workflow:[1-9][0-9]*$/.test(candidate.scope) &&
+          candidate.runId === outcome.runId &&
+          candidate.attempt === outcome.attempt &&
+          candidate.revision === outcome.revision &&
+          candidate.path &&
+          candidate.name,
       );
-      const repair: ProtectedRepairRun | undefined = outcome.state === "failed" && repositoryId &&
-        outcome.runId && outcome.attempt && workflow && !row.detached && row.context?.pr == null
-        ? { scope: "protected-run-v2", repository, repositoryId, runId: outcome.runId,
-            attempt: outcome.attempt, headSha: outcome.revision, branch: row.context?.ref ?? row.branch,
-            event, workflowId: Number(workflow.scope.slice("workflow:".length)),
-            workflowPath: workflow.path!, workflowName: workflow.name! }
-        : undefined;
+      const repair: ProtectedRepairRun | undefined =
+        outcome.state === "failed" &&
+        repositoryId &&
+        outcome.runId &&
+        outcome.attempt &&
+        workflow &&
+        !row.detached &&
+        row.context?.pr == null
+          ? {
+              scope: "protected-run-v2",
+              repository,
+              repositoryId,
+              runId: outcome.runId,
+              attempt: outcome.attempt,
+              headSha: outcome.revision,
+              branch: row.context?.ref ?? row.branch,
+              event,
+              workflowId: Number(workflow.scope.slice("workflow:".length)),
+              workflowPath: workflow.path!,
+              workflowName: workflow.name!,
+            }
+          : undefined;
       return [{ name, url, event, outcome, identity, repair }];
     });
   });
@@ -249,7 +277,9 @@ export function describeRemoteCiIndicator({
     );
     if (!groups.size) rows.push(reportRow(repo.repository, null, [], true, time));
     for (const [branch, observations] of groups)
-      rows.push(reportRow(repo.repository, branch, observations, unavailable, time, repo.providerId));
+      rows.push(
+        reportRow(repo.repository, branch, observations, unavailable, time, repo.providerId),
+      );
   }
   rows.sort(
     (a, b) =>

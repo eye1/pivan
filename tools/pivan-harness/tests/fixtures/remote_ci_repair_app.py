@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Source-only disposable provider adapter; real app/helper/publication/Start owners.
+"""Fixed isolated provider/Pi seam; real monitor, catalog, publication and native Start.
 
-No live GitHub reads, Pi provider calls, original lifecycle rewrite or disposal.
-The disposable launcher admits only its exact marked fixture and fixed entrypoint.
+Receipt-less protected scheduled failure beside passed push CI. No live fallback.
 """
 import json
 import os
 from pathlib import Path
 import subprocess
 import sys
+from urllib.parse import parse_qs, urlsplit
 
 REPO = Path(__file__).resolve().parents[4]
 PACKAGE = REPO / "tools/pivan-harness"
@@ -19,28 +19,39 @@ def git(root, *args):
     return subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True, text=True).stdout.strip()
 
 
+def catalog():
+    setup = {"schemaVersion": 1, "repositories": [{"repository": "codexa-fixture/repair-fixture", "base": "main",
+        "hostedCi": True, "checks": [{"context": "Required CI", "appId": 15368}], "origin": "operator-declared",
+        "acquiredAt": "2026-11-01T00:00:00Z", "source": "Synthetic fixture explicit setup", "limitations": "No live provider"}]}
+    return "# Repo catalog\n\n| Source | `repair-fixture`: `synthetic managed clone` |\n\n```pivan-ci-expectations\n" + json.dumps(setup) + "\n```\n"
+
+
+def second_epic(workspace):
+    assert (workspace / "AGENTS.md").read_text() == "# Disposable task-created smoke workspace\n"
+    epic = workspace / "epics/E8888-second"
+    epic.mkdir()
+    (epic / "epic.md").write_text("# Second fixture epic\n\n**Status:** 🔵 Active\n")
+    (epic / "INDEX.md").write_text("← [README](../../README.md)\n\n# E8888-second — Task Index\n\n| # | Slug | Progress | Status |\n|---|---|---|---|\n")
+    (epic / "repos.md").write_text(catalog())
+    return epic
+
+
 def environment(run, workspace):
     assert (workspace / "AGENTS.md").read_text() == "# Disposable task-created smoke workspace\n"
-    source = run / "repositories/repair-fixture"
-    source.mkdir()
-    git(source, "init", "-b", "main")
-    git(source, "config", "user.name", "Fixture")
-    git(source, "config", "user.email", "fixture@example.invalid")
+    source = run / "repositories/repair-fixture"; source.mkdir()
+    git(source, "init", "-b", "main"); git(source, "config", "user.name", "Fixture"); git(source, "config", "user.email", "fixture@example.invalid")
     (source / "README.md").write_text("# Synthetic source; no real provider\n")
-    git(source, "add", ".")
-    git(source, "commit", "-m", "fixture source")
+    git(source, "add", "."); git(source, "commit", "-m", "fixture source")
     git(source, "remote", "add", "origin", "https://github.com/codexa-fixture/repair-fixture.git")
     sha = git(source, "rev-parse", "HEAD")
-    epic = workspace / "epics/E9999-test-epic"
-    task = epic / "T0001-original-failure"
-    task.mkdir()
-    (epic / "repos.md").write_text("# Repo catalog\n\n| Source | `repair-fixture`: `synthetic managed clone` |\n")
+    epic = workspace / "epics/E9999-test-epic"; task = epic / "T0001-original-failure"; task.mkdir()
+    (epic / "epic.md").write_text("# Test epic\n\n**Status:** 🔵 Active — ongoing\n")
+    (epic / "repos.md").write_text(catalog())
     sys.path.insert(0, str(PACKAGE / "runtime/agent"))
     from remote_ci_repair_tasks import module
     publisher = module("rh-create-task-stub")
-    # Derive canonical schema-v1 configuration, then expand only synthetic input.
-    publisher.write_stub_files(epic, {"task_id": "T0001", "task_dir": str(task), "version_dir": str(task)}, "Original failure fixture", "original-failure", "Fixture", "2026-11-01T00:00:00Z")
-    (task / "checklist.md").write_text("""# Task T0001 — Original failure fixture
+    publisher.write_stub_files(epic, {"task_id": "T0001", "task_dir": str(task), "version_dir": str(task)}, "Observation reference", "original-failure", "Fixture", "2026-11-01T00:00:00Z")
+    (task / "checklist.md").write_text("""# Task T0001 — Observation reference
 ← [epic](../INDEX.md)
 → [plan](plan.md) · [trace](trace.md)
 
@@ -50,80 +61,81 @@ def environment(run, workspace):
 **Created at:** 2026-11-01T00:00:00Z
 **Closed at:** 2026-11-01T01:00:00Z
 **Task creation state:** finalized
-**Technical specification:** not applicable — synthetic provenance fixture
+**Technical specification:** not applicable — synthetic reference fixture
 
 ## Goal
-Preserve an original Done lifecycle and actual failed observation while a new repair owns execution.
+Reference the synthetic repository for observation only, without any run receipt or repair association.
 
 ## Phases
-### Phase 1 — Original work
-- [x] Retain the synthetic failure.
+### Phase 1 — Reference
+- [x] Retain repository observation reference.
 
 ## Notes
-Lane/state: Done / Complete. Next action: independent CI observation, never automatic repair.
+Lane/state: Done / Complete. Next action: independent observation, never automatic repair.
 """)
-    (task / "plan.md").write_text("← [checklist](checklist.md)\n\n# Plan\n\nSynthetic original failure; no real repair execution.\n")
-    (task / "trace.md").write_text("← [checklist](checklist.md)\n\n# Trace\n\nOriginal synthetic failure retained.\n")
-    config = json.loads((task / "kanban.json").read_text())
-    config.update(currentLane="Done", substate="Complete")
+    (task / "plan.md").write_text("← [checklist](checklist.md)\n\n# Plan\n\nSynthetic repository reference, not a failed-run receipt.\n")
+    (task / "trace.md").write_text("← [checklist](checklist.md)\n\n# Trace\n\nNo run receipt or repair association.\n")
+    config = json.loads((task / "kanban.json").read_text()); config.update(currentLane="Done", substate="Complete")
     config["repositories"] = [{"name": "repair-fixture", "baseBranch": "main", "featureBranch": None, "deployTarget": None, "pullRequests": []}]
-    repository = {"label": "repair-fixture", "owner": "codexa-fixture", "name": "repair-fixture"}
-    workflow = {"id": "7", "name": "CI", "path": ".github/workflows/ci.yaml"}
-    observation = {"runId": 42, "runUrl": "https://github.com/codexa-fixture/repair-fixture/actions/runs/42", "headSha": sha,
-        "branch": "main", "status": "completed", "conclusion": "failure", "observedAt": "2026-11-03T00:00:00Z", "error": "Synthetic run failed", "checks": []}
-    request = {"requestId": "fixture-failure", "kind": "base", "repository": repository, "workflow": workflow,
-        "epicId": "E9999", "epicPath": str(epic), "taskId": "T0001", "taskPath": str(task), "requiredChecks": [],
-        "targetRef": "refs/heads/main", "targetBranch": "main", "requiredSha": sha, "state": "failed", "lastObservation": observation,
-        "registeredAt": "2026-11-03T00:00:00Z", "pullRequest": None}
-    config["remoteCi"] = {"activeRequests": [request], "runHistory": []}
+    config["remoteCi"] = {"activeRequests": [], "runHistory": []}
     (task / "kanban.json").write_text(json.dumps(config, indent=2) + "\n")
     root = workspace.parent.parent
     (root / "provider.json").write_text(json.dumps({"sha": sha}))
     (root / "original-before.json").write_text(json.dumps({p.name: p.read_text() for p in task.iterdir()}))
-    # Initial fixture Git origin remains local; only source clone identity is synthetic GitHub.
-    git(workspace, "add", ".")
-    git(workspace, "commit", "-m", "Seed isolated repair failure")
-    git(workspace, "push", "origin", "HEAD:main")
+    git(workspace, "add", "."); git(workspace, "commit", "-m", "Seed receipt-less isolated protected nightly"); git(workspace, "push", "origin", "HEAD:main")
 
 
 def query(workspace, args, timeout=None):
     selected = json.loads((workspace.parent.parent / "provider.json").read_text())
     sha, attempt = selected["sha"], selected.get("attempt", 2)
     prefix = "repos/codexa-fixture/repair-fixture"
-    raw = {"id": 42, "run_attempt": attempt, "repository": {"full_name": "codexa-fixture/repair-fixture"},
-        "html_url": "https://github.com/codexa-fixture/repair-fixture/actions/runs/42", "head_sha": sha, "head_branch": "main",
-        "event": "push", "workflow_id": 7, "path": ".github/workflows/ci.yaml", "name": "CI", "status": "completed", "conclusion": "failure",
-        "created_at": "2026-11-03T00:00:00Z", "updated_at": "2026-11-03T00:01:00Z"}
-    if args[:1] == ["api"]:
-        endpoint = args[1]
-        if endpoint == prefix:
-            return {"full_name": "codexa-fixture/repair-fixture", "default_branch": "main"}
-        if endpoint == prefix + "/actions/workflows/7":
-            return {"id": 7, "path": raw["path"], "name": "CI"}
-        if selected.get("enrollmentSmoke") and endpoint == prefix + "/actions/workflows?per_page=100&page=1":
-            return {"total_count": 1, "workflows": [{"id": 7, "path": raw["path"], "name": "CI"}]}
-        if endpoint.startswith(prefix + f"/actions/runs/42/attempts/{attempt}/jobs?"):
-            return {"total_count": 3, "jobs": [{"id": job, "run_id": 42, "run_attempt": attempt, "head_sha": sha, "head_branch": "main",
-                "workflow_name": "CI", "name": "Required CI" if job == 703 else "Tests", "status": "completed", "conclusion": "failure",
-                "html_url": f"https://github.com/codexa-fixture/repair-fixture/actions/runs/42/job/{job}"} for job in (701, 702, 703)]}
-        if endpoint in (prefix + "/actions/runs/42", prefix + f"/actions/runs/42/attempts/{attempt}"):
-            return raw
-        if endpoint == "user":
-            return {"login": "fixture"}
-    if args[:2] == ["run", "list"]:
-        return [{**({"attempt": attempt} if selected.get("enrollmentSmoke") else {}), "databaseId": 42, "headSha": sha, "headBranch": "main", "workflowName": "CI", "workflowDatabaseId": 7,
-            "status": "completed", "conclusion": "failure", "event": "push", "url": raw["html_url"],
-            "createdAt": raw["created_at"], "updatedAt": raw["updated_at"]}]
-    raise RuntimeError("Unsupported synthetic provider query; no live network fallback")
+    def raw(rid):
+        nightly = rid == 42
+        return {"id": rid, "run_attempt": attempt if nightly else 1, "repository": {"full_name": "codexa-fixture/repair-fixture"},
+            "html_url": f"https://github.com/codexa-fixture/repair-fixture/actions/runs/{rid}", "head_sha": sha,
+            "head_branch": "main", "event": "schedule" if nightly else "push", "workflow_id": 7 if nightly else 8,
+            "path": ".github/workflows/nightly.yaml" if nightly else ".github/workflows/ci.yaml",
+            "name": "Nightly macOS Validation" if nightly else "CI", "status": "completed",
+            "conclusion": selected.get("conclusion", "failure") if nightly else "success",
+            "created_at": "2026-11-03T00:00:00Z", "updated_at": "2026-11-03T00:01:00Z"}
+    assert args[:1] == ["api"], "Synthetic provider accepts exact read-only API calls only"
+    endpoint = args[1]; path = urlsplit(endpoint).path; params = parse_qs(urlsplit(endpoint).query)
+    with (workspace.parent.parent / "provider-reads.jsonl").open("a") as stream: stream.write(json.dumps(endpoint) + "\n")
+    if path == prefix: return {"id": 501, "full_name": "codexa-fixture/repair-fixture", "default_branch": "main"}
+    if path == prefix + "/branches": return [{"name": "main", "protected": True}]
+    if path == prefix + "/branches/main":
+        return {"name": "main", "protected": True, "commit": {"sha": sha}, "protection": {"required_status_checks": None}}
+    if path == prefix + "/rules/branches/main": return []
+    for rid in (41, 42):
+        run = raw(rid)
+        if path == prefix + f"/actions/runs/{rid}": return run
+        if path == prefix + f"/actions/workflows/{run['workflow_id']}":
+            return {"id": run["workflow_id"], "path": run["path"], "name": run["name"]}
+        if path == prefix + f"/actions/runs/{rid}/attempts/{run['run_attempt']}/jobs":
+            return {"total_count": 3 if rid == 42 else 1, "jobs": [{"id": job, "run_id": rid, "run_attempt": run["run_attempt"],
+                "head_sha": sha, "head_branch": "main", "workflow_name": run["name"],
+                "name": "Required CI" if job == 703 else "Tests", "status": "completed", "conclusion": run["conclusion"],
+                "html_url": f"https://github.com/codexa-fixture/repair-fixture/actions/runs/{rid}/job/{job}"}
+                for job in ((701, 702, 703) if rid == 42 else (704,))]}
+    if path == prefix + "/actions/runs":
+        event = params.get("event", [None])[0]
+        rows = [raw(42)] if event == "schedule" else [raw(41)] if event == "push" else []
+        return {"total_count": len(rows), "workflow_runs": rows}
+    if endpoint == "user": return {"login": "fixture"}
+    raise RuntimeError("Unsupported synthetic provider query; no live network fallback: " + endpoint)
 
 
 def main():
     if sys.argv[1:2] == ["--environment"]:
-        environment(Path(sys.argv[2]), Path(sys.argv[3]))
-        return 0
+        environment(Path(sys.argv[2]), Path(sys.argv[3])); return 0
     import app_interface as app
     workspace = Path(os.environ["PIVAN_WORKSPACE_ROOT"]).resolve()
     assert (workspace / "AGENTS.md").read_text() == "# Disposable task-created smoke workspace\n"
+    sys.path.insert(0, str(PACKAGE / "runtime/agent"))
+    import branch_health
+    from branch_health_provider import Provider
+    branch_health.Provider = lambda: Provider(query=lambda endpoint: query(workspace, ["api", endpoint]))
+    branch_health.now_iso = lambda: "2026-11-03T00:02:00Z"
     actual_load = app.load_domain
     def load(relative):
         value = actual_load(relative)

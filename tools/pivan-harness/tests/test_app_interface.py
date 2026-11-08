@@ -119,6 +119,17 @@ def test_independent_adapter_preserves_structured_domain_results(tmp_path, opera
     assert execute.call_args.args == (operation, root, payload)
 
 
+@pytest.mark.parametrize("operation", ["remote-ci.repair-inspect", "remote-ci.repair-create"])
+def test_retired_task_bound_repair_shape_refuses_before_dispatch(tmp_path, operation):
+    root = workspace(tmp_path)
+    payload = {"taskPath": str(root / "epics/E0001-demo/T0001-old"), "requestId": "feature"}
+    if operation.endswith("create"):
+        payload.update(selection="legacy-feature", action="create-and-start")
+    with patch.object(app, "execute", side_effect=AssertionError("must not dispatch")):
+        result = app.respond(request(root, operation, payload), "test")
+    assert result["ok"] is False and result["effects"] == []
+
+
 @pytest.mark.parametrize("confirmation", [None, "yes", "force", True])
 def test_destructive_remove_requires_exact_intent_before_dispatch(tmp_path, confirmation):
     root = workspace(tmp_path)

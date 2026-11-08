@@ -66,9 +66,16 @@ export function RemoteCiIndicator({
                 <span className="remote-ci-run-links">
                   {row.runLinks.length
                     ? row.runLinks.map((link) => (
-                        <span className="remote-ci-run-entry" key={`${snapshot?.workspaceRoot}:${link.label}:${link.url}:${JSON.stringify(link.repair)}`}>
-                          <a href={link.url} target="_blank" rel="noopener noreferrer">{link.label}</a>
-                          {link.repair && onRepair && <RemoteCiRepairAction run={link.repair} onRepair={onRepair} />}
+                        <span
+                          className="remote-ci-run-entry"
+                          key={`${snapshot?.workspaceRoot}:${link.label}:${link.url}:${JSON.stringify(link.repair)}`}
+                        >
+                          <a href={link.url} target="_blank" rel="noopener noreferrer">
+                            {link.label}
+                          </a>
+                          {link.repair && onRepair && (
+                            <RemoteCiRepairAction run={link.repair} onRepair={onRepair} />
+                          )}
                         </span>
                       ))
                     : "—"}

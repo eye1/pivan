@@ -92,6 +92,10 @@ def test_legacy_cross_original_owner_refuses_without_rewrite_or_new_effect(repai
     assert path.read_bytes() == before and len(list(task.parent.glob("T*"))) == 1
     with pytest.raises(ValueError, match="retired"):
         repair.create_task(ws, str(task), "old", json.dumps(legacy), "create-and-start")
+    if scope != "unknown":
+        with pytest.raises(ValueError, match="retired"):
+            repair.begin_start(ws, key, "/retained/legacy", "rpc", "/retained/session", query=multiple)
+        assert path.read_bytes() == before
 
 
 @pytest.mark.parametrize("count,name", [(65, "tests"), (40, "x" * 512), (1, "x" * 513)])

@@ -61,5 +61,17 @@ fn repair_gesture_rejects_missing_selection_or_unknown_intent_before_effects() {
             "{error}"
         );
     }
+    for action in ["inspect", "create-only", "create-and-start"] {
+        let error = tauri::async_runtime::block_on(crate::transport::remote_ci_repair_task(
+            Some("/exact/original".into()),
+            Some("legacy-feature".into()),
+            None,
+            None,
+            action.into(),
+            Some("old-feature-selection".into()),
+        ))
+        .unwrap_err();
+        assert!(error.contains("retired"), "{error}");
+    }
     assert!(!root.path().join("epics").exists());
 }

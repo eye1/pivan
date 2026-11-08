@@ -13,27 +13,63 @@ export function useRemoteCiRepair(): RemoteCiRepairHandler {
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
-    return () => { mounted.current = false; };
+    return () => {
+      mounted.current = false;
+    };
   }, []);
-  return async (epicPath, selection, action) => {
+  return async (epicPath, selection, action, isCurrent = () => true) => {
     const root = store.getState().workspace.summary?.root;
-    if (!root || !epicPath.startsWith(`${root}/epics/`)) throw new Error("Repair workspace changed.");
+    if (!root || !epicPath.startsWith(`${root}/epics/`))
+      throw new Error("Repair workspace changed.");
     const result = await createRemoteCiRepair(epicPath, selection, action);
     if (result.start.state !== "authorized") return result;
     try {
       const fresh = await scanCurrentWorkspace();
-      if (!mounted.current || fresh.root !== root || store.getState().workspace.summary?.root !== root) {
-        return { ...result, start: { state: "refused", message: "Created task retained; workspace/view changed before normal Start. Inspect Kanban." } };
+      if (
+        !mounted.current ||
+        !isCurrent() ||
+        fresh.root !== root ||
+        store.getState().workspace.summary?.root !== root
+      ) {
+        return {
+          ...result,
+          start: {
+            state: "refused",
+            message:
+              "Created task retained; workspace/view changed before normal Start. Inspect Kanban.",
+          },
+        };
       }
-      const repair = fresh.epics.flatMap((epic) => epic.tasks).find((task) => task.path === result.taskPath);
-      if (!repair) throw new Error("Published task is not visible; inspect its retained publication identity.");
-      await dispatch(startKanbanSchedulerDispatcher({
-        task: repair, hitlGates: repair.kanban?.hitlGates ?? undefined,
-        repairStartKey: result.key, navigation: { stayInKanban: true },
-      })).unwrap();
-      return { ...result, start: { state: "confirmed", message: "Normal Start confirmed. Open this repair task's linked AI Session." } };
+      const repair = fresh.epics
+        .flatMap((epic) => epic.tasks)
+        .find((task) => task.path === result.taskPath);
+      if (!repair)
+        throw new Error(
+          "Published task is not visible; inspect its retained publication identity.",
+        );
+      await dispatch(
+        startKanbanSchedulerDispatcher({
+          task: repair,
+          hitlGates: repair.kanban?.hitlGates ?? undefined,
+          repairStartKey: result.key,
+          navigation: { stayInKanban: true },
+        }),
+      ).unwrap();
+      return {
+        ...result,
+        start: {
+          state: "confirmed",
+          message: "Normal Start confirmed. Open this repair task's linked AI Session.",
+        },
+      };
     } catch (cause) {
-      return { ...result, start: { state: "uncertain", message: `Created task retained. Normal Start did not confirm: ${String(cause)} Inspect its exact scheduler/session; never blindly retry.` } };
+      return {
+        ...result,
+        start: {
+          state: "uncertain",
+          message: `Created task retained. Normal Start did not confirm: ${String(cause)} Inspect its exact scheduler/session; never blindly retry.`,
+        },
+      };
     }
   };
 }

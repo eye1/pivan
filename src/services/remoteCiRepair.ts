@@ -34,14 +34,21 @@ export type RemoteCiRepairHandler = (
   epicPath: string,
   selection: string,
   action: RemoteCiRepairAction,
+  isCurrent?: () => boolean,
 ) => Promise<RemoteCiRepairResult>;
 
 export function inspectRemoteCiRepair(run: ProtectedRepairRun) {
   return invoke<RemoteCiRepairInspection>("remote_ci_repair_task", {
-    runLocator: JSON.stringify(run), action: "inspect", selection: null,
+    runLocator: JSON.stringify(run),
+    action: "inspect",
+    selection: null,
   });
 }
 
-export function createRemoteCiRepair(epicPath: string, selection: string, action: RemoteCiRepairAction) {
+export function createRemoteCiRepair(
+  epicPath: string,
+  selection: string,
+  action: RemoteCiRepairAction,
+) {
   return invoke<RemoteCiRepairResult>("remote_ci_repair_task", { epicPath, selection, action });
 }

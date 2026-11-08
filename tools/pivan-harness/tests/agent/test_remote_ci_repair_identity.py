@@ -102,6 +102,34 @@ def test_epic_directory_substitution_refuses_new_effects(repair, incident, tmp_p
     assert len(list(task.parent.glob("T*"))) == 1
 
 
+@pytest.mark.parametrize("change", ["directory", "catalog", "no-ci", "protection"])
+def test_inspection_to_allocation_races_and_live_setup_contradiction_refuse(repair, incident, change):
+    ws, task, _ = incident
+    selection = inspect(repair, ws, task)["selection"]
+    if change == "directory":
+        import shutil
+        retained = ws / "retained-epic"
+        task.parent.rename(retained)
+        shutil.copytree(retained, task.parent)
+    if change in {"catalog", "no-ci"}:
+        catalog = task.parent / "repos.md"
+        body = catalog.read_text()
+        if change == "catalog": body += "\nReviewed routing change\n"
+        else: body = body.replace('"hostedCi": true', '"hostedCi": false').replace('[{"context": "Required CI", "appId": 15368}]', '[]')
+        catalog.write_text(body)
+        git(ws, "add", "."); git(ws, "commit", "-m", "fixture setup change")
+    reads = []
+    def query(args):
+        value = provider(args)
+        if change == "protection" and args[1].endswith("/branches/main"):
+            reads.append(args)
+            if len(reads) == 2: value["protected"] = False
+        return value
+    with pytest.raises((ValueError, RuntimeError), match="changed|CI=no|protected"):
+        create(repair, ws, task, selection, query=query)
+    assert len(list(task.parent.glob("T*"))) == 1
+
+
 def test_expansion_preserves_canonical_creator_metadata_and_has_no_guided_origin(repair, incident, monkeypatch):
     ws, task, _ = incident
     origin = ws / "unrelated-creator-origin"

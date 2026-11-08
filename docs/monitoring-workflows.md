@@ -292,7 +292,7 @@ Kanban/Cockpit Details view explains that observations may include pre-existing 
 not executions launched by the task, and labels receipt times **Observed at**.
 Grouping and raw receipt details are unchanged; historical success is not a finite
 revision result. Done, merged, empty requests and enrollment alone never imply
-checked=true. Invalid/receipt-less historical runs have no fabricated Repair affordance.
+checked=true. Historical records have no Repair affordance; exact failed protected-run actions belong to the current report, without inventing historical provenance.
 
 ## Equivalent post-merge enrollment (T1609)
 
@@ -412,29 +412,44 @@ adverse/unknown fields; no render-time or historical recovery migration occurs.
 ## Explicit Remote CI Repair (T1250)
 
 Repair remains an explicit ordinary owning task, not a branch-monitor effect.
-Task Details offers whole-run Repair only where a current original task/run receipt
-is representable. Native/helper inspection freshly binds canonical task/directory,
-catalog clone/provider repository, workflow/head/branch, current positive attempt
-and complete failure/timed-out/action-required job inventory. Duplicate labels retain
-job IDs; stale/recovered/ambiguous/partial/unrepresentable evidence refuses before
-allocation. Unattributed branch failures offer links, not synthetic task provenance.
+T1663 prospectively replaces receipt-bound Task Details/feature repair with an adjacent
+Repair action on each exact failed protected-run link. Passed/pending/unavailable
+links get none; parent/job entries positively bound to one run lead to its whole-run
+owner. Preserve each link's verdict/order/href and complete report Copy; action/picker
+status never enters copied report data. No action occurs on hover, focus, polling,
+Copy or dismissal. The small picker names the workflow, explicitly selects an active
+epic and offers one final Create and start gesture, Cancel and honest local status.
+Single verified catalog candidate may preselect; multiple/zero never default to an
+arbitrary epic. Missing setup remains an actionable refusal, not a catalog write.
 
-Choose create-only or create-and-start explicitly through existing typed native
-operations. Maintained complete packets use canonical reservation/publication and
-normal validators; create-only stays Not started. A Git-private `run-v1` logical
-request pins workspace/original identity, repository/run/attempt and the whole bounded
-failure inventory. Duplicate/partial/uncertain publication reconciles the same
-identity, never blindly reserves/pushes again. Historical job-scoped owners remain
-independent and refuse overlapping run allocation; no adoption or widened Start.
+Native/helper inspection freshly binds selected workspace/directory, provider numeric
+repository/workflow/event/ref/head/run/current positive attempt, actual protection
+and complete failure/timed-out/action-required job inventory. Complete pagination,
+final attempt/protection/repository rechecks and bounded snapshots remain mandatory.
+No original task/receipt is required or fabricated. PR/feature/unprotected, stale,
+recovered, ambiguous, partial or incompatible input refuses before affected effects.
+Chosen active epic/catalog/declared clone and saved-CI setup are revalidated before
+allocation; destination directory/catalog/clone substitution refuses.
 
-Create-and-start consumes live-only native gesture intent once under existing worker
-exclusion, directory/readiness and original/repair Stop/Pause controls. It binds exact
-scheduler/RPC/session, fsyncs commitment before normal spawn, and only positive
-prompt acknowledgment promotes In progress. Lost/rejected/cancelled/uncertain Start
-retains task/request/session; commitment is not confirmation or restart replay.
+Canonical complete packets/validators and new ordinary controls/resources are reused.
+`protected-run-v2` keys exclude epic and original-task association; same attempt
+coalesces across clicks and parent/job entries, with immutable sorted failure facts.
+Old job/run-v1 identities stay unchanged. Cross-original/epic legacy, incompatible,
+unknown and higher-attempt overlaps conservatively refuse a new owner rather than
+adopt/broaden consent or infer settlement. Partial/uncertain publication reconciles
+the exact retained attempt, never blindly reserves/pushes again.
 
-The repair owns source/scratch/PR/CI and normal completion; the original task is
-provenance, not resource lifetime. Whole-run urgency grants no emergency permissions.
+The final gesture consumes live-only native intent once under existing worker,
+resource, directory/readiness and actual owning-task Stop/Pause/current controls.
+Fresh protected failure and chosen epic/catalog/clone are checked again before exact
+scheduler/RPC/session commitment and normal spawn. Only positive prompt acknowledgment
+promotes In progress. Cancellation/root change or recovery after publication retains
+the task without pretending Start happened. Legacy feature/task-bound payloads and
+Start keys refuse new effects. Lost/rejected/uncertain Start retains exact identities;
+commitment is neither confirmation nor restart replay.
+
+The repair owns source/scratch/PR/CI and normal completion; no historical task is
+reopened, presumed causal or made the new resource owner. Whole-run urgency grants no emergency permissions.
 Diagnose every original failure and retain causal disposition; one passing job does
 not prove run-wide repair. Focused-first sufficient validation and ordinary affected
 platform/build/smoke gates bind. Production/UI/native/config/resource changes need
