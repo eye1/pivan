@@ -199,7 +199,8 @@ describe("task comparison acquisition and presentation", () => {
         />
       </Provider>,
     );
-    expect(screen.getByText("Reading comparison…")).toBeTruthy();
+    expect(screen.queryByText("Reading comparison…")).toBeNull();
+    expect(screen.getByLabelText("Git comparison activity").getAttribute("aria-busy")).toBe("true");
     expect(screen.queryByText("Pick a changed file")).toBeNull();
     await act(async () =>
       pending.resolve(
@@ -262,6 +263,147 @@ describe("task comparison acquisition and presentation", () => {
     );
     await waitFor(() => expect(readGitComparisonFile).toHaveBeenCalledTimes(2));
     expect(screen.queryByText(/stale branch/)).toBeNull();
+  });
+});
+
+describe("targeted comparison acquisition", () => {
+  it.each(["branch", "unstaged"] as const)(
+    "targets two-root hints without reacquiring unaffected %s content",
+    async (scope) => {
+      vi.mocked(observeGitComparison).mockImplementation(async (root) =>
+        observation({ root, metadataPaths: [`${root}/.git/index`] }),
+      );
+      const store = createTestStore();
+      render(
+        <Provider store={store}>
+          <TaskCockpitGitStateTab
+            taskPath="/targeting"
+            roots={[
+              { root: "/repo", base: "main" },
+              { root: "/second", base: "main" },
+            ]}
+            view={{ status: "clean", changedFileCount: 0, repos: [], repoLabels: ["one", "two"] }}
+            onRevealFile={vi.fn()}
+          />
+        </Provider>,
+      );
+      await screen.findAllByRole("heading", { name: "Committed (1)" });
+      fireEvent.click(
+        screen.getAllByRole("button", {
+          name: scope === "branch" ? "same.txt · Merge-base → HEAD" : "same.txt · Index → Disk",
+        })[0],
+      );
+      await screen.findByTestId("comparison-content");
+      vi.useFakeTimers();
+      try {
+        const baseline = vi.mocked(observeGitComparison).mock.calls.length;
+        act(() => store.dispatch(comparisonInvalidated("/second/other.txt")));
+        await act(async () => vi.advanceTimersByTimeAsync(100));
+        expect(vi.mocked(observeGitComparison).mock.calls.slice(baseline)).toEqual([
+          ["/second", "main", false],
+        ]);
+        expect(readGitComparisonFile).toHaveBeenCalledTimes(1);
+        act(() => store.dispatch(comparisonInvalidated("/repo/other.txt")));
+        await act(async () => vi.advanceTimersByTimeAsync(100));
+        expect(readGitComparisonFile).toHaveBeenCalledTimes(1);
+        act(() => store.dispatch(comparisonInvalidated("/repo/same.txt")));
+        await act(async () => vi.advanceTimersByTimeAsync(100));
+        expect(readGitComparisonFile).toHaveBeenCalledTimes(scope === "branch" ? 1 : 2);
+        act(() => store.dispatch(comparisonMetadataChanged("/repo/.git/index")));
+        await act(async () => vi.advanceTimersByTimeAsync(100));
+        expect(readGitComparisonFile).toHaveBeenCalledTimes(scope === "branch" ? 1 : 3);
+        await act(async () => vi.advanceTimersByTimeAsync(30_000));
+        expect(observeGitComparison).toHaveBeenCalledTimes(baseline + 4);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+});
+
+describe("targeted dependency safety", () => {
+  it.each(["head", "target", "branch"] as const)(
+    "retires committed content when pinned %s changes",
+    async (dependency) => {
+      const store = createTestStore();
+      vi.mocked(observeGitComparison).mockResolvedValue(observation());
+      store.dispatch(comparisonOpened("ctx"));
+      const args = {
+        contextId: "ctx",
+        roots: [{ root: "/repo", base: "main" }],
+        refreshTarget: true,
+      };
+      await store.dispatch(readTaskComparisons(args));
+      store.dispatch(
+        comparisonFileSelected({ contextId: "ctx", selected: { root: "/repo", entry } }),
+      );
+      await store.dispatch(readTaskComparisonContent("ctx"));
+      const next = observation({
+        observedAt: 2,
+        ...(dependency === "head"
+          ? { head: "d".repeat(40) }
+          : dependency === "branch"
+            ? { branch: "other" }
+            : { target: { ...observation().target!, mergeBase: "e".repeat(40) } }),
+      });
+      vi.mocked(observeGitComparison).mockResolvedValue(next);
+      store.dispatch(comparisonInvalidated("/repo/other.txt"));
+      await store.dispatch(readTaskComparisons({ ...args, refreshTarget: false }));
+      expect(store.getState().git.comparisonContexts.ctx.contentKey).toBeNull();
+      expect(store.getState().git.comparisonContexts.ctx.contentObservation?.observedAt).toBe(1);
+      await store.dispatch(readTaskComparisonContent("ctx"));
+      expect(readGitComparisonFile).toHaveBeenLastCalledWith(next, entry);
+    },
+  );
+
+  it("preserves other-root errors and pending during-IO hints while merging a targeted success", async () => {
+    const store = createTestStore();
+    const args = {
+      contextId: "ctx",
+      roots: [
+        { root: "/repo", base: "main" },
+        { root: "/second", base: "main" },
+      ],
+      refreshTarget: true,
+    };
+    vi.mocked(observeGitComparison).mockImplementation(async (root) => observation({ root }));
+    store.dispatch(comparisonOpened("ctx"));
+    await store.dispatch(readTaskComparisons(args));
+    vi.mocked(observeGitComparison).mockRejectedValueOnce(new Error("root offline"));
+    store.dispatch(comparisonInvalidated("/repo/other.txt"));
+    await store.dispatch(readTaskComparisons({ ...args, refreshTarget: false }));
+    const pending = deferred<GitComparison>();
+    vi.mocked(observeGitComparison).mockReturnValueOnce(pending.promise);
+    store.dispatch(comparisonInvalidated("/second/other.txt"));
+    const read = store.dispatch(readTaskComparisons({ ...args, refreshTarget: false }));
+    store.dispatch(comparisonInvalidated("/repo/same.txt"));
+    pending.resolve(observation({ root: "/second", observedAt: 2 }));
+    await read;
+    const context = store.getState().git.comparisonContexts.ctx;
+    expect(context.rootErrors["/repo"]).toContain("root offline");
+    expect(context.error).toContain("root offline");
+    expect(context.observations.map((o) => [o.root, o.observedAt])).toEqual([
+      ["/repo", 1],
+      ["/second", 2],
+    ]);
+    expect(context.dirtyRoots).toEqual({ "/repo": ["same.txt"] });
+  });
+
+  it("keeps consequential errors visible throughout routine metadata activity", async () => {
+    const { container } = mount();
+    await screen.findByRole("heading", { name: "Committed (1)" });
+    vi.mocked(observeGitComparison).mockRejectedValueOnce(new Error("root offline"));
+    fireEvent.click(screen.getByRole("button", { name: "Refresh Git" }));
+    await screen.findByText(/Last-known \/ incomplete:.*root offline/);
+    const pending = deferred<GitComparison>();
+    vi.mocked(observeGitComparison).mockReturnValueOnce(pending.promise);
+    fireEvent.click(screen.getByRole("button", { name: "Refresh Git" }));
+    await waitFor(() => expect(observeGitComparison).toHaveBeenCalledTimes(3));
+    expect(screen.getByLabelText("Git comparison activity").getAttribute("aria-busy")).toBe("true");
+    expect(screen.getByText(/Last-known \/ incomplete:.*root offline/)).toBeTruthy();
+    expect(screen.queryByText("Refreshing comparison…")).toBeNull();
+    expect(container.querySelector(".task-cockpit-comparison-controls [aria-live]")).toBeNull();
+    await act(async () => pending.resolve(observation()));
   });
 });
 

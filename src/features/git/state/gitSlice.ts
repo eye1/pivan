@@ -4,6 +4,7 @@ import type { GitPreview } from "../../../types/gitPreview";
 import type {
   MultiRepoGitStatus,
   GitComparisonContext,
+  GitComparisonInvalidation,
   GitComparison,
   GitComparisonContent,
   GitComparisonSelection,
@@ -130,14 +131,42 @@ function selectDiffPath(state: GitState, path: string | null): void {
   state.isLoadingDiff = false;
 }
 
+function invalidateRoot(context: GitComparisonContext, root: string, path: string | null) {
+  context.invalidationRevision += 1;
+  if (context.dirtyRoots === null) return;
+  const previous = context.dirtyRoots[root];
+  if (previous === null) return;
+  // Bound retained burst facts; whole-root freshness is the conservative fallback.
+  context.dirtyRoots[root] =
+    path === null || (previous?.length ?? 0) >= 500
+      ? null
+      : [...new Set([...(previous ?? []), path])];
+}
+
+function samePinnedComparison(a: GitComparison | null, b: GitComparison) {
+  return Boolean(
+    a &&
+    a.root === b.root &&
+    a.branch === b.branch &&
+    a.head === b.head &&
+    a.target &&
+    b.target &&
+    a.target.repository === b.target.repository &&
+    a.target.reference === b.target.reference &&
+    a.target.sha === b.target.sha &&
+    a.target.mergeBase === b.target.mergeBase,
+  );
+}
+
 function receiveInventory(state: GitState, statuses: MultiRepoGitStatus) {
   for (const context of Object.values(state.comparisonContexts)) {
     if (!context.active) continue;
-    const roots = new Set(context.observations.map((observation) => observation.root));
-    const relevant = (items: MultiRepoGitStatus | null) =>
-      (items ?? []).filter((item) => roots.has(item.repoRoot));
-    if (!areRepoStatusesEqual(relevant(state.inventory.statuses), relevant(statuses)))
-      context.invalidationRevision += 1;
+    for (const { root } of context.observations) {
+      const relevant = (items: MultiRepoGitStatus | null) =>
+        (items ?? []).filter((item) => item.repoRoot === root);
+      if (!areRepoStatusesEqual(relevant(state.inventory.statuses), relevant(statuses)))
+        invalidateRoot(context, root, null);
+    }
   }
   if (!areRepoStatusesEqual(state.inventory.statuses, statuses)) {
     state.inventory.statuses = statuses;
@@ -174,6 +203,7 @@ export const gitSlice = createSlice({
           viewport: { listTop: 0, viewerTop: 0, viewerLeft: 0 },
         },
         invalidationRevision: 0,
+        dirtyRoots: null,
         refreshTarget: true,
         rootErrors: {},
         contentError: null,
@@ -196,6 +226,7 @@ export const gitSlice = createSlice({
       // needs a new epoch; preserve the initial invalidation fact contract.
       if (retained) opened.invalidationRevision += 1;
       opened.refreshTarget = true;
+      opened.dirtyRoots = null;
       opened.active = true;
       // Insertion order is recency; never evict another active consumer.
       for (const id of Object.keys(state.comparisonContexts)) {
@@ -234,6 +265,7 @@ export const gitSlice = createSlice({
       context.active = action.payload.active;
       if (context.active) {
         context.invalidationRevision += 1;
+        context.dirtyRoots = null;
         context.refreshTarget = true;
       }
     },
@@ -241,31 +273,34 @@ export const gitSlice = createSlice({
       const context = state.comparisonContexts[action.payload];
       if (!context) return;
       context.invalidationRevision += 1;
+      context.dirtyRoots = null;
       context.refreshTarget = true;
     },
     comparisonInvalidated(state, action: PayloadAction<string | null>) {
       for (const context of Object.values(state.comparisonContexts)) {
-        if (
-          context.active &&
-          (action.payload === null ||
-            context.observations.some((observation) =>
-              action.payload!.startsWith(`${observation.root}/`),
-            ))
-        )
+        if (!context.active) continue;
+        if (action.payload === null) {
           context.invalidationRevision += 1;
+          context.dirtyRoots = null;
+        } else {
+          for (const { root } of context.observations) {
+            if (action.payload.startsWith(`${root}/`))
+              invalidateRoot(context, root, action.payload.slice(root.length + 1));
+          }
+        }
       }
     },
     comparisonMetadataChanged(state, action: PayloadAction<string>) {
       for (const context of Object.values(state.comparisonContexts)) {
-        if (
-          context.active &&
-          context.observations.some((observation) =>
+        if (!context.active) continue;
+        for (const observation of context.observations) {
+          if (
             observation.metadataPaths.some((path) =>
               path.endsWith("/") ? action.payload.startsWith(path) : action.payload === path,
-            ),
+            )
           )
-        )
-          context.invalidationRevision += 1;
+            invalidateRoot(context, observation.root, null);
+        }
       }
     },
     comparisonFileSelected(
@@ -293,6 +328,7 @@ export const gitSlice = createSlice({
       const context = state.comparisonContexts[action.payload.contextId];
       if (!context) return;
       context.requestId = action.payload.requestId;
+      context.dirtyRoots = {};
       context.refreshTarget = false;
     },
     comparisonReadFinished(
@@ -301,6 +337,9 @@ export const gitSlice = createSlice({
         contextId: string;
         requestId: string;
         observations?: GitComparison[];
+        readRoots?: string[];
+        invalidated?: GitComparisonInvalidation;
+        refreshTarget?: boolean;
         rootErrors?: Record<string, string>;
         error?: string;
       }>,
@@ -309,7 +348,15 @@ export const gitSlice = createSlice({
       if (!context || context.requestId !== action.payload.requestId) return;
       context.requestId = null;
       const fresh = action.payload.observations ?? [];
-      context.rootErrors = action.payload.rootErrors ?? {};
+      const readRoots = action.payload.readRoots;
+      context.rootErrors = {
+        ...Object.fromEntries(
+          Object.entries(context.rootErrors).filter(
+            ([root]) => readRoots && !readRoots.includes(root),
+          ),
+        ),
+        ...action.payload.rootErrors,
+      };
       context.observations = [
         ...fresh.map((observation) => {
           const previous = context.observations.find((item) => item.root === observation.root);
@@ -329,11 +376,19 @@ export const gitSlice = createSlice({
           }
           return observation;
         }),
-        ...context.observations.filter((observation) => context.rootErrors[observation.root]),
+        ...context.observations.filter(
+          (observation) =>
+            context.rootErrors[observation.root] ||
+            (readRoots && !readRoots.includes(observation.root)),
+        ),
       ].sort((a, b) => a.root.localeCompare(b.root));
       context.revision += 1;
-      context.error = action.payload.error ?? null;
-      context.contentKey = null;
+      context.error =
+        Object.entries(context.rootErrors)
+          .map(([root, error]) => `${root}: ${error}`)
+          .join("; ") ||
+        action.payload.error ||
+        null;
       if (context.selected) {
         const observation = context.observations.find(
           (item) => item.root === context.selected!.root,
@@ -347,8 +402,27 @@ export const gitSlice = createSlice({
             comparisonSelectionKey({ root: observation!.root, entry }) ===
             comparisonSelectionKey(context.selected!),
         );
-        if (entry) context.selected.entry = entry;
-        else {
+        if (entry && observation) {
+          const { selected, contentObservation } = context;
+          const invalidated = action.payload.invalidated;
+          const paths = invalidated?.[selected.root];
+          const rootRead = !readRoots || readRoots.includes(selected.root);
+          const localBytesChanged =
+            invalidated == null ||
+            paths === null ||
+            paths?.some((path) => path === entry.path || path === entry.oldPath);
+          const dependenciesChanged =
+            selected.entry.scope === "branch"
+              ? action.payload.refreshTarget ||
+                !samePinnedComparison(contentObservation, observation)
+              : !contentObservation ||
+                contentObservation.head !== observation.head ||
+                contentObservation.branch !== observation.branch ||
+                selected.entry.status !== entry.status ||
+                localBytesChanged;
+          if (rootRead && (dependenciesChanged || context.contentError)) context.contentKey = null;
+          context.selected.entry = entry;
+        } else {
           context.content = null;
           context.contentObservation = null;
           context.contentError =

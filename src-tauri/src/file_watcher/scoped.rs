@@ -387,11 +387,11 @@ mod macos {
     use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
     use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 
-    /// Access time is deliberately absent: opening Git metadata is observation,
-    /// not a comparison invalidation. Keep permissions/ownership and all mutation
-    /// stamps so real attribute changes and unknown reads remain honest hints.
+    /// Reading admitted files or Git metadata is observation, not mutation.
+    /// Exclude access time but keep permissions/ownership and mutation stamps,
+    /// so real attribute changes and unknown reads remain honest hints.
     #[derive(Clone, Debug, PartialEq, Eq)]
-    struct GitMetadataStamp {
+    struct MutationStamp {
         size: u64,
         mode: u32,
         uid: u32,
@@ -400,12 +400,13 @@ mod macos {
         modified: (i64, i64),
         changed: (i64, i64),
     }
-    fn git_metadata_stamp(path: &std::path::Path, file: &fs::File) -> Option<GitMetadataStamp> {
-        if !super::is_git_metadata_path(path) && !super::git_container(path) {
+    fn mutation_stamp(path: &std::path::Path, file: &fs::File) -> Option<MutationStamp> {
+        let metadata = file.metadata().ok()?;
+        if !metadata.is_file() && !super::is_git_metadata_path(path) && !super::git_container(path)
+        {
             return None;
         }
-        let metadata = file.metadata().ok()?;
-        Some(GitMetadataStamp {
+        Some(MutationStamp {
             size: metadata.len(),
             mode: metadata.mode(),
             uid: metadata.uid(),
@@ -420,7 +421,7 @@ mod macos {
         queue: OwnedFd,
         files: BTreeMap<PathBuf, fs::File>,
         directories: BTreeSet<PathBuf>,
-        git_stamps: BTreeMap<PathBuf, GitMetadataStamp>,
+        mutation_stamps: BTreeMap<PathBuf, MutationStamp>,
         vnode_floor: libc::c_int,
         batches: u64,
         additions: u64,
@@ -445,7 +446,7 @@ mod macos {
                 queue: unsafe { OwnedFd::from_raw_fd(fd) },
                 files: BTreeMap::new(),
                 directories: BTreeSet::new(),
-                git_stamps: BTreeMap::new(),
+                mutation_stamps: BTreeMap::new(),
                 vnode_floor,
                 batches: 0,
                 additions: 0,
@@ -456,7 +457,7 @@ mod macos {
         pub(super) fn reconcile(&mut self, old: &Plan, next: &Plan) -> Result<(), String> {
             descriptor_capacity::ensure_capacity(next.len(), self.vnode_floor)?;
             self.files.retain(|path, _| old.get(path) == next.get(path));
-            self.git_stamps
+            self.mutation_stamps
                 .retain(|path, _| self.files.contains_key(path));
             let mut changes = Vec::new();
             for (path, value) in next {
@@ -528,8 +529,8 @@ mod macos {
                     | libc::NOTE_LINK
                     | libc::NOTE_REVOKE;
                 changes.push(change);
-                if let Some(stamp) = git_metadata_stamp(path, &file) {
-                    self.git_stamps.insert(path.clone(), stamp);
+                if let Some(stamp) = mutation_stamp(path, &file) {
+                    self.mutation_stamps.insert(path.clone(), stamp);
                 }
                 self.files.insert(path.clone(), file);
             }
@@ -637,14 +638,14 @@ mod macos {
                     let stamp = self
                         .files
                         .get(*path)
-                        .and_then(|file| git_metadata_stamp(path, file));
+                        .and_then(|file| mutation_stamp(path, file));
                     if let Some(stamp) = stamp {
-                        let previous = self.git_stamps.insert((*path).clone(), stamp.clone());
+                        let previous = self.mutation_stamps.insert((*path).clone(), stamp.clone());
                         if event.fflags == libc::NOTE_ATTRIB && previous.as_ref() == Some(&stamp) {
                             continue;
                         }
                     } else {
-                        self.git_stamps.remove(*path);
+                        self.mutation_stamps.remove(*path);
                     }
                     topology |= self.directories.contains(*path)
                         || matches!(
@@ -669,6 +670,43 @@ mod macos {
     mod tests {
         use super::*;
         use std::os::unix::fs::PermissionsExt;
+
+        #[test]
+        fn delayed_workspace_source_access_is_not_a_content_mutation() {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("review.ts");
+            fs::write(&path, "before").unwrap();
+            let plan = Plan::from([(path.clone(), super::super::node(&path).unwrap().unwrap())]);
+            let mut native = Native::new().unwrap();
+            native.reconcile(&Plan::new(), &plan).unwrap();
+            let before = mutation_stamp(&path, native.files.get(&path).unwrap())
+                .expect("admitted source files need a non-access mutation signature");
+            // APFS can leave an immediate same-tick read quiet. Exercise a later
+            // access update, as selected-content/status follow-ups do in the app.
+            std::thread::sleep(Duration::from_millis(1100));
+            fs::read(&path).unwrap();
+            assert_eq!(
+                mutation_stamp(&path, native.files.get(&path).unwrap()),
+                Some(before)
+            );
+            assert!(native
+                .receive(Duration::from_millis(500))
+                .unwrap()
+                .0
+                .is_empty());
+            fs::write(&path, "after!").unwrap();
+            assert!(native
+                .receive(Duration::from_millis(500))
+                .unwrap()
+                .0
+                .contains(&path));
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o400)).unwrap();
+            assert!(native
+                .receive(Duration::from_millis(500))
+                .unwrap()
+                .0
+                .contains(&path));
+        }
 
         #[test]
         fn git_read_attributes_are_quiet_but_write_and_permission_changes_remain_facts() {
