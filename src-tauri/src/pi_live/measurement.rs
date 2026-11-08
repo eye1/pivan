@@ -472,6 +472,36 @@ mod tests {
     }
 
     #[test]
+    fn real_cl100k_unicode_across_sealed_blocks_is_chunk_independent() {
+        let text = "世界🙂".repeat(600);
+        let mut whole = ReceiptMeasurements::new(65);
+        let mut split = ReceiptMeasurements::new(66);
+        let event = |kind: &str, delta: &str| json!({"type":"message_update","message":{"timestamp":65},"assistantMessageEvent":{"type":kind,"contentIndex":0,"delta":delta}});
+        for m in [&mut whole, &mut split] {
+            m.observe(&json!({"type":"turn_start"}), 0);
+            m.observe(&event("text_start", ""), 1);
+        }
+        whole.observe(&event("text_delta", &text), 2);
+        for (i, chunk) in text.as_bytes().chunks(10).enumerate() {
+            let chunk = std::str::from_utf8(chunk).unwrap();
+            split.observe(&event("text_delta", chunk), i as u64 + 2);
+        }
+        assert!(text.len() > 4096);
+        assert_eq!(
+            whole
+                .measurements
+                .current_snapshot(1000)
+                .model_output
+                .active_tokens,
+            split
+                .measurements
+                .current_snapshot(1000)
+                .model_output
+                .active_tokens
+        );
+    }
+
+    #[test]
     fn native_decode_accepts_rpc_updates_correlated_by_message_start() {
         let mut m = ReceiptMeasurements::new(60);
         m.observe(&json!({"type":"turn_start"}), 0);
