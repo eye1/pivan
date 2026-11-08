@@ -440,6 +440,38 @@ mod tests {
     }
 
     #[test]
+    fn json_argument_decline_recovers_in_later_text_block() {
+        let tokenizer = TOKENIZER.as_ref().unwrap();
+        let first = "{\"command\":\"establis";
+        let corrected = "{\"command\":\"establish";
+        assert!(
+            tokenizer.encode_ordinary(corrected).len() < tokenizer.encode_ordinary(first).len()
+        );
+        let mut m = ReceiptMeasurements::new(64);
+        let event = |kind: &str, index: u64, delta: &str| json!({"type":"message_update","message":{"timestamp":64},"assistantMessageEvent":{"type":kind,"contentIndex":index,"delta":delta}});
+        m.observe(&json!({"type":"turn_start"}), 0);
+        m.observe(&event("toolcall_start", 0, ""), 1);
+        m.observe(&event("toolcall_delta", 0, first), 10);
+        m.observe(&event("toolcall_delta", 0, "h"), 20);
+        assert!(m
+            .measurements
+            .current_snapshot(20)
+            .model_output
+            .decode
+            .is_none());
+        m.observe(&event("toolcall_delta", 0, "\"}"), 21);
+        m.observe(&event("toolcall_end", 0, ""), 22);
+        m.observe(&event("text_start", 1, ""), 30);
+        m.observe(&event("text_delta", 1, "hello"), 40);
+        m.observe(&event("text_delta", 1, " world"), 50);
+        let output = m.measurements.current_snapshot(50).model_output;
+        assert!(!output.complete);
+        let decode = output.decode.expect("later text block should recover");
+        assert_eq!((decode.tokens, decode.elapsed_ms), (1, 10));
+        assert_eq!(decode.coverage.as_deref(), Some("partial"));
+    }
+
+    #[test]
     fn native_decode_accepts_rpc_updates_correlated_by_message_start() {
         let mut m = ReceiptMeasurements::new(60);
         m.observe(&json!({"type":"turn_start"}), 0);
