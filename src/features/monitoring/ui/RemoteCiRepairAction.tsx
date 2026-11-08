@@ -91,10 +91,9 @@ export function RemoteCiRepairAction({
       );
       if (current === generation.current) setResult(created);
     } catch (cause) {
-      if (current === generation.current)
-        setError(
-          `Request did not confirm: ${String(cause)} Inspect the retained task/publication before another request.`,
-        );
+      // Native already supplies the refusal/reconciliation action. Keep one
+      // explanation instead of repeating it or claiming publication occurred.
+      if (current === generation.current) setError(String(cause));
     } finally {
       if (current === generation.current) setBusy(null);
     }
