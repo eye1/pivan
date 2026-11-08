@@ -250,9 +250,13 @@ Copy. Only passed required jobs positively bound to a passed parent in the same
 ref/event/revision/run/attempt observation are omitted as redundant. Failed,
 pending, unavailable, unbound and distinct evidence stays flat and reachable.
 Names come from validated metadata, never URL parsing; missing names use honest
-nonordinal fallbacks. Duplicate names use event, result, attempt or existing workflow
-file context only as needed. Ordering is deterministic by label and semantic identity;
-Copy includes the same selected labels and full URLs without row/link cutoffs.
+nonordinal fallbacks. Every whole link includes its own verified verdict as
+`Name — Failed / Passed / Pending / Unavailable`, never the branch aggregate result.
+Duplicate names retain event, attempt or existing workflow file context only as
+needed, without repeating the verdict. Failed links come first, then meaningful
+name and stable semantic identity; each run link occupies its own visual line within
+the branch report, never side by side. Report-row ordering is unchanged. Copy includes
+the same complete labels and full URLs without row/link cutoffs.
 
 Unknown eligibility alone is not membership: zero-reference historical repositories
 never appear. A known qualifying last-good association may show Unavailable. Unknown
