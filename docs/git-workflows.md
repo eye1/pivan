@@ -172,6 +172,14 @@ for the checkout's own index/HEAD/log and shared feature/target refs/packed-refs
 these routing strings confer no watch/read/write authority. Canonical file hints
 match comparison roots, so same-path byte changes remain relevant even when status
 is unchanged. Duplicate captured edit identities do not reacquire comparisons.
+Hints retain affected roots and, for source writes, paths in the existing transient
+Git context. Metadata scans only those roots and merges their observations/errors,
+leaving other roots unchanged. A selected local comparison rereads for its path/rename
+endpoint, whole-root metadata/inventory freshness, changed status or HEAD/branch;
+unchanged status alone never proves unchanged disk bytes. Committed content can retain
+its accepted provenance when root/branch/HEAD and target repository/ref/commit/merge-base
+remain pinned; unrelated root/path hints do not reacquire it. Opening, necessary return
+and explicit Refresh Git still revalidate all roots and selected content, including retry.
 A 50ms quiet window, with at most 250ms pre-read postponement, coalesces bursts;
 invalidation during IO retains one newest follow-up and selected content settles
 before that follow-up. Initial acquisition, actual inactive-return and explicit
@@ -198,7 +206,11 @@ conflicts remain Unknown, independent of comparison success.
 Initial unknown/loading and unavailable observations never assert zero/group-empty
 results. A valid **Committed (0)** heading is sufficient; local rows remain visible
 without a mode switch or duplicate empty-state action. Refresh uses an accessible
-icon button; removal of the decorative read-only chip grants no write authority. Per-root failures retain last-known counts
+icon button and a reserved 14px activity slot beside Changes. Routine metadata/content
+activity changes only that slot's busy state, not a status row or live announcement;
+reduced-motion users get a static glyph. Consequential errors, initial unknown,
+incomplete/last-known facts and accepted-content provenance remain independent of
+activity. Removal of the decorative read-only chip grants no write authority. Per-root failures retain last-known counts
 and content honestly; branch failure leaves local inspection usable. Error detail is
 available through disclosure rather than repeating raw provider output in the list.
 

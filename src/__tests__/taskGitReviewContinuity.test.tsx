@@ -430,11 +430,13 @@ it("keeps navigation live during refresh and lets a new selection win over late 
   ).toBe("true");
 });
 
-it("makes identical reselection idempotent, ignores unrelated facts, and refreshes same-path bytes on relevant bursts", async () => {
+it("makes identical reselection idempotent, ignores unrelated facts, and refreshes same-path local bytes on relevant bursts", async () => {
   const { store } = mount();
-  const initial = await selectA();
-  choose();
-  choose();
+  await screen.findByRole("button", { name: `${a.path} · Index → Disk` });
+  choose(a.path, "Index → Disk");
+  const initial = await screen.findByTestId("cockpit-git-read-only-diff-viewer");
+  choose(a.path, "Index → Disk");
+  choose(a.path, "Index → Disk");
   act(() => {
     store.dispatch(allReposGitStatusRefreshed([]));
     store.dispatch(comparisonInvalidated("/workspace/epics/other/trace.md"));
@@ -456,9 +458,11 @@ it("makes identical reselection idempotent, ignores unrelated facts, and refresh
   expect(viewer()).toBe(initial);
 });
 
-it("allows slow selected content to settle before queued metadata, preventing starvation under sustained hints", async () => {
+it("allows slow selected local content to settle before queued metadata, preventing starvation under sustained hints", async () => {
   const { store } = mount();
-  await selectA();
+  await screen.findByRole("button", { name: `${a.path} · Index → Disk` });
+  choose(a.path, "Index → Disk");
+  await screen.findByTestId("cockpit-git-read-only-diff-viewer");
   const slow = deferred<GitComparisonContent>();
   vi.mocked(readGitComparisonFile).mockReturnValueOnce(slow.promise);
   await refresh();

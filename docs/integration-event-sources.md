@@ -516,8 +516,10 @@ not a substitute for real macOS subscriptions.
 
 Canonical unstaged source freshness for live Diff remains mount/focus/manual-refresh-driven, not continuous arbitrary-source observation. Details keeps its last accepted observation until explicit Refresh Git context (or a new opening/task/workspace), independent of focus and live publications; Resources refresh does not advance it. Metadata/topology changes refresh all live Git surfaces and the selected diff through bounded queues; queued metadata refresh rechecks current interest. Dirty source buffers and manual Sources reads are unchanged. Native partial registration/discovery failures are not successful setup: per-path batch receipts are checked, failed observation retires resources and emits `file-watcher-failed` (`path` = workspace root, `kind` = diagnostic). Current-workspace failures become error notifications; stale/disposed callbacks do not. Re-selecting the same workspace recovers its last requested scope. Low-volume scalar scope/lifetime diagnostics report descriptor, registration-batch and raw-event counts, not file contents. Before initial registration and dynamic growth, macOS budgets the full plan and reserved headroom, raising only Pivan's own insufficient soft descriptor limit within its unchanged hard limit and the read-only kernel ceiling. This handles Finder's common inherited limit of 256 without changing system-wide limits or lowering adequate capacity. Close-on-exec vnode allocation reserves low descriptor numbers for child stdio where the ceilings allow it; impossible capacity is an explicit failure before partial additions, never successful degraded observation. The tradeoff is one descriptor per admitted file/directory, proportional to Workspace size, not proof of any earlier fseventsd incident cause.
 
-On macOS, same-signature Git metadata/container `NOTE_ATTRIB` hints caused only by
-access-time updates are suppressed at the existing vnode owner. Read-only comparison
+On macOS, same-signature `NOTE_ATTRIB` hints caused only by access-time updates
+are suppressed at the existing vnode owner for already-admitted regular files and
+Git metadata/containers. This includes selected-workspace source files: reading
+comparison bytes must not manufacture another source-write hint. Read-only comparison
 and status acquisition must not trigger its own refresh loop. The bounded per-descriptor
 signature excludes access time but includes size, mode, ownership, links, modification
 and change stamps. Real writes, replacement/deletion/revocation, changed permissions
