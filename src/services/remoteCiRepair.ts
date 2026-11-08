@@ -1,19 +1,22 @@
 import { invoke } from "@tauri-apps/api/core";
 
 export type RemoteCiRepairAction = "create-only" | "create-and-start";
-type RemoteCiRepairFailure = {
-  jobId: number;
-  name: string;
-  jobUrl: string;
-  conclusion: "failure" | "timed_out" | "action_required";
-};
+import type { ProtectedRepairRun } from "../shared/monitoring";
+export type { ProtectedRepairRun } from "../shared/monitoring";
 export type RemoteCiRepairInspection = {
   runId: number;
   attempt: number;
   headSha: string;
-  scope: "run-v1";
-  selection: string; // One bounded complete run snapshot, never a selected job.
-  failures: RemoteCiRepairFailure[];
+  scope: "protected-run-v2";
+  selection: string;
+  failures: Array<{
+    jobId: number;
+    name: string;
+    jobUrl: string;
+    conclusion: "failure" | "timed_out" | "action_required";
+  }>;
+  epics: Array<{ path: string; label: string }>;
+  availableEpics: Array<{ path: string; label: string }>;
 };
 export type RemoteCiRepairResult = {
   key: string;
@@ -28,31 +31,17 @@ export type RemoteCiRepairResult = {
   nextAction: string;
 };
 export type RemoteCiRepairHandler = (
-  task: import("../types").TaskSummary,
-  request: import("../shared/kanban").KanbanRemoteCiRequest,
+  epicPath: string,
   selection: string,
   action: RemoteCiRepairAction,
 ) => Promise<RemoteCiRepairResult>;
 
-export function inspectRemoteCiRepair(taskPath: string, requestId: string) {
+export function inspectRemoteCiRepair(run: ProtectedRepairRun) {
   return invoke<RemoteCiRepairInspection>("remote_ci_repair_task", {
-    taskPath,
-    requestId,
-    action: "inspect",
-    selection: null,
+    runLocator: JSON.stringify(run), action: "inspect", selection: null,
   });
 }
 
-export function createRemoteCiRepair(
-  taskPath: string,
-  requestId: string,
-  selection: string,
-  action: RemoteCiRepairAction,
-) {
-  return invoke<RemoteCiRepairResult>("remote_ci_repair_task", {
-    taskPath,
-    requestId,
-    selection,
-    action,
-  });
+export function createRemoteCiRepair(epicPath: string, selection: string, action: RemoteCiRepairAction) {
+  return invoke<RemoteCiRepairResult>("remote_ci_repair_task", { epicPath, selection, action });
 }

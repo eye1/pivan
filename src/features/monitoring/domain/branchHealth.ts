@@ -85,6 +85,7 @@ function validRepository(repo: unknown, seen: Set<string>): boolean {
   if (
     !record(repo) ||
     typeof repo.repository !== "string" ||
+    (repo.providerId != null && (!Number.isSafeInteger(repo.providerId) || Number(repo.providerId) <= 0)) ||
     seen.has(repo.repository) ||
     !record(repo.branches) ||
     !record(repo.contexts) ||

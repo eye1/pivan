@@ -57,6 +57,20 @@ type BranchCiOutcome = {
   attempt?: number;
 };
 
+export type ProtectedRepairRun = {
+  scope: "protected-run-v2";
+  repository: string;
+  repositoryId: number;
+  runId: number;
+  attempt: number;
+  headSha: string;
+  branch: string;
+  event: string;
+  workflowId: number;
+  workflowPath: string;
+  workflowName: string;
+};
+
 export type ProtectedBranchCi = {
   repository: string;
   branch: string;
@@ -103,6 +117,7 @@ export type BranchHealthSnapshot = {
   checkedAt: string;
   repositories: Array<{
     repository: string;
+    providerId?: number | null;
     error: string | null;
     discoveredAt?: string;
     attemptedAt?: string;

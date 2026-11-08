@@ -198,7 +198,7 @@ describe.each(["kanban", "cockpit"] as const)("%s shared PR/CI evidence", (mode)
     },
   );
 
-  describe.each([true, false])("repair callback supplied: %s", (hasRepair) => {
+  describe("retired historical repair entry", () => {
     it.each([
       ["pending", "hosted checks pending"],
       ["merge-pending", "unattended merge retired — delivery session owns next action"],
@@ -211,13 +211,11 @@ describe.each(["kanban", "cockpit"] as const)("%s shared PR/CI evidence", (mode)
         const card = cardFor(
           makeKanbanMetadata({ remoteCi: { activeRequests: [activeRequest], runHistory: [] } }),
         );
-        const repair = vi.fn();
         renderWithProviders(
           <KanbanTaskDetailContent
             card={card}
             mode={mode}
             onOpenArtifact={vi.fn()}
-            onRemoteCiRepair={hasRepair ? repair : undefined}
           />,
         );
         const section = screen.getByRole("region", { name: "PR/CI section" });
@@ -234,15 +232,13 @@ describe.each(["kanban", "cockpit"] as const)("%s shared PR/CI evidence", (mode)
         const button = within(active).queryByRole("button", {
           name: "Repair failed run",
         });
-        if (hasRepair && state === "failed") {
-          expect(button).toBeEnabled();
-          expect(repair).not.toHaveBeenCalled();
-        } else expect(button).toBeNull();
+        expect(button).toBeNull();
+        expect(inspectRemoteCiRepair).not.toHaveBeenCalled();
       },
     );
   });
 
-  it("presents one proven shared failure and inspects its original owning request", async () => {
+  it("preserves shared historical failure grouping without reviving its repair owner", () => {
     const duplicate = { ...request, requestId: "base-2", requiredChecks: ["Harness"] };
     const run = {
       ...request.lastObservation!,
@@ -257,28 +253,11 @@ describe.each(["kanban", "cockpit"] as const)("%s shared PR/CI evidence", (mode)
     const card = cardFor(
       makeKanbanMetadata({ remoteCi: { activeRequests: [request, duplicate], runHistory: [run] } }),
     );
-    const onRepair = vi.fn();
-    vi.mocked(inspectRemoteCiRepair).mockResolvedValue({
-      runId: 7,
-      attempt: 1,
-      headSha: request.requiredSha,
-      scope: "run-v1",
-      selection: "complete-original-run",
-      failures: [
-        {
-          jobId: 71,
-          name: "Harness",
-          jobUrl: "https://github.com/owner/app/actions/runs/7/job/71",
-          conclusion: "failure",
-        },
-      ],
-    });
     renderWithProviders(
       <KanbanTaskDetailContent
         card={card}
         mode={mode}
         onOpenArtifact={vi.fn()}
-        onRemoteCiRepair={onRepair}
       />,
     );
     const active = screen.getByRole("list", { name: "Historical remote CI requests" });
@@ -287,12 +266,8 @@ describe.each(["kanban", "cockpit"] as const)("%s shared PR/CI evidence", (mode)
     expect(active).toHaveTextContent("attempt 1");
     expect(active).toHaveTextContent("2 records · shared run");
     expect(active).toHaveTextContent("base-2");
-    fireEvent.click(within(active).getByRole("button", { name: "Repair failed run" }));
-    await screen.findByText("Whole run · 1 failed job");
-    expect(screen.queryByRole("combobox")).toBeNull();
-    expect(inspectRemoteCiRepair).toHaveBeenCalledWith(card.task.path, request.requestId);
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(onRepair).not.toHaveBeenCalled();
+    expect(within(active).queryByRole("button", { name: "Repair failed run" })).toBeNull();
+    expect(inspectRemoteCiRepair).not.toHaveBeenCalled();
   });
 
   it("does not offer repair for a receipt-less or incomplete historical run", () => {
@@ -314,7 +289,6 @@ describe.each(["kanban", "cockpit"] as const)("%s shared PR/CI evidence", (mode)
         )}
         mode={mode}
         onOpenArtifact={vi.fn()}
-        onRemoteCiRepair={vi.fn()}
       />,
     );
     expect(screen.queryByRole("button", { name: "Repair failed run" })).toBeNull();

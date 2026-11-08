@@ -1038,11 +1038,16 @@ pub(crate) fn stop_ci_monitor_scheduler(
 /// No observer, guided receipt, ordinary Pi launch or restart replay enters here.
 #[tauri::command]
 pub(crate) async fn remote_ci_repair_task(
-    task_path: String,
-    request_id: String,
+    task_path: Option<String>,
+    request_id: Option<String>,
+    run_locator: Option<String>,
+    epic_path: Option<String>,
     action: String,
     selection: Option<String>,
 ) -> Result<serde_json::Value, String> {
+    if task_path.is_some() || request_id.is_some() {
+        return Err("Task-bound/feature repair is retired; select a failed protected run in Remote CI".into());
+    }
     if !matches!(
         action.as_str(),
         "inspect" | "create-only" | "create-and-start"
@@ -1054,10 +1059,13 @@ pub(crate) async fn remote_ci_repair_task(
     }
     let workspace = workspace_ops::current_workspace_root()?;
     tauri::async_runtime::spawn_blocking(move || {
-        let mut payload = serde_json::json!({"taskPath": task_path, "requestId": request_id});
         match action.as_str() {
-            "inspect" if selection.is_none() => remote_ci_ops::inspect_repair(&workspace, &payload),
-            "create-only" | "create-and-start" => {
+            "inspect" if selection.is_none() && epic_path.is_none() => {
+                let payload = serde_json::json!({"runLocator": run_locator.ok_or("Select an exact protected run")?});
+                remote_ci_ops::inspect_repair(&workspace, &payload)
+            }
+            "create-only" | "create-and-start" if run_locator.is_none() => {
+                let mut payload = serde_json::json!({"epicPath": epic_path.ok_or("Choose an active owning epic")?});
                 payload["action"] = serde_json::json!(action);
                 payload["selection"] =
                     serde_json::json!(selection.ok_or("inspect the complete failed run first")?);

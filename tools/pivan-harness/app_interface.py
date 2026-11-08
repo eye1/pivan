@@ -48,8 +48,8 @@ PAYLOAD_KEYS = {
     "task.ready-verify": {"taskPath"},
     "task.ready-inspect": {"taskPath"},
     "task.publication-reconcile": {"requestPath", "origin"},
-    "remote-ci.repair-inspect": {"taskPath", "requestId"},
-    "remote-ci.repair-create": {"taskPath", "requestId", "selection", "action"},
+    "remote-ci.repair-inspect": {"runLocator"},
+    "remote-ci.repair-create": {"epicPath", "selection", "action"},
     "remote-ci.repair-start": {"taskPath", "key", "rpcSessionId", "sessionPath"},
     "summaries.regenerate": {"epic", "task"},
     "remote-ci.merge-control": {"taskPath", "requestId", "action", "expectedHead", "baseBranch", "generation", "origin", "messageId"},
@@ -131,7 +131,7 @@ def validate_request(request: object) -> tuple[str, Path | None, dict]:
         epic = workspace / "epics" / payload["epic"]
         if not epic.is_dir() or epic.resolve().parent != workspace / "epics":
             raise ContractError("invalid-request", "Epic is outside the selected workspace or missing")
-    if operation in ("remote-ci.repair-inspect", "remote-ci.repair-create", "remote-ci.repair-start", "remote-ci.execute-delegation", "remote-ci.merge-control", "remote-ci.merge-handoff", "task.ready-verify", "task.ready-inspect"):
+    if operation in ("remote-ci.repair-start", "remote-ci.execute-delegation", "remote-ci.merge-control", "remote-ci.merge-handoff", "task.ready-verify", "task.ready-inspect"):
         task = Path(payload["taskPath"])
         if not task.is_absolute() or task.resolve().parent.parent != workspace / "epics":
             raise ContractError("invalid-request", "Task must belong to the selected workspace")
@@ -205,8 +205,8 @@ def execute(operation: str, workspace: Path, payload: dict, parent_stream=None) 
             if operation == "remote-ci.repair-start":
                 return repair.begin_start(workspace, payload["key"], payload["taskPath"], payload["rpcSessionId"], payload["sessionPath"])
             if operation == "remote-ci.repair-inspect":
-                return repair.inspect_failure(workspace, payload["taskPath"], payload["requestId"])
-            return repair.create_task(workspace, payload["taskPath"], payload["requestId"], payload["selection"], payload["action"])
+                return repair.inspect_protected(workspace, payload["runLocator"])
+            return repair.create_protected(workspace, payload["epicPath"], payload["selection"], payload["action"])
     if operation.startswith("remote-ci."):
         remote = load_domain("agent/rh-kanban-remote-ci.py")
         if operation == "remote-ci.observe":

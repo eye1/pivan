@@ -1,0 +1,59 @@
+"""Receipt-less protected runs own one repair; legacy feature entry points retire."""
+import json
+from unittest import mock
+
+import pytest
+from test_remote_ci_repair_tasks import repair, incident, provider  # noqa: F401
+
+
+def locator():
+    return json.dumps({"scope": "protected-run-v2", "repository": "example/source", "repositoryId": 9,
+                      "runId": 100, "attempt": 2, "headSha": "a" * 40, "branch": "main",
+                      "event": "schedule", "workflowId": 42, "workflowPath": ".github/workflows/ci.yaml",
+                      "workflowName": "CI"}, sort_keys=True)
+
+
+def protected_provider(args):
+    endpoint = args[1]
+    if "/branches?protected=true" in endpoint:
+        return [{"name": "main", "protected": True}]
+    if endpoint.endswith("/branches/main"):
+        return {"name": "main", "protected": True, "commit": {"sha": "a" * 40}}
+    value = provider(args)
+    if endpoint == "repos/example/source":
+        return {**value, "id": 9}
+    if "/actions/runs/" in endpoint and "/jobs?" not in endpoint:
+        value["event"] = "schedule"
+    return value
+
+
+def test_receiptless_protected_nightly_has_no_original_dependency(repair, incident):
+    ws, task, _ = incident
+    (task / "kanban.json").unlink()  # An original receipt is neither required nor fabricated.
+    with mock.patch.object(repair, "repair_epics", return_value=([], [])):
+        result = repair.inspect_protected(ws, locator(), query=protected_provider)
+    facts = json.loads(result["selection"])
+    assert facts["scope"] == "protected-run-v2"
+    assert facts["event"] == "schedule" and facts["failures"][0]["jobId"] == 700
+    assert "originalTask" not in facts and "requestId" not in facts
+    assert result["epics"] == []
+
+
+def test_direct_feature_receipt_refuses_without_allocation(repair, incident):
+    ws, task, _ = incident
+    metadata = json.loads((task / "kanban.json").read_text())
+    metadata["remoteCi"]["activeRequests"] = [{"requestId": "incident", "kind": "feature", "state": "failed"}]
+    (task / "kanban.json").write_text(json.dumps(metadata))
+    with pytest.raises(ValueError, match="retired|protected"):
+        repair.inspect_failure(ws, str(task), "incident", query=provider)
+    assert len(list(task.parent.glob("T*"))) == 1
+
+
+def test_unprotected_run_refuses_even_direct_helper(repair, incident):
+    ws, _, _ = incident
+    def unprotected(args):
+        if "/branches?protected=true" in args[1]:
+            return []
+        return protected_provider(args)
+    with pytest.raises(ValueError, match="protected"):
+        repair.inspect_protected(ws, locator(), query=unprotected)

@@ -4,12 +4,10 @@ import { useAppSelector } from "../../../store/hooks";
 import { selectTaskBranchCiResults } from "../../monitoring/state/remoteCiMonitorSelectors";
 import type { CiMonitorRecord } from "../../../shared/monitoring";
 import type { TaskSummary } from "../../../types";
-import { RemoteCiRepairControl } from "./RemoteCiRepairControl";
 import {
   remoteCiRequestGroups,
   remoteCiHistoryGroups,
   remoteCiRequestAttempt,
-  remoteCiHasRepairRun,
 } from "../model/remoteCiPresentation";
 import type { KanbanRemoteCiRequest } from "../../../shared/kanban";
 import { formatKanbanLane, getKanbanGuardrailStatus, type KanbanCard } from "../model/kanbanBoard";
@@ -45,7 +43,6 @@ export type KanbanTaskDetailContentProps = {
   liveCockpitSessionIds?: number[];
   localResumeSessionPath?: string | null;
   ciMonitorRecord?: CiMonitorRecord;
-  onRemoteCiRepair?: import("../../../services/remoteCiRepair").RemoteCiRepairHandler;
   mode?: KanbanTaskDetailContentMode;
   className?: string;
 };
@@ -140,7 +137,6 @@ export function KanbanTaskDetailContent({
   liveCockpitSessionIds,
   localResumeSessionPath = null,
   ciMonitorRecord,
-  onRemoteCiRepair,
   mode = "kanban",
   className,
 }: KanbanTaskDetailContentProps) {
@@ -434,13 +430,6 @@ export function KanbanTaskDetailContent({
                         >
                           Open run
                         </a>
-                      ) : null}
-                      {remoteCiHasRepairRun(request) && onRemoteCiRepair ? (
-                        <RemoteCiRepairControl
-                          task={task}
-                          request={request}
-                          onRepair={onRemoteCiRepair}
-                        />
                       ) : null}
                     </li>
                   );

@@ -77,7 +77,6 @@ export function KanbanBoardPane({
   onResumeDispatcher,
   liveCockpitSessionIds = NO_LIVE_SESSIONS,
   ciMonitorRecordsByTaskPath = {},
-  onRemoteCiRepair,
   onReviewProposal,
   openProposalReviewTaskPaths,
   onFilterToolbarStateChange,
@@ -90,7 +89,6 @@ export function KanbanBoardPane({
   onResumeDispatcher?: ResumeDispatcherHandler;
   liveCockpitSessionIds?: number[];
   ciMonitorRecordsByTaskPath?: Record<string, CiMonitorRecord>;
-  onRemoteCiRepair?: import("../../../services/remoteCiRepair").RemoteCiRepairHandler;
   onReviewProposal?: (task: TaskSummary) => Promise<void> | void;
   openProposalReviewTaskPaths?: ReadonlySet<string>;
   onFilterToolbarStateChange?: (state: KanbanFilterToolbarState | null) => void;
@@ -581,7 +579,6 @@ export function KanbanBoardPane({
             liveCockpitSessionIds={liveCockpitSessionIds}
             localResumeSessionPath={localResumeSessionPathForTask(detailCard.task.path)}
             ciMonitorRecord={ciMonitorRecordsByTaskPath[detailCard.task.path]}
-            onRemoteCiRepair={onRemoteCiRepair}
             onReviewProposal={reviewHandlerForTask(detailCard.task)}
           />
         ) : null}

@@ -1,6 +1,7 @@
 import type {
   BranchHealthSnapshot,
   ProtectedBranchCi,
+  ProtectedRepairRun,
   RemoteCiMonitorSnapshot,
 } from "../../../shared/monitoring";
 import {
@@ -16,7 +17,7 @@ type CurrentCiRow = {
   result: string;
   severity: number;
   checkedAt: string | null;
-  runLinks: Array<{ label: string; url: string }>;
+  runLinks: Array<{ label: string; url: string; repair?: ProtectedRepairRun }>;
 };
 
 export type RemoteCiIndicatorView = {
@@ -67,7 +68,7 @@ function knownRelevant(repo: BranchHealthSnapshot["repositories"][number], time:
 type Outcome = NonNullable<ProtectedBranchCi["outcomes"]>[string];
 
 /** Names and positive parent membership come from outcomes, never URL-derived names. */
-function reportLinks(repository: string, observations: ProtectedBranchCi[]) {
+function reportLinks(repository: string, observations: ProtectedBranchCi[], repositoryId?: number | null) {
   const links = observations.flatMap((row) => {
     const evidence = [...Object.values(row.failures), ...Object.values(row.outcomes ?? {})];
     const parentUrl = (outcome: Outcome) =>
@@ -118,7 +119,19 @@ function reportLinks(repository: string, observations: ProtectedBranchCi[]) {
         outcome.state,
         url,
       ]);
-      return [{ name, url, event, outcome, identity }];
+      const workflow = evidence.find((candidate) =>
+        /^workflow:[1-9][0-9]*$/.test(candidate.scope) &&
+        candidate.runId === outcome.runId && candidate.attempt === outcome.attempt &&
+        candidate.revision === outcome.revision && candidate.path && candidate.name,
+      );
+      const repair: ProtectedRepairRun | undefined = outcome.state === "failed" && repositoryId &&
+        outcome.runId && outcome.attempt && workflow && !row.detached && row.context?.pr == null
+        ? { scope: "protected-run-v2", repository, repositoryId, runId: outcome.runId,
+            attempt: outcome.attempt, headSha: outcome.revision, branch: row.context?.ref ?? row.branch,
+            event, workflowId: Number(workflow.scope.slice("workflow:".length)),
+            workflowPath: workflow.path!, workflowName: workflow.name! }
+        : undefined;
+      return [{ name, url, event, outcome, identity, repair }];
     });
   });
   // Sort before deduplication so insertion order cannot choose a different name.
@@ -140,7 +153,7 @@ function reportLinks(repository: string, observations: ProtectedBranchCi[]) {
         details.push(link.outcome.attempt ? `Attempt ${link.outcome.attempt}` : "Attempt unknown");
       if (peers.some((other) => other.outcome.path !== link.outcome.path))
         details.push(link.outcome.path?.split("/").pop() || "Workflow path unknown");
-      return { label: [link.name, ...details].join(" · "), url: link.url };
+      return { label: [link.name, ...details].join(" · "), url: link.url, repair: link.repair };
     })
     .sort((a, b) => compareName(a.label, b.label) || compareName(a.url, b.url));
 }
@@ -151,6 +164,7 @@ function reportRow(
   observations: ProtectedBranchCi[],
   unavailable: boolean,
   time: ReportTime,
+  repositoryId?: number | null,
 ): CurrentCiRow {
   const failed = observations.some(
     (row) => row.state === "failed" || Object.keys(row.failures).length > 0,
@@ -174,7 +188,7 @@ function reportRow(
       ? [...times].sort((a, b) => a.instant! - b.instant! || compareName(a.value!, b.value!))[0]
           .value!
       : null;
-  const runLinks = reportLinks(repository, observations);
+  const runLinks = reportLinks(repository, observations, repositoryId);
   return {
     repository,
     branch,
@@ -220,7 +234,7 @@ export function describeRemoteCiIndicator({
     );
     if (!groups.size) rows.push(reportRow(repo.repository, null, [], true, time));
     for (const [branch, observations] of groups)
-      rows.push(reportRow(repo.repository, branch, observations, unavailable, time));
+      rows.push(reportRow(repo.repository, branch, observations, unavailable, time, repo.providerId));
   }
   rows.sort(
     (a, b) =>
