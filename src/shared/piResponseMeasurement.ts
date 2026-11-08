@@ -53,8 +53,13 @@ interface PiModelOutput {
   finalizedAttempts: number;
   complete: boolean;
   subtype: "text" | "arguments" | "thinking" | null;
-  /** Absent on older native clients; null when no complete measurable interval exists. */
-  decode?: { basis: "nativeChunks"; tokens: number; elapsedMs: number } | null;
+  /** Absent on older native clients; partial identifies a fresh measured epoch. */
+  decode?: {
+    basis: "nativeChunks";
+    tokens: number;
+    elapsedMs: number;
+    coverage?: "partial";
+  } | null;
 }
 
 export interface PiResponseMeasurement {
@@ -185,9 +190,13 @@ function validModelOutput(m: PiResponseMeasurement): boolean {
       ].includes(key),
     ) &&
     (output.decode == null ||
-      (Object.keys(output.decode).length === 3 &&
+      (Object.keys(output.decode).every((key) =>
+        ["basis", "tokens", "elapsedMs", "coverage"].includes(key),
+      ) &&
+        (output.complete === true
+          ? output.decode.coverage === undefined
+          : output.decode.coverage === "partial") &&
         output.decode.basis === "nativeChunks" &&
-        output.complete === true &&
         Number.isSafeInteger(output.decode.tokens) &&
         output.decode.tokens >= 0 &&
         output.decode.tokens <= output.finalizedTokens + output.activeTokens &&

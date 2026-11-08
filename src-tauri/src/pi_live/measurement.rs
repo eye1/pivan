@@ -19,6 +19,7 @@ pub(super) struct ReceiptMeasurements {
     retries: HashMap<String, u64>,
     retries_without_ordinal: HashSet<String>,
     identity: Option<String>,
+    identified_start: bool,
     tools: HashSet<String>,
     compacting: bool,
     tools_overflowed: bool,
@@ -55,6 +56,7 @@ impl ReceiptMeasurements {
         self.retries.clear();
         self.retries_without_ordinal.clear();
         self.identity = None;
+        self.identified_start = false;
         self.tools.clear();
         self.tools_overflowed = false;
         self.compacting = false;
@@ -72,6 +74,7 @@ impl ReceiptMeasurements {
             "turn_start" if self.tools.is_empty() && !self.compacting && !self.tools_overflowed => {
                 if !matches!(self.measurements.phase(), Phase::Waiting | Phase::Streaming) {
                     self.identity = None;
+                    self.identified_start = false;
                     if self.measurements.phase() == Phase::Idle {
                         self.retries.clear();
                         self.retries_without_ordinal.clear();
@@ -84,8 +87,15 @@ impl ReceiptMeasurements {
                 if id.as_ref().is_some_and(|id| self.finals.contains_key(id)) {
                     return None;
                 }
-                if self.identity.is_none() {
-                    self.identity = id;
+                if self.identity.is_some() && id != self.identity {
+                    self.identified_start = false;
+                    self.measurements.invalidate_model_output();
+                    return Some(self.measurements.snapshot(now));
+                } else {
+                    self.identified_start = id.is_some();
+                    if self.identity.is_none() {
+                        self.identity = id;
+                    }
                 }
                 return None;
             }
@@ -95,11 +105,17 @@ impl ReceiptMeasurements {
                     return None; // known late output cannot belong to this attempt
                 }
                 if self.identity.is_some() && id.is_some() && id != self.identity {
+                    self.identified_start = false;
                     self.measurements.invalidate_model_output();
                     return Some(self.measurements.snapshot(now));
                 }
-                if id.is_none() {
-                    // Keep independent Live/First handling, but missing identity cannot prove decode coverage.
+                let correlated = id.is_some()
+                    || (value.get("message").is_none()
+                        && self.identified_start
+                        && self.identity.is_some());
+                if !correlated {
+                    // Preserve independent Live/First handling without admitting an uncorrelated decode block.
+                    self.identified_start = false;
                     self.measurements.invalidate_model_output();
                 }
                 if self.identity.is_none() {
@@ -123,12 +139,16 @@ impl ReceiptMeasurements {
                         };
                         match kind {
                             "text_start" => {
-                                self.measurements
-                                    .model_start(now, OutputSubtype::Text, index);
+                                if correlated {
+                                    self.measurements
+                                        .model_start(now, OutputSubtype::Text, index);
+                                }
                                 self.measurements.text_start(now, index);
                             }
                             "text_end" => {
-                                self.measurements.model_end(now, OutputSubtype::Text, index);
+                                if correlated {
+                                    self.measurements.model_end(now, OutputSubtype::Text, index);
+                                }
                                 self.measurements.text_end(now, index);
                             }
                             _ => {
@@ -138,13 +158,15 @@ impl ReceiptMeasurements {
                                     return Some(self.measurements.snapshot(now));
                                 };
                                 if let Some(tokenizer) = TOKENIZER.as_ref() {
-                                    self.measurements.model_delta(
-                                        now,
-                                        OutputSubtype::Text,
-                                        index,
-                                        delta,
-                                        |text| tokenizer.encode_ordinary(text).len(),
-                                    );
+                                    if correlated {
+                                        self.measurements.model_delta(
+                                            now,
+                                            OutputSubtype::Text,
+                                            index,
+                                            delta,
+                                            |text| tokenizer.encode_ordinary(text).len(),
+                                        );
+                                    }
                                     self.measurements.text_delta(now, index, delta, |text| {
                                         tokenizer.encode_ordinary(text).len()
                                     });
@@ -172,22 +194,34 @@ impl ReceiptMeasurements {
                         };
                         match kind {
                             "toolcall_start" => {
-                                self.measurements
-                                    .model_start(now, OutputSubtype::Arguments, index)
-                            }
-                            "toolcall_end" => {
-                                self.measurements
-                                    .model_end(now, OutputSubtype::Arguments, index)
-                            }
-                            _ => match (update["delta"].as_str(), TOKENIZER.as_ref()) {
-                                (Some(delta), Some(tokenizer)) => {
-                                    self.measurements.model_delta(
+                                if correlated {
+                                    self.measurements.model_start(
                                         now,
                                         OutputSubtype::Arguments,
                                         index,
-                                        delta,
-                                        |text| tokenizer.encode_ordinary(text).len(),
                                     );
+                                }
+                            }
+                            "toolcall_end" => {
+                                if correlated {
+                                    self.measurements.model_end(
+                                        now,
+                                        OutputSubtype::Arguments,
+                                        index,
+                                    );
+                                }
+                            }
+                            _ => match (update["delta"].as_str(), TOKENIZER.as_ref()) {
+                                (Some(delta), Some(tokenizer)) => {
+                                    if correlated {
+                                        self.measurements.model_delta(
+                                            now,
+                                            OutputSubtype::Arguments,
+                                            index,
+                                            delta,
+                                            |text| tokenizer.encode_ordinary(text).len(),
+                                        );
+                                    }
                                 }
                                 _ => self.measurements.invalidate_model_output(),
                             },
@@ -218,6 +252,11 @@ impl ReceiptMeasurements {
                         .then(|| self.measurements.snapshot(now));
                 }
                 if id.is_none() || id != self.identity {
+                    if matches!(self.measurements.phase(), Phase::Waiting | Phase::Streaming) {
+                        self.identified_start = false;
+                        self.measurements.invalidate_model_output();
+                        return Some(self.measurements.snapshot(now));
+                    }
                     return None;
                 }
                 let successful = matches!(
@@ -247,6 +286,7 @@ impl ReceiptMeasurements {
                     self.finals.insert(id, key);
                 }
                 self.identity = None;
+                self.identified_start = false;
                 if successful {
                     self.retries.clear();
                     self.retries_without_ordinal.clear();
@@ -310,6 +350,7 @@ impl ReceiptMeasurements {
                     text_mentions_provider_rate_limit_error(diagnostic),
                 );
                 self.identity = None;
+                self.identified_start = false;
             }
             "compaction_start" => {
                 self.compacting = true;
@@ -343,6 +384,7 @@ impl ReceiptMeasurements {
                 self.tools_overflowed = false;
                 self.compacting = false;
                 self.identity = None;
+                self.identified_start = false;
             }
             "response"
                 if value["success"] == true
@@ -364,6 +406,117 @@ impl ReceiptMeasurements {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn native_decode_recovers_after_real_cl100k_decrease() {
+        let tokenizer = TOKENIZER.as_ref().unwrap();
+        assert_eq!(tokenizer.encode_ordinary("establis").len(), 3);
+        assert_eq!(tokenizer.encode_ordinary("establish").len(), 1);
+        let mut m = ReceiptMeasurements::new(61);
+        let event = |kind: &str, index: u64, delta: &str| json!({"type":"message_update","message":{"timestamp":42},"assistantMessageEvent":{"type":kind,"contentIndex":index,"delta":delta}});
+        m.observe(&json!({"type":"turn_start"}), 0);
+        m.observe(&event("text_start", 0, ""), 10);
+        m.observe(&event("text_delta", 0, "establis"), 100);
+        m.observe(&event("text_delta", 0, "h"), 200);
+        assert!(m
+            .measurements
+            .current_snapshot(200)
+            .model_output
+            .decode
+            .is_none());
+        m.observe(&event("text_end", 0, ""), 300);
+        m.observe(&event("toolcall_start", 1, ""), 400);
+        let first = "{\"command\":\"one";
+        let full = "{\"command\":\"one two three\"}";
+        m.observe(&event("toolcall_delta", 1, first), 500);
+        m.observe(&event("toolcall_delta", 1, " two three\"}"), 1500);
+        let output = m.measurements.current_snapshot(1500).model_output;
+        assert!(!output.complete);
+        let decode = output.decode.expect("later argument block should recover");
+        let expected =
+            tokenizer.encode_ordinary(full).len() - tokenizer.encode_ordinary(first).len();
+        assert!(expected > 0);
+        assert_eq!((decode.tokens, decode.elapsed_ms), (expected, 1000));
+    }
+
+    #[test]
+    fn native_decode_accepts_rpc_updates_correlated_by_message_start() {
+        let mut m = ReceiptMeasurements::new(60);
+        m.observe(&json!({"type":"turn_start"}), 0);
+        m.observe(
+            &json!({"type":"message_start","message":{"role":"assistant","timestamp":42}}),
+            1,
+        );
+        let event = |kind: &str, text: &str| json!({"type":"message_update","assistantMessageEvent":{"type":kind,"contentIndex":0,"delta":text}});
+        m.observe(&event("text_start", ""), 10);
+        m.observe(&event("text_delta", "one"), 100);
+        m.observe(&event("text_delta", " two three"), 1100);
+        let output = m.measurements.current_snapshot(1100).model_output;
+        let decode = output
+            .decode
+            .expect("supported RPC updates must use the correlated start");
+        assert_eq!((decode.tokens, decode.elapsed_ms), (2, 1000));
+    }
+
+    #[test]
+    fn rpc_omitted_identity_requires_identified_start_and_foreign_update_disarms_it() {
+        let event = |kind: &str, index: u64, delta: &str| json!({"type":"message_update","assistantMessageEvent":{"type":kind,"contentIndex":index,"delta":delta}});
+        let mut m = ReceiptMeasurements::new(62);
+        m.observe(&json!({"type":"turn_start"}), 0);
+        m.observe(&event("text_start", 0, ""), 1);
+        m.observe(&event("text_delta", 0, "one"), 2);
+        m.observe(&event("text_delta", 0, " two"), 3);
+        assert!(m
+            .measurements
+            .current_snapshot(3)
+            .model_output
+            .decode
+            .is_none());
+        m.reset_identity();
+        m.observe(&json!({"type":"turn_start"}), 10);
+        m.observe(
+            &json!({"type":"message_start","message":{"role":"assistant","timestamp":42}}),
+            11,
+        );
+        m.observe(&event("text_start", 0, ""), 12);
+        m.observe(&event("text_delta", 0, "one"), 13);
+        m.observe(&json!({"type":"message_update","message":{"timestamp":99},"assistantMessageEvent":{"type":"text_delta","contentIndex":0,"delta":" foreign"}}), 14);
+        m.observe(&event("text_delta", 0, " two"), 15);
+        assert!(m
+            .measurements
+            .current_snapshot(15)
+            .model_output
+            .decode
+            .is_none());
+    }
+
+    #[test]
+    fn uncorrelated_terminal_publishes_unavailable_instead_of_stale_pair() {
+        let mut m = ReceiptMeasurements::new(63);
+        m.observe(&json!({"type":"turn_start"}), 0);
+        m.observe(
+            &json!({"type":"message_start","message":{"role":"assistant","timestamp":42}}),
+            1,
+        );
+        let event = |kind: &str, delta: &str| json!({"type":"message_update","assistantMessageEvent":{"type":kind,"contentIndex":0,"delta":delta}});
+        m.observe(&event("text_start", ""), 10);
+        m.observe(&event("text_delta", "one"), 20);
+        m.observe(&event("text_delta", " two"), 30);
+        assert!(m
+            .measurements
+            .current_snapshot(30)
+            .model_output
+            .decode
+            .is_some());
+        let s = m
+            .observe(
+                &json!({"type":"message_end","message":{"role":"assistant","stopReason":"stop"}}),
+                40,
+            )
+            .unwrap();
+        assert!(!s.model_output.complete);
+        assert!(s.model_output.decode.is_none());
+    }
 
     #[test]
     fn native_decode_uses_raw_receipts_and_identity_not_preview_or_final_usage() {
@@ -688,7 +841,9 @@ mod tests {
                 .phase,
             Phase::Waiting
         );
-        assert!(m.observe(&json!({"type":"message_end","message":{"role":"assistant","stopReason":"stop","usage":{"output":1000}}}),18000).is_none());
+        let unmatched = m.observe(&json!({"type":"message_end","message":{"role":"assistant","stopReason":"stop","usage":{"output":1000}}}),18000).unwrap();
+        assert!(!unmatched.model_output.complete);
+        assert!(unmatched.model_output.decode.is_none());
         let idle = m.observe(&json!({"type":"agent_settled"}), 19000).unwrap();
         assert_eq!(idle.completed.unwrap().output_tokens, Some(100.0));
     }

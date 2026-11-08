@@ -194,7 +194,12 @@ sealed/current contributions, reusing existing tokenizer results without another
 pass, timer, transcript or IO. Reliably observed failed/cancelled/interrupted output
 can participate. Repeated ends/finals/late usage cannot recount. Missing/malformed
 boundaries or identity, backwards time, incomplete population and declining
-cumulative BPE estimates fail coverage closed. An unchanged trustworthy estimate
+cumulative BPE estimates invalidate the affected decode epoch. Previously accumulated
+pairs are discarded; a later independently matched block may begin a fresh epoch.
+Recovered pairs carry an explicit partial-coverage marker and never claim the whole
+connection was measured. Supported Pi RPC updates omit their message envelope; they
+are correlated only after an identified assistant message start. Missing correlation
+and explicit foreign identities remain unavailable. An unchanged trustworthy estimate
 over a positive interval is known zero and can render `0 tok/s`. Billing, First,
 text-only Live and legacy successful text counters remain independent.
 
@@ -206,8 +211,8 @@ DEV-only `data-output-tokens`, `data-output-receipt-ms` and
 
 No new output fields are persisted. Legacy/restored text-v3/timing-v2 histories
 alone yield `—`, never an old-arithmetic fallback. A validated authoritative
-same-native snapshot can provide the complete new-basis pair independently of a
-frontend timing checkpoint, including on attachment. No transcript rescan,
+same-native snapshot can provide a complete or explicitly partial new-basis pair
+independently of a frontend timing checkpoint, including on attachment. No transcript rescan,
 historical reinterpretation, migration or promise of durable decode history occurs.
 
 The pure measurement owner updates counters/sums at start, terminal, retry and

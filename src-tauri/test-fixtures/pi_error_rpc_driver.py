@@ -134,7 +134,7 @@ def rpc():
             state["active"] = False
             emit({"type": "agent_settled"})
             return
-        if message in {"measurement", "measurement-missing", "measurement-text", "measurement-short", "measurement-interrupt", "measurement-output"}:
+        if message in {"measurement", "measurement-missing", "measurement-text", "measurement-short", "measurement-interrupt", "measurement-output", "measurement-recovery"}:
             # Imported fixture helpers must not create __pycache__ under Tauri's watch root.
             sys.dont_write_bytecode = True
             from pi_measurement_rpc_fixture import run_measurement
