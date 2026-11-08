@@ -7,16 +7,16 @@ Both adapters use the packaged operational implementation and managed tools.
 
 ## Caller and effect inventory
 
-| Production owner                                            | App operation                | Permitted effects / authority                                                                                                                             | Parity coverage                                                   |
-| ----------------------------------------------------------- | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| `prerequisite_ops::check_harness_validation`                | `workspace.validate`         | Read selected workspace; no repair. Readiness owns 10-second deadline and repair guidance.                                                                | Native readiness and app contract tests; core validator tests     |
-| `ci_monitor_ops::run_local_check_command`                   | `workspace.check-and-repair` | Explicit generated-summary repair followed by validation; existing strict-active-progress and local noise policy. Local scheduler/history remain native.  | Native Check tests; generated-progress repair and validator tests |
-| `remote_ci_ops` observation                                 | `remote-ci.observe`          | GitHub reads and Git-private versioned branch-health writes only; finite task results, never historical task-alarm reconciliation, notification delivery, merge/dispatch/finalize/cleanup.                        | Remote CI tests, observation-no-mutation contract                 |
-| `git_ops::run_sync_progress`                                | `summaries.regenerate`       | Generated README/INDEX/epic status only, for explicit epic/task. Native conflict allowlist and marker checks remain upstream.                             | Native sync conflict tests; sync-progress tests                   |
-| `task_created::ready::verified_digest`                      | `task.ready-verify`          | Read minimal consumed target files and return a directory-binding SHA-256 digest; no quality certificate, publication, consent, claim or launch mutation. | Shared verifier/legacy parity and guided-create claim tests       |
-| `dev_process_ops`                                           | `processes.cleanup-safe`     | Existing safe-only process termination policy; explicit mutation intent. Native disabled/missing-workspace/runtime skips and partial errors retained.     | Cleanup parser, safe-only and app contract tests                  |
-| `managed_git_tools`, `runtime_cli_tools`, `harness_runtime` | Already separated            | Managed tool selection, runtime constants and readiness are typed internal contracts, not agent command invocations.                                      | Existing managed-tool/runtime tests                               |
-| Pi startup `task_scratch`, task identity/created protocols  | Already separated            | Embedded pure path/protocol resources; Pi RPC remains independent.                                                                                        | Existing scratch/protocol/package tests                           |
+| Production owner                                            | App operation                | Permitted effects / authority                                                                                                                                                              | Parity coverage                                                   |
+| ----------------------------------------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------- |
+| `prerequisite_ops::check_harness_validation`                | `workspace.validate`         | Read selected workspace; no repair. Readiness owns 10-second deadline and repair guidance.                                                                                                 | Native readiness and app contract tests; core validator tests     |
+| `ci_monitor_ops::run_local_check_command`                   | `workspace.check-and-repair` | Explicit generated-summary repair followed by validation; existing strict-active-progress and local noise policy. Local scheduler/history remain native.                                   | Native Check tests; generated-progress repair and validator tests |
+| `remote_ci_ops` observation                                 | `remote-ci.observe`          | GitHub reads and Git-private versioned branch-health writes only; finite task results, never historical task-alarm reconciliation, notification delivery, merge/dispatch/finalize/cleanup. | Remote CI tests, observation-no-mutation contract                 |
+| `git_ops::run_sync_progress`                                | `summaries.regenerate`       | Generated README/INDEX/epic status only, for explicit epic/task. Native conflict allowlist and marker checks remain upstream.                                                              | Native sync conflict tests; sync-progress tests                   |
+| `task_created::ready::verified_digest`                      | `task.ready-verify`          | Read minimal consumed target files and return a directory-binding SHA-256 digest; no quality certificate, publication, consent, claim or launch mutation.                                  | Shared verifier/legacy parity and guided-create claim tests       |
+| `dev_process_ops`                                           | `processes.cleanup-safe`     | Existing safe-only process termination policy; explicit mutation intent. Native disabled/missing-workspace/runtime skips and partial errors retained.                                      | Cleanup parser, safe-only and app contract tests                  |
+| `managed_git_tools`, `runtime_cli_tools`, `harness_runtime` | Already separated            | Managed tool selection, runtime constants and readiness are typed internal contracts, not agent command invocations.                                                                       | Existing managed-tool/runtime tests                               |
+| Pi startup `task_scratch`, task identity/created protocols  | Already separated            | Embedded pure path/protocol resources; Pi RPC remains independent.                                                                                                                         | Existing scratch/protocol/package tests                           |
 
 Inventory searches cover native `pivan-harness` resolution, private `rh-*.py`
 paths and runtime references. CLI examples in diagnostics and conflict previews
@@ -135,21 +135,34 @@ See [compatibility](monitoring-workflows.md#exact-revocable-unattended-merge-t12
 
 ## Deterministic owning Remote CI Repair (T1545)
 
-Explicit Task Details intent enters native `remote_ci_repair_task`; observation never
-calls it. `remote-ci.repair-inspect` accepts string `taskPath`/`requestId`, has no
-effects and returns current `runId`, positive `attempt`, `headSha`, `scope: run-v1`,
-one literal serialized `selection` snapshot and bounded `failures[]` (`jobId`,
+T1663 prospectively moves explicit repair to each failed protected-run link in Remote
+CI, with operator-chosen active epic. Historical Task Details/feature repair is retired;
+observation never calls the action. `remote-ci.repair-inspect` accepts only string
+`runLocator` (serialized `protected-run-v2` repository/numeric repository ID,
+workflow ID/path/name, event/ref/head/run/positive attempt). It has no effects and
+returns current `runId`, `attempt`, `headSha`, `scope: protected-run-v2`, one literal
+serialized `selection`, candidate `epics`, all active `availableEpics`, and bounded `failures[]` (`jobId`,
 authoritative `name`, `jobUrl`, `conclusion`). All repair-eligible failures, including
 aggregate jobs, are normalized by job ID; successful/skipped jobs are not failures. Catalog
-clone fetch/push identity and provider repository/workflow/run/head/branch/complete
-attempt jobs must agree, with a final current-attempt recheck after pagination.
+declared clone fetch/push identity, exact primary Git root and provider numeric
+repository/workflow/run/event/head/actually protected ref/complete attempt jobs must
+agree. Final current-attempt, repository and protected-tip rechecks follow pagination.
+PR-prefixed events and unprotected feature contexts refuse, including direct calls.
 At most 64 failed jobs and 16,000 serialized snapshot characters are exposed; excess
 refuses the whole snapshot, never truncates. Duplicate labels retain distinct IDs. Missing/nonfailed/unavailable/stale/ambiguous evidence refuses,
 including startup failure without representable jobs. Provider reads reuse the
 bounded query/attempt owner and a 45-second task budget, with no network fallback.
 
-`remote-ci.repair-create` accepts those task/request strings plus the exact bounded
-run-scoped `selection` (at most 16,000 characters) and `action` (`create-only|create-and-start`).
+`remote-ci.repair-create` accepts only string `epicPath`, exact bounded run-scoped
+`selection` (at most 16,000 characters) and `action` (`create-only|create-and-start`).
+The compact UI offers one final Create and start gesture after epic choice. Exactly
+one verified catalog candidate may preselect; zero/multiple require explicit choice.
+A selected active epic outside candidates still needs normal declared clone/provider
+and committed clean primary/main saved-CI setup. No catalog writes/default epic or
+invented original receipt is allowed. The selection's separate `_destinations` map
+binds inspected active epic directories/catalog digests; allocation freshly compares
+the chosen destination and freezes its clone identity. CI=no contradicting that
+base's actual failed run refuses to the setup owner.
 The complete normalized snapshot must match fresh provider facts, including all
 failed job IDs/names/URLs/conclusions; changed failure sets or attempt/head/workflow
 refuse before allocation. No representative job is selected.
@@ -162,14 +175,17 @@ a repair or causal disposition for every originally failed job; one aggregate pa
 cannot establish whole-run repair. Focused-first sufficient validation remains the default.
 No generic template platform, ID allocator, guided origin or new agent CLI is added.
 
-Git-private schema-v1 logical records bind canonical workspace/original directory,
-repository/run/attempt plus the `run-v1` discriminator before allocation exposure.
-New keys are independent of job ordering and cannot reinterpret historical job keys.
-Old records stay observable/reconcilable under their original identity and consent;
-an overlapping retained legacy job repair refuses new run allocation with its
-request/task identity rather than broadening, adopting or migrating it. Concurrent duplicates and
-restart preserve the same task/attempt/commit/owner and never replay allocation or
-unknown publication effects. Results expose `key`, `taskPath`/`taskId`, separate
+Git-private schema-v1 logical records use `protected-run-v2`: canonical workspace
+path/inode, provider repository/name/numeric ID and run/positive attempt/scope only.
+Chosen epic, routing snapshot, original task and job ordering are not key fields.
+Complete sorted failure facts are immutable; a changed same-key inventory refuses.
+Duplicate gestures/parent-job links/different epic choices return the retained owner.
+Historical job/run-v1 algorithms remain unchanged; cross-original/epic owners and
+all different-attempt overlaps conservatively refuse new allocation with retained
+request/task identity. Unknown/incompatible records cannot establish nonoverlap.
+Higher attempt never establishes worker settlement or renewed consent. Concurrent
+duplicates and restart preserve the same task/attempt/commit/owner and never replay
+allocation or unknown publication effects. Results expose `key`, `taskPath`/`taskId`, separate
 `publication.state` (`published|pending|uncertain`), `start.state`, `replayed` and an
 exact `nextAction`. Creation-only is Not started with null scheduler/owner and no
 source allocation; its next action is ordinary Kanban Start, not an inferred worker.
@@ -180,17 +196,21 @@ files cannot restore consent after app restart. That response is not startup: th
 normal dispatcher passes `repairStartKey` in the existing native startup envelope. `remote-ci.repair-start` accepts string `key`,
 `taskPath`, `rpcSessionId`, `sessionPath`; effect `repair-start-commitment` only. Under
 existing native worker/start/resource exclusion, native consumes its live gesture
-once (no retained-file fallback), and the helper verifies the original/current
-controls, published target-directory/readiness digest and normal scheduler/session
-linkage, fsyncs once, then normal native code may spawn. Its result is exact
+once (no retained-file fallback), and the helper freshly verifies protected failure,
+chosen active epic/catalog/clone binding, published target-directory/readiness,
+actual new-owner controls and normal scheduler/session linkage. It fsyncs once,
+then normal native code may spawn. Recovery/change/cancellation after publication
+retains the task and refuses or reconciles Start, never deletes it or falls back.
+Legacy task-bound/feature inspect/create payloads and legacy Start keys refuse new effects. Its result is exact
 `status: committed` plus those three identities, never prompt confirmation. Mixed
 origins refuse; unknown response/spawn retains commitment and cannot replay. The
 existing normal prompt acknowledgment alone promotes lifecycle. No restart queue or
 pending-operation enumeration starts repairs. Old participants reject skew without
 ordinary-session, agent-command or guided-receipt fallback.
 
-Original task lifecycle/controls/failure history and old nonexclusive receipts stay
-unchanged by repair formation/execution; independent observations remain independent.
+No original task is required or synthesized; canonical new-task controls are retained
+rather than inherited from fictional provenance. Historical lifecycle/controls/failure
+history and old nonexclusive receipts remain unchanged; observations stay independent.
 New resource/PR/CI/finalization owners are the new task. This same-user local interface
 is not authentication against arbitrary same-user code, and grants no historical
 adoption, retention effect, install/restart or live repair solely for testing. The

@@ -43,6 +43,7 @@ import { ArtifactBackupIndicator } from "../features/preferences/ui/ArtifactBack
 import { useArtifactBackupStatus } from "../features/preferences/hooks/useArtifactBackupStatus";
 import { MemoryIndicator } from "../features/preferences/ui/MemoryIndicator";
 import { RemoteCiIndicator } from "../features/monitoring/ui/RemoteCiIndicator";
+import { useRemoteCiRepair } from "../app/useRemoteCiRepair";
 import { WorkspaceCiIndicator } from "../features/monitoring/ui/WorkspaceCiIndicator";
 import { selectWorkspaceCiMonitorRecord } from "../features/monitoring/state/ciMonitorSelectors";
 import {
@@ -70,6 +71,7 @@ function selectedMainSurface(kanbanVisible: boolean, tab: OpenTab | null, active
 }
 
 export function EditorArea() {
+  const repairRemoteCi = useRemoteCiRepair();
   const dispatch = useAppDispatch();
   useArtifactBackupStatus();
   const kanban = useEditorKanban();
@@ -490,6 +492,7 @@ export function EditorArea() {
               snapshot={remoteCiMonitorSnapshot}
               inFlight={remoteCiMonitorInFlight}
               lastError={remoteCiMonitorLastError}
+              onRepair={repairRemoteCi}
             />
             <ArtifactBackupIndicator />
             <MemoryIndicator visible={memoryIndicatorVisible} />

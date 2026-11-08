@@ -71,7 +71,7 @@ Urgently restore the complete verified failed Remote CI run attempt and unblock 
 
 ### Phase 1 — Establish ownership and diagnose
 
-- [ ] After explicit normal Start, refresh this packet and controls/Stop/Pause/gates plus routed prerequisites; read the frozen original task's checklist/plan/latest trace as read-only provenance and current safety/no-touch constraints, never as its lifecycle to activate or rewrite.
+- [ ] After explicit normal Start, refresh this packet and controls/Stop/Pause/gates plus routed prerequisites; read the chosen epic's current repository router and safety/no-touch constraints; no originating task receipt exists or is required.
 - [ ] Use explicit task-source-setup for this task and tool-resolved evidence/disposable scratch; verify new ownership and refuse nonexclusive reuse without adoption.
 - [ ] Reverify the exact run/attempt/head and complete failure inventory and save bounded original logs; diagnose across all failures, correlate root causes with safe focused reproduction and record diagnosis or limits.
 
@@ -93,7 +93,7 @@ Urgently restore the complete verified failed Remote CI run attempt and unblock 
 
 Lane/state: Intake / Ready. Next action: explicit normal Start; creation alone starts no worker and allocates no source worktree.
 
-The original task is provenance only. Do not attach new resources to it, rewrite its controls/failure history or adopt old nonexclusive worktrees. Own all new resources and normal completion here. Source delivery grants no install/restart/release or cleanup.
+This is the new ordinary owner for an explicitly selected failed protected run. No original task is invented or required. Do not adopt old nonexclusive resources or rewrite historical failure evidence. Own all new resources and normal completion here. Source delivery grants no install/restart/release or cleanup.
 """)
         (task / "tech-spec.md").write_text(f"""← [checklist](checklist.md) · [plan](plan.md) · [trace](trace.md)
 
@@ -121,7 +121,7 @@ Follow delivery-engineering/SKILL.md#early-smoke-and-stable-head-validation: ear
 
 Apply rh-task/SKILL.md#delivery-before-agent-completion: ordinary agent close requires all agreed delivery PRs confirmed merged and remaining agreed work complete. Only explicit operator acceptance permits this particular unfinished delivery; autonomy, Start, actor attribution and runner acknowledgment are not acceptance. Retain foreground ownership through useful bounded task-ci-wait observations, checked merge and provider confirmation, then normal completion. Progressing timeout alone is not a session-end or approval gate. Unattended merging is retired; post-merge main CI stays asynchronous. Record genuine exceptions, obligations and adverse facts; no runtime finalizer admission or original-task rewrite follows.
 
-Follow AGENTS.md and canonical task/epic/repository workflow. Read the original linked checklist/plan/latest trace as provenance and current constraints only; do not activate or rewrite its lifecycle. Use this task's explicit source setup and own categorized scratch; verify actual ownership before edits, retaining mismatched/nonexclusive resources without upgrades. Use the focused repair and final validation contract above, preserving explicit repository requirements and current human/safety gates. Preserve failed/pending original provider facts; new PR/CI enrollment belongs here. Normal Start owns consent, claim and positive prompt acknowledgment; normal finalization owns only this task. No parallel repair lifecycle or direct-main source bypass.
+Follow AGENTS.md and canonical task/epic/repository workflow. Read the chosen epic's current repository router and constraints. This protected run does not require an original task; never invent provenance or activate a historical lifecycle. Use this task's explicit source setup and own categorized scratch; verify actual ownership before edits, retaining mismatched/nonexclusive resources without upgrades. Use the focused repair and final validation contract above, preserving explicit repository requirements and current human/safety gates. Preserve failed/pending original provider facts; new PR/CI enrollment belongs here. Normal Start owns consent, claim and positive prompt acknowledgment; normal finalization owns only this task. No parallel repair lifecycle or direct-main source bypass.
 
 ## Compatibility and refusal
 
@@ -143,8 +143,6 @@ Provider unavailable/recovered/stale/ambiguous input cannot imply verified curre
         config["repositories"] = [{"name": facts["catalogRepo"], "baseBranch": facts["baseBranch"],
                                    "featureBranch": None, "deployTarget": None, "pullRequests": []}]
         config["handoffNextAction"] = "Explicit normal Start; diagnose all verified failures of this run attempt in this owning task."
-        config["hitlGates"] = facts["hitlGates"]
-        # Gates/action restrictions are inherited, not silently relaxed by repair formation.
-        for key in ("allowedActions", "forbiddenActions", "stopConditions"):
-            config[key] = facts[key]
+        # Preserve canonical new-task controls. A receipt-less run has no original
+        # actor/gates to inherit; normal Start rechecks this owner's actual controls.
         path.write_text(json.dumps(config, indent=2) + "\n")

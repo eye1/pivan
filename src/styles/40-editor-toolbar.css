@@ -525,6 +525,49 @@ button.harness-divergence-indicator--repair:focus-visible {
   gap: 6px;
 }
 
+.remote-ci-run-entry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  min-width: 0;
+}
+
+.remote-ci-repair-action {
+  display: contents;
+}
+
+.remote-ci-repair-picker {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  flex-basis: 100%;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--border-color, #444);
+  border-radius: 4px;
+  min-width: 0;
+}
+
+.remote-ci-repair-picker select {
+  max-width: 100%;
+}
+
+.remote-ci-repair-action button {
+  font: inherit;
+  color: inherit;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-color, #444);
+  border-radius: 4px;
+  padding: 2px 6px;
+  cursor: pointer;
+}
+
+.remote-ci-repair-action button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
 .remote-ci-details a {
   color: #8ab4ff;
   text-decoration: underline;

@@ -1,71 +1,47 @@
 #!/usr/bin/env python3
-"""Exercise the real isolated repair gesture; replace only provider/Pi transport.
-
-Prepare with task_created_rpc_driver.py --prepare ROOT and launch the marked
-workspace with --source-harness --rpc-fixture remote-ci-repair. Never use live data.
-"""
+"""Actual isolated receipt-less protected Repair; substitute provider/Pi transport only."""
 import argparse
 import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 
 REPO = Path(__file__).resolve().parents[1]
-GROUP = '[aria-label="Create owning Remote CI repair task"]'
+sys.path.insert(0, str(REPO / "tools/pivan-harness/tests/fixtures"))
+from remote_ci_repair_app import second_epic
+
+GROUP = ".remote-ci-repair-picker"
+ACTION = '.remote-ci-run-entry button[aria-label="Repair Nightly macOS Validation"]'
 
 
 def verify(root, output):
     ws = root / "scenario/ws"
-    epic = ws / "epics/E9999-test-epic"
-    tasks = sorted(epic.glob("T*"))
-    assert len(tasks) == 3, tasks
-    repair = next(path for path in tasks if path.name.startswith("T0002-"))
+    records = [json.loads(path.read_text()) for path in (ws / ".git/pivan-remote-ci-repairs").glob("*.json")]
+    assert len(records) == 1, records
+    record = records[0]; repair = Path(record["taskPath"])
+    assert record["facts"]["scope"] == "protected-run-v2" and "originalTask" not in record["facts"]
+    assert repair.parent.name == "E8888-second", "explicit destination must own the new task"
+    assert [job["jobId"] for job in record["facts"]["failures"]] == [701, 702, 703]
     config = json.loads((repair / "kanban.json").read_text())
     assert "## Status: 🟡 In progress" in (repair / "checklist.md").read_text()
     assert config["scheduler"]["runState"] == "running"
     workers = [json.loads(line) for line in (root / "implementation.jsonl").read_text().splitlines()]
     assert len(workers) == 1 and str(repair) in workers[0]["prompt"]
-    original = epic / "T0001-original-failure"
+    assert record["start"]["state"] == "uncertain"
+    assert record["start"]["rpcSessionId"] in config["scheduler"]["piSession"]
+    assert record["start"]["sessionPath"] == config["scheduler"]["piSessionPath"]
+    original = ws / "epics/E9999-test-epic/T0001-original-failure"
     before = json.loads((root / "original-before.json").read_text())
-    current = {path.name: path.read_text() for path in original.iterdir()}
-    before_config = json.loads(before.pop("kanban.json"))
-    current_config = json.loads(current.pop("kanban.json"))
-    assert before == current, "original authored packet changed"
-    # Independent app observation may refresh its diagnostic error, never controls,
-    # lifecycle, failed run association or historical receipt bytes. Preserve the delta.
-    old_error = before_config["remoteCi"]["activeRequests"][0]["lastObservation"].pop("error")
-    new_error = current_config["remoteCi"]["activeRequests"][0]["lastObservation"].pop("error")
-    assert before_config == current_config, "original lifecycle/controls/failure history changed"
-    records = [json.loads(path.read_text()) for path in (ws / ".git/pivan-remote-ci-repairs").glob("*.json")]
-    unallocated = [record for record in records if record["taskPath"] is None]
-    assert len(records) == 2 + len(unallocated) and len(unallocated) <= 1
-    if unallocated:
-        assert unallocated[0]["facts"]["attempt"] == 6
-        assert unallocated[0]["start"]["state"] == "not-requested" and not unallocated[0]["result"]
-        assert "main" in unallocated[0]["error"]
-    started = next(record for record in records if record["facts"]["attempt"] == 2)
-    created_only = next(record for record in records if record["facts"]["attempt"] == 3)
-    for record in (started, created_only):
-        assert record["facts"]["scope"] == "run-v1"
-        assert [job["jobId"] for job in record["facts"]["failures"]] == [701, 702, 703]
-        for name in ("plan.md", "tech-spec.md", "trace.md"):
-            content = (Path(record["taskPath"]) / name).read_text()
-            assert all(f'"jobId": {job}' in content for job in (701, 702, 703)), name
-        assert "each originally failed job" in (Path(record["taskPath"]) / "tech-spec.md").read_text()
-    assert created_only["start"]["state"] == "not-requested"
-    untouched = Path(created_only["taskPath"])
-    assert "## Status: 🟡 Not started" in (untouched / "checklist.md").read_text()
-    assert json.loads((untouched / "kanban.json").read_text())["scheduler"] is None
-    assert started["start"]["state"] == "uncertain"
-    assert started["start"]["rpcSessionId"] in config["scheduler"]["piSession"]
-    assert started["start"]["sessionPath"] == config["scheduler"]["piSessionPath"]
-    proof = {"result": "passed", "taskPath": str(repair), "failedJobs": [701, 702, 703], "attempt": 2,
-        "workerCount": 1, "lifecycle": "In progress", "originalAuthoredBytesControlsAndHistoryUnchanged": True,
-        "independentObserverDiagnostic": {"before": old_error, "after": new_error},
-        "normalScheduler": config["scheduler"], "publication": started["result"]["publication"],
-        "nativeCommitment": started["start"], "createOnlyTask": str(untouched),
-        "uncertainAllocationRequest": unallocated[0]["key"] if unallocated else None,
-        "limits": "Synthetic provider/Pi only. Actual native/helper/Git publication/normal Start and positive prompt acknowledgment; no live repair, GitHub or disposal."}
+    assert {path.name: path.read_text() for path in original.iterdir()} == before
+    assert json.loads(before["kanban.json"])["remoteCi"] == {"activeRequests": [], "runHistory": []}
+    for name in ("plan.md", "tech-spec.md", "trace.md"):
+        content = (repair / name).read_text()
+        assert all(f'"jobId": {job}' in content for job in (701, 702, 703)) and '"originalTask"' not in content
+    proof = {"result": "passed", "taskPath": str(repair), "requestKey": record["key"], "failedJobs": [701, 702, 703],
+        "workerCount": 1, "lifecycle": "In progress", "receiptlessOriginalUnchanged": True,
+        "normalScheduler": config["scheduler"], "publication": record["result"]["publication"], "nativeCommitment": record["start"],
+        "limits": "Synthetic provider/Pi, actual monitor/helper/catalog/Git publication/native normal Start and positive prompt ACK. No live GitHub/Pi, trusted OS input, native clipboard or installed adoption."}
     output.write_text(json.dumps(proof, indent=2) + "\n")
     return proof
 
@@ -76,10 +52,10 @@ def main():
     parser.add_argument("--evidence", required=True, type=Path)
     parser.add_argument("--bridge-port", required=True, type=int)
     parser.add_argument("--verify-only", action="store_true")
-    args = parser.parse_args()
-    root = args.root.resolve(strict=True)
-    assert (root / "scenario/ws/AGENTS.md").read_text() == "# Disposable task-created smoke workspace\n"
+    args = parser.parse_args(); root = args.root.resolve(strict=True); ws = root / "scenario/ws"
+    assert (ws / "AGENTS.md").read_text() == "# Disposable task-created smoke workspace\n"
     args.evidence.mkdir(parents=True, exist_ok=True)
+    screenshots = args.evidence.parent / "screenshots" / args.evidence.name; screenshots.mkdir(parents=True, exist_ok=True)
     env = {**os.environ, "PIVAN_DEV_BRIDGE_PORT": str(args.bridge_port)}
     def bridge(*arguments):
         result = subprocess.run([str(REPO / "scripts/dev_bridge.sh"), *arguments], env=env, text=True, capture_output=True, timeout=45)
@@ -87,84 +63,74 @@ def main():
             log.write(json.dumps({"command": arguments[0], "exitCode": result.returncode, "stdout": result.stdout, "stderr": result.stderr}) + "\n")
         assert result.returncode == 0, (arguments[0], result.stdout[-1200:], result.stderr[-1200:])
         return json.loads(result.stdout)
+    def capture(name): bridge("capture-self", str(screenshots / (name + ".png")))
+    def commit(message):
+        subprocess.run(["git", "-C", str(ws), "add", "--", "epics"], check=True, capture_output=True)
+        subprocess.run(["git", "-C", str(ws), "commit", "-m", message], check=True, capture_output=True)
+        subprocess.run(["git", "-C", str(ws), "push", "origin", "HEAD:main"], check=True, capture_output=True)
+    def inspect():
+        bridge("focus-selector", ".workspace-ci-indicator--remote")
+        bridge("focus-selector", ACTION)
+        bridge("click-selector", ACTION)
+        bridge("wait-for-selector", GROUP + " select", "15000")
+        bridge("focus-selector", GROUP + " select")
     about = bridge("get-about-info")["result"]["about"]
-    assert Path(about["workspaceRoot"]) == root / "scenario/ws" and about["buildMode"] == "development"
+    assert Path(about["workspaceRoot"]) == ws and about["buildMode"] == "development"
     (args.evidence / "about.json").write_text(json.dumps(about, indent=2) + "\n")
     if not args.verify_only:
-        bridge("click-selector", '[aria-label="Open Kanban board"]')
-        bridge("click-selector", '[aria-label="Filters"]')
-        bridge("set-input-value", 'select[aria-label="Task age"]', "all")
-        bridge("click-selector", '[aria-label="Done lane"] .kanban-card-main')
-        bridge("click-selector", GROUP + " button")
-        bridge("wait-for-text", "Whole run · 3 failed jobs", "15000", GROUP)
+        bridge("focus-selector", ".workspace-ci-indicator--remote")
+        bridge("wait-for-text", "Nightly macOS Validation — Failed", "15000", ".remote-ci-details")
+        bridge("assert-text", "CI — Passed", ".remote-ci-details")
+        # Local Check intentionally has no visible badge without a reportable result.
+        # Its independent owner is unchanged and covered by the adjacent connected tests.
+        report = bridge("raw", json.dumps({"type": "protected-report-smoke", "expectedInstance": about["devInstanceId"]}))
+        (args.evidence / "report-copy.json").write_text(json.dumps(report, indent=2) + "\n")
+        inspect(); capture("single-epic")
         bridge("click-selector", GROUP + ' [data-repair-action="cancel"]')
-        assert len(list((root / "scenario/ws/epics/E9999-test-epic").glob("T*"))) == 1
         assert not (root / "implementation.jsonl").exists()
-        bridge("click-selector", GROUP + " button")
-        bridge("wait-for-text", "Whole run · 3 failed jobs", "15000", GROUP)
-        bridge("click-selector", GROUP + " [aria-expanded]")
-        bridge("assert-text", "Tests · job 701", GROUP)
-        bridge("assert-text", "Tests · job 702", GROUP)
-        bridge("assert-text", "Required CI · job 703", GROUP)
-        bridge("capture-self", str(args.evidence / "whole-run.png"), GROUP)
+        assert len(list((ws / "epics/E9999-test-epic").glob("T*"))) == 1
+        # Explicit multiple/zero routing, using only this fixture's reviewed local bare origin.
+        original_epic = ws / "epics/E9999-test-epic"; second = second_epic(ws)
+        catalog = (original_epic / "repos.md").read_text()
+        commit("Fixture second explicit destination")
+        inspect(); capture("multiple-epics")
+        bridge("click-selector", GROUP + ' [data-repair-action="cancel"]')
+        for epic in (original_epic, second): (epic / "repos.md").write_text("# Missing fixture setup\n")
+        commit("Fixture explicit setup refusal")
+        inspect(); capture("zero-candidates")
+        bridge("set-input-value", GROUP + " select", str(second))
         bridge("click-selector", GROUP + ' [data-repair-action="create-and-start"]')
-        bridge("wait-for-text", "Start: confirmed", "30000", GROUP)
-        bridge("capture-self", str(args.evidence / "confirmed.png"), GROUP)
-        bridge("click-selector", '[aria-label="Close Kanban detail"]')
-        bridge("click-selector", '[aria-label="Done lane"] .kanban-card-main')
-        bridge("click-selector", GROUP + " button")
-        bridge("wait-for-text", "Whole run · 3 failed jobs", "15000", GROUP)
+        bridge("wait-for-text", "setup", "15000", GROUP); capture("setup-refusal")
+        bridge("click-selector", GROUP + ' [data-repair-action="cancel"]')
+        for epic in (original_epic, second): (epic / "repos.md").write_text(catalog)
+        commit("Fixture restore explicit setup")
+        inspect(); bridge("set-input-value", GROUP + " select", str(second))
+        bridge("raw", json.dumps({"type": "set-window-bounds", "width": 1100, "height": 1000}))
+        capture("constrained-picker")
+        bridge("scroll-selector", ".status-details-text", "10000")
+        capture("constrained-picker-scrolled")
         bridge("click-selector", GROUP + ' [data-repair-action="create-and-start"]')
-        bridge("wait-for-text", "Start: uncertain", "15000", GROUP)
-        bridge("capture-self", str(args.evidence / "replay.png"), GROUP)
-        provider = root / "provider.json"
-        original_provider = provider.read_bytes()
-        external = json.loads(original_provider)
-        external["attempt"] = 3  # A distinct run attempt, never another job of the same run.
-        provider.write_text(json.dumps(external))
-        bridge("click-selector", '[aria-label="Close Kanban detail"]')
-        bridge("click-selector", '[aria-label="Done lane"] .kanban-card-main')
-        bridge("click-selector", GROUP + " button")
-        bridge("wait-for-text", "Whole run · 3 failed jobs", "15000", GROUP)
-        bridge("click-selector", GROUP + ' [data-repair-action="create-only"]')
-        bridge("wait-for-text", "Start: not-requested", "15000", GROUP)
-        bridge("capture-self", str(args.evidence / "create-only.png"), GROUP)
+        bridge("wait-for-text", "confirmed", "30000", GROUP); capture("confirmed")
+        bridge("click-selector", GROUP + ' [data-repair-action="cancel"]')
+        inspect(); bridge("set-input-value", GROUP + " select", str(original_epic))
+        bridge("click-selector", GROUP + ' [data-repair-action="create-and-start"]')
+        bridge("wait-for-text", "uncertain", "15000", GROUP); capture("duplicate-retained")
+        bridge("click-selector", GROUP + ' [data-repair-action="cancel"]')
+        provider = root / "provider.json"; original_provider = provider.read_bytes()
         try:
-            external = json.loads(original_provider)
-            external["attempt"] = 4
-            provider.write_text(json.dumps(external))
-            bridge("click-selector", '[aria-label="Close Kanban detail"]')
-            bridge("click-selector", '[aria-label="Done lane"] .kanban-card-main')
-            bridge("click-selector", GROUP + " button")
-            bridge("wait-for-text", "Whole run · 3 failed jobs", "15000", GROUP)
-            external["attempt"] = 5
-            provider.write_text(json.dumps(external))
-            bridge("click-selector", GROUP + ' [data-repair-action="create-and-start"]')
-            bridge("wait-for-text", "selected failure changed or is stale", "15000", GROUP)
-            bridge("capture-self", str(args.evidence / "stale-refusal.png"), GROUP)
-        finally:
-            provider.write_bytes(original_provider)
-        # Real canonical wrong-primary refusal before allocation: no mock writer,
-        # receipt patch or alternate launch. Only this disposable fixture is switched.
-        external["attempt"] = 6
-        provider.write_text(json.dumps(external))
-        workspace = root / "scenario/ws"
-        try:
+            changed = json.loads(original_provider); changed["attempt"] = 3; provider.write_text(json.dumps(changed))
+            bridge("click-selector", ACTION)
+            bridge("wait-for-text", "changed", "15000", GROUP); capture("stale-attempt")
             bridge("click-selector", GROUP + ' [data-repair-action="cancel"]')
-            bridge("click-selector", GROUP + " button")
-            bridge("wait-for-text", "Whole run · 3 failed jobs", "15000", GROUP)
-            subprocess.run(["git", "-C", str(workspace), "switch", "-c", "fixture-unsafe-publication"], check=True, capture_output=True)
-            bridge("click-selector", GROUP + ' [data-repair-action="create-only"]')
-            bridge("wait-for-text", "Publication: uncertain", "15000", GROUP)
-            records = [json.loads(path.read_text()) for path in (workspace / ".git/pivan-remote-ci-repairs").glob("*.json")]
-            pending = next(record for record in records if record["taskPath"] is None)
-            bridge("assert-text", "Request: " + pending["key"], GROUP)
-            bridge("capture-self", str(args.evidence / "uncertain-allocation.png"), GROUP)
+            changed = json.loads(original_provider); changed["conclusion"] = "success"; provider.write_text(json.dumps(changed))
+            bridge("click-selector", ACTION)
+            bridge("wait-for-text", "recovered", "15000", GROUP)
+            bridge("scroll-selector", ".status-details-text", "10000")
+            capture("recovered-refusal")
         finally:
-            subprocess.run(["git", "-C", str(workspace), "switch", "main"], check=True, capture_output=True)
             provider.write_bytes(original_provider)
     proof = verify(root, args.evidence / "proof.json")
-    print(json.dumps({key: proof[key] for key in ("result", "taskPath", "workerCount", "failedJobs", "lifecycle", "limits")}, indent=2))
+    print(json.dumps({key: proof[key] for key in ("result", "taskPath", "workerCount", "failedJobs", "limits")}, indent=2))
 
 
 if __name__ == "__main__":

@@ -491,6 +491,36 @@ else:
         self.assertNotIn('security', config['app'])
         self.assertNotIn('capabilities', config)
 
+    def assert_process_not_running(self, pid):
+        # kill(pid, 0) also sees Linux orphan zombies, which cannot execute or
+        # retain endpoints. Inspect the exact PID independently of cleanup code.
+        observed = subprocess.run(['/bin/ps', '-p', str(pid), '-o', 'stat='], text=True, capture_output=True)
+        state = observed.stdout.strip()
+        if observed.returncode == 1 and not state and not observed.stderr.strip():
+            return
+        self.assertEqual(observed.returncode, 0, observed.stderr)
+        self.assertEqual(observed.stderr.strip(), '')
+        self.assertTrue(state.startswith('Z') and len(state.split()) == 1,
+                        f'owned PID {pid} is still live or has unknown state: {state!r}')
+
+    def test_stopped_process_assertion_refuses_live_and_unknown_states(self):
+        with self.assertRaises(AssertionError):
+            self.assert_process_not_running(os.getpid())
+        cases = ((1, '', '', True), (0, 'Z+', '', True),
+                 (0, 'S', '', False), (0, '', '', False),
+                 (1, 'Z', '', False), (1, '', 'denied', False),
+                 (2, '', 'unknown', False), (0, 'Z', 'warning', False),
+                 (0, 'Z S', '', False))
+        for code, output, error, stopped in cases:
+            with self.subTest(code=code, output=output, error=error):
+                observed = subprocess.CompletedProcess([], code, output, error)
+                with patch.object(subprocess, 'run', return_value=observed):
+                    if stopped:
+                        self.assert_process_not_running(12345)
+                    else:
+                        with self.assertRaises(AssertionError):
+                            self.assert_process_not_running(12345)
+
     def test_isolated_environment_selection_alias_and_owned_cleanup(self):
         alias = self.root / "scratch alias"
         alias.symlink_to(self.scratch, target_is_directory=True)
@@ -517,7 +547,7 @@ else:
         self.assertFalse((self.home / 'hook-ran').exists())
         self.assertEqual(self.invoke('stop', '--run-dir', str(run)).returncode, 0)
         self.assertEqual(launcher.read_receipt(run)['status'], 'stopped')
-        with self.assertRaises(ProcessLookupError): os.kill(receipt['appPid'], 0)
+        self.assert_process_not_running(receipt['appPid'])
         self.assertTrue((run / 'about.json').is_file())
 
     def test_ipv6_only_ephemeral_collision_selects_another_fixture_port(self):

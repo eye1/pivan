@@ -1397,6 +1397,12 @@ Existing command/event bodies, resource/lock lifetimes and managed-state setup
 are preserved; the original connected transport tests moved without changing
 assertions. This is not a protocol version, UI-intent or persistence change.
 
+T1663 subsequently adds only optional `run_locator` and `epic_path` arguments to
+the existing `remote_ci_repair_task` command. Its strict registration/argument
+snapshot is intentionally updated for that approved protected-run boundary;
+old task-bound inputs refuse new effects. All other command entries and the
+strict equality guard remain unchanged.
+
 The final Git-sync investigation starts at `lib.rs` registration, then
 `transport::sync_workspace_on_pi_start` → native `git_ops` admission → application
 `git_sync::execution` and domain paths. Unsafe local-ahead refusal can be explained

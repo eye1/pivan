@@ -1,0 +1,184 @@
+"""Repair-local protected-run admission and explicit active-epic catalog binding.
+
+No observation, catalog write, guided provenance or worker authority is produced.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+
+import remote_ci_attempts as attempts
+from branch_health_provider import Provider, repository_name
+from branch_health_references import read_file, names, FLAGS
+from repo_ci_expectations import FENCE, parse, git
+
+SCOPE = "protected-run-v2"
+FIELDS = {"scope", "repository", "repositoryId", "runId", "attempt", "headSha", "branch",
+          "event", "workflowId", "workflowPath", "workflowName"}
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def identity(path):
+    info = path.stat()
+    return [info.st_dev, info.st_ino]
+
+
+def text(path):
+    descriptor = os.open(path.parent, FLAGS)
+    try:
+        return read_file(descriptor, path.name)
+    finally:
+        os.close(descriptor)
+
+
+def selected(raw):
+    require(isinstance(raw, str) and 0 < len(raw) <= 16000, "invalid bounded protected run selection")
+    value = json.loads(raw)
+    require(isinstance(value, dict) and set(value) == FIELDS and value["scope"] == SCOPE,
+            "task-bound/feature repair is retired; select an exact failed protected run")
+    require(all(type(value[key]) is int and value[key] > 0
+                for key in ("repositoryId", "runId", "attempt", "workflowId")), "positive protected run identities required")
+    require(value["repository"] == repository_name(value["repository"])
+            and isinstance(value["headSha"], str) and re.fullmatch(r"[a-f0-9]{40}", value["headSha"])
+            and all(isinstance(value[key], str) and value[key] for key in ("branch", "event", "workflowPath", "workflowName"))
+            and re.fullmatch(r"[a-z][a-z0-9_]*", value["event"])
+            and not value["event"].startswith("pull_request")
+            and value["workflowPath"].startswith(".github/workflows/"), "invalid protected run identity/event")
+    return value
+
+
+def inspect(workspace, raw, *, query):
+    locator = selected(raw)
+    require(workspace.resolve(strict=True) == workspace, "selected workspace directory is redirected")
+    before = identity(workspace)
+    provider = Provider(query=lambda endpoint: query(["api", endpoint]))
+    repo = locator["repository"]
+    numeric, canonical = provider.repository(repo, locator["repositoryId"])
+    require(canonical == repo and numeric == locator["repositoryId"], "provider repository identity changed")
+    require(locator["branch"] in provider.protected_branches(repo), "selected run ref is not currently protected")
+    provider.tip(repo, locator["branch"])
+    prefix = f"repos/{repo}"
+    endpoint = f"{prefix}/actions/runs/{locator['runId']}"
+    run = query(["api", endpoint])
+    def verify(run):
+        require(isinstance(run, dict), "protected run provider response unavailable")
+        mapping = {"id": "runId", "run_attempt": "attempt", "head_sha": "headSha", "head_branch": "branch",
+                   "event": "event", "workflow_id": "workflowId", "path": "workflowPath", "name": "workflowName"}
+        require(all(type(run.get(key)) is type(locator[field]) and run.get(key) == locator[field]
+                    for key, field in mapping.items())
+                and (run.get("repository") or {}).get("full_name", "").lower() == repo
+                and run.get("html_url") == f"https://github.com/{repo}/actions/runs/{locator['runId']}"
+                and run.get("status") == "completed"
+                and run.get("conclusion") in {"failure", "timed_out", "action_required"},
+                "protected run changed, recovered or is not a complete failed current attempt")
+    verify(run)
+    workflow = query(["api", f"{prefix}/actions/workflows/{locator['workflowId']}"])
+    require(isinstance(workflow, dict) and type(workflow.get("id")) is int
+            and workflow["id"] == locator["workflowId"] and workflow.get("path") == locator["workflowPath"]
+            and workflow.get("name") == locator["workflowName"], "provider workflow identity changed")
+    owner, name = repo.split("/")
+    jobs = attempts.jobs(query, {"owner": owner, "name": name}, run)
+    verify(query(["api", endpoint]))  # Rerun/recovery while paginating invalidates the whole snapshot.
+    require(provider.repository(repo, numeric) == (numeric, repo), "provider repository changed during inspection")
+    provider.tip(repo, locator["branch"])  # Protection removal during job acquisition also refuses.
+    failures = [{"jobId": int(job["detailsUrl"].rsplit("/", 1)[1]), "name": job["name"],
+                 "jobUrl": job["detailsUrl"], "conclusion": job["conclusion"]}
+                for job in jobs if job["conclusion"] in {"failure", "timed_out", "action_required"}]
+    require(0 < len(failures) <= 64 and all(isinstance(job["name"], str) and len(job["name"]) <= 512 for job in failures),
+            "complete protected failure inventory unavailable or exceeds bounded limits")
+    facts = {**locator, "workspace": str(workspace), "workspaceIdentity": before,
+             "failures": sorted(failures, key=lambda job: job["jobId"])}
+    require(identity(workspace) == before, "selected workspace directory changed during inspection")
+    require(len(json.dumps(facts, sort_keys=True)) <= 16000, "whole-run snapshot exceeds bounded evidence limits")
+    return facts
+
+
+def active_epic(workspace, raw):
+    epic = Path(raw)
+    require(epic.is_absolute() and epic.parent == workspace / "epics"
+            and re.fullmatch(r"E[0-9]{4}-[A-Za-z0-9_-]+", epic.name)
+            and epic.resolve(strict=True) == epic and epic.is_dir(), "choose a canonical selected-workspace epic")
+    status = re.findall(r"^\*\*Status:\*\*[ \t]*(.+)$", text(epic / "epic.md"), re.M)
+    require(len(status) == 1 and re.fullmatch(r"(?:🔵 Active(?: — .+)?|🟡 (?:Not started|In progress))", status[0]),
+            "chosen epic is not canonically active")
+    return epic
+
+
+def bind_epic(workspace, raw, repository, module):
+    """Require declared logical identity, reviewed saved setup and exact clone origin."""
+    epic = active_epic(workspace, raw)
+    catalog = epic / "repos.md"
+    body = text(catalog)
+    relative = catalog.relative_to(workspace).as_posix()
+    require((workspace / ".git").is_dir() and not (workspace / ".git").is_symlink()
+            and not git(workspace, "status", "--porcelain", "--", relative)
+            and git(workspace, "symbolic-ref", "--quiet", "HEAD") == "refs/heads/main"
+            and git(workspace, "show", "HEAD:" + relative) == body.rstrip("\n"),
+            "chosen epic catalog must be committed clean primary/main setup")
+    blocks = FENCE.findall(body)
+    require(len(blocks) == 1, "chosen epic requires explicit saved repository/base CI setup")
+    records = json.loads(blocks[0])["repositories"]
+    matches = [row for row in records if row.get("repository", "").lower() == repository]
+    require(len(matches) == 1, "chosen epic repository/base binding is absent or ambiguous; configure normal source setup")
+    base = matches[0]["base"]
+    setup = parse(body, repository, base)
+    sys_path = str(Path(__file__).resolve().parent.parent)
+    import sys
+    if sys_path not in sys.path:
+        sys.path.insert(0, sys_path)
+    from repository_paths import repository_path
+    from task_retention_branches import provider_repository
+    publisher = module("rh-create-task-stub")
+    candidates = []
+    for name in module("rh-task-source-setup").repos_from_catalog(epic):
+        primary = repository_path(name)
+        if (not primary.is_dir() or primary.resolve() != primary or not (primary / ".git").is_dir()
+                or (primary / ".git").is_symlink()):
+            continue
+        root = publisher.run(["git", "-C", str(primary), "rev-parse", "--show-toplevel"]).stdout.strip()
+        if root != str(primary):
+            continue
+        origins = publisher.run(["git", "-C", str(primary), "remote", "get-url", "--all", "origin"]).stdout.splitlines()
+        pushes = publisher.run(["git", "-C", str(primary), "remote", "get-url", "--push", "--all", "origin"]).stdout.splitlines()
+        if len(origins) == 1 and origins == pushes and provider_repository(origins[0]) == repository:
+            candidates.append((name, primary))
+    require(len(candidates) == 1, "chosen epic declared clone/provider binding is missing or ambiguous; configure source setup")
+    name, primary = candidates[0]
+    return {"epicPath": str(epic), "epicIdentity": identity(epic), "catalogRepo": name, "baseBranch": base,
+            "catalogDigest": hashlib.sha256(body.encode()).hexdigest(), "hostedCi": setup["hostedCi"],
+            "clonePath": str(primary), "cloneIdentity": identity(primary)}
+
+
+def epics(workspace, repository, module):
+    descriptor = os.open(workspace / "epics", FLAGS)
+    try:
+        entries = names(descriptor, r"E[0-9]{4}-[A-Za-z0-9_-]+")
+    finally:
+        os.close(descriptor)
+    candidates, available = [], []
+    for name in entries:
+        epic = workspace / "epics" / name
+        try:
+            active_epic(workspace, str(epic))
+        except ValueError as error:
+            if str(error) == "chosen epic is not canonically active":
+                continue
+            raise
+        catalog = epic / "repos.md"
+        digest = hashlib.sha256(text(catalog).encode()).hexdigest() if catalog.exists() else None
+        available.append({"path": str(epic), "label": name, "identity": identity(epic), "catalogDigest": digest})
+        # Missing setup is not permission to invent a binding or default epic.
+        # Keep the explicit choice available so final admission returns actionable setup refusal.
+        try:
+            bind_epic(workspace, str(epic), repository, module)
+        except (ValueError, RuntimeError, OSError, KeyError):
+            continue
+        candidates.append({"path": str(epic), "label": name})
+    return candidates, available

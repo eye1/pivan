@@ -53,7 +53,6 @@
         "src/features/kanban/ui/KanbanTaskDetailContent.tsx",
         "src/features/kanban/ui/KanbanVelocityDialog.tsx",
         "src/features/kanban/ui/TaskResourceSection.tsx",
-        "src/features/kanban/ui/RemoteCiRepairControl.tsx",
         "src/features/kanban/ui/kanbanBoardUi.ts",
         "src/styles/100-kanban.css"
       ]
@@ -392,6 +391,7 @@
         "src/features/monitoring/state/remoteCiMonitorSelectors.ts",
         "src/features/monitoring/state/remoteCiMonitorSlice.ts",
         "src/features/monitoring/ui/RemoteCiIndicator.tsx",
+        "src/features/monitoring/ui/RemoteCiRepairAction.tsx",
         "src/features/monitoring/ui/WorkspaceCiIndicator.tsx"
       ]
     },
@@ -434,6 +434,7 @@
         "src/App.css",
         "src/App.tsx",
         "src/app/EditorKanban.tsx",
+        "src/app/useRemoteCiRepair.ts",
         "src/app/frontendRecovery.ts",
         "src/app/recoveryIdentity.ts",
         "src/app/hooks/useEditorKanban.ts",

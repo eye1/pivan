@@ -14,7 +14,6 @@ export function KanbanDetailRail({
   liveCockpitSessionIds,
   localResumeSessionPath,
   ciMonitorRecord,
-  onRemoteCiRepair,
   onReviewProposal,
 }: {
   card: KanbanCard;
@@ -27,7 +26,6 @@ export function KanbanDetailRail({
   liveCockpitSessionIds?: number[];
   localResumeSessionPath?: string | null;
   ciMonitorRecord?: CiMonitorRecord;
-  onRemoteCiRepair?: import("../../../services/remoteCiRepair").RemoteCiRepairHandler;
   onReviewProposal?: (task: TaskSummary) => void;
 }) {
   const task = card.task;
@@ -62,7 +60,6 @@ export function KanbanDetailRail({
         liveCockpitSessionIds={liveCockpitSessionIds}
         localResumeSessionPath={localResumeSessionPath}
         ciMonitorRecord={ciMonitorRecord}
-        onRemoteCiRepair={onRemoteCiRepair}
         onReviewProposal={onReviewProposal}
       />
     </aside>

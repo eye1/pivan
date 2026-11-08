@@ -99,10 +99,10 @@ def test_independent_adapter_preserves_structured_domain_results(tmp_path, opera
         payload = {"requestPath": str(root / "pending-request.json"), "origin": "native-fixture"}
     if operation == "remote-ci.repair-start":
         payload = {"taskPath": str(task), "key": "a" * 64, "rpcSessionId": "exact", "sessionPath": str(root / "worker.jsonl")}
-    if operation in ("remote-ci.repair-inspect", "remote-ci.repair-create"):
-        payload = {"taskPath": str(task), "requestId": "selected"}
-        if operation == "remote-ci.repair-create":
-            payload.update(selection="exact-failed-job", action="create-only")
+    if operation == "remote-ci.repair-inspect":
+        payload = {"runLocator": "exact-protected-run"}
+    if operation == "remote-ci.repair-create":
+        payload = {"epicPath": str(epic), "selection": "exact-complete-protected-run", "action": "create-only"}
     if operation == "retention.sweep":
         payload = {"parentPid": str(os.getppid())}
     if operation.startswith("source-worktree."):
@@ -117,6 +117,17 @@ def test_independent_adapter_preserves_structured_domain_results(tmp_path, opera
     assert result["ok"] and result["result"] == domain_result
     assert result["effects"] == effects
     assert execute.call_args.args == (operation, root, payload)
+
+
+@pytest.mark.parametrize("operation", ["remote-ci.repair-inspect", "remote-ci.repair-create"])
+def test_retired_task_bound_repair_shape_refuses_before_dispatch(tmp_path, operation):
+    root = workspace(tmp_path)
+    payload = {"taskPath": str(root / "epics/E0001-demo/T0001-old"), "requestId": "feature"}
+    if operation.endswith("create"):
+        payload.update(selection="legacy-feature", action="create-and-start")
+    with patch.object(app, "execute", side_effect=AssertionError("must not dispatch")):
+        result = app.respond(request(root, operation, payload), "test")
+    assert result["ok"] is False and result["effects"] == []
 
 
 @pytest.mark.parametrize("confirmation", [None, "yes", "force", True])

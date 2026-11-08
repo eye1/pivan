@@ -1,8 +1,3 @@
-import { useEffect, useRef } from "react";
-import { useStore } from "react-redux";
-import type { RootState } from "../store/store";
-import { scanCurrentWorkspace } from "../services/workspace";
-import { createRemoteCiRepair, type RemoteCiRepairHandler } from "../services/remoteCiRepair";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import { openTaskArtifactForTask } from "../features/editor/commands";
 import { userTabActivated } from "../features/editor/state/tabsSlice";
@@ -41,72 +36,6 @@ export function EditorKanbanBoard({
 }) {
   const dispatch = useAppDispatch();
   const workspace = useAppSelector((state) => state.workspace.summary);
-  const store = useStore<RootState>();
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
-
-  const repairDispatcher: RemoteCiRepairHandler = async (original, request, selection, action) => {
-    const root = store.getState().workspace.summary?.root;
-    if (!root || !original.path.startsWith(`${root}/epics/`))
-      throw new Error("Repair workspace changed.");
-    const result = await createRemoteCiRepair(original.path, request.requestId, selection, action);
-    if (result.start.state !== "authorized") return result;
-    // Native has consumed exactly this explicit gesture. No replay after disposal,
-    // workspace replacement, pending publication or uncertain ordinary Start.
-    try {
-      const fresh = await scanCurrentWorkspace();
-      if (
-        !mounted.current ||
-        fresh.root !== root ||
-        store.getState().workspace.summary?.root !== root
-      ) {
-        return {
-          ...result,
-          start: {
-            state: "refused",
-            message:
-              "Created task retained; view/workspace changed before normal Start. Inspect Kanban before starting.",
-          },
-        };
-      }
-      const repair = fresh.epics
-        .flatMap((epic) => epic.tasks)
-        .find((task) => task.path === result.taskPath);
-      if (!repair)
-        throw new Error(
-          "Published repair task is not visible; inspect its retained publication identity.",
-        );
-      await dispatch(
-        startKanbanSchedulerDispatcher({
-          task: repair,
-          hitlGates: repair.kanban?.hitlGates ?? undefined,
-          repairStartKey: result.key,
-          navigation: { stayInKanban: true },
-        }),
-      ).unwrap();
-      return {
-        ...result,
-        start: {
-          state: "confirmed",
-          message:
-            "Normal Start confirmed. Open this repair task's linked AI Session; original lifecycle/history unchanged.",
-        },
-      };
-    } catch (cause) {
-      return {
-        ...result,
-        start: {
-          state: "uncertain",
-          message: `Created task retained. Normal Start did not confirm: ${String(cause)} Inspect its exact scheduler/session and use Resume; never blindly retry.`,
-        },
-      };
-    }
-  };
   const selectedTaskPath = useAppSelector(selectHighlightedTaskPath);
   const liveCockpitSessionIds = useAppSelector(selectActivePiRpcCockpitSessionIds);
   const ciMonitorRecordsByTaskPath = useAppSelector(selectCiMonitorRecordsByTaskPath);
@@ -148,7 +77,6 @@ export function EditorKanbanBoard({
       onResumeDispatcher={resumeDispatcher}
       liveCockpitSessionIds={liveCockpitSessionIds}
       ciMonitorRecordsByTaskPath={ciMonitorRecordsByTaskPath}
-      onRemoteCiRepair={repairDispatcher}
       onReviewProposal={onReviewProposal}
       openProposalReviewTaskPaths={openProposalReviewTaskPaths}
       onFilterToolbarStateChange={onFilterToolbarStateChange}

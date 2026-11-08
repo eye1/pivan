@@ -1,6 +1,7 @@
 import type {
   BranchHealthSnapshot,
   ProtectedBranchCi,
+  ProtectedRepairRun,
   RemoteCiMonitorSnapshot,
 } from "../../../shared/monitoring";
 import {
@@ -16,7 +17,12 @@ type CurrentCiRow = {
   result: string;
   severity: number;
   checkedAt: string | null;
-  runLinks: Array<{ label: string; url: string; verdict: Outcome["state"] }>;
+  runLinks: Array<{
+    label: string;
+    url: string;
+    verdict: Outcome["state"];
+    repair?: ProtectedRepairRun;
+  }>;
 };
 
 export type RemoteCiIndicatorView = {
@@ -67,7 +73,11 @@ function knownRelevant(repo: BranchHealthSnapshot["repositories"][number], time:
 type Outcome = NonNullable<ProtectedBranchCi["outcomes"]>[string];
 
 /** Names and positive parent membership come from outcomes, never URL-derived names. */
-function reportLinks(repository: string, observations: ProtectedBranchCi[]) {
+function reportLinks(
+  repository: string,
+  observations: ProtectedBranchCi[],
+  repositoryId?: number | null,
+) {
   const links = observations.flatMap((row) => {
     const evidence = [...Object.values(row.failures), ...Object.values(row.outcomes ?? {})];
     const parentUrl = (outcome: Outcome) =>
@@ -118,7 +128,38 @@ function reportLinks(repository: string, observations: ProtectedBranchCi[]) {
         outcome.state,
         url,
       ]);
-      return [{ name, url, event, outcome, identity }];
+      const workflow = evidence.find(
+        (candidate) =>
+          /^workflow:[1-9][0-9]*$/.test(candidate.scope) &&
+          candidate.runId === outcome.runId &&
+          candidate.attempt === outcome.attempt &&
+          candidate.revision === outcome.revision &&
+          candidate.path &&
+          candidate.name,
+      );
+      const repair: ProtectedRepairRun | undefined =
+        outcome.state === "failed" &&
+        repositoryId &&
+        outcome.runId &&
+        outcome.attempt &&
+        workflow &&
+        !row.detached &&
+        row.context?.pr == null
+          ? {
+              scope: "protected-run-v2",
+              repository,
+              repositoryId,
+              runId: outcome.runId,
+              attempt: outcome.attempt,
+              headSha: outcome.revision,
+              branch: row.context?.ref ?? row.branch,
+              event,
+              workflowId: Number(workflow.scope.slice("workflow:".length)),
+              workflowPath: workflow.path!,
+              workflowName: workflow.name!,
+            }
+          : undefined;
+      return [{ name, url, event, outcome, identity, repair }];
     });
   });
   // Sort before deduplication so insertion order cannot choose a different name.
@@ -157,7 +198,7 @@ function reportLinks(repository: string, observations: ProtectedBranchCi[]) {
         compareName(a.name, b.name) ||
         compareName(a.identity, b.identity),
     )
-    .map(({ label, url, verdict }) => ({ label, url, verdict }));
+    .map(({ label, url, verdict, repair }) => ({ label, url, verdict, repair }));
 }
 
 function reportRow(
@@ -166,6 +207,7 @@ function reportRow(
   observations: ProtectedBranchCi[],
   unavailable: boolean,
   time: ReportTime,
+  repositoryId?: number | null,
 ): CurrentCiRow {
   const failed = observations.some(
     (row) => row.state === "failed" || Object.keys(row.failures).length > 0,
@@ -189,7 +231,7 @@ function reportRow(
       ? [...times].sort((a, b) => a.instant! - b.instant! || compareName(a.value!, b.value!))[0]
           .value!
       : null;
-  const runLinks = reportLinks(repository, observations);
+  const runLinks = reportLinks(repository, observations, repositoryId);
   return {
     repository,
     branch,
@@ -235,7 +277,9 @@ export function describeRemoteCiIndicator({
     );
     if (!groups.size) rows.push(reportRow(repo.repository, null, [], true, time));
     for (const [branch, observations] of groups)
-      rows.push(reportRow(repo.repository, branch, observations, unavailable, time));
+      rows.push(
+        reportRow(repo.repository, branch, observations, unavailable, time, repo.providerId),
+      );
   }
   rows.sort(
     (a, b) =>

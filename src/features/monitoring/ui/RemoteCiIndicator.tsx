@@ -3,6 +3,8 @@ import { describeRemoteCiIndicator } from "../domain/remoteCiIndicator";
 import { remoteCiAge } from "../domain/remoteCiFreshness";
 import type { RemoteCiMonitorSnapshot } from "../../../shared/monitoring";
 import { CopyableStatusTooltip } from "../../../components/CopyableStatusTooltip";
+import type { RemoteCiRepairHandler } from "../../../services/remoteCiRepair";
+import { RemoteCiRepairAction } from "./RemoteCiRepairAction";
 
 const TONE_CLASS = {
   success: "workspace-ci-indicator--success",
@@ -15,10 +17,12 @@ export function RemoteCiIndicator({
   snapshot,
   inFlight,
   lastError,
+  onRepair,
 }: {
   snapshot: RemoteCiMonitorSnapshot | null;
   inFlight: boolean;
   lastError: string | null;
+  onRepair?: RemoteCiRepairHandler;
 }) {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
@@ -62,14 +66,17 @@ export function RemoteCiIndicator({
                 <span className="remote-ci-run-links">
                   {row.runLinks.length
                     ? row.runLinks.map((link) => (
-                        <a
-                          key={`${link.label}:${link.url}`}
-                          href={link.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
+                        <span
+                          className="remote-ci-run-entry"
+                          key={`${snapshot?.workspaceRoot}:${link.label}:${link.url}:${JSON.stringify(link.repair)}`}
                         >
-                          {link.label}
-                        </a>
+                          <a href={link.url} target="_blank" rel="noopener noreferrer">
+                            {link.label}
+                          </a>
+                          {link.repair && onRepair && (
+                            <RemoteCiRepairAction run={link.repair} onRepair={onRepair} />
+                          )}
+                        </span>
                       ))
                     : "—"}
                 </span>

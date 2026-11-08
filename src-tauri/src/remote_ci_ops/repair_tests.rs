@@ -12,8 +12,8 @@ import json, pathlib, sys
 r = json.load(sys.stdin)
 assert sys.argv[1:] == ['app']
 assert r['operation'] == 'remote-ci.repair-inspect'
-assert r['payload'] == dict(taskPath='/exact/original', requestId='selected')
-result = dict(runId=42, attempt=2, headSha='a'*40, scope='run-v1', selection='complete-run', failures=[dict(jobId=7, name='tests', jobUrl='https://github.com/example/source/actions/runs/42/job/7', conclusion='failure'), dict(jobId=8, name='Required CI', jobUrl='https://github.com/example/source/actions/runs/42/job/8', conclusion='failure')])
+assert r['payload'] == dict(runLocator='exact-protected-run')
+result = dict(runId=42, attempt=2, headSha='a'*40, scope='protected-run-v2', selection='complete-run', epics=[], availableEpics=[], failures=[dict(jobId=7, name='tests', jobUrl='https://github.com/example/source/actions/runs/42/job/7', conclusion='failure'), dict(jobId=8, name='Required CI', jobUrl='https://github.com/example/source/actions/runs/42/job/8', conclusion='failure')])
 if pathlib.Path('legacy').exists():
     del result['scope']
     del result['selection']
@@ -22,7 +22,7 @@ effects = ['exact-task-publication'] if pathlib.Path('skew').exists() else []
 print(json.dumps(dict(version=1,id=r['id'],operation=r['operation'],ok=True,result=result,effects=effects,error=None)))
 "#).unwrap();
     std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let payload = json!({"taskPath":"/exact/original","requestId":"selected"});
+    let payload = json!({"runLocator":"exact-protected-run"});
     let inspected = inspect_repair(root.path(), &payload).unwrap();
     assert_eq!(inspected["failures"][0]["jobId"], 7);
     assert_eq!(inspected["failures"][1]["name"], "Required CI");
@@ -48,8 +48,10 @@ fn repair_gesture_rejects_missing_selection_or_unknown_intent_before_effects() {
         ("fallback-session", Some("unverified".to_string())),
     ] {
         let error = tauri::async_runtime::block_on(crate::transport::remote_ci_repair_task(
-            "/exact/original".into(),
-            "selected".into(),
+            None,
+            None,
+            Some("exact-protected-run".into()),
+            Some("/exact/epic".into()),
             action.into(),
             selection,
         ))
@@ -58,6 +60,18 @@ fn repair_gesture_rejects_missing_selection_or_unknown_intent_before_effects() {
             error.contains("complete failed run") || error.contains("Unsupported"),
             "{error}"
         );
+    }
+    for action in ["inspect", "create-only", "create-and-start"] {
+        let error = tauri::async_runtime::block_on(crate::transport::remote_ci_repair_task(
+            Some("/exact/original".into()),
+            Some("legacy-feature".into()),
+            None,
+            None,
+            action.into(),
+            Some("old-feature-selection".into()),
+        ))
+        .unwrap_err();
+        assert!(error.contains("retired"), "{error}");
     }
     assert!(!root.path().join("epics").exists());
 }

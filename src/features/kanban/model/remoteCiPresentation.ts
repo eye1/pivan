@@ -29,24 +29,6 @@ function without(value: object, keys: string[]) {
   return Object.fromEntries(Object.entries(value).filter(([key]) => !keys.includes(key)));
 }
 
-// Presentation admission only. Native inspection still freshly binds the
-// original task, current run/attempt/jobs and every action control.
-export function remoteCiHasRepairRun(request: KanbanRemoteCiRequest): boolean {
-  const observation = request.lastObservation;
-  const id = observation?.runId;
-  return (
-    request.state === "failed" &&
-    typeof id === "number" &&
-    Number.isSafeInteger(id) &&
-    id > 0 &&
-    Boolean(observation?.branch) &&
-    /^[a-f0-9]{40}$/.test(request.requiredSha) &&
-    /^[a-f0-9]{40}$/.test(observation?.headSha ?? "") &&
-    observation?.runUrl ===
-      `https://github.com/${request.repository.owner}/${request.repository.name}/actions/runs/${id}`
-  );
-}
-
 export function remoteCiRequestAttempt(
   request: KanbanRemoteCiRequest,
   history: KanbanRemoteCiRunHistory[],
