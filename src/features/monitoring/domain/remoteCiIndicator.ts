@@ -16,7 +16,7 @@ type CurrentCiRow = {
   result: string;
   severity: number;
   checkedAt: string | null;
-  runLinks: Array<{ label: string; url: string }>;
+  runLinks: Array<{ label: string; url: string; verdict: Outcome["state"] }>;
 };
 
 export type RemoteCiIndicatorView = {
@@ -134,15 +134,30 @@ function reportLinks(repository: string, observations: ProtectedBranchCi[]) {
       const peers = unique.filter((other) => other.name === link.name);
       const details: string[] = [];
       if (peers.some((other) => other.event !== link.event)) details.push(link.event);
-      if (peers.some((other) => other.outcome.state !== link.outcome.state))
-        details.push(link.outcome.state[0].toUpperCase() + link.outcome.state.slice(1));
       if (peers.some((other) => other.outcome.attempt !== link.outcome.attempt))
         details.push(link.outcome.attempt ? `Attempt ${link.outcome.attempt}` : "Attempt unknown");
       if (peers.some((other) => other.outcome.path !== link.outcome.path))
         details.push(link.outcome.path?.split("/").pop() || "Workflow path unknown");
-      return { label: [link.name, ...details].join(" · "), url: link.url };
+      const verdict = link.outcome.state;
+      const verdictLabel = {
+        failed: "Failed",
+        passed: "Passed",
+        pending: "Pending",
+        unavailable: "Unavailable",
+      }[verdict];
+      return {
+        ...link,
+        verdict,
+        label: `${[link.name, ...details].join(" · ")} — ${verdictLabel}`,
+      };
     })
-    .sort((a, b) => compareName(a.label, b.label) || compareName(a.url, b.url));
+    .sort(
+      (a, b) =>
+        Number(b.verdict === "failed") - Number(a.verdict === "failed") ||
+        compareName(a.name, b.name) ||
+        compareName(a.identity, b.identity),
+    )
+    .map(({ label, url, verdict }) => ({ label, url, verdict }));
 }
 
 function reportRow(

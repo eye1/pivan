@@ -23,7 +23,7 @@ describe("RemoteCiIndicator complete current report", () => {
       "dateTime",
       "2026-11-05T20:00:00Z",
     );
-    expect(screen.getByRole("link", { name: "Optional tests" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Optional tests — Failed" })).toHaveAttribute(
       "href",
       "https://github.com/example/source/actions/runs/10",
     );
