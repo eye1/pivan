@@ -97,7 +97,7 @@ export function CockpitCallStatistics({
     },
     {
       label: "Output",
-      hint: "Estimated speed of measurable streamed text and tool arguments; some output may be excluded.",
+      hint: "Estimated speed of measurable streamed text and tool arguments; some excluded; — when unavailable.",
       value: sample.outputRate !== null ? `${Math.round(sample.outputRate)} tok/s` : "—",
     },
     {

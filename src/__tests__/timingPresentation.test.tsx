@@ -155,7 +155,7 @@ describe("matched non-thinking Output sample", () => {
     render(<CockpitCallStatistics timingPresentation={{ measurement }} />);
     expect(screen.getByText("Output").nextElementSibling?.textContent).toBe("2 tok/s");
     expect(screen.getByText("Output").parentElement?.getAttribute("title")).toContain(
-      "some output may be excluded",
+      "some excluded",
     );
   });
 

@@ -35,6 +35,7 @@ it("keeps measurement values and short hints without replacement explanatory hel
   const output = screen.getByText("Output").parentElement!;
   expect(output.title).toContain("Estimated speed of measurable streamed text and tool arguments");
   expect(output.title).toContain("— when unavailable");
+  expect(output.title).toContain("some excluded");
   expect(output.title).not.toContain("Model stream");
   expect(output).toHaveAccessibleDescription(/Observed delivery, not provider compute/);
   act(() => output.focus());
