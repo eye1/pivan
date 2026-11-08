@@ -24,8 +24,11 @@ def run_measurement(prompt, root, emit, persist, cancelled):
         return message
 
     def delta(message, text, kind="text_delta", index=0, **extra):
-        emit({"type": "message_update", "message": message,
-              "assistantMessageEvent": {"type": kind, "delta": text, "contentIndex": index, **extra}})
+        event = {"type": "message_update",
+                 "assistantMessageEvent": {"type": kind, "delta": text, "contentIndex": index, **extra}}
+        if prompt != "measurement-recovery":
+            event["message"] = message
+        emit(event)
 
     def finish(message, usage=100):
         if usage is not None:
@@ -36,6 +39,33 @@ def run_measurement(prompt, root, emit, persist, cancelled):
         persist({"type": "message", "message": message})
 
     message = start()
+    if prompt == "measurement-recovery":
+        delta(message, "", "text_start")
+        delta(message, "establis")  # cl100k: 3 tokens
+        if not gate("recovery-decrease"):
+            return
+        delta(message, "h")  # establish: 1 token; discard this entire span
+        if not gate("recovery-next"):
+            return
+        delta(message, "", "text_end")
+        delta(message, "", "toolcall_start", 1, id="recovery-tool", toolName="bash")
+        delta(message, '{"command":"one', "toolcall_delta", 1)
+        if not gate("recovery-arguments"):
+            return
+        delta(message, ' two three"}', "toolcall_delta", 1)
+        if not gate("recovery-end"):
+            return
+        delta(message, "", "toolcall_end", 1, toolCall={"id": "recovery-tool", "name": "bash", "arguments": {"command": "one two three"}})
+        delta(message, "", "text_start", 2)
+        delta(message, "hello", index=2)
+        if not gate("recovery-text"):
+            return
+        delta(message, " world", index=2)
+        if not gate("recovery-text-end"):
+            return
+        delta(message, "", "text_end", 2)
+        finish(message)
+        return
     if prompt == "measurement-output":
         delta(message, "", "text_start")
         if not gate("output-first"):

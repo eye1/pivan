@@ -234,6 +234,15 @@ own Git/origin as above. The fixture root is workspace.parent.
   timing recovery; old/malformed/foreign facts cannot create a pair. These numeric
   inspection attributes are absent in production.
 
+- Send `measurement-recovery` (T1664). Release `recovery-decrease`, confirm
+  unavailable Output, then `recovery-next` and `recovery-arguments` to deliver a
+  separately bounded valid argument pair on the same connection. Release
+  `recovery-end`, then `recovery-text` to observe a second text pair, and
+  `recovery-text-end` after inspecting the sampled pair. The synthetic cl100k text
+  changes from three tokens (`establis`) to one (`establish`); update envelopes
+  omit `message`, matching the selected Pi RPC serializer. Recompute Output from
+  the accepted partial-epoch pair; never count the discarded span or pad receipts.
+
 Read native and accepted Redux numeric facts, inspect normal/constrained-width
 Session/Indicators captures including activity Model wait, and record source and
 receipt identity plus limits. No live app-data, provider calls or installed-app effects.

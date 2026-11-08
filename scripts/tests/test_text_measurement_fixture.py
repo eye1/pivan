@@ -45,6 +45,18 @@ def test_output_holds_sparse_thinking_and_arguments_across_unequal_calls(tmp_pat
     assert saved[1]["message"]["usage"]["output"] == 88888
 
 
+def test_recovery_uses_rpc_shape_and_separate_gated_receipts(tmp_path):
+    for name in ("recovery-decrease", "recovery-next", "recovery-arguments", "recovery-end", "recovery-text", "recovery-text-end"):
+        (tmp_path / f"release-measurement-{name}").touch()
+    events, saved = [], []
+    fixture.run_measurement("measurement-recovery", tmp_path, events.append, saved.append, threading.Event())
+    updates = [event for event in events if event["type"] == "message_update"]
+    assert all("message" not in event for event in updates)
+    assert [event["assistantMessageEvent"]["delta"] for event in updates if event["assistantMessageEvent"]["type"] == "text_delta"] == ["establis", "h", "hello", " world"]
+    assert [event["assistantMessageEvent"]["delta"] for event in updates if event["assistantMessageEvent"]["type"] == "toolcall_delta"] == ['{"command":"one', ' two three"}']
+    assert len(saved) == 1
+
+
 def test_buffered_short_has_no_artificial_delay(tmp_path):
     events = []
     fixture.run_measurement("measurement-short", tmp_path, events.append, lambda _: None, threading.Event())

@@ -133,6 +133,32 @@ describe("matched non-thinking Output sample", () => {
     ).toBe(0);
   });
 
+  it("samples explicitly partial fresh-epoch pairs without accepting unmarked incomplete data", () => {
+    const base = model();
+    const measurement = {
+      ...base,
+      modelOutput: {
+        ...base.modelOutput!,
+        complete: false,
+        decode: {
+          basis: "nativeChunks" as const,
+          tokens: 2,
+          elapsedMs: 1000,
+          coverage: "partial" as const,
+        },
+      },
+    };
+    expect(sampleTimingPresentation({ measurement }, 100000).outputRate).toBe(2);
+    expect(timingPresentationKey({ measurement })).not.toBe(
+      timingPresentationKey({ measurement: base }),
+    );
+    render(<CockpitCallStatistics timingPresentation={{ measurement }} />);
+    expect(screen.getByText("Output").nextElementSibling?.textContent).toBe("2 tok/s");
+    expect(screen.getByText("Output").parentElement?.getAttribute("title")).toContain(
+      "some excluded",
+    );
+  });
+
   it("allows complete same-native pairs with restored statistics and genuinely close receipts without a cap", () => {
     const measurement = {
       ...model(),

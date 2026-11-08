@@ -337,7 +337,7 @@ describe("session statistics scalar projection", () => {
     expect(completed).toEqual(before);
     expect(selectPiResponseMeasurementForSession(store.getState(), "weighted")).toBe(completed);
   });
-  it("strictly validates transient output without accepting partial or invented zero coverage", () => {
+  it("strictly validates transient output and explicitly marked partial coverage", () => {
     const output = {
       finalizedTokens: 20,
       activeTokens: 10,
@@ -349,7 +349,21 @@ describe("session statistics scalar projection", () => {
     expect(
       validResponseMeasurement(measurementFixture({ generation: 3, modelOutput: output })),
     ).toBe(true);
+    expect(
+      validResponseMeasurement(
+        measurementFixture({
+          generation: 3,
+          modelOutput: {
+            ...output,
+            complete: false,
+            decode: { ...output.decode, coverage: "partial" },
+          },
+        }),
+      ),
+    ).toBe(true);
     for (const modelOutput of [
+      { ...output, complete: true, decode: { ...output.decode, coverage: "partial" } },
+      { ...output, complete: false, decode: { ...output.decode, coverage: "unknown" } },
       { ...output, activeTokens: NaN },
       { ...output, decode: { ...output.decode, basis: "old" } },
       { ...output, decode: { ...output.decode, tokens: 31 } },
