@@ -26,6 +26,7 @@ const emptyState: HarnessState = {
   piRpcSessionIds: [],
   piRpcSessionIdByCockpitId: {},
   piRpcSessionLabelByCockpitId: {},
+  piRpcSessionLaunchIdentityByCockpitId: {},
   piRpcSessionContextByCockpitId: {},
 };
 
@@ -39,6 +40,33 @@ function reduce(
 // ---------------------------------------------------------------------------
 
 describe("harnessSlice — session lifecycle", () => {
+  it("keeps transient creator launch identity through same-session registration, not cockpit ID reuse or close", () => {
+    const register = (rpcSessionId: string) =>
+      piRpcSessionRegistered({
+        cockpitSessionId: 1,
+        rpcSessionId,
+        label: "Create task · general task",
+      });
+    const state = reduce(
+      emptyState,
+      piRpcSessionRegistered({
+        cockpitSessionId: 1,
+        rpcSessionId: "creator",
+        label: "Create task · general task",
+        launchIdentity: { role: "creator", epicId: "E0005" },
+      }),
+    );
+    expect(reduce(state, register("creator")).piRpcSessionLaunchIdentityByCockpitId[1]).toEqual({
+      role: "creator",
+      epicId: "E0005",
+    });
+    expect(
+      reduce(state, register("unknown")).piRpcSessionLaunchIdentityByCockpitId[1],
+    ).toBeUndefined();
+    expect(
+      reduce(state, piRpcSessionUnregistered(1)).piRpcSessionLaunchIdentityByCockpitId[1],
+    ).toBeUndefined();
+  });
   it("sessionEnded removes session status and activity", () => {
     const state = reduce(emptyState, agentBusy({ sessionId: 1, now: 1000, note: "work" }));
     expect(state.sessionStatuses[1]).toBe("busy");

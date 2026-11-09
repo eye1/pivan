@@ -158,7 +158,11 @@ describe("startGuidedCreateTaskSession", () => {
     expect(after.uiPrefs.activeCockpitRailPanel).toBe(before.uiPrefs.activeCockpitRailPanel);
     expect(after.uiPrefs.notifications).toEqual(before.uiPrefs.notifications);
     expect(after.harness.piRpcSessionIdByCockpitId[42]).toBe("guided-create-task-request-abc");
-    expect(after.harness.piRpcSessionLabelByCockpitId[42]).toContain("Create task");
+    expect(after.harness.piRpcSessionLabelByCockpitId[42]).toBe("Create task · general task");
+    expect(after.harness.piRpcSessionLaunchIdentityByCockpitId[42]).toEqual({
+      role: "creator",
+      epicId: "E0007",
+    });
     expect(piRpcSendInputMock).toHaveBeenCalledWith(
       "guided-create-task-request-abc",
       expect.stringContaining(delegatedRequest.input.idea),
@@ -166,6 +170,33 @@ describe("startGuidedCreateTaskSession", () => {
     expect(creatorOperationMock).toHaveBeenLastCalledWith(
       { sessionId: "caller", requestId: delegatedRequest.id },
       "started",
+    );
+  });
+  it.each([
+    { mode: "new" as const, proposedEpicName: "New 🧭 workspace" },
+    { mode: "new" as const },
+  ])("keeps new-epic targets in the prompt, not the default name: %j", async (target) => {
+    const store = createTestStore();
+    store.dispatch(workspaceLoaded(workspace));
+    const payload = await store
+      .dispatch(
+        startGuidedCreateTaskSession({
+          intake: { ...intake, category: "general", target },
+        }),
+      )
+      .unwrap();
+    expect(store.getState().harness.piRpcSessionLabelByCockpitId[42]).toBe(
+      "Create task · general task",
+    );
+    expect(store.getState().harness.piRpcSessionLaunchIdentityByCockpitId[42]).toEqual({
+      role: "creator",
+      epicId: null,
+    });
+    expect(payload.prompt).toContain("Target: New epic intent");
+    if (target.proposedEpicName) expect(payload.prompt).toContain(target.proposedEpicName);
+    expect(piRpcSendRawMock).toHaveBeenCalledWith(
+      payload.rpcSessionId,
+      JSON.stringify({ type: "set_session_name", name: "Create task · general task" }),
     );
   });
   it("dispatches a re-read Optimize CI request through the ordinary background guided launcher", async () => {
@@ -485,7 +516,7 @@ describe("startGuidedCreateTaskSession", () => {
       payload.rpcSessionId,
       JSON.stringify({
         type: "set_session_name",
-        name: "Create task · Full release of Pivan · E0007",
+        name: "Create task · Full release of Pivan",
       }),
       ["set_session_name"],
     );
@@ -612,7 +643,7 @@ describe("startGuidedCreateTaskSession", () => {
       "guided-create-task-20260615-230000Z",
       JSON.stringify({
         type: "set_session_name",
-        name: "Create task · increase test coverage · E0007",
+        name: "Create task · increase test coverage",
       }),
       ["set_session_name"],
     );
@@ -631,8 +662,12 @@ describe("startGuidedCreateTaskSession", () => {
     ).toBe(true);
     expect(state.harness.piRpcSessionIdByCockpitId[42]).toBe("guided-create-task-20260615-230000Z");
     expect(state.harness.piRpcSessionLabelByCockpitId[42]).toBe(
-      "Create task · increase test coverage · E0007",
+      "Create task · increase test coverage",
     );
+    expect(state.harness.piRpcSessionLaunchIdentityByCockpitId[42]).toEqual({
+      role: "creator",
+      epicId: "E0007",
+    });
     expect(state.harness.liveCockpitSessionId).toBe(42);
     expect(state.uiPrefs.workspaceError).toBeNull();
   });
@@ -671,7 +706,7 @@ describe("startGuidedCreateTaskSession", () => {
     const state = store.getState();
     expect(state.harness.piRpcSessionIdByCockpitId[42]).toBe("guided-create-task-20260615-230000Z");
     expect(state.harness.piRpcSessionLabelByCockpitId[42]).toBe(
-      "Create task · increase test coverage · E0007",
+      "Create task · increase test coverage",
     );
     expect(state.harness.liveCockpitSessionId).toBe(42);
     expect(state.tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
