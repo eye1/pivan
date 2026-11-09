@@ -269,6 +269,12 @@ it("starts an unopened review at zero and resets only viewer offsets on semantic
 });
 
 it("retains the real unified highlighted viewer, navigation and scroll across pending/reordered/status-only replacements", async () => {
+  // This assertion needs a cold input, not bytes warmed by earlier review tests.
+  vi.mocked(readGitComparisonFile).mockResolvedValue({
+    original: "const coldReviewBefore = 1;\n",
+    modified: "const coldReviewAfter = 2;\n",
+    notice: null,
+  });
   const computations = vi.spyOn(diffRows, "buildDiffRows");
   const { container, reveal } = mount();
   const initial = await selectA();

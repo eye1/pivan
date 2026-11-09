@@ -94,7 +94,7 @@ function renderText(
   );
 }
 
-function unifiedRows(rows: DiffRow[]): RenderRow[] {
+function unifiedRows(rows: readonly DiffRow[]): RenderRow[] {
   return rows.flatMap((row): RenderRow[] => {
     if (row.kind !== "changed") return [row];
     return [
@@ -110,7 +110,7 @@ function SplitSideTable({
   onModifiedLineNumberClick,
   syntaxHighlightLanguage,
 }: {
-  rows: DiffRow[];
+  rows: readonly DiffRow[];
   side: "old" | "new";
   onModifiedLineNumberClick?: ModifiedLineClick;
   syntaxHighlightLanguage?: string;
@@ -161,7 +161,7 @@ export function DiffTable({
   onModifiedLineNumberClick,
   syntaxHighlightLanguage,
 }: {
-  rows: DiffRow[];
+  rows: readonly DiffRow[];
   mode: "split" | "unified" | "compact";
   onModifiedLineNumberClick?: ModifiedLineClick;
   syntaxHighlightLanguage?: string;
