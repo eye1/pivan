@@ -101,15 +101,6 @@ function attempt(value: unknown, completed: boolean, jobId: unknown): boolean {
     Number.isFinite(value.startedAt) &&
     (value.storageUsage === undefined ||
       (completed && jobId === "storage-usage" && storageDetail(value.storageUsage))) &&
-    (value.artifactBackup === undefined ||
-      (completed &&
-        record(value.artifactBackup) &&
-        Number.isSafeInteger(value.artifactBackup.runId) &&
-        typeof value.artifactBackup.target === "string" &&
-        value.artifactBackup.target.length <= 4096 &&
-        (value.artifactBackup.error === null ||
-          (typeof value.artifactBackup.error === "string" &&
-            value.artifactBackup.error.length <= 2048)))) &&
     (completed
       ? typeof value.finishedAt === "number" &&
         Number.isFinite(value.finishedAt) &&

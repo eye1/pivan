@@ -2,14 +2,6 @@
 use serde::Serialize;
 use std::sync::{Mutex, OnceLock};
 
-/// Captured by the backup owner at completion, never joined to a later target.
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct ArtifactAttempt {
-    pub(crate) run_id: u64,
-    pub(crate) target: String,
-    pub(crate) error: Option<String>,
-}
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct StorageRootDiagnostic {
@@ -62,8 +54,6 @@ pub(crate) struct Attempt {
     started_at: i64,
     finished_at: Option<i64>,
     outcome: Option<&'static str>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    artifact_backup: Option<ArtifactAttempt>,
     #[serde(skip_serializing_if = "Option::is_none")]
     storage_usage: Option<StorageAttempt>,
 }
@@ -157,23 +147,12 @@ impl Registry {
             started_at: now,
             finished_at: None,
             outcome: None,
-            artifact_backup: None,
             storage_usage: None,
         });
         Some(self.sequence)
     }
     fn finish(&mut self, generation: u64, id: Option<u64>, outcome: &'static str, now: i64) {
-        self.finish_with_artifact(generation, id, outcome, now, None);
-    }
-    fn finish_with_artifact(
-        &mut self,
-        generation: u64,
-        id: Option<u64>,
-        outcome: &'static str,
-        now: i64,
-        artifact: Option<ArtifactAttempt>,
-    ) {
-        self.finish_with_details(generation, id, outcome, now, artifact, None);
+        self.finish_with_details(generation, id, outcome, now, None);
     }
     fn finish_with_details(
         &mut self,
@@ -181,7 +160,6 @@ impl Registry {
         id: Option<u64>,
         outcome: &'static str,
         now: i64,
-        artifact: Option<ArtifactAttempt>,
         storage: Option<StorageAttempt>,
     ) {
         let Some(cell) = self
@@ -199,14 +177,6 @@ impl Registry {
         };
         run.finished_at = Some(now);
         run.outcome = Some(outcome);
-        run.artifact_backup = artifact.filter(|detail| {
-            cell.job_id == "artifact-backup"
-                && detail.target.len() <= 4096
-                && detail
-                    .error
-                    .as_ref()
-                    .is_none_or(|error| error.len() <= 2048)
-        });
         run.storage_usage = storage.filter(|_| cell.job_id == "storage-usage");
         cell.latest = Some(run);
     }
@@ -223,26 +193,6 @@ pub(crate) fn observe(
         .map(|mut state| state.observe(job, root, active, schedule.into()))
         .unwrap_or(Observer { generation: 0 })
 }
-/// Owner-written cadence/queue facts, never called by observation reads.
-pub(crate) fn describe(job: &str, root: Option<&str>, active: bool, schedule: String) {
-    if let Ok(mut state) = registry().lock() {
-        if let Some(cell) = state
-            .cells
-            .iter_mut()
-            .find(|cell| cell.job_id == job && cell.workspace_root.as_deref() == root)
-        {
-            cell.active = active || cell.current.is_some();
-            cell.schedule = schedule;
-        } else if !state
-            .cells
-            .iter()
-            .any(|cell| cell.job_id == job && cell.current.is_some())
-        {
-            state.observe(job, root, active, schedule);
-        }
-    }
-}
-
 pub(crate) fn inactive(job: &str) {
     if let Ok(mut state) = registry().lock() {
         for cell in &mut state.cells {
@@ -265,22 +215,6 @@ impl Observer {
             .ok()?
             .begin(self.generation, chrono::Utc::now().timestamp_millis())
     }
-    pub(crate) fn finish_artifact(
-        &self,
-        id: Option<u64>,
-        outcome: &'static str,
-        detail: ArtifactAttempt,
-    ) {
-        if let Ok(mut state) = registry().lock() {
-            state.finish_with_artifact(
-                self.generation,
-                id,
-                outcome,
-                chrono::Utc::now().timestamp_millis(),
-                Some(detail),
-            );
-        }
-    }
     pub(crate) fn finish_storage(
         &self,
         id: Option<u64>,
@@ -293,7 +227,6 @@ impl Observer {
                 id,
                 outcome,
                 chrono::Utc::now().timestamp_millis(),
-                None,
                 Some(detail),
             );
         }
@@ -337,10 +270,10 @@ mod tests {
                 refresh: None,
             })
         };
-        state.finish_with_details(old.generation, first, "incomplete", 20, None, detail());
+        state.finish_with_details(old.generation, first, "incomplete", 20, detail());
         let next = state.observe("storage-usage", Some("A"), true, "cadence".into());
         let second = state.begin(next.generation, 30);
-        state.finish_with_details(old.generation, first, "success", 40, None, detail());
+        state.finish_with_details(old.generation, first, "success", 40, detail());
         let cell = &state.cells[0];
         assert_eq!(cell.latest.as_ref().unwrap().outcome, Some("incomplete"));
         assert_eq!(
@@ -359,7 +292,6 @@ mod tests {
             second,
             "failure",
             50,
-            None,
             Some(StorageAttempt {
                 sampling: None, // Historical strict-sweep detail remains readable.
                 churn_observed: None,
@@ -385,7 +317,7 @@ mod tests {
         );
         let other = state.observe("retention", Some("A"), true, "cadence".into());
         let attempt = state.begin(other.generation, 60);
-        state.finish_with_details(other.generation, attempt, "failure", 70, None, detail());
+        state.finish_with_details(other.generation, attempt, "failure", 70, detail());
         let cell = state
             .cells
             .iter()
@@ -394,78 +326,6 @@ mod tests {
         assert_eq!(cell.latest.as_ref().unwrap().outcome, Some("failure"));
         assert!(cell.latest.as_ref().unwrap().storage_usage.is_none());
     }
-    #[test]
-    fn artifact_detail_belongs_to_exact_attempt_not_later_root_or_target() {
-        let mut state = Registry::default();
-        let old = state.observe("artifact-backup", Some("A"), true, "cadence".into());
-        let first = state.begin(old.generation, 10);
-        let detail = || {
-            Some(ArtifactAttempt {
-                run_id: 7,
-                target: "drive:old".into(),
-                error: Some("curated verification refusal; uploaded=1".into()),
-            })
-        };
-        state.finish_with_artifact(old.generation, first, "failure", 20, detail());
-        let new = state.observe("artifact-backup", Some("A"), true, "cadence".into());
-        let current = state.begin(new.generation, 30);
-        state.finish_with_artifact(old.generation, first, "success", 40, detail());
-        assert_eq!(
-            state.cells[0]
-                .latest
-                .as_ref()
-                .unwrap()
-                .artifact_backup
-                .as_ref()
-                .unwrap()
-                .target,
-            "drive:old"
-        );
-        assert_eq!(
-            state.cells[0].current.as_ref().unwrap().id,
-            current.unwrap()
-        );
-        state.finish_with_artifact(
-            new.generation,
-            current,
-            "success",
-            50,
-            Some(ArtifactAttempt {
-                run_id: 8,
-                target: "drive:new".into(),
-                error: None,
-            }),
-        );
-        assert!(state.cells[0]
-            .latest
-            .as_ref()
-            .unwrap()
-            .artifact_backup
-            .as_ref()
-            .unwrap()
-            .error
-            .is_none());
-        state.observe("artifact-backup", Some("B"), true, "cadence".into());
-        let again = state.observe("artifact-backup", Some("A"), true, "cadence".into());
-        state.finish_with_artifact(new.generation, current, "failure", 60, detail());
-        let cell = state
-            .cells
-            .iter()
-            .find(|c| c.generation == again.generation)
-            .unwrap();
-        assert_eq!(
-            cell.latest
-                .as_ref()
-                .unwrap()
-                .artifact_backup
-                .as_ref()
-                .unwrap()
-                .target,
-            "drive:new"
-        );
-        assert!(cell.current.is_none());
-    }
-
     #[test]
     fn reads_do_not_start_and_identity_not_clock_orders_completion() {
         let mut state = Registry::default();

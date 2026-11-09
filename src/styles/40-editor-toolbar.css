@@ -28,7 +28,6 @@
 
 .memory-indicator,
 .workspace-ci-indicator,
-.artifact-backup-indicator,
 .harness-divergence-indicator {
   display: inline-flex;
   align-items: center;
@@ -84,19 +83,12 @@ button.harness-divergence-indicator--repair:focus-visible {
   outline-offset: 2px;
 }
 
-.artifact-backup-indicator-dot,
 .harness-divergence-indicator-dot {
   width: 6px;
   height: 6px;
   border-radius: 999px;
   background: currentColor;
   opacity: 0.8;
-}
-
-.artifact-backup-indicator {
-  border-color: rgba(248, 81, 73, 0.58);
-  color: var(--error-fg, #f85149);
-  background: rgba(248, 81, 73, 0.14);
 }
 
 .harness-divergence-indicator {

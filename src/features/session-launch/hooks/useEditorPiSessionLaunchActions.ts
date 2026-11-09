@@ -31,7 +31,6 @@ import {
   userCockpitShown,
 } from "../../../store/slices/uiPrefsSlice";
 import { LIVE_COCKPIT_TAB_ID } from "../../../shared/editorTabs";
-import { useArtifactBackupHelpSession } from "./useArtifactBackupHelpSession";
 import { openResumeSessionPaths } from "../domain/resumeAvailability";
 
 type OpenPiSession = PiSessionShellContextValue["openPiSession"];
@@ -165,8 +164,6 @@ export function useEditorPiSessionLaunchActions({
     },
     [dispatch, hideKanbanBoard, openPiSession],
   );
-
-  const backupHelpDialog = useArtifactBackupHelpSession(startOrdinaryPiSession);
 
   const requestNewPiSession = useDialogVisibilityAction(setShowManualPiSession, true);
   const cancelNewPiSession = useDialogVisibilityAction(setShowManualPiSession, false);
@@ -375,7 +372,6 @@ export function useEditorPiSessionLaunchActions({
   );
 
   return {
-    backupHelpDialog,
     newSessionDialog: {
       open: showManualPiSession,
       request: requestNewPiSession,

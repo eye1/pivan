@@ -103,62 +103,36 @@ fn native_subscriptions_deliver_workspace_and_git_but_never_source_churn() {
 }
 
 #[test]
-fn artifact_native_subscription_covers_filtered_descendants_without_hidden_or_alias_hints() {
+fn retained_artifacts_are_not_backup_interests_and_workspace_watching_survives() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().canonicalize().unwrap();
     let ws = root.join("workspace");
-    let artifacts = ws.join("artifacts/build/target/tmp");
+    let artifacts = ws.join("artifacts/E0001/T0001");
     fs::create_dir_all(&artifacts).unwrap();
-    fs::create_dir_all(ws.join("artifacts/.hidden")).unwrap();
-    fs::create_dir_all(root.join("outside")).unwrap();
-    #[cfg(unix)]
-    std::os::unix::fs::symlink(root.join("outside"), ws.join("artifacts/alias")).unwrap();
-    let file = artifacts.join("arbitrary λ!.data");
-    fs::write(&file, "before").unwrap();
+    let file = artifacts.join("retained.data");
+    let checklist = ws.join("checklist.md");
+    fs::write(&file, "retained").unwrap();
+    fs::write(&checklist, "before").unwrap();
     let (tx, rx) = channel();
     let watcher = FileWatcher::start_with_sink(
         WatchScope::new(ws.clone(), None, None),
         move |name, payload| tx.send((name.into(), payload)).map_err(|e| e.to_string()),
     )
     .unwrap();
-    write_until_received(&rx, &file, "artifact-changed", "modified");
-    let created = artifacts.join("created");
-    write_until_received(&rx, &created, "artifact-changed", "created");
-    let directory = artifacts.join("new/build");
-    fs::create_dir_all(&directory).unwrap();
-    write_until_received(
-        &rx,
-        &directory.join("nested"),
-        "artifact-changed",
-        "new directory",
-    );
-    let staged = artifacts.join(".atomic");
-    fs::write(&staged, "atomic").unwrap();
-    fs::rename(&staged, &file).unwrap();
-    let deadline = Instant::now() + Duration::from_secs(5);
-    loop {
-        let event = rx
-            .recv_timeout(deadline.saturating_duration_since(Instant::now()))
-            .expect("atomic rename must hint the actual subscription");
-        if event.0 == "artifact-changed" && event.1.path == file.display().to_string() {
-            break;
-        }
+    fs::write(artifacts.join("created"), "new retained output").unwrap();
+    let events = write_until_received(&rx, &checklist, "file-changed", "workspace edit");
+    for (name, payload) in events {
+        assert_ne!(name, "artifact-changed");
+        assert!(!Path::new(&payload.path).starts_with(ws.join("artifacts")));
     }
-    // Drain native coalescing before the negative window; no synthetic hint path.
-    while rx.recv_timeout(Duration::from_millis(250)).is_ok() {}
-    fs::write(ws.join("artifacts/.hidden/secret"), "hidden").unwrap();
-    fs::write(root.join("outside/secret"), "alias target").unwrap();
-    fs::write(ws.join("unrelated"), "outside artifacts").unwrap();
-    fs::write(ws.join("artifacts/.new-hidden"), "hidden topology").unwrap();
     let deadline = Instant::now() + Duration::from_millis(600);
     while let Ok((name, payload)) =
         rx.recv_timeout(deadline.saturating_duration_since(Instant::now()))
     {
-        assert_ne!(
-            name, "artifact-changed",
-            "excluded change produced hint: {payload:?}"
-        );
+        assert_ne!(name, "artifact-changed");
+        assert!(!Path::new(&payload.path).starts_with(ws.join("artifacts")));
     }
+    assert_eq!(fs::read_to_string(&file).unwrap(), "retained");
     drop(watcher);
 }
 

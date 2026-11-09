@@ -5,10 +5,6 @@ use pivan_domain::workspace::files::WorkspacePromptTemplate;
 // Single text authority for dev and packaged builds. Missing/non-UTF-8 assets fail compilation.
 const BUILT_IN_PROMPTS: &[(&str, &str)] = &[
     (
-        "harness-prompts/artifact-backup-setup.md",
-        include_str!("../harness-prompts/artifact-backup-setup.md"),
-    ),
-    (
         "harness-prompts/guided-create-task.md",
         include_str!("../harness-prompts/guided-create-task.md"),
     ),
@@ -114,7 +110,12 @@ mod tests {
             .collect();
         actual.sort();
         assert_eq!(actual, expected);
-        assert_eq!(expected.len(), 12);
+        assert_eq!(expected.len(), 11);
+        assert_eq!(prompt_relative_path("artifact-backup-setup"), None);
+        assert!(read_workspace_prompt_template("artifact-backup-setup".into()).is_err());
+        assert!(NativePromptRead
+            .bundled_content("harness-prompts/artifact-backup-setup.md")
+            .is_err());
         assert!(read_workspace_prompt_template("../../escape".into()).is_err());
         assert!(NativePromptRead
             .bundled_content("harness-prompts/missing.md")

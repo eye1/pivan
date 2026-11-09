@@ -313,10 +313,6 @@ without changing historical raw Markdown. Independent phase/evidence gates remai
 Even 100% does not authorize task close. The command never updates task state. Invalid
 or unreadable inputs emit failure diagnostics without the success summary.
 
-## Retained artifact backup
-
-`artifact-backup --catalog <json> --destination <drive-remote:folder> --config <absolute-private-config> [--dry-run | --apply]` previews by default. It requires optional rclone and prior operator authentication, validates catalog/local identities, refuses ambiguous/conflicting remote content, uploads only explicit retained outputs with immutable checksum copy and independently verifies size/MD5. It never deletes, replaces conflicts, authenticates or runs in the background. See [workspace artifacts](workspace-artifacts.md) for the narrow schema, protected dedicated config, setup, failure/partial-effect behavior and source-versus-installed compatibility.
-
 ## Dependency-aware INDEX audit and repair
 
 `sync-progress` and `index-audit` derive the complete INDEX status cell from the

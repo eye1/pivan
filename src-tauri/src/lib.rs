@@ -1,7 +1,5 @@
 //! Native composition: modules, managed state, plugins, registration and startup.
 mod app_operations;
-mod artifact_backup;
-mod artifact_backup_preferences;
 mod bundled_skills;
 mod ci_monitor_ops;
 #[cfg(test)]
@@ -94,9 +92,6 @@ fn start_workspace_runtime(
     git.initialize(app.clone());
     let root = workspace_root.to_string_lossy().into_owned();
     git.reconcile(Some(root.clone()), workspace_auto_sync::get(root.clone()));
-    let backup = &app.state::<artifact_backup::ArtifactBackupState>().0;
-    backup.initialize(app.clone());
-    backup.reconcile(Some(root.clone()), artifact_backup_preferences::get(&root))?;
     app.state::<storage_usage::StorageUsageState>()
         .select(workspace_root.to_path_buf())?;
     app.state::<file_watcher::FileWatcherState>()
@@ -124,7 +119,6 @@ pub fn run() {
         })
         .manage(SessionIdState::default())
         .manage(git_background::GitBackgroundState::default())
-        .manage(artifact_backup::ArtifactBackupState::default())
         .manage(CiMonitorSchedulerState::default())
         .manage(RemoteCiMonitorSchedulerState::default())
         .manage(task_retention_ops::SchedulerState::default())
@@ -198,12 +192,6 @@ pub fn run() {
             transport::resolve_git_hub_url,
             transport::commit_and_push_all,
             transport::commit_and_push_selected,
-            transport::get_artifact_backup,
-            transport::reload_artifact_backup,
-            transport::save_artifact_backup,
-            transport::request_artifact_backup,
-            transport::recover_artifact_backup,
-            transport::list_artifact_backup_remotes,
             transport::get_workspace_git_background,
             transport::get_workspace_auto_sync,
             transport::set_workspace_auto_sync,
@@ -280,9 +268,6 @@ pub fn run() {
             ) {
                 app.state::<storage_usage::StorageUsageState>().shutdown();
                 app.state::<git_background::GitBackgroundState>().0.clear();
-                app.state::<artifact_backup::ArtifactBackupState>()
-                    .0
-                    .clear();
             }
         }),
         Err(err) => eprintln!("error while running tauri application: {err}"),

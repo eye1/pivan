@@ -34,16 +34,13 @@ import type { PivanWorktreeRootInfo } from "../../../types";
 import type { AvailableModel } from "../../../types/piRpc";
 
 import { PiConfigSettingsSection } from "./PiConfigSettingsSection";
-import { ArtifactBackupSection } from "./ArtifactBackupSection";
 import { CleanupSettingsSection } from "./CleanupSettingsSection";
 
 export function AppSettingsModal({
   onClose,
-  onRequestBackupHelp,
   initialSection = "general",
 }: {
   onClose: () => void;
-  onRequestBackupHelp?: () => void;
   initialSection?: "general" | "pi";
 }) {
   const dispatch = useAppDispatch();
@@ -320,7 +317,6 @@ export function AppSettingsModal({
           </section>
 
           <CleanupSettingsSection />
-          <ArtifactBackupSection onRequestHelp={onRequestBackupHelp} />
 
           <section
             className="app-settings-section app-settings-section-card"

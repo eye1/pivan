@@ -10,28 +10,6 @@ import { getWorkspaceAutoSync, setWorkspaceAutoSync } from "../services/git";
 
 type UiPrefsState = ReturnType<typeof uiPrefsSlice.reducer>;
 
-vi.mock("../services/artifactBackup", () => ({
-  onArtifactBackup: vi.fn(async () => () => {}),
-  getArtifactBackup: vi.fn(async (workspaceRoot: string) => ({
-    workspaceRoot,
-    generation: 1,
-    sequence: 1,
-    preference: {
-      workspaceRoot,
-      revision: 0,
-      configuration: { enabled: false, remote: "", folder: "" },
-      lastSuccessAt: null,
-    },
-    error: null,
-    running: null,
-    queued: null,
-    earliestStartAt: null,
-    outcome: null,
-  })),
-  listArtifactBackupRemotes: vi.fn(async () => []),
-  saveArtifactBackup: vi.fn(),
-  requestArtifactBackup: vi.fn(),
-}));
 vi.mock("../services/taskRetention", () => ({
   getCleanupPreferences: vi.fn(async () => ({
     revision: 0,
@@ -210,14 +188,13 @@ describe("AppSettingsModal", () => {
         "Workspace",
         "Workspace Git",
         "Scheduled cleanup expiration",
-        "Artifact Drive backup",
         "AI sessions",
         "Kanban",
         "Pi configuration",
       ]);
-      expect(within(modal).getByText(/including manual retries/)).toHaveTextContent(
-        "at least five minutes apart",
-      );
+      expect(
+        within(modal).queryByText(/Artifact Drive backup|Help me configure a backup/),
+      ).toBeNull();
       const toggle = within(workspaceGit[0].closest("section")!).getByRole("checkbox", {
         name: "Automatic workspace Git sync",
       });

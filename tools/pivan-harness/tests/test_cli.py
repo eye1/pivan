@@ -60,33 +60,44 @@ def test_foreground_pr_merge_named_dispatch_and_strict_arguments(tmp_path: Path,
 
 
 @pytest.mark.parametrize("copied_package", [False, True])
-def test_artifact_backup_named_dispatch(tmp_path, copied_package):
+def test_retired_backup_dispatch_and_payload_have_no_effects(tmp_path, copied_package):
     package = PACKAGE
     if copied_package:
         package = tmp_path / "copied package"
         shutil.copytree(PACKAGE, package, ignore=shutil.ignore_patterns("tests", "__pycache__", ".pytest_cache"))
     ws = workspace(tmp_path / "workspace")
-    argv = [sys.executable, str(package / "cli.py"), "--workspace", str(ws), "artifact-backup"]
-    result = subprocess.run([*argv, "--help"], capture_output=True, text=True)
-    assert result.returncode == 0 and "--apply" in result.stdout
-    result = subprocess.run([*argv, "--catalog", "absent", "--destination", "drive:folder", "--config", "absent", "--apply", "--dry-run"], capture_output=True, text=True)
-    assert result.returncode == 2
-    assert "not allowed" in result.stderr
-
-
-@pytest.mark.parametrize("copied_package", [False, True])
-def test_artifact_folder_backup_is_distinct_from_immutable_cli(tmp_path, copied_package):
-    package = PACKAGE
-    if copied_package:
-        package = tmp_path / "copied package"
-        shutil.copytree(PACKAGE, package, ignore=shutil.ignore_patterns("tests", "__pycache__", ".pytest_cache"))
-    ws = workspace(tmp_path / "workspace")
-    argv = [sys.executable, str(package / "cli.py"), "--workspace", str(ws), "artifact-folder-backup"]
-    help_result = subprocess.run([*argv, "--help"], capture_output=True, text=True)
-    assert help_result.returncode == 0 and "--list-remotes" in help_result.stdout
-    result = subprocess.run([*argv, "--destination", "drive:folder", "--immutable"], capture_output=True, text=True)
-    assert result.returncode == 2 and "unrecognized" in result.stderr
-    assert package.joinpath("runtime/agent/rh-artifact-backup.py").is_file()
+    home = tmp_path / "isolated home"
+    home.mkdir()
+    sentinels = {
+        ws / "artifacts/E0001/T0001/retained.bin": b"retained output",
+        ws / ".pivan/artifact-backup/rclone.conf": b"synthetic private configuration",
+        home / "Library/Application Support/com.pivan.app/artifact-backup.json": b'{"enabled":true}',
+    }
+    for path, content in sentinels.items():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content)
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    marker = tmp_path / "provider-was-called"
+    provider = bin_dir / "rclone"
+    provider.write_text(f'#!{sys.executable}\nfrom pathlib import Path\nPath({str(marker)!r}).touch()\n')
+    provider.chmod(0o700)
+    env = {**os.environ, "HOME": str(home), "PATH": str(bin_dir) + os.pathsep + os.environ.get("PATH", "")}
+    argv = [sys.executable, str(package / "cli.py"), "--workspace", str(ws)]
+    help_result = subprocess.run([*argv, "--help"], env=env, capture_output=True, text=True)
+    assert help_result.returncode == 0
+    for command in ("artifact-backup", "artifact-folder-backup"):
+        assert command not in help_result.stdout
+        for args in (("--help",), ("--apply",), ("--list-remotes",)):
+            result = subprocess.run([*argv, command, *args], env=env, capture_output=True, text=True)
+            assert result.returncode != 0
+            assert f"unknown command: {command}" in result.stderr
+    for name in ("rh-artifact-backup.py", "rh-artifact-folder-backup.py", "rh-artifact-folder-credentials.py"):
+        assert not list((package / "runtime").rglob(name))
+        result = subprocess.run([*argv, "run", "agent/" + name], env=env, capture_output=True, text=True)
+        assert result.returncode != 0 and "runtime command not found" in result.stderr
+    assert not marker.exists()
+    assert {path: path.read_bytes() for path in sentinels} == sentinels
 
 
 def test_version_and_doctor_report_runtime(tmp_path: Path):

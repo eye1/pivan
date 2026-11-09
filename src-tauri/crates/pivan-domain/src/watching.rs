@@ -44,9 +44,13 @@ impl WatchScope {
         let Ok(relative) = path.strip_prefix(&self.workspace_root) else {
             return false;
         };
-        !relative
-            .components()
-            .any(|part| matches!(part.as_os_str().to_str(), Some("tmp" | "repos" | ".git")))
+        // Retained outputs and legacy private backup configuration have no
+        // automatic observer. Reject before native traversal or metadata reads.
+        !relative.starts_with("artifacts")
+            && !relative.starts_with(".pivan/artifact-backup")
+            && !relative
+                .components()
+                .any(|part| matches!(part.as_os_str().to_str(), Some("tmp" | "repos" | ".git")))
             && !is_ignored(path)
     }
 

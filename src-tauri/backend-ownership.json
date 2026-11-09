@@ -56,12 +56,6 @@
       "paths": ["crates/pivan-domain/src/frontend_recovery.rs"]
     },
     {
-      "capability": "artifact-backup",
-      "layer": "outer",
-      "role": "Selected-workspace default-off artifact preference IO, native single-flight admission and bounded rclone folder adapter; no Git/task/credential-discovery authority.",
-      "paths": ["src/artifact_backup.rs", "src/artifact_backup_preferences.rs"]
-    },
-    {
       "capability": "native-edit-menu",
       "layer": "outer",
       "role": "Focused main-webview Select All delegation and exact boolean availability; clipboard/history owners remain unchanged.",
@@ -654,9 +648,6 @@
     "src/managed_git_tools.rs": {
       "workspace_ops": "Read selected workspace for canonical diagnostic store routing only; no Git mutation or task ownership admission."
     },
-    "src/artifact_backup_preferences.rs": {
-      "workspace_ops": "Fresh canonical selected-root admission and exact local app-support preference path; no source/task mutation."
-    },
     "src/dev_bridge.rs": {
       "memory_ops": "Fresh native app birth identity for the closed inspection status/revoke transport; no cached footprint or process discovery authorizes effects.",
       "web_inspector_ops": "Direct main-WebView status and disable-only revocation without frontend/DOM mediation; no inspection-enable wire command."
@@ -824,26 +815,6 @@
       "src/pi_history.rs": {
         "owner": "outer:pi-history",
         "reason": "Project a transient original-entry snapshot at the live boundary through the existing history owner, without replaying effects or retaining a transcript cache."
-      }
-    },
-    "src/artifact_backup.rs": {
-      "src/scheduler_observations.rs": {
-        "owner": "outer:native-platform",
-        "reason": "Publish bounded admitted attempt and queue/cadence facts; observation reads never schedule uploads."
-      },
-      "src/app_operations.rs": {
-        "owner": "outer:readiness",
-        "reason": "Reuse exact installed/source harness executable resolution only; invoke the distinct bounded folder adapter, not arbitrary app operations."
-      },
-      "src/exec_env.rs": {
-        "owner": "outer:readiness",
-        "reason": "Use startup-safe executable PATH without login-shell or credential discovery."
-      }
-    },
-    "src/artifact_backup_preferences.rs": {
-      "src/workspace_ops.rs": {
-        "owner": "outer:workspace",
-        "reason": "Fresh selected canonical workspace identity and local app-support path for default-off persistence."
       }
     },
     "src/dev_bridge.rs": {
@@ -1147,10 +1118,6 @@
       }
     },
     "src/file_watcher.rs": {
-      "src/artifact_backup.rs": {
-        "owner": "outer:artifact-backup",
-        "reason": "Send artifact-only coalesced hints to the sole native admission owner, never execute transfer in the watcher."
-      },
       "src/git_background.rs": {
         "owner": "outer:git",
         "reason": "Coalesced selected-workspace file hint before independent WebView delivery; no Git effect or admission on watcher callbacks."
@@ -1326,14 +1293,6 @@
       "src/storage_usage.rs": {
         "owner": "outer:storage-usage",
         "reason": "Compose selected-workspace measurement lifetime and stop on app exit."
-      },
-      "src/artifact_backup.rs": {
-        "owner": "outer:artifact-backup",
-        "reason": "Static managed-state and selected-workspace start/clear wiring for the native artifact job."
-      },
-      "src/artifact_backup_preferences.rs": {
-        "owner": "outer:artifact-backup",
-        "reason": "Load selected-root configuration for startup admission; no legacy-On migration."
       },
       "src/native_edit_menu.rs": {
         "owner": "outer:native-edit-menu",
@@ -2002,14 +1961,6 @@
       "src/pi_live/timing_storage.rs": {
         "owner": "outer:pi-live",
         "reason": "Typed asynchronous numeric timing read/write commands delegate to the live-identity-validated snapshot adapter; no timing clock, navigation or task authority."
-      },
-      "src/artifact_backup.rs": {
-        "owner": "outer:artifact-backup",
-        "reason": "Typed read/save/manual/recovery transport delegates to the single native job owner and safe local alias inventory."
-      },
-      "src/artifact_backup_preferences.rs": {
-        "owner": "outer:artifact-backup",
-        "reason": "Typed configuration DTOs and fresh selected-root validation before local preference effects."
       },
       "src/task_cleanup_preferences.rs": {
         "owner": "outer:ci-maintenance",

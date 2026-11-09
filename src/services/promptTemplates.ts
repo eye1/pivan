@@ -4,7 +4,6 @@ export type PromptTemplateId =
   | "guided-create-task"
   | "epic-assistant"
   | "harness-sync-repair"
-  | "artifact-backup-setup"
   | "local-harness-check-repair"
   | "remote-ci-repair"
   | "kanban-dispatcher"

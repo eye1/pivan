@@ -53,15 +53,11 @@ it("renders all definitions and actual facts collected with the modal closed; re
   expect(
     within(screen.getByRole("article", { name: "Task launch queue" })).getByText("failure"),
   ).toBeInTheDocument();
-  expect(screen.getAllByRole("article")).toHaveLength(11); // Recovery definition retired.
+  expect(screen.getAllByRole("article")).toHaveLength(10); // Recovery and backup retired.
   expect(screen.getByRole("article", { name: "Storage usage estimates" })).toHaveTextContent(
     "Opening Files or Scheduler never requests a scan",
   );
-  expect(
-    within(screen.getByRole("article", { name: "Artifact Drive backup" })).getByText(
-      "Artifacts events + hourly fallback; all starts at least 5 min apart",
-    ),
-  ).toBeInTheDocument();
+  expect(screen.queryByRole("article", { name: "Artifact Drive backup" })).toBeNull();
   expect(screen.getByRole("button", { name: "Close" })).toHaveFocus();
   fireEvent.keyDown(screen.getByRole("button", { name: "Close" }), { key: "Tab" });
   expect(screen.getByLabelText("Recurring background jobs")).toHaveFocus();
@@ -241,51 +237,20 @@ it.each(["storage-usage", "retention"])(
     );
   },
 );
-it("shows the captured backup attempt detail while a different attempt runs; reopen remains read-only", async () => {
-  invoke.mockResolvedValue([
-    {
-      ...native[0],
-      jobId: "artifact-backup",
-      latest: {
-        id: 2,
-        startedAt: 50,
-        finishedAt: 60,
-        outcome: "failure",
-        artifactBackup: {
-          runId: 7,
-          target: "drive:old-folder",
-          error:
-            "[verification / verification] Remote identity refused. Check fresh MD5. Known counts: uploaded=1",
-        },
-      },
-    },
-  ]);
+it("does not revive a retired backup row from old observations; reopen remains read-only", async () => {
+  invoke.mockResolvedValue([{ ...native[0], jobId: "artifact-backup" }]);
   const view = renderDialog();
-  const row = within(screen.getByRole("article", { name: "Artifact Drive backup" }));
-  expect(await row.findByText(/Backup attempt 7 → drive:old-folder/)).toHaveTextContent(
-    "Check fresh MD5",
-  );
-  expect(row.getByText(/Backup attempt 7/)).toHaveTextContent("uploaded=1");
-  expect(row.getByText("Running")).toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByText("Loading native collection…")).toBeNull());
+  expect(screen.queryByRole("article", { name: "Artifact Drive backup" })).toBeNull();
+  expect(
+    screen.getByRole("article", { name: "Task worktree, scratch and origin cleanup" }),
+  ).toBeInTheDocument();
   view.unmount();
   renderDialog();
-  expect(await screen.findByText(/Backup attempt 7 → drive:old-folder/)).toBeInTheDocument();
+  await waitFor(() => expect(invoke).toHaveBeenCalledTimes(2));
+  expect(screen.queryByText(/Backup attempt|Drive backup/)).toBeNull();
   expect(invoke.mock.calls.every(([command]) => command === "get_scheduler_observations")).toBe(
     true,
-  );
-});
-it("does not attribute a legacy failure to current Settings", async () => {
-  invoke.mockResolvedValue([
-    {
-      ...native[0],
-      jobId: "artifact-backup",
-      current: null,
-      latest: { ...native[0].latest!, outcome: "failure" },
-    },
-  ]);
-  renderDialog();
-  expect(await screen.findByText(/Failure detail unavailable for this attempt/)).toHaveTextContent(
-    "compare captured target and start time",
   );
 });
 it.each(["success", "failure", "cancelled", "unavailable"] as const)(
@@ -484,7 +449,7 @@ it.each([true, false])(
     expect(screen.queryByText(/^Scope:/)).not.toBeInTheDocument();
     expect(screen.queryByText(/No workspace selected/)).not.toBeInTheDocument();
     expect(dialog.querySelector("#scheduler-description, .scheduler-scope")).toBeNull();
-    expect(screen.getAllByRole("article")).toHaveLength(11);
+    expect(screen.getAllByRole("article")).toHaveLength(10);
     await waitFor(() =>
       expect(screen.queryByText("Loading native collection…")).not.toBeInTheDocument(),
     );
@@ -522,7 +487,6 @@ it("keeps DOM interest order across polling, conditional activity, unavailable c
     "Workspace state validation",
     "Automatic workspace Git",
     "Remote CI monitor",
-    "Artifact Drive backup",
     "Task worktree, scratch and origin cleanup",
     "Stale dev-process cleanup",
     "Storage usage estimates",
@@ -898,11 +862,7 @@ it("does read-only completion-delayed refresh while open and stops it on unmount
     await Promise.resolve();
   });
   expect(invoke).toHaveBeenCalledTimes(2);
-  expect(
-    within(screen.getByRole("article", { name: "Artifact Drive backup" })).getByText(
-      /all starts at least 5 min apart/,
-    ),
-  ).toBeInTheDocument();
+  expect(screen.queryByRole("article", { name: "Artifact Drive backup" })).toBeNull();
   expect(invoke.mock.calls.every(([command]) => command === "get_scheduler_observations")).toBe(
     true,
   );

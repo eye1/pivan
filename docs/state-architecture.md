@@ -149,20 +149,6 @@ inventing saved defaults. Only incomplete unsaved field text is local. Settings 
 perform a passive configuration read, never scheduler start/stop or cleanup. The helper
 captures one immutable file snapshot at the next ordinary sweep admission.
 
-T1357 artifact backup likewise has one `uiPrefs.artifactBackup` projection of
-native acknowledged configuration, safe alias inventory, job snapshot and IO
-request/error facts. `artifactBackupThunks` owns typed snapshot/command calls;
-preferences' unconditional `useArtifactBackupStatus` at EditorArea owns one listener,
-subscribes before the initial passive snapshot read and retires late registrations,
-reads and events by lifetime identity as well as root/generation/sequence. Settings
-mount only discovers aliases; its commands, alias IO and passive read/subscription
-errors have independent acknowledgment ownership. Starting IO never asserts recovery.
-The error-only toolbar and Settings consume this same projection. Only
-unsaved destination form text is component-local. No component timer schedules
-uploads. Native persistence/admission owns default Off, captured target, global
-single flight and the five-minute all-start minimum. Scheduler reads independent
-execution observations; neither dialog read requests work.
-
 [Preferences and diagnostics](preferences-diagnostics.md) retains uiPrefs as the sole
 Redux preference owner with unchanged keys/defaults and initialization timing. Pure
 JSON and diagnostic projections live inward. About owns its ordinary copy status,

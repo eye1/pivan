@@ -79,7 +79,7 @@ release-only profile is not an implementation validation exception. Exact source
 production build, pinned Codexa Pivan app signature, unsigned/non-notarized PKG and
 artifact verification remain mandatory; approval ownership stays with the active policy.
 
-Retained large outputs and optional explicit private Drive backup: [Workspace artifacts](workspace-artifacts.md).
+Retained large outputs, privacy protections and backup retirement: [Workspace artifacts](workspace-artifacts.md).
 
 ## Optional managed workflows
 
