@@ -103,12 +103,13 @@ export function TaskCockpitGitStateTab({
   const selectedKey = selected ? comparisonSelectionKey(selected) : undefined;
   const selectedObservation = observations.find((o) => o.root === selected?.root);
   const selectedEntry =
-    selectedObservation &&
-    selected &&
-    (selected.entry.scope === "branch"
-      ? selectedObservation.branchEntries
-      : selectedObservation.localEntries
-    ).find((entry) => comparisonSelectionKey({ root: selected.root, entry }) === selectedKey);
+    (selectedObservation &&
+      selected &&
+      (selected.entry.scope === "branch"
+        ? selectedObservation.branchEntries
+        : selectedObservation.localEntries
+      ).find((entry) => comparisonSelectionKey({ root: selected.root, entry }) === selectedKey)) ??
+    (context?.targetRequestId && selected?.entry.scope === "branch" ? selected.entry : undefined);
   const selectedFile = useMemo(
     () =>
       selected && selectedEntry
@@ -121,7 +122,7 @@ export function TaskCockpitGitStateTab({
     [selected, selectedEntry],
   );
   const { loading, message, statusMessage, reviewStatus } = comparisonReadStatus(context, view);
-  const busy = loading || Boolean(context?.contentRequestId);
+  const busy = loading || Boolean(context?.targetRequestId) || Boolean(context?.contentRequestId);
   const accepted = context?.contentObservation;
 
   const captureViewport = useCallback(() => {
@@ -289,8 +290,12 @@ export function TaskCockpitGitStateTab({
                         >
                           <h3 className="section-title diff-subsection-title">
                             {committed ? "Committed" : "Uncommitted"} (
-                            {available ? `${names.length}${limited ? "+" : ""}` : "Unavailable"})
-                            {lastKnown ? " · Last-known" : ""}
+                            {available
+                              ? `${names.length}${limited ? "+" : ""}`
+                              : committed && context?.targetRequestId
+                                ? "Checking"
+                                : "Unavailable"}
+                            ){lastKnown ? " · Last-known" : ""}
                             {limited ? " · incomplete" : ""}
                           </h3>
                           {committed ? (
@@ -327,11 +332,17 @@ export function TaskCockpitGitStateTab({
                                 </details>
                               ) : (
                                 <div>
-                                  <p role="status">Branch comparison unavailable</p>
-                                  <details>
-                                    <summary>Why unavailable?</summary>
-                                    <p>{observation.branchError}</p>
-                                  </details>
+                                  <p role="status">
+                                    {context?.targetRequestId
+                                      ? "Checking branch comparison"
+                                      : "Branch comparison unavailable"}
+                                  </p>
+                                  {!context?.targetRequestId ? (
+                                    <details>
+                                      <summary>Why unavailable?</summary>
+                                      <p>{observation.branchError}</p>
+                                    </details>
+                                  ) : null}
                                 </div>
                               )}
                               {lastKnown ? <div role="status">Last-known comparison</div> : null}

@@ -60,6 +60,8 @@ export type GitComparisonContext = {
   revision: number;
   error: string | null;
   requestId: string | null;
+  /** Independent provider/branch validation; never gates local selected bytes. */
+  targetRequestId?: string | null;
   contentRequestId: string | null;
   contentKey: string | null;
   content: GitComparisonContent | null;

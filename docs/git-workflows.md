@@ -214,14 +214,43 @@ activity. Removal of the decorative read-only chip grants no write authority. Pe
 and content honestly; branch failure leaves local inspection usable. Error detail is
 available through disclosure rather than repeating raw provider output in the list.
 
-Metadata precedes content: NUL-delimited paths retain rename endpoints. Limits are
+Local and branch acquisition run as two bounded serial root chains. Native
+`observe_git_comparison` accepts additive `local` / `branch` parts (omitted is the
+compatible full observation). Local entries and selected disk/index reads can settle
+without awaiting the provider; branch completion has its own request identity and
+merges only matching HEAD/branch facts. Initial pending branch facts say Checking,
+never zero. Retained target facts stay unconfirmed until actual branch validation;
+provider errors and explicit retry remain independent of usable local content.
+Branch completion cannot obsolete an independently admitted local read. Detach
+retires both request identities; bursts retain one newest follow-up with selected-read fairness.
+
+Selected A–B–A can immediately reuse last-accepted bytes with their original
+observation, never marking them current. The Redux data-only LRU holds at most
+8 entries / 2 MiB estimated globally, bypassing entries above 1 MiB. Accounting
+includes complete serialized observation/entry metadata, keys, UTF-16 content and
+conservative active/retained overlap (four bytes per serialized character plus
+1024 bytes per entry). Association replacement, review eviction and workspace reset
+remove incompatible results. The mounted consumer's memoized selector projects retained display data; it does
+not copy it into the current selection's accepted native facts or override an
+authoritative disappearance. Every selection still performs fresh native validation;
+local status, a hint or a timestamp is not byte proof. No DOM/viewer is retained by
+this LRU and a miss follows ordinary acquisition.
+
+NUL-delimited paths retain rename endpoints. Limits are
 500 entries per repository (incomplete counts labeled), 100 initially rendered
 paths with Show more, 16 task repositories, 512 KiB per process/content side and
 15 seconds per subprocess with kill/wait. The native bounded provider/committed
 metadata caches retain at most 16 identities; the committed text cache retains at
-most 8 pairs. Canonical root/branch/target repository/ref and all pinned commits
-key committed reuse; every cache hit still follows fresh path/revision admission.
-Local content is never cached. Binary/images, symlinks and oversized comparison
+most 8 pairs / 2 MiB conservatively estimated, with a 1 MiB entry bypass
+(including key/content and transient overlap). Canonical root/branch/target
+repository/ref and all pinned commits key committed reuse, independently of provider
+confirmation labels. Only a previously native-validated pinned result reuses immutable
+merge-base proof; every hit still performs fresh root/path, HEAD/branch and before/after
+target-ref checks. Native batches related HEAD/branch/index/metadata-directory identities
+within an operation and remote URL observations (honoring Git insteadOf expansion),
+not permissions across operations. Selected local validation checks only the literal
+path and rename endpoint in its relevant scope, then rereads bytes with before/after
+index/feature identity checks. Same-status/same-length writes are not cached away. Binary/images, symlinks and oversized comparison
 content get an honest notice, not a mislabeled HEAD/disk image fallback. Existing
 Sidebar/editor/image APIs remain unchanged.
 
