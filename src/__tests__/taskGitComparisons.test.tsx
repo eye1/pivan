@@ -5,7 +5,11 @@ import { createTestStore, makeWorkspaceSummary } from "./factories";
 import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 import { TaskCockpitGitStateTab } from "../features/cockpit/ui/TaskCockpitGitStateTab";
 import { isGitSurfaceLive } from "../features/workspace/domain/fileWatcherRoutes";
-import { observeGitComparison, readGitComparisonFile } from "../services/git";
+import {
+  observeGitComparison,
+  observeLocalGitComparison,
+  readGitComparisonFile,
+} from "../services/git";
 import {
   comparisonOpened,
   comparisonClosed,
@@ -22,6 +26,7 @@ import type { GitComparison, GitComparisonContent, GitComparisonEntry } from "..
 vi.mock("../services/git", async (original) => ({
   ...(await original<typeof import("../services/git")>()),
   observeGitComparison: vi.fn(),
+  observeLocalGitComparison: vi.fn(),
   readGitComparisonFile: vi.fn(),
 }));
 vi.mock("../shared/ui/ReadOnlyDiffViewer", () => ({
@@ -89,6 +94,11 @@ function mount(value = observation()) {
 }
 beforeEach(() => {
   vi.clearAllMocks();
+  // Preserve existing atomic-observation fixtures across both new transport parts.
+  vi.mocked(observeLocalGitComparison).mockImplementation(async () => {
+    const value: GitComparison = await vi.mocked(observeGitComparison).mock.results.at(-1)!.value;
+    return { ...value, target: null, branchEntries: [], branchError: "Branch validation pending" };
+  });
   vi.mocked(readGitComparisonFile).mockResolvedValue({
     original: "base",
     modified: "feature",
@@ -98,6 +108,60 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("task comparison acquisition and presentation", () => {
+  it("delivers local selection independently of pending provider validation and survives its completion", async () => {
+    const branch = deferred<GitComparison>();
+    const bytes = deferred<GitComparisonContent>();
+    const { store } = mount();
+    vi.mocked(observeGitComparison).mockReturnValue(branch.promise);
+    vi.mocked(observeLocalGitComparison).mockResolvedValue(
+      observation({ target: null, branchEntries: [], branchError: "Branch validation pending" }),
+    );
+    vi.mocked(readGitComparisonFile).mockReturnValue(bytes.promise);
+    fireEvent.click(await screen.findByRole("button", { name: "same.txt · Index → Disk" }));
+    await waitFor(() => expect(readGitComparisonFile).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole("heading", { name: "Committed (Checking)" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Committed (0)" })).toBeNull();
+    expect(Object.values(store.getState().git.comparisonContexts)[0].targetRequestId).toBeTruthy();
+    await act(async () =>
+      branch.resolve(
+        observation({
+          target: null,
+          branchEntries: [],
+          branchError: "Actual provider failure",
+          observedAt: 2,
+        }),
+      ),
+    );
+    await screen.findByText("Actual provider failure");
+    await act(async () =>
+      bytes.resolve({ original: "index bytes", modified: "current local bytes", notice: null }),
+    );
+    expect((await screen.findByTestId("comparison-content")).textContent).toContain(
+      "current local bytes",
+    );
+    expect(
+      Object.values(store.getState().git.comparisonContexts)[0].contentObservation?.observedAt,
+    ).toBe(1);
+    expect(screen.getByLabelText("Git comparison activity").getAttribute("aria-busy")).toBe(
+      "false",
+    );
+  });
+
+  it("publishes current local bytes before a delayed provider and rejects a detached late target", async () => {
+    const branch = deferred<GitComparison>();
+    const { store, unmount } = mount();
+    vi.mocked(observeGitComparison).mockReturnValue(branch.promise);
+    vi.mocked(observeLocalGitComparison).mockResolvedValue(
+      observation({ target: null, branchEntries: [], branchError: "Branch validation pending" }),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "same.txt · Index → Disk" }));
+    expect((await screen.findByTestId("comparison-content")).textContent).toContain("feature");
+    const id = Object.keys(store.getState().git.comparisonContexts)[0];
+    unmount();
+    await act(async () => branch.resolve(observation()));
+    expect(store.getState().git.comparisonContexts[id].targetRequestId).toBeNull();
+    expect(store.getState().git.comparisonContexts[id].observations[0].target).toBeNull();
+  });
   it("keeps committed clean-tree files, loads only selected content, and separates same-path local scopes", async () => {
     const { store, reveal } = mount();
     await screen.findByRole("heading", { name: "Committed (1)" });
@@ -300,7 +364,7 @@ describe("targeted comparison acquisition", () => {
         act(() => store.dispatch(comparisonInvalidated("/second/other.txt")));
         await act(async () => vi.advanceTimersByTimeAsync(100));
         expect(vi.mocked(observeGitComparison).mock.calls.slice(baseline)).toEqual([
-          ["/second", "main", false],
+          ["/second", "main", false, "branch"],
         ]);
         expect(readGitComparisonFile).toHaveBeenCalledTimes(1);
         act(() => store.dispatch(comparisonInvalidated("/repo/other.txt")));
@@ -530,7 +594,7 @@ describe("comparison context safety", () => {
       });
       await act(async () => vi.advanceTimersByTimeAsync(50));
       expect(observeGitComparison).toHaveBeenCalledTimes(2);
-      expect(observeGitComparison).toHaveBeenLastCalledWith("/repo", "main", false);
+      expect(observeGitComparison).toHaveBeenLastCalledWith("/repo", "main", false, "branch");
       await act(async () => vi.advanceTimersByTimeAsync(30_000));
       expect(observeGitComparison).toHaveBeenCalledTimes(2);
     } finally {

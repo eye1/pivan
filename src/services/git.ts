@@ -8,8 +8,26 @@ import type {
   GitComparisonContent,
 } from "../shared/git";
 
-export function observeGitComparison(root: string, base: string, refreshTarget: boolean) {
-  return invoke<GitComparison>("observe_git_comparison", { root, base, refreshTarget });
+export function observeGitComparison(
+  root: string,
+  base: string,
+  refreshTarget: boolean,
+  part?: "branch",
+) {
+  return invoke<GitComparison>("observe_git_comparison", {
+    root,
+    base,
+    refreshTarget,
+    ...(part ? { part } : {}),
+  });
+}
+export function observeLocalGitComparison(root: string, base: string) {
+  return invoke<GitComparison>("observe_git_comparison", {
+    root,
+    base,
+    refreshTarget: false,
+    part: "local",
+  });
 }
 export function readGitComparisonFile(comparison: GitComparison, entry: GitComparisonEntry) {
   return invoke<GitComparisonContent>("read_git_comparison_file", { comparison, entry });

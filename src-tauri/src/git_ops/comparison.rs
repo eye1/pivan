@@ -17,6 +17,8 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
+#[cfg(test)]
+thread_local! { static PROCESS_COUNT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }; }
 const BYTE_LIMIT: usize = 512 * 1024;
 type TargetCache = VecDeque<(String, Result<ProviderTarget, String>)>;
 static TARGETS: OnceLock<Mutex<TargetCache>> = OnceLock::new();
@@ -27,6 +29,8 @@ static METADATA: OnceLock<Mutex<MetadataCache>> = OnceLock::new();
 // Read both pipes concurrently and kill/wait the process group on every outcome.
 // Overflow is an honest unavailable result, never a truncated successful patch.
 fn output(command: &mut Command) -> Result<Vec<u8>, String> {
+    #[cfg(test)]
+    PROCESS_COUNT.with(|count| count.set(count.get() + 1));
     command
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -146,19 +150,24 @@ fn relative(reader: &NativeDiff<'_>, root: &Path, requested: &str) -> Result<Pat
     }
     Ok(file)
 }
-fn repository(root: &Path, remote: &str) -> Result<String, String> {
-    let url = text(root, &["remote", "get-url", remote])?;
-    let normalized =
-        normalize_git_hub_remote(&url).ok_or("PR target provider unavailable for this remote")?;
-    let repo = normalized.trim_start_matches("https://github.com/");
-    if repo.split('/').count() != 2
-        || !repo
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || "/-_.".contains(c))
-    {
-        return Err("Ambiguous GitHub repository identity".into());
-    }
-    Ok(repo.to_string())
+fn repositories(root: &Path) -> Result<Vec<(String, String)>, String> {
+    // Git expands insteadOf URLs here just as remote get-url does. One native
+    // observation replaces remote-list + origin + one lookup per remote.
+    let remotes = text(root, &["remote", "-v"])?;
+    Ok(remotes
+        .lines()
+        .filter_map(|line| {
+            let (name, value) = line.split_once('\t')?;
+            let url = value.strip_suffix(" (fetch)")?;
+            let normalized = normalize_git_hub_remote(url)?;
+            let repo = normalized.trim_start_matches("https://github.com/");
+            (repo.split('/').count() == 2
+                && repo
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || "/-_.".contains(c)))
+            .then(|| (name.to_string(), repo.to_string()))
+        })
+        .collect())
 }
 fn provider(
     root: &Path,
@@ -216,7 +225,15 @@ fn target(
     if branch.is_empty() {
         return Err("Detached HEAD: branch comparison unavailable".into());
     }
-    let origin = repository(root, "origin")?;
+    let remotes = repositories(root)?;
+    let origins: Vec<_> = remotes
+        .iter()
+        .filter(|(name, _)| name == "origin")
+        .collect();
+    if origins.len() != 1 {
+        return Err("PR target provider unavailable or ambiguous for this origin".into());
+    }
+    let origin = origins[0].1.clone();
     let (outcome, fresh) = provider(root, &origin, branch, head, refresh)?;
     let (repo, base, source, confirmed) = match outcome {
         ProviderTarget::Published(Some((repo, base, source))) => (repo, base, source, fresh),
@@ -238,8 +255,8 @@ fn target(
     }
     git(root, &["check-ref-format", "--branch", &base])?;
     let mut refs = Vec::new();
-    for remote in text(root, &["remote"])?.lines() {
-        if repository(root, remote).is_ok_and(|r| r.eq_ignore_ascii_case(&repo)) {
+    for (remote, repository) in &remotes {
+        if repository.eq_ignore_ascii_case(&repo) {
             let reference = format!("refs/remotes/{remote}/{base}");
             if let Ok(commit) = sha(root, &reference) {
                 refs.push((reference, commit));
@@ -343,26 +360,29 @@ fn metadata_paths(
     root: &Path,
     branch: &str,
     target: Option<&ComparisonTarget>,
+    admitted_directories: &[PathBuf],
 ) -> Result<Vec<String>, String> {
-    let directories = text(
-        root,
-        &[
-            "rev-parse",
-            "--path-format=absolute",
-            "--git-dir",
-            "--git-common-dir",
-        ],
-    )?;
-    let directories: Vec<_> = directories.lines().collect();
+    let directories: Vec<PathBuf> = if admitted_directories.len() == 2 {
+        admitted_directories.to_vec()
+    } else {
+        text(
+            root,
+            &[
+                "rev-parse",
+                "--path-format=absolute",
+                "--git-dir",
+                "--git-common-dir",
+            ],
+        )?
+        .lines()
+        .map(PathBuf::from)
+        .collect()
+    };
     if directories.len() != 2 {
         return Err("Git metadata directories unavailable".into());
     }
-    let git = Path::new(directories[0])
-        .canonicalize()
-        .map_err(|e| e.to_string())?;
-    let common = Path::new(directories[1])
-        .canonicalize()
-        .map_err(|e| e.to_string())?;
+    let git = directories[0].canonicalize().map_err(|e| e.to_string())?;
+    let common = directories[1].canonicalize().map_err(|e| e.to_string())?;
     let mut paths: Vec<_> = [
         git.join("index"),
         git.join("HEAD"),
@@ -389,17 +409,83 @@ fn metadata_paths(
     Ok(paths)
 }
 
-pub(super) fn observe(
+#[cfg(test)]
+fn observe(
     reader: &NativeDiff<'_>,
     requested: &str,
     base: &str,
     refresh: bool,
 ) -> Result<GitComparison, String> {
+    observe_part(reader, requested, base, refresh, "full")
+}
+
+// One process captures related native identities; this is not cached admission.
+type FeatureIdentity = (String, String, PathBuf, Vec<PathBuf>);
+fn feature_identity(root: &Path) -> Result<FeatureIdentity, String> {
+    let bytes = match git(
+        root,
+        &[
+            "rev-parse",
+            "--path-format=absolute",
+            "--git-path",
+            "index",
+            "--git-dir",
+            "--git-common-dir",
+            "HEAD",
+            "--symbolic-full-name",
+            "HEAD",
+        ],
+    ) {
+        Ok(bytes) => bytes,
+        Err(error) => {
+            // Unborn branches have no commit yet, but still admit local content.
+            if !sha(root, "HEAD").unwrap_or_default().is_empty() {
+                return Err(error);
+            }
+            let branch = text(root, &["symbolic-ref", "--quiet", "--short", "HEAD"])?;
+            return Ok((String::new(), branch, index_path(root)?, vec![]));
+        }
+    };
+    let value = std::str::from_utf8(&bytes).map_err(|_| "Non-UTF8 Git identity")?;
+    let lines: Vec<_> = value.lines().collect();
+    if lines.len() != 5 {
+        return Err("Git feature identity unavailable".into());
+    }
+    Ok((
+        lines[3].into(),
+        lines[4].strip_prefix("refs/heads/").unwrap_or("").into(),
+        PathBuf::from(lines[0]),
+        vec![PathBuf::from(lines[1]), PathBuf::from(lines[2])],
+    ))
+}
+
+pub(super) fn observe_part(
+    reader: &NativeDiff<'_>,
+    requested: &str,
+    base: &str,
+    refresh: bool,
+    part: &str,
+) -> Result<GitComparison, String> {
     let root = root(reader, requested)?;
-    let head = sha(&root, "HEAD").unwrap_or_default();
-    let branch = text(&root, &["symbolic-ref", "--quiet", "--short", "HEAD"]).unwrap_or_default();
-    let (local_entries, local_limited) = local_entries(&root)?;
-    let comparison = if head.is_empty() {
+    if !matches!(part, "full" | "local" | "branch") {
+        return Err("Invalid comparison part".into());
+    }
+    let (head, branch, _, directories) = feature_identity(&root).unwrap_or_else(|_| {
+        (
+            String::new(),
+            text(&root, &["symbolic-ref", "--quiet", "--short", "HEAD"]).unwrap_or_default(),
+            PathBuf::new(),
+            vec![],
+        )
+    });
+    let (local_entries, local_limited) = if part == "branch" {
+        (vec![], false)
+    } else {
+        local_entries(&root)?
+    };
+    let comparison = if part == "local" {
+        Err("Branch validation pending".into())
+    } else if head.is_empty() {
         Err("Feature HEAD unavailable".into())
     } else {
         target(&root, &branch, &head, base, refresh)
@@ -409,14 +495,21 @@ pub(super) fn observe(
         Ok((target, entries, limited))
     });
     // Reject a moving feature rather than pairing metadata from different revisions.
-    if sha(&root, "HEAD").unwrap_or_default() != head {
-        return Err("Feature HEAD changed during comparison; refresh".into());
+    let final_identity = feature_identity(&root).ok();
+    if final_identity
+        .as_ref()
+        .map(|x| x.0.as_str())
+        .unwrap_or_default()
+        != head
+        || final_identity.as_ref().is_some_and(|x| x.1 != branch)
+    {
+        return Err("Feature HEAD/branch changed during comparison; refresh".into());
     }
     let (target, branch_entries, branch_limited, branch_error) = match comparison {
         Ok((target, entries, limited)) => (Some(target), entries, limited, None),
         Err(error) => (None, vec![], false, Some(error)),
     };
-    let metadata_paths = metadata_paths(&root, &branch, target.as_ref())?;
+    let metadata_paths = metadata_paths(&root, &branch, target.as_ref(), &directories)?;
     Ok(GitComparison {
         metadata_paths,
         root: root.display().to_string(),
@@ -466,20 +559,26 @@ pub(super) fn content(
     let root = root(reader, &comparison.root)?;
     let file = relative(reader, &root, &entry.path)?;
     let old = entry.old_path.as_deref().unwrap_or(&entry.path);
-    relative(reader, &root, old)?;
+    if old != entry.path {
+        relative(reader, &root, old)?;
+    }
     let valid_sha = |value: &str| {
         (value.len() == 40 || value.len() == 64) && value.bytes().all(|c| c.is_ascii_hexdigit())
     };
     if !comparison.head.is_empty() && !valid_sha(&comparison.head) {
         return Err("Invalid feature commit identity".into());
     }
-    if sha(&root, "HEAD").unwrap_or_default() != comparison.head
-        || text(&root, &["symbolic-ref", "--quiet", "--short", "HEAD"]).unwrap_or_default()
-            != comparison.branch
+    let identity = feature_identity(&root).ok();
+    if identity.as_ref().map(|x| x.0.as_str()).unwrap_or_default() != comparison.head
+        || identity.as_ref().map(|x| x.1.as_str()).unwrap_or_default() != comparison.branch
     {
         return Err("Feature HEAD/branch changed; refresh comparison".into());
     }
-    if let Some(target) = &comparison.target {
+    if let Some(target) = comparison
+        .target
+        .as_ref()
+        .filter(|_| entry.scope == "branch")
+    {
         if !valid_sha(&target.sha)
             || !valid_sha(&target.merge_base)
             || !target.reference.starts_with("refs/remotes/")
@@ -490,11 +589,14 @@ pub(super) fn content(
     }
     let local = entry.scope != "branch";
     let stamp = if local {
-        let (entries, _) = local_entries(&root)?;
-        if !entries.contains(entry) {
+        if !selected_local_entry(&root, entry)? {
             return Err("Local comparison changed; refresh".into());
         }
-        Some(index_stamp(&root)?)
+        let index = match &identity {
+            Some(identity) => identity.2.clone(),
+            None => index_path(&root)?,
+        };
+        Some((index.clone(), index_stamp(&index)?))
     } else {
         None
     };
@@ -502,28 +604,36 @@ pub(super) fn content(
         let (original, modified) = match entry.scope.as_str() {
             "branch" => {
                 let target = comparison.target.as_ref().ok_or("Target unavailable")?;
-                if sha(&root, &target.reference)? != target.sha
-                    || text(&root, &["merge-base", &comparison.head, &target.sha])?
-                        != target.merge_base
-                {
+                if sha(&root, &target.reference)? != target.sha {
                     return Err("Target identity changed; refresh comparison".into());
                 }
-                // Cache is bytes only. Admission and revision checks above always run.
+                // Retained immutable bytes/proof never replace fresh admission/revision checks.
                 let key = serde_json::to_string(&(
-                    comparison.root.as_str(),
+                    &root,
+                    &comparison.branch,
                     &comparison.head,
-                    target,
+                    &target.repository,
+                    &target.reference,
+                    &target.sha,
+                    &target.merge_base,
                     entry,
                 ))
                 .map_err(|e| e.to_string())?;
                 let cache = CONTENT.get_or_init(|| Mutex::new(VecDeque::new()));
-                if let Some((_, content)) = cache
-                    .lock()
-                    .map_err(|e| e.to_string())?
-                    .iter()
-                    .find(|(k, _)| k == &key)
                 {
-                    return Ok(content.clone());
+                    let mut entries = cache.lock().map_err(|e| e.to_string())?;
+                    if let Some(index) = entries.iter().position(|(k, _)| k == &key) {
+                        let cached = entries.remove(index).ok_or("Missing retained content")?;
+                        let content = cached.1.clone();
+                        entries.push_back(cached);
+                        return Ok(content);
+                    }
+                }
+                // Only a prior native-validated pinned result can reuse immutable
+                // merge-base proof. Frontend-supplied identities cannot seed it.
+                if text(&root, &["merge-base", &comparison.head, &target.sha])? != target.merge_base
+                {
+                    return Err("Target identity changed; refresh comparison".into());
                 }
                 let original = if entry.status.starts_with('A') {
                     vec![]
@@ -537,9 +647,20 @@ pub(super) fn content(
                 };
                 let content = render(original, modified)?;
                 let mut entries = cache.lock().map_err(|e| e.to_string())?;
-                entries.push_back((key, content.clone()));
-                while entries.len() > 8 {
-                    entries.pop_front();
+                let bytes = |key: &str, value: &ComparisonContent| {
+                    512 + 4
+                        * (key.len()
+                            + value.original.as_ref().map_or(0, String::len)
+                            + value.modified.as_ref().map_or(0, String::len)
+                            + value.notice.as_ref().map_or(0, String::len))
+                };
+                if bytes(&key, &content) <= 1024 * 1024 {
+                    entries.push_back((key, content.clone()));
+                    while entries.len() > 8
+                        || entries.iter().map(|(k, v)| bytes(k, v)).sum::<usize>() > 2 * 1024 * 1024
+                    {
+                        entries.pop_front();
+                    }
                 }
                 return Ok(content);
             }
@@ -571,8 +692,11 @@ pub(super) fn content(
             .target
             .as_ref()
             .is_some_and(|target| sha(&root, &target.reference).ok().as_ref() != Some(&target.sha)))
-        || sha(&root, "HEAD").unwrap_or_default() != comparison.head
-        || stamp.is_some_and(|before| index_stamp(&root).ok().as_ref() != Some(&before))
+        || feature_identity(&root)
+            .ok()
+            .as_ref()
+            .is_none_or(|after| after.0 != comparison.head || after.1 != comparison.branch)
+        || stamp.is_some_and(|(path, before)| index_stamp(&path).ok().as_ref() != Some(&before))
     {
         return Err("Git identity changed during content read; refresh".into());
     }
@@ -583,13 +707,51 @@ pub(super) fn content(
         notice: Some(error),
     }))
 }
-fn index_stamp(root: &Path) -> Result<String, String> {
-    let path = text(root, &["rev-parse", "--git-path", "index"])?;
-    let path = if Path::new(&path).is_absolute() {
-        PathBuf::from(path)
-    } else {
-        root.join(path)
-    };
+fn selected_local_entry(root: &Path, entry: &ComparisonEntry) -> Result<bool, String> {
+    let old = entry.old_path.as_deref().unwrap_or(&entry.path);
+    if entry.scope == "untracked" {
+        let bytes = git(
+            root,
+            &[
+                "--literal-pathspecs",
+                "ls-files",
+                "--others",
+                "--exclude-standard",
+                "-z",
+                "--",
+                &entry.path,
+            ],
+        )?;
+        return Ok(
+            entry.status == "?" && bytes.split(|b| *b == 0).any(|p| p == entry.path.as_bytes())
+        );
+    }
+    let mut args = vec![
+        "--literal-pathspecs",
+        "diff",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--name-status",
+        "-z",
+        "-M",
+    ];
+    if entry.scope == "staged" {
+        args.push("--cached");
+    } else if entry.scope != "unstaged" {
+        return Err("Unsupported comparison scope".into());
+    }
+    args.extend(["--", old, &entry.path]);
+    let (entries, _) = name_status(&git(root, &args)?, &entry.scope)?;
+    Ok(entries.contains(entry))
+}
+fn index_path(root: &Path) -> Result<PathBuf, String> {
+    let path = text(
+        root,
+        &["rev-parse", "--path-format=absolute", "--git-path", "index"],
+    )?;
+    Ok(PathBuf::from(path))
+}
+fn index_stamp(path: &Path) -> Result<String, String> {
     match std::fs::metadata(path) {
         Ok(metadata) => Ok(format!(
             "{}:{:?}:{:?}",
@@ -855,6 +1017,173 @@ mod tests {
             ..rename.clone()
         };
         assert!(content(&reader, &comparison, &escape).is_err());
+    }
+    #[test]
+    fn local_parts_and_selected_path_checks_preserve_bytes_without_provider_dependency() {
+        let dir = fixture();
+        let root = dir.path();
+        let reader = reader(root);
+        std::fs::write(root.join("file.txt"), "same length one\n").unwrap();
+        seed(root, Err("Provider unavailable".into()));
+        let local = observe_part(&reader, root.to_str().unwrap(), "main", false, "local").unwrap();
+        assert!(local.target.is_none());
+        assert_eq!(
+            local.branch_error.as_deref(),
+            Some("Branch validation pending")
+        );
+        let entry = local
+            .local_entries
+            .iter()
+            .find(|e| e.path == "file.txt")
+            .unwrap();
+        PROCESS_COUNT.with(|count| count.set(0));
+        let first = content(&reader, &local, entry).unwrap();
+        assert_eq!(first.modified.as_deref(), Some("same length one\n"));
+        assert_eq!(
+            PROCESS_COUNT.with(|count| count.get()),
+            4,
+            "one identity + selected diff + blob + final identity (root admission independent)"
+        );
+        std::fs::write(root.join("file.txt"), "same length two\n").unwrap();
+        let second = content(&reader, &local, entry).unwrap();
+        assert_eq!(second.modified.as_deref(), Some("same length two\n"));
+        let branch =
+            observe_part(&reader, root.to_str().unwrap(), "main", false, "branch").unwrap();
+        assert!(branch.local_entries.is_empty());
+        assert_eq!(branch.branch_error.as_deref(), Some("Provider unavailable"));
+        run(root, &["mv", "file.txt", "renamed [literal].txt"]);
+        let next = observe_part(&reader, root.to_str().unwrap(), "main", false, "local").unwrap();
+        for entry in &next.local_entries {
+            assert!(selected_local_entry(root, entry).unwrap());
+        }
+        assert!(content(&reader, &local, entry).is_err());
+        assert!(observe_part(&reader, root.to_str().unwrap(), "main", false, "unknown").is_err());
+    }
+    #[test]
+    fn immutable_aba_reuses_only_native_pinned_proof_with_fresh_ref_and_path_checks() {
+        let dir = fixture();
+        let root = dir.path();
+        let reader = reader(root);
+        std::fs::write(root.join("second.txt"), "other feature\n").unwrap();
+        run(root, &["add", "."]);
+        run(root, &["commit", "-m", "second file"]);
+        seed(root, Ok(None));
+        let observation = observe(&reader, root.to_str().unwrap(), "main", false).unwrap();
+        let a = &observation.branch_entries[0];
+        let b = &observation.branch_entries[1];
+        let first = content(&reader, &observation, a).unwrap();
+        content(&reader, &observation, b).unwrap();
+        PROCESS_COUNT.with(|count| count.set(0));
+        let returned = content(&reader, &observation, a).unwrap();
+        assert_eq!(first.original, returned.original);
+        assert_eq!(first.modified, returned.modified);
+        assert_eq!(PROCESS_COUNT.with(|count| count.get()), 5, "cached bytes/proof still require fresh identities, ref syntax and before/after target ref");
+        let mut forged = observation.clone();
+        forged.target.as_mut().unwrap().merge_base = observation.head.clone();
+        assert!(content(&reader, &forged, a).unwrap().notice.is_some());
+        let mut escape = a.clone();
+        escape.path = "../escape".into();
+        assert!(content(&reader, &observation, &escape).is_err());
+        run(root, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+        assert!(content(&reader, &observation, a).is_err());
+    }
+    #[test]
+    fn native_retention_caps_bytes_and_bypasses_oversized_pairs_without_losing_reads() {
+        let dir = fixture();
+        let root = dir.path();
+        let reader = reader(root);
+        for name in ["large-a.txt", "large-b.txt", "large-c.txt"] {
+            std::fs::write(root.join(name), vec![b'x'; 200_000]).unwrap();
+        }
+        std::fs::write(root.join("oversized.txt"), vec![b'z'; 300_000]).unwrap();
+        run(root, &["add", "."]);
+        run(root, &["commit", "-m", "bounded content"]);
+        seed(root, Ok(None));
+        let observation = observe(&reader, root.to_str().unwrap(), "main", false).unwrap();
+        for entry in observation
+            .branch_entries
+            .iter()
+            .filter(|e| e.path.starts_with("large-"))
+        {
+            assert_eq!(
+                content(&reader, &observation, entry)
+                    .unwrap()
+                    .modified
+                    .unwrap()
+                    .len(),
+                200_000
+            );
+        }
+        let retained = || {
+            CONTENT
+                .get()
+                .unwrap()
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|(key, _)| key.contains(root.to_str().unwrap()))
+                .count()
+        };
+        assert_eq!(retained(), 2);
+        let entry = observation
+            .branch_entries
+            .iter()
+            .find(|e| e.path == "oversized.txt")
+            .unwrap();
+        assert_eq!(
+            content(&reader, &observation, entry)
+                .unwrap()
+                .modified
+                .unwrap()
+                .len(),
+            300_000
+        );
+        assert_eq!(retained(), 2, "oversize bypass must not evict useful pairs");
+    }
+    #[test]
+    fn batched_remote_identity_honors_git_url_rewrites_and_ambiguity() {
+        let dir = fixture();
+        let root = dir.path();
+        run(
+            root,
+            &[
+                "config",
+                "url.https://github.com/.insteadOf",
+                "fixture-prefix:",
+            ],
+        );
+        run(
+            root,
+            &[
+                "remote",
+                "set-url",
+                "origin",
+                "fixture-prefix:fixture/comparison.git",
+            ],
+        );
+        assert_eq!(
+            repositories(root).unwrap(),
+            vec![("origin".into(), "fixture/comparison".into())]
+        );
+        let comparison = observe(&reader(root), root.to_str().unwrap(), "main", false).unwrap();
+        assert!(comparison.branch_error.is_none());
+        run(
+            root,
+            &[
+                "remote",
+                "add",
+                "other",
+                "https://github.com/fixture/comparison.git",
+            ],
+        );
+        run(root, &["update-ref", "refs/remotes/other/main", "HEAD"]);
+        assert!(
+            observe(&reader(root), root.to_str().unwrap(), "main", false)
+                .unwrap()
+                .branch_error
+                .unwrap()
+                .contains("ambiguous")
+        );
     }
     #[test]
     fn missing_target_detached_unborn_and_admission_remain_honest() {

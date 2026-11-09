@@ -117,6 +117,10 @@ vi.mock("../services/workspace", () => ({
 
 vi.mock("../services/git", () => ({
   observeGitComparison: (root: string) => gitServiceMocks.observeGitComparison(root),
+  observeLocalGitComparison: async (root: string) => {
+    const value = await gitServiceMocks.observeGitComparison.getMockImplementation()!(root);
+    return { ...value, target: null, branchEntries: [], branchError: "Branch validation pending" };
+  },
   readGitComparisonFile: () => gitServiceMocks.readGitComparisonFile(),
   listAllGitChanges: () => gitServiceMocks.listAllGitChanges(),
   readGitHeadFile: (path: string) => gitServiceMocks.readGitHeadFile(path),

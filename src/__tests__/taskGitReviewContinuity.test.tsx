@@ -5,7 +5,11 @@ import { Fragment, StrictMode } from "react";
 import * as diffRows from "../shared/rendering/diffRows";
 import { createTestStore } from "./factories";
 import { TaskCockpitGitStateTab } from "../features/cockpit/ui/TaskCockpitGitStateTab";
-import { observeGitComparison, readGitComparisonFile } from "../services/git";
+import {
+  observeGitComparison,
+  observeLocalGitComparison,
+  readGitComparisonFile,
+} from "../services/git";
 import { allReposGitStatusRefreshed, comparisonInvalidated } from "../features/git/state/gitSlice";
 import { isGitSurfaceLive } from "../features/workspace/domain/fileWatcherRoutes";
 import type { GitComparison, GitComparisonContent, GitComparisonEntry } from "../shared/git";
@@ -13,6 +17,7 @@ import type { GitComparison, GitComparisonContent, GitComparisonEntry } from "..
 vi.mock("../services/git", async (original) => ({
   ...(await original<typeof import("../services/git")>()),
   observeGitComparison: vi.fn(),
+  observeLocalGitComparison: vi.fn(),
   readGitComparisonFile: vi.fn(),
 }));
 const a: GitComparisonEntry = { path: "src/a.ts", oldPath: null, scope: "branch", status: "M" };
@@ -92,6 +97,12 @@ async function refresh() {
 }
 beforeEach(() => {
   vi.resetAllMocks();
+  // Legacy scenarios model one atomic observation. Mirror that fixture into the
+  // two transport parts; independent local/provider timing has dedicated tests.
+  vi.mocked(observeLocalGitComparison).mockImplementation(async () => {
+    const value: GitComparison = await vi.mocked(observeGitComparison).mock.results.at(-1)!.value;
+    return { ...value, target: null, branchEntries: [], branchError: "Branch validation pending" };
+  });
   // Modeled layout only: jsdom does not implement WebKit hidden geometry.
   vi.spyOn(HTMLElement.prototype, "getClientRects").mockImplementation(function (
     this: HTMLElement,
@@ -106,6 +117,21 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+});
+
+it("shows the actual retained A bytes immediately on file ABA, then validates natively", async () => {
+  mount();
+  await selectA();
+  choose(b.path);
+  await waitFor(() => expect(readGitComparisonFile).toHaveBeenCalledTimes(2));
+  const pending = deferred<GitComparisonContent>();
+  vi.mocked(readGitComparisonFile).mockReturnValueOnce(pending.promise);
+  choose();
+  expect(viewer().textContent).toContain("before");
+  expect(screen.getByText(/src\/a.ts/)).toBeTruthy();
+  await waitFor(() => expect(readGitComparisonFile).toHaveBeenCalledTimes(3));
+  await act(async () => pending.resolve({ ...content, modified: "const genuinelyNew = 3;\n" }));
+  await waitFor(() => expect(viewer().textContent).toContain("genuinelyNew"));
 });
 
 it("restores task A after a real unmount and task B without blanking accepted content during return", async () => {
