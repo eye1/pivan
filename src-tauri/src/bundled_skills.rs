@@ -22,6 +22,10 @@ const ASSETS: &[(&str, &[u8])] = &[
         include_bytes!("../harness-skills/.agents/skills/delivery-engineering/SKILL.md"),
     ),
     (
+        ".agents/skills/pragmatic-engineering/SKILL.md",
+        include_bytes!("../harness-skills/.agents/skills/pragmatic-engineering/SKILL.md"),
+    ),
+    (
         ".agents/skills/rh-epic/SKILL.md",
         include_bytes!("../harness-skills/.agents/skills/rh-epic/SKILL.md"),
     ),
@@ -331,7 +335,7 @@ mod tests {
                 .iter()
                 .filter(|(p, _)| p.ends_with("SKILL.md"))
                 .count(),
-            9
+            10
         );
         assert!(root.join(".agents/skills/rh-task/task-state.md").is_file());
         assert_eq!(
@@ -346,6 +350,11 @@ mod tests {
         assert_eq!(
             preview_path(support.path(), &smoke),
             Some(smoke.canonicalize().unwrap())
+        );
+        let judgment = root.join(".agents/skills/pragmatic-engineering/SKILL.md");
+        assert_eq!(
+            preview_path(support.path(), &judgment),
+            Some(judgment.canonicalize().unwrap())
         );
         let manifest: serde_json::Value =
             serde_json::from_slice(&fs::read(root.join("package.json")).unwrap()).unwrap();
@@ -431,26 +440,28 @@ mod tests {
     }
 
     #[test]
-    fn smoke_skill_damage_is_rejected_without_repairing_bytes() {
-        for damage in ["changed", "missing", "symlink"] {
-            let support = tempfile::tempdir().unwrap();
-            let root = materialize(support.path()).unwrap();
-            let skill = root.join(".agents/skills/smoke-testing/SKILL.md");
-            if damage == "changed" {
-                fs::write(&skill, "retained damaged bytes").unwrap();
-            } else {
-                fs::remove_file(&skill).unwrap();
-                #[cfg(unix)]
-                if damage == "symlink" {
-                    std::os::unix::fs::symlink(root.join("package.json"), &skill).unwrap();
+    fn additive_skill_damage_is_rejected_without_repairing_bytes() {
+        for name in ["smoke-testing", "pragmatic-engineering"] {
+            for damage in ["changed", "missing", "symlink"] {
+                let support = tempfile::tempdir().unwrap();
+                let root = materialize(support.path()).unwrap();
+                let skill = root.join(format!(".agents/skills/{name}/SKILL.md"));
+                if damage == "changed" {
+                    fs::write(&skill, "retained damaged bytes").unwrap();
+                } else {
+                    fs::remove_file(&skill).unwrap();
+                    #[cfg(unix)]
+                    if damage == "symlink" {
+                        std::os::unix::fs::symlink(root.join("package.json"), &skill).unwrap();
+                    }
                 }
-            }
-            assert!(materialize(support.path()).is_err());
-            if damage == "changed" {
-                assert_eq!(
-                    fs::read_to_string(&skill).unwrap(),
-                    "retained damaged bytes"
-                );
+                assert!(materialize(support.path()).is_err());
+                if damage == "changed" {
+                    assert_eq!(
+                        fs::read_to_string(&skill).unwrap(),
+                        "retained damaged bytes"
+                    );
+                }
             }
         }
     }

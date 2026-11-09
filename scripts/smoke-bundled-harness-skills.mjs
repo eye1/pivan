@@ -35,6 +35,7 @@ const names = [
   "bash-cli",
   "clean-code",
   "delivery-engineering",
+  "pragmatic-engineering",
   "rh-epic",
   "rh-gh-git",
   "rh-gh-git-fleet",
@@ -139,6 +140,8 @@ for (const name of names) {
     "materialized package must match current source bytes",
   );
 }
+const judgmentSkill = result.skills.find((skill) => skill.name === "pragmatic-engineering");
+assert(judgmentSkill.description.length > 0 && judgmentSkill.description.length <= 1024);
 const smokeSkill = result.skills.find((skill) => skill.name === "smoke-testing");
 assert.match(smokeSkill.description, /new epic/);
 assert.match(smokeSkill.description, /materially adjusted/);
@@ -154,10 +157,12 @@ assert(!promptResult.prompts.some((p) => p.filePath.startsWith(`${packageRoot}/`
 assert(promptResult.prompts.some((p) => p.filePath === customPrompt));
 const repeated = await load({ additionalExtensionPaths: [packageRoot] });
 assert(!repeated.getPrompts().prompts.some((p) => p.name === "rh-hygiene"));
-assert.equal(
-  repeated.getSkills().skills.find((skill) => skill.name === "smoke-testing")?.filePath,
-  smokeSkill.filePath,
-);
+for (const name of names) {
+  const expected = join(packageRoot, ".agents/skills", name, "SKILL.md");
+  const selected = repeated.getSkills().skills.find((skill) => skill.name === name);
+  assert.equal(selected?.filePath, expected);
+  assert.deepEqual(readFileSync(selected.filePath), readFileSync(expected));
+}
 // Fresh and resumed loader generations must not depend on a legacy command copy.
 assert(!existsSync(join(cwd, ".agents/commands")));
 const legacyCommand = prompt(join(cwd, ".agents/commands"), "rh-hygiene", "UNCHANGED LEGACY");
@@ -206,6 +211,7 @@ console.log(
       fixture,
       bundledNames: names,
       smokeDesignTrigger: smokeSkill.description,
+      engineeringJudgmentTrigger: judgmentSkill.description,
       selected: result.skills.map((s) => ({ name: s.name, path: s.filePath })),
       collisions: result.diagnostics.filter((d) => d.type === "collision").length,
       customAndLegacyBytes: "unchanged",

@@ -104,14 +104,24 @@ fn owned(path: &Path, name: &str) -> Result<(), String> {
         || manifest["pi"]["themes"] != serde_json::json!([])
         || !ASSETS
             .iter()
-            // Historical eight-skill generations predate this additive asset.
+            // Historical eight/nine-skill generations predate these additions.
             // Current-generation completeness remains enforced by validate().
             .filter(|(p, _)| {
-                p.ends_with("SKILL.md") && *p != ".agents/skills/smoke-testing/SKILL.md"
+                p.ends_with("SKILL.md")
+                    && !matches!(
+                        *p,
+                        ".agents/skills/smoke-testing/SKILL.md"
+                            | ".agents/skills/pragmatic-engineering/SKILL.md"
+                    )
             })
             .all(|(p, _)| inventory.contains(*p))
     {
         return Err("missing native resource-package ownership evidence".into());
+    }
+    if inventory.contains(".agents/skills/pragmatic-engineering/SKILL.md")
+        && !inventory.contains(".agents/skills/smoke-testing/SKILL.md")
+    {
+        return Err("unknown additive skill inventory".into());
     }
     let prompts = &manifest["pi"]["prompts"];
     let has_prompt = inventory.contains(RETIRED_PROMPT);

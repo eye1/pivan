@@ -15,6 +15,7 @@ describe("app-owned harness skill packaging", () => {
       "bash-cli",
       "clean-code",
       "delivery-engineering",
+      "pragmatic-engineering",
       "rh-epic",
       "rh-gh-git",
       "rh-gh-git-fleet",
@@ -60,6 +61,27 @@ describe("app-owned harness skill packaging", () => {
     expect(ownership.files.some((file) => file.path.startsWith(".agents/commands/"))).toBe(false);
     expect(paths).toContain(".agents/skills/rh-task/task-state.md");
     expect(paths).toContain(".agents/skills/rh-gh-git-fleet/repo-mechanics.md");
+  });
+
+  it("routes engineering judgment through relative skill links, not startup context", () => {
+    for (const name of ["clean-code", "delivery-engineering"]) {
+      const text = readFileSync(resolve(bundleRoot, `.agents/skills/${name}/SKILL.md`), "utf8");
+      expect(text).toContain("(../pragmatic-engineering/SKILL.md)");
+    }
+    const text = readFileSync(
+      resolve(bundleRoot, ".agents/skills/pragmatic-engineering/SKILL.md"),
+      "utf8",
+    );
+    // Structural portability only; scenario review judges the advice, not keyword counts.
+    expect(text).not.toMatch(/\/Users\/|epics\/E\d{4}/);
+    for (const match of text.matchAll(/\]\((\.\.\/[^)#]+)(?:#[^)]*)?\)/g)) {
+      expect(
+        readFileSync(resolve(bundleRoot, ".agents/skills/pragmatic-engineering", match[1]), "utf8"),
+      ).not.toBe("");
+    }
+    const native = readFileSync(resolve(bundleRoot, "../src/bundled_skills.rs"), "utf8");
+    const context = native.slice(native.indexOf("fn context("), native.indexOf("fn asset_paths"));
+    expect(context).not.toContain("pragmatic-engineering");
   });
 
   it("separates record-only sweeps from explicit ordinary intake without retiring legacy denial", () => {
