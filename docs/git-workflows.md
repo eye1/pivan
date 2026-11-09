@@ -230,7 +230,9 @@ observation, never marking them current. The Redux data-only LRU holds at most
 includes complete serialized observation/entry metadata, keys, UTF-16 content and
 conservative active/retained overlap (four bytes per serialized character plus
 1024 bytes per entry). Association replacement, review eviction and workspace reset
-remove incompatible results. Every selection still performs fresh native validation;
+remove incompatible results. The mounted consumer's memoized selector projects retained display data; it does
+not copy it into the current selection's accepted native facts or override an
+authoritative disappearance. Every selection still performs fresh native validation;
 local status, a hint or a timestamp is not byte proof. No DOM/viewer is retained by
 this LRU and a miss follows ordinary acquisition.
 

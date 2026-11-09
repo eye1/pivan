@@ -1,6 +1,27 @@
 import { createSelector } from "@reduxjs/toolkit";
 import { classifyGitSyncPath } from "../domain/gitSync";
 import type { RootState } from "../../../store/store";
+import { comparisonSelectionKey } from "../../../shared/git";
+
+/** Render-ready last-accepted data, never a native-current/admission fact. Each
+ * mounted consumer owns one memoizer; Redux remains the only result owner. */
+export const createComparisonContextSelector = () =>
+  createSelector(
+    [
+      (state: Pick<RootState, "git">, contextId: string) => state.git.comparisonContexts[contextId],
+      (state: Pick<RootState, "git">) => state.git.comparisonResults,
+      (_state: Pick<RootState, "git">, contextId: string) => contextId,
+    ],
+    (context, results, contextId) => {
+      if (!context || context.content || !context.selected || context.contentKey === "unavailable")
+        return context;
+      const key = comparisonSelectionKey(context.selected);
+      const retained = results.find((item) => item.contextId === contextId && item.key === key);
+      return retained
+        ? { ...context, content: retained.content, contentObservation: retained.observation }
+        : context;
+    },
+  );
 
 export const selectIsGitSyncRunning = (s: RootState) =>
   s.git.isGitSyncRunning ||

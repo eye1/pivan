@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { gitSlice } from "../features/git/state/gitSlice";
+import { createComparisonContextSelector } from "../features/git/state/gitSelectors";
 import type { GitComparison, GitComparisonEntry } from "../shared/git";
 import { comparisonSelectionKey } from "../shared/git";
 import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
@@ -26,6 +27,7 @@ const entry = (path: string): GitComparisonEntry => ({
   scope: "unstaged",
 });
 function fixture() {
+  const selectContext = createComparisonContextSelector();
   let state = reducer(undefined, actions.comparisonOpened({ contextId: "one", taskPath: "/task" }));
   function select(path: string, contextId = "one") {
     state = reducer(
@@ -57,6 +59,9 @@ function fixture() {
     get state() {
       return state;
     },
+    get view() {
+      return selectContext({ git: state }, "one");
+    },
     select,
     accept,
     apply(action: Parameters<typeof reducer>[1]) {
@@ -66,6 +71,27 @@ function fixture() {
 }
 
 describe("bounded last-accepted selected comparison results", () => {
+  it("projects retained display through a stable selector without overriding authoritative disappearance", () => {
+    const f = fixture();
+    f.accept("a");
+    f.accept("b");
+    f.select("a");
+    const view = f.view;
+    expect(view.content?.modified).toBe("a");
+    expect(f.view).toBe(view);
+    f.apply(actions.gitSyncStarted({ attemptedAt: 2 }));
+    expect(f.view).toBe(view);
+    f.apply(actions.comparisonReadStarted({ contextId: "one", requestId: "gone" }));
+    f.apply(
+      actions.comparisonReadFinished({
+        contextId: "one",
+        requestId: "gone",
+        observations: [observation],
+      }),
+    );
+    expect(f.view.contentKey).toBe("unavailable");
+    expect(f.view.content).toBeNull();
+  });
   it("rejects a concurrently moved branch identity and queues fresh metadata without confirming old target facts", () => {
     const f = fixture();
     f.apply(actions.comparisonReadStarted({ contextId: "one", requestId: "split" }));
@@ -99,8 +125,9 @@ describe("bounded last-accepted selected comparison results", () => {
     f.accept("a", "old A");
     f.accept("b", "B");
     f.select("a");
-    expect(f.state.comparisonContexts.one.content?.modified).toBe("old A");
-    expect(f.state.comparisonContexts.one.contentObservation).toEqual(observation);
+    expect(f.view.content?.modified).toBe("old A");
+    expect(f.view.contentObservation).toEqual(observation);
+    expect(f.state.comparisonContexts.one.contentObservation).toBeNull();
     expect(f.state.comparisonContexts.one.contentKey).toBeNull();
     expect(f.state.comparisonResults.map((r) => r.key)).toEqual([
       comparisonSelectionKey({ root: "/repo", entry: entry("b") }),
@@ -109,7 +136,7 @@ describe("bounded last-accepted selected comparison results", () => {
     f.accept("a", "new A");
     f.select("b");
     f.select("a");
-    expect(f.state.comparisonContexts.one.content?.modified).toBe("new A");
+    expect(f.view.content?.modified).toBe("new A");
   });
   it("caps entries globally and promotes a selected hit instead of retaining a viewer farm", () => {
     const f = fixture();
@@ -120,7 +147,7 @@ describe("bounded last-accepted selected comparison results", () => {
     f.select("file1");
     expect(f.state.comparisonContexts.one.content).toBeNull();
     f.select("file0");
-    expect(f.state.comparisonContexts.one.content?.modified).toBe("file0");
+    expect(f.view.content?.modified).toBe("file0");
   });
   it("counts strings/metadata/active overlap, evicts to the byte bound and bypasses oversized results", () => {
     const f = fixture();

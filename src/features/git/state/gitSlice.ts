@@ -339,8 +339,10 @@ export const gitSlice = createSlice({
       const retained = state.comparisonResults.find(
         (item) => item.contextId === action.payload.contextId && item.key === key,
       );
-      context.content = retained?.content ?? null;
-      context.contentObservation = retained?.observation ?? null;
+      // The selector projects retained data; these remain current selection's
+      // actually accepted native facts rather than a second restored copy.
+      context.content = null;
+      context.contentObservation = null;
       if (retained) {
         state.comparisonResults = state.comparisonResults.filter((item) => item !== retained);
         state.comparisonResults.push(retained);

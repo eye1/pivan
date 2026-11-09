@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useId, useRef } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef } from "react";
+import { createComparisonContextSelector } from "../state/gitSelectors";
 import { useAppDispatch, useAppSelector } from "../../../store/hooks";
 import {
   gitDetailsOpened,
@@ -36,7 +37,8 @@ export function useTaskComparisons(
       .sort((a, b) => a.root.localeCompare(b.root)),
   );
   const contextId = JSON.stringify([generation, workspaceRoot, taskPath, association]);
-  const context = useAppSelector((state) => state.git.comparisonContexts[contextId]);
+  const selectContext = useMemo(() => createComparisonContextSelector(), []);
+  const context = useAppSelector((state) => selectContext(state, contextId));
   const requestedEpoch = useRef<{ contextId: string; epoch: number } | null>(null);
   const queuedAt = useRef<{ contextId: string; at: number } | null>(null);
   useEffect(() => {
