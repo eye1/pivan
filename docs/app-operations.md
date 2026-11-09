@@ -66,6 +66,13 @@ routes refuse without new execution effects. Interrupted native calls report
 cancelled/timed-out with unknown effects; reconcile before retry. Malformed
 operation-specific results and unexpected effect declarations are rejected.
 
+`remote-ci.observe` retains its empty payload and additionally accepts only
+`{"refreshMetadata": true}` (or `false`) with a strict boolean. This is monitoring data
+intent, never merge/Repair/finite-result or execution authority. Native scheduled
+requests coalesce it through the existing admission/cooldown; direct observation
+retains its existing single-flight/time bounds. Compatible source/native/helper
+adoption is required; old participants reject the new field without fallback.
+
 `task.ready-verify` accepts only `taskPath` and returns `digest`. It shares the
 legacy task-ready verifier without publishing or authorizing a launch. The digest
 binds canonical directory path/device/inode, not packet prose. A bounded regular

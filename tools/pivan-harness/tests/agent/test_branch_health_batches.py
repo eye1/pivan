@@ -170,7 +170,9 @@ def test_batched_discovery_and_final_rebinds_remain_fresh(workspace, change):
         if change == "rules-refusal" and "/rules/branches/" in endpoint:
             raise ValueError("scoped rules permission refusal")
         return value
-    second = health.observe(workspace, provider=grouped_provider(changed), now="2026-11-05T20:01:00Z")
+    # Explicit metadata refresh exercises the deliberately independent full audit;
+    # normal warm monitoring reuses bounded scope/workflow metadata instead.
+    second = health.observe(workspace, provider=grouped_provider(changed), now="2026-11-05T20:01:00Z", refresh_metadata=True)
     current = row(second)
     if change in {"tip-rebind", "attempt-rebind", "rules-refusal"}:
         assert current["state"] == "unavailable" and current["checkedAt"] == row(first)["checkedAt"]

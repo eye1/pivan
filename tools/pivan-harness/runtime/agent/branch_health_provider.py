@@ -43,6 +43,14 @@ class Provider:
         self.batch_query = batch_query
         self.transport = None
         self.partial = None
+        self.monitor = None  # Explicit opt-in by normal monitoring only; fresh readers never inherit it.
+        self.tip_overviews = {}  # Single-consumption, observation-local grouped first reads.
+
+    def fresh_reader(self):
+        reader = Provider(self.query, batch_query=self.batch_query)
+        reader.deadline = self.deadline
+        reader.work_deadline = self.deadline
+        return reader
 
     def begin_repository(self):
         self.quantum = min(self.deadline, self.work_deadline, time.monotonic() + 45)
@@ -133,7 +141,11 @@ class Provider:
         return names
 
     def tip(self, repository, branch):
-        value = self.get(f"repos/{repository}/branches/{quote(branch, safe='')}")
+        endpoint = f"repos/{repository}/branches/{quote(branch, safe='')}"
+        try:
+            value = self.acquired(endpoint, self.tip_overviews)
+        finally:
+            self.tip_overviews.pop(endpoint, None)  # Final tip rebind must actually be fresh.
         sha = (value.get("commit") or {}).get("sha")
         require(value.get("name") == branch and value.get("protected") is True
                 and isinstance(sha, str) and re.fullmatch(r"[0-9a-f]{40}", sha),
@@ -141,6 +153,10 @@ class Provider:
         return sha, value
 
     def requirements(self, repository, branch, detail, *, first=MISSING):
+        if self.monitor is not None:
+            cached = self.monitor.requirements(branch, detail)
+            if cached is not None:
+                return cached
         requirements = []
         protection = detail.get("protection")
         require(isinstance(protection, dict) and "required_status_checks" in protection,
@@ -169,9 +185,12 @@ class Provider:
         require(all(isinstance(name, str) and name and (app is None or (type(app) is int and app > 0))
                     for name, app in requirements), "malformed required monitoring context")
         # Rich producer binding supersedes the same unbound classic context.
-        return sorted({(name, app) for name, app in requirements
-                       if app is not None or not any(n == name and a is not None for n, a in requirements)},
-                      key=lambda item: (item[0], item[1] or 0))
+        result = sorted({(name, app) for name, app in requirements
+                         if app is not None or not any(n == name and a is not None for n, a in requirements)},
+                        key=lambda item: (item[0], item[1] or 0))
+        if self.monitor is not None:
+            self.monitor.remember_requirements(branch, detail, result)
+        return result
 
     def run_identity(self, repository, branch, sha, run, context=None):
         require(type(run.get("id")) is int and run["id"] > 0
@@ -185,10 +204,14 @@ class Provider:
                 and isinstance(run.get("path"), str) and run["path"].startswith(".github/workflows/"),
                 "workflow run identity incomplete or mismatched")
         instant(run["created_at"])
+        if self.monitor is not None:
+            self.monitor.bind_run(repository, run)
         return run
 
     def workflow(self, repository, branch, sha, run, *, previous=None, cold=False, context=None):
         self.run_identity(repository, branch, sha, run, context)
+        if self.monitor is not None and self.monitor.reusable(run, previous):
+            return copy.deepcopy(previous)
         prefix = f"repos/{repository}/actions/runs/{run['id']}"
         batch = {}
         def rebind():
@@ -206,9 +229,9 @@ class Provider:
                 reusable_timestamp = instant(run["created_at"]) <= instant(run["updated_at"]) <= time.time()
             except ValueError:
                 pass  # Unknown immutable-detail identity is a fresh read, never a cache hit.
-        # `cold` is the caller's healthy-scope opt-in, not monitoring age.
-        # Only immutable details are reused; canonical identity and rebind stay fresh.
-        reusable = (cold and previous and previous.get("state") == "passed"
+        # Independent full readers retain their healthy immutable-detail opt-in.
+        # A refused monitor proof must not fall through to that weaker opt-in.
+        reusable = (self.monitor is None and cold and previous and previous.get("state") == "passed"
                 and previous.get("scope") == f"workflow:{run['workflow_id']}"
                 and previous.get("url") == run["html_url"]
                 and type(previous.get("runId")) is int and type(previous.get("attempt")) is int
@@ -229,10 +252,15 @@ class Provider:
         first_jobs = jobs_endpoint + "?per_page=100&page=1"
         # Final run rebind follows job acquisition, including all pages. Do not
         # prefetch it with page one of a possibly paginated jobs connection.
-        batch = self.acquire([workflow_endpoint, prefix] if reusable else [workflow_endpoint, first_jobs])
-        workflow = self.acquired(workflow_endpoint, batch)
-        require(workflow.get("id") == run["workflow_id"] and workflow.get("path") == run["path"],
-                "canonical provider workflow identity mismatch")
+        workflow_known = self.monitor is not None and self.monitor.workflow(run)
+        endpoints = ([] if workflow_known else [workflow_endpoint]) + [prefix if reusable else first_jobs]
+        batch = self.acquire(endpoints)
+        if not workflow_known:
+            workflow = self.acquired(workflow_endpoint, batch)
+            require(workflow.get("id") == run["workflow_id"] and workflow.get("path") == run["path"],
+                    "canonical provider workflow identity mismatch")
+            if self.monitor is not None:
+                self.monitor.remember_workflow(run)
         if reusable:
             rebind()
             reused = copy.deepcopy(previous)
@@ -259,11 +287,14 @@ class Provider:
             state = "passed"
         else:
             state = "unavailable"
-        return {"scope": f"workflow:{run['workflow_id']}", "name": run.get("name") or run["path"],
+        result = {"scope": f"workflow:{run['workflow_id']}", "name": run.get("name") or run["path"],
                 "path": run["path"], "state": state, "revision": sha, "runId": run["id"],
                 "attempt": run["run_attempt"], "createdAt": run["created_at"], "updatedAt": run.get("updated_at"), "url": run["html_url"],
                 "checks": [{"name": job.get("name"), "status": job.get("status"),
                             "conclusion": job.get("conclusion"), "url": job.get("html_url")} for job in jobs]}
+        if self.monitor is not None:
+            self.monitor.remember(run, result)
+        return result
 
     def adverse_siblings(self, repository, branch, sha, previous, manifests):
         """Incomplete discovery cannot erase a positively bound adverse sibling."""
@@ -315,9 +346,10 @@ class Provider:
             {"branch": branch, "event": "push", "created": ">=" + cutoff})
         checks_endpoint = f"repos/{repository}/commits/{sha}/check-runs?filter=latest"
         statuses_endpoint = f"repos/{repository}/commits/{sha}/statuses"
-        endpoints = [rules_endpoint, runs_endpoint, recent_endpoint]
+        cached_requirements = self.monitor.requirements(branch, detail) if self.monitor is not None else None
+        endpoints = ([rules_endpoint] if cached_requirements is None else []) + [runs_endpoint, recent_endpoint]
         classic = (detail.get("protection") or {}).get("required_status_checks") or {}
-        if isinstance(classic, dict) and (classic.get("contexts") or classic.get("checks")):
+        if cached_requirements or isinstance(classic, dict) and (classic.get("contexts") or classic.get("checks")):
             endpoints.extend([checks_endpoint, statuses_endpoint])
         def first_page(endpoint):
             return endpoint + ("&" if "?" in endpoint else "?") + "per_page=100&page=1"

@@ -3,6 +3,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+
 #[derive(Debug)]
 pub(crate) enum RemoteCiMonitorSchedulerCommand {
     RunRequested,
@@ -16,8 +17,7 @@ pub(crate) struct RemoteCiMonitorScheduler {
 }
 
 pub(crate) type RemoteCiMonitorSchedulerState = Mutex<RemoteCiMonitorScheduler>;
-
-const MIN_REMOTE_CI_INTERVAL_MS: u64 = 60 * 1000;
+const MIN_REMOTE_CI_INTERVAL_MS: u64 = 180 * 1000;
 
 impl RemoteCiMonitorScheduler {
     pub(crate) fn stop(&mut self) {
@@ -57,32 +57,60 @@ pub(crate) fn scheduler_interval(request: &RemoteCiMonitorStartRequest) -> Durat
     )
 }
 
+// Local clock/wait seam exercises the actual loop without real180s sleeps.
+trait SchedulerClock {
+    fn now(&self) -> Instant;
+    fn receive(
+        &mut self,
+        receiver: &Receiver<RemoteCiMonitorSchedulerCommand>,
+        timeout: Duration,
+    ) -> Result<RemoteCiMonitorSchedulerCommand, std::sync::mpsc::RecvTimeoutError>;
+}
+struct MonotonicClock;
+impl SchedulerClock for MonotonicClock {
+    fn now(&self) -> Instant {
+        Instant::now()
+    }
+    fn receive(
+        &mut self,
+        receiver: &Receiver<RemoteCiMonitorSchedulerCommand>,
+        timeout: Duration,
+    ) -> Result<RemoteCiMonitorSchedulerCommand, std::sync::mpsc::RecvTimeoutError> {
+        receiver.recv_timeout(timeout)
+    }
+}
+
 fn wait_for_scheduler_cooldown(
     command_rx: &Receiver<RemoteCiMonitorSchedulerCommand>,
     last_started: Option<Instant>,
     interval: Duration,
+    clock: &mut impl SchedulerClock,
+    refresh_metadata: &mut bool,
 ) -> bool {
     let Some(last_started) = last_started else {
         return true;
     };
     loop {
-        let elapsed = last_started.elapsed();
+        let elapsed = clock.now().saturating_duration_since(last_started);
         if elapsed >= interval {
             return true;
         }
-        match command_rx.recv_timeout(interval - elapsed) {
+        match clock.receive(command_rx, interval - elapsed) {
             Ok(RemoteCiMonitorSchedulerCommand::Stop)
             | Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return false,
-            Ok(RemoteCiMonitorSchedulerCommand::RunRequested)
-            | Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
+            Ok(RemoteCiMonitorSchedulerCommand::RunRequested) => *refresh_metadata = true,
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
         }
     }
 }
 
-fn drain_scheduler_commands(command_rx: &Receiver<RemoteCiMonitorSchedulerCommand>) -> bool {
+fn drain_scheduler_commands(
+    command_rx: &Receiver<RemoteCiMonitorSchedulerCommand>,
+    refresh_metadata: &mut bool,
+) -> bool {
     loop {
         match command_rx.try_recv() {
-            Ok(RemoteCiMonitorSchedulerCommand::RunRequested) => continue,
+            Ok(RemoteCiMonitorSchedulerCommand::RunRequested) => *refresh_metadata = true,
             Ok(RemoteCiMonitorSchedulerCommand::Stop)
             | Err(std::sync::mpsc::TryRecvError::Disconnected) => return false,
             Err(std::sync::mpsc::TryRecvError::Empty) => return true,
@@ -90,30 +118,37 @@ fn drain_scheduler_commands(command_rx: &Receiver<RemoteCiMonitorSchedulerComman
     }
 }
 
-pub(crate) fn run_remote_ci_monitor_scheduler<F>(
+pub(crate) fn run_remote_ci_monitor_scheduler<F: FnMut(bool)>(
+    command_rx: Receiver<RemoteCiMonitorSchedulerCommand>,
+    interval: Duration,
+    run_once: F,
+) {
+    run_with_clock(command_rx, interval, run_once, &mut MonotonicClock);
+}
+
+fn run_with_clock<F: FnMut(bool)>(
     command_rx: Receiver<RemoteCiMonitorSchedulerCommand>,
     interval: Duration,
     mut run_once: F,
-) where
-    F: FnMut(),
-{
-    let mut last_started: Option<Instant> = None;
+    clock: &mut impl SchedulerClock,
+) {
+    let mut last_started = None;
+    let mut refresh_metadata = false;
     loop {
-        if !wait_for_scheduler_cooldown(&command_rx, last_started, interval) {
+        if !wait_for_scheduler_cooldown(
+            &command_rx,
+            last_started,
+            interval,
+            clock,
+            &mut refresh_metadata,
+        ) || !drain_scheduler_commands(&command_rx, &mut refresh_metadata)
+        {
             break;
         }
-        if !drain_scheduler_commands(&command_rx) {
-            break;
-        }
-        last_started = Some(Instant::now());
-        run_once();
-
-        match command_rx.recv_timeout(interval) {
-            Ok(RemoteCiMonitorSchedulerCommand::Stop)
-            | Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
-            Ok(RemoteCiMonitorSchedulerCommand::RunRequested)
-            | Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
-        }
+        last_started = Some(clock.now());
+        run_once(std::mem::take(&mut refresh_metadata));
+        // Completion is not a second scheduling anchor. An overrun admits one
+        // post-control opportunity, never overlapping or stacked catch-up work.
     }
 }
 
@@ -138,3 +173,7 @@ pub(crate) fn scheduler_channel() -> (
 ) {
     channel()
 }
+
+#[cfg(test)]
+#[path = "scheduler/clock_tests.rs"]
+mod clock_tests;
