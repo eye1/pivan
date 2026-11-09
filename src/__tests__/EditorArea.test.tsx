@@ -2274,8 +2274,8 @@ describe("EditorArea component", () => {
       expect.objectContaining({
         showCockpit: true,
         overrides: undefined,
-        label: "Epic assistant · E0007 · repohub-gui",
-        sessionName: "Epic assistant E0007 repohub-gui",
+        label: "Epic assistant",
+        sessionName: "Epic assistant",
       }),
     );
     const prompt = mockOpenPiSession.mock.calls[0][0].initialPrompt;

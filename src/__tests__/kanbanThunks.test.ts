@@ -371,6 +371,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
         piRpcSessionIds: [7],
         piRpcSessionIdByCockpitId: { 7: "kanban-task-workflow-1" },
         piRpcSessionLabelByCockpitId: {},
+        piRpcSessionLaunchIdentityByCockpitId: {},
         piRpcSessionContextByCockpitId: {
           7: {
             cockpitSessionId: 7,
@@ -418,6 +419,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
         piRpcSessionIds: [8],
         piRpcSessionIdByCockpitId: { 8: "guided-create-task-20260813-150000Z" },
         piRpcSessionLabelByCockpitId: { 8: "Create task · feature · E0007" },
+        piRpcSessionLaunchIdentityByCockpitId: {},
         piRpcSessionContextByCockpitId: {},
       },
     });
@@ -461,6 +463,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
         piRpcSessionIds: [8],
         piRpcSessionIdByCockpitId: { 8: "guided-create-task-20260813-150000Z" },
         piRpcSessionLabelByCockpitId: { 8: "Create task · feature · E0007" },
+        piRpcSessionLaunchIdentityByCockpitId: {},
         piRpcSessionContextByCockpitId: {},
       },
     });
@@ -520,6 +523,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
           piRpcSessionIds: [8],
           piRpcSessionIdByCockpitId: { 8: rpcSessionId },
           piRpcSessionLabelByCockpitId: { 8: label },
+          piRpcSessionLaunchIdentityByCockpitId: {},
           piRpcSessionContextByCockpitId: {},
         },
       });

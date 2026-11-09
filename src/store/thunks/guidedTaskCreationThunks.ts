@@ -43,13 +43,7 @@ import { configureTaskAutostart } from "../../services/taskReady";
 import type { CreatorClaim } from "../../services/taskCreateSession";
 
 function sessionNameFor(intake: GuidedCreateTaskIntake) {
-  const target =
-    intake.target.mode === "existing"
-      ? intake.target.epicId
-      : intake.target.proposedEpicName?.trim()
-        ? `new epic: ${intake.target.proposedEpicName.trim()}`
-        : "new epic";
-  return `Create task · ${guidedCreateTaskCategoryLabel(intake)} · ${target}`.slice(0, 120);
+  return `Create task · ${guidedCreateTaskCategoryLabel(intake)}`;
 }
 
 export const startGuidedCreateTaskSession = createAsyncThunk<
@@ -144,7 +138,17 @@ export const startGuidedCreateTaskSession = createAsyncThunk<
             ),
           connected: (cockpitSessionId, label) => {
             dispatch(sessionConnected(rpcSessionId));
-            dispatch(piRpcSessionRegistered({ cockpitSessionId, rpcSessionId, label }));
+            dispatch(
+              piRpcSessionRegistered({
+                cockpitSessionId,
+                rpcSessionId,
+                label,
+                launchIdentity: {
+                  role: "creator",
+                  epicId: intake.target.mode === "existing" ? intake.target.epicId : null,
+                },
+              }),
+            );
           },
           land: (cockpitSessionId) => {
             if (delegation) return;
