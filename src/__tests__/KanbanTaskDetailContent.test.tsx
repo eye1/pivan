@@ -147,6 +147,15 @@ describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
       values: ["succeeded", "$1.25", "$1.25", "12 min"],
     },
     {
+      name: "completed with long duration",
+      status: "✅ Done",
+      runState: "succeeded",
+      cost: 1.25,
+      start: "2020-01-01T09:00:00Z",
+      end: "2020-01-02T01:31:00Z",
+      values: ["succeeded", "$1.25", "$1.25", "16 h 31 min"],
+    },
+    {
       name: "completed without a start",
       status: "✅ Done",
       runState: "succeeded",
