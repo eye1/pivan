@@ -102,6 +102,27 @@ fn valid_outcomes(value: &Value, revision: Option<&str>, state: Option<&str>) ->
     })
 }
 
+fn current_branch_row(row: &Value) -> bool {
+    row["current"] != false && row["detached"] != true && row["state"] != "not-configured"
+}
+
+fn current_context_row(row: &Value, branches: &serde_json::Map<String, Value>) -> bool {
+    let context = &row["context"];
+    row["current"] != false
+        && context["pr"].is_null()
+        && context["event"]
+            .as_str()
+            .is_some_and(|event| !event.starts_with("pull_request"))
+        && context["ref"]
+            .as_str()
+            .and_then(|name| branches.get(name))
+            .is_some_and(|anchor| {
+                anchor["detached"] != true
+                    && anchor["state"] != "not-configured"
+                    && (context["event"] != "push" || anchor["current"] == false)
+            })
+}
+
 /// Versioned observation DTO validation, never a merge or lifecycle gate.
 pub fn valid_branch_health(raw: &Value) -> bool {
     let (Some(repositories), Some(tasks)) =
@@ -127,7 +148,27 @@ pub fn valid_branch_health(raw: &Value) -> bool {
         else {
             return false;
         };
-        if !names.insert(name) || !(repo["error"].is_null() || repo["error"].as_str().is_some()) {
+        if !names.insert(name)
+            || !(repo["error"].is_null() || repo["error"].as_str().is_some())
+            || repo.get("aliases").is_some_and(|aliases| {
+                !aliases.as_array().is_some_and(|items| {
+                    items.iter().all(|item| {
+                        item.as_str().is_some_and(|text| {
+                            let parts: Vec<_> = text.split('/').collect();
+                            parts.len() == 2
+                                && parts.iter().all(|part| {
+                                    !part.is_empty()
+                                        && !matches!(*part, "." | "..")
+                                        && part.bytes().all(|c| {
+                                            c.is_ascii_alphanumeric()
+                                                || matches!(c, b'_' | b'-' | b'.')
+                                        })
+                                })
+                        })
+                    })
+                })
+            })
+        {
             return false;
         }
         let (Some(contexts), Some(references)) = (
@@ -154,9 +195,12 @@ pub fn valid_branch_health(raw: &Value) -> bool {
                 .as_str()
                 .is_some_and(|text| !text.is_empty())
             || (branches.is_empty() && repo["discoveredAt"].as_str().is_none())
-            || branches
+            || branches.values().any(current_branch_row)
+            || contexts
                 .values()
-                .any(|row| row["state"] != "not-configured" && row["detached"] != true);
+                .any(|row| current_context_row(row, branches));
+        let latest_projection = branches.values().any(|row| row["current"] == false);
+        let mut winners = std::collections::HashSet::new();
         active_repositories += u64::from(active && monitored);
         unavailable += u64::from(repo["eligibility"]["state"] == "unknown");
         unavailable += u64::from(
@@ -227,30 +271,79 @@ pub fn valid_branch_health(raw: &Value) -> bool {
             {
                 return false;
             }
-            if event
-                && (row.get("current").is_some_and(|value| !value.is_boolean())
-                    || (row["current"] == false && !failures.is_empty()))
+            if row.get("current").is_some_and(|value| !value.is_boolean())
+                || (event && row["current"] == false && !failures.is_empty())
+                || (!event
+                    && row["current"] == false
+                    && (!row["revision"].is_null()
+                        || !failures.is_empty()
+                        || !matches!(
+                            row["state"].as_str(),
+                            Some("unavailable" | "not-configured")
+                        )
+                        || !row["outcomes"]
+                            .as_object()
+                            .is_some_and(|items| items.is_empty())
+                        || !row["history"]
+                            .as_array()
+                            .is_some_and(|items| items.is_empty())))
             {
                 return false;
+            }
+            if event && latest_projection {
+                let context = &row["context"];
+                let Some(workflow) = context["workflowId"].as_u64() else {
+                    return false;
+                };
+                let Some(reference) = context["ref"].as_str() else {
+                    return false;
+                };
+                let scope = format!("workflow:{workflow}");
+                let item = &row["outcomes"][&scope];
+                if row["current"] != true
+                    || row["branch"] != context["ref"]
+                    || !current_context_row(row, branches)
+                    || !branches
+                        .get(reference)
+                        .is_some_and(|anchor| anchor["current"] == false)
+                    || !winners.insert((workflow, reference))
+                    || !row["outcomes"]
+                        .as_object()
+                        .is_some_and(|items| items.len() == 1 && items.contains_key(&scope))
+                    || !row["history"]
+                        .as_array()
+                        .is_some_and(|items| items.is_empty())
+                    || item["runId"].as_u64().is_none_or(|id| id == 0)
+                    || item["attempt"].as_u64().is_none_or(|attempt| attempt == 0)
+                    || !std::iter::once(name)
+                        .chain(
+                            repo["aliases"]
+                                .as_array()
+                                .into_iter()
+                                .flatten()
+                                .filter_map(Value::as_str),
+                        )
+                        .any(|identity| {
+                            item["url"].as_str()
+                                == Some(
+                                    format!(
+                                        "https://github.com/{identity}/actions/runs/{}",
+                                        item["runId"]
+                                    )
+                                    .as_str(),
+                                )
+                        })
+                {
+                    return false;
+                }
             }
             if active && row["state"] == "not-configured" {
                 not_configured += 1;
             }
             let current = if event {
-                let context = &row["context"];
-                row["current"] != false
-                    && context["pr"].is_null()
-                    && context["event"]
-                        .as_str()
-                        .is_some_and(|event| event != "push" && !event.starts_with("pull_request"))
-                    && context["ref"]
-                        .as_str()
-                        .and_then(|name| branches.get(name))
-                        .is_some_and(|branch| {
-                            branch["detached"] != true && branch["state"] != "not-configured"
-                        })
+                current_context_row(row, branches)
             } else {
-                row["detached"] != true && row["state"] != "not-configured"
+                current_branch_row(row)
             };
             if !active || !monitored {
                 retained += u64::from(!failures.is_empty());
@@ -363,6 +456,33 @@ mod recovered_alarm_tests {
             "state": "passed", "error": null, "failures": {},
             "outcomes": {"workflow:1": {"scope": "workflow:1", "revision": revision, "state": "passed"}}
         }}}]})
+    }
+
+    #[test]
+    fn latest_projection_has_one_single_revision_winner_per_workflow_ref() {
+        let mut raw = current_health();
+        let mut row = raw["repositories"][0]["branches"]["main"].clone();
+        row["context"] =
+            serde_json::json!({"workflowId": 1, "event": "push", "ref": "main", "pr": null});
+        row["current"] = Value::from(true);
+        row["history"] = serde_json::json!([]);
+        row["outcomes"]["workflow:1"]["runId"] = Value::from(10);
+        row["outcomes"]["workflow:1"]["attempt"] = Value::from(1);
+        row["outcomes"]["workflow:1"]["url"] =
+            Value::from("https://github.com/example/source/actions/runs/10");
+        let key = serde_json::json!([1, "push", "main", null]).to_string();
+        raw["repositories"][0]["contexts"][&key] = row.clone();
+        raw["repositories"][0]["branches"]["main"] = serde_json::json!({"repository":"example/source", "branch":"main",
+            "current":false,"revision":null,"state":"unavailable","error":null,"outcomes":{},"failures":{},"history":[]});
+        assert!(valid_branch_health(&raw));
+        row["context"]["event"] = Value::from("schedule");
+        raw["repositories"][0]["contexts"]
+            [serde_json::json!([1, "schedule", "main", null]).to_string()] = row;
+        raw["summary"]["branches"] = Value::from(2);
+        assert!(
+            !valid_branch_health(&raw),
+            "duplicate latest winner cannot hide behind another trigger"
+        );
     }
 
     #[test]

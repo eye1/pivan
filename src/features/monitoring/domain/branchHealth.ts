@@ -59,6 +59,16 @@ function validBranch(name: string, row: unknown, repository: string): boolean {
     !(row.revision === null || revision(row.revision))
   )
     return false;
+  if (
+    !record(row.context) &&
+    row.current === false &&
+    (row.revision !== null ||
+      !["unavailable", "not-configured"].includes(String(row.state)) ||
+      Object.keys(row.failures as object).length ||
+      (record(row.outcomes) && Object.keys(row.outcomes).length) ||
+      (Array.isArray(row.history) && row.history.length))
+  )
+    return false;
   if (row.state === "not-configured")
     return (
       record(row.configuration) &&
@@ -88,6 +98,12 @@ function validRepository(repo: unknown, seen: Set<string>): boolean {
     (repo.providerId != null &&
       (!Number.isSafeInteger(repo.providerId) || Number(repo.providerId) <= 0)) ||
     seen.has(repo.repository) ||
+    (repo.aliases !== undefined &&
+      (!Array.isArray(repo.aliases) ||
+        !repo.aliases.every(
+          (alias) => typeof alias === "string" && /^[a-z0-9_.-]+\/[a-z0-9_.-]+$/.test(alias),
+        ) ||
+        new Set(repo.aliases).size !== repo.aliases.length)) ||
     !record(repo.branches) ||
     !record(repo.contexts) ||
     !record(repo.eligibility) ||
@@ -110,11 +126,48 @@ function validRepository(repo: unknown, seen: Set<string>): boolean {
     return false;
   seen.add(repo.repository);
   const repository = repo.repository;
+  const branches = repo.branches;
+  const latestProjection = Object.values(branches).some(
+    (row) => record(row) && row.current === false,
+  );
+  const winners = new Set<string>();
   return (
-    Object.entries(repo.branches).every(([name, row]) => validBranch(name, row, repository)) &&
+    Object.entries(branches).every(([name, row]) => validBranch(name, row, repository)) &&
     Object.entries(repo.contexts).every(([key, row]) => {
       if (!record(row) || !record(row.context)) return false;
       const context = row.context;
+      if (latestProjection) {
+        const anchor = branches[String(context.ref)];
+        const winner = JSON.stringify([context.workflowId, context.ref]);
+        const scope = `workflow:${context.workflowId}`;
+        if (
+          !record(anchor) ||
+          anchor.current !== false ||
+          anchor.state === "not-configured" ||
+          row.current !== true ||
+          context.pr !== null ||
+          row.branch !== context.ref ||
+          typeof context.event !== "string" ||
+          context.event.startsWith("pull_request") ||
+          !record(row.outcomes) ||
+          Object.keys(row.outcomes).length !== 1 ||
+          !record(row.outcomes[scope]) ||
+          winners.has(winner)
+        )
+          return false;
+        const item = row.outcomes[scope];
+        if (
+          !Number.isSafeInteger(item.runId) ||
+          Number(item.runId) <= 0 ||
+          !Number.isSafeInteger(item.attempt) ||
+          Number(item.attempt) <= 0 ||
+          ![repository, ...(Array.isArray(repo.aliases) ? repo.aliases : [])].some(
+            (identity) => item.url === `https://github.com/${identity}/actions/runs/${item.runId}`,
+          )
+        )
+          return false;
+        winners.add(winner);
+      }
       return (
         Number.isSafeInteger(context.workflowId) &&
         Number(context.workflowId) > 0 &&
@@ -238,7 +291,7 @@ function repositoryContexts(repo: BranchHealthSnapshot["repositories"][number]) 
 export function currentRepositoryContexts(repo: BranchHealthSnapshot["repositories"][number]) {
   return [
     ...Object.values(repo.branches).filter(
-      (row) => !row.detached && row.state !== "not-configured",
+      (row) => row.current !== false && !row.detached && row.state !== "not-configured",
     ),
     ...Object.values(repo.contexts).filter((row) => {
       const context = row.context;
@@ -246,7 +299,7 @@ export function currentRepositoryContexts(repo: BranchHealthSnapshot["repositori
       return (
         row.current !== false &&
         context &&
-        context.event !== "push" &&
+        (context.event !== "push" || branch?.current === false) &&
         !context.event.startsWith("pull_request") &&
         context.pr === null &&
         branch &&

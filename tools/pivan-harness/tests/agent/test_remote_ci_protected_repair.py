@@ -39,6 +39,28 @@ def test_receiptless_protected_nightly_has_no_original_dependency(repair, incide
     assert result["epics"] == []
 
 
+def test_current_definition_rename_does_not_forge_historical_run_name(repair, incident):
+    ws, _, _ = incident
+    selection = json.loads(locator())
+    selection['workflowName'] = 'Renamed definition'
+    def renamed(args):
+        value = protected_provider(args)
+        if args[1].endswith('/actions/workflows/42'):
+            value['name'] = 'Renamed definition'
+        return value
+    with mock.patch.object(repair, 'repair_epics', return_value=([], [])):
+        result = repair.inspect_protected(ws, json.dumps(selection), query=renamed)
+    assert json.loads(result['selection'])['workflowName'] == 'Renamed definition'
+    assert result['failures'][0]['jobId'] == 700
+    def changed_run(args):
+        value = renamed(args)
+        if '/actions/runs/' in args[1] and '/jobs?' not in args[1]:
+            value['run_attempt'] = 3
+        return value
+    with pytest.raises(ValueError, match='changed'):
+        repair.inspect_protected(ws, json.dumps(selection), query=changed_run)
+
+
 def test_direct_feature_receipt_refuses_without_allocation(repair, incident):
     ws, task, _ = incident
     metadata = json.loads((task / "kanban.json").read_text())

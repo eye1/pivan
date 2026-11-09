@@ -118,6 +118,8 @@ export type BranchHealthSnapshot = {
   repositories: Array<{
     repository: string;
     providerId?: number | null;
+    /** Existing provider-proven names; original run receipt URLs stay unchanged. */
+    aliases?: string[];
     error: string | null;
     discoveredAt?: string;
     attemptedAt?: string;

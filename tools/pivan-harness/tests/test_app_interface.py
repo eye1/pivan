@@ -377,7 +377,7 @@ def test_public_observation_is_versioned_preserves_legacy_and_isolates_bad_seed(
     def query(endpoint):
         if endpoint == 'repos/acme/repo': return {'id': 1, 'full_name': 'acme/repo'}
         if endpoint.startswith('repos/acme/repo/branches?'): return []
-        if endpoint.startswith('repos/acme/repo/actions/runs?'): return {'total_count': 0, 'workflow_runs': []}
+        if endpoint.startswith('repos/acme/repo/actions/workflows?'): return {'total_count': 0, 'workflows': []}
         raise AssertionError('unexpected provider query: ' + endpoint)
     with patch.object(branch_health, 'Provider', side_effect=lambda: Provider(query)):
         for _ in range(2):

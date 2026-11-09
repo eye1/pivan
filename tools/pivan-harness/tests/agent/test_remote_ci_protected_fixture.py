@@ -45,7 +45,9 @@ def test_receiptless_fixture_observation_and_canonical_publication_without_worke
     observed = app("remote-ci.observe", {})
     health = observed
     repo = health["repositories"][0]
-    assert repo["providerId"] == 501 and repo["branches"]["main"]["state"] == "passed", health
+    assert repo['providerId'] == 501 and repo['branches']['main']['current'] is False, health
+    main = next(row for row in repo['contexts'].values() if row['context']['workflowId'] == 8)
+    assert main['state'] == 'passed' and main['context']['event'] == 'push'
     nightly = next(row for row in repo["contexts"].values() if row["context"]["event"] == "schedule")
     assert nightly["state"] == "failed"
     failure = nightly["outcomes"]["workflow:7"]

@@ -6,7 +6,7 @@ import branch_health as health
 from branch_health_references import lifecycle
 from branch_health_store import Store, validate
 from task_closure import status
-from test_branch_health import Github, NOW, REPO, observe, reference, workspace
+from test_branch_health import Github, NOW, REPO, observe, reference, row, workspace
 
 MIXED = "# Task\n## Status: ❌ Cancelled\n## Notes\n### Original proposal metadata\n**Status:** 🔵 Proposed — narrowed\n"
 
@@ -29,7 +29,7 @@ def test_mixed_history_and_first_invalid_read_converge_across_restart(workspace)
         result = observe(workspace, Github())
     repos = {repo["repository"]: repo for repo in result["repositories"]}
     assert repos[REPO]["eligibility"]["state"] == "active"
-    assert repos[REPO]["branches"]["main"]["state"] == "passed"
+    assert row(result)['state'] == 'passed'
     assert repos["obsolete/source"]["eligibility"] == {
         "state": "inactive", "checkedAt": NOW, "references": []}
     saved = Store(workspace).load()
@@ -68,7 +68,7 @@ def test_actual_app_fixture_large_history_and_protected_failure_contrast(tmp_pat
     assert result["summary"]["attention"] == 0
     assert result["summary"]["activeRepositories"] == 5
     source = next(repo for repo in result["repositories"] if repo["repository"] == fixture.REPOSITORY)
-    assert sum(row["context"]["ref"] == "main" for row in source["contexts"].values()) == 5
+    assert sum(row['context']['ref'] == 'main' for row in source['contexts'].values()) == 4
     assert result["selectionIncomplete"]  # One genuinely ambiguous task, not false enrollment.
     archived = next(repo for repo in result["repositories"] if repo["repository"] == "example/archival")
     assert archived["eligibility"]["state"] == "inactive"
@@ -105,13 +105,12 @@ def test_actual_app_fixture_same_main_opposite_verdicts(tmp_path, monkeypatch):
         github = fixture.Github("healthy", True, True, True)
         result = health.observe(root, provider=Provider(github, batch_query=github.batch), now=NOW)
     source = next(repo for repo in result["repositories"] if repo["repository"] == fixture.REPOSITORY)
-    main = source["branches"]["main"]
-    assert main["state"] == "passed"
-    assert main["outcomes"]["workflow:2"]["name"] == "CI"
-    assert len([scope for scope in main["outcomes"] if scope.startswith("required:")]) == 6
-    events = [row for row in source["contexts"].values() if row["context"]["ref"] == "main"]
-    assert len(events) == 1
-    nightly = events[0]
+    events = [item for item in source['contexts'].values() if item['context']['ref'] == 'main']
+    assert len(events) == 2
+    main = next(item for item in events if item['context']['workflowId'] == 2)
+    assert main['state'] == 'passed' and main['outcomes']['workflow:2']['name'] == 'CI'
+    assert not any(scope.startswith('required:') for scope in main['outcomes'])
+    nightly = next(item for item in events if item['context']['workflowId'] == 3)
     assert nightly["state"] == "failed"
     outcome = nightly["failures"]["workflow:3"]
     assert (outcome["name"], outcome["state"], outcome["runId"]) == ("Nightly macOS Validation", "failed", 213)

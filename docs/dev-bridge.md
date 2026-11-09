@@ -283,13 +283,39 @@ at a live workspace. The launcher pins the in-source driver and refuses source o
 marker aliases/incompatible mode. It starts no Pi worker and has no live-provider
 fallback.
 
+T1678 changes the normal fixture oracle prospectively: definition-led latest
+workflow/ref execution replaces tip/event/history debt, external checks and new
+automatic finite results. The older increment descriptions below retain provenance,
+not current normal-monitor expectations. Original packet/catalog/legacy history
+and frozen results must still hash identically. Result-null contexts show
+Unassessed, including the six pending contexts in `--incremental-monitor`.
+
+Use that existing marked fixture with fresh helper PIDs/store/native/dev app.
+Assert newer non-PR triggers replace one another; obsolete reruns do not win;
+current renamed definitions, no-run omission, independent protected refs, pending
+and refusal agree across strict projection and full report/Copy. Warm requests
+must contain only necessary latest manifests (no jobs, compare, event/age window,
+required checks/statuses, definition rediscovery or finite PR certification).
+Metadata expiry/explicit refresh reacquires bounded inventory, not the old audit.
+`native_latest_helpers_preserve_originals_and_stop_automatic_certification` crosses
+actual helper processes and native validation, including original-data preservation.
+
+With `provider-main-state=mixed-verdicts`, inspect failed Nightly beside passed CI,
+scroll through passing neighbors and compare every row/link with exact Copy using
+`protected-report-smoke`. The marked helper also supplies read-only synthetic
+queries to the actual fresh Repair inspector. Exercise **inspection, Cancel and
+Escape only**; this fixture explicitly refuses repair publication/Start. Preserve
+original missing/mixed-job failures; never weaken the independent attempt/job proof
+to pass smoke. Actual HTTP latency remains a separate source-bound measurement,
+not this injected-provider app proof. No live fallback or installed effect.
+
 Use a fresh disposable fixture/instance/port triple with ordinary managed launch
 and supervisor stop. The fixture's `provider-state` selects `failure`, `pending`,
 `unavailable` or `recovered`. Exercise actual monitor refresh through existing app
-controls; assert main Passed beside genuine protected release/foo failure, retained
-failure during newer pending/unavailable, then same-scope recovery/history. Explicit
-finite enrollment for its synthetic delivered PR can prove checked-result display;
-archival seed alone creates no task result. Assert original task packet bytes remain
+controls; assert main Passed beside genuine protected release/foo failure, newer
+pending replacing old current debt, and refusal retaining last successful check
+time. Existing frozen results stay frozen; finite enrollment remains Unassessed,
+not a new automatic checked result. Archival seed alone creates no task result. Assert original task packet bytes remain
 unchanged, historical receipt-less feature creates no branch alarm, current/retained
 run links remain reachable in the current report while history/diagnostics remain absent from this widget, and Task Details separates result
 from lifecycle/history. Inspect current captures and retain source/receipt/About and

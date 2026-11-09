@@ -111,6 +111,51 @@ def validate(value, workspace):
             require(row["state"] != "passed" or (row.get("outcomes") and not row["failures"]
                     and not row.get("error") and outcomes(row["outcomes"], "passed", row["revision"])),
                     "passing branch has no complete applicable proof")
+    for name, repo in value['repositories'].items():
+        latest = repo.get('latestResults')
+        if latest is None:
+            continue  # Existing durable evidence is not migrated or replayed.
+        require(isinstance(latest, dict) and set(latest) == {'schemaVersion', 'refs', 'rows', 'notConfigured', 'checkedAt'}
+                and type(latest['schemaVersion']) is int and latest['schemaVersion'] == 1
+                and isinstance(latest['checkedAt'], str) and isinstance(latest['refs'], list)
+                and len(latest['refs']) <= 64 and all(isinstance(ref, str) and ref for ref in latest['refs'])
+                and len(latest['refs']) == len(set(latest['refs'])) and isinstance(latest['rows'], dict)
+                and len(latest['rows']) <= 256 and isinstance(latest['notConfigured'], dict)
+                and set(latest['notConfigured']) <= set(latest['refs']), 'invalid private latest-result map')
+        contexts = {}
+        for key, entry in latest['rows'].items():
+            require(isinstance(entry, dict) and set(entry) == {'runNumber', 'conclusion', 'row'}
+                    and type(entry['runNumber']) is int and entry['runNumber'] > 0
+                    and (entry['conclusion'] is None or isinstance(entry['conclusion'], str)),
+                    'invalid private latest execution chronology')
+            row = entry['row']
+            require(isinstance(row, dict) and isinstance(row.get('context'), dict), 'invalid latest row')
+            context = row['context']
+            workflow, ref = context.get('workflowId'), context.get('ref')
+            scope = f'workflow:{workflow}'
+            require(key == json.dumps([workflow, ref], separators=(',', ':')) and ref in latest['refs']
+                    and row.get('current') is True and context.get('pr') is None
+                    and isinstance(context.get('event'), str) and not context['event'].startswith('pull_request')
+                    and row.get('branch') == ref and isinstance(row.get('outcomes'), dict)
+                    and set(row['outcomes']) == {scope} and row.get('history') == []
+                    and set(row.get('failures', {})) <= {scope}
+                    and isinstance(row.get('checkedAt'), str), 'invalid latest workflow/ref projection')
+            item = row['outcomes'][scope]
+            require(type(item.get('runId')) is int and item['runId'] > 0
+                    and type(item.get('attempt')) is int and item['attempt'] > 0
+                    and item.get('url') in {f'https://github.com/{identity}/actions/runs/{item["runId"]}'
+                                            for identity in [name, *repo.get('aliases', [])]}
+                    and isinstance(item.get('name'), str) and item['name'].strip()
+                    and isinstance(item.get('path'), str) and item['path'].startswith('.github/workflows/'),
+                    'invalid latest outcome identity')
+            contexts[json.dumps([context.get(field) for field in ('workflowId', 'event', 'ref', 'pr')], separators=(',', ':'))] = row
+        anchors = {ref: {'repository': name, 'branch': ref, 'state': 'unavailable', 'revision': None,
+                         'current': False, 'outcomes': {}, 'failures': {}, 'history': []} for ref in latest['refs']}
+        for ref, configuration in latest['notConfigured'].items():
+            anchors[ref].update(state='not-configured', configuration=configuration)
+        # Reuse strict existing row/revision checks; never relax finite/full readers.
+        validate({'schemaVersion': 2, 'workspace': str(workspace), 'generation': 0, 'tasks': {},
+                  'repositories': {name: {'repository': name, 'branches': anchors, 'contexts': contexts}}}, workspace)
     for task in value["tasks"].values():
         require(isinstance(task, dict) and isinstance(task.get("taskPath"), str)
                 and isinstance(task.get("repository"), str) and task["repository"] in value["repositories"]
