@@ -11,6 +11,7 @@ export type PiSessionTabView = PiSessionModelTabView;
 
 export interface PiSessionShellContextValue {
   tabs: PiSessionTabView[];
+  epicSlugsById?: ReadonlyMap<string, string>;
   activePiSessionId: string | null;
   effectiveActivePiSessionId: string | null;
   activeTab: PiSessionTabView | null;

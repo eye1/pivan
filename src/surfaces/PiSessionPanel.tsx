@@ -79,6 +79,13 @@ function useTaskProgressByPath(workspaceSummary: RootState["workspace"]["summary
   );
 }
 
+function useEpicSlugsById(workspaceSummary: RootState["workspace"]["summary"]) {
+  return useMemo(
+    () => new Map(workspaceSummary?.epics.map((epic) => [epic.id, epic.slug]) ?? []),
+    [workspaceSummary],
+  );
+}
+
 function useSessionIdentityCatalog(workspaceSummary: RootState["workspace"]["summary"]) {
   return useMemo(
     () => ({
@@ -95,6 +102,7 @@ function useSessionIdentityCatalog(workspaceSummary: RootState["workspace"]["sum
 
 function useShellContextValue({
   tabs,
+  epicSlugsById,
   activePiSessionId,
   effectiveActivePiSessionId,
   activeTab,
@@ -113,6 +121,7 @@ function useShellContextValue({
   return useMemo<PiSessionShellContextValue>(
     () => ({
       tabs,
+      epicSlugsById,
       activePiSessionId,
       effectiveActivePiSessionId,
       activeTab,
@@ -127,6 +136,7 @@ function useShellContextValue({
     }),
     [
       tabs,
+      epicSlugsById,
       activePiSessionId,
       effectiveActivePiSessionId,
       activeTab,
@@ -147,6 +157,7 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
   const workspaceSummary = useAppSelector((s: RootState) => s.workspace.summary);
   const workspaceRoot = workspaceSummary?.root ?? null;
   const taskProgressByPath = useTaskProgressByPath(workspaceSummary);
+  const epicSlugsById = useEpicSlugsById(workspaceSummary);
   const cockpitSessionsById = useAppSelector((s: RootState) => s.sessions.byId);
   const defaultPiModel = useAppSelector((s: RootState) => s.uiPrefs.defaultPiModel ?? null);
   const defaultPiThinkingLevel = useAppSelector(
@@ -488,6 +499,7 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
 
   const contextValue = useShellContextValue({
     tabs,
+    epicSlugsById,
     activePiSessionId,
     effectiveActivePiSessionId,
     activeTab,
