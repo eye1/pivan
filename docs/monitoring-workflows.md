@@ -216,8 +216,14 @@ fresh fingerprint of repository/producer/event/ref/revision/run/positive attempt
 name/created+updated/status/conclusion/URL. They do not reread unchanged jobs, canonical
 workflow names or run details. New, changed, pending, unknown or invalid chronology
 gets fresh detail/rebinding; identical verified adverse proof need not be reread just
-to retain it. Cold/expired metadata reacquires full proof. Existing independent full
-readers retain their stricter fresh workflow/run checks. Successful lightweight
+to retain it. Historical push failures, including recovered failures, locate the
+original payload in existing outcomes, unresolved failures, settled facts or bounded
+history. Only the reducer's disposition annotation is removed; the complete original
+digest must still match. Evicted/mutated/missing proof reacquires details, without
+new retention or backfill. Every adverse manifest retains identity/ancestry checks;
+monitoring acquires only the existing newest-per-workflow historical reduction's
+details, independent of manifest order. Cold/expired metadata reacquires full proof.
+Existing independent full readers retain their original fresh detail/refusal path. Successful lightweight
 revalidation advances health checkedAt, never run execution times; refusal/deferment
 retains the prior checkedAt. Failed discovery/recovery marks affected unvisited known
 contexts Unavailable rather than leaving them fresh Passed. No cached result approves

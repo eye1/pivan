@@ -321,6 +321,87 @@ fn scheduler_retains_three_minute_floor_and_coalesces_requested_work() {
 }
 
 #[test]
+fn native_historical_helpers_reuse_recovered_and_unresolved_details() {
+    let root = source_fixture_mode(Some("--incremental-monitor"));
+    std::fs::write(root.path().join("provider-main-state"), "historical").unwrap();
+    let packet = root
+        .path()
+        .join("epics/E0007-fixture/T0280-incident/kanban.json");
+    let original = std::fs::read(&packet).unwrap();
+    let observe = |refresh| match query_remote_ci_monitor_observation_cancellable(
+        request(root.path()),
+        None,
+        refresh,
+    ) {
+        RemoteCiMonitorObservation::Snapshot(snapshot) => snapshot,
+        _ => panic!("isolated historical observation suppressed"),
+    };
+    for _ in 0..10 {
+        observe(false);
+    }
+    let records = || {
+        std::fs::read_to_string(root.path().join("provider-observations.jsonl"))
+            .unwrap()
+            .lines()
+            .map(|line| serde_json::from_str::<Value>(line).unwrap())
+            .collect::<Vec<_>>()
+    };
+    let start = records().len();
+    for _ in 0..4 {
+        let snapshot = observe(false);
+        let repo = snapshot.raw["repositories"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|repo| repo["repository"] == "codexa-bh/ai-garmin-trainer")
+            .unwrap();
+        let branch = &repo["branches"]["main"];
+        assert_eq!(branch["failures"]["workflow:6"]["runId"], 81);
+        assert!(branch["history"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|item| item["runId"] == 80 && item["disposition"] == "recovered"));
+    }
+    let warm = records();
+    assert!(warm.windows(2).all(|pair| pair[0]["pid"] != pair[1]["pid"]));
+    for record in &warm[start..] {
+        let endpoints = record["endpoints"].as_array().unwrap();
+        assert!(endpoints
+            .iter()
+            .any(|endpoint| endpoint.as_str().unwrap().contains("/actions/runs?")));
+        assert!(
+            endpoints.iter().all(|endpoint| {
+                let endpoint = endpoint.as_str().unwrap();
+                !endpoint.contains("/actions/runs/80") && !endpoint.contains("/actions/runs/81")
+            }),
+            "unexpected historical detail: {record}"
+        );
+    }
+    std::fs::write(root.path().join("provider-main-state"), "historical-rerun").unwrap();
+    for _ in 0..3 {
+        observe(false);
+    }
+    assert!(records()[warm.len()..]
+        .iter()
+        .any(|record| record["endpoints"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|endpoint| endpoint
+                .as_str()
+                .unwrap()
+                .contains("/runs/81/attempts/2/jobs?"))));
+    observe(true);
+    assert!(records().last().unwrap()["endpoints"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|endpoint| endpoint.as_str().unwrap().contains("/branches?")));
+    assert_eq!(std::fs::read(&packet).unwrap(), original);
+}
+
+#[test]
 fn native_incremental_helpers_reuse_scope_refresh_and_preserve_ordered_failure() {
     let root = source_fixture_mode(Some("--incremental-monitor"));
     let original_task = root

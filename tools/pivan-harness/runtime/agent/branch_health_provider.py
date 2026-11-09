@@ -418,7 +418,7 @@ class Provider:
         except PROVIDER_ERRORS as error:
             recent = []
             errors.append(str(error))
-        prior_failures = {}
+        historical, prior_failures = {}, {}
         for candidate in recent:
             if candidate.get("conclusion") not in ADVERSE or candidate.get("head_sha") == sha:
                 continue
@@ -427,9 +427,19 @@ class Provider:
             require(self.includes(repository, old_sha, sha),
                     "Recent adverse revision is not included; branch order unavailable")
             scope = f"workflow:{candidate['workflow_id']}"
-            old = prior_failures.get(scope)
-            if old is None or instant(candidate["created_at"]) > instant(old["createdAt"]):
-                prior_failures[scope] = self.workflow(repository, branch, old_sha, candidate)
+            old = historical.get(scope)
+            if old is None or instant(candidate["created_at"]) > instant(old["created_at"]):
+                historical[scope] = candidate
+                if self.monitor is None:
+                    prior_failures[scope] = self.workflow(repository, branch, old_sha, candidate)
+        # All adverse manifests still receive identity/ancestry validation above.
+        # Monitoring acquires only the newest-per-scope detail the reducer consumes,
+        # independent of provider ordering; overwritten payloads have no durable owner.
+        # Independent full readers retain their original fresh-detail/refusal behavior.
+        if self.monitor is not None:
+            for scope, candidate in historical.items():
+                prior = self.monitor.historical_outcome(candidate, previous)
+                prior_failures[scope] = self.workflow(repository, branch, candidate['head_sha'], candidate, previous=prior)
         # A past passing optional workflow is not proof it applies to this
         # change (path filters/configuration can differ). Do not turn historical
         # positives into a perpetual inventory. Actual unresolved failures do

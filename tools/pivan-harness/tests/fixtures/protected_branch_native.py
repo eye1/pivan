@@ -202,7 +202,7 @@ class Github:
             path = Path(os.environ["PIVAN_WORKSPACE_ROOT"]) / "provider-main-state"
             if path.exists():
                 self.main_state = path.read_text().strip()
-            assert self.main_state in {"default", "rerun", "new-run", "mixed-verdicts"}, "Unknown synthetic main scenario"
+            assert self.main_state in {"default", "rerun", "new-run", "mixed-verdicts", "historical", "historical-rerun"}, "Unknown synthetic main scenario"
 
     def events(self):
         rows = [self.run("main"), self.run("release/foo")]
@@ -246,6 +246,17 @@ class Github:
                     created_at="2026-11-05T19:00:00Z", updated_at="2026-11-05T19:35:00Z",
                     html_url=f"https://github.com/{REPOSITORY}/actions/runs/{210 + workflow}",
                     path=f".github/workflows/report-{workflow}.yml", name=f"Report {workflow}")
+                rows.append(item)
+        if self.current_report and self.main_state in {"historical", "historical-rerun"}:
+            # Earlier-revision recovered CI plus a distinct unresolved producer.
+            for number, workflow in ((80, 2), (81, 6)):
+                item = self.run("main")
+                item.update(id=number, workflow_id=workflow, head_sha="f" * 40,
+                    run_attempt=2 if self.main_state == "historical-rerun" else 1,
+                    conclusion="failure", created_at="2026-11-05T18:00:00Z",
+                    updated_at="2026-11-05T18:05:00Z" if self.main_state == "historical" else "2026-11-05T18:06:00Z",
+                    html_url=f"https://github.com/{REPOSITORY}/actions/runs/{number}",
+                    path=".github/workflows/ci.yml" if workflow == 2 else ".github/workflows/report-6.yml")
                 rows.append(item)
         if self.current_report and self.main_state == "mixed-verdicts":
             # T1662: independently failed nightly beside passed push CI at the same tip.
