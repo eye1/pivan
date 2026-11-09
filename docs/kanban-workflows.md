@@ -230,6 +230,16 @@ win; headings grant no action authority. Bounded foreground CI observation and c
 in delivery, while optional reports, attributed completion and scheduler-owned
 resources are finishing guidance, not startup checkpoints.
 
+The already-started implementation worker continues with the next unfinished authorized
+action in the same session after prereads, planning, setup, inspection and progress
+updates. Preparation-only/no-blocker summaries, phase checkpoints, safe routine repair
+and useful progressing CI waits are not terminal boundaries or requests for Continue.
+Before voluntarily ending unfinished, identify a real applicable blocker/decision or
+operator-directed stop/disposition; otherwise keep executing. Terminal reporting is
+conditional on that genuine boundary or legitimate completion, never permission to end.
+Current Stop/Pause, exclusion and independent gates still bind only affected actions;
+all agreed delivery and explicit unfinished-acceptance requirements remain unchanged.
+
 Normal execution routes cumulative scope/workflow decisions to the already-required
 [rh-task material-scope boundary](../src-tauri/harness-skills/.agents/skills/rh-task/SKILL.md#material-scope-changes-require-operator-approval).
 The session judges materiality and obtains scoped operator consent through existing
