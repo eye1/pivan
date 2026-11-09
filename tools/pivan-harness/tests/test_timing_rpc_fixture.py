@@ -41,6 +41,30 @@ def test_fidelity_resume_preserves_exact_saved_identity_and_original_entries(tmp
     assert saved.read_text() == original
 
 
+def test_fidelity_name_is_persisted_and_restored_by_a_fresh_process(tmp_path):
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    (workspace / "AGENTS.md").write_text("# Disposable Pi fidelity smoke\n")
+    home = tmp_path / "home"
+    env = {**os.environ, "HOME": str(home), "PIVAN_WORKSPACE_ROOT": str(workspace)}
+
+    def run(commands, *args):
+        result = subprocess.run([sys.executable, str(DRIVER), *args],
+            input="\n".join(json.dumps(command) for command in commands) + "\n",
+            text=True, capture_output=True, timeout=10, env=env)
+        assert result.returncode == 0, result.stderr
+        return [json.loads(line) for line in result.stdout.splitlines()]
+
+    first = run([{"type": "set_session_name", "name": "CI widget"}, {"type": "get_state"}])
+    path = first[-1]["data"]["sessionFile"]
+    original = Path(path).read_bytes()
+    restarted = run([{"type": "get_state"}], "--session", path)
+    assert restarted[-1]["data"]["sessionName"] == "CI widget"
+    switched = run([{"type": "switch_session", "sessionPath": path}, {"type": "get_state"}])
+    assert switched[-1]["data"]["sessionName"] == "CI widget"
+    assert Path(path).read_bytes() == original
+
+
 def test_fidelity_continuation_uses_the_selected_original_parent_chain(tmp_path):
     workspace = tmp_path / "workspace"
     workspace.mkdir()

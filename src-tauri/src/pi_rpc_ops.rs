@@ -261,10 +261,20 @@ impl pi_live::CommandChannel for NativeCommand<'_> {
         Ok(())
     }
     fn write(&mut self) -> Result<(), String> {
+        // Register read correlation before a fast subprocess can reply. Never hold
+        // recovery across pipe IO: a large write can wait for stdout to drain.
+        let read = self.value["type"] == "get_state";
+        if read {
+            if let Ok(mut recovery) = self.handle.recovery.lock() {
+                recovery.command(&self.value);
+            }
+        }
         self.handle
             .write_stdin(&commands::encode(self.json, &self.value)?)?;
-        if let Ok(mut recovery) = self.handle.recovery.lock() {
-            recovery.command(&self.value);
+        if !read {
+            if let Ok(mut recovery) = self.handle.recovery.lock() {
+                recovery.command(&self.value);
+            }
         }
         Ok(())
     }
@@ -1040,7 +1050,7 @@ pub(crate) fn update_pi_rpc_shell_context(
         };
         handle.task_path = new_task;
         if let Ok(mut recovery) = handle.recovery.lock() {
-            recovery.context = context;
+            recovery.update_grouping_context(context);
         }
         invalidate
     };

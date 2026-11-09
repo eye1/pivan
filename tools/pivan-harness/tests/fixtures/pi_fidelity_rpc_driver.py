@@ -28,13 +28,20 @@ def main():
     def emit(event):
         print(json.dumps(event), flush=True)
 
-    def persist(message):
+    def persist_entry(kind, fields):
         nonlocal parent_id
         entry_id = str(uuid.uuid4())
         with session.open("a") as file:
-            file.write(json.dumps({"type": "message", "id": entry_id, "parentId": parent_id,
-                                   "timestamp": datetime.now(timezone.utc).isoformat(), "message": message}) + "\n")
+            file.write(json.dumps({"type": kind, "id": entry_id, "parentId": parent_id,
+                                   "timestamp": datetime.now(timezone.utc).isoformat(), **fields}) + "\n")
         parent_id = entry_id
+
+    def persist(message):
+        persist_entry("message", {"message": message})
+
+    def saved_name(entries):
+        return next((entry["name"] for entry in reversed(entries)
+                     if entry.get("type") == "session_info" and isinstance(entry.get("name"), str)), "Pi fidelity fixture")
 
     if not session.exists():
         session.write_text(json.dumps({"type": "session", "version": 3, "id": identity, "cwd": str(workspace)}) + "\n")
@@ -42,6 +49,7 @@ def main():
         original = [json.loads(line) for line in session.read_text().splitlines()]
         identity = original[0]["id"]
         parent_id = original[-1].get("id") if len(original) > 1 else None
+        name = saved_name(original)
     model = {"id": "smoke", "provider": "fixture", "name": "Offline fidelity fixture", "contextWindow": 200000}
     for line in sys.stdin:
         request = json.loads(line)
@@ -49,6 +57,7 @@ def main():
         data = {}
         if kind == "set_session_name":
             name = request["name"]
+            persist_entry("session_info", {"name": name})
         elif kind in ("switch_session", "resume_session"):
             candidate = Path(request["sessionPath"]).resolve()
             candidate.relative_to(folder.resolve())
@@ -59,6 +68,7 @@ def main():
             identity = header["id"]
             original = [json.loads(line) for line in session.read_text().splitlines()[1:]]
             parent_id = original[-1].get("id") if original else None
+            name = saved_name(original)
             active = False
         elif kind == "get_entries":
             data = {"entries": [json.loads(line) for line in session.read_text().splitlines()[1:]]}
