@@ -28,7 +28,8 @@ permission for an agent to change another session. Use the same exact target and
 never grants filesystem or other action authority. Installation/operator-app restart
 and real task/worker/safety controls remain separately authorized.
 
-- **Baseline:** unchanged legacy enforcement and Bash delegate.
+- **Baseline:** current legacy enforcement and existing Bash delegate. T0214 narrows
+  the two data/reader false positives described below; no mode rollout is implied.
 - **Shadow:** legacy enforcement only; new decisions are advisory. At most 500
   comparisons per session, with bounded aggregate reason/matrix entries in local
   Pi history. No raw command/input/environment is added by comparison reporting.
@@ -120,7 +121,36 @@ symlink/parent semantics. Pinned structured read/edit/write/ls path fields inste
 mirror Pi's Unicode-space/@/tilde and lexical dot normalization before canonical
 checks. Unsupported file URLs and unresolved read fallback paths are unknown;
 document/edit content is never parsed as shell. Other tool schemas gain no authority.
-Legacy denials still win, including currently retained data-only false positives.
+Legacy denials still win, including data-only false positives outside the narrow
+recognition below.
+
+### Legacy trace data and bundled guidance lookup (T0214)
+
+Direct `pivan-harness trace append` recognizes numeric approximations (`~100ms`,
+`~0.25s`, `~2m`, `~1h`) only in whole quoted `--note`/`--bullet` arguments targeting
+an exact canonical workspace task trace. A double-quoted
+`"${PIVAN_TASK_PATH}/trace.md"` (or unbraced equivalent) additionally requires the
+existing native exact-byte startup manifest's validated task literal; an ambient
+variable or matching name is not proof. A finite direct non-rebinding batch may
+precede it, including an ordinary capture redirect or `&&`. Redirected/piped trace
+commands, heredocs, compound shells, nested evaluation and uncertain quoting gain
+no exemption. Only the numeric tilde is masked; real paths, duration path suffixes
+and sibling commands remain checked. Rich prose should still use the trace helper's
+`--body-file` transport when it exceeds this small envelope.
+
+Direct `rg`/`grep` heading lookup can identify explicit Markdown file operands below
+exactly the advertised bundled skills root. The legacy subset accepts individual
+`-n -i -F -l -c`, `--`, and one positional pattern; rg additionally accepts
+`--no-config --no-ignore --heading`. No parent,
+sibling, dot escape, directory-root, wrapper, pipe, redirect, mutation or recursive/follow/
+preprocessor option gains admission. Only the proven file operands are exempted,
+never the same text in a sibling write. Structured-tool bundled reads are unchanged.
+
+This is conservative legacy argument classification, not a canonical file-type,
+symlink, ambient-config or executable audit. Strict still independently checks
+supported syntax/options, canonical paths, native context and trusted executables;
+a legacy-admitted trace command remains strict-unknown, and unbound live rg remains
+unknown. No Bash command is executed to discover its role or variable bindings.
 
 These are check-time observations. Files, parents, executables and config can race;
 hard links and indirect utility/runtime reads are not exhaustively confined. The
@@ -155,7 +185,9 @@ The manifest declares one exact `sourceRoot`, basename-only JSONL `sources` with
 `maxCalls`. Optional per-source `byteLimit` freezes a metadata-selected read prefix
 before loading bodies (at most 8MiB). Optional `baselineRoots` requires explicit context provenance:
 `recorded-contemporaneous` or `declared-reconstruction-not-contemporaneous`.
-Never invent contemporaneous roots from today's configuration. Missing baseline
+Never invent contemporaneous roots from today's configuration. The replay uses the
+current legacy comparator (now T0214), not frozen b60c85b4 bytes: label newly produced
+reports with the actual source revision/behavior. Historical reports are unchanged. Missing baseline
 inputs are reported unreplayable; a declared reconstruction is conditional only.
 
 Inventory metadata before bodies and record window/caps/exclusions. Hard maxima are
@@ -199,7 +231,8 @@ shadow aggregates, then verifies strict/error/refusal/off/warming/explicit rollb
 It does not contact a provider, create a real task worker, or launch/restart the
 operator app. Keep live shadow within the task's three-session/500-call authorization.
 `scripts/check-tool-boundary-roots.mjs <fresh-native-export> <new-report>` separately
-exercises inert registered strict-root regressions without executing Bash or enabling
-shadow comparison. This does not consume or extend the bounded live-shadow workload.
+exercises inert registered root regressions plus T0214 trace/guidance preflight
+positives, defensive refusals and independent strict-unknown refusal, without
+executing Bash or enabling shadow comparison. This does not consume or extend the bounded live-shadow workload.
 Screenshot: not applicable—nonvisual runtime behavior; retain actual logs/hashes,
 limits and failures. This layer does not certify an installed app or GUI presentation.

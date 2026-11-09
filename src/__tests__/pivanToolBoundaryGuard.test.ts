@@ -292,6 +292,100 @@ describe("pivanToolBoundaryGuard", () => {
     });
   });
 
+  describe("T0214 bounded trace and guidance data (never executed)", () => {
+    const taskPath = `${roots.workspaceRoot}/epics/E0001-harness-improvements/T0214-boundary-repair`;
+    const bound = { ...roots, taskPath };
+    const trace = `pivan-harness trace append "\${PIVAN_TASK_PATH}/trace.md" --note 'Measured ~0.25s' --bullet 'Capture took ~100ms.'`;
+    const bundledSkillsRoot = `${roots.home}/Library/Application Support/com.pivan.app/harness-skills/generation/.agents/skills`;
+    const bundled = { ...bound, bundledSkillsRoot };
+    const helper = `${bundledSkillsRoot}/rh-task/task-state.md`;
+    const read = `rg -n -- '^## ' "${helper}"`;
+
+    it.each([
+      trace,
+      trace.replace("${PIVAN_TASK_PATH}", "$PIVAN_TASK_PATH"),
+      trace.replace('"${PIVAN_TASK_PATH}/trace.md"', `'${taskPath}/trace.md'`),
+      `${trace} --bullet '~2m, ~1h!'`,
+      trace.replace(
+        "--note 'Measured ~0.25s' --bullet 'Capture took ~100ms.'",
+        "--bullet '~100ms' --note '~0.25s'",
+      ),
+      `node '/fixture/capture.mjs' > '/fixture/output.json'\n${trace}`,
+      `git -C '${roots.workspaceRoot}' status --short && ${trace}`,
+    ])("recognizes proven trace argument roles: %s", (command) => {
+      expect(decideBashCommand(command, bound)).toEqual({ action: "allow" });
+    });
+
+    it.each([
+      [trace, roots],
+      [trace, { ...bound, taskPath: "/Users" }],
+      [trace.replace("${PIVAN_TASK_PATH}", "${UNBOUND}"), bound],
+      [trace.replace('"${PIVAN_TASK_PATH}/trace.md"', "'${PIVAN_TASK_PATH}/trace.md'"), bound],
+      [`PIVAN_TASK_PATH=/Users; ${trace}`, bound],
+      [`export PIVAN_TASK_PATH=/Users; ${trace}`, bound],
+      [`eval 'PIVAN_TASK_PATH=/Users'; ${trace}`, bound],
+      [`source '/fixture/context'; ${trace}`, bound],
+      [`node '/fixture/capture.mjs' <<'EOF'\n${trace}\nEOF`, bound],
+      [`${trace} > '${helper}'`, bundled],
+      [`${trace}; rm '${helper}'`, bundled],
+      [`${trace}; ls /Users`, bound],
+      [`${trace}; ls /`, bound],
+      [`${trace} --bullet '~100ms/child'`, bound],
+      [`${trace} --note '~100ms.child'`, bound],
+      [`${trace} --note '~100ms_suffix'`, bound],
+      [`${trace} --note '~100seconds'`, bound],
+      [`${trace} --note '~/Library'`, bound],
+      [`${trace} --note '~'`, bound],
+      [`${trace} --note '~100ms'after`, bound],
+      [`${trace} --note '~100ms`, bound],
+      [`${trace} --bullet '~100ms /Users/eyeone/Library/Messages'`, bound],
+      [`${trace}; ls '$HOME'`, bound],
+      [`${trace}; rg --files '$HOME/Library/Application Support'`, bound],
+      [trace, { ...bound, taskPath: `${taskPath}/..` }],
+      [`${trace} --bullet '~user'`, bound],
+      [`${trace} --bullet '$(ls /Users)'`, bound],
+      [`${trace} --bullet '\`ls /Users\`'`, bound],
+      [`${trace} | sh`, bound],
+      [`if true; then ${trace}; fi`, bound],
+    ] as const)("retains unproven contexts and adjacent targets: %s", (command, context) => {
+      expect(decideBashCommand(command, context).action).toBe("block");
+    });
+
+    it.each([read, read.replace("rg -n", "grep -n"), `${read}; ${trace}`])(
+      "admits only direct bounded guidance readers: %s",
+      (command) => expect(decideBashCommand(command, bundled)).toEqual({ action: "allow" }),
+    );
+    it.each([
+      `rm '${helper}'`,
+      `touch '${helper}'`,
+      `python3 '${helper}'`,
+      `${read}; rm '${helper}'`,
+      `${read} | sh`,
+      `${read} | head -n 20`,
+      `true | ${read}`,
+      `${read} && rm '${helper}'`,
+      `${read}; ls '$HOME/Library/Messages'`,
+      `${read}; ls /Users`,
+      `${read} > '${helper}'`,
+      read.replace("rg -n", "rg --follow -n"),
+      read.replace("rg -n", "rg --pre sh -n"),
+      read.replace("rg -n", "grep -R -n"),
+      read.replace("rg -n", "command rg -n"),
+      read.replace(helper, bundledSkillsRoot),
+      read.replace(helper, `${bundledSkillsRoot}/../other.md`),
+      read.replace(helper, `${bundledSkillsRoot}-sibling/helper.md`),
+      read.replace(helper, bundledSkillsRoot.replace("/.agents/skills", "")),
+      `${read} '/Users'`,
+      `bash -c '${read}'`,
+      `rg -n -- "$(ls /Users)" '${helper}'`,
+    ])("does not grant bundled mutation, traversal or opaque readers: %s", (command) => {
+      expect(decideBashCommand(command, bundled).action).toBe("block");
+    });
+    it("requires the advertised root", () => {
+      expect(decideBashCommand(read, bound).action).toBe("block");
+    });
+  });
+
   it("allows standard Pivan repositories-root default expressions for concrete repository children", () => {
     expect(
       decideBashCommand(

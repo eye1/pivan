@@ -1,10 +1,13 @@
-// Retained b60c85b4 baseline comparator. Explicit roots only at decision entry;
+// Current legacy comparator (T0214); descended from b60c85b4, not a frozen replay baseline.
+// Explicit roots only at decision entry;
 // filesystem observations and parser modes belong to separate runtime modules.
 export type AllowedRoots = {
   workspaceRoot?: string;
   repositoriesRoot?: string;
   worktreeRoot?: string;
   bundledSkillsRoot?: string;
+  // Only the runtime's verified native startup context may supply this binding.
+  taskPath?: string;
   home?: string;
 };
 
@@ -234,6 +237,7 @@ function extractBashPathCandidates(command: string, roots: AllowedRoots = {}): s
     ...findPrintfDisplaySpans(withRootBinding),
     ...findAwkMatchOperatorSpans(withRootBinding),
     ...findTraceDurationSpans(withRootBinding, roots),
+    ...findBundledReaderSpans(withRootBinding, roots),
   ]).replace(/\\ /g, " ");
   const candidates: string[] = [];
   const grepLikeSearchPatternSpans = findGrepLikeSearchPatternSpans(normalizedCommand);
@@ -348,9 +352,11 @@ function extractPatternSpans(
 // syntax and redirections disable recognition, leaving the original text visible.
 function findSimpleShellSegments(
   command: string,
-): Array<{ start: number; end: number; piped: boolean }> {
-  const segments: Array<{ start: number; end: number; piped: boolean }> = [];
+  allowAdjacentEffects = false,
+): Array<{ start: number; end: number; piped: boolean; redirected: boolean }> {
+  const segments: Array<{ start: number; end: number; piped: boolean; redirected: boolean }> = [];
   let start = 0;
+  let redirected = false;
   let quote: string | undefined;
   let afterPipe = false;
   for (let index = 0; index <= command.length; index += 1) {
@@ -368,12 +374,22 @@ function findSimpleShellSegments(
       quote = char;
       continue;
     }
-    if (char && /[(){}<>\\#$`&]/.test(char)) return [];
-    if (char === undefined || char === "\n" || char === ";" || char === "|") {
+    // The two data recognizers can isolate direct commands beside ordinary
+    // redirects/&&. They never exempt a redirected member, heredoc or nested code.
+    if (allowAdjacentEffects && (char === "<" || char === ">")) {
+      if (char === "<" && command[index + 1] === "<") return [];
+      redirected = true;
+      continue;
+    }
+    const andList = allowAdjacentEffects && char === "&" && command[index + 1] === "&";
+    if (!andList && char && /[(){}<>\\#$`&]/.test(char)) return [];
+    if (andList || char === undefined || char === "\n" || char === ";" || char === "|") {
       if (command.slice(start, index).trim()) {
-        segments.push({ start, end: index, piped: afterPipe });
+        segments.push({ start, end: index, piped: afterPipe, redirected });
         afterPipe = false;
       }
+      redirected = false;
+      if (andList) index += 1;
       if (char === "|") {
         const previous = segments[segments.length - 1];
         if (previous) previous.piped = true;
@@ -493,23 +509,41 @@ function findTraceDurationSpans(command: string, roots: AllowedRoots) {
   const taskTrace = new RegExp(
     `^${escapeRegExp(roots.workspaceRoot)}/epics/E[0-9]{4}-[A-Za-z0-9-]+/T[0-9]{4}-[A-Za-z0-9-]+/trace\\.md$`,
   );
-  return findSimpleShellSegments(command).flatMap((segment) => {
-    if (segment.piped) return [];
+  const segments = findSimpleShellSegments(command, true);
+  // No shell assignment/source/eval/wrapper may rebind the native task literal.
+  // This is finite direct-command recognition, not general shell dataflow.
+  const stableTaskBinding = segments.every((segment) =>
+    /^\s*(?:node|python3|git|rg|grep|ls|head|tail|wc|true|pivan-harness)(?:[ \t]|$)/.test(
+      command.slice(segment.start, segment.end),
+    ),
+  );
+  return segments.flatMap((segment) => {
+    if (segment.piped || segment.redirected) return [];
     const words = parseWholeShellWords(command.slice(segment.start, segment.end));
+    const target = words?.[3];
+    const boundTarget =
+      stableTaskBinding &&
+      roots.taskPath &&
+      target &&
+      /^"\$(?:PIVAN_TASK_PATH|\{PIVAN_TASK_PATH\})\/trace\.md"$/.test(target.raw)
+        ? `${roots.taskPath}/trace.md`
+        : target?.text;
     if (
       !words ||
       words[0]?.raw !== "pivan-harness" ||
       words[1]?.raw !== "trace" ||
       words[2]?.raw !== "append" ||
-      !taskTrace.test(words[3]?.text ?? "") ||
+      !taskTrace.test(boundTarget ?? "") ||
       words.length % 2 !== 0 ||
-      words.some((word) => /[$`\\]/.test(word.text))
+      words.some((word, index) => index !== 3 && /[$`\\]/.test(word.text)) ||
+      (boundTarget === target?.text && /[$`\\]/.test(target?.text ?? ""))
     )
       return [];
     const spans: Array<{ start: number; end: number }> = [];
     for (let index = 4; index < words.length; index += 2) {
       const bullet = words[index + 1];
-      if (words[index].raw !== "--bullet" || !/^["']/.test(bullet.raw)) return [];
+      if (!["--bullet", "--note"].includes(words[index].raw) || !/^["']/.test(bullet.raw))
+        return [];
       // Numeric duration, not home syntax, a username, or a path prefix. A final
       // period is punctuation only at end/whitespace, never before a path suffix.
       const duration =
@@ -521,6 +555,44 @@ function findTraceDurationSpans(command: string, roots: AllowedRoots) {
       }
     }
     return spans;
+  });
+}
+
+// Mask only proven file operands, never a matching path in a different command.
+// This legacy convenience is not canonical/executable confinement; strict retains
+// its independent path, executable, option and context checks.
+function findBundledReaderSpans(command: string, roots: AllowedRoots) {
+  const root = roots.bundledSkillsRoot;
+  if (!root?.startsWith("/") || /(?:^|\/)\.\.?(?:\/|$)/.test(root)) return [];
+  return findSimpleShellSegments(command, true).flatMap((segment) => {
+    if (segment.piped || segment.redirected) return [];
+    const words = parseWholeShellWords(command.slice(segment.start, segment.end));
+    if (!words || !["rg", "grep"].includes(words[0]?.raw)) return [];
+    if (words.some((word) => /[$`\\]/.test(word.text))) return [];
+    const flags = ["-n", "-i", "-F", "-l", "-c"];
+    if (words[0].raw === "rg") flags.push("--no-config", "--no-ignore", "--heading");
+    let index = 1;
+    while (flags.includes(words[index]?.raw)) index += 1;
+    const afterOptions = words[index]?.raw === "--";
+    if (afterOptions) index += 1;
+    if (!words[index] || (!afterOptions && words[index].raw.startsWith("-"))) return [];
+    index += 1; // Exactly one positional pattern, never pattern/config files.
+    const files = words.slice(index);
+    if (
+      !files.length ||
+      files.some(
+        (word) =>
+          !word.text.startsWith(`${root}/`) ||
+          !/\/[A-Za-z0-9_-]+\.md$/.test(word.text) ||
+          /(?:^|\/)\.\.?(?:\/|$)/.test(word.text) ||
+          decidePathCandidate(word.text, roots, true).action !== "allow",
+      )
+    )
+      return [];
+    return files.map((word) => ({
+      start: segment.start + word.start,
+      end: segment.start + word.start + word.raw.length,
+    }));
   });
 }
 

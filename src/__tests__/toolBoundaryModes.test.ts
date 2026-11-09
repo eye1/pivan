@@ -67,6 +67,30 @@ it("keeps baseline unchanged, shadow advisory, and strict unknown/error denied",
   f.publish("baseline");
   await expect(f.spawn("unrecognized-program")).resolves.toBeUndefined();
 });
+it("T0214 legacy corrections never authorize strict unknown commands or executables", async () => {
+  const f = fixture();
+  const bundled = join(
+    f.root,
+    "home/Library/Application Support/com.pivan.app/harness-skills/generation/.agents/skills",
+  );
+  mkdirSync(join(bundled, "rh-task"), { recursive: true });
+  writeFileSync(join(bundled, "rh-task/task-state.md"), "# owned fixture\n");
+  vi.stubEnv("PIVAN_BUILTIN_SKILLS_ROOT", bundled);
+  const trace = `pivan-harness trace append '${f.workspace}/epics/E0001-demo/T0214-repair/trace.md' --note 'Took ~100ms' --bullet '~2m.'`;
+  const read = `rg -n -- '^#' '${bundled}/rh-task/task-state.md'`;
+  for (const command of [trace, read]) {
+    f.publish("baseline");
+    expect(f.evaluate("bash", { command })).toBeUndefined();
+    await expect(f.spawn(command)).resolves.toBeUndefined();
+    f.publish("shadow");
+    await expect(f.spawn(command)).resolves.toBeUndefined();
+    f.publish("strict");
+    expect(f.evaluate("bash", { command })).toBeUndefined();
+    await expect(f.spawn(command)).rejects.toThrow(/Pivan strict tool boundary: (?!legacy-denial)/);
+  }
+  expect(f.entries).toHaveLength(2);
+});
+
 it("a shadow recording error stops comparison only and cannot change baseline enforcement", async () => {
   const f = fixture();
   f.publish("shadow");
@@ -125,6 +149,26 @@ it("strict checks path fields, not content, and follows actual structured-tool n
   expect(f.evaluate("write", { path: actual, content: "safe" })).toBeUndefined();
   expect(f.evaluate("custom-tool", { content: "unknown schema" })).toMatchObject({ block: true });
 });
+it("T0214 bundled preflight never overrides strict canonical symlink checks", async () => {
+  const f = fixture();
+  const bundled = join(
+    f.root,
+    "home/Library/Application Support/com.pivan.app/harness-skills/generation/.agents/skills",
+  );
+  mkdirSync(join(bundled, "rh-task"), { recursive: true });
+  const privacy = join(f.root, "home/Library/Messages");
+  mkdirSync(privacy, { recursive: true });
+  const outside = join(privacy, "owned-fixture.md");
+  writeFileSync(outside, "never opened by a tool\n");
+  const helper = join(bundled, "rh-task/task-state.md");
+  symlinkSync(outside, helper);
+  vi.stubEnv("PIVAN_BUILTIN_SKILLS_ROOT", bundled);
+  f.publish("strict");
+  const command = `grep -n -- '^#' '${helper}'`;
+  expect(f.evaluate("bash", { command })).toBeUndefined();
+  await expect(f.spawn(command)).rejects.toThrow(/forbidden/);
+});
+
 it("caps shadow samples and disables only comparison when parser loading fails", async () => {
   const f = fixture();
   f.publish("shadow");

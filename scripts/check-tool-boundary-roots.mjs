@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Inert registered strict regression: no Bash execution and no shadow comparison.
+// Inert registered boundary regression: no Bash execution and no shadow comparison.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import {
@@ -34,7 +34,9 @@ Object.assign(process.env, {
   PIVAN_REPOSITORIES_ROOT: join(fixture, "repos"),
   PIVAN_WORKTREE_ROOT: join(fixture, "trees"),
 });
-const sdkRoot = join(repo, "src-tauri/bundled-pi-cli/node_modules/@earendil-works/pi-coding-agent");
+const modules = join(repo, "src-tauri/bundled-pi-cli/node_modules");
+const sdkRoot = join(modules, "@earendil-works/pi-coding-agent");
+assert.equal(JSON.parse(readFileSync(join(sdkRoot, "package.json"))).version, "1.5.0");
 const sdk = await import(pathToFileURL(join(sdkRoot, "dist/index.js")));
 const { ExtensionRunner } = await import(
   pathToFileURL(join(sdkRoot, "dist/core/extensions/runner.js"))
@@ -100,6 +102,68 @@ await assert.rejects(
   /ambient-shell-effects/,
 );
 delete process.env.pwd;
+
+// T0214: exercise both repaired preflight families over native-produced bytes.
+// These calls only emit admission events. Unknown strict commands below are
+// deliberately refused by the actual delegate before any local shell can run.
+const manifestPath = join(fixture, "context.boundary-context.json");
+const manifest = JSON.parse(readFileSync(manifestPath));
+const bundled = join(
+  home,
+  "Library/Application Support/com.pivan.app/harness-skills/generation/.agents/skills",
+);
+mkdirSync(join(bundled, "rh-task"), { recursive: true });
+const helper = join(bundled, "rh-task/task-state.md");
+writeFileSync(helper, "## Owned synthetic guidance\n");
+Object.assign(process.env, {
+  BASH_ENV: join(fixture, "context.sh"),
+  PATH: `${manifest.pythonBin}:/usr/bin:/bin`,
+  PIVAN_BUILTIN_SKILLS_ROOT: bundled,
+  PIVAN_TOOL_BOUNDARY_EXECUTION_CONTEXT: manifestPath,
+  PIVAN_TOOL_BOUNDARY_PARSER_ROOT: modules,
+});
+const trace =
+  'pivan-harness trace append "${PIVAN_TASK_PATH}/trace.md" --note "Timing ~0.25s" --bullet "Capture took ~100ms."';
+const batch = `node '${join(cwd, "capture.mjs")}' > '${join(cwd, "capture.json")}'\n${trace}`;
+const read = `rg -n -- '^## ' '${helper}'`;
+const evaluateBash = (command) =>
+  runner.emitToolCall({
+    type: "tool_call",
+    toolName: "bash",
+    toolCallId: "inert-T0214",
+    input: { command },
+  });
+copyFileSync(join(fixture, "mode-baseline.json"), config);
+for (const command of [trace, batch, read, read.replace("rg -n", "grep -n")])
+  assert.equal(await evaluateBash(command), undefined);
+for (const command of [
+  `${batch}; ls /Users`,
+  `${read}; ls /`,
+  `${read}; rm '${helper}'`,
+  `${read} > '${helper}'`,
+  read.replace("rg -n", "rg --follow -n"),
+  read.replace(helper, `${bundled}/../other.md`),
+  `${trace} --bullet '~100ms/child'`,
+])
+  assert.equal((await evaluateBash(command))?.block, true);
+// Missing native proof must not be replaced by a matching ambient spelling.
+process.env.PIVAN_TASK_PATH = manifest.literals.PIVAN_TASK_PATH;
+delete process.env.PIVAN_TOOL_BOUNDARY_EXECUTION_CONTEXT;
+assert.equal((await evaluateBash(trace))?.block, true);
+process.env.PIVAN_TOOL_BOUNDARY_EXECUTION_CONTEXT = manifestPath;
+delete process.env.PIVAN_TASK_PATH;
+copyFileSync(join(fixture, "mode-strict.json"), config);
+assert.equal(await evaluateBash(trace), undefined);
+await assert.rejects(
+  tool.execute(
+    "inert-T0214-strict",
+    { command: trace, timeout: 10 },
+    new AbortController().signal,
+    undefined,
+    { cwd, isProjectTrusted: () => false, sessionManager: manager },
+  ),
+  /Pivan strict tool boundary: command-unsupported \(unknown\)/,
+);
 assert.equal(entries.filter((entry) => entry.type === "pivan-boundary-shadow").length, 0);
 assert.deepEqual(errors, []);
 const hash = createHash("sha256");
@@ -109,7 +173,7 @@ const report = {
   schemaVersion: 1,
   timestamp: new Date().toISOString(),
   layer:
-    "actual native-materialized extension, pinned SDK registered tool preflight; inert strict cases only",
+    "actual native-materialized extension, pinned SDK registered preflight and strict pre-exec refusals; inert cases only",
   extensionAssetSha256: hash.digest("hex"),
   safePathCheckMs: Math.round(safePathCheckMs * 100) / 100,
   checks: [
@@ -118,9 +182,14 @@ const report = {
     "broad catalog root denied",
     "canonical home-root redirect denied",
     "legacy inherited function encoding refused before local execution",
+    "native-bound trace note/bullet durations and combined batch admitted at preflight",
+    "exact advertised rg/grep helper lookup admitted at preflight",
+    "adjacent broad operands, bundled mutation/traversal/follow/redirect and duration path suffix denied",
+    "ambient task variable without native proof denied",
+    "strict unknown trace command still refused before local execution",
   ],
   executedShellCalls: 0,
-  bashCallsRefusedBeforeExec: 1,
+  bashCallsRefusedBeforeExec: 2,
   shadowComparisons: 0,
   screenshot: "not applicable — nonvisual inert registered guard regression",
 };
