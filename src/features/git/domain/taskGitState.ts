@@ -1,4 +1,9 @@
-import type { GitRepoStatus, MultiRepoGitStatus } from "../../../shared/git";
+import type {
+  GitComparisonContext,
+  GitComparisonEntry,
+  GitRepoStatus,
+  MultiRepoGitStatus,
+} from "../../../shared/git";
 import type { KanbanMetadata, KanbanRepository } from "../../../shared/kanban";
 
 export type TaskGitStateView =
@@ -7,6 +12,70 @@ export type TaskGitStateView =
   | { status: "no-match"; changedFileCount: 0; repos: []; repoLabels: string[] }
   | { status: "clean"; changedFileCount: 0; repos: GitRepoStatus[]; repoLabels: string[] }
   | { status: "dirty"; changedFileCount: number; repos: GitRepoStatus[]; repoLabels: string[] };
+
+/** The category heading and badge count the same paths, not rows or rename endpoints. */
+export function comparisonCategoryPaths(entries: GitComparisonEntry[]) {
+  return [...new Set(entries.map((entry) => entry.path))];
+}
+
+/** A compact badge derived only from associated comparison metadata. */
+export function taskComparisonBadge(
+  metadata: KanbanMetadata | null | undefined,
+  roots: { root: string; base: string; feature?: string }[],
+  context: GitComparisonContext | undefined,
+  inventoryLoading: boolean,
+): string | null {
+  const repositories = metadata?.repositories ?? [];
+  if (!repositories.length) return null;
+  if (inventoryLoading) return "Checking";
+  if (!roots.length) return "Unavailable";
+  if (!context) return "Checking";
+  // Identical recorded associations are not extra roots. Conflicting or missing
+  // associations remain incomplete rather than becoming an exact zero.
+  const expected = new Set(
+    repositories.map((repo) =>
+      JSON.stringify([normalize(repo.name), repo.baseBranch ?? "", repo.featureBranch ?? ""]),
+    ),
+  ).size;
+  const observations = roots.flatMap(({ root }) => {
+    const observation = context.observations.find((item) => item.root === root);
+    return observation ? [observation] : [];
+  });
+  const total = observations.reduce(
+    (sum, observation) =>
+      sum +
+      comparisonCategoryPaths(observation.localEntries).length +
+      (observation.target ? comparisonCategoryPaths(observation.branchEntries).length : 0),
+    0,
+  );
+  const pending = Boolean(
+    context.requestId ||
+    context.targetRequestId ||
+    context.revision === 0 ||
+    context.refreshTarget ||
+    context.dirtyRoots === null ||
+    Object.keys(context.dirtyRoots).length,
+  );
+  const incomplete =
+    roots.length < expected ||
+    roots.length > 16 ||
+    observations.length < roots.length ||
+    Boolean(context.error) ||
+    Object.keys(context.rootErrors).length > 0 ||
+    observations.some((o) => !o.target || o.localLimited || o.branchLimited || o.branchError);
+  const lastKnown = observations.some(
+    (o) =>
+      Boolean(context.rootErrors[o.root] || (o.branchError && o.target)) ||
+      Boolean(
+        o.target && !o.target.confirmed && o.target.source !== "Recorded base · unpublished branch",
+      ),
+  );
+  if (lastKnown || (pending && observations.some((o) => o.target))) {
+    return `${total} · Last-known${incomplete ? " / incomplete" : ""}`;
+  }
+  if (incomplete || pending) return total ? `${total}+` : pending ? "Checking" : "Unavailable";
+  return total ? String(total) : null;
+}
 
 function normalize(value: string | null | undefined) {
   return (value ?? "").trim().toLowerCase();

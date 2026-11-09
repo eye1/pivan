@@ -248,11 +248,13 @@ zeros. Layout detach transfers current measurable offsets or that fallback to th
 existing review; semantic selection changes invalidate viewer fallback. Measurable
 visible populated layout restores once, with no scroll callback dispatch loop.
 The lazily mounted same-task Git panel still retains its DOM across tab switches.
-Only active contexts acquire existing narrow metadata interest; initial/return and
-explicit Refresh acquire target facts, while relevant admitted edit/metadata hints
+The selected Cockpit task's context acquires existing narrow metadata interest even
+with Git closed, while selected file content remains Git-visible and on demand.
+Only active contexts acquire metadata; initial/return and explicit Refresh acquire target facts,
+while relevant admitted edit/metadata hints
 coalesce local observations without unconditional focus/provider churn. Same-signature
 native Git access-time hints are not mutations. Only active contexts refresh;
-task changes detach the panel and retire pending requests without discarding the
+task changes detach the context and retire pending requests without discarding the
 recent review. Exact association replacement for the same task and workspace reset
 invalidate incompatible records; root reorder does not. Eviction permits cold return.
 This adds neither source watching nor a persistence/cache framework.

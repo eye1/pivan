@@ -69,10 +69,15 @@ import { chooseSmokeScreenshot } from "../../../store/thunks/smokeScreenshotThun
 import { useSmokeScreenshotList } from "../hooks/useSmokeScreenshotList";
 import { TaskCockpitDiffTab } from "./TaskCockpitDiffTab";
 import { TaskCockpitGitStateTab } from "./TaskCockpitGitStateTab";
+import { useTaskComparisons } from "../../git/hooks/useTaskGitInventory";
 import { TaskCockpitHeader, TaskCockpitTabs } from "./TaskCockpitShell";
 import { SessionToolBoundaryGuard } from "../../session-interaction/ui/SessionToolBoundaryGuard";
 import { resolveActiveCockpitTab, type CockpitTabId } from "../domain/taskCockpitShell";
-import { buildTaskGitStateView, taskComparisonRoots } from "../../git/domain/taskGitState";
+import {
+  buildTaskGitStateView,
+  taskComparisonBadge,
+  taskComparisonRoots,
+} from "../../git/domain/taskGitState";
 
 // This stable gesture needs dispatch, not the Pane's catalog/activity render scope.
 function useAiActivityCategoryChange() {
@@ -274,6 +279,18 @@ export function TaskCockpitPane() {
   const comparisonRoots = useMemo(
     () => taskComparisonRoots(cockpitKanbanCard?.task.kanban, allReposGitStatus),
     [cockpitKanbanCard?.task.kanban, allReposGitStatus],
+  );
+  const comparison = useTaskComparisons(
+    cockpitTaskPath ?? "",
+    comparisonRoots,
+    Boolean(cockpitTaskPath && comparisonRoots.length),
+    activeCockpitTab === "git",
+  );
+  const gitBadge = taskComparisonBadge(
+    cockpitKanbanCard?.task.kanban,
+    comparisonRoots,
+    comparison.context,
+    taskGitStateView.status === "loading",
   );
   const gitPanelKey = JSON.stringify([
     workspaceRoot,
@@ -584,7 +601,7 @@ export function TaskCockpitPane() {
         smokeBadgeCount={smokeMetadata.files.length}
         checklistProgress={checklistProgress}
         diffBadgeCount={diffEditCount}
-        gitBadgeCount={taskGitStateView.changedFileCount}
+        gitBadgeCount={gitBadge}
         onSelectTab={(tabId) => dispatch(cockpitRailPanelSet(tabId))}
       />
 
@@ -602,6 +619,7 @@ export function TaskCockpitPane() {
         view={taskGitStateView}
         taskPath={cockpitTaskPath ?? ""}
         roots={comparisonRoots}
+        comparison={comparison}
         active={activeCockpitTab === "git"}
         onRevealFile={(file) => dispatch(revealFileInProjectBrowser({ filePath: file.path }))}
       />

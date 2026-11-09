@@ -136,7 +136,13 @@ index → disk and untracked content separately.
 Unsaved editor buffers are not disk observations. Reveal keeps existing read-only
 Files navigation; inspection does not open an editor diff tab or acquire mutation authority.
 
-`useTaskComparisons` in the Git inventory hook owns acquisition lifetime;
+`useTaskComparisons` in the Git inventory hook owns acquisition lifetime. The selected
+Cockpit task keeps one bounded metadata context active even while Git is closed, so its
+badge sums the same unique paths in both category headings across associated roots.
+Unknown, incomplete and last-known facts remain visible rather than becoming an exact
+zero; an observed complete zero remains hidden. Only a visible Git panel with a selected
+comparison requests file content. Opening or returning to Git still revalidates the
+comparison target. Other tasks' detached contexts remain quiet.
 `gitSlice` owns transient review contexts, semantic root/path/rename/scope selection,
 request/revision identities and accepted facts. Selection scope routes content and
 reconciliation; there is no exclusive display mode. T1646 retains the current

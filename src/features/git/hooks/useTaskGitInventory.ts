@@ -27,6 +27,7 @@ export function useTaskComparisons(
   taskPath: string,
   roots: { root: string; base: string; feature?: string }[],
   active = true,
+  contentActive = active,
 ) {
   const dispatch = useAppDispatch();
   const generation = useAppSelector((state) => state.git.workspaceGeneration);
@@ -42,14 +43,23 @@ export function useTaskComparisons(
   const requestedEpoch = useRef<{ contextId: string; epoch: number } | null>(null);
   const queuedAt = useRef<{ contextId: string; at: number } | null>(null);
   useEffect(() => {
+    if (!taskPath) return;
     dispatch(comparisonOpened({ contextId, taskPath }));
     return () => {
       dispatch(comparisonClosed(contextId));
     };
   }, [dispatch, contextId, taskPath]);
   useEffect(() => {
-    dispatch(comparisonVisibilityChanged({ contextId, active }));
-  }, [dispatch, contextId, active]);
+    if (taskPath) dispatch(comparisonVisibilityChanged({ contextId, active }));
+  }, [dispatch, contextId, active, taskPath]);
+  const previousContentVisibility = useRef({ contextId, contentActive });
+  useEffect(() => {
+    const previous = previousContentVisibility.current;
+    if (taskPath && previous.contextId === contextId && !previous.contentActive && contentActive) {
+      dispatch(comparisonRefreshRequested(contextId));
+    }
+    previousContentVisibility.current = { contextId, contentActive };
+  }, [dispatch, contextId, taskPath, contentActive]);
   useEffect(() => {
     // Let accepted metadata's selected read settle before the next metadata
     // pass, otherwise sustained hints can starve content admission indefinitely.
@@ -86,6 +96,7 @@ export function useTaskComparisons(
   useEffect(() => {
     if (
       active &&
+      contentActive &&
       context?.selected &&
       !context.rootErrors[context.selected.root] &&
       !(
@@ -99,7 +110,7 @@ export function useTaskComparisons(
     ) {
       void dispatch(readTaskComparisonContent(contextId));
     }
-  }, [dispatch, contextId, context, active]);
+  }, [dispatch, contextId, context, active, contentActive]);
   return {
     contextId,
     context,

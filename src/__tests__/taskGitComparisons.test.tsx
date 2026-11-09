@@ -4,6 +4,7 @@ import { Provider } from "react-redux";
 import { createTestStore, makeWorkspaceSummary } from "./factories";
 import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 import { TaskCockpitGitStateTab } from "../features/cockpit/ui/TaskCockpitGitStateTab";
+import { useTaskComparisons } from "../features/git/hooks/useTaskGitInventory";
 import { isGitSurfaceLive } from "../features/workspace/domain/fileWatcherRoutes";
 import {
   observeGitComparison,
@@ -107,7 +108,53 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+function BadgeLifetimeHarness({ visible }: { visible: boolean }) {
+  const roots = [{ root: "/repo", base: "main" }];
+  const comparison = useTaskComparisons("/task", roots, true, visible);
+  return (
+    <TaskCockpitGitStateTab
+      taskPath="/task"
+      roots={roots}
+      active={visible}
+      comparison={comparison}
+      view={{ status: "clean", changedFileCount: 0, repos: [], repoLabels: ["o/r"] }}
+      onRevealFile={() => {}}
+    />
+  );
+}
+
 describe("task comparison acquisition and presentation", () => {
+  it("keeps metadata live without selected-content reads while hidden and revalidates on return", async () => {
+    vi.mocked(observeGitComparison).mockResolvedValue(observation());
+    const store = createTestStore();
+    const renderPanel = (visible: boolean) => (
+      <Provider store={store}>
+        <BadgeLifetimeHarness visible={visible} />
+      </Provider>
+    );
+    const { rerender } = render(renderPanel(false));
+    await screen.findByRole("heading", { name: "Committed (1)" });
+    expect(readGitComparisonFile).not.toHaveBeenCalled();
+    rerender(renderPanel(true));
+    fireEvent.click(await screen.findByRole("button", { name: "same.txt · Merge-base → HEAD" }));
+    await screen.findByTestId("comparison-content");
+    rerender(renderPanel(false));
+    await waitFor(() => {
+      const current = Object.values(store.getState().git.comparisonContexts)[0];
+      expect(current.requestId || current.targetRequestId || current.contentRequestId).toBeFalsy();
+    });
+    const reads = vi.mocked(readGitComparisonFile).mock.calls.length;
+    const scans = vi.mocked(observeGitComparison).mock.calls.length;
+    act(() => store.dispatch(comparisonInvalidated("/repo/same.txt")));
+    await waitFor(() =>
+      expect(vi.mocked(observeGitComparison).mock.calls.length).toBeGreaterThan(scans),
+    );
+    expect(readGitComparisonFile).toHaveBeenCalledTimes(reads);
+    rerender(renderPanel(true));
+    await waitFor(() =>
+      expect(vi.mocked(readGitComparisonFile).mock.calls.length).toBeGreaterThan(reads),
+    );
+  });
   it("delivers local selection independently of pending provider validation and survives its completion", async () => {
     const branch = deferred<GitComparison>();
     const bytes = deferred<GitComparisonContent>();
