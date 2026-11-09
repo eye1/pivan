@@ -48,7 +48,8 @@ describe("remote CI freshness and selected/retained evidence", () => {
         lastError={null}
       />,
     );
-    expect(screen.getByRole("dialog")).not.toHaveTextContent("example/source");
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
     unmount();
     expect(vi.getTimerCount()).toBe(0);
   });
@@ -73,8 +74,17 @@ describe("remote CI freshness and selected/retained evidence", () => {
       retained: 1,
       notConfigured: 0,
     };
-    render(<RemoteCiIndicator snapshot={snapshot} inFlight={false} lastError={null} />);
-    expect(screen.getByRole("status")).toHaveTextContent("☁ CI ✓");
+    const { rerender } = render(
+      <RemoteCiIndicator snapshot={snapshot} inFlight={false} lastError={null} />,
+    );
+    expect(screen.queryByRole("status")).toBeNull();
+    rerender(
+      <RemoteCiIndicator
+        snapshot={snapshot}
+        inFlight={false}
+        lastError="current transport error"
+      />,
+    );
     openIndicatorDetails(screen.getByRole("status"));
     expect(screen.getByRole("dialog")).not.toHaveTextContent(/archival|retained|HTTP 404/i);
     expect(screen.getAllByRole("link")).toHaveLength(1);
@@ -97,9 +107,16 @@ describe("remote CI freshness and selected/retained evidence", () => {
     const { rerender } = render(
       <RemoteCiIndicator snapshot={snapshot} inFlight={false} lastError={null} />,
     );
-    expect(screen.getByRole("status")).not.toHaveTextContent("✓");
+    expect(screen.queryByRole("status")).toBeNull();
+    rerender(
+      <RemoteCiIndicator
+        snapshot={snapshot}
+        inFlight={false}
+        lastError="current transport error"
+      />,
+    );
     openIndicatorDetails(screen.getByRole("status"));
-    expect(screen.getByRole("dialog")).toHaveTextContent("No current CI");
+    expect(screen.getByRole("dialog")).toHaveTextContent("Protected CI unavailable");
     expect(screen.getByRole("dialog")).not.toHaveTextContent("example/source");
     expect(screen.getByRole("dialog")).not.toHaveTextContent("Operator explicitly confirmed");
     const raw = snapshot.raw as BranchHealthSnapshot;
@@ -107,7 +124,13 @@ describe("remote CI freshness and selected/retained evidence", () => {
     const scoped = protectedBranch({ branch: "PR #7 · pull_request_target · main", context });
     raw.repositories[0].contexts[JSON.stringify([3, context.event, "main", 7])] = scoped;
     raw.summary.retained = 1;
-    rerender(<RemoteCiIndicator snapshot={{ ...snapshot }} inFlight={false} lastError={null} />);
+    rerender(
+      <RemoteCiIndicator
+        snapshot={{ ...snapshot }}
+        inFlight={false}
+        lastError="current transport error"
+      />,
+    );
     expect(screen.getByRole("status")).not.toHaveTextContent("!");
     expect(screen.getByRole("dialog")).not.toHaveTextContent("PR #7");
     expect((snapshot.raw as BranchHealthSnapshot).repositories[0].contexts).toHaveProperty(

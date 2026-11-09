@@ -29,7 +29,8 @@ describe("complete current protected report", () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal("navigator", { clipboard: { writeText } });
     try {
-      const snapshot = branchSnapshot(rows());
+      const failure = protectedBranch({ branch: "release/failure" });
+      const snapshot = branchSnapshot([...rows(), failure]);
       render(<RemoteCiIndicator snapshot={snapshot} inFlight={false} lastError={null} />);
       openIndicatorDetails(screen.getByRole("status"));
       const dialog = screen.getByRole("dialog");
@@ -43,7 +44,7 @@ describe("complete current protected report", () => {
         expect(copied).toContain(Object.values(row.outcomes!)[0].url);
       }
       const reordered = describeRemoteCiIndicator({
-        snapshot: branchSnapshot(rows().reverse()),
+        snapshot: branchSnapshot([failure, ...rows().reverse()]),
         inFlight: false,
         lastError: null,
       });
