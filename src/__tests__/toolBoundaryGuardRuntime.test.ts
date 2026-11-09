@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import guard from "../piExtensions/pivanToolBoundaryGuard";
@@ -100,6 +101,58 @@ describe("registered live guard", () => {
       expect(result).toBeUndefined();
       expect(live.notify).not.toHaveBeenCalled();
     }
+  });
+
+  it("uses only verified native trace context and preserves registered denials", () => {
+    const publish = config();
+    publish('{"schemaVersion":1,"enabled":true}');
+    const directory = mkdtempSync(join(tmpdir(), "pivan-trace-context-"));
+    directories.push(directory);
+    const startup = join(directory, "startup.sh");
+    const manifest = join(directory, "manifest.json");
+    const taskPath = "/fixture/workspace/epics/E0001-harness-improvements/T0214-boundary-repair";
+    const bytes = `export PIVAN_TASK_PATH='${taskPath}'\n`;
+    writeFileSync(startup, bytes);
+    writeFileSync(
+      manifest,
+      JSON.stringify({
+        schemaVersion: 1,
+        kind: "pivan-bash-startup-v1",
+        startupPath: startup,
+        startupSha256: createHash("sha256").update(bytes).digest("hex"),
+        pathPrepend: directory,
+        pythonBin: "/usr/bin",
+        literals: { PIVAN_TASK_PATH: taskPath },
+      }),
+    );
+    vi.stubEnv("HOME", "/Users/fixture");
+    vi.stubEnv("PIVAN_WORKSPACE_ROOT", "/fixture/workspace");
+    vi.stubEnv("BASH_ENV", startup);
+    vi.stubEnv("PATH", "/usr/bin:/bin");
+    vi.stubEnv("PIVAN_TOOL_BOUNDARY_EXECUTION_CONTEXT", manifest);
+    const bundled =
+      "/Users/fixture/Library/Application Support/com.pivan.app/harness-skills/generation/.agents/skills";
+    vi.stubEnv("PIVAN_BUILTIN_SKILLS_ROOT", bundled);
+    const trace = `node '/fixture/capture.mjs' > '/fixture/output.json'\npivan-harness trace append "\${PIVAN_TASK_PATH}/trace.md" --note 'Timing' --bullet 'Took ~100ms.'`;
+    const read = `rg -n -- '^## ' '${bundled}/rh-task/task-state.md'`;
+    const live = session();
+    const evaluate = (command: string) => live.evaluate({ toolName: "bash", input: { command } });
+    expect(evaluate(trace)).toBeUndefined();
+    expect(evaluate(read)).toBeUndefined();
+    expect(live.notify).not.toHaveBeenCalled();
+    expect(evaluate(`${trace}; ls /Users`)).toMatchObject({ block: true });
+    expect(evaluate(`${read}; rm '${bundled}/rh-task/task-state.md'`)).toMatchObject({
+      block: true,
+    });
+    // Same task spelling in ambient environment cannot substitute for native proof.
+    vi.stubEnv("PIVAN_TASK_PATH", taskPath);
+    vi.stubEnv("PIVAN_TOOL_BOUNDARY_EXECUTION_CONTEXT", undefined);
+    expect(evaluate(trace)).toMatchObject({ block: true });
+    vi.stubEnv("PIVAN_TOOL_BOUNDARY_EXECUTION_CONTEXT", manifest);
+    writeFileSync(startup, `${bytes}# changed\n`);
+    expect(evaluate(trace)).toMatchObject({ block: true });
+    publish('{"schemaVersion":1,"enabled":false}');
+    expect(evaluate(trace)).toBeUndefined();
   });
 
   it.each([undefined, "", "null", "{}", '{"cacheWarming":"off"}', '{"cacheWarming":true}'])(

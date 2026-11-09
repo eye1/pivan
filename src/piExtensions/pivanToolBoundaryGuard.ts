@@ -139,6 +139,21 @@ export default function pivanToolBoundaryGuard(pi: PiLikeApi, delegatedBash = fa
     const current = config();
     if (!current.enabled) return undefined;
     const roots = resolveAllowedRoots({ cwd: ctx.cwd });
+    const command = (event.input as { command?: unknown } | null)?.command;
+    if (
+      event.toolName === "bash" &&
+      typeof command === "string" &&
+      command.includes("PIVAN_TASK_PATH")
+    ) {
+      // Preflight data classification only: obtain the existing native literal,
+      // never infer a binding from ambient env or authorize strict execution here.
+      // The delegate still binds its actual post-hook spawn independently.
+      const binding = bindBashContext(
+        { command, cwd: ctx.cwd || "", env: process.env },
+        { userCommand: command, manifestPath: process.env.PIVAN_TOOL_BOUNDARY_EXECUTION_CONTEXT },
+      );
+      if (binding.outcome === "complete") roots.taskPath = binding.context.literals.PIVAN_TASK_PATH;
+    }
     const legacy = decideToolCall(event.toolName, event.input, roots);
     if (current.mode === "shadow" && shadowActive && shadowCount < 500) {
       const started = performance.now();
@@ -197,11 +212,13 @@ export default function pivanToolBoundaryGuard(pi: PiLikeApi, delegatedBash = fa
       return;
     const started = performance.now();
     let proposed: GuardDecision;
+    let taskPath: string | undefined;
     try {
       const binding = bindBashContext(spawn, {
         ...options,
         manifestPath: process.env.PIVAN_TOOL_BOUNDARY_EXECUTION_CONTEXT,
       });
+      if (binding.outcome === "complete") taskPath = binding.context.literals.PIVAN_TASK_PATH;
       proposed = !current.valid
         ? parserDecision("unknown", "config-unavailable")
         : binding.outcome === "unknown"
@@ -218,7 +235,10 @@ export default function pivanToolBoundaryGuard(pi: PiLikeApi, delegatedBash = fa
     } catch {
       proposed = parserDecision("unknown", "classification-error");
     }
-    const legacy = decideBashCommand(options.userCommand, resolveAllowedRoots({ cwd: spawn.cwd }));
+    const legacy = decideBashCommand(options.userCommand, {
+      ...resolveAllowedRoots({ cwd: spawn.cwd }),
+      taskPath,
+    });
     if (current.mode === "shadow") {
       record(legacy, proposed, performance.now() - started);
       return;
