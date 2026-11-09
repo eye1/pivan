@@ -11,7 +11,7 @@ repair worker or CI-driven Git sync.
 | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Durable remote facts       | `tools/pivan-harness/runtime/agent/branch_health_store.py`: selected-workspace Git-private atomic state, short persistence lock, generation checks and independent single-flight observation |
 | Provider evidence          | `branch_health_provider.py` and private `branch_health_transport.py`: bounded fresh GitHub repository/protection/tip/workflow/run/attempt/job acquisition                                    |
-| Enrollment/reduction       | `branch_health.py`: canonical repositories, fair continuation, retained failures/history and finite task checked results                                                                     |
+| Enrollment/reduction       | `branch_health.py` / `branch_health_latest.py`: canonical repositories, fair latest reporting and retained legacy/frozen facts                                                                     |
 | Routine portable entry     | `rh-kanban-remote-ci.py` registration and `observe_workspace_result`; app operation `remote-ci.observe` is observation-only                                                                  |
 | Native projection/lifetime | Domain/application remote CI plus `src-tauri/src/remote_ci_ops`: validate versioned facts, retain the existing scheduler, no executor/notification callback                                  |
 | Remote frontend lifetime   | `features/monitoring/application/remoteMonitor.ts`, hooks/state: selected workspace root, subscribe before start, reject late/foreign snapshots                                              |
@@ -61,8 +61,8 @@ rotating reads notice reopening or a newly supplied canonical closure. T1652's m
 are noticed in finite fair sweeps, without restarting the monitor. The archival
 identity seed remains read-only and creates no retroactive results/notifications.
 
-All routine provider paths, including pending finite attribution, require an active
-repository reference. Unassociated registration cannot bypass selection. Inactive
+All routine provider paths require an active repository reference. Normal polling
+no longer produces finite attribution. Unassociated registration cannot bypass selection. Inactive
 repositories retain original identities, errors, failures, history and frozen finite
 results but do not add stale archival 404s to current unavailable counts. Unresolved
 inactive failures remain in durable facts, outside the current-report widget; expiry is not recovery. Reopening
@@ -83,63 +83,61 @@ Aliases are monitoring facts, not permission to rewrite saved merge setup.
 
 ### Current revision and retained failure
 
-For each eligible repository discover actual protected branches, including release
-paths such as `release/foo`. Effective rules/classic requirements use the bounded
-monitor-only metadata policy below; current tips and scoped run/check/status
-manifests remain fresh. Access, pagination or protection ambiguity
-is unavailable, never an empty healthy set. Branch discovery is separate from
-[saved checked-merge setup](pivan-harness-cli.md#saved-repository-ci-setup).
+T1678 prospectively replaces the normal protected-tip/event/history audit with
+**latest execution reporting**. Current identity is numeric/canonical repository,
+workflow ID and actual protected ref, including release paths. This is not proof
+of current HEAD, delivered revision, job coverage or repository-wide health.
+Independent [checked merge](pivan-harness-cli.md#saved-repository-ci-setup), explicit
+hosted evidence and fresh Repair inspection retain their own stricter readers.
 
-Current branch-change observations use exact repository, branch, workflow/check
-producer, revision, run and positive attempt identity. Applicable optional push
-workflows matter as well as required contexts. Schedule/manual/PR-feature green
-cannot cover a protected-branch failure. There is no second YAML/path classifier
-or perpetual historical job-name inventory. A past passing optional workflow does
-not become expected on every later path-filtered change; unresolved actual failed
-scope and independently discovered required contexts remain obligations.
+At metadata refresh, complete Actions workflow inventory supplies current ID,
+name, path and state. Only active definitions participate. Complete ref-specific
+workflow-directory inventories bind path presence, without trigger/YAML/job
+classification. Ordinary README/assets entries are not workflow definitions;
+workflow files require an unambiguous active ID and cannot be symlink/submodule
+entries. A 404 needs complete positive parent-directory absence proof, not a
+malformed listing. Unknown state, ambiguous/branch-only paths, permission/refusal
+or incomplete listings are unavailable, not absent success.
+Renames use the current definition label; disabled/deleted/removed definitions
+stop contributing current results without rewriting original evidence.
 
-Protected branch-tip push/required proof remains separate from independently bound
-non-PR event contexts on positively discovered protected refs (including schedule
-and workflow_dispatch). Repository eligibility never widens the protected-ref set.
-PR/PR-target and nonprotected pushes are excluded before association parsing,
-detail work or recovery reads, even when a PR base names main. The same predicate
-excludes persisted legacy contexts from current counters without changing their
-original bytes; they remain historical evidence outside the current-report widget. Protection
-removal stops current/recovery work; failed discovery retains last-known scope and
-honest uncertainty. No default-branch-name assumption establishes protection.
-Schedule/manual green cannot clear a push failure or certify a delivered revision.
-Recovery needs the same canonical workflow/event/ref scope and positively newer
-creation order, or a strictly higher attempt of the same run, with ancestry proof.
+Each workflow/ref query has no created/event/status/head selector. The reader
+validates each fetched page before selecting its newest eligible non-PR run;
+PR/PR-target, foreign/fork and feature scopes cannot supply a winner. Numeric
+repository/head identity, exact ref/workflow/path/run/revision, positive current
+attempt and safe actual URL remain bound. Per-workflow run_number and creation
+chronology order observed executions; update time never promotes an old rerun.
+T1678's operator explicitly accepted empirical newest-first collection ordering:
+GitHub's endpoint documentation does not guarantee it. Observed inversion,
+duplicate/conflicting identity, changing totals and incomplete acquisition refuse.
+An unseen out-of-order newer run remains the disclosed accepted limitation, not a
+documented guarantee or permission for a historical scan fallback.
 
-States are **Passed**, **Pending**, **Failed** and **Unavailable**. Exact scoped
-CI=no is retained internally but omitted from normal rows, monitored totals,
-ARIA and Copy; an empty monitor is neutral, never Passed. The no-CI reader consumes `repo_ci_expectations.Snapshot` from referenced
-canonical tasks and committed clean primary/main catalogs, not provider absence or
-a feature-controlled catalog. Missing/conflicting setup remains unknown. Only the
-configured base gets N/A; runs, check-runs, statuses or retained adverse evidence
-contradicting CI=no refuse to mask it. Configuration discovery is never refreshed or
-written by this reader. A configured main cannot certify undiscovered other scopes.
+Only the winning run's current attempt supplies the verdict: success is Passed,
+queued/running is Pending, actual adverse conclusion is Failed, and cancelled,
+skipped, neutral or unsupported/incomplete is non-green Unavailable. A same-run
+immutable identity or terminal conclusion cannot change without an appropriate
+new run/attempt. Newer non-PR triggers replace one another; newer pending or
+non-green results do not inherit older failure debt. A genuinely latest old run
+can pass despite a different current HEAD. Complete no-match means nothing to
+assess and is omitted, not failed, unavailable or freshly passed.
 
-No observations,
-no applicable proof or no discovered protected branches is not passed. Actual
-applicable failure/timed-out/action-required/error is adverse. Skipped/neutral/
-cancelled alone is neither passing proof nor an invented executable failure.
-Conditional skipped jobs can coexist with a genuinely successful workflow, but a
-skipped required result does not satisfy that required context.
+A refused acquisition preserves the prior scoped check time/evidence and becomes
+Unavailable; useful independent siblings survive. Run creation/update time,
+metadata validation time, attempted poll and last successful check stay distinct.
+Legacy branch/context/history subtrees and frozen finite results remain stored,
+not reclassified as recovered or replayed into current rows/Copy. Eligibility
+expiry or definition retirement is not historical recovery.
 
-Current revision and unresolved failures are separate. A newer pending result
-retains the original failure as **Recovery pending**. Provider/transport/persistence
-errors retain known evidence and show **Unavailable**, overriding a stale pending
-flag. Only positively ordered same-scope success establishes recovery. Distinct
-runs use provider creation chronology; same-run recovery needs a strictly higher
-provider attempt. Update/arrival time, numeric run magnitude, an old-head rerun or
-unrelated green cannot erase a newer failure. Tip/attempt rebinds and inclusion
-proof prevent cross-revision green. Force-push/non-ancestor/ambiguous order remains
-unavailable or correctly bound current evidence, never assumed recovery.
-
-History retains original adverse and real recovery references. Unresolved failures
-are outside bounded history eviction and never expire with recency, task closure,
-scratch cleanup or an unavailable provider.
+Exact trusted CI=no still comes only from canonical task bindings and committed
+clean selected-primary/main catalogs. Only an actually protected configured ref
+is omitted. Contradictions use the same current active definition/ref latest
+reader, including its positive scope binding and accepted metadata lifetime,
+not a repository-wide scan of retired workflow history. Fresh eligible Actions
+evidence contradicting omission refuses and stays visible; empty runs or API
+refusal never infer no-CI. Separate external required-check/
+status reporting is intentionally retired from normal polling, not from merge,
+Repair or explicit hosted safety. No monitor receipt authorizes those actions.
 
 ### Persistence and bounded work
 
@@ -153,117 +151,65 @@ refuses without resetting to empty green. Provider I/O stays outside short locks
 concurrent enrollment survives observation. An independent observation lock prevents
 overlapping sweeps without excluding registration.
 
-Default bounds: 150-second whole observation, 45-second repository quantum,
-30-second maximum provider read, finite validated pagination and rotating
-repository/branch/task continuation. Local reference/archival/catalog work shares
-the deadline, leaving native-cap return/commit headroom. Archival import also rotates
-256-task batches. A bounded, nonsymlink local catalog hint may only decline a CI=no
-omission candidate, avoiding irrelevant Git proof. Every actual omission still uses
-the unchanged committed clean primary/main Snapshot and final content/trust rechecks;
-local hints never establish setup truth or modify independent checked-merge readers.
-Equivalent trusted catalog/scope reads are reused only within an
-observation (including failed reads), retaining canonical-task checks and final
-clean-main/committed-catalog change detection; Git reads use the remaining deadline. Two pending finite task contexts receive a bounded attribution
-opportunity. Missing expected proof is pending only within the five-minute grace,
-then unavailable. Seven-day recency selects healthy detail work, not failure expiry;
-eligible repositories still receive fair tip/discovery opportunities. Ineligible
-repositories receive no routine provider reads. Event discovery rotates two
-validated 100-run pages per repository opportunity over exact protected-ref/non-PR
-event queries and a seven-day window. Common schedule/manual opportunities alternate
-with the supported Actions trigger rotation; positively bound stored kinds remain included. Scope-bound
-continuation survives protection changes. Feature/PR floods never occupy these
-windows or produce their coverage warnings. Each actual protected query is capped
-at ten pages/1,000 scoped runs with explicit incomplete/deferred diagnostics.
-Observation is last-known health with bounded fair detection latency, not a claim
-that every possible new event has already been observed.
-Known unresolved contexts receive independent rotated workflow/event/ref recovery
-reads (four contexts per opportunity, first 100 relevant candidates), even outside
-the window. Unused slots refresh known current healthy contexts; a context already
-discovered in that observation receives no duplicate manifest read. Limits do not evict adverse facts. Branch/event work alternates priority
-to prevent a branch quantum from permanently starving event observation.
+Bounds remain 150 seconds per observation, 45 seconds per repository and 30
+seconds per provider group/read. Four eligible repositories rotate fairly; local
+reference/archival/catalog work shares the deadline and leaves native return
+headroom. Latest queries use 25-row pages, at most ten pages. More than 100
+leading excluded rows are supported; an exhausted page/time budget is unavailable,
+not a convenient older green. There is no run-age window, per-event recovery
+queue, job/log scan, ancestry comparison or finite-certification reservation.
 
-T1669 prospectively replaces only T1658/T1659's every-poll metadata audit, under
-the operator-approved incremental monitoring/180-second follow-up. First eligibility
-and a 30-minute maximum metadata window bind actual protected refs, effective
-requirements and canonical workflow paths. A private optional `monitorMetadata`
-record in the same store survives helper/app restart; there is no new service,
-settings product or second authoritative scope. Schema 1 binds canonical/numeric
-repository identity and aliases under the store's existing workspace/directory
-identity/CAS. Bounds are 64 refs, 128 workflows, 256 run fingerprints and 256 KiB per
-repository within the unchanged 8 MiB store limit. These bound the optimization,
-not coverage: over-capacity refs use the existing cache-free full/fair observation;
-workflow/byte overflow declines cache publication without truncating actual scope.
-Missing, unsupported, malformed,
-integrity-mismatched, oversize, future/expired/clock-reversed or identity-mismatched
-metadata refreshes/refuses without resetting durable facts. New eligibility and
-explicit refresh invalidate; deferred eligible siblings retain refresh intent as
-a cache miss for their next fair opportunity. Undetectable external configuration
-changes are noticed at the next fair refresh opportunity; metadata is never usable
-past 30 minutes even when that opportunity is later. Fresh tip protection/classic
-summary or manifest producer/path/numeric-identity contradictions invalidate/refuse.
-A failed refresh is Unavailable with prior evidence/check time, not stale fallback-green.
+T1669's accepted 30-minute metadata lifetime and 180-second start spacing remain.
+The private optional `monitorMetadata` schema2 binds canonical/numeric repository
+and aliases, actual protected refs, current definition ID/name/path/state and
+ref-specific path presence. It survives helper/app restart without extending TTL
+on reads. Old schema1 is a cache miss, not evidence migration. Limits remain 64
+refs, 128 definitions and 256 KiB per repository within the 8 MiB store. Capacity,
+integrity, identity, clock rollback/future/expiry, refresh and new-eligibility
+failures refuse honestly, never truncate into green or fall back to the retired
+audit. Deferred siblings retain refresh intent. Unseen configuration changes can
+lag until the next admitted refresh; detected manifest identity/path contradiction
+invalidates the affected metadata immediately.
 
-Normal unchanged warm monitoring does zero repository/protected-list/effective-rules/canonical-workflow
-rediscovery. Fresh exact-tip/recent scoped manifests and required check/status reads
-remain bounded and fair; no unsupported updated-since filter or SHA-only cursor is
-used. The existing seven-day event/ref discovery and explicit incomplete/page bounds
-remain. Known current/unresolved scopes still get creation-unfiltered recovery;
-retained run IDs missing behind an incomplete first page additionally get exact
-current-attempt reads. No globally complete per-poll/history guarantee is invented.
+A separate optional private `latestResults` schema1 map holds at most 256 selected
+workflow/ref winners and distinguishes complete absence from acquisition refusal.
+Each selected row remains single-revision with a positive run/attempt binding.
+Original legacy branches, event contexts, histories and finite results are not
+rewritten. Snapshot strips both private maps and constructs the current projection
+below. There is no public root-version migration or task-packet backfill.
 
-Unchanged verified completed outcomes reuse digest-bound existing job proof after a
-fresh fingerprint of repository/producer/event/ref/revision/run/positive attempt/path/
-name/created+updated/status/conclusion/URL. They do not reread unchanged jobs, canonical
-workflow names or run details. New, changed, pending, unknown or invalid chronology
-gets fresh detail/rebinding; identical verified adverse proof need not be reread just
-to retain it. Historical push failures, including recovered failures, locate the
-original payload in existing outcomes, unresolved failures, settled facts or bounded
-history. Only the reducer's disposition annotation is removed; the complete original
-digest must still match. Evicted/mutated/missing proof reacquires details, without
-new retention or backfill. Every adverse manifest retains identity/ancestry checks;
-monitoring acquires only the existing newest-per-workflow historical reduction's
-details, independent of manifest order. Cold/expired metadata reacquires full proof.
-Existing independent full readers retain their original fresh detail/refusal path. Successful lightweight
-revalidation advances health checkedAt, never run execution times; refusal/deferment
-retains the prior checkedAt. Failed discovery/recovery marks affected unvisited known
-contexts Unavailable rather than leaving them fresh Passed. No cached result approves
-a merge, certifies hosted coverage/finite delivery or ages out an unresolved failure.
-Budget exhaustion retains facts/diagnostics; ordinary polling continues fairly,
-without a new worker or unbounded retry loop.
+`MonitorCatalog` privately amortizes equivalent observation-local no-CI trust:
+canonical tasks still bind separately; shared selected-primary/main/root/HEAD,
+clean catalog status, bounded committed blob identity/content and final real
+change detection are read once per shared view. Failed reads are not repeated per
+reference. Untrusted local hints can only decline omission. No stat-only or
+cross-observation authority cache exists; independent `repo_ci_expectations.Snapshot`
+merge/Repair admission is unchanged.
 
-Selected branch first-page overviews (effective rules, exact-tip/recent push
-manifests, and applicable classic-required check/status manifests) are acquired in
-small sequential REST groups. Workflow identity and first job page, or identity and
-an admitted healthy full-reader run rebind, can share another group. Up to four
-independent known-event first pages and selected initial branch tips use the same
-sequential transport; initial tip responses are consumed once, never reused for the
-final tip rebind. There is no generic cross-poll HTTP response cache, concurrent
-request spray or GraphQL rollup admission. Later pages, changed/full-detail final
-run rebinds and final branch-tip rebinds remain fresh scalar reads.
-Each group has at most six exact endpoints, 2 MiB per response, and one total
-subprocess timeout no longer than the existing 30-second/read and remaining
-repository/whole budget. A slow group cannot reset a quantum or finite attribution
-reservation. Completed exact-URL/status-bound siblings survive partial refusal or
-timeout; byte framing precedes per-response strict UTF-8/JSON decoding, so malformed
-text cannot poison a completed valid sibling or become valid via replacement.
-Missing/malformed/refused results remain unavailable without batch replay.
-All existing identity, producer, paging/completeness and recovery validators still
-run. A requirement refusal retains newly acquired adverse manifests, never green.
+Valid warm observations do zero repository/protection/rules/definition-name
+rediscovery. Current first pages are grouped at most six exact endpoints; only
+this latest-manifest path permits at most three independent reads concurrently,
+within the same group/repository/whole deadline and 2 MiB response cap. Each
+response has isolated byte framing and exact URL/status validation; healthy
+siblings survive partial refusal. Existing independent full-reader groups remain
+sequential. No generic scheduler, background historical worker or request spray
+is introduced; later eligible-run pages stay bounded scalar reads.
 
-The observation-local transport uses configured `gh auth token --hostname github.com`
-once and sequential `curl -q --config -` transfers to fixed `api.github.com` URLs.
-Credentials travel only in subprocess stdin, never argv, files or diagnostics;
-ambient curl config, redirects, retries and parallelism are disabled. Missing
-credential/curl support refuses honestly. Scalar acquisition retains `gh api`.
-This reduces process/connection overhead, not the number of evidence HTTP GETs;
-controlled source-fixture timings and short service probes are not a production
-latency guarantee. Monitoring batches cannot certify finite delivery or checked merge.
+Configured `gh auth token --hostname github.com` is acquired once before worker
+admission. `curl -q --config -` sends credentials only through stdin to fixed
+`api.github.com` URLs, never argv/files/diagnostics. Ambient curl config, redirects
+and retries remain disabled; missing support refuses. Scalar reads retain `gh api`.
+Normal polling does not reconstruct required checks/statuses or create finite
+results under another phase. Independent merge/Repair/explicit hosted readers
+retain fresh complete proof. Source measurements and fixtures are not an
+installed latency guarantee.
 
 ### Wire, presentation and finite task results
 
-The existing snapshot `raw` carries explicit branch-health `schemaVersion: 2`,
-workspace/checked time, repository/branch observations, retained failures/history,
-finite task contexts and diagnostics. Deprecated task-count envelope fields remain
+The existing snapshot `raw` keeps branch-health `schemaVersion: 2`, workspace/poll
+time, protection anchors, selected workflow/ref rows, frozen/pending finite task
+contexts and diagnostics. Original audit history remains in the durable store,
+not current-report rows. Deprecated task-count envelope fields remain
 zero compatibility placeholders, never branch totals. Native/application/frontend
 readers reject incompatible or contradictory payloads, duplicate repositories,
 empty positive proof and wrong-revision outcomes rather than synthesize success.
@@ -274,10 +220,15 @@ stores remain readable and the next normal observation derives the fact.
 It adds one unavailable coverage unit while preserving observed successes; after
 cache convergence it clears. Older strict readers refuse inconsistent partial
 totals rather than infer green. Repository `eligibility` carries
-active/inactive/unknown, selection time and reference provenance; `branches` retains protected-tip proof and `contexts` independently carries
-event/ref/PR observations. Both containers exist even when never observed. Summary
-counts only active protected current contexts and omits detached/no-CI scopes,
-with separate internal retained-unresolved and no-CI totals.
+active/inactive/unknown, selection time and reference provenance. `branches` carries
+only actual protection anchors with `current=false`, null revision and empty
+proof/history; `contexts` carries one selected non-PR execution per workflow/ref,
+including push. Actual event is transport/Repair identity, never the reduction key.
+Both containers remain. Native/frontend honor anchors, enforce one latest winner
+across triggers and retain each row's single-revision proof and strict finite
+validation. Summary derives from exactly the same current set, omitting no-CI and
+no-execution anchors. Legacy stores without latest facts are unassessed, not old
+branch/event failure debt replayed as current results.
 A validated v1 store upgrades only derived state in memory/on its next normal atomic
 write; all evidence remains intact. Old participants refuse v2; corrupt/unknown
 versions never reset to green. Matching helper/native/frontend adoption is required.
@@ -290,11 +241,11 @@ shows only a concise status and the **complete current
 report**: repository/protected branch, result, last check, safe run link(s). A pure
 feature-owned projection supplies both rendering and the complete clipboard text,
 including passing and fourth-plus rows. It folds current protected scoped observations
-by branch for presentation only; strict wire context counts and underlying event,
-workflow, attempt and recovery identities are unchanged. Result order is Failed →
+by branch for presentation only; strict wire counts and exact selected workflow,
+run, attempt and actual Repair event identity remain consistent. Result order is Failed →
 Unavailable → Pending → Passed, then explicit repository/branch name order. Mixed
-adverse/unavailable/pending distinctions remain in the result field; all current and
-unresolved adverse links remain, without history narration. The same report model
+adverse/unavailable/pending distinctions remain in the result field; selected
+current links remain, without inherited historical failure debt or narration. The same report model
 selects meaningful workflow/check labels and safe URLs for display and complete
 Copy. Only passed required jobs positively bound to a passed parent in the same
 ref/event/revision/run/attempt observation are omitted as redundant. Failed,
@@ -302,8 +253,8 @@ pending, unavailable, unbound and distinct evidence stays flat and reachable.
 Names come from validated metadata, never URL parsing; missing names use honest
 nonordinal fallbacks. Every whole link includes its own verified verdict as
 `Name — Failed / Passed / Pending / Unavailable`, never the branch aggregate result.
-Duplicate names retain event, attempt or existing workflow file context only as
-needed, without repeating the verdict. Failed links come first, then meaningful
+Duplicate names use existing workflow file/ID or attempt context only as needed,
+never trigger disclosure or a repeated verdict. Failed links come first, then meaningful
 name and stable semantic identity; each run link occupies its own visual line within
 the branch report, never side by side. Report-row ordering is unchanged. Copy includes
 the same complete labels and full URLs without row/link cutoffs.
@@ -327,21 +278,18 @@ invalid or future contribution makes that field absent. A local 30-second clock 
 relative age without rewriting evidence; accessible exact time and complete Copy agree.
 Workspace switch/unmount disposes the timer and clears foreign facts.
 
-New task activity can create a finite delivered-PR or requested-revision context.
-Supplied merge metadata is input, not provider proof: PR URL/number/repository/base/
-merged state/merge SHA are freshly bound before settling. Canonical or positively
-bound alias URLs are accepted; another repository's PR cannot be borrowed. Task
-Details shows checked time, outcome, actual revision and scoped links. An actual
-later included success is labeled later recovery, not proof the old commit itself
-passed. A later failure does not certify an older delivered revision failed.
-Before settling, the at-most-two-context finite opportunity independently reacquires
-repository/protection/current-tip/requirements/workflow/run/job proof with a cache-free
-Provider, then binds PR/delivered revision/ancestry. Monitoring metadata/outcomes are
-not finite-result admission. Its bounded work is accounted separately from warm polling;
-it shares the unchanged whole deadline/reservation. Repair inspection/create/start
-and checked merge retain their unchanged independent fresh readers. The first terminal
-result is frozen; later external regressions belong to branch health and never reopen
-the task or rewrite its worker/result.
+New task activity may still enroll a delivered-PR/requested-revision context, but
+T1678 explicitly stops new automatic finite certification. Normal polling does not
+call `attribute_tasks`, reserve certification time or mutate pending/frozen results.
+Task Details shows result-null contexts as **Unassessed**, never a promise of an
+automatic retry or a certificate derived from workflow green. No new on-demand
+replacement/worker/service is introduced.
+
+Existing frozen results retain their actual checked time, revision, scope and
+exact-versus-later-included-recovery meaning. A later failure never rewrites that
+result or worker/lifecycle history. Independent fresh checked merge, explicit
+hosted coverage and Repair retain their existing full readers and actual effect
+gates; no latest-monitor outcome can substitute for their admission proof.
 
 Legacy requests/history stay readable under **Historical CI evidence**. The shared
 Kanban/Cockpit Details view explains that observations may include pre-existing runs,

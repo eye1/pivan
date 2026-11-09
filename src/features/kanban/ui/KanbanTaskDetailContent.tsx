@@ -368,7 +368,7 @@ export function KanbanTaskDetailContent({
                         : " · exact delivered revision"}
                   </>
                 ) : (
-                  (checked.diagnostic ?? "Not checked yet")
+                  "Unassessed"
                 )}
                 {checked.runLinks.map((link) => (
                   <span key={link.url}>

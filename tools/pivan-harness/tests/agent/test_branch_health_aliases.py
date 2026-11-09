@@ -24,8 +24,8 @@ def test_archival_aliases_coalesce_before_branch_reads_and_keep_stable_task_cont
     result = health.observe(workspace, provider=Provider(query), now=NOW)
     assert len(result['repositories']) == 1 and result['summary']['branches'] == 1
     assert result['repositories'][0]['repository'] == REPO and result['repositories'][0]['aliases'] == [alias]
-    assert sum('/branches?' in endpoint for endpoint in github.calls) == 2  # Monitoring plus independent finite proof.
-    assert result['tasks'][0]['result']['relation'] == 'exact'
+    assert sum('/branches?' in endpoint for endpoint in github.calls) == 1
+    assert result['tasks'][0]['result'] is None  # Enrollment never automatically certifies.
     canonical = health.register(workspace, REPO, {**association, 'prUrl': f'https://github.com/{REPO}/pull/1'})
     assert canonical['associationId'] == receipt['associationId'] and not canonical['changed']
     assert health.register(workspace, alias, association)['repository'] == REPO
@@ -54,11 +54,13 @@ def test_proven_same_entity_rename_retains_failure_pending_then_recovers(workspa
     github.runs = [run(conclusion=None, attempt=2)]
     result = health.observe(workspace, provider=Provider(renamed_query(github, name)), now=NOW, refresh_metadata=True)
     assert result['repositories'][0]['repository'] == name
-    assert row(result)['failures'] == failed and row(result)['recoveryPending']
+    assert row(result)['state'] == 'pending' and row(result)['failures'] == {} and not row(result)['recoveryPending']
+    assert REPO in result['repositories'][0]['aliases']
     github.runs = [run(attempt=2)]
     recovered = health.observe(workspace, provider=Provider(renamed_query(github, name)), now=NOW)
     assert row(recovered)['state'] == 'passed' and not row(recovered)['failures']
-    assert row(recovered)['history'][0]['url'] == next(iter(failed.values()))['url']
+    assert row(recovered)['history'] == []  # No inherited old current debt.
+    assert next(iter(failed.values()))['url'].startswith(f'https://github.com/{REPO}/')
 
 
 def test_protection_refusal_after_proven_rename_returns_retained_canonical_failure(workspace):
@@ -100,8 +102,10 @@ def test_independent_observed_alias_contexts_refuse_lossy_merge(workspace):
         health.enroll(value, 'example/other')
         other = value['repositories']['example/other']
         other['providerId'] = 1
-        other['branches'] = json.loads(json.dumps(value['repositories'][REPO]['branches']))
-        other['branches']['main']['repository'] = 'example/other'
+        prior = next(iter(value['repositories'][REPO]['latestResults']['rows'].values()))['row']
+        other['branches']['main'] = {**json.loads(json.dumps(prior)), 'repository':'example/other'}
+        other['branches']['main'].pop('context')
+        other['branches']['main'].pop('current')
     store.update(duplicate)
     current = store.load()
     try:

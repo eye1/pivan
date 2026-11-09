@@ -67,12 +67,15 @@ def inspect(workspace, raw, *, query):
     prefix = f"repos/{repo}"
     endpoint = f"{prefix}/actions/runs/{locator['runId']}"
     run = query(["api", endpoint])
+    original_run_name = run.get('name') if isinstance(run, dict) else None
     def verify(run):
         require(isinstance(run, dict), "protected run provider response unavailable")
         mapping = {"id": "runId", "run_attempt": "attempt", "head_sha": "headSha", "head_branch": "branch",
-                   "event": "event", "workflow_id": "workflowId", "path": "workflowPath", "name": "workflowName"}
+                   "event": "event", "workflow_id": "workflowId", "path": "workflowPath"}
         require(all(type(run.get(key)) is type(locator[field]) and run.get(key) == locator[field]
                     for key, field in mapping.items())
+                and isinstance(original_run_name, str) and original_run_name.strip()
+                and run.get('name') == original_run_name
                 and (run.get("repository") or {}).get("full_name", "").lower() == repo
                 and run.get("html_url") == f"https://github.com/{repo}/actions/runs/{locator['runId']}"
                 and run.get("status") == "completed"

@@ -1165,8 +1165,13 @@ moved, not copied; command names, field omission/nulls and JSONL schema-v1 stay 
 - **Remote (T1625):** `RemoteEffects` exposes only `observe`; `observe_only`
   validates versioned protected-branch facts without an executor port. Deprecated
   task-count envelope slots stay zero, never branch totals. Python's Git-private
-  branch-health store/provider/reducer own canonical repository enrollment, bounded
-  observation, retained failures/history and finite task results. Routine observation
+  branch-health store/provider/latest reducer own canonical enrollment, bounded
+  definition/ref latest execution reporting and unchanged legacy/frozen facts.
+  Normal polling produces no automatic finite certification or separate external
+  check/status audit; result-null Task Details is Unassessed. Existing single-revision
+  contexts plus empty protection anchors keep strict producer/native/frontend
+  summaries aligned without a public root-version migration. Latest workflow green
+  is not current-HEAD, job-coverage or delivered-revision proof. Routine observation
   does not mutate/scan historical task alarms after read-only archival seeding.
   Empty/incompatible/contradictory positive proof is unavailable, not forged green.
   Task-history notification candidate/executor/storage and its scheduler callback

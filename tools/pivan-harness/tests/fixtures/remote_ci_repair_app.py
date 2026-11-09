@@ -91,7 +91,9 @@ def query(workspace, args, timeout=None):
     prefix = "repos/codexa-fixture/repair-fixture"
     def raw(rid):
         nightly = rid == 42
-        return {"id": rid, "run_attempt": attempt if nightly else 1, "repository": {"full_name": "codexa-fixture/repair-fixture", "id": 501},
+        return {"id": rid, "run_number": 1, "run_attempt": attempt if nightly else 1,
+            "repository": {"full_name": "codexa-fixture/repair-fixture", "id": 501},
+            "head_repository": {"full_name": "codexa-fixture/repair-fixture", "id": 501},
             "html_url": f"https://github.com/codexa-fixture/repair-fixture/actions/runs/{rid}", "head_sha": sha,
             "head_branch": "main", "event": "schedule" if nightly else "push", "workflow_id": 7 if nightly else 8,
             "path": ".github/workflows/nightly.yaml" if nightly else ".github/workflows/ci.yaml",
@@ -105,12 +107,19 @@ def query(workspace, args, timeout=None):
     if path == prefix + "/branches": return [{"name": "main", "protected": True}]
     if path == prefix + "/branches/main":
         return {"name": "main", "protected": True, "commit": {"sha": sha}, "protection": {"required_status_checks": None}}
-    if path == prefix + "/rules/branches/main": return []
+    if path == prefix + '/rules/branches/main': return []
+    if path == prefix + '/actions/workflows':
+        return {'total_count':2,'workflows':[{'id':raw(rid)['workflow_id'],'name':raw(rid)['name'],
+            'path':raw(rid)['path'],'state':'active'} for rid in (41,42)]}
+    if path == prefix + '/contents/.github/workflows':
+        return [{'path':raw(rid)['path'],'type':'file'} for rid in (41,42)]
     for rid in (41, 42):
         run = raw(rid)
         if path == prefix + f"/actions/runs/{rid}": return run
         if path == prefix + f"/actions/workflows/{run['workflow_id']}":
-            return {"id": run["workflow_id"], "path": run["path"], "name": run["name"]}
+            return {"id": run["workflow_id"], "path": run["path"], "name": run["name"], 'state':'active'}
+        if path == prefix + f'/actions/workflows/{run["workflow_id"]}/runs':
+            return {'total_count':1,'workflow_runs':[run]}
         if path == prefix + f"/actions/runs/{rid}/attempts/{run['run_attempt']}/jobs":
             return {"total_count": 3 if rid == 42 else 1, "jobs": [{"id": job, "run_id": rid, "run_attempt": run["run_attempt"],
                 "head_sha": sha, "head_branch": "main", "workflow_name": run["name"],

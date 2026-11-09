@@ -69,11 +69,11 @@ def test_empty_passing_observation_is_corrupt_not_green(workspace):
     observe(workspace, Github())
     store = Store(workspace)
     value = store.load()
-    value["repositories"][REPO]["branches"]["main"]["outcomes"] = {}
+    next(iter(value['repositories'][REPO]['latestResults']['rows'].values()))['row']['outcomes'] = {}
     path = store.git / "pivan-branch-health/state.json"
     original = json.dumps(value).encode()
     path.write_bytes(original)
-    with pytest.raises(ValueError, match="no complete applicable proof"):
+    with pytest.raises(ValueError, match='invalid latest|no complete applicable proof'):
         store.load()
     assert path.read_bytes() == original
 
@@ -83,16 +83,18 @@ def test_malformed_provider_branch_retains_failure_and_does_not_starve_neighbor(
     github = Github()
     github.runs = [run(conclusion="failure")]
     observe(workspace, github)
-    github.branches["release/foo"] = "b" * 40
+    github.branches['release/foo'] = 'b'*40
+    github.runs.append(run(sha='b'*40,branch='release/foo',number=11,created='2026-11-05T19:10:00Z'))
     def malformed(endpoint):
-        if endpoint == f"repos/{REPO}/branches/main":
+        if '/actions/workflows/2/runs?branch=main&' in endpoint:
             return ["unexpected object shape"]
         return github(endpoint)
     result = health.observe(workspace, provider=Provider(malformed), now=NOW, refresh_metadata=True)
     assert row(result)["state"] == "unavailable" and row(result)["failures"]
     assert result["summary"]["attention"] == 1
     assert "release/foo" in result["repositories"][0]["branches"]
-    assert Store(workspace).load()["repositories"][REPO]["branches"]["main"]["failures"]
+    assert row(result,'release/foo')['state'] == 'passed'
+    assert next(iter(Store(workspace).load()['repositories'][REPO]['latestResults']['rows'].values()))['row']['failures']
 
 
 def test_unknown_update_time_never_reuses_immutable_job_details(workspace):
@@ -103,8 +105,8 @@ def test_unknown_update_time_never_reuses_immutable_job_details(workspace):
     observe(workspace, github)  # Still recent: read full facts.
     github.calls.clear()
     result = health.observe(workspace, provider=Provider(github), now="2026-11-13T20:05:00Z")
-    assert row(result)["state"] == "passed"
-    assert any("/jobs?" in endpoint for endpoint in github.calls)
+    assert row(result)['state'] == 'unavailable' and result['summary']['unavailable'] > 0
+    assert not any('/jobs?' in endpoint for endpoint in github.calls)
 
 
 @pytest.mark.parametrize("older", ["distinct-run", "attempt"])
@@ -116,7 +118,7 @@ def test_stale_adverse_manifest_cannot_reopen_a_later_settled_success(workspace,
     github.runs = [run(conclusion="failure")]
     result = observe(workspace, github)
     assert row(result)["state"] == "unavailable" and not row(result)["failures"]
-    assert result["summary"]["attention"] == 0 and "Stale" in row(result)["error"]
+    assert result['summary']['attention'] == 0 and 'regressed' in row(result)['error']
 
 
 def test_same_attempt_pending_is_not_newer_recovery(workspace):
@@ -137,11 +139,14 @@ def test_past_passing_optional_scope_is_not_a_perpetual_expected_inventory(works
     github.branches["main"] = "b" * 40
     github.runs = [run(sha="b" * 40, workflow=3, number=11, created="2026-11-05T19:10:00Z")]
     result = observe(workspace, github)
-    assert row(result)["state"] == "passed" and not row(result)["failures"]
-    assert "workflow:2" not in row(result)["outcomes"]
+    assert result['summary']['branches'] == 0  # Complete no-match is omitted, not a new obligation.
+    refreshed = observe(workspace,github,refresh_metadata=True)
+    current = list(refreshed['repositories'][0]['contexts'].values())
+    assert len(current) == 1 and current[0]['state'] == 'passed'
+    assert set(current[0]['outcomes']) == {'workflow:3'}
 
 
-def test_required_actions_context_keeps_real_parent_attempt_order_and_source(workspace):
+def test_independent_required_actions_reader_keeps_parent_attempt_order_and_source(workspace):
     enroll(workspace)
     github = Github()
     producer = 15368
@@ -159,20 +164,25 @@ def test_required_actions_context_keeps_real_parent_attempt_order_and_source(wor
             value["protection"]["required_status_checks"] = {"contexts": ["Required CI"],
                 "checks": [{"context": "Required CI", "app_id": 15368}]}
         return value
+    previous = {}
     def sweep(now=NOW):
-        return health.observe(workspace, provider=Provider(required), now=now)
+        nonlocal previous
+        provider = Provider(required)
+        observed = provider.observe(REPO,'main',previous,now)
+        previous = health.branch_result(REPO,'main',previous,observed,provider,now)
+        return previous
     github.runs = [run(conclusion="failure")]
     failed = sweep()
-    assert row(failed)["failures"]["required:Required CI:15368"]["attempt"] == 1
+    assert failed['failures']['required:Required CI:15368']['attempt'] == 1
     github.runs = [{**run(attempt=2, conclusion=None), "status": "queued"}]
     pending = sweep()
-    assert row(pending)["recoveryPending"] and pending["summary"]["attention"] == 1
+    assert pending['recoveryPending'] and pending['failures']
     github.runs = [run(attempt=2)]
     passed = sweep()
-    assert row(passed)["state"] == "passed" and not row(passed)["failures"]
-    assert row(passed)["outcomes"]["required:Required CI:15368"]["attempt"] == 2
+    assert passed['state'] == 'passed' and not passed['failures']
+    assert passed['outcomes']['required:Required CI:15368']['attempt'] == 2
     producer = 999
-    assert row(sweep("2026-11-05T20:20:00Z"))["state"] == "unavailable"
+    assert sweep('2026-11-05T20:20:00Z')['state'] == 'unavailable'
 
 
 def test_pagination_complete_and_duplicate_missing_malformed_evidence():
