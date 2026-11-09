@@ -72,7 +72,8 @@ function formatMoney(value: number | null): string {
   return `$${value.toFixed(2)}`;
 }
 
-function formatContextPct(value: number): string {
+function formatContextPct(value: number | null): string {
+  if (value === null) return "unknown after compaction";
   if (!Number.isFinite(value)) return "0%";
   return `${Math.round(Math.max(0, Math.min(value, 100)))}%`;
 }
@@ -119,7 +120,7 @@ export function buildCockpitOptimizationSessionPrompt(
     Object.values(evidenceCounts).some((count) => count > 0) ||
     input.statusSnapshot.turnCount > 0 ||
     (input.statusSnapshot.sessionCost ?? 0) > 0 ||
-    input.statusSnapshot.contextPct > 0;
+    (input.statusSnapshot.contextPct ?? 0) > 0;
 
   const metricsLines = [
     `- Status: ${input.statusSnapshot.status}`,

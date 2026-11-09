@@ -120,10 +120,56 @@ function projectSessionUsageResponse(
   });
 }
 
+/** IO ordering only; unavailable samples never mutate rendered validity. */
+function contextReadFreshness(
+  payload: PiRpcResponsePayload,
+  state?: SessionRoutingState,
+): { sample: boolean; identity: boolean } {
+  const unrestricted = { sample: true, identity: true };
+  const stale = { sample: false, identity: false };
+  if (payload.command !== "get_state" && payload.command !== "get_session_stats")
+    return unrestricted;
+  const reads = state?.contextUsageReads;
+  if (reads?.after === null || reads?.after === undefined) return unrestricted;
+  const match =
+    typeof payload.responseId === "string"
+      ? /^context-usage-(\d+)$/.exec(payload.responseId)
+      : null;
+  const sequence = match ? Number(match[1]) : null;
+  if (
+    sequence === null ||
+    !Number.isSafeInteger(sequence) ||
+    sequence <= reads.after ||
+    (payload.command === "get_state" && sequence <= reads.latestState)
+  )
+    return stale;
+  const received = usageIdentity(payload.data);
+  const expected = state?.usageIdentity;
+  if (
+    payload.command === "get_session_stats" &&
+    expected &&
+    ((received.id && expected.id && received.id !== expected.id) ||
+      (received.path && expected.path && received.path !== expected.path))
+  )
+    return stale;
+  if (payload.command === "get_state") reads.latestState = sequence;
+  const sample = sequence > reads.latest;
+  const data = payload.data as { contextUsage?: { percent?: unknown } } | null;
+  const percent =
+    payload.command === "get_session_stats"
+      ? normalizeContextPct(data?.contextUsage?.percent)
+      : contextPercentFromState(payload.data);
+  // Unavailable reads retain usage; they cannot suppress an in-flight valid sample
+  // from this same post-compaction epoch either.
+  if (sample && payload.success !== false && percent !== null) reads.latest = sequence;
+  return { sample, identity: true };
+}
+
 function publishStatsResponse(
   data: unknown,
   state: SessionRoutingState | undefined,
   present: SessionEventContext["present"],
+  contextSampleFresh: boolean,
 ): void {
   const received = usageIdentity(data);
   const expected = state?.usageIdentity;
@@ -141,7 +187,7 @@ function publishStatsResponse(
   };
   if (typeof stats?.cost === "number") present({ kind: "sessionCost", value: stats.cost });
   const contextPct = normalizeContextPct(stats?.contextUsage?.percent);
-  if (contextPct !== null && !state?.contextIdentityPending)
+  if (contextSampleFresh && contextPct !== null && !state?.contextIdentityPending)
     present({ kind: "contextPct", value: contextPct });
   if (typeof stats?.assistantMessages === "number")
     present({ kind: "turnCount", value: stats.assistantMessages });
@@ -270,11 +316,21 @@ function publishCurrentModel(model: unknown, present: SessionEventContext["prese
   if (modelLabel) present({ kind: "thinkingCapabilitiesRequested", value: modelLabel });
 }
 
+function contextPercentFromState(data: unknown): number | null {
+  if (!isRecord(data)) return null;
+  const used = normalizeContextPct(data.tokensUsed);
+  const ctx = data.contextWindow;
+  return used !== null && typeof ctx === "number" && Number.isFinite(ctx) && ctx > 0
+    ? normalizeContextPct(Math.round((used / ctx) * 100))
+    : null;
+}
+
 function publishStateResponse(
   data: unknown,
   sessionId: string,
   facts: SessionEventContext["facts"],
   present: SessionEventContext["present"],
+  contextSampleFresh: boolean,
 ): void {
   const state = data as {
     model?: { provider?: string; id?: string; modelId?: string; contextWindow?: unknown } | null;
@@ -311,12 +367,8 @@ function publishStateResponse(
   if (typeof state?.cost === "number") present({ kind: "sessionCost", value: state.cost });
   if (typeof state?.messageCount === "number")
     present({ kind: "turnCount", value: state.messageCount });
-  const used = normalizeContextPct(state?.tokensUsed);
-  const ctx = state?.contextWindow;
-  if (used !== null && typeof ctx === "number" && Number.isFinite(ctx) && ctx > 0) {
-    const contextPct = normalizeContextPct(Math.round((used / ctx) * 100));
-    if (contextPct !== null) present({ kind: "contextPct", value: contextPct });
-  }
+  const contextPct = contextPercentFromState(data);
+  if (contextSampleFresh && contextPct !== null) present({ kind: "contextPct", value: contextPct });
   present({ kind: "confirmedSessionName", value: confirmedPiSessionName(state) });
   if (state?.isStreaming || state?.isCompacting || (state?.pendingMessageCount ?? 0) > 0) {
     facts.statusReceived({
@@ -366,6 +418,10 @@ export function handlePiRpcResponse({
   const { command, data } = payload;
   // Late successful snapshots cannot revive facts for a disconnected identity.
   if (state?.usageDisconnected && payload.success !== false) return;
+  const freshness = contextReadFreshness(payload, state);
+  // A stale state reply must not replace identity (and indirectly reset usage).
+  // Stats totals/cost/count and command diagnostics retain their independent owners.
+  if (command === "get_state" && payload.success !== false && !freshness.identity) return;
   projectSessionUsageResponse(payload, state, present);
   // The workflow reconciles only the originating compact request. Uncorrelated
   // responses cannot clear a newer episode or duplicate its event outcome.
@@ -387,7 +443,7 @@ export function handlePiRpcResponse({
   }
 
   if (command === "get_state") {
-    publishStateResponse(data, sessionId, facts, present);
+    publishStateResponse(data, sessionId, facts, present, freshness.sample);
     return;
   }
 
@@ -462,7 +518,7 @@ export function handlePiRpcResponse({
   }
 
   if (command === "get_session_stats") {
-    publishStatsResponse(data, state, present);
+    publishStatsResponse(data, state, present, freshness.sample);
     return;
   }
 

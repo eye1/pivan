@@ -261,7 +261,15 @@ describe("production tool event → shared rendering → editor command", () => 
       expect(invoke.mock.calls).toEqual([
         ["read_workspace_file", { path: "/ws/tmp/E0005/T1185/log.txt" }],
         ["read_log_tail", { request: { workspace: "/ws", path: "/tmp/independent.log" } }],
-        ["pi_rpc_send_raw", { sessionId: "rpc", json: '{"type":"get_session_stats"}' }],
+        [
+          "pi_rpc_send_raw",
+          {
+            sessionId: "rpc",
+            json: expect.stringMatching(
+              /^\{"type":"get_session_stats","id":"context-usage-\d+"\}$/,
+            ),
+          },
+        ],
       ]);
     },
   );

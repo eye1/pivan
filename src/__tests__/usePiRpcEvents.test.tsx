@@ -132,7 +132,7 @@ vi.mock("../services/piRpcEvents", () => {
 
 vi.mock("../services/piRpcRefresh", () => ({
   refreshPiRpcCommands: vi.fn(),
-  refreshPiRpcSessionSnapshot: vi.fn(),
+  refreshPiRpcSessionSnapshot: vi.fn(() => 0),
   refreshPiRpcSettings: vi.fn(),
   refreshPiRpcStats: vi.fn(),
   probePiRpcState: vi.fn(() => ({ requestId: "quiet-probe", sent: Promise.resolve() })),
@@ -315,8 +315,17 @@ describe("usePiRpcEvents", () => {
     );
     await flush();
     const identity = { sessionId: "saved", sessionFile: "/saved" };
+    let readSequence = 0;
     const respond = (command: string, data: unknown) =>
-      act(() => handlers.response?.({ sessionId: "sid-1", command, success: true, data }));
+      act(() =>
+        handlers.response?.({
+          sessionId: "sid-1",
+          command,
+          success: true,
+          data,
+          responseId: `context-usage-${++readSequence}`,
+        }),
+      );
     const count = () => store.getState().piRpc.sessions["sid-1"].sessionCompactionCount;
     respond("get_session_stats", { ...identity, sessionCompactionCount: 12 });
     expect(count()).toBeNull(); // Stats cannot establish identity.
@@ -625,8 +634,13 @@ describe("usePiRpcEvents", () => {
     const before = store.getState();
     const identity = { sessionId: "pi-A", sessionFile: "/A.jsonl" };
     const model = { provider: "p", id: "A", contextWindow: 500000 };
-    const respond = (command: string, data: unknown, success = true, sessionId = "sid-1") =>
-      act(() => handlers.response?.({ sessionId, command, data, success }));
+    const respond = (
+      command: string,
+      data: unknown,
+      success = true,
+      sessionId = "sid-1",
+      responseId?: string,
+    ) => act(() => handlers.response?.({ sessionId, command, data, success, responseId }));
     const check = (percent: number) => {
       const bar = view.getByRole("progressbar", { name: "Context used" });
       expect(bar).toHaveAttribute("title", `Context used: ${percent}%`);
@@ -684,6 +698,89 @@ describe("usePiRpcEvents", () => {
       contextUsage: { percent: 31 },
     });
     check(31);
+    act(() => {
+      handlers.compactionStart?.({ sessionId: "sid-1", reason: "manual", recoverySequence: 1 });
+      handlers.compactionEnd?.({
+        sessionId: "sid-1",
+        reason: "manual",
+        recoverySequence: 2,
+        result: { summary: "accepted replacement" },
+        aborted: false,
+        willRetry: false,
+      });
+    });
+    const unknown = () => {
+      const bar = view.getByRole("progressbar", { name: "Context used" });
+      expect(bar).not.toHaveAttribute("aria-valuenow");
+      expect(bar.querySelector(".pi-context-fill")).toBeNull();
+      expect(bar).toHaveTextContent("? · 500K");
+    };
+    unknown();
+    respond("get_state", { tokensUsed: 99, contextWindow: 100 });
+    respond("get_session_stats", { contextUsage: { percent: 99 } });
+    respond(
+      "get_session_stats",
+      { contextUsage: { percent: null } },
+      true,
+      "sid-1",
+      "context-usage-1",
+    );
+    unknown();
+    // Existing A/B selection and memoized status projection must not leak validity.
+    view.rerender(
+      <Provider store={store}>
+        <Indicators sessionId="sid-2" />
+      </Provider>,
+    );
+    check(73);
+    view.rerender(
+      <Provider store={store}>
+        <Indicators sessionId="sid-1" />
+      </Provider>,
+    );
+    unknown();
+    respond(
+      "get_session_stats",
+      { contextUsage: { percent: 17 } },
+      true,
+      "sid-1",
+      "context-usage-2",
+    );
+    check(17);
+    respond(
+      "get_session_stats",
+      { contextUsage: { percent: 99 } },
+      true,
+      "sid-1",
+      "context-usage-2",
+    );
+    check(17);
+    // Stats may arrive before the same refresh's state: retain the newer usage,
+    // but still accept independently fresh model/capacity/identity metadata.
+    respond(
+      "get_state",
+      {
+        sessionId: "pi-B",
+        sessionFile: "/B.jsonl",
+        model: { ...model, contextWindow: 750000 },
+        tokensUsed: 99,
+        contextWindow: 100,
+      },
+      true,
+      "sid-1",
+      "context-usage-1",
+    );
+    check(17);
+    expect(view.getByText("750K")).toBeDefined();
+    respond(
+      "get_state",
+      { sessionId: "old", sessionFile: "/old", model },
+      true,
+      "sid-1",
+      "context-usage-1",
+    );
+    check(17);
+    expect(view.getByText("750K")).toBeDefined();
     act(() => handlers.status?.({ sessionId: "sid-1", status: "disconnected" }));
     check(0);
     respond("get_session_stats", { contextUsage: { percent: 99 } });

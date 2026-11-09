@@ -73,7 +73,7 @@ export function SessionIndicatorSet({
 }: {
   currentModel: string | null;
   currentThinkingLevel: string | null;
-  contextPct: number;
+  contextPct: number | null;
   contextWindow?: number | null;
   turnCount: number;
   sessionCost: number | null;
@@ -83,30 +83,38 @@ export function SessionIndicatorSet({
   onOpenThinkingPicker?: () => void;
 }) {
   const style = VARIANT_STYLES[variant];
-  const clampedContextPct = clampContextPct(contextPct);
+  const unknown = contextPct === null;
+  const clampedContextPct = clampContextPct(contextPct ?? 0);
+  const usageLabel = unknown
+    ? "Context usage unknown after compaction; waiting for fresh usage."
+    : `Context used: ${Math.round(clampedContextPct)}%`;
 
   const capacityLabel = formatContextWindow(contextWindow);
   const contextBar = (
     <span
       className="pi-context-bar"
-      title={`Context used: ${Math.round(clampedContextPct)}%`}
+      title={usageLabel}
       role="progressbar"
       aria-label="Context used"
       aria-valuemin={0}
       aria-valuemax={100}
-      aria-valuenow={clampedContextPct}
-      aria-valuetext={`${Math.round(clampedContextPct)}% used${capacityLabel ? `; model context capacity: ${capacityLabel} tokens` : ""}`}
+      aria-valuenow={unknown ? undefined : clampedContextPct}
+      aria-valuetext={`${unknown ? usageLabel : `${Math.round(clampedContextPct)}% used`}${capacityLabel ? `; model context capacity: ${capacityLabel} tokens` : ""}`}
     >
-      <span
-        className="pi-context-fill"
-        aria-hidden="true"
-        style={{ width: `${clampedContextPct}%` }}
-      />
-      {capacityLabel ? (
+      {!unknown && (
+        <span
+          className="pi-context-fill"
+          aria-hidden="true"
+          style={{ width: `${clampedContextPct}%` }}
+        />
+      )}
+      {capacityLabel || unknown ? (
         <span
           className="pi-context-capacity"
-          aria-label={`Model context capacity: ${capacityLabel} tokens`}
+          aria-label={capacityLabel ? `Model context capacity: ${capacityLabel} tokens` : undefined}
         >
+          {unknown ? "?" : null}
+          {unknown && capacityLabel ? " · " : null}
           {capacityLabel}
         </span>
       ) : null}
