@@ -464,7 +464,7 @@ describe("kanbanScheduler", () => {
       // Protect delivery/parity and placement, not an editorial sentence snapshot.
       const stopGuidance = (prompt: string) =>
         prompt.match(
-          /Plain-language explanation[^\n]*:\n([\s\S]+?)\nFinal operator-facing response:/,
+          /Plain-language explanation[^\n]*:\n([\s\S]+?)\nFinal operator-facing response[^\n]*:/,
         )?.[1];
       expect(stopGuidance(bundled)).toBeTruthy();
       expect(stopGuidance(synchronous)).toBe(stopGuidance(bundled));
@@ -486,7 +486,8 @@ describe("kanbanScheduler", () => {
         expect(prompt).not.toContain(
           "Task Details offers exact task/repository/PR/head/base inspection, delegation",
         );
-        const finalResponse = prompt.split("Final operator-facing response:")[1];
+        const finalResponse = prompt.split("Final operator-facing response")[1];
+        expect(finalResponse).toContain("only after legitimate completion or a genuine stop above");
         expect(finalResponse).toMatch(/first content line[^\n]+PR: <url>/);
         expect(finalResponse).toContain("PR: N/A — <reason>");
         expect(finalResponse).toContain("validation commands/results");

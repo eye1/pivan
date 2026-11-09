@@ -153,6 +153,72 @@ describe("dispatcher stage hierarchy and controls", () => {
     }
   });
 
+  // These scenarios select delivered instruction contracts, not simulated model decisions.
+  it.each([
+    [
+      "prereads/planning/setup/inspection",
+      /Prereads, planning, worktree setup, code inspection and progress summaries are intermediate work/,
+    ],
+    [
+      "preparation-only no-blocker summary",
+      /worktree prepared, code inspected; implementation remains; no blocker established.*means continue working, not finalize a reply/,
+    ],
+    [
+      "phase or progress checkpoint",
+      /Completing preparation or a phase, writing a progress summary.*do not justify ending/,
+    ],
+    [
+      "routine repair and progressing CI",
+      /routine debugging with a safe authorized path, and useful progressing CI waits do not justify ending/,
+    ],
+  ])("requires same-session continuation after %s", async (_scenario, rule) => {
+    const input = { task, metadata: null, runId: "continuity" };
+    const prompt = await renderWorkspaceSingleCardDispatcherPrompt(input);
+    expect(renderSingleCardDispatcherPrompt(input)).toBe(prompt);
+    expect(prompt).toMatch(rule);
+    expect(prompt.indexOf("already-started implementation run")).toBeLessThan(
+      prompt.indexOf(stages[0]),
+    );
+    expect(prompt).toContain("execute the next unfinished action now in this same session");
+    expect(prompt).toContain("do not ask the operator to say Continue");
+    expect(stage(prompt, 4)).toContain("the reporting template below is not permission to stop");
+    expect(stage(prompt, 4)).toContain("Mid-run commentary and state persistence are nonterminal");
+    expect(stage(prompt, 4)).not.toContain("End the session with a `Terminal handoff`");
+  });
+
+  it.each([
+    ["no selected HITL gates", null],
+    ["selected human gates", { qaManualSmoke: true, reviewPr: true, deployRelease: true }],
+  ])("keeps genuine stop and completion reporting with %s", async (_scenario, hitlGates) => {
+    const input = { task, metadata: null, runId: "genuine-boundary", hitlGates };
+    const prompt = await renderWorkspaceSingleCardDispatcherPrompt(input);
+    expect(renderSingleCardDispatcherPrompt(input)).toBe(prompt);
+    const reporting = stage(prompt, 4);
+    expect(reporting).toMatch(
+      /actual applicable blocker, required operator decision or explicit operator-directed stop\/disposition/,
+    );
+    expect(reporting).toContain("Preserve current Stop/Pause, ownership/exclusion");
+    expect(reporting).toContain("restrict only affected actions and never fabricate completion");
+    expect(reporting).toContain("only after legitimate completion or a genuine stop above");
+    expect(reporting).toContain("When legitimately ending, include a `Terminal handoff` section");
+    expect(reporting).toContain("first content line under `Terminal handoff` must be `PR: <url>`");
+    expect(reporting).toContain(
+      "For a mid-session question, give context at that boundary without pretending the task is terminal",
+    );
+    expect(reporting).toContain("preserve any applicable questionnaire transport shape");
+    expect(stage(prompt, 2)).toContain(
+      "stop/escalate when no useful new evidence or safe path remains or a real gate requires it",
+    );
+    expect(stage(prompt, 3)).toContain("unsafe branch state, missing credentials/network");
+    expect(stage(prompt, 3)).toContain("real provider/review/protection refusals remain gates");
+    expect(stage(prompt, 5)).toContain(
+      "Only genuine explicit operator acceptance of this particular unfinished delivery",
+    );
+    expect(stage(prompt, 5)).toContain(
+      "confirm every PR required for the agreed delivery is merged using current provider facts",
+    );
+  });
+
   it.each([
     [
       "unstable behavior",
