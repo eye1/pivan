@@ -1145,7 +1145,7 @@ pub(crate) fn start_remote_ci_monitor_scheduler(
     };
 
     tauri::async_runtime::spawn_blocking(move || {
-        remote_ci_ops::run_remote_ci_monitor_scheduler(command_rx, interval, || {
+        remote_ci_ops::run_remote_ci_monitor_scheduler(command_rx, interval, |refresh_metadata| {
             if cancelled.load(std::sync::atomic::Ordering::Acquire) {
                 return;
             }
@@ -1153,6 +1153,7 @@ pub(crate) fn start_remote_ci_monitor_scheduler(
             let observation = remote_ci_ops::query_remote_ci_monitor_observation_cancellable(
                 request.clone(),
                 Some(&cancelled),
+                refresh_metadata,
             );
             let outcome = remote_execution_outcome(
                 &observation,

@@ -1,7 +1,7 @@
 import type { RemoteCiMonitorSnapshot } from "../../../shared/monitoring";
 import type { MonitorWorkspace } from "./workspaceInput";
 
-export const ACTIVE_REMOTE_CI_MONITOR_INTERVAL_MS = 60 * 1000;
+export const ACTIVE_REMOTE_CI_MONITOR_INTERVAL_MS = 180 * 1000;
 
 export function remoteCiWorkspaceKey(workspace: MonitorWorkspace | null | undefined): string {
   return workspace?.root ?? "";

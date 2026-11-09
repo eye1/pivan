@@ -40,6 +40,16 @@ Routine `kanban-remote-ci register` / `register-pr-json`, task PR outcomes and f
 
 `kanban-remote-ci observe` accepts `--workspace`, not a task selector. Its explicit version-2 result contains task-reference eligibility, protected branch-tip proof, independent protected-ref non-PR event contexts, retained failures/history, finite task checked results, scoped evidence/attempt times, summary and diagnostics. Registration receipts remain version 1. Routine provider reads (including finite attribution) require an open or canonically closed-within-72h task reference; missing/invalid/future Closed at does not qualify a closed task. Expiry preserves evidence and frozen results, not current archival-unavailable alarms. Exact trusted saved CI=no is omitted from normal monitoring rows/totals/copy, never a passed check or an inference from empty/API-refused results. Undated terminal packets are authoritative cached exclusions; feature/PR contexts stay historical and never trigger routine detail/recovery reads. Protected-ref scope is shared by provider scheduling and all current summaries. Empty enrollment/proof is not passed. State lives under the exact selected workspace Git directory at `pivan-branch-health/state.json`; validated v1 state is upgraded without resetting facts, while malformed/unsupported/unavailable identity refuses. Archival seed is read-only repository input, not retrospective task settlement. See [monitoring ownership](monitoring-workflows.md#protected-branch-health-t1625) for budgets, aliases, persistence and adoption limits.
 
+Normal monitoring uses bounded 30-minute private protected-scope/metadata reuse across
+helper processes, fresh scoped manifests and selective changed-run details. It is not
+saved merge setup or finite delivery proof. `kanban-remote-ci observe --workspace <root>
+--refresh-metadata` explicitly invalidates eligible metadata under the same single-flight
+and provider/time bounds; deferred siblings refresh on their next fair opportunity.
+The existing native requested-run entry coalesces that intent at its next admitted
+start (default/minimum 180 seconds start-to-start), without another sweep/service/UI.
+No flag bypasses observation ownership or certifies a check. See the monitoring owner
+for expiry, identity, integrity, fairness, cold/finite costs and failure limits.
+
 Explicit saved hosted-CI gates keep their independently provider-bound workflow/per-job requirements. A repository monitoring receipt cannot satisfy them; missing coverage contract refuses even if monitoring enrollment succeeded. Protection discovery never overwrites saved checked-merge setup below. No live migration, notification replay, worker start, install or release follows from source delivery.
 
 ## Exact delayed merge handoff

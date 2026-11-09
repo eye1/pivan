@@ -132,6 +132,12 @@ process-memory frontend facts every two seconds **only while open**, using a com
 read loop. Reads, opening, Close and Escape have no scheduler, preference, sync, cleanup,
 merge or worker capability. It never mounts Git's effectful background projection.
 
+Remote CI's current native cadence is **Immediate; 180s minimum between starts**.
+This means 57s of work leaves 123s until the next start, not another 180s after
+completion; longer requested intervals remain longer, lower values clamp to 180s.
+Overruns get one post-completion/control opportunity without overlap/catch-up.
+Opening/refreshing this dialog never requests a poll or metadata refresh.
+
 Rows use a fixed interest order: workspace state validation → automatic workspace Git →
 Remote CI → artifact Drive backup → task worktree/scratch cleanup → stale dev-process cleanup →
 read-only storage estimates → native lifecycle heartbeat → memory sampling → **Task launch queue**.

@@ -356,6 +356,26 @@ not curl process count or GitHub service latency. Separate source-pinned executa
 adapter measurements must count actual gh/curl/local Git processes and preserve
 identical successful discovery windows; never time a no-work refusal as a speedup.
 
+T1669 adds `setup <fresh-root> --incremental-monitor` to that same marked oracle:
+it includes the current report plus 2,340 packets, one malformed reference and six
+finite requests. Use multiple actual helper processes over the same private store,
+not one reused Provider object. `provider-observations.jsonl` records owning helper
+PID/request/payload, loaded source hashes, phase times and its own logical endpoints
+(no cross-process log subtraction or network claim). With valid warm metadata,
+identity/protected-list/rules/canonical-name and unchanged terminal detail reads must
+be absent; required/scoped discovery stays fresh. Advance `provider-time` through
+30-minute expiry or use the actual app-operation boolean refresh intent to contrast
+full metadata acquisition. Existing higher-attempt/same-SHA/failure/pending/refusal/
+ordered-recovery selectors are unchanged. Verify all original packet/catalog/history
+hashes and truthful `selectionIncomplete`; actual helper counts exclude unrelated
+native validation/process/retention operations. The native source integration test
+`native_incremental_helpers_reuse_scope_refresh_and_preserve_ordered_failure` crosses
+real native app transport/helper/store with these scenarios and fresh PIDs. Pair it
+with deterministic injected monotonic scheduler tests and an actual unseeded Scheduler
+capture showing 180s start spacing; do not add needless live nine-minute sleeps.
+Synthetic executable gh/curl measurements remain separate from this injected native
+fixture and from real GitHub latency. No real repair publication/Start is exercised.
+
 After opening the report in the actual isolated development app, the full bridge's
 `protected-report-smoke` command with `expectedInstance` captures rendered rows,
 exact times/links, DOM/ARIA and the exact payload from the existing Copy button. It

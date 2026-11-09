@@ -7,7 +7,7 @@ import re
 import time
 from urllib.parse import urlencode
 
-from branch_health_provider import ADVERSE, MAX_PAGES, PROVIDER_ERRORS, RECENT_SECONDS, instant
+from branch_health_provider import ADVERSE, MAX_PAGES, MISSING, PROVIDER_ERRORS, RECENT_SECONDS, instant
 from branch_health_store import require
 
 # GitHub Actions non-PR trigger kinds. Exact ref/event API queries prevent an
@@ -45,8 +45,8 @@ def label(context):
     return f"{prefix}{context['event']} · {context['ref']}"
 
 
-def manifest(provider, repository, endpoint):
-    value = provider.get(endpoint)
+def manifest(provider, repository, endpoint, *, first=MISSING):
+    value = provider.acquired(endpoint, {endpoint: first}) if first is not MISSING else provider.get(endpoint)
     require(isinstance(value, dict) and type(value.get("total_count")) is int and value["total_count"] >= 0
             and isinstance(value.get("workflow_runs"), list) and len(value["workflow_runs"]) <= 100,
             "Workflow event pagination envelope unavailable")
@@ -171,18 +171,36 @@ def observe_events(repository, repo, provider, now, reduce):
                      and protected_event(repo, row["context"]) and key not in latest)
     current_cursor = repo.get("contextCursor", 0) % max(1, len(healthy))
     refresh = (healthy[current_cursor:] + healthy[:current_cursor])[:4 - len(selected)]
-    for key in selected + refresh:
+    endpoints = {key: f"repos/{repository}/actions/workflows/{contexts[key]['context']['workflowId']}/runs?" + urlencode(
+                    {"event": contexts[key]['context']['event'], "branch": contexts[key]['context']['ref'], "per_page": 100, "page": 1})
+                 for key in selected + refresh}
+    # These at-most-four independent first pages share the existing sequential
+    # transport. Partial siblings remain separate; no request/cursor is replayed.
+    batch = provider.acquire(list(endpoints.values())) if endpoints else {}
+    for key, endpoint in endpoints.items():
         context = contexts[key]["context"]
         try:
-            rows, total = manifest(provider, repository,
-                f"repos/{repository}/actions/workflows/{context['workflowId']}/runs?" + urlencode(
-                    {"event": context["event"], "branch": context["ref"], "per_page": 100, "page": 1}))
+            rows, total = manifest(provider, repository, endpoint, first=batch.get(endpoint, MISSING))
             if total > 100:
                 errors.append("Recovery manifest incomplete; original unresolved scope retained")
+            require(all(run.get('event') == context['event'] and run.get('head_branch') == context['ref']
+                        and run.get('workflow_id') == context['workflowId'] for run in rows),
+                    'Recovery manifest returned another event/ref/producer scope')
             for run in rows:
                 if (run.get("event") == context["event"] and run.get("head_branch") == context["ref"]
                         and run.get("workflow_id") == context["workflowId"]):
                     consider(run)
+            # Creation-sorted pages are not an updated/rerun watermark. Retained
+            # exact IDs absent behind a flood still get a fair current-attempt read.
+            seen = {run['id'] for run in rows}
+            known = [*contexts[key].get('outcomes', {}).values(), *contexts[key]['failures'].values()]
+            exact = {item['runId'] for item in known if total > len(rows) and item.get('runId') and item['runId'] not in seen}
+            for run_id in sorted(exact):
+                rebound = provider.get(f'repos/{repository}/actions/runs/{run_id}')
+                require(rebound.get('id') == run_id and rebound.get('event') == context['event']
+                        and rebound.get('head_branch') == context['ref'] and rebound.get('workflow_id') == context['workflowId'],
+                        'Known-run rebind returned another identity/scope')
+                consider(rebound)
         except PROVIDER_ERRORS as error:
             errors.append(str(error)[:300])
     repo["recoveryCursor"] = cursor + len(selected)
@@ -224,9 +242,13 @@ def observe_events(repository, repo, provider, now, reduce):
                     {"revision": run["head_sha"], "context": context, "outcomes": {scope: outcome}, "error": str(error)[:500]}, provider, now)
             except PROVIDER_ERRORS:
                 contexts[key] = {**previous, "state": "unavailable", "error": str(error)[:500], "attemptedAt": now}
-    for row in contexts.values():
+    for key, row in contexts.items():
         if not protected_event(repo, row["context"]):
             continue  # Preserve excluded legacy records byte-for-byte as history.
+        if errors and key not in latest and row.get('current', True):
+            # Failed discovery/recovery is not a fresh successful check of an
+            # unvisited known scope. Preserve its last checkedAt and evidence.
+            row.update(state='unavailable', recoveryPending=False, error='; '.join(dict.fromkeys(errors))[:500], attemptedAt=now)
         row["current"] = bool(row["failures"] or any(instant(item["createdAt"]) >= instant(cutoff)
                               for item in row.get("outcomes", {}).values() if item.get("createdAt")))
     repo["eventError"] = "; ".join(dict.fromkeys(errors))[:1000] if errors else None

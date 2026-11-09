@@ -166,7 +166,7 @@ it("remote idle stops without subscribing; active native payloads remain separat
   const dispose = observeRemoteMonitor("/ws", "request:sha", ports)!;
   await flush();
   expect(transport.invoke).toHaveBeenCalledWith("start_remote_ci_monitor_scheduler", {
-    request: { workspaceRoot: "/ws", intervalMs: 60_000 },
+    request: { workspaceRoot: "/ws", intervalMs: 180_000 },
   });
   expect(transport.listen).toHaveBeenCalledWith("remote-ci-monitor:snapshot", expect.any(Function));
   const receive = transport.listen.mock.calls[0][1];

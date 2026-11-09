@@ -24,7 +24,7 @@ def test_archival_aliases_coalesce_before_branch_reads_and_keep_stable_task_cont
     result = health.observe(workspace, provider=Provider(query), now=NOW)
     assert len(result['repositories']) == 1 and result['summary']['branches'] == 1
     assert result['repositories'][0]['repository'] == REPO and result['repositories'][0]['aliases'] == [alias]
-    assert sum('/branches?' in endpoint for endpoint in github.calls) == 1
+    assert sum('/branches?' in endpoint for endpoint in github.calls) == 2  # Monitoring plus independent finite proof.
     assert result['tasks'][0]['result']['relation'] == 'exact'
     canonical = health.register(workspace, REPO, {**association, 'prUrl': f'https://github.com/{REPO}/pull/1'})
     assert canonical['associationId'] == receipt['associationId'] and not canonical['changed']
@@ -52,7 +52,7 @@ def test_proven_same_entity_rename_retains_failure_pending_then_recovers(workspa
     failed = row(observe(workspace, github))['failures']
     name = 'example/renamed'
     github.runs = [run(conclusion=None, attempt=2)]
-    result = health.observe(workspace, provider=Provider(renamed_query(github, name)), now=NOW)
+    result = health.observe(workspace, provider=Provider(renamed_query(github, name)), now=NOW, refresh_metadata=True)
     assert result['repositories'][0]['repository'] == name
     assert row(result)['failures'] == failed and row(result)['recoveryPending']
     github.runs = [run(attempt=2)]
@@ -72,7 +72,7 @@ def test_protection_refusal_after_proven_rename_returns_retained_canonical_failu
         if '/branches?' in endpoint:
             raise ValueError('HTTP 403 protection discovery refused')
         return renamed(endpoint)
-    result = health.observe(workspace, provider=Provider(refused), now=NOW)
+    result = health.observe(workspace, provider=Provider(refused), now=NOW, refresh_metadata=True)
     assert result['repositories'][0]['repository'] == name
     assert result['summary']['attention'] == 1 and result['summary']['unavailable'] > 0
     assert row(result)['failures'] == failed and not row(result).get('detached')
@@ -84,7 +84,7 @@ def test_replaced_numeric_identity_never_moves_or_discards_known_failure(workspa
     github = Github()
     github.runs = [run(conclusion='failure')]
     failed = row(observe(workspace, github))['failures']
-    result = health.observe(workspace, provider=Provider(renamed_query(github, 'example/renamed', 2)), now=NOW)
+    result = health.observe(workspace, provider=Provider(renamed_query(github, 'example/renamed', 2)), now=NOW, refresh_metadata=True)
     assert result['repositories'][0]['repository'] == REPO
     assert row(result)['state'] == 'unavailable' and row(result)['failures'] == failed
 

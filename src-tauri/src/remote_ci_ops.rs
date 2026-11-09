@@ -42,12 +42,15 @@ fn now_iso_string() -> String {
 struct NativeRemote<'a> {
     workspace: &'a Path,
     cancelled: Option<&'a AtomicBool>,
+    refresh_metadata: bool,
 }
 impl RemoteEffects for NativeRemote<'_> {
     fn observe(&mut self) -> Result<Value, String> {
         crate::app_operations::call_cancellable(
             self.workspace,
-            crate::app_operations::Operation::ObserveRemoteCi,
+            crate::app_operations::Operation::ObserveRemoteCi {
+                refresh_metadata: self.refresh_metadata,
+            },
             self.cancelled,
         )
     }
@@ -55,10 +58,12 @@ impl RemoteEffects for NativeRemote<'_> {
 fn run_remote_ci_observer(
     workspace: &Path,
     cancelled: Option<&AtomicBool>,
+    refresh_metadata: bool,
 ) -> Result<RemoteCiCommandResult, String> {
     application::observe_only(&mut NativeRemote {
         workspace,
         cancelled,
+        refresh_metadata,
     })
 }
 
@@ -106,11 +111,12 @@ fn query_remote_ci_monitor_observation_with_runner<
 pub(crate) fn query_remote_ci_monitor_observation(
     request: RemoteCiMonitorStartRequest,
 ) -> RemoteCiMonitorObservation {
-    query_remote_ci_monitor_observation_cancellable(request, None)
+    query_remote_ci_monitor_observation_cancellable(request, None, false)
 }
 pub(crate) fn query_remote_ci_monitor_observation_cancellable(
     mut request: RemoteCiMonitorStartRequest,
     cancelled: Option<&AtomicBool>,
+    refresh_metadata: bool,
 ) -> RemoteCiMonitorObservation {
     // The helper and workspace owner use canonical identity (not /var aliases).
     if let Ok(root) = Path::new(&request.workspace_root).canonicalize() {
@@ -119,7 +125,7 @@ pub(crate) fn query_remote_ci_monitor_observation_cancellable(
     application::query(
         request,
         &mut NativeObservation {
-            run: move |path: &Path| run_remote_ci_observer(path, cancelled),
+            run: move |path: &Path| run_remote_ci_observer(path, cancelled, refresh_metadata),
             retry_delay: Duration::from_millis(REMOTE_CI_OBSERVER_TRANSIENT_RETRY_DELAY_MS),
         },
     )

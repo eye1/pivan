@@ -83,6 +83,18 @@ def test_capabilities_and_validation_fail_before_effects(tmp_path):
             assert result["effects"] == []
 
 
+@pytest.mark.parametrize('value', [True, False, 'true', 1, None, []])
+def test_monitor_refresh_intent_is_optional_strict_boolean_not_authority(tmp_path, value):
+    root = workspace(tmp_path)
+    with patch.object(app, 'execute', return_value={'selectionIncomplete': True}) as execute:
+        result = app.respond(request(root, 'remote-ci.observe', {'refreshMetadata': value}), 'test')
+    assert result['ok'] is (type(value) is bool)
+    assert execute.called is (type(value) is bool)
+    if result['ok']:
+        assert result['effects'] == ['local-ci-evidence']
+        assert execute.call_args.args[2] == {'refreshMetadata': value}
+
+
 @pytest.mark.parametrize("operation,effects", app.OPERATIONS.items())
 def test_independent_adapter_preserves_structured_domain_results(tmp_path, operation, effects):
     root = workspace(tmp_path)

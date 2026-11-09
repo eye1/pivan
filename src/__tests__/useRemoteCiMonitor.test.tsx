@@ -122,7 +122,7 @@ describe("useRemoteCiMonitor", () => {
     expect(mockOnRemoteCiMonitorSnapshot).toHaveBeenCalledTimes(1);
     expect(mockStartRemoteCiMonitorScheduler).toHaveBeenCalledWith({
       workspaceRoot: "/ws",
-      intervalMs: 60_000,
+      intervalMs: 180_000,
     });
     expect(mockStopRemoteCiMonitorScheduler).not.toHaveBeenCalled();
     expect(store.getState().remoteCiMonitor.snapshot).toBeNull();
