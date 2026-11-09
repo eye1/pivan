@@ -585,6 +585,7 @@
         "src/shared/piConfigControls.ts",
         "src/shared/piToolIdentity.ts",
         "src/shared/rendering/diffRows.ts",
+        "src/shared/rendering/diffRowCache.ts",
         "src/shared/rendering/syntaxHighlight.ts",
         "src/shared/taskArtifacts.ts",
         "src/shared/taskCreation.ts",

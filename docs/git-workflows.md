@@ -223,7 +223,25 @@ most 8 pairs. Canonical root/branch/target repository/ref and all pinned commits
 key committed reuse; every cache hit still follows fresh path/revision admission.
 Local content is never cached. Binary/images, symlinks and oversized comparison
 content get an honest notice, not a mislabeled HEAD/disk image fallback. Existing
-Sidebar/editor/image APIs remain unchanged. Pure parsing/provider binding lives in
+Sidebar/editor/image APIs remain unchanged.
+
+Full-text `ReadOnlyDiffViewer` retains calculated context rows across remounts in
+one renderer-process-local `shared/rendering/diffRowCache` instance. Exact original
+and modified strings plus the context-line option identify pure results, not file
+or observation currency. Split/unified layout, syntax, callbacks and provenance
+render independently; safety limits are checked before lookup. Hunk and empty-side
+paths remain independent. Frozen rows cannot be mutated by a later consumer.
+The LRU holds at most 8 entries / 8 MiB estimated, bypasses entries over 4 MiB
+without evicting useful small results, and safely recalculates on misses/eviction.
+The conservative estimate includes full UTF-16 inputs, retained row text (counting
+duplicates), 160 bytes per row and 512 bytes per entry; it is not measured heap
+usage. Reload discards the cache. No DOM, native content, provider facts or read
+permission is retained by it: initial/return/manual native revalidation and accepted
+content provenance stay unchanged. The existing opt-in `readOnlyDiffRows` timing
+point reports only bounded scalar hit/miss/bypass, entries, estimated bytes,
+evictions and duration, never text, paths or tokens.
+
+Pure parsing/provider binding lives in
 application `git_comparison`; DTOs in domain; native process/filesystem effects in
 `git_ops/comparison.rs`. Native topology/staging/nonmutation and frontend context/
 lazy-read/limits tests complement the disposable app recipe.
