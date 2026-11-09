@@ -126,6 +126,20 @@ class MonitoringMetadata:
                         ('path', 'path'), ('createdAt', 'created_at'), ('updatedAt', 'updated_at'), ('url', 'html_url')))
                     and previous.get('name') == (run.get('name') or run['path']))
 
+    def historical_outcome(self, run, previous):
+        """Locate original detail proof; reducer annotations are not provider facts."""
+        candidates = [*previous.get('outcomes', {}).values(), *previous.get('failures', {}).values(),
+                      *previous.get('settled', {}).values(), *reversed(previous.get('history', []))]
+        for candidate in candidates:
+            if candidate.get('runId') != run['id']:
+                continue
+            original = {key: value for key, value in candidate.items() if key != 'disposition'}
+            # Never trust the disposition, aggregate state, or identity alone.
+            # Only the complete payload originally verified by remember can match.
+            if self.reusable(run, original):
+                return copy.deepcopy(original)
+        return None
+
     def remember(self, run, outcome):
         # Missing/invalid chronology and nonterminal/unknown results are always fresh detail work.
         try:

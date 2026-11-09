@@ -375,6 +375,14 @@ with deterministic injected monotonic scheduler tests and an actual unseeded Sch
 capture showing 180s start spacing; do not add needless live nine-minute sleeps.
 Synthetic executable gh/curl measurements remain separate from this injected native
 fixture and from real GitHub latency. No real repair publication/Start is exercised.
+T1675 adds `provider-main-state` values `historical` and `historical-rerun` to the
+same current-report/incremental fixture: earlier-revision failed run80 is recovered
+by current CI while failed run81 belongs to an unresolved independent producer.
+Repeated fresh helpers must retain both original facts with zero unchanged historical
+detail reads; the rerun selector requires fresh attempt2 jobs. The native
+`native_historical_helpers_reuse_recovered_and_unresolved_details` test proves these
+helper/store boundaries, refresh and packet preservation. This is synthetic provider
+proof, not complete actual-HTTP observer measurement or a live latency claim.
 
 After opening the report in the actual isolated development app, the full bridge's
 `protected-report-smoke` command with `expectedInstance` captures rendered rows,
