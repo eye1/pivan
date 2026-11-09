@@ -17,22 +17,6 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-struct Measurement(&'static str, Instant);
-impl Measurement {
-    fn start(label: &'static str) -> Self {
-        Self(label, Instant::now())
-    }
-}
-impl Drop for Measurement {
-    fn drop(&mut self) {
-        eprintln!(
-            "T1673 span {:?} {} {:.3}",
-            std::thread::current().id(),
-            self.0,
-            self.1.elapsed().as_secs_f64() * 1000.0
-        );
-    }
-}
 #[cfg(test)]
 thread_local! { static PROCESS_COUNT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }; }
 const BYTE_LIMIT: usize = 512 * 1024;
@@ -47,12 +31,6 @@ static METADATA: OnceLock<Mutex<MetadataCache>> = OnceLock::new();
 fn output(command: &mut Command) -> Result<Vec<u8>, String> {
     #[cfg(test)]
     PROCESS_COUNT.with(|count| count.set(count.get() + 1));
-    let _measurement =
-        Measurement::start(if command.get_program().to_string_lossy().ends_with("gh") {
-            "provider-process"
-        } else {
-            "git-process"
-        });
     command
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -143,7 +121,6 @@ fn sha(root: &Path, reference: &str) -> Result<String, String> {
     )
 }
 fn root(reader: &NativeDiff<'_>, requested: &str) -> Result<PathBuf, String> {
-    let _measurement = Measurement::start("root-admission");
     let admitted = reader.admit(requested)?;
     let root = reader
         .root(&admitted)?
@@ -156,7 +133,6 @@ fn root(reader: &NativeDiff<'_>, requested: &str) -> Result<PathBuf, String> {
     Ok(root)
 }
 fn relative(reader: &NativeDiff<'_>, root: &Path, requested: &str) -> Result<PathBuf, String> {
-    let _measurement = Measurement::start("path-admission");
     let path = Path::new(requested);
     if path.as_os_str().is_empty()
         || path
@@ -200,7 +176,6 @@ fn provider(
     head: &str,
     refresh: bool,
 ) -> Result<(ProviderTarget, bool), String> {
-    let _measurement = Measurement::start("provider");
     let key = format!("{}:{repo}:{branch}:{head}", root.display());
     let cache = TARGETS.get_or_init(|| Mutex::new(VecDeque::new()));
     if !refresh {
@@ -359,7 +334,6 @@ fn diff_entries(
     name_status(&git(root, &args)?, scope)
 }
 fn local_entries(root: &Path) -> Result<(Vec<ComparisonEntry>, bool), String> {
-    let _measurement = Measurement::start("local-metadata");
     let (mut staged, staged_limited) = diff_entries(root, &["--cached"], "staged")?;
     let (working, working_limited) = diff_entries(root, &[], "unstaged")?;
     staged.extend(working);
@@ -492,7 +466,6 @@ pub(super) fn observe_part(
     refresh: bool,
     part: &str,
 ) -> Result<GitComparison, String> {
-    let _measurement = Measurement::start("observe");
     let root = root(reader, requested)?;
     if !matches!(part, "full" | "local" | "branch") {
         return Err("Invalid comparison part".into());
@@ -583,7 +556,6 @@ pub(super) fn content(
     comparison: &GitComparison,
     entry: &ComparisonEntry,
 ) -> Result<ComparisonContent, String> {
-    let _measurement = Measurement::start("content");
     let root = root(reader, &comparison.root)?;
     let file = relative(reader, &root, &entry.path)?;
     let old = entry.old_path.as_deref().unwrap_or(&entry.path);
@@ -635,7 +607,7 @@ pub(super) fn content(
                 if sha(&root, &target.reference)? != target.sha {
                     return Err("Target identity changed; refresh comparison".into());
                 }
-                // Cache is bytes only. Admission and revision checks above always run.
+                // Retained immutable bytes/proof never replace fresh admission/revision checks.
                 let key = serde_json::to_string(&(
                     &root,
                     &comparison.branch,
@@ -1114,6 +1086,59 @@ mod tests {
         assert!(content(&reader, &observation, &escape).is_err());
         run(root, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
         assert!(content(&reader, &observation, a).is_err());
+    }
+    #[test]
+    fn native_retention_caps_bytes_and_bypasses_oversized_pairs_without_losing_reads() {
+        let dir = fixture();
+        let root = dir.path();
+        let reader = reader(root);
+        for name in ["large-a.txt", "large-b.txt", "large-c.txt"] {
+            std::fs::write(root.join(name), vec![b'x'; 200_000]).unwrap();
+        }
+        std::fs::write(root.join("oversized.txt"), vec![b'z'; 300_000]).unwrap();
+        run(root, &["add", "."]);
+        run(root, &["commit", "-m", "bounded content"]);
+        seed(root, Ok(None));
+        let observation = observe(&reader, root.to_str().unwrap(), "main", false).unwrap();
+        for entry in observation
+            .branch_entries
+            .iter()
+            .filter(|e| e.path.starts_with("large-"))
+        {
+            assert_eq!(
+                content(&reader, &observation, entry)
+                    .unwrap()
+                    .modified
+                    .unwrap()
+                    .len(),
+                200_000
+            );
+        }
+        let retained = || {
+            CONTENT
+                .get()
+                .unwrap()
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|(key, _)| key.contains(root.to_str().unwrap()))
+                .count()
+        };
+        assert_eq!(retained(), 2);
+        let entry = observation
+            .branch_entries
+            .iter()
+            .find(|e| e.path == "oversized.txt")
+            .unwrap();
+        assert_eq!(
+            content(&reader, &observation, entry)
+                .unwrap()
+                .modified
+                .unwrap()
+                .len(),
+            300_000
+        );
+        assert_eq!(retained(), 2, "oversize bypass must not evict useful pairs");
     }
     #[test]
     fn batched_remote_identity_honors_git_url_rewrites_and_ambiguity() {

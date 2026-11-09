@@ -66,6 +66,34 @@ function fixture() {
 }
 
 describe("bounded last-accepted selected comparison results", () => {
+  it("rejects a concurrently moved branch identity and queues fresh metadata without confirming old target facts", () => {
+    const f = fixture();
+    f.apply(actions.comparisonReadStarted({ contextId: "one", requestId: "split" }));
+    f.apply(
+      actions.comparisonReadFinished({
+        contextId: "one",
+        requestId: "split",
+        localOnly: true,
+        readRoots: ["/repo"],
+        observations: [observation],
+      }),
+    );
+    f.apply(
+      actions.comparisonReadFinished({
+        contextId: "one",
+        requestId: "split",
+        targetOnly: true,
+        readRoots: ["/repo"],
+        observations: [{ ...observation, head: "d".repeat(40) }],
+      }),
+    );
+    const context = f.state.comparisonContexts.one;
+    expect(context.observations[0].head).toBe(observation.head);
+    expect(context.observations[0].target).toBeNull();
+    expect(context.observations[0].branchError).toContain("Feature changed");
+    expect(context.dirtyRoots).toEqual({ "/repo": null });
+    expect(context.targetRequestId).toBeNull();
+  });
   it("keeps actual A bytes/provenance on ABA but never marks retained bytes current", () => {
     const f = fixture();
     f.accept("a", "old A");
