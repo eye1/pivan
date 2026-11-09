@@ -1980,15 +1980,15 @@ def operation_lock(path: Path, *, name: str = "remote-ci-operation.lock"):
                 fcntl.flock(handle, fcntl.LOCK_UN)
 
 
-def observe_workspace_result(root: Path, *, allow_merge: bool = False) -> dict[str, Any]:
+def observe_workspace_result(root: Path, *, allow_merge: bool = False, refresh_metadata: bool = False) -> dict[str, Any]:
     if allow_merge:
         raise RuntimeError("Unattended merge execution retired; observation only")
     import branch_health
-    return branch_health.observe(root)
+    return branch_health.observe(root, refresh_metadata=refresh_metadata)
 
 
 def observe_workspace(args: argparse.Namespace) -> int:
-    print(json.dumps(observe_workspace_result(args.workspace), sort_keys=True))
+    print(json.dumps(observe_workspace_result(args.workspace, refresh_metadata=args.refresh_metadata), sort_keys=True))
     return 0
 
 
@@ -2025,6 +2025,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     obs = sub.add_parser("observe")
     obs.add_argument("--workspace", type=Path, required=True)
+    obs.add_argument("--refresh-metadata", action="store_true", help="Refresh bounded monitoring scope within ordinary single-flight admission")
     obs.set_defaults(func=observe_workspace)
     return parser
 

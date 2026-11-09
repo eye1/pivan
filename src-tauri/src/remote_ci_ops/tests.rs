@@ -293,15 +293,17 @@ fn scheduler_replacement_revokes_old_workspace_operation() {
 }
 
 #[test]
-fn scheduler_retains_one_minute_floor_and_coalesces_requested_work() {
+fn scheduler_retains_three_minute_floor_and_coalesces_requested_work() {
     let mut value = request(Path::new("/fixture"));
-    for interval in [None, Some(5000), Some(60000)] {
+    for interval in [None, Some(5000), Some(60000), Some(180000)] {
         value.interval_ms = interval;
-        assert_eq!(scheduler_interval(&value), Duration::from_secs(60));
+        assert_eq!(scheduler_interval(&value), Duration::from_secs(180));
     }
+    value.interval_ms = Some(240000);
+    assert_eq!(scheduler_interval(&value), Duration::from_secs(240));
     let (sender, receiver) = scheduler_channel();
     let mut calls = 0;
-    run_remote_ci_monitor_scheduler(receiver, Duration::from_millis(1), || {
+    run_remote_ci_monitor_scheduler(receiver, Duration::from_millis(1), |_| {
         calls += 1;
         if calls == 1 {
             for _ in 0..10 {
@@ -316,4 +318,140 @@ fn scheduler_retains_one_minute_floor_and_coalesces_requested_work() {
         }
     });
     assert_eq!(calls, 2);
+}
+
+#[test]
+fn native_incremental_helpers_reuse_scope_refresh_and_preserve_ordered_failure() {
+    let root = source_fixture_mode(Some("--incremental-monitor"));
+    let original_task = root
+        .path()
+        .join("epics/E0007-fixture/T0280-incident/kanban.json");
+    let original = std::fs::read(&original_task).unwrap();
+    let observe = |refresh| match query_remote_ci_monitor_observation_cancellable(
+        request(root.path()),
+        None,
+        refresh,
+    ) {
+        RemoteCiMonitorObservation::Snapshot(snapshot) => snapshot,
+        _ => panic!("isolated native observation suppressed"),
+    };
+    let trainer = |snapshot: &RemoteCiMonitorSnapshot| {
+        snapshot.raw["repositories"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|repo| repo["repository"] == "codexa-bh/ai-garmin-trainer")
+            .unwrap()
+            .clone()
+    };
+    for _ in 0..10 {
+        let snapshot = observe(false);
+        assert_eq!(snapshot.raw["selectionIncomplete"], true);
+        assert!(snapshot.raw["repositories"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|repo| repo.get("monitorMetadata").is_none()));
+    }
+    let logs = || {
+        std::fs::read_to_string(root.path().join("provider-observations.jsonl"))
+            .unwrap()
+            .lines()
+            .map(|line| serde_json::from_str::<Value>(line).unwrap())
+            .collect::<Vec<_>>()
+    };
+    let records = logs();
+    assert_eq!(records.len(), 10);
+    assert!(records
+        .windows(2)
+        .all(|pair| pair[0]["pid"] != pair[1]["pid"]));
+    for record in &records[3..] {
+        assert!(record["source"]
+            .as_str()
+            .unwrap()
+            .contains("tools/pivan-harness/runtime/agent/branch_health.py"));
+        assert!(
+            record["endpoints"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|endpoint| {
+                    let endpoint = endpoint.as_str().unwrap();
+                    !endpoint.contains("/rules/")
+                        && !endpoint.contains("/branches?")
+                        && !endpoint.contains("/jobs?")
+                        && !(endpoint.contains("/actions/workflows/")
+                            && !endpoint.contains("/runs?"))
+                        && endpoint.matches('/').count() != 2
+                }),
+            "unexpected warm audit: {record}"
+        );
+    }
+    let _ = observe(true);
+    let records = logs();
+    let refresh = records.last().unwrap();
+    assert_eq!(refresh["payload"]["refreshMetadata"], true);
+    assert!(refresh["endpoints"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|endpoint| endpoint.as_str().unwrap().contains("/branches?")));
+
+    for (main_state, expected_id, expected_attempt) in [
+        ("rerun", 42084929393_u64, 2),
+        ("new-run", 42084929394_u64, 1),
+    ] {
+        std::fs::write(root.path().join("provider-main-state"), main_state).unwrap();
+        let mut seen = false;
+        for _ in 0..3 {
+            let repo = trainer(&observe(false));
+            let result = &repo["branches"]["main"]["outcomes"]["workflow:2"];
+            if result["runId"] == expected_id && result["attempt"] == expected_attempt {
+                seen = true;
+                break;
+            }
+        }
+        assert!(seen, "same-SHA change not observed: {main_state}");
+    }
+    let mut checked = Value::Null;
+    for (index, scenario, state) in [
+        (1, "failure", "failed"),
+        (2, "recovery-pending", "pending"),
+        (3, "unavailable", "unavailable"),
+        (4, "recovery-passed", "passed"),
+    ] {
+        let when = format!("2026-11-05T20:0{index}:00Z");
+        std::fs::write(root.path().join("provider-time"), &when).unwrap();
+        std::fs::write(root.path().join("provider-state"), scenario).unwrap();
+        let mut seen = false;
+        for _ in 0..3 {
+            let repo = trainer(&observe(false));
+            let branch = &repo["branches"]["release/foo"];
+            if repo["attemptedAt"] != when || branch["state"] != state {
+                continue;
+            }
+            if state == "unavailable" {
+                assert_eq!(branch["checkedAt"], checked);
+            } else {
+                checked = branch["checkedAt"].clone();
+            }
+            if state == "pending" {
+                assert_eq!(branch["recoveryPending"], true);
+            }
+            if state != "passed" {
+                assert!(!branch["failures"].as_object().unwrap().is_empty());
+            } else {
+                assert!(branch["failures"].as_object().unwrap().is_empty());
+                assert!(branch["history"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|item| item["state"] == "failed"));
+            }
+            seen = true;
+            break;
+        }
+        assert!(seen, "native source scenario not observed: {scenario}");
+        assert_eq!(std::fs::read(&original_task).unwrap(), original);
+    }
 }

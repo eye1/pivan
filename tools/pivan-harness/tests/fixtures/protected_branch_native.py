@@ -5,11 +5,13 @@ reconstructed synthetic contracts. The source app adapter, store, provider and
 reducer execute unchanged. No provider effects or Pi workers exist in this oracle.
 """
 import copy
+import hashlib
 import json
 import os
 from pathlib import Path
 import subprocess
 import sys
+import time
 from urllib.parse import parse_qs, unquote, urlsplit
 
 HERE = Path(__file__).resolve().parent
@@ -24,7 +26,8 @@ REVISION = "9f8bdb3241f813f4037cb37d5d170b2ae6d13444"
 NOW = "2026-11-05T20:00:00Z"
 
 
-def setup(root, task_scoped=False, correction=False, current_report=False):
+def setup(root, task_scoped=False, correction=False, current_report=False, incremental_monitor=False):
+    current_report = current_report or incremental_monitor
     if not (root / ".git").exists():
         subprocess.run(["git", "init", "-q", str(root)], check=True)
     for name in ("AGENTS.md", "README.md"):
@@ -70,6 +73,8 @@ def setup(root, task_scoped=False, correction=False, current_report=False):
         setup_correction(root, task)
     if current_report:
         setup_current_report(root, task)
+    if incremental_monitor:
+        setup_incremental_monitor(root, task)
     return task
 
 
@@ -164,9 +169,30 @@ def setup_current_report(root, task):
         subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
 
 
+def setup_incremental_monitor(root, task):
+    """Same marked source oracle at realistic reference scale; no live state adoption."""
+    from branch_health_store import Store
+    (root / 'incremental-monitor-fixture').write_text('synthetic incremental monitoring\n')
+    existing = len(list(task.parent.glob('T*')))
+    for number in range(2340 - existing):
+        target = task.parent / f'T{3000 + number:04d}-undated'
+        target.mkdir()
+        (target / 'checklist.md').write_text('## Status: ✅ Done\n')
+        (target / 'kanban.json').write_text('{"repositories": [{"name": "example/archival", "baseBranch": "main"}]}')
+    def finite(value):
+        for name in ('T0280-incident', 'T0300-report', 'T0301-report', 'T0302-report', 'T0303-report', 'T0283-monitoring'):
+            branch_health.enroll(value, REPOSITORY, {'taskPath': str(task.parent / name), 'base': 'main',
+                                'revision': REVISION, 'kind': 'requested-revision'})
+    Store(root).update(finite)
+    for args in (('add', '.'), ('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+                               'commit', '-qm', 'Synthetic2340-reference monitor workload')):
+        subprocess.run(['git', '-C', str(root), *args], check=True, capture_output=True)
+
+
 class Github:
     def __init__(self, scenario, task_scoped=False, correction=False, current_report=False):
         self.current_report = current_report
+        self.reads = []
         self.correction = correction
         self.scenario = "recovered" if correction and scenario in {"healthy", "coverage"} else scenario
         self.coverage = correction and scenario == "coverage"
@@ -241,7 +267,7 @@ class Github:
                 "html_url": f"https://github.com/{REPOSITORY}/actions/runs/30", "created_at": "2026-11-05T19:30:00Z"}
         item = {"id": 20 if sentinel and self.scenario != "failure" else 10 if sentinel else 42084929393,
                 "workflow_id": 2, "run_attempt": 1, "head_sha": revision, "head_branch": branch,
-                "event": "push", "repository": {"full_name": REPOSITORY},
+                "event": "push", "repository": {"full_name": REPOSITORY, "id": 1},
                 "html_url": f"https://github.com/{REPOSITORY}/actions/runs/{20 if sentinel and self.scenario != 'failure' else 10 if sentinel else 42084929393}",
                 "path": ".github/workflows/ci.yml", "name": "Custom Pipeline Factory CI" if self.current_report else "CI",
                 "updated_at": "2026-11-05T19:35:00Z", "created_at":
@@ -273,6 +299,7 @@ class Github:
                 for index, name in enumerate(self.job_names())]
 
     def __call__(self, endpoint):
+        self.reads.append(endpoint)
         if self.correction:
             root = Path(os.environ["PIVAN_WORKSPACE_ROOT"])
             with (root / "provider-reads.jsonl").open("a") as stream:
@@ -308,8 +335,18 @@ class Github:
             name = "/".join(endpoint.split("/")[1:3])
             result = Github("healthy", correction=True, current_report=self.current_report).query(endpoint.replace(f"repos/{name}", f"repos/{REPOSITORY}", 1))
             result = json.loads(json.dumps(result).replace(REPOSITORY, name))
+            provider_id = 10 + ("alpha", "bravo", "echo", "zulu").index(name.split("report-")[1])
             if endpoint == f"repos/{name}":
-                result["id"] = 10 + ("alpha", "bravo", "echo", "zulu").index(name.split("report-")[1])
+                result["id"] = provider_id
+            pending = [result]
+            while pending:
+                item = pending.pop()
+                if isinstance(item, list):
+                    pending.extend(item)
+                elif isinstance(item, dict):
+                    if isinstance(item.get('repository'), dict):
+                        item['repository']['id'] = provider_id
+                    pending.extend(item.values())
             return result
         if self.task_scoped and endpoint.startswith("repos/example/"):
             repository = endpoint.split("/")[1:3]
@@ -396,7 +433,7 @@ def main():
         print(json.dumps(Github(scenario, (root / "task-scoped-fixture").exists(), (root / "correction-fixture").exists(), (root / "current-report-fixture").exists())(args[1])))
         return
     if len(sys.argv) in {3, 4} and sys.argv[1] == "setup":
-        setup(Path(sys.argv[2]).resolve(), "--task-scoped" in sys.argv[3:], "--correction" in sys.argv[3:], "--current-report" in sys.argv[3:])
+        setup(Path(sys.argv[2]).resolve(), "--task-scoped" in sys.argv[3:], "--correction" in sys.argv[3:], "--current-report" in sys.argv[3:], "--incremental-monitor" in sys.argv[3:])
         return
     assert sys.argv[1:] == ["app"]
     request = json.load(sys.stdin)
@@ -409,14 +446,39 @@ def main():
     validate_workspace_ids(root)
     setup(root)
     scenario = (root / "provider-state").read_text().strip() if (root / "provider-state").exists() else "failure"
+    providers = []
     def provider():
         github = Github(scenario, (root / "task-scoped-fixture").exists(), (root / "correction-fixture").exists(), (root / "current-report-fixture").exists())
+        providers.append(github)
         return Provider(github, batch_query=github.batch)
     branch_health.Provider = provider
     branch_health.now_iso = lambda: (root / "provider-time").read_text().strip() if (root / "provider-time").exists() else NOW
     with (root / "native-calls.jsonl").open("a") as stream:
         stream.write(json.dumps(request["operation"]) + "\n")
-    print(json.dumps(app_interface.respond(request, "source-fixture")))
+    # Observe actual helper-process boundaries and existing owners, not a hand-built snapshot.
+    phases = {}
+    for name in ('reconcile', 'no_ci', 'discover_branches', 'observe_repository', 'observe_events', 'attribute_tasks'):
+        original = getattr(branch_health, name)
+        def timed(*args, _fn=original, _name=name, **kwargs):
+            started = time.monotonic()
+            try:
+                return _fn(*args, **kwargs)
+            finally:
+                phases[_name] = phases.get(_name, 0) + time.monotonic() - started
+        setattr(branch_health, name, timed)
+    started = time.monotonic()
+    response = app_interface.respond(request, 'source-fixture')
+    endpoints = [endpoint for github in providers for endpoint in github.reads]
+    modules = ('branch_health.py', 'branch_health_provider.py', 'branch_health_monitor.py', 'branch_health_events.py')
+    record = {'pid': os.getpid(), 'requestId': request['id'], 'operation': request['operation'], 'payload': request['payload'],
+              'source': str(Path(branch_health.__file__).resolve()), 'seconds': time.monotonic() - started,
+              'hashes': {name: hashlib.sha256((HARNESS / 'runtime/agent' / name).read_bytes()).hexdigest() for name in modules},
+              'phases': phases, 'logicalReads': len(endpoints), 'endpoints': endpoints, 'actualHttpRequests': 0,
+              'ok': response['ok']}
+    if request['operation'] == 'remote-ci.observe':
+        with (root / 'provider-observations.jsonl').open('a') as stream:
+            stream.write(json.dumps(record) + '\n')
+    print(json.dumps(response))
 
 
 if __name__ == "__main__":

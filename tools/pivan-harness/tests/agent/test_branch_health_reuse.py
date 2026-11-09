@@ -54,7 +54,7 @@ def test_newly_enrolled_old_run_reuses_on_second_poll_and_restart(workspace):
     assert row(second)["state"] == "passed"
     assert not any("/jobs?" in call for call in github.calls)
     assert any("/actions/runs?" in call for call in github.calls)
-    assert any(call.endswith("/actions/runs/10") for call in github.calls)
+    assert not any(call.endswith("/actions/runs/10") for call in github.calls)  # Fresh fingerprint, not another audit.
     assert row(second)["checkedAt"] != row(first)["checkedAt"]
     github.calls.clear()
     assert row(observe(workspace, github, "2026-11-05T20:02:00Z"))["state"] == "passed"
@@ -124,7 +124,7 @@ def test_rebind_refusal_retains_last_checked_time(workspace):
             raise ValueError("synthetic HTTP 403 on final run rebind")
         return github(endpoint)
     import branch_health as health
-    result = health.observe(workspace, provider=Provider(refused), now="2026-11-05T20:02:00Z")
+    result = health.observe(workspace, provider=Provider(refused), now="2026-11-05T20:02:00Z", refresh_metadata=True)
     assert row(result)["state"] == "unavailable"
     assert row(result)["checkedAt"] == row(first)["checkedAt"]
 

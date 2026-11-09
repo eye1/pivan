@@ -7,8 +7,8 @@ import {
 import { makePivanWorkspaceWithTasks } from "./factories/index";
 
 describe("protected-branch monitor lifetime policy", () => {
-  it("retains one-minute polling for the selected workspace even without task requests", () => {
-    expect(ACTIVE_REMOTE_CI_MONITOR_INTERVAL_MS).toBe(60_000);
+  it("requests three-minute start spacing for the selected workspace even without task requests", () => {
+    expect(ACTIVE_REMOTE_CI_MONITOR_INTERVAL_MS).toBe(180_000);
     const workspace = makePivanWorkspaceWithTasks([]);
     expect(remoteCiWorkspaceKey(workspace)).toBe(workspace.root);
     expect(remoteCiWorkspaceKey({ ...workspace, epics: [] })).toBe(workspace.root);

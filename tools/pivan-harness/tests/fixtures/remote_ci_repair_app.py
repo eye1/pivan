@@ -91,7 +91,7 @@ def query(workspace, args, timeout=None):
     prefix = "repos/codexa-fixture/repair-fixture"
     def raw(rid):
         nightly = rid == 42
-        return {"id": rid, "run_attempt": attempt if nightly else 1, "repository": {"full_name": "codexa-fixture/repair-fixture"},
+        return {"id": rid, "run_attempt": attempt if nightly else 1, "repository": {"full_name": "codexa-fixture/repair-fixture", "id": 501},
             "html_url": f"https://github.com/codexa-fixture/repair-fixture/actions/runs/{rid}", "head_sha": sha,
             "head_branch": "main", "event": "schedule" if nightly else "push", "workflow_id": 7 if nightly else 8,
             "path": ".github/workflows/nightly.yaml" if nightly else ".github/workflows/ci.yaml",

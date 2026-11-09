@@ -105,6 +105,7 @@
         "src/ci_monitor_ops/tests.rs",
         "src/local_ci_history/tests.rs",
         "src/remote_ci_ops/tests.rs",
+        "src/remote_ci_ops/scheduler/clock_tests.rs",
         "src/remote_ci_ops/repair_tests.rs"
       ]
     },

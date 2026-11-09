@@ -17,6 +17,7 @@ from branch_health_provider import PROVIDER_ERRORS, Provider, instant, repositor
 from branch_health_store import Store, require
 from branch_health_references import no_ci, reconcile
 from branch_health_events import observe_events, current_contexts, monitored
+from branch_health_monitor import MonitoringMetadata
 
 
 def now_iso():
@@ -326,6 +327,9 @@ def observe_repository(repository, repo, provider, now, identity=None, configure
         cursor = repo.get("cursor", 0) % max(1, len(names))
         rotated = names[cursor:] + names[:cursor]
         attempted = 0
+        tip_endpoints = [f"repos/{repository}/branches/{quote(name, safe='')}"
+                         for name in rotated[:4] if name not in configured]
+        provider.tip_overviews = provider.acquire(tip_endpoints) if tip_endpoints else {}
         for name in rotated[:4]:
             if time.monotonic() >= min(provider.deadline, provider.quantum):
                 break
@@ -347,6 +351,8 @@ def observe_repository(repository, repo, provider, now, identity=None, configure
                     require(not runs and not checks and not statuses and not previous["failures"] and not retained_event and not any(item.get("runId") or item["state"] == "failed"
                             for item in previous.get("outcomes", {}).values()),
                             "Saved CI=no contradicts observed workflow evidence; reconcile exact setup")
+                    if provider.monitor is not None:
+                        provider.monitor.remember_requirements(name, detail, [])
                     repo["branches"][name] = {**previous, "revision": revision, "state": "not-configured",
                         "configuration": configured[name], "checkedAt": now, "attemptedAt": now, "outcomes": {}, "error": None}
                 else:
@@ -376,6 +382,8 @@ def observe_repository(repository, repo, provider, now, identity=None, configure
 
 
 def attribute_tasks(value, provider, now):
+    # Never settle finite results from a monitoring cache or cached-scope verdict.
+    provider = provider.fresh_reader()
     # A terminal checked result is finite; later external regression cannot rewrite it.
     pending = [(key, task) for key, task in value["tasks"].items() if task.get("result") is None
                and value["repositories"][task["repository"]].get("eligibility", {}).get("state") == "active"]
@@ -416,6 +424,13 @@ def attribute_tasks(value, provider, now):
             if not branch or branch["state"] not in {"passed", "failed"} or branch.get("error"):
                 task["diagnostic"] = "Delivered revision checked result pending/unavailable"
                 continue
+            provider.repository(repository, repo.get("providerId"))
+            require(task.get("base") in provider.protected_branches(repository),
+                    "Finite result base is no longer protected")
+            observed = provider.observe(repository, task["base"], {}, now)
+            branch = branch_result(repository, task["base"], {}, observed, provider, now)
+            require(branch["state"] in {"passed", "failed"} and not branch.get("error"),
+                    "Independent fresh finite result pending/unavailable")
             if provider.includes(repository, task["revision"], branch["revision"]):
                 # A later failure does not prove the old delivered revision failed.
                 if branch["revision"] != task["revision"] and branch["state"] != "passed":
@@ -435,6 +450,7 @@ def attribute_tasks(value, provider, now):
 def snapshot(value, now, error=None):
     repositories = copy.deepcopy(list(value["repositories"].values()))
     for repo in repositories:
+        repo.pop("monitorMetadata", None)  # Private optimization, not wire evidence or admission data.
         repo.setdefault("contexts", {})
         repo.setdefault("eligibility", {"state": "unknown", "checkedAt": now, "references": []})
     eligible = [repo for repo in repositories if repo.get("eligibility", {}).get("state") == "active"]
@@ -456,16 +472,16 @@ def snapshot(value, now, error=None):
                                        + sum(repo.get("eligibility", {}).get("state") == "unknown" for repo in repositories)}}
 
 
-def observe(workspace, *, provider=None, now=None):
+def observe(workspace, *, provider=None, now=None, refresh_metadata=False):
     workspace = Path(workspace).resolve(strict=True)
     now = now or now_iso()
     provider = provider or Provider()
     store = Store(workspace)
     with store.observation():
-        return _observe(store, workspace, provider, now)
+        return _observe(store, workspace, provider, now, refresh_metadata=refresh_metadata)
 
 
-def _observe(store, workspace, provider, now):
+def _observe(store, workspace, provider, now, *, refresh_metadata=False):
     value = store.load()
     if not value.get("seeded"):
         seeded = copy.deepcopy(value)
@@ -483,6 +499,11 @@ def _observe(store, workspace, provider, now):
     original = copy.deepcopy(value)
     reconcile(workspace, value, now, enroll, deadline=provider.deadline - 10)
     names = sorted(name for name, repo in value["repositories"].items() if repo["eligibility"]["state"] == "active")
+    if refresh_metadata:
+        for name in names:
+            # Persist refresh intent for deferred eligible siblings without doing
+            # extra provider work or expanding the four-repository opportunity.
+            value["repositories"][name].pop("monitorMetadata", None)
     cursor = value.get("cursor", 0) % max(1, len(names))
     names = names[cursor:] + names[:cursor]
     attempted = 0
@@ -498,15 +519,28 @@ def _observe(store, workspace, provider, now):
         try:
             provider.begin_repository()
             value["repositories"][name]["attemptedAt"] = now
-            identity = provider.repository(name, value["repositories"][name].get("providerId"))
+            repo = value["repositories"][name]
+            previously_active = original["repositories"].get(name, {}).get("eligibility", {}).get("state") == "active"
+            metadata = MonitoringMetadata.load(repo, now) if previously_active and not refresh_metadata else None
+            provider.monitor = None
+            if metadata is None:
+                repo.pop("monitorMetadata", None)
+                identity = provider.repository(name, repo.get("providerId"))
+            else:
+                identity = (metadata.value["providerId"], metadata.value["repository"])
             canonical = canonical_enrollment(value, name, identity)
             current = canonical
             if canonical not in observed_names:
                 repo = value["repositories"][canonical]
                 configured = no_ci(workspace, repo, deadline=min(provider.quantum, provider.deadline - 10), verified=catalog_checks)
-                # Protection is refreshed before either event discovery/recovery or
-                # tip detail work. Failure retains last-good scope, never guesses.
-                discovered = discover_branches(canonical, repo, provider, now)
+                repo["providerId"] = identity[0]
+                # Positively discovered scope is bounded in time, not rediscovered per poll.
+                if metadata is None:
+                    discovered = discover_branches(canonical, repo, provider, now)
+                    metadata = MonitoringMetadata.create(repo, discovered, now)
+                else:
+                    discovered = set(metadata.value["refs"])
+                provider.monitor = metadata
                 event_first = repo.get("eventFirst", False)
                 if event_first:
                     observe_events(canonical, repo, provider, now, branch_result)
@@ -514,12 +548,24 @@ def _observe(store, workspace, provider, now):
                 if not event_first:
                     observe_events(canonical, repo, provider, now, branch_result)
                 repo["eventFirst"] = not event_first
+                try:
+                    require(not repo.get("error") and not repo.get("eventError")
+                            and not any(row.get("error") for row in current_contexts(repo)),
+                            "Monitoring uncertainty invalidates affected metadata")
+                    if metadata is None:
+                        repo.pop("monitorMetadata", None)
+                    else:
+                        repo["monitorMetadata"] = metadata.persist()
+                except PROVIDER_ERRORS:
+                    repo.pop("monitorMetadata", None)
                 observed_names.add(canonical)
         except PROVIDER_ERRORS as error:
+            value["repositories"][current].pop("monitorMetadata", None)
             unavailable_repository(value["repositories"][current], error)
         attempted += 1
     value["cursor"] = (cursor + attempted) % max(1, len(names))
     provider.work_deadline = provider.deadline
+    provider.monitor = None
     attribute_tasks(value, provider, now)
     for catalog in catalog_checks:
         try:

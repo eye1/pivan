@@ -3,7 +3,7 @@ import copy
 
 import branch_health as health
 from branch_health_store import Store
-from test_branch_health import Github, REPO, enroll, observe, reference, run, workspace
+from test_branch_health import Github, NOW, Provider, REPO, enroll, observe, reference, run, workspace
 from test_branch_health_selection import event
 
 
@@ -197,12 +197,12 @@ def test_protection_removal_restart_reentry_and_refusal_keep_history(workspace):
     assert first["summary"]["attention"] == 1
     github.branches.clear()
     github.calls.clear()
-    removed = observe(workspace, github)
+    removed = health.observe(workspace, provider=Provider(github), now=NOW, refresh_metadata=True)
     assert removed["summary"]["attention"] == 0
     assert removed["repositories"][0]["contexts"] == saved
     assert not any("/actions/workflows/2/runs?" in call for call in github.calls)
     github.error = "HTTP 403 protection unavailable"
-    assert observe(workspace, github)["summary"]["unavailable"] > 0
+    assert health.observe(workspace, provider=Provider(github), now=NOW, refresh_metadata=True)["summary"]["unavailable"] > 0
     github.error = None
     github.branches["main"] = "a" * 40
-    assert observe(workspace, github)["summary"]["attention"] == 1
+    assert health.observe(workspace, provider=Provider(github), now=NOW, refresh_metadata=True)["summary"]["attention"] == 1

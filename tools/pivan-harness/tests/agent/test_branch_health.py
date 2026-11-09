@@ -26,7 +26,7 @@ def workspace(tmp_path):
 def run(sha=SHA, branch="main", conclusion="success", attempt=1, number=10, workflow=2,
         created="2026-11-05T19:00:00Z"):
     return {"id": number, "workflow_id": workflow, "run_attempt": attempt, "head_sha": sha,
-            "head_branch": branch, "event": "push", "repository": {"full_name": REPO},
+            "head_branch": branch, "event": "push", "repository": {"full_name": REPO, "id": 1},
             "html_url": f"https://github.com/{REPO}/actions/runs/{number}",
             "path": f".github/workflows/{workflow}.yml", "name": f"workflow {workflow}",
             "created_at": created, "status": "completed" if conclusion else "in_progress", "conclusion": conclusion}
@@ -386,7 +386,7 @@ def test_unknown_protection_scope_is_unavailable(workspace, problem):
     assert result["summary"]["unavailable"] > 0
 
 
-def test_cold_healthy_manifest_reuses_only_unchanged_terminal_details_and_never_expires_failure(workspace):
+def test_expired_monitor_metadata_refreshes_proof_and_never_expires_failure(workspace):
     enroll(workspace)
     github = Github()
     github.runs[0]["updated_at"] = "2026-11-05T19:05:00Z"
@@ -394,7 +394,7 @@ def test_cold_healthy_manifest_reuses_only_unchanged_terminal_details_and_never_
     github.calls.clear()
     result = health.observe(workspace, provider=Provider(github), now="2026-11-13T20:05:00Z")
     assert row(result)["state"] == "passed"
-    assert not any("/jobs?" in endpoint for endpoint in github.calls)
+    assert any("/jobs?" in endpoint for endpoint in github.calls)  # Metadata TTL expired; refresh independently.
     assert any(endpoint.endswith("/actions/runs/10") for endpoint in github.calls)
     github.calls.clear()
     github.runs[0].update(run_attempt=2, conclusion="failure", updated_at="2026-11-13T20:06:00Z")

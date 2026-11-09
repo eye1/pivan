@@ -107,10 +107,12 @@ def validate_request(request: object) -> tuple[str, Path | None, dict]:
     payload = request["payload"]
     expected = PAYLOAD_KEYS.get(operation, set())
     scoped = operation in ("retention.sweep", "retention.inspect") and isinstance(payload, dict) and set(payload) == expected | {"smokeScope"}
-    if not isinstance(payload, dict) or (set(payload) != expected and not scoped):
+    refresh = (operation == "remote-ci.observe" and isinstance(payload, dict)
+               and set(payload) == {"refreshMetadata"} and type(payload["refreshMetadata"]) is bool)
+    if not isinstance(payload, dict) or (set(payload) != expected and not scoped and not refresh):
         raise ContractError("invalid-request", "Unexpected or missing operation payload fields")
     if any(not isinstance(value, str) or not value or len(value) > (16000 if key == "selection" else 4096)
-           for key, value in payload.items()):
+           for key, value in payload.items() if not (refresh and key == "refreshMetadata")):
         raise ContractError("invalid-request", "Operation identity fields must be bounded nonempty strings")
     if operation == "source-worktree.remove-destructive" and payload["confirmation"] != "discard-worktree":
         raise ContractError("invalid-request", "Explicit discard-worktree confirmation required")
@@ -210,7 +212,8 @@ def execute(operation: str, workspace: Path, payload: dict, parent_stream=None) 
     if operation.startswith("remote-ci."):
         remote = load_domain("agent/rh-kanban-remote-ci.py")
         if operation == "remote-ci.observe":
-            return remote.observe_workspace_result(workspace, allow_merge=False)
+            return remote.observe_workspace_result(workspace, allow_merge=False,
+                                                   refresh_metadata=payload.get("refreshMetadata", False))
         path = Path(payload["taskPath"]).resolve() / "kanban.json"
         if operation == "remote-ci.merge-control":
             return remote.merge_control(path, payload["requestId"], payload["action"], payload["expectedHead"],

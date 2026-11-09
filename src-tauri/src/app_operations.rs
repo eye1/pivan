@@ -23,7 +23,9 @@ pub(crate) enum Operation<'a> {
         origin: &'a str,
     },
     CheckAndRepair,
-    ObserveRemoteCi,
+    ObserveRemoteCi {
+        refresh_metadata: bool,
+    },
     InspectRemoteCiRepair(&'a Value),
     CreateRemoteCiRepair(&'a Value),
     BeginRemoteCiRepair(&'a Value),
@@ -64,7 +66,15 @@ impl Operation<'_> {
                 120,
             ),
             Self::CheckAndRepair => ("workspace.check-and-repair", json!({}), 120),
-            Self::ObserveRemoteCi => ("remote-ci.observe", json!({}), 180),
+            Self::ObserveRemoteCi { refresh_metadata } => (
+                "remote-ci.observe",
+                if *refresh_metadata {
+                    json!({"refreshMetadata": true})
+                } else {
+                    json!({})
+                },
+                180,
+            ),
             Self::InspectRemoteCiRepair(selection) => {
                 ("remote-ci.repair-inspect", (*selection).clone(), 180)
             }
@@ -1062,7 +1072,30 @@ print(json.dumps({'version': 1, 'id': request['id'], 'operation': request['opera
             Operation::CheckAndRepair.contract().0,
             "workspace.check-and-repair"
         );
-        assert_eq!(Operation::ObserveRemoteCi.contract().0, "remote-ci.observe");
+        assert_eq!(
+            Operation::ObserveRemoteCi {
+                refresh_metadata: false
+            }
+            .contract()
+            .0,
+            "remote-ci.observe"
+        );
+        assert_eq!(
+            Operation::ObserveRemoteCi {
+                refresh_metadata: false
+            }
+            .contract()
+            .1,
+            json!({})
+        );
+        assert_eq!(
+            Operation::ObserveRemoteCi {
+                refresh_metadata: true
+            }
+            .contract()
+            .1,
+            json!({"refreshMetadata": true})
+        );
         assert_eq!(Operation::Validate.contract().2, Duration::from_secs(10));
     }
 }

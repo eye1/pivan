@@ -88,7 +88,7 @@ def test_malformed_provider_branch_retains_failure_and_does_not_starve_neighbor(
         if endpoint == f"repos/{REPO}/branches/main":
             return ["unexpected object shape"]
         return github(endpoint)
-    result = health.observe(workspace, provider=Provider(malformed), now=NOW)
+    result = health.observe(workspace, provider=Provider(malformed), now=NOW, refresh_metadata=True)
     assert row(result)["state"] == "unavailable" and row(result)["failures"]
     assert result["summary"]["attention"] == 1
     assert "release/foo" in result["repositories"][0]["branches"]
