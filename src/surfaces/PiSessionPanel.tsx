@@ -148,6 +148,9 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
   const piSessionLabelByCockpitId = useAppSelector(
     (s: RootState) => s.harness.piRpcSessionLabelByCockpitId ?? {},
   );
+  const piSessionLaunchIdentityByCockpitId = useAppSelector(
+    (s: RootState) => s.harness.piRpcSessionLaunchIdentityByCockpitId,
+  );
   const piSessionContextByCockpitId = useAppSelector(
     (s: RootState) => s.harness.piRpcSessionContextByCockpitId ?? {},
   );
@@ -163,6 +166,7 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
                 cockpitSessionId,
                 sessionId,
                 label: piSessionLabelByCockpitId[cockpitSessionId],
+                launchIdentity: piSessionLaunchIdentityByCockpitId?.[cockpitSessionId],
                 context: piSessionContextByCockpitId[cockpitSessionId] ?? null,
               },
             ]
@@ -172,6 +176,7 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
       registeredCockpitSessionIds,
       rpcSessionIdByCockpitId,
       piSessionLabelByCockpitId,
+      piSessionLaunchIdentityByCockpitId,
       piSessionContextByCockpitId,
     ],
   );

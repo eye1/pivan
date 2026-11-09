@@ -198,6 +198,62 @@ describe("stable automatic placement through the real provider", () => {
     expect(f.ids()).toEqual(["b", "c"]);
   });
 
+  it("groups compact registered creators from explicit launch intent, preserving identity through rename and close", async () => {
+    const f = mountShell();
+    act(() => {
+      f.store.dispatch(
+        piRpcSessionRegistered({
+          rpcSessionId: "guided-create-task-compact",
+          cockpitSessionId: 11,
+          label: "Create task · general task",
+          launchIdentity: { role: "creator", epicId: "E0002" },
+        }),
+      );
+      f.store.dispatch(
+        piRpcSessionRegistered({
+          rpcSessionId: "guided-create-task-unknown",
+          cockpitSessionId: 12,
+          label: "Create task · general task",
+        }),
+      );
+    });
+    expect(f.ids()).toEqual([
+      "guided-create-task-compact",
+      "b",
+      "a",
+      "guided-create-task-unknown",
+      "c",
+    ]);
+    expect(
+      f.read().tabs.find((tab) => tab.sessionId === "guided-create-task-compact"),
+    ).toMatchObject({ groupId: "E0002", taskProgressPercent: null });
+    expect(
+      f.read().tabs.find((tab) => tab.sessionId === "guided-create-task-unknown")?.groupId,
+    ).toBeNull();
+    act(() => f.read().selectPiSession("b"));
+    const input = screen.getByTestId("b");
+    fireEvent.change(input, { target: { value: "retained draft" } });
+    act(() =>
+      f.store.dispatch(
+        piRpcSessionLabelChanged({
+          cockpitSessionId: 11,
+          label: "Create task · T0003 · published",
+        }),
+      ),
+    );
+    expect(f.read().effectiveActivePiSessionId).toBe("b");
+    expect(input).toHaveValue("retained draft");
+    expect(f.read().tabs[0]).toMatchObject({
+      sessionId: "guided-create-task-compact",
+      label: "Create task · T0003 · published",
+      groupId: "E0002",
+    });
+    await act(async () => f.read().closePiSession("guided-create-task-compact"));
+    expect(piRpcCloseSession).toHaveBeenCalledWith("guided-create-task-compact");
+    expect(f.store.getState().harness.piRpcSessionLaunchIdentityByCockpitId[11]).toBeUndefined();
+    expect(f.read().effectiveActivePiSessionId).toBe("b");
+  });
+
   it("keeps a pending epic launch's role/epic across registration and cosmetic rename", async () => {
     const f = mountShell();
     let resolveStart!: (id: number) => void;
@@ -210,7 +266,7 @@ describe("stable automatic placement through the real provider", () => {
     let pending: string | null = null;
     act(() => {
       pending = f.read().openPiSession({
-        label: "assistant",
+        label: "Epic assistant",
         launchIdentity: { role: "epic", epicId: "E0002" },
         shellContext: { epicId: "E0002" },
       });

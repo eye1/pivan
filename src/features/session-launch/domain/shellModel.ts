@@ -1,3 +1,6 @@
+import type { PiSessionLaunchIdentity } from "../../../shared/piSessionIdentity";
+export type { PiSessionLaunchIdentity } from "../../../shared/piSessionIdentity";
+
 export interface PiSessionTabInfo {
   sessionId: string;
   cockpitSessionId: number | null;
@@ -43,6 +46,7 @@ export interface RegisteredPiSessionTab {
   sessionId: string;
   cockpitSessionId: number;
   label?: string | null;
+  launchIdentity?: PiSessionLaunchIdentity;
   context?: { taskPath?: string | null } | null;
 }
 
@@ -81,11 +85,13 @@ export function mergePiSessionTabs(
       registered.cockpitSessionId,
       registered.label,
     ),
+    ...(registered.launchIdentity ? { launchIdentity: registered.launchIdentity } : {}),
   }));
   for (const localTab of localTabs) {
     const existingIndex = next.findIndex((tab) => tab.sessionId === localTab.sessionId);
     if (existingIndex >= 0) {
       next[existingIndex] = {
+        ...next[existingIndex],
         ...localTab,
         cockpitSessionId: next[existingIndex].cockpitSessionId,
         // Registered labels project confirmed Pi facts, including background renames.
@@ -108,11 +114,6 @@ function reconcilePiSessionOrder(order: string[], currentIds: string[]): string[
   return next.length === order.length && next.every((id, index) => id === order[index])
     ? order
     : next;
-}
-
-export interface PiSessionLaunchIdentity {
-  role: "epic" | "creator" | "task" | "other";
-  epicId?: string | null;
 }
 
 interface SessionSemanticIdentity extends PiSessionLaunchIdentity {

@@ -233,8 +233,8 @@ export function useEditorPiSessionLaunchActions({
       if (mode === "epic-assistant" && epic && initialPrompt) {
         startOrdinaryPiSession({
           overrides,
-          label: buildEpicAssistantPiSessionLabel(epic),
-          sessionName: buildEpicAssistantPiSessionName(epic),
+          label: buildEpicAssistantPiSessionLabel(),
+          sessionName: buildEpicAssistantPiSessionName(),
           initialPrompt,
           shellContext: buildEpicPiRpcShellContext(epic),
           launchIdentity: { role: "epic", epicId: epic.id },

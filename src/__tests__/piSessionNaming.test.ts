@@ -13,8 +13,8 @@ let name: string;
 let file: string;
 let sid: string;
 const project = vi.fn();
-const initial = "Create task · Feature · E0005";
-const target = createdTaskSessionName("E0005", "T0871", "task-created-event-session-naming");
+const initial = "Create task · general task";
+const target = createdTaskSessionName("T0871", "task-created-event-session-naming");
 beforeEach(() => {
   vi.clearAllMocks();
   sid = crypto.randomUUID();
@@ -36,9 +36,7 @@ function writes() {
 describe("created-task naming transaction", () => {
   it("formats canonical long/unicode slugs without slicing ticket identity", () => {
     const slug = "é🧭".repeat(100);
-    expect(createdTaskSessionName("E0005", "T0999", slug)).toBe(
-      `Create task · E0005/T0999 · ${slug}`,
-    );
+    expect(createdTaskSessionName("T0999", slug)).toBe(`Create task · T0999 · ${slug}`);
   });
   it("persists, confirms and projects; identical target is write-idempotent and later publication replaces it", async () => {
     await rememberAutomaticSessionName(sid, initial);
@@ -47,7 +45,7 @@ describe("created-task naming transaction", () => {
     expect(project).toHaveBeenLastCalledWith(target);
     await rename();
     expect(writes()).toHaveLength(1);
-    const later = createdTaskSessionName("E0005", "T0872", "later");
+    const later = createdTaskSessionName("T0872", "later");
     await renameCreatedTaskSession(sid, later, () => true, project);
     expect(name).toBe(later);
     expect(writes()).toHaveLength(2);

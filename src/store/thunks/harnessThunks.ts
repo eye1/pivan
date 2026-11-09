@@ -327,7 +327,7 @@ const processTaskCreatedReceipt = createAsyncThunk<
       if (!match) return;
       await renameCreatedTaskSession(
         rpcSessionId,
-        createdTaskSessionName(match.epic.id, task.id, task.slug),
+        createdTaskSessionName(task.id, task.slug),
         () => {
           const latest = getState() as RootState;
           return (

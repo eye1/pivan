@@ -3,6 +3,7 @@ import type { AgentStatus } from "../../types";
 import type { PiRpcDiffPayload } from "../../types/piRpcDiff";
 import type { SessionActivity } from "../../shared/cockpitFacts";
 import { applySessionActivityEvent } from "../../shared/cockpitActivity";
+import type { PiSessionLaunchIdentity } from "../../shared/piSessionIdentity";
 
 // Harness slice — owns agent activity state, session statuses, and the
 // active/live Pi cockpit session IDs.
@@ -32,6 +33,8 @@ interface HarnessState {
   piRpcSessionIdByCockpitId: Record<number, string>;
   /** Optional display labels for Pi RPC tabs keyed by numeric cockpit session ID. */
   piRpcSessionLabelByCockpitId: Record<number, string>;
+  /** Transient launch intent for registered sessions; never inferred from compact names. */
+  piRpcSessionLaunchIdentityByCockpitId: Record<number, PiSessionLaunchIdentity>;
   /** Explicit Kanban task context keyed by numeric cockpit session ID. */
   piRpcSessionContextByCockpitId: Record<number, PiRpcSessionContext>;
 }
@@ -43,6 +46,7 @@ const initialState: HarnessState = {
   piRpcSessionIds: [],
   piRpcSessionIdByCockpitId: {},
   piRpcSessionLabelByCockpitId: {},
+  piRpcSessionLaunchIdentityByCockpitId: {},
   piRpcSessionContextByCockpitId: {},
 };
 
@@ -134,6 +138,7 @@ export const harnessSlice = createSlice({
             cockpitSessionId: number;
             rpcSessionId: string;
             label?: string | null;
+            launchIdentity?: PiSessionLaunchIdentity;
             context?: PiRpcSessionContextInput | null;
           }
       >,
@@ -146,10 +151,18 @@ export const harnessSlice = createSlice({
         state.piRpcSessionIds.push(cockpitSessionId);
       }
       if (typeof action.payload !== "number") {
+        if (state.piRpcSessionIdByCockpitId[cockpitSessionId] !== action.payload.rpcSessionId) {
+          delete state.piRpcSessionLaunchIdentityByCockpitId?.[cockpitSessionId];
+        }
         state.piRpcSessionIdByCockpitId[cockpitSessionId] = action.payload.rpcSessionId;
         const label = action.payload.label?.trim();
         if (label) {
           state.piRpcSessionLabelByCockpitId[cockpitSessionId] = label;
+        }
+        if (action.payload.launchIdentity) {
+          state.piRpcSessionLaunchIdentityByCockpitId ??= {};
+          state.piRpcSessionLaunchIdentityByCockpitId[cockpitSessionId] =
+            action.payload.launchIdentity;
         }
         const context = action.payload.context;
         if (context?.taskPath && context.taskId && context.taskSlug) {
@@ -182,6 +195,7 @@ export const harnessSlice = createSlice({
       state.piRpcSessionIds = state.piRpcSessionIds.filter((id) => id !== sid);
       delete state.piRpcSessionIdByCockpitId[sid];
       delete state.piRpcSessionLabelByCockpitId[sid];
+      delete state.piRpcSessionLaunchIdentityByCockpitId?.[sid];
       delete state.piRpcSessionContextByCockpitId[sid];
       if (state.liveCockpitSessionId === sid) {
         state.liveCockpitSessionId = null;
