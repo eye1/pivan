@@ -1,9 +1,10 @@
 """Incident regressions through the real reconciler/provider/store."""
 import copy
+import pytest
 
 import branch_health as health
 from branch_health_store import Store
-from test_branch_health import Github, NOW, Provider, REPO, enroll, observe, reference, run, workspace
+from test_branch_health import Github, NOW, Provider, REPO, enroll, observe, reference, row, run, workspace
 from test_branch_health_selection import event
 
 
@@ -32,7 +33,7 @@ def test_initial_incomplete_selection_keeps_observed_success_without_claiming_co
     for number in range(2, 270):
         reference(workspace, number=number, state="✅ Done")
     first = observe(workspace, Github())
-    assert first["repositories"][0]["branches"]["main"]["state"] == "passed"
+    assert row(first)['state'] == 'passed'
     assert first["summary"]["unavailable"] > 0  # Other repositories may still be unread.
     second = observe(workspace, Github())
     assert second["summary"]["unavailable"] == 0
@@ -49,22 +50,24 @@ def test_protected_only_filters_before_detail_and_keeps_release_and_schedule(wor
     result = observe(workspace, github)
     assert result["summary"]["attention"] == 0
     assert result["summary"]["unavailable"] == 0
-    assert len(result["repositories"][0]["contexts"]) == 1
+    assert len(result['repositories'][0]['contexts']) == 2
     assert not any(f"/actions/runs/{item['id']}/" in call for item in excluded for call in github.calls)
     assert not any("/pulls/" in call for call in github.calls)
 
 
-def test_excluded_flood_never_occupies_protected_event_discovery(workspace):
+@pytest.mark.parametrize('pr_count', [102, 500])
+def test_excluded_flood_pages_or_refuses_honestly_without_wrong_scope_green(workspace, pr_count):
     enroll(workspace)
     github = Github()
     github.runs += [event(number=12)]
     github.runs += [run(branch=f"feature/{number}", number=1000 + number, conclusion="failure") for number in range(1500)]
-    github.runs += [event("pull_request_target", number=3000 + number, branch="main", conclusion="failure") for number in range(500)]
+    github.runs += [event("pull_request_target", number=3000 + number, branch="main", conclusion="failure") for number in range(pr_count)]
     result = observe(workspace, github)
-    assert result["summary"]["attention"] == result["summary"]["unavailable"] == 0
-    assert len(result["repositories"][0]["contexts"]) == 1
-    queries = [call for call in github.calls if "/actions/runs?" in call]
-    assert all("branch=" in call and "event=" in call for call in queries)
+    assert result['summary']['attention'] == 0
+    assert (result['summary']['unavailable'] > 0) == (pr_count == 500)
+    assert len(result['repositories'][0]['contexts']) == (0 if pr_count == 500 else 1)
+    queries = [call for call in github.calls if '/actions/workflows/2/runs?' in call]
+    assert queries and all('branch=' in call and 'event=' not in call for call in queries)
     assert not any("pull_request" in call or "branch=feature" in call for call in github.calls)
     assert not any(f"/actions/runs/{number}/" in call for number in range(1000, 3500) for call in github.calls)
 
@@ -87,8 +90,8 @@ def test_legacy_feature_failures_preserved_without_current_debt_or_recovery(work
     assert result["summary"]["attention"] == result["summary"]["unavailable"] == 0
     assert Store(workspace).load()["repositories"][REPO]["contexts"][key] == legacy
     assert not any("branch=feature" in call for call in github.calls)
-    github.runs = [run(conclusion="failure")]
-    assert observe(workspace, github)["summary"]["attention"] == 1
+    github.runs = [run(conclusion='failure',attempt=2)]
+    assert observe(workspace,github)['summary']['attention'] == 1
 
 
 def test_catalog_validation_scales_with_distinct_trusted_scope_not_reference_count(workspace, monkeypatch):
@@ -144,7 +147,8 @@ def test_slow_local_catalog_and_provider_yield_before_native_cap(workspace, monk
         remaining = kwargs["deadline"] - clock[0]
         clock[0] += min(9, max(0, remaining))
         return original(*args, **kwargs)
-    monkeypatch.setattr(catalogs, "git", slow)
+    import branch_health_references
+    monkeypatch.setattr(branch_health_references, 'git', slow)
     github = Github()
     def provider_read(endpoint):
         clock[0] += 9
@@ -156,7 +160,7 @@ def test_slow_local_catalog_and_provider_yield_before_native_cap(workspace, monk
     assert Store(workspace).load()["generation"] > 0
 
 
-def test_no_ci_cannot_mask_retained_protected_event_or_catalog_change(workspace):
+def test_no_ci_never_borrows_historical_failure_debt_when_current_acquisition_is_empty(workspace):
     from branch_health_provider import Provider
     from test_branch_health_selection import save_no_ci
     task = reference(workspace)
@@ -166,23 +170,27 @@ def test_no_ci_cannot_mask_retained_protected_event_or_catalog_change(workspace)
     save_no_ci(workspace, task)
     github.runs = []
     retained = observe(workspace, github)
-    assert retained["summary"]["attention"] == 1
-    assert retained["summary"]["notConfigured"] == 0
-    assert "contradicts" in retained["repositories"][0]["branches"]["main"]["error"]
+    assert retained['summary']['attention'] == 0
+    assert retained['summary']['notConfigured'] == 1
+    assert retained['repositories'][0]['contexts'] == {}
 
 
 def test_catalog_changed_during_provider_work_cannot_establish_omission(workspace):
     from branch_health_provider import Provider
     from test_branch_health_selection import save_no_ci
+    from test_branch_health_latest import LatestGithub
     task = reference(workspace)
     save_no_ci(workspace, task)
-    github = Github()
+    github = LatestGithub()
     github.runs = []
+    mutations = []
     def changed(endpoint):
-        if "/branches/main" in endpoint:
-            (task.parent / "repos.md").write_text("unreviewed replacement")
+        if '/actions/workflows/2/runs?' in endpoint:
+            mutations.append(endpoint)
+            (task.parent / 'repos.md').write_text('unreviewed replacement')
         return github(endpoint)
     result = health.observe(workspace, provider=Provider(changed), now="2026-11-05T20:00:00Z")
+    assert len(mutations) == 1  # Fault injection actually crossed the current read.
     assert result["summary"]["notConfigured"] == 0
     assert result["summary"]["unavailable"] > 0
     assert "checkedAt" not in result["repositories"][0]["branches"]["main"]
@@ -199,7 +207,8 @@ def test_protection_removal_restart_reentry_and_refusal_keep_history(workspace):
     github.calls.clear()
     removed = health.observe(workspace, provider=Provider(github), now=NOW, refresh_metadata=True)
     assert removed["summary"]["attention"] == 0
-    assert removed["repositories"][0]["contexts"] == saved
+    assert saved and removed['repositories'][0]['contexts'] == {}
+    assert Store(workspace).load()['repositories'][REPO]['contexts'] == {}
     assert not any("/actions/workflows/2/runs?" in call for call in github.calls)
     github.error = "HTTP 403 protection unavailable"
     assert health.observe(workspace, provider=Provider(github), now=NOW, refresh_metadata=True)["summary"]["unavailable"] > 0

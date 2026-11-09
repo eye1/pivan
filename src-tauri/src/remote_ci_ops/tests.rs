@@ -40,6 +40,126 @@ fn source_fixture_mode(mode: Option<&str>) -> tempfile::TempDir {
 }
 
 #[test]
+fn native_latest_helpers_preserve_originals_and_stop_automatic_certification() {
+    let root = source_fixture_mode(Some("--incremental-monitor"));
+    let packet = root
+        .path()
+        .join("epics/E0007-fixture/T0280-incident/kanban.json");
+    let original_packet = std::fs::read(&packet).unwrap();
+    let state_path = root.path().join(".git/pivan-branch-health/state.json");
+    let original: Value = serde_json::from_slice(&std::fs::read(&state_path).unwrap()).unwrap();
+    let observe = |refresh| match query_remote_ci_monitor_observation_cancellable(
+        request(root.path()),
+        None,
+        refresh,
+    ) {
+        RemoteCiMonitorObservation::Snapshot(snapshot) => snapshot,
+        _ => panic!("isolated latest observation suppressed"),
+    };
+    for _ in 0..10 {
+        observe(false);
+    }
+    let selected = |snapshot: &RemoteCiMonitorSnapshot, reference: &str| {
+        snapshot.raw["repositories"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|repo| repo["repository"] == "codexa-bh/ai-garmin-trainer")
+            .unwrap()["contexts"]
+            .as_object()
+            .unwrap()
+            .values()
+            .find(|row| row["context"]["workflowId"] == 2 && row["context"]["ref"] == reference)
+            .unwrap()
+            .clone()
+    };
+    for _ in 0..3 {
+        let snapshot = observe(false);
+        assert_eq!(selected(&snapshot, "main")["state"], "passed");
+        assert!(snapshot.raw["repositories"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|repo| repo.get("latestResults").is_none()));
+    }
+    std::fs::write(root.path().join("provider-main-state"), "new-run").unwrap();
+    let mut changed = Value::Null;
+    for _ in 0..3 {
+        changed = selected(&observe(false), "main");
+    }
+    assert_eq!(changed["outcomes"]["workflow:2"]["runId"], 42084929394_u64);
+    let mut checked = Value::Null;
+    for (index, scenario, expected) in [
+        (1, "failure", "failed"),
+        (2, "recovery-pending", "pending"),
+        (3, "unavailable", "unavailable"),
+        (4, "recovery-passed", "passed"),
+    ] {
+        std::fs::write(
+            root.path().join("provider-time"),
+            format!("2026-11-05T20:0{index}:00Z"),
+        )
+        .unwrap();
+        std::fs::write(root.path().join("provider-state"), scenario).unwrap();
+        let mut row = Value::Null;
+        for _ in 0..3 {
+            row = selected(&observe(false), "release/foo");
+        }
+        assert_eq!(row["state"], expected, "{scenario}: {row}");
+        if expected == "unavailable" {
+            assert_eq!(row["checkedAt"], checked);
+        } else {
+            checked = row["checkedAt"].clone();
+        }
+        if expected == "pending" {
+            assert_eq!(row["failures"], serde_json::json!({}));
+        }
+    }
+    let final_state: Value = serde_json::from_slice(&std::fs::read(&state_path).unwrap()).unwrap();
+    assert_eq!(final_state["tasks"], original["tasks"]);
+    assert!(final_state["tasks"].as_object().unwrap().len() >= 2);
+    let name = "codexa-bh/ai-garmin-trainer";
+    assert_eq!(
+        final_state["repositories"][name]["contexts"],
+        original["repositories"][name]["contexts"]
+    );
+    assert_eq!(std::fs::read(&packet).unwrap(), original_packet);
+    let records: Vec<Value> =
+        std::fs::read_to_string(root.path().join("provider-observations.jsonl"))
+            .unwrap()
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+    assert!(records
+        .windows(2)
+        .all(|pair| pair[0]["pid"] != pair[1]["pid"]));
+    for record in &records[10..13] {
+        for endpoint in record["endpoints"].as_array().unwrap() {
+            let endpoint = endpoint.as_str().unwrap();
+            assert!(
+                ![
+                    "/compare/",
+                    "/jobs?",
+                    "/check-runs?",
+                    "/statuses?",
+                    "created=",
+                    "event=",
+                    "/pulls/",
+                    "/branches?",
+                    "/actions/workflows?",
+                    "/contents/"
+                ]
+                .iter()
+                .any(|part| endpoint.contains(part)),
+                "{endpoint}"
+            );
+        }
+    }
+    observe(true);
+    assert_eq!(std::fs::read(&packet).unwrap(), original_packet);
+}
+
+#[test]
 fn native_source_branch_health_keeps_incident_history_and_actual_failure_across_restart() {
     let root = source_fixture(false);
     let task = root
@@ -58,23 +178,24 @@ fn native_source_branch_health_keeps_incident_history_and_actual_failure_across_
     assert_eq!(first.raw["summary"]["branches"], 2);
     assert_eq!(first.raw["summary"]["attention"], 1);
     assert_eq!(
-        first.raw["repositories"][0]["branches"]["main"]["state"],
+        latest_workflow_row(&first.raw["repositories"][0], "main", 2)["state"],
         "passed"
     );
     // Legacy count slots cannot be reinterpreted as branch/task totals.
     assert_eq!((first.active, first.failed, first.resolved), (0, 0, 0));
     for (scenario, expected, attention) in [
-        ("pending", "pending", 1),
-        ("unavailable", "unavailable", 1),
+        ("pending", "pending", 0),
+        ("unavailable", "unavailable", 0),
         ("recovered", "passed", 0),
     ] {
         std::fs::write(root.path().join("provider-state"), scenario).unwrap();
         let next = observe();
-        let branch = &next.raw["repositories"][0]["branches"]["release/foo"];
+        let branch = latest_workflow_row(&next.raw["repositories"][0], "release/foo", 2);
         assert_eq!(branch["state"], expected);
         assert_eq!(next.raw["summary"]["attention"], attention);
         if scenario == "pending" {
-            assert_eq!(branch["recoveryPending"], true);
+            assert_eq!(branch["recoveryPending"], false);
+            assert_eq!(branch["failures"], serde_json::json!({}));
         }
         assert_eq!(std::fs::read(&task).unwrap(), original);
     }
@@ -90,8 +211,10 @@ fn native_task_selection_events_and_na_validate_the_actual_source_helper_wire() 
     let root = source_fixture(true);
     let first = query_remote_ci_monitor_snapshot(request(root.path()));
     assert_eq!(first.state, "failed", "{first:?}");
-    assert_eq!(first.raw["summary"]["activeRepositories"], 3);
-    assert_eq!(first.raw["summary"]["attention"], 3);
+    assert_eq!(first.raw["summary"]["activeRepositories"], 2);
+    // Equal-created runs use the fixture's per-workflow run_number: passed push
+    // wins main; older schedule/manual red is no longer separate current debt.
+    assert_eq!(first.raw["summary"]["attention"], 1);
     let repos = first.raw["repositories"].as_array().unwrap();
     let archival = repos
         .iter()
@@ -142,10 +265,15 @@ fn native_current_report_isolates_invalid_selection_and_preserves_large_history(
         .iter()
         .find(|repo| repo["repository"] == "codexa-bh/ai-garmin-trainer")
         .unwrap();
+    let saved: Value = serde_json::from_slice(&std::fs::read(&state_path).unwrap()).unwrap();
     for (key, value) in contexts.as_object().unwrap() {
-        assert_eq!(&source["contexts"][key], value);
+        assert_eq!(
+            &saved["repositories"]["codexa-bh/ai-garmin-trainer"]["contexts"][key],
+            value
+        );
+        assert!(source["contexts"].get(key).is_none());
     }
-    assert_eq!(source["branches"]["main"]["state"], "passed");
+    assert_eq!(latest_workflow_row(source, "main", 2)["state"], "passed");
 }
 
 #[test]
@@ -179,6 +307,15 @@ fn native_combined_correction_excludes_seven_legacy_failures_and_preserves_one_r
     for id in 700..707 {
         assert!(!reads.contains(&format!("/actions/runs/{id}/")));
     }
+}
+
+fn latest_workflow_row<'a>(repo: &'a Value, reference: &str, workflow: u64) -> &'a Value {
+    repo["contexts"]
+        .as_object()
+        .unwrap()
+        .values()
+        .find(|row| row["context"]["ref"] == reference && row["context"]["workflowId"] == workflow)
+        .unwrap()
 }
 
 fn command_result(success: bool, stdout: &str, stderr: &str) -> RemoteCiCommandResult {
@@ -355,21 +492,23 @@ fn native_historical_helpers_reuse_recovered_and_unresolved_details() {
             .iter()
             .find(|repo| repo["repository"] == "codexa-bh/ai-garmin-trainer")
             .unwrap();
-        let branch = &repo["branches"]["main"];
+        let branch = latest_workflow_row(repo, "main", 6);
         assert_eq!(branch["failures"]["workflow:6"]["runId"], 81);
-        assert!(branch["history"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|item| item["runId"] == 80 && item["disposition"] == "recovered"));
+        assert_eq!(
+            latest_workflow_row(repo, "main", 2)["outcomes"]["workflow:2"]["runId"],
+            201_u64
+        );
+        assert_eq!(branch["history"], serde_json::json!([]));
     }
     let warm = records();
     assert!(warm.windows(2).all(|pair| pair[0]["pid"] != pair[1]["pid"]));
     for record in &warm[start..] {
         let endpoints = record["endpoints"].as_array().unwrap();
-        assert!(endpoints
-            .iter()
-            .any(|endpoint| endpoint.as_str().unwrap().contains("/actions/runs?")));
+        assert!(endpoints.iter().any(|endpoint| endpoint
+            .as_str()
+            .unwrap()
+            .contains("/actions/workflows/")
+            && endpoint.as_str().unwrap().contains("/runs?")));
         assert!(
             endpoints.iter().all(|endpoint| {
                 let endpoint = endpoint.as_str().unwrap();
@@ -379,19 +518,26 @@ fn native_historical_helpers_reuse_recovered_and_unresolved_details() {
         );
     }
     std::fs::write(root.path().join("provider-main-state"), "historical-rerun").unwrap();
+    let mut latest_attempt_seen = false;
     for _ in 0..3 {
-        observe(false);
-    }
-    assert!(records()[warm.len()..]
-        .iter()
-        .any(|record| record["endpoints"]
+        let snapshot = observe(false);
+        let repo = snapshot.raw["repositories"]
             .as_array()
             .unwrap()
             .iter()
-            .any(|endpoint| endpoint
-                .as_str()
-                .unwrap()
-                .contains("/runs/81/attempts/2/jobs?"))));
+            .find(|repo| repo["repository"] == "codexa-bh/ai-garmin-trainer")
+            .unwrap();
+        latest_attempt_seen |=
+            latest_workflow_row(repo, "main", 6)["outcomes"]["workflow:6"]["attempt"] == 2;
+    }
+    assert!(latest_attempt_seen);
+    assert!(records()[warm.len()..]
+        .iter()
+        .all(|record| record["endpoints"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|endpoint| !endpoint.as_str().unwrap().contains("/jobs?"))));
     observe(true);
     assert!(records().last().unwrap()["endpoints"]
         .as_array()
@@ -479,14 +625,14 @@ fn native_incremental_helpers_reuse_scope_refresh_and_preserve_ordered_failure()
         .any(|endpoint| endpoint.as_str().unwrap().contains("/branches?")));
 
     for (main_state, expected_id, expected_attempt) in [
-        ("rerun", 42084929393_u64, 2),
+        ("rerun", 201_u64, 1), // An obsolete run's rerun cannot replace a later-created execution.
         ("new-run", 42084929394_u64, 1),
     ] {
         std::fs::write(root.path().join("provider-main-state"), main_state).unwrap();
         let mut seen = false;
         for _ in 0..3 {
             let repo = trainer(&observe(false));
-            let result = &repo["branches"]["main"]["outcomes"]["workflow:2"];
+            let result = &latest_workflow_row(&repo, "main", 2)["outcomes"]["workflow:2"];
             if result["runId"] == expected_id && result["attempt"] == expected_attempt {
                 seen = true;
                 break;
@@ -507,7 +653,7 @@ fn native_incremental_helpers_reuse_scope_refresh_and_preserve_ordered_failure()
         let mut seen = false;
         for _ in 0..3 {
             let repo = trainer(&observe(false));
-            let branch = &repo["branches"]["release/foo"];
+            let branch = latest_workflow_row(&repo, "release/foo", 2);
             if repo["attemptedAt"] != when || branch["state"] != state {
                 continue;
             }
@@ -516,19 +662,13 @@ fn native_incremental_helpers_reuse_scope_refresh_and_preserve_ordered_failure()
             } else {
                 checked = branch["checkedAt"].clone();
             }
-            if state == "pending" {
-                assert_eq!(branch["recoveryPending"], true);
-            }
-            if state != "passed" {
+            assert_eq!(branch["recoveryPending"], false);
+            if state == "failed" {
                 assert!(!branch["failures"].as_object().unwrap().is_empty());
             } else {
                 assert!(branch["failures"].as_object().unwrap().is_empty());
-                assert!(branch["history"]
-                    .as_array()
-                    .unwrap()
-                    .iter()
-                    .any(|item| item["state"] == "failed"));
             }
+            assert_eq!(branch["history"], serde_json::json!([]));
             seen = true;
             break;
         }

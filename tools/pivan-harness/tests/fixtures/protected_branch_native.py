@@ -305,7 +305,8 @@ class Github:
 
     def jobs(self, item):
         return [{"id": item["id"] * 10 + index, "run_id": item["id"], "head_sha": item["head_sha"],
-                 "run_attempt": item["run_attempt"], "name": name, "status": item["status"],
+                 "run_attempt": item["run_attempt"], "head_branch": item['head_branch'],
+                 "workflow_name": item['name'], "name": name, "status": item["status"],
                  "conclusion": item["conclusion"], "html_url": item["html_url"] + f"/job/{item['id'] * 10 + index}"}
                 for index, name in enumerate(self.job_names())]
 
@@ -330,7 +331,7 @@ class Github:
             try:
                 if refused and refused.startswith("manifest:"):
                     target = refused.partition(":")[2]
-                    if endpoint.startswith(f"repos/{target}/actions/runs?") and "head_sha=" in endpoint:
+                    if endpoint.startswith(f"repos/{target}/actions/workflows/") and '/runs?' in endpoint:
                         raise ValueError("synthetic partial current manifest refusal")
                 elif refused and endpoint.startswith(f"repos/{refused}/rules/branches/main?"):
                     raise ValueError("synthetic partial overview permission refusal")
@@ -357,6 +358,8 @@ class Github:
                 elif isinstance(item, dict):
                     if isinstance(item.get('repository'), dict):
                         item['repository']['id'] = provider_id
+                    if isinstance(item.get('head_repository'), dict):
+                        item['head_repository']['id'] = provider_id
                     pending.extend(item.values())
             return result
         if self.task_scoped and endpoint.startswith("repos/example/"):
@@ -373,6 +376,10 @@ class Github:
             if "/branches/main" in endpoint:
                 return {"name": "main", "protected": True, "commit": {"sha": REVISION},
                         "protection": {"required_status_checks": {"contexts": [], "checks": []}}}
+            if '/actions/workflows?' in endpoint:
+                return {'total_count': 0, 'workflows': []}
+            if '/contents/.github/workflows?' in endpoint:
+                return []
             if "/actions/runs?" in endpoint:
                 return {"total_count": 0, "workflow_runs": []}
             if "/check-runs?" in endpoint:
@@ -396,9 +403,20 @@ class Github:
                     "protection": {"required_status_checks": {"contexts": [], "checks": checks}}}
         if "/rules/branches/" in endpoint:
             return []
+        if '/actions/workflows?' in endpoint or '/contents/.github/workflows?' in endpoint:
+            definitions = {}
+            for item in self.events():
+                workflow = item['workflow_id']
+                definitions[workflow] = {'id': workflow,
+                    'name': self.run('main')['name'] if workflow == 2 else 'Nightly macOS Validation' if workflow == 3 and self.main_state == 'mixed-verdicts' else f'Report {workflow}',
+                    'path': '.github/workflows/ci.yml' if workflow == 2 else f'.github/workflows/report-{workflow}.yml', 'state': 'active'}
+            if '/contents/' in endpoint:
+                return [{'path': row['path'], 'type': 'file'} for row in definitions.values()]
+            return {'total_count': len(definitions), 'workflows': list(definitions.values())}
         if "/actions/workflows/" in endpoint and "/runs?" not in endpoint:
             workflow = int(endpoint.split("/actions/workflows/")[1])
-            return {"id": workflow, "path": ".github/workflows/ci.yml" if workflow == 2 else f".github/workflows/report-{workflow}.yml", "state": "active"}
+            return {"id": workflow, "name": self.run('main')['name'] if workflow == 2 else 'Nightly macOS Validation' if workflow == 3 and self.main_state == 'mixed-verdicts' else f'Report {workflow}',
+                    "path": ".github/workflows/ci.yml" if workflow == 2 else f".github/workflows/report-{workflow}.yml", "state": "active"}
         if "/actions/runs?" in endpoint or "/runs?" in endpoint:
             query = parse_qs(urlsplit(endpoint).query)
             rows = [item for item in self.events() if
@@ -408,8 +426,15 @@ class Github:
             if "/actions/workflows/" in endpoint:
                 workflow = int(endpoint.split("/actions/workflows/")[1].split("/")[0])
                 rows = [item for item in rows if item["workflow_id"] == workflow]
-            page = int(query.get("page", [1])[0])
-            return {"total_count": len(rows), "workflow_runs": rows[(page - 1) * 100:page * 100]}
+            from branch_health_provider import instant
+            for item in rows:
+                item['head_repository'] = copy.deepcopy(item['repository'])
+                item['run_number'] = int(instant(item['created_at'])) * 10000 + item['id'] % 10000
+            rows.sort(key=lambda item: (item['created_at'], item['run_number']), reverse=True)
+            if self.coverage and query.get('branch') == ['release/foo'] and '/actions/workflows/' in endpoint:
+                raise ValueError('Synthetic latest protected manifest refused')
+            page = int(query.get("page", [1])[0]); size = int(query.get('per_page', [100])[0])
+            return {"total_count": len(rows), "workflow_runs": rows[(page - 1) * size:page * size]}
         if "/actions/runs/" in endpoint:
             number = int(endpoint.split("/actions/runs/")[1].split("/")[0])
             item = next(item for item in self.events() if item["id"] == number)
@@ -463,12 +488,25 @@ def main():
         providers.append(github)
         return Provider(github, batch_query=github.batch)
     branch_health.Provider = provider
+    assert request['operation'] not in {'remote-ci.repair-create', 'remote-ci.repair-start'}, 'This fixture permits inspection/Cancel only, never repair publication/Start'
+    actual_load = app_interface.load_domain
+    def load(relative):
+        module = actual_load(relative)
+        if relative == 'agent/remote_ci_repair_tasks.py':
+            github = Github(scenario, (root / 'task-scoped-fixture').exists(),
+                            (root / 'correction-fixture').exists(), (root / 'current-report-fixture').exists())
+            def inspect_query(args):
+                assert len(args) == 2 and args[0] == 'api', 'Inspection fixture accepts read-only API only'
+                return github(args[1])
+            module.query_provider = lambda: inspect_query
+        return module
+    app_interface.load_domain = load
     branch_health.now_iso = lambda: (root / "provider-time").read_text().strip() if (root / "provider-time").exists() else NOW
     with (root / "native-calls.jsonl").open("a") as stream:
         stream.write(json.dumps(request["operation"]) + "\n")
     # Observe actual helper-process boundaries and existing owners, not a hand-built snapshot.
     phases = {}
-    for name in ('reconcile', 'no_ci', 'discover_branches', 'observe_repository', 'observe_events', 'attribute_tasks'):
+    for name in ('reconcile', 'no_ci', 'observe_latest_repository'):
         original = getattr(branch_health, name)
         def timed(*args, _fn=original, _name=name, **kwargs):
             started = time.monotonic()
@@ -480,7 +518,7 @@ def main():
     started = time.monotonic()
     response = app_interface.respond(request, 'source-fixture')
     endpoints = [endpoint for github in providers for endpoint in github.reads]
-    modules = ('branch_health.py', 'branch_health_provider.py', 'branch_health_monitor.py', 'branch_health_events.py')
+    modules = ('branch_health.py', 'branch_health_provider.py', 'branch_health_monitor.py', 'branch_health_events.py', 'branch_health_latest.py', 'branch_health_references.py')
     record = {'pid': os.getpid(), 'requestId': request['id'], 'operation': request['operation'], 'payload': request['payload'],
               'source': str(Path(branch_health.__file__).resolve()), 'seconds': time.monotonic() - started,
               'hashes': {name: hashlib.sha256((HARNESS / 'runtime/agent' / name).read_bytes()).hexdigest() for name in modules},

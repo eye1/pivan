@@ -6,11 +6,12 @@ import os
 from pathlib import Path
 import re
 import stat
+import subprocess
 import time
 
 from branch_health_provider import instant, repository_name
 from branch_health_store import require
-from repo_ci_expectations import FENCE, Snapshot, parse
+from repo_ci_expectations import FENCE, LIMIT, Snapshot, git, parse
 from task_closure import status
 
 OPEN = {"🟡 Not started", "🟡 In progress", "🔴 Blocked", "🔵 Proposed"}
@@ -231,7 +232,100 @@ def reconcile(workspace, value, now, enroll, *, deadline=None):
     value["referenceDiagnostics"] = diagnostics
 
 
-def no_ci(workspace, repo, *, deadline=None, verified=None):
+class MonitorCatalog:
+    """One observation's equivalent primary/main proof, never merge admission."""
+    def __init__(self, workspace, repositories, deadline):
+        self.workspace, self.deadline = workspace, deadline
+        candidates = set()
+        for repo in repositories:
+            for ref in repo.get('eligibility', {}).get('references', []):
+                try:
+                    task = Path(ref['taskPath'])
+                    relative = task.relative_to(workspace)
+                    require(len(relative.parts) == 3 and relative.parts[0] == 'epics'
+                            and re.fullmatch(r'E[0-9]{4,}-.+', relative.parts[1])
+                            and task.resolve(strict=True) == task, 'canonical monitor task required')
+                    directory = os.open(task.parent, FLAGS)
+                    try:
+                        hint = parse(read_file(directory, 'repos.md'), repo['repository'], ref.get('base'))
+                    finally:
+                        os.close(directory)
+                    if hint['hostedCi'] is False:
+                        candidates.add(str((task.parent / 'repos.md').relative_to(workspace)))
+                except (OSError, ValueError, RuntimeError, KeyError, TypeError):
+                    pass  # Hints can only decline omission, never establish trust.
+        self.paths = sorted(candidates)
+        self.initial = None
+        self.failure = None
+        self.final_checked = False
+
+    def read(self):
+        root = self.workspace
+        require((root / '.git').is_dir() and not (root / '.git').is_symlink()
+                and root.resolve(strict=True) == root, 'monitor catalog needs exact primary workspace')
+        require(Path(git(root, 'rev-parse', '--show-toplevel', deadline=self.deadline)).resolve() == root
+                and git(root, 'symbolic-ref', '--quiet', 'HEAD', deadline=self.deadline) == 'refs/heads/main',
+                'monitor catalog primary must be on main')
+        head = git(root, 'rev-parse', 'HEAD', deadline=self.deadline)
+        require(len(self.paths) <= 100 and all('\n' not in path and (root / path).resolve(strict=True) == root / path
+                    for path in self.paths), 'monitor catalog path identity unavailable')
+        require(not git(root, 'status', '--porcelain', '--', *self.paths, deadline=self.deadline),
+                'monitor catalogs have unreviewed changes')
+        def batch(option, inputs):
+            remaining = min(10, self.deadline - time.monotonic())
+            require(remaining > 0, 'monitor catalog budget exhausted')
+            result = subprocess.run(['git', '-C', str(root), 'cat-file', option],
+                input=('\n'.join(inputs) + '\n').encode(), capture_output=True, timeout=remaining,
+                env={k: v for k, v in os.environ.items() if not k.startswith('GIT_')}, check=False)
+            require(result.returncode == 0, 'monitor committed catalogs unavailable')
+            return result.stdout
+        headers = batch('--batch-check', ['HEAD:' + path for path in self.paths]).decode().splitlines()
+        require(len(headers) == len(self.paths), 'monitor catalog object inventory incomplete')
+        objects = []
+        for header in headers:
+            parts = header.split()
+            require(len(parts) == 3 and re.fullmatch('[a-f0-9]{40}', parts[0])
+                    and parts[1] == 'blob' and parts[2].isdigit() and int(parts[2]) <= LIMIT,
+                    'monitor committed catalog exceeds blob bounds')
+            objects.append(parts[0])
+        raw, position, texts = batch('--batch', objects), 0, {}
+        for path, expected in zip(self.paths, headers):
+            end = raw.find(b'\n', position)
+            require(end >= 0 and raw[position:end].decode() == expected, 'monitor catalog batch binding changed')
+            size = int(expected.split()[2]); position = end + 1
+            text = raw[position:position+size]
+            require(len(text) == size and raw[position+size:position+size+1] == b'\n', 'monitor catalog batch truncated')
+            texts[path] = text.decode().rstrip('\n'); position += size + 1
+        require(position == len(raw), 'monitor catalog batch has trailing data')
+        return head, texts
+
+    def scope(self, task, repository, base):
+        if self.initial is None and self.failure is None:
+            try:
+                self.initial = self.read()
+            except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+                self.failure = str(error)
+        require(self.failure is None, self.failure or 'monitor catalog unavailable')
+        path = str((task.parent / 'repos.md').relative_to(self.workspace))
+        return MonitorCatalogScope(self, repository, base, parse(self.initial[1][path], repository, base))
+
+    def recheck(self):
+        if not self.final_checked:
+            require(self.read() == self.initial, 'monitor catalog content/HEAD changed during observation')
+            self.final_checked = True
+
+
+class MonitorCatalogScope:
+    def __init__(self, catalog, repository, base, record):
+        self.catalog, self.repository, self.base, self.record = catalog, repository, base, record
+        self.deadline = catalog.deadline
+
+    def recheck(self):
+        self.catalog.deadline = self.deadline
+        self.catalog.recheck()
+
+
+def no_ci(workspace, repo, *, deadline=None, verified=None, catalog_view=None):
     """Reuse exact trusted catalog/scope reads within this observation only."""
     records, errors, snapshots = {}, set(), {}
     for ref in repo["eligibility"]["references"]:
@@ -262,7 +356,10 @@ def no_ci(workspace, repo, *, deadline=None, verified=None):
                 finally:
                     os.close(directory)
                 require(hint["hostedCi"] is False, "no exact no-CI omission candidate")
-                snapshots[key] = Snapshot(workspace, task, repo["repository"], ref["base"], deadline=deadline)
+                if catalog_view is not None and deadline is not None:
+                    catalog_view.deadline = deadline
+                snapshots[key] = (catalog_view.scope(task, repo['repository'], ref['base']) if catalog_view is not None
+                                  else Snapshot(workspace, task, repo['repository'], ref['base'], deadline=deadline))
             snapshot = snapshots[key]
             if snapshot is None:
                 errors.add(ref["base"])
@@ -274,7 +371,8 @@ def no_ci(workspace, repo, *, deadline=None, verified=None):
         if snapshot is None:
             continue
         try:
-            snapshot.recheck()
+            if catalog_view is None:
+                snapshot.recheck()
             if verified is not None:
                 verified.append(snapshot)
         except (OSError, ValueError, RuntimeError, TimeoutError):

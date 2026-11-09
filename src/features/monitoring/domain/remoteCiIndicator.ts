@@ -77,19 +77,23 @@ function reportLinks(
   repository: string,
   observations: ProtectedBranchCi[],
   repositoryId?: number | null,
+  aliases: string[] = [],
 ) {
   const links = observations.flatMap((row) => {
     const evidence = [...Object.values(row.failures), ...Object.values(row.outcomes ?? {})];
-    const parentUrl = (outcome: Outcome) =>
+    const parentUrl = (outcome: Outcome, identity: string) =>
       outcome.runId
-        ? `https://github.com/${repository.toLowerCase()}/actions/runs/${outcome.runId}`
+        ? `https://github.com/${identity.toLowerCase()}/actions/runs/${outcome.runId}`
         : null;
     return evidence.flatMap((outcome) => {
       const url = branchCiLink(outcome.url);
       if (!url) return [];
       const destination = url.toLowerCase();
-      if (!destination.startsWith(`https://github.com/${repository.toLowerCase()}/`)) return [];
-      const parent = parentUrl(outcome);
+      const sourceName = [repository, ...aliases].find((name) =>
+        destination.startsWith(`https://github.com/${name.toLowerCase()}/`),
+      );
+      if (!sourceName) return [];
+      const parent = parentUrl(outcome, sourceName);
       if (parent && destination !== parent && !destination.startsWith(`${parent}/job/`)) return [];
       // Restrict grouping to this exact observation (ref/event/revision), and only
       // positively bound passed required jobs. Adverse/unknown evidence stays flat.
@@ -119,7 +123,6 @@ function reportLinks(
             : "CI report");
       const event = row.context?.event ?? "push";
       const identity = JSON.stringify([
-        event,
         row.context?.ref ?? row.branch,
         outcome.scope,
         outcome.revision,
@@ -174,7 +177,13 @@ function reportLinks(
     .map((link) => {
       const peers = unique.filter((other) => other.name === link.name);
       const details: string[] = [];
-      if (peers.some((other) => other.event !== link.event)) details.push(link.event);
+      if (
+        peers.some(
+          (other) =>
+            other.outcome.scope !== link.outcome.scope && other.outcome.path === link.outcome.path,
+        )
+      )
+        details.push(link.outcome.scope);
       if (peers.some((other) => other.outcome.attempt !== link.outcome.attempt))
         details.push(link.outcome.attempt ? `Attempt ${link.outcome.attempt}` : "Attempt unknown");
       if (peers.some((other) => other.outcome.path !== link.outcome.path))
@@ -208,6 +217,7 @@ function reportRow(
   unavailable: boolean,
   time: ReportTime,
   repositoryId?: number | null,
+  aliases: string[] = [],
 ): CurrentCiRow {
   const failed = observations.some(
     (row) => row.state === "failed" || Object.keys(row.failures).length > 0,
@@ -231,7 +241,7 @@ function reportRow(
       ? [...times].sort((a, b) => a.instant! - b.instant! || compareName(a.value!, b.value!))[0]
           .value!
       : null;
-  const runLinks = reportLinks(repository, observations, repositoryId);
+  const runLinks = reportLinks(repository, observations, repositoryId, aliases);
   return {
     repository,
     branch,
@@ -281,7 +291,15 @@ export function describeRemoteCiIndicator({
     if (!groups.size) rows.push(reportRow(repo.repository, null, [], true, time));
     for (const [branch, observations] of groups)
       rows.push(
-        reportRow(repo.repository, branch, observations, unavailable, time, repo.providerId),
+        reportRow(
+          repo.repository,
+          branch,
+          observations,
+          unavailable,
+          time,
+          repo.providerId,
+          repo.aliases,
+        ),
       );
   }
   rows.sort(

@@ -117,6 +117,35 @@ def test_local_false_hint_cannot_bypass_committed_clean_catalog(workspace):
         {"taskPath": str(task), "base": "main"}]}}) == {}
 
 
+def test_latest_transport_is_bounded_to_three_and_preserves_refused_siblings(monkeypatch):
+    import threading
+    barrier, lock = threading.Barrier(3), threading.Lock()
+    active, maximum, credentials = [0], [0], []
+    def credential(argv, **kwargs):
+        credentials.append(argv)
+        return SimpleNamespace(returncode=0,stdout='private-token',stderr='')
+    monkeypatch.setattr(subprocess, 'run', credential)
+    def read(self, endpoints, timeout):
+        assert self.credential == 'private-token' and 0 < timeout <= 3 and len(endpoints) == 1
+        with lock:
+            active[0] += 1; maximum[0] = max(maximum[0],active[0])
+        barrier.wait(timeout=2)
+        with lock: active[0] -= 1
+        endpoint = endpoints[0]
+        return {endpoint: ValueError('one refused scope') if endpoint.endswith('/r2') else {'bound':endpoint}}
+    monkeypatch.setattr(RestBatch,'read',read)
+    endpoints = [f'repos/a/r{number}' for number in range(6)]
+    results = RestBatch().read_latest(endpoints,3)
+    assert maximum[0] == 3 and len(credentials) == 1
+    assert isinstance(results['repos/a/r2'],ValueError)
+    assert all(results[endpoint] == {'bound':endpoint} for endpoint in endpoints if not endpoint.endswith('/r2'))
+
+
+def test_invalid_latest_group_refuses_before_credential_read(monkeypatch):
+    monkeypatch.setattr(subprocess,'run',lambda *a,**k: pytest.fail('invalid latest request must not acquire credentials'))
+    with pytest.raises(ValueError): RestBatch().read_latest(['https://foreign.invalid/'],3)
+
+
 def grouped_provider(github):
     def batch(endpoints):
         result = {}
@@ -140,21 +169,20 @@ def test_batched_manifests_have_same_scoped_result_as_scalar(conclusion):
     assert actual == expected
 
 
-@pytest.mark.parametrize("change", ["same-sha-new-run", "higher-attempt", "new-event", "tip-rebind", "attempt-rebind", "rules-refusal"])
-def test_batched_discovery_and_final_rebinds_remain_fresh(workspace, change):
+@pytest.mark.parametrize('change', ['same-sha-new-run','higher-attempt','tip-rebind','attempt-rebind','rules-refusal'])
+def test_independent_batched_full_reader_keeps_final_tip_attempt_and_rules_proof(workspace, change):
     import copy
     import branch_health as health
     from test_branch_health import Github, NOW, REPO, SHA, enroll, row, run
     enroll(workspace)
     github = Github()
     github.runs[0]["updated_at"] = "2026-11-05T19:05:00Z"
-    first = health.observe(workspace, provider=grouped_provider(github), now=NOW)
+    initial_provider = grouped_provider(github)
+    first = health.branch_result(REPO, 'main', {}, initial_provider.observe(REPO, 'main', {}, NOW), initial_provider, NOW)
     if change == "same-sha-new-run":
         github.runs.append(run(number=11, conclusion="failure", created="2026-11-05T19:10:00Z"))
     elif change == "higher-attempt":
         github.runs[0].update(run_attempt=2, conclusion="failure", updated_at="2026-11-05T19:10:00Z")
-    elif change == "new-event":
-        github.runs.append(dict(run(number=12, conclusion="failure"), event="schedule"))
     original = github
     tip_reads = 0
     def changed(endpoint):
@@ -170,26 +198,16 @@ def test_batched_discovery_and_final_rebinds_remain_fresh(workspace, change):
         if change == "rules-refusal" and "/rules/branches/" in endpoint:
             raise ValueError("scoped rules permission refusal")
         return value
-    # Explicit metadata refresh exercises the deliberately independent full audit;
-    # normal warm monitoring reuses bounded scope/workflow metadata instead.
-    second = health.observe(workspace, provider=grouped_provider(changed), now="2026-11-05T20:01:00Z", refresh_metadata=True)
-    current = row(second)
-    if change in {"tip-rebind", "attempt-rebind", "rules-refusal"}:
-        assert current["state"] == "unavailable" and current["checkedAt"] == row(first)["checkedAt"]
-    elif change == "new-event":
-        # The second poll owns rare-kind discovery; the next common-kind
-        # opportunity must find a newly created same-SHA schedule independently.
-        assert current["state"] == "passed" and second["summary"]["attention"] == 0
-        third = health.observe(workspace, provider=grouped_provider(changed), now="2026-11-05T20:02:00Z")
-        assert row(third)["state"] == "passed" and third["summary"]["attention"] == 1
-        contexts = third["repositories"][0]["contexts"].values()
-        assert any(item.get("context", {}).get("event") == "schedule"
-                   and item["outcomes"]["workflow:2"]["runId"] == 12 for item in contexts)
+    provider = grouped_provider(changed)
+    observed = provider.observe(REPO, 'main', first, NOW)
+    current = health.branch_result(REPO, 'main', first, observed, provider, NOW)
+    if change in {'tip-rebind','attempt-rebind','rules-refusal'}:
+        assert current['state'] == 'unavailable' and current['checkedAt'] == first['checkedAt']
     else:
-        assert current["state"] == "failed" and current["revision"] == SHA
-        outcome = current["outcomes"]["workflow:2"]
-        assert outcome["runId"] == (11 if change == "same-sha-new-run" else 10)
-        assert outcome["attempt"] == (2 if change == "higher-attempt" else 1)
+        assert current['state'] == 'failed' and current['revision'] == SHA
+        outcome = current['outcomes']['workflow:2']
+        assert outcome['runId'] == (11 if change == 'same-sha-new-run' else 10)
+        assert outcome['attempt'] == (2 if change == 'higher-attempt' else 1)
 
 
 def test_partial_rule_failure_keeps_new_adverse_manifest():
@@ -205,20 +223,21 @@ def test_partial_rule_failure_keeps_new_adverse_manifest():
     assert "scoped rules refusal" in value["error"]
 
 
-def test_refused_current_manifest_keeps_valid_adverse_sibling(workspace):
+def test_refused_latest_manifest_does_not_fabricate_a_new_adverse_attempt(workspace):
     import branch_health as health
     from test_branch_health import Github, NOW, REPO, enroll, row
     enroll(workspace)
     github = Github()
+    github.runs[0]['conclusion'] = 'failure'
     first = health.observe(workspace, provider=grouped_provider(github), now=NOW)
-    github.runs[0].update(conclusion="failure", run_attempt=2)
+    github.runs[0].update(conclusion='failure',run_attempt=2)
     def batch(endpoints):
-        return {endpoint: ValueError("current manifest refused") if "head_sha=" in endpoint
+        return {endpoint: ValueError('current manifest refused') if '/actions/workflows/2/runs?' in endpoint
                 else github(endpoint) for endpoint in endpoints}
     value = health.observe(workspace, provider=Provider(github, batch_query=batch), now="2026-11-05T20:01:00Z")
     current = row(value)
     assert current["state"] == "unavailable" and current["checkedAt"] == row(first)["checkedAt"]
-    assert current["failures"]["workflow:2"]["attempt"] == 2
+    assert current['failures']['workflow:2']['attempt'] == 1
     assert value["summary"]["attention"] == 1
 
 

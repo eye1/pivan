@@ -1,6 +1,7 @@
-"""Sequential fresh GitHub REST acquisition groups; no cache or delivery authority."""
+"""Fresh REST groups: sequential full readers, bounded latest-only fanout; no authority."""
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 import json
 import re
 import subprocess
@@ -12,6 +13,16 @@ from branch_health_store import require
 MAX_BATCH = 6
 MAX_RESPONSE = 2 * 1024 * 1024
 END = re.compile(rb"\nPIVAN-REST-END (\d{3}) (\S+)\n")
+
+
+def validate_endpoints(endpoints):
+    require(0 < len(endpoints) <= MAX_BATCH and len(set(endpoints)) == len(endpoints),
+            'REST acquisition batch exceeds unique finite scope')
+    for endpoint in endpoints:
+        require(isinstance(endpoint, str) and endpoint.startswith('repos/')
+                and not re.search(r'[\s"\\#]', endpoint)
+                and not any(part in {'.', '..'} for part in unquote(urlsplit(endpoint).path).split('/')),
+                'invalid REST acquisition endpoint')
 
 
 class RestBatch:
@@ -39,14 +50,28 @@ class RestBatch:
                 raise ValueError(self.credential_error) from None
         return self.credential
 
+    def read_latest(self, endpoints, timeout):
+        """At most three independent latest manifests, within one existing budget.
+
+        Each response keeps its own byte framing/process; the sequential full
+        readers are unchanged. The credential is acquired before worker admission.
+        """
+        validate_endpoints(endpoints)
+        deadline = time.monotonic() + min(30, timeout)
+        self.token(deadline)
+        def one(endpoint):
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return {endpoint: ValueError('Latest REST group budget exhausted')}
+            return self.read([endpoint], remaining)
+        results = {}
+        with ThreadPoolExecutor(max_workers=min(3, len(endpoints))) as workers:
+            for response in workers.map(one, endpoints):
+                results.update(response)
+        return results
+
     def read(self, endpoints, timeout):
-        require(0 < len(endpoints) <= MAX_BATCH and len(set(endpoints)) == len(endpoints),
-                "REST acquisition batch exceeds unique finite scope")
-        for endpoint in endpoints:
-            require(isinstance(endpoint, str) and endpoint.startswith("repos/")
-                    and not re.search(r'[\s"\\#]', endpoint)
-                    and not any(part in {".", ".."} for part in unquote(urlsplit(endpoint).path).split("/")),
-                    "invalid REST acquisition endpoint")
+        validate_endpoints(endpoints)
         deadline = time.monotonic() + min(30, timeout)
         require(timeout > 0, "REST acquisition budget exhausted")
         token = self.token(deadline)

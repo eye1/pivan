@@ -14,6 +14,7 @@ from branch_health_store import require
 ADVERSE = {"failure", "timed_out", "action_required", "error", "startup_failure"}
 PENDING = {"queued", "requested", "waiting", "pending", "in_progress"}
 MAX_PAGES = 10
+LATEST_PAGE_SIZE = 25  # Latest-only reads avoid transferring 100 obsolete executions.
 MISSING = object()
 GRACE_SECONDS = 300
 RECENT_SECONDS = 7 * 86400
@@ -43,7 +44,7 @@ class Provider:
         self.batch_query = batch_query
         self.transport = None
         self.partial = None
-        self.monitor = None  # Explicit opt-in by normal monitoring only; fresh readers never inherit it.
+        self.monitor = None  # Legacy full-reader opt-in; latest normal polling never uses detail caching.
         self.tip_overviews = {}  # Single-consumption, observation-local grouped first reads.
 
     def fresh_reader(self):
@@ -65,7 +66,7 @@ class Provider:
         require(result.returncode == 0, "GitHub observation unavailable: " + result.stderr.strip()[:500])
         return json.loads(result.stdout)
 
-    def acquire(self, endpoints):
+    def acquire(self, endpoints, *, latest=False):
         """Group only selected independent fresh reads, never cache across scopes."""
         remaining = min(self.deadline, self.quantum) - time.monotonic()
         require(remaining > 0, "branch-health provider budget exhausted; deferred to next sweep")
@@ -78,7 +79,8 @@ class Provider:
                 from branch_health_transport import RestBatch
                 if self.transport is None:
                     self.transport = RestBatch()
-                result = self.transport.read(endpoints, min(30, remaining))
+                read = self.transport.read_latest if latest else self.transport.read
+                result = read(endpoints, min(30, remaining))
             require(isinstance(result, dict) and set(result) == set(endpoints),
                     "fresh REST batch endpoint mapping incomplete")
             return result
@@ -139,6 +141,141 @@ class Provider:
                 and all(row.get("protected") is True for row in rows),
                 "protected branch discovery incomplete or contradictory")
         return names
+
+    def definitions(self, repository):
+        rows = self.pages(f"repos/{repository}/actions/workflows", "workflows")
+        known = {"active", "deleted", "disabled_fork", "disabled_inactivity", "disabled_manually"}
+        require(all(type(row.get("id")) is int and row["id"] > 0
+                    and isinstance(row.get("name"), str) and row["name"].strip()
+                    and self.definition_path(row.get("path")) and row.get("state") in known for row in rows),
+                "Current workflow definitions unavailable")
+        return {str(row["id"]): {key: row[key] for key in ("id", "name", "path", "state")} for row in rows}
+
+    @staticmethod
+    def definition_path(path):
+        return bool(isinstance(path, str) and re.fullmatch(r"\.github/workflows/[^/\s]+\.ya?ml", path)
+                    and not any(part in {".", ".."} for part in path.split("/")))
+
+    def definition_refs(self, repository, refs, definitions):
+        bound = {}
+        known = {row["path"] for row in definitions.values()}
+        for ref in sorted(refs):
+            try:
+                rows = self.get(f"repos/{repository}/contents/.github/workflows?ref={quote(ref, safe='')}")
+            except ValueError as error:
+                # A 404 alone cannot distinguish absence from permission/ref failure.
+                # Successful parent listings can prove complete directory absence.
+                if '404' not in str(error):
+                    raise
+                root = self.get(f"repos/{repository}/contents?ref={quote(ref, safe='')}")
+                require(isinstance(root, list) and len(root) < 1000
+                        and all(isinstance(item, dict) and isinstance(item.get('name'), str) and item['name']
+                                and item.get('type') in {'file', 'dir', 'symlink', 'submodule'} for item in root)
+                        and len({item['name'] for item in root}) == len(root),
+                        'Protected-ref root inventory incomplete')
+                github = [item for item in root if isinstance(item, dict) and item.get('name') == '.github']
+                if not github:
+                    bound[ref] = []
+                    continue
+                require(len(github) == 1 and github[0].get('type') == 'dir', 'Workflow parent is not a directory')
+                parent = self.get(f"repos/{repository}/contents/.github?ref={quote(ref, safe='')}")
+                require(isinstance(parent, list) and len(parent) < 1000
+                        and all(isinstance(item, dict) and isinstance(item.get('name'), str) and item['name']
+                                and item.get('type') in {'file', 'dir', 'symlink', 'submodule'} for item in parent)
+                        and len({item['name'] for item in parent}) == len(parent)
+                        and not any(item['name'] == 'workflows' for item in parent),
+                        'Workflow directory unavailable despite protected-ref parent presence')
+                bound[ref] = []
+                continue
+            require(isinstance(rows, list) and len(rows) < 1000
+                    and all(isinstance(row, dict) and isinstance(row.get('path'), str)
+                            and row['path'].rsplit('/', 1)[0] == '.github/workflows'
+                            and row['path'].rsplit('/', 1)[1] not in {'', '.', '..'}
+                            and row.get('type') in {'file', 'dir', 'symlink', 'submodule'} for row in rows)
+                    and len({row['path'] for row in rows}) == len(rows),
+                    'Protected-ref workflow directory inventory incomplete')
+            workflows = [row for row in rows if row['path'].lower().endswith(('.yml', '.yaml'))]
+            require(all(row['type'] == 'file' and self.definition_path(row['path'])
+                        and row.get('submodule_git_url') is None and row.get('target') is None for row in workflows),
+                    'Protected-ref workflow entry is not an ordinary supported definition file')
+            paths = [row['path'] for row in workflows]
+            require(len(paths) == len(set(paths)) and set(paths) <= known,
+                    "Branch-only workflow path has no unambiguous current definition ID")
+            bound[ref] = sorted(paths)
+        return bound
+
+    def latest_run(self, repository, provider_id, branch, definition, now, *, first=MISSING):
+        """Empirical newest-first order explicitly accepted by T1678's operator.
+
+        Validate each whole page before selection; this cannot detect an unseen
+        out-of-order newer run. No historical drain or updated-at/rerun ranking.
+        """
+        endpoint = f"repos/{repository}/actions/workflows/{definition['id']}/runs?branch={quote(branch, safe='')}"
+        total, seen, prior_number, prior_created, consumed = None, set(), None, None, 0
+        for page in range(1, MAX_PAGES + 1):
+            value = first if page == 1 and first is not MISSING else self.get(endpoint + f"&per_page={LATEST_PAGE_SIZE}&page={page}")
+            if isinstance(value, Exception):
+                raise value
+            require(isinstance(value, dict) and type(value.get("total_count")) is int
+                    and value["total_count"] >= 0 and isinstance(value.get("workflow_runs"), list),
+                    "Latest workflow pagination envelope unavailable")
+            rows = value["workflow_runs"]
+            total = value["total_count"] if total is None else total
+            require(value["total_count"] == total and len(rows) <= LATEST_PAGE_SIZE
+                    and consumed + len(rows) <= total
+                    and (len(rows) == LATEST_PAGE_SIZE or consumed + len(rows) == total),
+                    "Latest workflow pagination incomplete or changed")
+            eligible = []
+            for run in rows:
+                require(isinstance(run, dict) and type(run.get("id")) is int and run["id"] > 0
+                        and run["id"] not in seen and run.get("workflow_id") == definition["id"]
+                        and type(run.get("workflow_id")) is int and type(run.get("run_number")) is int
+                        and run["run_number"] > 0, "Latest workflow run identity unavailable")
+                seen.add(run["id"])
+                created = instant(run.get("created_at"))
+                require(created <= instant(now) and (prior_number is None or run["run_number"] < prior_number)
+                        and (prior_created is None or created <= prior_created),
+                        "Latest workflow observed creation order contradicted")
+                prior_number, prior_created = run["run_number"], created
+                identity = run.get("repository") or {}
+                require(type(identity.get("id")) is int and identity["id"] == provider_id
+                        and str(identity.get("full_name", "")).lower() == repository,
+                        "Latest workflow repository identity changed; refresh required")
+                event = run.get("event")
+                require(isinstance(event, str) and re.fullmatch(r"[a-z][a-z0-9_]*", event),
+                        "Latest workflow event identity unavailable")
+                if event.startswith("pull_request"):
+                    continue
+                if eligible:
+                    continue  # Obsolete run details are not current-result obligations.
+                require(isinstance(run.get('head_branch'), str) and run['head_branch'],
+                        'Latest workflow execution ref unavailable')
+                if run['head_branch'] != branch:
+                    continue
+                head = run.get("head_repository")
+                require(isinstance(head, dict) and type(head.get('id')) is int and head['id'] > 0
+                        and isinstance(head.get('full_name'), str), 'Latest workflow head repository unavailable')
+                head_name = repository_name(head['full_name'])
+                require((head['id'] == provider_id) == (head_name == repository),
+                        'Latest workflow head repository identity changed; refresh required')
+                if head['id'] != provider_id:
+                    continue  # Positively foreign/fork execution never supplies protected scope.
+                eligible.append(run)
+            consumed += len(rows)
+            if eligible:
+                selected = eligible[0]
+                require(type(selected.get("run_attempt")) is int and selected["run_attempt"] > 0
+                        and isinstance(selected.get("head_sha"), str) and re.fullmatch(r"[a-f0-9]{40}", selected["head_sha"])
+                        and selected.get("path") == definition["path"]
+                        and selected.get("html_url") == f"https://github.com/{repository}/actions/runs/{selected['id']}"
+                        and instant(selected['created_at']) <= instant(selected.get("updated_at")) <= instant(now)
+                        and isinstance(selected.get("status"), str)
+                        and (selected.get("conclusion") is None or isinstance(selected["conclusion"], str)),
+                        "Latest workflow execution/attempt binding unavailable; refresh required")
+                return selected
+            if consumed == total:
+                return None
+        raise ValueError("Latest eligible workflow pagination budget exceeded; unavailable")
 
     def tip(self, repository, branch):
         endpoint = f"repos/{repository}/branches/{quote(branch, safe='')}"

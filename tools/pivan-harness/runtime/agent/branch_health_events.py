@@ -60,14 +60,15 @@ def manifest(provider, repository, endpoint, *, first=MISSING):
 def protected_event(repo, context):
     """Independent events only; protected push proof belongs to branch tips."""
     branch = repo["branches"].get(context.get("ref"))
-    return bool(isinstance(context.get("event"), str) and context["event"] != "push"
+    return bool(isinstance(context.get("event"), str)
+                and (context["event"] != "push" or branch and branch.get("current") is False)
                 and not context["event"].startswith("pull_request") and context.get("pr") is None and branch and not branch.get("detached")
                 and branch["state"] != "not-configured")
 
 
 def current_contexts(repo):
     return [row for row in repo["branches"].values()
-            if not row.get("detached") and row["state"] != "not-configured"] + [
+            if row.get("current", True) and not row.get("detached") and row["state"] != "not-configured"] + [
             row for row in repo.get("contexts", {}).values()
             if row.get("current", True) and protected_event(repo, row["context"])]
 
@@ -78,6 +79,7 @@ def monitored(repo):
                 or (not rows and not repo.get("discoveredAt")))
 
 
+# Legacy discovery implementation only; current polling never calls this owner.
 def observe_events(repository, repo, provider, now, reduce):
     contexts = repo.setdefault("contexts", {})
     errors, latest, adverse, discovered = [], {}, {}, []
