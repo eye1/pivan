@@ -54,8 +54,8 @@ def observe_inert_records(root):
             return {"id": 1, "full_name": "example/fixture"}
         if endpoint.startswith("repos/example/fixture/branches?"):
             return []  # Explicitly no protected branches; not a passing CI result.
-        if endpoint.startswith("repos/example/fixture/actions/runs?"):
-            return {"total_count": 0, "workflow_runs": []}
+        if endpoint.startswith("repos/example/fixture/actions/workflows?"):
+            return {"total_count": 0, "workflows": []}
         raise AssertionError("unexpected provider query: " + endpoint)
     provider = Provider(query)
     with patch.object(branch_health, "Provider", return_value=provider):
