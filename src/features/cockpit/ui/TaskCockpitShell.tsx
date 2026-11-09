@@ -91,7 +91,7 @@ export function TaskCockpitTabs({
   hasAssignedTask: boolean;
   hasReadableTechSpec: boolean;
   diffBadgeCount: number;
-  gitBadgeCount: number;
+  gitBadgeCount: number | string | null;
   frictionBadgeCount: number;
   smokeBadgeCount: number;
   checklistProgress: { total: number; checked: number } | null;
@@ -112,7 +112,7 @@ export function TaskCockpitTabs({
           const badge =
             tab.id === "diff" && diffBadgeCount > 0
               ? String(diffBadgeCount)
-              : tab.id === "git" && gitBadgeCount > 0
+              : tab.id === "git" && gitBadgeCount && gitBadgeCount !== 0
                 ? String(gitBadgeCount)
                 : tab.id === "friction" && frictionBadgeCount > 0
                   ? String(frictionBadgeCount)
