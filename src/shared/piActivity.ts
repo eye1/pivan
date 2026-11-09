@@ -13,6 +13,8 @@ export interface PiSessionActivityRange {
 
 /** Additive producer contract; older producers may omit the complete range. */
 export interface PiSessionHistory {
+  /** Native exact-history display fact only; never task/launch authority. */
+  savedEpicGrouping?: { workspaceRoot: string; epicId: string | null };
   sessionPath: string;
   entries: PiRpcActivityEntry[];
   editEntries?: PiRpcActivityEntry[];

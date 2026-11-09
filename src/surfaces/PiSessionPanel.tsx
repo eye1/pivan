@@ -9,6 +9,8 @@ import {
 import { useSessionShellLifetime } from "../features/session-launch/hooks/useSessionShellLifetime";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { createSelector } from "@reduxjs/toolkit";
+import { shallowEqual } from "react-redux";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import type { RootState } from "../store/store";
 import {
@@ -52,6 +54,16 @@ import {
   type QuestionnaireDraft,
   type QuestionnaireDraftsByInstance,
 } from "../features/session-interaction/domain/questionnaire";
+
+// Runtime text/status updates must not churn the provider's identity projection.
+const selectSessionPaths = createSelector(
+  [(state: RootState) => state.piRpc.sessions],
+  (sessions) =>
+    Object.fromEntries(
+      Object.entries(sessions).map(([id, session]) => [id, session.activeSessionPath ?? null]),
+    ),
+  { memoizeOptions: { resultEqualityCheck: shallowEqual } },
+);
 
 // Keep catalog consumers out of the provider's shared presentation-callback
 // scope. Even callbacks that never read a catalog can retain that environment.
@@ -141,6 +153,7 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
     (s: RootState) => s.uiPrefs.defaultPiThinkingLevel ?? null,
   );
   const piStatuses = useAppSelector(selectPiStatuses);
+  const rpcSessionPaths = useAppSelector(selectSessionPaths);
   const registeredCockpitSessionIds = useAppSelector((s: RootState) => s.harness.piRpcSessionIds);
   const rpcSessionIdByCockpitId = useAppSelector(
     (s: RootState) => s.harness.piRpcSessionIdByCockpitId,
@@ -234,6 +247,8 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
     mergedPiTabs,
     {
       ...identityCatalog,
+      workspaceRoot,
+      rpcSessionPaths,
       sessionsById: cockpitSessionsById,
       contextByCockpitId: piSessionContextByCockpitId,
     },

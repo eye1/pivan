@@ -272,6 +272,7 @@
         "src/pi_attachments.rs",
         "src/pi_history.rs",
         "src/pi_history/compactions.rs",
+        "src/pi_session_grouping.rs",
         "src/pi_protocol.rs",
         "src/pi_rpc_diff.rs"
       ]
@@ -284,6 +285,7 @@
         "src/pi_attachments/guided_tests.rs",
         "src/pi_history/story_tests.rs",
         "src/pi_history/log_origin_tests.rs",
+        "src/pi_session_grouping/tests.rs",
         "src/pi_history/tests.rs"
       ]
     },
@@ -807,6 +809,10 @@
       }
     },
     "src/pi_live/recovery.rs": {
+      "src/pi_session_grouping.rs": {
+        "owner": "outer:pi-history",
+        "reason": "Publish display-only epic association from observed exact saved identity and current context; revoke on switch/close."
+      },
       "crates/pivan-domain/src/pi_live/measurement.rs": {
         "owner": "domain:pi_live",
         "reason": "Carry the existing numeric measurement projection at the read-only original-entry attachment cut; no new accumulator, persistence or execution authority."
@@ -1965,6 +1971,10 @@
       }
     },
     "src/transport.rs": {
+      "src/pi_session_grouping.rs": {
+        "owner": "outer:pi-history",
+        "reason": "Read optional exact-history display metadata without restoring task or execution authority."
+      },
       "src/storage_usage.rs": {
         "owner": "outer:storage-usage",
         "reason": "Expose passive snapshot copies and cancel on workspace clear without accepting scan paths."
