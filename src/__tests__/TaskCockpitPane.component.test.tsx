@@ -750,13 +750,14 @@ describe("TaskCockpitPane — smoke", () => {
           diffNotice: null,
           isLoadingDiff: false,
         },
-        uiPrefs: { activeCockpitRailPanel: "git", cockpitVisible: true },
+        uiPrefs: { activeCockpitRailPanel: "session", cockpitVisible: true },
       });
 
-      const gitTab = screen.getByRole("button", {
-        name: new RegExp(`Git\\s*${rootCount * 2}`, "i"),
-      });
-      expect(gitTab).toBeTruthy();
+      const gitTab = screen.getByRole("button", { name: /^Git/ });
+      await waitFor(() => expect(gitTab).toHaveTextContent(`Git${rootCount * 2}`));
+      expect(document.querySelector(".task-cockpit-git-state-tab")).toBeNull();
+      expect(gitServiceMocks.readGitComparisonFile).not.toHaveBeenCalled();
+      fireEvent.click(gitTab);
       expect(
         document.querySelector(".task-cockpit-git-state-tab.task-cockpit-split-tab"),
       ).toBeTruthy();
@@ -791,7 +792,8 @@ describe("TaskCockpitPane — smoke", () => {
       retainedViewer.scrollTop = 120;
       retainedViewer.scrollLeft = 45;
       fireEvent.click(screen.getByRole("button", { name: /^Diff/i }));
-      expect(Object.values(store.getState().git.comparisonContexts)[0].active).toBe(false);
+      // Badge metadata stays live; the hidden panel must not acquire selected bytes.
+      expect(Object.values(store.getState().git.comparisonContexts)[0].active).toBe(true);
       fireEvent.click(gitTab);
       expect(screen.getByTestId("cockpit-git-read-only-diff-viewer")).toBe(retainedViewer);
       expect([retainedViewer.scrollTop, retainedViewer.scrollLeft]).toEqual([120, 45]);

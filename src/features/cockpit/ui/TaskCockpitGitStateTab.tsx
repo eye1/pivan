@@ -2,7 +2,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
 import type { GitChangedFile, GitComparisonEntry, GitComparisonContext } from "../../../shared/git";
 import { comparisonSelectionKey } from "../../../shared/git";
 import { splitFilePath } from "../../../parsers/path-helpers";
-import type { TaskGitStateView } from "../../git/domain/taskGitState";
+import { comparisonCategoryPaths, type TaskGitStateView } from "../../git/domain/taskGitState";
 import { useTaskComparisons } from "../../git/hooks/useTaskGitInventory";
 import { EmptyState } from "../../../sharedComponents";
 import { TaskCockpitGitDiffPreviewPane } from "./TaskCockpitGitDiffPreviewPane";
@@ -18,9 +18,6 @@ function rowStatus(entry: GitComparisonEntry) {
   return entry.scope === "branch"
     ? `${entry.status} · Committed`
     : `${entry.status} · ${localLabels[entry.scope]}`;
-}
-function paths(entries: GitComparisonEntry[]) {
-  return [...new Set(entries.map((entry) => entry.path))];
 }
 function comparisonReadStatus(context: GitComparisonContext | undefined, view: TaskGitStateView) {
   const loading = !context || context.revision === 0 || Boolean(context.requestId);
@@ -66,24 +63,38 @@ function readViewport(list: HTMLElement | null, preview: HTMLElement | null) {
   };
 }
 
-export function TaskCockpitGitStateTab({
-  view,
-  taskPath,
-  roots,
-  onRevealFile,
-  active = true,
-}: {
+type GitTabProps = {
   view: TaskGitStateView;
   taskPath: string;
   roots: { root: string; base: string }[];
   onRevealFile: (file: GitChangedFile) => void;
   active?: boolean;
-}) {
-  const { contextId, context, refresh, changeReview, saveViewport, select } = useTaskComparisons(
-    taskPath,
-    roots,
-    active,
+};
+
+type Comparison = ReturnType<typeof useTaskComparisons>;
+
+/** Cockpit supplies its metadata owner; standalone consumers own their lifecycle. */
+export function TaskCockpitGitStateTab(props: GitTabProps & { comparison?: Comparison }) {
+  return props.comparison ? (
+    <TaskCockpitGitStatePanel {...props} comparison={props.comparison} />
+  ) : (
+    <StandaloneGitStateTab {...props} />
   );
+}
+
+function StandaloneGitStateTab(props: GitTabProps) {
+  const comparison = useTaskComparisons(props.taskPath, props.roots, props.active ?? true);
+  return <TaskCockpitGitStatePanel {...props} comparison={comparison} />;
+}
+
+function TaskCockpitGitStatePanel({
+  view,
+  roots,
+  onRevealFile,
+  active = true,
+  comparison,
+}: GitTabProps & { comparison: Comparison }) {
+  const { contextId, context, refresh, changeReview, saveViewport, select } = comparison;
   const listRef = useRef<HTMLDivElement>(null);
   const previewRef = useRef<HTMLElement>(null);
   const restored = useRef<{ list?: string; viewer?: string }>({});
@@ -275,7 +286,7 @@ export function TaskCockpitGitStateTab({
                       const entries = committed
                         ? observation.branchEntries
                         : observation.localEntries;
-                      const names = paths(entries);
+                      const names = comparisonCategoryPaths(entries);
                       const available = !committed || Boolean(target);
                       const lastKnown =
                         failedRoot || (committed && Boolean(observation.branchError && target));

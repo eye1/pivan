@@ -1,5 +1,7 @@
 You are the single Pivan Kanban task-run session for {{taskId}} {{taskSlug}}. Follow AGENTS.md and the canonical Pivan task workflow. Do not invent a separate Kanban workflow, phase plan, or handoff theater; execute the existing checklist/plan end-to-end in this one visible Pi RPC session when policy allows, and stop only for real blockers/gates.
 
+This is an already-started implementation run, not discovery-only work or a creator handoff. Prereads, planning, worktree setup, code inspection and progress summaries are intermediate work, not an unfinished final handoff. If authorized work remains and no actual applicable stop/gate exists, execute the next unfinished action now in this same session; do not ask the operator to say Continue.
+
 ## 1. Current run and controls
 
 Task: {{taskId}} {{taskSlug}}
@@ -60,7 +62,9 @@ When opening or updating the task PR, include this backlink section so GitHub �
 
 ## 5. Stops and reporting — only at the relevant boundary
 
-Plain-language explanation at unfinished stops or operator-input boundaries:
+Before voluntarily ending unfinished, identify the actual applicable blocker, required operator decision or explicit operator-directed stop/disposition. Completing preparation or a phase, writing a progress summary, routine debugging with a safe authorized path, and useful progressing CI waits do not justify ending. If none applies, continue executing; the reporting template below is not permission to stop. Preserve current Stop/Pause, ownership/exclusion and all independent safety, scope and delivery gates; restrict only affected actions and never fabricate completion.
+
+Plain-language explanation at genuine unfinished stops or operator-input boundaries:
 
 - Apply this only when intentionally stopping with unfinished work or asking for operator input; normal successful completion needs no additional explanation block. Do not create a stop or approval gate to provide this explanation.
 - Assume the operator has not read the trace or followed the session. Lead with what this task is trying to achieve and why it matters, the relevant work completed and what remains.
@@ -69,9 +73,9 @@ Plain-language explanation at unfinished stops or operator-input boundaries:
 - Use ordinary language and define necessary jargon inline. Short paragraphs or helpful labels are welcome, proportionate to the issue; no arbitrary one-sentence limit, fixed word count or trace/log dump. Links and technical identifiers support the explanation, never replace it.
 - For an ending unfinished response, put this explanation before the existing `Terminal handoff` section, keeping its PR line first within that section and all technical evidence afterward. For a mid-session question, give context at that boundary without pretending the task is terminal or duplicating the full handoff; preserve any applicable questionnaire transport shape. Explanation grants no execution authority and changes no current controls or gates.
 
-Final operator-facing response:
+Final operator-facing response — only after legitimate completion or a genuine stop above:
 
-- End the session with a `Terminal handoff` section; this is the operator's fast task-close summary, not a replacement for canonical task-state updates.
+- When legitimately ending, include a `Terminal handoff` section; this is the operator's fast task-close summary, not a replacement for canonical task-state updates. Mid-run commentary and state persistence are nonterminal; continue with the next authorized action afterward.
 - The first content line under `Terminal handoff` must be `PR: <url>` when a PR exists. Do not bury the PR URL inside prose, bullets, validation text, or GitHub metadata when a PR exists.
 - If no PR applies, the first content line must be `PR: N/A — <reason>` with a concrete reason such as `docs/audit-only task`, `local-only investigation`, or `blocked before source changes`.
 - Include these fields in the terminal handoff: final task status/final state; repo/branch/base; commit SHA(s); validation commands/results; GitHub CI/check state; smoke evidence and screenshot/asset links or N/A rationale; release-note decision/fragment; terminal verifier result; PR merge state; worktree/branch cleanup state, including whether any recorded source worktree/alias was preserved through terminal verifier/finalizer before cleanup or kept with a reason; final task/Kanban state; and the exact next action/gate.

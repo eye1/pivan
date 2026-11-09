@@ -9,6 +9,8 @@ export interface PiSessionTabInfo {
   resumeSessionPath?: string;
   /** Transient launch intent, not a persisted assignment or a display-name fact. */
   launchIdentity?: PiSessionLaunchIdentity;
+  /** Validated native display fact for this exact selected history, not launch authority. */
+  savedGrouping?: { workspaceRoot: string; path: string; epicId: string | null };
 }
 
 export interface PiSessionTabView extends PiSessionTabInfo {
@@ -136,6 +138,8 @@ export interface PiSessionPlacementState {
 }
 
 export interface PiSessionIdentityFacts {
+  workspaceRoot?: string | null;
+  rpcSessionPaths?: Readonly<Record<string, string | null>>;
   tasks: ReadonlyMap<string, { epicId: string; taskId: string }>;
   epicIds: ReadonlySet<string>;
   sessionsById: Readonly<Record<number, { taskPath: string | null }>>;
@@ -173,7 +177,14 @@ function semanticIdentity(
     context?.taskPath;
   const task = taskPath ? facts.tasks.get(taskPath) : null;
   // A present but stale/malformed assignment must not resurrect an old launch epic.
-  const epicId = taskPath ? task?.epicId : (context?.epicId ?? launch.epicId);
+  const saved = tab.savedGrouping;
+  const currentPath = facts.rpcSessionPaths?.[tab.sessionId];
+  const fallbackEpic = saved
+    ? saved.workspaceRoot === facts.workspaceRoot && (!currentPath || currentPath === saved.path)
+      ? saved.epicId
+      : undefined
+    : launch.epicId;
+  const epicId = taskPath ? task?.epicId : (context?.epicId ?? fallbackEpic);
   const taskMatch = task?.taskId.match(/^T(\d{4})$/);
   return {
     role: launch.role === "other" && task && !tab.launchIdentity ? "task" : launch.role,

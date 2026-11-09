@@ -208,8 +208,14 @@ function useSessionListInteraction(
 }
 
 export function PiSessionsSidebarPane() {
-  const { tabs, canOpenPiSession, selectPiSession, closePiSession, setSessionListInteraction } =
-    usePiSessionShell();
+  const {
+    tabs,
+    epicSlugsById,
+    canOpenPiSession,
+    selectPiSession,
+    closePiSession,
+    setSessionListInteraction,
+  } = usePiSessionShell();
   const listRef = useRef<HTMLDivElement>(null);
   const interaction = useSessionListInteraction(tabs, setSessionListInteraction, listRef);
 
@@ -239,7 +245,11 @@ export function PiSessionsSidebarPane() {
             <Fragment key={tab.sessionId}>
               {index === 0 || tabs[index - 1].groupId !== tab.groupId ? (
                 <div className="pi-session-group-heading" role="heading" aria-level={3}>
-                  {tab.groupId ?? "Other"}
+                  {tab.groupId
+                    ? epicSlugsById?.get(tab.groupId)?.trim()
+                      ? `${tab.groupId} · ${epicSlugsById.get(tab.groupId)}`
+                      : tab.groupId
+                    : "Other"}
                 </div>
               ) : null}
               <button

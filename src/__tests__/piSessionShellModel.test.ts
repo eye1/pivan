@@ -35,6 +35,51 @@ const localTabs: PiSessionTabInfo[] = [
 ];
 
 describe("piSessionShellModel", () => {
+  it("confines saved display grouping to exact history/workspace and retains current task precedence and holds", () => {
+    const tab: PiSessionTabInfo = {
+      sessionId: "rpc",
+      cockpitSessionId: 7,
+      label: "CI widget",
+      savedGrouping: { path: "/saved", workspaceRoot: "/ws", epicId: "E0007" },
+    };
+    const facts: PiSessionIdentityFacts = {
+      workspaceRoot: "/ws",
+      rpcSessionPaths: { rpc: "/saved" },
+      tasks: new Map([["/task", { epicId: "E0005", taskId: "T0001" }]]),
+      epicIds: new Set(["E0005", "E0007"]),
+      sessionsById: {},
+      contextByCockpitId: {},
+    };
+    const empty: PiSessionPlacementState = {
+      rows: [],
+      pending: false,
+      removalHold: false,
+      release: 0,
+    };
+    const place = (changes: Partial<PiSessionIdentityFacts> = {}) =>
+      reconcilePiSessionPlacement(empty, [tab], { ...facts, ...changes }, false, 0).rows[0].identity
+        .epicId;
+    expect(place()).toBe("E0007");
+    expect(place({ workspaceRoot: "/foreign" })).toBeNull();
+    expect(place({ rpcSessionPaths: { rpc: "/new" } })).toBeNull();
+    expect(place({ epicIds: new Set(["E0005"]) })).toBeNull();
+    expect(place({ sessionsById: { 7: { taskPath: "/task" } } })).toBe("E0005");
+    expect(place({ sessionsById: { 7: { taskPath: "/invalid" } } })).toBeNull();
+    const cleared = {
+      ...tab,
+      label: "Epic assistant E0007 seven",
+      launchIdentity: { role: "epic" as const, epicId: "E0007" },
+      savedGrouping: { ...tab.savedGrouping!, epicId: null },
+    };
+    expect(
+      reconcilePiSessionPlacement(empty, [cleared], facts, false, 0).rows[0].identity.epicId,
+    ).toBeNull();
+    const held = reconcilePiSessionPlacement(empty, [tab], facts, true, 0);
+    expect(held.rows[0].identity.epicId).toBeNull();
+    expect(reconcilePiSessionPlacement(held, [tab], facts, false, 1).rows[0].identity.epicId).toBe(
+      "E0007",
+    );
+  });
   it.each([
     ["Epic assistant · E0007 · garmin", "E0007"],
     ["Epic assistant E0005 pivan", "E0005"],

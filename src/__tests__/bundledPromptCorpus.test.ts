@@ -238,6 +238,10 @@ describe("app-owned prompt corpus", () => {
       hitlGates: { qaManualSmoke: true, reviewPr: true, deployRelease: true },
     });
     expect(dispatcher).toContain(`${task.path}/tech-spec.md`);
+    // The real corpus/IPC route delivers the continuity rule, not just the sync shell.
+    expect(dispatcher).toContain("execute the next unfinished action now in this same session");
+    expect(dispatcher).toContain("the reporting template below is not permission to stop");
+    expect(dispatcher).toContain("only after legitimate completion or a genuine stop above");
     expect(dispatcher).toContain(
       "Keep worktrees and aliases inspectable while validation/delivery remains",
     );
