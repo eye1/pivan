@@ -129,6 +129,52 @@ describe("piSessionShellModel", () => {
     expect(next.rows.map((row) => row.sessionId)).toEqual(["c", "a", "d"]);
     expect(reconcilePiSessionPlacement(next, [], facts, false, 0).rows).toEqual([]);
   });
+  it("keeps identical compact names separate and never derives missing epic identity from them", () => {
+    const facts: PiSessionIdentityFacts = {
+      tasks: new Map(),
+      epicIds: new Set(["E0002", "E0010"]),
+      sessionsById: {},
+      contextByCockpitId: {},
+    };
+    const tabs: PiSessionTabInfo[] = [
+      {
+        sessionId: "two",
+        cockpitSessionId: null,
+        label: "Epic assistant",
+        launchIdentity: { role: "epic", epicId: "E0002" },
+      },
+      {
+        sessionId: "ten",
+        cockpitSessionId: null,
+        label: "Epic assistant",
+        launchIdentity: { role: "epic", epicId: "E0010" },
+      },
+      { sessionId: "unknown", cockpitSessionId: 1, label: "Epic assistant" },
+      { sessionId: "legacy", cockpitSessionId: 2, label: "Epic assistant E0002 two" },
+    ];
+    const initial: PiSessionPlacementState = {
+      rows: [],
+      pending: false,
+      removalHold: false,
+      release: 0,
+    };
+    const pending = reconcilePiSessionPlacement(initial, tabs, facts, false, 0);
+    expect(pending.rows.map((row) => [row.sessionId, row.identity.epicId])).toEqual([
+      ["two", "E0002"],
+      ["legacy", "E0002"],
+      ["ten", "E0010"],
+      ["unknown", null],
+    ]);
+    const registered = mergePiSessionTabs(
+      [{ sessionId: "two", cockpitSessionId: 3, label: "Epic assistant" }],
+      tabs,
+    );
+    const settled = reconcilePiSessionPlacement(pending, registered, facts, false, 0);
+    expect(settled.rows.map((row) => [row.sessionId, row.identity.epicId])).toEqual(
+      pending.rows.map((row) => [row.sessionId, row.identity.epicId]),
+    );
+  });
+
   it("orders numeric epic/role/task keys, keeping ties and missing identities stable", () => {
     const tabs: PiSessionTabInfo[] = [
       { sessionId: "other", cockpitSessionId: null, label: "T0001 E0001 arbitrary title" },

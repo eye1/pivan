@@ -34,7 +34,9 @@ export type SessionPresentation =
   | { kind: "sessionNameChanging" | "focusInput" };
 
 export interface SessionEffects {
-  refreshSnapshot(sessionId: string): void;
+  /** Reads the sole rendered owner only when seeding a new subscription lifetime. */
+  contextUsageInvalidated(sessionId: string): boolean;
+  refreshSnapshot(sessionId: string): number;
   refreshStats(sessionId: string): void;
   refreshCommands(sessionId: string): void;
   refreshSettings(sessionId: string): void;
@@ -99,7 +101,12 @@ export interface SessionClock {
 
 /** Retained by the owning panel across effect reconnections, as before extraction. */
 export function createSessionEventMemory() {
-  return { toolInfoMap: new Map() as PiRpcToolInfoMap, seenFileEditedRecordIds: new Set<string>() };
+  return {
+    toolInfoMap: new Map() as PiRpcToolInfoMap,
+    seenFileEditedRecordIds: new Set<string>(),
+    // IO correlation survives effect reconnection; Redux alone owns displayed validity.
+    contextUsageReads: { after: null as number | null, latest: 0, latestState: 0 },
+  };
 }
 export type SessionEventMemory = ReturnType<typeof createSessionEventMemory>;
 

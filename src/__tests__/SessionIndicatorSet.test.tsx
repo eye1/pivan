@@ -132,6 +132,33 @@ describe("SessionIndicatorSet", () => {
 });
 
 describe.each(["status-bar", "general-row"] as const)("capacity on %s", (variant) => {
+  it("distinguishes unknown from zero, without stale fill or numeric ARIA", () => {
+    const { rerender } = render(
+      <SessionIndicatorSet
+        {...FULL_SET}
+        variant={variant}
+        contextPct={null}
+        contextWindow={500000}
+      />,
+    );
+    const bar = screen.getByRole("progressbar", { name: "Context used" });
+    expect(bar).not.toHaveAttribute("aria-valuenow");
+    expect(bar).toHaveAttribute(
+      "aria-valuetext",
+      expect.stringContaining("unknown after compaction"),
+    );
+    expect(bar.querySelector(".pi-context-fill")).toBeNull();
+    expect(bar).toHaveTextContent("? · 500K");
+    expect(screen.getByText("Think: medium")).toBeDefined();
+    expect(screen.getByText("$0.12")).toBeDefined();
+    rerender(
+      <SessionIndicatorSet {...FULL_SET} variant={variant} contextPct={0} contextWindow={500000} />,
+    );
+    expect(bar).toHaveAttribute("aria-valuenow", "0");
+    expect(bar).toHaveTextContent("500K");
+    expect(bar).not.toHaveTextContent("?");
+    expect(bar.querySelector(".pi-context-fill")).toHaveStyle({ width: "0%" });
+  });
   it.each([0, 13.4, 13.5, 26, 100, -10, 150, NaN, Infinity])(
     "keeps capacity independent of %s percent and exposes usage on the bar",
     (contextPct) => {

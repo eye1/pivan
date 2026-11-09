@@ -1,7 +1,6 @@
 import type { MouseEvent, ReactNode } from "react";
 import { DiffTable } from "./DiffTable";
 import {
-  buildDiffRows,
   buildHunkDiffRows,
   DEFAULT_DIFF_MAX_RENDERABLE_CHARS,
   DEFAULT_DIFF_MAX_RENDERABLE_LINES,
@@ -15,6 +14,25 @@ import {
   tokenizeSyntaxLine,
 } from "../rendering/syntaxHighlight";
 import type { PiRpcDiffPayload } from "../../types/piRpcDiff";
+
+import { tracePerformance } from "../../lib/performanceTrace";
+import { createDiffRowCache } from "../rendering/diffRowCache";
+
+const diffRowCache = createDiffRowCache();
+
+function cachedDiffRows(original: string, modified: string, context: number) {
+  const started = performance.now();
+  const result = diffRowCache.get(original, modified, context);
+  tracePerformance("readOnlyDiffRows", {
+    durationMs: performance.now() - started,
+    cacheStatus: result.status,
+    rows: result.rows.length,
+    entries: result.entries,
+    estimatedBytes: result.estimatedBytes,
+    evictions: result.evictions,
+  });
+  return result.rows;
+}
 
 function clickableNewLineProps(
   lineNumber: number | null,
@@ -180,7 +198,7 @@ export function ReadOnlyDiffViewer({
     );
   }
 
-  const rows = rowsWithContext(buildDiffRows(original, modified), extraLinesSurroundingDiff);
+  const rows = cachedDiffRows(original, modified, extraLinesSurroundingDiff);
 
   return (
     <div className={rootClassName} data-testid={testId}>

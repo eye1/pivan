@@ -86,7 +86,7 @@ export type PiRpcSessionState = ContextFacts &
     contextWindow?: number | null;
     currentThinkingLevel?: string | null;
     thinkingCapabilities?: PiThinkingCapabilitiesState | null;
-    contextPct?: number;
+    contextPct?: number | null;
     turnCount?: number;
     sessionCost?: number | null;
     sessionUsage?: PiSessionStatusSnapshot["sessionUsage"];
@@ -773,6 +773,7 @@ export const piRpcSlice = createSlice({
         return;
       }
 
+      if (!outcomeUnknown) session.contextPct = null;
       addActivity(session, {
         type: "status",
         status: outcomeUnknown

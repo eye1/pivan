@@ -55,6 +55,18 @@ function frictionModel(content: string | null, path: string | null = null, turns
 const findingHeading = "### 2026-09-07 12:00 — Recorded overhead";
 
 describe("buildCockpitOptimizationSessionPrompt", () => {
+  it("does not label invalidated context as numeric zero", () => {
+    const result = buildCockpitOptimizationSessionPrompt({
+      activityLog: [],
+      aiSessionContext: emptyContext(),
+      statusSnapshot: { ...statusSnapshot, contextPct: null },
+      workspaceRoot: "/ws",
+      taskPath: null,
+      rawSessionPath: null,
+    });
+    expect(result.prompt).toContain("Context usage: unknown after compaction");
+    expect(result.prompt).not.toContain("Context usage: 0%");
+  });
   it("keeps file evidence bounded to five even when the widget can show every file", () => {
     const activityLog: PiRpcActivityEntry[] = Array.from({ length: 12 }, (_, index) => ({
       type: "tool-result",

@@ -20,6 +20,10 @@ Limit WIP; finish one coherent, reviewable outcome before opening more fronts. E
 
 ## Small-batch planning and scope alarms
 
+When a plan starts solving a larger or different problem, use
+[pragmatic-engineering](../pragmatic-engineering/SKILL.md) for recognition examples
+and simpler alternatives; this section remains the small-batch/scope-alarm owner.
+
 Plan an independently verifiable, inspectable outcome that is economical to reject/revert; get early operator feedback. Many commits/phases do not make a giant delivery small. Prefer independently safe migration stages, not speculative redesign.
 
 Judge intent, blast radius and validation/reversal, not counts of files/lines/time. Necessary tests, bounded task-needed repairs and safe mechanical changes are not automatically expansion; existing deviation/repair authority, exclusions and prereads bind.

@@ -56,11 +56,15 @@ def rpc():
     folder = Path.home() / ".pi/agent/sessions" / ("--" + str(workspace).lstrip("/").replace("/", "-") + "--")
     folder.mkdir(parents=True, exist_ok=True)
     session = Path(args[args.index("--session") + 1]) if "--session" in args else folder / (str(uuid.uuid4()) + ".jsonl")
-    state = {"name": "Pi error fixture", "active": False, "compacting": False, "compactions": 0}
+    context_usage = (root / "context-usage-mode").exists()
+    state = {"name": "Pi error fixture", "active": False, "compacting": False, "compactions": 0, "contextPct": 72}
     lock = threading.Lock()
     cancelled = threading.Event()
     answered = threading.Event()
     model = {"id": "smoke", "provider": "fixture", "name": "Protocol fixture (no provider)", "contextWindow": 200000, "maxTokens": 4096, "reasoning": True, "input": ["text"], "cost": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0}}
+
+    if context_usage:
+        model["contextWindow"] = 500000
 
     def persist(entry):
         entry = {"id": str(uuid.uuid4()), "parentId": None, "timestamp": datetime.now(timezone.utc).isoformat(), **entry}
@@ -84,6 +88,8 @@ def rpc():
             print(json.dumps(event), flush=True)
 
     def assistant(error=None):
+        if context_usage and not error:
+            state["contextPct"] = 17
         message = {"role": "assistant", "content": [] if error else [{"type": "text", "text": "Recovery succeeded; session is idle."}], "api": "openai-responses", "provider": "fixture", "model": "smoke", "stopReason": "error" if error else "stop", "timestamp": time.time_ns() // 1000000, "usage": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "totalTokens": 0, "cost": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "total": 0}}}
         if error:
             message["errorMessage"] = error
@@ -111,6 +117,7 @@ def rpc():
         elif mode != "cancel":
             end["result"] = result
             state["compactions"] += 1
+            state["contextPct"] = None
         state["compacting"] = False
         emit(end)
         emit({"type": "response", "command": "compact", "id": request.get("id"),
@@ -152,6 +159,7 @@ def rpc():
                 elif message != "compaction-cancel":
                     end["result"] = {"summary": "Synthetic automatic context summary"}
                     state["compactions"] += 1
+                    state["contextPct"] = None
                 state["compacting"] = False
                 emit(end)
                 deadline = time.monotonic() + 120
@@ -255,6 +263,7 @@ def rpc():
             retained = [json.loads(line) for line in session.read_text().splitlines() if line]
             session_id = retained[0]["id"]
             state["name"] = "Pi error fixture"
+            state["contextPct"] = 72
             for entry in retained:
                 if entry.get("type") == "session_info":
                     state["name"] = entry["name"]
@@ -282,6 +291,15 @@ def rpc():
             data = model
         if kind == "get_session_stats":
             data.update(sessionId=session_id, sessionFile=str(session), sessionCompactionCount=state["compactions"])
+            if context_usage:
+                mode_file = root / "context-read-mode"
+                mode = mode_file.read_text().strip() if mode_file.exists() else "current"
+                if mode == "failure":
+                    emit({"type": "response", "command": kind, "id": request.get("id"),
+                          "success": False, "error": "Synthetic context read unavailable"})
+                    continue
+                percent = None if mode == "null" else 0 if mode == "zero" else state["contextPct"]
+                data["contextUsage"] = {"percent": percent, "tokens": None if percent is None else percent * 5000, "contextWindow": 500000}
         emit({"type": "response", "command": kind, "id": request.get("id"), "success": True, "data": data})
         if kind == "prompt":
             cancelled.clear()

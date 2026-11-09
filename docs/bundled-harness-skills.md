@@ -46,8 +46,9 @@ Updated writers coordinate inventory/prune/publication/reuse with an exclusive l
 on the exact real cache directory inode, with a bounded five-second acquisition.
 Only recognized direct-child generation names with native package ownership and a
 matching original digest over their **retained** assets/context are eligible; old
-bytes need not equal today's compiled assets. Known historical inventories may omit
-later assets. The finite historical inventory also recognizes the retired
+bytes need not equal today's compiled assets. Known historical eight/nine-skill inventories may omit the later `smoke-testing`
+and `pragmatic-engineering` assets in addition order; current validation requires
+both. Retained digest verification still binds the original bytes. The finite historical inventory also recognizes the retired
 `prompts/rh-hygiene.md` in its original digest position after `package.json`, using
 retained bytes/context and the matching historical manifest. The current inventory
 never includes or materializes it. Unrecognized inventories, malformed ownership, corruption or unsafe
@@ -74,7 +75,7 @@ Pi 0.87.1's plain `--skill` additions load after discovered resources and cannot
 establish bundled-name authority. Pivan instead uses Pi's native local package
 resource interface, `--extension <native-resource-package>`. CLI package skills precede
 discovered/configured skills. The package explicitly declares **zero executable
-extensions**, prompts and themes, and nine skills. Explicit empty resource arrays
+extensions**, prompts and themes, and ten skills. Explicit empty resource arrays
 prevent conventional package discovery from adding prompts. `--no-extensions` and the separately explicit
 Pivan tool-boundary guard remain in force; unrelated extension discovery stays
 disabled. Model/readiness catalog probes do not load this working-session package.
@@ -89,7 +90,7 @@ override must independently demonstrate equivalent package precedence.
 ## Retired hygiene prompt
 
 The working-session package no longer ships `/rh-hygiene`. Fresh and resumed
-resource loading still attaches the eight skills, with no app-owned prompts.
+resource loading still attaches the bundled skills, with no app-owned prompts.
 Older installed binaries and retained sessions may still expose their old prompt;
 source delivery does not remove installed resources or rewrite generations.
 
@@ -149,6 +150,20 @@ materialization requires it exactly and preserves fail-closed validation. A sour
 merge changes the next compatible build, not installed generations or existing
 session instructions. No install/restart/rollout, legacy rewrite or selected-workspace
 policy alignment is implied; any shared E0001 alignment is separately owned.
+
+## Engineering judgment read routes
+
+The focused `pragmatic-engineering` skill recognizes speculative architecture,
+hidden product policy, prose/keyword intent engines, redundant semantic judges,
+one-off framework drift and tests preserving the wrong behavior. It supplies
+simpler alternatives and legitimate-complexity counterexamples, not an enforcement
+workflow or permission to remove checks. Its frontmatter routes engineering
+planning, implementation and relevant design review; short links from clean-code
+and delivery-engineering retain those skills' structure/flow ownership. There is
+no universal startup full-skill load or new runtime judgment mechanism.
+
+Scenario review assesses meaning separately from packaging tests. Native discovery
+proves availability, not future agent compliance or installed-app adoption.
 
 ## Reads and optional plugins
 
@@ -219,7 +234,7 @@ After `npm run bundled-pi:prepare`, run:
 npm run smoke:bundled-skills -- /absolute/task-scratch/fresh-resource-fixture
 ```
 
-The pinned native loader fixture checks all nine actual asset paths/bytes against
+The pinned native loader fixture checks all ten actual asset paths/bytes against
 global, workspace, configured and package collisions; preserves custom/plugin and
 legacy bytes; and verifies zero executable extensions and resource-free probes. It
 also proves no app-owned prompts, fresh/repeated hygiene-prompt absence, continued

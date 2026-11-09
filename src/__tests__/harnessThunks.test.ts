@@ -239,7 +239,7 @@ describe("explicit task-created delivery", () => {
     const { store, savedName } = await namingSetup();
     const ui = store.getState().uiPrefs;
     await store.dispatch(processTaskCreatedReceipt(payload)).unwrap();
-    expect(savedName()).toBe("Create task · E0001/T0002 · other-task");
+    expect(savedName()).toBe("Create task · T0002 · other-task");
     expect(store.getState().harness.piRpcSessionLabelByCockpitId[2]).toBe(savedName());
     expect(store.getState().harness.liveCockpitSessionId).toBeNull();
     expect(store.getState().uiPrefs).toEqual(ui);

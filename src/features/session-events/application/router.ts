@@ -571,7 +571,9 @@ export function createPiRpcEventRouter(
       });
       if (!payload.aborted && !payload.errorMessage && !outcomeUnknown) {
         // Persisted snapshots replace totals; duplicate end receipts never increment.
-        effects.refreshSnapshot(payload.sessionId);
+        state.contextUsageReads.after = effects.refreshSnapshot(payload.sessionId);
+        state.contextUsageReads.latest = state.contextUsageReads.after;
+        state.contextUsageReads.latestState = state.contextUsageReads.after;
       }
       // An operation ending (even cancellation) is not whole-run terminality.
       return true;
