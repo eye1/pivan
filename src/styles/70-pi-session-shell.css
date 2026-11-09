@@ -41,6 +41,8 @@
 }
 
 .pi-session-group-heading {
+  min-width: 0;
+  overflow-wrap: anywhere;
   padding: 6px 6px 2px;
   color: var(--text-muted);
   font-size: 10px;

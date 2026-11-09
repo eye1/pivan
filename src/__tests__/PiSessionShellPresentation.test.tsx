@@ -52,6 +52,33 @@ describe("grouped AI sessions presentation", () => {
     expect(f.shell.value.closePiSession).toHaveBeenCalledExactlyOnceWith("c");
   });
 
+  it("shows canonical slugs and falls back for missing and blank values", () => {
+    const f = fixture();
+    const shell = createPiSessionShellMock({
+      tabs: f.tabs,
+      epicSlugsById: new Map([["E0002", "long-hyphenated-slug"]]),
+    });
+    f.rerender(
+      <PiSessionShellContext.Provider value={shell.value}>
+        <PiSessionsSidebarPane />
+      </PiSessionShellContext.Provider>,
+    );
+    expect(screen.getAllByRole("heading").map((node) => node.textContent)).toEqual([
+      "E0002 · long-hyphenated-slug",
+      "Other",
+    ]);
+    shell.value.epicSlugsById = new Map([["E0002", "   "]]);
+    f.rerender(
+      <PiSessionShellContext.Provider value={{ ...shell.value }}>
+        <PiSessionsSidebarPane />
+      </PiSessionShellContext.Provider>,
+    );
+    expect(screen.getAllByRole("heading").map((node) => node.textContent)).toEqual([
+      "E0002",
+      "Other",
+    ]);
+  });
+
   it("holds pointer and keyboard focus independently, including traversal within the list", () => {
     const f = fixture();
     fireEvent.pointerEnter(f.list);

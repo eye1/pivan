@@ -123,6 +123,38 @@ function mountShell() {
 }
 
 describe("stable automatic placement through the real provider", () => {
+  it("refreshes displayed group slugs from the current workspace without changing placement", () => {
+    const f = mountShell();
+    const update = (root: string, slug: string) =>
+      act(() =>
+        f.store.dispatch(
+          summaryRefreshed({
+            root,
+            epics: [
+              makeEpicSummary({
+                id: "E0002",
+                slug,
+                tasks: ["T0003", "T0284", "T1633"].map((id) =>
+                  makeTaskSummary({ id, path: `/fixture/${id}`, progressPercent: 73 }),
+                ),
+              }),
+            ],
+            repos: [],
+            currentUser: { name: "test", error: null },
+          }),
+        ),
+      );
+    update("/fixture", "first-slug");
+    expect(screen.getByRole("heading", { name: "E0002 · first-slug" })).toBeTruthy();
+    expect(f.ids()).toEqual(["b", "a", "c"]);
+    update("/fixture", "refreshed-slug");
+    expect(screen.getByRole("heading", { name: "E0002 · refreshed-slug" })).toBeTruthy();
+    update("/other-workspace", "different-workspace");
+    expect(screen.getByRole("heading", { name: "E0002 · different-workspace" })).toBeTruthy();
+    expect(screen.queryByText("E0002 · refreshed-slug")).toBeNull();
+    expect(f.ids()).toEqual(["b", "a", "c"]);
+  });
+
   it("sorts semantic keys only, preserving selection, drafts, mounts, focus and live status", () => {
     const f = mountShell();
     expect(f.ids()).toEqual(["b", "a", "c"]);
