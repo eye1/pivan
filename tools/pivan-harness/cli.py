@@ -20,8 +20,6 @@ RUNTIME_ROOT = Path(__file__).resolve().parent / "runtime"
 PACKAGE_ROOT = Path(__file__).resolve().parent
 
 COMMANDS = {
-    "artifact-backup": "agent/rh-artifact-backup.py",
-    "artifact-folder-backup": "agent/rh-artifact-folder-backup.py",
     "calc-proposal-cost": "agent/rh-calc-proposal-cost.py",
     "checklist": "agent/rh-checklist.py",
     "create-epic": "agent/rh-create-epic.py",
@@ -108,8 +106,6 @@ HELP_GROUPS = (
         ("task-content", "Explicitly persist task-local workspace content without network effects."),
         ("task-scratch", "Resolve task scratch paths and check legacy scratch transitions."),
         ("task-retention", "Inspect or apply task resource retention policy."),
-        ("artifact-backup", "Back up catalogued retained outputs immutably to Drive."),
-        ("artifact-folder-backup", "Transfer retained artifact folders through native backup jobs."),
     )),
     ("Setup, testing and hygiene", (
         ("bootstrap", "Bootstrap or check a Pivan workstation."),

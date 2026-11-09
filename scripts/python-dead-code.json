@@ -90,14 +90,6 @@
       "reason": "empty_metadata helper has no production caller; existing metadata-construction debt is not a supported bootstrap path."
     },
     {
-      "fingerprint": "0ba7f35e5c0343ab95c8d46dbc85684a06dacd8c9215381da93eb5822289984d",
-      "kind": "attribute",
-      "path": "tools/pivan-harness/runtime/agent/rh-artifact-folder-credentials.py",
-      "symbol": "parse.optionxform",
-      "disposition": "dynamic",
-      "reason": "RawConfigParser consumes optionxform internally; setting str preserves case in credential option names."
-    },
-    {
       "fingerprint": "0b618566722ef0ad1b657cac1842bfb830fbdb6ea3e9941fa1692cbd22e9bf15",
       "kind": "attribute",
       "path": "tools/pivan-harness/runtime/agent/rh-calc-proposal-cost.py",

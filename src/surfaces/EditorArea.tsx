@@ -39,8 +39,6 @@ import { selectMemoryIndicatorVisible } from "../store/selectors/uiPrefsSelector
 import { HarnessDivergenceIndicator } from "../features/preferences/ui/HarnessDivergenceIndicator";
 import { ManualPiSessionDialog } from "../components/ManualPiSessionDialog";
 import { NewPiSessionModeDialog } from "../features/session-launch/ui/NewPiSessionModeDialog";
-import { ArtifactBackupIndicator } from "../features/preferences/ui/ArtifactBackupIndicator";
-import { useArtifactBackupStatus } from "../features/preferences/hooks/useArtifactBackupStatus";
 import { MemoryIndicator } from "../features/preferences/ui/MemoryIndicator";
 import { RemoteCiIndicator } from "../features/monitoring/ui/RemoteCiIndicator";
 import { useRemoteCiRepair } from "../app/useRemoteCiRepair";
@@ -73,7 +71,6 @@ function selectedMainSurface(kanbanVisible: boolean, tab: OpenTab | null, active
 export function EditorArea() {
   const repairRemoteCi = useRemoteCiRepair();
   const dispatch = useAppDispatch();
-  useArtifactBackupStatus();
   const kanban = useEditorKanban();
   const { visible: showKanbanBoard, open: openKanbanBoard, hide: hideKanbanBoard } = kanban;
   const [showAbout, setShowAbout] = useState(false);
@@ -173,7 +170,6 @@ export function EditorArea() {
   });
 
   const handleNewPiSession = piSessionLaunchActions.newSessionDialog.request;
-  const requestBackupHelp = piSessionLaunchActions.backupHelpDialog.request;
   const handleHarnessSyncRepairSession = piSessionLaunchActions.harnessSyncRepairDialog.request;
   const handleLocalHarnessCheckRepairSession =
     piSessionLaunchActions.localCheckRepairDialog.request;
@@ -494,7 +490,6 @@ export function EditorArea() {
               lastError={remoteCiMonitorLastError}
               onRepair={repairRemoteCi}
             />
-            <ArtifactBackupIndicator />
             <MemoryIndicator visible={memoryIndicatorVisible} />
           </div>
         </div>
@@ -594,10 +589,6 @@ export function EditorArea() {
       {showAppSettings ? (
         <AppSettingsModal
           initialSection={appSettingsSection ?? "general"}
-          onRequestBackupHelp={() => {
-            requestBackupHelp();
-            dispatch(appSettingsClosed());
-          }}
           onClose={() => dispatch(appSettingsClosed())}
         />
       ) : null}
@@ -607,15 +598,6 @@ export function EditorArea() {
           openTabs={piSessionTabs}
           onCancel={piSessionLaunchActions.newSessionDialog.cancel}
           onStart={piSessionLaunchActions.newSessionDialog.start}
-        />
-      ) : null}
-      {piSessionLaunchActions.backupHelpDialog.open ? (
-        <ManualPiSessionDialog
-          title="Start backup setup AI session"
-          description="Optional Drive-first setup or troubleshooting with a bounded backup snapshot. Normal model costs apply; scheduled uploads never use AI. Authentication stays in your local terminal/browser, never in chat. No upload or automation enablement is authorized by starting this session."
-          startLabel="Start backup help"
-          onCancel={piSessionLaunchActions.backupHelpDialog.cancel}
-          onStart={piSessionLaunchActions.backupHelpDialog.start}
         />
       ) : null}
       {piSessionLaunchActions.harnessSyncRepairDialog.open ? (

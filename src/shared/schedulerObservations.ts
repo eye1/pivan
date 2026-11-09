@@ -83,11 +83,6 @@ interface JobAttempt {
   finishedAt: number | null;
   outcome: ExecutionOutcome | null;
   storageUsage?: StorageAttempt;
-  artifactBackup?: {
-    runId: number;
-    target: string;
-    error: string | null;
-  };
 }
 /** Presentation only; never mutates the raw outcome or claims complete coverage. */
 export function storageExecutionLabel(attempt: JobAttempt): string | null {
@@ -269,14 +264,6 @@ export const SCHEDULER_JOBS = [
     owner: "native",
     schedule: "Immediate; minimum 60s while task-linked requests exist",
     description: "Execution health is separate from observed CI verdicts.",
-  },
-  {
-    id: "artifact-backup",
-    label: "Artifact Drive backup",
-    owner: "native",
-    schedule: "Artifacts events + hourly fallback; all starts at least 5 min apart",
-    description:
-      "Opt-in selected-workspace folder copy with verified replacement, no remote deletion. Configure in Settings; dialog reads never request a backup.",
   },
   {
     id: "retention",

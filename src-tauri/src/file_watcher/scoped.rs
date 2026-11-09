@@ -50,7 +50,7 @@ fn node(path: &Path) -> Result<Option<Node>, String> {
 }
 
 fn workspace_path_allowed(scope: &WatchScope, path: &Path) -> bool {
-    scope.accepts_native_workspace_path(path) || super::artifact_path_allowed(scope, path)
+    scope.accepts_native_workspace_path(path)
 }
 
 fn collect_tree(
@@ -256,14 +256,6 @@ impl ScopedWatch {
                         if !running.load(Ordering::Acquire) {
                             return Ok(());
                         }
-                        // Directory vnode churn alone cannot distinguish a hidden or
-                        // symlink child. Hint only safe file events or actual admitted
-                        // plan deltas, not every artifacts directory notification.
-                        let mut artifact_paths: BTreeSet<PathBuf> = paths
-                            .iter()
-                            .filter(|path| plan.get(*path).is_some_and(|node| !node.directory))
-                            .cloned()
-                            .collect();
                         if topology {
                             let discovery = roots(interests.git_live)?;
                             let mut next: Plan = plan
@@ -306,13 +298,11 @@ impl ScopedWatch {
                             native.reconcile(&plan, &next)?;
                             for (path, value) in &next {
                                 if plan.get(path) != Some(value) {
-                                    artifact_paths.insert(path.clone());
                                     paths.insert(path.clone());
                                 }
                             }
                             for path in plan.keys() {
                                 if !next.contains_key(path) {
-                                    artifact_paths.insert(path.clone());
                                     paths.insert(path.clone());
                                 }
                             }
@@ -330,9 +320,6 @@ impl ScopedWatch {
                                 && is_git_metadata_path(&path)
                             {
                                 continue;
-                            }
-                            if artifact_paths.contains(&path) {
-                                super::emit_artifact_hint(&path, &scope, &sink);
                             }
                             emit_event_for_path(&path, &sink, &scope);
                         }
@@ -909,6 +896,8 @@ mod tests {
             ".git/objects/pack",
             ".git/refs/heads",
             "repos/legacy",
+            "artifacts/build/target/tmp",
+            ".pivan/artifact-backup",
         ] {
             fs::create_dir_all(root.join(dir)).unwrap();
         }
@@ -916,6 +905,9 @@ mod tests {
             "README.md",
             "epics/E0001/T0001/checklist.md",
             "tmp/build/noise",
+            "artifacts/build/target/tmp/retained.data",
+            ".pivan/artifact-backup/rclone.conf",
+            ".pivan/ordinary.json",
             "target/debug/noise",
             ".git/objects/pack/noise",
             ".git/refs/heads/main",
@@ -934,9 +926,17 @@ mod tests {
         )
         .unwrap();
         assert!(plan.contains_key(&root.join("epics/E0001/T0001/checklist.md")));
+        assert!(plan.contains_key(&root.join(".pivan/ordinary.json")));
         assert!(plan.contains_key(&root.join(".git/HEAD")));
         assert!(plan.contains_key(&root.join(".git/refs/heads/main")));
-        for path in ["tmp", "target", "repos", ".git/objects"] {
+        for path in [
+            "tmp",
+            "target",
+            "repos",
+            ".git/objects",
+            "artifacts",
+            ".pivan/artifact-backup",
+        ] {
             assert!(
                 !plan.keys().any(|key| key.starts_with(root.join(path))),
                 "{path}"
@@ -965,6 +965,7 @@ mod tests {
             ".git/objects/pack",
             ".git/refs/heads",
             "source-build",
+            "artifacts/build/target/tmp",
         ] {
             fs::create_dir_all(root.join(dir)).unwrap();
         }
@@ -979,7 +980,7 @@ mod tests {
         let mut native = Native::new().unwrap();
         native.reconcile(&Plan::new(), &plan).unwrap();
         assert_eq!(native.registered_paths(), plan.keys().cloned().collect());
-        for excluded in ["tmp", "target", ".git/objects"] {
+        for excluded in ["tmp", "target", ".git/objects", "artifacts"] {
             assert!(!native
                 .registered_paths()
                 .iter()

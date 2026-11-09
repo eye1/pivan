@@ -53,13 +53,11 @@ pointer departure and live data updates. Header close, Escape or backdrop click
 dismiss it; Copy values stays inside. Focus enters the modal, Tab/Shift+Tab stay
 inside, and dismissal restores the connected opener without reopening. Hiding the
 indicator disposes the modal. No modal action adds a sample request or collector.
-Harness divergence and artifact backup
-retain full help/error content and exact appropriate Copy payload. Pointer/focus
-travel preserves access to Copy and the explicit Reconnect Drive footer, with a
-1200 ms departure grace. Close/Escape restore opener focus without reopening;
-outside pointer preserves its target action. Repair, reconnect and other primary
-actions keep their existing confirmation and identity checks; merely reading
-or copying details initiates none of them.
+Harness divergence retains full help/error content and its exact Copy payload.
+Pointer/focus travel preserves access to Copy with a 1200 ms departure grace.
+Close/Escape restore opener focus without reopening; outside pointer preserves
+its target action. Repair and other primary actions keep their existing
+confirmation and identity checks; merely reading or copying details initiates none.
 
 ## Memory indicator visibility and current-run history (T1347)
 
@@ -126,7 +124,7 @@ protect copy/ARIA, independent freshness, hidden/unmount behavior and primary ex
 
 ## Scheduler execution visibility (T1247)
 
-The toolbar Scheduler dialog is observation-only. Eleven fixed logical definitions include
+The toolbar Scheduler dialog is observation-only. Ten fixed logical definitions include
 inactive/never-run native and frontend jobs. It reads `get_scheduler_observations` plus
 process-memory frontend facts every two seconds **only while open**, using a completion-delayed
 read loop. Reads, opening, Close and Escape have no scheduler, preference, sync, cleanup,
@@ -139,7 +137,7 @@ Overruns get one post-completion/control opportunity without overlap/catch-up.
 Opening/refreshing this dialog never requests a poll or metadata refresh.
 
 Rows use a fixed interest order: workspace state validation → automatic workspace Git →
-Remote CI → artifact Drive backup → task worktree/scratch cleanup → stale dev-process cleanup →
+Remote CI → task worktree/scratch cleanup → stale dev-process cleanup →
 read-only storage estimates → native lifecycle heartbeat → memory sampling → **Task launch queue**.
 Conditional quiet-turn checks appear inside **Quiet-turn status checks**, with no Network
 recovery job (T1573). Current activity, latest result and timestamps never move or hide rows:
@@ -331,61 +329,6 @@ or a sweep. Each ordinary helper sweep reads one immutable snapshot; changed set
 apply to existing/future closed tasks on subsequent opportunities. Four durations are
 independent even when evidence retention is shorter than disposable retention. See
 [configuration and containment](task-scratch.md#automatic-terminal-task-retention).
-
-## Artifact Drive backup (T1357)
-
-Settings owns local unsaved destination form text only; `uiPrefs.artifactBackup` is
-the single acknowledged native preference/status projection. The preferences-owned
-`useArtifactBackupStatus` hook at unconditional EditorArea lifetime subscribes before
-its initial passive snapshot read, independently of Settings, Scheduler and body
-navigation. Lifetime identity and root/generation/sequence/request guards reject
-retired results, including A→B→A and delayed listener registration. Passive reads
-never enumerate rclone aliases or schedule work. Settings mount discovers aliases;
-Reload backup status reconnects/re-reads without reloading configuration or retrying.
-Alias, command, status-read and subscription errors recover only through their own
-successful IO; an unrelated snapshot cannot repair a failed subscription.
-
-The compact toolbar **Backup failed / Backup unavailable** signal is error-only:
-Off, not configured, loading, running/queued and success/no-files alone are hidden.
-A latest failure remains visible during retries and alongside older verified success;
-a newer error-free outcome can retire it without claiming a no-files result verified.
-Current root/target attribution keeps retired outcomes out of the indicator. Its shared
-copyable tooltip discloses safe known attempt/destination/timing/count context and
-partial-effect qualifications, not navigation or AI launch. A structured native-auth
-rejection alone offers an explicit feature-local recovery guide; error text is never
-parsed for authority. The guide's local disclosure/account-intent confirmation is
-UI state, while recovery operation/command/status live only in the native snapshot
-projected through uiPrefs. Typed thunks bind immutable root/revision/generation and
-operation IDs, refuse duplicates/stale requests, and keep the existing status-listener
-reconnect action distinct. Native owns private config pins, reconnect/backup exclusion,
-finish receipts, token-only save and fresh-process read-only directory verification.
-The private Terminal command is deliberate operator participation, not automatic OAuth.
-Verified access offers a separate ordinary retry; it never changes the backup outcome
-or prior verified success. Cancel/expiry/failure retain partial credential effects
-truthfully. See [recovery contract](workspace-artifacts.md#explicit-widget-authentication-recovery-t1504).
-Transport exceptions
-use bounded generic text, never arbitrary exception payloads. Typed services/thunks
-never schedule from a mount or snapshot read. Native `artifact_backup.rs` owns
-all automatic/manual admission, cooldown and single flight independently of dialogs.
-`artifact_backup_preferences.rs` persists default-Off per-workspace configuration
-and target-bound last success. Only dedicated local Drive aliases are exposed.
-
-Controls disclose replacement/no deletion, fixed event/hourly cadence, manual
-backup/retry and captured in-flight target. Native storage/transfer errors remain
-unavailable/failed, not enabled-and-healthy; Off can stop future automatic admission
-while an admitted upload finishes. Explicit configuration reload after repair is
-distinct from read-only status refresh. Scheduler's artifact row reads owner-written
-cadence/queue and actual execution observations, never transfer authority. Each completed
-artifact attempt optionally contains its captured backup run ID/target and the same
-native-curated error Settings displays, including known effect counts. It is attached
-by the owner under generation/attempt identity, never joined to the latest Settings
-snapshot. Legacy attempts explicitly lack detail. Opening/reopening either surface
-still only reads/subscribes; it never retries, changes selection or launches AI help.
-Settings labels the captured root/target/start separately from previous verified success.
-The adapter's additive diagnostic accepts only allowlisted code/stage tokens; native
-supplies messages/actions and ignores arbitrary message strings. Unknown/malformed
-additions use a conservative unknown fallback, not an invented auth diagnosis. See
-[the full storage/backup contract](workspace-artifacts.md#settings-controlled-folder-backup-t1357).
 
 ## About workspace-template observation
 

@@ -7,7 +7,6 @@ import { renderWorkspacePromptTemplate } from "../lib/workspacePromptRenderer";
 import { prepareGuidedCreateTaskLaunchPrompt } from "../features/session-launch/prompts/guidedCreateTaskPromptBuilder";
 import { buildWorkspaceEpicAssistantPrompt } from "../features/session-launch/prompts/epicAssistantPrompt";
 import { buildWorkspaceHarnessSyncRepairPrompt } from "../features/session-launch/prompts/harnessSyncRepairPrompt";
-import { buildArtifactBackupSetupPrompt } from "../features/session-launch/prompts/artifactBackupSetupPrompt";
 import { buildWorkspaceLocalHarnessCheckRepairPrompt } from "../features/monitoring/prompts/localHarnessCheckRepairPrompt";
 import { buildRemoteCiRepairPrompt } from "../features/monitoring/prompts/remoteCiRepairPrompt";
 import { renderWorkspaceSingleCardDispatcherPrompt } from "../features/kanban/prompts/kanbanDispatcherPrompt";
@@ -26,7 +25,6 @@ const ids = [
   "guided-create-task",
   "epic-assistant",
   "harness-sync-repair",
-  "artifact-backup-setup",
   "local-harness-check-repair",
   "remote-ci-repair",
   "kanban-dispatcher",
@@ -207,20 +205,6 @@ describe("app-owned prompt corpus", () => {
       ]),
     ).toContain('"sourcePath": "/fixture/image.png"');
     expect(invoke).toHaveBeenCalledTimes(1);
-    expect(
-      await buildArtifactBackupSetupPrompt(workspace.root, {
-        observation: null,
-        reconnectRevision: 0,
-        aliasesRequestId: null,
-        aliasesError: null,
-        root: null,
-        snapshot: null,
-        aliases: [],
-        requestId: null,
-        applying: false,
-        error: null,
-      }),
-    ).toContain('"workspaceRoot":"/fixture"');
     expect(
       await buildWorkspaceEpicAssistantPrompt({ epic, workspaceRoot: workspace.root }),
     ).toContain(epic.path);

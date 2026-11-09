@@ -193,30 +193,6 @@ Existing Proposed review launch/identity/cancellation code remains solely for le
 inspection/recovery under saved gates; retirement never approves/finalizes/starts
 those records. UI and native Start/Resume/dispatcher denial remain independent.
 
-## Optional backup help (T1358)
-
-Settings forwards an explicit help gesture through EditorArea to
-`useArtifactBackupHelpSession`, composed by the existing editor launch hook.
-The ordinary named session retains existing defaults/overrides, name acknowledgement,
-pending-close suppression, native failures and user-owned Cockpit navigation.
-No guided task-creation consent, autostart, receipt or task assignment is acquired.
-
-The help hook owns dialog/gesture lifetime only. A synchronous store subscription
-invalidates its root/native-generation/configuration-revision lease, including
-A→B→A changes. Confirmation checks it before and after compiled-template IO;
-cancellation/disposal suppresses late launches. Duplicate pending starts are
-excluded, template failures remain visible and allow deliberate retry. Request,
-cancel and subscription cleanup live outside the catalog-bearing launch lexical
-scope. Sequence-only status observations do not retarget configuration identity.
-
-`artifactBackupSetupPrompt` projects a fixed allowlist from the existing acknowledged
-backup projection. Unknown is explicit, failures are curated categories rather
-than raw output, and only current-root/current-target outcome facts are included.
-Bounded strings reject controls, URLs and credential-shaped values; Markdown
-separators are JSON-escaped. `artifact-backup-setup` is compiled app-owned content
-with typed/domain/native enrollment and no workspace override. See the
-[setup/consent contract](workspace-artifacts.md#optional-ai-setup-and-troubleshooting-t1358).
-
 ## Screenshot intake
 
 Create task accepts clipboard PNG, JPEG, GIF and WebP images (up to eight,

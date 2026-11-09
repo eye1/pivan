@@ -81,27 +81,6 @@ it("connects the actual shell, settings and lifecycle without replacing feature 
           refreshOpportunity: 0,
           outcome: null,
         };
-      case "get_artifact_backup":
-        expect(args).toEqual({ workspaceRoot: workspace.root });
-        return {
-          workspaceRoot: workspace.root,
-          generation: 1,
-          sequence: 1,
-          preference: {
-            workspaceRoot: workspace.root,
-            revision: 0,
-            configuration: { enabled: false, remote: "", folder: "" },
-            lastSuccessAt: null,
-          },
-          error: null,
-          running: null,
-          queued: null,
-          earliestStartAt: null,
-          outcome: null,
-        };
-      case "list_artifact_backup_remotes":
-        expect(args).toEqual({ workspaceRoot: workspace.root });
-        return [];
       case "get_task_cleanup_preferences":
         expect(args).toBeUndefined();
         return {
@@ -204,18 +183,9 @@ it("connects the actual shell, settings and lifecycle without replacing feature 
   expect(await screen.findByPlaceholderText("Type a message for pi...")).toHaveValue(
     "unsent session draft",
   );
-  // Backup status is connected while Settings is absent and stays warm across body navigation.
-  expect(native.listeners.get("artifact-backup")?.size).toBe(1);
-  const backup = store.getState().uiPrefs.artifactBackup.snapshot!;
-  await act(async () => {
-    for (const listener of native.listeners.get("artifact-backup") ?? [])
-      listener({
-        payload: { ...backup, sequence: 2, error: "[fixture] Configuration unavailable" },
-      });
-  });
-  expect(
-    screen.getByRole("status", { name: "Artifact Drive backup unavailable" }),
-  ).toBeInTheDocument();
+  // Retirement leaves no passive backup observer or acknowledged projection.
+  expect(native.listeners.get("artifact-backup")?.size ?? 0).toBe(0);
+  expect(store.getState().uiPrefs).not.toHaveProperty("artifactBackup");
   // Both extracted seams remain real, with the existing provider/draft alive.
   fireEvent.click(screen.getByRole("button", { name: "Open Kanban board" }));
   const filters = screen.getByRole("button", { name: "Filters" });
@@ -296,26 +266,17 @@ it("connects the actual shell, settings and lifecycle without replacing feature 
     "unsent session draft",
   );
 
-  expect(native.listeners.get("artifact-backup")?.size).toBe(1);
-  await act(async () => {
-    for (const listener of native.listeners.get("artifact-backup") ?? [])
-      listener({ payload: { ...backup, sequence: 3 } });
-  });
-  expect(
-    screen.queryByRole("status", { name: "Artifact Drive backup unavailable" }),
-  ).not.toBeInTheDocument();
+  expect(native.listeners.get("artifact-backup")?.size ?? 0).toBe(0);
+  expect(native.invoke.mock.calls.some(([command]) => command.includes("artifact_backup"))).toBe(
+    false,
+  );
   fireEvent.click(screen.getByRole("button", { name: "App Settings" }));
   await screen.findByRole("dialog");
   const qaGate = screen.getByRole("checkbox", { name: /QA.*smoke/i });
   fireEvent.click(qaGate);
   expect(store.getState().uiPrefs.defaultKanbanQaSmokeGate).toBe(true);
   expect(localStorage.getItem("pivan.kanban-default-qa-smoke-gate")).toBe("true");
-  for (const event of [
-    "file-changed",
-    "ci-monitor:snapshot",
-    "workspace-git-background",
-    "artifact-backup",
-  ]) {
+  for (const event of ["file-changed", "ci-monitor:snapshot", "workspace-git-background"]) {
     expect(native.listeners.get(event)?.size, event).toBe(1);
   }
   // Selected-workspace observation discovers enrollment independently of old task requests.

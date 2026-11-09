@@ -2,7 +2,6 @@ import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import { piRpcSessionRegistered, piRpcSessionUnregistered } from "./harnessSlice";
 import { sessionRemoved, taskRemembered } from "./sessionsSlice";
 import type { SidebarView, WorkspaceSummary } from "../../types";
-import type { ArtifactBackupProjection, ArtifactBackupSnapshot } from "../../shared/artifactBackup";
 import type { WorkspaceAutoSyncPreference } from "../../shared/workspaceAutoSync";
 import type { CleanupPreference } from "../../shared/taskCleanup";
 import {
@@ -99,7 +98,6 @@ interface UiPrefsState {
     operation: "read" | "save" | null;
     error: string | null;
   };
-  artifactBackup: ArtifactBackupProjection;
   workspaceAutoSync: {
     root: string | null;
     value: WorkspaceAutoSyncPreference | null;
@@ -201,18 +199,6 @@ function persistPref<T>(key: string, value: T) {
 
 const initialState: UiPrefsState = {
   cleanup: { value: null, requestId: null, applying: false, operation: null, error: null },
-  artifactBackup: {
-    observation: null,
-    reconnectRevision: 0,
-    root: null,
-    snapshot: null,
-    aliases: [],
-    aliasesRequestId: null,
-    aliasesError: null,
-    requestId: null,
-    applying: false,
-    error: null,
-  },
   workspaceAutoSync: { root: null, value: null, requestId: null, applying: false, error: null },
   memoryIndicatorVisible: true,
   kanbanDetailTarget: null,
@@ -264,128 +250,6 @@ export const uiPrefsSlice = createSlice({
     },
     appSettingsClosed(state) {
       state.appSettingsSection = null;
-    },
-    artifactBackupObservationStarted(
-      state,
-      action: PayloadAction<{ root: string | null; observerId: string }>,
-    ) {
-      const previous = state.artifactBackup;
-      const sameRoot = previous.root === action.payload.root;
-      state.artifactBackup = {
-        root: action.payload.root,
-        snapshot: sameRoot ? previous.snapshot : null,
-        aliases: sameRoot ? previous.aliases : [],
-        aliasesRequestId: sameRoot ? previous.aliasesRequestId : null,
-        aliasesError: sameRoot ? previous.aliasesError : null,
-        requestId: sameRoot ? previous.requestId : null,
-        applying: sameRoot && previous.applying,
-        error: sameRoot ? previous.error : null,
-        reconnectRevision: previous.reconnectRevision,
-        observation: {
-          id: action.payload.observerId,
-          readError: sameRoot ? (previous.observation?.readError ?? null) : null,
-          subscriptionError: sameRoot ? (previous.observation?.subscriptionError ?? null) : null,
-        },
-      };
-    },
-    artifactBackupObservationRetired(state, action: PayloadAction<{ observerId: string }>) {
-      const observation = state.artifactBackup.observation;
-      if (observation?.id === action.payload.observerId) observation.id = "";
-    },
-    artifactBackupConnected(state, action: PayloadAction<{ observerId: string }>) {
-      const observation = state.artifactBackup.observation;
-      if (observation?.id === action.payload.observerId) observation.subscriptionError = null;
-    },
-    artifactBackupObservationFailed(
-      state,
-      action: PayloadAction<{ observerId: string; source: "read" | "subscription" }>,
-    ) {
-      const observation = state.artifactBackup.observation;
-      if (observation?.id !== action.payload.observerId) return;
-      if (action.payload.source === "read")
-        observation.readError =
-          "Artifact backup status unavailable; reload backup status to reconnect.";
-      else
-        observation.subscriptionError =
-          "Artifact backup status subscription unavailable; reload backup status to reconnect.";
-    },
-    artifactBackupReconnectRequested(state) {
-      state.artifactBackup.reconnectRevision += 1;
-    },
-    artifactBackupRequested(
-      state,
-      action: PayloadAction<{ root: string | null; requestId: string; aliasesOnly?: boolean }>,
-    ) {
-      const previous = state.artifactBackup;
-      state.artifactBackup = {
-        ...previous,
-        observation: previous.root === action.payload.root ? previous.observation : null,
-        root: action.payload.root,
-        requestId: action.payload.aliasesOnly ? previous.requestId : action.payload.requestId,
-        applying: action.payload.aliasesOnly ? previous.applying : true,
-        error: previous.root === action.payload.root ? previous.error : null,
-        snapshot: previous.root === action.payload.root ? previous.snapshot : null,
-        aliases: previous.root === action.payload.root ? previous.aliases : [],
-        aliasesRequestId: action.payload.aliasesOnly
-          ? action.payload.requestId
-          : previous.aliasesRequestId,
-        aliasesError: previous.root === action.payload.root ? previous.aliasesError : null,
-      };
-    },
-    artifactBackupReceived(
-      state,
-      action: PayloadAction<{
-        snapshot: ArtifactBackupSnapshot;
-        requestId?: string;
-        observerId?: string;
-        statusRead?: boolean;
-      }>,
-    ) {
-      const projection = state.artifactBackup;
-      const { snapshot, requestId, observerId, statusRead } = action.payload;
-      if (
-        (observerId && projection.observation?.id !== observerId) ||
-        projection.root !== snapshot.workspaceRoot ||
-        (requestId && projection.requestId !== requestId)
-      )
-        return;
-      const previous = projection.snapshot;
-      if (
-        !previous ||
-        snapshot.generation > previous.generation ||
-        (snapshot.generation === previous.generation && snapshot.sequence >= previous.sequence)
-      )
-        projection.snapshot = snapshot;
-      if (statusRead && projection.observation) projection.observation.readError = null;
-      if (requestId) {
-        projection.applying = false;
-        projection.error = null;
-      }
-    },
-    artifactBackupAliasesReceived(
-      state,
-      action: PayloadAction<{ requestId: string; aliases: string[]; aliasesOnly?: boolean }>,
-    ) {
-      const projection = state.artifactBackup;
-      const requestId = action.payload.aliasesOnly
-        ? projection.aliasesRequestId
-        : projection.requestId;
-      if (requestId !== action.payload.requestId) return;
-      projection.aliases = action.payload.aliases;
-      projection.aliasesError = null;
-    },
-    artifactBackupFailed(
-      state,
-      action: PayloadAction<{ requestId: string; error: string; aliasesOnly?: boolean }>,
-    ) {
-      if (action.payload.aliasesOnly) {
-        if (state.artifactBackup.aliasesRequestId === action.payload.requestId)
-          state.artifactBackup.aliasesError = action.payload.error;
-        return;
-      }
-      if (state.artifactBackup.requestId !== action.payload.requestId) return;
-      state.artifactBackup.applying = false;
-      state.artifactBackup.error = action.payload.error;
     },
     cleanupRequested(state, action: PayloadAction<{ requestId: string; saving: boolean }>) {
       state.cleanup.requestId = action.payload.requestId;
@@ -688,15 +552,6 @@ export const {
   memoryIndicatorVisibleSet,
   appSettingsOpened,
   appSettingsClosed,
-  artifactBackupObservationStarted,
-  artifactBackupObservationRetired,
-  artifactBackupConnected,
-  artifactBackupObservationFailed,
-  artifactBackupReconnectRequested,
-  artifactBackupRequested,
-  artifactBackupReceived,
-  artifactBackupAliasesReceived,
-  artifactBackupFailed,
   cleanupRequested,
   cleanupReceived,
   cleanupFailed,
