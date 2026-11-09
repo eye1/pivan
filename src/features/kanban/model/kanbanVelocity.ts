@@ -225,6 +225,20 @@ export function deriveTaskExecutionTimeDurationMs(
   return deriveExecutionTimeDurationMs(task, completedAt);
 }
 
+export function formatTaskDetailsExecutionTime(durationMs: number | null): string | null {
+  if (durationMs === null || !Number.isFinite(durationMs) || durationMs < 0) return null;
+
+  const totalMinutes = Math.round(durationMs / MINUTE_MS);
+  const days = Math.floor(totalMinutes / 1440);
+  const hours = Math.floor((totalMinutes % 1440) / 60);
+  const minutes = totalMinutes % 60;
+  return (
+    [days ? `${days} d` : null, hours ? `${hours} h` : null, minutes ? `${minutes} min` : null]
+      .filter(Boolean)
+      .join(" ") || "0 min"
+  );
+}
+
 export function formatExecutionTimeDuration(durationMs: number | null): string | null {
   if (durationMs === null || !Number.isFinite(durationMs) || durationMs < 0) return null;
   return `${Math.round(durationMs / MINUTE_MS)} min`;

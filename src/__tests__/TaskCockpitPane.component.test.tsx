@@ -986,7 +986,7 @@ describe("TaskCockpitPane — with data", () => {
   });
 
   it.each([
-    ["✅ Done", "2026-07-21T10:00:00Z", "120 min"],
+    ["✅ Done", "2026-07-21T10:00:00Z", "2 h"],
     ["🟡 In progress", "2026-07-21T10:00:00Z", ""],
     ["✅ Done", null, ""],
     ["✅ Done", "invalid", ""],

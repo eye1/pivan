@@ -24,7 +24,7 @@ import { deriveSingleCardDispatcherEligibility } from "../index";
 import { deriveStartWorkflowEligibility } from "../model/kanbanWorkflow";
 import {
   deriveTaskExecutionTimeDurationMs,
-  formatExecutionTimeDuration,
+  formatTaskDetailsExecutionTime,
 } from "../model/kanbanVelocity";
 import { formatTaskModel } from "../model/modelIdentity";
 import { CardSignalBadges } from "./KanbanCardView";
@@ -252,7 +252,7 @@ export function KanbanTaskDetailContent({
               {formatSchedulerSessionCost(scheduler?.sessionCostUsd)}
             </DetailField>
             <DetailField label="Execution time">
-              {formatExecutionTimeDuration(deriveTaskExecutionTimeDurationMs(task))}
+              {formatTaskDetailsExecutionTime(deriveTaskExecutionTimeDurationMs(task))}
             </DetailField>
           </div>
         </dl>
