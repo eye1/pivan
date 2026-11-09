@@ -197,10 +197,11 @@ pub(crate) fn observe_git_comparison(
     root: String,
     base: String,
     refresh_target: bool,
+    part: Option<String>,
 ) -> Result<pivan_domain::git_comparison::GitComparison, String> {
     let workspace = current_workspace_root()?;
     let worktrees = pivan_worktrees_root();
-    comparison::observe(
+    comparison::observe_part(
         &inspection::NativeDiff {
             workspace: &workspace,
             worktrees: worktrees.as_deref(),
@@ -208,6 +209,7 @@ pub(crate) fn observe_git_comparison(
         &root,
         &base,
         refresh_target,
+        part.as_deref().unwrap_or("full"),
     )
 }
 

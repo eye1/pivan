@@ -660,6 +660,18 @@ export function useDevBridge() {
             tabCount: openTabs.length,
             tabs: serializeTabs(openTabs),
             webview: getWebviewOriginIdentity(window.location),
+            t1673: Object.values(store.getState().git.comparisonContexts).map((c) => ({
+              task: c.taskPath.split("/").pop(), active: c.active,
+              revision: c.revision, metadataPending: Boolean(c.requestId), targetPending: Boolean(c.targetRequestId), contentPending: Boolean(c.contentRequestId),
+              dirty: c.dirtyRoots === null || Object.keys(c.dirtyRoots).length > 0, contentReady: !c.selected || Boolean(c.contentKey),
+              selected: c.selected?.entry, error: c.error, contentError: c.contentError,
+              observations: c.observations.map((o) => ({observedAt:o.observedAt, branchError:o.branchError, local:o.localEntries.length, committed:o.branchEntries.length, confirmed:o.target?.confirmed})),
+              contentObservedAt: c.contentObservation?.observedAt,
+              originalLength: c.content?.original?.length, modifiedLength: c.content?.modified?.length, notice:c.content?.notice,
+              modifiedHash: c.content?.modified?.split("").reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) | 0, 0),
+              viewport: c.review.viewport,
+            })),
+            t1673Dom: {title:document.querySelector(".task-cockpit-diff-title")?.textContent, viewers:document.querySelectorAll('[data-testid="cockpit-git-read-only-diff-viewer"]').length, rows:document.querySelectorAll(".read-only-diff-viewer tr").length},
           };
         case "get-window-bounds":
           return { ok: true, bounds: await getWindowBounds() };

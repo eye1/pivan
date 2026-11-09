@@ -51,7 +51,14 @@ export function useTaskComparisons(
   useEffect(() => {
     // Let accepted metadata's selected read settle before the next metadata
     // pass, otherwise sustained hints can starve content admission indefinitely.
-    if (!active || !context || context.requestId || context.contentRequestId) return;
+    if (
+      !active ||
+      !context ||
+      context.requestId ||
+      context.targetRequestId ||
+      context.contentRequestId
+    )
+      return;
     const epoch = context.invalidationRevision;
     const previous = requestedEpoch.current;
     if (previous?.contextId === contextId && previous.epoch === epoch) return;
@@ -81,7 +88,8 @@ export function useTaskComparisons(
       !context.rootErrors[context.selected.root] &&
       !(
         context.selected.entry.scope === "branch" &&
-        context.observations.find((o) => o.root === context.selected!.root)?.branchError
+        (context.targetRequestId ||
+          context.observations.find((o) => o.root === context.selected!.root)?.branchError)
       ) &&
       !context.requestId &&
       !context.contentRequestId &&

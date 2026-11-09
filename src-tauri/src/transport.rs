@@ -557,9 +557,10 @@ pub(crate) async fn observe_git_comparison(
     root: String,
     base: String,
     refresh_target: bool,
+    part: Option<String>,
 ) -> Result<pivan_domain::git_comparison::GitComparison, String> {
     run_git_job("observe_git_comparison", move || {
-        git_ops::observe_git_comparison(root, base, refresh_target)
+        git_ops::observe_git_comparison(root, base, refresh_target, part)
     })
     .await
 }

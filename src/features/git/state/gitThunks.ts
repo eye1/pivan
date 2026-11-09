@@ -1,6 +1,7 @@
 import { createAsyncThunk } from "@reduxjs/toolkit";
 import {
   observeGitComparison,
+  observeLocalGitComparison,
   readGitComparisonFile,
   listAllGitChanges,
   readGitHeadFile,
@@ -12,7 +13,7 @@ import {
   syncWorkspaceOnPiTurnDone,
   syncWorkspaceHarnessChanges,
 } from "../../../services/git";
-import { comparisonSelectionKey } from "../../../shared/git";
+import { comparisonSelectionKey, type GitComparison } from "../../../shared/git";
 import type { OpenTab } from "../../../shared/editorTabs";
 import type { WorkspaceAutoSyncPreference } from "../../../shared/workspaceAutoSync";
 import type { AppDispatch, RootState } from "../../../store/store";
@@ -62,14 +63,33 @@ export const readTaskComparisons = createAsyncThunk<
           refreshTarget || invalidated === null || Object.keys(invalidated).includes(root),
       );
     dispatch(comparisonReadStarted({ contextId, requestId }));
-    const observations = [];
+    const ownsRead = () => {
+      const c = getState().git.comparisonContexts[contextId];
+      return c?.requestId === requestId || c?.targetRequestId === requestId;
+    };
+    // Two bounded independent chains, not fanout per file/root. Fresh local data
+    // and selected reads need not wait for provider IO; branch facts retain their
+    // own completion and admission identity.
+    const targets = (async () => {
+      const observations: GitComparison[] = [];
+      const errors: Record<string, string> = {};
+      for (const { root, base } of readRoots) {
+        if (!ownsRead()) break;
+        try {
+          observations.push(await observeGitComparison(root, base, refreshTarget, "branch"));
+        } catch (error) {
+          errors[root] = String(error);
+        }
+      }
+      return { observations, errors };
+    })();
+    const observations: GitComparison[] = [];
     const errors: string[] = [];
     const rootErrors: Record<string, string> = {};
-    // One metadata process chain per mounted context, at most 16 repositories.
     for (const { root, base } of readRoots) {
-      if (getState().git.comparisonContexts[contextId]?.requestId !== requestId) return;
+      if (!ownsRead()) return;
       try {
-        observations.push(await observeGitComparison(root, base, refreshTarget));
+        observations.push(await observeLocalGitComparison(root, base));
       } catch (error) {
         rootErrors[root] = String(error);
         errors.push(`${root}: ${String(error)}`);
@@ -80,6 +100,7 @@ export const readTaskComparisons = createAsyncThunk<
       comparisonReadFinished({
         contextId,
         requestId,
+        localOnly: true,
         observations,
         readRoots: readRoots.map(({ root }) => root),
         invalidated,
@@ -88,12 +109,26 @@ export const readTaskComparisons = createAsyncThunk<
         error: errors.length ? errors.join("; ") : undefined,
       }),
     );
+    const branch = await targets;
+    if (!ownsRead()) return;
+    dispatch(
+      comparisonReadFinished({
+        contextId,
+        requestId,
+        targetOnly: true,
+        refreshTarget,
+        readRoots: readRoots.map(({ root }) => root),
+        observations: branch.observations,
+        rootErrors: branch.errors,
+      }),
+    );
   },
   {
     condition: ({ contextId }, { getState }) =>
       Boolean(
         getState().git.comparisonContexts[contextId]?.active &&
         !getState().git.comparisonContexts[contextId].requestId &&
+        !getState().git.comparisonContexts[contextId].targetRequestId &&
         !getState().git.comparisonContexts[contextId].contentRequestId,
       ),
   },
@@ -112,7 +147,8 @@ export const readTaskComparisonContent = createAsyncThunk<void, string, { state:
       return;
     const { selected } = context;
     const observation = context.observations.find((item) => item.root === selected.root);
-    if (selected.entry.scope === "branch" && observation?.branchError) return;
+    if (selected.entry.scope === "branch" && (context.targetRequestId || observation?.branchError))
+      return;
     const entries =
       selected.entry.scope === "branch" ? observation?.branchEntries : observation?.localEntries;
     if (

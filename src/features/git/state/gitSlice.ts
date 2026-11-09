@@ -25,6 +25,14 @@ interface DetailsGitObservation {
 /** @public Redux slice state — public API contract */
 export interface GitState {
   comparisonContexts: Record<string, GitComparisonContext>;
+  /** Data only, never read permission or current-byte proof. Original provenance survives reuse. */
+  comparisonResults: {
+    contextId: string;
+    key: string;
+    content: GitComparisonContent;
+    observation: GitComparison;
+    estimatedBytes: number;
+  }[];
   nativeBackground: WorkspaceGitBackgroundSnapshot | null;
   inventory: GitStatusInventory;
   workspaceRoot: string | null;
@@ -48,6 +56,7 @@ export interface GitState {
 
 const initialState: GitState = {
   comparisonContexts: {},
+  comparisonResults: [],
   nativeBackground: null,
   inventory: { statuses: null, phase: "unknown", error: null },
   workspaceRoot: null,
@@ -192,6 +201,9 @@ export const gitSlice = createSlice({
       for (const [id, context] of Object.entries(state.comparisonContexts)) {
         if (id !== contextId && context.taskPath === taskPath) delete state.comparisonContexts[id];
       }
+      state.comparisonResults = state.comparisonResults.filter(
+        (item) => state.comparisonContexts[item.contextId],
+      );
       const retained = state.comparisonContexts[contextId];
       delete state.comparisonContexts[contextId];
       state.comparisonContexts[contextId] = retained ?? {
@@ -220,6 +232,7 @@ export const gitSlice = createSlice({
       };
       const opened = state.comparisonContexts[contextId];
       opened.requestId = null;
+      opened.targetRequestId = null;
       opened.contentRequestId = null;
       opened.selectionRevision += 1;
       // A first opening already has an unread epoch. Only a retained return
@@ -233,12 +246,16 @@ export const gitSlice = createSlice({
         if (Object.keys(state.comparisonContexts).length <= 4) break;
         if (!state.comparisonContexts[id].active) delete state.comparisonContexts[id];
       }
+      state.comparisonResults = state.comparisonResults.filter(
+        (item) => state.comparisonContexts[item.contextId],
+      );
     },
     comparisonClosed(state, action: PayloadAction<string>) {
       const context = state.comparisonContexts[action.payload];
       if (!context) return;
       context.active = false;
       context.requestId = null;
+      context.targetRequestId = null;
       context.contentRequestId = null;
       context.selectionRevision += 1;
     },
@@ -318,8 +335,16 @@ export const gitSlice = createSlice({
       context.selected = action.payload.selected;
       context.review.viewport.viewerTop = 0;
       context.review.viewport.viewerLeft = 0;
-      context.content = null;
-      context.contentObservation = null;
+      const key = comparisonSelectionKey(action.payload.selected);
+      const retained = state.comparisonResults.find(
+        (item) => item.contextId === action.payload.contextId && item.key === key,
+      );
+      context.content = retained?.content ?? null;
+      context.contentObservation = retained?.observation ?? null;
+      if (retained) {
+        state.comparisonResults = state.comparisonResults.filter((item) => item !== retained);
+        state.comparisonResults.push(retained);
+      }
       context.contentError = null;
       context.contentKey = null;
       context.selectionRevision += 1;
@@ -340,23 +365,76 @@ export const gitSlice = createSlice({
         readRoots?: string[];
         invalidated?: GitComparisonInvalidation;
         refreshTarget?: boolean;
+        localOnly?: boolean;
+        targetOnly?: boolean;
         rootErrors?: Record<string, string>;
         error?: string;
       }>,
     ) {
       const context = state.comparisonContexts[action.payload.contextId];
-      if (!context || context.requestId !== action.payload.requestId) return;
-      context.requestId = null;
-      const fresh = action.payload.observations ?? [];
+      const { localOnly, targetOnly } = action.payload;
+      if (
+        !context ||
+        (targetOnly ? context.targetRequestId : context.requestId) !== action.payload.requestId
+      )
+        return;
+      if (targetOnly) context.targetRequestId = null;
+      else {
+        context.requestId = null;
+        if (localOnly) context.targetRequestId = action.payload.requestId;
+      }
       const readRoots = action.payload.readRoots;
-      context.rootErrors = {
-        ...Object.fromEntries(
-          Object.entries(context.rootErrors).filter(
-            ([root]) => readRoots && !readRoots.includes(root),
+      let fresh: (GitComparison & { retainedBranchObservedAt?: number })[] =
+        action.payload.observations ?? [];
+      if (localOnly)
+        fresh = fresh.map((local) => {
+          const previous = context.observations.find(
+            (o) => o.root === local.root && o.head === local.head && o.branch === local.branch,
+          );
+          return previous?.target
+            ? {
+                ...local,
+                target: { ...previous.target, confirmed: false },
+                branchEntries: previous.branchEntries,
+                branchLimited: previous.branchLimited,
+                branchError: previous.branchError,
+                retainedBranchObservedAt: previous.retainedBranchObservedAt ?? previous.observedAt,
+              }
+            : local;
+        });
+      if (targetOnly) {
+        fresh = context.observations
+          .filter((o) => readRoots?.includes(o.root))
+          .map((local) => {
+            const branch = fresh.find((o) => o.root === local.root);
+            if (branch && branch.head === local.head && branch.branch === local.branch)
+              return {
+                ...branch,
+                localEntries: local.localEntries,
+                localLimited: local.localLimited,
+                observedAt: local.observedAt,
+                ...(branch.observedAt !== local.observedAt
+                  ? { retainedBranchObservedAt: branch.observedAt }
+                  : {}),
+              };
+            if (branch) invalidateRoot(context, local.root, null);
+            return {
+              ...local,
+              branchError:
+                action.payload.rootErrors?.[local.root] ??
+                "Feature changed during branch validation; refresh",
+            };
+          });
+      }
+      if (!targetOnly)
+        context.rootErrors = {
+          ...Object.fromEntries(
+            Object.entries(context.rootErrors).filter(
+              ([root]) => readRoots && !readRoots.includes(root),
+            ),
           ),
-        ),
-        ...action.payload.rootErrors,
-      };
+          ...action.payload.rootErrors,
+        };
       context.observations = [
         ...fresh.map((observation) => {
           const previous = context.observations.find((item) => item.root === observation.root);
@@ -378,18 +456,24 @@ export const gitSlice = createSlice({
         }),
         ...context.observations.filter(
           (observation) =>
-            context.rootErrors[observation.root] ||
-            (readRoots && !readRoots.includes(observation.root)),
+            !fresh.some((item) => item.root === observation.root) &&
+            (context.rootErrors[observation.root] ||
+              (readRoots && !readRoots.includes(observation.root))),
         ),
       ].sort((a, b) => a.root.localeCompare(b.root));
-      context.revision += 1;
+      // Provider completion must not obsolete an independently admitted local read.
+      if (!targetOnly || context.selected?.entry.scope === "branch") context.revision += 1;
       context.error =
         Object.entries(context.rootErrors)
           .map(([root, error]) => `${root}: ${error}`)
           .join("; ") ||
         action.payload.error ||
         null;
-      if (context.selected) {
+      if (
+        context.selected &&
+        !(localOnly && context.selected.entry.scope === "branch") &&
+        !(targetOnly && context.selected.entry.scope !== "branch")
+      ) {
         const observation = context.observations.find(
           (item) => item.root === context.selected!.root,
         );
@@ -467,6 +551,28 @@ export const gitSlice = createSlice({
       if (action.payload.content) {
         context.content = action.payload.content;
         context.contentObservation = action.payload.observation;
+        const { content, observation, selectionKey: key, contextId } = action.payload;
+        // UTF-16 strings including keys/entry metadata plus duplicate active/retained
+        // overlap and fixed object overhead. An estimate, not measured JS heap.
+        const estimatedBytes =
+          1024 +
+          4 *
+            (contextId.length +
+              key.length +
+              JSON.stringify(content).length +
+              JSON.stringify(observation).length);
+        state.comparisonResults = state.comparisonResults.filter(
+          (item) => item.contextId !== contextId || item.key !== key,
+        );
+        if (estimatedBytes <= 1024 * 1024) {
+          state.comparisonResults.push({ contextId, key, content, observation, estimatedBytes });
+          while (
+            state.comparisonResults.length > 8 ||
+            state.comparisonResults.reduce((sum, item) => sum + item.estimatedBytes, 0) >
+              2 * 1024 * 1024
+          )
+            state.comparisonResults.shift();
+        }
       }
     },
     nativeBackgroundReceived(state, action: PayloadAction<WorkspaceGitBackgroundSnapshot>) {
@@ -691,6 +797,7 @@ export const gitSlice = createSlice({
       state.inventory = { statuses: null, phase: "unknown", error: null };
       state.detailsObservations = {};
       state.comparisonContexts = {};
+      state.comparisonResults = [];
       state.allReposGitStatus = null;
       state.isLoadingAllReposGitStatus = false;
     };

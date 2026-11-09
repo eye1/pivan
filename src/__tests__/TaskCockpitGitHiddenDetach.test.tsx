@@ -8,6 +8,7 @@ import {
   makePivanWorkspaceWithTasks,
   makeTaskSummary,
 } from "./factories";
+import { observeGitComparison, observeLocalGitComparison } from "../services/git";
 import type { GitComparison, GitRepoStatus } from "../shared/git";
 
 const workspace = await vi.hoisted(async () => {
@@ -53,6 +54,7 @@ vi.mock("../services/git", async (original) => ({
     localLimited: false,
     observedAt: 1,
   })),
+  observeLocalGitComparison: vi.fn(),
   readGitComparisonFile: vi.fn(async () => ({
     original: "before",
     modified: "accepted",
@@ -63,6 +65,10 @@ vi.mock("../services/git", async (original) => ({
 beforeEach(() => {
   workspace.reset();
   shell.reset();
+  vi.mocked(observeLocalGitComparison).mockImplementation(async (root, base) => {
+    const value = await vi.mocked(observeGitComparison).getMockImplementation()!(root, base, false);
+    return { ...value, target: null, branchEntries: [], branchError: "Branch validation pending" };
+  });
   // Modeled geometry only; actual hidden offsets are separately proven in WebKit.
   vi.spyOn(HTMLElement.prototype, "getClientRects").mockImplementation(function (
     this: HTMLElement,
