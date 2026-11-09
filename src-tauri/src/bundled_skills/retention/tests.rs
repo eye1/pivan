@@ -2,6 +2,16 @@ use super::super::{context, generation, materialize, preview_path, validate};
 use super::*;
 
 fn seed(cache: &Path, serial: usize, legacy: bool, prompt: bool) -> PathBuf {
+    seed_inventory(cache, serial, legacy, prompt, 8)
+}
+
+fn seed_inventory(
+    cache: &Path,
+    serial: usize,
+    legacy: bool,
+    prompt: bool,
+    skills: usize,
+) -> PathBuf {
     fs::create_dir_all(cache).unwrap();
     let suffix = format!("\nretained fixture revision {serial}\n");
     let mut digest = Sha256::new();
@@ -28,9 +38,11 @@ fn seed(cache: &Path, serial: usize, legacy: bool, prompt: bool) -> PathBuf {
             )
         })
         .collect();
-    // Every retained fixture predates the ninth skill; old inventory must coexist
-    // without rewriting bytes or weakening exact current-generation validation.
-    assets.retain(|(p, _)| *p != ".agents/skills/smoke-testing/SKILL.md");
+    // Model authentic additive inventories without changing retained digest order.
+    assets.retain(|(p, _)| {
+        (*p != ".agents/skills/smoke-testing/SKILL.md" || skills >= 9)
+            && (*p != ".agents/skills/pragmatic-engineering/SKILL.md" || skills >= 10)
+    });
     if prompt {
         // Model the pre-removal format independently of the production inventory.
         // Synthetic retained bytes, not a copy of the retired shipped template.
@@ -126,6 +138,48 @@ fn retired_prompt_generations_coexist_with_prompt_free_current_generation() {
     assert!(old_short.join("prompts/rh-hygiene.md").is_file());
     assert!(!older_without_prompt.join("prompts").exists());
     validate(&current).unwrap();
+}
+
+#[test]
+fn pre_judgment_inventories_remain_readable_and_byte_preserved() {
+    for legacy in [false, true] {
+        let support = tempfile::tempdir().unwrap();
+        let cache = support.path().join("harness-skills");
+        let eight = seed(&cache, 1, legacy, false);
+        let nine = seed_inventory(&cache, 2, legacy, false, 9);
+        let ten = seed_inventory(&cache, 3, legacy, false, 10);
+        assert!(!eight.join(".agents/skills/smoke-testing").exists());
+        assert!(!nine.join(".agents/skills/pragmatic-engineering").exists());
+        let smoke = nine.join(".agents/skills/smoke-testing/SKILL.md");
+        let before = fs::read(&smoke).unwrap();
+        let current = materialize(support.path()).unwrap();
+        assert_eq!(fs::read(&smoke).unwrap(), before);
+        assert_eq!(
+            preview_path(support.path(), &smoke),
+            Some(smoke.canonicalize().unwrap())
+        );
+        assert!(ten
+            .join(".agents/skills/pragmatic-engineering/SKILL.md")
+            .is_file());
+        assert_eq!(inventory(&cache).unwrap().len(), 4);
+        validate(&current).unwrap();
+        assert_eq!(materialize(support.path()).unwrap(), current);
+    }
+}
+
+#[test]
+fn unknown_additive_combination_is_not_a_historical_inventory() {
+    let support = tempfile::tempdir().unwrap();
+    let cache = support.path().join("harness-skills");
+    let old = seed_inventory(&cache, 1, false, false, 10);
+    fs::remove_file(old.join(".agents/skills/smoke-testing/SKILL.md")).unwrap();
+    assert!(owned(&old, old.file_name().unwrap().to_str().unwrap())
+        .unwrap_err()
+        .contains("unknown additive skill inventory"));
+    assert!(materialize(support.path()).is_err());
+    assert!(old
+        .join(".agents/skills/pragmatic-engineering/SKILL.md")
+        .is_file());
 }
 
 #[test]

@@ -13,6 +13,10 @@ description: >
 
 Use this guide to improve engineering judgment, not to enforce a style school. Optimize for software that another person can understand, verify, change, deploy, and operate safely.
 
+For concrete warning signs of speculative layers, hidden policy or tests preserving
+unwanted behavior during design/implementation review, use
+[pragmatic-engineering](../pragmatic-engineering/SKILL.md).
+
 ## Priority order
 
 When principles compete, prefer:
