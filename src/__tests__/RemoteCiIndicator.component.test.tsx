@@ -64,12 +64,15 @@ describe("RemoteCiIndicator complete current report", () => {
     expect(screen.getByRole("dialog")).not.toHaveTextContent(forbidden);
     expect(screen.queryByRole("button", { name: /repair|start|merge/i })).toBeNull();
   });
-  it("keeps healthy, empty and unavailable accessible and never exposes error reasons", () => {
+  it("disposes open details on recovery and reopens closed on renewed failure", () => {
     const { rerender } = render(
       <RemoteCiIndicator snapshot={branchSnapshot([])} inFlight={false} lastError={null} />,
     );
+    expect(screen.queryByRole("status")).toBeNull();
+    rerender(<RemoteCiIndicator snapshot={branchSnapshot()} inFlight={false} lastError={null} />);
     openIndicatorDetails(screen.getByRole("status"));
-    expect(screen.getByRole("dialog")).toHaveTextContent("No current CI");
+    expect(screen.getByRole("dialog")).toHaveTextContent("main · Failed");
+    screen.getByRole("button", { name: "Close" }).focus();
     rerender(
       <RemoteCiIndicator
         snapshot={branchSnapshot([protectedBranch({ state: "passed", failures: {} })])}
@@ -77,23 +80,11 @@ describe("RemoteCiIndicator complete current report", () => {
         lastError={null}
       />,
     );
-    expect(screen.getByRole("status")).toHaveTextContent("☁ CI ✓");
-    expect(screen.getByRole("dialog")).toHaveTextContent("main · Passed");
-    rerender(
-      <RemoteCiIndicator
-        snapshot={branchSnapshot([
-          protectedBranch({
-            state: "unavailable",
-            recoveryPending: true,
-            error: "HTTP403 PRIVATE",
-          }),
-        ])}
-        inFlight={false}
-        lastError={null}
-      />,
-    );
-    expect(screen.getByRole("dialog")).toHaveTextContent("Failed · Unavailable");
-    expect(screen.getByRole("dialog")).not.toHaveTextContent(/HTTP403|PRIVATE|Recovery pending/);
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    rerender(<RemoteCiIndicator snapshot={branchSnapshot()} inFlight={false} lastError={null} />);
+    expect(screen.getByRole("status")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
   it("excludes 196 feature contexts, seven retained failures, recovered history and diagnostics from every surface without mutations", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
@@ -110,6 +101,7 @@ describe("RemoteCiIndicator complete current report", () => {
           },
         ],
       }),
+      protectedBranch({ repository: "other/failure" }),
     ]);
     const raw = snapshot.raw as BranchHealthSnapshot;
     raw.diagnostics = [{ path: "PRIVATE_TASK", reason: "PRIVATE_EXCEPTION" }];
@@ -131,10 +123,10 @@ describe("RemoteCiIndicator complete current report", () => {
     }
     const before = JSON.stringify(snapshot);
     render(<RemoteCiIndicator snapshot={snapshot} inFlight={false} lastError={null} />);
-    expect(screen.getByRole("status")).toHaveTextContent("☁ CI ✓");
+    expect(screen.getByRole("status")).toHaveTextContent("☁ CI ! 1");
     openIndicatorDetails(screen.getByRole("status"));
     const details = screen.getByRole("dialog");
-    expect(details.querySelectorAll(".remote-ci-branch")).toHaveLength(1);
+    expect(details.querySelectorAll(".remote-ci-branch")).toHaveLength(2);
     expect(details.querySelectorAll("details")).toHaveLength(0);
     expect(document.body.innerHTML).not.toMatch(forbidden);
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Copy details" })));
@@ -200,7 +192,7 @@ describe("RemoteCiIndicator complete current report", () => {
     raw.selectionIncomplete = true;
     raw.summary = { ...raw.summary, activeRepositories: 1, branches: 1, unavailable: 2 };
     const { rerender } = render(
-      <RemoteCiIndicator snapshot={snapshot} inFlight={false} lastError={null} />,
+      <RemoteCiIndicator snapshot={snapshot} inFlight={false} lastError="transport error" />,
     );
     openIndicatorDetails(screen.getByRole("status"));
     expect(screen.getByRole("dialog")).not.toHaveTextContent("other/source");
@@ -211,7 +203,9 @@ describe("RemoteCiIndicator complete current report", () => {
     raw.repositories[1].eligibility.references = [
       { taskPath: "PRIVATE_TASK", status: "🟡 In progress", closedAt: null, base: "main" },
     ];
-    rerender(<RemoteCiIndicator snapshot={{ ...snapshot }} inFlight={false} lastError={null} />);
+    rerender(
+      <RemoteCiIndicator snapshot={{ ...snapshot }} inFlight={false} lastError="transport error" />,
+    );
     expect(screen.getByRole("dialog")).toHaveTextContent("other/source");
     expect(screen.getByRole("dialog")).toHaveTextContent("main · Unavailable");
     expect(document.body.innerHTML).not.toMatch(forbidden);

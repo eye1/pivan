@@ -35,6 +35,7 @@ export function RemoteCiIndicator({
     lastError,
     time: { now, parse: Date.parse },
   });
+  if (!view.visible) return null;
   return (
     <CopyableStatusTooltip
       hint="Remote CI"

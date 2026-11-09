@@ -90,16 +90,60 @@ describe("protected-branch current report", () => {
       url: "https://github.com/example/source/actions/runs/10",
     });
   });
-  it("keeps healthy, pending, empty and unavailable reachable without empty green", () => {
+  it("hides healthy, pending, empty and unavailable without claiming success", () => {
     const passed = protectedBranch({ state: "passed", failures: {} });
     expect(view(branchSnapshot([passed]))).toMatchObject({
-      visible: true,
+      visible: false,
       label: "☁ CI ✓",
       tone: "success",
     });
-    expect(view(branchSnapshot([{ ...passed, state: "pending" }])).label).toBe("☁ CI …");
-    expect(view(branchSnapshot([])).summary).toBe("No current CI");
-    expect(view(branchSnapshot([{ ...passed, state: "unavailable" }])).tone).toBe("unknown");
+    expect(view(branchSnapshot([{ ...passed, state: "pending" }]))).toMatchObject({
+      visible: false,
+      label: "☁ CI …",
+    });
+    expect(view(branchSnapshot([]))).toMatchObject({ visible: false, summary: "No current CI" });
+    expect(view(branchSnapshot([{ ...passed, state: "unavailable" }]))).toMatchObject({
+      visible: false,
+      tone: "unknown",
+    });
+  });
+  it("shows admitted explicit errors, but not inactive or excluded errors", () => {
+    const snapshot = branchSnapshot([
+      protectedBranch({ state: "unavailable", failures: {}, error: "private" }),
+    ]);
+    expect(view(snapshot).visible).toBe(true);
+    const raw = snapshot.raw as BranchHealthSnapshot;
+    raw.repositories[0].branches.main.error = null;
+    raw.repositories[0].eventError = "private";
+    expect(view(snapshot).visible).toBe(true);
+    raw.repositories[0].eligibility.state = "inactive";
+    raw.summary = { ...raw.summary, activeRepositories: 0, branches: 0, unavailable: 0 };
+    expect(view(snapshot).visible).toBe(false);
+    expect(
+      describeRemoteCiIndicator({ snapshot: null, inFlight: true, lastError: null }).visible,
+    ).toBe(false);
+    expect(
+      describeRemoteCiIndicator({ snapshot: null, inFlight: false, lastError: "private" }).visible,
+    ).toBe(true);
+  });
+  it("ignores selection uncertainty and excluded feature errors without hiding actual errors", () => {
+    const snapshot = branchSnapshot([protectedBranch({ state: "passed", failures: {} })]);
+    const raw = snapshot.raw as BranchHealthSnapshot;
+    raw.selectionIncomplete = true;
+    raw.summary.unavailable = 1;
+    const context = { workflowId: 42, event: "pull_request", ref: "feature", pr: 12 };
+    raw.repositories[0].contexts[JSON.stringify([42, "pull_request", "feature", 12])] =
+      protectedBranch({
+        branch: "feature",
+        context,
+        state: "unavailable",
+        failures: {},
+        error: "excluded private error",
+      });
+    expect(view(snapshot)).toMatchObject({ visible: false, summary: "Protected CI unavailable" });
+    raw.repositories[0].error = "relevant error";
+    raw.summary.unavailable = 2;
+    expect(view(snapshot).visible).toBe(true);
   });
   it("rejects malformed or incompatible facts rather than inferring green", () => {
     for (const raw of [

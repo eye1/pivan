@@ -274,7 +274,7 @@ describe("meaningful current report links", () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal("navigator", { clipboard: { writeText } });
     const rows = Array.from({ length: 5 }, (_, i) => ({ ...fixture(), branch: `release/${i}` }));
-    const snapshot = branchSnapshot(rows);
+    const snapshot = branchSnapshot([...rows, protectedBranch({ repository: "other/failure" })]);
     render(<RemoteCiIndicator snapshot={snapshot} inFlight={false} lastError={null} />);
     openIndicatorDetails(screen.getByRole("status"));
     expect(

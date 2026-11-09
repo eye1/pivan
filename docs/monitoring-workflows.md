@@ -276,8 +276,11 @@ A validated v1 store upgrades only derived state in memory/on its next normal at
 write; all evidence remains intact. Old participants refuse v2; corrupt/unknown
 versions never reset to green. Matching helper/native/frontend adoption is required.
 
-T1652 prospectively replaces the previous diagnostic/history widget and shortened
-Copy contract. The widget shows only a concise status and the **complete current
+T1674 shows the widget only for current relevant protected failures or explicit
+monitoring errors; healthy, pending-only, empty and uncertainty-only states have no
+widget. Observation and retained evidence continue independently, and hidden is not
+a success claim. While visible, T1652's complete-report contract applies: the widget
+shows only a concise status and the **complete current
 report**: repository/protected branch, result, last check, safe run link(s). A pure
 feature-owned projection supplies both rendering and the complete clipboard text,
 including passing and fourth-plus rows. It folds current protected scoped observations
