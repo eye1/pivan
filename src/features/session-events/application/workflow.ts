@@ -555,7 +555,13 @@ export function createSessionEventWorkflow(
     }
     attached = true;
     publicationHint(true); // Native installs its watcher before this authoritative read.
-    effects.refreshSnapshot(sid);
+    const usageBoundary = effects.refreshSnapshot(sid);
+    if (state.contextUsageReads.after === null && effects.contextUsageInvalidated(sid)) {
+      // A panel remount must not let pre-compaction in-flight reads revive unknown usage.
+      state.contextUsageReads.after = usageBoundary;
+      state.contextUsageReads.latest = usageBoundary;
+      state.contextUsageReads.latestState = usageBoundary;
+    }
     effects.refreshCommands(sid);
     effects.refreshSettings(sid);
   };

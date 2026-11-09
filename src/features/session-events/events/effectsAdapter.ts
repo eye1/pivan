@@ -64,6 +64,8 @@ export function createSessionEffects(
   };
 
   return {
+    contextUsageInvalidated: (sessionId) =>
+      dispatch((_dispatch, getState) => getState().piRpc?.sessions[sessionId]?.contextPct === null),
     refreshSnapshot: refreshPiRpcSessionSnapshot,
     refreshStats: refreshPiRpcStats,
     refreshCommands: refreshPiRpcCommands,

@@ -66,6 +66,15 @@ overflow recovery may report a sequenced failure without a new start. Missing re
 metadata is visible as unavailable, never fabricated success. Start/progress chatter
 stays filtered, while compacted/cancelled/failed outcomes remain in the transcript.
 
+Accepted successful compaction also invalidates the session's context percentage in
+Redux. The shared bar shows `?` beside the unchanged model capacity, without a numeric
+ARIA value or proportional fill, until a fresh valid sample (including zero) arrives.
+Ordinary missing/failed/null reads still retain the last known value; null alone is
+not invalidation. App-issued state/stats reads carry monotonic IO request IDs. The
+accepted compaction's read boundary and latest reply fence pre-compaction, duplicate
+and reordered measurements across effect reconnections; they confer no run-settlement
+authority. The composition read batch remains a separate owner.
+
 Manual end (including failure/cancel) promptly requests the same bounded correlated
 inactivity check instead of waiting for the quiet interval. Tools, questions, retry,
 new activity and complete active snapshots still exclude settlement. Compaction

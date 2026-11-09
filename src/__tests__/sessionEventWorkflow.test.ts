@@ -6,6 +6,7 @@ import {
   sessionConnecting,
   promptSubmitted,
   userInputSent,
+  sessionStatusSnapshotUpdated,
 } from "../features/session-interaction/state/piRpcSlice";
 import { createCompactionRequestTracker } from "../shared/pi";
 import { projectSessionTiming } from "../shared/piSessionTiming";
@@ -162,7 +163,8 @@ function fixture(overrides: Partial<SessionEffects> = {}, cockpitSessionId: numb
   };
   let probeSequence = 0;
   const effects: SessionEffects = {
-    refreshSnapshot: vi.fn(),
+    contextUsageInvalidated: () => false,
+    refreshSnapshot: vi.fn(() => 0),
     refreshStats: vi.fn(),
     refreshCommands: vi.fn(),
     refreshSettings: vi.fn(),
@@ -219,6 +221,172 @@ function fixture(overrides: Partial<SessionEffects> = {}, cockpitSessionId: numb
 }
 
 afterEach(() => vi.restoreAllMocks());
+
+describe("compaction-only context usage validity", () => {
+  it.each([
+    ["manual", "event-first"],
+    ["manual", "response-first"],
+    ["auto", "event-first"],
+  ])(
+    "invalidates accepted %s success (%s), not unavailable ordinary reads",
+    async (reason, order) => {
+      const f = fixture();
+      const store = configureStore({ reducer: { piRpc: piRpcSlice.reducer } });
+      store.dispatch(sessionConnecting("s1"));
+      f.context.facts = createSessionFacts(store.dispatch as AppDispatch);
+      f.context.present = (fact) => {
+        if (fact.kind === "contextPct")
+          store.dispatch(sessionStatusSnapshotUpdated({ sessionId: "s1", contextPct: fact.value }));
+      };
+      const workflow = f.start();
+      await workflow.ready;
+      const respond = (percent: unknown, responseId?: string, success = true) =>
+        f.handlers.handleResponse!({
+          sessionId: "s1",
+          command: "get_session_stats",
+          success,
+          responseId,
+          data: { contextUsage: { percent } },
+        });
+      const pct = () => store.getState().piRpc.sessions.s1.contextPct;
+      respond(72);
+      for (const unavailable of [null, undefined, -1, "17", NaN]) {
+        respond(unavailable);
+        expect(pct()).toBe(72);
+      }
+      respond(undefined, undefined, false);
+      expect(pct()).toBe(72);
+      if (reason === "manual") f.compactionRequests.requested("manual-compact");
+      f.handlers.handleCompactionStart!({ sessionId: "s1", reason, recoverySequence: 1 });
+      expect(pct()).toBe(72); // Starting is not replacement evidence.
+      const compactResponse = () =>
+        f.handlers.handleResponse!({
+          sessionId: "s1",
+          command: "compact",
+          success: true,
+          responseId: "manual-compact",
+          data: { summary: "compacted" },
+        });
+      if (order === "response-first") compactResponse();
+      f.handlers.handleCompactionEnd!({
+        sessionId: "s1",
+        reason,
+        recoverySequence: 2,
+        aborted: false,
+        willRetry: false,
+        result: { summary: "compacted" },
+      });
+      expect(pct()).toBeNull();
+      respond(null, "context-usage-3"); // A later unavailable read is not newer valid usage.
+      respond(72); // Uncorrelated pre-boundary reply cannot restore stale usage.
+      expect(pct()).toBeNull();
+      respond(17, "context-usage-2");
+      expect(pct()).toBe(17);
+      if (reason === "manual") compactResponse(); // Duplicate response cannot invalidate newer usage.
+      f.handlers.handleCompactionEnd!({
+        sessionId: "s1",
+        reason,
+        recoverySequence: 2,
+        aborted: false,
+        willRetry: false,
+        result: { summary: "duplicate" },
+      });
+      respond(99, "context-usage-1");
+      respond(99, "context-usage-2"); // Duplicate request receipt is not a new sample.
+      expect(pct()).toBe(17);
+      respond(0, "context-usage-4");
+      expect(pct()).toBe(0);
+      workflow.dispose();
+    },
+  );
+
+  it("fences actual pre-boundary requests across reconnection, then resets on real identity/disconnect", async () => {
+    const f = fixture({ refreshSnapshot: vi.fn(() => 10) });
+    const store = configureStore({ reducer: { piRpc: piRpcSlice.reducer } });
+    store.dispatch(sessionConnecting("s1"));
+    f.context.facts = createSessionFacts(store.dispatch as AppDispatch);
+    f.context.present = (fact) => {
+      if (fact.kind === "contextPct")
+        store.dispatch(
+          sessionStatusSnapshotUpdated({
+            sessionId: "s1",
+            contextPct: fact.value,
+          }),
+        );
+    };
+    let workflow = f.start();
+    await workflow.ready;
+    const pct = () => store.getState().piRpc.sessions.s1.contextPct;
+    const respond = (command: string, data: unknown, sequence?: number, success = true) =>
+      f.handlers.handleResponse!({
+        sessionId: "s1",
+        command,
+        data,
+        success,
+        responseId: sequence === undefined ? undefined : `context-usage-${sequence}`,
+      });
+    const identity = { sessionId: "logical-A", sessionFile: "/A" };
+    respond("get_state", identity);
+    respond("get_session_stats", { ...identity, contextUsage: { percent: 72 } });
+    for (const outcome of [{ aborted: true }, { errorMessage: "failure" }, {}]) {
+      f.handlers.handleCompactionStart!({ sessionId: "s1", reason: "manual" });
+      f.handlers.handleCompactionEnd!({ sessionId: "s1", reason: "manual", ...outcome });
+      expect(pct()).toBe(72);
+    }
+    f.handlers.handleCompactionStart!({ sessionId: "s1", reason: "manual" });
+    f.handlers.handleCompactionEnd!({
+      sessionId: "s1",
+      reason: "manual",
+      result: { summary: "ok" },
+    });
+    expect(pct()).toBeNull();
+    workflow.dispose();
+    workflow = f.start();
+    await workflow.ready;
+    respond("get_state", { ...identity, tokensUsed: 72, contextWindow: 100 }, 9);
+    respond("get_session_stats", { ...identity, contextUsage: { percent: 72 } }, 10);
+    respond("get_session_stats", {}, 11, false);
+    expect(pct()).toBeNull();
+    respond("get_state", identity, 12);
+    respond(
+      "get_session_stats",
+      { sessionId: "foreign", sessionFile: "/B", contextUsage: { percent: 99 } },
+      13,
+    );
+    expect(pct()).toBeNull();
+    // A genuinely new panel memory must seed its IO fence from the Redux unknown.
+    workflow.dispose();
+    f.effects.contextUsageInvalidated = () => pct() === null;
+    workflow = createSessionEventWorkflow(
+      f.context,
+      f.source,
+      createSessionEventMemory(),
+      f.ready,
+      f.errors,
+    );
+    await workflow.ready;
+    respond("get_session_stats", { ...identity, contextUsage: { percent: 72 } }, 9);
+    expect(pct()).toBeNull();
+    respond("get_state", identity, 12);
+    respond("get_session_stats", { ...identity, contextUsage: { percent: 17 } }, 14);
+    expect(pct()).toBe(17);
+    respond("new_session", { cancelled: false });
+    expect(pct()).toBe(0);
+    respond("get_state", { sessionId: "logical-B", sessionFile: "/B" }, 15);
+    respond("get_session_stats", { ...identity, contextUsage: { percent: 99 } }, 16);
+    expect(pct()).toBe(0);
+    respond(
+      "get_session_stats",
+      { sessionId: "logical-B", sessionFile: "/B", contextUsage: { percent: 0 } },
+      17,
+    );
+    expect(pct()).toBe(0);
+    f.handlers.handleStatus!({ sessionId: "s1", status: "disconnected" });
+    respond("get_session_stats", { contextUsage: { percent: 99 } }, 18);
+    expect(pct()).toBe(0);
+    workflow.dispose();
+  });
+});
 
 async function timingFixture(frame: boolean) {
   const f = fixture();

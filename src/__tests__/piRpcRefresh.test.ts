@@ -58,21 +58,21 @@ describe("piRpcRefresh helpers", () => {
 
   it("requests session stats", () => {
     refreshPiRpcStats("sid-1");
-    expect(mockSendRaw).toHaveBeenCalledWith(
-      "sid-1",
-      JSON.stringify({ type: "get_session_stats" }),
-    );
+    expect(mockSendRaw.mock.calls[0][0]).toBe("sid-1");
+    expect(JSON.parse(mockSendRaw.mock.calls[0][1])).toEqual({
+      type: "get_session_stats",
+      id: expect.stringMatching(/^context-usage-\d+$/),
+    });
   });
 
   it("refreshes session snapshot with state first, then stats", () => {
-    refreshPiRpcSessionSnapshot("sid-2");
-
-    expect(mockSendRaw).toHaveBeenNthCalledWith(1, "sid-2", JSON.stringify({ type: "get_state" }));
-    expect(mockSendRaw).toHaveBeenNthCalledWith(
-      2,
-      "sid-2",
-      JSON.stringify({ type: "get_session_stats" }),
-    );
+    const boundary = refreshPiRpcSessionSnapshot("sid-2");
+    expect(mockSendRaw.mock.calls.map(([sid, json]) => [sid, JSON.parse(json)])).toEqual([
+      ["sid-2", { type: "get_state", id: `context-usage-${boundary + 1}` }],
+      ["sid-2", { type: "get_session_stats", id: `context-usage-${boundary + 2}` }],
+    ]);
+    refreshPiRpcStats("sid-2");
+    expect(JSON.parse(mockSendRaw.mock.calls[2][1]).id).toBe(`context-usage-${boundary + 3}`);
   });
 
   it("requests commands and settings", () => {

@@ -44,7 +44,8 @@ export interface PiSessionStatusSnapshot {
   /** Authoritative current-model token capacity; absent in legacy/history snapshots. */
   contextWindow?: number | null;
   currentThinkingLevel: string | null;
-  contextPct: number;
+  /** Null only when successful compaction explicitly invalidated the measurement. */
+  contextPct: number | null;
   turnCount: number;
   sessionCost: number | null;
   /** Authoritative aggregate usage from the selected Pi session, not display activity. */

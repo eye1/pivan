@@ -27,7 +27,7 @@ export function PiHarnessStatusBar({
   compactionLabel: string | null;
   currentModel: string | null;
   currentThinkingLevel: string | null;
-  contextPct: number;
+  contextPct: number | null;
   contextWindow?: number | null;
   turnCount: number;
   sessionCost: number | null;
