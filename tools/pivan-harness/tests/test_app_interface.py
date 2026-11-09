@@ -142,6 +142,24 @@ def test_retired_task_bound_repair_shape_refuses_before_dispatch(tmp_path, opera
     assert result["ok"] is False and result["effects"] == []
 
 
+@pytest.mark.parametrize("operation", ["remote-ci.repair-inspect", "remote-ci.repair-create"])
+def test_repair_inspection_failure_has_no_mutation_reconciliation(tmp_path, operation):
+    root = workspace(tmp_path)
+    epic = root / "epics/E0001-demo"
+    epic.mkdir()
+    payload = ({"runLocator": "exact-protected-run"} if operation.endswith("inspect") else
+               {"epicPath": str(epic), "selection": "frozen", "action": "create-only"})
+    with patch.object(app, "execute", side_effect=ValueError("current attempt 3 is running")):
+        response = app.respond(request(root, operation, payload), "test")
+    assert not response["ok"] and "current attempt 3 is running" in response["error"]["message"]
+    if operation.endswith("inspect"):
+        assert response["effects"] == []
+        assert "Inspection created no task or worker" in response["error"]["nextAction"]
+        assert "mutation" not in response["error"]["nextAction"]
+    else:
+        assert "Reconcile persisted" in response["error"]["nextAction"]
+
+
 @pytest.mark.parametrize("confirmation", [None, "yes", "force", True])
 def test_destructive_remove_requires_exact_intent_before_dispatch(tmp_path, confirmation):
     root = workspace(tmp_path)

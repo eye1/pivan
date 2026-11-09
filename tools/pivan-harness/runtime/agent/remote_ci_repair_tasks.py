@@ -66,6 +66,7 @@ def inspect_protected(workspace, locator, *, query=None):
         raise ValueError("protected run/routing snapshot exceeds bounded limits; no partial selection")
     return {"runId": facts["runId"], "attempt": facts["attempt"], "headSha": facts["headSha"],
             "scope": protected.SCOPE, "failures": facts["failures"], "selection": selection,
+            **({"runFailure": facts["runFailure"]} if "runFailure" in facts else {}),
             "epics": epics, "availableEpics": [{"path": item["path"], "label": item["label"]} for item in available]}
 
 

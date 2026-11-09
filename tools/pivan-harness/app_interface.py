@@ -280,8 +280,11 @@ def respond(request: object, version: str, parent_stream=None) -> dict:
     except ContractError as exc:
         envelope["error"] = {"category": exc.category, "message": str(exc), "nextAction": "Repair request or install a compatible app/runtime pair; no agent fallback"}
     except (OSError, ValueError, RuntimeError, KeyError, TypeError, SystemExit) as exc:
+        inspection = envelope["operation"] == "remote-ci.repair-inspect"
         envelope["error"] = {"category": "conflict" if "concurrent" in str(exc) else "failed",
-                             "message": str(exc)[-12000:], "nextAction": "Reconcile persisted and authoritative state before retrying mutation"}
+                             "message": str(exc)[-12000:],
+                             "nextAction": ("Inspect the current run/provider access and refresh Remote CI. Inspection created no task or worker."
+                                            if inspection else "Reconcile persisted and authoritative state before retrying mutation")}
     return envelope
 
 

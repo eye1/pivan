@@ -484,6 +484,13 @@ and complete failure/timed-out/action-required job inventory. Complete paginatio
 final attempt/protection/repository rechecks and bounded snapshots remain mandatory.
 No original task/receipt is required or fabricated. PR/feature/unprotected, stale,
 recovered, ambiguous, partial or incompatible input refuses before affected effects.
+T1682 distinguishes a complete empty job inventory on an adverse run from unavailable
+inventory: an explicit bounded no-job run failure (cause unavailable) can form the
+ordinary owning task. The existing picker names the failed attempt, links exact run
+diagnostics and offers the same explicit epic/Create and start/Cancel controls. No
+startup cause, job identity, passing result or rerun authority is invented. Newer
+running/provider-success attempts get current-state/refresh refusals without replacing
+the selected failure; inspection-only errors state that no task or worker was created.
 Chosen active epic/catalog/declared clone and saved-CI setup are revalidated before
 allocation; destination directory/catalog/clone substitution refuses.
 
@@ -506,8 +513,9 @@ commitment is neither confirmation nor restart replay.
 
 The repair owns source/scratch/PR/CI and normal completion; no historical task is
 reopened, presumed causal or made the new resource owner. Whole-run urgency grants no emergency permissions.
-Diagnose every original failure and retain causal disposition; one passing job does
-not prove run-wide repair. Focused-first sufficient validation and ordinary affected
+Diagnose every original failure and retain causal disposition; for a complete zero-job
+run, diagnose/dispose the run-level failure instead of iterating nonexistent jobs.
+An empty inventory or one passing job does not prove run-wide repair. Focused-first sufficient validation and ordinary affected
 platform/build/smoke gates bind. Production/UI/native/config/resource changes need
 appropriate integration evidence; emergency status waives none. No workflow rerun,
 release/deploy, installed patch/restart, historical migration or cleanup follows.

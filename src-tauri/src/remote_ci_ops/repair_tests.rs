@@ -14,6 +14,10 @@ assert sys.argv[1:] == ['app']
 assert r['operation'] == 'remote-ci.repair-inspect'
 assert r['payload'] == dict(runLocator='exact-protected-run')
 result = dict(runId=42, attempt=2, headSha='a'*40, scope='protected-run-v2', selection='complete-run', epics=[], availableEpics=[], failures=[dict(jobId=7, name='tests', jobUrl='https://github.com/example/source/actions/runs/42/job/7', conclusion='failure'), dict(jobId=8, name='Required CI', jobUrl='https://github.com/example/source/actions/runs/42/job/8', conclusion='failure')])
+if pathlib.Path('no-jobs').exists():
+    result['failures'] = []
+    result['runFailure'] = dict(kind='no-jobs', status='completed', conclusion='failure', runUrl='https://github.com/example/source/actions/runs/42', cause=None)
+    result['selection'] = json.dumps(dict(result, repository='example/source'))
 if pathlib.Path('legacy').exists():
     del result['scope']
     del result['selection']
@@ -27,6 +31,11 @@ print(json.dumps(dict(version=1,id=r['id'],operation=r['operation'],ok=True,resu
     assert_eq!(inspected["failures"][0]["jobId"], 7);
     assert_eq!(inspected["failures"][1]["name"], "Required CI");
     assert_eq!(inspected["selection"], "complete-run");
+    std::fs::write(root.path().join("no-jobs"), "complete-empty").unwrap();
+    let empty = inspect_repair(root.path(), &payload).unwrap();
+    assert_eq!(empty["failures"], json!([]));
+    assert_eq!(empty["runFailure"]["kind"], "no-jobs");
+    std::fs::remove_file(root.path().join("no-jobs")).unwrap();
     std::fs::write(root.path().join("legacy"), "old-job-output").unwrap();
     assert!(inspect_repair(root.path(), &payload).is_err());
     std::fs::remove_file(root.path().join("legacy")).unwrap();

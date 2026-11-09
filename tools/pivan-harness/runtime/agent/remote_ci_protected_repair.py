@@ -69,32 +69,53 @@ def inspect(workspace, raw, *, query):
     run = query(["api", endpoint])
     def verify(run):
         require(isinstance(run, dict), "protected run provider response unavailable")
-        mapping = {"id": "runId", "run_attempt": "attempt", "head_sha": "headSha", "head_branch": "branch",
+        mapping = {"id": "runId", "head_sha": "headSha", "head_branch": "branch",
                    "event": "event", "workflow_id": "workflowId", "path": "workflowPath", "name": "workflowName"}
         require(all(type(run.get(key)) is type(locator[field]) and run.get(key) == locator[field]
                     for key, field in mapping.items())
                 and (run.get("repository") or {}).get("full_name", "").lower() == repo
-                and run.get("html_url") == f"https://github.com/{repo}/actions/runs/{locator['runId']}"
-                and run.get("status") == "completed"
-                and run.get("conclusion") in {"failure", "timed_out", "action_required"},
-                "protected run changed, recovered or is not a complete failed current attempt")
+                and run.get("html_url") == f"https://github.com/{repo}/actions/runs/{locator['runId']}",
+                "protected run identity changed; refresh Remote CI before repair")
+        current = run.get("run_attempt")
+        require(type(current) is int and current > 0, "protected run current attempt unavailable; refresh Remote CI")
+        if (current != locator["attempt"] or run.get("status") != "completed"
+                or run.get("conclusion") not in {"failure", "timed_out", "action_required"}):
+            status, conclusion = run.get("status"), run.get("conclusion")
+            state = ("running" if status in attempts.PENDING_STATUSES else
+                     "completed successfully (recovered run status)" if status == "completed" and conclusion == "success" else
+                     "failed" if status == "completed" and conclusion in {"failure", "timed_out", "action_required"} else
+                     "not a complete repair-eligible failure")
+            raise ValueError(f"Selected attempt {locator['attempt']} changed: current attempt {current} is {state}. "
+                             "The selected failure remains historical.")
     verify(run)
     workflow = query(["api", f"{prefix}/actions/workflows/{locator['workflowId']}"])
     require(isinstance(workflow, dict) and type(workflow.get("id")) is int
             and workflow["id"] == locator["workflowId"] and workflow.get("path") == locator["workflowPath"]
             and workflow.get("name") == locator["workflowName"], "provider workflow identity changed")
     owner, name = repo.split("/")
-    jobs = attempts.jobs(query, {"owner": owner, "name": name}, run)
-    verify(query(["api", endpoint]))  # Rerun/recovery while paginating invalidates the whole snapshot.
+    try:
+        jobs = attempts.jobs(query, {"owner": owner, "name": name}, run)
+    except (RuntimeError, ValueError) as exc:
+        detail = str(exc).removeprefix("rerun CI proof unavailable: ")
+        raise ValueError(f"Protected job inventory unavailable: {detail}. No partial repair admitted.") from exc
+    final_run = query(["api", endpoint])
+    verify(final_run)  # Rerun/recovery while paginating invalidates the whole snapshot.
+    require(final_run["conclusion"] == run["conclusion"], "protected run conclusion changed during inspection; refresh Remote CI")
     require(provider.repository(repo, numeric) == (numeric, repo), "provider repository changed during inspection")
     provider.tip(repo, locator["branch"])  # Protection removal during job acquisition also refuses.
     failures = [{"jobId": int(job["detailsUrl"].rsplit("/", 1)[1]), "name": job["name"],
                  "jobUrl": job["detailsUrl"], "conclusion": job["conclusion"]}
                 for job in jobs if job["conclusion"] in {"failure", "timed_out", "action_required"}]
-    require(0 < len(failures) <= 64 and all(isinstance(job["name"], str) and len(job["name"]) <= 512 for job in failures),
-            "complete protected failure inventory unavailable or exceeds bounded limits")
+    require(not jobs or failures, "Complete nonempty job inventory has no repair-eligible failures; inspect the failed run diagnostics and refresh Remote CI")
+    require(len(failures) <= 64 and all(isinstance(job["name"], str) and 0 < len(job["name"]) <= 512 for job in failures),
+            "complete protected failure inventory exceeds bounded job/name limits; no partial repair admitted")
     facts = {**locator, "workspace": str(workspace), "workspaceIdentity": before,
              "failures": sorted(failures, key=lambda job: job["jobId"])}
+    if not jobs:
+        # Empty is valid only after complete acquisition and the final identity rechecks.
+        # The run/workflow APIs expose no authoritative root-cause diagnostic here.
+        facts["runFailure"] = {"kind": "no-jobs", "status": "completed", "conclusion": run["conclusion"],
+                               "runUrl": run["html_url"], "cause": None}
     require(identity(workspace) == before, "selected workspace directory changed during inspection")
     require(len(json.dumps(facts, sort_keys=True)) <= 16000, "whole-run snapshot exceeds bounded evidence limits")
     return facts
