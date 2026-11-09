@@ -2,6 +2,8 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { BranchHealthSnapshot } from "../shared/monitoring";
 import { RemoteCiIndicator } from "../features/monitoring/ui/RemoteCiIndicator";
+import { RemoteCiRepairAction } from "../features/monitoring/ui/RemoteCiRepairAction";
+import type { RemoteCiRepairInspection, ProtectedRepairRun } from "../services/remoteCiRepair";
 import { inspectRemoteCiRepair } from "../services/remoteCiRepair";
 import { branchSnapshot, describeIndicator, protectedBranch } from "./factories/branchHealth";
 vi.mock("../services/remoteCiRepair", () => ({ inspectRemoteCiRepair: vi.fn() }));
@@ -49,6 +51,108 @@ function snapshot() {
   return value;
 }
 beforeEach(() => vi.clearAllMocks());
+
+const selectedRun: ProtectedRepairRun = {
+  scope: "protected-run-v2",
+  repository: "example/source",
+  repositoryId: 9,
+  runId: 42,
+  attempt: 2,
+  headSha: "a".repeat(40),
+  branch: "main",
+  event: "schedule",
+  workflowId: 7,
+  workflowPath: ".github/workflows/nightly.yaml",
+  workflowName: "Nightly macOS Validation",
+};
+function emptyInspection(): RemoteCiRepairInspection {
+  return {
+    runId: 42,
+    attempt: 2,
+    headSha: "a".repeat(40),
+    scope: "protected-run-v2",
+    selection: "exact-no-jobs",
+    failures: [],
+    runFailure: {
+      kind: "no-jobs",
+      status: "completed",
+      conclusion: "failure",
+      runUrl: "https://github.com/example/source/actions/runs/42",
+      cause: null,
+    },
+    epics: [{ path: "/ws/epics/E0005-source", label: "E0005-source" }],
+    availableEpics: [{ path: "/ws/epics/E0005-source", label: "E0005-source" }],
+  };
+}
+
+describe("explicit protected no-job repair", () => {
+  it("shows honest run diagnosis, keeps exact explicit create gesture and Cancel focus", async () => {
+    vi.mocked(inspectRemoteCiRepair).mockResolvedValue(emptyInspection());
+    const onRepair = vi.fn().mockResolvedValue({
+      key: "k",
+      taskId: "T0002",
+      taskPath: "/retained/T0002",
+      publication: { state: "published" },
+      start: { state: "refused", message: "current attempt 3 is running; task retained" },
+      replayed: false,
+      nextAction: "Observe current attempt",
+    });
+    render(<RemoteCiRepairAction run={selectedRun} onRepair={onRepair} />);
+    fireEvent.click(screen.getByRole("button", { name: "Repair Nightly macOS Validation" }));
+    await screen.findByRole("combobox");
+    expect(screen.getByRole("status").textContent).toMatch(
+      /Attempt 2 failed with no jobs. Cause unavailable/,
+    );
+    expect(screen.getByRole("link", { name: "run diagnostics" }).getAttribute("href")).toBe(
+      emptyInspection().runFailure!.runUrl,
+    );
+    expect(onRepair).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("button", { name: "Repair Nightly macOS Validation" })).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Repair Nightly macOS Validation" }));
+    await screen.findByRole("combobox");
+    fireEvent.click(screen.getByRole("button", { name: "Create and start repair" }));
+    await screen.findByText(/current attempt 3 is running; task retained/);
+    expect(onRepair).toHaveBeenCalledTimes(1);
+    expect(onRepair).toHaveBeenCalledWith(
+      "/ws/epics/E0005-source",
+      "exact-no-jobs",
+      "create-and-start",
+      expect.any(Function),
+    );
+    expect(screen.queryByRole("button", { name: "Create and start repair" })).toBeNull();
+  });
+  it.each(["bare", "contradiction", "unknown-cause", "foreign-url"])(
+    "rejects %s evidence without create",
+    async (damage) => {
+      const fresh = emptyInspection();
+      if (damage === "bare") delete fresh.runFailure;
+      if (damage === "contradiction")
+        fresh.failures = [{ jobId: 1, name: "invented", jobUrl: "fake", conclusion: "failure" }];
+      if (damage === "unknown-cause") Object.assign(fresh.runFailure!, { cause: "guessed" });
+      if (damage === "foreign-url") fresh.runFailure!.runUrl = "https://example.invalid";
+      vi.mocked(inspectRemoteCiRepair).mockResolvedValue(fresh);
+      const onRepair = vi.fn();
+      render(<RemoteCiRepairAction run={selectedRun} onRepair={onRepair} />);
+      fireEvent.click(screen.getByRole("button", { name: "Repair Nightly macOS Validation" }));
+      await screen.findByRole("alert");
+      expect(screen.queryByRole("combobox")).toBeNull();
+      expect(onRepair).not.toHaveBeenCalled();
+    },
+  );
+  it("keeps current-running inspection refusal actionable and non-mutating", async () => {
+    vi.mocked(inspectRemoteCiRepair).mockRejectedValue(
+      new Error(
+        "Selected attempt 2 changed: current attempt 3 is running. Observe and refresh Remote CI.",
+      ),
+    );
+    const onRepair = vi.fn();
+    render(<RemoteCiRepairAction run={selectedRun} onRepair={onRepair} />);
+    fireEvent.click(screen.getByRole("button", { name: "Repair Nightly macOS Validation" }));
+    expect((await screen.findByRole("alert")).textContent).toMatch(/current attempt 3 is running/);
+    expect(onRepair).not.toHaveBeenCalled();
+  });
+});
 
 describe("exact failed protected-link repair projection", () => {
   it("binds only the failed nightly, not passed same-head push CI or aggregate branch failure", () => {

@@ -101,7 +101,9 @@ def jobs(query, repository, raw):
         response = query(["api", prefix + (f"&page={page}" if page > 1 else "")])
         batch = response.get("jobs") if isinstance(response, dict) else None
         count = response.get("total_count") if isinstance(response, dict) else None
-        if (type(count) is not int or count < 0 or count > MAX_JOB_PAGES * 100
+        if type(count) is int and count > MAX_JOB_PAGES * 100:
+            raise RuntimeError("rerun CI proof unavailable: attempt jobs exceeds bounded page/job limits")
+        if (type(count) is not int or count < 0
             or (total is not None and count != total) or not isinstance(batch, list) or len(batch) > 100):
             raise RuntimeError("rerun CI proof unavailable: incomplete attempt jobs")
         total = count

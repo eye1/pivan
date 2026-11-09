@@ -450,7 +450,7 @@ env -u BASH_ENV -u ENV scripts/launch_dev_smoke.sh start \
   --instance repairsmoke --port 15545 --hmr-port 15546 --bridge-port 18545 \
   --source-harness --rpc-fixture remote-ci-repair
 python3 scripts/smoke_remote_ci_repair.py "$PIVAN_TASK_SCRATCH/disposable/repair-smoke" \
-  --evidence "$PIVAN_TASK_SCRATCH/evidence/repair-smoke" --bridge-port 18545
+  --evidence "$PIVAN_TASK_SCRATCH/evidence/repair-smoke" --bridge-port 18545 --no-jobs
 env -u BASH_ENV -u ENV scripts/launch_dev_smoke.sh stop \
   --run-dir "$PIVAN_TASK_SCRATCH/disposable/repairsmoke"
 ```
@@ -461,8 +461,14 @@ setup refusal, constrained/scrolled picker, create-and-start into the explicitly
 chosen second epic and normal positive prompt ACK. A duplicate gesture choosing a
 different epic retains the same owner without another worker. Stale/higher-attempt
 and recovered-after-observation inputs refuse rather than manufacture new failure
-or Start authority. Complete emitted packets retain duplicate-label job IDs and the
-aggregate failure. The fixture owns both active epic catalogs/canonical INDEX tables;
+or Start authority. The default scenario's complete emitted packets retain duplicate-label job IDs and the
+aggregate failure. T1682's `--no-jobs` mode first contrasts ordinary job inspection,
+provider-unavailable and genuine page/job-bound refusals with no allocations, then
+exercises explicit no-job diagnosis, unavailable cause/exact run link, normal owning
+packet/publication/Start and retained duplicates with no invented jobs. Changed newer
+running and provider-success attempts refuse stale effects; the original selected
+attempt/history stays frozen. Native/unit negatives additionally cover publication-to-
+Start races, incomplete/contradictory evidence and current Stop/Pause/identity controls. The fixture owns both active epic catalogs/canonical INDEX tables;
 only its local bare origin is mutated to exercise routing/setup changes. Cheap
 `test_remote_ci_protected_fixture.py` crosses actual monitor/catalog/publication into
 that same second-epic seed before native smoke.

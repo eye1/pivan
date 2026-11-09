@@ -316,19 +316,48 @@ fn validate_result(operation: &str, value: &Value) -> Result<(), String> {
                     !snapshot.is_empty() && snapshot.chars().count() <= 16000
                 })
                 && value["failures"].as_array().is_some_and(|items| {
-                    !items.is_empty()
-                        && items.len() <= 64
-                        && items.iter().all(|item| {
-                            item["jobId"].as_u64().is_some_and(|id| id > 0)
-                                && item["name"]
-                                    .as_str()
-                                    .is_some_and(|name| !name.is_empty() && name.len() <= 2048)
-                                && item["jobUrl"].as_str().is_some_and(|url| !url.is_empty())
-                                && matches!(
-                                    item["conclusion"].as_str(),
-                                    Some("failure" | "timed_out" | "action_required")
-                                )
-                        })
+                    if items.is_empty() {
+                        let failure = &value["runFailure"];
+                        failure.as_object().is_some_and(|fields| fields.len() == 5)
+                            && failure["kind"] == "no-jobs"
+                            && failure["status"] == "completed"
+                            && matches!(
+                                failure["conclusion"].as_str(),
+                                Some("failure" | "timed_out" | "action_required")
+                            )
+                            && failure.get("cause") == Some(&Value::Null)
+                            && value["selection"]
+                                .as_str()
+                                .and_then(|raw| serde_json::from_str::<Value>(raw).ok())
+                                .is_some_and(|selection| {
+                                    selection["runFailure"] == *failure
+                                        && selection["failures"] == value["failures"]
+                                        && ["scope", "runId", "attempt", "headSha"]
+                                            .iter()
+                                            .all(|key| selection[key] == value[key])
+                                        && selection["repository"].as_str().is_some_and(|repo| {
+                                            failure["runUrl"]
+                                                == format!(
+                                                    "https://github.com/{repo}/actions/runs/{}",
+                                                    value["runId"]
+                                                )
+                                        })
+                                })
+                    } else {
+                        value.get("runFailure").is_none()
+                            && items.len() <= 64
+                            && items.iter().all(|item| {
+                                item["jobId"].as_u64().is_some_and(|id| id > 0)
+                                    && item["name"]
+                                        .as_str()
+                                        .is_some_and(|name| !name.is_empty() && name.len() <= 2048)
+                                    && item["jobUrl"].as_str().is_some_and(|url| !url.is_empty())
+                                    && matches!(
+                                        item["conclusion"].as_str(),
+                                        Some("failure" | "timed_out" | "action_required")
+                                    )
+                            })
+                    }
                 })
         }
         "remote-ci.repair-start" => {
@@ -805,6 +834,52 @@ mod tests {
             "retention.inspect"
         )
         .is_ok());
+    }
+
+    #[test]
+    fn protected_no_jobs_requires_explicit_matching_run_failure() {
+        let run_failure = json!({"kind":"no-jobs", "status":"completed", "conclusion":"failure",
+            "runUrl":"https://github.com/example/source/actions/runs/42", "cause":null});
+        let mut value = json!({"runId":42,"attempt":2,"headSha":"a".repeat(40),"scope":"protected-run-v2",
+            "epics":[],"availableEpics":[],"failures":[],"runFailure":run_failure});
+        let mut selection = value.clone();
+        selection["repository"] = json!("example/source");
+        value["selection"] = json!(selection.to_string());
+        assert!(validate_result("remote-ci.repair-inspect", &value).is_ok());
+        for (key, replacement) in [
+            ("kind", json!("jobs")),
+            ("status", json!("in_progress")),
+            ("conclusion", json!("success")),
+            ("runUrl", json!("https://example.invalid")),
+            ("cause", json!("guessed workflow defect")),
+            ("extra", json!(true)),
+        ] {
+            let mut damaged = value.clone();
+            damaged["runFailure"][key] = replacement;
+            assert!(
+                validate_result("remote-ci.repair-inspect", &damaged).is_err(),
+                "{key}"
+            );
+        }
+        let mut damaged = value.clone();
+        damaged.as_object_mut().unwrap().remove("runFailure");
+        assert!(validate_result("remote-ci.repair-inspect", &damaged).is_err());
+        damaged = value.clone();
+        damaged["runFailure"]
+            .as_object_mut()
+            .unwrap()
+            .remove("cause");
+        assert!(validate_result("remote-ci.repair-inspect", &damaged).is_err());
+        damaged = value.clone();
+        damaged["attempt"] = json!(3);
+        assert!(validate_result("remote-ci.repair-inspect", &damaged).is_err());
+        damaged = value.clone();
+        damaged["failures"] =
+            json!([{"jobId":1,"name":"fake","jobUrl":"invented","conclusion":"failure"}]);
+        assert!(validate_result("remote-ci.repair-inspect", &damaged).is_err());
+        // Ordinary job evidence remains compatible, with no no-job discriminator.
+        damaged.as_object_mut().unwrap().remove("runFailure");
+        assert!(validate_result("remote-ci.repair-inspect", &damaged).is_ok());
     }
 
     #[test]

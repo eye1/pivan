@@ -157,8 +157,24 @@ agree. Final current-attempt, repository and protected-tip rechecks follow pagin
 PR-prefixed events and unprotected feature contexts refuse, including direct calls.
 At most 64 failed jobs and 16,000 serialized snapshot characters are exposed; excess
 refuses the whole snapshot, never truncates. Duplicate labels retain distinct IDs. Missing/nonfailed/unavailable/stale/ambiguous evidence refuses,
-including startup failure without representable jobs. Provider reads reuse the
+except the explicit complete-zero-job case below. Provider reads reuse the
 bounded query/attempt owner and a 45-second task budget, with no network fallback.
+
+T1682 admits a provider-complete `total_count=0, jobs=[]` on that freshly verified
+adverse run as `failures: []` plus exactly `runFailure: {kind: "no-jobs", status:
+"completed", conclusion: "failure"|"timed_out"|"action_required", runUrl: <canonical
+run URL>, cause: null}`. The same object is frozen in `selection`; native requires
+matching identity/evidence and rejects bare empty/contradictory unions. Ordinary
+nonempty job failures omit `runFailure`, retaining historical records/keys. Known
+run conclusion, exact workflow/head and run diagnostics guide investigation, but no
+exact cause is exposed by these provider reads. Startup/workflow-file defects remain
+possibilities, never an inferred diagnosis; no fictitious jobs or nonexistent job
+logs. A nonempty inventory without eligible failures still refuses. Missing counts,
+partial/mixed inventories, provider access and real limits remain distinct refusals.
+Read-only inspection errors give a no-task/no-worker refresh action, not mutation
+reconciliation; creation/Start uncertainty keeps exact retained-request reconciliation.
+A newer running/adverse/provider-success attempt is described without rebinding the
+selected attempt, issuing stale effects or transferring replacement-coverage proof.
 
 `remote-ci.repair-create` accepts only string `epicPath`, exact bounded run-scoped
 `selection` (at most 16,000 characters) and `action` (`create-only|create-and-start`).
@@ -178,8 +194,9 @@ mutex; the helper shares canonical creation exclusion/reservation/publication,
 complete packet validators and attempt/pending recovery. The maintained repair
 packet freezes complete verified run provenance while leaving diagnosis/remedy/validation
 unknown. Execution diagnoses across the inventory, correlates root causes and records
-a repair or causal disposition for every originally failed job; one aggregate passing
-cannot establish whole-run repair. Focused-first sufficient validation remains the default.
+a repair or causal disposition for every originally failed job; the explicit no-job
+packet instead diagnoses/disposes the run-level failure with honest unavailable cause.
+Neither an empty inventory nor one aggregate passing establishes whole-run repair. Focused-first sufficient validation remains the default.
 No generic template platform, ID allocator, guided origin or new agent CLI is added.
 
 Git-private schema-v1 logical records use `protected-run-v2`: canonical workspace

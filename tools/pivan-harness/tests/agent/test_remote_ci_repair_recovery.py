@@ -10,6 +10,7 @@ from unittest import mock
 import pytest
 from test_remote_ci_repair_tasks import repair, incident, inspect, provider, create, AGENT  # noqa: F401
 from test_rh_create_task_stub import git
+from test_remote_ci_protected_no_jobs import no_jobs
 
 
 def setup_creation(repair, incident, monkeypatch):
@@ -62,10 +63,12 @@ def test_pending_push_reconciles_same_identity_without_push_or_start_replay(repa
     assert recovered["start"]["state"] != "authorized" and len(list(task.parent.glob("T*"))) == 2
 
 
+@pytest.mark.parametrize("provider_query", [provider, no_jobs], ids=["jobs", "no-jobs"])
 @pytest.mark.parametrize("refusal", [None, "directory", "repair-stop", "repair-pause", "session", "recovered", "epic", "catalog"])
-def test_exact_native_start_once_with_fresh_failure_destination_and_controls(repair, incident, monkeypatch, refusal):
-    ws, original, selected = setup_creation(repair, incident, monkeypatch)
-    result = create(repair, ws, original, selected, "create-and-start")
+def test_exact_native_start_once_with_fresh_failure_destination_and_controls(repair, incident, monkeypatch, refusal, provider_query):
+    ws, original, _ = incident
+    selected = inspect(repair, ws, original, query=provider_query)["selection"]
+    result = create(repair, ws, original, selected, "create-and-start", query=provider_query)
     assert result["start"]["state"] == "authorized", result
     task = Path(result["taskPath"]); config_path = task / "kanban.json"; config = json.loads(config_path.read_text())
     config["scheduler"] = {"runId": "fixture-run", "piSession": "kanban-task-fixture-run", "piSessionPath": str(ws / "worker.jsonl")}
@@ -80,7 +83,7 @@ def test_exact_native_start_once_with_fresh_failure_destination_and_controls(rep
     if refusal == "catalog": (original.parent / "repos.md").write_text("# Changed catalog\n")
     config_path.write_text(json.dumps(config))
     def current(args):
-        value = provider(args)
+        value = provider_query(args)
         if refusal == "recovered" and args[1].endswith("/actions/runs/100"): value["conclusion"] = "success"
         return value
     begin = lambda: repair.begin_start(ws, result["key"], str(task), "kanban-task-fixture-run", str(ws / "worker.jsonl"), query=current)

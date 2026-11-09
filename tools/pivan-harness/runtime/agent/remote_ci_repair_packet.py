@@ -22,6 +22,15 @@ class RepairPacket:
         facts = self.facts
         task_id = task.name.split("-", 1)[0]
         title = f"Repair Remote CI run {facts['runId']} attempt {facts['attempt']}"
+        no_jobs = facts.get("runFailure", {}).get("kind") == "no-jobs"
+        diagnosis = ("This is a run-level failure with a provider-complete empty job inventory; cause unavailable. "
+                     "Inspect the exact run's provider diagnostics and exact-head workflow-file/startup configuration. "
+                     "A workflow-file defect is only a possibility, not an established cause. "
+                     "Do not request job logs for nonexistent jobs or invent job identities." if no_jobs else "")
+        disposition = ("diagnose and record a repair or causal disposition for the original run-level failure, preserving unavailable cause and reproduction limits"
+                       if no_jobs else "record a repair or causal disposition for each originally failed job, including downstream dependency/aggregate failures")
+        proof = ("An empty job list is not passing validation or evidence that the run-level failure is repaired. Any provider replacement-success claim needs fresh exact-run/head/workflow/attempt coverage; newer running, cancelled or unknown states are not recovery."
+                 if no_jobs else "Do not claim all failures repaired because one isolated or aggregate job passes. Any provider replacement-success claim requires actual verified coverage for the original failures.")
         (task / "plan.md").write_text(f"""← [checklist](checklist.md) · [technical specification](tech-spec.md) · [trace](trace.md)
 
 # Plan — {title}
@@ -30,14 +39,16 @@ class RepairPacket:
 
 A provider-verified run attempt failed. Treat restoring this whole CI run as urgent shared-blocker work to unblock dependent work, not as permission to interrupt unrelated work or bypass gates. Diagnose promptly during authorized execution and deliver the smallest necessary reliable repair through normal task ownership. Diagnosis is unknown at creation; neither a remedy nor successful validation is inferred.
 
+{diagnosis}
+
 ## Scope and non-goals
 
 One exact repository/workflow/run/attempt/head and its complete verified failure inventory, its localized source/test/fixture/config repair and sufficient focused validation/checked delivery, with broader checks or smoke only when affected risk or explicit requirements demand them. Clear adjacent deterministic corrections needed to validate the repair are allowed under ordinary task policy. Stop before ambiguous behavior, API redesign or material expansion. No automatic repair, notification consent, original-task reopening/history rewrite, unowned session, direct-main source delivery, general migration or historical resource adoption.
 
 ## Acceptance criteria
 
-- Verify the complete frozen run provenance/current controls and retain original failure evidence. Diagnose across the inventory, correlate shared root causes and record a repair or causal disposition for each originally failed job, including downstream dependency/aggregate failures; add relevant deterministic regressions or bounded reproduction limitations.
-- Do not claim all failures repaired because one isolated or aggregate job passes. Any provider replacement-success claim requires actual verified coverage for the original failures.
+- Verify the complete frozen run provenance/current controls and retain original failure evidence. Diagnose across the inventory, correlate shared root causes and {disposition}; add relevant deterministic regressions or bounded reproduction limitations.
+- {proof}
 - Deliver the smallest necessary correction with sufficient current source-qualified focused final evidence and ordinary feature PR/checked delivery under saved gates; justify any broader validation/build/smoke by concrete risk or an explicit requirement. See the technical specification's validation contract.
 - Own new worktree/scratch/repository/PR/CI and finalization on this task; preserve the original task lifecycle and failed history.
 
@@ -67,6 +78,8 @@ Use normal task Start and the epic repos.md/router; no implementation is authori
 
 Urgently restore the complete verified failed Remote CI run attempt and unblock dependent work through an ordinary owning task, without bypassing gates. Diagnosis: unknown. See [plan](plan.md) for boundaries and [technical specification](tech-spec.md) for provenance and engineering decisions to resolve during execution.
 
+{diagnosis}
+
 ## Phases
 
 ### Phase 1 — Establish ownership and diagnose
@@ -77,7 +90,7 @@ Urgently restore the complete verified failed Remote CI run attempt and unblock 
 
 ### Phase 2 — Repair and validate
 
-- [ ] Implement the smallest clear necessary correction with deterministic regression; record a repair or causal disposition for each originally failed job, including downstream dependency/aggregate failures; stop for material expansion or ambiguous behavior.
+- [ ] Implement the smallest clear necessary correction with deterministic regression; {disposition}; stop for material expansion or ambiguous behavior.
 - [ ] Run cheap affected checks/relevant regressions and necessary build, then re-exercise the failing invariant and applicable actual behavior smoke early; diagnose/fix and repeat affected checks/smoke until stable, preserving original failures and source-qualified limits.
 - [ ] At final delivery integrate the intended current base and review whole-branch/incoming/local/environment impact; refresh affected checks/current relevant smoke and select sufficient focused final evidence under the technical specification, with a concrete rationale for any broader checks/build/smoke.
 - [ ] Update applicable owner docs and required release-note fragment or justified exemption.
@@ -103,11 +116,13 @@ This is the new ordinary owner for an explicitly selected failed protected run. 
 
 This is urgent shared-blocker work: restore the whole failed run attempt promptly to unblock dependent work, not all unrelated work. Diagnosis: unknown. The template does not infer a root cause, edit target, remedy, test command or passing result from a failed label. The authorized worker must inspect source/tests and resolve those decisions before implementation, recording a bounded hypothesis and regression.
 
+{diagnosis}
+
 ## Focused repair and final validation
 
 Follow delivery-engineering/SKILL.md#early-smoke-and-stable-head-validation: early actual behavior smoke after cheap affected checks/necessary build, bounded fixes and affected reruns until stable, then timely final integration/impact review and affected refresh. Aim for final required hosted validation on the stable current PR head, not a mandatory stage machine. Early hosted feedback/artifact-dependent smoke remain valid; no full-local entry toll or endless main-tip chase. Changed code after green CI refreshes affected local/smoke and required hosted success on the resulting current head; same-code launcher refusal is layer-specific, not blanket CI invalidation or satisfied smoke. Actual compatibility/provider integration-candidate and native/platform/artifact/saved gates bind; the nonvisual/test-only N/A case below remains valid.
 
-- Retain bounded original logs and verify the exact repository/workflow/run/attempt/head and complete frozen failure inventory; reproduce safely through the repository-supported isolated focused path. Diagnose across all failures and correlate shared root causes. Record a repair or causal disposition for each originally failed job, including downstream dependency/aggregate failures, with relevant reproduction/regressions. Make the smallest clear necessary correction, then re-exercise the failing invariant, relevant deterministic regressions and cheap appropriate guards before ordinary feature PR/checked delivery. One isolated or aggregate job passing does not prove all failures repaired; provider replacement-success claims require actual verified coverage, never inference.
+- Retain bounded original logs and verify the exact repository/workflow/run/attempt/head and complete frozen failure inventory; reproduce safely through the repository-supported isolated focused path. Diagnose across all failures and correlate shared root causes. During diagnosis, {disposition}, with relevant reproduction/regressions. Make the smallest clear necessary correction, then re-exercise the failing invariant, relevant deterministic regressions and cheap appropriate guards before ordinary feature PR/checked delivery. {proof}
 - Sufficient focused final evidence is the default, not a full-profile pass. For a localized nonvisual/test-only correction with unchanged production behavior, no routine full local CI, app build or separate smoke/capture ceremony is required merely because this is an ordinary task. Record Screenshot/app-smoke: not applicable with the reason and stronger generated-output/reproduction/regression evidence when appropriate.
 - After current-base sync, review whole-branch/incoming/local/environment impact, including adjacent/shared inputs, staged/unstaged/untracked changes, rename/delete and dependencies/toolchain. Retain evidence only for demonstrably unchanged relevant inputs with its actual tested source; never label an old SHA as passing a new head. Becoming an ordinary task, elapsed time, classifier output or base advancement alone does not justify broad runs.
 - For production/UI/native/build/config/resource changes or uncertain integration risk, add affected integration/platform/build/smoke checks. Record a brief concrete escalation rationale in existing trace/PR evidence tied to changed invariants, shared inputs or an applicable explicit requirement; no new report is needed. Preserve explicit full-profile/local-only/platform/build/artifact/smoke requirements and human gates: cite the exact requirement and surface a disproportionate policy issue rather than silently waiving it; urgency waives none. Inspect any required visual captures under the ordinary evidence recipe.

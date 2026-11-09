@@ -22,7 +22,12 @@ def verify(root, output):
     record = records[0]; repair = Path(record["taskPath"])
     assert record["facts"]["scope"] == "protected-run-v2" and "originalTask" not in record["facts"]
     assert repair.parent.name == "E8888-second", "explicit destination must own the new task"
-    assert [job["jobId"] for job in record["facts"]["failures"]] == [701, 702, 703]
+    no_jobs = json.loads((root / "provider.json").read_text()).get("noJobs", False)
+    expected_jobs = [] if no_jobs else [701, 702, 703]
+    assert [job["jobId"] for job in record["facts"]["failures"]] == expected_jobs
+    if no_jobs:
+        assert record["facts"]["runFailure"] == {"kind": "no-jobs", "status": "completed", "conclusion": "failure",
+            "runUrl": "https://github.com/codexa-fixture/repair-fixture/actions/runs/42", "cause": None}
     config = json.loads((repair / "kanban.json").read_text())
     assert "## Status: 🟡 In progress" in (repair / "checklist.md").read_text()
     assert config["scheduler"]["runState"] == "running"
@@ -37,8 +42,13 @@ def verify(root, output):
     assert json.loads(before["kanban.json"])["remoteCi"] == {"activeRequests": [], "runHistory": []}
     for name in ("plan.md", "tech-spec.md", "trace.md"):
         content = (repair / name).read_text()
-        assert all(f'"jobId": {job}' in content for job in (701, 702, 703)) and '"originalTask"' not in content
-    proof = {"result": "passed", "taskPath": str(repair), "requestKey": record["key"], "failedJobs": [701, 702, 703],
+        assert all(f'"jobId": {job}' in content for job in expected_jobs) and '"originalTask"' not in content
+        if no_jobs:
+            assert '"jobId"' not in content and '"kind": "no-jobs"' in content
+            if name != "trace.md":
+                assert "run-level failure" in content and "cause unavailable" in content
+    proof = {"result": "passed", "taskPath": str(repair), "requestKey": record["key"], "failedJobs": expected_jobs,
+        "runFailure": record["facts"].get("runFailure"),
         "workerCount": 1, "lifecycle": "In progress", "receiptlessOriginalUnchanged": True,
         "normalScheduler": config["scheduler"], "publication": record["result"]["publication"], "nativeCommitment": record["start"],
         "limits": "Synthetic provider/Pi, actual monitor/helper/catalog/Git publication/native normal Start and positive prompt ACK. No live GitHub/Pi, trusted OS input, native clipboard or installed adoption."}
@@ -52,6 +62,7 @@ def main():
     parser.add_argument("--evidence", required=True, type=Path)
     parser.add_argument("--bridge-port", required=True, type=int)
     parser.add_argument("--verify-only", action="store_true")
+    parser.add_argument("--no-jobs", action="store_true", help="Exercise zero-job owning packet/Start plus ordinary/unavailable/limit contrasts")
     args = parser.parse_args(); root = args.root.resolve(strict=True); ws = root / "scenario/ws"
     assert (ws / "AGENTS.md").read_text() == "# Disposable task-created smoke workspace\n"
     args.evidence.mkdir(parents=True, exist_ok=True)
@@ -87,6 +98,23 @@ def main():
         (args.evidence / "report-copy.json").write_text(json.dumps(report, indent=2) + "\n")
         inspect(); capture("single-epic")
         bridge("click-selector", GROUP + ' [data-repair-action="cancel"]')
+        if args.no_jobs:
+            provider = root / "provider.json"
+            original_provider = provider.read_bytes()
+            for inventory, expected in (("unavailable", "inventory unavailable"), ("oversize", "bounded page/job limits")):
+                provider.write_text(json.dumps({**json.loads(original_provider), "inventory": inventory}))
+                bridge("click-selector", ACTION)
+                bridge("wait-for-text", expected, "15000", GROUP)
+                bridge("assert-text", "Inspection created no task or worker", GROUP)
+                capture("inventory-" + inventory)
+                bridge("click-selector", GROUP + ' [data-repair-action="cancel"]')
+                assert not list((ws / ".git/pivan-remote-ci-repairs").glob("*.json"))
+            provider.write_text(json.dumps({**json.loads(original_provider), "noJobs": True}))
+            inspect()
+            bridge("assert-text", "Attempt 2 failed with no jobs. Cause unavailable.", GROUP)
+            bridge("assert-text", "run diagnostics", GROUP)
+            capture("no-jobs-diagnosis")
+            bridge("click-selector", GROUP + ' [data-repair-action="cancel"]')
         assert not (root / "implementation.jsonl").exists()
         assert len(list((ws / "epics/E9999-test-epic").glob("T*"))) == 1
         # Explicit multiple/zero routing, using only this fixture's reviewed local bare origin.
@@ -118,9 +146,9 @@ def main():
         bridge("click-selector", GROUP + ' [data-repair-action="cancel"]')
         provider = root / "provider.json"; original_provider = provider.read_bytes()
         try:
-            changed = json.loads(original_provider); changed["attempt"] = 3; provider.write_text(json.dumps(changed))
+            changed = json.loads(original_provider); changed.update(attempt=3, status="in_progress", conclusion=None); provider.write_text(json.dumps(changed))
             bridge("click-selector", ACTION)
-            bridge("wait-for-text", "changed", "15000", GROUP); capture("stale-attempt")
+            bridge("wait-for-text", "current attempt 3 is running", "15000", GROUP); capture("stale-attempt")
             bridge("click-selector", GROUP + ' [data-repair-action="cancel"]')
             changed = json.loads(original_provider); changed["conclusion"] = "success"; provider.write_text(json.dumps(changed))
             bridge("click-selector", ACTION)

@@ -3,12 +3,20 @@ import { invoke } from "@tauri-apps/api/core";
 export type RemoteCiRepairAction = "create-only" | "create-and-start";
 import type { ProtectedRepairRun } from "../shared/monitoring";
 export type { ProtectedRepairRun } from "../shared/monitoring";
+type RemoteCiRunFailure = {
+  kind: "no-jobs";
+  status: "completed";
+  conclusion: "failure" | "timed_out" | "action_required";
+  runUrl: string;
+  cause: null;
+};
 export type RemoteCiRepairInspection = {
   runId: number;
   attempt: number;
   headSha: string;
   scope: "protected-run-v2";
   selection: string;
+  runFailure?: RemoteCiRunFailure;
   failures: Array<{
     jobId: number;
     name: string;

@@ -97,7 +97,7 @@ def query(workspace, args, timeout=None):
             "html_url": f"https://github.com/codexa-fixture/repair-fixture/actions/runs/{rid}", "head_sha": sha,
             "head_branch": "main", "event": "schedule" if nightly else "push", "workflow_id": 7 if nightly else 8,
             "path": ".github/workflows/nightly.yaml" if nightly else ".github/workflows/ci.yaml",
-            "name": "Nightly macOS Validation" if nightly else "CI", "status": "completed",
+            "name": "Nightly macOS Validation" if nightly else "CI", "status": selected.get("status", "completed") if nightly else "completed",
             "conclusion": selected.get("conclusion", "failure") if nightly else "success",
             "created_at": "2026-11-03T00:00:00Z", "updated_at": "2026-11-03T00:01:00Z"}
     assert args[:1] == ["api"], "Synthetic provider accepts exact read-only API calls only"
@@ -121,6 +121,13 @@ def query(workspace, args, timeout=None):
         if path == prefix + f'/actions/workflows/{run["workflow_id"]}/runs':
             return {'total_count':1,'workflow_runs':[run]}
         if path == prefix + f"/actions/runs/{rid}/attempts/{run['run_attempt']}/jobs":
+            if rid == 42:
+                if selected.get("inventory") == "unavailable":
+                    raise RuntimeError("Synthetic provider inventory unavailable")
+                if selected.get("inventory") == "oversize":
+                    return {"total_count": 1001, "jobs": []}
+                if selected.get("noJobs"):
+                    return {"total_count": 0, "jobs": []}
             return {"total_count": 3 if rid == 42 else 1, "jobs": [{"id": job, "run_id": rid, "run_attempt": run["run_attempt"],
                 "head_sha": sha, "head_branch": "main", "workflow_name": run["name"],
                 "name": "Required CI" if job == 703 else "Tests", "status": "completed", "conclusion": run["conclusion"],

@@ -62,8 +62,19 @@ export function RemoteCiRepairAction({
       if (current !== generation.current) return;
       if (
         fresh.scope !== "protected-run-v2" ||
+        fresh.runId !== run.runId ||
+        fresh.attempt !== run.attempt ||
+        fresh.headSha !== run.headSha ||
         !fresh.selection ||
-        !fresh.failures.length ||
+        !Array.isArray(fresh.failures) ||
+        (fresh.failures.length
+          ? fresh.runFailure !== undefined
+          : fresh.runFailure?.kind !== "no-jobs" ||
+            fresh.runFailure.status !== "completed" ||
+            !["failure", "timed_out", "action_required"].includes(fresh.runFailure.conclusion) ||
+            fresh.runFailure.cause !== null ||
+            fresh.runFailure.runUrl !==
+              `https://github.com/${run.repository}/actions/runs/${run.runId}`) ||
         !Array.isArray(fresh.epics) ||
         !Array.isArray(fresh.availableEpics)
       ) {
@@ -122,6 +133,16 @@ export function RemoteCiRepairAction({
           {busy === "inspect" && <span role="status">Checking failed run…</span>}
           {inspection && !result && (
             <>
+              {inspection.runFailure && (
+                <span role="status">
+                  Attempt {inspection.attempt} failed with no jobs. Cause unavailable. Investigate
+                  the{" "}
+                  <a href={inspection.runFailure.runUrl} target="_blank" rel="noreferrer">
+                    run diagnostics
+                  </a>{" "}
+                  and exact-head workflow in the repair task.
+                </span>
+              )}
               <label>
                 Epic:{" "}
                 <select
