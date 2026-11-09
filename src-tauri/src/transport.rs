@@ -1820,11 +1820,21 @@ pub(crate) fn pi_rpc_load_session_activity(
     session_path: String,
     stop_message_id: Option<String>,
 ) -> Result<serde_json::Value, String> {
-    pi_history::load_session_activity(
-        std::path::Path::new(&session_path),
+    let path = std::path::Path::new(&session_path);
+    let mut history = pi_history::load_session_activity(
+        path,
         PI_RPC_SESSION_ACTIVITY_LOAD_LIMIT,
         stop_message_id.as_deref(),
-    )
+    )?;
+    // Optional exact-file display metadata cannot prevent otherwise valid Resume.
+    if let Ok(workspace) = current_workspace_root() {
+        match crate::pi_session_grouping::read(path, &workspace) {
+            Ok(Some(grouping)) => history["savedEpicGrouping"] = grouping,
+            Ok(None) => {}
+            Err(error) => eprintln!("[session grouping] {error}"),
+        }
+    }
+    Ok(history)
 }
 
 #[tauri::command]

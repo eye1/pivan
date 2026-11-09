@@ -19,6 +19,9 @@ pub(crate) struct LiveRecovery {
     identity_epoch: u64,
     session_path: Option<String>,
     timing_closed: bool,
+    grouping: crate::pi_session_grouping::LiveGrouping,
+    grouping_path: Option<String>,
+    grouping_reads: std::collections::VecDeque<(Option<String>, u64)>,
     pub(crate) timing: Arc<Mutex<super::timing_storage::TimingStore>>,
     partial: Option<Value>,
     partial_unavailable: bool,
@@ -74,12 +77,14 @@ impl LiveRecovery {
         cockpit_id: u32,
         context: Option<PiRpcShellContextInput>,
     ) -> Self {
-        Self {
+        let mut live = Self {
             workspace: Some(workspace),
             cockpit_id,
             context,
             ..Default::default()
-        }
+        };
+        live.update_grouping_context(live.context.clone());
+        live
     }
 
     fn inventory_item(&self, session_id: &str, root: &str) -> Option<InventoryItem> {
@@ -93,6 +98,29 @@ impl LiveRecovery {
     pub(crate) fn invalidate_timing(&mut self) {
         self.identity_epoch = self.identity_epoch.saturating_add(1);
         self.session_path = None;
+        self.grouping.invalidate();
+        self.grouping_path = None;
+    }
+
+    pub(crate) fn update_grouping_context(&mut self, context: Option<PiRpcShellContextInput>) {
+        self.grouping.context(
+            context.as_ref().and_then(|c| c.epic_id.clone()),
+            context
+                .as_ref()
+                .is_some_and(|c| c.epic_id.is_some() || c.task_path.is_some()),
+        );
+        self.context = context;
+        self.publish_grouping();
+    }
+
+    fn publish_grouping(&mut self) {
+        if !self.timing_closed {
+            if let (Some(workspace), Some(path)) = (&self.workspace, &self.grouping_path) {
+                if let Err(error) = self.grouping.observe(workspace, path) {
+                    eprintln!("[session grouping] {error}");
+                }
+            }
+        }
     }
 
     pub(crate) fn close_timing(&mut self) {
@@ -118,6 +146,13 @@ impl LiveRecovery {
 
     pub(crate) fn command(&mut self, value: &Value) {
         match value["type"].as_str().unwrap_or("") {
+            "get_state" => {
+                if self.grouping_reads.len() == 32 {
+                    self.grouping_reads.pop_front();
+                }
+                self.grouping_reads
+                    .push_back((value["id"].as_str().map(str::to_owned), self.identity_epoch));
+            }
             "prompt" | "steer" | "follow_up" | "bash" | "compact" => self.running = true,
             "extension_ui_response"
                 if self
@@ -154,10 +189,24 @@ impl LiveRecovery {
             && value["command"] == "get_state"
             && value["success"] == true
         {
+            let id = value["id"].as_str().map(str::to_owned);
+            let epoch = self
+                .grouping_reads
+                .iter()
+                .position(|(pending, _)| *pending == id)
+                .and_then(|index| self.grouping_reads.remove(index))
+                .map(|(_, epoch)| epoch);
             self.session_path = value["data"]["sessionFile"]
                 .as_str()
                 .filter(|path| path.starts_with('/') && path.len() <= 4096)
                 .map(str::to_owned);
+            if epoch == Some(self.identity_epoch) {
+                if self.grouping_path.is_some() && self.grouping_path != self.session_path {
+                    self.grouping.invalidate();
+                }
+                self.grouping_path = self.session_path.clone();
+                self.publish_grouping();
+            }
         }
         if value["type"] == "response"
             && value["id"]
@@ -492,6 +541,78 @@ pub(crate) fn attach(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn grouping_uses_current_correlated_identity_and_rejects_switch_close_and_no_task_erasure() {
+        let _env = crate::test_support::env_guard();
+        let temp = tempfile::tempdir().unwrap();
+        let _home = crate::test_support::HomeGuard::set(temp.path());
+        let workspace = temp.path().canonicalize().unwrap();
+        std::fs::create_dir_all(workspace.join("epics/E0007-seven")).unwrap();
+        std::fs::create_dir_all(workspace.join("epics/E0005-five")).unwrap();
+        let path = workspace.join("saved.jsonl");
+        std::fs::write(
+            &path,
+            format!(
+                "{}\n",
+                json!({"type":"session", "id":"saved", "cwd":workspace})
+            ),
+        )
+        .unwrap();
+        let context = |epic: &str| {
+            Some(PiRpcShellContextInput {
+                epic_id: Some(epic.into()),
+                ..Default::default()
+            })
+        };
+        let mut live = LiveRecovery::new(workspace.to_str().unwrap().into(), 7, context("E0007"));
+        let reply = |id: &str| json!({"type":"response", "command":"get_state", "id":id, "success":true, "data":{"sessionFile":path}});
+        live.command(&json!({"type":"get_state", "id":"before"}));
+        live.command(&json!({"type":"fork"}));
+        live.update_grouping_context(context("E0005"));
+        observe(&mut live, reply("before"));
+        assert!(crate::pi_session_grouping::read(&path, &workspace)
+            .unwrap()
+            .is_none());
+        live.command(&json!({"type":"get_state", "id":"current"}));
+        observe(&mut live, reply("current"));
+        assert_eq!(
+            crate::pi_session_grouping::read(&path, &workspace)
+                .unwrap()
+                .unwrap()["epicId"],
+            "E0005"
+        );
+        let mut resumed = LiveRecovery::new(workspace.to_str().unwrap().into(), 8, None);
+        resumed.update_grouping_context(None);
+        resumed.command(&json!({"type":"get_state", "id":"resume"}));
+        observe(&mut resumed, reply("resume"));
+        assert_eq!(
+            crate::pi_session_grouping::read(&path, &workspace)
+                .unwrap()
+                .unwrap()["epicId"],
+            "E0005"
+        );
+        let switched = workspace.join("unannounced.jsonl");
+        std::fs::copy(&path, &switched).unwrap();
+        live.command(&json!({"type":"get_state", "id":"unannounced"}));
+        observe(
+            &mut live,
+            json!({"type":"response", "command":"get_state", "id":"unannounced", "success":true, "data":{"sessionFile":switched}}),
+        );
+        assert!(crate::pi_session_grouping::read(&switched, &workspace)
+            .unwrap()
+            .is_none());
+        live.close_timing();
+        live.update_grouping_context(context("E0007"));
+        live.command(&json!({"type":"get_state", "id":"closed"}));
+        observe(&mut live, reply("closed"));
+        assert_eq!(
+            crate::pi_session_grouping::read(&path, &workspace)
+                .unwrap()
+                .unwrap()["epicId"],
+            "E0005"
+        );
+    }
+
     fn observe(live: &mut LiveRecovery, value: Value) {
         let bytes = value.to_string().len();
         live.observe(value, bytes);

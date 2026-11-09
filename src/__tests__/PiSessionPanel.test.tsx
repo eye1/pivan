@@ -1101,6 +1101,38 @@ describe("PiSessionPanel", () => {
     },
   );
 
+  it("restores a renamed exact history's saved epic without assigning a task or renaming", async () => {
+    const store = createStore({
+      workspace: {
+        summary: {
+          root: "/ws",
+          epics: [
+            { id: "E0005", tasks: [] },
+            { id: "E0007", tasks: [] },
+          ],
+          repos: [],
+        },
+      },
+      selection: { epicId: "E0005", taskPath: null, browsedPath: null },
+    });
+    mockPiRpcLoadSessionActivity.mockResolvedValue({
+      entries: [],
+      savedEpicGrouping: { workspaceRoot: "/ws", epicId: "E0007" },
+    });
+    renderPiSessionPanel(store, "CI widget");
+    fireEvent.click(screen.getByTitle("New Pi Session with Selected Resume"));
+    await waitFor(() => expect(store.getState().harness.piRpcSessionIds).toEqual([7]));
+    expect(screen.getByRole("heading", { name: "E0007" })).toBeDefined();
+    expect(screen.queryByRole("heading", { name: "Other" })).toBeNull();
+    expect(store.getState().sessions.byId[7]?.taskPath ?? null).toBeNull();
+    expect(mockPiRpcSendInput).not.toHaveBeenCalled();
+    expect(
+      mockPiRpcSendRawAndWaitForResponsePayload.mock.calls.some(
+        ([, json]) => JSON.parse(json).type === "set_session_name",
+      ),
+    ).toBe(false);
+  });
+
   it("renders the first cold Resume picker only after its response listener is ready", async () => {
     let signalResponseReady: (() => void) | undefined;
     let deliverSessionList: (() => void) | undefined;

@@ -35,6 +35,18 @@ Background creator delegation (T1443): [public input, lifetime and authority](ta
   declaration and Start configuration; image retention and captured-opt-in handoff
   remain independent conditional tails. Categories and launch semantics are unchanged.
 
+Known epic grouping (T1680) is optional native display metadata, independent of the
+Pi-owned name and transient launch role. Native context changes and correlated saved
+identity observations publish a bounded, atomic sidecar bound to canonical workspace,
+transcript/header and file inode. Identity-changing commands revoke inherited capture;
+old writers cannot replace newer associations. Selected Resume reads that exact file's
+companion before startup, validates workspace/catalog membership and projects it through
+the existing placement/interaction holds. Current task/context wins; a different runtime
+history or workspace discards the saved fallback. No task assignment, shell context,
+automatic naming, navigation or execution permission is restored. Missing metadata is
+compatible absence; unusable metadata is diagnosed without blocking history Resume or
+rewriting transcripts. There is no guessing/backfill for arbitrary old names.
+
 Thin Redux thunks remain adapters at their current paths. Selected resume history
 loading retains its existing cockpit inference/artifact/diff owners; launch awaits
 it through a capability rather than importing Redux into the workflow. Selected

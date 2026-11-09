@@ -33,6 +33,7 @@ mod pi_protocol;
 mod pi_rpc_diff;
 mod pi_rpc_ops;
 mod pi_runtime;
+mod pi_session_grouping;
 mod prerequisite_ops;
 mod prompt_template_ops;
 mod remote_ci_ops;

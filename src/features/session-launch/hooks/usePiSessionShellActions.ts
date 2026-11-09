@@ -176,8 +176,24 @@ export function useOpenPiSession({
         {
           start: async () => {
             if (resumeSession) {
-              savedSettings = (await piRpcLoadSessionActivity(resumeSession.path)).savedSettings;
+              const history = await piRpcLoadSessionActivity(resumeSession.path);
+              savedSettings = history.savedSettings;
               if (!responseReadiness.isCurrent()) throw new Error("Resume cancelled.");
+              const grouping = history.savedEpicGrouping;
+              if (
+                grouping?.workspaceRoot === workspaceRoot &&
+                (grouping.epicId === null ||
+                  (/^E\d{4}$/.test(grouping.epicId) &&
+                    workspaceSummary?.epics.some((epic) => epic.id === grouping.epicId)))
+              ) {
+                setPiTabs((tabs) =>
+                  tabs.map((tab) =>
+                    tab.sessionId === sid
+                      ? { ...tab, savedGrouping: { ...grouping, path: resumeSession.path } }
+                      : tab,
+                  ),
+                );
+              }
             }
             return piRpcStartSession(sid, undefined, selectedResumeSessionStartOptions);
           },
