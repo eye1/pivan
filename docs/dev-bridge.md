@@ -391,8 +391,9 @@ through the actual Copy owner, explicitly not trusted native clipboard/input pro
 Never change original packet/catalog bytes during observation; compare hashes.
 Leave real wall time advancing to inspect relative labels without changing exact
 provider times, use the existing keyboard/Copy/Escape controls, and inspect expanded
-scrolled captures for overlap/readability. A fresh default fixture with recovered
-provider state proves the always-reachable healthy widget. Source helper/native
+scrolled captures for overlap/readability. A converged fresh fixture with recovered
+provider state and no explicit errors should hide the widget; exercise an adverse
+state to inspect the complete report. Source helper/native
 fixtures and fake-clock regressions separately prove finite-result/clock cleanup
 boundaries; no fixture result proves real GitHub, trusted input or installed adoption.
 

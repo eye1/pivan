@@ -34,7 +34,11 @@ import { makeWorkspaceSummary } from "./factories/workspace";
 import { selectionSlice } from "../features/workspace/state/selectionSlice";
 import { recentsSlice } from "../features/editor/state/recentsSlice";
 import { ciMonitorSlice } from "../features/monitoring/state/ciMonitorSlice";
-import { remoteCiMonitorSlice } from "../features/monitoring/state/remoteCiMonitorSlice";
+import {
+  remoteCiMonitorSlice,
+  remoteCiMonitorSnapshotReceived,
+} from "../features/monitoring/state/remoteCiMonitorSlice";
+import { branchSnapshot, protectedBranch } from "./factories/branchHealth";
 import { piRpcSlice } from "../features/session-interaction/state/piRpcSlice";
 import { diffRecordsSlice } from "../store/slices/diffRecordsSlice";
 import { makeProjectFileTab } from "./factories/index";
@@ -1205,7 +1209,6 @@ describe("EditorArea component", () => {
       "App Settings",
       "Scheduler",
       "About Pivan",
-      "workspace-ci-indicator",
       "memory-indicator",
     ]);
 
@@ -1256,8 +1259,7 @@ describe("EditorArea component", () => {
     const memoryIndicator = container.querySelector(".memory-indicator");
     const finalDivider = aboutButton.parentElement?.nextElementSibling;
 
-    expect(ciIndicators).toHaveLength(1);
-    expect(ciIndicators[0]).toHaveClass("workspace-ci-indicator--remote");
+    expect(ciIndicators).toHaveLength(0);
     expect(memoryIndicator).toBeTruthy();
     expect(finalDivider).toHaveClass("editor-toolbar-divider");
     expect(statusGroup).toHaveClass("editor-toolbar-group", "editor-toolbar-group--status");
@@ -1527,6 +1529,31 @@ describe("EditorArea component", () => {
       expect(screen.queryByText("☁ CI ✓")).toBeNull();
     },
   );
+
+  it("updates Remote CI visibility without changing tab or selection state", () => {
+    const state = makeTabStoreState([]);
+    state.workspace = { ...state.workspace, summary: makeWorkspaceSummary({ root: "/ws" }) };
+    const store = createTestStore(state);
+    renderEditorArea(store);
+    const selection = store.getState().selection;
+    const tabs = store.getState().tabs;
+    expect(screen.queryByRole("status", { name: /Remote CI\./i })).toBeNull();
+    act(() => store.dispatch(remoteCiMonitorSnapshotReceived(branchSnapshot())));
+    openIndicatorDetails(screen.getByRole("status", { name: /Remote CI\./i }));
+    expect(screen.getByRole("dialog")).toHaveTextContent("main · Failed");
+    act(() =>
+      store.dispatch(
+        remoteCiMonitorSnapshotReceived(
+          branchSnapshot([protectedBranch({ state: "passed", failures: {} })]),
+        ),
+      ),
+    );
+    expect(screen.queryByRole("status", { name: /Remote CI\./i })).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(store.getState().selection).toEqual(selection);
+    expect(store.getState().tabs).toEqual(tabs);
+    expect(store.getState().remoteCiMonitor.snapshot).not.toBeNull();
+  });
 
   it("does not open Create task directly with the deprecated ⌘⇧T shortcut", async () => {
     const store = createTestStore(makeTabStoreState([]));

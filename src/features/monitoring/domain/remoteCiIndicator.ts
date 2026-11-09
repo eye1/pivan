@@ -263,10 +263,13 @@ export function describeRemoteCiIndicator({
       ? "Incompatible protected CI observation"
       : null);
   const rows: CurrentCiRow[] = [];
+  let scopedError = false;
   for (const repo of health?.repositories ?? []) {
     if (!knownRelevant(repo, time) || !monitoredRepository(repo)) continue;
     const groups = new Map<string, ProtectedBranchCi[]>();
-    for (const observation of currentRepositoryContexts(repo)) {
+    const observations = currentRepositoryContexts(repo);
+    scopedError ||= Boolean(repo.error || repo.eventError || observations.some((row) => row.error));
+    for (const observation of observations) {
       const branch = observation.context?.ref ?? observation.branch;
       const group = groups.get(branch) ?? [];
       group.push(observation);
@@ -325,7 +328,7 @@ export function describeRemoteCiIndicator({
     ),
   ].join("\n");
   return {
-    visible: true,
+    visible: Boolean(attention || error || scopedError),
     tone:
       attention || error
         ? "danger"
