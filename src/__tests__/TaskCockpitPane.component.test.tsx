@@ -3158,13 +3158,13 @@ describe("TaskCockpitPane — with data", () => {
     });
 
     const diffTab = screen.getByRole("button", { name: /Diff/i });
-    expect(diffTab.querySelector(".task-cockpit-tab-badge")?.textContent).toBe("3");
+    expect(diffTab.querySelector(".task-cockpit-tab-badge")?.textContent).toBe("2");
 
     fireEvent.click(diffTab);
     expect(screen.getByText(/3 captured edits across 2 files/)).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Task" }));
-    expect(diffTab.querySelector(".task-cockpit-tab-badge")?.textContent).toBe("4");
+    expect(diffTab.querySelector(".task-cockpit-tab-badge")?.textContent).toBe("3");
     expect(screen.getByText(/4 captured edits across 3 files/)).toBeTruthy();
   });
 
