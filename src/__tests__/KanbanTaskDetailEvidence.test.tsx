@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, within } from "@testing-library/react";
 import { KanbanTaskDetailContent } from "../features/kanban/ui/KanbanTaskDetailContent";
+import { formatCheckedTime } from "../features/kanban/model/remoteCiPresentation";
+import { selectTaskBranchCiResults } from "../features/monitoring/state/remoteCiMonitorSelectors";
 import { deriveKanbanCards } from "../features/kanban/model/kanbanBoard";
 import type { KanbanRemoteCiRequest, KanbanRemoteCiRunHistory } from "../shared/kanban";
 import type { BranchHealthSnapshot } from "../shared/monitoring";
@@ -50,6 +52,88 @@ const request: KanbanRemoteCiRequest = {
 
 beforeEach(() => vi.clearAllMocks());
 
+it("formats checked instants in the requested locale and zone without inventing missing times", () => {
+  expect(formatCheckedTime("2026-11-10T07:42:36.526118+00:00", "en-GB", "Europe/Berlin")).toBe(
+    "10 Nov 2026, 08:42",
+  );
+  expect(formatCheckedTime("2026-01-01T00:30:00Z", "en-GB", "America/Los_Angeles")).toBe(
+    "31 Dec 2025, 16:30",
+  );
+  expect(formatCheckedTime("2026-01-01T01:30:00+01:00", "en-GB", "UTC")).toBe("1 Jan 2026, 00:30");
+  expect(formatCheckedTime("invalid")).toBe("Unknown time");
+  expect(formatCheckedTime(null)).toBe("Unknown time");
+});
+
+it("retains distinct adverse, unnamed and unsafe outcome evidence without inventing a workflow pair", () => {
+  const snapshot = branchSnapshot([]);
+  const raw = snapshot.raw as BranchHealthSnapshot;
+  const revision = "a".repeat(40);
+  raw.tasks = [
+    {
+      taskPath,
+      repository: "owner/app",
+      pr: 30,
+      prUrl: null,
+      base: "main",
+      revision,
+      kind: "delivery",
+      result: {
+        state: "failed",
+        checkedAt: "2026-11-10T07:42:00Z",
+        revision,
+        deliveredRevision: revision,
+        relation: "exact",
+        outcomes: {
+          "workflow:1": {
+            scope: "workflow:1",
+            state: "failed",
+            revision,
+            name: "Custom",
+            runId: 7,
+            attempt: 1,
+            url: "https://github.com/owner/app/actions/runs/7",
+          },
+          "workflow:2": {
+            scope: "workflow:2",
+            state: "unavailable",
+            revision,
+            runId: 8,
+            attempt: 2,
+            url: "https://github.com/owner/app/actions/runs/8",
+          },
+          "required:one:1": {
+            scope: "required:one:1",
+            state: "failed",
+            revision,
+            runId: 7,
+            attempt: 1,
+            url: "https://github.com/owner/app/actions/runs/7",
+          },
+          "required:unsafe:1": {
+            scope: "required:unsafe:1",
+            state: "failed",
+            revision,
+            url: "javascript:alert(1)",
+          },
+        },
+      },
+    },
+  ];
+  const before = JSON.stringify(snapshot);
+  const initial = createTestStore().getState();
+  const state = {
+    ...initial,
+    workspace: { ...initial.workspace, summary: makePivanWorkspaceWithTasks([]) },
+    remoteCiMonitor: { ...initial.remoteCiMonitor, snapshot },
+  };
+  expect(selectTaskBranchCiResults(state, taskPath)[0].runLinks).toEqual([
+    { url: "https://github.com/owner/app/actions/runs/7", label: "Workflow run: Custom — failed" },
+    { url: "https://github.com/owner/app/actions/runs/8", label: "Workflow run — unavailable" },
+    { url: "https://github.com/owner/app/actions/runs/7", label: "Required check — failed" },
+  ]);
+  expect(JSON.stringify(snapshot)).toBe(before);
+});
+
 function cardFor(kanban: ReturnType<typeof makeKanbanMetadata> | null) {
   const task = makeTaskSummary({ id: "T0914", path: taskPath, kanban });
   return deriveKanbanCards(makePivanWorkspaceWithTasks([task]).epics)[0];
@@ -64,9 +148,85 @@ function expectNoEmptyGroups(section: HTMLElement) {
 }
 
 describe.each(["kanban", "cockpit"] as const)("%s shared PR/CI evidence", (mode) => {
+  it("shows local checked time and contextual links without changing finite evidence", () => {
+    const snapshot = branchSnapshot([]);
+    const raw = snapshot.raw as BranchHealthSnapshot;
+    const revision = "a".repeat(40);
+    raw.tasks = [
+      {
+        taskPath,
+        repository: "owner/app",
+        pr: 30,
+        prUrl: "https://github.com/owner/app/pull/30",
+        base: "main",
+        revision,
+        kind: "delivery",
+        result: {
+          state: "passed",
+          revision,
+          deliveredRevision: revision,
+          checkedAt: "2026-11-10T07:42:36.526118+00:00",
+          relation: "exact",
+          outcomes: {
+            "workflow:1": {
+              scope: "workflow:1",
+              state: "passed",
+              revision,
+              name: "CI",
+              runId: 7,
+              attempt: 1,
+              url: "https://github.com/owner/app/actions/runs/7",
+            },
+            "required:Required CI:15368": {
+              scope: "required:Required CI:15368",
+              state: "passed",
+              revision,
+              name: "Required CI",
+              runId: 7,
+              attempt: 1,
+              url: "https://github.com/owner/app/actions/runs/7/job/1",
+            },
+          },
+        },
+      },
+    ];
+    const before = JSON.stringify(snapshot);
+    const initial = createTestStore().getState();
+    renderWithProviders(
+      <KanbanTaskDetailContent
+        card={cardFor(makeKanbanMetadata())}
+        mode={mode}
+        onOpenArtifact={vi.fn()}
+      />,
+      {
+        preloadedState: {
+          workspace: { ...initial.workspace, summary: makePivanWorkspaceWithTasks([]) },
+          remoteCiMonitor: { ...initial.remoteCiMonitor, snapshot },
+        },
+      },
+    );
+    const section = screen.getByRole("region", { name: "PR/CI section" });
+    expect(section).toHaveTextContent("Passed");
+    expect(section).toHaveTextContent("exact delivered revision");
+    expect(section).not.toHaveTextContent("hygiene registered");
+    expect(within(section).getByRole("link", { name: "View workflow run" })).toHaveAttribute(
+      "href",
+      "https://github.com/owner/app/actions/runs/7",
+    );
+    expect(within(section).getByRole("link", { name: "Required CI" })).toHaveAttribute(
+      "href",
+      "https://github.com/owner/app/actions/runs/7/job/1",
+    );
+    expect(section.querySelector("time")).toHaveAttribute(
+      "title",
+      "2026-11-10T07:42:36.526118+00:00",
+    );
+    expect(JSON.stringify(snapshot)).toBe(before);
+  });
+
   it.each([
-    ["missing metadata", null, "No task-linked remote CI hygiene registered."],
-    ["unregistered", makeKanbanMetadata(), "No task-linked remote CI hygiene registered."],
+    ["missing metadata", null, null],
+    ["unregistered", makeKanbanMetadata(), null],
     [
       "empty records",
       makeKanbanMetadata({ remoteCi: { activeRequests: [], runHistory: [] } }),
@@ -78,7 +238,8 @@ describe.each(["kanban", "cockpit"] as const)("%s shared PR/CI evidence", (mode)
     );
     const section = screen.getByRole("region", { name: "PR/CI section" });
     expect(section).toHaveTextContent("No repository PR/CI metadata recorded.");
-    expect(section).toHaveTextContent(message);
+    if (message) expect(section).toHaveTextContent(message);
+    expect(section).not.toHaveTextContent("No task-linked remote CI hygiene registered.");
     expectNoEmptyGroups(section);
     expect(
       within(section).queryByRole("list", { name: "Historical remote CI requests" }),
@@ -189,8 +350,9 @@ describe.each(["kanban", "cockpit"] as const)("%s shared PR/CI evidence", (mode)
       );
       const group = screen.getByRole("group", { name: "CI monitor" });
       expect(group).toHaveTextContent(
-        `Monitor ${state} · checked 2026-09-09T08:02:00Z · Recorded diagnostic`,
+        `Monitor ${state} · checked ${formatCheckedTime("2026-09-09T08:02:00Z")} · Recorded diagnostic`,
       );
+      expect(group.querySelector("time")).toHaveAttribute("title", "2026-09-09T08:02:00Z");
       const link = within(group).getByRole("link", { name: "Recorded failed check" });
       expect(link).toHaveAttribute("href", "https://github.com/owner/app/runs/99");
       expect(link).toHaveAttribute("rel", "noopener noreferrer");

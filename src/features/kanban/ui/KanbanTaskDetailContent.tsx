@@ -8,6 +8,7 @@ import {
   remoteCiRequestGroups,
   remoteCiHistoryGroups,
   remoteCiRequestAttempt,
+  formatCheckedTime,
 } from "../model/remoteCiPresentation";
 import type { KanbanRemoteCiRequest } from "../../../shared/kanban";
 import { formatKanbanLane, getKanbanGuardrailStatus, type KanbanCard } from "../model/kanbanBoard";
@@ -61,6 +62,22 @@ function DetailField({
       <dt>{label}</dt>
       <dd>{children}</dd>
     </div>
+  );
+}
+
+function CheckedTime({ value }: { value: string | null | undefined }) {
+  const label = formatCheckedTime(value);
+  return value ? (
+    <time
+      dateTime={value}
+      title={value}
+      tabIndex={0}
+      aria-label={`${label}; original timestamp: ${value}`}
+    >
+      {label}
+    </time>
+  ) : (
+    <span>{label}</span>
   );
 }
 
@@ -326,7 +343,7 @@ export function KanbanTaskDetailContent({
                 ciMonitorRecord.state === "failed" ? "kanban-error-text" : "kanban-branch-muted"
               }
             >
-              {ciMonitorRecord.summary} · checked {ciMonitorRecord.checkedAt}
+              {ciMonitorRecord.summary} · checked <CheckedTime value={ciMonitorRecord.checkedAt} />
               {ciMonitorRecord.error ? ` · ${ciMonitorRecord.error}` : ""}
             </p>
             {ciMonitorRecord.failingChecks.length ? (
@@ -360,7 +377,8 @@ export function KanbanTaskDetailContent({
                 {checked.result ? (
                   <>
                     {checked.result.state === "passed" ? "Passed" : "Failed"}
-                    {` · ${checked.result.revision.slice(0, 12)} · checked ${checked.result.checkedAt}`}
+                    {` · ${checked.result.revision.slice(0, 12)} · checked `}
+                    <CheckedTime value={checked.result.checkedAt} />
                     {checked.result.relation === "later-included-recovery"
                       ? " · recovery on a later included revision; not an exact-revision pass"
                       : checked.kind === "requested-revision"
@@ -370,8 +388,8 @@ export function KanbanTaskDetailContent({
                 ) : (
                   "Unassessed"
                 )}
-                {checked.runLinks.map((link) => (
-                  <span key={link.url}>
+                {checked.runLinks.map((link, index) => (
+                  <span key={`${link.url}:${index}`}>
                     {" · "}
                     <a
                       className="kanban-pr-link"
@@ -479,9 +497,7 @@ export function KanbanTaskDetailContent({
               <p className="kanban-branch-muted">No remote CI runs recorded.</p>
             )}
           </div>
-        ) : (
-          <p className="kanban-branch-muted">No task-linked remote CI hygiene registered.</p>
-        )}
+        ) : null}
       </section>
 
       <section className="kanban-detail-section">

@@ -5,6 +5,21 @@ import type {
   KanbanRemoteCiWorkflow,
 } from "../../../shared/kanban";
 
+export function formatCheckedTime(
+  value: string | null | undefined,
+  locales?: string,
+  timeZone?: string,
+) {
+  if (!value) return "Unknown time";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "Unknown time";
+  return new Intl.DateTimeFormat(locales, {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone,
+  }).format(date);
+}
+
 // Projection only: raw IDs, requirements, observations and repair authority stay
 // with their original records. Unknown identity never groups by display name.
 function stable(value: unknown): string {
