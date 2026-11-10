@@ -27,6 +27,7 @@ type CurrentCiRow = {
 
 export type RemoteCiIndicatorView = {
   visible: boolean;
+  timeDependent: boolean;
   tone: "success" | "pending" | "danger" | "unknown";
   label: string;
   summary: string;
@@ -37,6 +38,7 @@ export type RemoteCiIndicatorView = {
 };
 
 const compareName = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+const TERMINAL_REFERENCE_STATES = ["✅ Done", "❌ Cancelled"];
 
 type ReportTime = { now: number; parse: (value: string) => number };
 
@@ -62,7 +64,7 @@ function knownRelevant(repo: BranchHealthSnapshot["repositories"][number], time:
         return true;
       const closed = checkedInstant(ref.closedAt ?? undefined, time);
       return (
-        ["✅ Done", "❌ Cancelled"].includes(ref.status) &&
+        TERMINAL_REFERENCE_STATES.includes(ref.status) &&
         closed !== null &&
         time.now - closed < 72 * 3600_000
       );
@@ -347,6 +349,15 @@ export function describeRemoteCiIndicator({
   ].join("\n");
   return {
     visible: Boolean(attention || error || scopedError),
+    // Last-good terminal references can enter/leave relevance as the clock moves.
+    // Keep their existing periodic reevaluation, including future times/rollback.
+    timeDependent: Boolean(
+      health?.repositories.some(
+        (repo) =>
+          repo.eligibility.state === "unknown" &&
+          repo.eligibility.references.some((ref) => TERMINAL_REFERENCE_STATES.includes(ref.status)),
+      ),
+    ),
     tone:
       attention || error
         ? "danger"
