@@ -510,6 +510,9 @@ retain only surviving lexical parent inodes, while aliases/non-directories/forei
 paths are refused. Planning registers those exact inodes without enumerating their
 contents or relaxing recursive exclusions. Scratch topology emits directory facts,
 including removal/replacement, without event-time traversal through an alias.
+Portable notify child-path topology normalizes to an already planned shallow parent;
+unadmitted scratch children are not statted/delivered, and directory classification
+uses the admitted plan rather than raw-path filesystem inspection.
 Scratch-only reconciliation preserves independent Workspace/Git/open-file descriptors
 and does not rediscover recursive roots. The frontend rechecks visibility/lifetime,
 coalesces per affected directory and bounds slow IO to one active read plus a dirty

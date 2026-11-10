@@ -144,6 +144,30 @@ fn collect_plan(
     Ok(plan)
 }
 
+/// Portable non-recursive backends name changed children; vnode backends name
+/// directory inodes. Normalize only topology under an already planned physical
+/// scratch parent, without inspecting or admitting the child (including aliases).
+fn add_shallow_topology_hints(
+    paths: &mut BTreeSet<PathBuf>,
+    plan: &Plan,
+    scratch_root: &Path,
+    topology: bool,
+) {
+    if !topology {
+        return;
+    }
+    let parents: Vec<_> = paths
+        .iter()
+        .filter(|path| !plan.contains_key(*path))
+        .filter_map(|path| path.parent())
+        .filter(|parent| {
+            parent.starts_with(scratch_root) && plan.get(*parent).is_some_and(|node| node.directory)
+        })
+        .map(Path::to_path_buf)
+        .collect();
+    paths.extend(parents);
+}
+
 pub(super) struct ScopedWatch {
     active: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
@@ -257,6 +281,7 @@ impl ScopedWatch {
                             return Ok(());
                         }
                         let scratch_root = scope.workspace_root.join("tmp");
+                        add_shallow_topology_hints(&mut paths, &plan, &scratch_root, topology);
                         let mut scratch_hints: BTreeMap<PathBuf, bool> = paths.iter()
                             .filter(|path| path.starts_with(&scratch_root) && plan.get(*path).is_some_and(|node| node.directory))
                             .map(|path| (path.clone(), true)).collect();
@@ -341,7 +366,9 @@ impl ScopedWatch {
                                     path: path.display().to_string(),
                                     kind: if *present { "modified" } else { "deleted" }.into(),
                                 })?;
-                            } else {
+                            } else if !path.starts_with(&scratch_root) || interests.live_workspace_files.contains(&path) {
+                                // Never stat an unadmitted scratch child just because a
+                                // portable directory subscription named it in a hint.
                                 emit_event_for_path(&path, &sink, &scope);
                             }
                         }
@@ -775,6 +802,7 @@ mod portable {
     pub(super) struct Native {
         watcher: notify::RecommendedWatcher,
         events: Receiver<notify::Result<Event>>,
+        directories: BTreeSet<PathBuf>,
     }
     impl Native {
         pub(super) fn new() -> Result<Self, String> {
@@ -783,7 +811,11 @@ mod portable {
                 let _ = send.send(event);
             })
             .map_err(|error| error.to_string())?;
-            Ok(Self { watcher, events })
+            Ok(Self {
+                watcher,
+                events,
+                directories: BTreeSet::new(),
+            })
         }
         pub(super) fn reconcile(&mut self, old: &Plan, next: &Plan) -> Result<(), String> {
             for path in old.keys() {
@@ -803,7 +835,13 @@ mod portable {
             }
             batch
                 .commit()
-                .map_err(|error| format!("Failed to commit watch registration: {error}"))
+                .map_err(|error| format!("Failed to commit watch registration: {error}"))?;
+            self.directories = next
+                .iter()
+                .filter(|(_, node)| node.directory)
+                .map(|(path, _)| path.clone())
+                .collect();
+            Ok(())
         }
         pub(super) fn receive(
             &self,
@@ -833,7 +871,7 @@ mod portable {
                         | EventKind::Modify(notify::event::ModifyKind::Name(_))
                 );
                 for path in event.paths {
-                    topology |= path.is_dir()
+                    topology |= self.directories.contains(&path)
                         || matches!(
                             path.file_name().and_then(|name| name.to_str()),
                             Some(".git" | "commondir")
@@ -859,6 +897,7 @@ mod portable {
             let native = Native {
                 watcher: RecommendedWatcher::new(|_| {}, Config::default()).unwrap(),
                 events,
+                directories: Default::default(),
             };
             // A real existing directory makes the former path.is_dir branch
             // observable without relying on platform-specific kernel timing.
@@ -907,6 +946,35 @@ mod portable {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn portable_shallow_child_topology_uses_only_admitted_parent_facts() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().canonicalize().unwrap();
+        let directory = root.join("tmp/expanded");
+        fs::create_dir_all(&directory).unwrap();
+        let mut plan = Plan::new();
+        plan.insert(directory.clone(), node(&directory).unwrap().unwrap());
+        let child = directory.join("missing-or-alias-child");
+        let mut paths = BTreeSet::from([child.clone()]);
+        add_shallow_topology_hints(&mut paths, &plan, &root.join("tmp"), false);
+        assert_eq!(paths, BTreeSet::from([child.clone()]));
+        add_shallow_topology_hints(&mut paths, &plan, &root.join("tmp"), true);
+        assert!(paths.contains(&directory));
+        assert_eq!(plan.len(), 1, "hints do not register children");
+        let mut foreign = BTreeSet::from([root.join("foreign/child")]);
+        add_shallow_topology_hints(&mut foreign, &plan, &root.join("tmp"), true);
+        assert_eq!(foreign.len(), 1);
+        #[cfg(unix)]
+        {
+            let outside = tempfile::tempdir().unwrap();
+            std::os::unix::fs::symlink(outside.path(), &child).unwrap();
+            let mut aliases = BTreeSet::from([child.clone()]);
+            add_shallow_topology_hints(&mut aliases, &plan, &root.join("tmp"), true);
+            assert!(aliases.contains(&directory));
+            assert!(!plan.contains_key(&child));
+        }
+    }
 
     #[test]
     fn shallow_scratch_plan_is_bounded_shared_and_no_follow() {

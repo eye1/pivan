@@ -303,6 +303,9 @@ topology reconciliation never invokes recursive Workspace/Git discovery. Typed
 partial directory refusals remain distinct from an observer failure. Directory
 removal/replacement emits facts from old/current inode plans, not a stat through an
 alias; normal recursive exclusions, descriptor budgeting and batch receipts remain.
+Portable child-path topology hints normalize to already planned shallow parent
+inodes; raw unadmitted scratch children are not statted or delivered. Portable
+classification uses the admitted directory set rather than following a raw hint.
 `read_workspace_directory` has an additive optional `physicalOnly` mode for fresh
 listing admission; old explicit preview behavior stays separate. Neither check is
 claimed atomic against adversarial concurrent filesystem replacement.
