@@ -193,6 +193,23 @@ describe("app-owned prompt corpus", () => {
     expect(prepared.prompt).toContain("not a mandatory stage machine");
     expect(prepared.prompt).toContain("no old-head green transfer");
     expect(prepared.prompt).toContain("Same-code launcher refusal is layer-specific");
+    // The real bundled asset consumes the same authoring block exactly once.
+    expect(prepared.prompt.split("Give each checklist phase one coherent outcome")).toHaveLength(2);
+    expect(prepared.prompt).toContain("Several phases may share a stage");
+    expect(prepared.prompt).toContain("only in existing Kanban metadata, not checklist Notes");
+    expect(prepared.prompt).toContain("preserve partial failures and do only residual bookkeeping");
+    expect(prepared.prompt).toContain(
+      "completed and checked before authorized lifecycle finalization",
+    );
+    expect(prepared.prompt).toContain("Preserve close gates and unfinished-delivery rules");
+    const lifecycle = readFileSync(
+      "src-tauri/harness-skills/.agents/skills/rh-task/task-lifecycle.md",
+      "utf8",
+    );
+    expect(lifecycle).toContain("### Checklist phase authoring");
+    expect(lifecycle).toContain("same-stage milestones with new PR/head/result facts");
+    expect(lifecycle).toContain("Do not omit helper-unowned obligations");
+    expect(lifecycle).toContain("reason to migrate/reject historical phase prose");
     expect(
       prepared.withImages([
         {

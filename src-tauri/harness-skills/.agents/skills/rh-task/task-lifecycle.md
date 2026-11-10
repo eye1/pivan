@@ -45,6 +45,36 @@ Explicit task intake, including E0001 improvement and operator-invoked friction 
 12. Update `epic.md` only if the new task introduces workstreams or motivations not already described.
 13. Run `pivan-harness sync-progress <epic-slug> <task-id>`.
 
+### Checklist phase authoring
+
+Give each phase one coherent outcome and one intended dominant Kanban stage under
+[the stage guide](kanban-stages.md). This is planning intent, not a required heading
+suffix, new field or execution lock. Several phases may share a stage; stages can
+be skipped/revisited and iterative checks/repairs can stay with implementation.
+Separate materially different purposes: prepare/review release metadata separately
+from delivering its PR, then return to Implementation for build/sign if needed.
+Do not mechanically mirror board columns or the runbook's headings. Docs-only and
+no-PR work use their actual acceptance/destination; non-Kanban tasks gain no scheduler.
+
+Checkboxes express meaningful work and observable acceptance outcomes, not every
+command or metadata write. Batch contiguous safe operations while retaining enough
+granularity to resume and assess real unfinished work. Persist meaningful milestones,
+new evidence/failures/controls and required sweeps, not repeated same-state writes or
+narration without changed facts. Current operational state belongs only in existing
+Kanban metadata; do not duplicate it in checklist Notes or fallback summaries.
+Trace remains history, including same-stage milestones with new PR/head/result facts.
+Inspect actual helper contracts and output, preserve failure/unknown/partial effects
+and do only residual bookkeeping: PR creation, CI waiting and merging do not each
+synchronize every task field. Do not omit helper-unowned obligations, real acceptance
+checks or current-control sweeps.
+
+End checkbox work with verifiable agreed delivery, evidence and resource disposition;
+finish and check it before authorized lifecycle finalization. Describe that ceremony
+outside the unfinished work list, never as a checkbox requiring the task to have
+already closed. Preserve close HITL and unfinished-delivery gates without inventing
+another close approval. This is forward authoring guidance, not a validator or a
+reason to migrate/reject historical phase prose, checklists or traces.
+
 ### Qualitative improvement layer choice
 
 Choose the least expensive appropriate responsibility layer, not the most visible file. Universal workspace policy belongs in `AGENTS.md`; genuinely frequent reusable execution guidance belongs in the relevant skill; detailed/rare procedures belong in on-demand helpers; deterministic behavior belongs in code/tests. Keep consumers to short pointers rather than duplicating hot instructions. Consider read frequency, context cost, clarity and maintenance qualitatively. This is design guidance, not a mandatory table, numeric estimate, calculator invocation or extra approval gate. An existing cost utility may serve optional read-only historical/manual diagnostics, never a new-task prerequisite.
