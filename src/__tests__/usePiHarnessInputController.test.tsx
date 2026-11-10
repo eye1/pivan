@@ -201,6 +201,29 @@ describe("usePiHarnessInputController", () => {
     expect(result.current.inputText).toBe("");
   });
 
+  it("does not move a replacement textarea when history's queued caret update runs", () => {
+    let frame: FrameRequestCallback | undefined;
+    const requestFrame = vi
+      .spyOn(window, "requestAnimationFrame")
+      .mockImplementation((callback) => {
+        frame = callback;
+        return 1;
+      });
+    try {
+      const { result } = renderController({ promptHistoryEntries: ["history"] });
+      act(() => result.current.handleKeyDown(makeKeyboardEvent("ArrowUp")));
+      const replacement = document.createElement("textarea");
+      replacement.value = "replacement draft";
+      replacement.setSelectionRange(2, 2);
+      result.current.inputRef.current = replacement;
+      expect(frame).toBeDefined();
+      act(() => frame!(0));
+      expect([replacement.selectionStart, replacement.selectionEnd]).toEqual([2, 2]);
+    } finally {
+      requestFrame.mockRestore();
+    }
+  });
+
   it("recalls supplied activity-context history after controller remount", () => {
     const promptHistoryEntries = ["first prompt", "second prompt"];
     const firstController = renderController({ promptHistoryEntries });

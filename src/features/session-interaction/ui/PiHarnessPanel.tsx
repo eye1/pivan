@@ -158,6 +158,11 @@ export function PiHarnessPanel({
   );
   const [localInputText, setLocalInputText] = useState("");
   const inputText = draftText ?? localInputText;
+  const selectionRef = useRef<{
+    start: number;
+    end: number;
+    direction: "forward" | "backward" | "none";
+  } | null>(null);
   const onDraftTextChangeRef = useRef(onDraftTextChange);
   const onRenameRef = useRef(onRename);
   const onCommandRenameRef = useRef(onCommandRename);
@@ -169,12 +174,39 @@ export function PiHarnessPanel({
     generateDefaultSessionNameRef.current = generateDefaultSessionName;
   }, [generateDefaultSessionName, onCommandRename, onDraftTextChange, onRename]);
   const setInputText = useCallback((value: string) => {
+    if (!value) selectionRef.current = null;
     const updateDraft = onDraftTextChangeRef.current;
     if (updateDraft) updateDraft(value);
     else setLocalInputText(value);
   }, []);
   const panelRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const captureSelection = useCallback((textarea: HTMLTextAreaElement) => {
+    if (!textarea.value) {
+      selectionRef.current = null;
+      return;
+    }
+    selectionRef.current = {
+      start: textarea.selectionStart,
+      end: textarea.selectionEnd,
+      direction: textarea.selectionDirection,
+    };
+  }, []);
+  useLayoutEffect(() => {
+    if (!inputText) selectionRef.current = null;
+  }, [inputText]);
+  useLayoutEffect(() => {
+    const textarea = inputRef.current;
+    if (!isActive || !textarea) return;
+    const selection = selectionRef.current;
+    if (selection && textarea.value) {
+      const end = Math.min(selection.end, textarea.value.length);
+      textarea.setSelectionRange(Math.min(selection.start, end), end, selection.direction);
+    } else if (!textarea.value) {
+      selectionRef.current = null;
+    }
+    return () => captureSelection(textarea);
+  }, [captureSelection, isActive, sessionId]);
   const pendingCockpitPromptRef = useRef<string | null>(null);
   const wasRunningOrCompactingRef = useRef(false);
   const nameInitializationInFlightRef = useRef(false);
@@ -778,6 +810,9 @@ export function PiHarnessPanel({
         autocompleteIdx={autocompleteIdx}
         pendingImageAttachments={pendingImageAttachments}
         onInputChange={setInputText}
+        onSelect={(event) => {
+          if (event.currentTarget === inputRef.current) captureSelection(event.currentTarget);
+        }}
         onKeyDown={handleKeyDown}
         onPaste={handlePaste}
         onSend={() => handleSend()}

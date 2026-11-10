@@ -101,9 +101,9 @@ export function usePiHarnessInputController({
   );
 
   const moveInputCaretToEnd = useCallback(() => {
+    const input = inputRef.current;
     window.requestAnimationFrame(() => {
-      const input = inputRef.current;
-      if (!input) return;
+      if (!input || inputRef.current !== input) return;
       input.selectionStart = input.value.length;
       input.selectionEnd = input.value.length;
     });
