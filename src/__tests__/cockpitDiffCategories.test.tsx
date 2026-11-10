@@ -168,6 +168,17 @@ describe("app-run Diff filter lifetime and connected projection", () => {
     expect(visible().map((file) => file.path)).toEqual([
       "/selected ws/tmp/E0005/T1634/source-worktree/a.ts",
     ]);
+    store.dispatch(agentBusy({ sessionId: 1, now: 20 }));
+    store.dispatch(
+      fileEdited({
+        sessionId: 1,
+        filePaths: ["/selected ws/tmp/E0005/T1634/source-worktree/a.ts"],
+        now: 21,
+        diffPayload: { before: "b", after: "c" },
+      }),
+    );
+    expect(visible()).toHaveLength(1);
+    expect(visible()[0].editCount).toBe(2);
     store.dispatch(cockpitDiffCategoryToggled("scratch"));
     store.dispatch(cockpitDiffCategoryToggled("taskHarness"));
     expect(visible()).toHaveLength(3);

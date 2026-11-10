@@ -43,7 +43,6 @@ import {
 import { agentDiffTabOpened } from "../../editor/state/tabsSlice";
 import type { TaskSummary } from "../../../types";
 import { findTaskForPath } from "../../workspace/model/project-tree";
-import { countSessionFileEdits } from "../domain/cockpit";
 import { deriveKanbanCards, getKanbanLaneTitle } from "../../kanban/model/kanbanBoard";
 import { EmptyState } from "../../../sharedComponents";
 import { CockpitAiTracePane } from "./CockpitAiTracePane";
@@ -266,7 +265,6 @@ export function TaskCockpitPane() {
       cockpitTaskPath,
     ),
   );
-  const diffEditCount = countSessionFileEdits(cockpitSessionFiles);
   const taskGitStateView = useMemo(
     () =>
       buildTaskGitStateView(
@@ -600,7 +598,7 @@ export function TaskCockpitPane() {
         frictionBadgeCount={frictionEntryCount}
         smokeBadgeCount={smokeMetadata.files.length}
         checklistProgress={checklistProgress}
-        diffBadgeCount={diffEditCount}
+        diffBadgeCount={cockpitSessionFiles.length}
         gitBadgeCount={gitBadge}
         onSelectTab={(tabId) => dispatch(cockpitRailPanelSet(tabId))}
       />
