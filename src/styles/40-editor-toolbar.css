@@ -186,15 +186,9 @@ button.harness-divergence-indicator--repair:focus-visible {
   white-space: normal;
 }
 
-.memory-details-caption,
-.memory-secondary {
+.memory-details-caption {
   font-size: 11px;
   color: var(--text-soft);
-}
-
-.memory-secondary {
-  line-height: 1.5;
-  font-variant-numeric: tabular-nums;
 }
 
 .memory-sparkline {
@@ -354,7 +348,7 @@ button.harness-divergence-indicator--repair:focus-visible {
 
 .memory-breakdown {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
   gap: 14px;
 }
 
@@ -397,6 +391,17 @@ button.harness-divergence-indicator--repair:focus-visible {
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.03em;
   line-height: 1.2;
+}
+
+.memory-metric--cli .memory-metric-value {
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+
+.memory-metric-qualification {
+  color: var(--text-soft);
+  font-size: 11px;
+  line-height: 1.4;
 }
 
 .memory-indicator--stale,

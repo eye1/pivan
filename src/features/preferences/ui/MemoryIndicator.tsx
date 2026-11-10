@@ -139,7 +139,8 @@ export function MemoryIndicator({ visible = true }: { visible?: boolean }) {
     : memory.settled
       ? "unavailable"
       : "loading";
-  const piText = `${pi?.scope === "pi-only" ? "Pi processes" : "Pi + tools"} ${piValue} · not included in total${pi?.scope === "pi-only" ? "; tools excluded" : ""}`;
+  const piQualification = `not included in total${pi?.scope === "pi-only" ? "; tools excluded" : ""}`;
+  const piText = `CLI processes ${piValue} · ${piQualification}`;
   const title = `${metricText}\nBackend ${backend}\nFrontend ${frontend}\n${piText}`;
   const chart = memoryHistoryChart(stale ? [] : memory.trend.samples, now, memory.reloads);
   const points = chart?.points ?? [];
@@ -166,8 +167,12 @@ export function MemoryIndicator({ visible = true }: { visible?: boolean }) {
             <span className="memory-metric-label">Frontend</span>
             <strong className="memory-metric-value">{frontend}</strong>
           </span>
+          <span className="memory-metric memory-metric--cli">
+            <span className="memory-metric-label">CLI processes</span>
+            <strong className="memory-metric-value">{piValue}</strong>
+            <span className="memory-metric-qualification">{piQualification}</span>
+          </span>
         </span>
-        <span className="memory-secondary">{piText}</span>
         <svg
           className="memory-sparkline"
           viewBox="0 0 300 130"
