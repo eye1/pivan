@@ -456,8 +456,10 @@ env -u BASH_ENV -u ENV scripts/launch_dev_smoke.sh stop \
 ```
 
 Use fresh fixture/instance/ports for another run. The script opens the actual Remote CI report and exact failed nightly action,
-asserts report-only Copy, single/multiple/zero candidate selection, Cancel, explicit
-setup refusal, constrained/scrolled picker, create-and-start into the explicitly
+asserts report-only Copy, single/multiple/zero verified candidate selection with Done
+owners and an excluded active unrelated epic, Cancel/no mutation, distinct no-owner,
+missing exact-base (`release/x` versus failed `main`), missing setup and unavailable
+verification states with creation disabled, constrained/scrolled picker, create-and-start into the explicitly
 chosen second epic and normal positive prompt ACK. A duplicate gesture choosing a
 different epic retains the same owner without another worker. Stale/higher-attempt
 and recovered-after-observation inputs refuse rather than manufacture new failure
@@ -468,7 +470,7 @@ exercises explicit no-job diagnosis, unavailable cause/exact run link, normal ow
 packet/publication/Start and retained duplicates with no invented jobs. Changed newer
 running and provider-success attempts refuse stale effects; the original selected
 attempt/history stays frozen. Native/unit negatives additionally cover publication-to-
-Start races, incomplete/contradictory evidence and current Stop/Pause/identity controls. The fixture owns both active epic catalogs/canonical INDEX tables;
+Start races, incomplete/contradictory evidence and current Stop/Pause/identity controls. The fixture owns both completed owning epic catalogs/canonical INDEX tables;
 only its local bare origin is mutated to exercise routing/setup changes. Cheap
 `test_remote_ci_protected_fixture.py` crosses actual monitor/catalog/publication into
 that same second-epic seed before native smoke.

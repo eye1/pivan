@@ -30,7 +30,8 @@ const snapshot: RemoteCiRepairInspection = {
   attempt: 2,
   headSha: run.headSha,
   epics: [epic],
-  availableEpics: [epic, second],
+  availableEpics: [epic],
+  destinationDiagnostics: [],
   failures: [
     {
       jobId: 1,
@@ -94,10 +95,14 @@ describe("explicit protected whole-run repair", () => {
     );
     expect(screen.queryByRole("button", { name: /only/ })).toBeNull();
   });
-  it.each([{ epics: [] }, { epics: [epic, second] }])(
-    "zero/multiple candidates require an explicit choice: %j",
+  it.each([{ epics: [epic, second] }])(
+    "multiple verified candidates require an explicit choice: %j",
     async ({ epics }) => {
-      vi.mocked(inspectRemoteCiRepair).mockResolvedValue({ ...snapshot, epics });
+      vi.mocked(inspectRemoteCiRepair).mockResolvedValue({
+        ...snapshot,
+        epics,
+        availableEpics: epics,
+      });
       const onRepair = vi.fn().mockResolvedValue(result);
       render(<RemoteCiRepairAction run={run} onRepair={onRepair} />);
       await inspect();
@@ -115,6 +120,65 @@ describe("explicit protected whole-run repair", () => {
       );
     },
   );
+  it.each(["none", "setup-required", "unavailable"] as const)(
+    "zero verified owners stays disabled with actionable %s guidance",
+    async (kind) => {
+      vi.mocked(inspectRemoteCiRepair).mockResolvedValue({
+        ...snapshot,
+        epics: [],
+        availableEpics: [],
+        destinationDiagnostics:
+          kind === "none"
+            ? []
+            : [
+                {
+                  epicPath: second.path,
+                  label: second.label,
+                  kind,
+                  message:
+                    kind === "setup-required"
+                      ? "Configure repository/base CI and source clone setup."
+                      : "Verification unavailable. Check catalog and refresh Repair.",
+                },
+              ],
+      });
+      const onRepair = vi.fn();
+      render(<RemoteCiRepairAction run={run} onRepair={onRepair} />);
+      await inspect();
+      expect(screen.queryByRole("option", { name: second.label })).toBeNull();
+      expect(screen.getByText("example/source · main")).toBeVisible();
+      expect(
+        screen.getByText(
+          kind === "none"
+            ? /No matching owning epic/
+            : kind === "setup-required"
+              ? /Configure repository\/base/
+              : /Verification unavailable/,
+        ),
+      ).toBeVisible();
+      fireEvent.click(screen.getByRole("button", { name: "Create and start repair" }));
+      expect(screen.getByRole("button", { name: "Create and start repair" })).toBeDisabled();
+      expect(onRepair).not.toHaveBeenCalled();
+    },
+  );
+  it("shows matching setup diagnostics beside a verified owner without offering diagnostics", async () => {
+    vi.mocked(inspectRemoteCiRepair).mockResolvedValue({
+      ...snapshot,
+      destinationDiagnostics: [
+        {
+          epicPath: second.path,
+          label: second.label,
+          kind: "setup-required",
+          message: "Configure exact-base CI setup.",
+        },
+      ],
+    });
+    render(<RemoteCiRepairAction run={run} onRepair={vi.fn()} />);
+    await inspect();
+    expect(screen.getByText(/Configure exact-base/)).toBeVisible();
+    expect(screen.queryByRole("option", { name: second.label })).toBeNull();
+    expect(screen.getByRole("combobox")).toHaveValue(epic.path);
+  });
   it("Cancel rejects late inspection without publication or Start", async () => {
     let resolve!: (value: RemoteCiRepairInspection) => void;
     vi.mocked(inspectRemoteCiRepair).mockReturnValue(
@@ -137,6 +201,15 @@ describe("explicit protected whole-run repair", () => {
     { ...snapshot, failures: [] },
     { ...snapshot, selection: "" },
     { ...snapshot, scope: undefined },
+    { ...snapshot, destinationDiagnostics: undefined },
+    { ...snapshot, availableEpics: [epic, second] },
+    {
+      ...snapshot,
+      destinationDiagnostics: [
+        { epicPath: second.path, label: second.label, kind: "ready", message: "unsafe" },
+      ],
+    },
+    { ...snapshot, epics: [epic, epic], availableEpics: [epic, epic] },
   ])("refuses incompatible/empty evidence before final gesture", async (value) => {
     vi.mocked(inspectRemoteCiRepair).mockResolvedValue(value as RemoteCiRepairInspection);
     const onRepair = vi.fn();

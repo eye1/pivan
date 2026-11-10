@@ -25,6 +25,12 @@ export type RemoteCiRepairInspection = {
   }>;
   epics: Array<{ path: string; label: string }>;
   availableEpics: Array<{ path: string; label: string }>;
+  destinationDiagnostics: Array<{
+    epicPath: string;
+    label: string;
+    kind: "setup-required" | "unavailable";
+    message: string;
+  }>;
 };
 export type RemoteCiRepairResult = {
   key: string;

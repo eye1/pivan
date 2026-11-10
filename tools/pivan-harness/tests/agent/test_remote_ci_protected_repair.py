@@ -30,7 +30,7 @@ def protected_provider(args):
 def test_receiptless_protected_nightly_has_no_original_dependency(repair, incident):
     ws, task, _ = incident
     (task / "kanban.json").unlink()  # An original receipt is neither required nor fabricated.
-    with mock.patch.object(repair, "repair_epics", return_value=([], [])):
+    with mock.patch.object(repair, "repair_epics", return_value=([], {}, [])):
         result = repair.inspect_protected(ws, locator(), query=protected_provider)
     facts = json.loads(result["selection"])
     assert facts["scope"] == "protected-run-v2"
@@ -48,7 +48,7 @@ def test_current_definition_rename_does_not_forge_historical_run_name(repair, in
         if args[1].endswith('/actions/workflows/42'):
             value['name'] = 'Renamed definition'
         return value
-    with mock.patch.object(repair, 'repair_epics', return_value=([], [])):
+    with mock.patch.object(repair, 'repair_epics', return_value=([], {}, [])):
         result = repair.inspect_protected(ws, json.dumps(selection), query=renamed)
     assert json.loads(result['selection'])['workflowName'] == 'Renamed definition'
     assert result['failures'][0]['jobId'] == 700

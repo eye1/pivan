@@ -1,4 +1,4 @@
-"""Repair-local protected-run admission and explicit active-epic catalog binding.
+"""Repair-local protected-run admission and repository/exact-base epic binding.
 
 No observation, catalog write, guided provenance or worker authority is produced.
 """
@@ -124,20 +124,20 @@ def inspect(workspace, raw, *, query):
     return facts
 
 
-def active_epic(workspace, raw):
+def eligible_epic(workspace, raw):
     epic = Path(raw)
     require(epic.is_absolute() and epic.parent == workspace / "epics"
             and re.fullmatch(r"E[0-9]{4}-[A-Za-z0-9_-]+", epic.name)
             and epic.resolve(strict=True) == epic and epic.is_dir(), "choose a canonical selected-workspace epic")
     status = re.findall(r"^\*\*Status:\*\*[ \t]*(.+)$", text(epic / "epic.md"), re.M)
-    require(len(status) == 1 and re.fullmatch(r"(?:🔵 Active(?: — .+)?|🟡 (?:Not started|In progress))", status[0]),
-            "chosen epic is not canonically active")
+    require(len(status) == 1 and re.fullmatch(r"(?:🔵 Active(?: — .+)?|🟡 (?:Not started|In progress)|✅ Done)", status[0]),
+            "chosen epic has no supported canonical status")
     return epic
 
 
-def bind_epic(workspace, raw, repository, module):
-    """Require declared logical identity, reviewed saved setup and exact clone origin."""
-    epic = active_epic(workspace, raw)
+def bind_epic(workspace, raw, repository, base, module):
+    """Require declared logical identity, reviewed exact-base setup and clone origin."""
+    epic = eligible_epic(workspace, raw)
     catalog = epic / "repos.md"
     body = text(catalog)
     relative = catalog.relative_to(workspace).as_posix()
@@ -146,13 +146,18 @@ def bind_epic(workspace, raw, repository, module):
             and git(workspace, "symbolic-ref", "--quiet", "HEAD") == "refs/heads/main"
             and git(workspace, "show", "HEAD:" + relative) == body.rstrip("\n"),
             "chosen epic catalog must be committed clean primary/main setup")
-    blocks = FENCE.findall(body)
-    require(len(blocks) == 1, "chosen epic requires explicit saved repository/base CI setup")
-    records = json.loads(blocks[0])["repositories"]
-    matches = [row for row in records if row.get("repository", "").lower() == repository]
-    require(len(matches) == 1, "chosen epic repository/base binding is absent or ambiguous; configure normal source setup")
-    base = matches[0]["base"]
     setup = parse(body, repository, base)
+    require(setup["hostedCi"], "protected failed run contradicts saved CI=no; reconcile this repository/base setup")
+    candidates = declared_clones(epic, repository, module)
+    require(len(candidates) == 1, "chosen epic declared clone/provider binding is missing or ambiguous; configure source setup")
+    name, primary = candidates[0]
+    return {"epicPath": str(epic), "epicIdentity": identity(epic), "catalogRepo": name, "baseBranch": base,
+            "catalogDigest": hashlib.sha256(body.encode()).hexdigest(), "hostedCi": setup["hostedCi"],
+            "clonePath": str(primary), "cloneIdentity": identity(primary)}
+
+
+def declared_clones(epic, repository, module):
+    """Only catalog-declared logical clones with the exact fetch/push provider origin."""
     sys_path = str(Path(__file__).resolve().parent.parent)
     import sys
     if sys_path not in sys.path:
@@ -173,36 +178,57 @@ def bind_epic(workspace, raw, repository, module):
         pushes = publisher.run(["git", "-C", str(primary), "remote", "get-url", "--push", "--all", "origin"]).stdout.splitlines()
         if len(origins) == 1 and origins == pushes and provider_repository(origins[0]) == repository:
             candidates.append((name, primary))
-    require(len(candidates) == 1, "chosen epic declared clone/provider binding is missing or ambiguous; configure source setup")
-    name, primary = candidates[0]
-    return {"epicPath": str(epic), "epicIdentity": identity(epic), "catalogRepo": name, "baseBranch": base,
-            "catalogDigest": hashlib.sha256(body.encode()).hexdigest(), "hostedCi": setup["hostedCi"],
-            "clonePath": str(primary), "cloneIdentity": identity(primary)}
+    return candidates
 
 
-def epics(workspace, repository, module):
+def declared_repository(body, repository):
+    """Positive saved repository evidence only; this never admits invalid setup."""
+    blocks = FENCE.findall(body)
+    require(body.count("```pivan-ci-expectations") == len(blocks), "repository catalog block unavailable")
+    for block in blocks:
+        document = json.loads(block)
+        require(isinstance(document, dict) and isinstance(document.get("repositories"), list),
+                "repository declarations unavailable")
+        for row in document["repositories"]:
+            require(isinstance(row, dict) and isinstance(row.get("repository"), str),
+                    "repository declarations unavailable")
+            if row["repository"].lower() == repository:
+                return True
+    return False
+
+
+def epics(workspace, repository, base, module):
     descriptor = os.open(workspace / "epics", FLAGS)
     try:
         entries = names(descriptor, r"E[0-9]{4}-[A-Za-z0-9_-]+")
     finally:
         os.close(descriptor)
-    candidates, available = [], []
+    candidates, destinations, diagnostics = [], {}, []
     for name in entries:
         epic = workspace / "epics" / name
+        matched = False
         try:
-            active_epic(workspace, str(epic))
-        except ValueError as error:
-            if str(error) == "chosen epic is not canonically active":
+            # Cancelled is deliberately not made a new Repair destination.
+            if text(epic / "epic.md").splitlines().count("**Status:** ❌ Cancelled") == 1:
                 continue
-            raise
-        catalog = epic / "repos.md"
-        digest = hashlib.sha256(text(catalog).encode()).hexdigest() if catalog.exists() else None
-        available.append({"path": str(epic), "label": name, "identity": identity(epic), "catalogDigest": digest})
-        # Missing setup is not permission to invent a binding or default epic.
-        # Keep the explicit choice available so final admission returns actionable setup refusal.
-        try:
-            bind_epic(workspace, str(epic), repository, module)
-        except (ValueError, RuntimeError, OSError, KeyError):
+            eligible_epic(workspace, str(epic))
+            body = text(epic / "repos.md")
+            matched = declared_repository(body, repository)
+            if not matched:
+                matched = bool(declared_clones(epic, repository, module))
+            if not matched:
+                continue
+            destination = bind_epic(workspace, str(epic), repository, base, module)
+        except (ValueError, RuntimeError, OSError, KeyError, TypeError) as error:
+            # Acquisition uncertainty is not proof that no owning epic exists.
+            reason = (str(error).split(";", 1)[0][:240] + ". "
+                      if matched and isinstance(error, (ValueError, RuntimeError)) else "")
+            diagnostics.append({"epicPath": str(epic), "label": name,
+                "kind": "setup-required" if matched else "unavailable",
+                "message": (reason + "Configure or reconcile this epic's repository/base CI and source clone setup."
+                            if matched else "Verification unavailable. Check this epic's catalog and source setup, then refresh Repair.")})
             continue
         candidates.append({"path": str(epic), "label": name})
-    return candidates, available
+        destinations[str(epic)] = destination
+    require(len(diagnostics) <= 100 and len(candidates) <= 100, "epic discovery exceeds bounded limits; narrow catalog setup")
+    return candidates, destinations, diagnostics

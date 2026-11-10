@@ -49,25 +49,24 @@ def query_provider():
     return lambda args: remote._run_gh_json(args, budget.timeout())
 
 
-def repair_epics(workspace, repository):
-    return protected.epics(workspace, repository, module)
+def repair_epics(workspace, repository, base):
+    return protected.epics(workspace, repository, base, module)
 
 
-def bind_repair_epic(workspace, epic_path, repository):
-    return protected.bind_epic(workspace, epic_path, repository, module)
+def bind_repair_epic(workspace, epic_path, repository, base):
+    return protected.bind_epic(workspace, epic_path, repository, base, module)
 
 
 def inspect_protected(workspace, locator, *, query=None):
     facts = protected.inspect(workspace, locator, query=query or query_provider())
-    epics, available = repair_epics(workspace, facts["repository"])
-    destinations = {item["path"]: {key: item[key] for key in ("identity", "catalogDigest")} for item in available}
+    epics, destinations, diagnostics = repair_epics(workspace, facts["repository"], facts["branch"])
     selection = json.dumps({**facts, "_destinations": destinations}, sort_keys=True)
     if len(selection) > 16000:
         raise ValueError("protected run/routing snapshot exceeds bounded limits; no partial selection")
     return {"runId": facts["runId"], "attempt": facts["attempt"], "headSha": facts["headSha"],
             "scope": protected.SCOPE, "failures": facts["failures"], "selection": selection,
             **({"runFailure": facts["runFailure"]} if "runFailure" in facts else {}),
-            "epics": epics, "availableEpics": [{"path": item["path"], "label": item["label"]} for item in available]}
+            "epics": epics, "availableEpics": epics, "destinationDiagnostics": diagnostics}
 
 
 def verify_protected(workspace, facts, *, query=None):
@@ -172,11 +171,11 @@ def create_protected(workspace, epic_path, selection, action, *, query=None):
                     and facts.get("runId") == chosen["runId"]):
                 raise ValueError(f"retained repair owner overlaps this run/attempt: request {prior['key']}, task {prior.get('taskPath')}; reconcile known owner, no new allocation")
         facts = verify_protected(workspace, chosen, query=query)
-        destination = bind_repair_epic(workspace, epic_path, facts["repository"])
+        destination = bind_repair_epic(workspace, epic_path, facts["repository"], facts["branch"])
         if destination["hostedCi"] is False and destination["baseBranch"] == facts["branch"]:
             raise ValueError("protected failed run contradicts saved CI=no; setup owner must reconcile before allocation")
         expected = destinations.get(epic_path) if isinstance(destinations, dict) else None
-        if expected != {"identity": destination["epicIdentity"], "catalogDigest": destination["catalogDigest"]}:
+        if expected != destination:
             raise ValueError("chosen epic/catalog changed since inspection; refresh before allocation")
         record = {"version": 1, "key": key, "facts": facts, "destination": destination,
                   "start": {"state": "not-requested"}, "result": {}, "taskPath": None, "attemptPath": None}
@@ -194,7 +193,7 @@ def create_protected(workspace, epic_path, selection, action, *, query=None):
             record["taskPath"] = result.get("task_dir") or record["taskPath"]
             if result.get("publication", {}).get("state") == "published" and action == "create-and-start":
                 verify_protected(workspace, facts, query=query)
-                if bind_repair_epic(workspace, epic_path, facts["repository"]) != destination:
+                if bind_repair_epic(workspace, epic_path, facts["repository"], facts["branch"]) != destination:
                     raise ValueError("selected epic/catalog changed after publication; task retained without Start")
                 digest = module("rh-task-ready").verify(Path(record["taskPath"]), workspace)
                 record["start"] = {"state": "prepared", "digest": digest,
@@ -226,7 +225,7 @@ def begin_start(workspace, key, task_path, rpc_session_id, session_path, *, quer
         try:
             verify_protected(workspace, record["facts"], query=query)
             destination = record["destination"]
-            if bind_repair_epic(workspace, destination["epicPath"], record["facts"]["repository"]) != destination:
+            if bind_repair_epic(workspace, destination["epicPath"], record["facts"]["repository"], record["facts"]["branch"]) != destination:
                 raise ValueError("chosen epic/catalog directory changed before Start")
             task = Path(task_path)
             if (task.parent != Path(destination["epicPath"]) or task.resolve(strict=True) != task
