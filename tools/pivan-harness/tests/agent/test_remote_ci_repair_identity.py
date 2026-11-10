@@ -39,7 +39,7 @@ def test_provider_association_refusals_never_guess(repair, incident, change):
     assert len(list(task.parent.glob("T*"))) == 1
 
 
-@pytest.mark.parametrize("mismatch", [None, "alias", "push", "ambiguous", "catalog-dirty", "inactive", "malformed"])
+@pytest.mark.parametrize("mismatch", [None, "alias", "push", "ambiguous", "catalog-dirty", "unsupported", "malformed"])
 def test_actual_catalog_clone_and_provider_binding(repair, incident, monkeypatch, mismatch):
     ws, task, _ = incident
     primary = Path(__import__("os").environ["PIVAN_REPOSITORIES_ROOT"]) / "source"
@@ -52,13 +52,13 @@ def test_actual_catalog_clone_and_provider_binding(repair, incident, monkeypatch
         (task.parent / "repos.md").write_text(saved_catalog(("source", "alias")))
         git(ws, "add", "."); git(ws, "commit", "-m", "ambiguous catalog")
     if mismatch == "catalog-dirty": (task.parent / "repos.md").write_text(saved_catalog() + "unreviewed\n")
-    if mismatch == "inactive": (task.parent / "epic.md").write_text("**Status:** ✅ Done\n")
+    if mismatch == "unsupported": (task.parent / "epic.md").write_text("**Status:** unknown\n")
     if mismatch == "malformed": (task.parent / "repos.md").write_text("# missing explicit setup\n")
     if mismatch:
-        with pytest.raises((ValueError, RuntimeError), match="ambiguous|binding|setup|active|clean"):
-            repair.bind_repair_epic(ws, str(task.parent), "example/source")
+        with pytest.raises((ValueError, RuntimeError), match="ambiguous|binding|setup|status|clean"):
+            repair.bind_repair_epic(ws, str(task.parent), "example/source", "main")
     else:
-        bound = repair.bind_repair_epic(ws, str(task.parent), "example/source")
+        bound = repair.bind_repair_epic(ws, str(task.parent), "example/source", "main")
         assert bound["catalogRepo"] == "source" and bound["baseBranch"] == "main"
         assert inspect(repair, ws, task)["epics"] == [{"path": str(task.parent), "label": task.parent.name}]
 
@@ -72,10 +72,11 @@ def test_single_multiple_zero_candidates_and_no_silent_default(repair, incident)
     (other / "INDEX.md").write_text("# Other\n")
     git(ws, "add", "."); git(ws, "commit", "-m", "second explicit owning epic")
     assert len(inspect(repair, ws, task)["epics"]) == 2
-    (task.parent / "repos.md").write_text("# setup missing\n")
-    (other / "repos.md").write_text("# setup missing\n")
+    (task.parent / "repos.md").write_text(saved_catalog().split("```pivan-ci-expectations")[0])
+    (other / "repos.md").write_text(saved_catalog().split("```pivan-ci-expectations")[0])
     result = inspect(repair, ws, task)
-    assert result["epics"] == [] and len(result["availableEpics"]) == 2
+    assert result["epics"] == result["availableEpics"] == []
+    assert len(result["destinationDiagnostics"]) == 2
     with pytest.raises((ValueError, RuntimeError), match="clean|setup"):
         create(repair, ws, task, result["selection"])
     assert len(list(task.parent.glob("T*"))) == 1
@@ -95,7 +96,7 @@ def test_epic_directory_substitution_refuses_new_effects(repair, incident, tmp_p
         task.parent.rename(ws / "retained-epic")
         task.parent.mkdir()
         with pytest.raises((ValueError, RuntimeError, FileNotFoundError)):
-            repair.bind_repair_epic(ws, str(task.parent), "example/source")
+            repair.bind_repair_epic(ws, str(task.parent), "example/source", "main")
         return
     with pytest.raises((ValueError, RuntimeError, FileNotFoundError)):
         repair.create_protected(ws, str(target), selected, "create-only", query=provider)

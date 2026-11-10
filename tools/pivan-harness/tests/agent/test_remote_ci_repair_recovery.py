@@ -79,7 +79,7 @@ def test_exact_native_start_once_with_fresh_failure_destination_and_controls(rep
     if refusal == "repair-stop": config["scheduler"]["stopRequested"] = True
     if refusal == "repair-pause": config["scheduler"]["pauseRequested"] = True
     if refusal == "session": config["scheduler"]["piSession"] = "foreign-worker"
-    if refusal == "epic": (original.parent / "epic.md").write_text("**Status:** ✅ Done\n")
+    if refusal == "epic": (original.parent / "epic.md").write_text("**Status:** ❌ Cancelled\n")
     if refusal == "catalog": (original.parent / "repos.md").write_text("# Changed catalog\n")
     config_path.write_text(json.dumps(config))
     def current(args):
@@ -112,11 +112,11 @@ def test_recovery_after_publication_retains_task_without_live_start(repair, inci
     assert create(repair, ws, original, selection, "create-and-start")["start"]["state"] == "refused"
 
 
-def test_inactive_destination_refuses_before_allocation(repair, incident):
+def test_cancelled_destination_refuses_before_allocation(repair, incident):
     ws, task, _ = incident
     selected = inspect(repair, ws, task)["selection"]
-    (task.parent / "epic.md").write_text("**Status:** ✅ Done\n")
-    with pytest.raises(ValueError, match="active"):
+    (task.parent / "epic.md").write_text("**Status:** ❌ Cancelled\n")
+    with pytest.raises(ValueError, match="status"):
         create(repair, ws, task, selected, "create-and-start")
     assert len(list(task.parent.glob("T*"))) == 1
 

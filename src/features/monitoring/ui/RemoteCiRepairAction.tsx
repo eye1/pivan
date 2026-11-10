@@ -76,7 +76,22 @@ export function RemoteCiRepairAction({
             fresh.runFailure.runUrl !==
               `https://github.com/${run.repository}/actions/runs/${run.runId}`) ||
         !Array.isArray(fresh.epics) ||
-        !Array.isArray(fresh.availableEpics)
+        !Array.isArray(fresh.availableEpics) ||
+        fresh.epics.length > 100 ||
+        new Set(fresh.epics.map((item) => item.path)).size !== fresh.epics.length ||
+        fresh.epics.some((item) => !item.path || !item.label) ||
+        JSON.stringify(fresh.epics) !== JSON.stringify(fresh.availableEpics) ||
+        !Array.isArray(fresh.destinationDiagnostics) ||
+        fresh.destinationDiagnostics.length > 100 ||
+        fresh.destinationDiagnostics.some(
+          (item) =>
+            !item.epicPath ||
+            !item.label ||
+            !item.message ||
+            item.message.length > 512 ||
+            !["setup-required", "unavailable"].includes(item.kind) ||
+            fresh.epics.some((epic) => epic.path === item.epicPath),
+        )
       ) {
         throw new Error("Complete protected-run evidence unavailable; refresh Remote CI.");
       }
@@ -89,7 +104,8 @@ export function RemoteCiRepairAction({
     }
   };
   const create = async () => {
-    if (!inspection || !epic || busy || result) return;
+    if (!inspection || !inspection.epics.some((item) => item.path === epic) || busy || result)
+      return;
     const current = ++generation.current;
     setBusy("create");
     setError(null);
@@ -130,6 +146,9 @@ export function RemoteCiRepairAction({
           aria-label={`Repair ${run.workflowName}`}
         >
           <strong>{run.workflowName}</strong>
+          <span>
+            {run.repository} · {run.branch}
+          </span>
           {busy === "inspect" && <span role="status">Checking failed run…</span>}
           {inspection && !result && (
             <>
@@ -152,20 +171,27 @@ export function RemoteCiRepairAction({
                   onChange={(event) => setEpic(event.target.value)}
                 >
                   <option value="">Choose an epic</option>
-                  {inspection.availableEpics.map((item) => (
+                  {inspection.epics.map((item) => (
                     <option key={item.path} value={item.path}>
                       {item.label}
                     </option>
                   ))}
                 </select>
               </label>
-              {!inspection.availableEpics.length && (
-                <span>No active epic available. Configure an owning epic first.</span>
+              {!inspection.epics.length && !inspection.destinationDiagnostics.length && (
+                <span>
+                  No matching owning epic. Configure an epic for this repository and base.
+                </span>
               )}
+              {inspection.destinationDiagnostics.map((item) => (
+                <span key={item.epicPath} role="status">
+                  {item.label}: {item.message}
+                </span>
+              ))}
               <button
                 type="button"
                 data-repair-action="create-and-start"
-                disabled={!epic || busy !== null}
+                disabled={!inspection.epics.some((item) => item.path === epic) || busy !== null}
                 onClick={() => void create()}
               >
                 {busy === "create" ? "Creating repair…" : "Create and start repair"}

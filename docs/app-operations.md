@@ -143,12 +143,14 @@ See [compatibility](monitoring-workflows.md#exact-revocable-unattended-merge-t12
 ## Deterministic owning Remote CI Repair (T1545)
 
 T1663 prospectively moves explicit repair to each failed protected-run link in Remote
-CI, with operator-chosen active epic. Historical Task Details/feature repair is retired;
+CI, with operator-chosen owning epic (T1688 includes canonical Done owners). Historical Task Details/feature repair is retired;
 observation never calls the action. `remote-ci.repair-inspect` accepts only string
 `runLocator` (serialized `protected-run-v2` repository/numeric repository ID,
 workflow ID/path/name, event/ref/head/run/positive attempt). It has no effects and
 returns current `runId`, `attempt`, `headSha`, `scope: protected-run-v2`, one literal
-serialized `selection`, candidate `epics`, all active `availableEpics`, and bounded `failures[]` (`jobId`,
+serialized `selection`, identical verified-only `epics` and `availableEpics`, required
+`destinationDiagnostics: {epicPath, label, kind: "setup-required"|"unavailable", message}[]`,
+and bounded `failures[]` (`jobId`,
 authoritative `name`, `jobUrl`, `conclusion`). All repair-eligible failures, including
 aggregate jobs, are normalized by job ID; successful/skipped jobs are not failures. Catalog
 declared clone fetch/push identity, exact primary Git root and provider numeric
@@ -180,12 +182,20 @@ selected attempt, issuing stale effects or transferring replacement-coverage pro
 `selection` (at most 16,000 characters) and `action` (`create-only|create-and-start`).
 The compact UI offers one final Create and start gesture after epic choice. Exactly
 one verified catalog candidate may preselect; zero/multiple require explicit choice.
-A selected active epic outside candidates still needs normal declared clone/provider
-and committed clean primary/main saved-CI setup. No catalog writes/default epic or
-invented original receipt is allowed. The selection's separate `_destinations` map
-binds inspected active epic directories/catalog digests; allocation freshly compares
-the chosen destination and freezes its clone identity. CI=no contradicting that
-base's actual failed run refuses to the setup owner.
+Only fully verified candidates are selectable: normal declared clone/provider and
+committed clean primary/main saved-CI setup must match the failed repository and
+exact branch/base. Done is eligible alongside supported nonterminal statuses; unrelated
+active epics are excluded. Positive repository declarations or exact catalog-declared
+clone origins identify setup-defective matches, not admission. Diagnostics are separate,
+limited to 100 with messages at most 512 characters; verified lists are unique-path,
+identical and limited to 100. Missing diagnostics, mismatched lists or unknown kinds
+refuse incompatible responses. Empty verified lists without diagnostics mean no match;
+setup-required and unavailable records explain nonselectable matches/uncertainty.
+No catalog writes/default epic or invented original receipt is allowed. The selection's
+separate `_destinations` map freezes each full verified directory/catalog/base/clone
+binding; allocation freshly compares it, including clone identity. CI=no contradicting
+that base's actual failed run refuses to the setup owner. Inspection/Cancel never
+reopen epics; later canonical publication owns any derived lifecycle change.
 The complete normalized snapshot must match fresh provider facts, including all
 failed job IDs/names/URLs/conclusions; changed failure sets or attempt/head/workflow
 refuse before allocation. No representative job is selected.
@@ -221,7 +231,7 @@ normal dispatcher passes `repairStartKey` in the existing native startup envelop
 `taskPath`, `rpcSessionId`, `sessionPath`; effect `repair-start-commitment` only. Under
 existing native worker/start/resource exclusion, native consumes its live gesture
 once (no retained-file fallback), and the helper freshly verifies protected failure,
-chosen active epic/catalog/clone binding, published target-directory/readiness,
+chosen eligible epic/catalog/exact-base/clone binding, published target-directory/readiness,
 actual new-owner controls and normal scheduler/session linkage. It fsyncs once,
 then normal native code may spawn. Recovery/change/cancellation after publication
 retains the task and refuses or reconciles Start, never deletes it or falls back.
