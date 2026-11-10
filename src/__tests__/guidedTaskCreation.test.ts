@@ -1374,6 +1374,43 @@ describe("guided task creation prompt", () => {
     expect(prompt).not.toContain("default to an audit/report ticket");
   });
 
+  it("delivers outcome-focused authoring without rigid phases, duplicate state or post-close work", async () => {
+    const intake: GuidedCreateTaskIntake = {
+      idea: "Prepare a routine release, or a docs-only no-PR deliverable where appropriate.",
+      category: "general",
+      target: { mode: "existing", epicId: "E0007" },
+    };
+    for (const prompt of [
+      buildGuidedCreateTaskPrompt({ workspace, intake }),
+      await buildWorkspaceGuidedCreateTaskPrompt({ workspace, intake }),
+    ]) {
+      expect(prompt).toMatch(
+        /each checklist phase one coherent outcome and one intended dominant Kanban stage/,
+      );
+      expect(prompt).toContain("not a required heading suffix or new field");
+      expect(prompt).toMatch(/Several phases may share a stage; stages can be skipped\/revisited/);
+      expect(prompt).toContain("iterative checks/repairs can stay with implementation");
+      expect(prompt).toMatch(/prepare\/review release metadata separately from delivering its PR/);
+      expect(prompt).toContain("return to Implementation for build/sign");
+      expect(prompt).toContain("not a checkbox per command or metadata write");
+      expect(prompt).toContain("not repeated same-state writes or narration without changed facts");
+      expect(prompt).toMatch(
+        /only in existing Kanban metadata, not checklist Notes or fallback summaries/,
+      );
+      expect(prompt).toContain("trace retains history");
+      expect(prompt).toMatch(/Inspect actual helper contracts\/output, preserve partial failures/);
+      expect(prompt).toContain("do not each synchronize every task field");
+      expect(prompt).toContain("Real acceptance checks and current-control sweeps remain required");
+      expect(prompt).toMatch(/completed and checked before authorized lifecycle finalization/);
+      expect(prompt).toContain("never as a checkbox requiring the task to have already closed");
+      expect(prompt).toContain("Preserve close gates and unfinished-delivery rules");
+      expect(prompt).toContain("not historical prose enforcement or execution consent");
+      expect(prompt).toContain("non-Kanban tasks gain no scheduler");
+      expect(prompt).toContain("Legitimate no-PR tasks gain no PR obligation");
+      expect(prompt).not.toContain("captured operator opt-in");
+    }
+  });
+
   it("builds equivalent sync and workspace-template prompt values for a quick template", async () => {
     const now = new Date("2026-06-15T12:20:00.000Z");
     const intake: GuidedCreateTaskIntake = {
