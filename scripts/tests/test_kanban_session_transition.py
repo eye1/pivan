@@ -137,6 +137,29 @@ class TestKanbanSessionTransition(unittest.TestCase):
             self.assertEqual(invalidations, [])
             self.assertEqual(path.read_bytes(), before)
 
+    def test_invalid_pr_identity_refuses_before_invalidation_callback(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("identity_transition_under_test", SCRIPT.parents[1] / "tools/pivan-harness/runtime/agent/kanban_transition.py")
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = module
+        spec.loader.exec_module(module)
+        for flags in (["--pr-ci", "success"], ["--pr-state", "merged"],
+                      ["--pr-state", "merged", "--pr-ci", "success"],
+                      ["--pr-number", "1", "--pr-url", "https://github.com/o/r/pull/2"]):
+            with self.subTest(flags=flags), tempfile.TemporaryDirectory() as root:
+                task = self.make_workspace(Path(root))
+                path = task / "kanban.json"
+                before = path.read_bytes()
+                args = module.build_parser().parse_args([
+                    str(task), "--phase", "qa", "--next-action", "Continue.", "--evidence", "Read.",
+                    "--repo", "fixture", *flags,
+                ])
+                invalidations = []
+                with self.assertRaisesRegex(SystemExit, "identity"):
+                    module.apply_transition(args, path, before_write=lambda: invalidations.append(True))
+                self.assertEqual(invalidations, [])
+                self.assertEqual(path.read_bytes(), before)
+
     def test_newer_records_refuse_without_field_loss(self):
         for version in (2, 3):
             with self.subTest(version=version), tempfile.TemporaryDirectory() as root:
