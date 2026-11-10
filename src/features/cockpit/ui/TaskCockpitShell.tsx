@@ -109,11 +109,19 @@ export function TaskCockpitTabs({
     <nav ref={navRef} className="task-cockpit-tabs" aria-label="Cockpit task tabs">
       <div className="task-cockpit-tab-rail">
         {visibleCockpitTabs(hasReadableTechSpec, hasAssignedTask).map((tab) => {
+          const exactGitCount =
+            typeof gitBadgeCount === "number"
+              ? Number.isSafeInteger(gitBadgeCount) && gitBadgeCount > 0
+                ? String(gitBadgeCount)
+                : null
+              : typeof gitBadgeCount === "string" && /^[1-9][0-9]*$/.test(gitBadgeCount)
+                ? gitBadgeCount
+                : null;
           const badge =
             tab.id === "diff" && diffBadgeCount > 0
               ? String(diffBadgeCount)
-              : tab.id === "git" && gitBadgeCount && gitBadgeCount !== 0
-                ? String(gitBadgeCount)
+              : tab.id === "git"
+                ? exactGitCount
                 : tab.id === "friction" && frictionBadgeCount > 0
                   ? String(frictionBadgeCount)
                   : tab.id === "smoke-screenshots" && smokeBadgeCount > 0
@@ -128,9 +136,10 @@ export function TaskCockpitTabs({
               className={`task-cockpit-tab${activeTab === tab.id ? " active" : ""}`}
               onClick={() => onSelectTab(tab.id)}
               aria-pressed={activeTab === tab.id}
+              aria-label={tab.id === "git" ? `Git${badge ? ` ${badge}` : ""}` : undefined}
             >
               <span aria-hidden="true">{tab.icon}</span>
-              <span>{tab.label}</span>
+              {tab.id !== "git" ? <span>{tab.label}</span> : null}
               {badge ? <span className="task-cockpit-tab-badge">{badge}</span> : null}
             </button>
           );
