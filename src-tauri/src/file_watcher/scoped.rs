@@ -121,8 +121,8 @@ fn collect_plan(
             plan.insert(root.path.clone(), value);
         }
     }
-    // Explicit Workspace tabs may need scratch freshness. Only exact files and
-    // directory inodes on their lexical ancestor chain; never traverse aliases.
+    // Explicit tabs and shallow browsing share descriptors, never discovery.
+    // Only exact paths and directory inodes on their lexical ancestor chain.
     for file in live_files {
         let mut chain = Vec::new();
         let mut path = file.as_path();
@@ -135,10 +135,37 @@ fn collect_plan(
         }
         for path in chain.iter().rev() {
             let Some(value) = node(path)? else { break };
+            if path != file && !value.directory {
+                break;
+            }
             plan.insert(path.clone(), value);
         }
     }
     Ok(plan)
+}
+
+/// Portable non-recursive backends name changed children; vnode backends name
+/// directory inodes. Normalize only topology under an already planned physical
+/// scratch parent, without inspecting or admitting the child (including aliases).
+fn add_shallow_topology_hints(
+    paths: &mut BTreeSet<PathBuf>,
+    plan: &Plan,
+    scratch_root: &Path,
+    topology: bool,
+) {
+    if !topology {
+        return;
+    }
+    let parents: Vec<_> = paths
+        .iter()
+        .filter(|path| !plan.contains_key(*path))
+        .filter_map(|path| path.parent())
+        .filter(|parent| {
+            parent.starts_with(scratch_root) && plan.get(*parent).is_some_and(|node| node.directory)
+        })
+        .map(Path::to_path_buf)
+        .collect();
+    paths.extend(parents);
 }
 
 pub(super) struct ScopedWatch {
@@ -167,11 +194,7 @@ impl ScopedWatch {
         interests: WatchInterests,
         sink: impl Fn(&str, FileWatchEvent) -> Result<(), String> + Send + 'static,
     ) -> Result<Self, String> {
-        let plan = collect_plan(
-            &scope,
-            &roots(interests.git_live)?,
-            &interests.live_workspace_files,
-        )?;
+        let plan = collect_plan(&scope, &roots(interests.git_live)?, &interests.paths())?;
         if !plan.contains_key(&scope.workspace_root) {
             return Err("Selected workspace watch root is unavailable or aliased".into());
         }
@@ -206,14 +229,15 @@ impl ScopedWatch {
                             next.extend(collect_plan(
                                 &scope,
                                 &metadata_roots,
-                                &requested.live_workspace_files,
+                                &requested.paths(),
                             )?);
                             native.reconcile(&plan, &next)?;
                             eprintln!(
-                                "[file_watcher] scope updated: paths={} git_live={} live_files={}",
+                                "[file_watcher] scope updated: paths={} git_live={} live_files={} shallow_directories={}",
                                 next.len(),
                                 requested.git_live,
-                                requested.live_workspace_files.len()
+                                requested.live_workspace_files.len(),
+                                requested.shallow_workspace_directories.len()
                             );
                             plan = next;
                             interests = requested;
@@ -256,11 +280,17 @@ impl ScopedWatch {
                         if !running.load(Ordering::Acquire) {
                             return Ok(());
                         }
+                        let scratch_root = scope.workspace_root.join("tmp");
+                        add_shallow_topology_hints(&mut paths, &plan, &scratch_root, topology);
+                        let mut scratch_hints: BTreeMap<PathBuf, bool> = paths.iter()
+                            .filter(|path| path.starts_with(&scratch_root) && plan.get(*path).is_some_and(|node| node.directory))
+                            .map(|path| (path.clone(), true)).collect();
                         if topology {
-                            let discovery = roots(interests.git_live)?;
+                            let scratch_only = paths.iter().all(|path| path.starts_with(&scratch_root));
+                            let discovery = if scratch_only { Vec::new() } else { roots(interests.git_live)? };
                             let mut next: Plan = plan
                                 .iter()
-                                .filter(|(path, _)| workspace_path_allowed(&scope, path))
+                                .filter(|(path, _)| if scratch_only { !path.starts_with(&scratch_root) } else { workspace_path_allowed(&scope, path) })
                                 .map(|(path, value)| (path.clone(), value.clone()))
                                 .collect();
                             // Reconcile only touched Workspace subtrees. External
@@ -290,7 +320,7 @@ impl ScopedWatch {
                             next.extend(collect_plan(
                                 &scope,
                                 &metadata_roots,
-                                &interests.live_workspace_files,
+                                &interests.paths(),
                             )?);
                             if !next.contains_key(&scope.workspace_root) {
                                 return Err("Selected workspace watch root disappeared".into());
@@ -305,6 +335,14 @@ impl ScopedWatch {
                                 if !next.contains_key(path) {
                                     paths.insert(path.clone());
                                 }
+                            }
+                            for path in &paths {
+                                if path.starts_with(&scratch_root) && next.get(path).is_some_and(|node| node.directory) {
+                                    scratch_hints.insert(path.clone(), true);
+                                }
+                            }
+                            for (path, present) in &mut scratch_hints {
+                                *present = next.get(path).is_some_and(|node| node.directory);
                             }
                             plan = next;
                         }
@@ -321,7 +359,18 @@ impl ScopedWatch {
                             {
                                 continue;
                             }
-                            emit_event_for_path(&path, &sink, &scope);
+                            if let Some(present) = scratch_hints.get(&path) {
+                                // Inode topology facts only: no event-time stat through a
+                                // removed/replaced alias, no recursive Workspace admission.
+                                sink("directory-changed", FileWatchEvent {
+                                    path: path.display().to_string(),
+                                    kind: if *present { "modified" } else { "deleted" }.into(),
+                                })?;
+                            } else if !path.starts_with(&scratch_root) || interests.live_workspace_files.contains(&path) {
+                                // Never stat an unadmitted scratch child just because a
+                                // portable directory subscription named it in a hint.
+                                emit_event_for_path(&path, &sink, &scope);
+                            }
                         }
                         Ok::<_, String>(())
                     })();
@@ -753,6 +802,7 @@ mod portable {
     pub(super) struct Native {
         watcher: notify::RecommendedWatcher,
         events: Receiver<notify::Result<Event>>,
+        directories: BTreeSet<PathBuf>,
     }
     impl Native {
         pub(super) fn new() -> Result<Self, String> {
@@ -761,7 +811,11 @@ mod portable {
                 let _ = send.send(event);
             })
             .map_err(|error| error.to_string())?;
-            Ok(Self { watcher, events })
+            Ok(Self {
+                watcher,
+                events,
+                directories: BTreeSet::new(),
+            })
         }
         pub(super) fn reconcile(&mut self, old: &Plan, next: &Plan) -> Result<(), String> {
             for path in old.keys() {
@@ -781,7 +835,13 @@ mod portable {
             }
             batch
                 .commit()
-                .map_err(|error| format!("Failed to commit watch registration: {error}"))
+                .map_err(|error| format!("Failed to commit watch registration: {error}"))?;
+            self.directories = next
+                .iter()
+                .filter(|(_, node)| node.directory)
+                .map(|(path, _)| path.clone())
+                .collect();
+            Ok(())
         }
         pub(super) fn receive(
             &self,
@@ -811,7 +871,7 @@ mod portable {
                         | EventKind::Modify(notify::event::ModifyKind::Name(_))
                 );
                 for path in event.paths {
-                    topology |= path.is_dir()
+                    topology |= self.directories.contains(&path)
                         || matches!(
                             path.file_name().and_then(|name| name.to_str()),
                             Some(".git" | "commondir")
@@ -837,6 +897,7 @@ mod portable {
             let native = Native {
                 watcher: RecommendedWatcher::new(|_| {}, Config::default()).unwrap(),
                 events,
+                directories: Default::default(),
             };
             // A real existing directory makes the former path.is_dir branch
             // observable without relying on platform-specific kernel timing.
@@ -885,6 +946,92 @@ mod portable {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn portable_shallow_child_topology_uses_only_admitted_parent_facts() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().canonicalize().unwrap();
+        let directory = root.join("tmp/expanded");
+        fs::create_dir_all(&directory).unwrap();
+        let mut plan = Plan::new();
+        plan.insert(directory.clone(), node(&directory).unwrap().unwrap());
+        let child = directory.join("missing-or-alias-child");
+        let mut paths = BTreeSet::from([child.clone()]);
+        add_shallow_topology_hints(&mut paths, &plan, &root.join("tmp"), false);
+        assert_eq!(paths, BTreeSet::from([child.clone()]));
+        add_shallow_topology_hints(&mut paths, &plan, &root.join("tmp"), true);
+        assert!(paths.contains(&directory));
+        assert_eq!(plan.len(), 1, "hints do not register children");
+        let mut foreign = BTreeSet::from([root.join("foreign/child")]);
+        add_shallow_topology_hints(&mut foreign, &plan, &root.join("tmp"), true);
+        assert_eq!(foreign.len(), 1);
+        #[cfg(unix)]
+        {
+            let outside = tempfile::tempdir().unwrap();
+            std::os::unix::fs::symlink(outside.path(), &child).unwrap();
+            let mut aliases = BTreeSet::from([child.clone()]);
+            add_shallow_topology_hints(&mut aliases, &plan, &root.join("tmp"), true);
+            assert!(aliases.contains(&directory));
+            assert!(!plan.contains_key(&child));
+        }
+    }
+
+    #[test]
+    fn shallow_scratch_plan_is_bounded_shared_and_no_follow() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().canonicalize().unwrap();
+        let browsed = root.join("tmp/task/expanded");
+        fs::create_dir_all(browsed.join("target/deep")).unwrap();
+        for index in 0..1000 {
+            fs::write(browsed.join(format!("entry-{index}")), "fixture").unwrap();
+        }
+        let open = browsed.join("open.md");
+        fs::write(&open, "open").unwrap();
+        let scope = WatchScope::new(root.clone(), None, None);
+        let interests = WatchInterests {
+            shallow_workspace_directories: vec![browsed.clone()],
+            ..Default::default()
+        };
+        let roots = [WatchRoot::recursive(root.clone(), false)];
+        let plan = collect_plan(&scope, &roots, &interests.paths()).unwrap();
+        assert_eq!(
+            plan.keys()
+                .filter(|path| path.starts_with(root.join("tmp")))
+                .count(),
+            3
+        );
+        assert!(!plan.contains_key(&open));
+        assert!(!plan.contains_key(&browsed.join("target")));
+        let shared = WatchInterests {
+            live_workspace_files: vec![open.clone()],
+            ..interests
+        };
+        let plan = collect_plan(&scope, &roots, &shared.paths()).unwrap();
+        assert!(plan.contains_key(&open));
+        let live_only = collect_plan(&scope, &roots, &shared.live_workspace_files).unwrap();
+        assert!(live_only.contains_key(&open));
+        assert!(live_only.contains_key(&browsed));
+        #[cfg(unix)]
+        let foreign_temp = tempfile::tempdir().unwrap();
+        #[cfg(unix)]
+        let foreign = foreign_temp.path().canonicalize().unwrap();
+        #[cfg(unix)]
+        {
+            fs::create_dir_all(foreign.join("child")).unwrap();
+            std::os::unix::fs::symlink(&foreign, root.join("tmp/alias")).unwrap();
+            let aliased = collect_plan(&scope, &roots, &[root.join("tmp/alias/child")]).unwrap();
+            assert!(!aliased
+                .keys()
+                .any(|path| path.starts_with(root.join("tmp/alias"))));
+            assert!(!aliased.keys().any(|path| path.starts_with(&foreign)));
+        }
+        fs::rename(&browsed, root.join("tmp/task/removed")).unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&foreign, &browsed).unwrap();
+        let replaced = collect_plan(&scope, &roots, &shared.paths()).unwrap();
+        assert!(!replaced.contains_key(&browsed));
+        assert!(!replaced.contains_key(&open));
+    }
     #[test]
     fn native_plan_excludes_descendants_not_just_events() {
         let temp = tempfile::tempdir().unwrap();

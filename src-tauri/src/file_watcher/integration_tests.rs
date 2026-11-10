@@ -191,6 +191,73 @@ fn replacement_drops_obsolete_subscription_and_failure_leaves_none() {
 }
 
 #[test]
+fn native_shallow_scratch_topology_is_live_without_descendant_content() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    let browsed = root.join("tmp/task/expanded");
+    fs::create_dir_all(browsed.join("target/deep")).unwrap();
+    let deep = browsed.join("target/deep/noise");
+    fs::write(&deep, "before").unwrap();
+    let (tx, rx) = channel::<(String, FileWatchEvent)>();
+    let watcher = FileWatcher::start_with_interests(
+        WatchScope::new(root.clone(), None, None),
+        WatchInterests {
+            shallow_workspace_directories: vec![browsed.clone()],
+            ..Default::default()
+        },
+        move |name, payload| {
+            tx.send((name.into(), payload))
+                .map_err(|error| error.to_string())
+        },
+    )
+    .unwrap();
+    let wait = |path: &Path| {
+        let deadline = Instant::now() + Duration::from_secs(4);
+        loop {
+            let (name, event) = rx
+                .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+                .expect("shallow directory topology");
+            assert_ne!(name, "file-watcher-failed", "{event:?}");
+            assert!(!event.path.contains("/target/"), "{event:?}");
+            if name == "directory-changed" && event.path == path.display().to_string() {
+                return event;
+            }
+        }
+    };
+    for index in 0..1000 {
+        fs::write(browsed.join(format!("entry-{index}")), "fixture").unwrap();
+    }
+    wait(&browsed);
+    for index in 0..1000 {
+        fs::remove_file(browsed.join(format!("entry-{index}"))).unwrap();
+    }
+    wait(&browsed);
+    fs::rename(browsed.join("target"), browsed.join("renamed")).unwrap();
+    wait(&browsed);
+    // Drain the finite topology burst before asserting deep content silence.
+    while rx.recv_timeout(Duration::from_millis(300)).is_ok() {}
+    fs::write(browsed.join("renamed/deep/noise"), "ignored content").unwrap();
+    assert!(rx.recv_timeout(Duration::from_millis(350)).is_err());
+    let removed = root.join("tmp/task/moved");
+    fs::rename(&browsed, &removed).unwrap();
+    let event = wait(&browsed);
+    assert_eq!(event.kind, "deleted");
+    fs::create_dir(&browsed).unwrap();
+    wait(&browsed);
+    #[cfg(unix)]
+    {
+        fs::remove_dir(&browsed).unwrap();
+        let foreign = tempfile::tempdir().unwrap();
+        std::os::unix::fs::symlink(foreign.path(), &browsed).unwrap();
+        wait(&browsed);
+        while rx.recv_timeout(Duration::from_millis(300)).is_ok() {}
+        fs::write(foreign.path().join("foreign.txt"), "never observed").unwrap();
+        assert!(rx.recv_timeout(Duration::from_millis(350)).is_err());
+    }
+    drop(watcher);
+}
+
+#[test]
 fn native_directory_growth_atomic_replacement_and_live_scratch_converge() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().canonicalize().unwrap();
@@ -203,6 +270,7 @@ fn native_directory_growth_atomic_replacement_and_live_scratch_converge() {
         WatchInterests {
             git_live: false,
             live_workspace_files: vec![live.clone()],
+            ..Default::default()
         },
         move |name, payload| {
             tx.send((name.into(), payload))

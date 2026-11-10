@@ -4,6 +4,7 @@
  */
 export {
   ensureDirectoryLoaded,
+  refreshWorkspaceFiles,
   hydrateSelectedWorkspace,
   refreshWorkspaceSummary,
   revealFileInProjectBrowser,

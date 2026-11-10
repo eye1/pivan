@@ -421,8 +421,15 @@ pub(crate) fn workspace_directory_missing(
 }
 
 #[tauri::command]
-pub(crate) fn read_workspace_directory(path: String) -> Result<Vec<FileTreeEntry>, String> {
-    workspace_ops::read_workspace_directory(path)
+pub(crate) fn read_workspace_directory(
+    path: String,
+    physical_only: Option<bool>,
+) -> Result<Vec<FileTreeEntry>, String> {
+    if physical_only.unwrap_or(false) {
+        workspace_ops::read_physical_workspace_directory(path)
+    } else {
+        workspace_ops::read_workspace_directory(path)
+    }
 }
 
 #[tauri::command]

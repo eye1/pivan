@@ -29,6 +29,8 @@ interface WorkspaceState {
   directoryEntries: Record<string, FileTreeEntry[]>;
   expandedPaths: string[];
   loadingDirectories: string[];
+  directoryGeneration: number;
+  filesRefreshing: boolean;
   projectSelectedPath: string | null;
 }
 
@@ -39,6 +41,8 @@ const initialState: WorkspaceState = {
   directoryEntries: {},
   expandedPaths: [],
   loadingDirectories: [],
+  directoryGeneration: 0,
+  filesRefreshing: false,
   projectSelectedPath: null,
 };
 
@@ -47,8 +51,14 @@ export const workspaceSlice = createSlice({
   initialState,
   reducers: {
     workspaceLoaded(state, action: PayloadAction<WsSummary>) {
-      if (state.summary?.root !== action.payload.root)
+      if (state.summary?.root !== action.payload.root) {
+        state.filesRefreshing = false;
         state.storageUsage = { snapshot: null, error: null };
+        state.directoryGeneration++;
+        state.directoryEntries = {};
+        state.loadingDirectories = [];
+        state.expandedPaths = [];
+      }
       state.summary = action.payload;
       state.epicColourAssignments = assignEpicColours(
         state.epicColourAssignments,
@@ -56,8 +66,14 @@ export const workspaceSlice = createSlice({
       );
     },
     summaryRefreshed(state, action: PayloadAction<WsSummary>) {
-      if (state.summary?.root !== action.payload.root)
+      if (state.summary?.root !== action.payload.root) {
+        state.filesRefreshing = false;
         state.storageUsage = { snapshot: null, error: null };
+        state.directoryGeneration++;
+        state.directoryEntries = {};
+        state.loadingDirectories = [];
+        state.expandedPaths = [];
+      }
       state.summary = action.payload;
       state.epicColourAssignments = assignEpicColours(
         state.epicColourAssignments,
@@ -81,16 +97,46 @@ export const workspaceSlice = createSlice({
     directoryLoaded(state, action: PayloadAction<{ path: string; entries: FileTreeEntry[] }>) {
       const { path, entries } = action.payload;
       state.loadingDirectories = state.loadingDirectories.filter((d) => d !== path);
+      const removed = (state.directoryEntries[path] ?? []).filter(
+        (entry) =>
+          entry.isDirectory &&
+          !entries.some((next) => next.path === entry.path && next.isDirectory),
+      );
+      for (const entry of removed) {
+        for (const cached of Object.keys(state.directoryEntries)) {
+          if (cached === entry.path || cached.startsWith(`${entry.path}/`))
+            delete state.directoryEntries[cached];
+        }
+        state.expandedPaths = state.expandedPaths.filter(
+          (expanded) => expanded !== entry.path && !expanded.startsWith(`${entry.path}/`),
+        );
+      }
       // Skip reference replacement when the listing is structurally identical.
       // A pure file edit does not change the directory listing; only add/delete/rename does.
       if (!areDirectoryEntriesEqual(state.directoryEntries[path], entries)) {
         state.directoryEntries[path] = entries;
       }
     },
+    filesRefreshStateChanged(state, action: PayloadAction<boolean>) {
+      state.filesRefreshing = action.payload;
+    },
     directoryLoadStarted(state, action: PayloadAction<string>) {
       if (!state.loadingDirectories.includes(action.payload)) {
         state.loadingDirectories.push(action.payload);
       }
+    },
+    directoryUnavailable(state, action: PayloadAction<{ path: string; removed: boolean }>) {
+      const { path, removed } = action.payload;
+      for (const cached of Object.keys(state.directoryEntries)) {
+        if (cached === path || cached.startsWith(`${path}/`)) delete state.directoryEntries[cached];
+      }
+      if (removed)
+        state.expandedPaths = state.expandedPaths.filter(
+          (expanded) => expanded !== path && !expanded.startsWith(`${path}/`),
+        );
+    },
+    directoryLoadFinished(state, action: PayloadAction<string>) {
+      state.loadingDirectories = state.loadingDirectories.filter((path) => path !== action.payload);
     },
     expandedPathsSet(state, action: PayloadAction<string[]>) {
       state.expandedPaths = action.payload;
@@ -115,6 +161,9 @@ export const {
   storageUsageReceived,
   directoryLoaded,
   directoryLoadStarted,
+  directoryLoadFinished,
+  directoryUnavailable,
+  filesRefreshStateChanged,
   expandedPathsSet,
   directoryExpandedStateSynced,
   projectSelectedPathSet,

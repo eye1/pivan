@@ -254,6 +254,7 @@
       "files": [
         "src/features/workspace/application/watcherQueue.ts",
         "src/features/workspace/domain/fileWatcherRoutes.ts",
+        "src/features/workspace/domain/visibleDirectories.ts",
         "src/features/workspace/domain/sourceCapabilities.ts",
         "src/features/workspace/hooks/useFileContextMenu.ts",
         "src/features/workspace/hooks/useFileSearch.ts",
@@ -673,6 +674,7 @@
     "workspace": [
       "src/features/workspace/application/watcherQueue.ts",
       "src/features/workspace/domain/fileWatcherRoutes.ts",
+      "src/features/workspace/domain/visibleDirectories.ts",
       "src/features/workspace/hooks/useFileContextMenu.ts",
       "src/features/workspace/hooks/useFileSearch.ts",
       "src/features/workspace/hooks/useFileSearchAutoFocus.ts",

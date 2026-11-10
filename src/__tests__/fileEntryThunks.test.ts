@@ -6,7 +6,8 @@ import {
 } from "../features/workspace/state/modalSlice";
 import { tabOpened } from "../features/editor/state/tabsSlice";
 import { gitDiffPathSelected } from "../features/git/state/gitSlice";
-import { createTestStore } from "./factories/index";
+import { createTestStore, makeWorkspaceSummary } from "./factories/index";
+import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 import type { RootState } from "../store/store";
 
 const {
@@ -39,7 +40,10 @@ vi.mock("../services/workspace", () => ({
 }));
 
 function createStore() {
-  return createTestStore();
+  const store = createTestStore();
+  // Directory IO now correctly requires the selected workspace generation.
+  store.dispatch(workspaceLoaded(makeWorkspaceSummary({ root: "/ws" })));
+  return store;
 }
 
 function openProjectTab(path: string) {
