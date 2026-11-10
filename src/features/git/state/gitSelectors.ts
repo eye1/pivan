@@ -126,17 +126,20 @@ export const selectHarnessDivergenceIndicator = createSelector(
             : "Git sync",
         tooltip: `${message}${diagnostic.detail ? ` ${diagnostic.detail}` : ""}${lockFacts}${referenceFacts}${candidateFacts} ${action}${divergenceSuffix}`,
         ariaLabel: `Harness git diagnostic: ${message}${lockFacts} ${action}${divergenceSuffix}`,
+        persistenceKey: null,
       };
     }
 
     if (ahead <= 0 && behind <= 0) return { visible: false };
 
+    const persistenceKey = JSON.stringify([workspaceRoot, harness?.repoRoot, branch, upstream]);
     if (ahead > 0 && behind > 0) {
       const action =
         "Pivan is auto-resolving operational harness sync when safe; inspect Git if this persists.";
       return {
         visible: true,
         status: "split",
+        persistenceKey,
         label: `Git ⇅ ${ahead}/${behind}`,
         tooltip: `Harness checkout has ${pluralCommit(ahead)} ahead and ${pluralCommit(behind)} behind (${ref}). ${action}`,
         ariaLabel: `Harness git divergence: ${pluralCommit(ahead)} ahead and ${pluralCommit(behind)} behind ${upstream}. ${action}`,
@@ -149,6 +152,7 @@ export const selectHarnessDivergenceIndicator = createSelector(
       return {
         visible: true,
         status: "ahead",
+        persistenceKey,
         label: `Git ↑${ahead}`,
         tooltip: `Harness checkout has ${pluralCommit(ahead)} ahead of ${upstream} (${ref}). ${action}`,
         ariaLabel: `Harness git divergence: ${pluralCommit(ahead)} ahead of ${upstream}. ${action}`,
@@ -160,6 +164,7 @@ export const selectHarnessDivergenceIndicator = createSelector(
     return {
       visible: true,
       status: "behind",
+      persistenceKey,
       label: `Git ↓${behind}`,
       tooltip: `Harness checkout is ${pluralCommit(behind)} behind ${upstream} (${ref}). ${action}`,
       ariaLabel: `Harness git divergence: ${pluralCommit(behind)} behind ${upstream}. ${action}`,

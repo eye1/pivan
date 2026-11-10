@@ -1,10 +1,16 @@
-import { act, fireEvent, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { HarnessDivergenceIndicator } from "../features/preferences/ui/HarnessDivergenceIndicator";
 import { selectHarnessDivergenceIndicator } from "../features/git/state/gitSelectors";
 import { gitSlice } from "../features/git/state/gitSlice";
 import type { GitRepoStatus } from "../shared/git";
 import { openIndicatorDetails, renderWithProviders } from "./test-utils";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
+import { makeWorkspaceSummary } from "./factories/workspace";
+
+function admitDivergence() {
+  act(() => vi.advanceTimersByTime(5_000));
+}
 
 function openStatusDetails(trigger: HTMLElement): HTMLElement {
   openIndicatorDetails(trigger);
@@ -31,6 +37,114 @@ function harnessStatus(overrides: Partial<GitRepoStatus> = {}): GitRepoStatus {
 }
 
 describe("HarnessDivergenceIndicator", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
+
+  it("never mounts a badge during repeated short operational push convergence", () => {
+    const { store, unmount } = renderWithProviders(<HarnessDivergenceIndicator />);
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      act(() => {
+        store.dispatch(gitSlice.actions.allReposGitStatusLoaded([harnessStatus({ aheadBy: 1 })]));
+      });
+      expect(screen.queryByRole("status")).toBeNull();
+      act(() => vi.advanceTimersByTime(1_000));
+      expect(screen.queryByRole("status")).toBeNull();
+      act(() => {
+        store.dispatch(gitSlice.actions.allReposGitStatusLoaded([harnessStatus()]));
+      });
+      act(() => vi.advanceTimersByTime(10_000));
+      expect(screen.queryByRole("status")).toBeNull();
+    }
+    unmount();
+  });
+  it("admits sustained counts at five seconds without snapshot churn starvation and keeps latest details", () => {
+    const { store } = renderWithProviders(<HarnessDivergenceIndicator />);
+    const publish = (aheadBy: number, behindBy = 0) =>
+      act(() => {
+        store.dispatch(
+          gitSlice.actions.allReposGitStatusLoaded([harnessStatus({ aheadBy, behindBy })]),
+        );
+      });
+    publish(1);
+    act(() => vi.advanceTimersByTime(4_999));
+    publish(2, 1);
+    expect(screen.queryByRole("status")).toBeNull();
+    act(() => vi.advanceTimersByTime(1));
+    expect(screen.getByRole("status")).toHaveTextContent("Git ⇅ 2/1");
+    publish(3);
+    expect(screen.getByRole("status")).toHaveTextContent("Git ↑3");
+    expect(openStatusDetails(screen.getByRole("status"))).toHaveTextContent("3 commits ahead");
+    publish(0);
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    publish(1);
+    expect(screen.queryByRole("status")).toBeNull();
+    act(() => vi.advanceTimersByTime(4_999));
+    expect(screen.queryByRole("status")).toBeNull();
+    act(() => vi.advanceTimersByTime(1));
+    expect(screen.getByRole("status")).toHaveTextContent("Git ↑1");
+  });
+
+  it("cancels just before admission, resets identity changes and disposes pending work on unmount", () => {
+    const { store, unmount } = renderWithProviders(<HarnessDivergenceIndicator />);
+    const publish = (overrides: Partial<GitRepoStatus>) =>
+      act(() => {
+        store.dispatch(gitSlice.actions.allReposGitStatusLoaded([harnessStatus(overrides)]));
+      });
+    publish({ aheadBy: 1 });
+    act(() => vi.advanceTimersByTime(4_999));
+    publish({});
+    act(() => vi.advanceTimersByTime(1));
+    expect(screen.queryByRole("status")).toBeNull();
+    publish({ behindBy: 1 });
+    act(() => vi.advanceTimersByTime(4_999));
+    publish({ behindBy: 2, repoRoot: "/other-checkout" });
+    act(() => vi.advanceTimersByTime(1));
+    expect(screen.queryByRole("status")).toBeNull();
+    act(() => vi.advanceTimersByTime(4_998));
+    publish({ behindBy: 2, repoRoot: "/other-checkout", branch: "other" });
+    act(() => vi.advanceTimersByTime(1));
+    expect(screen.queryByRole("status")).toBeNull();
+    act(() => store.dispatch(workspaceLoaded(makeWorkspaceSummary({ root: "/other-workspace" }))));
+    expect(screen.queryByRole("status")).toBeNull();
+    publish({ aheadBy: 1 });
+    expect(vi.getTimerCount()).toBe(1);
+    unmount();
+    expect(vi.getTimerCount()).toBe(0);
+    act(() => vi.advanceTimersByTime(10_000));
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("shows an explicit failure immediately during convergence and starts a fresh grace period after recovery", () => {
+    const { store } = renderWithProviders(<HarnessDivergenceIndicator />);
+    act(() =>
+      store.dispatch(gitSlice.actions.allReposGitStatusLoaded([harnessStatus({ aheadBy: 1 })])),
+    );
+    act(() => vi.advanceTimersByTime(1_000));
+    act(() =>
+      store.dispatch(
+        gitSlice.actions.gitSyncDiagnosticSet({
+          source: "harness-cleanup",
+          severity: "error",
+          message: "push failed: authentication refused",
+          retryable: false,
+          updatedAt: 123,
+        }),
+      ),
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("Git issue");
+    act(() => vi.advanceTimersByTime(10_000));
+    act(() => store.dispatch(gitSlice.actions.gitSyncDiagnosticCleared()));
+    expect(screen.queryByRole("status")).toBeNull();
+    act(() => vi.advanceTimersByTime(4_999));
+    expect(screen.queryByRole("status")).toBeNull();
+    act(() => vi.advanceTimersByTime(1));
+    expect(screen.getByRole("status")).toHaveTextContent("Git ↑1");
+  });
+
   it("is hidden when harness checkout has no branch divergence", () => {
     renderWithProviders(<HarnessDivergenceIndicator />);
     expect(screen.queryByRole("status")).toBeNull();
@@ -45,6 +159,7 @@ describe("HarnessDivergenceIndicator", () => {
       );
     });
 
+    admitDivergence();
     const indicator = screen.getByRole("status", {
       name: /harness git divergence: 1 commit ahead of origin\/main/i,
     });
@@ -70,6 +185,7 @@ describe("HarnessDivergenceIndicator", () => {
         store.dispatch(gitSlice.actions.allReposGitStatusLoaded([harnessStatus(counts)]));
       });
 
+      admitDivergence();
       const button = screen.getByRole("button", {
         name: /harness git.*click to open repair session/i,
       });
@@ -97,6 +213,7 @@ describe("HarnessDivergenceIndicator", () => {
     act(() => {
       store.dispatch(gitSlice.actions.allReposGitStatusLoaded([harnessStatus({ aheadBy: 1 })]));
     });
+    admitDivergence();
     const view = selectHarnessDivergenceIndicator(store.getState());
     if (!view.visible) throw new Error("Expected actionable divergence fixture");
     const raw = view.tooltip;
@@ -126,6 +243,7 @@ describe("HarnessDivergenceIndicator", () => {
       );
     });
 
+    admitDivergence();
     expect(screen.getByRole("status", { name: /2 commits behind origin\/main/i }).textContent).toBe(
       "Git ↓2",
     );

@@ -131,6 +131,7 @@ describe("index-lock historical/current diagnostic contract", () => {
     store.dispatch(gitSlice.actions.allReposGitStatusRefreshed([status]));
     receive(store, observation());
     expect(tooltip(store).status).toBe("ahead");
+    expect(tooltip(store).persistenceKey).toBeNull(); // A diagnostic never waits, even with count styling.
     expect(tooltip(store).label).toBe("Git ↑1");
     expect(tooltip(store).tooltip).toContain("1 commit ahead");
     store.dispatch(

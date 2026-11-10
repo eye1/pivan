@@ -1,6 +1,12 @@
+import { useEffect, useState } from "react";
+import type { HarnessDivergenceIndicatorView } from "../../../shared/git";
 import { useAppSelector } from "../../../store/hooks";
 import { selectHarnessDivergenceIndicator } from "../../git/state/gitSelectors";
 import { CopyableStatusTooltip } from "../../../components/CopyableStatusTooltip";
+
+// Operational cleanup/push/pull can briefly publish divergent counts. Admit only
+// sustained counts; real diagnostics bypass this presentation-only grace period.
+const DIVERGENCE_PERSISTENCE_DELAY_MS = 5_000;
 
 const DIVERGENCE_STATUS_CLASS = {
   ahead: "harness-divergence-indicator--ahead",
@@ -19,6 +25,32 @@ export function HarnessDivergenceIndicator({
   const view = useAppSelector(selectHarnessDivergenceIndicator);
   if (!view.visible) return null;
 
+  return view.persistenceKey === null ? (
+    <HarnessDivergenceView view={view} onRequestRepairSession={onRequestRepairSession} />
+  ) : (
+    <PersistentHarnessDivergenceView
+      key={view.persistenceKey}
+      view={view}
+      onRequestRepairSession={onRequestRepairSession}
+    />
+  );
+}
+
+type VisibleViewProps = {
+  view: Extract<HarnessDivergenceIndicatorView, { visible: true }>;
+  onRequestRepairSession?: () => void;
+};
+
+function PersistentHarnessDivergenceView(props: VisibleViewProps) {
+  const [admitted, setAdmitted] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setAdmitted(true), DIVERGENCE_PERSISTENCE_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  return admitted ? <HarnessDivergenceView {...props} /> : null;
+}
+
+function HarnessDivergenceView({ view, onRequestRepairSession }: VisibleViewProps) {
   const className = `harness-divergence-indicator ${DIVERGENCE_STATUS_CLASS[view.status]}${onRequestRepairSession ? " harness-divergence-indicator--repair" : ""}`;
   const ariaLabel = onRequestRepairSession
     ? `${view.ariaLabel} Click to open repair session.`
