@@ -43,11 +43,14 @@ async function expectCompactDetails() {
     (metric) =>
       `${metric.querySelector(".memory-metric-label")!.textContent} ${metric.querySelector(".memory-metric-value")!.textContent}`,
   );
-  expect(tooltip.querySelectorAll(".memory-metric")).toHaveLength(2);
-  expect(tooltip.querySelectorAll(".memory-secondary")).toHaveLength(1);
-  const secondary = tooltip.querySelector(".memory-secondary")!.textContent;
-  expect(secondary).not.toMatch(/measured .* ago/i);
-  const expected = [caption, ...values, secondary].join("\n");
+  expect(tooltip.querySelectorAll(".memory-metric")).toHaveLength(3);
+  expect(values.map((value) => value.split(" ")[0])).toEqual(["Backend", "Frontend", "CLI"]);
+  const qualification = tooltip.querySelector(
+    ".memory-metric--cli .memory-metric-qualification",
+  )!.textContent;
+  expect(qualification).not.toMatch(/measured .* ago/i);
+  values[2] += ` · ${qualification}`;
+  const expected = [caption, ...values].join("\n");
   expect(expected.split("\n")).toHaveLength(4);
   fireEvent.click(screen.getByRole("button", { name: /Copy values|Copied/ }));
   await act(async () => {});
@@ -118,15 +121,15 @@ describe("MemoryIndicator", () => {
     expect(mockGetMemorySnapshot).toHaveBeenCalledTimes(1);
   });
 
-  it("shows subordinate Pi + tools without adding it to the primary total or chart, copy and ARIA agree", async () => {
+  it("shows subordinate CLI processes without adding it to the primary total or chart, copy and ARIA agree", async () => {
     mockGetMemorySnapshot.mockImplementation(() =>
       Promise.resolve(snapshot({ piMemory: piMemory() })),
     );
     render(<MemoryIndicator />);
     await act(async () => {});
     expect(indicator()).toHaveTextContent(/^96M$/);
-    expect(details().querySelector(".memory-secondary")).toHaveTextContent(
-      "Pi + tools 320M · not included in total",
+    expect(details().querySelector(".memory-metric--cli")).toHaveTextContent(
+      "CLI processes320Mnot included in total",
     );
     const firstY = details().querySelector("circle")!.getAttribute("cy");
     mockGetMemorySnapshot.mockImplementation(() =>
@@ -135,7 +138,7 @@ describe("MemoryIndicator", () => {
     await advance();
     expect(indicator()).toHaveTextContent(/^96M$/);
     expect(details().querySelector("circle")!.getAttribute("cy")).toBe(firstY);
-    expect(details().querySelector(".memory-secondary")).toHaveTextContent("900M");
+    expect(details().querySelector(".memory-metric--cli")).toHaveTextContent("900M");
     await expectCompactDetails();
     fireEvent.keyDown(indicator(), { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -154,20 +157,20 @@ describe("MemoryIndicator", () => {
     render(<MemoryIndicator />);
     await act(async () => {});
     expect(details().querySelector(".memory-details-caption")).toHaveTextContent("measured 0s ago");
-    expect(details().querySelector(".memory-secondary")).toHaveTextContent(
-      "Pi + tools 320M · not included in total",
+    expect(details().querySelector(".memory-metric--cli")).toHaveTextContent(
+      "CLI processes320Mnot included in total",
     );
     await expectCompactDetails();
     await advance();
     expect(details()).toHaveTextContent("Physical footprint — measured 1m 0s ago");
-    expect(details().querySelector(".memory-secondary")).toHaveTextContent(
-      "640M · not included in total",
+    expect(details().querySelector(".memory-metric--cli")).toHaveTextContent(
+      "640Mnot included in total",
     );
     expect(details().querySelector("polyline")).toBeNull();
     await advance();
     expect(indicator()).toHaveTextContent("96Mstale");
-    expect(details().querySelector(".memory-secondary")).toHaveTextContent(
-      "960M · not included in total",
+    expect(details().querySelector(".memory-metric--cli")).toHaveTextContent(
+      "960Mnot included in total",
     );
     expect(details().querySelector("circle, polyline")).toBeNull();
     await expectCompactDetails();
@@ -190,8 +193,8 @@ describe("MemoryIndicator", () => {
       render(<MemoryIndicator />);
       await act(async () => {});
       expect(indicator()).toHaveTextContent(/^96M$/);
-      expect(details().querySelector(".memory-secondary")).toHaveTextContent(
-        "Pi + tools unavailable · not included in total",
+      expect(details().querySelector(".memory-metric--cli")).toHaveTextContent(
+        "CLI processesunavailablenot included in total",
       );
       await expectCompactDetails();
     },
@@ -205,10 +208,10 @@ describe("MemoryIndicator", () => {
       );
     render(<MemoryIndicator />);
     await act(async () => {});
-    expect(details().querySelector(".memory-secondary")).toHaveTextContent("Pi + tools 0M");
+    expect(details().querySelector(".memory-metric--cli")).toHaveTextContent("CLI processes0M");
     await advance();
-    expect(details().querySelector(".memory-secondary")).toHaveTextContent("Pi processes 320M");
-    expect(details().querySelector(".memory-secondary")).toHaveTextContent(
+    expect(details().querySelector(".memory-metric--cli")).toHaveTextContent("CLI processes320M");
+    expect(details().querySelector(".memory-metric--cli")).toHaveTextContent(
       "not included in total; tools excluded",
     );
     await expectCompactDetails();
@@ -228,23 +231,23 @@ describe("MemoryIndicator", () => {
     const mounted = render(<MemoryIndicator />);
     await act(async () => {});
     await advance();
-    expect(details().querySelector(".memory-secondary")).toHaveTextContent(
-      "320M; collection pending · not included in total",
+    expect(details().querySelector(".memory-metric--cli")).toHaveTextContent(
+      "320M; collection pendingnot included in total",
     );
     mounted.rerender(<MemoryIndicator visible={false} />);
     await advance(120_000);
     mounted.rerender(<MemoryIndicator />);
-    expect(details().querySelector(".memory-secondary")).toHaveTextContent(
-      "320M; collection pending · not included in total",
+    expect(details().querySelector(".memory-metric--cli")).toHaveTextContent(
+      "320M; collection pendingnot included in total",
     );
     await act(async () => reject(new Error("offline")));
-    expect(details().querySelector(".memory-secondary")).toHaveTextContent("unavailable");
+    expect(details().querySelector(".memory-metric--cli")).toHaveTextContent("unavailable");
     await advance();
-    expect(details().querySelector(".memory-secondary")).toHaveTextContent(
-      "320M · not included in total",
+    expect(details().querySelector(".memory-metric--cli")).toHaveTextContent(
+      "320Mnot included in total",
     );
     await advance();
-    expect(details().querySelector(".memory-secondary")).toHaveTextContent("unavailable");
+    expect(details().querySelector(".memory-metric--cli")).toHaveTextContent("unavailable");
     await expectCompactDetails();
   });
 
@@ -255,8 +258,8 @@ describe("MemoryIndicator", () => {
     render(<MemoryIndicator />);
     await act(async () => {});
     expect(details().querySelector(".memory-details-caption")).toHaveTextContent("measured 0s ago");
-    expect(details().querySelector(".memory-secondary")).toHaveTextContent(
-      "Pi + tools 320M; stale · not included in total",
+    expect(details().querySelector(".memory-metric--cli")).toHaveTextContent(
+      "CLI processes320M; stalenot included in total",
     );
     await expectCompactDetails();
   });
@@ -278,7 +281,7 @@ describe("MemoryIndicator", () => {
       }),
     );
     const mounted = render(<MemoryIndicator />);
-    expect(details().querySelector(".memory-secondary")).toHaveTextContent("loading");
+    expect(details().querySelector(".memory-metric--cli")).toHaveTextContent("loading");
     mounted.unmount();
     await act(async () => resolve(good));
     await advance(180_000);

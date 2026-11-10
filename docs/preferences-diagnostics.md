@@ -102,8 +102,9 @@ Short isolated live smoke verifies presentation, not a real-time six-hour soak.
 
 ### Separate Pi/tools footprint (T1525)
 
-Memory details adds a smaller **Pi + tools** physical-footprint aggregate, explicitly
-**not included in total**. Its measurement age is tracked independently but not displayed;
+Memory details groups **CLI processes** as a smaller third physical-footprint metric
+beside Backend and Frontend, explicitly **not included in total**. A Pi-only fallback
+also says **tools excluded**. Its measurement age is tracked independently but not displayed;
 the upper age describes the primary footprint. Copy values and accessible
 text match it; the toolbar and chart remain backend + verified WebContent only.
 It covers this native app's live direct Pi roots and currently attached descendants,
