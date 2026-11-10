@@ -303,7 +303,13 @@ fn validate_result(operation: &str, value: &Value) -> Result<(), String> {
                 && value["scope"] == "protected-run-v2"
                 && ["epics", "availableEpics"].iter().all(|key| {
                     value[key].as_array().is_some_and(|items| {
-                        items.len() <= 10000
+                        items.len() <= 100
+                            && items
+                                .iter()
+                                .map(|item| item["path"].as_str())
+                                .collect::<std::collections::HashSet<_>>()
+                                .len()
+                                == items.len()
                             && items.iter().all(|item| {
                                 item["path"].as_str().is_some_and(|path| !path.is_empty())
                                     && item["label"]
@@ -312,6 +318,27 @@ fn validate_result(operation: &str, value: &Value) -> Result<(), String> {
                             })
                     })
                 })
+                && value["epics"] == value["availableEpics"]
+                && value["destinationDiagnostics"]
+                    .as_array()
+                    .is_some_and(|items| {
+                        items.len() <= 100
+                            && items.iter().all(|item| {
+                                item.as_object().is_some_and(|fields| fields.len() == 4)
+                                    && ["epicPath", "label", "message"].iter().all(|key| {
+                                        item[key].as_str().is_some_and(|text| {
+                                            !text.is_empty() && text.chars().count() <= 512
+                                        })
+                                    })
+                                    && matches!(
+                                        item["kind"].as_str(),
+                                        Some("setup-required" | "unavailable")
+                                    )
+                                    && !value["epics"].as_array().is_some_and(|epics| {
+                                        epics.iter().any(|epic| epic["path"] == item["epicPath"])
+                                    })
+                            })
+                    })
                 && value["selection"].as_str().is_some_and(|snapshot| {
                     !snapshot.is_empty() && snapshot.chars().count() <= 16000
                 })
@@ -841,7 +868,7 @@ mod tests {
         let run_failure = json!({"kind":"no-jobs", "status":"completed", "conclusion":"failure",
             "runUrl":"https://github.com/example/source/actions/runs/42", "cause":null});
         let mut value = json!({"runId":42,"attempt":2,"headSha":"a".repeat(40),"scope":"protected-run-v2",
-            "epics":[],"availableEpics":[],"failures":[],"runFailure":run_failure});
+            "epics":[],"availableEpics":[],"destinationDiagnostics":[],"failures":[],"runFailure":run_failure});
         let mut selection = value.clone();
         selection["repository"] = json!("example/source");
         value["selection"] = json!(selection.to_string());
@@ -880,6 +907,42 @@ mod tests {
         // Ordinary job evidence remains compatible, with no no-job discriminator.
         damaged.as_object_mut().unwrap().remove("runFailure");
         assert!(validate_result("remote-ci.repair-inspect", &damaged).is_ok());
+    }
+
+    #[test]
+    fn repair_destinations_require_verified_agreement_and_separate_bounded_diagnostics() {
+        let epic = json!({"path":"/ws/epics/E0007-done", "label":"E0007-done"});
+        let diagnostic = json!({"epicPath":"/ws/epics/E0008-setup", "label":"E0008-setup",
+            "kind":"setup-required", "message":"Configure exact repository/base CI and source clone setup."});
+        let value = json!({"runId":42,"attempt":2,"headSha":"a".repeat(40),"scope":"protected-run-v2",
+            "selection":"bounded-snapshot", "epics":[epic], "availableEpics":[epic],
+            "destinationDiagnostics":[diagnostic],
+            "failures":[{"jobId":1,"name":"tests","jobUrl":"canonical","conclusion":"failure"}]});
+        assert!(validate_result("remote-ci.repair-inspect", &value).is_ok());
+        for (key, replacement) in [
+            ("destinationDiagnostics", Value::Null),
+            (
+                "destinationDiagnostics",
+                json!([{ "epicPath":"/setup", "label":"Setup", "kind":"ready", "message":"unsafe" }]),
+            ),
+            (
+                "destinationDiagnostics",
+                json!([{ "epicPath":epic["path"], "label":"Same", "kind":"unavailable", "message":"not selectable" }]),
+            ),
+            (
+                "destinationDiagnostics",
+                json!([{ "epicPath":"/setup", "label":"Setup", "kind":"unavailable", "message":"x".repeat(513) }]),
+            ),
+            ("availableEpics", json!([])),
+            ("epics", json!([epic, epic])),
+        ] {
+            let mut damaged = value.clone();
+            damaged[key] = replacement;
+            assert!(
+                validate_result("remote-ci.repair-inspect", &damaged).is_err(),
+                "{key}"
+            );
+        }
     }
 
     #[test]

@@ -421,10 +421,14 @@ Repair action on each exact failed protected-run link. Passed/pending/unavailabl
 links get none; parent/job entries positively bound to one run lead to its whole-run
 owner. Preserve each link's verdict/order/href and complete report Copy; action/picker
 status never enters copied report data. No action occurs on hover, focus, polling,
-Copy or dismissal. The small picker names the workflow, explicitly selects an active
-epic and offers one final Create and start gesture, Cancel and honest local status.
+Copy or dismissal. The small picker names the workflow and repository/base, explicitly
+selects a verified owning epic and offers one final Create and start gesture, Cancel
+and honest local status. T1688 admits canonical Done owners without reopening them
+during inspection; unrelated active epics are not options. Exact failed branch selects
+the saved base, including slash-containing branches, never a default-main fallback.
 Single verified catalog candidate may preselect; multiple/zero never default to an
-arbitrary epic. Missing setup remains an actionable refusal, not a catalog write.
+arbitrary epic. Matching incomplete/ambiguous setup and unavailable verification are
+separate nonselectable diagnostics; no owner has distinct setup guidance. No catalog write.
 
 Native/helper inspection freshly binds selected workspace/directory, provider numeric
 repository/workflow/event/ref/head/run/current positive attempt, actual protection
@@ -439,8 +443,9 @@ diagnostics and offers the same explicit epic/Create and start/Cancel controls. 
 startup cause, job identity, passing result or rerun authority is invented. Newer
 running/provider-success attempts get current-state/refresh refusals without replacing
 the selected failure; inspection-only errors state that no task or worker was created.
-Chosen active epic/catalog/declared clone and saved-CI setup are revalidated before
-allocation; destination directory/catalog/clone substitution refuses.
+Chosen eligible epic/catalog/declared clone and exact-base saved-CI setup are revalidated
+before allocation; the full inspected destination directory/catalog/base/clone snapshot
+must agree. Destination substitution refuses.
 
 Canonical complete packets/validators and new ordinary controls/resources are reused.
 `protected-run-v2` keys exclude epic and original-task association; same attempt

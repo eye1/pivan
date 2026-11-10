@@ -82,6 +82,7 @@ function emptyInspection(): RemoteCiRepairInspection {
     },
     epics: [{ path: "/ws/epics/E0005-source", label: "E0005-source" }],
     availableEpics: [{ path: "/ws/epics/E0005-source", label: "E0005-source" }],
+    destinationDiagnostics: [],
   };
 }
 
@@ -231,6 +232,7 @@ describe("exact failed protected-link repair projection", () => {
       ],
       epics: [{ path: "/ws/epics/E0005-source", label: "E0005 — source" }],
       availableEpics: [{ path: "/ws/epics/E0005-source", label: "E0005 — source" }],
+      destinationDiagnostics: [],
     });
     render(
       <RemoteCiIndicator snapshot={value} inFlight={false} lastError={null} onRepair={onRepair} />,

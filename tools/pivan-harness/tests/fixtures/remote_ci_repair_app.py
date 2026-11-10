@@ -30,7 +30,7 @@ def second_epic(workspace):
     assert (workspace / "AGENTS.md").read_text() == "# Disposable task-created smoke workspace\n"
     epic = workspace / "epics/E8888-second"
     epic.mkdir()
-    (epic / "epic.md").write_text("# Second fixture epic\n\n**Status:** 🔵 Active\n")
+    (epic / "epic.md").write_text("# Second fixture epic\n\n**Status:** ✅ Done\n")
     (epic / "INDEX.md").write_text("← [README](../../README.md)\n\n# E8888-second — Task Index\n\n| # | Slug | Progress | Status |\n|---|---|---|---|\n")
     (epic / "repos.md").write_text(catalog())
     return epic
@@ -45,7 +45,12 @@ def environment(run, workspace):
     git(source, "remote", "add", "origin", "https://github.com/codexa-fixture/repair-fixture.git")
     sha = git(source, "rev-parse", "HEAD")
     epic = workspace / "epics/E9999-test-epic"; task = epic / "T0001-original-failure"; task.mkdir()
-    (epic / "epic.md").write_text("# Test epic\n\n**Status:** 🔵 Active — ongoing\n")
+    (epic / "epic.md").write_text("# Test epic\n\n**Status:** ✅ Done\n")
+    unrelated = workspace / "epics/E7777-unrelated"
+    unrelated.mkdir()
+    (unrelated / "epic.md").write_text("# Unrelated active epic\n\n**Status:** 🔵 Active\n")
+    (unrelated / "INDEX.md").write_text("# Unrelated fixture epic\n")
+    (unrelated / "repos.md").write_text(catalog().replace("repair-fixture", "unrelated"))
     (epic / "repos.md").write_text(catalog())
     sys.path.insert(0, str(PACKAGE / "runtime/agent"))
     from remote_ci_repair_tasks import module
