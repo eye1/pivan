@@ -84,7 +84,14 @@ function sync(value: string): HarnessSyncRepairPromptInput {
         })),
       },
     ],
-    indicator: { visible: true, status: "split", label: value, tooltip: value, ariaLabel: value },
+    indicator: {
+      visible: true,
+      status: "split",
+      label: value,
+      tooltip: value,
+      ariaLabel: value,
+      persistenceKey: value,
+    },
   };
 }
 

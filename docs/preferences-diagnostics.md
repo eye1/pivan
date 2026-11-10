@@ -54,6 +54,14 @@ dismiss it; Copy values stays inside. Focus enters the modal, Tab/Shift+Tab stay
 inside, and dismissal restores the connected opener without reopening. Hiding the
 indicator disposes the modal. No modal action adds a sample request or collector.
 Harness divergence retains full help/error content and its exact Copy payload.
+Count-only workspace Git divergence waits five continuous seconds before mounting,
+so brief operational push/pull convergence stays quiet. The local admission lifetime
+is keyed by workspace, checkout, branch and upstream; count/detail updates do not
+restart it. Clear, identity change and unmount cancel it. Explicit Git diagnostics
+bypass admission immediately, including historical lock diagnostics rendered with
+count styling. Diagnostic recovery starts a fresh count-only grace period. This
+presentation delay changes neither source facts nor the existing Local Check and
+Remote CI visibility/timing policies.
 Pointer/focus travel preserves access to Copy with a 1200 ms departure grace.
 Close/Escape restore opener focus without reopening; outside pointer preserves
 its target action. Repair and other primary actions keep their existing

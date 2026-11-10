@@ -35,6 +35,7 @@ describe("buildHarnessSyncRepairPrompt", () => {
       indicator: {
         visible: true,
         status: "split",
+        persistenceKey: "fixture-workspace-main",
         label: "Git ⇅ 1/2",
         tooltip: "Harness checkout has 1 commit ahead and 2 commits behind (main ↔ origin/main).",
         ariaLabel: "Harness git divergence: 1 commit ahead and 2 commits behind origin/main.",

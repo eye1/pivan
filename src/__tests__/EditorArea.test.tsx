@@ -2388,7 +2388,11 @@ describe("EditorArea component", () => {
       state.workspace.summary = { root: "/ws", epics: [], repos: [] };
       state.git.allReposGitStatus = [harnessGitStatus()];
       const store = createTestStore(state);
+      vi.useFakeTimers();
       renderEditorArea(store);
+      expect(screen.queryByRole("button", { name: /harness git.*repair/i })).toBeNull();
+      act(() => vi.advanceTimersByTime(5_000));
+      vi.useRealTimers();
 
       const badge = screen.getByRole("button", {
         name: /harness git.*click to open repair session/i,
@@ -2446,7 +2450,10 @@ describe("EditorArea component", () => {
     state.workspace.summary = { root: "/ws", epics: [], repos: [] };
     state.git.allReposGitStatus = [harnessGitStatus()];
     const store = createTestStore(state);
+    vi.useFakeTimers();
     renderEditorArea(store);
+    act(() => vi.advanceTimersByTime(5_000));
+    vi.useRealTimers();
 
     fireEvent.click(
       screen.getByRole("button", {

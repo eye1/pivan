@@ -140,4 +140,6 @@ export type HarnessDivergenceIndicatorView =
       label: string;
       tooltip: string;
       ariaLabel: string;
+      /** Count-only convergence may wait locally; explicit diagnostics never wait. */
+      persistenceKey: string | null;
     };
