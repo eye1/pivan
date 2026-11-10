@@ -138,9 +138,11 @@ Files navigation; inspection does not open an editor diff tab or acquire mutatio
 
 `useTaskComparisons` in the Git inventory hook owns acquisition lifetime. The selected
 Cockpit task keeps one bounded metadata context active even while Git is closed, so its
-badge sums the same unique paths in both category headings across associated roots.
-Unknown, incomplete and last-known facts remain visible rather than becoming an exact
-zero; an observed complete zero remains hidden. Only a visible Git panel with a selected
+badge shows only an exact positive sum of the unique paths in both category headings
+across associated roots, beside the Git icon without a visible caption. Unknown,
+incomplete and last-known projections have no tab badge; their uncertainty remains
+visible in the Git pane rather than becoming an exact number or zero. An observed
+complete zero also remains badge-free. Only a visible Git panel with a selected
 comparison requests file content. Opening or returning to Git still revalidates the
 comparison target. Other tasks' detached contexts remain quiet.
 `gitSlice` owns transient review contexts, semantic root/path/rename/scope selection,

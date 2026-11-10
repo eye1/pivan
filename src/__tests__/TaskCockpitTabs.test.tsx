@@ -210,6 +210,56 @@ describe("TaskCockpitTabs responsive placement", () => {
 });
 
 describe("TaskCockpitTabs badges", () => {
+  it("shows only exact Git counts while retaining accessible selection and focus on updates", () => {
+    const onSelectTab = vi.fn();
+    const props = {
+      activeTab: "git" as const,
+      hasAssignedTask: true,
+      hasReadableTechSpec: false,
+      frictionBadgeCount: 2,
+      smokeBadgeCount: 3,
+      diffBadgeCount: 4,
+      gitBadgeCount: "1" as number | string | null,
+      checklistProgress: { checked: 1, total: 5 },
+      onSelectTab,
+    };
+    const { rerender } = render(<TaskCockpitTabs {...props} />);
+    const git = screen.getByRole("button", { name: "Git 1" });
+    expect(git).toHaveTextContent("🌿1");
+    expect(git).toHaveAttribute("aria-pressed", "true");
+    expect(git.querySelector('[aria-hidden="true"]')).toHaveTextContent("🌿");
+    fireEvent.click(git);
+    expect(onSelectTab).toHaveBeenCalledWith("git");
+    git.focus();
+    for (const value of [
+      null,
+      0,
+      "0",
+      "Checking",
+      "Unavailable",
+      "3+",
+      "3 · Last-known",
+      "3 · Last-known / incomplete",
+      -1,
+      1.5,
+      NaN,
+      Infinity,
+    ]) {
+      rerender(<TaskCockpitTabs {...props} gitBadgeCount={value} />);
+      expect(screen.getByRole("button", { name: "Git" })).toBe(git);
+      expect(git).toHaveTextContent("🌿");
+      expect(git.textContent).toBe("🌿");
+      expect(git).toHaveFocus();
+    }
+    rerender(<TaskCockpitTabs {...props} gitBadgeCount="512" />);
+    expect(screen.getByRole("button", { name: "Git 512" })).toBe(git);
+    expect(git.textContent).toBe("🌿512");
+    expect(git).toHaveFocus();
+    expect(screen.getByRole("button", { name: /Diff/ })).toHaveTextContent("Diff4");
+    expect(screen.getByRole("button", { name: /Friction/ })).toHaveTextContent("Friction2");
+    expect(screen.getByRole("button", { name: /Smoke/ })).toHaveTextContent("Smoke3");
+    expect(screen.getByRole("button", { name: /Checklist/ })).toHaveTextContent("Checklist1/5");
+  });
   it.each([0, 1, 12, 512])(
     "shows only a positive Smoke total (%i) using existing badge styling",
     (count) => {
