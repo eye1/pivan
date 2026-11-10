@@ -140,7 +140,7 @@ def test_mixed_batch_preserves_every_unselected_byte_and_mode(checklist, newline
     assert len(lines) == 4
     assert "does not authorize Done" in lines[-1]
     assert "task-state sweep" in lines[-1]
-    assert "trace/lane" in lines[-1]
+    assert "trace history, Kanban bookkeeping" in lines[-1]
     assert "  + [ ] Grandchild" in checklist.read_text()
     before = checklist.stat()
     again = cli(checklist, "check", "A/1", "A/2", "V3.1/1")

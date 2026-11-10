@@ -43,7 +43,7 @@ def test_rule_matrix_is_read_only_and_repeats(status, lane, state, accepted, cou
     if count:
         assert "recorded open" in messages[0]
         assert ("completion does not imply merge" if status == "✅ Done" else "lane remains QA") in messages[0]
-        assert "Reconcile checklist, lane and next action" in messages[-1]
+        assert "Reconcile checklist work and lifecycle; keep operational lane and next action in Kanban" in messages[-1]
 
 
 def test_deduplicates_per_repository_not_per_number_and_orders():

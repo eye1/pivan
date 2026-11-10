@@ -104,7 +104,7 @@ Urgently restore the complete verified failed Remote CI run attempt and unblock 
 
 ## Notes
 
-Lane/state: Intake / Ready. Next action: explicit normal Start; creation alone starts no worker and allocates no source worktree.
+Creation alone starts no worker and allocates no source worktree.
 
 This is the new ordinary owner for an explicitly selected failed protected run. No original task is invented or required. Do not adopt old nonexclusive resources or rewrite historical failure evidence. Own all new resources and normal completion here. Source delivery grants no install/restart/release or cleanup.
 """)

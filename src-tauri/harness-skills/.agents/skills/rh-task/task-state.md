@@ -50,9 +50,9 @@ For rich Markdown/backticks/variables/pipes/quotes, write a UTF-8 body file unde
 
 ## 2. Sync `checklist.md` to reality
 
-Update status/work, blockers/outputs and Notes next action with relevant repo/PR/revision facts. Mark completed phase bodies; do not leave unchecked work in a completed phase. History belongs in trace. No legacy What's left maintenance, stored percentages/bars or replacement summaries. Apply [Checklist shape](SKILL.md#checklist-shape) for editing/list/check semantics.
+Update lifecycle status, work, blockers and relevant repo/PR/revision facts. Mark completed phase bodies; do not leave unchecked work in a completed phase. History belongs in trace; current operational next action belongs only in existing Kanban metadata. No legacy What's left maintenance, stored percentages/bars or replacement summaries. Apply [Checklist shape](SKILL.md#checklist-shape) for editing/list/check semantics.
 
-Every checklist/Kanban edit reaffirms `Lane/state: <lane> / <state>. Next action: <action>` in checklist Notes and trace. Use the existing Kanban writer; declarations grant no action authority and non-Kanban work gains no scheduler. After every checklist edit:
+Use the existing Kanban writer for current operational state when a record exists; trace may record historical transitions. Never duplicate current operational declarations in checklist Notes or create a scheduler for non-Kanban work. After every checklist edit:
 
 ```bash
 pivan-harness checklist verify <path>

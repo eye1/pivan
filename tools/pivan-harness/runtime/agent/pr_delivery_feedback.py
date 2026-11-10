@@ -37,7 +37,7 @@ def advisories(status, metadata):
             messages.append(f"WARN: PR {identity} is recorded open; lane remains QA. "
                             "Consider Review/PR, or explain why QA remains current.")
     if messages:
-        reminder = "Reconcile checklist, lane and next action."
+        reminder = "Reconcile checklist work and lifecycle; keep operational lane and next action in Kanban."
         if done:
             reminder += " For Done, review unchecked items, open PRs and failed/pending validation."
         messages.append("REMINDER: " + reminder)
