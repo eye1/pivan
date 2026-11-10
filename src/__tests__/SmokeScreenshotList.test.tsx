@@ -107,7 +107,7 @@ describe("Cockpit shared Smoke metadata", () => {
       expect(badge()).toBeNull();
       expect(readTaskScreenshot).not.toHaveBeenCalled();
       expect(screen.queryByRole("img")).toBeNull();
-      for (const name of ["Diff2", "Git3", "Friction4", "Checklist1/5"])
+      for (const name of ["Diff2", "Git 3", "Friction4", "Checklist1/5"])
         expect(screen.getByRole("button", { name })).toBeTruthy();
     },
   );
