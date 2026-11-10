@@ -284,6 +284,9 @@
 .files-workspace-controls .sidebar-search-input {
   min-width: 0;
   flex: 1;
+  height: 24px;
+  padding-block: 3px;
+  line-height: 16px;
 }
 
 .file-search-results {

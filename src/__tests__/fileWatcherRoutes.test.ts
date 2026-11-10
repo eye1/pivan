@@ -342,7 +342,10 @@ describe("computeFileWatchRoutes", () => {
     });
 
     it("reloads parent directory for deleted files too", () => {
-      const s = state({ workspace: { summary: { root: ROOT }, expandedPaths: [`${ROOT}/tmp`] } });
+      const s = state({
+        workspace: { summary: { root: ROOT }, expandedPaths: [`${ROOT}/tmp`] },
+        uiPrefs: { sidebarView: "project", filesSubtab: "workspace" },
+      });
       const routes = computeFileWatchRoutes(fileEvent(`${ROOT}/tmp/notes.txt`, "deleted"), s);
       expect(routes.reloadDirectory).toBe(`${ROOT}/tmp`);
       expect(routes.refreshGitData).toBe(false);
@@ -420,7 +423,10 @@ describe("computeFileWatchRoutes", () => {
     });
 
     it("reloads parent when a new subdirectory is created inside an expanded dir", () => {
-      const s = state({ workspace: { summary: { root: ROOT }, expandedPaths: [`${ROOT}/tmp`] } });
+      const s = state({
+        workspace: { summary: { root: ROOT }, expandedPaths: [`${ROOT}/tmp`] },
+        uiPrefs: { sidebarView: "project", filesSubtab: "workspace" },
+      });
       expect(computeFileWatchRoutes(dirEvent(`${ROOT}/tmp/newfolder`), s).reloadDirectory).toBe(
         `${ROOT}/tmp`,
       );

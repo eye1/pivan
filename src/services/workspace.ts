@@ -99,8 +99,11 @@ export function workspaceDirectoryMissing(workspaceRoot: string, path: string) {
   return invoke<boolean>("workspace_directory_missing", { workspaceRoot, path });
 }
 
-export function readWorkspaceDirectory(path: string) {
-  return invoke<FileTreeEntry[]>("read_workspace_directory", { path });
+export function readWorkspaceDirectory(path: string, physicalOnly = false) {
+  return invoke<FileTreeEntry[]>(
+    "read_workspace_directory",
+    physicalOnly ? { path, physicalOnly } : { path },
+  );
 }
 
 export function searchWorkspaceFiles(query: string, limit: number) {

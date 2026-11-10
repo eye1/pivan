@@ -49,6 +49,18 @@ impl WatchRoot {
 pub(crate) struct WatchInterests {
     pub(crate) git_live: bool,
     pub(crate) live_workspace_files: Vec<PathBuf>,
+    #[serde(default)]
+    pub(crate) shallow_workspace_directories: Vec<PathBuf>,
+}
+
+impl WatchInterests {
+    fn paths(&self) -> Vec<PathBuf> {
+        self.live_workspace_files
+            .iter()
+            .chain(&self.shallow_workspace_directories)
+            .cloned()
+            .collect()
+    }
 }
 
 /// Honest partial admission: preview-only candidates are not watch targets.
@@ -57,6 +69,7 @@ pub(crate) struct WatchInterests {
 pub(crate) struct WatchScopeOutcome {
     preview_only_files: Vec<PathBuf>,
     rejected_workspace_files: Vec<String>,
+    rejected_workspace_directories: Vec<String>,
 }
 
 fn admit_live_files(
@@ -259,11 +272,24 @@ impl FileWatcherState {
         if current.workspace_root != workspace_root {
             return Err("Watcher workspace changed".into());
         }
-        let outcome = admit_live_files(workspace_root, &mut interests, |file| {
+        let mut outcome = admit_live_files(workspace_root, &mut interests, |file| {
             crate::workspace_ops::ensure_workspace_or_worktree_preview_path(
                 workspace_root,
                 &file.to_string_lossy(),
             )
+        });
+        interests.shallow_workspace_directories.sort();
+        interests.shallow_workspace_directories.dedup();
+        interests.shallow_workspace_directories.retain(|path| {
+            match validate_shallow_directory(workspace_root, path) {
+                Ok(()) => true,
+                Err(error) => {
+                    outcome
+                        .rejected_workspace_directories
+                        .push(format!("{}: {error}", path.display()));
+                    false
+                }
+            }
         });
         if current.interests == interests && current._scoped.is_active() {
             return Ok(outcome);
@@ -289,6 +315,42 @@ impl FileWatcherState {
             .take();
         Ok(())
     }
+}
+
+/// No-follow, parent-first physical tmp admission. Missing components retain
+/// only surviving lexical parent inodes, allowing recreation without discovery.
+fn validate_shallow_directory(workspace_root: &Path, directory: &Path) -> Result<(), String> {
+    if !directory.is_absolute()
+        || !directory.starts_with(workspace_root.join("tmp"))
+        || directory.components().any(|part| {
+            !matches!(
+                part,
+                std::path::Component::RootDir | std::path::Component::Normal(_)
+            )
+        })
+    {
+        return Err("Shallow interest must be a lexical selected-workspace tmp directory".into());
+    }
+    let relative = directory
+        .strip_prefix(workspace_root)
+        .map_err(|e| e.to_string())?;
+    let mut current = workspace_root.to_path_buf();
+    for part in relative.components() {
+        current.push(part);
+        match fs::symlink_metadata(&current) {
+            Ok(metadata) if metadata.file_type().is_symlink() || !metadata.is_dir() => {
+                return Err("Shallow scratch interest encountered an alias or non-directory".into())
+            }
+            Ok(_) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(error) => {
+                return Err(format!(
+                    "Failed to inspect shallow scratch interest: {error}"
+                ))
+            }
+        }
+    }
+    Ok(())
 }
 
 fn validate_live_file(workspace_root: &Path, file: &Path) -> Result<(), String> {
@@ -592,6 +654,40 @@ mod startup_capacity_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shallow_directory_admission_is_parent_first_and_backwards_defaulted() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().canonicalize().unwrap();
+        fs::create_dir_all(root.join("tmp/physical/nested")).unwrap();
+        fs::write(root.join("tmp/file"), "fixture").unwrap();
+        assert!(validate_shallow_directory(&root, &root.join("tmp")).is_ok());
+        assert!(validate_shallow_directory(&root, &root.join("tmp/physical/nested")).is_ok());
+        assert!(validate_shallow_directory(&root, &root.join("tmp/missing/nested")).is_ok());
+        for path in [
+            root.join("tmp/file"),
+            root.join("tmp/../escape"),
+            root.join("tmp-lookalike"),
+            PathBuf::from("/foreign"),
+        ] {
+            assert!(
+                validate_shallow_directory(&root, &path).is_err(),
+                "{}",
+                path.display()
+            );
+        }
+        #[cfg(unix)]
+        {
+            let outside = tempfile::tempdir().unwrap();
+            std::os::unix::fs::symlink(outside.path(), root.join("tmp/alias")).unwrap();
+            std::os::unix::fs::symlink(root.join("absent"), root.join("tmp/broken")).unwrap();
+            assert!(validate_shallow_directory(&root, &root.join("tmp/alias/child")).is_err());
+            assert!(validate_shallow_directory(&root, &root.join("tmp/broken/child")).is_err());
+        }
+        let legacy: WatchInterests =
+            serde_json::from_str(r#"{"gitLive":false,"liveWorkspaceFiles":[]}"#).unwrap();
+        assert!(legacy.shallow_workspace_directories.is_empty());
+    }
     use pivan_domain::watching::is_ignored;
 
     #[test]
@@ -744,13 +840,15 @@ mod tests {
                 .cloned()
                 .chain([scratch.join("real.md"), aliases[0].clone()])
                 .collect(),
+            ..Default::default()
         };
         let outcome = admit_live_files(&workspace, &mut interests, preview);
         assert_eq!(
             interests,
             WatchInterests {
                 git_live: true,
-                live_workspace_files: vec![scratch.join("real.md")]
+                live_workspace_files: vec![scratch.join("real.md")],
+                ..Default::default()
             }
         );
         assert_eq!(outcome.preview_only_files.len(), 2);
@@ -768,6 +866,7 @@ mod tests {
         let mut changed = WatchInterests {
             git_live: true,
             live_workspace_files: vec![scratch.join("source-worktree/outside.md")],
+            ..Default::default()
         };
         let outcome = admit_live_files(&workspace, &mut changed, preview);
         assert!(outcome.preview_only_files.is_empty());

@@ -54,9 +54,10 @@ describe("workspaceThunks extra coverage", () => {
     expect(state.workspace.projectSelectedPath).toBe("/ws/src/lib/format.ts");
   });
 
-  it("loads a directory before syncing open state when it is not already loaded", async () => {
+  it("opens and loads an uncached directory in the selected workspace", async () => {
     mockReadDir.mockResolvedValue([]);
     const store = createStore();
+    store.dispatch(workspaceLoaded(WS));
 
     await store.dispatch(syncDirectoryOpenState({ path: "/ws/src", isOpen: true }));
 

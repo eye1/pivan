@@ -1,4 +1,9 @@
 import { isTaskDirectoryCandidate } from "../../../lib/taskIdentity";
+import {
+  isScratchPath,
+  isWorkspaceBrowserVisible,
+  visibleScratchDirectories,
+} from "./visibleDirectories";
 
 export type FileWatchEventKind = "file-changed" | "directory-changed";
 
@@ -27,6 +32,8 @@ export interface FileWatchRouterState {
   };
   uiPrefs?: {
     sidebarView?: string;
+    filesSubtab?: string;
+    sidebarHidden?: boolean;
   };
   git?: { comparisonContexts?: Record<string, { active?: boolean }> };
 }
@@ -172,6 +179,33 @@ export function computeFileWatchRoutes(
     isExternalRepositorySourceFile(path, state.workspace.summary?.repositoriesRoot)
   ) {
     return routes;
+  }
+
+  const root = state.workspace.summary?.root;
+  if (root && isScratchPath(root, path)) {
+    const visible = visibleScratchDirectories(state);
+    const parent = path.substring(0, path.lastIndexOf("/"));
+    if (kind === "directory-changed") {
+      routes.reloadDirectory =
+        event.subKind !== "deleted" && visible.includes(path)
+          ? path
+          : visible.includes(parent) || (parent === root && isWorkspaceBrowserVisible(state))
+            ? parent
+            : null;
+    } else {
+      routes.refreshTabs = Object.values(state.tabs.byId).some(
+        (tab) => (tab.kind === "project-file" || tab.kind === "task-artifact") && tab.path === path,
+      )
+        ? path
+        : null;
+      if (
+        visible.includes(parent) &&
+        (event.subKind === "deleted" ||
+          !state.workspace.directoryEntries?.[parent]?.some((entry) => entry.path === path))
+      )
+        routes.reloadDirectory = parent;
+    }
+    return routes; // Scratch browsing never wakes summary, Git or harness work.
   }
 
   if (kind === "file-changed") {

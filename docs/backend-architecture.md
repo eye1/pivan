@@ -294,6 +294,19 @@ unavailable state into the unchanged event name/kind; unavailable means no event
 The native delivery closure emits the existing `{path, kind}` payload and logs
 failures. Scope classification cannot register watchers or write files.
 
+T1694 adds explicit shallow physical `tmp` directory interests, defaulting to empty
+on the existing typed control boundary. Parent-first admission refuses aliases,
+non-directories and foreign/traversal paths; missing targets contribute only surviving
+lexical ancestor inodes for recreation. `collect_plan` shares exact directory/ancestor
+descriptors with open files without traversing directory contents. Scratch-only
+topology reconciliation never invokes recursive Workspace/Git discovery. Typed
+partial directory refusals remain distinct from an observer failure. Directory
+removal/replacement emits facts from old/current inode plans, not a stat through an
+alias; normal recursive exclusions, descriptor budgeting and batch receipts remain.
+`read_workspace_directory` has an additive optional `physicalOnly` mode for fresh
+listing admission; old explicit preview behavior stays separate. Neither check is
+claimed atomic against adversarial concurrent filesystem replacement.
+
 Retained `artifacts/` descendants are excluded from the native watch plan. There
 is no backup-only interest, hint, worker or preference IO; ordinary Workspace/Git
 subscriptions retain their existing admission and lifetime.

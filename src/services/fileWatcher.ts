@@ -4,12 +4,14 @@ import { invoke } from "@tauri-apps/api/core";
 export interface FileWatcherInterests {
   gitLive: boolean;
   liveWorkspaceFiles: string[];
+  shallowWorkspaceDirectories?: string[];
 }
 
 /** Candidates omitted from native observation, never reusable read/write grants. */
 export interface FileWatcherScopeOutcome {
   previewOnlyFiles: string[];
   rejectedWorkspaceFiles: string[];
+  rejectedWorkspaceDirectories?: string[];
 }
 
 export function setFileWatcherInterests(

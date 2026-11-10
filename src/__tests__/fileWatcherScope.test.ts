@@ -4,12 +4,13 @@ import { startFileWatcherScope } from "../app/events/fileWatcher";
 import { createTestStore } from "./factories/store";
 import { makeWorkspaceSummary } from "./factories/workspace";
 import { makeGitDiffTab, makeProjectFileTab } from "./factories/tab";
-import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
+import { workspaceLoaded, expandedPathsSet } from "../features/workspace/state/workspaceSlice";
 import { gitDetailsOpened, gitDetailsClosed } from "../features/git/state/gitSlice";
 import {
   sidebarViewChanged,
   filesSubtabChanged,
   notificationDismiss,
+  sidebarHiddenSet,
 } from "../store/slices/uiPrefsSlice";
 import { tabOpened, userTabClosed } from "../features/editor/state/tabsSlice";
 import { openFile, refreshOpenCleanTabsFromDisk } from "../features/editor/commands";
@@ -262,6 +263,148 @@ it("discards an obsolete rejection after A/B/A scope changes", async () => {
   await settle();
   expect(store.getState().uiPrefs.notifications).toHaveLength(0);
   expect(invoke).toHaveBeenCalledTimes(2);
+});
+
+it("registers visible shallow scratch interest before its gap-closing read, and retires browsing without losing tabs", async () => {
+  const { store } = fixture(true);
+  await settle();
+  store.dispatch(tabOpened(makeProjectFileTab({ id: "open", path: "/ws/tmp/a/open.md" })));
+  store.dispatch(sidebarViewChanged("project"));
+  store.dispatch(filesSubtabChanged("workspace"));
+  store.dispatch(sidebarHiddenSet(false));
+  await settle();
+  vi.mocked(invoke).mockClear();
+  let finish!: () => void;
+  vi.mocked(invoke)
+    .mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+    )
+    .mockResolvedValue([]);
+  store.dispatch(expandedPathsSet(["/ws/tmp", "/ws/tmp/a", "/ws/tmp/collapsed/remembered"]));
+  await settle();
+  expect(vi.mocked(invoke).mock.calls).toEqual([
+    [
+      "set_file_watcher_interests",
+      {
+        workspaceRoot: "/ws",
+        interests: {
+          gitLive: false,
+          liveWorkspaceFiles: ["/ws/tmp/a/open.md"],
+          shallowWorkspaceDirectories: ["/ws/tmp", "/ws/tmp/a"],
+        },
+      },
+    ],
+  ]);
+  finish();
+  await settle();
+  expect(
+    vi
+      .mocked(invoke)
+      .mock.calls.slice(1)
+      .map((call) => call[1]),
+  ).toEqual([
+    { path: "/ws/tmp", physicalOnly: true },
+    { path: "/ws/tmp/a", physicalOnly: true },
+  ]);
+  store.dispatch(sidebarHiddenSet(true));
+  await settle();
+  expect(lastInterests()).toEqual({
+    workspaceRoot: "/ws",
+    interests: { gitLive: false, liveWorkspaceFiles: ["/ws/tmp/a/open.md"] },
+  });
+});
+
+it("rereads re-registered A/B/A directories even when their lexical names match an older generation", async () => {
+  vi.mocked(invoke).mockResolvedValue([]);
+  const { store } = fixture(true);
+  store.dispatch(sidebarViewChanged("project"));
+  store.dispatch(filesSubtabChanged("workspace"));
+  store.dispatch(sidebarHiddenSet(false));
+  store.dispatch(expandedPathsSet(["/ws/tmp"]));
+  await settle();
+  expect(
+    vi.mocked(invoke).mock.calls.filter((call) => call[0] === "read_workspace_directory"),
+  ).toHaveLength(1);
+  vi.mocked(invoke).mockClear();
+  store.dispatch(workspaceLoaded(makeWorkspaceSummary({ root: "/ws-b" })));
+  store.dispatch(workspaceLoaded(makeWorkspaceSummary()));
+  store.dispatch(expandedPathsSet(["/ws/tmp"]));
+  await settle();
+  expect(
+    vi.mocked(invoke).mock.calls.filter((call) => call[0] === "read_workspace_directory"),
+  ).toEqual([["read_workspace_directory", { path: "/ws/tmp", physicalOnly: true }]]);
+});
+
+it("keeps a gap-closing read alive across unrelated Git interest changes", async () => {
+  let finish!: (entries: []) => void;
+  vi.mocked(invoke).mockImplementation(async (command) =>
+    command === "read_workspace_directory"
+      ? new Promise<[]>((resolve) => {
+          finish = resolve;
+        })
+      : undefined,
+  );
+  const { store } = fixture(true);
+  store.dispatch(sidebarViewChanged("project"));
+  store.dispatch(filesSubtabChanged("workspace"));
+  store.dispatch(sidebarHiddenSet(false));
+  store.dispatch(expandedPathsSet(["/ws/tmp"]));
+  await settle();
+  store.dispatch(tabOpened(makeGitDiffTab()));
+  await settle();
+  finish([]);
+  await settle();
+  expect(store.getState().workspace.directoryEntries["/ws/tmp"]).toEqual([]);
+  expect(
+    vi.mocked(invoke).mock.calls.filter((call) => call[0] === "read_workspace_directory"),
+  ).toHaveLength(1);
+});
+
+it("rereads after a visibility gap even if the native hide update was superseded", async () => {
+  vi.mocked(invoke).mockResolvedValue([]);
+  const { store } = fixture(true);
+  store.dispatch(sidebarViewChanged("project"));
+  store.dispatch(filesSubtabChanged("workspace"));
+  store.dispatch(sidebarHiddenSet(false));
+  store.dispatch(expandedPathsSet(["/ws/tmp"]));
+  await settle();
+  vi.mocked(invoke).mockClear();
+  store.dispatch(sidebarHiddenSet(true));
+  store.dispatch(sidebarHiddenSet(false));
+  await settle();
+  expect(
+    vi.mocked(invoke).mock.calls.filter((call) => call[0] === "read_workspace_directory"),
+  ).toEqual([["read_workspace_directory", { path: "/ws/tmp", physicalOnly: true }]]);
+});
+
+it("does not read an obsolete newly registered directory after collapse", async () => {
+  const { store } = fixture(true);
+  await settle();
+  store.dispatch(sidebarViewChanged("project"));
+  store.dispatch(filesSubtabChanged("workspace"));
+  store.dispatch(sidebarHiddenSet(false));
+  await settle();
+  vi.mocked(invoke).mockClear();
+  let finish!: () => void;
+  vi.mocked(invoke)
+    .mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+    )
+    .mockResolvedValue(undefined);
+  store.dispatch(expandedPathsSet(["/ws/tmp"]));
+  await settle();
+  store.dispatch(expandedPathsSet([]));
+  finish();
+  await settle();
+  expect(
+    vi.mocked(invoke).mock.calls.every((call) => call[0] === "set_file_watcher_interests"),
+  ).toBe(true);
 });
 
 it("retains a failed control result, then reconciles on a new state observation", async () => {

@@ -236,6 +236,18 @@ pub(crate) fn workspace_directory_missing(
     directory_missing_beneath(&root, Path::new(&path))
 }
 
+/// Fresh physical-only browsing admission; legacy explicit alias previews stay separate.
+/// Parent-first checks do not promise atomicity against adversarial filesystem races.
+pub(crate) fn read_physical_workspace_directory(
+    path: String,
+) -> Result<Vec<FileTreeEntry>, String> {
+    let root = current_workspace_root()?;
+    if directory_missing_beneath(&root, Path::new(&path))? {
+        return Err("Workspace directory disappeared".into());
+    }
+    files::read_directory(&NativeWorkspace, &root, &path)
+}
+
 pub(crate) fn read_workspace_directory(path: String) -> Result<Vec<FileTreeEntry>, String> {
     let root = current_workspace_root()?;
     files::read_directory(&NativeWorkspace, &root, &path)

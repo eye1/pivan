@@ -5,6 +5,12 @@ import {
   type NativeFileWatchPayload,
 } from "../../services/fileWatcher";
 import { createWatcherQueue } from "../../features/workspace/application/watcherQueue";
+import {
+  isScratchPath,
+  isWorkspaceBrowserVisible,
+  visibleScratchDirectories,
+  visibleWorkspaceDirectories,
+} from "../../features/workspace/domain/visibleDirectories";
 import type { AppDispatch, RootState } from "../../store/store";
 import type {
   FileWatchEvent,
@@ -16,6 +22,7 @@ import {
 } from "../../features/workspace/domain/fileWatcherRoutes";
 import { refreshOpenCleanTabsFromDisk } from "../../features/editor/commands";
 import { refreshWorkspaceSummary, ensureDirectoryLoaded } from "../../features/workspace";
+import { directoryUnavailable } from "../../features/workspace/state/workspaceSlice";
 import { loadAllGitStatus, loadDiff } from "../../features/git/commands";
 import {
   comparisonInvalidated,
@@ -40,7 +47,7 @@ import {
 } from "../../store/staleDevProcessCleanupScheduler";
 
 // Transport sequencing only; Redux consumers/tabs remain the interest authority.
-let scopeOwner: object | null = null;
+let scopeOwner: AbortController | null = null;
 let scopeUpdates: Promise<void> = Promise.resolve();
 
 export function startFileWatcherScope(
@@ -48,22 +55,30 @@ export function startFileWatcherScope(
   subscribe: (changed: () => void) => () => void,
   dispatch?: AppDispatch,
 ): () => void {
-  const owner = {};
+  const owner = new AbortController();
+  scopeOwner?.abort();
   scopeOwner = owner;
   let previous: string | null = null;
   let request: object | null = null;
   let disposed = false;
+  let registeredDirectories = new Set<string>();
+  let registeredGeneration: number | null = null;
   const update = () => {
     const state = getState();
     const root = state.workspace.summary?.root;
-    if (disposed) return;
+    if (disposed || scopeOwner !== owner) return;
     if (!root) {
       previous = null;
       request = null;
+      registeredGeneration = null;
+      registeredDirectories.clear();
       return;
     }
+    const generation = state.workspace.directoryGeneration;
+    const shallowDirectories = visibleScratchDirectories(state);
     const interests: FileWatcherInterests = {
       gitLive: isGitSurfaceLive(state),
+      ...(shallowDirectories.length ? { shallowWorkspaceDirectories: shallowDirectories } : {}),
       liveWorkspaceFiles: [
         ...new Set(
           Object.values(state.tabs.byId)
@@ -76,24 +91,57 @@ export function startFileWatcherScope(
         ),
       ].sort(),
     };
-    const key = JSON.stringify([root, interests]);
+    const key = JSON.stringify([root, generation, interests]);
     if (key === previous) return;
     previous = key;
+    // Remember visibility gaps even when a serialized native hide/collapse update
+    // is superseded before admission. Returning must still get a fresh read.
+    const desiredDirectories = new Set(shallowDirectories);
+    registeredDirectories = new Set(
+      [...registeredDirectories].filter((path) => desiredDirectories.has(path)),
+    );
+    const observationSignal = owner.signal;
     const attempt = {};
     request = attempt;
+    const isCurrent = () =>
+      !disposed &&
+      scopeOwner === owner &&
+      request === attempt &&
+      getState().workspace.summary?.root === root &&
+      getState().workspace.directoryGeneration === generation;
     scopeUpdates = scopeUpdates
       .then(async () => {
-        if (
-          disposed ||
-          scopeOwner !== owner ||
-          request !== attempt ||
-          getState().workspace.summary?.root !== root
-        )
-          return;
+        if (!isCurrent()) return;
         const outcome = await setFileWatcherInterests(root, interests);
-        if (outcome?.rejectedWorkspaceFiles.length) {
+        if (!isCurrent()) return;
+        // Register, then reread newly admitted visible directories: expansion's
+        // initial read may have finished before the inode subscription existed.
+        const directories = interests.shallowWorkspaceDirectories ?? [];
+        for (const path of directories) {
+          if (
+            (registeredGeneration !== generation || !registeredDirectories.has(path)) &&
+            visibleScratchDirectories(getState()).includes(path)
+          )
+            dispatch?.(
+              ensureDirectoryLoaded({
+                path,
+                forceRefresh: true,
+                silent: true,
+                visibleOnly: true,
+                physicalOnly: true,
+                observationSignal,
+              }),
+            );
+        }
+        registeredDirectories = new Set(directories);
+        registeredGeneration = generation;
+        const rejected = [
+          ...(outcome?.rejectedWorkspaceFiles ?? []),
+          ...(outcome?.rejectedWorkspaceDirectories ?? []),
+        ];
+        if (rejected.length) {
           throw new Error(
-            `Native Workspace/Git interest reconciled; rejected scratch interests: ${outcome.rejectedWorkspaceFiles.join("; ")}`,
+            `Native Workspace/Git interest reconciled; rejected scratch interests: ${rejected.join("; ")}`,
           );
         }
       })
@@ -101,12 +149,7 @@ export function startFileWatcherScope(
         // Remember the attempted scope even on failure, before dispatch can
         // synchronously observe it. Only a real desired-scope/lifecycle change
         // re-arms admission; an old A/B/A completion cannot publish for new A.
-        if (
-          !disposed &&
-          scopeOwner === owner &&
-          request === attempt &&
-          getState().workspace.summary?.root === root
-        ) {
+        if (isCurrent()) {
           tracePerformance("fileWatcherScopeFailed", {
             workspaceRoot: root,
             error: String(error).slice(0, 600),
@@ -127,6 +170,7 @@ export function startFileWatcherScope(
   return () => {
     if (disposed) return;
     disposed = true;
+    owner.abort();
     unsubscribe();
     if (scopeOwner !== owner) return;
     scopeOwner = null;
@@ -230,6 +274,7 @@ export function startFileWatcherListener(
     const cockpitRefreshPathsBySession = new Map<number, Set<string>>();
     const cockpitSettlePathsBySession = new Map<number, Set<string>>();
     const pendingGitSyncPaths = new Set<string>();
+    const observation = new AbortController();
     let pendingAdmission: WorkspaceAutoSyncPreference | null = null;
 
     const queue = createWatcherQueue(
@@ -336,6 +381,15 @@ export function startFileWatcherListener(
       const skipDownstream = wasRecentlySaved(payload.path);
       if (skipDownstream) return;
 
+      const root = getState().workspace.summary?.root;
+      if (
+        root &&
+        eventKind === "directory-changed" &&
+        payload.kind === "deleted" &&
+        isScratchPath(root, payload.path)
+      ) {
+        dispatch(directoryUnavailable({ path: payload.path, removed: true }));
+      }
       const routes = computeFileWatchRoutes(event, getState());
       tracePerformance("fileWatcherRoutes", {
         eventKind,
@@ -440,12 +494,30 @@ export function startFileWatcherListener(
       }
       if (routes.reloadDirectory) {
         const directoryPath = routes.reloadDirectory;
+        const snapshot = getState();
+        const root = snapshot.workspace.summary?.root;
+        const generation = snapshot.workspace.directoryGeneration;
         coalescedDispatch(`ensureDirectoryLoaded:${directoryPath}`, () => {
+          const fresh = getState();
+          if (
+            fresh.workspace.summary?.root !== root ||
+            fresh.workspace.directoryGeneration !== generation
+          )
+            return;
+          if (
+            root &&
+            isScratchPath(root, directoryPath) &&
+            (!isWorkspaceBrowserVisible(fresh) ||
+              !visibleWorkspaceDirectories(fresh).includes(directoryPath))
+          )
+            return;
           dispatch(
             ensureDirectoryLoaded({
               path: directoryPath,
               forceRefresh: true,
               silent: true,
+              visibleOnly: root ? isScratchPath(root, directoryPath) : false,
+              observationSignal: observation.signal,
             }),
           );
         });
@@ -512,6 +584,7 @@ export function startFileWatcherListener(
     const dispose = () => {
       if (disposed) return;
       disposed = true;
+      observation.abort();
       queue.dispose();
       cockpitRefreshPathsBySession.clear();
       cockpitSettlePathsBySession.clear();

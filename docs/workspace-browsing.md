@@ -35,8 +35,8 @@ watching, native cancellation or backend admission is introduced.
   enforcement and has no navigation authority. Each start is serialized and owns
   its disposer: an old disposer cannot unsubscribe its replacement. Partially
   registered transport subscriptions are released if registration fails.
-  Transient native scope derives from existing Git consumers and open Workspace
-  scratch files; Sources never supplies interest. Serialized control lifetime
+  Transient native scope derives from existing Git consumers, open Workspace
+  scratch files and visibly expanded physical scratch directories (T1694); Sources never supplies interest. Serialized control lifetime
   rejects obsolete requests/cleanup, and macOS explicit vnode registration excludes
   generated/source descendants before delivery. Native typed partial admission
   excludes supported bounded alias previews from watch planning without an error;
@@ -61,6 +61,44 @@ capabilities, T0999 Git, T1000 onboarding, T1001 monitoring, T1002 preferences a
 T1003 final app/platform/shared wiring. The `parsers/index.ts` compatibility barrel
 still serves unmigrated callers; workspace internals import their model or exact
 parser leaf directly, not that barrel. No old moved source module remains.
+
+## Workspace listing freshness (T1694)
+
+Files → Workspace has an accessible **Refresh Workspace files** action beside Search.
+It rereads the root (which has no expandable row) and visible expanded directories,
+without scanning summaries, clearing Search/selection, opening tabs or changing
+sessions. The transient `filesRefreshing` fact owns batch busy state; concurrent
+manual batches are suppressed, and read errors remain visible through the existing
+Workspace error owner. The controlled tree preserves equal-listing identity and
+surviving expansions; removed subtrees lose stale cached children.
+
+Expanding physical `tmp` directories rereads cached contents. Only while the
+Workspace pane is visible, `visibleDirectories.ts` derives sorted shallow interests
+from the existing expansion/visibility state, excluding remembered descendants of
+collapsed ancestors. Native registration is serialized; a post-registration read
+closes the initial expansion/read gap. Collapse/hide/root replacement/stop retire
+browsing interests independently of exact open-file and Git consumers.
+
+Each store/root generation shares one in-flight directory read and one dirty
+follow-up, not overlapping reads per event. The existing 50/250 ms keyed queue bounds
+scheduling; native IO completion is not a latency guarantee. Root-generation,
+visibility and observation-lifetime checks reject stale publication. Vanished paths
+refresh their surviving parent; native removal/replacement facts invalidate stale
+children. Explicit Refresh and scratch freshness use fresh parent-first physical
+admission, refusing aliases without reading targets. Legacy explicit preview remains
+separate; no adversarial atomic filesystem-race guarantee is implied.
+
+The native plan adds only exact directory/lexical ancestor inodes, never enumerated
+children. Scratch-only topology hints do not rescan recursive Workspace/Git roots or
+wake summary/Git/harness work. Directory entry freshness is not descendant content
+coverage; source aliases and external Sources remain unwatched. Typed interests and
+partial refusal outcomes are documented in the [event contract](integration-event-sources.md#file-watcher-artifact-and-git-metadata-refresh).
+
+Regression evidence: `workspaceFreshness.test.ts`, `workspaceRefreshControl.test.tsx`,
+`fileWatcherScope.test.ts` and native shallow plan/admission/topology fixtures cover
+bursts, slow reads/final follow-up, stale lifetimes, manual busy/error handling,
+no-follow refusal and independent owners. Actual macOS smoke separately proves vnode
+behavior and inspected changed/adjacent rendering; mocks are not OS-event evidence.
 
 ## Files storage estimates (T1512)
 

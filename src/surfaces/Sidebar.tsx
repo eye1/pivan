@@ -30,7 +30,11 @@ import { epicSelected } from "../features/workspace/state/selectionSlice";
 import { gitDiffPathSelected } from "../features/git/state/gitSlice";
 import { gitDiffTabOpened } from "../features/editor/state/tabsSlice";
 import { openFile, openFileWithSystemApp } from "../features/editor/commands";
-import { revealFileInProjectBrowser, syncDirectoryOpenState } from "../features/workspace";
+import {
+  revealFileInProjectBrowser,
+  syncDirectoryOpenState,
+  refreshWorkspaceFiles,
+} from "../features/workspace";
 import { commitAndPushRepo, commitAndPushSelectedRepo } from "../features/git/commands";
 import { requestHarnessGitCleanup } from "../features/git/state/explicitCleanup";
 import { buildProjectTree } from "../features/workspace/model/project-tree";
@@ -131,6 +135,7 @@ export function Sidebar({
   const directoryEntries = useAppSelector((s: RootState) => s.workspace.directoryEntries);
   const expandedPaths = useAppSelector((s: RootState) => s.workspace.expandedPaths);
   const loadingDirectories = useAppSelector((s: RootState) => s.workspace.loadingDirectories);
+  const filesRefreshing = useAppSelector((s) => s.workspace.filesRefreshing);
   const projectSelectedPath = useAppSelector((s: RootState) => s.workspace.projectSelectedPath);
 
   const groupedEpics = useGroupedSidebarEpics(hideDone);
@@ -414,6 +419,25 @@ export function Sidebar({
                 <>
                   <div className="section-title-row files-workspace-controls">
                     <div className="task-filter-row">
+                      <button
+                        className="secondary-button compact-button icon-button"
+                        title="Refresh Workspace files"
+                        aria-label="Refresh Workspace files"
+                        aria-busy={filesRefreshing}
+                        disabled={filesRefreshing || loadingDirectories.length > 0}
+                        onClick={() => void dispatch(refreshWorkspaceFiles())}
+                      >
+                        <svg viewBox="0 0 16 16" aria-hidden="true">
+                          <path
+                            d="M12.6 6A4.8 4.8 0 1 0 12.5 10M12.6 2.8V6H9.4"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="1.4"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                        </svg>
+                      </button>
                       {isFileSearchVisible ? (
                         <>
                           <input
