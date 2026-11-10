@@ -20,9 +20,31 @@ export const selectTaskBranchCiResults = createSelector(
       ?.tasks.filter((task) => task.taskPath === taskPath)
       .map((task) => ({
         ...task,
-        runLinks: Object.values(task.result?.outcomes ?? {}).flatMap((outcome) => {
-          const url = branchCiLink(outcome.url);
-          return url ? [{ url, label: outcome.name ?? outcome.scope }] : [];
-        }),
+        runLinks: (() => {
+          const outcomes = Object.values(task.result?.outcomes ?? {});
+          const workflows = outcomes.filter((outcome) => outcome.scope.startsWith("workflow:"));
+          return outcomes.flatMap((outcome) => {
+            const url = branchCiLink(outcome.url);
+            if (!url) return [];
+            const paired =
+              outcome.runId !== undefined &&
+              outcome.attempt !== undefined &&
+              outcomes.some(
+                (check) =>
+                  check.scope.startsWith("required:") &&
+                  check.runId === outcome.runId &&
+                  check.attempt === outcome.attempt,
+              );
+            const identity = outcome.scope.startsWith("workflow:")
+              ? workflows.length === 1 && paired
+                ? "View workflow run"
+                : `Workflow run${outcome.name ? `: ${outcome.name}` : ""}`
+              : outcome.scope.startsWith("required:")
+                ? (outcome.name ?? "Required check")
+                : (outcome.name ?? outcome.scope);
+            const label = outcome.state === "passed" ? identity : `${identity} — ${outcome.state}`;
+            return [{ url, label }];
+          });
+        })(),
       })) ?? [],
 );
