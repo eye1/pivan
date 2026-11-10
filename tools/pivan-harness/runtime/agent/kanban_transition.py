@@ -32,7 +32,7 @@ PHASE_DEFAULTS = {
 # These presets change operational state, never the model-selected work stage.
 OPERATIONAL_PHASES = {"needs-operator", "runner-merge-pending", "ci-failed", "validation-failed", "blocked", "done"}
 TIMESTAMP_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})$")
-PR_URL_RE = re.compile(r"^https://github\.com/[^/]+/[^/]+/pull/(\d+)$")
+PR_URL_RE = re.compile(r"^https://github\.com/[^/\s?#]+/[^/\s?#]+/pull/([0-9]+)$")
 
 
 @dataclass(frozen=True)
@@ -310,8 +310,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--base-branch")
     parser.add_argument("--feature-branch")
     parser.add_argument("--deploy-target")
-    parser.add_argument("--pr-number", type=int)
-    parser.add_argument("--pr-url")
+    parser.add_argument("--pr-number", type=int, help="explicit positive PR identity; omitted scalar fields are preserved")
+    parser.add_argument("--pr-url", help="explicit canonical GitHub PR identity; must agree with --pr-number")
     parser.add_argument("--pr-state")
     parser.add_argument("--pr-ci")
     parser.add_argument("--pr-task-link")
@@ -337,16 +337,45 @@ def ensure_repository(metadata: dict[str, Any], name: str) -> dict[str, Any]:
     return repository
 
 
+def pull_request_identity(pull_request: dict[str, Any]) -> tuple[int, str | None]:
+    """Validate an incoming identity, without normalizing retained history."""
+    number, url = pull_request.get("number"), pull_request.get("url")
+    if number is not None and (type(number) is not int or number < 1):
+        raise SystemExit("pull-request identity number must be a positive integer")
+    url_match = PR_URL_RE.fullmatch(url) if isinstance(url, str) else None
+    if url is not None and (url_match is None or int(url_match.group(1)) < 1):
+        raise SystemExit("pull-request identity URL must be a canonical GitHub PR URL with a positive number")
+    url_number = int(url_match.group(1)) if url_match else None
+    if number is None and url_number is None:
+        raise SystemExit("pull-request identity required: supply --pr-number or --pr-url (number or url in JSON)")
+    if number is not None and url_number is not None and number != url_number:
+        raise SystemExit("conflicting pull-request identity: number does not agree with URL")
+    return number if number is not None else url_number, url
+
+
 def upsert_pull_request(repository: dict[str, Any], pull_request: dict[str, Any]) -> dict[str, Any]:
+    number, url = pull_request_identity(pull_request)
+    matches = []
     for index, existing in enumerate(repository["pullRequests"]):
-        if (pull_request["url"] and existing["url"] == pull_request["url"]) or (
-            pull_request["number"] and existing["number"] == pull_request["number"]
-        ):
-            merged = {**existing, **pull_request}
-            repository["pullRequests"][index] = merged
-            return merged
-    repository["pullRequests"].append(pull_request)
-    return pull_request
+        existing_url = existing.get("url")
+        url_match = PR_URL_RE.fullmatch(existing_url) if isinstance(existing_url, str) else None
+        if (existing.get("number") == number or (url is not None and existing_url == url)
+                or (url_match is not None and int(url_match.group(1)) == number)):
+            existing_number, _ = pull_request_identity(existing)
+            if existing_number != number or (url is not None and existing_url is not None and url != existing_url):
+                raise SystemExit("conflicting pull-request identity: supplied identity contradicts the existing PR")
+            matches.append(index)
+    if len(matches) > 1:
+        raise SystemExit("ambiguous pull-request identity: multiple matching PR records in the selected repository")
+    if matches:
+        index = matches[0]
+        merged = {**repository["pullRequests"][index], **pull_request}
+        repository["pullRequests"][index] = merged
+        return merged
+    # Scalar patches omit untouched fields; complete JSON retains explicit nulls.
+    complete = {**dict.fromkeys(("number", "url", "state", "ci", "taskLink")), **pull_request}
+    repository["pullRequests"].append(complete)
+    return complete
 
 
 def mark_runner_merge_pending_requests(metadata: dict[str, Any]) -> None:
@@ -483,10 +512,15 @@ def apply_transition(args, kanban_path, before_write=None, *, writer_state=None)
         # The supplied list explicitly replaces PR membership, but retained
         # identities keep their opaque fields, independent of list order.
         retained = {"pullRequests": list(current["pullRequests"])}
-        repository["pullRequests"] = [
-            upsert_pull_request(retained, incoming)
-            for incoming in repository["pullRequests"]
-        ]
+        replacement = []
+        seen = set()
+        for incoming in repository["pullRequests"]:
+            number, _ = pull_request_identity(incoming)
+            if number in seen:
+                raise SystemExit("ambiguous pull-request identity: duplicate PR in replacement repository list")
+            seen.add(number)
+            replacement.append(upsert_pull_request(retained, incoming))
+        repository["pullRequests"] = replacement
         current.update(repository)
 
     for field, value in (("baseBranch", args.base_branch), ("featureBranch", args.feature_branch), ("deployTarget", args.deploy_target)):
@@ -508,15 +542,13 @@ def apply_transition(args, kanban_path, before_write=None, *, writer_state=None)
         if args.deploy_target:
             target["deployTarget"] = args.deploy_target
         if scalar_pr_fields:
-            url_number = PR_URL_RE.fullmatch(args.pr_url or "")
-            number = args.pr_number if args.pr_number is not None else (int(url_number.group(1)) if url_number else None)
-            upsert_pull_request(target, normalize_pull_request({
-                "number": number,
-                "url": args.pr_url,
-                "state": args.pr_state,
-                "ci": args.pr_ci,
-                "taskLink": args.pr_task_link,
-            }))
+            patch = {key: value for key, value in (
+                ("number", args.pr_number), ("url", args.pr_url), ("state", args.pr_state),
+                ("ci", args.pr_ci), ("taskLink", args.pr_task_link),
+            ) if value is not None}
+            number, _ = pull_request_identity(patch)
+            patch.setdefault("number", number)  # Preserve supported URL-only derivation.
+            upsert_pull_request(target, patch)
 
     for raw in args.pull_request_json:
         value = parse_json_option(raw, "--pull-request-json")

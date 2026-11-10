@@ -649,6 +649,29 @@ remote-CI and finalization writes likewise retain unaffected objects. No read-si
 rewrite occurs; retired deadline omission and non-Kanban strict contracts remain.
 See [matching-participant and rollback limits](kanban-workflows.md#schema-v1-additive-compatibility-t1281).
 
+PR writes require an explicit positive `--pr-number` and/or canonical GitHub
+`--pr-url` (`https://github.com/<owner>/<repo>/pull/<number>`). Repository context
+alone, even with one saved PR, never supplies PR identity. Both identifiers must
+agree with each other and the selected repository's existing PR; conflicting or
+multiple matching records refuse before invalidation or any task/index write.
+Number-only and URL-only scalar updates are patches: omitted URL/state/CI/taskLink
+fields remain unchanged, and URL-only input derives the number. New identified PRs
+receive null defaults for omitted canonical fields. Scalar branch/PR flags require
+one `--repo` target or the sole saved repository; equal numbers in other repositories
+are independent. For example, `--repo pivan --pr-number 959 --pr-ci success` updates
+only that PR's CI without clearing its URL, state or task link; `--pr-ci success`
+alone refuses with an identity diagnostic.
+
+`--pull-request-json` still requires `repository` plus all canonical PR keys
+(`number`, `url`, `state`, `ci`, `taskLink`); explicit nulls retain complete-object
+meaning rather than scalar omission. `--repository-json` still requires a complete
+repository object and explicitly replaces PR membership/order (an empty list clears
+membership), retaining opaque fields for kept identities. Incoming PRs in both JSON
+paths require coherent identity; duplicate replacement identities refuse. Unrelated
+legacy identity-less records remain readable and untouched by identified scalar or
+PR-JSON updates, not auto-selected, migrated or globally invalidated. No new clear
+sentinel, schema or execution/provider authority is introduced.
+
 Both modes admit the selected workspace and refuse targets in another workspace
 (select the matching global `--workspace`). Existing input and complete candidate
 are checked by the canonical validator with the sibling checklist's lifecycle
