@@ -45,6 +45,7 @@ export function PiHarnessInputBar({
   autocompleteIdx,
   pendingImageAttachments = [],
   onInputChange,
+  onSelect,
   onKeyDown,
   onPaste,
   onSend,
@@ -61,6 +62,7 @@ export function PiHarnessInputBar({
   autocompleteIdx: number;
   pendingImageAttachments?: readonly PendingPiImageAttachment[];
   onInputChange: (value: string) => void;
+  onSelect?: React.ReactEventHandler<HTMLTextAreaElement>;
   onKeyDown: (event: React.KeyboardEvent<HTMLTextAreaElement>) => void;
   onPaste?: React.ClipboardEventHandler<HTMLTextAreaElement>;
   onSend: () => void;
@@ -130,6 +132,7 @@ export function PiHarnessInputBar({
           placeholder={!isConnected ? "Connecting..." : "Type a message for pi..."}
           value={inputText}
           onChange={(e) => onInputChange(e.target.value)}
+          onSelect={onSelect}
           onKeyDown={onKeyDown}
           onPaste={onPaste}
           disabled={!isConnected}

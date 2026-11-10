@@ -761,6 +761,37 @@ describe("PiSessionPanel", () => {
     expect(document.querySelectorAll(".pi-panel-inactive")).toHaveLength(1);
   });
 
+  it("restores independent draft selection ranges across session switches", async () => {
+    mockPiRpcStartSession.mockResolvedValueOnce(7).mockResolvedValueOnce(8);
+    renderPiSessionPanelWithDockToggle();
+    fireEvent.click(screen.getByTitle("New Pi Harness Session"));
+    const first = await waitForActivePiTextarea();
+    fireEvent.change(first, { target: { value: "first 😀\nmessage" } });
+    first.focus();
+    first.setSelectionRange(2, 8, "backward");
+    fireEvent.select(first);
+
+    fireEvent.click(screen.getByTitle("New Pi Harness Session"));
+    await waitFor(() => expect(screen.getAllByRole("tab")).toHaveLength(2));
+    const second = getActivePiTextarea();
+    fireEvent.change(second, { target: { value: "second message" } });
+    second.focus();
+    second.setSelectionRange(3, 3);
+    fireEvent.select(second);
+
+    fireEvent.click(screen.getAllByRole("tab")[0]);
+    expect(getActivePiTextarea().value).toBe("first 😀\nmessage");
+    expect([
+      getActivePiTextarea().selectionStart,
+      getActivePiTextarea().selectionEnd,
+      getActivePiTextarea().selectionDirection,
+    ]).toEqual([2, 8, "backward"]);
+    fireEvent.click(screen.getAllByRole("tab")[1]);
+    expect([getActivePiTextarea().selectionStart, getActivePiTextarea().selectionEnd]).toEqual([
+      3, 3,
+    ]);
+  });
+
   it("keeps drafts isolated by Pi session and clears them on send and close", async () => {
     mockPiRpcStartSession
       .mockResolvedValueOnce(7)

@@ -693,6 +693,58 @@ describe("PiHarnessPanel — scroll policy", () => {
     },
   );
 
+  it("restores a caret without stealing unrelated focus or overriding later edits", () => {
+    const store = createPanelStore({ sessionStatus: "idle", isRunning: false });
+    const panel = (active: boolean) => (
+      <>
+        <button>Other surface</button>
+        <PiHarnessPanel sessionId="s1" isActive={active} draftText="draft text" />
+      </>
+    );
+    const { rerender } = renderWithProviders(panel(true), { store });
+    const input = document.querySelector("textarea")!;
+    input.focus();
+    input.setSelectionRange(2, 2);
+    fireEvent.select(input);
+    rerender(panel(false));
+    const other = screen.getByRole("button", { name: "Other surface" });
+    other.focus();
+    rerender(panel(true));
+    const restored = document.querySelector("textarea")!;
+    expect(document.activeElement).toBe(other);
+    expect([restored.selectionStart, restored.selectionEnd]).toEqual([2, 2]);
+    restored.setSelectionRange(5, 5);
+    fireEvent.select(restored);
+    rerender(panel(true));
+    expect([restored.selectionStart, restored.selectionEnd]).toEqual([5, 5]);
+  });
+
+  it("clamps an inactive draft selection and forgets it after clearing", () => {
+    const store = createPanelStore({ sessionStatus: "idle", isRunning: false });
+    const panel = (active: boolean, draft: string) => (
+      <PiHarnessPanel sessionId="s1" isActive={active} draftText={draft} />
+    );
+    const { rerender } = renderWithProviders(panel(true, "long draft"), { store });
+    const input = document.querySelector("textarea")!;
+    input.focus();
+    input.setSelectionRange(4, 9, "backward");
+    fireEvent.select(input);
+    rerender(panel(false, "long draft"));
+    rerender(panel(false, "short"));
+    rerender(panel(true, "short"));
+    const restored = document.querySelector("textarea")!;
+    expect([restored.selectionStart, restored.selectionEnd, restored.selectionDirection]).toEqual([
+      4,
+      5,
+      "backward",
+    ]);
+    rerender(panel(false, "short"));
+    rerender(panel(false, ""));
+    rerender(panel(false, "new draft"));
+    rerender(panel(true, "new draft"));
+    expect(document.querySelector("textarea")!.selectionStart).toBe(0);
+  });
+
   it("observes replacement content and viewport after activation from zero-size layout", async () => {
     const observed = new Map<Element, ResizeObserverCallback>();
     const disconnected: Element[] = [];
