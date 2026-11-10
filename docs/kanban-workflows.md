@@ -32,11 +32,11 @@ helpers may retain old preset semantics until separately authorized adoption.
 
 The tracked tree is restored from pre-T1045 commit
 `9b7dab05288c1bb819c70aba09e0dd95fd39e6f6`, with enumerated safety, declaration,
-release-history and test-tool exceptions. After checklist/Kanban bookkeeping,
-explicitly declare or reaffirm lane, state and next action using the historical
-transition helper or the existing fields. Same-run running updates preserve an
-explicit lane; checklist percentage is not phase authority. The checklist verifier
-warns when a Kanban task has no complete lane/state/next-action declaration.
+release-history and test-tool exceptions. T1686 supersedes the former duplicated
+checklist declaration and warning: current operational lane, state and next action
+belong in existing Kanban metadata, while trace retains historical events and the
+checklist retains lifecycle and task work. Missing Kanban creates no fallback.
+Same-run running updates preserve an explicit lane; checklist percentage is not phase authority.
 
 Tasks use schema1. T1182 converted the selected workspace's 41 completed schema2/3
 records through a separately reviewed, reversible data PR, then removed T1140/T1176

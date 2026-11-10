@@ -143,6 +143,8 @@ def test_expansion_preserves_literal_provenance_canonical_metadata_and_controls(
     assert "task-source-setup" in checklist
     assert "No original task is invented or required" in checklist
     assert "resource disposal to the scheduler" in checklist
+    assert "Lane/state:" not in checklist and "Next action:" not in checklist
+    assert "Lane/state: Intake / Ready. Next action:" in text(packet, "trace.md")
     for name in ("plan.md", "tech-spec.md", "trace.md"):
         content = text(packet, name)
         literal = next(line[4:] for line in content.splitlines() if line.startswith("    {"))

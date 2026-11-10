@@ -140,6 +140,7 @@ describe("buildEpicAssistantPrompt", () => {
       expect(text).toContain("`🟡 Not started` in Intake until explicit operator Start");
       expect(text).toContain("reference PR is an artifact fact, not a lifecycle transition");
       expect(text).toContain("it is not the board's lane writer");
+      expect(text).toContain("Checklist Notes must not duplicate current operational state");
       expect(text).toContain("Metadata-free creation is valid");
       expect(text).toContain("including zero cost; that is not Start");
       expect(text).toContain("must preserve genuinely active tasks");

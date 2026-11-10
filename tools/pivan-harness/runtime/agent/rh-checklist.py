@@ -254,7 +254,7 @@ def item_operation(operation: str, path: Path, selectors: list[str]) -> None:
             result = "changed" if item.state == " " else "already-done"
             print(f"{item.address} {result}: {item.text}")
         print("Checking items does not authorize Done or replace checklist verification, "
-              "trace/lane declarations, or the task-state sweep.")
+              "trace history, Kanban bookkeeping, or the task-state sweep.")
 
 
 def main():
@@ -305,13 +305,6 @@ def main():
         sys.exit(1)
 
     print("✅ valid")
-    if (path.parent / "kanban.json").is_file() and not (
-        re.search(r"Lane/state:\s*\S", content, re.IGNORECASE)
-        and re.search(r"Next action:\s*\S", content, re.IGNORECASE)
-    ):
-        print("WARNING: Declare or reaffirm Lane/state: <lane> / <state> and "
-              "Next action: <action> whenever updating checklist.md or kanban.json.",
-              file=sys.stderr)
     checked, total = summarize_phase_leaves(content)
     percent = derived_progress_percent(content)
     print(f"Checklist completion: {checked}/{total} "

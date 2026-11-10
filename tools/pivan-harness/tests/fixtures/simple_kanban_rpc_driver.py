@@ -86,13 +86,12 @@ def run():
 
     def declare(phase, action):
         checklist = task / "checklist.md"
-        text = checklist.read_text().split("## Notes")[0].replace("🟡 Not started", "🟡 In progress")
+        text = checklist.read_text().replace("🟡 Not started", "🟡 In progress")
         result = subprocess.run([sys.executable, str(REPO / "scripts/kanban_session_transition.py"), str(task), "--phase", phase, "--next-action", action, "--evidence", "Disposable source fixture; no provider or production action."], capture_output=True, text=True, timeout=30)
         append(root / "helpers.jsonl", {"argv": ["transition", phase], "code": result.returncode, "stdout": result.stdout, "stderr": result.stderr})
         if result.returncode:
             raise RuntimeError("Fixture transition failed")
-        declared = json.loads((task / "kanban.json").read_text())
-        checklist.write_text(text + f"## Notes\n\nLane/state: {declared['currentLane']} / {declared['substate']}. Next action: {action}\n")
+        checklist.write_text(text)
         helper("checklist", "verify", str(checklist))
 
     def execute(message):

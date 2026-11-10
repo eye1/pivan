@@ -84,7 +84,8 @@ describe("dispatcher stage hierarchy and controls", () => {
     expect(uiRoute).toContain("Keep non-UI work unchanged");
     expect(bundled).not.toContain("product-overview.md#ui-design-and-copy");
     expect(stage(bundled, 1)).toContain("pivan-harness task-source-setup");
-    expect(stage(bundled, 1)).toContain("Lane/state:");
+    expect(stage(bundled, 1)).toContain("exclusively in existing kanban.json");
+    expect(stage(bundled, 1)).not.toContain("in checklist Notes and trace");
     expect(stage(bundled, 1)).toContain("schema-v1 repository records");
     expect(stage(bundled, 2)).toContain("delivery gates, not automatic stops");
     expect(stage(bundled, 2)).toContain("one same-content retry");

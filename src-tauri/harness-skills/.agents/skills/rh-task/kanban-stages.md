@@ -38,9 +38,9 @@ transition tokens intact; do not migrate historical tasks.
 ## Persist deliberately
 
 Read current checklist/spec/latest trace and saved controls/ownership/Stop/Pause.
-Declare `Lane/state: <stage> / <state>. Next action: <action>` in checklist Notes
-and trace whenever updating checklist/Kanban. Use `pivan-harness kanban-transition`
-for an existing record; do not invent a second workflow or per-command ceremony.
+Keep current stage, state and next action in existing Kanban metadata, using
+`pivan-harness kanban-transition`; trace may record historical transitions. Do not
+duplicate operational declarations in checklist Notes or invent a second workflow.
 
 With matching source/runtime, intentional stage presets are `--phase implementation`
 (`Coding`), `--phase validation` (`QA`) and `--phase delivery` (`Review/PR`). Legacy
