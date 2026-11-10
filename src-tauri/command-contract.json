@@ -30,7 +30,7 @@
   "pi_auth_logout": ["app", "provider_id"],
   "list_task_screenshots": ["workspace_root", "task_path"],
   "read_task_screenshot": ["workspace_root", "task_path", "name", "version"],
-  "read_workspace_directory": ["path"],
+  "read_workspace_directory": ["path", "physical_only"],
   "workspace_directory_missing": ["workspace_root", "path"],
   "source_browser": ["request"],
   "source_worktree": ["request"],
