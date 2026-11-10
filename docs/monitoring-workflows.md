@@ -181,7 +181,12 @@ below. There is no public root-version migration or task-packet backfill.
 `MonitorCatalog` privately amortizes equivalent observation-local no-CI trust:
 canonical tasks still bind separately; shared selected-primary/main/root/HEAD,
 clean catalog status, bounded committed blob identity/content and final real
-change detection are read once per shared view. Failed reads are not repeated per
+change detection are read once per shared view. Each initial/final proof obtains
+exact Git root, full HEAD commit and full symbolic main ref in one ordered
+`rev-parse` process, rather than three. Both fresh proofs still run; clean status,
+bounded committed-blob preflight/content and final HEAD/content equality remain
+independent requirements. This removes four Git startups per catalog-bearing
+observation without caching trust across observations. Failed reads are not repeated per
 reference. Untrusted local hints can only decline omission. No stat-only or
 cross-observation authority cache exists; independent `repo_ci_expectations.Snapshot`
 merge/Repair admission is unchanged.

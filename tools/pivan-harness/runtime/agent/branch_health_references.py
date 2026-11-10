@@ -263,10 +263,14 @@ class MonitorCatalog:
         root = self.workspace
         require((root / '.git').is_dir() and not (root / '.git').is_symlink()
                 and root.resolve(strict=True) == root, 'monitor catalog needs exact primary workspace')
-        require(Path(git(root, 'rev-parse', '--show-toplevel', deadline=self.deadline)).resolve() == root
-                and git(root, 'symbolic-ref', '--quiet', 'HEAD', deadline=self.deadline) == 'refs/heads/main',
+        # rev-parse applies output options in argument order: root, full commit,
+        # then full symbolic ref. Keep this fresh on both initial and final reads.
+        identity = git(root, 'rev-parse', '--show-toplevel', 'HEAD', '--symbolic-full-name', 'HEAD',
+                       deadline=self.deadline).splitlines()
+        require(len(identity) == 3 and Path(identity[0]).resolve() == root
+                and re.fullmatch('[a-f0-9]{40}', identity[1]) and identity[2] == 'refs/heads/main',
                 'monitor catalog primary must be on main')
-        head = git(root, 'rev-parse', 'HEAD', deadline=self.deadline)
+        head = identity[1]
         require(len(self.paths) <= 100 and all('\n' not in path and (root / path).resolve(strict=True) == root / path
                     for path in self.paths), 'monitor catalog path identity unavailable')
         require(not git(root, 'status', '--porcelain', '--', *self.paths, deadline=self.deadline),
