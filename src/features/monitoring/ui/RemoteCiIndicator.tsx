@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { describeRemoteCiIndicator } from "../domain/remoteCiIndicator";
 import { remoteCiAge } from "../domain/remoteCiFreshness";
 import type { RemoteCiMonitorSnapshot } from "../../../shared/monitoring";
@@ -25,16 +25,21 @@ export function RemoteCiIndicator({
   onRepair?: RemoteCiRepairHandler;
 }) {
   const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 30_000);
-    return () => clearInterval(timer);
-  }, [snapshot?.workspaceRoot]);
   const view = describeRemoteCiIndicator({
     snapshot,
     inFlight,
     lastError,
     time: { now, parse: Date.parse },
   });
+  const needsClock = view.visible || view.timeDependent;
+  useLayoutEffect(() => {
+    if (!needsClock) return;
+    // Synchronize the external wall clock before painting newly visible facts;
+    // the last hidden clock value must not hide a fresh valid check timestamp.
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, [needsClock, snapshot, lastError]);
   if (!view.visible) return null;
   return (
     <CopyableStatusTooltip

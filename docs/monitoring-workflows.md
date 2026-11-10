@@ -11,7 +11,7 @@ repair worker or CI-driven Git sync.
 | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Durable remote facts       | `tools/pivan-harness/runtime/agent/branch_health_store.py`: selected-workspace Git-private atomic state, short persistence lock, generation checks and independent single-flight observation |
 | Provider evidence          | `branch_health_provider.py` and private `branch_health_transport.py`: bounded fresh GitHub repository/protection/tip/workflow/run/attempt/job acquisition                                    |
-| Enrollment/reduction       | `branch_health.py` / `branch_health_latest.py`: canonical repositories, fair latest reporting and retained legacy/frozen facts                                                                     |
+| Enrollment/reduction       | `branch_health.py` / `branch_health_latest.py`: canonical repositories, fair latest reporting and retained legacy/frozen facts                                                               |
 | Routine portable entry     | `rh-kanban-remote-ci.py` registration and `observe_workspace_result`; app operation `remote-ci.observe` is observation-only                                                                  |
 | Native projection/lifetime | Domain/application remote CI plus `src-tauri/src/remote_ci_ops`: validate versioned facts, retain the existing scheduler, no executor/notification callback                                  |
 | Remote frontend lifetime   | `features/monitoring/application/remoteMonitor.ts`, hooks/state: selected workspace root, subscribe before start, reject late/foreign snapshots                                              |
@@ -275,8 +275,13 @@ Escape/Close, safe links and Copy success/failure semantics remain at their exis
 owners. A failed observation retains actual last-check time, never substitutes attempt,
 discovery or poll time. Folded rows use the oldest valid contributing check; any absent,
 invalid or future contribution makes that field absent. A local 30-second clock advances
-relative age without rewriting evidence; accessible exact time and complete Copy agree.
-Workspace switch/unmount disposes the timer and clears foreign facts.
+relative age while the widget is visible without rewriting evidence; accessible exact time
+and complete Copy agree. Stable healthy/pending/empty hidden states have no idle clock or
+clock-driven validation/report serialization. Unknown eligibility with last-good terminal
+references retains periodic reevaluation for the 72-hour window, future dates and clock
+rollback. Snapshot/error updates still project immediately using current time; no unchecked
+summary shortcut or persistent projection cache is used. Workspace switch/unmount disposes
+the timer and clears foreign facts.
 
 New task activity may still enroll a delivered-PR/requested-revision context, but
 T1678 explicitly stops new automatic finite certification. Normal polling does not
