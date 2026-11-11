@@ -189,6 +189,7 @@ Built-in entry points:
   docs                       List, show or locate packaged offline reference documents.
   doctor                     Report harness, runtime and workspace readiness.
   git-record <operation-id>  Read one canonical managed Git operation snapshot.
+  git-index-lock             Inspect or explicitly confirm exact-target lock recovery.
 
 {commands}
 
@@ -290,6 +291,9 @@ def main(argv: list[str] | None = None) -> int:
         # A separate public adapter, not a route through COMMANDS or `run`.
         import app_interface
         return app_interface.main(args, version())
+    if command == "git-index-lock":
+        import git_index_lock
+        return git_index_lock.main(args, dict(os.environ))
     if command == "git-record":
         if args in (["--help"], ["-h"]):
             print(f"Usage: {CLI_NAME} [--workspace PATH] git-record <32-hex-operation-id>")

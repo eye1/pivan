@@ -99,6 +99,9 @@ fn output(command: &mut Command) -> Result<Vec<u8>, String> {
 fn git(root: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
     output(
         crate::managed_git_tools::command("git")
+            // Every command in this comparison owner is read-only. Optional
+            // locks alone do not guard diff's refresh_index_quietly path.
+            .args(["-c", "diff.autoRefreshIndex=false"])
             .arg("-C")
             .arg(root)
             .args(args),
@@ -901,6 +904,42 @@ mod tests {
             .branch_error
             .unwrap()
             .contains("ambiguous"));
+    }
+    #[test]
+    fn stale_stat_diff_preserves_physical_index_and_intentional_writes() {
+        use std::os::unix::fs::MetadataExt;
+        let dir = fixture();
+        let root = dir.path();
+        run(root, &["config", "diff.autoRefreshIndex", "true"]);
+        let index = root.join(".git/index");
+        let before = snapshot(root);
+        let metadata = std::fs::metadata(&index).unwrap();
+        let file = std::fs::File::open(root.join("file.txt")).unwrap();
+        let stale = file.metadata().unwrap().modified().unwrap() - Duration::from_secs(2);
+        file.set_times(std::fs::FileTimes::new().set_modified(stale))
+            .unwrap();
+        assert!(git(root, &["diff", "--", "file.txt"]).unwrap().is_empty());
+        let after = std::fs::metadata(&index).unwrap();
+        assert_eq!(
+            (metadata.ino(), metadata.mtime(), metadata.mtime_nsec()),
+            (after.ino(), after.mtime(), after.mtime_nsec())
+        );
+        assert_eq!(before, snapshot(root));
+        std::fs::write(root.join("file.txt"), "intentional\n").unwrap();
+        run(root, &["add", "file.txt"]);
+        assert_ne!(before.2, std::fs::read(&index).unwrap());
+        std::fs::write(root.join(".git/index.lock"), "held").unwrap();
+        let refused = crate::managed_git_tools::command("git")
+            .arg("-C")
+            .arg(root)
+            .args(["add", "file.txt"])
+            .output()
+            .unwrap();
+        assert!(!refused.status.success());
+        assert_eq!(
+            std::fs::read(root.join(".git/index.lock")).unwrap(),
+            b"held"
+        );
     }
     #[test]
     fn comparison_topology_staging_cache_and_nonmutation_story() {

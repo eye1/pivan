@@ -400,7 +400,10 @@ class OperationStore:
                 record = self._read(operation_id)
                 if time.time() - record["updatedAt"] > RECORD_AGE:
                     return diagnostic_failure("expired")
-                return {"availability": "available", "store": str(self.path), "record": record}
+                terminal = record["lifecycle"] in ("exited", "spawn-failed", "helper-ended", "helper-refused")
+                return {"availability": "available", "store": str(self.path), "record": record,
+                        "observation": {"terminalOutcome": "observed" if terminal else "unobserved",
+                                        "processActivity": "not-assessed"}}
         except FileNotFoundError:
             return diagnostic_failure("missing-or-expired")
         except (OSError, ValueError, KeyError, TypeError, RecordingUnavailable) as error:
@@ -1103,8 +1106,15 @@ def helper_git_environment(env: dict, *, private_index=False) -> dict:
     interval = _helper_interval.get()
     if interval is not None:
         env = dict(env)
-        env.pop("PIVAN_TASK_PATH", None)
+        for key in ("PIVAN_TASK_PATH", "PIVAN_GIT_DIAGNOSTIC_SESSION", "PIVAN_GIT_DIAGNOSTIC_CALL",
+                    "PIVAN_LOG_ORIGIN_SESSION", "PIVAN_LOG_ORIGIN_CALL", "PIVAN_GIT_PARENT_OPERATION",
+                    "PIVAN_LOG_ORIGIN_RECEIPT", "PIVAN_LOG_ORIGIN_INVOCATION", "PIVAN_LOG_OWNER_WORKSPACE"):
+            env.pop(key, None)
         context = operation_context(interval.env)
+        for field, key in (("sessionId", "PIVAN_GIT_DIAGNOSTIC_SESSION"),
+                           ("toolCallId", "PIVAN_GIT_DIAGNOSTIC_CALL")):
+            if field in context:
+                env[key] = context[field]
         if "taskPath" in context:
             env["PIVAN_TASK_PATH"] = context["taskPath"]
         if private_index:

@@ -182,7 +182,7 @@ class SmokeLaunchTests(unittest.TestCase):
     def source_package(self):
         package = self.repo / 'tools/pivan-harness'
         (package / 'runtime').mkdir(parents=True)
-        for name in ('managed_tools.py', 'runtime_context.py', 'app_interface.py'):
+        for name in ('managed_tools.py', 'runtime_context.py', 'app_interface.py', 'git_index_lock.py'):
             (package / name).write_text('# source package fixture\n')
         cli = package / 'cli.py'
         cli.write_text('''import json, sys

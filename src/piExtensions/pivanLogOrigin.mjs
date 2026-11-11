@@ -32,6 +32,7 @@ function freshDiagnosticEnvironment(env) {
   for (const name of [
     "PIVAN_GIT_DIAGNOSTIC_SESSION",
     "PIVAN_GIT_DIAGNOSTIC_CALL",
+    "PIVAN_GIT_PARENT_OPERATION",
     "PIVAN_LOG_ORIGIN_SESSION",
     "PIVAN_LOG_ORIGIN_CALL",
     "PIVAN_LOG_ORIGIN_RECEIPT",

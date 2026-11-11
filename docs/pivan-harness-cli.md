@@ -780,8 +780,11 @@ pivan-harness --workspace /exact/selected/workspace git-record <32-hex-operation
 pivan-harness --workspace /exact/selected/workspace doctor --json
 ```
 
-`git-record` returns JSON `{availability: "available", store, record}` and exit 0,
-or `{availability: "unavailable", reason}` and exit 1 for missing/expired/unsafe/
+`git-record` returns JSON `{availability: "available", store, record, observation}` and exit 0.
+The additive `observation.terminalOutcome` is `observed` or `unobserved` from the saved
+lifecycle, and `processActivity` is always `not-assessed`: a running snapshot does not
+assert current liveness. Existing schema-v1 snapshots remain unchanged. Lookup returns
+`{availability: "unavailable", reason}` and exit 1 for missing/expired/unsafe/
 corrupt/unsupported records. Invalid IDs are rejected before lookup; reads create
 nothing. Failure responses add a finite `category` and static `recovery` guidance
 without raw exception text: `routing-unavailable`, `unsafe-storage`,
@@ -1037,8 +1040,12 @@ schema-v1 contract; missing/pruned/unwritten records never mean no effect.
 
 Managed Git retains argument boundaries, cwd, inherited streams and process
 group. The requested CLI/Pi child now defaults **unset** `GIT_OPTIONAL_LOCKS` to
-`0`, not merely its internal identity probes. This suppresses optional index
+`0`, not merely its internal identity probes. This suppresses Git's optional-lock-aware
 refreshes even for mixed/unknown commands without claiming they are read-only.
+Git 2.55.0's worktree `diff` refresh path does **not** consult optional locks. Native
+read-only comparison and working-diff safety queries additionally pass
+`-c diff.autoRefreshIndex=false` before the command. Arbitrary agent/user Git argv
+is not rewritten; callers needing a non-refreshing diff should use that scoped option.
 Required locks/writes (including add/commit) are unchanged and held required
 locks still refuse normally; no lock is deleted. Explicit environment values
 (including `1`, `0` or invalid values) retain Git's semantics, and explicit Git
@@ -1102,6 +1109,55 @@ not repeated. Disposable tests now prove the Pi context gap, optional-refresh
 policy and finite terminal recovery mechanisms; they cannot recover the original
 argv/environment or explain that historical lock. Original attribution remains
 unresolved; no historical record is rewritten.
+
+## Explicit index-lock inspection and recovery (T1706)
+
+Passive background snapshots, `git-record` and doctor never delete locks. The
+separate supported CLI first inspects an exact physical checkout:
+
+```bash
+pivan-harness git-index-lock inspect --checkout /exact/physical/checkout
+# Read target, evidence, expectedEffect and limitations before confirming.
+pivan-harness git-index-lock recover --checkout /exact/physical/checkout \
+  --expect '<fresh confirmation from inspect>' --confirm-remove-lock
+```
+
+Inspection is read-only and allocates no confirmation store. Its short-lived
+confirmation (60 seconds) binds checkout, Git/common directory, active physical
+index, parent and lock device/inode/type/ownership/metadata. Linked worktrees and
+in-root alternate indexes use Git's actual routing, including physical index
+aliases; exotic external indexes and symlink checkout roots refuse. A missing
+index may be observed; unsafe existing indexes/locks (symlink/nonregular/hardlink,
+foreign ownership or group/world-write) refuse. Lock age/size/content and absent
+records never establish staleness. Task Start or past incident consent is not
+confirmation for a current real checkout.
+
+Recovery joins the existing common-directory managed creation-mutation flock
+(nonblocking; its standard admission file may be created), re-resolves routing,
+collects bounded current macOS exact-path `lsof` and process-name evidence, then
+rechecks target/routing/index/lock identities immediately before descriptor-relative
+unlink. Any current Git process conservatively prevents eligibility, even if it
+might belong to another checkout; any holder, unknown/denied/timed-out/oversized
+inspection, replaced object or stale confirmation refuses. Linux/other platforms
+currently refuse recovery; real macOS evidence is required, not a simulated pass.
+Inspection can still report actual absence without running a holder probe.
+
+**Residual race limit:** these are current observations, not historical creator
+proof or an atomic compare-and-unlink operation. Unmanaged writers do not honor
+the managed flock; a replacement after the final identity check can race unlink.
+Do not confirm while uncontrolled writers might be active. Confirmation explicitly
+accepts this disclosed bounded observation limit, not permission to kill processes,
+ignore unavailable evidence or remove an unknown/live lock.
+
+JSON distinguishes `present`, `already-absent` (no mutation), `removed`, `refused`
+and `partial`. It reports the target, evidence/time, limitations, mutation and reason;
+recovery also reports independent canonical recording health. An uncertain unlink
+is `unlink-outcome-unknown`, never rollback or invented success. Post-unlink arrival,
+index change or failed postcondition yields partial, with no second deletion. A
+recording-health failure is not an undo of the filesystem effect. Output/exit state
+is not Git synchronization: there is no automatic retry, sync, reset, stash, process
+termination or change to old records. Reinspect before a new independently confirmed
+attempt. Source delivery does not install/update the running app or CLI.
 
 ## Canonical package layout
 
@@ -1413,13 +1469,24 @@ outcomes; producer exceptions remain nonzero.
 
 ## Trace append
 
-`pivan-harness trace append <trace-path> [--note <text>] (--bullet <text>... | --body-file <path>)` appends one canonical entry to an existing `trace.md` inside the selected workspace. The heading uses the machine's current local minute (`### YYYY-MM-DD HH:MM`) and includes ` — <note>` only for a supplied nonempty single-line note.
+`pivan-harness trace append <trace-path> [--note <text>] (--bullet <text>... | --body-file <path> | --stdin)` appends one canonical entry to an existing `trace.md` inside the selected workspace. The heading uses the machine's current local minute (`### YYYY-MM-DD HH:MM`) and includes ` — <note>` only for a supplied nonempty single-line note.
 
 Cockpit Trace and editor trace preview recognize both named and timestamp-only headings as separate entries and render them newest-first (later source entry first for equal timestamps). Date-looking headings in fenced code examples remain markdown content; presentation never rewrites the trace.
 
-Use repeated `--bullet` values for simple single-line text. For Markdown containing backticks, shell variables, pipes, or other shell-sensitive text, prefer a UTF-8 `--body-file`; every nonblank line in that file must already be a nonempty canonical `- ` bullet. The two body modes are mutually exclusive.
+Use repeated `--bullet` values for simple single-line text. Prefer explicit `--stdin` with a single-quoted heredoc for rich Markdown, without an intermediate narrative file:
 
-The helper validates only the target and new entry. It preserves existing bytes, does not parse or repair historical content, and appends the actual current local minute even when an older clock value follows a later historical timestamp. Invalid paths, notes, modes, bullets, or body-file lines fail without mutation. Workspace agent guidance must adopt this command only after a normal Pivan release containing it is published and installed.
+```bash
+pivan-harness trace append "$PIVAN_TASK_PATH/trace.md" --stdin <<'TRACE_BODY'
+- Reviewed `symbol`, literal $HOME and $(not-a-command), quotes ' " and a | b.
+- Result: conclusions live in task/PR files; supporting raw artifacts stay in scratch.
+TRACE_BODY
+```
+
+Exactly one of the three modes is required. `--stdin` reads the complete stream until EOF and decodes UTF-8 independently of locale; no other mode reads stdin. Both stdin and UTF-8 `--body-file` require each nonblank line to be a nonempty canonical `- ` bullet. Blank lines are ignored, CRLF is normalized like file input, and accepted bullet content is preserved. Repeated bullets and existing body-file callers remain supported.
+
+The helper validates only the target and new entry. It preserves existing bytes, does not parse or repair historical content, and appends the actual current local minute even when an older clock value follows a later historical timestamp. Invalid paths, notes, modes, bullets, body lines, UTF-8 or input-read failures reject before append, with no partial entry from a malformed later line. No shell evaluation or automatic scratch-file fallback occurs.
+
+Workspace guidance must use `--stdin` only after compatible runtime/guidance adoption: installed `trace append --help` must expose it. Source/copied-package proof is not installed readiness and grants no install/restart. Older helpers retain safely quoted bullet/file transport; never patch installed bytes or rewrite historical packets to adopt this preference. Necessary legacy transport is not a new evidence report.
 
 ## Draft terminal evidence declarations
 

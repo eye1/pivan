@@ -165,6 +165,11 @@ fn native_recording_preserves_streams_context_and_one_record_per_actual_child() 
     let _call = EnvVarGuard::set("PIVAN_GIT_DIAGNOSTIC_CALL", "inherited|call");
     let _legacy_session = EnvVarGuard::set("PIVAN_LOG_ORIGIN_SESSION", "inherited-session");
     let _legacy_call = EnvVarGuard::set("PIVAN_LOG_ORIGIN_CALL", "inherited|call");
+    let _parent = EnvVarGuard::set(
+        "PIVAN_GIT_PARENT_OPERATION",
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    );
+    let _receipt = EnvVarGuard::set("PIVAN_LOG_ORIGIN_RECEIPT", "foreign-capability");
     let _isolation = crate::test_support::IsolatedWorkspaceRootGuard::set(&root, &root);
     fs::create_dir_all(root.join("epics/E0001-test/T0001-test")).unwrap();
     fs::create_dir_all(root.join(".agents/skills")).unwrap();
@@ -176,6 +181,16 @@ fn native_recording_preserves_streams_context_and_one_record_per_actual_child() 
     fs::set_permissions(&namespace, fs::Permissions::from_mode(0o755)).unwrap();
     fs::write(namespace.join("local-ci-history/sentinel"), b"history").unwrap();
     executable(&root.join("bin/git"), "if [ \"$1\" = --version ]; then echo 'git version 2.55.0'; elif [ \"$1\" = stream ]; then /bin/cat; elif [ \"$1\" = child ]; then git leaf; elif [ \"$1\" = fail ]; then echo 'fixture failure' >&2; exit 7; else echo leaf; fi");
+    for key in ["PIVAN_GIT_PARENT_OPERATION", "PIVAN_LOG_ORIGIN_RECEIPT"] {
+        assert_eq!(
+            command("git")
+                .get_envs()
+                .find(|(name, _)| *name == key)
+                .unwrap()
+                .1,
+            None
+        );
+    }
     let mut child = command("git")
         .arg("stream")
         .current_dir(&root)
@@ -246,6 +261,10 @@ fn native_recording_preserves_streams_context_and_one_record_per_actual_child() 
         1
     );
     assert!(records.iter().all(|record| record["lifecycle"] == "exited"));
+    assert!(records
+        .iter()
+        .filter(|record| record["producer"] == "native")
+        .all(|record| record["parentOperationId"].is_null()));
     assert!(records
         .iter()
         .all(|record| record["context"].get("taskPath").is_none()

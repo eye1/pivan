@@ -546,7 +546,7 @@ def test_top_level_help_needs_no_workspace_or_operational_helpers(tmp_path: Path
             for line in output.splitlines() if re.match(r"^  [a-z][a-z-]*\s{2,}", line)]
     operational_rows = [(name, summary) for name, summary in rows if name in commands]
     assert operational_rows == [(name, summary) for _, entries in groups for name, summary in entries]
-    assert {name for name, _ in rows} == set(commands) | {"docs", "doctor", "app", "run"}
+    assert {name for name, _ in rows} == set(commands) | {"docs", "doctor", "app", "run", "git-index-lock"}
     for builtin in ("help, -h, --help", "version, -V, --version", "docs", "doctor", "app", "run"):
         assert builtin in output
     assert "Machine-facing JSON" in output
@@ -734,6 +734,42 @@ def test_copied_package_dispatches_trace_append_without_source_checkout(tmp_path
 
     assert result.returncode == 0, result.stderr
     assert "- installed-style append\n" in trace.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("copied_package", [False, True])
+def test_trace_stdin_dispatch_is_literal_file_free_and_atomic(tmp_path: Path, copied_package: bool):
+    package = PACKAGE
+    if copied_package:
+        package = tmp_path / "installed" / "pivan-harness"
+        shutil.copytree(PACKAGE, package, ignore=shutil.ignore_patterns("tests", "__pycache__", ".pytest_cache"))
+    ws = workspace(tmp_path / "workspace")
+    trace = ws / "epics" / "E0001-test" / "T0001-test" / "trace.md"
+    trace.parent.mkdir(parents=True)
+    history = b"# Trace\nold unstructured bytes"
+    trace.write_bytes(history)
+    before = set(ws.rglob("*"))
+    payload = "- `literal` $HOME $(touch must-not-exist) ' \" a | b — café\n\n- result\n"
+    env = {**os.environ, "PYTHONIOENCODING": "ascii", "PYTHONUTF8": "0"}
+
+    def invoke(body):
+        return subprocess.run(
+            [sys.executable, str(package / "cli.py"), "--workspace", str(ws),
+             "trace", "append", str(trace), "--stdin"],
+            cwd=ws, env=env, input=body, capture_output=True,
+        )
+
+    result = invoke(payload.encode("utf-8"))
+    assert result.returncode == 0, result.stderr
+    actual = trace.read_bytes()
+    assert actual.startswith(history + b"\n\n### ")
+    assert actual.endswith(("\n\n" + payload.replace("\n\n", "\n")).encode("utf-8"))
+    assert set(ws.rglob("*")) == before
+    for invalid in (b"- first valid\ninvalid later\n", b"- invalid \xff\n"):
+        result = invoke(invalid)
+        assert result.returncode == 1
+        assert b"pivan-harness trace:" in result.stderr and b"Traceback" not in result.stderr
+        assert trace.read_bytes() == actual
+        assert set(ws.rglob("*")) == before
 
 
 def test_generic_task_worktree_dispatch_uses_app_owned_root(tmp_path: Path):
