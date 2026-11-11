@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Provider } from "react-redux";
-import { createTestStore, makeWorkspaceSummary } from "./factories";
+import { createTestStore, makeKanbanMetadata, makeWorkspaceSummary } from "./factories";
+import { TaskCockpitTabs } from "../features/cockpit/ui/TaskCockpitShell";
+import { taskComparisonBadge } from "../features/git/domain/taskGitState";
 import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 import { TaskCockpitGitStateTab } from "../features/cockpit/ui/TaskCockpitGitStateTab";
 import { useTaskComparisons } from "../features/git/hooks/useTaskGitInventory";
@@ -108,22 +110,75 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+const badgeMetadata = makeKanbanMetadata({
+  repositories: [
+    {
+      name: "o/r",
+      baseBranch: "main",
+      featureBranch: "feature",
+      deployTarget: null,
+      pullRequests: [],
+    },
+  ],
+});
+
 function BadgeLifetimeHarness({ visible }: { visible: boolean }) {
   const roots = [{ root: "/repo", base: "main" }];
   const comparison = useTaskComparisons("/task", roots, true, visible);
   return (
-    <TaskCockpitGitStateTab
-      taskPath="/task"
-      roots={roots}
-      active={visible}
-      comparison={comparison}
-      view={{ status: "clean", changedFileCount: 0, repos: [], repoLabels: ["o/r"] }}
-      onRevealFile={() => {}}
-    />
+    <>
+      <TaskCockpitTabs
+        activeTab={visible ? "git" : "general"}
+        hasAssignedTask
+        hasReadableTechSpec={false}
+        diffBadgeCount={4}
+        gitBadgeCount={taskComparisonBadge(badgeMetadata, roots, comparison.context, false)}
+        frictionBadgeCount={0}
+        smokeBadgeCount={0}
+        checklistProgress={null}
+        onSelectTab={() => {}}
+      />
+      <TaskCockpitGitStateTab
+        taskPath="/task"
+        roots={roots}
+        active={visible}
+        comparison={comparison}
+        view={{ status: "clean", changedFileCount: 0, repos: [], repoLabels: ["o/r"] }}
+        onRevealFile={() => {}}
+      />
+    </>
   );
 }
 
 describe("task comparison acquisition and presentation", () => {
+  it("projects connected partial and retained observations into the rail while metadata stays live", async () => {
+    vi.mocked(observeGitComparison).mockResolvedValue(
+      observation({ target: null, branchEntries: [], branchError: "Provider unavailable" }),
+    );
+    const store = createTestStore();
+    const element = (visible: boolean) => (
+      <Provider store={store}>
+        <BadgeLifetimeHarness visible={visible} />
+      </Provider>
+    );
+    const { rerender } = render(element(false));
+    const git = await screen.findByRole("button", { name: "Git 1+" });
+    expect(git.textContent).toBe("🌿Git1+");
+    expect(readGitComparisonFile).not.toHaveBeenCalled();
+    vi.mocked(observeGitComparison).mockResolvedValue(observation());
+    act(() => store.dispatch(comparisonInvalidated("/repo/same.txt")));
+    await screen.findByRole("button", { name: "Git 2" });
+    expect(readGitComparisonFile).not.toHaveBeenCalled();
+    rerender(element(true));
+    await screen.findByRole("heading", { name: "Committed (1)" });
+    vi.mocked(observeGitComparison).mockRejectedValueOnce(new Error("offline"));
+    fireEvent.click(screen.getByRole("button", { name: "Refresh Git" }));
+    await screen.findByText(/Last-known \/ incomplete:.*offline/);
+    expect(await screen.findByRole("button", { name: "Git 2+" })).toBe(git);
+    expect(git.textContent).toBe("🌿Git2+");
+    expect(screen.getByRole("button", { name: "Diff4" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Refresh Git" })).toBeTruthy();
+  });
   it("keeps metadata live without selected-content reads while hidden and revalidates on return", async () => {
     vi.mocked(observeGitComparison).mockResolvedValue(observation());
     const store = createTestStore();

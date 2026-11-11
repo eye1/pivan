@@ -653,7 +653,7 @@ describe("TaskCockpitPane — smoke", () => {
     expect(debugTab.querySelector('[aria-hidden="true"]')).toHaveTextContent("🔍");
     expect(screen.queryByRole("button", { name: "AI Trace" })).toBeNull();
     expect(screen.getByRole("button", { name: /Details/i })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Git" }).textContent).toBe("🌿");
+    expect(screen.getByRole("button", { name: "Git" }).textContent).toBe("🌿Git");
     expect(cockpitTabLabels()).toEqual([
       "Session",
       "Indicators",
@@ -663,7 +663,7 @@ describe("TaskCockpitPane — smoke", () => {
       "Friction",
       "Smoke",
       "Diff",
-      "",
+      "Git",
       "Debug",
       "Details",
     ]);
@@ -755,7 +755,7 @@ describe("TaskCockpitPane — smoke", () => {
       });
 
       const gitTab = screen.getByRole("button", { name: /^Git/ });
-      await waitFor(() => expect(gitTab).toHaveTextContent(`🌿${rootCount * 2}`));
+      await waitFor(() => expect(gitTab).toHaveTextContent(`🌿Git${rootCount * 2}`));
       expect(gitTab).toHaveAccessibleName(`Git ${rootCount * 2}`);
       expect(document.querySelector(".task-cockpit-git-state-tab")).toBeNull();
       expect(gitServiceMocks.readGitComparisonFile).not.toHaveBeenCalled();
@@ -1357,7 +1357,7 @@ describe("TaskCockpitPane — with data", () => {
       "Friction",
       "Smoke",
       "Diff",
-      "",
+      "Git",
       "Debug",
       "Details",
     ]);
@@ -1408,7 +1408,7 @@ describe("TaskCockpitPane — with data", () => {
       "Friction",
       "Smoke",
       "Diff",
-      "",
+      "Git",
       "Debug",
       "Details",
     ]);

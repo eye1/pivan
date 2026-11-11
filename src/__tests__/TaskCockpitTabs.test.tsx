@@ -210,7 +210,7 @@ describe("TaskCockpitTabs responsive placement", () => {
 });
 
 describe("TaskCockpitTabs badges", () => {
-  it("shows only exact Git counts while retaining accessible selection and focus on updates", () => {
+  it("shows available compact Git counts while retaining caption, selection and focus on updates", () => {
     const onSelectTab = vi.fn();
     const props = {
       activeTab: "git" as const,
@@ -225,7 +225,7 @@ describe("TaskCockpitTabs badges", () => {
     };
     const { rerender } = render(<TaskCockpitTabs {...props} />);
     const git = screen.getByRole("button", { name: "Git 1" });
-    expect(git).toHaveTextContent("🌿1");
+    expect(git.textContent).toBe("🌿Git1");
     expect(git).toHaveAttribute("aria-pressed", "true");
     expect(git.querySelector('[aria-hidden="true"]')).toHaveTextContent("🌿");
     fireEvent.click(git);
@@ -237,9 +237,18 @@ describe("TaskCockpitTabs badges", () => {
       "0",
       "Checking",
       "Unavailable",
-      "3+",
-      "3 · Last-known",
-      "3 · Last-known / incomplete",
+      "0 · Last-known",
+      "0 · Last-known / incomplete",
+      "0+",
+      "03",
+      "3.5",
+      "3 files",
+      "3 · incomplete",
+      "3 · Last-known / other",
+      " 3",
+      "3\n",
+      "3++",
+      Number.MAX_SAFE_INTEGER + 1,
       -1,
       1.5,
       NaN,
@@ -247,14 +256,23 @@ describe("TaskCockpitTabs badges", () => {
     ]) {
       rerender(<TaskCockpitTabs {...props} gitBadgeCount={value} />);
       expect(screen.getByRole("button", { name: "Git" })).toBe(git);
-      expect(git).toHaveTextContent("🌿");
-      expect(git.textContent).toBe("🌿");
+      expect(git.textContent).toBe("🌿Git");
+      expect(git.querySelector(".task-cockpit-tab-badge")).toBeNull();
       expect(git).toHaveFocus();
     }
-    rerender(<TaskCockpitTabs {...props} gitBadgeCount="512" />);
-    expect(screen.getByRole("button", { name: "Git 512" })).toBe(git);
-    expect(git.textContent).toBe("🌿512");
-    expect(git).toHaveFocus();
+    for (const [value, expected] of [
+      [1, "1"],
+      [512, "512"],
+      ["123456789", "123456789"],
+      ["3+", "3+"],
+      ["3 · Last-known", "3"],
+      ["3 · Last-known / incomplete", "3+"],
+    ] as const) {
+      rerender(<TaskCockpitTabs {...props} gitBadgeCount={value} />);
+      expect(screen.getByRole("button", { name: `Git ${expected}` })).toBe(git);
+      expect(git.textContent).toBe(`🌿Git${expected}`);
+      expect(git).toHaveFocus();
+    }
     expect(screen.getByRole("button", { name: /Diff/ })).toHaveTextContent("Diff4");
     expect(screen.getByRole("button", { name: /Friction/ })).toHaveTextContent("Friction2");
     expect(screen.getByRole("button", { name: /Smoke/ })).toHaveTextContent("Smoke3");

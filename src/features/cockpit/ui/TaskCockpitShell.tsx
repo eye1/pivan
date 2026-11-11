@@ -76,6 +76,17 @@ function observeCockpitTabLayout(nav: HTMLElement) {
   return () => observer.disconnect();
 }
 
+// Project only the Git producer's known numeric variants; uncertainty details stay in the pane.
+function compactGitCount(value: number | string | null): string | null {
+  if (typeof value === "number") {
+    return Number.isSafeInteger(value) && value > 0 ? String(value) : null;
+  }
+  if (typeof value !== "string") return null;
+  const match = /^([1-9][0-9]*)(\+| · Last-known(?: \/ incomplete)?)?$/.exec(value);
+  if (!match || match[0] !== value) return null;
+  return `${match[1]}${match[2] === "+" || match[2]?.endsWith(" / incomplete") ? "+" : ""}`;
+}
+
 export function TaskCockpitTabs({
   activeTab,
   hasAssignedTask,
@@ -109,19 +120,11 @@ export function TaskCockpitTabs({
     <nav ref={navRef} className="task-cockpit-tabs" aria-label="Cockpit task tabs">
       <div className="task-cockpit-tab-rail">
         {visibleCockpitTabs(hasReadableTechSpec, hasAssignedTask).map((tab) => {
-          const exactGitCount =
-            typeof gitBadgeCount === "number"
-              ? Number.isSafeInteger(gitBadgeCount) && gitBadgeCount > 0
-                ? String(gitBadgeCount)
-                : null
-              : typeof gitBadgeCount === "string" && /^[1-9][0-9]*$/.test(gitBadgeCount)
-                ? gitBadgeCount
-                : null;
           const badge =
             tab.id === "diff" && diffBadgeCount > 0
               ? String(diffBadgeCount)
               : tab.id === "git"
-                ? exactGitCount
+                ? compactGitCount(gitBadgeCount)
                 : tab.id === "friction" && frictionBadgeCount > 0
                   ? String(frictionBadgeCount)
                   : tab.id === "smoke-screenshots" && smokeBadgeCount > 0
@@ -139,7 +142,7 @@ export function TaskCockpitTabs({
               aria-label={tab.id === "git" ? `Git${badge ? ` ${badge}` : ""}` : undefined}
             >
               <span aria-hidden="true">{tab.icon}</span>
-              {tab.id !== "git" ? <span>{tab.label}</span> : null}
+              <span>{tab.label}</span>
               {badge ? <span className="task-cockpit-tab-badge">{badge}</span> : null}
             </button>
           );
