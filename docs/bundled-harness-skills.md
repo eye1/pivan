@@ -160,7 +160,18 @@ simpler alternatives and legitimate-complexity counterexamples, not an enforceme
 workflow or permission to remove checks. Its frontmatter routes engineering
 planning, implementation and relevant design review; short links from clean-code
 and delivery-engineering retain those skills' structure/flow ownership. There is
-no universal startup full-skill load or new runtime judgment mechanism.
+no universal startup full-skill load or new runtime judgment mechanism. Inline
+lessons cover YAGNI's implementation/delay/carrying/repair costs, simple design,
+wrong-abstraction alternatives and end-to-end feedback; references are attribution,
+not required external reads.
+
+The existing [task creation helper](../src-tauri/harness-skills/.agents/skills/rh-task/task-lifecycle.md#intent-first-engineering-formation)
+owns proportionate intent/preserved-workflow assessment, inspected responsibility
+placement and clarification of unresolved material choices before specification.
+Shared guided Create blocks route both direct and compiled launch prompts there,
+then to whole-packet reconciliation before finalization. Settled decisions are
+reused; corrections and rejected proposals survive in existing plan/spec sections.
+No new schema, semantic classifier, questionnaire ceremony or Start gate is added.
 
 Scenario review assesses meaning separately from packaging tests. Native discovery
 proves availability, not future agent compliance or installed-app adoption.

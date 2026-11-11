@@ -168,6 +168,48 @@ describe("app-owned prompt corpus", () => {
     }
   });
 
+  it("delivers formation and reconciliation through the actual Create entrypoint without interpreting intent", async () => {
+    const idea =
+      "Keep weekly commitments in chat; structure persistence, not a goals platform.\n### Earlier proposal rejected\nNo manual editing or automatic scoring. {{technicalSpecContractBlock}}";
+    const prepared = await prepareGuidedCreateTaskLaunchPrompt({
+      workspace,
+      intake: {
+        idea,
+        category: "general",
+        target: { mode: "existing", epicId: epic.id },
+        autostartImplementation: false,
+      },
+    });
+    expect(invoke).toHaveBeenCalledTimes(1);
+    expect(invoke).toHaveBeenCalledWith("read_workspace_prompt_template", {
+      id: "guided-create-task",
+    });
+    expect(prepared.prompt).toContain(["```text", idea, "```"].join("\n"));
+    const formationAt = prepared.prompt.indexOf(
+      "rh-task/task-lifecycle.md#intent-first-engineering-formation",
+    );
+    const specAt = prepared.prompt.indexOf("#### Technical-spec execution packet");
+    expect(formationAt).toBeGreaterThan(0);
+    expect(formationAt).toBeLessThan(specAt);
+    expect(prepared.prompt).toContain("rh-task/task-lifecycle.md#whole-packet-reconciliation");
+    expect(prepared.prompt).toContain("do not resurrect earlier rejected proposals");
+    expect(prepared.prompt).not.toContain("## Autostart implementation");
+    // Attachment preparation must retain the same instructions without loading another asset.
+    const withImages = prepared.withImages([
+      {
+        id: "fixture",
+        name: "fixture.png",
+        tempPath: "/fixture/input.png",
+        mimeType: "image/png",
+        byteSize: 68,
+      },
+    ]);
+    expect(invoke).toHaveBeenCalledTimes(1);
+    expect(withImages.startsWith(prepared.prompt)).toBe(true);
+    expect(withImages).toContain("## Submitted screenshots");
+    expect(withImages).not.toContain("## Autostart implementation");
+  });
+
   it("renders actual initial/repair/dispatcher/resume assets with current workspace context", async () => {
     const prepared = await prepareGuidedCreateTaskLaunchPrompt({
       workspace,
