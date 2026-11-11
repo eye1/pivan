@@ -53,32 +53,35 @@ def _single_line(value: str, label: str) -> str:
     return value
 
 
-def _bullet_lines(bullets: Sequence[str] | None, body_file: Path | None) -> list[str]:
-    if bullets is not None and body_file is not None:
-        raise TraceError("--bullet and --body-file are mutually exclusive")
+def _bullet_lines(
+    bullets: Sequence[str] | None, body_file: Path | None, body_text: str | None = None
+) -> list[str]:
+    if sum(value is not None for value in (bullets, body_file, body_text)) != 1:
+        raise TraceError("exactly one of --bullet, --body-file or --stdin is required")
     if bullets is not None:
         if not bullets:
             raise TraceError("at least one --bullet is required")
         return [f"- {_single_line(value, 'bullet')}" for value in bullets]
-    if body_file is None:
-        raise TraceError("one or more --bullet values or --body-file is required")
+    source = "stdin"
+    if body_file is not None:
+        source = "body file"
+        try:
+            body_text = body_file.expanduser().read_text(encoding="utf-8")
+        except (OSError, UnicodeError) as exc:
+            raise TraceError(f"cannot read UTF-8 body file: {body_file}") from exc
 
-    try:
-        raw = body_file.expanduser().read_text(encoding="utf-8")
-    except (OSError, UnicodeError) as exc:
-        raise TraceError(f"cannot read UTF-8 body file: {body_file}") from exc
-
+    assert body_text is not None
     lines: list[str] = []
-    for line_number, line in enumerate(raw.splitlines(), start=1):
+    for line_number, line in enumerate(body_text.splitlines(), start=1):
         if not line.strip():
             continue
         if not line.startswith("- ") or not line[2:].strip():
             raise TraceError(
-                f"body file line {line_number} must be a nonempty canonical '- ' bullet"
+                f"{source} line {line_number} must be a nonempty canonical '- ' bullet"
             )
         lines.append(line)
     if not lines:
-        raise TraceError("body file must contain at least one nonempty canonical '- ' bullet")
+        raise TraceError(f"{source} must contain at least one nonempty canonical '- ' bullet")
     return lines
 
 
@@ -89,13 +92,14 @@ def append_trace(
     note: str | None = None,
     bullets: Sequence[str] | None = None,
     body_file: Path | None = None,
+    body_text: str | None = None,
     now: datetime | None = None,
 ) -> str:
     """Validate and append one entry, returning the appended entry text."""
 
     target = _trace_path(trace_path, workspace)
     validated_note = _single_line(note, "note") if note is not None else None
-    lines = _bullet_lines(bullets, body_file)
+    lines = _bullet_lines(bullets, body_file, body_text)
     timestamp = (now or datetime.now()).strftime("%Y-%m-%d %H:%M")
     heading = f"### {timestamp}"
     if validated_note is not None:
@@ -130,6 +134,11 @@ def parser() -> argparse.ArgumentParser:
         type=Path,
         help="UTF-8 file whose nonblank lines are canonical nonempty '- ' bullets",
     )
+    body.add_argument(
+        "--stdin",
+        action="store_true",
+        help="read UTF-8 canonical nonempty '- ' bullets from stdin until EOF",
+    )
     return root
 
 
@@ -137,12 +146,19 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser().parse_args(argv)
     try:
         if args.operation == "append":
+            body_text = None
+            if args.stdin:
+                try:
+                    body_text = sys.stdin.buffer.read().decode("utf-8")
+                except (OSError, ValueError) as exc:
+                    raise TraceError("cannot read UTF-8 stdin") from exc
             entry = append_trace(
                 args.trace_path,
                 workspace=_workspace_root(),
                 note=args.note,
                 bullets=args.bullet,
                 body_file=args.body_file,
+                body_text=body_text,
             )
         else:  # pragma: no cover - argparse owns operation validation
             raise TraceError(f"unsupported trace operation: {args.operation}")

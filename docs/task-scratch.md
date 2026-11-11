@@ -1,5 +1,7 @@
 # Task scratch, terminal retention and legacy rollout
 
+Keep meaningful conclusions, decisions, validation results and durable evidence references in their existing task files/PRs/code owners. Do not stage duplicate trace/sweep narratives or evidence certificates in scratch: prefer [safe explicit trace stdin](pivan-harness-cli.md#trace-append) when the installed helper supports it. Supporting raw logs, submitted attachments, inspected captures, necessary provider JSON/receipts and reproduction inputs remain legitimate scratch; existing file-consuming interfaces and necessary older-helper transport remain supported. This changes no artifact category, retention, evidence-quality or adoption gate.
+
 New task scratch belongs only under `<workspace>/tmp/<epic-id>/<task-id>/`, independent of slugs, CWD and source-repository location. Example: `tmp/E0005/T0898/`. Root `tmp/` remains ignored; task state and tracked `content/` remain in the task folder. Atomic state-file replacement temporaries and OS/build-tool internals are not task scratch; do not change global `TMPDIR`.
 
 ```bash

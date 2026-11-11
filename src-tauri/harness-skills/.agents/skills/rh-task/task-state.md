@@ -46,7 +46,18 @@ Persist meaningful deltas: outcome/decision, current state, actual validation an
 pivan-harness trace append <task>/trace.md --note "<optional note>" --bullet "<delta>" --bullet "Next: <action>"
 ```
 
-For rich Markdown/backticks/variables/pipes/quotes, write a UTF-8 body file under workspace `tmp/<epic>/<task>/`, one nonempty `- ` bullet per nonblank line, and use `--body-file <path>` instead of `--bullet`. Never interpolate rich prose into shell commands or manually date trace headings.
+For rich Markdown/backticks/variables/pipes/quotes, prefer explicit stdin through a **single-quoted heredoc**, with one nonempty `- ` bullet per nonblank line:
+
+```bash
+pivan-harness trace append "$PIVAN_TASK_PATH/trace.md" --stdin <<'TRACE_BODY'
+- Reviewed `symbol`, literal $HOME and $(not-a-command), quotes ' " and a | b.
+- Record meaningful results and limitations here, without a second scratch narrative.
+TRACE_BODY
+```
+
+Use this mode only with a compatible installed helper (`trace append --help` exposes `--stdin`); source/package tests alone do not prove adoption. Older helpers retain safely quoted `--bullet` or `--body-file` transport when necessary. Existing UTF-8 body files remain supported; do not create one just to duplicate a trace/sweep narrative when stdin is available. Never interpolate rich prose into shell commands or manually date trace headings; shell-sensitive notes also need safe quoting.
+
+Put concise conclusions, decisions, results and durable evidence references directly in their existing task files/PRs/code owners. Do not manufacture parallel scratch narratives, reports or certificates of the same facts. Scratch still holds supporting raw logs, submitted attachments, inspected captures, necessary provider JSON/receipts and reproduction inputs under existing placement/retention rules. A necessary legacy transport file is not another required evidence deliverable.
 
 ## 2. Sync `checklist.md` to reality
 
