@@ -324,7 +324,23 @@ describe("Sidebar", () => {
     fireEvent.keyDown(sources, { key: "Home" });
     expect(workspace).toHaveFocus();
     expect(screen.getByLabelText("Search filenames")).toHaveValue("plan");
+    const builtIns = screen.getByRole("tab", { name: "Built-ins" });
+    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
+      "Workspace",
+      "Sources",
+      "Built-ins",
+    ]);
     fireEvent.keyDown(workspace, { key: "End" });
+    expect(builtIns).toHaveFocus();
+    expect(builtIns).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tabpanel")).toHaveAttribute("id", "files-built-ins-pane");
+    expect(screen.queryByRole("textbox", { name: "Search filenames" })).toBeNull();
+    expect(screen.getByRole("region", { name: "Storage usage estimates" })).toBe(footer);
+    fireEvent.keyDown(builtIns, { key: "ArrowRight" });
+    expect(workspace).toHaveFocus();
+    fireEvent.keyDown(workspace, { key: "ArrowLeft" });
+    expect(builtIns).toHaveFocus();
+    fireEvent.keyDown(builtIns, { key: "ArrowLeft" });
     expect(sources).toHaveFocus();
     fireEvent.keyDown(sources, { key: "ArrowLeft" });
     expect(workspace).toHaveFocus();

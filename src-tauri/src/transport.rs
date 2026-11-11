@@ -467,6 +467,18 @@ pub(crate) fn read_workspace_prompt_template(
 }
 
 #[tauri::command]
+pub(crate) fn list_built_in_assets() -> Vec<pivan_domain::workspace::files::BuiltInAsset> {
+    prompt_template_ops::list_built_in_assets()
+}
+
+#[tauri::command]
+pub(crate) fn read_built_in_asset(
+    key: String,
+) -> Result<pivan_domain::workspace::files::BuiltInContent, String> {
+    prompt_template_ops::read_built_in_asset(key)
+}
+
+#[tauri::command]
 pub(crate) async fn list_epic_task_templates(
     expected_workspace_root: String,
     epic_id: String,

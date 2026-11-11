@@ -249,6 +249,60 @@
   cursor: pointer;
 }
 
+.built-ins-tree {
+  overflow: auto;
+  min-height: 0;
+  padding: 4px;
+  font-size: 12px;
+}
+
+.built-ins-tree ul {
+  list-style: none;
+  margin: 0;
+  padding-left: 14px;
+}
+
+.built-ins-tree li {
+  display: block;
+}
+
+.built-ins-tree [hidden] {
+  display: none;
+}
+
+.built-in-disclosure span {
+  display: inline-block;
+  width: 14px;
+}
+
+.built-in-disclosure,
+.built-in-leaf {
+  cursor: pointer;
+  padding: 5px 2px;
+}
+
+.built-in-disclosure,
+.built-in-leaf {
+  display: block;
+  border: 0;
+  background: transparent;
+  color: var(--text-main);
+  font: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.built-in-disclosure:hover,
+.built-in-leaf:hover {
+  background: var(--bg-surface);
+}
+
+.built-in-disclosure:focus-visible,
+.built-in-leaf:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
 .files-subtab[aria-selected="true"] {
   background: var(--bg-surface);
   border-color: var(--border-strong);

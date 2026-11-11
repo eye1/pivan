@@ -54,6 +54,7 @@ function isRecallEligible(state: TabsState, tab: OpenTab | undefined) {
   return (
     tab?.kind === "project-file" ||
     tab?.kind === "task-artifact" ||
+    tab?.kind === "built-in" ||
     (tab?.kind === "log-preview" && tab.workspace === state.documentWorkspaceRoot)
   );
 }

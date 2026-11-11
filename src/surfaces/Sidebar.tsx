@@ -43,6 +43,7 @@ import { EmptyState } from "../sharedComponents";
 import { FileSearchResults } from "../features/workspace/ui/FileSearchResults";
 import { ProjectTreePanel } from "../features/workspace/ui/ProjectTreePanel";
 import { SourcesTreePanel } from "../features/workspace/ui/SourcesTreePanel";
+import { BuiltInsPanel } from "../features/workspace/ui/BuiltInsPanel";
 import { StorageUsageFooter } from "../features/workspace/ui/StorageUsageFooter";
 import { EpicTaskGroup } from "../features/workspace/ui/EpicTaskGroup";
 import { DiffRepoGroup } from "../features/git/ui/DiffRepoGroup";
@@ -381,7 +382,7 @@ export function Sidebar({
           >
             <div className="section-title no-margin">Files</div>
             <div className="files-subtabs" role="tablist" aria-label="Files browser">
-              {(["workspace", "sources"] as const).map((subtab) => (
+              {(["workspace", "sources", "built-ins"] as const).map((subtab, index, subtabs) => (
                 <button
                   key={subtab}
                   id={`files-${subtab}-tab`}
@@ -394,16 +395,24 @@ export function Sidebar({
                   onKeyDown={(event) => {
                     let next: typeof subtab;
                     if (event.key === "Home") next = "workspace";
-                    else if (event.key === "End") next = "sources";
+                    else if (event.key === "End") next = "built-ins";
                     else if (event.key === "ArrowLeft" || event.key === "ArrowRight")
-                      next = subtab === "workspace" ? "sources" : "workspace";
+                      next =
+                        subtabs[
+                          (index + (event.key === "ArrowRight" ? 1 : subtabs.length - 1)) %
+                            subtabs.length
+                        ];
                     else return;
                     event.preventDefault();
                     dispatch(filesSubtabChanged(next));
                     document.getElementById(`files-${next}-tab`)?.focus();
                   }}
                 >
-                  {subtab === "workspace" ? "Workspace" : "Sources"}
+                  {subtab === "workspace"
+                    ? "Workspace"
+                    : subtab === "sources"
+                      ? "Sources"
+                      : "Built-ins"}
                 </button>
               ))}
             </div>
@@ -534,6 +543,16 @@ export function Sidebar({
               inert={filesSubtab !== "sources"}
             >
               <SourcesTreePanel />
+            </div>
+            <div
+              id="files-built-ins-pane"
+              role="tabpanel"
+              aria-labelledby="files-built-ins-tab"
+              className="files-pane"
+              hidden={filesSubtab !== "built-ins"}
+              inert={filesSubtab !== "built-ins"}
+            >
+              <BuiltInsPanel visible={sidebarView === "project" && filesSubtab === "built-ins"} />
             </div>
             <StorageUsageFooter />
           </section>

@@ -27,6 +27,7 @@ import {
 import { selectCockpitVisible } from "../../../store/selectors/uiPrefsSelectors";
 import { selectActiveTab, selectOpenTabs } from "./tabsSelectors";
 import { userOpenLogPreview } from "./logPreviewThunks";
+import { readBuiltInAsset } from "../../../services/builtInAssets";
 
 const documents = createDocumentOperations(documentIO);
 function documentState(
@@ -110,6 +111,55 @@ export const openFile = command<void, OpenDocumentRequest>(
     await documents.open(request, documentState(dispatch, getState, signal));
   },
 );
+/** Explicit immutable open: never calls filesystem, recents, Sources or OS fallback. */
+export const openBuiltInAsset = command<void, string>(
+  "tabs/openBuiltInAsset",
+  async (key, { dispatch, getState, signal }) => {
+    const initial = getState() as RootState;
+    dispatch(userTabActivated(initial.tabs.activeTabId));
+    const state = documentState(dispatch, getState, signal);
+    const owner = (getState() as RootState).workspace.summary;
+    const activation = (getState() as RootState).tabs.activationRequestId;
+    const browsingIntent = (getState() as RootState).uiPrefs.fileBrowserIntentGeneration;
+    const current = () => {
+      const latest = getState() as RootState;
+      return (
+        !signal.aborted &&
+        latest.workspace.summary === owner &&
+        latest.tabs.activationRequestId === activation &&
+        latest.uiPrefs.fileBrowserIntentGeneration === browsingIntent
+      );
+    };
+    const id = `built-in:${key}`;
+    if (state.tabs()[id]?.kind === "built-in") {
+      state.activate(id);
+      return;
+    }
+    try {
+      const { asset, content } = await readBuiltInAsset(key);
+      if (!current()) return;
+      if (asset.key !== key) throw new Error("Built-in identity changed");
+      state.opened({
+        id,
+        path: asset.key,
+        name: asset.relativePath,
+        kind: "built-in",
+        content,
+        savedContent: content,
+        isDirty: false,
+        language: "markdown",
+        isMarkdown: false,
+        isImage: false,
+        imageUrl: null,
+        isReadOnly: true,
+      });
+      state.clearError();
+    } catch (error) {
+      if (current()) state.reportError(error, "open built-in");
+    }
+  },
+);
+
 export const saveTabContent = command<void, SaveDocumentRequest>(
   "tabs/saveTabContent",
   (request, { dispatch, getState }) => {

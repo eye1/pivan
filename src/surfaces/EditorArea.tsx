@@ -62,6 +62,7 @@ function selectedMainSurface(kanbanVisible: boolean, tab: OpenTab | null, active
     activeId === EDITOR_EMPTY_TAB_ID ||
     tab?.kind === "project-file" ||
     tab?.kind === "task-artifact" ||
+    tab?.kind === "built-in" ||
     tab?.kind === "log-preview"
   )
     return "editor";

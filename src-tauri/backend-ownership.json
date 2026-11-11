@@ -1656,6 +1656,10 @@
       }
     },
     "src/prompt_template_ops.rs": {
+      "src/bundled_skills.rs": {
+        "owner": "outer:bundled-skills",
+        "reason": "Read the current compiled Markdown inventory for the finite built-in browser; no materialization or filesystem capability."
+      },
       "crates/pivan-application/src/workspace/files.rs": {
         "owner": "application:workspace",
         "reason": "Native adapter implements/delegates the workspace use-case contract; effects remain outer."

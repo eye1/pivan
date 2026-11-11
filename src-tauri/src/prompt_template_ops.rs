@@ -77,10 +77,92 @@ pub(crate) fn read_workspace_prompt_template(
     files::read_prompt(&NativePromptRead, id)
 }
 
+/// The browser shares both existing embedded authorities, never a second path list.
+fn browser_corpus(
+) -> impl Iterator<Item = (pivan_domain::workspace::files::BuiltInAsset, &'static [u8])> {
+    use pivan_domain::workspace::files::BuiltInAsset;
+    let skills = crate::bundled_skills::browser_assets().map(|(path, bytes)| {
+        (
+            BuiltInAsset {
+                key: format!("pivan-bundled://harness-skills/{path}"),
+                category: "skill",
+                relative_path: path.trim_start_matches(".agents/skills/").into(),
+            },
+            bytes,
+        )
+    });
+    let prompts = BUILT_IN_PROMPTS.iter().map(|(path, text)| {
+        (
+            BuiltInAsset {
+                key: format!("pivan-bundled://{path}"),
+                category: "prompt",
+                relative_path: path.trim_start_matches("harness-prompts/").into(),
+            },
+            text.as_bytes(),
+        )
+    });
+    skills.chain(prompts)
+}
+
+pub(crate) fn list_built_in_assets() -> Vec<pivan_domain::workspace::files::BuiltInAsset> {
+    browser_corpus().map(|(asset, _)| asset).collect()
+}
+
+pub(crate) fn read_built_in_asset(
+    key: String,
+) -> Result<pivan_domain::workspace::files::BuiltInContent, String> {
+    let (asset, bytes) = browser_corpus()
+        .find(|(asset, _)| asset.key == key)
+        .ok_or_else(|| "Unknown built-in asset".to_string())?;
+    let content = std::str::from_utf8(bytes)
+        .map_err(|_| "Invalid built-in text")?
+        .to_string();
+    Ok(pivan_domain::workspace::files::BuiltInContent { asset, content })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use pivan_domain::workspace::files::prompt_relative_path;
+
+    #[test]
+    fn browser_corpus_is_complete_exact_and_finite_without_a_session() {
+        let assets = list_built_in_assets();
+        let keys: std::collections::BTreeSet<_> = assets.iter().map(|asset| &asset.key).collect();
+        assert_eq!(keys.len(), assets.len());
+        assert_eq!(
+            assets.len(),
+            crate::bundled_skills::browser_assets().count() + BUILT_IN_PROMPTS.len()
+        );
+        for asset in assets {
+            let read = read_built_in_asset(asset.key.clone()).unwrap();
+            assert_eq!(read.asset, asset);
+            let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+            let path = if asset.category == "skill" {
+                root.join("harness-skills/.agents/skills")
+                    .join(&asset.relative_path)
+            } else {
+                root.join("harness-prompts").join(&asset.relative_path)
+            };
+            assert_eq!(read.content.as_bytes(), std::fs::read(path).unwrap());
+        }
+        for key in [
+            "",
+            "../rh-task/SKILL.md",
+            "/etc/passwd",
+            "pivan-bundled://harness-skills/package.json",
+            "pivan-bundled://harness-skills/pivan-skill-context.txt",
+            "pivan-bundled://harness-prompts/../kanban-dispatcher.md",
+            "pivan-bundled://harness-prompts/missing.md",
+            "pivan-bundled:\\harness-prompts\\kanban-dispatcher.md",
+        ] {
+            assert!(read_built_in_asset(key.into()).is_err(), "{key}");
+        }
+        let dispatcher =
+            read_built_in_asset("pivan-bundled://harness-prompts/kanban-dispatcher.md".into())
+                .unwrap();
+        assert!(dispatcher.content.contains("{{"));
+    }
 
     #[test]
     fn complete_fixed_corpus_has_truthful_identity_and_exact_compiled_bytes() {

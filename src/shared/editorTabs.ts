@@ -32,6 +32,9 @@ type ProjectFileTab = BaseTab & { kind: "project-file" };
 /** Task artifact file (checklist, plan, trace) opened from the task explorer. Read-only. */
 type TaskArtifactTab = BaseTab & { kind: "task-artifact" };
 
+/** Immutable compiled asset; path is a logical identity, never a disk path. */
+type BuiltInTab = BaseTab & { kind: "built-in" };
+
 /** Singleton live cockpit tab. Marker shape only — content is in sessionsSlice (T057). */
 export type LiveCockpitTab = BaseTab & {
   kind: "live-cockpit";
@@ -60,7 +63,13 @@ export type LogPreviewTab = BaseTab & {
 };
 
 export type OpenTab =
-  ProjectFileTab | TaskArtifactTab | LiveCockpitTab | GitDiffTab | AgentDiffTab | LogPreviewTab;
+  | ProjectFileTab
+  | TaskArtifactTab
+  | BuiltInTab
+  | LiveCockpitTab
+  | GitDiffTab
+  | AgentDiffTab
+  | LogPreviewTab;
 
 type TabEditorPosition = {
   lineNumber: number;

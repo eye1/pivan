@@ -57,7 +57,7 @@ describe("first visible Sources visit in connected real trees", () => {
     const store = fixture();
     expect(screen.getByRole("tab", { name: "Workspace" })).toHaveAttribute("aria-selected", "true");
     expect(service.readSourceCatalog).not.toHaveBeenCalled();
-    fireEvent.keyDown(screen.getByRole("tab", { name: "Workspace" }), { key: "End" });
+    fireEvent.keyDown(screen.getByRole("tab", { name: "Workspace" }), { key: "ArrowRight" });
     await discovered(store);
     expect(await screen.findByRole("button", { name: /app$/ })).toBeVisible();
     expect(store.getState().sourceBrowser.expanded).toEqual([]);

@@ -282,6 +282,7 @@
         "src/features/workspace/ui/FileSearchResults.tsx",
         "src/features/workspace/ui/ProjectTreePanel.tsx",
         "src/features/workspace/ui/SourcesTreePanel.tsx",
+        "src/features/workspace/ui/BuiltInsPanel.tsx",
         "src/features/workspace/ui/StorageUsageFooter.tsx",
         "src/styles/30-workspace-sidebar.css"
       ]
@@ -486,6 +487,7 @@
         "src/services/piRpcMutations.ts",
         "src/services/piRpcRefresh.ts",
         "src/services/promptTemplates.ts",
+        "src/services/builtInAssets.ts",
         "src/services/remoteCiMonitor.ts",
         "src/services/remoteCiRepair.ts",
         "src/services/sourceBrowser.ts",
@@ -552,6 +554,7 @@
         "src/shared/documents/trace-parser.ts",
         "src/shared/editWindow.ts",
         "src/shared/editorTabs.ts",
+        "src/shared/builtInAssets.ts",
         "src/shared/epicColours.ts",
         "src/shared/git.ts",
         "src/shared/gitBackground.ts",
@@ -697,6 +700,7 @@
       "src/features/workspace/ui/FileSearchResults.tsx",
       "src/features/workspace/ui/ProjectTreePanel.tsx",
       "src/features/workspace/ui/SourcesTreePanel.tsx",
+      "src/features/workspace/ui/BuiltInsPanel.tsx",
       "src/features/workspace/ui/StorageUsageFooter.tsx"
     ],
     "editor": [
@@ -809,6 +813,7 @@
     "src/shared/epicColours.ts",
     "src/lib/taskIdentity.ts",
     "src/shared/editorTabs.ts",
+    "src/shared/builtInAssets.ts",
     "src/shared/editWindow.ts",
     "src/shared/documents/checklist-parser.ts",
     "src/shared/documents/trace-parser.ts",

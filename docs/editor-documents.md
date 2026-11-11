@@ -49,6 +49,17 @@ No directory-wide dependency exclusion was introduced. A13–A17 rules continue 
 paths, including shared renderer UI/logic; inward/private/type-import rejection fixtures
 exercise the real ESLint configuration.
 
+## Immutable built-in documents (T1708)
+
+`openBuiltInAsset(key)` reads only enrolled compiled text and opens/reuses a distinct
+`built-in` tab. The logical `pivan-bundled://` identity is not a filesystem path.
+The existing editor pane shows full literal source, a visible Read-only label and
+skill-relative/template identity, without rendering placeholders or Markdown links.
+These tabs participate in transient Editor recall, not physical recents, autosave,
+watchers, disk refresh, Sources acquisition or OS fallback. Save rejects their kind
+independently of the UI flag. Stale/aborted reads cannot replace newer navigation
+or a changed workspace; existing dirty physical tabs remain untouched.
+
 ## Editor return navigation (T1236)
 
 EditorArea exposes Editor after Cockpit/Kanban, with command-only ⌘7. Its selected
