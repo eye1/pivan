@@ -55,7 +55,9 @@ exercise the real ESLint configuration.
 `built-in` tab. The logical `pivan-bundled://` identity is not a filesystem path.
 The existing Markdown presentation defaults to Preview, with the normal Source toggle
 for full literal text; both modes retain a visible Read-only label and meaningful
-skill-relative/template identity. Placeholders are never substituted. Built-in
+skill-relative/template identity. Skill-entry YAML metadata is omitted only from
+Preview, avoiding an accidental oversized heading; Source preserves all original bytes.
+Placeholders are never substituted. Built-in
 links/images grant no filesystem or OS-open route.
 These tabs participate in transient Editor recall, not physical recents, autosave,
 watchers, disk refresh, Sources acquisition or OS fallback. Save rejects their kind

@@ -320,7 +320,8 @@ vi.mock("../features/editor/ui/MarkdownPreviewPane", () => ({
   ),
 }));
 
-vi.mock("../features/editor/domain/tabView", () => ({
+vi.mock("../features/editor/domain/tabView", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../features/editor/domain/tabView")>()),
   resolveTabMarkdownMode: vi.fn(() => "source" as MarkdownMode),
   shouldRenderMarkdownEditorPane: vi.fn(() => true),
   shouldRenderMarkdownPreviewPane: vi.fn(() => false),

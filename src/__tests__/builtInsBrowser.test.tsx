@@ -110,12 +110,13 @@ afterEach(cleanup);
 it("uses normal Markdown preview by default, keeps Source read-only and never routes built-in links/images to disk", async () => {
   const store = createTestStore();
   const content =
-    "# Built-in preview\n\n**Readable text** and {{literalToken}}.\n\n[Relative helper](../helper.md)\n\n![No disk image](../private.png)";
+    "---\nname: fixture\ndescription: internal metadata\n---\n# Built-in preview\n\n**Readable text** and {{literalToken}}.\n\n[Relative helper](../helper.md)\n\n![No disk image](../private.png)";
   transport.invoke.mockResolvedValueOnce({ asset: assets[0], content });
   await store.dispatch(openBuiltInAsset(assets[0].key));
   renderWithProviders(<ConnectedMarkdownEditor />, { store });
   expect(screen.getByRole("heading", { name: "Built-in preview" })).toBeVisible();
   expect(screen.getByText("Readable text").tagName).toBe("STRONG");
+  expect(screen.queryByText(/internal metadata/)).toBeNull();
   expect(screen.getByText(/literalToken/)).toBeVisible();
   expect(screen.getByText("Read-only")).toBeVisible();
   expect(screen.queryByRole("textbox")).toBeNull();
