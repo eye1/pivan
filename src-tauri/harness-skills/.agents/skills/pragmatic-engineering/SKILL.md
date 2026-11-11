@@ -13,8 +13,9 @@ description: >
 ## Sources and intent
 
 Start with Gene Kim and **The DevOps Handbook**: [the Three Ways](https://itrevolution.com/articles/the-three-ways-principles-underpinning-devops/)
-connect flow, feedback and learning. Cheap code generation is not cheap delivery
-when review, operator correction, rework and operating costs grow. Robert C.
+connect flow, feedback and learning. Judge the whole path to useful delivery:
+short feedback exposes mistaken intent before review, operator correction and
+rework multiply. Cheap code generation is not cheap delivery or operation. Robert C.
 Martin's [Pattern Pushers](https://blog.cleancoder.com/uncle-bob/2015/07/05/PatternPushers.html)
 warns against hunting for places to apply patterns: design serves a need.
 
@@ -36,6 +37,24 @@ preserves required behavior, safety, compatibility and evidence. Optimize total
 comprehension, review, change and operating cost—not minimum lines or maximum
 abstraction. Routine bounded choices remain local engineering judgment.
 
+## Intent before mechanisms
+
+Establish the user-visible change and the workflow that must stay unchanged before
+choosing a design. Separate explicit requirements, observed constraints and your
+proposals; a plausible suggestion or silence is not acceptance of a material
+addition. Reuse settled decisions, and clarify only consequential unresolved choices.
+A trivial fix needs a brief assessment, not an architecture ritual.
+
+Inspect the relevant current seam before assigning responsibility. New structured
+data need not create a new product lifecycle: a conversation-owned commitment can
+remain conversational while tools persist it and views display it. Identify who
+chooses and interprets meaning versus who stores, validates and presents it. A view
+should not quietly become an assessment engine. Explicitly requested editing or
+automation is legitimate scope; do not reject it merely because another task did.
+[clean-code](../clean-code/SKILL.md#separation-of-concerns-first) owns boundary design;
+[task formation](../rh-task/task-lifecycle.md#intent-first-engineering-formation)
+owns the procedure, not a new semantic validator.
+
 ## Recognize the detour and choose a better alternative
 
 - **The request has quietly become another product.** A small fix now needs new
@@ -45,10 +64,13 @@ abstraction. Routine bounded choices remain local engineering judgment.
   material expansion through the existing scope-approval boundary. Splitting a
   giant redesign into commits does not make it small.
 - **“We might need this later” is the main justification.** Extra layers, settings,
-  modes and extension points create carrying and testing costs before a consumer
-  exists. Implement the known case directly; keep a clear seam where change is
-  actually likely. A demonstrated second consumer or required compatibility can
-  justify an abstraction; hypothetical variants alone cannot.
+  modes and extension points incur implementation cost, delay useful work, add
+  carrying cost to every later change, and need repair when the prediction is
+  wrong (Fowler's YAGNI). Cheap generation removes none of those obligations;
+  consider review and reversal cost too, as a practical application, not a quote.
+  Implement the known case directly; keep a clear seam where change is actually
+  likely. A demonstrated second consumer or required compatibility can justify
+  an abstraction; hypothetical variants alone cannot.
 - **A one-off operation is becoming permanent infrastructure.** A single-workspace
   format change grows a migration framework and a backlog of speculative cases.
   Inspect actual inputs, rehearse concrete invariants and use task-owned scratch
@@ -73,8 +95,14 @@ abstraction. Routine bounded choices remain local engineering judgment.
   clarification for ambiguity. This is not authority to remove credential,
   authorization, exact-target, data-integrity or concurrency checks; independent
   checks with distinct concrete responsibilities are not redundant.
+- **“Simple” means fewer lines instead of a clearer result.** Beck's simple-design
+  lens asks for correct required behavior, clear intent, no duplicated knowledge
+  and few necessary elements. Removing a meaningful invariant or compressing
+  distinct responsibilities is not simplicity; a small explicit boundary may
+  improve comprehension even when it adds code.
 - **The abstraction needs more exceptions than explanation.** Flags, parameters
-  and special cases protect sunk cost rather than a shared concept. Consider
+  and special cases protect sunk cost rather than a shared concept (Metz's wrong
+  abstraction). Consider
   separating coincidentally similar cases, tolerating local duplication or
   removing the wrong abstraction. A simpler explicit tradeoff can be better than
   precision whose machinery prevents the feature working—but accept changed

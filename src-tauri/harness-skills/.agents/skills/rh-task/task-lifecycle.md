@@ -10,7 +10,7 @@ Read only the active epic's `INDEX.md`. Print its table as-is. No checklist read
 
 Explicit task intake, including E0001 improvement and operator-invoked friction scans, uses the ordinary remote-visible stub helper. Implementation-session friction sweeps only record evidence; they never invoke creation. No new Proposed-ticket lifecycle exists.
 
-1. Ask the user to describe the task. Do not create files until there is enough context for a title and slug.
+1. Establish the requested outcome from the supplied intent and settled conversation; ask only for missing material context. For engineering work, apply [intent-first formation](#intent-first-engineering-formation) before committing to scope or technical specification. Do not publish a stub from ambiguous intent merely because a title and slug can be invented.
 2. Create a minimal stub with bounded prompt publication:
 
    ```bash
@@ -34,7 +34,7 @@ Explicit task intake, including E0001 improvement and operator-invoked friction 
    - `🟡 Not started` — default for ordinary newly-created tasks.
    - `🟡 In progress` — only when the operator explicitly asks to start immediately and all gates pass.
    - Never produce a new `🔵 Proposed` task. E0001 uses the same complete ordinary contract as other epics, without mandatory layer/cost tables, calculator or joint approval. Historical Proposed records retain their saved gates; explicit legacy inspection uses `e0001-proposals.md`.
-7. Rewrite `checklist.md` with canonical H1/nav/status/progress/goal/phase sections. Preserve the stub's `**Created by:**` metadata line in the status metadata block. The checklist owns current execution state and granular actionable checkbox items; it should not duplicate the plan's acceptance criteria, analyzed context, risk narrative, assumption-resolution narrative, or technical specification. Include `**Task creation state:** finalized` after full expansion and link `tech-spec.md` when applicable or record the exemption reason.
+7. Rewrite `checklist.md` with canonical H1/nav/status/progress/goal/phase sections. Preserve the stub's `**Created by:**` metadata line in the status metadata block. The checklist owns current execution state and granular actionable checkbox items; it should not duplicate the plan's acceptance criteria, analyzed context, risk narrative, assumption-resolution narrative, or technical specification. Before setting `**Task creation state:** finalized`, perform [whole-packet reconciliation](#whole-packet-reconciliation) after full expansion; link `tech-spec.md` when applicable or record the exemption reason.
 8. Leave implementation unstarted with Not started status and no Start invocation without captured consent, not null workflow/autonomy. If ordinary new Kanban metadata is materialized, use Dispatcher-managed / A3 defaults, preserve explicit supported choices and saved HITL gates, and leave scheduler/owner/run identity absent or null under schema-v1; do not fabricate a record for descriptive bookkeeping. Before verification success or any handoff, run `pivan-harness kanban-json-validate "<absolute-new-task-path>" --creation-ready` for each finalized ticket. This read-only configuration check supports missing Kanban and dependency-blocked tickets without rewriting lifecycle; it grants no Start eligibility, consent or installed readiness. Correct configuration without clearing execution controls. An unavailable flag requires a compatible app/runtime update, never an installed patch or claimed pass. Finish all creator writes/checks/sweeps before handoff submission.
 
    Run `pivan-harness checklist verify <path>`. The verifier rejects `creating` task checklists without non-empty `**Created by:**`; do not remove the helper-written creator metadata before verification.
@@ -44,6 +44,49 @@ Explicit task intake, including E0001 improvement and operator-invoked friction 
 11. Verify `plan.md`, `checklist.md`, `trace.md`, and any applicable `tech-spec.md` have nav links.
 12. Update `epic.md` only if the new task introduces workstreams or motivations not already described.
 13. Run `pivan-harness sync-progress <epic-slug> <task-id>`.
+
+### Intent-first engineering formation
+
+Use a proportionate reasoning sequence, not a new form or approval ceremony:
+
+- Establish the intended user-visible change and preserved workflow before design.
+  Distinguish operator requirements, observed constraints and planner proposals.
+- Inspect bounded relevant current code/data/docs within authorized read boundaries.
+  For nontrivial behavior, identify its legitimate existing owner and actual module
+  seam, inputs/outputs, important dependencies and effects. Explain why a new owner
+  is necessary, if any; new data alone does not imply a new lifecycle or platform.
+- Examine consequential unresolved choices in workflow, automation, policy, data
+  meaning and architecture. Offer concrete options with a recommendation through
+  the existing clarification transport and wait before finalizing affected scope.
+  A proposal/default, silence or a self-authored spec is not operator acceptance
+  of an ambiguous material addition. Reuse settled advisory decisions; ask again
+  only for a newly evidenced material gap, not to reconfirm the whole handoff.
+- Then finalize scope and implementation detail in their existing owning artifacts.
+  Clear/trivial work can satisfy this briefly; delegate bounded technical choices
+  rather than requiring universal architecture reports, classes per noun or signoff.
+
+Use [pragmatic-engineering](../pragmatic-engineering/SKILL.md) for speculative
+mechanisms/hidden policy and [clean-code](../clean-code/SKILL.md#separation-of-concerns-first)
+for responsibility design when those concerns arise. Keep domain judgment distinct
+from orchestration, structural validation, storage, transport and rendering where
+actual change pressure warrants it. Cross-period/revision identity, shared machinery
+and transaction boundaries need demonstrated requirements, not hypothetical generality.
+[delivery-engineering](../delivery-engineering/SKILL.md#small-batch-planning-and-scope-alarms)
+retains batch/scope alarms. Existing safety, scope and bounded-repair authority stay
+unchanged; this adds no runtime admission or universal full-skill reread.
+
+### Whole-packet reconciliation
+
+Before finalization, compare the whole plan/spec/checklist with the accepted
+conversation, not just the latest summary. Preserve intended change, unchanged
+behavior, included scope/non-goals, settled choices, rejected proposals and bounded
+open technical decisions in their existing owning sections. Carry meaningful
+operator corrections and their implications into plan/spec; never resurrect a
+rejected earlier proposal or drop a constraint while shortening the summary.
+Resolve contradictions before marking finalized. Keep plan why/what and spec how
+separate with concise pointers, no new ledger or chat dump: a coder should not need
+the original conversation to understand the agreed boundary. Structural verification
+checks representation, not semantic agreement or future model compliance.
 
 ### Checklist phase authoring
 
