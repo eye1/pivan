@@ -68,6 +68,37 @@ function expectUiPlanningRoute(prompt: string) {
   expect(prompt).not.toContain("product-overview.md#ui-design-and-copy");
 }
 
+function expectIntentFirstFormation(prompt: string) {
+  const parts = sections(prompt);
+  const section = (prefix: string) => parts.find(({ title }) => title.startsWith(prefix))!;
+  const formation = section("Execution-first task formation");
+  const readiness = section("Ready-to-create");
+  const ownership = section("Task artifact ownership");
+  const spec = section("Technical-spec execution packet");
+  // Ordering and instruction ownership, not an assertion that a model obeyed them.
+  expect(parts.indexOf(formation)).toBeLessThan(parts.indexOf(readiness));
+  expect(parts.indexOf(readiness)).toBeLessThan(parts.indexOf(spec));
+  expect(formation.body).toContain("rh-task/task-lifecycle.md#intent-first-engineering-formation");
+  expect(formation.body).toMatch(
+    /user-visible change and preserved workflow.*inspect relevant current seams/,
+  );
+  expect(formation.body).toMatch(/Reuse settled.*Ask only about unresolved material choices/s);
+  expect(formation.body).toMatch(/options and a recommendation.*questionnaire transport.*wait/);
+  expect(formation.body).toContain("not acceptance of ambiguous material additions");
+  expect(formation.body).toContain("Clear/trivial work stays brief");
+  expect(formation.body).toContain("no universal full-skill preread or architecture report");
+  expect(readiness.body).toContain(
+    "explicit requirements, observed constraints and planner proposals",
+  );
+  expect(spec.body).toMatch(
+    /inspected current owners\/module seams, inputs\/outputs, dependencies and effects/,
+  );
+  expect(ownership.body).toContain("rh-task/task-lifecycle.md#whole-packet-reconciliation");
+  expect(ownership.body).toMatch(/whole plan\/spec\/checklist.*accepted conversation/);
+  expect(ownership.body).toMatch(/operator corrections.*unchanged behavior.*rejected proposals/);
+  expect(ownership.body).toContain("not a new ledger");
+}
+
 function literal(section: string, language = "text") {
   const match = new RegExp(`^(${"`"}{3,})${language}\\n([\\s\\S]*?)\\n\\1(?:\\n|$)`).exec(section);
   expect(match).not.toBeNull();
@@ -146,6 +177,7 @@ for (const path of ["direct", "compiled asset"] as const) {
           const prompt = render(intake);
           const parts = sections(prompt);
           expectUiPlanningRoute(prompt);
+          expectIntentFirstFormation(prompt);
           const title = (prefix: string) => parts.find(({ title }) => title.startsWith(prefix))!;
           expect(parts.filter(({ level }) => level <= 2).map(({ title }) => title)).toEqual([
             "Guided task creation",
@@ -292,6 +324,7 @@ for (const path of ["direct", "compiled asset"] as const) {
           : prepareWorkspaceGuidedCreateTaskPrompt(input)(asset);
       const parts = sections(prompt);
       expectUiPlanningRoute(prompt);
+      expectIntentFirstFormation(prompt);
       const template = parts.find(({ title }) => title.startsWith("Selected task template"))!;
       expect(literal(template.body)).toBe(guidedCreateTaskCategoryGuidance(intake));
       expect(template.body).not.toContain("Current task count:");

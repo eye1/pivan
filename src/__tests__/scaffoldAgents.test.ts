@@ -74,14 +74,46 @@ describe("app-owned harness skill packaging", () => {
     );
     // Structural portability only; scenario review judges the advice, not keyword counts.
     expect(text).not.toMatch(/\/Users\/|epics\/E\d{4}/);
-    for (const match of text.matchAll(/\]\((\.\.\/[^)#]+)(?:#[^)]*)?\)/g)) {
-      expect(
-        readFileSync(resolve(bundleRoot, ".agents/skills/pragmatic-engineering", match[1]), "utf8"),
-      ).not.toBe("");
+    for (const match of text.matchAll(/\]\((\.\.\/[^)#]+)(?:#([^)]*))?\)/g)) {
+      const target = readFileSync(
+        resolve(bundleRoot, ".agents/skills/pragmatic-engineering", match[1]),
+        "utf8",
+      );
+      expect(target).not.toBe("");
+      if (match[2]) {
+        const anchors = [...target.matchAll(/^#{1,6} (.+)$/gm)].map(([, heading]) =>
+          heading
+            .toLowerCase()
+            .replace(/[^a-z0-9 -]/g, "")
+            .replace(/ /g, "-"),
+        );
+        expect(anchors, match[1]).toContain(match[2]);
+      }
     }
     const native = readFileSync(resolve(bundleRoot, "../src/bundled_skills.rs"), "utf8");
     const context = native.slice(native.indexOf("fn context("), native.indexOf("fn asset_paths"));
     expect(context).not.toContain("pragmatic-engineering");
+  });
+
+  it("places intent assessment before stub publication and reconciliation before finalized state", () => {
+    const lifecycle = readFileSync(
+      resolve(bundleRoot, ".agents/skills/rh-task/task-lifecycle.md"),
+      "utf8",
+    );
+    const create = lifecycle.split("## Create a new task\n")[1].split("\n## ")[0];
+    const assessmentAt = create.indexOf("(#intent-first-engineering-formation)");
+    expect(assessmentAt).toBeGreaterThan(0);
+    expect(assessmentAt).toBeLessThan(create.indexOf("pivan-harness create-task-stub"));
+    const finalization = create.split("7. ")[1].split("\n8. ")[0];
+    expect(finalization).toMatch(/Before setting.*finalized.*whole-packet reconciliation/);
+    expect(create).toContain("### Intent-first engineering formation");
+    expect(create).toContain("### Whole-packet reconciliation");
+    expect(create).toMatch(
+      /Reuse settled advisory decisions; ask again\s+only for a newly evidenced material gap/,
+    );
+    expect(create).toMatch(
+      /Structural verification\s+checks representation, not semantic agreement/,
+    );
   });
 
   it("separates record-only sweeps from explicit ordinary intake without retiring legacy denial", () => {
