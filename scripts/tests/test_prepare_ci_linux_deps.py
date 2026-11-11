@@ -400,6 +400,19 @@ class DependencySetupTests(unittest.TestCase):
         self.assertNotIn('://', log.getvalue())
         self.assertFalse((self.root / 'calls').exists())
 
+    def test_owned_public_metadata_scratch_is_sandbox_traversable_not_writable(self):
+        acquire = self.installer.acquire
+        def check_sandbox_access(root, attempt):
+            # APT's _apt process must traverse this parent even when APT creates
+            # its own sandbox-owned partial directories below it.
+            mode = root.parent.stat().st_mode & 0o777
+            self.assertEqual(mode, 0o755)
+            self.assertEqual(root.parent.stat().st_uid, os.geteuid())
+            self.assertEqual(mode & 0o022, 0)
+            return acquire(root, attempt)
+        with patch.object(self.installer, 'acquire', side_effect=check_sandbox_access):
+            self.execute()
+
     def test_primary_success_network_options_and_package_verification(self):
         self.execute()
         calls = self.calls()

@@ -315,6 +315,9 @@ class Installer:
         self.safe_package_state()
         with tempfile.TemporaryDirectory(prefix="pivan-ci-deps-") as temporary:
             root = Path(temporary)
+            # Only copied public Ubuntu metadata/archives live here. Keep the
+            # owner and no public write, but let APT's _apt sandbox traverse it.
+            root.chmod(0o755)
             options = None
             for attempt in (1, 2):
                 directory = root / str(attempt)

@@ -290,7 +290,10 @@ update, package download, package mutation and verification, not just connection
 The helper copies recognized Ubuntu `.list`/deb822 `.sources` entries into private
 sources/index/archive directories. Original `/etc/apt` files and third-party sources
 remain untouched; third-party repositories are not needed or selected for these
-Ubuntu packages. Recognized hosts are Azure's archive, the official archive/security
+Ubuntu packages. The invocation-owned root contains only these public sources,
+indexes and archives: it is owner-controlled, mode0755 (no group/other write), so
+APT's unprivileged `_apt` sandbox can traverse its private acquisition directories.
+The sandbox is not disabled or switched to root. Recognized hosts are Azure's archive, the official archive/security
 hosts and `<region>.ec2.archive.ubuntu.com` for AWS-hosted runners (for example,
 `us-east-2.ec2.archive.ubuntu.com`). The regional prefix must be one ASCII DNS label,
 at most 63 characters, matching `[a-z]{2}(?:-[a-z]+)+-[1-9][0-9]*`; this validates
