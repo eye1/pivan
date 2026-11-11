@@ -18,6 +18,7 @@ use std::fs;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
+mod catalog;
 pub(crate) mod compactions;
 pub(crate) mod picker;
 const MAX_RESUME_SESSIONS: usize = 30;

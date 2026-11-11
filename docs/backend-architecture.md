@@ -798,32 +798,49 @@ module. Shared serde values retain their original fields, nulls and omissions.
   and never reads today's files/Git as historical evidence. It is not a second store
   or an unbounded transcript view. There is no event emitter, live state, process or
   sync capability.
-- `SessionCatalog` returns native paths in descending filesystem-mtime/path order.
-  Legacy blank queries/name lookup take at most 30 before metadata reads. The
-  additive New AI Session picker contract admits 100 mtime/path candidates per browse
-  page before metadata IO; search evaluates all candidates and pages the timestamp/path
-  ordered matches. Query/catalog-fingerprint cursors refuse a changed catalog and ask
-  for Retry rather than silently omitting/duplicating files. Nonempty queries match label, full path
-  or persisted session-header ID with trimmed, case-insensitive substring search.
-  Run IDs are discoverable through generated filenames. Native metadata reads
-  extract only the first valid nonempty string ID from a `session` header, never
-  message/tool/body IDs, in the same read-only pass as labels/timestamps. Results
-  sort by transcript timestamp/path and retain filename-derived public IDs and
-  distinct paths even when header IDs repeat. Native recursion, filesystem
-  failures, label decoding and explicit session-file existence checks remain
-  outer. Recorded-path resolution never falls back to a name; selecting a search
-  result still resumes that exact file. Discovery changes neither launch identity
-  nor durable content. Native `pi_history/picker.rs` owns a process-local LRU of
-  summaries only (4096 entries / 8 MiB of string/path data plus bounded entry overhead;
-  individual summaries above 64 KiB are not retained). Canonical paths and length,
-  mtime, and Unix device/inode/ctime facts qualify reuse; changed files are streamed
-  afresh, checked again before caching, never incrementally guessed. Cold reads still
-  parse every record to preserve late names/activity; warm hits read no JSONL records.
-  Cancellation is checked during traversal and between buffered chunks/records; an
-  admitted OS read or one record parse can finish. A bounded native scope registry
-  serializes each dialog independently and newer generations invalidate obsolete
-  waiters before blocking work. The frontend retains one active/one latest pending
-  request; omitted picker arguments retain legacy uncoordinated behavior.
+- `SessionCatalog` keeps the legacy list/name/history readers separate from the
+  New AI Session picker. Legacy blank queries/name lookup still take at most 30
+  candidates before transcript metadata reads. Picker discovery instead uses
+  `pi_history/catalog.rs` durable records; it has no summary LRU or transcript
+  fingerprint/name invalidation. After one-time import, browse/search/pages/Retry
+  and fresh processes open zero transcript contents. Regular-file enumeration/stat
+  under `HOME/.pi/agent/sessions` admits availability and filesystem-mtime recency;
+  explicit external Pi files do not expand that discovery scope. Both browse and
+  search preserve descending mtime/exact-path order, with visible timestamps meaning
+  filesystem activity, not precise transcript event time. Query, ordered membership
+  and displayed catalog facts bind 100-row continuations; changed views refuse with
+  Retry instead of duplicating/losing files. Names, full paths, header IDs and filename
+  run IDs retain trimmed case-insensitive literal matching and distinct exact paths.
+  Selected Resume still reads its explicit file and never resolves a row by name.
+
+  Cross-language schema v1 lives at
+  `HOME/.pi/agent/pivan-session-catalog-v1/records/<sha256(exact UTF-8 absolute path)>.json`.
+  HOME deliberately agrees with native `pi_agent_dir`, independently of
+  `PI_CODING_AGENT_DIR`. Fields are `schemaVersion`, `path`, nullable `sessionId`,
+  nullable authoritative `name` (null clears), bounded human/filename `fallback`,
+  and nullable factual `cwd`. Records contain no messages, authority or append offsets.
+  Native validates schema, key/path and regular bounded files; unrelated malformed
+  records are errors, never a reason to silently scan history.
+
+  The first picker import streams full legacy histories to recover late names and
+  existing user/image/filename fallbacks while preserving original bytes. Unique
+  same-directory temps are synced then hard-linked create-only: a racing live
+  atomic replacement always wins. Each successful record is durable progress;
+  `legacy-import-complete.json` is published only after all admitted imports succeed.
+  Cancellation/errors leave it absent and Retry reuses completed records. A later
+  missing record is reported as a coverage gap, not imported during ordinary search.
+  Unsupported versions/unreadable inputs cannot masquerade as successful migration.
+  No recurring reconciliation, automatic repair, shared registry or reverse migration
+  exists. Original transcripts remain independent; an older app can read them but
+  does not maintain this catalog. Rollback/external writers can therefore create
+  reported coverage gaps or stale metadata, not an automatic recovery guarantee.
+
+  `pi_history/picker.rs` retains scoped native generation/gate admission, and the
+  frontend retains one active/one latest pending request with debounce and stale
+  guards. Development builds emit one non-secret read-accounting line per picker
+  request (actual importer opens/bytes/result); production builds omit it. Omitted
+  picker arguments retain necessary legacy behavior.
+
 - `pi_session_grouping` owns optional display-only epic sidecars under Pi's local
   agent directory, separately from raw JSONL, measurements and settings. Bounded
   regular-file reads validate workspace/path/header/device/inode and current epic
@@ -950,6 +967,17 @@ filesystem, thread or lock type enters the application contracts.
   byte thresholds and authoritative final arguments. Event delivery remains
   best-effort; failed delivery cannot acquire task authority or change cleanup.
   The adapter has no navigation, launch or channel-settlement capability.
+- **Catalog producer:** the separately materialized `pivanSessionCatalog.ts` is
+  explicitly loaded alongside the boundary runtime and skills while `--no-extensions`
+  continues disabling user discovery. It observes Pi `session_start` and
+  `session_info_changed`, reads current Pi identity/name facts and atomically replaces
+  one complete per-path record using a unique same-directory temporary. Ephemeral
+  sessions without a file publish nothing. A new unnamed session captures its first
+  usable user fallback once from in-memory facts; later conversation appends do not
+  rewrite names. Name clear cannot revive an old explicit name. Write failure is
+  nonfatal and bounded stderr/UI diagnostics retain the last complete record; a later
+  successful rename updates it. There are no timers, retry queue, on-resume comparison
+  or freshness guarantees. This producer neither renames Pi nor restores task authority.
 - **Resources:** idle still retains admission. Explicit close removes the handle,
   invalidates channels/signals the child and removes numeric cockpit registration;
   Drop removes shell context, managed-Python shim and session-owned image copies.
