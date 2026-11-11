@@ -48,6 +48,8 @@ def test_atomic_revisions_unknown_schema_and_no_false_finish(tmp_path, monkeypat
     writer = store.begin("status", {"reason": "not-resolved"}, {}, None)
     operation_id = writer.record["operationId"]
     assert tools.read_operation(operation_id, env)["record"]["lifecycle"] == "intent"
+    assert tools.read_operation(operation_id, env)["observation"] == {
+        "terminalOutcome": "unobserved", "processActivity": "not-assessed"}
     writer.update(pid=os.getpid())
     assert writer.record["git"]["birth"]
     before = tools.read_operation(operation_id, env)["record"]

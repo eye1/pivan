@@ -2,6 +2,7 @@
 from contextlib import contextmanager
 import errno
 import fcntl
+import json
 import os
 import signal
 import subprocess
@@ -65,6 +66,45 @@ def test_actual_git_optional_refresh_and_required_writes(tmp_path, optional, opt
     assert refused.returncode != 0 and b"index.lock" in refused.stderr
     assert lock.read_bytes() == b"foreign lock" and index.read_bytes() == held
     assert all(r["lifecycle"] == "exited" for r in snapshots(tmp_path))
+
+
+@pytest.mark.parametrize("suppress", [False, True])
+def test_actual_diff_refresh_hole_and_scoped_suppression(tmp_path, suppress):
+    env = adapters(tmp_path, environment(tmp_path))
+    repo = tmp_path / "repo"
+    assert git(env, "init", str(repo)).returncode == 0
+    authored = repo / "file"
+    authored.write_bytes(b"authored bytes\n")
+    assert git(env, "-C", str(repo), "add", "file").returncode == 0
+    assert git(env, "-C", str(repo), "commit", "-m", "fixture").returncode == 0
+    # Persisted opt-in must lose to the scoped command, but remain unchanged.
+    assert git(env, "-C", str(repo), "config", "diff.autoRefreshIndex", "true").returncode == 0
+    index, config = repo / ".git/index", repo / ".git/config"
+    before = index.read_bytes(), index.stat().st_ino, index.stat().st_mtime_ns
+    config_before = config.read_bytes()
+    head = git(env, "-C", str(repo), "rev-parse", "HEAD").stdout
+    staged = git(env, "-C", str(repo), "ls-files", "--stage").stdout
+    metadata = authored.stat()
+    os.utime(authored, ns=(metadata.st_atime_ns, metadata.st_mtime_ns - 2_000_000_000))
+    trace = tmp_path / "trace.jsonl"
+    options = ["-c", "diff.autoRefreshIndex=false"] if suppress else []
+    result = git(dict(env, GIT_OPTIONAL_LOCKS="0", GIT_TRACE2_EVENT=str(trace)),
+                 "-C", str(repo), *options, "diff", "--", "file")
+    assert (result.returncode, result.stdout, result.stderr) == (0, b"", b"")
+    writes = [json.loads(line) for line in trace.read_text().splitlines()
+              if json.loads(line).get("label") == "do_write_index"]
+    after = index.read_bytes(), index.stat().st_ino, index.stat().st_mtime_ns
+    assert (after == before) is suppress
+    assert bool(writes) is not suppress  # actual Git's lock-held write region
+    assert config.read_bytes() == config_before and authored.read_bytes() == b"authored bytes\n"
+    assert git(env, "-C", str(repo), "rev-parse", "HEAD").stdout == head
+    assert git(env, "-C", str(repo), "ls-files", "--stage").stdout == staged
+    # Suppression of this diff never weakens an intentional writer's lock.
+    lock = repo / ".git/index.lock"
+    lock.write_bytes(b"held required lock")
+    refused = git(env, "-C", str(repo), "add", "file")
+    assert refused.returncode != 0 and b"index.lock" in refused.stderr
+    assert lock.read_bytes() == b"held required lock" and index.read_bytes() == after[0]
 
 
 @pytest.mark.parametrize("stage", ["start-before", "start-after", "finish-before", "finish-after", "sync"])

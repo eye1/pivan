@@ -146,6 +146,32 @@ def test_nested_scope_restores_context_and_redacts_private_index(workspace):
     assert "private text" not in json.dumps(helpers(root))
 
 
+def test_scrubbed_child_environment_keeps_only_scoped_diagnostic_context(workspace, monkeypatch, tmp_path):
+    root, task = workspace
+    monkeypatch.setenv("PIVAN_GIT_DIAGNOSTIC_SESSION", "actual-session")
+    monkeypatch.setenv("PIVAN_GIT_DIAGNOSTIC_CALL", "call|fixture")
+    adapter = tmp_path / "adapters"
+    adapter.mkdir()
+    records.write_adapters(adapter, Path(records.__file__), sys.executable)
+    with content.index_lock(root, task=task):
+        helper = helpers(root)[0]
+        env = records.helper_git_environment({"PATH": str(adapter) + os.pathsep + os.environ["PATH"],
+                                              "PIVAN_WORKSPACE_ROOT": str(root),
+                                              "PIVAN_GIT_DIAGNOSTIC_SESSION": "foreign",
+                                              "PIVAN_LOG_ORIGIN_RECEIPT": "capability-not-diagnostic",
+                                              "PIVAN_GIT_PARENT_OPERATION": "a" * 32})
+        result = subprocess.run(["git", "-C", str(root), "rev-parse", "HEAD"], env=env,
+                                capture_output=True, timeout=20)
+        assert result.returncode == 0
+        assert "PIVAN_LOG_ORIGIN_RECEIPT" not in env
+        children = [json.loads(p.read_bytes()) for p in (root / ".pivan-state-log/git-operations").glob("*.json")]
+        child = next(r for r in children if r["parentOperationId"] == helper["operationId"])
+        assert child["context"]["sessionId"] == "actual-session"
+        assert child["context"]["toolCallId"] == "call|fixture"
+        assert child["context"]["taskPath"] == str(task)
+    assert "capability-not-diagnostic" not in json.dumps(children)
+
+
 def test_scoped_adapter_children_are_distinct_and_reference_helper(workspace, monkeypatch, tmp_path):
     root, task = workspace
     adapter = tmp_path / "adapters"

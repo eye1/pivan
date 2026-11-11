@@ -546,7 +546,7 @@ def test_top_level_help_needs_no_workspace_or_operational_helpers(tmp_path: Path
             for line in output.splitlines() if re.match(r"^  [a-z][a-z-]*\s{2,}", line)]
     operational_rows = [(name, summary) for name, summary in rows if name in commands]
     assert operational_rows == [(name, summary) for _, entries in groups for name, summary in entries]
-    assert {name for name, _ in rows} == set(commands) | {"docs", "doctor", "app", "run"}
+    assert {name for name, _ in rows} == set(commands) | {"docs", "doctor", "app", "run", "git-index-lock"}
     for builtin in ("help, -h, --help", "version, -V, --version", "docs", "doctor", "app", "run"):
         assert builtin in output
     assert "Machine-facing JSON" in output

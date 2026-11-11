@@ -168,6 +168,7 @@ const gitCall = async (id, command, context = ctx) => {
   assert.ok(!result.content[0]?.text.includes("exited with code"), result.content[0]?.text);
   return result;
 };
+process.env.PIVAN_GIT_PARENT_OPERATION = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 await gitCall(
   "setup|fc_init",
   "git init --quiet; printf 'authored bytes' > tracked; git add tracked; git commit --quiet -m fixture",
@@ -207,6 +208,10 @@ await Promise.all(
 assert.deepEqual(readFileSync(index), beforeIndex);
 assert.equal(readFileSync(join(cwd, "tracked"), "utf8"), "authored bytes");
 const recorded = operationRecords();
+assert.ok(
+  recorded.every((record) => record.parentOperationId !== "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
+  "A new Pi invocation cannot inherit another operation's parent identity",
+);
 for (const id of ["call_abc|fc_123", "call_def|fc_456"]) {
   const calls = recorded.filter((record) => record.context.toolCallId === id);
   assert.ok(calls.length >= 2, "Each concurrent invocation retains its own context");

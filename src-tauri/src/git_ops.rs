@@ -626,7 +626,17 @@ fn remote_changed_paths_since_head(repo_root: &Path) -> Result<HashSet<String>, 
 }
 
 fn epic_status_dirty_diff_is_status_only(repo_root: &Path, rel: &str) -> Result<bool, String> {
-    let unstaged = run_git(repo_root, ["diff", "--unified=0", "--", rel])?;
+    let unstaged = run_git(
+        repo_root,
+        [
+            "-c",
+            "diff.autoRefreshIndex=false",
+            "diff",
+            "--unified=0",
+            "--",
+            rel,
+        ],
+    )?;
     let staged = run_git(repo_root, ["diff", "--cached", "--unified=0", "--", rel])?;
     let combined = format!("{unstaged}\n{staged}");
     Ok(diff_text_changes_are_status_only(&combined))

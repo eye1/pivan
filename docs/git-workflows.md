@@ -108,7 +108,12 @@ checkout/index observations newer than the diagnostic. Fresh absence changes obs
 contention to history, never sync success or pending-path clearing; independent ahead
 or newer unrelated failure remains visible. Candidate process activity is not a
 verified holder. [Native coverage and bounds](pivan-harness-cli.md#native-coverage-and-current-index-lock-observations-t1407)
-explains unavailable holder inspection, alias/index limitations and canonical lookup.
+explains unavailable passive holder inspection, alias/index limitations and canonical lookup.
+The separate [explicit CLI recovery](pivan-harness-cli.md#explicit-index-lock-inspection-and-recovery-t1706)
+requires fresh exact-target confirmation and current macOS evidence; native background
+sync and observation never call it. Read-only native working diffs disable
+`diff.autoRefreshIndex` per command because optional locks alone do not suppress
+that Git refresh path. Intentional writers retain ordinary required locks.
 The separate stale-dev-process frontend owner consumes native eligible-minute
 `refreshOpportunity` facts, plus its existing independent startup trigger. Its 10min
 cooldown, opt-out, resource admission and notifications are unchanged; Git neither
