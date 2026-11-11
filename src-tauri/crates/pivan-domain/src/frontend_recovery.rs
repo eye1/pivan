@@ -320,9 +320,16 @@ mod tests {
 
     #[test]
     fn built_ins_tab_round_trips_without_changing_legacy_tokens() {
-        for (token, expected) in [("workspace", FilesSubtab::Workspace), ("sources", FilesSubtab::Sources), ("built-ins", FilesSubtab::BuiltIns)] {
+        for (token, expected) in [
+            ("workspace", FilesSubtab::Workspace),
+            ("sources", FilesSubtab::Sources),
+            ("built-ins", FilesSubtab::BuiltIns),
+        ] {
             let value = serde_json::json!(token);
-            assert_eq!(serde_json::from_value::<FilesSubtab>(value.clone()).unwrap(), expected);
+            assert_eq!(
+                serde_json::from_value::<FilesSubtab>(value.clone()).unwrap(),
+                expected
+            );
             assert_eq!(serde_json::to_value(expected).unwrap(), value);
         }
     }
