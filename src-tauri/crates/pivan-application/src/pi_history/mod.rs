@@ -168,8 +168,8 @@ pub struct SessionCatalogMeta {
     pub session_id: Option<String>,
 }
 
-/// Native adapter returns candidates in descending mtime/path order; metadata is read lazily
-/// only after the picker bound. Paths remain native values through filename admission.
+/// Native adapter returns candidates in descending mtime/path order. Picker metadata
+/// comes from durable records; legacy list/name callers retain their own readers.
 pub trait SessionCatalog {
     fn candidates(&self) -> Vec<PathBuf>;
     fn read_meta(&mut self, path: &Path) -> SessionCatalogMeta;
@@ -178,8 +178,8 @@ pub trait SessionCatalog {
     }
 }
 
-/// Picker-only pages. Browse admits one mtime-ordered candidate window before IO;
-/// search matches the whole catalog and then pages transcript-time ordered results.
+/// Picker-only pages. Preserve the native stat-recency/path order for both browse
+/// and whole-catalog search, so page boundaries never mix two ordering policies.
 pub fn session_page(
     catalog: &mut impl SessionCatalog,
     query: &str,
@@ -207,7 +207,6 @@ pub fn session_page(
             sessions.push(row);
         }
     }
-    sessions.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.cmp(&a.1)));
     let has_more = has_more || (!browse && sessions.len() > offset.saturating_add(page_size));
     Ok((
         sessions

@@ -502,6 +502,41 @@ fn identifier_matches_do_not_deduplicate_paths_and_sort_by_timestamp_then_path()
 }
 
 #[test]
+fn picker_page_boundaries_preserve_candidate_order_for_browse_and_search() {
+    struct Catalog(usize);
+    impl SessionCatalog for Catalog {
+        fn candidates(&self) -> Vec<PathBuf> {
+            (0..self.0)
+                .map(|i| PathBuf::from(format!("run-{i:03}.jsonl")))
+                .collect()
+        }
+        fn read_meta(&mut self, path: &Path) -> SessionCatalogMeta {
+            SessionCatalogMeta {
+                label: "Match Ω".into(),
+                last_ts: path.to_string_lossy().into_owned(),
+                ..Default::default()
+            }
+        }
+    }
+    for count in [0, 1, 99, 100, 101] {
+        for query in ["", " MATCH Ω "] {
+            let (rows, more) = session_page(&mut Catalog(count), query, 0, 100).unwrap();
+            assert_eq!(rows.len(), count.min(100));
+            assert_eq!(more, count > 100);
+            if count > 0 {
+                assert_eq!(rows[0]["id"], "run-000");
+            }
+            if more {
+                let (next, more) = session_page(&mut Catalog(count), query, 100, 100).unwrap();
+                assert_eq!(next.len(), 1);
+                assert_eq!(next[0]["id"], "run-100");
+                assert!(!more);
+            }
+        }
+    }
+}
+
+#[test]
 fn catalog_bounds_before_metadata_and_uses_timestamp_order_inside_candidate_set() {
     struct Catalog {
         reads: Vec<String>,

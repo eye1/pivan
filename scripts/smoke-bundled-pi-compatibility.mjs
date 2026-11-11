@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Offline exact-package contracts. This is test code, not a production SDK host.
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync, unlinkSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -36,6 +37,23 @@ const env = {
 Object.assign(process.env, env);
 const guard = join(repo, "src/piExtensions/pivanToolBoundaryGuard.ts");
 const skills = join(repo, "src-tauri/harness-skills");
+const catalog = join(repo, "src/piExtensions/pivanSessionCatalog.ts");
+const catalogEvents = join(fixture, "catalog-events.jsonl");
+const fixtureExtension = join(fixture, "catalog-fixture.ts");
+writeFileSync(
+  fixtureExtension,
+  `import { appendFileSync } from 'node:fs';
+export default function(pi) {
+  pi.registerCommand('catalog-name', {handler: async (args) => { pi.setSessionName(args); }});
+  pi.on('session_start', (event, ctx) => { appendFileSync(${JSON.stringify(catalogEvents)}, JSON.stringify({reason:event.reason,path:ctx.sessionManager.getSessionFile(),id:ctx.sessionManager.getSessionId()})+'\\n'); });
+}`,
+);
+function catalogRecord(path) {
+  const key = createHash("sha256").update(path).digest("hex");
+  return JSON.parse(
+    readFileSync(join(agentDir, "pivan-session-catalog-v1/records", `${key}.json`), "utf8"),
+  );
+}
 const { createEventBus, SessionManager } = await import(
   pathToFileURL(join(piRoot, "dist/index.js"))
 );
@@ -219,6 +237,10 @@ const child = spawn(
     "--extension",
     guard,
     "--extension",
+    catalog,
+    "--extension",
+    fixtureExtension,
+    "--extension",
     skills,
     "--session",
     sessionPath,
@@ -271,6 +293,17 @@ try {
   assert.equal(state.success, true);
   assert.equal(state.data.sessionId, "t1438-old-v3");
   assert.equal(state.data.isStreaming, false);
+  assert.equal(catalogRecord(sessionPath).sessionId, "t1438-old-v3");
+  assert.equal(catalogRecord(sessionPath).fallback, text);
+  assert.equal((await request("set_session_name", { name: "RPC catalog Ω []" })).success, true);
+  assert.equal(catalogRecord(sessionPath).name, "RPC catalog Ω []");
+  assert.equal(
+    (await request("prompt", { message: "/catalog-name Extension catalog Ω" })).success,
+    true,
+  );
+  assert.equal(catalogRecord(sessionPath).name, "Extension catalog Ω");
+  assert.equal((await request("prompt", { message: "/catalog-name " })).success, true);
+  assert.equal(catalogRecord(sessionPath).name, null, "clear never revives an old name");
   const messages = await request("get_messages");
   assert.equal(messages.success, true);
   assert(messages.data.messages.some((message) => message.content === text));
@@ -295,6 +328,25 @@ try {
     "raw history remains an unchanged prefix",
   );
   assert(!existsSync(sentinel), "discovered executable extensions stay disabled");
+  assert.equal((await request("fork", { entryId: "old-user" })).success, true);
+  const fork = (await request("get_state")).data;
+  assert.notEqual(fork.sessionId, state.data.sessionId);
+  assert.notEqual(fork.sessionFile, sessionPath);
+  assert.equal(catalogRecord(fork.sessionFile).sessionId, fork.sessionId);
+  assert.equal((await request("set_session_name", { name: "Fork catalog Ω" })).success, true);
+  assert.equal(catalogRecord(fork.sessionFile).name, "Fork catalog Ω");
+  assert.equal(catalogRecord(sessionPath).name, null, "fork naming cannot overwrite its parent");
+  assert.equal((await request("switch_session", { sessionPath })).success, true);
+  assert.equal(catalogRecord(sessionPath).sessionId, "t1438-old-v3");
+  assert.equal((await request("new_session")).success, true);
+  const fresh = (await request("get_state")).data;
+  assert.equal(catalogRecord(fresh.sessionFile).sessionId, fresh.sessionId);
+  const lifecycle = readFileSync(catalogEvents, "utf8").trim().split("\n").map(JSON.parse);
+  for (const reason of ["startup", "fork", "resume", "new"])
+    assert(
+      lifecycle.some((event) => event.reason === reason),
+      reason,
+    );
   assert(
     !records.some((event) => event.type === "agent_start"),
     "read-only commands never start a paid run",
@@ -316,6 +368,8 @@ console.log(
       guard: "actual loader/runner; inert denial and exact-root allow",
       cacheWarming: "streaming/idle veto before dispatch; explicit choices preserved",
       rpc: "actual CLI, v3 resume, CRLF/Unicode, correlated failures, explicit skills, discovery disabled",
+      catalog:
+        "actual startup/resume/fork/new hooks, RPC and extension rename, explicit clear and identity isolation; no transcript discovery reads",
       liveProvider: false,
     },
     null,
