@@ -58,7 +58,7 @@ For validation/CI/log diagnosis, keep the complete raw log in `tmp/` or another 
 
 - Do not paste raw markdown, docs, or user text containing backticks, `$()`, leading dashes, pipes, or quotes directly into a shell command.
 - Use the `read` tool for file contents instead of `cat`/`sed` when you only need to inspect text.
-- If text must become input to a command, write it through a single-quoted here-doc or a temp file, then pass the file path as a quoted argument.
+- If text must become input to a command, prefer a single-quoted heredoc into its explicitly supported stdin mode (for example, compatible `trace append --stdin`). Keep conclusions in their durable task/PR owner, not a duplicate scratch narrative. For genuine file consumers or older helpers without stdin support, use a UTF-8 file and pass its path as a quoted argument; logs, attachments and necessary machine/reproduction artifacts remain valid scratch.
 
 ## Inline scripts and here-docs
 

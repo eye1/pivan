@@ -1413,13 +1413,24 @@ outcomes; producer exceptions remain nonzero.
 
 ## Trace append
 
-`pivan-harness trace append <trace-path> [--note <text>] (--bullet <text>... | --body-file <path>)` appends one canonical entry to an existing `trace.md` inside the selected workspace. The heading uses the machine's current local minute (`### YYYY-MM-DD HH:MM`) and includes ` — <note>` only for a supplied nonempty single-line note.
+`pivan-harness trace append <trace-path> [--note <text>] (--bullet <text>... | --body-file <path> | --stdin)` appends one canonical entry to an existing `trace.md` inside the selected workspace. The heading uses the machine's current local minute (`### YYYY-MM-DD HH:MM`) and includes ` — <note>` only for a supplied nonempty single-line note.
 
 Cockpit Trace and editor trace preview recognize both named and timestamp-only headings as separate entries and render them newest-first (later source entry first for equal timestamps). Date-looking headings in fenced code examples remain markdown content; presentation never rewrites the trace.
 
-Use repeated `--bullet` values for simple single-line text. For Markdown containing backticks, shell variables, pipes, or other shell-sensitive text, prefer a UTF-8 `--body-file`; every nonblank line in that file must already be a nonempty canonical `- ` bullet. The two body modes are mutually exclusive.
+Use repeated `--bullet` values for simple single-line text. Prefer explicit `--stdin` with a single-quoted heredoc for rich Markdown, without an intermediate narrative file:
 
-The helper validates only the target and new entry. It preserves existing bytes, does not parse or repair historical content, and appends the actual current local minute even when an older clock value follows a later historical timestamp. Invalid paths, notes, modes, bullets, or body-file lines fail without mutation. Workspace agent guidance must adopt this command only after a normal Pivan release containing it is published and installed.
+```bash
+pivan-harness trace append "$PIVAN_TASK_PATH/trace.md" --stdin <<'TRACE_BODY'
+- Reviewed `symbol`, literal $HOME and $(not-a-command), quotes ' " and a | b.
+- Result: conclusions live in task/PR files; supporting raw artifacts stay in scratch.
+TRACE_BODY
+```
+
+Exactly one of the three modes is required. `--stdin` reads the complete stream until EOF and decodes UTF-8 independently of locale; no other mode reads stdin. Both stdin and UTF-8 `--body-file` require each nonblank line to be a nonempty canonical `- ` bullet. Blank lines are ignored, CRLF is normalized like file input, and accepted bullet content is preserved. Repeated bullets and existing body-file callers remain supported.
+
+The helper validates only the target and new entry. It preserves existing bytes, does not parse or repair historical content, and appends the actual current local minute even when an older clock value follows a later historical timestamp. Invalid paths, notes, modes, bullets, body lines, UTF-8 or input-read failures reject before append, with no partial entry from a malformed later line. No shell evaluation or automatic scratch-file fallback occurs.
+
+Workspace guidance must use `--stdin` only after compatible runtime/guidance adoption: installed `trace append --help` must expose it. Source/copied-package proof is not installed readiness and grants no install/restart. Older helpers retain safely quoted bullet/file transport; never patch installed bytes or rewrite historical packets to adopt this preference. Necessary legacy transport is not a new evidence report.
 
 ## Draft terminal evidence declarations
 

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+import io
 import os
 import subprocess
 import sys
@@ -32,7 +33,7 @@ def trace_file(root: Path, content: bytes = b"") -> Path:
     return path
 
 
-def run_trace(ws: Path, *args: str) -> subprocess.CompletedProcess[str]:
+def run_trace(ws: Path, *args: str, input: str | None = None) -> subprocess.CompletedProcess[str]:
     env = os.environ.copy()
     env["PIVAN_WORKSPACE_ROOT"] = str(ws)
     return subprocess.run(
@@ -40,6 +41,7 @@ def run_trace(ws: Path, *args: str) -> subprocess.CompletedProcess[str]:
         cwd=ws,
         env=env,
         text=True,
+        input=input,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         check=False,
@@ -103,6 +105,27 @@ def test_body_file_preserves_shell_sensitive_markdown_and_ignores_blank_lines(tm
     assert "\n\n- Used `code` and $HOME safely.\n- Result: a | b.\n" in text
 
 
+def test_text_and_file_bodies_share_canonical_append_semantics(tmp_path: Path):
+    ws = workspace(tmp_path / "workspace")
+    target = trace_file(ws, b"old\n")
+    body = "- `literal` $HOME café\r\n\r\n- result  \r\n"
+    body_file = tmp_path / "body.md"
+    body_file.write_text(body, encoding="utf-8")
+    options = dict(workspace=ws, note="same", now=datetime(2026, 7, 14, 20, 45))
+    text_entry = rh_trace.append_trace(target, body_text=body, **options)
+    target.write_bytes(b"old\n")
+    file_entry = rh_trace.append_trace(target, body_file=body_file, **options)
+    assert text_entry == file_entry == "### 2026-07-14 20:45 — same\n\n- `literal` $HOME café\n- result  \n"
+    assert target.read_bytes() == b"old\n\n" + text_entry.encode("utf-8")
+    for modes in ({}, {"body_text": body, "bullets": ["valid"]},
+                  {"body_text": body, "body_file": body_file},
+                  {"body_text": body, "body_file": body_file, "bullets": ["valid"]}):
+        before = target.read_bytes()
+        with pytest.raises(rh_trace.TraceError):
+            rh_trace.append_trace(target, **modes, **options)
+        assert target.read_bytes() == before
+
+
 def test_malformed_history_and_later_timestamp_are_preserved(tmp_path: Path):
     ws = workspace(tmp_path / "workspace")
     existing = b"not a heading\nfree form\n### 2099-01-01 00:00\n\n- future\n\n"
@@ -153,7 +176,8 @@ def test_invalid_body_file_does_not_mutate(tmp_path: Path, body: str):
     assert target.read_bytes() == b"original\n"
 
 
-def test_target_must_be_existing_trace_inside_workspace(tmp_path: Path):
+@pytest.mark.parametrize("body_args", [{"bullets": ["blocked"]}, {"body_text": "- blocked\n"}])
+def test_target_must_be_existing_trace_inside_workspace(tmp_path: Path, body_args):
     ws = workspace(tmp_path / "workspace")
     outside = tmp_path / "outside" / "trace.md"
     outside.parent.mkdir()
@@ -165,11 +189,12 @@ def test_target_must_be_existing_trace_inside_workspace(tmp_path: Path):
     for target in (outside, wrong_name, missing):
         before = target.read_bytes() if target.exists() else None
         with pytest.raises(rh_trace.TraceError):
-            rh_trace.append_trace(target, workspace=ws, bullets=["blocked"])
+            rh_trace.append_trace(target, workspace=ws, **body_args)
         assert (target.read_bytes() if target.exists() else None) == before
 
 
-def test_symlink_escape_is_rejected_without_mutation(tmp_path: Path):
+@pytest.mark.parametrize("body_args", [{"bullets": ["blocked"]}, {"body_text": "- blocked\n"}])
+def test_symlink_escape_is_rejected_without_mutation(tmp_path: Path, body_args):
     ws = workspace(tmp_path / "workspace")
     outside = tmp_path / "outside.md"
     outside.write_bytes(b"outside\n")
@@ -177,26 +202,99 @@ def test_symlink_escape_is_rejected_without_mutation(tmp_path: Path):
     link.symlink_to(outside)
 
     with pytest.raises(rh_trace.TraceError):
-        rh_trace.append_trace(link, workspace=ws, bullets=["blocked"])
+        rh_trace.append_trace(link, workspace=ws, **body_args)
 
     assert outside.read_bytes() == b"outside\n"
 
 
-def test_cli_rejects_combined_modes_without_mutation(tmp_path: Path):
+@pytest.mark.parametrize("modes", [
+    ("--bullet", "valid", "--body-file", "{body}"),
+    ("--stdin", "--bullet", "valid"),
+    ("--stdin", "--body-file", "{body}"),
+    ("--stdin", "--bullet", "valid", "--body-file", "{body}"),
+    (),
+])
+def test_cli_rejects_combined_or_missing_modes_without_mutation(tmp_path: Path, modes):
     ws = workspace(tmp_path / "workspace")
     target = trace_file(ws, b"original\n")
     body = tmp_path / "body.md"
     body.write_text("- valid\n", encoding="utf-8")
 
-    result = run_trace(
-        ws,
-        "append",
-        str(target),
-        "--bullet",
-        "valid",
-        "--body-file",
-        str(body),
-    )
+    result = run_trace(ws, "append", str(target), *(arg.format(body=body) for arg in modes))
 
-    assert result.returncode != 0
+    assert result.returncode == 2
     assert target.read_bytes() == b"original\n"
+
+
+def test_stdin_preserves_literal_body_and_history_without_extra_files(tmp_path: Path):
+    ws = workspace(tmp_path / "workspace")
+    history = b"malformed history\n### 2099-01-01 00:00\n\n- future"
+    target = trace_file(ws, history)
+    before = set(ws.rglob("*"))
+    body = "- `code` $HOME $(not-a-command) ' \" a | b — café\r\n\r\n- second  \r\n"
+
+    result = run_trace(ws, "append", str(target), "--stdin", "--note", "literal", input=body)
+
+    assert result.returncode == 0, result.stderr
+    appended = target.read_bytes().removeprefix(history + b"\n\n")
+    assert appended.startswith(b"### ")
+    assert appended.endswith((" — literal\n\n" + body.replace("\r\n\r\n", "\n").replace("\r\n", "\n")).encode())
+    assert set(ws.rglob("*")) == before
+
+
+@pytest.mark.parametrize("body", ["", " \t\n", "plain text\n", "- \n", "  - nested\n", "- valid\ninvalid later\n"])
+def test_invalid_stdin_does_not_mutate(tmp_path: Path, body: str):
+    ws = workspace(tmp_path / "workspace")
+    target = trace_file(ws, b"original\n")
+
+    result = run_trace(ws, "append", str(target), "--stdin", input=body)
+
+    assert result.returncode == 1
+    assert "canonical" in result.stderr and "Traceback" not in result.stderr
+    assert target.read_bytes() == b"original\n"
+
+
+def test_invalid_utf8_stdin_does_not_mutate(tmp_path: Path):
+    ws = workspace(tmp_path / "workspace")
+    target = trace_file(ws, b"original\n")
+    env = {**os.environ, "PIVAN_WORKSPACE_ROOT": str(ws), "PYTHONIOENCODING": "ascii"}
+    result = subprocess.run(
+        [sys.executable, str(TRACE_SCRIPT), "append", str(target), "--stdin"],
+        input=b"- valid\n- invalid \xff\n", capture_output=True, env=env,
+    )
+    assert result.returncode == 1
+    assert b"cannot read UTF-8 stdin" in result.stderr
+    assert b"Traceback" not in result.stderr
+    assert target.read_bytes() == b"original\n"
+
+
+@pytest.mark.parametrize("error", [OSError("stream unavailable"), ValueError("read of closed file")])
+def test_stdin_read_error_does_not_mutate(tmp_path: Path, monkeypatch, error):
+    ws = workspace(tmp_path / "workspace")
+    target = trace_file(ws, b"original\n")
+
+    class BrokenInput:
+        @property
+        def buffer(self):
+            return self
+
+        def read(self):
+            raise error
+
+    monkeypatch.setenv("PIVAN_WORKSPACE_ROOT", str(ws))
+    monkeypatch.setattr(sys, "stdin", BrokenInput())
+    assert rh_trace.main(["append", str(target), "--stdin"]) == 1
+    assert target.read_bytes() == b"original\n"
+
+
+@pytest.mark.parametrize("mode", ["bullet", "file"])
+def test_legacy_modes_never_read_stdin(tmp_path: Path, monkeypatch, mode):
+    ws = workspace(tmp_path / "workspace")
+    target = trace_file(ws)
+    body = tmp_path / "body.md"
+    body.write_text("- valid\n", encoding="utf-8")
+    monkeypatch.setenv("PIVAN_WORKSPACE_ROOT", str(ws))
+    monkeypatch.setattr(sys, "stdin", io.StringIO("not a binary stream"))
+    args = ["--bullet", "valid"] if mode == "bullet" else ["--body-file", str(body)]
+    assert rh_trace.main(["append", str(target), *args]) == 0
+    assert target.read_bytes().endswith(b"\n\n- valid\n")
