@@ -1,10 +1,9 @@
-//! Durable picker metadata. Only the one-time importer opens transcript contents.
+//! Durable picker metadata. Only absent records require transcript-content reads.
 use super::{apply_session_meta_entry, SessionMeta};
 use pivan_application::pi_history::SessionCatalogMeta;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
-use std::collections::HashSet;
 use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
@@ -12,7 +11,6 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::SystemTime;
 
 const MAX_RECORD_BYTES: u64 = 64 * 1024;
-const COMPLETE: &str = "{\"schemaVersion\":1}\n";
 static SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -91,7 +89,8 @@ fn read_record(path: &Path) -> Result<Record, String> {
 
 /// Unique complete temp, then create-only publication. A live rename always wins,
 /// including when it races the hard link; no read/modify/write or lock is needed.
-fn publish(root: &Path, path: &Path, bytes: &[u8], create_only: bool) -> Result<(), String> {
+/// Returns false when create-only publication found an existing winner.
+fn publish(root: &Path, path: &Path, bytes: &[u8], create_only: bool) -> Result<bool, String> {
     let temp = root.join(format!(
         ".{}-{}.tmp",
         std::process::id(),
@@ -112,11 +111,11 @@ fn publish(root: &Path, path: &Path, bytes: &[u8], create_only: bool) -> Result<
         file.sync_all()?;
         if create_only {
             match fs::hard_link(&temp, path) {
-                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Ok(()),
-                other => other,
+                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Ok(false),
+                other => other.map(|()| true),
             }
         } else {
-            fs::rename(&temp, path)
+            fs::rename(&temp, path).map(|()| true)
         }
     })();
     if created {
@@ -145,9 +144,7 @@ fn collect(
             collect(&path, paths, cancelled)?;
         } else if path.extension().is_some_and(|s| s == "jsonl") {
             if !kind.is_file() {
-                return Err(
-                    "Unsupported linked session history; Resume catalog import incomplete".into(),
-                );
+                return Err("Unsupported linked session history".into());
             }
             paths.push(path);
         }
@@ -193,7 +190,7 @@ fn import_record(
     }
     let after = regular(path)?;
     if before.len() != after.len() || before.modified().ok() != after.modified().ok() {
-        return Err("Session changed during catalog import; Retry to finish import".into());
+        return Err("Session changed during catalog repair; Retry".into());
     }
     Ok(Record {
         schema_version: 1,
@@ -216,7 +213,7 @@ fn apply_import_entry(
     };
     if entry["type"] == "session" {
         if entry["version"].as_u64().is_some_and(|version| version > 3) {
-            return Err("Unsupported session version; Resume catalog import incomplete".into());
+            return Err("Unsupported session version; cannot repair Resume catalog".into());
         }
         if cwd.is_none() {
             *cwd = entry["cwd"].as_str().map(str::to_owned);
@@ -238,6 +235,37 @@ fn apply_import_entry(
     }
     apply_session_meta_entry(meta, &entry);
     Ok(())
+}
+
+// Resolve only files admitted by discovery. Invalid existing records remain errors;
+// absence alone authorizes extraction. Reload after publication to serve a live winner.
+fn resolve_record(
+    root: &Path,
+    path: &Path,
+    cancelled: &dyn Fn() -> bool,
+    accounting: &mut ReadAccounting,
+) -> Result<Record, String> {
+    let target = record_path(root, path)?;
+    match fs::symlink_metadata(&target) {
+        Ok(_) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            let record = import_record(path, cancelled, accounting)?;
+            let bytes = serde_json::to_vec(&record).map_err(storage_error)?;
+            if bytes.len() as u64 > MAX_RECORD_BYTES {
+                return Err("Session name is too large for Resume catalog repair".into());
+            }
+            if cancelled() {
+                return Err("Session search superseded".into());
+            }
+            publish(&root.join("records"), &target, &bytes, true)?;
+        }
+        Err(error) => return Err(storage_error(error)),
+    }
+    let record = read_record(&target)?;
+    if Path::new(&record.path) != path {
+        return Err("Resume catalog path identity mismatch".into());
+    }
+    Ok(record)
 }
 
 pub(super) fn load(
@@ -270,65 +298,15 @@ pub(super) fn load(
             Err(error) => return Err(storage_error(error)),
         }
     }
-    // Name enumeration and stat are allowed after migration; never content repair.
+    // Actual histories authorize candidates; catalog-only records authorize no IO.
     let mut paths = Vec::new();
     collect(sessions, &mut paths, cancelled)?;
-    let marker = root.join("legacy-import-complete.json");
-    match fs::symlink_metadata(&marker) {
-        Ok(metadata) if !metadata.is_file() || metadata.len() > 1024 => {
-            return Err("Resume catalog import marker is invalid".into());
-        }
-        Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-            return Err(storage_error(error))
-        }
-        _ => {}
-    }
-    let complete = match fs::read_to_string(&marker) {
-        Ok(value) if value == COMPLETE => true,
-        Ok(_) => return Err("Resume catalog import marker is invalid".into()),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
-        Err(error) => return Err(storage_error(error)),
-    };
-    for path in &paths {
-        if cancelled() {
-            return Err("Session search superseded".into());
-        }
-        let target = record_path(&root, path)?;
-        match fs::symlink_metadata(&target) {
-            Ok(_) => {
-                let record = read_record(&target)?;
-                if Path::new(&record.path) != path { return Err("Resume catalog path identity mismatch".into()); }
-            }
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound && !complete => {
-                let record = import_record(path, cancelled, accounting)?;
-                let bytes = serde_json::to_vec(&record).map_err(storage_error)?;
-                if bytes.len() as u64 > MAX_RECORD_BYTES { return Err("Session name is too large for Resume catalog import".into()); }
-                publish(&records, &target, &bytes, true)?;
-            }
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Err("A session is missing from the Resume catalog; its Pi catalog extension may not have written metadata".into()),
-            Err(error) => return Err(storage_error(error)),
-        }
-    }
-    if !complete {
-        publish(&root, &marker, COMPLETE.as_bytes(), true)?;
-    }
-    let admitted: HashSet<_> = paths.into_iter().collect();
     let mut entries = Vec::new();
-    for item in fs::read_dir(&records).map_err(storage_error)? {
+    for path in paths {
         if cancelled() {
             return Err("Session search superseded".into());
         }
-        let path = item.map_err(storage_error)?.path();
-        if path.extension().is_none_or(|s| s != "json") {
-            continue;
-        }
-        let record = read_record(&path)?;
-        let path = PathBuf::from(&record.path);
-        // Preserve the picker's existing discovery scope. Pi may explicitly open
-        // an external file, but catalog bytes cannot authorize arbitrary-root stat.
-        if !admitted.contains(&path) {
-            continue;
-        }
+        let record = resolve_record(&root, &path, cancelled, accounting)?;
         let metadata = match fs::symlink_metadata(&path) {
             Ok(meta) if meta.is_file() => meta,
             Ok(_) => continue,

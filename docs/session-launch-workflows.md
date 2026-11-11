@@ -150,13 +150,16 @@ one-active/one-replaceable-pending request lifetime. Debounce and stale-publicat
 checks accompany immediate scoped native cancellation on query/Retry/exit/close;
 live session availability updates do not trigger catalog reads. Picker metadata comes
 from the [durable session catalog](backend-architecture.md#persisted-pi-history-settings-attachments-and-diffs-t0984),
-not a transcript-summary cache. One-time legacy import preserves late names and
-unnamed fallbacks; subsequent browsing/search/Retry and process restarts read only
-small records plus filesystem availability/activity facts. Displayed times/order are
+not a transcript-summary cache. Actual history files govern availability. Only an
+absent record triggers full extraction of that session's late name, explicit clear
+and unnamed fallback; atomic durable repair is reused on subsequent requests and
+process restarts. Intact entries read only small records and filesystem facts, even
+after large appends. Old live writers' later missing records receive the same repair,
+independent of any obsolete completion marker; no startup/bulk migration runs. Displayed times/order are
 filesystem modification recency, not transcript event timestamps. Pi's separately
 loaded lifecycle/name extension owns production; missed writes can leave a stale name
-until a later successful rename, without periodic reconciliation. Catalog errors or
-new missing-record coverage gaps are reported rather than silently reparsed. No
+until a later successful rename, without periodic reconciliation. Invalid existing records and genuine extraction/storage failures are reported
+rather than hidden or treated as durable success. No
 automatic selection or transcript writes are introduced by discovery.
 
 New AI Session Resume retains already-open histories as disabled rows with a visible,

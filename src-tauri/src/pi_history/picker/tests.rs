@@ -38,8 +38,15 @@ fn catalog_pages_all_candidates_and_rejects_foreign_or_mutated_views() {
     fs::write(sessions.join("added.jsonl"), "{}").unwrap();
     let error = page(&sessions, "header-", Some(cursor), &|| false).unwrap_err();
     assert!(
-        error.contains("missing from"),
-        "new extensionless histories must not be silently imported: {error}"
+        error.contains("changed"),
+        "membership still invalidates cursors: {error}"
+    );
+    assert_eq!(
+        page(&sessions, "added", None, &|| false).unwrap()["sessions"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
     );
     fs::remove_file(sessions.join("added.jsonl")).unwrap();
     fs::remove_file(sessions.join("workflow-run-000.jsonl")).unwrap();
@@ -66,16 +73,16 @@ fn fresh_picker_beyond_old_cache_limit_and_large_appends_never_read_transcripts(
         )
         .unwrap();
     }
-    let mut reads = catalog::ReadAccounting::default();
-    assert_eq!(
-        page_with_accounting(&sessions, "", None, &|| false, &mut reads).unwrap()["sessions"]
-            .as_array()
-            .unwrap()
-            .len(),
-        100
-    );
-    assert_eq!(reads.opens, 4101);
-    assert!(reads.bytes > 100_000);
+    // Fixture production is separate from runtime discovery: all records are complete.
+    let records = dir.path().join("pivan-session-catalog-v1/records");
+    fs::create_dir_all(&records).unwrap();
+    use sha2::{Digest, Sha256};
+    for i in 0..4101 {
+        let path = sessions.join(format!("run-{i:04}.jsonl"));
+        let path = path.to_str().unwrap();
+        fs::write(records.join(format!("{:x}.json", Sha256::digest(path.as_bytes()))),
+            serde_json::to_vec(&serde_json::json!({"schemaVersion":1,"path":path,"sessionId":format!("header-{i}"),"name":format!("Name Ω {i}"),"fallback":"fixture","cwd":null})).unwrap()).unwrap();
+    }
     use std::io::Write;
     let mut file = fs::OpenOptions::new()
         .append(true)
