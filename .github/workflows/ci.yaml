@@ -257,7 +257,7 @@ jobs:
             name: Rust Tests
             timeout: 30
             native-deps: true
-            command: cargo test --workspace --manifest-path src-tauri/Cargo.toml -- --test-threads=1
+            command: python3 scripts/rust_test_timing.py -- cargo test --workspace --manifest-path src-tauri/Cargo.toml -- --test-threads=1
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6

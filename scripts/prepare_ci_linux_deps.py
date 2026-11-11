@@ -228,15 +228,35 @@ class Installer:
                 raise SetupError("diagnostic-overflow")
             log.seek(0)
             output = log.read().decode(errors="replace")
-        if timed_out:
-            # A later stall must not turn an earlier trust/config error into fallback.
-            if FATAL.search(output):
-                raise SetupError("fatal-metadata-or-configuration")
-            raise SetupError("aggregate-deadline" if self.remaining() <= 0 else "transport-timeout")
-        if status:
-            category = "fatal-metadata-or-configuration" if FATAL.search(output) else (
-                "transport" if TRANSPORT.search(output) else "command-failure")
-            raise SetupError(category)
+        if timed_out or status:
+            # Fixed tokens only: retain useful failure provenance without raw
+            # APT URLs/credentials/paths or changing the acceptance classifier.
+            operation = next((name for flag, name in (
+                ('--no-download', 'transaction'), ('--download-only', 'download'),
+                ('update', 'update'), ('--audit', 'audit'), ('-W', 'verify'))
+                if flag in argv), 'command')
+            fatal = FATAL.search(output)
+            marker = re.sub(r'[^a-z0-9]+', '-', fatal[0].lower()).strip('-') if fatal else 'none'
+            embedded = bool(fatal and ((fatal.start() and output[fatal.start() - 1].isalnum())
+                                      or (fatal.end() < len(output) and output[fatal.end()].isalnum())))
+            detail = f'{operation}-marker-{marker}' + ('-embedded' if embedded else '')
+            if marker == 'permission-denied':
+                # Identify the failing layer, never echo the potentially secret
+                # line itself. A network EACCES is not a scratch-mode diagnosis.
+                line = output[output.rfind('\n', 0, fatal.start()) + 1:].split('\n', 1)[0]
+                context = ('network' if re.search(r'\bconnect|\bsocket|\bnetwork', line, re.I) else
+                           'file' if re.search(r'\bopen|\bwrite|\bcreate|\brename|\bmkdir', line, re.I) else 'unknown')
+                owned = any(arg.split('=', 1)[1] in line for arg in argv
+                            if arg.startswith('Dir::') and '=' in arg and arg.split('=', 1)[1] != '/dev/null')
+                detail += f'-{context}-' + ('owned-scratch' if owned else 'unattributed')
+            if timed_out:
+                # A later stall must not turn an earlier trust/config error into fallback.
+                if fatal:
+                    raise SetupError('fatal-metadata-or-configuration', detail)
+                raise SetupError('aggregate-deadline' if self.remaining() <= 0 else 'transport-timeout', detail)
+            category = 'fatal-metadata-or-configuration' if fatal else (
+                'transport' if TRANSPORT.search(output) else 'command-failure')
+            raise SetupError(category, detail)
         if self.remaining() <= 0:
             raise SetupError("aggregate-deadline")
         return output
@@ -295,6 +315,9 @@ class Installer:
         self.safe_package_state()
         with tempfile.TemporaryDirectory(prefix="pivan-ci-deps-") as temporary:
             root = Path(temporary)
+            # Only copied public Ubuntu metadata/archives live here. Keep the
+            # owner and no public write, but let APT's _apt sandbox traverse it.
+            root.chmod(0o755)
             options = None
             for attempt in (1, 2):
                 directory = root / str(attempt)
@@ -304,7 +327,7 @@ class Installer:
                     break
                 except SetupError as error:
                     print(f"dependency-setup attempt={attempt} category={error.category} "
-                          f"elapsed={time.monotonic() - self.started:.1f}s budget={self.total}s", flush=True)
+                          f"elapsed={time.monotonic() - self.started:.1f}s budget={self.total}s detail={error.detail}", flush=True)
                     if attempt == 2 or error.category not in ("transport", "transport-timeout"):
                         raise
                     self.safe_package_state()
@@ -340,7 +363,8 @@ def main() -> int:
         Installer(Path("/etc/apt"), Path("/var/lib"), release["VERSION_CODENAME"].strip('"')).install()
     except (SetupError, OSError, KeyError, ValueError) as error:
         category = error.category if isinstance(error, SetupError) else "configuration"
-        print(f"dependency-setup result=failure category={category}", file=sys.stderr)
+        detail = error.detail if isinstance(error, SetupError) else 'unspecified'
+        print(f"dependency-setup result=failure category={category} detail={detail}", file=sys.stderr)
         return 1
     return 0
 

@@ -88,11 +88,15 @@ if scenario == 'signature-hang':
     print('NO_PUBKEY followed by stalled transfer', flush=True)
     time.sleep(30)
 if scenario == 'slow' or (scenario == 'primary-slow' and primary): time.sleep(30)
-if scenario in ('signature', 'missing', 'suite', 'auth', 'hash', 'unknown'):
+if scenario in ('signature', 'missing', 'suite', 'auth', 'hash', 'unknown', 'embedded', 'permission-network', 'permission-file'):
     print({'signature': 'NO_PUBKEY BADSIG Connection timed out',
            'missing': 'Unable to locate package imaginary',
            'suite': '404 repository does not have a Release file',
-           'auth': '403 Forbidden', 'hash': 'Hash Sum mismatch',
+           'auth': '403 Forbidden https://secret-user:secret-password@example.invalid/private',
+           'embedded': 'Downloaded 14032 bytes then Connection timed out',
+           'permission-network': 'Permission denied: Could not connect to https://secret-user:secret-password@example.invalid/private',
+           'permission-file': 'Permission denied: Could not open ' + next((arg.split('=', 1)[1] for arg in args if arg.startswith('Dir::State::lists=')), '/unattributed') + '/private',
+           'hash': 'Hash Sum mismatch',
            'unknown': 'Unclassified fatal failure'}[scenario])
     sys.exit(100)
 if scenario == 'both' or (scenario in ('fallback', 'download-fallback') and primary
@@ -396,6 +400,19 @@ class DependencySetupTests(unittest.TestCase):
         self.assertNotIn('://', log.getvalue())
         self.assertFalse((self.root / 'calls').exists())
 
+    def test_owned_public_metadata_scratch_is_sandbox_traversable_not_writable(self):
+        acquire = self.installer.acquire
+        def check_sandbox_access(root, attempt):
+            # APT's _apt process must traverse this parent even when APT creates
+            # its own sandbox-owned partial directories below it.
+            mode = root.parent.stat().st_mode & 0o777
+            self.assertEqual(mode, 0o755)
+            self.assertEqual(root.parent.stat().st_uid, os.geteuid())
+            self.assertEqual(mode & 0o022, 0)
+            return acquire(root, attempt)
+        with patch.object(self.installer, 'acquire', side_effect=check_sandbox_access):
+            self.execute()
+
     def test_primary_success_network_options_and_package_verification(self):
         self.execute()
         calls = self.calls()
@@ -496,6 +513,25 @@ class DependencySetupTests(unittest.TestCase):
                 (self.root / 'calls').unlink(missing_ok=True)
                 self.execute(scenario, 'command-failure' if scenario == 'unknown' else 'fatal-metadata')
                 self.assertEqual(len(self.calls()), 1)
+
+    def test_failure_detail_is_fixed_redacted_and_does_not_change_acceptance(self):
+        for scenario, expected in (('auth', 'update-marker-403'),
+                                   ('embedded', 'update-marker-403-embedded'),
+                                   ('permission-network', 'update-marker-permission-denied-network-unattributed'),
+                                   ('permission-file', 'update-marker-permission-denied-file-owned-scratch')):
+            with self.subTest(scenario=scenario):
+                os.environ['FAKE_SCENARIO'] = scenario
+                log = io.StringIO()
+                with redirect_stdout(log), self.assertRaises(deps.SetupError) as error:
+                    self.installer.install()
+                self.assertEqual(error.exception.category, 'fatal-metadata-or-configuration')
+                self.assertEqual(error.exception.detail, expected)
+                self.assertIn('detail=' + expected, log.getvalue())
+                self.assertNotIn('secret', log.getvalue())
+                self.assertNotIn('://', log.getvalue())
+                self.assertNotIn('/private', log.getvalue())
+                # Diagnostic-only: even an embedded numeric match still refuses.
+                self.assertFalse(any('--no-download' in row['args'] for row in self.calls()))
 
     def test_trust_failure_followed_by_stall_never_falls_back(self):
         self.execute('signature-hang', 'fatal-metadata')

@@ -253,6 +253,17 @@ def test_push_ci_uses_linux_only_non_coverage_guardrails():
     assert "cargo test --workspace --manifest-path src-tauri/Cargo.toml -- --test-threads=1" in text
 
 
+def test_rust_timing_wraps_the_unchanged_suite_exactly_once():
+    text = WORKFLOW.read_text()
+    rust = text.split('          - id: rust-tests\n', 1)[1].split('    steps:', 1)[0]
+    command = 'cargo test --workspace --manifest-path src-tauri/Cargo.toml -- --test-threads=1'
+    assert f'command: python3 scripts/rust_test_timing.py -- {command}' in rust
+    assert text.count(command) == 1
+    assert '--no-capture' not in rust
+    assert '--report-time' not in rust
+    assert 'nightly' not in rust
+
+
 def test_push_ci_bounds_every_job_and_preserves_rust_setup():
     text = WORKFLOW.read_text()
     jobs = re.split(r"^  ([\w-]+):\n", text.split("jobs:\n", 1)[1], flags=re.M)
@@ -483,6 +494,7 @@ LOCAL_CI_MODULES = (
     "scripts.tests.test_local_ci_scratch",
     "scripts.tests.test_ci_path_classifier",
     "scripts.tests.test_release_metadata",
+    "scripts.tests.test_rust_test_timing",
 )
 LOCAL_CI_ENROLLMENT = "tools/pivan-harness/tests/ci/test_local_ci_regressions.py"
 

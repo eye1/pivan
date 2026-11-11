@@ -290,7 +290,10 @@ update, package download, package mutation and verification, not just connection
 The helper copies recognized Ubuntu `.list`/deb822 `.sources` entries into private
 sources/index/archive directories. Original `/etc/apt` files and third-party sources
 remain untouched; third-party repositories are not needed or selected for these
-Ubuntu packages. Recognized hosts are Azure's archive, the official archive/security
+Ubuntu packages. The invocation-owned root contains only these public sources,
+indexes and archives: it is owner-controlled, mode0755 (no group/other write), so
+APT's unprivileged `_apt` sandbox can traverse its private acquisition directories.
+The sandbox is not disabled or switched to root. Recognized hosts are Azure's archive, the official archive/security
 hosts and `<region>.ec2.archive.ubuntu.com` for AWS-hosted runners (for example,
 `us-east-2.ec2.archive.ubuntu.com`). The regional prefix must be one ASCII DNS label,
 at most 63 characters, matching `[a-z]{2}(?:-[a-z]+)+-[1-9][0-9]*`; this validates
@@ -324,7 +327,12 @@ Bounded diagnostics report host, attempt, elapsed/budget and category:
 `package-verification`, `cancelled`, or unknown `command-failure`/`configuration`.
 Source-format refusals additionally report a bounded `detail` token distinguishing
 URI shape, unrecognized official Ubuntu host, mirror reference/manifest/entry/priority,
-and deb822 field/URI-shape problems. Only an ASCII official-domain hostname may be
+and deb822 field/URI-shape problems. Command failures report a fixed operation
+(`update`, `download`, `transaction`, `audit` or `verify`) and first fatal-match token;
+`embedded` distinguishes a marker inside another word/number. Permission failures
+also identify network/file context and whether the error references owned scratch,
+without echoing the raw line. These diagnostic tokens do not change error
+classification, trust or retry eligibility. Only an ASCII official-domain hostname may be
 included; raw URLs, credentials, paths and third-party source values are not echoed.
 These diagnostics never change acceptance, trust, fallback, deadlines or exit status.
 APT output is retained internally only for classification (capped at 1 MiB); raw
@@ -345,6 +353,61 @@ contracts and complete portable harness under its normal eight-worker profile.
 Fast/final/focused runs emit additive stderr lines such as `Local CI timing: stage=Portable harness tests elapsed=212s outcome=passed status=0` and a `total elapsed=...` line. Existing stdout, headings and success semantics remain; redirect `2>&1` to retain timings with command logs. A failed preflight/stage reports its original status; caught HUP/INT/TERM reports `interrupted`, never a pass. Timings use shell-native integer wall-clock seconds (coarse resolution, susceptible to clock adjustments), without starting another interpreter per stage. Initialization and cleanup are included; argument-usage exits before setup are not profiled.
 
 For attribution, use the isolated focused runner below with `python3 -m pytest tools/pivan-harness/tests -q --durations=30`. Compare the same revision/profile, toolchain, host load and cache warmth, and retain an independent whole-run measurement such as `/usr/bin/time -p npm run ci:local-full`. Pytest durations expose setup/call/teardown cost; a nested suite appears as one call, so profile its explicit child test modules when needed. A faster focused suite does not establish sufficient final coverage or whole-run gain by itself; use the [adaptive validation rationale](#adaptive-validation-and-parallel-worktrees), retaining any explicit full-profile gate.
+
+#### Serial Rust test-cost attribution
+
+Routine hosted **Rust Tests** wraps its existing complete, serial Cargo invocation
+once with `scripts/rust_test_timing.py`. It streams ordinary stdout/stderr and adds
+a bounded slow-window ranking to the log and Actions step summary. Stable libtest's
+native `--report-time` remains nightly-only; this helper does not enable it, change
+capture, rerun individual cases, or change local fast/full/nightly profiles.
+
+For an isolated compiler-writing diagnostic, admit the checkout first:
+
+```bash
+git rev-parse HEAD
+git status --short
+rustc --version
+/bin/bash scripts/local-full-ci.sh --focused -- /bin/bash -ec '
+  . scripts/cargo_worktree.sh
+  pivan_cargo_admit "$(command -v python3)" "$(pwd -P)"
+  RUSTFLAGS="-D warnings -W unreachable-pub" python3 scripts/rust_test_timing.py -- \
+    cargo test --workspace --manifest-path src-tauri/Cargo.toml -- --test-threads=1
+'
+```
+
+Optional `--report <existing-directory>/timing.json` before `--` writes bounded
+machine-readable evidence (managed work uses canonical task scratch evidence).
+Keep source SHA plus dirty inputs, Rust version, OS/load/cache warmth and suite
+selection with the result. Hosted output includes source/run/attempt/platform;
+setup logs identify the toolchain. Unknown cache warmth is explicitly unavailable.
+
+**Read the ranking as serial output windows, not native test-body durations.**
+Monotonic time between observed completions includes dispatch and pipe/logging
+latency. Every nonignored case completed in one read shares that interval: a
+buffered cheap+expensive pair is one named family, not a fabricated expensive
+cheap test. Up to 20 windows and 8 names per window are shown, with population and
+family identity. Same-read work has unavailable duration, never zero. If all output
+is buffered together, individual attribution is unavailable. A tiny printed cost
+means below displayed resolution, not free work. The parser expects ordinary
+serial libtest pretty output; quiet/JSON/custom harnesses are unsupported.
+
+Selected/observed/pass/fail/ignored counts and complete/incomplete state are
+separate from costs. Active or unobserved work after interruption has no completed
+duration. Cargo's preparation message, observed suite intervals and whole child
+elapsed are separate, overlapping boundaries: startup/build/gaps/observer overhead
+cannot be exactly partitioned. Queue/setup/other jobs/final-verdict time still
+belongs to the provider's complete CI boundary. This adds observability, not a
+speedup claim. Compare warm controlled fixtures to estimate perturbation, not
+unmatched whole-suite runs.
+
+Child failures retain their status; cancellation forwards to and reaps the owned
+process group. A successful child with unknown/mismatched/incomplete output or a
+report-write failure exits2, never silently certifying attribution. Raw diagnostics
+remain only in normal command/Actions logs; the new report repeats parsed identities
+and counts, not captured fixture output or environment dumps. Run direct fixtures
+with `python3 -m unittest scripts.tests.test_rust_test_timing`; they are also enrolled
+in the ordinary portable harness suite.
 
 ### Isolated focused checks and failure recovery
 

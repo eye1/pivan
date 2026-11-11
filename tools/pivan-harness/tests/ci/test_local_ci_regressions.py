@@ -14,6 +14,7 @@ from scripts.tests.test_local_ci_focused import (
     TestPortableDiagnostics,
     TestStageTimings,
 )
+from scripts.tests.test_rust_test_timing import RustTimingTests
 from scripts.tests.test_local_ci_scratch import TestLocalCiScratch
 from scripts.tests.test_local_ci_toolchain import TestLocalCiToolchain
 from scripts.tests.test_local_full_ci_applicability import (

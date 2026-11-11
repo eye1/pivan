@@ -1,4 +1,8 @@
-"""Public dispatch, real macOS evidence, and deterministic effect-boundary refusals."""
+"""Public flows with isolated ps input; real lsof and unpatched live-Git refusal.
+
+Successful recovery needs a deterministic process inventory, not a quiescent host.
+Only these test children replace ps acquisition; production guard code is unchanged.
+"""
 import json
 import os
 from pathlib import Path
@@ -27,6 +31,25 @@ def fixture(tmp_path):
     return repo.resolve(), env, lock
 
 
+@pytest.fixture
+def unrelated_git(fixture):
+    repo, env, _ = fixture
+    other = repo.parent / 'unrelated.git'
+    assert git(env, 'init', '--bare', str(other)).returncode == 0
+    holder = subprocess.Popen([tools.select('git')['path'], '-C', str(other),
+                               'cat-file', '--batch-check'], env=env,
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    try:
+        holder.stdin.write(b'HEAD\n')
+        holder.stdin.flush()
+        # A response is an actual Git readiness handshake, not an arbitrary sleep.
+        assert holder.stdout.readline() == b'HEAD missing\n'
+        assert holder.poll() is None
+        yield holder
+    finally:
+        holder.communicate(timeout=10)
+
+
 def qualified(snapshot):
     return {"availability": "available", "holderPids": [], "gitPids": [], "processes": [], "observedAt": time.time()}
 
@@ -45,15 +68,34 @@ def invariants(repo):
             (repo / "file", repo / ".git/index", repo / ".git/HEAD", repo / ".git/config", repo / ".git/unrelated.lock")}
 
 
-def dispatch(repo, env, *args):
-    result = subprocess.run([sys.executable, str(PACKAGE / "cli.py"), "git-index-lock", *args,
-                             "--checkout", str(repo)], env=env, capture_output=True, timeout=15)
+def dispatch(repo, env, *args, isolated_inventory=True):
+    command = [sys.executable, str(PACKAGE / 'cli.py')]
+    if isolated_inventory:
+        # Replace only external ps acquisition in a disposable test process.
+        # The production parser/guard, exact-path lsof, CLI and all Git/file
+        # identity/confirmation/effect checks still execute normally.
+        command = [sys.executable, '-c', '''
+import os, sys
+sys.path.insert(0, sys.argv.pop(1))
+import cli
+import git_index_lock
+original = git_index_lock.bounded
+def fixture_inventory(argv):
+    if argv == ['/bin/ps', '-axo', 'pid=,comm=']:
+        return 0, f'{os.getpid()} python3\\n'.encode(), b''
+    return original(argv)
+git_index_lock.bounded = fixture_inventory
+raise SystemExit(cli.main())
+''', str(PACKAGE)]
+    result = subprocess.run([*command, 'git-index-lock', *args, '--checkout', str(repo)],
+                            env=env, capture_output=True, timeout=15)
     return result, json.loads(result.stdout)
 
 
 @pytest.mark.skipif(sys.platform != "darwin", reason="Real holder/process recovery evidence requires macOS")
-def test_public_dispatch_recovery_and_live_unrecorded_holder(fixture):
+def test_public_dispatch_recovery_and_live_unrecorded_holder(fixture, unrelated_git):
     repo, env, lock = fixture
+    assert unrelated_git.poll() is None
     before = invariants(repo)
     inspected, result = dispatch(repo, env, "inspect")
     assert inspected.returncode == 0 and result["eligible"], (inspected.stderr, result)
@@ -86,8 +128,9 @@ def test_public_dispatch_recovery_and_live_unrecorded_holder(fixture):
 
 @pytest.mark.skipif(sys.platform != "darwin", reason="Real public recovery evidence requires macOS")
 @pytest.mark.parametrize("route", ["alternate", "linked", "index-alias"])
-def test_public_routed_fixture_and_changed_confirmation(fixture, route):
+def test_public_routed_fixture_and_changed_confirmation(fixture, route, unrelated_git):
     repo, env, lock = fixture
+    assert unrelated_git.poll() is None
     if route == "linked":
         linked = repo.parent / "linked"
         assert git(env, "-C", str(repo), "worktree", "add", "-b", "linked", str(linked)).returncode == 0
@@ -119,6 +162,30 @@ def test_public_routed_fixture_and_changed_confirmation(fixture, route):
     removed, result = dispatch(repo, env, "recover", "--expect", result["confirmation"], "--confirm-remove-lock")
     assert removed.returncode == 0 and result["disposition"] == "removed", result
     assert not lock.exists()
+    assert unrelated_git.poll() is None
+
+
+@pytest.mark.skipif(sys.platform != 'darwin', reason='Real public process evidence requires macOS')
+def test_unpatched_public_dispatch_refuses_real_unrelated_git_without_mutation(fixture, unrelated_git):
+    repo, env, lock = fixture
+    before = invariants(repo)
+    lock_bytes = lock.read_bytes()
+    # Establish exact-target confirmation under deterministic fixture inventory,
+    # then exercise the *unmodified* public command with a known unrelated Git.
+    _, inspected = dispatch(repo, env, 'inspect')
+    assert inspected['eligible'], inspected
+    actual, result = dispatch(repo, env, 'inspect', isolated_inventory=False)
+    assert actual.returncode == 0 and not result['eligible'], result
+    assert result['evidence']['availability'] == 'available'
+    assert unrelated_git.pid in result['evidence']['gitPids']
+    assert 'confirmation' not in result
+    refused, result = dispatch(repo, env, 'recover', '--expect', inspected['confirmation'],
+                               '--confirm-remove-lock', isolated_inventory=False)
+    assert refused.returncode == 1 and result['reason'] == 'possible-active-owner', result
+    assert result['mutation'] == 'none'
+    assert unrelated_git.pid in result['evidence']['gitPids']
+    assert lock.read_bytes() == lock_bytes and invariants(repo) == before
+    assert unrelated_git.poll() is None
 
 
 @pytest.mark.parametrize("change", ["lock", "index", "routing", "expired", "incorrect", "absent"])
