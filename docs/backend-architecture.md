@@ -1430,7 +1430,7 @@ not through command transport or a service locator.
 
 Inputs/results/errors/effect ordering for each capability are documented above.
 Tauri names, argument names and registration order are pinned against the merged
-predecessor in `src-tauri/command-contract.json` (91 commands). Native connected
+predecessor in `src-tauri/command-contract.json` (91 commands), with the T1701 optional picker argument explicitly added to the existing snapshot command; omitted arguments retain the predecessor behavior. Native connected
 serialization/failure tests supplement this static registration regression.
 Existing command/event bodies, resource/lock lifetimes and managed-state setup
 are preserved; the original connected transport tests moved without changing

@@ -16,6 +16,7 @@ const templates = vi.hoisted(() => ({
 vi.mock("../services/piRpc", () => ({
   piRpcCreateTempImageAttachment: native.create,
   piRpcDeleteTempImageAttachment: native.remove,
+  piRpcListSessionsSnapshot: vi.fn().mockResolvedValue({ sessions: [] }),
 }));
 vi.mock("../features/session-launch/hooks/useEpicTaskTemplates", () => ({
   useEpicTaskTemplates: () => ({

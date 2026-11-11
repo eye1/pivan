@@ -29,6 +29,7 @@ export function useResumePicker(active: boolean) {
     const state = lifetime.current;
     state.generation += 1;
     state.pending = null;
+    if (!active) return;
     void piRpcListSessionsSnapshot(undefined, {
       scope: state.scope,
       generation: state.generation,

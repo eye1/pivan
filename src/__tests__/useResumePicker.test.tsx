@@ -13,6 +13,14 @@ afterEach(() => {
 });
 const row = (label: string) => ({ id: label, path: `/${label}.jsonl`, label, timestamp: "" });
 
+it("does not send picker cancellation for inactive non-Resume mode changes", () => {
+  const { result, unmount } = renderHook(() => useResumePicker(false));
+  act(() => result.current.refresh());
+  expect(list).not.toHaveBeenCalled();
+  unmount();
+  expect(list).not.toHaveBeenCalled();
+});
+
 it("retains exactly one active scan and only the latest pending query, including mode exit", async () => {
   let settle: (page: PiResumePickerPage) => void = () => {};
   const admitted: (string | undefined)[] = [];

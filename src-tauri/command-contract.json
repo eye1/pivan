@@ -140,7 +140,7 @@
   "pi_rpc_get_available_models_snapshot": ["app"],
   "pi_rpc_get_settings_snapshot": [],
   "pi_rpc_set_config_control": ["key", "value"],
-  "pi_rpc_list_sessions_snapshot": ["query"],
+  "pi_rpc_list_sessions_snapshot": ["query", "picker"],
   "pi_rpc_create_temp_image_attachment": ["name", "mime_type", "data_base64"],
   "pi_rpc_delete_temp_image_attachment": ["temp_path"],
   "pi_rpc_prepare_guided_images": ["session_id", "images", "state"],
