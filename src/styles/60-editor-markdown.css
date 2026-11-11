@@ -34,6 +34,26 @@
   overflow: hidden;
 }
 
+.built-in-document {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.built-in-document-heading {
+  display: flex;
+  gap: 12px;
+  padding: 6px 10px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.built-in-document-heading span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .editor-pane {
   flex: 1;
   border: 1px solid #393b40;

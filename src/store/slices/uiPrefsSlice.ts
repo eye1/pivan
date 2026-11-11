@@ -109,7 +109,7 @@ interface UiPrefsState {
   memoryIndicatorVisible: boolean;
   sidebarView: SidebarView;
   /** Files-local user intent, remembered only during this app session. */
-  filesSubtab: "workspace" | "sources";
+  filesSubtab: "workspace" | "sources" | "built-ins";
   /** Nonpersisted token: delayed explicit file reveals cannot overwrite newer browsing intent. */
   fileBrowserIntentGeneration: number;
   /** Successful explicit directory reveal pulse for controlled scroll/search reconciliation. */

@@ -27,6 +27,22 @@ pub struct TaskScreenshot {
     pub size: u64,
 }
 
+/// Enrolled compiled text identity, not a filesystem capability.
+#[derive(Clone, Debug, serde::Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct BuiltInAsset {
+    pub key: String,
+    pub category: &'static str,
+    pub relative_path: String,
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BuiltInContent {
+    pub asset: BuiltInAsset,
+    pub content: String,
+}
+
 pub const MAX_SCREENSHOT_BYTES: u64 = 16 * 1024 * 1024;
 pub const MAX_SCREENSHOT_ENTRIES: usize = 512;
 

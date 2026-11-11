@@ -46,6 +46,7 @@ pub enum SidebarView {
 pub enum FilesSubtab {
     Workspace,
     Sources,
+    BuiltIns,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -315,6 +316,22 @@ mod tests {
         owner.workspace_changed(Some("A".into()));
         assert!(owner.write(&old, 3, checkpoint()).is_err());
         assert!(owner.read().1.is_none());
+    }
+
+    #[test]
+    fn built_ins_tab_round_trips_without_changing_legacy_tokens() {
+        for (token, expected) in [
+            ("workspace", FilesSubtab::Workspace),
+            ("sources", FilesSubtab::Sources),
+            ("built-ins", FilesSubtab::BuiltIns),
+        ] {
+            let value = serde_json::json!(token);
+            assert_eq!(
+                serde_json::from_value::<FilesSubtab>(value.clone()).unwrap(),
+                expected
+            );
+            assert_eq!(serde_json::to_value(expected).unwrap(), value);
+        }
     }
 
     #[test]

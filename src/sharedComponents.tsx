@@ -89,9 +89,12 @@ export function MarkdownContent({
             {children}
           </button>
         ),
-        img: ({ src, alt }) => (
-          <WorkspaceMarkdownImage baseFilePath={tab.path} src={src} alt={alt} />
-        ),
+        img: ({ src, alt }) =>
+          tab.kind === "built-in" ? (
+            <span>{alt}</span>
+          ) : (
+            <WorkspaceMarkdownImage baseFilePath={tab.path} src={src} alt={alt} />
+          ),
       }}
     >
       {content}

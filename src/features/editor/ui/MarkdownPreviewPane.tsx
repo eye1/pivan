@@ -28,6 +28,15 @@ export function MarkdownPreviewPane({
     [tab.path, tab.content],
   );
 
+  // Skill metadata is YAML, not a Markdown setext heading. Source remains exact.
+  const previewContent = useMemo(
+    () =>
+      tab.kind === "built-in" && tab.name.endsWith("/SKILL.md")
+        ? tab.content.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, "")
+        : tab.content,
+    [tab.kind, tab.name, tab.content],
+  );
+
   const localRef = useRef<HTMLDivElement | null>(null);
   const containerRef = scrollRef ?? localRef;
 
@@ -58,7 +67,11 @@ export function MarkdownPreviewPane({
     <div className="markdown-preview-wrapper" ref={containerRef}>
       <MarkdownSearchBar containerRef={containerRef} />
       <div className="markdown-preview">
-        <MarkdownContent tab={tab} content={tab.content} onOpenMarkdownLink={onOpenMarkdownLink} />
+        <MarkdownContent
+          tab={tab}
+          content={previewContent}
+          onOpenMarkdownLink={onOpenMarkdownLink}
+        />
       </div>
     </div>
   );

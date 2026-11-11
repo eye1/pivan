@@ -25,7 +25,11 @@ import { GitDiffViewer } from "../features/git/ui/GitDiffViewer";
 import { EditorKanbanBoard, EditorKanbanToolbar } from "../app/EditorKanban";
 import { useEditorKanban } from "../app/hooks/useEditorKanban";
 import { EmptyState } from "../sharedComponents";
-import { resolveTabMarkdownMode } from "../features/editor/domain/tabView";
+import {
+  resolveTabMarkdownMode,
+  canChooseMarkdownSource,
+  showsMarkdownRefresh,
+} from "../features/editor/domain/tabView";
 import { TaskCockpitPane } from "../features/cockpit/ui/TaskCockpitPane";
 import { usePiSessionShell } from "../features/session-launch/hooks/usePiSessionShell";
 import { TabEditorPane } from "../features/editor/ui/TabEditorPane";
@@ -62,6 +66,7 @@ function selectedMainSurface(kanbanVisible: boolean, tab: OpenTab | null, active
     activeId === EDITOR_EMPTY_TAB_ID ||
     tab?.kind === "project-file" ||
     tab?.kind === "task-artifact" ||
+    tab?.kind === "built-in" ||
     tab?.kind === "log-preview"
   )
     return "editor";
@@ -127,7 +132,7 @@ export function EditorArea() {
     if (showKanbanBoard) return "preview";
     if (!activeTab) return "preview";
     if (
-      activeTab.isReadOnly ||
+      !canChooseMarkdownSource(activeTab) ||
       activeTab.kind === "live-cockpit" ||
       activeTab.kind === "agent-diff"
     )
@@ -140,6 +145,7 @@ export function EditorArea() {
   const breadcrumb = useMemo(() => {
     if (showKanbanBoard) return { filename: "Kanban board", trail: "" };
     if (!activeTab || activeTab.kind === "live-cockpit") return null;
+    if (activeTab.kind === "built-in") return { filename: activeTab.name, trail: "" };
     const path = activeTab.path;
     const filename = activeTab.name;
     // Strip workspace root prefix to get relative path
@@ -237,8 +243,7 @@ export function EditorArea() {
     return () => window.removeEventListener("keydown", handleKeyDown, { capture: true });
   }, [handleCockpitOpen, handleEditorOpen, handleNewPiSession, openKanbanBoard]);
 
-  const showRefreshButton =
-    !showKanbanBoard && Boolean(activeTab?.isMarkdown && activeTab.kind !== "live-cockpit");
+  const showRefreshButton = !showKanbanBoard && showsMarkdownRefresh(activeTab);
 
   return (
     <section className="panel editor-panel">
@@ -247,9 +252,9 @@ export function EditorArea() {
         {/* Markdown mode buttons first (left), so right-side controls stay fixed */}
         {!showKanbanBoard && activeTab?.isMarkdown && activeTab.kind !== "live-cockpit" ? (
           <div className="tab-strip">
-            {(activeTab.isReadOnly
-              ? (["preview"] as MarkdownMode[])
-              : (["source", "preview"] as MarkdownMode[])
+            {(canChooseMarkdownSource(activeTab)
+              ? (["source", "preview"] as MarkdownMode[])
+              : (["preview"] as MarkdownMode[])
             ).map((mode) => (
               <button
                 key={mode}
@@ -264,7 +269,10 @@ export function EditorArea() {
           </div>
         ) : null}
 
-        <div className="editor-breadcrumb editor-breadcrumb-grow">
+        <div
+          className={`editor-breadcrumb editor-breadcrumb-grow${activeTab?.kind === "built-in" ? " editor-breadcrumb-built-in" : ""}`}
+          title={activeTab?.kind === "built-in" ? activeTab.path : undefined}
+        >
           {breadcrumb ? (
             <>
               <span className="breadcrumb-filename">{breadcrumb.filename}</span>

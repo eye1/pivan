@@ -32,7 +32,7 @@ export interface RecoveryCheckpoint {
   sessionId: string | null;
   surface: "kanban" | "editor" | "cockpit";
   sidebarView?: SidebarView | null;
-  filesSubtab?: "workspace" | "sources" | null;
+  filesSubtab?: "workspace" | "sources" | "built-ins" | null;
   cockpitPanel?: CockpitRailPanel | null;
   timings?: PiTimingBaseline[];
   recents: Array<{

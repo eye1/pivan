@@ -446,7 +446,8 @@ export function startFrontendRecovery(store: Store) {
             ? checkpoint.sidebarView
             : undefined;
         const filesSubtab =
-          checkpoint.filesSubtab && ["workspace", "sources"].includes(checkpoint.filesSubtab)
+          checkpoint.filesSubtab &&
+          ["workspace", "sources", "built-ins"].includes(checkpoint.filesSubtab)
             ? checkpoint.filesSubtab
             : undefined;
         const cockpitPanel =

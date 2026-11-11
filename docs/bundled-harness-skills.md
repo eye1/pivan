@@ -10,6 +10,17 @@ consumers in [`bundledPromptCorpus.test.ts`](../src/__tests__/bundledPromptCorpu
 and [`kanbanDispatcherPrompt.test.ts`](../src/__tests__/kanbanDispatcherPrompt.test.ts);
 include them when changing those contracts, before expensive assembly checks.
 
+## Read-only browser (T1708)
+
+Files → Built-ins exposes the current compiled Markdown skill/helper inventory and
+GUI prompt templates before any session exists. `list_built_in_assets` and
+`read_built_in_asset` share the existing embedded inventories; keys are exact
+allowlisted logical identities. Package/context files and unknown, malformed or
+path-shaped inputs reject, with no filesystem fallback or materialization. Workspace,
+custom/plugin and retained-generation bytes cannot shadow this corpus. Prompt launch
+readers remain compatible; viewing preserves literal placeholders. The browser shows
+the running build, not proof of which guidance a historical session used.
+
 ## Native discovery and authority
 
 All Pivan working-session starts and resumes materialize one complete native resource

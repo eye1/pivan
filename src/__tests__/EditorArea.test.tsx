@@ -320,7 +320,8 @@ vi.mock("../features/editor/ui/MarkdownPreviewPane", () => ({
   ),
 }));
 
-vi.mock("../features/editor/domain/tabView", () => ({
+vi.mock("../features/editor/domain/tabView", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../features/editor/domain/tabView")>()),
   resolveTabMarkdownMode: vi.fn(() => "source" as MarkdownMode),
   shouldRenderMarkdownEditorPane: vi.fn(() => true),
   shouldRenderMarkdownPreviewPane: vi.fn(() => false),
@@ -1069,6 +1070,28 @@ describe("EditorArea component", () => {
     expect(screen.getByTestId("mock-kanban-board")).toBeDefined();
     expect(screen.queryByText("notes.md")).toBeNull();
     expect(store.getState().tabs.activeTabId).toBe(markdownTab.id);
+  });
+
+  it("keeps Source and Preview controls available for immutable built-ins without a disk refresh action", () => {
+    const tab = {
+      ...makeProjectFileTab({
+        id: "built-in:skill",
+        path: "pivan-bundled://skill.md",
+        name: "skill.md",
+        isMarkdown: true,
+        isReadOnly: true,
+      }),
+      kind: "built-in" as const,
+    };
+    const store = createTestStore(makeTabStoreState([tab], tab.id));
+    renderEditorArea(store);
+    const source = screen.getByRole("button", { name: "source" });
+    expect(source).toHaveClass("active");
+    expect(screen.getByRole("button", { name: "preview" })).toBeVisible();
+    expect(screen.queryByTitle("Refresh content")).toBeNull();
+    fireEvent.click(source);
+    expect(store.getState().tabs.markdownModeByTabId[tab.id]).toBe("source");
+    expect(store.getState().tabs.byId[tab.id].isReadOnly).toBe(true);
   });
 
   it("renders project-file tab with editor", () => {

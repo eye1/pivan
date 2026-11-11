@@ -4,6 +4,15 @@ import type { MarkdownMode, OpenTab } from "../../../shared/editorTabs";
 
 const DEFAULT_MARKDOWN_MODE: MarkdownMode = "preview";
 
+/** Immutable built-ins permit source inspection, never editing. */
+export function canChooseMarkdownSource(tab: Pick<OpenTab, "kind" | "isReadOnly">): boolean {
+  return !tab.isReadOnly || tab.kind === "built-in";
+}
+
+export function showsMarkdownRefresh(tab: Pick<OpenTab, "kind" | "isMarkdown"> | null): boolean {
+  return Boolean(tab?.isMarkdown && tab.kind !== "live-cockpit" && tab.kind !== "built-in");
+}
+
 export function resolveTabMarkdownMode(
   tab: Pick<OpenTab, "id"> & Partial<Pick<OpenTab, "path">>,
   modes: Record<string, MarkdownMode>,

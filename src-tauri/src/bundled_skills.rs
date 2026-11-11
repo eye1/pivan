@@ -83,6 +83,14 @@ const ASSETS: &[(&str, &[u8])] = &[
     ),
 ];
 
+/// Current compiled Markdown corpus only; no materialization or filesystem access.
+pub(crate) fn browser_assets() -> impl Iterator<Item = (&'static str, &'static [u8])> {
+    ASSETS
+        .iter()
+        .copied()
+        .filter(|(path, _)| path.starts_with(".agents/skills/") && path.ends_with(".md"))
+}
+
 fn generation() -> String {
     let mut digest = Sha256::new();
     digest.update(b"pivan-skill-generation-v1\0");

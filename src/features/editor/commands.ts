@@ -2,6 +2,7 @@
 export { userOpenEditor } from "./state/tabsSlice";
 export {
   openFile,
+  openBuiltInAsset,
   openFileWithSystemApp,
   openTaskArtifactForTask,
   saveTabContent,

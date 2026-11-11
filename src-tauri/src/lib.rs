@@ -175,6 +175,8 @@ pub fn run() {
             transport::read_log_tail,
             transport::open_outside_preview_in_default_app,
             transport::read_workspace_prompt_template,
+            transport::list_built_in_assets,
+            transport::read_built_in_asset,
             transport::list_epic_task_templates,
             transport::read_workspace_asset_data_url,
             transport::open_workspace_path_in_default_app,

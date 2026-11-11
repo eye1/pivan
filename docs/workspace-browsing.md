@@ -5,6 +5,17 @@ controlled trees in `src/features/workspace/`. Existing Redux slice names, actio
 payloads and state owners are unchanged. No new persistence, recursive source
 watching, native cancellation or backend admission is introduced.
 
+## Built-in asset browsing (T1708)
+
+Files uses one row: Workspace, Sources, Built-ins. Home/End and wrapping arrows
+select/focus all three panes. Built-ins lazily lists the running build's finite
+compiled corpus through `services/builtInAssets.ts`; Skills preserves directory/helper
+hierarchy and Prompts lists template filenames. Disclosure buttons support native
+Enter/Space activation, Tab navigation and accessible expanded/control relationships; explicit leaf activation alone opens an immutable editor document.
+Loading/error/retry and true-empty states are distinct. There is no filesystem
+scan, source acquisition, provider session, watcher or mutation menu. Tree disclosure
+and catalog state are local to this single panel; existing tab intent remains uiPrefs.
+
 ## Public contracts and composition
 
 - `features/workspace/index.ts` is the public refresh/list/reveal/hydration command

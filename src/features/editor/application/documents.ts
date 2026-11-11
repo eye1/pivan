@@ -42,6 +42,7 @@ export function createDocumentOperations(io: DocumentIO) {
     request: { path: string; sourceCheckout?: string },
     state: DocumentState,
   ) {
+    if (request.path.startsWith("pivan-bundled:")) return;
     try {
       await io.openExternal(request.path, request.sourceCheckout);
       state.clearError();
@@ -87,6 +88,7 @@ export function createDocumentOperations(io: DocumentIO) {
   }
 
   async function open(request: OpenDocumentRequest, state: DocumentState) {
+    if (request.path.startsWith("pivan-bundled:")) return;
     const route = documentRoute(request, state.catalog());
     const context = state.fallbackContext();
     async function reportOrFallback(error: unknown) {
@@ -134,6 +136,7 @@ export function createDocumentOperations(io: DocumentIO) {
   async function save({ tabId, path, content }: SaveDocumentRequest, state: DocumentState) {
     const tab = state.tabs()[tabId];
     const revision = state.editRevision(tabId);
+    if (path.startsWith("pivan-bundled:") || tab?.kind === "built-in") return;
     if (tab && (tab.path !== path || tab.isReadOnly)) return;
     if (!tab?.sourceCheckout) io.noteSaved(path);
     try {
@@ -148,7 +151,14 @@ export function createDocumentOperations(io: DocumentIO) {
 
   async function refreshActive(activeId: string | null, state: DocumentState) {
     const tab = activeId ? state.tabs()[activeId] : undefined;
-    if (!tab || tab.isDirty || tab.kind === "live-cockpit" || tab.kind === "git-diff") return;
+    if (
+      !tab ||
+      tab.isDirty ||
+      tab.kind === "built-in" ||
+      tab.kind === "live-cockpit" ||
+      tab.kind === "git-diff"
+    )
+      return;
     if (tab.sourceCheckout) {
       await refresh({ sourcePath: tab.path }, state);
       return;
