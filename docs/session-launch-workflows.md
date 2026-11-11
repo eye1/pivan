@@ -148,8 +148,16 @@ visible rows and allow Load more retry; query changes discard rows/cursors/selec
 The dialog-local `useResumePicker` owns paging/loading/error state and an imperative
 one-active/one-replaceable-pending request lifetime. Debounce and stale-publication
 checks accompany immediate scoped native cancellation on query/Retry/exit/close;
-live session availability updates do not trigger catalog scans. No automatic selection,
-new persistent index or transcript writes are introduced.
+live session availability updates do not trigger catalog reads. Picker metadata comes
+from the [durable session catalog](backend-architecture.md#persisted-pi-history-settings-attachments-and-diffs-t0984),
+not a transcript-summary cache. One-time legacy import preserves late names and
+unnamed fallbacks; subsequent browsing/search/Retry and process restarts read only
+small records plus filesystem availability/activity facts. Displayed times/order are
+filesystem modification recency, not transcript event timestamps. Pi's separately
+loaded lifecycle/name extension owns production; missed writes can leave a stale name
+until a later successful rename, without periodic reconciliation. Catalog errors or
+new missing-record coverage gaps are reported rather than silently reparsed. No
+automatic selection or transcript writes are introduced by discovery.
 
 New AI Session Resume retains already-open histories as disabled rows with a visible,
 accessible **Already open** reason. Actual Sidebar/Cockpit tab membership joined to

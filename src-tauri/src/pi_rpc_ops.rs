@@ -547,6 +547,7 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
         ));
         let guard_config = tool_boundary_guard.lock().map_err(|e| e.to_string())?.config_path();
         let guard_path = materialize_pivan_tool_boundary_guard()?;
+        materialize_pivan_session_catalog(&guard_path.with_file_name("pivanSessionCatalog.ts"))?;
         let skill_package = crate::bundled_skills::materialize(&pivan_app_support_root())?;
         let task_created_channel = if !self.startup.notification_only
             && (session_file_path.is_some()
@@ -896,6 +897,11 @@ fn pi_rpc_command_args(guard_path: &Path, skill_package: &Path) -> Vec<String> {
         "--no-extensions".to_string(),
         "--extension".to_string(),
         guard_path.to_string_lossy().to_string(),
+        "--extension".to_string(),
+        guard_path
+            .with_file_name("pivanSessionCatalog.ts")
+            .to_string_lossy()
+            .to_string(),
         // Native CLI package resources precede discovered skills and prompts.
         // Plain --skill additions do not; this package has no executable extension.
         "--extension".to_string(),
@@ -906,6 +912,38 @@ fn pi_rpc_command_args(guard_path: &Path, skill_package: &Path) -> Vec<String> {
             .to_string_lossy()
             .to_string(),
     ]
+}
+
+fn materialize_pivan_session_catalog(path: &Path) -> Result<(), String> {
+    let source = include_str!("../../src/piExtensions/pivanSessionCatalog.ts");
+    if fs::read_to_string(path).ok().as_deref() != Some(source) {
+        let temporary = path.with_extension(format!(
+            "{}-{}.tmp",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_err(|e| e.to_string())?
+                .as_nanos()
+        ));
+        let mut created = false;
+        let result = (|| {
+            let mut file = fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&temporary)?;
+            created = true;
+            file.write_all(source.as_bytes())?;
+            file.sync_all()?;
+            fs::rename(&temporary, path)
+        })();
+        if created {
+            let _ = fs::remove_file(&temporary);
+        }
+        result.map_err(|error: std::io::Error| {
+            format!("Failed to materialize Pi session catalog extension: {error}")
+        })?;
+    }
+    Ok(())
 }
 
 fn installed_harness_python() -> &'static str {
@@ -2220,11 +2258,26 @@ mod tests {
                 "--extension".to_string(),
                 "/pivan/guard.ts".to_string(),
                 "--extension".to_string(),
+                "/pivan/pivanSessionCatalog.ts".to_string(),
+                "--extension".to_string(),
                 "/pivan/skill package".to_string(),
                 "--append-system-prompt".to_string(),
                 "/pivan/skill package/pivan-skill-context.txt".to_string(),
             ]
         );
+    }
+
+    #[test]
+    fn catalog_extension_materialization_preserves_complete_packaged_bytes() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("pivanSessionCatalog.ts");
+        materialize_pivan_session_catalog(&path).unwrap();
+        let source = include_str!("../../src/piExtensions/pivanSessionCatalog.ts");
+        assert_eq!(fs::read_to_string(&path).unwrap(), source);
+        fs::write(&path, "incomplete old asset").unwrap();
+        materialize_pivan_session_catalog(&path).unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), source);
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
     }
 
     #[test]
