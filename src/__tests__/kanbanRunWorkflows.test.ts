@@ -228,9 +228,24 @@ describe("Kanban Start/Resume application contracts", () => {
           entries: [{ type: "text", delta: "Awaiting operator" }] as PiRpcActivityEntry[],
         });
       f.ports.runtimeVersion = async () => "3.0.0";
-      await f.workflow.resume({ task: f.task });
+      await createKanbanRunWorkflows(f.ports).resume({ task: f.task });
       expect(f.metadata().firstImplementationPivanVersion).toBe("3.0.0");
       expect(f.metadata().createdWithPivanVersion).toBe("1.0.0");
+      const current = f.metadata();
+      const input = "Continue from where you left off.";
+      expect(current.handoffResumePrompt).toContain(
+        autoInput ? `sends exactly \`${input}\`` : `does not auto-send \`${input}\``,
+      );
+      expect(current.scheduler.lastOutcome).toContain(
+        autoInput ? `and sent \`${input}\`` : `without auto-sending \`${input}\``,
+      );
+      expect(current.handoffEvidence).toContain(
+        autoInput ? `and sent \`${input}\`` : `and suppressed \`${input}\``,
+      );
+      expect(f.files.get(`${f.task.path}/trace.md`)).toContain(
+        autoInput ? `and sent \`${input}\`` : `and suppressed \`${input}\``,
+      );
+      if (autoInput) expect(current.handoffNextAction).toContain(`\`${input}\``);
     },
   );
 

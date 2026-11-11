@@ -99,7 +99,7 @@ def run():
             if str(task) not in message:
                 previous = [json.loads(line) for line in (root / "workers.jsonl").read_text().splitlines()]
                 saved = json.loads((task / "kanban.json").read_text())
-                assert message.strip() == "resume work", "Only the old-flow resume input is accepted"
+                assert message == "Continue from where you left off.", "Only the exact Kanban continuation input is accepted"
                 assert previous[0]["session"] == str(session) == saved["scheduler"]["piSessionPath"]
             append(root / "workers.jsonl", {"pid": os.getpid(), "session": str(session), "task": str(task)})
             emit({"type": "agent_start"})

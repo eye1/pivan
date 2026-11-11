@@ -1058,7 +1058,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
       });
     });
 
-    it("suppresses resume work when preserved session history ends with assistant output", async () => {
+    it("suppresses continuation input when old session history ends with assistant output", async () => {
       vi.mocked(piRpcLoadSessionActivity).mockResolvedValueOnce({
         sessionPath: "/session.jsonl",
         entries: [
@@ -1194,7 +1194,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
         expect(output.scheduler.runState).toBe("running");
         expect(piRpcSendInput).toHaveBeenCalledWith(
           "kanban-task-workflow-1-resume-2",
-          "resume work",
+          "Continue from where you left off.",
         );
         expect(
           vi.mocked(writeWorkspaceFile).mock.calls.find(([path]) => path.endsWith("trace.md"))?.[1],
@@ -1202,7 +1202,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
       },
     );
 
-    it("admits the exact preserved session before sending only the minimal resume work input", async () => {
+    it("admits the exact preserved session before sending only the exact continuation input", async () => {
       const store = createTestStore();
 
       await (store.dispatch as AppDispatch)(
@@ -1222,21 +1222,21 @@ describe("kanbanThunks — scheduler dispatchers", () => {
       expect(piRpcSendInput).toHaveBeenCalledTimes(1);
       const [sessionId, message] = vi.mocked(piRpcSendInput).mock.calls[0];
       expect(sessionId).toBe("kanban-task-workflow-1-resume-2");
-      expect(message).toBe("resume work");
+      expect(message).toBe("Continue from where you left off.");
       const switchReadyCallOrder = vi.mocked(piRpcStartSession).mock.invocationCallOrder;
       const inputCallOrder = vi.mocked(piRpcSendInput).mock.invocationCallOrder;
       expect(switchReadyCallOrder[0]).toBeLessThan(inputCallOrder[0]);
 
       const piState = store.getState().piRpc.sessions["kanban-task-workflow-1-resume-2"];
       expect(
-        piState?.activityLog.some(
+        piState?.activityLog.filter(
           (entry: { type: string; text?: string }) =>
-            entry.type === "user-input" && entry.text === "resume work",
+            entry.type === "user-input" && entry.text === "Continue from where you left off.",
         ),
-      ).toBe(true);
+      ).toHaveLength(1);
     });
 
-    it("waits for exact-file native startup readiness before sending resume work", async () => {
+    it("waits for exact-file native startup readiness before sending continuation input", async () => {
       const store = createTestStore();
       let markSwitchReady: () => void = () => {
         throw new Error("startup readiness resolver was not initialized");
@@ -1260,7 +1260,10 @@ describe("kanbanThunks — scheduler dispatchers", () => {
       markSwitchReady();
       await dispatched;
 
-      expect(piRpcSendInput).toHaveBeenCalledWith("kanban-task-workflow-1-resume-2", "resume work");
+      expect(piRpcSendInput).toHaveBeenCalledWith(
+        "kanban-task-workflow-1-resume-2",
+        "Continue from where you left off.",
+      );
     });
   });
 });

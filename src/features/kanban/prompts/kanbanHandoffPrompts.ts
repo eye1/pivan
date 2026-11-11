@@ -69,9 +69,9 @@ export function buildKanbanCleanSessionResumePrompt({
   autoPromptSent?: boolean;
 }) {
   if (!autoPromptSent) {
-    return `Resume ${taskId} by opening clean GUI Pi session ${rpcSessionId}; preserved history appears to be awaiting operator input, so the resume button does not auto-send \`resume work\` after switching to ${sessionPath}. ${stageGuideRoute}`;
+    return `Resume ${taskId} by opening clean GUI Pi session ${rpcSessionId}; preserved history appears to be awaiting operator input, so the resume button does not auto-send \`Continue from where you left off.\` after switching to ${sessionPath}. ${stageGuideRoute}`;
   }
-  return `Resume ${taskId} by opening clean GUI Pi session ${rpcSessionId}; the resume button sends exactly \`resume work\` after switching to ${sessionPath}. ${stageGuideRoute}`;
+  return `Resume ${taskId} by opening clean GUI Pi session ${rpcSessionId}; the resume button sends exactly \`Continue from where you left off.\` after switching to ${sessionPath}. ${stageGuideRoute}`;
 }
 
 export async function buildWorkspaceKanbanCleanSessionResumePrompt(input: {
@@ -91,8 +91,8 @@ export async function buildWorkspaceKanbanCleanSessionResumePrompt(input: {
       sessionPath: input.sessionPath,
       resumeInstruction:
         input.autoPromptSent === false
-          ? "preserved history appears to be awaiting operator input, so the resume button does not auto-send `resume work`"
-          : "the resume button sends exactly `resume work`",
+          ? "preserved history appears to be awaiting operator input, so the resume button does not auto-send `Continue from where you left off.`"
+          : "the resume button sends exactly `Continue from where you left off.`",
     },
   );
 }

@@ -20,6 +20,7 @@ REPO = Path(__file__).resolve().parent.parent
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--scratch", type=Path, required=True)
+    parser.add_argument("--task-path", type=Path, help="managed task identity; --scratch must be its canonical root")
     parser.add_argument("--instance", required=True)
     parser.add_argument("--port", type=int, required=True)
     parser.add_argument("--bridge-port", type=int, required=True)
@@ -33,6 +34,15 @@ def main():
     if args.attributed and args.structured:
         parser.error("Choose attributed malformed-report or structured-report smoke, not both")
     root = args.scratch.resolve()
+    evidence = None
+    disposable = None
+    if args.task_path:
+        sys.path.insert(0, str(REPO / "tools/pivan-harness/runtime/agent"))
+        from task_scratch import task_scratch_path
+        assert root == task_scratch_path(args.task_path), "Use the canonical task scratch root"
+        disposable = task_scratch_path(args.task_path, category="disposable", create=True)
+        root = disposable / f"{args.instance}-fixture"
+        evidence = task_scratch_path(args.task_path, category="evidence", create=True)
     assert not root.exists(), "Use a fresh task-scratch child"
     sys.path.insert(0, str(REPO / "tools/pivan-harness/tests/fixtures"))
     from task_created_rpc_driver import prepare
@@ -130,10 +140,14 @@ def main():
     env = {**os.environ, "PIVAN_DEV_BRIDGE_PORT": str(args.bridge_port)}
     env.pop("BASH_ENV", None)
     env.pop("ENV", None)
-    run = root / args.instance
-    screenshots = root / "screenshots"
+    run = (disposable or root) / args.instance
+    screenshots = (evidence / "screenshots" / args.instance) if evidence else root / "screenshots"
+    screenshots.mkdir(parents=True, exist_ok=True)
 
     def bridge(*command):
+        # Card tooltips are operator copy, not task identity. Keep these fixture
+        # selectors independent of wording via the explicit task attribute.
+        command = tuple(arg.replace('.kanban-card-main[title*=', '.kanban-card-main[data-task-id=') for arg in command)
         result = subprocess.run([str(REPO / "scripts/dev_bridge.sh"), *command], env=env, capture_output=True, text=True, timeout=45)
         with (root / "bridge.jsonl").open("a") as log:
             log.write(json.dumps({"command": command, "code": result.returncode, "stdout": result.stdout, "stderr": result.stderr}) + "\n")
@@ -225,6 +239,9 @@ def main():
 
     try:
         command = [str(REPO / "scripts/launch_dev_smoke.sh"), "start", "--scratch", str(root), "--workspace", str(workspace), "--instance", args.instance, "--port", str(args.port), "--bridge-port", str(args.bridge_port), "--source-harness", "--rpc-fixture", "simple-kanban", "--timeout", "300"]
+        if args.task_path:
+            command[command.index("--scratch") + 1] = str(args.scratch.resolve())
+            command += ["--task-path", str(args.task_path.resolve())]
         with (root / "launch-command.log").open("w") as log:
             subprocess.run(command, env=env, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=340)
         about = bridge("get-about-info")["about"]
@@ -267,7 +284,7 @@ def main():
             # Only this marked disposable HOME. Unknown legacy entries MUST be protected;
             # no timestamps, old outcomes or fixture files manufacture native consent.
             store = run / "home/Library/Application Support/com.pivan.app/task-start-channels"
-            assert store.resolve().is_relative_to(root) and not store.is_symlink()
+            assert store.resolve().is_relative_to(run) and not store.is_symlink()
             store.mkdir(parents=True, exist_ok=True)
             legacy = []
             for index in range(256):
@@ -321,8 +338,37 @@ def main():
         resume_selector = '.kanban-detail-section:has(> p.kanban-detail-value) .kanban-detail-actions'
         bridge("wait-for-selector", resume_selector + ' button', "10000")
         bridge("assert-text", "Resume task run", resume_selector)
+        # Exercise the existing suppression neighbor using only disposable history.
+        # No provider executes and no saved live transcript is migrated.
+        session_file = Path(first["scheduler"]["piSessionPath"])
+        original_history = session_file.read_bytes()
+        entries = [json.loads(line) for line in original_history.decode().splitlines() if line.strip()]
+        assistant = {"type": "message", "id": "suppressed-assistant", "parentId": entries[-1].get("id"),
+                     "timestamp": datetime.now(timezone.utc).isoformat(),
+                     "message": {"role": "assistant", "content": [{"type": "text", "text": "Please review before continuing."}],
+                                 "provider": "fixture", "model": "smoke", "timestamp": int(time.time() * 1000)}}
+        with session_file.open("a") as stream:
+            stream.write(json.dumps(assistant) + "\n")
+        prompts = root / "dispatched-prompts.jsonl"
+        before_prompts = prompts.read_bytes()
+        bridge("click-selector", resume_selector + ' button')
+        bridge("wait-for-text", "Please review before continuing.", "10000", ".pi-activity-feed")
+        wait(lambda: "without auto-sending `Continue from where you left off.`" in state()["scheduler"]["lastOutcome"], "suppressed Resume persistence")
+        assert prompts.read_bytes() == before_prompts
+        assert state()["currentLane"] == first["currentLane"] and state()["hitlGates"] == first["hitlGates"]
+        bridge("capture-self", str(screenshots / "02-suppressed-resume.png"))
+        suppressed_rpc = state()["scheduler"]["piSession"].split()[0]
+        bridge("raw", json.dumps({"type": "close-pi-session", "sessionId": suppressed_rpc}))
+        session_file.write_bytes(original_history)
+        bridge("click-selector", '[title="Open Kanban board (⌘6)"]')
+        bridge("click-selector", '.kanban-card-main[title*="T0001"]')
+        bridge("wait-for-selector", resume_selector + ' button', "10000")
         bridge("click-selector", resume_selector + ' button')
         wait(lambda: (root / "resumed").exists(), "exact-file Resume reaffirmed QA")
+        dispatched = [json.loads(line) for line in prompts.read_text().splitlines()]
+        assert len(dispatched) == 2 and dispatched[-1]["message"] == "Continue from where you left off."
+        bridge("wait-for-text", "Continue from where you left off.", "10000", ".pi-activity-feed")
+        bridge("capture-self", str(screenshots / "02-continuation-message.png"))
         assert state()["currentLane"] == "QA"
         assert state()["hitlGates"] == first["hitlGates"]
         assert state()["scheduler"]["piSessionPath"] == first["scheduler"]["piSessionPath"]
