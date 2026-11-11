@@ -326,8 +326,10 @@ Source-format refusals additionally report a bounded `detail` token distinguishi
 URI shape, unrecognized official Ubuntu host, mirror reference/manifest/entry/priority,
 and deb822 field/URI-shape problems. Command failures report a fixed operation
 (`update`, `download`, `transaction`, `audit` or `verify`) and first fatal-match token;
-`embedded` distinguishes a marker inside another word/number. These diagnostic
-tokens do not change error classification, trust or retry eligibility. Only an ASCII official-domain hostname may be
+`embedded` distinguishes a marker inside another word/number. Permission failures
+also identify network/file context and whether the error references owned scratch,
+without echoing the raw line. These diagnostic tokens do not change error
+classification, trust or retry eligibility. Only an ASCII official-domain hostname may be
 included; raw URLs, credentials, paths and third-party source values are not echoed.
 These diagnostics never change acceptance, trust, fallback, deadlines or exit status.
 APT output is retained internally only for classification (capped at 1 MiB); raw

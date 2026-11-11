@@ -240,6 +240,15 @@ class Installer:
             embedded = bool(fatal and ((fatal.start() and output[fatal.start() - 1].isalnum())
                                       or (fatal.end() < len(output) and output[fatal.end()].isalnum())))
             detail = f'{operation}-marker-{marker}' + ('-embedded' if embedded else '')
+            if marker == 'permission-denied':
+                # Identify the failing layer, never echo the potentially secret
+                # line itself. A network EACCES is not a scratch-mode diagnosis.
+                line = output[output.rfind('\n', 0, fatal.start()) + 1:].split('\n', 1)[0]
+                context = ('network' if re.search(r'\bconnect|\bsocket|\bnetwork', line, re.I) else
+                           'file' if re.search(r'\bopen|\bwrite|\bcreate|\brename|\bmkdir', line, re.I) else 'unknown')
+                owned = any(arg.split('=', 1)[1] in line for arg in argv
+                            if arg.startswith('Dir::') and '=' in arg and arg.split('=', 1)[1] != '/dev/null')
+                detail += f'-{context}-' + ('owned-scratch' if owned else 'unattributed')
             if timed_out:
                 # A later stall must not turn an earlier trust/config error into fallback.
                 if fatal:

@@ -88,12 +88,14 @@ if scenario == 'signature-hang':
     print('NO_PUBKEY followed by stalled transfer', flush=True)
     time.sleep(30)
 if scenario == 'slow' or (scenario == 'primary-slow' and primary): time.sleep(30)
-if scenario in ('signature', 'missing', 'suite', 'auth', 'hash', 'unknown', 'embedded'):
+if scenario in ('signature', 'missing', 'suite', 'auth', 'hash', 'unknown', 'embedded', 'permission-network', 'permission-file'):
     print({'signature': 'NO_PUBKEY BADSIG Connection timed out',
            'missing': 'Unable to locate package imaginary',
            'suite': '404 repository does not have a Release file',
            'auth': '403 Forbidden https://secret-user:secret-password@example.invalid/private',
            'embedded': 'Downloaded 14032 bytes then Connection timed out',
+           'permission-network': 'Permission denied: Could not connect to https://secret-user:secret-password@example.invalid/private',
+           'permission-file': 'Permission denied: Could not open ' + next((arg.split('=', 1)[1] for arg in args if arg.startswith('Dir::State::lists=')), '/unattributed') + '/private',
            'hash': 'Hash Sum mismatch',
            'unknown': 'Unclassified fatal failure'}[scenario])
     sys.exit(100)
@@ -501,7 +503,9 @@ class DependencySetupTests(unittest.TestCase):
 
     def test_failure_detail_is_fixed_redacted_and_does_not_change_acceptance(self):
         for scenario, expected in (('auth', 'update-marker-403'),
-                                   ('embedded', 'update-marker-403-embedded')):
+                                   ('embedded', 'update-marker-403-embedded'),
+                                   ('permission-network', 'update-marker-permission-denied-network-unattributed'),
+                                   ('permission-file', 'update-marker-permission-denied-file-owned-scratch')):
             with self.subTest(scenario=scenario):
                 os.environ['FAKE_SCENARIO'] = scenario
                 log = io.StringIO()
