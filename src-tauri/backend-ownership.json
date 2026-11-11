@@ -266,6 +266,7 @@
         "src/pi_attachments.rs",
         "src/pi_history.rs",
         "src/pi_history/compactions.rs",
+        "src/pi_history/picker.rs",
         "src/pi_session_grouping.rs",
         "src/pi_protocol.rs",
         "src/pi_rpc_diff.rs"
@@ -279,6 +280,7 @@
         "src/pi_attachments/guided_tests.rs",
         "src/pi_history/story_tests.rs",
         "src/pi_history/log_origin_tests.rs",
+        "src/pi_history/picker/tests.rs",
         "src/pi_session_grouping/tests.rs",
         "src/pi_history/tests.rs"
       ]
@@ -1461,6 +1463,12 @@
         "reason": "Consume pure pi_live values/policy at their domain owner; no native effect authority flows inward."
       }
     },
+    "src/pi_history/picker.rs": {
+      "crates/pivan-application/src/pi_history/mod.rs": {
+        "owner": "application:pi_history",
+        "reason": "Delegate picker matching, candidate admission and page ordering to the framework-free history owner; filesystem cache and scoped cancellation stay native."
+      }
+    },
     "src/pi_history/compactions.rs": {
       "crates/pivan-domain/src/pi_history/compactions.rs": {
         "owner": "domain:pi_history",
@@ -2097,6 +2105,10 @@
       "src/pi_history.rs": {
         "owner": "outer:pi-history",
         "reason": "Static command/state/startup wiring to the named native owner (including resolved re-export origin)."
+      },
+      "src/pi_history/picker.rs": {
+        "owner": "outer:pi-history",
+        "reason": "Route additive picker requests to the native bounded catalog and cancellation owner, preserving omitted-argument legacy reads."
       },
       "src/pi_rpc_ops.rs": {
         "owner": "outer:pi-live",

@@ -2021,6 +2021,10 @@ describe("EditorArea component", () => {
     fireEvent.click(await within(dialog).findByRole("radio", { name: /Archived design/ }));
     expect(mockTauriInvoke).toHaveBeenCalledWith("pi_rpc_list_sessions_snapshot", {
       query: "Archived",
+      picker: expect.objectContaining({
+        scope: expect.any(String),
+        generation: expect.any(Number),
+      }),
     });
     fireEvent.click(start);
     await waitFor(() =>
@@ -2063,6 +2067,10 @@ describe("EditorArea component", () => {
       const second = within(dialog).getByRole("radio", { name: /Saved attempt 2/ });
       expect(mockTauriInvoke).toHaveBeenCalledWith("pi_rpc_list_sessions_snapshot", {
         query: identifier.toUpperCase(),
+        picker: expect.objectContaining({
+          scope: expect.any(String),
+          generation: expect.any(Number),
+        }),
       });
       const start = within(dialog).getByRole("button", { name: "Start resume existing session" });
       expect(first).not.toBeChecked();
@@ -2103,6 +2111,10 @@ describe("EditorArea component", () => {
       await waitFor(() =>
         expect(mockTauriInvoke).toHaveBeenCalledWith("pi_rpc_list_sessions_snapshot", {
           query: value,
+          picker: expect.objectContaining({
+            scope: expect.any(String),
+            generation: expect.any(Number),
+          }),
         }),
       );
       expect(search).toHaveValue(value);
@@ -2130,8 +2142,15 @@ describe("EditorArea component", () => {
     fireEvent.change(search, { target: { value: "first" } });
     await waitFor(() => expect(pending.has("first")).toBe(true));
     fireEvent.change(search, { target: { value: "second" } });
-    await waitFor(() => expect(pending.has("second")).toBe(true));
+    // A newer query cancels the native generation immediately but cannot admit
+    // another scan until the prior promise settles. No overlapping full scans.
+    expect(pending.has("second")).toBe(false);
+    expect(mockTauriInvoke).toHaveBeenCalledWith(
+      "pi_rpc_list_sessions_snapshot",
+      expect.objectContaining({ picker: expect.objectContaining({ cancel: true }) }),
+    );
     await act(async () => pending.get("first").resolve(stale));
+    await waitFor(() => expect(pending.has("second")).toBe(true));
     expect(within(dialog).getByText("Searching all local AI sessions…")).toBeInTheDocument();
     expect(within(dialog).queryByText("Obsolete")).not.toBeInTheDocument();
     await act(async () => pending.get("second").resolve({ sessions: [] }));
@@ -2141,8 +2160,8 @@ describe("EditorArea component", () => {
     fireEvent.change(search, { target: { value: "clear-me" } });
     await waitFor(() => expect(pending.has("clear-me")).toBe(true));
     fireEvent.change(search, { target: { value: "   " } });
-    await within(dialog).findByText("No recent AI sessions are available to resume.");
     await act(async () => pending.get("clear-me").reject(new Error("stale failure")));
+    await within(dialog).findByText("No recent AI sessions are available to resume.");
     expect(within(dialog).queryByText(/stale failure/)).not.toBeInTheDocument();
     fireEvent.change(search, { target: { value: "leave" } });
     await waitFor(() => expect(pending.has("leave")).toBe(true));

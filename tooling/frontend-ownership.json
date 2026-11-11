@@ -99,6 +99,7 @@
         "src/features/session-launch/hooks/useEditorPiSessionLaunchActions.ts",
         "src/features/session-launch/hooks/useEpicTaskTemplates.ts",
         "src/features/session-launch/hooks/useGuidedTaskImages.ts",
+        "src/features/session-launch/hooks/useResumePicker.ts",
         "src/features/session-launch/hooks/usePiSessionShell.ts",
         "src/features/session-launch/hooks/usePiSessionShellActions.ts",
         "src/features/session-launch/hooks/usePiSessionShellBridge.ts",

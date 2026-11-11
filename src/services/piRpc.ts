@@ -118,9 +118,24 @@ export function piRpcSetConfigControl(
   );
 }
 
+export interface PiResumePickerRequest {
+  scope: string;
+  generation: number;
+  cursor?: string;
+  cancel?: boolean;
+}
+
+export interface PiResumePickerPage {
+  sessions: PiResumeSessionSummary[];
+  nextCursor?: string | null;
+  offset?: number;
+}
+
 export function piRpcListSessionsSnapshot(
   query?: string,
-): Promise<{ sessions: PiResumeSessionSummary[] }> {
+  picker?: PiResumePickerRequest,
+): Promise<PiResumePickerPage> {
+  if (picker) return invoke<PiResumePickerPage>("pi_rpc_list_sessions_snapshot", { query, picker });
   return query === undefined
     ? invoke<{ sessions: PiResumeSessionSummary[] }>("pi_rpc_list_sessions_snapshot")
     : invoke<{ sessions: PiResumeSessionSummary[] }>("pi_rpc_list_sessions_snapshot", { query });

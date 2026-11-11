@@ -160,7 +160,7 @@ pub fn hydrate_session_activity_entry(
 }
 
 /// Read-only discovery metadata; persisted identity is not the public filename-derived ID.
-#[derive(Default)]
+#[derive(Clone, Debug, Default)]
 pub struct SessionCatalogMeta {
     pub label: String,
     pub created_ts: String,
@@ -173,6 +173,83 @@ pub struct SessionCatalogMeta {
 pub trait SessionCatalog {
     fn candidates(&self) -> Vec<PathBuf>;
     fn read_meta(&mut self, path: &Path) -> SessionCatalogMeta;
+    fn cancelled(&self) -> bool {
+        false
+    }
+}
+
+/// Picker-only pages. Browse admits one mtime-ordered candidate window before IO;
+/// search matches the whole catalog and then pages transcript-time ordered results.
+pub fn session_page(
+    catalog: &mut impl SessionCatalog,
+    query: &str,
+    offset: usize,
+    page_size: usize,
+) -> Result<(Vec<Value>, bool), String> {
+    let query = query.trim().to_lowercase();
+    let candidates = catalog.candidates();
+    let mut sessions = Vec::new();
+    let browse = query.is_empty();
+    let has_more = browse && candidates.len() > offset.saturating_add(page_size);
+    for path in candidates
+        .into_iter()
+        .skip(if browse { offset } else { 0 })
+        .take(if browse { page_size } else { usize::MAX })
+    {
+        if catalog.cancelled() {
+            return Err("Session search superseded".into());
+        }
+        let meta = catalog.read_meta(&path);
+        if catalog.cancelled() {
+            return Err("Session search superseded".into());
+        }
+        if let Some(row) = matching_session(&path, meta, &query) {
+            sessions.push(row);
+        }
+    }
+    sessions.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.cmp(&a.1)));
+    let has_more = has_more || (!browse && sessions.len() > offset.saturating_add(page_size));
+    Ok((
+        sessions
+            .into_iter()
+            .skip(if browse { 0 } else { offset })
+            .take(page_size)
+            .map(|(_, _, row)| row)
+            .collect(),
+        has_more,
+    ))
+}
+
+fn matching_session(
+    path: &Path,
+    meta: SessionCatalogMeta,
+    query: &str,
+) -> Option<(String, String, Value)> {
+    let name = path.file_stem()?.to_str()?;
+    let SessionCatalogMeta {
+        label,
+        created_ts,
+        last_ts,
+        session_id,
+    } = meta;
+    if !query.is_empty()
+        && !label.to_lowercase().contains(query)
+        && !path.to_string_lossy().to_lowercase().contains(query)
+        && !session_id.is_some_and(|id| id.to_lowercase().contains(query))
+    {
+        return None;
+    }
+    let sort_key = if last_ts.is_empty() {
+        created_ts
+    } else {
+        last_ts.clone()
+    };
+    let path = path.to_string_lossy().to_string();
+    Some((
+        sort_key.clone(),
+        path.clone(),
+        serde_json::json!({"id":name,"path":path,"label":label,"timestamp":last_ts,"sortKey":sort_key}),
+    ))
 }
 pub fn collect_sessions(catalog: &mut impl SessionCatalog, limit: usize) -> Vec<Value> {
     collect_matching_sessions(catalog, limit, "")
@@ -204,37 +281,10 @@ fn collect_matching_sessions(
         .into_iter()
         .take(limit)
         .filter_map(|path| {
-            let name = path.file_stem()?.to_str()?;
-            let SessionCatalogMeta {
-                label,
-                created_ts,
-                last_ts,
-                session_id,
-            } = catalog.read_meta(&path);
-            if !query.is_empty()
-                && !label.to_lowercase().contains(query)
-                && !path.to_string_lossy().to_lowercase().contains(query)
-                && !session_id.is_some_and(|id| id.to_lowercase().contains(query))
-            {
-                return None;
-            }
-            let sort_key = if !last_ts.is_empty() {
-                last_ts.clone()
-            } else {
-                created_ts
-            };
-            let path = path.to_string_lossy().to_string();
-            Some((
-                sort_key.clone(),
-                path.clone(),
-                serde_json::json!({
-                    "id": name,
-                    "path": path,
-                    "label": label,
-                    "timestamp": last_ts,
-                    "sortKey": sort_key,
-                }),
-            ))
+            // Preserve lazy filename admission for legacy callers.
+            path.file_stem()?.to_str()?;
+            let meta = catalog.read_meta(&path);
+            matching_session(&path, meta, query)
         })
         .collect();
     sessions.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.cmp(&a.1)));

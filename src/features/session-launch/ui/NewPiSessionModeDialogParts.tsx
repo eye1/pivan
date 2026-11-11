@@ -330,8 +330,18 @@ export function NewPiSessionResumeFields({
   starting,
   onResumeFilterChange,
   onRetry,
+  offset = 0,
+  hasMore = false,
+  hasPrevious = false,
+  onLoadMore,
+  onPrevious,
   onSelectedResumeSessionPathChange,
 }: {
+  offset?: number;
+  hasMore?: boolean;
+  hasPrevious?: boolean;
+  onLoadMore?: () => void;
+  onPrevious?: () => void;
   resumeSessions: PiResumeSessionSummary[];
   openSessionPaths: ReadonlySet<string>;
   selectedResumeSessionPath: string;
@@ -395,7 +405,7 @@ export function NewPiSessionResumeFields({
             : "No recent AI sessions are available to resume."}
         </p>
       ) : null}
-      {!resumeLoading && !resumeError && resumeSessions.length > 0 ? (
+      {resumeSessions.length > 0 ? (
         <div
           className="new-pi-session-resume-list"
           role="radiogroup"
@@ -412,7 +422,7 @@ export function NewPiSessionResumeFields({
                 value={session.path}
                 checked={session.path === selectedResumeSessionPath}
                 onChange={() => onSelectedResumeSessionPathChange(session.path)}
-                disabled={starting || openSessionPaths.has(session.path)}
+                disabled={starting || resumeLoading || openSessionPaths.has(session.path)}
                 aria-describedby={
                   openSessionPaths.has(session.path) ? `resume-open-reason-${index}` : undefined
                 }
@@ -432,6 +442,34 @@ export function NewPiSessionResumeFields({
               </span>
             </label>
           ))}
+        </div>
+      ) : null}
+      {resumeSessions.length > 0 ? (
+        <div className="new-pi-session-resume-toolbar new-pi-session-resume-pagination">
+          <p className="modal-help-text" role="status">
+            {offset + 1}–{offset + resumeSessions.length}
+            {hasMore ? " · More available" : " · End of results"}
+          </p>
+          {hasPrevious ? (
+            <button
+              type="button"
+              className="secondary-button"
+              disabled={starting || resumeLoading}
+              onClick={onPrevious}
+            >
+              Previous
+            </button>
+          ) : null}
+          {hasMore ? (
+            <button
+              type="button"
+              className="secondary-button"
+              disabled={starting || resumeLoading}
+              onClick={onLoadMore}
+            >
+              Load more
+            </button>
+          ) : null}
         </div>
       ) : null}
       {resumeRequiredError ? <p className="modal-help-text">{resumeRequiredError}</p> : null}
