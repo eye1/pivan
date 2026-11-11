@@ -799,8 +799,11 @@ module. Shared serde values retain their original fields, nulls and omissions.
   or an unbounded transcript view. There is no event emitter, live state, process or
   sync capability.
 - `SessionCatalog` returns native paths in descending filesystem-mtime/path order.
-  Blank queries and legacy name lookup take at most 30 before metadata reads;
-  nonempty Resume queries evaluate all local candidates, matching label, full path
+  Legacy blank queries/name lookup take at most 30 before metadata reads. The
+  additive New AI Session picker contract admits 100 mtime/path candidates per browse
+  page before metadata IO; search evaluates all candidates and pages the timestamp/path
+  ordered matches. Query/catalog-fingerprint cursors refuse a changed catalog and ask
+  for Retry rather than silently omitting/duplicating files. Nonempty queries match label, full path
   or persisted session-header ID with trimmed, case-insensitive substring search.
   Run IDs are discoverable through generated filenames. Native metadata reads
   extract only the first valid nonempty string ID from a `session` header, never
@@ -810,7 +813,17 @@ module. Shared serde values retain their original fields, nulls and omissions.
   failures, label decoding and explicit session-file existence checks remain
   outer. Recorded-path resolution never falls back to a name; selecting a search
   result still resumes that exact file. Discovery changes neither launch identity
-  nor durable content.
+  nor durable content. Native `pi_history/picker.rs` owns a process-local LRU of
+  summaries only (4096 entries / 8 MiB of string/path data plus bounded entry overhead;
+  individual summaries above 64 KiB are not retained). Canonical paths and length,
+  mtime, and Unix device/inode/ctime facts qualify reuse; changed files are streamed
+  afresh, checked again before caching, never incrementally guessed. Cold reads still
+  parse every record to preserve late names/activity; warm hits read no JSONL records.
+  Cancellation is checked during traversal and between buffered chunks/records; an
+  admitted OS read or one record parse can finish. A bounded native scope registry
+  serializes each dialog independently and newer generations invalidate obsolete
+  waiters before blocking work. The frontend retains one active/one latest pending
+  request; omitted picker arguments retain legacy uncoordinated behavior.
 - `pi_session_grouping` owns optional display-only epic sidecars under Pi's local
   agent directory, separately from raw JSONL, measurements and settings. Bounded
   regular-file reads validate workspace/path/header/device/inode and current epic
@@ -1417,7 +1430,7 @@ not through command transport or a service locator.
 
 Inputs/results/errors/effect ordering for each capability are documented above.
 Tauri names, argument names and registration order are pinned against the merged
-predecessor in `src-tauri/command-contract.json` (91 commands). Native connected
+predecessor in `src-tauri/command-contract.json` (91 commands), with the T1701 optional picker argument explicitly added to the existing snapshot command; omitted arguments retain the predecessor behavior. Native connected
 serialization/failure tests supplement this static registration regression.
 Existing command/event bodies, resource/lock lifetimes and managed-state setup
 are preserved; the original connected transport tests moved without changing

@@ -139,6 +139,18 @@ command. No-model and unset choices retain App Settings/Pi default behavior.
 
 Resume has no model/thinking override controls and rejects old override effects at the launch boundary. Pi restores current-branch last-effective values; the existing history reply's `savedSettings` companion distinguishes saved settings from runtime fallback before startup can append defaults. `session-interaction/application/resumePreferences.ts` retains valid choices (including `off`) and applies App defaults only where restoration is absent/unusable, model before capability-verified thinking. Its typed adapter confirms effective state and uses independent non-refreshing provider auth plus file-only catalog discovery for model fallback, without opening a picker or writing global preferences. Real file/state/transport failures and absence of any usable model remain failures. Transient per-session Redux restoration state blocks input until preferences/history finish; late disposed replies cannot unblock another session.
 
+New AI Session Resume browses 100 histories at a time. **Load more** advances the
+100-row window; **Previous** returns to earlier pages. The visible range and end/more
+status describe that window, not a recent-only search cap. Search covers all local
+labels/paths/header IDs and filename run IDs independently of browse pages. Changed
+catalog continuations refuse with Retry to refresh. Failed page loads keep the valid
+visible rows and allow Load more retry; query changes discard rows/cursors/selection.
+The dialog-local `useResumePicker` owns paging/loading/error state and an imperative
+one-active/one-replaceable-pending request lifetime. Debounce and stale-publication
+checks accompany immediate scoped native cancellation on query/Retry/exit/close;
+live session availability updates do not trigger catalog scans. No automatic selection,
+new persistent index or transcript writes are introduced.
+
 New AI Session Resume retains already-open histories as disabled rows with a visible,
 accessible **Already open** reason. Actual Sidebar/Cockpit tab membership joined to
 current `activeSessionPath` owns availability, regardless of connection/selection or

@@ -1412,7 +1412,11 @@ pub(crate) fn pi_rpc_set_config_control(
 #[tauri::command]
 pub(crate) async fn pi_rpc_list_sessions_snapshot(
     query: Option<String>,
+    picker: Option<pi_history::picker::PickerRequest>,
 ) -> Result<serde_json::Value, String> {
+    if let Some(picker) = picker {
+        return pi_history::picker::snapshot(query.unwrap_or_default(), picker).await;
+    }
     // Catalog reads must not block the UI/native command thread while typing.
     tauri::async_runtime::spawn_blocking(move || {
         pi_history::sessions_snapshot(query.as_deref().unwrap_or(""))
@@ -2353,7 +2357,8 @@ mod tests {
         )
         .unwrap();
 
-        let snapshot = tauri::async_runtime::block_on(pi_rpc_list_sessions_snapshot(None)).unwrap();
+        let snapshot =
+            tauri::async_runtime::block_on(pi_rpc_list_sessions_snapshot(None, None)).unwrap();
         let sessions = snapshot["sessions"].as_array().unwrap();
         assert_eq!(sessions.len(), 1);
         assert_eq!(sessions[0]["id"], "snapshot");
@@ -2362,13 +2367,19 @@ mod tests {
             sessions_dir.join("snapshot.jsonl").to_string_lossy()
         );
         assert_eq!(
-            tauri::async_runtime::block_on(pi_rpc_list_sessions_snapshot(Some("SNAPSHOT".into())))
-                .unwrap(),
+            tauri::async_runtime::block_on(pi_rpc_list_sessions_snapshot(
+                Some("SNAPSHOT".into()),
+                None
+            ))
+            .unwrap(),
             snapshot
         );
         assert_eq!(
-            tauri::async_runtime::block_on(pi_rpc_list_sessions_snapshot(Some("not-found".into())))
-                .unwrap()["sessions"],
+            tauri::async_runtime::block_on(pi_rpc_list_sessions_snapshot(
+                Some("not-found".into()),
+                None
+            ))
+            .unwrap()["sessions"],
             serde_json::json!([])
         );
     }

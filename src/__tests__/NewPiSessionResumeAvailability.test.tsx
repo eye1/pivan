@@ -101,6 +101,46 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("New AI Session Resume open-file availability", () => {
+  it("renders bounded 100-row pages with accessible Load more, Previous and exact older-file selection", async () => {
+    const pages = [0, 1].map((page) =>
+      Array.from({ length: 100 }, (_, index) => ({
+        id: `${page}-${index}`,
+        path: `/sessions/${page}-${index}.jsonl`,
+        label: `Page ${page} item ${index}`,
+        timestamp: "",
+      })),
+    );
+    const fallback = mocks.invoke.getMockImplementation()!;
+    mocks.invoke.mockImplementation(async (command, args) => {
+      if (command !== "pi_rpc_list_sessions_snapshot") return fallback(command, args);
+      const request = args?.picker as { cursor?: string; cancel?: boolean } | undefined;
+      if (request?.cancel) return { sessions: [] };
+      return request?.cursor
+        ? { sessions: pages[1], offset: 100, nextCursor: null }
+        : { sessions: pages[0], offset: 0, nextCursor: "view:100" };
+    });
+    await setup();
+    const group = () => screen.getByRole("radiogroup", { name: "Recent AI sessions" });
+    expect(within(group()).getAllByRole("radio")).toHaveLength(100);
+    fireEvent.click(screen.getByRole("button", { name: "Load more" }));
+    await screen.findByText("101–200 · End of results");
+    expect(within(group()).getAllByRole("radio")).toHaveLength(100);
+    expect(screen.queryByText("Page 0 item 0")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Load more" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Previous" }));
+    await screen.findByText("1–100 · More available");
+    fireEvent.click(screen.getByRole("button", { name: "Load more" }));
+    fireEvent.click(await screen.findByRole("radio", { name: /Page 1 item 0/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Start resume existing session" }));
+    await waitFor(() =>
+      expect(mocks.start).toHaveBeenCalledWith(
+        expect.objectContaining({ resumeSession: pages[1][0] }),
+      ),
+    );
+    expect(mocks.invoke).toHaveBeenCalledWith("pi_rpc_resolve_session_path", {
+      sessionPath: pages[1][0].path,
+    });
+  });
   it("retains disconnected background rows with an accessible reason and leaves same-label files eligible", async () => {
     const store = makeStore();
     openHistory(store, "first", histories[0].path);

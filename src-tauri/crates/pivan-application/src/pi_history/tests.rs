@@ -345,6 +345,61 @@ fn attachment_rejection_is_before_storage_and_size_limit_is_inclusive() {
         "foreign path"
     );
 }
+#[test]
+fn picker_pages_bound_browse_io_but_search_all_candidates_and_cancel_between_files() {
+    struct Catalog {
+        reads: usize,
+        cancel_after: usize,
+    }
+    impl SessionCatalog for Catalog {
+        fn candidates(&self) -> Vec<PathBuf> {
+            (0..1000)
+                .map(|i| PathBuf::from(format!("session-{i:04}.jsonl")))
+                .collect()
+        }
+        fn read_meta(&mut self, path: &Path) -> SessionCatalogMeta {
+            self.reads += 1;
+            SessionCatalogMeta {
+                label: path.to_string_lossy().into_owned(),
+                session_id: Some("shared-id".into()),
+                ..Default::default()
+            }
+        }
+        fn cancelled(&self) -> bool {
+            self.reads >= self.cancel_after
+        }
+    }
+    let mut catalog = Catalog {
+        reads: 0,
+        cancel_after: usize::MAX,
+    };
+    let (rows, more) = session_page(&mut catalog, "", 0, 100).unwrap();
+    assert_eq!(catalog.reads, 100);
+    assert_eq!(rows.len(), 100);
+    assert!(more);
+    catalog.reads = 0;
+    let (last, more) = session_page(&mut catalog, "", 900, 100).unwrap();
+    assert_eq!(catalog.reads, 100);
+    assert_eq!(last.len(), 100);
+    assert!(!more);
+    catalog.reads = 0;
+    let (rows, more) = session_page(&mut catalog, "SHARED-ID", 900, 100).unwrap();
+    assert_eq!(catalog.reads, 1000);
+    assert_eq!(rows.len(), 100);
+    assert!(!more);
+    assert_eq!(
+        session_page(&mut catalog, "session-0999", 0, 100)
+            .unwrap()
+            .0
+            .len(),
+        1
+    );
+    catalog.reads = 0;
+    catalog.cancel_after = 5;
+    assert!(session_page(&mut catalog, "shared", 0, 100).is_err());
+    assert_eq!(catalog.reads, 5);
+}
+
 struct SearchCatalog {
     reads: usize,
 }

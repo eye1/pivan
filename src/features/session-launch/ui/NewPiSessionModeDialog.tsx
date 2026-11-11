@@ -12,7 +12,8 @@ import {
   validateGuidedCreateTaskIntake,
 } from "../../../lib/guidedTaskCreation";
 import type { NewPiSessionMode } from "../../../lib/newPiSessionModes";
-import { piRpcListSessionsSnapshot, piRpcResolveSessionPath } from "../../../services/piRpc";
+import { piRpcResolveSessionPath } from "../../../services/piRpc";
+import { useResumePicker } from "../hooks/useResumePicker";
 import type { EpicSummary, WorkspaceSummary } from "../../../types";
 import { useAppDispatch, useAppSelector } from "../../../store/hooks";
 import {
@@ -153,12 +154,14 @@ export function NewPiSessionModeDialog({
   const [launchedSession, setLaunchedSession] = useState(false);
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
-  const [resumeSessions, setResumeSessions] = useState<PiResumeSessionSummary[]>([]);
+  const resume = useResumePicker(mode === "resume");
+  const {
+    sessions: resumeSessions,
+    filter: resumeFilter,
+    loading: resumeLoading,
+    error: resumeError,
+  } = resume;
   const [selectedResumeSessionPath, setSelectedResumeSessionPath] = useState("");
-  const [resumeFilter, setResumeFilter] = useState("");
-  const [resumeLoading, setResumeLoading] = useState(false);
-  const [resumeError, setResumeError] = useState<string | null>(null);
-  const [resumeLoadAttempt, setResumeLoadAttempt] = useState(0);
   const resumeRequestGeneration = useRef(0);
   const [filterablePickerOpen, setFilterablePickerOpen] = useState(false);
   const createTaskIdeaRef = useRef<HTMLTextAreaElement>(null);
@@ -293,53 +296,20 @@ export function NewPiSessionModeDialog({
     return () => window.removeEventListener("resize", resizeCreateTaskIdea);
   }, [mode, resizeCreateTaskIdea]);
 
-  useEffect(() => {
-    if (mode !== "resume") return;
-    let cancelled = false;
-    const generation = resumeRequestGeneration.current;
-    const isCurrent = () => !cancelled && generation === resumeRequestGeneration.current;
-
-    async function loadResumeSessions() {
-      setResumeLoading(true);
-      setResumeError(null);
-      try {
-        const result = await piRpcListSessionsSnapshot(resumeQuery || undefined);
-        if (!isCurrent()) return;
-        setResumeSessions(result.sessions ?? []);
-        setSelectedResumeSessionPath((currentPath) =>
-          currentPath && result.sessions?.some((session) => session.path === currentPath)
-            ? currentPath
-            : "",
-        );
-      } catch (error: unknown) {
-        if (!isCurrent()) return;
-        setResumeSessions([]);
-        setSelectedResumeSessionPath("");
-        setResumeError(error instanceof Error ? error.message : String(error));
-      } finally {
-        if (isCurrent()) setResumeLoading(false);
-      }
-    }
-
-    const timer = window.setTimeout(() => void loadResumeSessions(), resumeQuery ? 200 : 0);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-  }, [mode, resumeLoadAttempt, resumeQuery]);
-
   function invalidateResumeResults() {
     resumeRequestGeneration.current += 1;
-    setResumeSessions([]);
     setSelectedResumeSessionPath("");
-    setResumeLoading(true);
-    setResumeError(null);
+    resume.refresh();
     setStartError(null);
   }
 
   function changeResumeFilter(filter: string) {
-    if (filter.trim() !== resumeQuery) invalidateResumeResults();
-    setResumeFilter(filter);
+    if (filter.trim().toLowerCase() !== resumeQuery.toLowerCase()) {
+      resumeRequestGeneration.current += 1;
+      setSelectedResumeSessionPath("");
+      setStartError(null);
+    }
+    resume.changeFilter(filter);
   }
 
   function chooseExistingEpic(epicId: string) {
@@ -496,9 +466,19 @@ export function NewPiSessionModeDialog({
             resumeRequiredError={resumeRequiredError}
             starting={starting}
             onResumeFilterChange={changeResumeFilter}
-            onRetry={() => {
-              invalidateResumeResults();
-              setResumeLoadAttempt((attempt) => attempt + 1);
+            onRetry={invalidateResumeResults}
+            offset={resume.offset}
+            hasMore={Boolean(resume.nextCursor)}
+            hasPrevious={resume.hasPrevious}
+            onLoadMore={() => {
+              resumeRequestGeneration.current += 1;
+              setSelectedResumeSessionPath("");
+              resume.loadMore();
+            }}
+            onPrevious={() => {
+              resumeRequestGeneration.current += 1;
+              setSelectedResumeSessionPath("");
+              resume.previousPage();
             }}
             onSelectedResumeSessionPathChange={(path) => {
               if (!isResumeSessionOpenNow(path)) setSelectedResumeSessionPath(path);

@@ -77,6 +77,24 @@ describe("piRpc service wrappers", () => {
   });
 
   describe("piRpcListSessionsSnapshot", () => {
+    it("transports additive scoped pagination and cancellation without changing legacy defaults", async () => {
+      const picker = { scope: "dialog", generation: 2, cursor: "view:100" };
+      mockInvoke.mockResolvedValue({ sessions: [], nextCursor: null, offset: 100 });
+      await expect(piRpcListSessionsSnapshot("Literal-Query", picker)).resolves.toEqual({
+        sessions: [],
+        nextCursor: null,
+        offset: 100,
+      });
+      expect(mockInvoke).toHaveBeenCalledWith("pi_rpc_list_sessions_snapshot", {
+        query: "Literal-Query",
+        picker,
+      });
+      await piRpcListSessionsSnapshot(undefined, { scope: "dialog", generation: 3, cancel: true });
+      expect(mockInvoke).toHaveBeenLastCalledWith("pi_rpc_list_sessions_snapshot", {
+        query: undefined,
+        picker: { scope: "dialog", generation: 3, cancel: true },
+      });
+    });
     it("transports an all-local metadata query without changing the summary contract", async () => {
       mockInvoke.mockResolvedValue({ sessions: [] });
       await expect(piRpcListSessionsSnapshot(" Older Name ")).resolves.toEqual({ sessions: [] });

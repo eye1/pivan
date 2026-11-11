@@ -19,6 +19,7 @@ use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 pub(crate) mod compactions;
+pub(crate) mod picker;
 const MAX_RESUME_SESSIONS: usize = 30;
 pub(crate) fn pi_agent_dir() -> Result<std::path::PathBuf, String> {
     let home = std::env::var("HOME").unwrap_or_default();

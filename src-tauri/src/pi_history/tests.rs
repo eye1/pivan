@@ -3,6 +3,32 @@ use crate::test_support::{env_guard, HomeGuard};
 use tempfile::tempdir;
 
 #[test]
+fn resume_metadata_cost_baseline() {
+    let directory = tempdir().unwrap();
+    let path = directory.path().join("authored-large.jsonl");
+    let body = "x".repeat(4096);
+    let mut raw = String::new();
+    for _ in 0..800 {
+        raw.push_str(&format!(
+            "{}\n",
+            serde_json::json!({"type":"message","message":{"role":"assistant","content":body}})
+        ));
+    }
+    raw.push_str("{\"type\":\"session_info\",\"name\":\"Late authoritative title\"}\n");
+    fs::write(&path, &raw).unwrap();
+    for phase in ["cold", "warm"] {
+        let start = std::time::Instant::now();
+        assert_eq!(read_session_meta(&path).label, "Late authoritative title");
+        eprintln!(
+            "T1701 baseline {phase}: bytes={} records=801 elapsed_us={}",
+            raw.len(),
+            start.elapsed().as_micros()
+        );
+    }
+    assert_eq!(fs::read_to_string(&path).unwrap(), raw);
+}
+
+#[test]
 fn session_range_precedes_tail_and_respects_selected_branch_and_cutoff() {
     let directory = tempdir().unwrap();
     let path = directory.path().join("long-range.jsonl");

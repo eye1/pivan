@@ -439,6 +439,16 @@
   align-items: end;
 }
 
+.new-pi-session-resume-pagination {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.new-pi-session-resume-pagination .modal-help-text {
+  margin: 0 auto 0 0;
+}
+
 .new-pi-session-resume-toolbar .modal-label {
   gap: 4px;
 }
