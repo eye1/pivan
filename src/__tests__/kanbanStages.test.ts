@@ -70,6 +70,20 @@ describe("five compatible Kanban stages", () => {
     ])
       expect(prompt).toContain("rh-task/kanban-stages.md");
   });
+  it.each([true, false])("describes the exact continuation input (sent %s)", (autoPromptSent) => {
+    const prompt = buildKanbanCleanSessionResumePrompt({
+      taskId: "T1704",
+      rpcSessionId: "fixture",
+      sessionPath: "/fixture/session",
+      autoPromptSent,
+    });
+    expect(prompt).toContain(
+      autoPromptSent
+        ? "sends exactly `Continue from where you left off.`"
+        : "does not auto-send `Continue from where you left off.`",
+    );
+    expect(prompt).not.toContain("resume work");
+  });
   it("groups legacy/current lanes once, independently of operation and progress", () => {
     expect(KANBAN_LANES.map((lane) => lane.title)).toEqual([
       "Intake",

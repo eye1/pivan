@@ -230,7 +230,10 @@ describe("connected Kanban workflow baseline", () => {
     expect(running.firstImplementationPivanVersion).toBe("2.7.0");
     expect(persisted().successor).toBe(running.successor);
     expect(persisted().hitlGates).toEqual(running.hitlGates);
-    expect(piRpcSendInput).toHaveBeenLastCalledWith(expect.any(String), "resume work");
+    expect(piRpcSendInput).toHaveBeenLastCalledWith(
+      expect.any(String),
+      "Continue from where you left off.",
+    );
     expect(boundary.order.lastIndexOf("input")).toBeGreaterThan(
       boundary.order.lastIndexOf("get_state"),
     );
@@ -425,7 +428,10 @@ describe("connected Kanban workflow baseline", () => {
       await resumed;
       vi.mocked(readWorkspaceFile).mockImplementation(read);
     }
-    expect(piRpcSendInput).toHaveBeenCalledWith(expect.any(String), "resume work");
+    expect(piRpcSendInput).toHaveBeenCalledWith(
+      expect.any(String),
+      "Continue from where you left off.",
+    );
   });
   it.each(
     Array.from({ length: 8 }, (_, mask) => ({

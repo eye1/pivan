@@ -670,7 +670,7 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
         timestamp,
         resumePrompt: interruptedResumePrompt,
       });
-      const resumeInput = "resume work";
+      const resumeInput = "Continue from where you left off.";
 
       await currentRun(task, runId, previousPiSession, scheduler.piSessionPath);
       // Capture saved authority before Pi startup can append fallback settings.
@@ -734,7 +734,7 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
             ? `Resumed preserved AI session file ${sessionPath} for run ${runId} in clean GUI Pi RPC session ${rpcSessionId} / cockpit ${cockpitSessionId} and sent \`${resumeInput}\`.`
             : `Resumed preserved AI session file ${sessionPath} for run ${runId} in clean GUI Pi RPC session ${rpcSessionId} / cockpit ${cockpitSessionId} without auto-sending \`${resumeInput}\` because ${autoPromptDecision.reason}.`,
           nextAction: autoPromptDecision.shouldSend
-            ? "Preserved AI session is resumed in a clean GUI Pi shell; continue from canonical task files after the short `resume work` input."
+            ? `Preserved AI session is resumed in a clean GUI Pi shell; continue from canonical task files after the short \`${resumeInput}\` input.`
             : "Preserved AI session is resumed in the Cockpit Session tab and appears to be awaiting operator input; review the resumed session and provide the next operator input if needed.",
           resumePrompt: await buildWorkspaceKanbanCleanSessionResumePrompt({
             taskId: task.id,

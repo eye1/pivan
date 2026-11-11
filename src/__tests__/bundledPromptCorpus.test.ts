@@ -308,8 +308,15 @@ describe("app-owned prompt corpus", () => {
       sessionPath: "/fixture/history",
       autoPromptSent: false,
     });
-    expect(clean).toContain("does not auto-send");
+    expect(clean).toContain("does not auto-send `Continue from where you left off.`");
+    const sent = await buildWorkspaceKanbanCleanSessionResumePrompt({
+      taskId: task.id,
+      rpcSessionId: "rpc",
+      sessionPath: "/fixture/history",
+    });
+    expect(sent).toContain("sends exactly `Continue from where you left off.`");
     const resumes = [
+      sent,
       clean,
       await buildWorkspaceKanbanRunningResumePrompt({
         taskId: task.id,

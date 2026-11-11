@@ -205,6 +205,7 @@ export function KanbanCardView({
     <article className={`kanban-card ${stateClasses}`} data-testid="kanban-card">
       <button
         className="kanban-card-main"
+        data-task-id={task.id}
         type="button"
         title={card.tooltip}
         onClick={() => onShowDetails(card)}

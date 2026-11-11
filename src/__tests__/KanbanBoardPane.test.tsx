@@ -652,6 +652,7 @@ describe("KanbanBoardPane", () => {
       expect(card.querySelector(".kanban-card-next-action")).toBeNull();
       expect(within(card).queryByText(`Next: ${nextAction}`)).toBeNull();
       expect(main.title).toBe("Open task details.");
+      expect(main).toHaveAttribute("data-task-id", task.id);
       expect(within(card).getByText(task.goalText!)).toBeDefined();
       expect(main.lastElementChild).toHaveClass("kanban-card-summary");
       expect(within(card).getByText(task.id)).toBeDefined();
