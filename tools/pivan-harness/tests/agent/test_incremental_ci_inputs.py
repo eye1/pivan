@@ -90,6 +90,18 @@ def test_pre_python_gate_three_shard_history_is_not_reinterpreted():
         assert not coverage.unchanged_inputs(query, REPO, 'before', 'after', name)
 
 
+def test_pre_attribution_three_shard_history_keeps_its_identity_without_pass_transfer():
+    previous = coverage.SUPPORTED_INPUT_VERSIONS[-2]
+    assert previous['.github/workflows/ci.yaml'] == '036341a57ee3af4afdb64748f6667287289ec1db'
+    assert coverage.frontend_checks(previous) == coverage.FRONTEND
+    old = tree({**previous, 'src/App.tsx': 'same'})
+    new = tree({'src/App.tsx': 'same'})
+    def query(args):
+        return old if '/before?' in args[1] else new
+    for name in coverage.DOMAINS:
+        assert not coverage.unchanged_inputs(query, REPO, 'before', 'after', name)
+
+
 def test_reviewed_version_requires_the_available_packaged_classifier(monkeypatch):
     raw = tree({})
     monkeypatch.setattr(coverage, "_blob", "unavailable-classifier")
