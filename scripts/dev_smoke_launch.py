@@ -133,7 +133,7 @@ def source_harness_probe(env: dict[str, str]) -> dict:
     """Check this checkout, not a same-version helper found through PATH."""
     checkout = REPO.resolve(strict=True)
     package = checkout / "tools/pivan-harness"
-    for name in ("cli.py", "managed_tools.py", "runtime_context.py", "app_interface.py", "runtime"):
+    for name in ("cli.py", "managed_tools.py", "runtime_context.py", "app_interface.py", "git_index_lock.py", "runtime"):
         path = (package / name).resolve()
         valid_kind = path.is_dir() if name == "runtime" else path.is_file()
         if not inside(path, checkout) or not valid_kind:

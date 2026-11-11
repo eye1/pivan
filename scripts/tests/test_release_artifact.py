@@ -32,7 +32,7 @@ def package(tmp_path, monkeypatch):
         "CFBundleVersion": "1.2.3", "CFBundleShortVersionString": "1.2.3", "CFBundleExecutable": "Pivan"}))
     put(app / "Contents/MacOS/Pivan", mode=0o755)
     harness = payload / "Library/Pivan/harness"
-    for name in ("cli.py", "app_interface.py", "runtime_context.py", "reference_docs.py",
+    for name in ("cli.py", "app_interface.py", "runtime_context.py", "reference_docs.py", "git_index_lock.py",
                  "runtime/repository_paths.py", "runtime/worktree_paths.py",
                  "references/checklist-schema.md", "references/kanban-json-schema.md",
                  "references/kanban.schema.json", "references/workspace-hygiene.md"):
