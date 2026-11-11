@@ -802,8 +802,9 @@ module. Shared serde values retain their original fields, nulls and omissions.
   New AI Session picker. Legacy blank queries/name lookup still take at most 30
   candidates before transcript metadata reads. Picker discovery instead uses
   `pi_history/catalog.rs` durable records; it has no summary LRU or transcript
-  fingerprint/name invalidation. After one-time import, browse/search/pages/Retry
-  and fresh processes open zero transcript contents. Regular-file enumeration/stat
+  fingerprint/name invalidation. Complete records let browse/search/pages/Retry
+  and fresh processes open zero transcript contents. An absent record alone triggers
+  full extraction of that session and durable repair, including for old live writers. Regular-file enumeration/stat
   under `HOME/.pi/agent/sessions` admits availability and filesystem-mtime recency;
   explicit external Pi files do not expand that discovery scope. Both browse and
   search preserve descending mtime/exact-path order, with visible timestamps meaning
@@ -819,26 +820,27 @@ module. Shared serde values retain their original fields, nulls and omissions.
   `PI_CODING_AGENT_DIR`. Fields are `schemaVersion`, `path`, nullable `sessionId`,
   nullable authoritative `name` (null clears), bounded human/filename `fallback`,
   and nullable factual `cwd`. Records contain no messages, authority or append offsets.
-  Native validates schema, key/path and regular bounded files; unrelated malformed
-  records are errors, never a reason to silently scan history.
+  Native validates schema, key/path and regular bounded files for each discovered
+  history. Invalid existing records remain errors, not absent-record recovery;
+  unrelated catalog-only bytes are neither enumerated nor used to authorize IO.
 
-  The first picker import streams full legacy histories to recover late names and
-  existing user/image/filename fallbacks while preserving original bytes. Unique
-  same-directory temps are synced then hard-linked create-only: a racing live
-  atomic replacement always wins. Each successful record is durable progress;
-  `legacy-import-complete.json` is published only after all admitted imports succeed.
-  Cancellation/errors leave it absent and Retry reuses completed records. A later
-  missing record is reported as a coverage gap, not imported during ordinary search.
-  Unsupported versions/unreadable inputs cannot masquerade as successful migration.
-  No recurring reconciliation, automatic repair, shared registry or reverse migration
-  exists. Original transcripts remain independent; an older app can read them but
-  does not maintain this catalog. Rollback/external writers can therefore create
-  reported coverage gaps or stale metadata, not an automatic recovery guarantee.
+  Each missing record streams only its own full legacy history to recover late names,
+  explicit clears and existing user/image/filename fallbacks without rewriting bytes.
+  Unique same-directory temps are synced then hard-linked create-only; resolution
+  reloads the validated winner, so a racing live atomic replacement takes precedence.
+  Successful records are durable progress reused on Retry and across processes.
+  Cancellation, changed/unreadable input, unsupported versions and failed publication
+  remain truthful errors. No runtime bulk-import/completion marker, startup migration,
+  recurring reconciliation, shared registry or reverse migration exists; old marker
+  bytes are ignored and left untouched. Older/external writers' new missing records
+  are repaired, but complete records are never freshness-checked on conversation
+  append. A failed live name replacement can leave a stale name until a later
+  successful rename. Source delivery does not install this behavior in older apps.
 
   `pi_history/picker.rs` retains scoped native generation/gate admission, and the
   frontend retains one active/one latest pending request with debounce and stale
   guards. Development builds emit one non-secret read-accounting line per picker
-  request (actual importer opens/bytes/result); production builds omit it. Omitted
+  request (actual missing-record extraction opens/bytes/result); production builds omit it. Omitted
   picker arguments retain necessary legacy behavior.
 
 - `pi_session_grouping` owns optional display-only epic sidecars under Pi's local

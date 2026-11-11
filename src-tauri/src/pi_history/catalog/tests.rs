@@ -14,7 +14,195 @@ fn load_all(sessions: &Path) -> (Vec<Entry>, ReadAccounting) {
     (entries, reads)
 }
 #[test]
-fn import_streams_late_names_and_preserves_originals_and_restart_progress() {
+fn absent_records_are_repaired_individually_after_prior_success_and_deletion() {
+    let (_dir, sessions, root) = fixture();
+    let intact = sessions.join("intact.jsonl");
+    fs::write(&intact, "{\"type\":\"session_info\",\"name\":\"Keep\"}\n").unwrap();
+    load_all(&sessions);
+    // An append to an intact record never invalidates it, even if malformed/newer.
+    fs::write(&intact, "not parsed again".repeat(300_000)).unwrap();
+    for filename in ["old-writer.jsonl", "later-old-writer.jsonl"] {
+        let path = sessions.join(filename);
+        let raw = "{\"type\":\"session\",\"id\":\"old-writer\"}\n{\"type\":\"session_info\",\"name\":\"Recovered Ω\"}\n";
+        fs::write(&path, raw).unwrap();
+        let (entries, reads) = load_all(&sessions);
+        assert_eq!((reads.opens, reads.bytes), (1, raw.len() as u64));
+        assert_eq!(
+            entries.iter().find(|e| e.path == path).unwrap().meta.label,
+            "Recovered Ω"
+        );
+        assert_eq!(
+            entries
+                .iter()
+                .find(|e| e.path == intact)
+                .unwrap()
+                .meta
+                .label,
+            "Keep"
+        );
+        assert_eq!(fs::read(&path).unwrap(), raw.as_bytes());
+        assert_eq!(
+            (load_all(&sessions).1.opens, load_all(&sessions).1.bytes),
+            (0, 0)
+        );
+        fs::remove_file(record_path(&root, &path).unwrap()).unwrap();
+        assert_eq!(load_all(&sessions).1.opens, 1);
+        assert_eq!(load_all(&sessions).1.opens, 0);
+    }
+    // A stale catalog-only record cannot resurrect a deleted file.
+    fs::remove_file(&intact).unwrap();
+    assert!(!load_all(&sessions).0.iter().any(|e| e.path == intact));
+    // Unrelated corrupt records do not authorize IO or poison admitted histories.
+    fs::write(root.join("records/unrelated.json"), "{bad").unwrap();
+    assert_eq!(load_all(&sessions).1.opens, 0);
+}
+
+#[test]
+fn resolution_reloads_live_rename_and_clear_winners_and_preserves_later_replacements() {
+    for name in [Some("Live Ω"), None] {
+        let (_dir, sessions, root) = fixture();
+        fs::create_dir_all(root.join("records")).unwrap();
+        let path = sessions.join("race.jsonl");
+        fs::write(&path, "{\"type\":\"session_info\",\"name\":\"Stale\"}\n").unwrap();
+        let target = record_path(&root, &path).unwrap();
+        let live = Record {
+            schema_version: 1,
+            path: path.to_str().unwrap().into(),
+            session_id: None,
+            name: name.map(str::to_owned),
+            fallback: "Live fallback".into(),
+            cwd: None,
+        };
+        let wrote = std::cell::Cell::new(false);
+        let resolved = resolve_record(
+            &root,
+            &path,
+            &|| {
+                if !wrote.replace(true) {
+                    publish(
+                        &root.join("records"),
+                        &target,
+                        &serde_json::to_vec(&live).unwrap(),
+                        false,
+                    )
+                    .unwrap();
+                }
+                false
+            },
+            &mut ReadAccounting::default(),
+        )
+        .unwrap();
+        assert_eq!(resolved.name, live.name);
+        assert_eq!(resolved.fallback, "Live fallback");
+        fs::remove_file(&target).unwrap();
+        resolve_record(&root, &path, &|| false, &mut ReadAccounting::default()).unwrap();
+        publish(
+            &root.join("records"),
+            &target,
+            &serde_json::to_vec(&live).unwrap(),
+            false,
+        )
+        .unwrap();
+        assert_eq!(
+            load_all(&sessions).0[0].meta.label,
+            name.unwrap_or("Live fallback")
+        );
+    }
+}
+
+#[test]
+fn failed_persistence_does_not_claim_durable_repair() {
+    let (_dir, sessions, root) = fixture();
+    fs::create_dir_all(root.join("records")).unwrap();
+    let path = sessions.join("a.jsonl");
+    fs::write(&path, "{}\n").unwrap();
+    // Remove only the authored empty output directory after extraction starts.
+    let removed = std::cell::Cell::new(false);
+    let mut reads = ReadAccounting::default();
+    assert!(resolve_record(
+        &root,
+        &path,
+        &|| {
+            if !removed.replace(true) {
+                fs::remove_dir(root.join("records")).unwrap();
+            }
+            false
+        },
+        &mut reads
+    )
+    .is_err());
+    assert_eq!(reads.opens, 1);
+    assert!(!record_path(&root, &path).unwrap().exists());
+    assert_eq!(load_all(&sessions).1.opens, 1);
+    assert_eq!(load_all(&sessions).1.opens, 0);
+}
+
+#[test]
+fn changed_or_disappearing_transcripts_and_final_cancellation_never_publish() {
+    let (_dir, sessions, root) = fixture();
+    fs::create_dir_all(root.join("records")).unwrap();
+    let path = sessions.join("a.jsonl");
+    for disappear in [false, true] {
+        fs::write(&path, "{}\n").unwrap();
+        let changed = std::cell::Cell::new(false);
+        assert!(resolve_record(
+            &root,
+            &path,
+            &|| {
+                if !changed.replace(true) {
+                    if disappear {
+                        fs::remove_file(&path).unwrap();
+                    } else {
+                        fs::write(&path, "{}\n{}\n").unwrap();
+                    }
+                }
+                false
+            },
+            &mut ReadAccounting::default()
+        )
+        .is_err());
+        assert!(!record_path(&root, &path).unwrap().exists());
+    }
+    fs::write(&path, "").unwrap();
+    let checks = std::cell::Cell::new(0);
+    assert!(resolve_record(
+        &root,
+        &path,
+        &|| {
+            checks.set(checks.get() + 1);
+            checks.get() == 2
+        },
+        &mut ReadAccounting::default()
+    )
+    .is_err());
+    assert!(!record_path(&root, &path).unwrap().exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn linked_histories_and_records_are_not_absent_record_repair() {
+    use std::os::unix::fs::symlink;
+    let (dir, sessions, root) = fixture();
+    let path = sessions.join("a.jsonl");
+    fs::write(&path, "{}").unwrap();
+    load_all(&sessions);
+    let target = record_path(&root, &path).unwrap();
+    fs::remove_file(&target).unwrap();
+    symlink(&path, &target).unwrap();
+    let mut reads = ReadAccounting::default();
+    assert!(load(&sessions, &|| false, &mut reads).is_err());
+    assert_eq!(reads.opens, 0);
+    fs::remove_file(&target).unwrap();
+    fs::remove_file(&path).unwrap();
+    let outside = dir.path().join("outside");
+    fs::write(&outside, "{}").unwrap();
+    symlink(&outside, &path).unwrap();
+    assert!(load(&sessions, &|| false, &mut reads).is_err());
+    assert_eq!(reads.opens, 0);
+}
+
+#[test]
+fn repair_streams_late_names_and_preserves_originals_and_restart_progress() {
     let (_dir, sessions, root) = fixture();
     let path = sessions.join("late.jsonl");
     let raw = format!(
@@ -33,14 +221,22 @@ fn import_streams_late_names_and_preserves_originals_and_restart_progress() {
     let record = read_record(&record_path(&root, &path).unwrap()).unwrap();
     assert_eq!(record.fallback, "Human fallback");
     assert_eq!(record.cwd.as_deref(), Some("/authored/workspace"));
-    assert!(root.join("legacy-import-complete.json").exists());
+    assert!(!root.join("legacy-import-complete.json").exists());
     assert_eq!(load_all(&sessions).1.opens, 0);
-    // Simulate interruption after individual publication, before marker creation.
-    fs::remove_file(root.join("legacy-import-complete.json")).unwrap();
-    assert_eq!(load_all(&sessions).1.opens, 0);
+    // Neither a valid old marker nor malformed bytes can gate later repair.
+    for marker in ["{\"schemaVersion\":1}\n", "{malformed"] {
+        fs::write(root.join("legacy-import-complete.json"), marker).unwrap();
+        fs::remove_file(record_path(&root, &path).unwrap()).unwrap();
+        assert_eq!(load_all(&sessions).1.opens, 1);
+        assert_eq!(load_all(&sessions).1.opens, 0);
+        assert_eq!(
+            fs::read_to_string(root.join("legacy-import-complete.json")).unwrap(),
+            marker
+        );
+    }
 }
 #[test]
-fn importer_retains_completed_records_when_other_input_is_unsupported() {
+fn repair_retains_completed_records_when_other_input_is_unsupported() {
     let (_dir, sessions, root) = fixture();
     let completed = sessions.join("completed.jsonl");
     fs::write(
@@ -49,7 +245,6 @@ fn importer_retains_completed_records_when_other_input_is_unsupported() {
     )
     .unwrap();
     load_all(&sessions);
-    fs::remove_file(root.join("legacy-import-complete.json")).unwrap();
     let future = sessions.join("future.jsonl");
     fs::write(&future, "{\"type\":\"session\",\"version\":999}\n").unwrap();
     assert!(load(&sessions, &|| false, &mut ReadAccounting::default())
@@ -122,7 +317,7 @@ fn importer_live_publication_race_is_create_only_and_duplicate_ids_stay_distinct
         "Live Ω"
     );
     // Late create-only import cannot overwrite a live record even after publication.
-    publish(&root.join("records"), &target, b"stale", true).unwrap();
+    assert!(!publish(&root.join("records"), &target, b"stale", true).unwrap());
     assert_eq!(
         read_record(&target).unwrap().name.as_deref(),
         Some("Live Ω")
@@ -157,7 +352,7 @@ fn clear_names_fall_back_without_reviving_old_names_and_empty_histories_remain_v
     assert!(record.name.is_none());
 }
 #[test]
-fn malformed_records_missing_coverage_and_failed_publication_are_errors_not_transcript_fallbacks() {
+fn invalid_existing_records_and_failed_publication_remain_truthful_errors() {
     let (_dir, sessions, root) = fixture();
     let path = sessions.join("a.jsonl");
     fs::write(&path, "{}").unwrap();
@@ -171,10 +366,11 @@ fn malformed_records_missing_coverage_and_failed_publication_are_errors_not_tran
         .contains("invalid"));
     assert_eq!((reads.opens, reads.bytes), (0, 0));
     fs::write(&target, original).unwrap();
-    fs::write(sessions.join("extensionless.jsonl"), "{}").unwrap();
+    // An invalid existing record is not treated as absent, including oversized input.
+    fs::write(&target, vec![b' '; MAX_RECORD_BYTES as usize + 1]).unwrap();
     assert!(load(&sessions, &|| false, &mut reads)
         .unwrap_err()
-        .contains("missing from"));
+        .contains("too large"));
     assert_eq!(reads.opens, 0);
     let blocked = root.join("blocked");
     fs::create_dir(&blocked).unwrap();
@@ -243,7 +439,7 @@ fn linked_catalog_directories_and_records_refuse_without_content_repair() {
 }
 
 #[test]
-fn cancelled_import_does_not_publish_partial_metadata_or_completion() {
+fn cancelled_repair_does_not_publish_partial_metadata_or_completion() {
     let (_dir, sessions, root) = fixture();
     fs::write(sessions.join("large.jsonl"), format!("{}\n", serde_json::json!({"type":"message","message":{"role":"assistant","content":"x".repeat(2 * 1024 * 1024)}}))).unwrap();
     let checks = std::cell::Cell::new(0);
