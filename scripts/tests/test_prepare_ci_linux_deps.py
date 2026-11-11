@@ -88,11 +88,13 @@ if scenario == 'signature-hang':
     print('NO_PUBKEY followed by stalled transfer', flush=True)
     time.sleep(30)
 if scenario == 'slow' or (scenario == 'primary-slow' and primary): time.sleep(30)
-if scenario in ('signature', 'missing', 'suite', 'auth', 'hash', 'unknown'):
+if scenario in ('signature', 'missing', 'suite', 'auth', 'hash', 'unknown', 'embedded'):
     print({'signature': 'NO_PUBKEY BADSIG Connection timed out',
            'missing': 'Unable to locate package imaginary',
            'suite': '404 repository does not have a Release file',
-           'auth': '403 Forbidden', 'hash': 'Hash Sum mismatch',
+           'auth': '403 Forbidden https://secret-user:secret-password@example.invalid/private',
+           'embedded': 'Downloaded 14032 bytes then Connection timed out',
+           'hash': 'Hash Sum mismatch',
            'unknown': 'Unclassified fatal failure'}[scenario])
     sys.exit(100)
 if scenario == 'both' or (scenario in ('fallback', 'download-fallback') and primary
@@ -496,6 +498,23 @@ class DependencySetupTests(unittest.TestCase):
                 (self.root / 'calls').unlink(missing_ok=True)
                 self.execute(scenario, 'command-failure' if scenario == 'unknown' else 'fatal-metadata')
                 self.assertEqual(len(self.calls()), 1)
+
+    def test_failure_detail_is_fixed_redacted_and_does_not_change_acceptance(self):
+        for scenario, expected in (('auth', 'update-marker-403'),
+                                   ('embedded', 'update-marker-403-embedded')):
+            with self.subTest(scenario=scenario):
+                os.environ['FAKE_SCENARIO'] = scenario
+                log = io.StringIO()
+                with redirect_stdout(log), self.assertRaises(deps.SetupError) as error:
+                    self.installer.install()
+                self.assertEqual(error.exception.category, 'fatal-metadata-or-configuration')
+                self.assertEqual(error.exception.detail, expected)
+                self.assertIn('detail=' + expected, log.getvalue())
+                self.assertNotIn('secret', log.getvalue())
+                self.assertNotIn('://', log.getvalue())
+                self.assertNotIn('/private', log.getvalue())
+                # Diagnostic-only: even an embedded numeric match still refuses.
+                self.assertFalse(any('--no-download' in row['args'] for row in self.calls()))
 
     def test_trust_failure_followed_by_stall_never_falls_back(self):
         self.execute('signature-hang', 'fatal-metadata')

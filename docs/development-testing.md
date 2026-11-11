@@ -324,7 +324,10 @@ Bounded diagnostics report host, attempt, elapsed/budget and category:
 `package-verification`, `cancelled`, or unknown `command-failure`/`configuration`.
 Source-format refusals additionally report a bounded `detail` token distinguishing
 URI shape, unrecognized official Ubuntu host, mirror reference/manifest/entry/priority,
-and deb822 field/URI-shape problems. Only an ASCII official-domain hostname may be
+and deb822 field/URI-shape problems. Command failures report a fixed operation
+(`update`, `download`, `transaction`, `audit` or `verify`) and first fatal-match token;
+`embedded` distinguishes a marker inside another word/number. These diagnostic
+tokens do not change error classification, trust or retry eligibility. Only an ASCII official-domain hostname may be
 included; raw URLs, credentials, paths and third-party source values are not echoed.
 These diagnostics never change acceptance, trust, fallback, deadlines or exit status.
 APT output is retained internally only for classification (capped at 1 MiB); raw
