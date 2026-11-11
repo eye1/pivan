@@ -474,6 +474,8 @@ export function TabEditorPane({
   // Markdown link click handler
   const handleMarkdownLinkClick = useCallback(
     async (href: string | undefined) => {
+      // Built-in links are text references, not filesystem or OS-open authority.
+      if (tab.kind === "built-in") return;
       const target = resolveMarkdownLinkTarget(tab.path, href);
 
       if (target.type === "external") {
@@ -507,31 +509,9 @@ export function TabEditorPane({
     [dispatch, tab.kind, tab.path],
   );
 
-  // Compiled assets always expose literal source, with no Markdown link routing.
-  if (tab.kind === "built-in") {
-    return (
-      <section className="built-in-document" aria-label="Built-in document">
-        <div className="built-in-document-heading">
-          <strong>Read-only</strong>
-          <span title={tab.path}>{tab.name}</span>
-        </div>
-        <div className="editor-pane">
-          <Editor
-            height="100%"
-            defaultLanguage={tab.language}
-            defaultValue={tab.content}
-            theme="vs-dark"
-            onMount={handleEditorMount}
-            options={markdownEditorOptions}
-          />
-        </div>
-      </section>
-    );
-  }
-
-  // Render markdown or plain-text editor
+  // Built-ins share normal Markdown preview/source presentation, never write authority.
   if (tab.isMarkdown) {
-    return (
+    const markdown = (
       <div className="markdown-layout">
         {shouldRenderMarkdownEditorPane(markdownMode) ? (
           <div className="editor-pane markdown-pane">
@@ -556,6 +536,17 @@ export function TabEditorPane({
           />
         ) : null}
       </div>
+    );
+    return tab.kind === "built-in" ? (
+      <section className="built-in-document" aria-label="Built-in document">
+        <div className="built-in-document-heading">
+          <strong>Read-only</strong>
+          <span title={tab.path}>{tab.name}</span>
+        </div>
+        {markdown}
+      </section>
+    ) : (
+      markdown
     );
   }
 

@@ -3,7 +3,8 @@ import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { BuiltInsPanel } from "../features/workspace/ui/BuiltInsPanel";
 import { TabEditorPane } from "../features/editor/ui/TabEditorPane";
-import { useAppSelector } from "../store/hooks";
+import { useAppDispatch, useAppSelector } from "../store/hooks";
+import { resolveTabMarkdownMode } from "../features/editor/domain/tabView";
 import { selectActiveTab } from "../features/editor/state/tabsSelectors";
 import {
   tabOpened,
@@ -11,6 +12,7 @@ import {
   userTabActivated,
   userTabClosed,
   userOpenEditor,
+  tabMarkdownModeChanged,
 } from "../features/editor/state/tabsSlice";
 import {
   openBuiltInAsset,
@@ -68,6 +70,29 @@ function ConnectedEditor() {
   const tab = useAppSelector(selectActiveTab);
   return tab ? <TabEditorPane key={tab.id} tab={tab} markdownMode="source" /> : null;
 }
+function ConnectedMarkdownEditor() {
+  const dispatch = useAppDispatch();
+  const tab = useAppSelector(selectActiveTab);
+  const mode = useAppSelector((state) =>
+    tab
+      ? resolveTabMarkdownMode(tab, state.tabs.markdownModeByTabId, state.tabs.markdownModeByPath)
+      : "preview",
+  );
+  return tab ? (
+    <>
+      {(["source", "preview"] as const).map((value) => (
+        <button
+          key={value}
+          onClick={() => dispatch(tabMarkdownModeChanged({ tabId: tab.id, mode: value }))}
+        >
+          {value}
+        </button>
+      ))}
+      <TabEditorPane key={tab.id} tab={tab} markdownMode={mode} />
+    </>
+  ) : null;
+}
+
 beforeEach(() => {
   transport.invoke.mockReset();
   transport.invoke.mockImplementation(async (command: string, args?: { key: string }) => {
@@ -81,6 +106,36 @@ beforeEach(() => {
   });
 });
 afterEach(cleanup);
+
+it("uses normal Markdown preview by default, keeps Source read-only and never routes built-in links/images to disk", async () => {
+  const store = createTestStore();
+  const content =
+    "# Built-in preview\n\n**Readable text** and {{literalToken}}.\n\n[Relative helper](../helper.md)\n\n![No disk image](../private.png)";
+  transport.invoke.mockResolvedValueOnce({ asset: assets[0], content });
+  await store.dispatch(openBuiltInAsset(assets[0].key));
+  renderWithProviders(<ConnectedMarkdownEditor />, { store });
+  expect(screen.getByRole("heading", { name: "Built-in preview" })).toBeVisible();
+  expect(screen.getByText("Readable text").tagName).toBe("STRONG");
+  expect(screen.getByText(/literalToken/)).toBeVisible();
+  expect(screen.getByText("Read-only")).toBeVisible();
+  expect(screen.queryByRole("textbox")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Relative helper" }));
+  expect(screen.getByText("No disk image")).toBeVisible();
+  expect(transport.invoke).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole("button", { name: "source" }));
+  expect(screen.getByRole("textbox")).toHaveValue(content);
+  expect(screen.getByRole("textbox")).toHaveAttribute("readonly");
+  fireEvent.click(screen.getByRole("button", { name: "preview" }));
+  expect(screen.getByRole("heading", { name: "Built-in preview" })).toBeVisible();
+  await act(async () => {
+    await store.dispatch(openBuiltInAsset(assets[0].key));
+  });
+  expect(Object.keys(store.getState().tabs.byId)).toHaveLength(1);
+  expect(store.getState().tabs.markdownModeByTabId[store.getState().tabs.activeTabId!]).toBe(
+    "preview",
+  );
+  expect(transport.invoke).toHaveBeenCalledTimes(1);
+});
 
 it("opens full literal skill/helper/template source, reuses immutable identity and preserves dirty physical tabs", async () => {
   const store = createTestStore();

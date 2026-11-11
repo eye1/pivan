@@ -1071,6 +1071,28 @@ describe("EditorArea component", () => {
     expect(store.getState().tabs.activeTabId).toBe(markdownTab.id);
   });
 
+  it("keeps Source and Preview controls available for immutable built-ins without a disk refresh action", () => {
+    const tab = {
+      ...makeProjectFileTab({
+        id: "built-in:skill",
+        path: "pivan-bundled://skill.md",
+        name: "skill.md",
+        isMarkdown: true,
+        isReadOnly: true,
+      }),
+      kind: "built-in" as const,
+    };
+    const store = createTestStore(makeTabStoreState([tab], tab.id));
+    renderEditorArea(store);
+    const source = screen.getByRole("button", { name: "source" });
+    expect(source).toHaveClass("active");
+    expect(screen.getByRole("button", { name: "preview" })).toBeVisible();
+    expect(screen.queryByTitle("Refresh content")).toBeNull();
+    fireEvent.click(source);
+    expect(store.getState().tabs.markdownModeByTabId[tab.id]).toBe("source");
+    expect(store.getState().tabs.byId[tab.id].isReadOnly).toBe(true);
+  });
+
   it("renders project-file tab with editor", () => {
     const tab = makeProjectFileTab({ content: "console.log('hi');", language: "javascript" });
     const store = createTestStore(makeTabStoreState([tab], tab.id));

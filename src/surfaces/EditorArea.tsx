@@ -128,7 +128,7 @@ export function EditorArea() {
     if (showKanbanBoard) return "preview";
     if (!activeTab) return "preview";
     if (
-      activeTab.isReadOnly ||
+      (activeTab.isReadOnly && activeTab.kind !== "built-in") ||
       activeTab.kind === "live-cockpit" ||
       activeTab.kind === "agent-diff"
     )
@@ -239,7 +239,10 @@ export function EditorArea() {
   }, [handleCockpitOpen, handleEditorOpen, handleNewPiSession, openKanbanBoard]);
 
   const showRefreshButton =
-    !showKanbanBoard && Boolean(activeTab?.isMarkdown && activeTab.kind !== "live-cockpit");
+    !showKanbanBoard &&
+    Boolean(
+      activeTab?.isMarkdown && activeTab.kind !== "live-cockpit" && activeTab.kind !== "built-in",
+    );
 
   return (
     <section className="panel editor-panel">
@@ -248,7 +251,7 @@ export function EditorArea() {
         {/* Markdown mode buttons first (left), so right-side controls stay fixed */}
         {!showKanbanBoard && activeTab?.isMarkdown && activeTab.kind !== "live-cockpit" ? (
           <div className="tab-strip">
-            {(activeTab.isReadOnly
+            {(activeTab.isReadOnly && activeTab.kind !== "built-in"
               ? (["preview"] as MarkdownMode[])
               : (["source", "preview"] as MarkdownMode[])
             ).map((mode) => (

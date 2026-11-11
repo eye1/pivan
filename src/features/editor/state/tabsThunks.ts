@@ -148,7 +148,7 @@ export const openBuiltInAsset = command<void, string>(
         savedContent: content,
         isDirty: false,
         language: "markdown",
-        isMarkdown: false,
+        isMarkdown: true,
         isImage: false,
         imageUrl: null,
         isReadOnly: true,
