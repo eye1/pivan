@@ -409,6 +409,7 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
         cockpitSessionId = await piRpcStartSession(rpcSessionId, undefined, {
           sessionPath: deterministicSessionPath,
           sessionContext: buildTaskPiRpcShellContext(task),
+          displayType: "task",
           ...(successorRequestId ? { successorRequestId } : {}),
           ...(taskStartClaim ? { taskStartClaim } : {}),
           repairStartKey,

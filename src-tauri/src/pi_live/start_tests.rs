@@ -126,6 +126,7 @@ impl Fixture {
             session_id: "next",
             session_prompt: None,
             startup: PiRpcStartup {
+                display_type: None,
                 session_file_path: Some("/fixture/next.jsonl"),
                 successor_request_id: successor,
                 task_start_claim: claim,

@@ -42,6 +42,8 @@ export function piRpcStartSession(
   sessionId: string,
   sessionPrompt?: string,
   options?: {
+    /** Optional known display category, separate from all Start authority. */
+    displayType?: import("../shared/piSessionIdentity").PiSessionDisplayType;
     sessionPath?: string | null;
     sessionContext?: PiRpcShellContext | null;
     successorRequestId?: string;
@@ -55,6 +57,7 @@ export function piRpcStartSession(
     sessionPrompt: sessionPrompt ?? null,
     sessionPath: options?.sessionPath ?? null,
     sessionContext: options?.sessionContext ?? null,
+    ...(options?.displayType ? { displayType: options.displayType } : {}),
     ...(options?.successorRequestId ||
     options?.taskStartClaim ||
     options?.creatorClaim ||

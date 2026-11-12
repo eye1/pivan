@@ -89,9 +89,10 @@ export const startGuidedCreateTaskSession = createAsyncThunk<
             : {}),
           connecting: () => dispatch(sessionConnecting(rpcSessionId)),
           start: async () => {
-            const id = delegation
-              ? await piRpcStartSession(rpcSessionId, undefined, { creatorClaim: delegation.claim })
-              : await piRpcStartSession(rpcSessionId);
+            const id = await piRpcStartSession(rpcSessionId, undefined, {
+              displayType: "creator",
+              ...(delegation ? { creatorClaim: delegation.claim } : {}),
+            });
             startedSessionId = rpcSessionId;
             return id;
           },

@@ -83,6 +83,7 @@ export type KanbanRunCapabilities = {
       cwd?: string,
       options?: {
         sessionPath?: string;
+        displayType?: import("../../../shared/piSessionIdentity").PiSessionDisplayType;
         sessionContext?: ShellContext;
         successorRequestId?: string;
         repairStartKey?: string;

@@ -48,6 +48,7 @@ import {
   type RegisteredPiSessionTab,
 } from "../domain/shellModel";
 import type { PiSessionShellContextValue } from "./usePiSessionShell";
+import { isPiSessionDisplayType } from "../../../shared/piSessionIdentity";
 
 let piTabCounter = 0;
 
@@ -138,6 +139,12 @@ export function useOpenPiSession({
       const openResumePicker = Boolean(options?.openResumePicker);
       const resumeSession = options?.resumeSession?.path.trim() ? options.resumeSession : null;
       const overrides = resumeSession || openResumePicker ? undefined : options?.overrides;
+      const launchIdentity =
+        options?.launchIdentity ??
+        (resumeSession ? epicAssistantLaunchIdentity(resumeSession.label) : undefined) ??
+        (resumeSession || openResumePicker
+          ? undefined
+          : { role: "other" as const, epicId: shellContext?.epicId });
       let savedSettings: SavedSessionSettings | undefined;
       const responseReadiness = createLaunchLifetime();
       responseReadinessBySessionIdRef.current.set(sid, responseReadiness);
@@ -151,11 +158,7 @@ export function useOpenPiSession({
           cockpitSessionId: null,
           label,
           // Capture the selected saved identity once, not a temporary or later cosmetic name.
-          launchIdentity: options?.launchIdentity ??
-            (resumeSession ? epicAssistantLaunchIdentity(resumeSession.label) : undefined) ?? {
-              role: "other",
-              epicId: shellContext?.epicId,
-            },
+          launchIdentity: resumeSession ? options?.launchIdentity : launchIdentity,
           ...(resumeSession ? { resumeSessionPath: resumeSession.path } : {}),
         },
       ]);
@@ -163,6 +166,7 @@ export function useOpenPiSession({
 
       const selectedResumeSessionStartOptions = {
         sessionContext: shellContext,
+        ...(launchIdentity ? { displayType: launchIdentity.role } : {}),
         ...(resumeSession ? { sessionPath: resumeSession.path } : {}),
       };
       void launchOrdinarySession(
@@ -180,20 +184,30 @@ export function useOpenPiSession({
               savedSettings = history.savedSettings;
               if (!responseReadiness.isCurrent()) throw new Error("Resume cancelled.");
               const grouping = history.savedEpicGrouping;
-              if (
+              const validGrouping =
                 grouping?.workspaceRoot === workspaceRoot &&
                 (grouping.epicId === null ||
                   (/^E\d{4}$/.test(grouping.epicId) &&
-                    workspaceSummary?.epics.some((epic) => epic.id === grouping.epicId)))
-              ) {
-                setPiTabs((tabs) =>
-                  tabs.map((tab) =>
-                    tab.sessionId === sid
-                      ? { ...tab, savedGrouping: { ...grouping, path: resumeSession.path } }
-                      : tab,
-                  ),
-                );
+                    workspaceSummary?.epics.some((epic) => epic.id === grouping.epicId)));
+              // Durable type wins over legacy name recognition, not over explicit
+              // fresh caller intent. Cosmetic names cannot rewrite known metadata.
+              const knownSavedType = validGrouping && isPiSessionDisplayType(grouping.displayType);
+              if (knownSavedType && !options?.launchIdentity) {
+                delete selectedResumeSessionStartOptions.displayType;
               }
+              setPiTabs((tabs) =>
+                tabs.map((tab) =>
+                  tab.sessionId === sid
+                    ? {
+                        ...tab,
+                        launchIdentity: knownSavedType ? options?.launchIdentity : launchIdentity,
+                        ...(validGrouping
+                          ? { savedGrouping: { ...grouping, path: resumeSession.path } }
+                          : {}),
+                      }
+                    : tab,
+                ),
+              );
             }
             return piRpcStartSession(sid, undefined, selectedResumeSessionStartOptions);
           },
