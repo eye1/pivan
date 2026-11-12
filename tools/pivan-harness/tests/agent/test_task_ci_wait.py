@@ -57,6 +57,82 @@ def test_ready_first_observation_and_progressing_reinvocation(monkeypatch):
     assert result["outcome"] == "ready" and result["elapsedSeconds"] == 30
 
 
+@pytest.mark.parametrize("shape", ["detail", "job", "rebind"])
+@pytest.mark.parametrize("later", ["success", "pending", "persistent", "new-attempt"])
+def test_actual_evaluator_transition_reobservation(shape, later):
+    provider = Provider(workflow=True)
+    provider.set_required("in_progress", None)
+    clock = Clock()
+    observations = 0
+    list_reads = 0
+
+    def transform(endpoint, raw):
+        nonlocal list_reads
+        if "/check-runs?" in endpoint:
+            list_reads += 1
+        drifting = observations == 1 or later == "persistent"
+        if drifting and shape == "detail" and endpoint.endswith("/check-runs/50"):
+            raw.update(status="completed", conclusion="success")
+        if drifting and shape == "job" and "/attempts/2/jobs?" in endpoint:
+            raw["jobs"][0].update(status="completed", conclusion="success")
+        if drifting and shape == "rebind" and "/check-runs?" in endpoint and list_reads % 2 == 0:
+            raw["check_runs"][0].update(status="completed", conclusion="success")
+        return raw
+
+    provider.transform = transform
+    class Fake:
+        error = None
+        def __init__(self, *_): pass
+        def query(self, args):
+            nonlocal observations
+            if args[0] == "pr":
+                return dict(PR)
+            if args[1].endswith("/pulls/42") and list_reads % 2 == 0:
+                observations += 1
+                if observations > 1 and later == "success":
+                    provider.set_required("completed", "success")
+                if observations > 1 and later == "new-attempt":
+                    provider.run["run_attempt"] = 3
+                    provider.jobs[0]["run_attempt"] = 3
+            return provider.query(args)
+    from types import SimpleNamespace
+    setup = SimpleNamespace(record=provider.setup(), recheck=lambda: None)
+    result = waiter.wait("example/fixture", 42, HEAD, "main", max_seconds=3, interval=1,
+                         clock=clock, pause=clock.pause, provider_factory=Fake, setup=setup)
+    assert result["resultTransitionHistory"], result
+    if later == "success":
+        assert result["outcome"] == "ready" and result["observations"] == 2, result
+    elif later == "pending":
+        assert result["outcome"] == "pending-timeout" and result["finalObservation"], result
+    else:
+        assert result["outcome"] == "unknown-scope", result
+        if later == "persistent":
+            assert result["finalObservation"], result
+
+
+def test_cancellation_after_verified_drift_retains_original_evidence():
+    provider = Provider(workflow=True)
+    provider.set_required("in_progress", None)
+    def transform(endpoint, raw):
+        if endpoint.endswith("/check-runs/50"):
+            raw.update(status="completed", conclusion="success")
+        return raw
+    provider.transform = transform
+    class Fake:
+        error = None
+        def __init__(self, *_): pass
+        def query(self, args):
+            return dict(PR) if args[0] == "pr" else provider.query(args)
+    def cancel_pause(_):
+        raise waiter.Cancelled()
+    from types import SimpleNamespace
+    setup = SimpleNamespace(record=provider.setup(), recheck=lambda: None)
+    result = waiter.wait("example/fixture", 42, HEAD, "main", pause=cancel_pause,
+                         provider_factory=Fake, setup=setup)
+    assert result["outcome"] == "cancelled" and result["resultTransitionHistory"], result
+    assert result["observations"] == 1
+
+
 def test_normal_observation_budget_cannot_consume_reserved_final_read(monkeypatch):
     clock = Clock()
     class Fake:
@@ -219,6 +295,80 @@ def test_actual_public_cli_ready_zero_effect_and_argument_routing(cli):
     calls = (root / "calls").read_text().splitlines()
     assert all(call.startswith(("pr view ", "api repos/")) for call in calls)
     assert not any("/git/" in call for call in calls)
+
+
+@pytest.mark.parametrize("shape", ["detail", "job"])
+@pytest.mark.parametrize("case", ["recover", "identity", "failure", "persistent"])
+def test_public_cli_actions_transition_recovers_without_mutation(cli, shape, case):
+    command, _, env, root = cli
+    provider = Provider(workflow=True)
+    provider.set_required("in_progress", None)
+    from saved_ci_fixtures import catalog
+    workspace = root / "workspace"
+    (workspace / "epics/E0005-fixture/repos.md").write_text(catalog(provider.setup()))
+    subprocess.run(["git", "-C", str(workspace), "commit", "-am", "Actions fixture setup"], check=True, capture_output=True)
+    fixtures = root / "actions"
+    fixtures.mkdir()
+    endpoints = {"pull": "pulls/42", "checks": f"commits/{HEAD}/check-runs?filter=latest&per_page=100&page=1",
+                 "statuses": f"commits/{HEAD}/statuses?per_page=100&page=1", "detail": "check-runs/50",
+                 "run": "actions/runs/20", "workflow": "actions/workflows/30",
+                 "runs": f"actions/workflows/30/runs?head_sha={HEAD}&branch=feature&event=push&per_page=100&page=1",
+                 "jobs": "actions/runs/20/attempts/2/jobs?per_page=100&page=1"}
+    def snapshot(suffix):
+        for name, endpoint in endpoints.items():
+            value = provider.query(["api", "repos/example/fixture/" + endpoint])
+            if suffix == "first" and name == "detail" and shape == "detail":
+                value.update(status="completed", conclusion="success")
+            if suffix == "first" and name == "jobs" and shape == "job":
+                value["jobs"][0].update(status="completed", conclusion="success")
+            if name == "detail" and case == "identity":
+                value["check_suite"]["id"] = 41
+            if name == "jobs" and case == "failure":
+                value["jobs"][0].update(status="completed", conclusion="failure")
+            (fixtures / f"{name}-{suffix}.json").write_text(json.dumps(value))
+    snapshot("first")
+    provider.set_required("completed", "success")
+    snapshot("ready")
+    gh = root / "bin/gh"
+    # A shell transport avoids repeated Python startup consuming the scaled
+    # final-observation reserve under concurrent hosted test load.
+    gh.write_text('''#!/bin/sh
+printf '%s\\n' "$*" >> "$CALLS"
+if [ "$1 $2" = 'pr view' ]; then exec /bin/cat "$PROVIDER_FIXTURES/pr.json"; fi
+[ "$1" = api ] || exit 97
+case "$2" in
+  */pulls/42) response=pull ;;
+  */commits/*/check-runs\\?*) response=checks ;;
+  */commits/*/statuses\\?*) response=statuses ;;
+  */check-runs/50) response=detail ;;
+  */actions/runs/20) response=run ;;
+  */actions/workflows/30) response=workflow ;;
+  */actions/workflows/30/runs\\?*) response=runs ;;
+  */actions/runs/20/attempts/2/jobs\\?*) response=jobs ;;
+  *) exit 97 ;;
+esac
+count=0
+if [ -f "$ACTIONS_COUNT" ]; then read -r count < "$ACTIONS_COUNT"; fi
+if [ "$response" = checks ]; then count=$((count + 1)); printf '%s\\n' "$count" > "$ACTIONS_COUNT"; fi
+suffix=first
+if [ "$count" -ge 3 ] && [ "$CASE" != persistent ]; then suffix=ready; fi
+exec /bin/cat "$ACTIONS_FIXTURES/$response-$suffix.json"
+''')
+    gh.chmod(0o755)
+    result = subprocess.run([*command, "--max-seconds", "8" if case == "persistent" else "15", "--interval-seconds", "1"],
+                            env={**env, "ACTIONS_FIXTURES": str(fixtures), "ACTIONS_COUNT": str(root / "count"), "CASE": case},
+                            capture_output=True, text=True, timeout=20)
+    report = json.loads(result.stdout)
+    if case == "recover":
+        assert result.returncode == 0 and report["outcome"] == "ready", report
+        assert report["observations"] == 2 and report["resultTransitionHistory"], report
+    elif case == "persistent":
+        assert report["outcome"] == "unknown-scope" and report["finalObservation"], report
+        assert report["resultTransitionHistory"], report
+    else:
+        assert report["outcome"] == ("failed" if case == "failure" else "unknown-scope"), report
+        assert report["observations"] == 1, report
+    assert all(line.startswith(("pr view ", "api repos/")) for line in (root / "calls").read_text().splitlines())
 
 
 def test_actual_process_pending_deadline_final_observation_and_useful_reinvocation(cli):

@@ -1198,7 +1198,7 @@ def retained_success_witnesses(request: dict[str, Any], history: list[dict[str, 
 def unaffected_check_coverage(request: dict[str, Any], success: dict[str, Any], actual: dict[str, Any],
                               name: str, prior: list[dict[str, Any]]) -> tuple[bool, str | None]:
     """Keep the existing cheap unaffected-input/conditional proof before composition."""
-    if not prior and name not in {"Scaffold ownership", "Harness tooling (Linux)", "Release-note fragments"}:
+    if not prior and name not in {"Scaffold ownership", "Harness tests (Linux)", "Harness tooling (Linux)", "Release-note fragments"}:
         return False, f"incremental CI unresolved: missing prior success/input proof for {name}"
     witnesses = prior or [{"headSha": request.get("requiredSha")}]
     try:

@@ -228,13 +228,31 @@ describe("app-owned prompt corpus", () => {
     expect(prepared.prompt).toMatch(
       /Only explicit operator acceptance[\s\S]*autonomy, Start or actor attribution cannot supply it/,
     );
-    // Common future spec defaults reach the actual Create entrypoint, not just a constant.
-    expect(prepared.prompt).toMatch(
-      /cheap affected checks plus necessary build[\s\S]*early risk-selected actual behavior smoke[\s\S]*stable current PR head before checked merge/,
-    );
+    // Common future spec defaults reach the actual Create entrypoint as routes to their
+    // owners plus the publication/merge essentials, not a copied policy narrative.
+    const sequencingOwner = "delivery-engineering/SKILL.md#early-smoke-and-stable-head-validation";
+    for (const route of [
+      sequencingOwner,
+      "rh-task/SKILL.md#unified-run-contract",
+      "rh-task/SKILL.md#diagnosis-and-bounded-necessary-repair",
+    ]) {
+      expect(prepared.prompt).toContain(route);
+    }
     expect(prepared.prompt).toContain("not a mandatory stage machine");
-    expect(prepared.prompt).toContain("no old-head green transfer");
-    expect(prepared.prompt).toContain("Same-code launcher refusal is layer-specific");
+    expect(prepared.prompt).toContain("permit publication while hosted CI is pending");
+    expect(prepared.prompt).toContain("exact current PR head must actually succeed before merge");
+    expect(prepared.prompt).toContain("Do not regenerate default full-local");
+    const sequencing = readFileSync(
+      "src-tauri/harness-skills/.agents/skills/delivery-engineering/SKILL.md",
+      "utf8",
+    ).split("## Early smoke and stable-head validation\n")[1];
+    expect(sequencing).toMatch(
+      /cheap affected checks plus the build[\s\S]*early risk-selected smoke[\s\S]*stable PR head before checked merge/,
+    );
+    expect(sequencing).toContain("old-head green stays history, never transfers");
+    expect(sequencing).toContain(
+      "same-code launcher/fixture/infrastructure refusal is diagnosed in its own layer",
+    );
     // The real bundled asset consumes the same authoring block exactly once.
     expect(prepared.prompt.split("Give each checklist phase one coherent outcome")).toHaveLength(2);
     expect(prepared.prompt).toContain("Several phases may share a stage");

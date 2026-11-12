@@ -917,6 +917,23 @@
   white-space: pre;
 }
 
+/* Git reviews opt in; other shared diff consumers retain horizontal scrolling. */
+.read-only-diff-viewer--git-wrap table {
+  width: 100%;
+  table-layout: fixed;
+}
+
+.read-only-diff-viewer--git-wrap .read-only-diff-gutter,
+.read-only-diff-viewer--git-wrap .read-only-diff-marker {
+  vertical-align: top;
+  white-space: nowrap;
+}
+
+.read-only-diff-viewer--git-wrap .read-only-diff-text pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .read-only-diff-inline {
   border-radius: 3px;
   padding: 0 1px;

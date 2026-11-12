@@ -17,9 +17,7 @@ DEPENDENCIES = {
     "node-checks": ("node_ci", ("Lint / Format / TS Build", "Frontend Tests (Vitest 1/3)",
                                 "Frontend Tests (Vitest 2/3)", "Frontend Tests (Vitest 3/3)",
                                 "Dead Code Check (knip)")),
-    "harness-batch-1": ("harness_ci", ("Harness tests (Linux 1/2)",)),
-    "harness-batch-2": ("harness_ci", ("Harness tests (Linux 2/2)",)),
-    "harness-tooling": ("harness_ci", ("Harness tooling (Linux)",)),
+    "harness-tests": ("harness_ci", ("Harness tests (Linux)",)),
     "rust-checks": ("rust_ci", ("Rust Format / Backend Guardrails", "Rust Clippy",
                                 "Rust Build", "Rust Tests")),
 }

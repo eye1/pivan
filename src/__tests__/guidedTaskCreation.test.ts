@@ -1092,7 +1092,7 @@ describe("guided task creation prompt", () => {
     expect(prompt).toContain("Epic count: 2");
     expect(prompt).toContain("Current task count: 1");
     expect(prompt).toContain("Epic path: /workspace/epics/E0007-repohub-gui");
-    expect(prompt).toContain("grep/scan the epic INDEX.md for task id/slug/title matches");
+    expect(prompt).toContain("bounded INDEX.md id/slug/title searches");
     expect(prompt).toContain("Do not read the full epic INDEX.md into context");
     expect(prompt).not.toContain("Read for task lookup");
     expect(prompt).toContain("Prompt-specific task-creation prereads before drafting any ticket");
@@ -1102,9 +1102,7 @@ describe("guided task creation prompt", () => {
     expect(prompt).toContain("Read .agents/skills/rh-task/task-lifecycle.md");
     expect(prompt).not.toContain("Read .agents/commands/rh-task.md");
     expect(prompt).not.toContain(".agents/commands/rh-task-new.md");
-    expect(prompt).toContain(
-      "Check the selected epic's current tasks for duplicate or overlapping work",
-    );
+    expect(prompt).toContain("Check duplicates/overlap with bounded INDEX.md");
     expect(prompt).not.toContain("Do not call the native pi.dev questionnaire tool");
     expect(prompt).toContain("Pivan questionnaire protocol block");
     expect(prompt).toContain("brief requirement-summary title");
@@ -1600,15 +1598,14 @@ describe("guided task creation prompt", () => {
     // epic.md remains a required preread.
     expect(prompt).toContain("read the selected epic epic.md (required)");
     // Bounded duplicate/overlap lookup instruction is present and strengthened.
-    expect(prompt.split("grep/scan the epic INDEX.md for task id/slug/title matches")).toHaveLength(
-      2,
-    );
+    // Direct and compiled renderers share the same dense bounded-lookup wording.
+    for (const text of [prompt, guidedCreatePromptSeed]) {
+      expect(
+        text.split("Check duplicates/overlap with bounded INDEX.md id/slug/title searches"),
+      ).toHaveLength(2);
+      expect(text).toContain("read only matching candidate checklists, not the whole catalog");
+    }
     expect(prompt).toContain("Do not read the full epic INDEX.md into context");
-    expect(prompt).toContain(
-      "Check the selected epic's current tasks for duplicate or overlapping work",
-    );
-    expect(prompt).toContain("grep/scan the epic INDEX.md for task id/slug/title matches");
-    expect(prompt).toContain("read only the few candidate matching checklists");
     for (const text of [prompt, guidedCreatePromptSeed]) {
       expect(text).toContain(
         "Creating a task in an existing epic does not itself trigger either new-epic read",
