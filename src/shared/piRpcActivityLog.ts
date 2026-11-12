@@ -4,6 +4,7 @@ import type {
   ReadResultSizeMetadata,
 } from "./piActivity";
 import { isReadEquivalentTool } from "./pi";
+import { recordedReadArguments } from "./piToolEvidence";
 
 export function isHydratableActivityType(type: string): boolean {
   return ["text", "thinking", "tool-use", "tool-result", "user-input", "initial-prompt"].includes(
@@ -192,6 +193,9 @@ function compactActivityEntry(entry: PiRpcActivityEntry): PiRpcActivityEntry {
         ts: entry.ts,
         toolUseId: entry.id,
         toolName: entry.name,
+        ...(isReadEquivalentTool(entry.name)
+          ? { readArguments: recordedReadArguments(entry.input) }
+          : {}),
         ...(toolInputPath(entry.input) ? { filePath: toolInputPath(entry.input) } : {}),
         ...compactHydrationFields(entry),
       };

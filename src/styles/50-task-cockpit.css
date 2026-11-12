@@ -2096,6 +2096,8 @@ button.task-inline-link {
   }
 
   .task-cockpit-general-column {
+    /* Auto-sized grid rows must contain their stacked widgets before scrolling. */
+    min-height: auto;
     overflow: visible;
   }
 

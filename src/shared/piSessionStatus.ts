@@ -1,5 +1,3 @@
-import type { PiRpcActivityEntry } from "./piActivity";
-
 type PiSessionRuntimeStatus =
   "disconnected" | "connecting" | "connected" | "idle" | "running" | "error";
 
@@ -128,11 +126,6 @@ export function deriveSessionRangeElapsed(
   return { ms, label: formatSessionElapsedMs(ms) };
 }
 
-/** Retained-window helper for diagnostics only, never labeled session-wide. */
-function isReliableTimestamp(value: unknown): value is number {
-  return typeof value === "number" && Number.isFinite(value);
-}
-
 export function formatSessionElapsedMs(ms: number): string {
   const totalSeconds = Math.floor(ms / 1000);
   const seconds = totalSeconds % 60;
@@ -147,19 +140,4 @@ export function formatSessionElapsedMs(ms: number): string {
     return `${minutes}m ${seconds.toString().padStart(2, "0")}s`;
   }
   return `${seconds}s`;
-}
-
-export function deriveSessionElapsed(activityLog: PiRpcActivityEntry[]): PiSessionElapsed | null {
-  const timestamps = activityLog.map((entry) => entry.ts).filter(isReliableTimestamp);
-  if (timestamps.length < 2) return null;
-
-  const first = timestamps[0];
-  const last = timestamps[timestamps.length - 1];
-  const ms = last - first;
-  if (!Number.isFinite(ms) || ms < 0) return null;
-
-  return {
-    ms,
-    label: formatSessionElapsedMs(ms),
-  };
 }

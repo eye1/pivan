@@ -15,6 +15,8 @@ import {
   sortContextLoadsByReadSize,
   type LargestFileReadRow,
 } from "../domain/cockpitGeneral";
+import type { CockpitWidgetAnalysisAction } from "../hooks/useCockpitWidgetAnalysisAction";
+import { WIDGET_ANALYSES, type CockpitAnalysisWidget } from "../model/cockpitWidgetAnalysisPrompt";
 import { CockpitCallStatistics } from "./CockpitCallStatistics";
 import { unambiguousWorkspaceRelativePath, workspaceRelativePath } from "../../../utils";
 
@@ -47,7 +49,9 @@ export function CockpitGeneralWidgets({
   workspaceRoot,
   onOpenReadFile,
   onInspectTool,
+  analysisAction,
 }: {
+  analysisAction?: CockpitWidgetAnalysisAction;
   piRpcActivityLog: PiRpcActivityEntry[];
   activityAvailable?: boolean;
   activityRange?: import("../../../shared/piActivity").PiSessionActivityRange | null;
@@ -89,6 +93,25 @@ export function CockpitGeneralWidgets({
       ? `${largestToolResults.rows.length} exact shown`
       : `${largestToolResults.rows.length} of ${largestToolResults.exactResultCount} exact shown`;
 
+  const analysisButton = (widget: CockpitAnalysisWidget, hasRows: boolean) =>
+    analysisAction?.visible ? (
+      <button
+        type="button"
+        className="editor-action-btn"
+        aria-label={`Analyze ${WIDGET_ANALYSES[widget].label.toLowerCase()}`}
+        title={
+          analysisAction.disabledReason ??
+          (hasRows
+            ? `Analyze ${WIDGET_ANALYSES[widget].label.toLowerCase()}`
+            : "No eligible evidence in this widget.")
+        }
+        disabled={Boolean(analysisAction.disabledReason) || !hasRows}
+        onClick={() => analysisAction.onAnalyze(widget)}
+      >
+        <span aria-hidden="true">🔧</span>
+      </button>
+    ) : null;
+
   return (
     <div className="task-cockpit-general-stack" aria-label="General tab session overview">
       <CockpitCallStatistics
@@ -124,14 +147,19 @@ export function CockpitGeneralWidgets({
                     : "Session-wide top 10 completed Pi RPC tool calls lasting 5s or longer, ranked by reliable elapsed time."}
                 </p>
               </div>
-              {longestToolCalls.eligibleDurationCount > 0 ? (
-                <div
-                  className="cockpit-session-widget-count-group"
-                  aria-label="Longest lasting tool call totals"
-                >
-                  <span className="cockpit-session-widget-count">{longestToolCallsShownLabel}</span>
-                </div>
-              ) : null}
+              <div className="cockpit-session-widget-count-group">
+                {analysisButton("longestToolCalls", longestToolCalls.rows.length > 0)}
+                {longestToolCalls.eligibleDurationCount > 0 ? (
+                  <div
+                    className="cockpit-session-widget-count-group"
+                    aria-label="Longest lasting tool call totals"
+                  >
+                    <span className="cockpit-session-widget-count">
+                      {longestToolCallsShownLabel}
+                    </span>
+                  </div>
+                ) : null}
+              </div>
             </div>
             {longestToolCalls.eligibleDurationCount === 0 ? (
               <div className="cockpit-read-files-empty">
@@ -198,27 +226,31 @@ export function CockpitGeneralWidgets({
                     : "Session-wide top 10 completed non-read Pi RPC tool results 2 KB or larger, ranked by exact bytes only."}
                 </p>
               </div>
-              {largestToolResults.completedResultCount > 0 ? (
-                <div
-                  className="cockpit-session-widget-count-group"
-                  aria-label="Largest tool result totals"
-                >
-                  <span className="cockpit-session-widget-count">
-                    {largestToolResultsShownLabel}
-                  </span>
-                  {largestToolResults.exactResultCount > 0 ? (
+              <div className="cockpit-session-widget-count-group">
+                {analysisButton("largestToolResults", largestToolResults.rows.length > 0)}
+                {largestToolResults.completedResultCount > 0 ? (
+                  <div
+                    className="cockpit-session-widget-count-group"
+                    aria-label="Largest tool result totals"
+                  >
                     <span className="cockpit-session-widget-count">
-                      Total {largestToolResults.totalExactSizeLabel}
+                      {largestToolResultsShownLabel}
                     </span>
-                  ) : null}
-                  {largestToolResults.unavailableResultCount > 0 ? (
-                    <span className="cockpit-session-widget-count">
-                      {largestToolResults.unavailableResultCount} session result
-                      {largestToolResults.unavailableResultCount === 1 ? "" : "s"} size unavailable
-                    </span>
-                  ) : null}
-                </div>
-              ) : null}
+                    {largestToolResults.exactResultCount > 0 ? (
+                      <span className="cockpit-session-widget-count">
+                        Total {largestToolResults.totalExactSizeLabel}
+                      </span>
+                    ) : null}
+                    {largestToolResults.unavailableResultCount > 0 ? (
+                      <span className="cockpit-session-widget-count">
+                        {largestToolResults.unavailableResultCount} session result
+                        {largestToolResults.unavailableResultCount === 1 ? "" : "s"} size
+                        unavailable
+                      </span>
+                    ) : null}
+                  </div>
+                ) : null}
+              </div>
             </div>
             {largestToolResults.completedResultCount === 0 ? (
               <div className="cockpit-read-files-empty">
@@ -284,11 +316,14 @@ export function CockpitGeneralWidgets({
                     : "Errors that may need operator attention."}
                 </p>
               </div>
-              {failedToolCalls.length > 0 ? (
-                <span className="cockpit-session-widget-count warning">
-                  {failedToolCalls.length} failed
-                </span>
-              ) : null}
+              <div className="cockpit-session-widget-count-group">
+                {analysisButton("failedToolCalls", failedToolCalls.length > 0)}
+                {failedToolCalls.length > 0 ? (
+                  <span className="cockpit-session-widget-count warning">
+                    {failedToolCalls.length} failed
+                  </span>
+                ) : null}
+              </div>
             </div>
             {failedToolCalls.length === 0 ? (
               <div className="cockpit-read-files-empty">No failures captured.</div>
@@ -338,25 +373,30 @@ export function CockpitGeneralWidgets({
                     : "All session files 5 KB or larger, ranked by aggregate exact bytes returned from successful read-equivalent results."}
                 </p>
               </div>
-              {largestFileReads.completedReadCount > 0 ? (
-                <div
-                  className="cockpit-session-widget-count-group"
-                  aria-label="Largest files read totals"
-                >
-                  <span className="cockpit-session-widget-count">{largestFileReadsShownLabel}</span>
-                  {largestFileReads.exactReadCount > 0 ? (
+              <div className="cockpit-session-widget-count-group">
+                {analysisButton("largestFileReads", largestFileReads.rows.length > 0)}
+                {largestFileReads.completedReadCount > 0 ? (
+                  <div
+                    className="cockpit-session-widget-count-group"
+                    aria-label="Largest files read totals"
+                  >
                     <span className="cockpit-session-widget-count">
-                      Total {largestFileReads.totalExactSizeLabel}
+                      {largestFileReadsShownLabel}
                     </span>
-                  ) : null}
-                  {largestFileReads.unavailableReadCount > 0 ? (
-                    <span className="cockpit-session-widget-count">
-                      {largestFileReads.unavailableReadCount} read
-                      {largestFileReads.unavailableReadCount === 1 ? "" : "s"} size unavailable
-                    </span>
-                  ) : null}
-                </div>
-              ) : null}
+                    {largestFileReads.exactReadCount > 0 ? (
+                      <span className="cockpit-session-widget-count">
+                        Total {largestFileReads.totalExactSizeLabel}
+                      </span>
+                    ) : null}
+                    {largestFileReads.unavailableReadCount > 0 ? (
+                      <span className="cockpit-session-widget-count">
+                        {largestFileReads.unavailableReadCount} read
+                        {largestFileReads.unavailableReadCount === 1 ? "" : "s"} size unavailable
+                      </span>
+                    ) : null}
+                  </div>
+                ) : null}
+              </div>
             </div>
             {largestFileReads.completedReadCount === 0 ? (
               <div className="cockpit-read-files-empty">
@@ -407,19 +447,22 @@ export function CockpitGeneralWidgets({
                     : "Skills, slash-command docs, AGENTS.md, and Pivan task/epic files detected from read tool activity."}
                 </p>
               </div>
-              {contextLoads.length > 0 ? (
-                <div
-                  className="cockpit-session-widget-count-group"
-                  aria-label="Context files read totals"
-                >
-                  <span className="cockpit-session-widget-count">
-                    {contextLoads.length} item{contextLoads.length === 1 ? "" : "s"}
-                  </span>
-                  <span className="cockpit-session-widget-count">
-                    Total {contextLoadTotalSize.label}
-                  </span>
-                </div>
-              ) : null}
+              <div className="cockpit-session-widget-count-group">
+                {analysisButton("contextLoads", contextLoads.length > 0)}
+                {contextLoads.length > 0 ? (
+                  <div
+                    className="cockpit-session-widget-count-group"
+                    aria-label="Context files read totals"
+                  >
+                    <span className="cockpit-session-widget-count">
+                      {contextLoads.length} item{contextLoads.length === 1 ? "" : "s"}
+                    </span>
+                    <span className="cockpit-session-widget-count">
+                      Total {contextLoadTotalSize.label}
+                    </span>
+                  </div>
+                ) : null}
+              </div>
             </div>
             {contextLoads.length === 0 ? (
               <div className="cockpit-read-files-empty">

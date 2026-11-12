@@ -39,8 +39,34 @@ function expectRows(log: PiRpcActivityEntry[], size: object, duration = size) {
   const entry = log[log.length - 1];
   const prefix = entry.type === "compact" ? "compact-" : "";
   const key = entry.type === "compact" ? entry.id : "call:/1";
+  const evidence = {
+    ...(entry.type === "compact" &&
+    entry.toolUseId &&
+    entry.hydratedEntry?.type === "tool-result" &&
+    entry.hydratedEntry.toolUseId !== entry.toolUseId
+      ? { conflictingHydration: { toolUseId: entry.hydratedEntry.toolUseId, reference: null } }
+      : {}),
+    exactResultBytes: 4096,
+    durationMs: 6000,
+    durationBasis: "observed",
+    inputRef: null,
+    resultRef: null,
+    toolUseId:
+      entry.type === "compact"
+        ? (entry.toolUseId ??
+          (entry.hydratedEntry?.type === "tool-result" ? entry.hydratedEntry.toolUseId : null))
+        : "call:/1",
+  };
   expect(deriveLargestExactToolResults(log)).toEqual({
-    rows: [{ ...size, id: `${prefix}tool-result:${key}:9000`, bytes: 4096, sizeLabel: "4.0 KB" }],
+    rows: [
+      {
+        ...size,
+        evidence,
+        id: `${prefix}tool-result:${key}:9000`,
+        bytes: 4096,
+        sizeLabel: "4.0 KB",
+      },
+    ],
     completedResultCount: 1,
     exactResultCount: 1,
     unavailableResultCount: 0,
@@ -52,6 +78,7 @@ function expectRows(log: PiRpcActivityEntry[], size: object, duration = size) {
     rows: [
       {
         ...duration,
+        evidence,
         id: `${prefix}tool-duration:${key}:9000`,
         durationMs: 6000,
         durationLabel: "6.0 s",

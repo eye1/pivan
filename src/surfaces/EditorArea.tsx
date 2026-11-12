@@ -55,7 +55,6 @@ import {
 } from "../features/monitoring/state/remoteCiMonitorSelectors";
 import { onShowAbout } from "../services/about";
 import { useEditorPiSessionLaunchActions } from "../features/session-launch/hooks/useEditorPiSessionLaunchActions";
-import { useCockpitOptimizationToolbarAction } from "../features/cockpit/hooks/useCockpitOptimizationToolbarAction";
 
 import { DIFF_EDIT_WINDOW_SIZE } from "../shared/editWindow";
 
@@ -179,11 +178,6 @@ export function EditorArea() {
   const handleHarnessSyncRepairSession = piSessionLaunchActions.harnessSyncRepairDialog.request;
   const handleLocalHarnessCheckRepairSession =
     piSessionLaunchActions.localCheckRepairDialog.request;
-  const cockpitOptimizationAction = useCockpitOptimizationToolbarAction({
-    canOpenPiSession,
-    isLiveCockpitSurfaceVisible: mainSurface === "cockpit",
-    openPiSession,
-  });
 
   useEffect(() => {
     const openAbout = () => setShowAbout(true);
@@ -331,19 +325,6 @@ export function EditorArea() {
                 ⌘⇧N
               </span>
             </button>
-
-            {cockpitOptimizationAction.visible ? (
-              <button
-                type="button"
-                className="editor-action-btn"
-                onClick={cockpitOptimizationAction.onAnalyze}
-                disabled={cockpitOptimizationAction.disabled}
-                title={cockpitOptimizationAction.title}
-                aria-label={cockpitOptimizationAction.ariaLabel}
-              >
-                <span aria-hidden="true">🔧</span>
-              </button>
-            ) : null}
 
             {showKanbanBoard ? (
               <EditorKanbanToolbar

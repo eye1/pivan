@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { deriveSessionElapsed, formatSessionElapsedMs } from "../shared/piSessionStatus";
+import { deriveSessionRangeElapsed, formatSessionElapsedMs } from "../shared/piSessionStatus";
 import { normalizeThinkingLevel } from "../shared/piThinkingLevel";
-import type { PiRpcActivityEntry } from "../shared/piActivity";
+const range = {
+  sessionId: null,
+  stopMessageId: null,
+  complete: true,
+  activityCount: 2,
+  startMs: 1000,
+  endMs: 1000,
+};
 
 describe("piSessionStatus", () => {
   it.each([
@@ -19,49 +26,15 @@ describe("piSessionStatus", () => {
     [90_061_999, "25h 01m"],
   ])("floors %i ms to the existing Elapsed label %s", (ms, label) => {
     expect(formatSessionElapsedMs(ms)).toBe(label);
-    expect(
-      deriveSessionElapsed([
-        { type: "status", status: "connected", ts: 1000 },
-        { type: "status", status: "idle", ts: 1000 + ms },
-      ]),
-    ).toEqual({ ms, label });
+    expect(deriveSessionRangeElapsed({ ...range, endMs: 1000 + ms })).toEqual({ ms, label });
   });
-
-  it("derives elapsed time from reliable first and last current activity timestamps", () => {
-    const activityLog: PiRpcActivityEntry[] = [
-      { type: "status", status: "connected", ts: 1_000 },
-      { type: "user-input", text: "hello", ts: 2_000 },
-      { type: "tool-result", toolUseId: "read-1", content: "ok", isError: false, ts: 126_000 },
-    ];
-
-    expect(deriveSessionElapsed(activityLog)).toEqual({ ms: 125_000, label: "2m 05s" });
+  it("omits missing, incomplete, insufficient and invalid ranges rather than using retained-tail timing", () => {
+    expect(deriveSessionRangeElapsed(null)).toBeNull();
+    expect(deriveSessionRangeElapsed({ ...range, complete: false })).toBeNull();
+    expect(deriveSessionRangeElapsed({ ...range, activityCount: 1 })).toBeNull();
+    expect(deriveSessionRangeElapsed({ ...range, endMs: 500 })).toBeNull();
+    expect(deriveSessionRangeElapsed({ ...range, endMs: NaN })).toBeNull();
   });
-
-  it("formats compact second and hour elapsed labels", () => {
-    expect(
-      deriveSessionElapsed([
-        { type: "status", status: "connected", ts: 1_000 },
-        { type: "status", status: "idle", ts: 9_900 },
-      ]),
-    ).toEqual({ ms: 8_900, label: "8s" });
-    expect(
-      deriveSessionElapsed([
-        { type: "status", status: "connected", ts: 1_000 },
-        { type: "status", status: "idle", ts: 3_661_000 },
-      ]),
-    ).toEqual({ ms: 3_660_000, label: "1h 01m" });
-  });
-
-  it("omits elapsed time when timestamps are insufficient or invalid", () => {
-    expect(deriveSessionElapsed([{ type: "status", status: "connected", ts: 1_000 }])).toBeNull();
-    expect(
-      deriveSessionElapsed([
-        { type: "status", status: "connected", ts: 2_000 },
-        { type: "status", status: "idle", ts: 1_000 },
-      ]),
-    ).toBeNull();
-  });
-
   it("normalizes thinking level labels without inventing defaults", () => {
     expect(normalizeThinkingLevel(" high ")).toBe("high");
     expect(normalizeThinkingLevel(" ")).toBeNull();

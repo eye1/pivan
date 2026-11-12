@@ -157,6 +157,32 @@ def main():
             active = False
             emit({"type": "agent_settled", "aborted": False})
             continue
+        if text in ("widget-evidence", "widget-evidence-live"):
+            # Targeted Indicators fixture: real raw wire/native projection, no tools/providers.
+            for index in range(12):
+                for tool_name, args, failed in (
+                    ("read", {"path": str(workspace / f"generated-evidence-{index}.txt"), "offset": index, "limit": 80}, False),
+                    ("read", {"path": str(workspace / f"generation-{index}/.agents/skills/rh-task/SKILL.md"), "offset": 0, "limit": None}, False),
+                    ("bash", {"command": f"synthetic-command-{index} --summary"}, False),
+                    ("bash", {"command": f"synthetic-failure-{index} --summary"}, True),
+                ):
+                    tool_id = f"widget-{tool_name}-{index}-{uuid.uuid4()}"
+                    tool = {"type": "toolCall", "id": tool_id, "name": tool_name, "arguments": args}
+                    emit({"type": "message_update", "assistantMessageEvent": {"type": "toolcall_end", "contentIndex": 0, "toolCall": tool}})
+                    persist({"role": "assistant", "content": [tool], "timestamp": int(time.time() * 1000)})
+                    emit({"type": "tool_execution_start", "toolCallId": tool_id, "toolName": tool_name, "args": args})
+                    content = [{"type": "text", "text": f"Synthetic {tool_id} result. " + "x" * 6200}]
+                    emit({"type": "tool_execution_end", "toolCallId": tool_id, "toolName": tool_name, "result": {"content": content}, "isError": failed, "durationMs": 6000 + index})
+                    persist({"role": "toolResult", "toolCallId": tool_id, "toolName": tool_name, "content": content, "isError": failed, "durationMs": 6000 + index, "timestamp": int(time.time() * 1000)})
+            if text != "widget-evidence-live":
+                active = False
+                emit({"type": "agent_settled", "aborted": False})
+            continue
+        if text.startswith("You are a dedicated Pivan widget-analysis session"):
+            # The normal prompt was persisted above; capture only, never publish tickets.
+            active = False
+            emit({"type": "agent_settled", "aborted": False})
+            continue
         call_id = str(uuid.uuid4())
         call = {"type": "toolCall", "id": call_id, "name": "bash", "arguments": {"command": "echo offline-fixture"}}
         emit({"type": "message_update", "assistantMessageEvent": {"type": "toolcall_start", "contentIndex": 0, "id": call_id, "toolName": "bash"}})

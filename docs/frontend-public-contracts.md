@@ -115,7 +115,6 @@ through imports and the checked owner inventory; tests alone never justify admis
 | `store/thunks/toolBoundaryGuardThunks.ts`                          | app, preferences                                     | Existing single-owner state, projection or command composition |
 | `features/cockpit/application/artifactReads.ts`                    | app                                                  | App binds explicit workflow capabilities/lifetime              |
 | `features/cockpit/application/taskActivation.ts`                   | app                                                  | App binds explicit workflow capabilities/lifetime              |
-| `features/cockpit/hooks/useCockpitOptimizationToolbarAction.ts`    | app                                                  | Named React lifecycle/gesture/context contract                 |
 | `features/cockpit/ui/TaskCockpitPane.tsx`                          | app                                                  | Direct UI/provider composition, no pass-through wrapper        |
 | `features/workspace/application/watcherQueue.ts`                   | app                                                  | App binds explicit workflow capabilities/lifetime              |
 | `features/workspace/domain/fileWatcherRoutes.ts`                   | app                                                  | Reused pure/view projection contract                           |

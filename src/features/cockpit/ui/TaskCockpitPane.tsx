@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState, type ComponentProps } from "react";
 import { useCockpitDiffRoot } from "../hooks/useCockpitDiffRoot";
 import { useCockpitAutoSelect } from "../hooks/useCockpitAutoSelect";
+import { useCockpitWidgetAnalysisAction } from "../hooks/useCockpitWidgetAnalysisAction";
 import { useCockpitFrictionProposalAction } from "../hooks/useCockpitFrictionProposalAction";
 import { usePiSessionShell } from "../../session-launch/hooks/usePiSessionShell";
 import { useCockpitAiMessageBrowser } from "../hooks/useCockpitAiMessageBrowser";
@@ -117,6 +118,7 @@ export function TaskCockpitPane() {
     canOpenPiSession,
     openPiSession,
   });
+  const widgetAnalysisAction = useCockpitWidgetAnalysisAction({ canOpenPiSession, openPiSession });
   const cockpitTaskPath = useAppSelector(selectCockpitTaskPath);
   const cockpitIsPlanning = useAppSelector(selectCockpitIsPlanning);
   const workspace = useAppSelector((s: RootState) => s.workspace.summary);
@@ -404,6 +406,7 @@ export function TaskCockpitPane() {
   function renderGeneralTab() {
     return (
       <CockpitGeneralWidgets
+        analysisAction={widgetAnalysisAction}
         contextComposition={contextComposition}
         piRpcActivityLog={piRpcActivityLog}
         activityAvailable={activityAvailable}

@@ -244,14 +244,25 @@ export function inferTaskForResumedPiSession({
   // Preserve that initial role on Resume without turning provenance into task
   // execution context. Explicit task facts above still take precedence.
   const firstPrompt = entries.find(
-    (entry) => entry.type === "initial-prompt" || entry.type === "user-input",
+    (entry) =>
+      entry.type === "initial-prompt" ||
+      entry.type === "user-input" ||
+      (entry.type === "compact" &&
+        (entry.originalType === "initial-prompt" || entry.originalType === "user-input")),
   );
-  if (
+  const roleText =
     firstPrompt &&
-    "text" in firstPrompt &&
-    firstPrompt.text.startsWith(
+    ("text" in firstPrompt
+      ? firstPrompt.text
+      : firstPrompt.type === "compact"
+        ? firstPrompt.detail
+        : "");
+  if (
+    roleText &&
+    [
       "You are a dedicated Pivan optimization-analysis session launched from the Cockpit wrench (General or Friction).",
-    )
+      "You are a dedicated Pivan widget-analysis session launched from an Indicators widget wrench.",
+    ].some((role) => roleText.startsWith(role))
   ) {
     return null;
   }
