@@ -19,6 +19,7 @@ import { gitSlice } from "../features/git/state/gitSlice";
 import { installResizeObserverMock } from "./test-utils";
 import { notificationPush } from "../store/slices/uiPrefsSlice";
 import { applyWorkspaceAutoSync } from "../store/thunks/workspaceAutoSyncThunks";
+import { applyClaudeCodeSubscription } from "../store/thunks/claudeCodeSubscriptionThunks";
 import { readFrontendSchedulerObservations } from "../lib/schedulerObservations";
 
 // Only the native/environment boundary is replaced. App, feature UI/workflows,
@@ -200,6 +201,11 @@ it("connects the actual shell, settings and lifecycle without replacing feature 
   fireEvent.keyDown(window, { key: "6", metaKey: true });
   expect(screen.queryByRole("dialog", { name: /velocity/i })).not.toBeInTheDocument();
   const card = screen.getByText("composition-task").closest("article")!;
+  // Keep the task-cancel identity assertion independent of acknowledged native
+  // preference facts. Use the real owner and mocked native boundary, not a UI mock.
+  await act(async () => {
+    await store.dispatch(applyClaudeCodeSubscription({ kind: "read" }));
+  });
   const beforeCancel = store.getState();
   fireEvent.click(within(card).getByRole("button", { name: "Start task" }));
   const startDialog = await screen.findByRole("form", { name: "Kanban start task confirmation" });
