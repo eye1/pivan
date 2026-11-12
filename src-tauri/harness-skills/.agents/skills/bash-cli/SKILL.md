@@ -14,6 +14,14 @@ description: >
 
 Use Bash/CLI freely for git, validation, searches, and one-off scripts, but make command strings mechanically safe before running them.
 
+## File edits and Diff visibility
+
+Prefer Pi's structured Edit tool for ordinary targeted source or documentation changes; batch edits to the same file in one call. Use Write for a new file or a complete rewrite. Several files alone do not require a script: individual structured calls remain an option. Avoid substituting Python read/replace/write or shell heredocs for these routine edits.
+
+Pivan's Diff tab captures structured Edit/Write events; a Bash file mutation does not itself produce such an event, though the resulting change remains visible in Git file-state diffs. This distinction does not guarantee that every structured call succeeds or is captured.
+
+Bash and scripts remain appropriate for safe deterministic bulk or multi-file transformations, generation, and other genuinely script-suited work. The command-input and heredoc safety advice below still applies.
+
 ## Command construction defaults
 
 - Quote every path and variable expansion: `"${path}"`, `git -C "${repo}" ...`, `rg -- "${pattern}" "${dir}"`.
