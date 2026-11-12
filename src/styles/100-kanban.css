@@ -608,13 +608,14 @@
 .kanban-detail-lede {
   color: var(--text-heading);
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 .kanban-detail-status-grid {
   margin-top: 2px;
 }
 
-/* Keep the seven Task brief boxes compact without shrinking other detail fields. */
+/* Keep Task brief boxes compact without shrinking other detail fields. */
 .kanban-task-brief > .kanban-detail-status-grid,
 .kanban-task-brief > .kanban-detail-metadata-grid {
   margin: 0;
@@ -1149,11 +1150,19 @@
   }
 }
 
+.kanban-branch-context-list,
 .task-resource-list {
-  display: grid;
-  gap: 8px;
   padding: 0;
   list-style: none;
+}
+
+.task-resource-list {
+  gap: 4px;
+}
+
+.task-resource-list > .kanban-detail-field {
+  padding: 4px 6px;
+  gap: 2px;
 }
 
 .task-resource-header,
@@ -1163,6 +1172,10 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.task-resource-heading {
+  gap: 4px;
 }
 
 .task-resource-label {
@@ -1182,7 +1195,7 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 8px;
+  gap: 4px;
 }
 
 .task-resource-header button,

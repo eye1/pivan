@@ -1,12 +1,13 @@
 //! Read orchestration, separate from pure interpretation and concrete I/O.
 use pivan_domain::task::metadata::{
-    apply_checklist_pr_fallback, extract_markdown_section, is_successful_done_status,
-    is_terminal_task_status, latest_kanban_done_transition_at,
+    apply_checklist_pr_fallback, extract_full_markdown_section, extract_markdown_section,
+    is_successful_done_status, is_terminal_task_status, latest_kanban_done_transition_at,
     latest_kanban_terminal_transition_at, latest_trace_heading_completed_at,
     looks_like_remote_published_stub, parse_epic_status, parse_kanban_metadata,
     parse_task_created_by, parse_task_created_date, parse_task_creation_state_marker,
     parse_task_status, trace_lifecycle_completed_at, KanbanMetadata,
 };
+use pivan_domain::workspace::TaskBriefSources;
 use std::path::Path;
 
 pub trait TaskRead {
@@ -123,6 +124,21 @@ pub fn derive_task_dates(
 pub fn read_optional_section(reader: &impl TaskRead, path: &Path, heading: &str) -> Option<String> {
     let content = reader.read_text(path)?;
     extract_markdown_section(&content, heading)
+}
+
+pub fn read_task_brief_sources(
+    reader: &impl TaskRead,
+    checklist_path: &Path,
+    plan_path: &Path,
+) -> TaskBriefSources {
+    let checklist = reader.read_text(checklist_path).unwrap_or_default();
+    let plan = reader.read_text(plan_path).unwrap_or_default();
+    TaskBriefSources {
+        goal_text: extract_full_markdown_section(&checklist, "Goal"),
+        notes_text: extract_full_markdown_section(&checklist, "Notes"),
+        plan_goal_text: extract_full_markdown_section(&plan, "Goal"),
+        plan_summary_text: extract_full_markdown_section(&plan, "Approach"),
+    }
 }
 
 pub fn read_first_optional_section(

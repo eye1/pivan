@@ -270,7 +270,11 @@ function humanizeTaskSlug(slug: string) {
 }
 
 function firstUsefulText(
-  candidates: Array<{ text: string | null | undefined; source: string }>,
+  candidates: Array<{
+    text: string | null | undefined;
+    fullText?: string | null;
+    source: string;
+  }>,
   exclude?: string,
 ) {
   const excluded = exclude ? normalizeCardText(exclude) : null;
@@ -278,20 +282,39 @@ function firstUsefulText(
     if (isLowSignalCardText(candidate.text)) continue;
     const text = tidyCardText(candidate.text ?? "");
     if (excluded && normalizeCardText(text) === excluded) continue;
-    return { text, source: candidate.source };
+    return {
+      text,
+      fullText: candidate.fullText ?? candidate.text ?? "",
+      source: candidate.source,
+    };
   }
   return null;
 }
 
 function deriveCardSummary(task: TaskSummary, metadata: KanbanMetadata | null) {
   const candidates = [
-    { text: task.goalText, source: "checklist Goal" },
-    { text: task.notesText, source: "checklist Notes" },
-    { text: task.planGoalText, source: "plan Goal" },
-    { text: task.planSummaryText, source: "plan Approach" },
+    { text: task.goalText, fullText: task.briefSources?.goalText, source: "checklist Goal" },
+    { text: task.notesText, fullText: task.briefSources?.notesText, source: "checklist Notes" },
+    { text: task.planGoalText, fullText: task.briefSources?.planGoalText, source: "plan Goal" },
+    {
+      text: task.planSummaryText,
+      fullText: task.briefSources?.planSummaryText,
+      source: "plan Approach",
+    },
     { text: metadata?.handoffNextAction, source: "Kanban next action" },
   ];
-  return firstUsefulText(candidates) ?? { text: humanizeTaskSlug(task.slug), source: "task slug" };
+  return (
+    firstUsefulText(candidates) ?? {
+      text: humanizeTaskSlug(task.slug),
+      source: "task slug",
+    }
+  );
+}
+
+/** Details shares the board's source selection and normalization, not its length limit. */
+export function deriveTaskBrief(task: TaskSummary, metadata: KanbanMetadata | null) {
+  const selected = deriveCardSummary(task, metadata);
+  return tidyCardText("fullText" in selected ? selected.fullText : selected.text, Infinity);
 }
 
 function taskStatusCategory(task: TaskSummary): KanbanCardStatus {

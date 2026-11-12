@@ -1368,7 +1368,7 @@ fn clean_task_excerpt_line(line: &str) -> Option<String> {
     }
 }
 
-pub fn extract_markdown_section(content: &str, heading: &str) -> Option<String> {
+fn markdown_section_lines<'a>(content: &'a str, heading: &str) -> Vec<&'a str> {
     let target = format!("## {}", heading);
     let mut in_section = false;
     let mut lines = Vec::new();
@@ -1387,8 +1387,26 @@ pub fn extract_markdown_section(content: &str, heading: &str) -> Option<String> 
         }
     }
 
+    lines
+}
+
+/// Full presentation text; compact excerpts retain their original paragraph/length rules.
+pub fn extract_full_markdown_section(content: &str, heading: &str) -> Option<String> {
+    let text = markdown_section_lines(content, heading)
+        .into_iter()
+        .filter_map(clean_task_excerpt_line)
+        .collect::<Vec<_>>()
+        .join(" ");
+    if text.is_empty() {
+        None
+    } else {
+        Some(text)
+    }
+}
+
+pub fn extract_markdown_section(content: &str, heading: &str) -> Option<String> {
     let mut excerpt_parts = Vec::new();
-    for line in lines {
+    for line in markdown_section_lines(content, heading) {
         if let Some(cleaned) = clean_task_excerpt_line(line) {
             excerpt_parts.push(cleaned);
             if excerpt_parts.join(" ").chars().count() >= 220 {

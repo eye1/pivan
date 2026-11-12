@@ -42,6 +42,15 @@ pub struct LockInfo {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct TaskBriefSources {
+    pub goal_text: Option<String>,
+    pub notes_text: Option<String>,
+    pub plan_goal_text: Option<String>,
+    pub plan_summary_text: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct TaskSummary {
     pub id: String,
     pub slug: String,
@@ -61,6 +70,7 @@ pub struct TaskSummary {
     pub notes_text: Option<String>,
     pub plan_goal_text: Option<String>,
     pub plan_summary_text: Option<String>,
+    pub brief_sources: TaskBriefSources,
     pub lock: Option<LockInfo>,
     pub kanban: Option<crate::task::metadata::KanbanMetadata>,
 }
