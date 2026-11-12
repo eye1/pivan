@@ -3,6 +3,8 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { ClaudeCodeSubscriptionSection } from "../features/preferences/ui/ClaudeCodeSubscriptionSection";
 import { renderWithProviders } from "./test-utils";
 import { createTestStore } from "./factories/store";
+import { makeWorkspaceSummary } from "./factories/workspace";
+import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 import {
   uiPrefsSlice,
   claudeCodeRequested,
@@ -54,6 +56,21 @@ describe("Claude Code opt-in Settings", () => {
     expect(store.getState().uiPrefs.defaultPiModel).toEqual(original.uiPrefs.defaultPiModel);
     expect(store.getState().harness).toEqual(original.harness);
     expect(localStorage.getItem("pivan.claude-code")).toBeNull();
+  });
+  it("keeps the app-wide acknowledgment when the selected workspace changes without another check", async () => {
+    get.mockResolvedValue({ ...off, enabled: true });
+    const { store } = renderSection();
+    await waitFor(() => expect(screen.getByRole("checkbox")).toBeChecked());
+    act(() =>
+      store.dispatch(
+        workspaceLoaded(makeWorkspaceSummary({ root: "/other-disposable-workspace" })),
+      ),
+    );
+    expect(screen.getByRole("checkbox")).toBeChecked();
+    expect(store.getState().uiPrefs.claudeCode.value?.enabled).toBe(true);
+    expect(get).toHaveBeenCalledTimes(1);
+    expect(recheck).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
   });
   it("confirms save before showing On and retains it across dismissal and passive reread", async () => {
     let acknowledge!: (value: ClaudeCodeSubscriptionSnapshot) => void;

@@ -1742,7 +1742,7 @@ pub(crate) fn get_available_models_snapshot(
                 snapshot["claudeCodeError"] =
                     catalog.get("error").cloned().unwrap_or(JsonValue::Null);
             }
-            Err(error) => snapshot["claudeCodeError"] = JsonValue::String(error.into()),
+            Err(error) => snapshot["claudeCodeError"] = JsonValue::String(error),
         }
     }
     Ok(snapshot)

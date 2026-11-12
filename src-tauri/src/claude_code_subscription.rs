@@ -343,6 +343,31 @@ mod tests {
         );
     }
     #[test]
+    fn timed_out_startup_cannot_overwrite_a_new_explicit_observation() {
+        let cache = Arc::new(PresenceCache::new());
+        let (release, held) = std::sync::mpsc::channel();
+        cache
+            .check(false, move || {
+                held.recv().unwrap();
+                (Presence::Missing, Some("old result".into()))
+            })
+            .unwrap();
+        assert_eq!(cache.observation().unwrap().0, Presence::Unknown);
+        cache.check(true, || (Presence::Present, None)).unwrap();
+        assert_eq!(cache.observation().unwrap().0, Presence::Present);
+        release.send(()).unwrap();
+        let deadline = std::time::Instant::now() + Duration::from_secs(2);
+        while Arc::strong_count(&cache) > 1 {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "fixture observer did not settle"
+            );
+            std::thread::yield_now();
+        }
+        assert_eq!(cache.observation().unwrap().0, Presence::Present);
+    }
+
+    #[test]
     fn shared_check_coalesces_and_does_not_probe_on_reads_or_positive_recheck() {
         let cache = Arc::new(PresenceCache::new());
         let (send, receive) = std::sync::mpsc::channel();
