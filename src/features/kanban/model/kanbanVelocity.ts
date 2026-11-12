@@ -5,7 +5,7 @@ import { parseImplementationTimestamp } from "./kanbanImplementationTimestamp";
 export type KanbanVelocityMode = "daily" | "weekly";
 
 const MINUTE_MS = 60 * 1000;
-export const KANBAN_VELOCITY_MAX_PERIOD_OFFSET = 1000;
+const KANBAN_VELOCITY_MAX_PERIOD_OFFSET = 1000;
 
 export const KANBAN_EXECUTION_TIME_BUCKET_SAMPLE_FLOOR = 5;
 
