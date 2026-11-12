@@ -106,6 +106,8 @@ def test_pivan_ci_owns_complete_portable_harness_tests_on_one_runner():
     assert "scripts/prepare-ci-git.sh" in job
     assert "nproc" in job and "getconf _NPROCESSORS_ONLN" in job
     assert "cat /sys/fs/cgroup/cpu.max" in job and "cat /sys/fs/cgroup/memory.max" in job
+    assert "cpu.cfs_quota_us" in job and "memory.limit_in_bytes" in job
+    assert "cgroup CPU quota: unavailable" in job and "cgroup memory limit: unavailable" in job
     assert "/usr/bin/time -v python3 -m pytest tools/pivan-harness/tests -q -n 4 --dist=worksteal" in job
     assert "--harness-batch" not in job
     assert "python3 -m unittest scripts.tests.test_web_inspector_cli" in job

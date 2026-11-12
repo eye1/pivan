@@ -165,10 +165,25 @@ jobs:
           nproc
           getconf _NPROCESSORS_ONLN
           free -b
-          printf 'cpu.max: '
-          cat /sys/fs/cgroup/cpu.max
-          printf 'memory.max: '
-          cat /sys/fs/cgroup/memory.max
+          if [ -r /sys/fs/cgroup/cpu.max ]; then
+            printf 'cpu.max: '
+            cat /sys/fs/cgroup/cpu.max
+          elif [ -r /sys/fs/cgroup/cpu/cpu.cfs_quota_us ] && [ -r /sys/fs/cgroup/cpu/cpu.cfs_period_us ]; then
+            printf 'cpu quota/period: '
+            cat /sys/fs/cgroup/cpu/cpu.cfs_quota_us /sys/fs/cgroup/cpu/cpu.cfs_period_us | tr '\n' ' '
+            printf '\n'
+          else
+            printf 'cgroup CPU quota: unavailable\n'
+          fi
+          if [ -r /sys/fs/cgroup/memory.max ]; then
+            printf 'memory.max: '
+            cat /sys/fs/cgroup/memory.max
+          elif [ -r /sys/fs/cgroup/memory/memory.limit_in_bytes ]; then
+            printf 'memory limit bytes: '
+            cat /sys/fs/cgroup/memory/memory.limit_in_bytes
+          else
+            printf 'cgroup memory limit: unavailable\n'
+          fi
       - name: Portable harness tests (complete suite)
         run: /usr/bin/time -v python3 -m pytest tools/pivan-harness/tests -q -n 4 --dist=worksteal
       - name: Native Web Inspector CLI contracts
