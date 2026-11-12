@@ -144,7 +144,31 @@ def check_identity(item):
             and isinstance(item.get("check_suite"), dict) and positive(item["check_suite"].get("id")),
             "required check app/suite identity unavailable")
     return tuple(item.get(key) for key in ("id", "name", "head_sha", "details_url", "status", "conclusion")) + (
-        item["app"]["id"], item["app"].get("slug"), item["check_suite"]["id"])
+        item["app"]["id"], item["app"].get("slug"), item["check_suite"]["id"], item.get("url"))
+
+
+def immutable_check(item):
+    fingerprint = check_identity(item)
+    return fingerprint[:4] + fingerprint[6:]
+
+
+def result_pair(item):
+    return item.get("status"), item.get("conclusion")
+
+
+def compare_result(first, second, name, drift, failed, location):
+    left, right = result_pair(first), result_pair(second)
+    if left == right:
+        return
+    # Only an unsettled result and completed success may straddle a benign
+    # transition. Any observed required failure remains primary.
+    for item in (first, second):
+        temporary_pending = []
+        check_result([item], name, temporary_pending, failed)
+    def legal(pair):
+        return (pair[0] in {"queued", "pending", "in_progress", "waiting", "requested"} and pair[1] is None) or pair == ("completed", "success")
+    require(legal(left) and legal(right), "required check result transition is not eligible: " + name)
+    drift.append({"context": name, "location": location, "first": left, "second": right})
 
 
 def matching(checks, statuses, name, app):
@@ -185,10 +209,12 @@ def retain_jobs(evidence, jobs):
     evidence["jobs"] = list(saved.values())
 
 
-def observe_actions(query, prefix, repository, repo_id, pr, check, evidence, pending, failed):
+def observe_actions(query, prefix, repository, repo_id, pr, check, evidence, pending, failed, drift):
     match = re.fullmatch(r"https://github\.com/" + re.escape(repository)
                          + r"/actions/runs/([1-9][0-9]*)/job/" + str(check["id"]), check.get("details_url") or "")
-    require(match is not None and check["app"].get("slug") == "github-actions", "Actions check/run URL or app mismatch")
+    require(match is not None and check["app"].get("slug") == "github-actions"
+            and check.get("url") == f"https://api.github.com/{prefix}/check-runs/{check['id']}",
+            "Actions check/run URL or app mismatch")
     run_id = int(match[1])
     endpoint = f"{prefix}/actions/runs/{run_id}"
     run = query(["api", endpoint])
@@ -269,18 +295,20 @@ def observe_actions(query, prefix, repository, repo_id, pr, check, evidence, pen
     else:
         job = candidates[0]
         require(job.get("check_run_url") == f"https://api.github.com/{prefix}/check-runs/{check['id']}"
-                and all(job.get(key) == check.get(key) for key in ("name", "head_sha", "status", "conclusion")),
+                and all(job.get(key) == check.get(key) for key in ("name", "head_sha")),
                 "required check/job/source result mismatch")
+        compare_result(check, job, check["name"], drift, failed, "job")
         check_result([check], check["name"], pending, failed)
     # Preserve already-bound failure diagnostics if a subsequent detail read fails.
     settled = query(["api", endpoint])
     require(run_identity(settled) == bound_run, "current workflow attempt changed during discovery")
     latest()
+    return (bound_run, check["id"] if candidates and candidates[0].get("id") == check["id"] else None)
 
 
 def evaluate(query, repository, pr, setup=None):
     """Observe fresh results against explicit saved setup, never discover settings."""
-    pending, failed, evidence = [], [], {}
+    pending, failed, evidence, drift, binding = [], [], {}, [], []
     try:
         require(isinstance(repository, str) and re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository),
                 "invalid repository identity")
@@ -336,10 +364,13 @@ def evaluate(query, repository, pr, setup=None):
                 continue
             fingerprint = check_identity(check)
             detail = query(["api", f"{prefix}/check-runs/{check['id']}"])
-            require(isinstance(detail, dict) and check_identity(detail) == fingerprint, "required check changed during detail discovery")
+            require(isinstance(detail, dict) and immutable_check(detail) == immutable_check(check), "required check changed during detail discovery")
             if check["app"]["id"] == 15368:
-                observe_actions(query, prefix, repository, repo_id, pr, check, evidence, pending, failed)
+                compare_result(check, detail, name, drift, failed, "detail")
+                action_binding = observe_actions(query, prefix, repository, repo_id, pr, check, evidence, pending, failed, drift)
+                binding.append((name, immutable_check(check), action_binding))
             else:
+                require(check_identity(detail) == fingerprint, "required check changed during detail discovery")
                 suite = query(["api", f"{prefix}/check-suites/{check['check_suite']['id']}"])
                 require(isinstance(suite, dict) and positive(suite.get("id")) and suite["id"] == check["check_suite"]["id"]
                         and suite.get("head_sha") == pr["headRefOid"]
@@ -355,11 +386,27 @@ def evaluate(query, repository, pr, setup=None):
         for (name, app), fingerprint in observed.items():
             found = matching(current_checks, current_statuses, name, app)
             current = None if not found else (status_identity(found[0]) if "context" in found[0] else check_identity(found[0]))
-            require(current == fingerprint, "required current check/source/result changed during observation: " + name)
+            if (fingerprint is not None and current != fingerprint and found and "context" not in found[0]
+                    and found[0]["app"]["id"] == 15368):
+                original = matching(checks, statuses, name, app)[0]
+                require(immutable_check(found[0]) == immutable_check(original), "required current check/source changed during observation: " + name)
+                compare_result(original, found[0], name, drift, failed, "rebind")
+            else:
+                require(current == fingerprint, "required current check/source/result changed during observation: " + name)
         require(pull_identity(query, prefix, repository, pr) == repo_id, "PR source repository changed during observation")
         evidence.update(pending=pending, failures=failed)
         if failed:
             return {**evidence, "state": "failed", "reason": "required hosted checks failed: " + ", ".join(failed)}
+        if drift:
+            require(len(binding) == len(requirements) and all(item[2][1] is not None for item in binding),
+                    "complete required Actions identity unavailable for reobservation")
+            return {**evidence, "state": "unknown", "reason": "verified required check result transition is inconsistent",
+                    "reobserveEligible": True, "identityBinding": binding, "resultTransitions": drift[:16],
+                    "resultTransitionsTruncated": len(drift) > 16}
+        # Expose the same immutable binding on consistent observations, so the
+        # wait cannot silently adopt a different run or attempt after drift.
+        if len(binding) == len(requirements):
+            evidence["identityBinding"] = binding
         if pending:
             return {**evidence, "state": "pending", "reason": "required status checks pending: " + ", ".join(pending)}
         return {**evidence, "state": "success", "reason": "all saved expected exact-current-head required checks succeeded"}
