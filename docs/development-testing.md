@@ -95,6 +95,9 @@ Supported preparation, non-focused local CI, `launch-dev.sh` and `build-prod.sh`
 serialize mutable checkout work with an exclusive, nonblocking `src-tauri`
 directory-inode lease. Managed smoke holds it until its supervisor settles owned
 processes; a competing writer/run refuses without killing or deleting anything.
+After successful owned-process cleanup, the smoke supervisor releases its lease
+before publishing the terminal receipt, so an immediate next launch does not race
+interpreter exit. Uncertain cleanup remains failed, never a successful stop.
 Nested commands reuse shell fd 9. Classification/exempt checks and `--check`
 preparation remain read-only/concurrent. Use a separate source worktree for
 simultaneous builds/runs, never a shared mutable Cargo target.
