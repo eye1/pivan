@@ -43,6 +43,18 @@ fn seed_inventory(
         (*p != ".agents/skills/smoke-testing/SKILL.md" || skills >= 9)
             && (*p != ".agents/skills/pragmatic-engineering/SKILL.md" || skills >= 10)
     });
+    // Every historical generation predates the retired skill's removal, so it
+    // carries those assets in their original position. Synthetic retained bytes.
+    let anchor = assets
+        .iter()
+        .position(|(p, _)| *p == RETIRED_SKILL_ANCHOR)
+        .unwrap();
+    for (offset, p) in RETIRED_SKILL_ASSETS.iter().enumerate() {
+        assets.insert(
+            anchor + 1 + offset,
+            (*p, format!("Retired skill fixture {p}\n").into_bytes()),
+        );
+    }
     if prompt {
         // Model the pre-removal format independently of the production inventory.
         // Synthetic retained bytes, not a copy of the retired shipped template.
@@ -165,6 +177,35 @@ fn pre_judgment_inventories_remain_readable_and_byte_preserved() {
         validate(&current).unwrap();
         assert_eq!(materialize(support.path()).unwrap(), current);
     }
+}
+
+#[test]
+fn retired_skill_generations_remain_recognized_and_byte_preserved() {
+    let support = tempfile::tempdir().unwrap();
+    let cache = support.path().join("harness-skills");
+    let old = seed_inventory(&cache, 1, false, false, 10);
+    let retired = old.join(".agents/skills/rh-gh-git-fleet/SKILL.md");
+    let before = fs::read(&retired).unwrap();
+    let current = materialize(support.path()).unwrap();
+    assert!(!current.join(".agents/skills/rh-gh-git-fleet").exists());
+    assert_eq!(fs::read(&retired).unwrap(), before);
+    assert_eq!(inventory(&cache).unwrap().len(), 2);
+    // Retired assets are never served by the current preview allow-list.
+    assert!(preview_path(support.path(), &retired).is_none());
+    validate(&current).unwrap();
+}
+
+#[test]
+fn partial_retired_skill_inventory_is_not_historical() {
+    let support = tempfile::tempdir().unwrap();
+    let cache = support.path().join("harness-skills");
+    let old = seed_inventory(&cache, 1, false, false, 10);
+    fs::remove_file(old.join(RETIRED_SKILL_ASSETS[4])).unwrap();
+    assert!(owned(&old, old.file_name().unwrap().to_str().unwrap())
+        .unwrap_err()
+        .contains("partial retired skill inventory"));
+    assert!(materialize(support.path()).is_err());
+    assert!(old.join(RETIRED_SKILL_ASSETS[0]).is_file());
 }
 
 #[test]

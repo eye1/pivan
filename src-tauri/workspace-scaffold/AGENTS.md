@@ -64,10 +64,6 @@ Untracked read-only or mechanical work needs no task when it adds no tracked cha
 
 The task-state sweep (Step 0) records evidenced, avoidable process drag in the task's `friction.md` only: no automatic ticket, epic mutation or improvement-approval stop, whatever the severity. Operator-requested friction intake uses normal task creation. Never implement unapproved harness improvements inline.
 
-### Fleet-ops epics
-
-Fleet branch, PR-target, registry and pre-push rules apply **only** to epics declaring `**Scope-tag:** fleet-ops`. Read `repos.md` on entry and load `rh-gh-git` plus `rh-gh-git-fleet` on the first git or PR operation.
-
 ### Git
 
 - **Never commit or push directly to protected, base or shared branches.** Every repository change goes through a task worktree, a feature branch and a PR.

@@ -62,7 +62,11 @@ and `pragmatic-engineering` assets in addition order; current validation require
 both. Retained digest verification still binds the original bytes. The finite historical inventory also recognizes the retired
 `prompts/rh-hygiene.md` in its original digest position after `package.json`, using
 retained bytes/context and the matching historical manifest. The current inventory
-never includes or materializes it. Unrecognized inventories, malformed ownership, corruption or unsafe
+never includes or materializes it. The organisation-specific `rh-gh-git-fleet` skill
+and its four helpers were retired after 0.4.0 (T1736). Older generations, which
+always contain all five assets right after `rh-gh-git/SKILL.md`, stay recognized for
+retention; a partial set fails closed. The current inventory never materializes them.
+Generic release and branch-protection techniques moved into `rh-gh-git`. Unrecognized inventories, malformed ownership, corruption or unsafe
 links are preserved and fail preparation for reviewed recovery rather than being
 classified disposable from a hex name alone. Non-generation entries are preserved
 and reported as excluded from the cap.
@@ -86,7 +90,7 @@ Pi 0.87.1's plain `--skill` additions load after discovered resources and cannot
 establish bundled-name authority. Pivan instead uses Pi's native local package
 resource interface, `--extension <native-resource-package>`. CLI package skills precede
 discovered/configured skills. The package explicitly declares **zero executable
-extensions**, prompts and themes, and ten skills. Explicit empty resource arrays
+extensions**, prompts and themes, and nine skills. Explicit empty resource arrays
 prevent conventional package discovery from adding prompts. `--no-extensions` and the separately explicit
 Pivan tool-boundary guard remain in force; unrelated extension discovery stays
 disabled. Model/readiness catalog probes do not load this working-session package.

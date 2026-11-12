@@ -26,17 +26,11 @@ Argument resolution:
 Workflow:
 
 1. Read `README.md` to resolve the selector to the epic folder.
-2. Read `epics/E000N-<name>/epic.md` for goal, owner, completion criteria, and `Scope-tag`.
+2. Read `epics/E000N-<name>/epic.md` for goal, owner and completion criteria.
 3. Read `epics/E000N-<name>/INDEX.md` for task status.
 4. If `epics/E000N-<name>/repos.md` exists, read it in full.
-5. Print a brief summary. If `epic.md` declares `**Scope-tag:**`, include the scope-tag line and auto-load note.
+5. Print a brief summary.
 6. Scope subsequent task work to that epic.
-
-Scope-tag registry:
-
-| Scope-tag   | Auto-loads                                                    |
-| ----------- | ------------------------------------------------------------- |
-| `fleet-ops` | active epic `repos.md` + `rh-gh-git`/`rh-gh-git-fleet` skills |
 
 ## Create a new epic
 

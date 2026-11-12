@@ -137,7 +137,7 @@ Saved explicit full-profile/local-only/platform/build/artifact/smoke obligations
 
 ## Repo-changing execution
 
-For repo-changing implementation work, load `rh-gh-git` before the first git/PR batch. Fleet-ops epics additionally load `rh-gh-git-fleet`.
+For repo-changing implementation work, load `rh-gh-git` before the first git/PR batch.
 
 Execution defaults:
 

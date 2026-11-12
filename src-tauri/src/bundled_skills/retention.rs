@@ -8,16 +8,29 @@ use std::time::SystemTime;
 
 const LIMIT: usize = 10;
 const RETIRED_PROMPT: &str = "prompts/rh-hygiene.md";
+// Retired from the bundle after 0.4.0; every earlier generation contains all of them,
+// in this order, directly after rh-gh-git/SKILL.md.
+const RETIRED_SKILL_ANCHOR: &str = ".agents/skills/rh-gh-git/SKILL.md";
+const RETIRED_SKILL_ASSETS: [&str; 5] = [
+    ".agents/skills/rh-gh-git-fleet/SKILL.md",
+    ".agents/skills/rh-gh-git-fleet/bulk-config-patterns.md",
+    ".agents/skills/rh-gh-git-fleet/protection-patterns.md",
+    ".agents/skills/rh-gh-git-fleet/release-patterns.md",
+    ".agents/skills/rh-gh-git-fleet/repo-mechanics.md",
+];
 
-// Original digest order: manifest, retired prompt (if present), then skills/helpers.
-// Recognition only: the retired asset's bytes are never embedded or materialized.
+// Original digest order: manifest, retired prompt (if present), then skills/helpers
+// with the retired skill in its original position. Recognition only: retired bytes
+// are never embedded or materialized.
 fn historical_paths() -> Vec<&'static str> {
-    ASSETS[..1]
-        .iter()
-        .map(|(path, _)| *path)
-        .chain(std::iter::once(RETIRED_PROMPT))
-        .chain(ASSETS[1..].iter().map(|(path, _)| *path))
-        .collect()
+    let mut paths = vec![ASSETS[0].0, RETIRED_PROMPT];
+    for (path, _) in &ASSETS[1..] {
+        paths.push(*path);
+        if *path == RETIRED_SKILL_ANCHOR {
+            paths.extend(RETIRED_SKILL_ASSETS);
+        }
+    }
+    paths
 }
 
 pub(super) fn generation_name(name: &str) -> bool {
@@ -122,6 +135,13 @@ fn owned(path: &Path, name: &str) -> Result<(), String> {
         && !inventory.contains(".agents/skills/smoke-testing/SKILL.md")
     {
         return Err("unknown additive skill inventory".into());
+    }
+    let retired = RETIRED_SKILL_ASSETS
+        .iter()
+        .filter(|p| inventory.contains(**p))
+        .count();
+    if retired != 0 && retired != RETIRED_SKILL_ASSETS.len() {
+        return Err("partial retired skill inventory".into());
     }
     let prompts = &manifest["pi"]["prompts"];
     let has_prompt = inventory.contains(RETIRED_PROMPT);

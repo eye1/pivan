@@ -18,7 +18,6 @@ describe("app-owned harness skill packaging", () => {
       "pragmatic-engineering",
       "rh-epic",
       "rh-gh-git",
-      "rh-gh-git-fleet",
       "rh-resolve-conflicts",
       "rh-task",
       "smoke-testing",
@@ -60,7 +59,6 @@ describe("app-owned harness skill packaging", () => {
     expect(paths.some((path) => path.startsWith("prompts/"))).toBe(false);
     expect(ownership.files.some((file) => file.path.startsWith(".agents/commands/"))).toBe(false);
     expect(paths).toContain(".agents/skills/rh-task/task-state.md");
-    expect(paths).toContain(".agents/skills/rh-gh-git-fleet/repo-mechanics.md");
   });
 
   it("routes engineering judgment through relative skill links, not startup context", () => {

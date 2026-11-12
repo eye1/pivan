@@ -5,16 +5,12 @@ description: >
   Pivan workspace. TRIGGER when: any task involves repo-changing code or
   config work, gh CLI commands, git operations, feature branches, opening or
   updating PRs, waiting for or diagnosing CI, gh api calls, checking PR status,
-  merging PRs, or any interaction with GitHub from the terminal. For fleet-only
-  branching/release/branch-protection/config-sweep work, also load
-  `rh-gh-git-fleet`.
+  merging PRs, or any interaction with GitHub from the terminal.
 ---
 
 # rh-gh-git — gh, git and PR/CI commands
 
 Mechanics for working with GitHub from the terminal. [rh-task](../rh-task/SKILL.md#repo-changing-execution) owns when to branch, publish and merge; [its unified run contract](../rh-task/SKILL.md#unified-run-contract) owns the publication, CI and merge gates, and [delivery before agent completion](../rh-task/SKILL.md#delivery-before-agent-completion) owns when a task may be closed. This skill only covers how.
-
-Fleet-only branching, release, back-sync, branch-protection and bulk GitHub-config work lives in `rh-gh-git-fleet`.
 
 ## Safety rules (every repository)
 
@@ -82,6 +78,11 @@ gh api "repos/<owner>/<repo>/contents/<file>?ref=<branch>"
 gh api "repos/<owner>/<repo>/git/ref/heads/<branch>"   # branch tip SHA
 ```
 
-## Protected-branch exceptions
+## Releases and GitHub settings
 
-Routine work never bypasses branch protection. Fleet-only exceptions (temporary protection changes, release waves, back-sync, bulk config sweeps) are in `rh-gh-git-fleet`.
+These need an explicit task scope; routine work never changes branch protection or repository settings.
+
+- **`gh release create` always needs `--target`.** Without it GitHub tags whatever the default branch points to at that moment. Use the release branch name, or its exact SHA when the default branch differs.
+- **Before changing branch protection, save the current object** (`gh api repos/<owner>/<repo>/branches/<branch>/protection > <scratch>/before.json`). Then build the PUT body from it rather than from memory, because a minimal body silently drops existing rules. Required checks should pin both `context` and `app_id`.
+- **Across several repositories**, record the target list first, snapshot before and after in task scratch, and finish with one scripted verification pass over every target that prints only exceptions.
+- **Editing files through the Contents API:** do the base64 round-trip in a small Python script, not with `sed` and shell base64.

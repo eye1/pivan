@@ -38,7 +38,6 @@ const names = [
   "pragmatic-engineering",
   "rh-epic",
   "rh-gh-git",
-  "rh-gh-git-fleet",
   "rh-resolve-conflicts",
   "rh-task",
   "smoke-testing",

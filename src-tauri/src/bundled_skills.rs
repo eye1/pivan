@@ -34,26 +34,6 @@ const ASSETS: &[(&str, &[u8])] = &[
         include_bytes!("../harness-skills/.agents/skills/rh-gh-git/SKILL.md"),
     ),
     (
-        ".agents/skills/rh-gh-git-fleet/SKILL.md",
-        include_bytes!("../harness-skills/.agents/skills/rh-gh-git-fleet/SKILL.md"),
-    ),
-    (
-        ".agents/skills/rh-gh-git-fleet/bulk-config-patterns.md",
-        include_bytes!("../harness-skills/.agents/skills/rh-gh-git-fleet/bulk-config-patterns.md"),
-    ),
-    (
-        ".agents/skills/rh-gh-git-fleet/protection-patterns.md",
-        include_bytes!("../harness-skills/.agents/skills/rh-gh-git-fleet/protection-patterns.md"),
-    ),
-    (
-        ".agents/skills/rh-gh-git-fleet/release-patterns.md",
-        include_bytes!("../harness-skills/.agents/skills/rh-gh-git-fleet/release-patterns.md"),
-    ),
-    (
-        ".agents/skills/rh-gh-git-fleet/repo-mechanics.md",
-        include_bytes!("../harness-skills/.agents/skills/rh-gh-git-fleet/repo-mechanics.md"),
-    ),
-    (
         ".agents/skills/rh-resolve-conflicts/SKILL.md",
         include_bytes!("../harness-skills/.agents/skills/rh-resolve-conflicts/SKILL.md"),
     ),
@@ -343,7 +323,7 @@ mod tests {
                 .iter()
                 .filter(|(p, _)| p.ends_with("SKILL.md"))
                 .count(),
-            10
+            9
         );
         assert!(root.join(".agents/skills/rh-task/task-state.md").is_file());
         assert_eq!(
