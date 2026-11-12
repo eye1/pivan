@@ -28,18 +28,17 @@ Explicit task intake, including E0001 improvement and operator-invoked friction 
 3. For Kanban-aware planning/Create and technical-spec writing, read [stage semantics](kanban-stages.md); keep creation unstarted and treat stage as descriptive purpose, not a new planning workflow or Start consent. Expand `plan.md` before checklist expansion or execution. Include the durable task contract: goal/problem, desired outcome, scope/non-goals, acceptance criteria, analyzed context, constraints, risks, assumption resolutions, and high-level implementation strategy. Plan phase names/sequence may align with the checklist, but do not put the granular per-item execution checklist or the code-level technical specification in `plan.md`.
 4. Decide whether the finalized task needs a standalone technical specification. Create `tech-spec.md` when the task's primary execution changes tracked application or harness implementation: source code, tests, scripts, configuration, workflows, schemas, build/install behavior, or packaged runtime behavior. Mixed tasks with implementation work are applicable. Docs-only tasks, durable research/audit/report deliverables, and bounded mechanical/operational actions with no implementation component are exempt; record `Technical specification: not applicable — <reason>` instead of creating an empty artifact.
 5. For applicable tasks, write `tech-spec.md` with navigation back to `checklist.md` and `plan.md`, a task heading, and these compact sections: Execution outcome and guardrails; Current behavior and evidence; Target files and symbols; Required behavior; Interfaces and data shapes; Edge cases and rejected cases; Tests and validation; Compatibility, rollout, and observability; Open technical decisions; Coder deviation authority. Inapplicable sections may say `Not applicable — <reason>`. Do not invent unproven code details; unresolved material ambiguity remains a creation-time clarification blocker, while a bounded delegated decision belongs under open technical decisions with constraints.
-   Sequence prospective validation under [delivery-engineering's owner](../delivery-engineering/SKILL.md#early-smoke-and-stable-head-validation): cheap affected checks/necessary build, early actual behavior smoke and bounded fixes/affected reruns until stable, timely final integration/impact review and affected refresh, then publication and final required hosted success on the stable current PR head. This preference is not a stage machine; preserve early-hosted/artifact exceptions, source-qualified retained-input limits and stronger native/platform/artifact/saved gates.
-   Validation contracts follow SKILL.md's publication-versus-merge distinction: targeted new/changed/affected/adjacent tests, selected guards and current smoke locally; PR publication may precede hosted completion, but exact-current-head applicable required hosted success gates merge. Do not regenerate default full-local/prepublication-hosted barriers. Preserve explicit stronger saved obligations and original failures; deliberate scoped updates are prospective, never automatic packet migrations.
+   Tests and validation names task-specific tests, guards, fixtures, commands and actual smoke scenarios. Reference standing defaults rather than restating them: sequencing under [delivery-engineering](../delivery-engineering/SKILL.md#early-smoke-and-stable-head-validation) (early actual smoke, not a stage machine); publication-versus-merge, saved CI setup and foreground CI under [unified run contract](SKILL.md#unified-run-contract) (targeted local evidence permits publication; exact-current-head applicable required hosted success gates merge); failures and stronger saved obligations under [diagnosis and bounded repair](SKILL.md#diagnosis-and-bounded-necessary-repair). Do not regenerate default full-local/prepublication-hosted barriers. State a genuinely stronger task obligation once with its source; deliberate scoped updates are prospective, never automatic packet migrations.
 6. Decide status before rewriting `checklist.md`:
    - `🟡 Not started` — default for ordinary newly-created tasks.
    - `🟡 In progress` — only when the operator explicitly asks to start immediately and all gates pass.
    - Never produce a new `🔵 Proposed` task. E0001 uses the same complete ordinary contract as other epics, without mandatory layer/cost tables, calculator or joint approval. Historical Proposed records retain their saved gates; explicit legacy inspection uses `e0001-proposals.md`.
-7. Rewrite `checklist.md` with canonical H1/nav/status/progress/goal/phase sections. Preserve the stub's `**Created by:**` metadata line in the status metadata block. The checklist owns current execution state and granular actionable checkbox items; it should not duplicate the plan's acceptance criteria, analyzed context, risk narrative, assumption-resolution narrative, or technical specification. Before setting `**Task creation state:** finalized`, perform [whole-packet reconciliation](#whole-packet-reconciliation) after full expansion; link `tech-spec.md` when applicable or record the exemption reason.
+7. Rewrite `checklist.md` with canonical H1/nav/status/progress/goal/phase sections. Preserve the stub's `**Created by:**` metadata line in the status metadata block. The checklist owns current execution state and granular actionable checkbox items; it should not duplicate the plan's acceptance criteria, analyzed context, risk narrative, assumption-resolution narrative, or technical specification (see [nonredundant packet authoring](#nonredundant-packet-authoring)). Before setting `**Task creation state:** finalized`, perform [whole-packet reconciliation](#whole-packet-reconciliation) after full expansion; link `tech-spec.md` when applicable or record the exemption reason.
 8. Leave implementation unstarted with Not started status and no Start invocation without captured consent, not null workflow/autonomy. If ordinary new Kanban metadata is materialized, use Dispatcher-managed / A3 defaults, preserve explicit supported choices and saved HITL gates, and leave scheduler/owner/run identity absent or null under schema-v1; do not fabricate a record for descriptive bookkeeping. Before verification success or any handoff, run `pivan-harness kanban-json-validate "<absolute-new-task-path>" --creation-ready` for each finalized ticket. This read-only configuration check supports missing Kanban and dependency-blocked tickets without rewriting lifecycle; it grants no Start eligibility, consent or installed readiness. Correct configuration without clearing execution controls. An unavailable flag requires a compatible app/runtime update, never an installed patch or claimed pass. Finish all creator writes/checks/sweeps before handoff submission.
 
    Run `pivan-harness checklist verify <path>`. The verifier rejects `creating` task checklists without non-empty `**Created by:**`; do not remove the helper-written creator metadata before verification.
 
-9. For finalized new tasks, run `pivan-harness plan-checklist-lint <task-dir>` to catch duplicated checklist-style action steps in `plan.md` while allowing shared phase names/high-level sequencing.
+9. For finalized new tasks, run `pivan-harness plan-checklist-lint <task-dir>` to catch duplicated checklist-style action steps in `plan.md` while allowing shared phase names/high-level sequencing. It is a narrow structural check, not semantic deduplication; [nonredundant packet authoring](#nonredundant-packet-authoring) remains an authoring judgment.
 10. Keep `trace.md` as the standard nav/heading unless there is real trace activity to append.
 11. Verify `plan.md`, `checklist.md`, `trace.md`, and any applicable `tech-spec.md` have nav links. Retain accepted attachments/inputs, including text and submitted images, in selected-primary-workspace `artifacts/<epic>/<task>/` with verified exclusive copies and task links, following source `docs/workspace-artifacts.md`; not task content or expiring scratch. This ordinary retention creates no Git commit/PR. Preserve legacy content and temporary native staging ownership.
 12. Update `epic.md` only if the new task introduces workstreams or motivations not already described.
@@ -75,6 +74,29 @@ and transaction boundaries need demonstrated requirements, not hypothetical gene
 retains batch/scope alarms. Existing safety, scope and bounded-repair authority stay
 unchanged; this adds no runtime admission or universal full-skill reread.
 
+### Nonredundant packet authoring
+
+Avoid **non-trivial redundancy** across the packet. Each substantive fact or rule
+has one owner: `plan.md` owns intent, scope, acceptance, non-goals and rationale;
+`tech-spec.md` owns the task-specific technical contract; `checklist.md` owns
+actionable steps and current task work; `trace.md` owns execution deltas and
+evidence. One-line summaries and links to the owning section are welcome; a second
+narrative is not. The spec does not re-express acceptance, and the plan does not
+mirror checklist steps.
+
+Generic delivery, validation sequencing, publication/CI/merge, diagnosis/repair,
+resource/retention, consent/Start and completion policy stays with its authoritative
+skill, document or epic `repos.md` section; packets cite it instead of copying it.
+Write only genuine task-specific deviations or stronger obligations explicitly,
+once, with their source and a resolvable pointer, so required guardrails remain
+discoverable and binding. Selected template/type guidance is creation input: carry
+forward its task-specific obligations and provenance, not its full text.
+
+Preserve concrete technical examples, unique constraints and justified exceptions;
+never delete required content or guess a pointer to save bytes. Repeated words and
+short navigation are not redundancy. This is authoring guidance, not a size limit,
+validator or reason to rewrite historical packets.
+
 ### Whole-packet reconciliation
 
 Before finalization, compare the whole plan/spec/checklist with the accepted
@@ -84,7 +106,7 @@ open technical decisions in their existing owning sections. Carry meaningful
 operator corrections and their implications into plan/spec; never resurrect a
 rejected earlier proposal or drop a constraint while shortening the summary.
 Resolve contradictions before marking finalized. Keep plan why/what and spec how
-separate with concise pointers, no new ledger or chat dump: a coder should not need
+separate with concise pointers under [nonredundant packet authoring](#nonredundant-packet-authoring), no new ledger or chat dump: a coder should not need
 the original conversation to understand the agreed boundary. Structural verification
 checks representation, not semantic agreement or future model compliance.
 
