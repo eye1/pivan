@@ -96,7 +96,7 @@ fn scan_assembles_wire_contract_and_rescans_without_writes() {
         "id":"T0001","slug":"example","path":"/ws/epics/E0001-example/T0001-example",
         "hasChecklist":true,"hasTechSpec":false,"statusText":"🟡 Not started","progressText":"0%","progressPercent":0,
         "taskCreationState":"creating","createdBy":null,"createdDate":null,"completedAt":null,"terminalAt":null,
-        "goalText":"Keep bytes","whatsLeftText":null,"notesText":null,"planGoalText":null,"planSummaryText":null,"lock":null,"kanban":null
+        "goalText":"Keep bytes","whatsLeftText":null,"notesText":null,"planGoalText":null,"planSummaryText":null,"briefSources":{"goalText":"Keep bytes","notesText":null,"planGoalText":null,"planSummaryText":null},"lock":null,"kanban":null
     }"#).unwrap();
     assert_eq!(json["epics"][0]["tasks"][0], expected);
     assert_eq!(
@@ -126,6 +126,59 @@ fn scan_assembles_wire_contract_and_rescans_without_writes() {
     assert_eq!(summary.epics[0].tasks[0].progress_percent, Some(100));
     assert!(summary.repos.is_empty());
     assert_eq!(catalog.files, after_edit);
+}
+
+#[test]
+fn scan_supplies_full_brief_candidates_alongside_unchanged_excerpts() {
+    let mut catalog = Catalog::default();
+    for directory in [
+        "/ws",
+        "/ws/epics",
+        "/ws/epics/E0001-example",
+        "/ws/epics/E0001-example/T0001-example",
+    ] {
+        catalog.directory(directory);
+    }
+    let path = "/ws/epics/E0001-example/T0001-example";
+    let token = "long-token".repeat(50);
+    catalog.file(&format!("{path}/checklist.md"), &format!(
+        "## Status: 🟡 In progress\n## Goal\nRead the whole goal.\n\n{token}\n## Notes\nRead the notes.\n\nLast notes paragraph."
+    ));
+    catalog.file(&format!("{path}/plan.md"),
+        "## Goal\nRead the plan goal.\n\nFinal plan goal.\n## Approach\nRead the approach.\n\nFinal approach."
+    );
+    let before = catalog.files.clone();
+    let summary = scan_workspace(&catalog, PathBuf::from("/ws"), Path::new("/repos")).unwrap();
+    let task = &summary.epics[0].tasks[0];
+    assert_eq!(task.goal_text.as_deref(), Some("Read the whole goal."));
+    assert_eq!(task.notes_text.as_deref(), Some("Read the notes."));
+    assert_eq!(task.plan_goal_text.as_deref(), Some("Read the plan goal."));
+    assert_eq!(
+        task.plan_summary_text.as_deref(),
+        Some("Read the approach.")
+    );
+    assert_eq!(
+        task.brief_sources.goal_text,
+        Some(format!("Read the whole goal. {token}"))
+    );
+    assert_eq!(
+        task.brief_sources.notes_text.as_deref(),
+        Some("Read the notes. Last notes paragraph.")
+    );
+    assert_eq!(
+        task.brief_sources.plan_goal_text.as_deref(),
+        Some("Read the plan goal. Final plan goal.")
+    );
+    assert_eq!(
+        task.brief_sources.plan_summary_text.as_deref(),
+        Some("Read the approach. Final approach.")
+    );
+    let wire = serde_json::to_value(task).unwrap();
+    assert_eq!(
+        wire["briefSources"]["goalText"],
+        format!("Read the whole goal. {token}")
+    );
+    assert_eq!(catalog.files, before);
 }
 
 #[test]

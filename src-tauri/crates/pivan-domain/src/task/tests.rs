@@ -280,6 +280,35 @@ fn tolerant_text_rules_preserve_first_match_and_marker_precedence() {
 }
 
 #[test]
+fn full_brief_sections_preserve_all_text_without_changing_excerpts() {
+    let token = "界".repeat(300);
+    let content = format!(
+        "## Goal\n**Read** `everything`.\n\nSecond paragraph {token}\n### Detail\n- [ ] Keep this detail too.\n## Notes\nNot part of Goal."
+    );
+    assert_eq!(
+        extract_full_markdown_section(&content, "Goal"),
+        Some(format!(
+            "Read everything. Second paragraph {token} Keep this detail too."
+        ))
+    );
+    assert_eq!(
+        extract_markdown_section(&content, "Goal"),
+        Some("Read everything.".into())
+    );
+    assert_eq!(
+        extract_full_markdown_section("## Goal\n\n## Notes\nOther", "Goal"),
+        None
+    );
+    assert_eq!(extract_full_markdown_section(&content, "Absent"), None);
+    let long = format!("## Goal\n{token}");
+    assert_eq!(extract_full_markdown_section(&long, "Goal"), Some(token));
+    assert_eq!(
+        extract_markdown_section(&long, "Goal"),
+        Some(format!("{}…", "界".repeat(220)))
+    );
+}
+
+#[test]
 fn kanban_serialization_fallback_and_completion_remain_tolerant() {
     let mut value = serde_json::to_value(KanbanMetadata {
         schema_version: 1,

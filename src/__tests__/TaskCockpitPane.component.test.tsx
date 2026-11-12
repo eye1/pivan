@@ -1022,7 +1022,7 @@ describe("TaskCockpitPane — with data", () => {
       slug: "cockpit-details-tab-kanban-reuse",
       path: "/ws/epics/E0007/T0347-cockpit-details-tab-kanban-reuse",
       progressPercent: 10,
-      goalText: "Reuse Kanban detail rendering inside Cockpit.",
+      goalText: "Reuse Kanban detail rendering inside Cockpit. ".repeat(8).trim(),
       whatsLeftText: "Phase 3 — Implement Cockpit Details tab.",
       kanban: kanbanMetadata({
         repositories: [
@@ -1113,14 +1113,14 @@ describe("TaskCockpitPane — with data", () => {
       within(detail).getByText(label).closest<HTMLElement>(".kanban-detail-field")!;
     const executionModelField = field("Execution model");
     expect(executionModelField.querySelector("dd")?.textContent).toBe("openai/gpt-5.5");
-    const runStateField = field("Run state");
+    expect(within(detail).queryByText("Run state", { selector: "dt" })).toBeNull();
     const planningCostField = field("Planning cost");
     const implementationCostField = field("Implementation cost");
     const ciMonitorField = within(detail).getByRole("group", { name: "CI monitor" });
     const piSessionField = field("AI session");
     expect(executionModelField.parentElement).toHaveClass("kanban-detail-model-pair");
     expect(within(executionModelField.parentElement!).getByText("Planner model")).toBeDefined();
-    // Task brief owns the run/cost group; remaining General info metadata
+    // Task brief owns the cost/time group; remaining General info metadata
     // keeps its independent medium-span layout.
     const indicatorGroup = planningCostField.closest(
       ".kanban-detail-indicator-group",
@@ -1134,11 +1134,9 @@ describe("TaskCockpitPane — with data", () => {
     expect(indicatorGroup!.closest("dl")).toBe(
       detail.querySelector(".kanban-detail-status-grid")!.nextElementSibling,
     );
-    expect(runStateField.closest(".kanban-detail-indicator-group")).toBe(indicatorGroup);
     expect(implementationCostField.closest(".kanban-detail-indicator-group")).toBe(indicatorGroup);
     expect(executionModelField.closest(".kanban-detail-indicator-group")).toBeNull();
     expect(Array.from(indicatorGroup!.querySelectorAll("dt")).map((el) => el.textContent)).toEqual([
-      "Run state",
       "Planning cost",
       "Implementation cost",
       "Execution time",
@@ -1146,7 +1144,6 @@ describe("TaskCockpitPane — with data", () => {
     expect(
       within(indicatorGroup!).getByText("Execution time").nextElementSibling,
     ).toBeEmptyDOMElement();
-    expect(runStateField.textContent).toContain("needs-operator");
     expect(planningCostField.textContent).toContain("$0.004567");
     expect(implementationCostField.textContent).toContain("$0.004321");
     expect(planningCostField.classList.contains("kanban-detail-field-medium")).toBe(false);
@@ -1172,7 +1169,7 @@ describe("TaskCockpitPane — with data", () => {
     expect(piSessionField.classList.contains("kanban-detail-field-medium")).toBe(true);
     expect(piSessionField.classList.contains("kanban-detail-field-wide")).toBe(false);
     expect(detail.textContent).toContain("Task brief");
-    expect(detail.textContent).toContain("Reuse Kanban detail rendering inside Cockpit.");
+    expect(detail.querySelector(".kanban-detail-lede")?.textContent).toBe(task.goalText);
     expect(detail.textContent).not.toContain("What's left:");
     expect(detail.textContent).not.toContain("Phase 3 — Implement Cockpit Details tab.");
     expect(detail.textContent).not.toContain("Summary source:");
@@ -1208,7 +1205,10 @@ describe("TaskCockpitPane — with data", () => {
     expect(detail.textContent).not.toContain("Deploy target");
     expect(detail.textContent).not.toContain("Target confidence");
     expect(within(detail).queryByLabelText("Current blockers and gates")).toBeNull();
-    expect(detail.textContent).toContain("needs-operator");
+    expect(task.kanban?.scheduler?.runState).toBe("needs-operator");
+    expect(detail.textContent).toContain(
+      "Waiting for operator review after successful validation.",
+    );
     const workspaceContext = within(detail).getByLabelText("Workspace context indicators");
     expect(within(workspaceContext).getByText("Working tree")).toBeTruthy();
     expect(within(workspaceContext).getByText("Git root")).toBeTruthy();

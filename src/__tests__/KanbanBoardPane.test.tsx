@@ -1364,7 +1364,6 @@ describe("KanbanBoardPane", () => {
       detail.querySelector(".kanban-detail-status-grid")!.nextElementSibling,
     );
     expect(Array.from(indicatorGroup!.querySelectorAll("dt")).map((el) => el.textContent)).toEqual([
-      "Run state",
       "Planning cost",
       "Implementation cost",
       "Execution time",
@@ -1372,7 +1371,7 @@ describe("KanbanBoardPane", () => {
     expect(
       within(indicatorGroup!).getByText("Execution time").nextElementSibling,
     ).toBeEmptyDOMElement();
-    expect(indicatorGroup!.textContent).toContain("running");
+    expect(within(detail).queryByText("Run state", { selector: "dt" })).toBeNull();
     expect(indicatorGroup!.textContent).toContain("not recorded");
     expect(executionModelField.closest(".kanban-detail-indicator-group")).toBeNull();
     expect(within(detail).getByText("openai/gpt-5")).toBeDefined();
