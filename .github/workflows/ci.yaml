@@ -218,6 +218,8 @@ jobs:
     runs-on: ubuntu-latest
     needs: classify-changes
     if: ${{ needs.classify-changes.outputs.rust_ci == 'true' }}
+    env:
+      PIVAN_CI_MATRIX_ID: ${{ matrix.id }}
     strategy:
       fail-fast: false
       matrix:
@@ -263,10 +265,10 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: "22"
-      - name: Install Linux Rust/Tauri system dependencies
+      - name: Start Linux Rust/Tauri system dependency setup
         if: ${{ matrix.native-deps }}
-        timeout-minutes: 7
-        run: bash scripts/prepare-ci-linux-deps.sh
+        timeout-minutes: 1
+        run: python3 scripts/rust_ci_setup.py start
       - uses: actions-rust-lang/setup-rust-toolchain@v1
         timeout-minutes: 5
         with:
@@ -277,6 +279,14 @@ jobs:
           cache-workspaces: src-tauri
           cache-key: routine-rust-${{ matrix.id }}
           cache-targets: "true"
+      - name: Join Linux Rust/Tauri system dependency setup
+        if: ${{ success() && matrix.native-deps }}
+        timeout-minutes: 7
+        run: python3 scripts/rust_ci_setup.py join
+      - name: Settle Linux Rust/Tauri system dependency setup
+        if: ${{ always() && matrix.native-deps }}
+        timeout-minutes: 1
+        run: python3 scripts/rust_ci_setup.py settle
       - name: Compatible Git for isolated fixtures
         if: ${{ matrix.id == 'rust-tests' }}
         run: bash scripts/prepare-ci-git.sh "$RUNNER_TEMP/pivan-test-git" "$GITHUB_PATH"

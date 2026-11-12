@@ -78,7 +78,7 @@ def test_matrix_children_follow_exact_reviewed_frontend_topology(version, names,
 
 
 def test_pre_python_gate_three_shard_history_is_not_reinterpreted():
-    previous = coverage.SUPPORTED_INPUT_VERSIONS[-1]
+    previous = coverage.SUPPORTED_INPUT_VERSIONS[-2]
     assert previous['.github/workflows/ci.yaml'] == '644bc925d9a3c6de2a73d10441ce163efa4ea508'
     assert coverage.frontend_checks(previous) == coverage.FRONTEND
     old = tree({**previous, 'src/App.tsx': 'same'})
@@ -91,7 +91,7 @@ def test_pre_python_gate_three_shard_history_is_not_reinterpreted():
 
 
 def test_pre_attribution_three_shard_history_keeps_its_identity_without_pass_transfer():
-    previous = coverage.SUPPORTED_INPUT_VERSIONS[-2]
+    previous = coverage.SUPPORTED_INPUT_VERSIONS[-3]
     assert previous['.github/workflows/ci.yaml'] == '036341a57ee3af4afdb64748f6667287289ec1db'
     assert coverage.frontend_checks(previous) == coverage.FRONTEND
     old = tree({**previous, 'src/App.tsx': 'same'})

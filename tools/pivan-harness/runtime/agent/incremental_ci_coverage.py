@@ -18,7 +18,7 @@ import remote_ci_attempts as attempts
 # conditional expressions, dependencies and the classifier's fail-closed policy.
 SUPPORTED_INPUTS = {
     "scripts/ci_path_classifier.py": "e76ddf956bbb585af5d5b9f1f049a3fa1332efbb",
-    ".github/workflows/ci.yaml": "889513b81955e29743eb51431cab0349ea74cd38",
+    ".github/workflows/ci.yaml": "70162f1278d21f39cc4f4be80d272986f97e8b38",
     "scripts/harness_test_batches.py": "6773195f88336053662ccabd060d8c51d1840f03",
 }
 # Preserve both pre-batch workflow versions for frozen provider facts. The new
@@ -65,6 +65,12 @@ SUPPORTED_INPUT_VERSIONS = (
         ".github/workflows/ci.yaml": "644bc925d9a3c6de2a73d10441ce163efa4ea508",
         "scripts/harness_test_batches.py": "6773195f88336053662ccabd060d8c51d1840f03",
     },
+    # Previous Rust setup ordering remains readable without transferring results.
+    {
+        "scripts/ci_path_classifier.py": "e76ddf956bbb585af5d5b9f1f049a3fa1332efbb",
+        ".github/workflows/ci.yaml": "889513b81955e29743eb51431cab0349ea74cd38",
+        "scripts/harness_test_batches.py": "6773195f88336053662ccabd060d8c51d1840f03",
+    },
 )
 _CLASSIFIER = Path(__file__).with_name("ci_path_classifier.py")
 _content = _CLASSIFIER.read_bytes()
@@ -87,7 +93,8 @@ FRONTEND = tuple(f"Frontend Tests (Vitest {index}/3)" for index in (1, 2, 3))
 def frontend_checks(tree):
     """Select concrete historical members only after complete_tree binds a version."""
     return (FRONTEND if tree[".github/workflows/ci.yaml"] in {
-        SUPPORTED_INPUTS[".github/workflows/ci.yaml"], "644bc925d9a3c6de2a73d10441ce163efa4ea508",
+        SUPPORTED_INPUTS[".github/workflows/ci.yaml"], "889513b81955e29743eb51431cab0349ea74cd38",
+        "644bc925d9a3c6de2a73d10441ce163efa4ea508",
         "036341a57ee3af4afdb64748f6667287289ec1db",
     } else LEGACY_FRONTEND)
 
