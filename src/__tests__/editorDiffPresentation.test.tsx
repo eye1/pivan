@@ -33,6 +33,7 @@ describe("editor diff presentation contracts", () => {
     expect(viewer).toHaveClass(
       "read-only-diff-viewer--unified",
       "read-only-diff-viewer--syntax-highlighted",
+      "read-only-diff-viewer--git-wrap",
     );
     rerender(<GitDiffViewer {...text} isLoadingDiff diffNotice="Refreshing" />);
     expect(screen.getByTestId("git-read-only-diff-viewer")).toBe(viewer);
@@ -70,6 +71,9 @@ describe("editor diff presentation contracts", () => {
     const onSelectEdit = vi.fn();
     const props = { tab, isActive: true, onSelectEdit, onShiftWindow: vi.fn() };
     const { rerender } = render(<AgentDiffViewer {...props} />);
+    expect(screen.getByTestId("agent-read-only-diff-viewer")).not.toHaveClass(
+      "read-only-diff-viewer--git-wrap",
+    );
     expect(screen.getByTestId("agent-read-only-diff-viewer")).toHaveTextContent("first");
     expect(screen.getByTestId("agent-read-only-diff-viewer")).toHaveTextContent("last");
     fireEvent.click(screen.getByRole("button", { name: /^edit 1 ·/ }));

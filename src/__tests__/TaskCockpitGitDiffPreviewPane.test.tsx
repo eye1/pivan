@@ -54,7 +54,7 @@ describe("TaskCockpitGitDiffPreviewPane", () => {
     expect(screen.getByText("App.tsx")).toBeTruthy();
     expect(screen.getByRole("note").textContent).toContain("New file");
     const viewer = screen.getByTestId("cockpit-git-read-only-diff-viewer");
-    expect(viewer).toBeTruthy();
+    expect(viewer).toHaveClass("read-only-diff-viewer--git-wrap");
     expect(viewer.textContent).toContain("export const answer");
   });
 
