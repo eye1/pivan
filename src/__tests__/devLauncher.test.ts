@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   chmodSync,
   copyFileSync,
@@ -33,6 +34,7 @@ function fixture(useAlias = false) {
     "scripts/cargo_worktree.sh",
     "src-tauri/bundled-pi-cli/package.json",
     "src-tauri/bundled-pi-cli/package-lock.json",
+    "src-tauri/bundled-pi-cli/claude-code-resource.json",
   ]) {
     copyFileSync(resolve(path), resolve(root, path));
   }
@@ -40,6 +42,18 @@ function fixture(useAlias = false) {
   const cli = resolve(bundle, "node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js");
   const manifest = JSON.parse(readFileSync(resolve(bundle, "package.json"), "utf8"));
   const version = manifest.dependencies["@earendil-works/pi-coding-agent"];
+  // npm is synthetic here; preserve the real inventory shape with inert bytes.
+  // Exact upstream bytes/loading are separately covered by the package smoke.
+  const inventoryPath = resolve(bundle, "claude-code-resource.json");
+  const inventory = JSON.parse(readFileSync(inventoryPath, "utf8"));
+  for (const path of Object.keys(inventory.sha256)) {
+    const bytes = Buffer.from(`Synthetic extension fixture: ${path}\n`);
+    const target = resolve(root, "extension-fixture", path);
+    mkdirSync(dirname(target), { recursive: true });
+    writeFileSync(target, bytes);
+    inventory.sha256[path] = createHash("sha256").update(bytes).digest("hex");
+  }
+  writeFileSync(inventoryPath, JSON.stringify(inventory));
   // Installation is mocked, but the mandatory parser ABI probe runs real Node/WASM.
   for (const [name, files] of Object.entries({
     "web-tree-sitter": ["package.json", "web-tree-sitter.js", "web-tree-sitter.wasm"],
@@ -83,6 +97,13 @@ if [ "$1" = install ] || [ "$1" = ci ]; then
       printf broken > "$3/node_modules/tree-sitter-bash/tree-sitter-bash.wasm"
     fi
   fi
+  if [ "$TEST_SKIP_EXTENSION" != 1 ]; then
+    mkdir -p "$3/node_modules/@earendil-works/pi-claude-code"
+    cp -R "$TEST_ROOT/extension-fixture/." "$3/node_modules/@earendil-works/pi-claude-code/"
+    if [ "$TEST_CORRUPT_EXTENSION" = 1 ]; then
+      printf broken > "$3/node_modules/@earendil-works/pi-claude-code/src/index.ts"
+    fi
+  fi
   if [ "$1" = install ]; then
     echo '{}' > "$3/package-lock.json"
   fi
@@ -113,6 +134,8 @@ head -n 1 "$1"`,
     TEST_SKIP_CLI: "",
     TEST_SKIP_PARSER: "",
     TEST_CORRUPT_PARSER: "",
+    TEST_SKIP_EXTENSION: "",
+    TEST_CORRUPT_EXTENSION: "",
     TEST_REAL_NODE: process.execPath,
     PIVAN_WORKSPACE_ROOT: root,
     PIVAN_PRIMARY_REPO_PATH: root,
@@ -131,7 +154,7 @@ head -n 1 "$1"`,
   const launch = (extra = {}) => run("launch-dev.sh", extra);
   const prepare = (extra = {}) => run("scripts/prepare-bundled-pi-cli.sh", extra);
   const inputs = () =>
-    ["package.json", "package-lock.json"].map((name) =>
+    ["package.json", "package-lock.json", "claude-code-resource.json"].map((name) =>
       readFileSync(resolve(bundle, name), "utf8"),
     );
   return { root, bundle, cli, version, launch, prepare, inputs };
@@ -274,10 +297,41 @@ describe.each([false, true])("shared bundled Pi preparation (alias=%s)", (useAli
     }
     const repaired = prepare();
     expect(repaired.status, repaired.stderr).toBe(0);
-    expect(repaired.stdout).toContain("boundary WASM parser verified");
+    expect(repaired.stdout).toContain(
+      "boundary WASM parser and pinned Claude Code inventory verified",
+    );
     expect(readFileSync(resolve(root, "installs"), "utf8")).toBe("ci\nci\n");
     expect(inputs()).toEqual(before);
   });
+
+  it.each(["missing-entry", "changed-module"])("repairs warm extension assets: %s", (damage) => {
+    const { root, bundle, prepare, inputs } = fixture(useAlias);
+    const before = inputs();
+    const cold = prepare();
+    expect(cold.status, cold.stderr).toBe(0);
+    const path = resolve(bundle, "node_modules/@earendil-works/pi-claude-code/src/index.ts");
+    if (damage === "missing-entry") rmSync(path);
+    else writeFileSync(path, "changed source");
+    const repaired = prepare();
+    expect(repaired.status, repaired.stderr).toBe(0);
+    expect(readFileSync(resolve(root, "installs"), "utf8")).toBe("ci\nci\n");
+    expect(inputs()).toEqual(before);
+  });
+
+  it.each([{ TEST_SKIP_EXTENSION: "1" }, { TEST_CORRUPT_EXTENSION: "1" }])(
+    "refuses incomplete extension installation before launch: %j",
+    (extra) => {
+      const { root, launch, inputs } = fixture(useAlias);
+      const before = inputs();
+      const result = launch(extra);
+      expect(result.status).toBe(1);
+      expect(result.stderr.length).toBeGreaterThan(0);
+      expect(result.stdout).not.toContain("Bundled Pi CLI ready:");
+      expect(result.stdout).not.toContain("Pivan launching");
+      expect(existsSync(resolve(root, "launched"))).toBe(false);
+      expect(inputs()).toEqual(before);
+    },
+  );
 
   it.each([{ TEST_SKIP_PARSER: "1" }, { TEST_CORRUPT_PARSER: "1" }])(
     "refuses incomplete parser installation before launch: %j",
