@@ -26,8 +26,10 @@ REVISION = "9f8bdb3241f813f4037cb37d5d170b2ae6d13444"
 NOW = "2026-11-05T20:00:00Z"
 
 
-def setup(root, task_scoped=False, correction=False, current_report=False, incremental_monitor=False):
-    current_report = current_report or incremental_monitor
+def setup(root, task_scoped=False, correction=False, current_report=False, incremental_monitor=False, *, semantic_monitor=False):
+    if type(semantic_monitor) is not bool or (semantic_monitor and any((task_scoped, correction, current_report, incremental_monitor))):
+        raise ValueError("semantic_monitor must be a boolean exclusive fixture mode")
+    current_report = current_report or incremental_monitor or semantic_monitor
     if not (root / ".git").exists():
         subprocess.run(["git", "init", "-q", str(root)], check=True)
     for name in ("AGENTS.md", "README.md"):
@@ -70,11 +72,11 @@ def setup(root, task_scoped=False, correction=False, current_report=False, incre
         (root / "task-scoped-fixture").write_text("synthetic task-scoped monitoring\n")
         setup_task_scoped(root, task)
     if correction or current_report:
-        setup_correction(root, task)
+        setup_correction(root, task, semantic_monitor=semantic_monitor)
     if current_report:
         setup_current_report(root, task)
-    if incremental_monitor:
-        setup_incremental_monitor(root, task)
+    if incremental_monitor or semantic_monitor:
+        setup_incremental_monitor(root, task, semantic_monitor=semantic_monitor)
     return task
 
 
@@ -109,14 +111,15 @@ def setup_task_scoped(root, task):
         subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
 
 
-def setup_correction(root, task):
+def setup_correction(root, task, *, semantic_monitor=False):
     """Combined T1644 incident, only during explicit fresh fixture setup."""
     from branch_health_store import Store
     (root / "correction-fixture").write_text("synthetic protected-only correction\n")
     for number in (282, 284):
         path = task.parent / f"T{number:04d}-monitoring/checklist.md"
         path.write_text(path.read_text().replace("## Status: 🟡 In progress", "## Status: ✅ Done"))
-    for number in range(1000, 1270):
+    # Semantic native cases need both historical/ambiguous inputs, not bulk rotation.
+    for number in range(1000, 1002 if semantic_monitor else 1270):
         target = task.parent / f"T{number:04d}-undated"
         target.mkdir()
         (target / "checklist.md").write_text((task / "checklist.md").read_text().replace("T0280", f"T{number:04d}").replace("**Closed at:** 2026-11-05T20:00:00Z\n", ""))
@@ -169,12 +172,12 @@ def setup_current_report(root, task):
         subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
 
 
-def setup_incremental_monitor(root, task):
-    """Same marked source oracle at realistic reference scale; no live state adoption."""
+def setup_incremental_monitor(root, task, *, semantic_monitor=False):
+    """Independent semantic roots or the unchanged full2340-task rotation oracle."""
     from branch_health_store import Store
     (root / 'incremental-monitor-fixture').write_text('synthetic incremental monitoring\n')
     existing = len(list(task.parent.glob('T*')))
-    for number in range(2340 - existing):
+    for number in range(0 if semantic_monitor else 2340 - existing):
         target = task.parent / f'T{3000 + number:04d}-undated'
         target.mkdir()
         (target / 'checklist.md').write_text('## Status: ✅ Done\n')
@@ -185,7 +188,7 @@ def setup_incremental_monitor(root, task):
                                 'revision': REVISION, 'kind': 'requested-revision'})
     Store(root).update(finite)
     for args in (('add', '.'), ('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
-                               'commit', '-qm', 'Synthetic2340-reference monitor workload')):
+                               'commit', '-qm', 'Synthetic semantic monitor' if semantic_monitor else 'Synthetic2340-reference monitor workload')):
         subprocess.run(['git', '-C', str(root), *args], check=True, capture_output=True)
 
 
@@ -468,8 +471,11 @@ def main():
         scenario = (root / "provider-state").read_text().strip() if (root / "provider-state").exists() else "failure"
         print(json.dumps(Github(scenario, (root / "task-scoped-fixture").exists(), (root / "correction-fixture").exists(), (root / "current-report-fixture").exists())(args[1])))
         return
-    if len(sys.argv) in {3, 4} and sys.argv[1] == "setup":
-        setup(Path(sys.argv[2]).resolve(), "--task-scoped" in sys.argv[3:], "--correction" in sys.argv[3:], "--current-report" in sys.argv[3:], "--incremental-monitor" in sys.argv[3:])
+    if len(sys.argv) > 1 and sys.argv[1] == "setup":
+        modes = {"--task-scoped", "--correction", "--current-report", "--incremental-monitor", "--semantic-monitor"}
+        if len(sys.argv) not in {3, 4} or any(flag not in modes for flag in sys.argv[3:]):
+            raise ValueError("setup requires one disposable root and at most one known fixture mode")
+        setup(Path(sys.argv[2]).resolve(), "--task-scoped" in sys.argv[3:], "--correction" in sys.argv[3:], "--current-report" in sys.argv[3:], "--incremental-monitor" in sys.argv[3:], semantic_monitor="--semantic-monitor" in sys.argv[3:])
         return
     assert sys.argv[1:] == ["app"]
     request = json.load(sys.stdin)
