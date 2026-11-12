@@ -2,6 +2,22 @@
   "schemaVersion": 1,
   "entries": [
     {
+      "fingerprint": "28073e360fc31f887fbf35ff2326395ae95422cec8937d174052cb67ef193a1e",
+      "kind": "function",
+      "path": "scripts/harness_test_batches.py",
+      "symbol": "pytest_addoption",
+      "disposition": "dynamic",
+      "reason": "Pytest plugin hook discovered by -p scripts.harness_test_batches in ci.yaml; registers --harness-batch."
+    },
+    {
+      "fingerprint": "0aee669a4e7530dc5eea7a0e2c669f79c1e0b020d33ed48f810fb1e105e79d04",
+      "kind": "function",
+      "path": "scripts/harness_test_batches.py",
+      "symbol": "pytest_collection_modifyitems",
+      "disposition": "dynamic",
+      "reason": "Pytest collection hook discovered by -p scripts.harness_test_batches in ci.yaml; partitions complete portable suite."
+    },
+    {
       "fingerprint": "3ef69ebf831981d2ed519588264141ca465dd8a1b025bf0f974c833fa0d24e51",
       "kind": "variable",
       "path": "scripts/prepare_ci_linux_deps.py",

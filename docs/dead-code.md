@@ -37,7 +37,7 @@ rather than silently shrinking coverage. Renames require disposition maintenance
 Tests and test support are excluded from **both definitions and usage evidence**:
 `tests/`, `__tests__/`, `test-fixtures/`, `fixtures/`, `conftest.py`, `test_*.py`
 and `*_test.py`. Do not place live production commands in those test-only locations.
-The former hosted batch selector was removed with the two-runner topology; its historical workflow fingerprints remain in the independent CI input registry.
+Live tools such as `scripts/harness_test_batches.py` remain production inputs.
 
 Vulture is pinned by `scripts/python-dead-code-requirements.txt`. The adapter uses
 its actual AST scanner at minimum category **60**, including functions/classes;

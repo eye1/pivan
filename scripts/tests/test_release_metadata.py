@@ -165,7 +165,7 @@ class TestReleaseGitDispatch(unittest.TestCase):
             self.assertEqual([outputs[key] for key in ("node_ci", "rust_ci", "harness_ci")], ["false"] * 3)
         workflow = (ROOT / ".github/workflows/ci.yaml").read_text()
         self.assertIn('python3 scripts/ci_path_classifier.py --push', workflow)
-        for job, domain in (("node-checks", "node_ci"), ("harness-tests", "harness_ci"), ("rust-checks", "rust_ci")):
+        for job, domain in (("node-checks", "node_ci"), ("harness-batch-1", "harness_ci"), ("harness-batch-2", "harness_ci"), ("rust-checks", "rust_ci")):
             block = workflow.split(f"  {job}:", 1)[1].split("    steps:", 1)[0]
             self.assertIn(f"needs.classify-changes.outputs.{domain} == 'true'", block)
         classification = workflow.split("  classify-changes:", 1)[1].split("  scaffold-integrity:", 1)[0]

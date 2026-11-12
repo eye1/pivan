@@ -149,13 +149,13 @@ def test_hosted_harness_uses_managed_python_and_test_dependency_pins(workflow):
     content = (ROOT / ".github/workflows" / workflow).read_text()
     jobs = [content]
     if workflow == "ci.yaml":
-        jobs = [content.split("  harness-tests:", 1)[1].split("  rust-checks:", 1)[0]]
+        jobs = [content.split(f"  harness-batch-{batch}:", 1)[1].split("\n  #", 1)[0].split("\n  harness-", 1)[0]
+                for batch in (1, 2)]
     for job in jobs:
         assert 'uses: actions/setup-python@v6\n        with:\n          python-version: "3.12"' in job
         assert "install --only-binary=:all: --no-deps -r scripts/pivan-python-requirements.txt" in job
         if workflow == "ci.yaml":
-            assert "python3 -m pytest tools/pivan-harness/tests -q -n 2" in job
-            assert "--harness-batch" not in job
+            assert "-p scripts.harness_test_batches tools/pivan-harness/tests -q -n 4" in job
         else:
             assert "python3 -m pytest tools/pivan-harness/tests -q -n 8" in job
     assert "pytest-xdist==3.8.0" in (ROOT / "scripts/pivan-python-requirements.txt").read_text()

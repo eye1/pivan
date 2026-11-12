@@ -68,16 +68,6 @@ class RequiredCiTests(unittest.TestCase):
                     with self.assertRaises(ci.InvalidVerdict):
                         evaluate(original_needs, jobs)
 
-    def test_old_harness_topology_cannot_replace_current_complete_suite(self):
-        needs, jobs = fixture(["tools/pivan-harness/cli.py"])
-        jobs = [job for job in jobs if job["name"] != "Harness tests (Linux)"]
-        for index, name in enumerate(("Harness tooling (Linux)", "Harness tests (Linux 1/2)",
-                                      "Harness tests (Linux 2/2)"), 100):
-            jobs.append(dict(name=name, status="completed", conclusion="success", id=index,
-                             run_id=42, run_attempt=2, head_sha=HEAD))
-        with self.assertRaisesRegex(ci.InvalidVerdict, "missing or ambiguous applicable job"):
-            evaluate(needs, jobs)
-
     def test_old_two_shard_success_cannot_replace_current_frontend_members(self):
         needs, jobs = fixture(["src/App.tsx"])
         jobs = [job for job in jobs if not job["name"].startswith("Frontend Tests (Vitest")]

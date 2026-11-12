@@ -18,10 +18,13 @@ import remote_ci_attempts as attempts
 # conditional expressions, dependencies and the classifier's fail-closed policy.
 SUPPORTED_INPUTS = {
     "scripts/ci_path_classifier.py": "e76ddf956bbb585af5d5b9f1f049a3fa1332efbb",
-    ".github/workflows/ci.yaml": "022343b5bed498d011ab00843159a7ebcc031056",
+    ".github/workflows/ci.yaml": "70162f1278d21f39cc4f4be80d272986f97e8b38",
+    "scripts/harness_test_batches.py": "6773195f88336053662ccabd060d8c51d1840f03",
 }
-# Whole reviewed workflow versions only, never arbitrary per-path mixes or
-# unknown fingerprints. Historical two-runner topologies stay readable below.
+# T1734 restored the two-batch harness topology (same reviewed workflow blob as
+# the T1725 overlap version); its logical gate requires both static batch jobs
+# and binds the selector. Whole versions only, never arbitrary per-path
+# mixes/unknown fingerprints. Historical one-runner topologies stay readable.
 LEGACY_CLASSIFIER = "5b52032009d2ac749aab7507e78a8ecb07d179b7"
 SUPPORTED_INPUT_VERSIONS = (
     SUPPORTED_INPUTS,
@@ -31,13 +34,12 @@ SUPPORTED_INPUT_VERSIONS = (
         ".github/workflows/ci.yaml": "889513b81955e29743eb51431cab0349ea74cd38",
         "scripts/harness_test_batches.py": "6773195f88336053662ccabd060d8c51d1840f03",
     },
-    # T1725 overlap workflow remains readable after the main-branch T1726 topology change.
+    # T1726 one-runner topology with the T1725 Rust overlap (reverted by T1734).
     {
         "scripts/ci_path_classifier.py": "e76ddf956bbb585af5d5b9f1f049a3fa1332efbb",
-        ".github/workflows/ci.yaml": "70162f1278d21f39cc4f4be80d272986f97e8b38",
-        "scripts/harness_test_batches.py": "6773195f88336053662ccabd060d8c51d1840f03",
+        ".github/workflows/ci.yaml": "022343b5bed498d011ab00843159a7ebcc031056",
     },
-    # T1726's one-batch topology without the T1725 Rust setup change remains readable.
+    # T1726's one-runner topology without the T1725 Rust setup change remains readable.
     {
         "scripts/ci_path_classifier.py": "e76ddf956bbb585af5d5b9f1f049a3fa1332efbb",
         ".github/workflows/ci.yaml": "e7fe6b5c230b5bb169efb3add89c0d428c11ae5a",
@@ -92,10 +94,13 @@ _classifier = importlib.util.module_from_spec(_spec)
 sys.modules[_spec.name] = _classifier
 _spec.loader.exec_module(_classifier)
 
-CURRENT_HARNESS_CHECKS = ("Harness tests (Linux)",)
-LEGACY_HARNESS_CHECKS = ("Harness tooling (Linux)", "Harness tests (Linux 1/2)",
-                         "Harness tests (Linux 2/2)")
-HARNESS_CHECKS = (*CURRENT_HARNESS_CHECKS, *LEGACY_HARNESS_CHECKS)
+SPLIT_HARNESS_CHECKS = ("Harness tooling (Linux)", "Harness tests (Linux 1/2)",
+                        "Harness tests (Linux 2/2)")
+# T1726's historical one-runner job; never substitutes for the split members.
+SINGLE_RUNNER_HARNESS_CHECKS = ("Harness tests (Linux)",)
+SINGLE_RUNNER_WORKFLOWS = frozenset(("022343b5bed498d011ab00843159a7ebcc031056",
+                                     "e7fe6b5c230b5bb169efb3add89c0d428c11ae5a"))
+HARNESS_CHECKS = (*SPLIT_HARNESS_CHECKS, *SINGLE_RUNNER_HARNESS_CHECKS)
 CONDITIONAL_CHECKS = frozenset(("Scaffold ownership", "Release-note fragments", *HARNESS_CHECKS))
 
 LEGACY_FRONTEND = ("Frontend Tests (Vitest 1/2)", "Frontend Tests (Vitest 2/2)")
@@ -105,19 +110,17 @@ FRONTEND = tuple(f"Frontend Tests (Vitest {index}/3)" for index in (1, 2, 3))
 def frontend_checks(tree):
     """Select concrete historical members only after complete_tree binds a version."""
     return (FRONTEND if tree[".github/workflows/ci.yaml"] in {
-        SUPPORTED_INPUTS[".github/workflows/ci.yaml"], "70162f1278d21f39cc4f4be80d272986f97e8b38",
+        SUPPORTED_INPUTS[".github/workflows/ci.yaml"], "022343b5bed498d011ab00843159a7ebcc031056",
         "e7fe6b5c230b5bb169efb3add89c0d428c11ae5a", "644bc925d9a3c6de2a73d10441ce163efa4ea508",
         "036341a57ee3af4afdb64748f6667287289ec1db",
     } else LEGACY_FRONTEND)
 
 
 def harness_checks(tree):
-    """Select the exact current or historical harness topology for a bound tree."""
-    if tree[".github/workflows/ci.yaml"] in {
-        SUPPORTED_INPUTS[".github/workflows/ci.yaml"], "e7fe6b5c230b5bb169efb3add89c0d428c11ae5a",
-    }:
-        return CURRENT_HARNESS_CHECKS
-    return LEGACY_HARNESS_CHECKS
+    """Select the exact split or historical one-runner harness topology for a bound tree."""
+    if tree[".github/workflows/ci.yaml"] in SINGLE_RUNNER_WORKFLOWS:
+        return SINGLE_RUNNER_HARNESS_CHECKS
+    return SPLIT_HARNESS_CHECKS
 
 
 DOMAINS = {
