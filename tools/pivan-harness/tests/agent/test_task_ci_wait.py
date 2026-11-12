@@ -307,49 +307,56 @@ def test_public_cli_actions_transition_recovers_without_mutation(cli, shape, cas
     workspace = root / "workspace"
     (workspace / "epics/E0005-fixture/repos.md").write_text(catalog(provider.setup()))
     subprocess.run(["git", "-C", str(workspace), "commit", "-am", "Actions fixture setup"], check=True, capture_output=True)
-    fixtures = root / "actions.json"
-    endpoints = [f"pulls/42", f"commits/{HEAD}/check-runs?filter=latest&per_page=100&page=1",
-                 f"commits/{HEAD}/statuses?per_page=100&page=1", "check-runs/50",
-                 "actions/runs/20", "actions/workflows/30",
-                 f"actions/workflows/30/runs?head_sha={HEAD}&branch=feature&event=push&per_page=100&page=1",
-                 "actions/runs/20/attempts/2/jobs?per_page=100&page=1"]
-    data = {endpoint: provider.query(["api", "repos/example/fixture/" + endpoint]) for endpoint in endpoints}
-    fixtures.write_text(json.dumps(data))
+    fixtures = root / "actions"
+    fixtures.mkdir()
+    endpoints = {"pull": "pulls/42", "checks": f"commits/{HEAD}/check-runs?filter=latest&per_page=100&page=1",
+                 "statuses": f"commits/{HEAD}/statuses?per_page=100&page=1", "detail": "check-runs/50",
+                 "run": "actions/runs/20", "workflow": "actions/workflows/30",
+                 "runs": f"actions/workflows/30/runs?head_sha={HEAD}&branch=feature&event=push&per_page=100&page=1",
+                 "jobs": "actions/runs/20/attempts/2/jobs?per_page=100&page=1"}
+    def snapshot(suffix):
+        for name, endpoint in endpoints.items():
+            value = provider.query(["api", "repos/example/fixture/" + endpoint])
+            if suffix == "first" and name == "detail" and shape == "detail":
+                value.update(status="completed", conclusion="success")
+            if suffix == "first" and name == "jobs" and shape == "job":
+                value["jobs"][0].update(status="completed", conclusion="success")
+            if name == "detail" and case == "identity":
+                value["check_suite"]["id"] = 41
+            if name == "jobs" and case == "failure":
+                value["jobs"][0].update(status="completed", conclusion="failure")
+            (fixtures / f"{name}-{suffix}.json").write_text(json.dumps(value))
+    snapshot("first")
+    provider.set_required("completed", "success")
+    snapshot("ready")
     gh = root / "bin/gh"
-    gh.write_text("#!" + sys.executable + "\n" + '''import json, os, pathlib, sys
-args = sys.argv[1:]
-with open(os.environ["CALLS"], "a") as log: log.write(" ".join(args) + "\\n")
-if args[:2] == ["pr", "view"]:
-    print((pathlib.Path(os.environ["PROVIDER_FIXTURES"]) / "pr.json").read_text())
-    sys.exit(0)
-if args[0] != "api" or not args[1].startswith("repos/example/fixture/"):
-    sys.exit(97)
-endpoint = args[1].removeprefix("repos/example/fixture/")
-data = json.loads(pathlib.Path(os.environ["ACTIONS_FIXTURES"]).read_text())
-if endpoint not in data: sys.exit(97)
-countfile = pathlib.Path(os.environ["ACTIONS_COUNT"])
-count = int(countfile.read_text()) if countfile.exists() else 0
-if "/check-runs?" in endpoint:
-    count += 1
-    countfile.write_text(str(count))
-value = data[endpoint]
-if count >= 3 and os.environ["CASE"] != "persistent":
-    if "/check-runs?" in endpoint: value["check_runs"][0].update(status="completed", conclusion="success")
-    if endpoint == "check-runs/50": value.update(status="completed", conclusion="success")
-    if "/jobs?" in endpoint: value["jobs"][0].update(status="completed", conclusion="success")
-elif os.environ["SHAPE"] == "detail" and endpoint == "check-runs/50":
-    value.update(status="completed", conclusion="success")
-elif os.environ["SHAPE"] == "job" and "/jobs?" in endpoint:
-    value["jobs"][0].update(status="completed", conclusion="success")
-if os.environ["CASE"] == "identity" and endpoint == "check-runs/50":
-    value["check_suite"]["id"] = 41
-if os.environ["CASE"] == "failure" and "/jobs?" in endpoint:
-    value["jobs"][0].update(status="completed", conclusion="failure")
-print(json.dumps(value))
+    # A shell transport avoids repeated Python startup consuming the scaled
+    # final-observation reserve under concurrent hosted test load.
+    gh.write_text('''#!/bin/sh
+printf '%s\\n' "$*" >> "$CALLS"
+if [ "$1 $2" = 'pr view' ]; then exec /bin/cat "$PROVIDER_FIXTURES/pr.json"; fi
+[ "$1" = api ] || exit 97
+case "$2" in
+  */pulls/42) response=pull ;;
+  */commits/*/check-runs\\?*) response=checks ;;
+  */commits/*/statuses\\?*) response=statuses ;;
+  */check-runs/50) response=detail ;;
+  */actions/runs/20) response=run ;;
+  */actions/workflows/30) response=workflow ;;
+  */actions/workflows/30/runs\\?*) response=runs ;;
+  */actions/runs/20/attempts/2/jobs\\?*) response=jobs ;;
+  *) exit 97 ;;
+esac
+count=0
+if [ -f "$ACTIONS_COUNT" ]; then read -r count < "$ACTIONS_COUNT"; fi
+if [ "$response" = checks ]; then count=$((count + 1)); printf '%s\\n' "$count" > "$ACTIONS_COUNT"; fi
+suffix=first
+if [ "$count" -ge 3 ] && [ "$CASE" != persistent ]; then suffix=ready; fi
+exec /bin/cat "$ACTIONS_FIXTURES/$response-$suffix.json"
 ''')
     gh.chmod(0o755)
     result = subprocess.run([*command, "--max-seconds", "8" if case == "persistent" else "15", "--interval-seconds", "1"],
-                            env={**env, "ACTIONS_FIXTURES": str(fixtures), "ACTIONS_COUNT": str(root / "count"), "SHAPE": shape, "CASE": case},
+                            env={**env, "ACTIONS_FIXTURES": str(fixtures), "ACTIONS_COUNT": str(root / "count"), "CASE": case},
                             capture_output=True, text=True, timeout=20)
     report = json.loads(result.stdout)
     if case == "recover":
