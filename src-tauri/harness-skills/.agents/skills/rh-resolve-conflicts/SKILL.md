@@ -13,7 +13,7 @@ description: >
 
 Resolve merge/rebase conflicts that are limited to Pivan-generated summary files by regenerating them from task checklists, never by hand-merging generated Markdown.
 
-**When you need this:** Pivan's GUI workspace sync already handles generated-only conflicts in the primary checkout automatically, and refuses (aborting the rebase) when human-written files are also conflicted. Use this skill for conflicts anywhere else (a task worktree, a standalone terminal session) or after that sync refused. If there are no conflict markers and summaries are merely stale, run `pivan-harness validate-harness --repair-generated-progress` instead.
+**When you need this:** Pivan's GUI auto-sync handles generated-only conflicts automatically, but only in the **primary workspace checkout on `main`** (on Pi session start and after each turn); it aborts when human-written files are also conflicted. It never runs in task worktrees. Use this skill in a `pivan-workspace` feature worktree (for example when syncing a harness PR branch with `origin/main`), in a terminal session outside the GUI, or after auto-sync refused. Source-repo worktrees contain no generated summaries, so any conflict there is real content: resolve it as normal engineering work. If there are no conflict markers and summaries are merely stale, run `pivan-harness validate-harness --repair-generated-progress` instead.
 
 ## Boundaries
 
