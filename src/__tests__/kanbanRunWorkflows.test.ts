@@ -25,11 +25,6 @@ vi.mock("../services/promptTemplates", () => ({
       {
         "kanban-dispatcher":
           "{{taskId}} {{taskSlug}} {{taskPath}} {{taskStatePath}} {{runId}} {{lane}} {{policySummary}} {{hitlGateSummary}} {{workerControlsBlock}} {{executionNotesBlock}} {{pivanTaskBacklinkBlock}} {{terminalVerifierCommand}}",
-        "kanban-preflight-resume": "{{taskId}} {{runId}}",
-        "kanban-running-resume": "{{taskId}} {{cockpitSessionId}} {{rpcSessionId}} {{runId}}",
-        "kanban-interrupted-resume": "{{taskId}} {{runId}}",
-        "kanban-clean-session-resume":
-          "{{taskId}} {{rpcSessionId}} {{sessionPath}} {{resumeInstruction}}",
       } as Record<string, string>
     )[id],
   })),
@@ -758,7 +753,7 @@ describe("Kanban Start/Resume application contracts", () => {
     expect(f.events).not.toContain("input");
     expect(f.files.get(`${f.task.path}/kanban.json`)).toBe(before);
   });
-  it.each(["kanban-preflight-resume", "kanban-dispatcher", "kanban-running-resume"] as const)(
+  it.each(["kanban-dispatcher"] as const)(
     "template transport failure %s preserves the launch boundary",
     async (id) => {
       const reader = vi.mocked(readWorkspacePromptTemplate);
@@ -772,8 +767,8 @@ describe("Kanban Start/Resume application contracts", () => {
         await expect(f.workflow.start({ task: f.task })).rejects.toContain(
           `missing template ${id}`,
         );
-        expect(f.events.includes("launch")).toBe(id === "kanban-running-resume");
-        expect(f.events.includes("release")).toBe(id !== "kanban-running-resume");
+        expect(f.events.includes("launch")).toBe(false);
+        expect(f.events.includes("release")).toBe(true);
       } finally {
         reader.mockImplementation(original);
       }

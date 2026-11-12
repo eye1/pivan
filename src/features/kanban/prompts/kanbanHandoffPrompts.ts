@@ -1,8 +1,6 @@
-import { renderWorkspacePromptTemplate } from "../../../lib/workspacePromptRenderer";
-import { readWorkspacePromptTemplate } from "../../../services/promptTemplates";
-
-const stageGuideRoute =
-  "Read/reuse rh-task/kanban-stages.md relative to the advertised skill for saved-stage selection and review/readiness versus delivery; current controls remain independent.";
+// Kanban handoff text stored in kanban.json `handoffResumePrompt`. No model reads it:
+// an actual Resume sends only "Continue from where you left off." to the preserved
+// session. These are short factual one-liners for humans and later agents.
 
 export const DEFAULT_KANBAN_START_NEXT_ACTION =
   "Start one Pi session to complete the task from canonical task files.";
@@ -10,107 +8,48 @@ export const DEFAULT_KANBAN_START_RESUME_PROMPT =
   "Read checklist.md, plan.md, trace.md, and kanban.json, then complete the task end-to-end.";
 export const DEFAULT_KANBAN_START_EVIDENCE = "Created by one-click Kanban task start.";
 
-export function buildKanbanPreflightResumePrompt({
-  taskId,
-  runId,
-}: {
-  taskId: string;
-  runId: string;
-}) {
-  return `Resume ${taskId} by opening the linked Pi session for task run ${runId}. ${stageGuideRoute}`;
+const controls = "Current saved controls and rh-task apply.";
+
+export function buildKanbanPreflightResumePrompt(input: { taskId: string; runId: string }) {
+  return `Resume ${input.taskId} run ${input.runId} from its linked Pi session. ${controls}`;
 }
 
-export async function buildWorkspaceKanbanPreflightResumePrompt(input: {
-  taskId: string;
-  runId: string;
-}) {
-  const template = await readWorkspacePromptTemplate("kanban-preflight-resume");
-  return renderWorkspacePromptTemplate(template, ["taskId", "runId"], ["taskId", "runId"], input);
-}
-
-export function buildKanbanRunningResumePrompt({
-  taskId,
-  cockpitSessionId,
-  rpcSessionId,
-  runId,
-}: {
+export function buildKanbanRunningResumePrompt(input: {
   taskId: string;
   cockpitSessionId: number;
   rpcSessionId: string;
   runId: string;
 }) {
-  return `Resume ${taskId} by opening cockpit session ${cockpitSessionId} / Pi RPC session ${rpcSessionId} for one-click task run ${runId}. ${stageGuideRoute}`;
+  return `Resume ${input.taskId} run ${input.runId} in cockpit session ${input.cockpitSessionId} / Pi RPC session ${input.rpcSessionId}. ${controls}`;
 }
 
-export async function buildWorkspaceKanbanRunningResumePrompt(input: {
-  taskId: string;
-  cockpitSessionId: number;
-  rpcSessionId: string;
-  runId: string;
-}) {
-  const template = await readWorkspacePromptTemplate("kanban-running-resume");
-  return renderWorkspacePromptTemplate(
-    template,
-    ["taskId", "cockpitSessionId", "rpcSessionId", "runId"],
-    ["taskId", "cockpitSessionId", "rpcSessionId", "runId"],
-    input,
-  );
-}
-
-export function buildKanbanCleanSessionResumePrompt({
-  taskId,
-  rpcSessionId,
-  sessionPath,
-  autoPromptSent = true,
-}: {
+export function buildKanbanCleanSessionResumePrompt(input: {
   taskId: string;
   rpcSessionId: string;
   sessionPath: string;
   autoPromptSent?: boolean;
 }) {
-  if (!autoPromptSent) {
-    return `Resume ${taskId} by opening clean GUI Pi session ${rpcSessionId}; preserved history appears to be awaiting operator input, so the resume button does not auto-send \`Continue from where you left off.\` after switching to ${sessionPath}. ${stageGuideRoute}`;
-  }
-  return `Resume ${taskId} by opening clean GUI Pi session ${rpcSessionId}; the resume button sends exactly \`Continue from where you left off.\` after switching to ${sessionPath}. ${stageGuideRoute}`;
+  const sent =
+    input.autoPromptSent === false
+      ? "history appears to await operator input, so Resume does not auto-send `Continue from where you left off.`"
+      : "Resume sends exactly `Continue from where you left off.`";
+  return `Resume ${input.taskId} in clean GUI Pi session ${input.rpcSessionId} (${input.sessionPath}); ${sent}. ${controls}`;
 }
 
-export async function buildWorkspaceKanbanCleanSessionResumePrompt(input: {
-  taskId: string;
-  rpcSessionId: string;
-  sessionPath: string;
-  autoPromptSent?: boolean;
-}) {
-  const template = await readWorkspacePromptTemplate("kanban-clean-session-resume");
-  return renderWorkspacePromptTemplate(
-    template,
-    ["taskId", "rpcSessionId", "sessionPath", "resumeInstruction"],
-    ["taskId", "rpcSessionId", "sessionPath", "resumeInstruction"],
-    {
-      taskId: input.taskId,
-      rpcSessionId: input.rpcSessionId,
-      sessionPath: input.sessionPath,
-      resumeInstruction:
-        input.autoPromptSent === false
-          ? "preserved history appears to be awaiting operator input, so the resume button does not auto-send `Continue from where you left off.`"
-          : "the resume button sends exactly `Continue from where you left off.`",
-    },
-  );
+export function buildKanbanInterruptedResumePrompt(input: { taskId: string; runId: string }) {
+  return `Resume ${input.taskId} run ${input.runId} by reopening its preserved Pi session file, then read checklist.md, plan.md, trace.md, and kanban.json. ${controls}`;
 }
 
-export function buildKanbanInterruptedResumePrompt({
-  taskId,
-  runId,
-}: {
-  taskId: string;
-  runId: string;
-}) {
-  return `Resume ${taskId} run ${runId} by opening a clean Pi session, issuing /resume for the preserved Pi session file, then reading checklist.md, plan.md, trace.md, and kanban.json. ${stageGuideRoute}`;
-}
-
-export async function buildWorkspaceKanbanInterruptedResumePrompt(input: {
-  taskId: string;
-  runId: string;
-}) {
-  const template = await readWorkspacePromptTemplate("kanban-interrupted-resume");
-  return renderWorkspacePromptTemplate(template, ["taskId", "runId"], ["taskId", "runId"], input);
-}
+// Async names kept for the run-workflow ports; no template I/O.
+export const buildWorkspaceKanbanPreflightResumePrompt = async (
+  input: Parameters<typeof buildKanbanPreflightResumePrompt>[0],
+) => buildKanbanPreflightResumePrompt(input);
+export const buildWorkspaceKanbanRunningResumePrompt = async (
+  input: Parameters<typeof buildKanbanRunningResumePrompt>[0],
+) => buildKanbanRunningResumePrompt(input);
+export const buildWorkspaceKanbanCleanSessionResumePrompt = async (
+  input: Parameters<typeof buildKanbanCleanSessionResumePrompt>[0],
+) => buildKanbanCleanSessionResumePrompt(input);
+export const buildWorkspaceKanbanInterruptedResumePrompt = async (
+  input: Parameters<typeof buildKanbanInterruptedResumePrompt>[0],
+) => buildKanbanInterruptedResumePrompt(input);

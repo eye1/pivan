@@ -28,11 +28,6 @@ const ids = [
   "local-harness-check-repair",
   "remote-ci-repair",
   "kanban-dispatcher",
-  "kanban-preflight-resume",
-  "kanban-running-resume",
-  "kanban-clean-session-resume",
-  "kanban-interrupted-resume",
-  "kanban-transition-resume",
 ] as const;
 function asset(id: string) {
   return {
@@ -104,19 +99,6 @@ describe("app-owned prompt corpus", () => {
       expect(readFileSync(join(skills, relative), "utf8")).toContain(
         "#delivery-before-agent-completion",
       );
-    }
-    // Backend-only transition and preflight must not omit the owner route.
-    for (const id of ["kanban-preflight-resume", "kanban-transition-resume"]) {
-      const template = asset(id);
-      const key = id === "kanban-preflight-resume" ? ["taskId", "runId"] : ["targetLane"];
-      const rendered = renderWorkspacePromptTemplate(
-        template,
-        key,
-        key,
-        Object.fromEntries(key.map((k) => [k, "fixture"])),
-      );
-      expect(rendered).toContain("rh-task/SKILL.md#delivery-before-agent-completion");
-      expect(rendered).toContain("unless the operator explicitly accepts");
     }
   });
   it("keeps automatic worktree disposal scheduler-owned in rendered guidance", () => {
@@ -322,37 +304,10 @@ describe("app-owned prompt corpus", () => {
       }),
       await buildWorkspaceKanbanInterruptedResumePrompt({ taskId: task.id, runId: "fixture-run" }),
     ];
-    const ownerRoute = "delivery-engineering/SKILL.md#early-smoke-and-stable-head-validation";
-    const owner = readFileSync(
-      "src-tauri/harness-skills/.agents/skills/delivery-engineering/SKILL.md",
-      "utf8",
-    );
-    expect(owner).toContain("## Early smoke and stable-head validation");
+    // Stored handoff facts only (no model reads them): identity plus the controls pointer.
     for (const resume of resumes) {
-      expect(resume).toContain("rh-task/SKILL.md#delivery-before-agent-completion");
-      expect(resume).toMatch(
-        /all required delivery PRs merged[\s\S]*only explicit operator acceptance/,
-      );
-      expect(resume).toContain("bounded task-ci-wait observations");
-      expect(resume).toContain("Unattended merging is retired");
-      expect(resume).toContain(ownerRoute);
-      expect(resume).toContain("early iterative actual smoke after cheap checks/necessary build");
-      expect(resume).toMatch(
-        /saved-setup\/fresh-results.*exact-head\/current-attempt\/source success/,
-      );
-      expect(resume).toContain("explicit repository/base CI yes/no");
-      expect(resume).toContain(
-        "refreshed only on operator request without recurring configuration discovery",
-      );
-      expect(resume).toContain("explicit CI=no is hosted N/A, not tests passed");
-      expect(resume).toContain(
-        "committed clean primary/main catalog, never feature-controlled setup",
-      );
-      expect(resume).toMatch(/repository CI owns applicability/);
-      expect(resume).toContain("Missing/unknown/contradictory setup");
-      expect(resume).toContain("real provider/review/protection refusals remain gates");
-      expect(resume).toContain("no automatic historical waiver");
-      expect(resume).toContain("Stop/Pause");
+      expect(resume).toContain(task.id);
+      expect(resume).toContain("rh-task apply");
     }
     expect(
       await buildWorkspaceKanbanInterruptedResumePrompt({ taskId: task.id, runId: "fixture-run" }),

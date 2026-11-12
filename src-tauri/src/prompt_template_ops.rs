@@ -28,26 +28,6 @@ const BUILT_IN_PROMPTS: &[(&str, &str)] = &[
         "harness-prompts/kanban-dispatcher.md",
         include_str!("../harness-prompts/kanban-dispatcher.md"),
     ),
-    (
-        "harness-prompts/kanban-preflight-resume.md",
-        include_str!("../harness-prompts/kanban-preflight-resume.md"),
-    ),
-    (
-        "harness-prompts/kanban-running-resume.md",
-        include_str!("../harness-prompts/kanban-running-resume.md"),
-    ),
-    (
-        "harness-prompts/kanban-clean-session-resume.md",
-        include_str!("../harness-prompts/kanban-clean-session-resume.md"),
-    ),
-    (
-        "harness-prompts/kanban-interrupted-resume.md",
-        include_str!("../harness-prompts/kanban-interrupted-resume.md"),
-    ),
-    (
-        "harness-prompts/kanban-transition-resume.md",
-        include_str!("../harness-prompts/kanban-transition-resume.md"),
-    ),
 ];
 const _: () = {
     let mut index = 0;
@@ -192,7 +172,7 @@ mod tests {
             .collect();
         actual.sort();
         assert_eq!(actual, expected);
-        assert_eq!(expected.len(), 11);
+        assert_eq!(expected.len(), 6);
         assert_eq!(prompt_relative_path("artifact-backup-setup"), None);
         assert!(read_workspace_prompt_template("artifact-backup-setup".into()).is_err());
         assert!(NativePromptRead
