@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAppDispatch, useAppSelector } from "../../../store/hooks";
 import {
   defaultKanbanDeployReleaseGateSet,
@@ -71,13 +71,25 @@ export function AppSettingsModal({
   const [thinkingLevels, setThinkingLevels] = useState<readonly string[]>([]);
   const [thinkingPickerOpen, setThinkingPickerOpen] = useState(false);
   const [thinkingPickerLoading, setThinkingPickerLoading] = useState(false);
+  const thinkingIntent = useRef(0);
+  useEffect(() => {
+    // Capabilities belong to this default model and preparation context only.
+    thinkingIntent.current += 1;
+    setThinkingPickerLoading(false);
+    setThinkingPickerOpen(false);
+    return () => {
+      thinkingIntent.current += 1;
+    };
+  }, [defaultPiModel, whenReady]);
   const [worktreeRootInfo, setWorktreeRootInfo] = useState<PivanWorktreeRootInfo | null>(null);
 
   useModalEscapeClose(() => {
     if (modelPickerOpen) {
       setModelPickerOpen(false);
-    } else if (thinkingPickerOpen) {
+    } else if (thinkingPickerOpen || thinkingPickerLoading) {
+      thinkingIntent.current += 1;
       setThinkingPickerOpen(false);
+      setThinkingPickerLoading(false);
     } else if (resetConfirmationOpen) {
       setResetConfirmationOpen(false);
     } else {
@@ -115,13 +127,24 @@ export function AppSettingsModal({
   }
 
   function openDefaultModelPicker() {
+    thinkingIntent.current += 1;
+    setThinkingPickerLoading(false);
+    setThinkingPickerOpen(false);
     setModelPickerOpen(true);
   }
 
   async function openDefaultThinkingPicker() {
+    const intent = ++thinkingIntent.current;
     setThinkingPickerLoading(true);
     try {
-      const snapshot = await whenReady();
+      const preparedModel = modelPickerModels.find(
+        (model) => model.provider === defaultPiModel?.provider && model.id === defaultPiModel?.id,
+      );
+      // Exact prepared capabilities need not wait for an unrelated provider.
+      const snapshot = getModelThinkingLevelPreview(preparedModel).exact
+        ? { models: modelPickerModels, warning: null }
+        : await whenReady();
+      if (intent !== thinkingIntent.current) return;
       if (snapshot.warning && !snapshot.models.length) throw new Error(snapshot.warning);
       const targetModel = defaultPiModel
         ? (snapshot.models ?? []).find(
@@ -143,6 +166,7 @@ export function AppSettingsModal({
         );
       }
     } catch (error) {
+      if (intent !== thinkingIntent.current) return;
       if (error instanceof DOMException && error.name === "AbortError") return;
       setThinkingLevels([]);
       const message = error instanceof Error ? error.message : String(error);
@@ -152,7 +176,7 @@ export function AppSettingsModal({
         ),
       );
     } finally {
-      setThinkingPickerLoading(false);
+      if (intent === thinkingIntent.current) setThinkingPickerLoading(false);
     }
   }
 

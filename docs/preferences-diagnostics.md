@@ -42,6 +42,23 @@ See [bounds and interpretation](dev-bridge.md#passive-session-shell-lifetime-obs
 noncollection is inconclusive, evictions/resets are not reclamation, and counts
 are not bytes, reference paths or a leak/prevention verdict.
 
+### Model and thinking defaults (T1729)
+
+Settings prepares future-process model choices while open through the existing
+[shared preparation resource](session-interaction.md#model-choices-and-authentication-presentation-t1727).
+The model picker opens immediately, including during preparation. Exact thinking
+metadata already available for the default model can open its chooser without waiting
+for another provider. Otherwise thinking remains capability-dependent; no levels are
+invented. A competing model gesture, changed default/workspace/integration context,
+Escape or disposal retires pending thinking intent, so a late reply cannot reopen
+obsolete choices or report an obsolete failure. Preparation never saves defaults;
+only deliberate model/thinking selection or clear does so.
+
+Connected evidence: `AppSettingsModal.test.tsx`; Start's shared-owner/default-path
+compatibility is exercised by `KanbanStartTaskDialog.test.tsx` and
+`KanbanBoardPane.test.tsx`. No live-worker catalog, launch verification or task-chain
+authority is derived from prepared choices.
+
 ## Deliberate toolbar details (T1530)
 
 T1552 restores full widget-owned details on 1000 ms hover or immediate keyboard
