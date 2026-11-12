@@ -8,7 +8,18 @@ import {
 } from "../features/session-interaction/ui/PiSessionOverridesFieldset";
 import { modelChoices } from "../features/session-interaction/adapters/modelChoices";
 import { piRpcGetAvailableModelsSnapshot } from "../services/piRpc";
-import { installScrollIntoViewMock, renderWithProviders } from "./test-utils";
+import {
+  installScrollIntoViewMock,
+  renderWithProviders,
+  renderHookWithProviders,
+} from "./test-utils";
+import { createTestStore } from "./factories/store";
+import { useModelChoices } from "../features/session-interaction/hooks/useModelChoices";
+import {
+  claudeCodeRequested,
+  claudeCodeReceived,
+  claudeCodeFailed,
+} from "../store/slices/uiPrefsSlice";
 vi.mock("../services/piRpc", () => ({ piRpcGetAvailableModelsSnapshot: vi.fn() }));
 const direct = { provider: "anthropic", id: "claude-same", authMethod: "oauth" as const };
 const subscription = { provider: "claude-code", id: "claude-same" };
@@ -17,6 +28,38 @@ beforeEach(() => {
   modelChoices.invalidate();
   vi.mocked(piRpcGetAvailableModelsSnapshot).mockReset();
 });
+it("uses acknowledged integration changes, not passive reads or stale replies, to retire Claude rows", async () => {
+  const store = createTestStore();
+  const value = { enabled: true, revision: 1, presence: "present" as const, reason: null };
+  const acknowledge = (requestId: string, next = value) => {
+    store.dispatch(claudeCodeRequested({ requestId, operation: "read" }));
+    store.dispatch(claudeCodeReceived({ requestId, value: next }));
+  };
+  acknowledge("initial");
+  vi.mocked(piRpcGetAvailableModelsSnapshot).mockImplementation(async (request) => ({
+    models: request?.source === "claude-code" ? [subscription] : [direct],
+  }));
+  const hook = renderHookWithProviders(() => useModelChoices(), { store });
+  await waitFor(() => expect(hook.result.current.models).toEqual([direct, subscription]));
+  act(() => acknowledge("same"));
+  expect(piRpcGetAvailableModelsSnapshot).toHaveBeenCalledTimes(2);
+  act(() => {
+    store.dispatch(claudeCodeRequested({ requestId: "failed", operation: "save" }));
+    store.dispatch(claudeCodeFailed({ requestId: "failed", error: "Synthetic failure" }));
+  });
+  expect(hook.result.current.models).toEqual([direct, subscription]);
+  expect(hook.result.current.warning).toContain("setting unavailable");
+  act(() => acknowledge("off", { ...value, enabled: false, revision: 2 }));
+  expect(hook.result.current.models).toEqual([direct]);
+  expect(piRpcGetAvailableModelsSnapshot).toHaveBeenCalledTimes(2);
+  act(() => store.dispatch(claudeCodeReceived({ requestId: "same", value })));
+  expect(hook.result.current.models).toEqual([direct]);
+  act(() => acknowledge("on-again", { ...value, revision: 3 }));
+  await waitFor(() => expect(hook.result.current.models).toEqual([direct, subscription]));
+  expect(piRpcGetAvailableModelsSnapshot).toHaveBeenCalledTimes(3);
+  hook.unmount();
+});
+
 it("distinguishes cached refresh and retained results after failure", () => {
   const props = { models: [direct], onClose: vi.fn(), cached: true };
   const { rerender } = render(<ModelPickerModal {...props} loading />);

@@ -113,14 +113,28 @@ selection, thinking/filter/focus remain local. The hook reads a missing saved na
 setting once on demand (cached CLI presence only), never assumes unknown means Off,
 and reports read failure without an automatic retry loop.
 
-One workspace/integration-revision context is retained, with 60-second settled-result
-reuse and explicit Refresh. Concurrent fieldsets/Settings coalesce; stale warm rows
-remain usable during compatible refresh, explicitly labelled as previous results;
-failed refresh retains that cached status rather than claiming fresh availability.
-Context changes and auth mutations invalidate
-facts; external CLI changes are observed on Refresh/expiry, not through polling.
+One workspace/integration-revision context is retained for the frontend app session
+(T1733), without elapsed-time expiry or persistence across frontend reset/app restart.
+Successful per-source results, including empty catalogs, survive dialog close/reopen
+and are shared across fieldsets/Settings. They remain presentation-only historical
+choices, never proof of current access. No startup-wide discovery or polling is added.
+
+| Supported signal                                                           | Reuse / recovery policy                                                                                                                                                             |
+| -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Time, repeated opens, unchanged passive setting acknowledgement            | Reuse successful sources without discovery.                                                                                                                                         |
+| Reopen after failure/cancellation                                          | Retry only incomplete/failed sources, once for the new interest; no automatic retry loop. Concurrent consumers share work.                                                          |
+| Explicit Refresh                                                           | Refresh all enabled sources, replacing pending requests rather than queuing work; keep compatible previous rows and errors visible until successful replacement.                    |
+| Pivan login/logout settlement or terminal live-auth uncertainty            | Immediately discard all access-derived facts; coalesce same-turn signals before preparing for current subscribers. Failure/cancellation is uncertainty, not authentication success. |
+| Acknowledged integration revision/enabled change                           | Discard Claude rows/in-flight results; retain only same-workspace general-source facts. Stale acknowledgements cannot revive a retired revision.                                    |
+| Workspace change                                                           | Discard all sources and fence late replies; no per-workspace cache map.                                                                                                             |
+| External CLI account/login/config/runtime change without a supported event | Use explicit Refresh/targeted recovery; no automatic detection promise. Current launch/access checks stay independent.                                                              |
+
+Compatible failed refreshes retain previous rows with cached/error status, whether
+the transport rejects or resolves an error-bearing payload. Only a successful response
+(including authoritative empty) replaces them. Refresh does not preserve access certainty.
 Last-interest disposal cancels pending source requests after the same-turn subscriber
-handoff; late replies cannot publish. Native async/blocking-worker commands independently
+handoff, preserving completed unrelated sources; request IDs/context ownership fence
+late replies. Frontend reset/module replacement may discard the volatile resource. Native async/blocking-worker commands independently
 bound general/Claude catalog processes. Cancellation signals the helper to abort
 its extension-owned detached children, allows at most one second for cooperative
 settlement, then kills/reaps its own process group as a fallback. Only enabled

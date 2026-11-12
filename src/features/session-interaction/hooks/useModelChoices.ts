@@ -27,13 +27,13 @@ export function useModelChoices() {
     return () => controller.abort();
   }, [key]);
   const subscribe = useCallback(
-    (listener: () => void) => modelChoices.subscribe(key, enabled, listener),
-    [key, enabled],
+    (listener: () => void) => modelChoices.subscribe(key, enabled, listener, root),
+    [key, enabled, root],
   );
   const read = useCallback(() => modelChoices.read(key), [key]);
   const whenReady = useCallback(
-    () => modelChoices.whenReady(key, enabled, lifetime.current!.signal),
-    [key, enabled],
+    () => modelChoices.whenReady(key, enabled, lifetime.current!.signal, root),
+    [key, enabled, root],
   );
   const prepared = useSyncExternalStore(subscribe, read);
   return {

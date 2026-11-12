@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import {
@@ -9,6 +9,9 @@ import {
   piAuthRespondPrompt,
   piAuthStartLogin,
 } from "../features/session-interaction/adapters/piAuth";
+
+import { modelChoices } from "../features/session-interaction/adapters/modelChoices";
+afterEach(() => vi.restoreAllMocks());
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
@@ -52,6 +55,26 @@ it("preserves one-shot credential transport without adding persistence or diagno
   });
   await piAuthLogout("synthetic");
   expect(invoke).toHaveBeenLastCalledWith("pi_auth_logout", { providerId: "synthetic" });
+});
+
+it("discards access-derived choices on successful or failed mutations and terminal live uncertainty", async () => {
+  const invalidate = vi.spyOn(modelChoices, "invalidate");
+  await piAuthLogout("synthetic");
+  vi.mocked(invoke).mockRejectedValueOnce(new Error("Synthetic failure"));
+  await expect(piAuthLogin({ providerId: "synthetic", method: "oauth" })).rejects.toThrow(
+    "Synthetic failure",
+  );
+  expect(invalidate).toHaveBeenCalledTimes(2);
+  await listenPiAuthEvents(vi.fn());
+  const receive = vi.mocked(listen).mock.calls[0][1];
+  for (const type of ["progress", "complete", "failed", "cancelled", "timeout"]) {
+    receive({
+      event: "pi-auth-event",
+      id: 1,
+      payload: { operationId: "synthetic", event: { type } },
+    });
+  }
+  expect(invalidate).toHaveBeenCalledTimes(6);
 });
 
 it("unwraps native auth event payloads and returns the native listener cleanup", async () => {

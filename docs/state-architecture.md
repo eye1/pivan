@@ -298,7 +298,10 @@ The `sourceBrowser` slice independently owns the nonpersisted Sources catalog, s
 Future-process catalog preparation has one imperative external-store home in
 `features/session-interaction/adapters/modelChoices.ts`, directly subscribed through
 `useModelChoices`. This bounded on-demand resource co-locates native request interests
-and reusable facts; it is not mirrored in Redux or component state. Redux retains
+and reusable facts; it is not mirrored in Redux or component state. Successful
+per-source facts survive compatible openings/time for the frontend app session;
+refresh-needed is separate from incompatible discard. No persistent/context map or
+timer is added. Redux retains
 workspace/acknowledged integration context, and React retains explicit local choices.
 See [model choices](session-interaction.md#model-choices-and-authentication-presentation-t1727)
 for lifetime, invalidation and the separation from live-worker/readiness authority.
