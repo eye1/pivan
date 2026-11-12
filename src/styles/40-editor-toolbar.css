@@ -365,7 +365,8 @@ button.harness-divergence-indicator--repair:focus-visible {
   min-width: 0;
 }
 
-.memory-metric--frontend {
+.memory-metric--frontend,
+.memory-metric--cli {
   border-left: 1px solid var(--border-strong);
   padding-left: 14px;
 }
