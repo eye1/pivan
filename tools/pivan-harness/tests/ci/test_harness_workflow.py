@@ -229,7 +229,10 @@ def test_push_ci_uses_linux_only_non_coverage_guardrails():
     assert "Rust Tests" in text
     assert "runs-on: ubuntu-latest" in text
     helper = (ROOT / "scripts/prepare_ci_linux_deps.py").read_text()
-    assert "bash scripts/prepare-ci-linux-deps.sh" in text
+    provisioner = (ROOT / "scripts/prepare-ci-linux-deps.sh").read_text()
+    assert "--preserve-env=CI,GITHUB_ACTIONS,RUNNER_TRACKING_ID" in provisioner
+    assert "python3 scripts/rust_ci_setup.py start" in text
+    assert "bash scripts/prepare-ci-linux-deps.sh" not in text
     assert "libwebkit2gtk-4.1-dev" in helper
     assert "libasound2-dev" in helper
     assert "npm run -s format:rust" in text
@@ -271,10 +274,21 @@ def test_push_ci_bounds_every_job_and_preserves_rust_setup():
         static = entry.startswith("rust-format-backend-guardrails\n")
         assert f"            timeout: {10 if static else 30}\n" in entry
         assert f"            native-deps: {'false' if static else 'true'}\n" in entry
-    dependency = rust.split("      - name: Install Linux Rust/Tauri system dependencies\n", 1)[1].split("      - uses:", 1)[0]
-    assert "if: ${{ matrix.native-deps }}" in dependency
-    assert "timeout-minutes: 7" in dependency
-    assert "run: bash scripts/prepare-ci-linux-deps.sh" in dependency
+    launch = rust.split("      - name: Start Linux Rust/Tauri system dependency setup\n", 1)[1].split("      - uses:", 1)[0]
+    assert "if: ${{ matrix.native-deps }}" in launch
+    assert "timeout-minutes: 1" in launch
+    assert "run: python3 scripts/rust_ci_setup.py start" in launch
+    join = rust.split("      - name: Join Linux Rust/Tauri system dependency setup\n", 1)[1].split("      - name:", 1)[0]
+    assert "if: ${{ success() && matrix.native-deps }}" in join
+    assert "timeout-minutes: 7" in join
+    assert "run: python3 scripts/rust_ci_setup.py join" in join
+    settle = rust.split("      - name: Settle Linux Rust/Tauri system dependency setup\n", 1)[1].split("      - name:", 1)[0]
+    assert "if: ${{ always() && matrix.native-deps }}" in settle
+    assert "timeout-minutes: 1" in settle
+    assert "run: python3 scripts/rust_ci_setup.py settle" in settle
+    assert rust.index("run: python3 scripts/rust_ci_setup.py start") < rust.index("actions-rust-lang/setup-rust-toolchain@v1")
+    assert rust.index("actions-rust-lang/setup-rust-toolchain@v1") < rust.index("run: python3 scripts/rust_ci_setup.py join")
+    assert rust.index("run: python3 scripts/rust_ci_setup.py join") < rust.index("      - name: Run Rust check")
     assert "uses: actions-rust-lang/setup-rust-toolchain@v1\n        timeout-minutes: 5\n" in rust
     assert "sudo apt-get" not in text
     assert "continue-on-error" not in text
@@ -290,6 +304,7 @@ def test_dependency_helper_paths_remain_conservatively_classified():
     from scripts.ci_path_classifier import classify_paths
     module = load_applicability_module()
     for path in ("scripts/prepare-ci-linux-deps.sh", "scripts/prepare_ci_linux_deps.py",
+                 "scripts/rust_ci_setup.py", "scripts/tests/test_rust_ci_setup.py",
                  "scripts/tests/test_prepare_ci_linux_deps.py"):
         hosted = classify_paths([path])
         assert hosted.node_ci and hosted.rust_ci and hosted.harness_ci

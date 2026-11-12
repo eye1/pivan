@@ -274,7 +274,21 @@ Routine push jobs have explicit budgets: classification/scaffold/fragments 5 min
 Node/harness test batches 20 minutes, status-only harness gate 5 minutes,
 Rust Format / Backend Guardrails 10 minutes, and Rust
 clippy/build/tests 30 minutes. Compile jobs retain cold-cache headroom; these are
-per-job caps, not a workflow-wide cap. Rust setup has a 5-minute step backstop.
+per-job caps, not a workflow-wide cap. Rust toolchain/cache setup has a 5-minute step backstop. Native-dependency Rust
+matrix members start the unchanged Linux package provisioner before the Rust toolchain
+and cache action, then join its invocation-local result before any build, Clippy or
+test command. The coordinator is limited to `RUNNER_TEMP`, preserves runner tracking
+through the existing sudo environment allowlist, masks its per-invocation handoff token
+before exporting it to later action steps, verifies its private handoff and owned
+supervisor, includes setup elapsed time in the original 360-second deadline,
+and explicitly settles the provisioner on action failure/cancellation. Only the
+package provisioner's actual reaped zero exit and successful Rust action admit Cargo;
+missing/foreign state, a lost supervisor/result or either failure refuses. Format / backend
+guardrails remain outside native provisioning. Setup logs report launch, elapsed,
+completion and bounded diagnostics; compare candidate launch-to-join with the complete
+sequential setup interval, including cache restore, overlap and settlement. The two
+setup owners remain separate and current hosted Linux evidence is required to establish
+real provisioning and useful savings; a fixture alone is not that proof.
 Format/backend guardrails use rustfmt and Cargo metadata/tree (no native compilation),
 so they do not provision GTK/WebKit development packages.
 
