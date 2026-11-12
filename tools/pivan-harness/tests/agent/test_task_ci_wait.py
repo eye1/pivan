@@ -57,6 +57,82 @@ def test_ready_first_observation_and_progressing_reinvocation(monkeypatch):
     assert result["outcome"] == "ready" and result["elapsedSeconds"] == 30
 
 
+@pytest.mark.parametrize("shape", ["detail", "job", "rebind"])
+@pytest.mark.parametrize("later", ["success", "pending", "persistent", "new-attempt"])
+def test_actual_evaluator_transition_reobservation(shape, later):
+    provider = Provider(workflow=True)
+    provider.set_required("in_progress", None)
+    clock = Clock()
+    observations = 0
+    list_reads = 0
+
+    def transform(endpoint, raw):
+        nonlocal list_reads
+        if "/check-runs?" in endpoint:
+            list_reads += 1
+        drifting = observations == 1 or later == "persistent"
+        if drifting and shape == "detail" and endpoint.endswith("/check-runs/50"):
+            raw.update(status="completed", conclusion="success")
+        if drifting and shape == "job" and "/attempts/2/jobs?" in endpoint:
+            raw["jobs"][0].update(status="completed", conclusion="success")
+        if drifting and shape == "rebind" and "/check-runs?" in endpoint and list_reads % 2 == 0:
+            raw["check_runs"][0].update(status="completed", conclusion="success")
+        return raw
+
+    provider.transform = transform
+    class Fake:
+        error = None
+        def __init__(self, *_): pass
+        def query(self, args):
+            nonlocal observations
+            if args[0] == "pr":
+                return dict(PR)
+            if args[1].endswith("/pulls/42") and list_reads % 2 == 0:
+                observations += 1
+                if observations > 1 and later == "success":
+                    provider.set_required("completed", "success")
+                if observations > 1 and later == "new-attempt":
+                    provider.run["run_attempt"] = 3
+                    provider.jobs[0]["run_attempt"] = 3
+            return provider.query(args)
+    from types import SimpleNamespace
+    setup = SimpleNamespace(record=provider.setup(), recheck=lambda: None)
+    result = waiter.wait("example/fixture", 42, HEAD, "main", max_seconds=3, interval=1,
+                         clock=clock, pause=clock.pause, provider_factory=Fake, setup=setup)
+    assert result["resultTransitionHistory"], result
+    if later == "success":
+        assert result["outcome"] == "ready" and result["observations"] == 2, result
+    elif later == "pending":
+        assert result["outcome"] == "pending-timeout" and result["finalObservation"], result
+    else:
+        assert result["outcome"] == "unknown-scope", result
+        if later == "persistent":
+            assert result["finalObservation"], result
+
+
+def test_cancellation_after_verified_drift_retains_original_evidence():
+    provider = Provider(workflow=True)
+    provider.set_required("in_progress", None)
+    def transform(endpoint, raw):
+        if endpoint.endswith("/check-runs/50"):
+            raw.update(status="completed", conclusion="success")
+        return raw
+    provider.transform = transform
+    class Fake:
+        error = None
+        def __init__(self, *_): pass
+        def query(self, args):
+            return dict(PR) if args[0] == "pr" else provider.query(args)
+    def cancel_pause(_):
+        raise waiter.Cancelled()
+    from types import SimpleNamespace
+    setup = SimpleNamespace(record=provider.setup(), recheck=lambda: None)
+    result = waiter.wait("example/fixture", 42, HEAD, "main", pause=cancel_pause,
+                         provider_factory=Fake, setup=setup)
+    assert result["outcome"] == "cancelled" and result["resultTransitionHistory"], result
+    assert result["observations"] == 1
+
+
 def test_normal_observation_budget_cannot_consume_reserved_final_read(monkeypatch):
     clock = Clock()
     class Fake:
@@ -219,6 +295,73 @@ def test_actual_public_cli_ready_zero_effect_and_argument_routing(cli):
     calls = (root / "calls").read_text().splitlines()
     assert all(call.startswith(("pr view ", "api repos/")) for call in calls)
     assert not any("/git/" in call for call in calls)
+
+
+@pytest.mark.parametrize("shape", ["detail", "job"])
+@pytest.mark.parametrize("case", ["recover", "identity", "failure", "persistent"])
+def test_public_cli_actions_transition_recovers_without_mutation(cli, shape, case):
+    command, _, env, root = cli
+    provider = Provider(workflow=True)
+    provider.set_required("in_progress", None)
+    from saved_ci_fixtures import catalog
+    workspace = root / "workspace"
+    (workspace / "epics/E0005-fixture/repos.md").write_text(catalog(provider.setup()))
+    subprocess.run(["git", "-C", str(workspace), "commit", "-am", "Actions fixture setup"], check=True, capture_output=True)
+    fixtures = root / "actions.json"
+    endpoints = [f"pulls/42", f"commits/{HEAD}/check-runs?filter=latest&per_page=100&page=1",
+                 f"commits/{HEAD}/statuses?per_page=100&page=1", "check-runs/50",
+                 "actions/runs/20", "actions/workflows/30",
+                 f"actions/workflows/30/runs?head_sha={HEAD}&branch=feature&event=push&per_page=100&page=1",
+                 "actions/runs/20/attempts/2/jobs?per_page=100&page=1"]
+    data = {endpoint: provider.query(["api", "repos/example/fixture/" + endpoint]) for endpoint in endpoints}
+    fixtures.write_text(json.dumps(data))
+    gh = root / "bin/gh"
+    gh.write_text("#!" + sys.executable + "\n" + '''import json, os, pathlib, sys
+args = sys.argv[1:]
+with open(os.environ["CALLS"], "a") as log: log.write(" ".join(args) + "\\n")
+if args[:2] == ["pr", "view"]:
+    print((pathlib.Path(os.environ["PROVIDER_FIXTURES"]) / "pr.json").read_text())
+    sys.exit(0)
+if args[0] != "api" or not args[1].startswith("repos/example/fixture/"):
+    sys.exit(97)
+endpoint = args[1].removeprefix("repos/example/fixture/")
+data = json.loads(pathlib.Path(os.environ["ACTIONS_FIXTURES"]).read_text())
+if endpoint not in data: sys.exit(97)
+countfile = pathlib.Path(os.environ["ACTIONS_COUNT"])
+count = int(countfile.read_text()) if countfile.exists() else 0
+if "/check-runs?" in endpoint:
+    count += 1
+    countfile.write_text(str(count))
+value = data[endpoint]
+if count >= 3 and os.environ["CASE"] != "persistent":
+    if "/check-runs?" in endpoint: value["check_runs"][0].update(status="completed", conclusion="success")
+    if endpoint == "check-runs/50": value.update(status="completed", conclusion="success")
+    if "/jobs?" in endpoint: value["jobs"][0].update(status="completed", conclusion="success")
+elif os.environ["SHAPE"] == "detail" and endpoint == "check-runs/50":
+    value.update(status="completed", conclusion="success")
+elif os.environ["SHAPE"] == "job" and "/jobs?" in endpoint:
+    value["jobs"][0].update(status="completed", conclusion="success")
+if os.environ["CASE"] == "identity" and endpoint == "check-runs/50":
+    value["check_suite"]["id"] = 41
+if os.environ["CASE"] == "failure" and "/jobs?" in endpoint:
+    value["jobs"][0].update(status="completed", conclusion="failure")
+print(json.dumps(value))
+''')
+    gh.chmod(0o755)
+    result = subprocess.run([*command, "--max-seconds", "8" if case == "persistent" else "15", "--interval-seconds", "1"],
+                            env={**env, "ACTIONS_FIXTURES": str(fixtures), "ACTIONS_COUNT": str(root / "count"), "SHAPE": shape, "CASE": case},
+                            capture_output=True, text=True, timeout=20)
+    report = json.loads(result.stdout)
+    if case == "recover":
+        assert result.returncode == 0 and report["outcome"] == "ready", report
+        assert report["observations"] == 2 and report["resultTransitionHistory"], report
+    elif case == "persistent":
+        assert report["outcome"] == "unknown-scope" and report["finalObservation"], report
+        assert report["resultTransitionHistory"], report
+    else:
+        assert report["outcome"] == ("failed" if case == "failure" else "unknown-scope"), report
+        assert report["observations"] == 1, report
+    assert all(line.startswith(("pr view ", "api repos/")) for line in (root / "calls").read_text().splitlines())
 
 
 def test_actual_process_pending_deadline_final_observation_and_useful_reinvocation(cli):

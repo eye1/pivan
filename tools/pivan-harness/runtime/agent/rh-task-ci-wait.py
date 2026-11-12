@@ -102,6 +102,8 @@ def wait(repository, number, head, base, *, max_seconds=300, interval=30,
     result = {"repository": repository, "pr": number, "head": head, "base": base,
               "maxSeconds": max_seconds, "observations": 0, "finalObservation": False}
     evidence = None
+    binding = None
+    transitions = []
     try:
         while True:
             final = clock() >= final_at
@@ -129,18 +131,30 @@ def wait(repository, number, head, base, *, max_seconds=300, interval=30,
             result["finalObservation"] = final
             result["checks"] = observed
             state = observed["state"]
+            if provider.error and state != "failed":
+                result.update(outcome="provider-error", reason=provider.error)
+                break
+            rebindable = state in {"pending", "success"} or observed.get("reobserveEligible")
+            if binding is not None and rebindable and observed.get("identityBinding") != binding:
+                result.update(outcome="unknown-scope", reason="required check identity changed or could not be rebound after result transition")
+                break
+            if observed.get("reobserveEligible"):
+                binding = observed["identityBinding"]
+                if observed.get("resultTransitionsTruncated"):
+                    result["transitionHistoryTruncated"] = True
+                if len(transitions) < 8:
+                    transitions.append(observed["resultTransitions"])
+                else:
+                    result["transitionHistoryTruncated"] = True
             if progress:
                 progress(f"CI {state}; elapsed={clock() - start:.1f}s; {observed['reason']}"[:1200])
             if state == "failed":
                 result.update(outcome="failed", reason=observed["reason"])
                 break
-            if provider.error:
-                result.update(outcome="provider-error", reason=provider.error)
-                break
             if state == "success":
                 result.update(outcome="ready", reason=observed["reason"])
                 break
-            if state == "unknown":
+            if state == "unknown" and (not observed.get("reobserveEligible") or final):
                 result.update(outcome="unknown-scope", reason=observed["reason"])
                 break
             if final:
@@ -158,6 +172,8 @@ def wait(repository, number, head, base, *, max_seconds=300, interval=30,
                       reason=str(exc), incompleteObservation=True)
     except (Cancelled, KeyboardInterrupt):
         result.update(outcome="cancelled", reason="Observation cancelled; no merge, handoff or lifecycle effect")
+    if transitions:
+        result["resultTransitionHistory"] = transitions
     if evidence:
         result["checks"] = evidence
     result["elapsedSeconds"] = round(clock() - start, 3)
