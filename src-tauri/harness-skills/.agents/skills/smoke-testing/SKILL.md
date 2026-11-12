@@ -106,6 +106,22 @@ Source, materialized resources, development app, packaged artifact and installed
 are different observations. Instruction availability/rendering proves neither future
 model compliance nor installed adoption. Completion does not change adverse facts.
 
+### Recording screenshot evidence
+
+Save automatic screenshots in task scratch `evidence/screenshots/` (resolve with
+`pivan-harness task-scratch path <task> --category evidence --create`), never as tracked
+Git assets or uploads. After inspecting the image, record it:
+
+```bash
+pivan-harness pr-smoke-assets --source-worktree "$PIVAN_SOURCE_WORKTREE" --task <TNNNN> \
+  --task-path "$PIVAN_TASK_PATH" --label "<scenario>" --screenshot <absolute-path> \
+  --analysis "<what you actually saw and why it passes or fails>"
+```
+
+Copy its `Local smoke evidence: {...}` line into task state and the PR text
+(`gh pr edit --body-file` or `gh pr comment --body-file`). Images are local and temporary;
+the text record is the durable evidence. Old GitHub-hosted screenshot links stay as they are.
+
 ## Diagnose without changing the claim
 
 Preserve the original command/scenario, tested inputs, logs and relevant inspected

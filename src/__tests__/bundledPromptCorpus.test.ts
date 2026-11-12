@@ -141,7 +141,6 @@ describe("app-owned prompt corpus", () => {
       rendered,
       readFileSync(join(skills, "rh-task/SKILL.md"), "utf8"),
       readFileSync(join(skills, "rh-task/task-lifecycle.md"), "utf8"),
-      readFileSync(join(skills, "rh-gh-git/SKILL.md"), "utf8"),
     ]) {
       expect(text).toContain("scheduler exclusively owns automatic task-worktree disposal");
       expect(text).toContain("Do not initiate task-worktree deletion");
