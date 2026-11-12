@@ -206,7 +206,19 @@ class SnapshotLifecycle(unittest.TestCase):
         backend = SnapshotSafari(root, fail)
         capture = Capture(backend, root / "run", Limits(), mode="snapshot")
         backend.capture = capture
-        return backend, capture, capture.run()
+        with mock.patch("web_inspector.controller.shutil.disk_usage", return_value=mock.Mock(free=10**12)):
+            result = capture.run()
+        return backend, capture, result
+
+    def test_disk_reserve_guard_rejects_low_space(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        root = Path(temporary.name).resolve()
+        backend = SnapshotSafari(root)
+        capture = Capture(backend, root / "run", Limits(), mode="snapshot")
+        with mock.patch("web_inspector.controller.shutil.disk_usage", return_value=mock.Mock(free=0)):
+            with self.assertRaisesRegex(CaptureError, "disk-reserve-exceeded"):
+                capture.guard()
 
     def test_one_camera_export_zero_full_checkpoints_default_cleanup(self):
         backend, capture, result = self.run_capture()
