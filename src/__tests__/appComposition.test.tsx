@@ -81,6 +81,9 @@ it("connects the actual shell, settings and lifecycle without replacing feature 
           refreshOpportunity: 0,
           outcome: null,
         };
+      case "get_claude_code_subscription":
+        expect(args).toBeUndefined();
+        return { enabled: false, revision: 0, presence: "present", reason: null };
       case "get_task_cleanup_preferences":
         expect(args).toBeUndefined();
         return {

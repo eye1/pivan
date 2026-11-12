@@ -83,6 +83,7 @@ export const PiSessionOverridesFieldset = forwardRef<
 
       if (modelsResult.status === "fulfilled") {
         setModels(modelsResult.value?.models ?? []);
+        if (modelsResult.value?.claudeCodeError) warnings.push(modelsResult.value.claudeCodeError);
       } else {
         setModels([]);
         warnings.push(

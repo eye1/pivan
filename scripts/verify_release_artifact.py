@@ -98,6 +98,8 @@ def verify_payload(expanded: Path, version: str, scripts_root: Path) -> Path:
                  "node_modules/tree-sitter-bash/tree-sitter-bash.wasm"):
         resource(pi, path)
 
+    verify_claude_code_resource(pi)
+
     expected = {path.name for path in scripts_root.iterdir()}
     archived = expanded / "Scripts"
     require(archived.is_dir() and not archived.is_symlink(), "missing/unsafe archived Scripts directory")
@@ -112,6 +114,22 @@ def verify_payload(expanded: Path, version: str, scripts_root: Path) -> Path:
         require(actual.stat().st_mode & 0o111 == generated.stat().st_mode & 0o111,
                 f"archived script executable mode mismatch: {name}")
     return app
+
+
+def verify_claude_code_resource(pi: Path) -> None:
+    manifest = json.loads(resource(pi, "claude-code-resource.json").read_text())
+    require(manifest["package"] == "@earendil-works/pi-claude-code" and
+            manifest["version"] == "0.1.0" and manifest["license"] == "MIT" and
+            manifest["entry"] == "src/index.ts", "unexpected Claude Code resource identity")
+    declared = json.loads(resource(pi, "package.json").read_text())["dependencies"]
+    require(declared[manifest["package"]] == manifest["source"], "Claude Code source pin mismatch")
+    package = pi / "node_modules" / manifest["package"]
+    hashes = manifest["sha256"]
+    require(all(name in hashes for name in ("package.json", "LICENSE", "src/index.ts", "src/inert-mcp.mjs")),
+            "incomplete Claude Code inventory")
+    for name, expected_hash in hashes.items():
+        require(digest(resource(package, name)) == expected_hash,
+                f"Claude Code resource digest mismatch: {name}")
 
 
 def verify_signature(app: Path, output: Path, authority: str, fingerprint: str) -> str:

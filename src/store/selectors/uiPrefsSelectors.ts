@@ -4,6 +4,7 @@ import type { RootState } from "../store";
 import type { WorkspaceSummary } from "../../types";
 import { autoSyncEnvironmentAllowed } from "../../shared/workspaceAutoSync";
 
+export const selectClaudeCodeSubscription = (s: RootState) => s.uiPrefs.claudeCode;
 export const selectCleanupPreferences = (s: RootState) => s.uiPrefs.cleanup;
 export const selectWorkspaceAutoSync = (s: RootState) => s.uiPrefs.workspaceAutoSync;
 export function selectWorkspaceAutoSyncRequest(s: RootState) {

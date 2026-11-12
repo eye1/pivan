@@ -1,0 +1,43 @@
+.claude-code-settings p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.claude-code-settings > button {
+  align-self: flex-start;
+  width: auto;
+}
+
+.claude-code-settings summary {
+  cursor: pointer;
+  font-size: 12px;
+  list-style: none;
+}
+
+.claude-code-settings summary::-webkit-details-marker {
+  display: none;
+}
+
+.claude-code-settings summary::before {
+  content: "▸ ";
+}
+
+.claude-code-settings details[open] > summary::before {
+  content: "▾ ";
+}
+
+/* Explicitly honor closed details in self-DOM captures as well as WebKit. */
+.claude-code-settings details:not([open]) > :not(summary) {
+  display: none;
+}
+
+.claude-code-settings details p,
+.claude-code-settings h4 {
+  margin: 8px 0 0;
+}
+
+.claude-code-settings a {
+  color: var(--accent-strong);
+}

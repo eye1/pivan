@@ -4,6 +4,14 @@
 
 Read this introduction and Unsupported runtime paths for integration work, then select the matching source sections through the [quickstart](pivan-overview.md#behavior-routes-and-code-evidence). Watcher/native-sync work does not require publication receipts, successor or receipt-fixture smoke details unless those behaviors are touched. Pi RPC work includes error/settlement and conformance subsections; publication/handoff work includes its consent and replay rules. Cross-cutting/uncertain ownership expands conservatively to the full relevant contract. Removed HTTP event names are historical reference only. Current source/tests prove implemented mappings, never permission to change intent or opt-in boundaries.
 
+The optional [Claude Code subscription integration](claude-code-subscription.md)
+(T1716) runs as a pinned provider **inside Pi**, loaded only for enabled future
+processes. The official CLI is model transport/auth, not a GUI event source or tool
+executor. Its upstream loopback relay does not restore any unsupported path below.
+Default Off, explicit resources, Pi-owned tools/settlement and no-background-generation
+boundaries remain. Subscription access and current billing require real-service proof,
+not catalog size or fixture success.
+
 Pivan has three native, supported runtime data sources:
 
 | Source                | Transport                                                                                                       | Purpose                                                                                                                                                                                 |

@@ -1,0 +1,41 @@
+# Experimental Claude Code subscription integration
+
+Pivan bundles the [Pi maintainers' extension](https://github.com/earendil-works/pi-claude-code), pinned to commit `d5b5e04c314d3452d357174d16d10dda34daa2d2` (package `@earendil-works/pi-claude-code` 0.1.0, MIT). It is **Off by default**. No runtime package installation or arbitrary extension discovery is enabled. Pi 1.5.0 remains the host.
+
+## Enable and apply
+
+In **App Settings → Claude Code · Experimental**, enable the integration after installing the official Claude Code CLI separately. Pivan makes one passive executable-presence observation per native app startup, without executing the CLI, evaluating shell profiles or checking login. Missing/unknown presence prevents enabling; **Recheck** is available only while unavailable. Opening Settings, saving the toggle and launching a session do not repeat that observation. A positive observation is cached for this app run, not proof the executable still exists, is trusted, is authenticated or has subscription access.
+
+The choice is app-wide and persists across workspace changes/native restarts in Pivan's app-support `claude-code-subscription.json`. Confirmed saves are revision-checked and atomic. Read/save errors are visible, not successful Off defaults. Saved On remains visible and can be turned Off when the CLI is missing. Malformed/inaccessible storage must be repaired before it can be saved.
+
+Changes affect **future Pi processes**, including newly launched Resume. They do not hot-load/unload existing processes, stop turns, select a model or change model/thinking defaults. Existing processes can retain the provider after turning Off. No task/session is started by the setting.
+
+Sign in separately with `claude auth login`; inspect status with `claude auth status`. Installed but signed-out permits enabling, but not authenticated model availability. The provider appears through existing model pickers only when Pi verifies availability. Login/logout remain CLI-owned; Pivan's auth display directs you to the CLI instead of copying credentials. `PI_CLAUDE_CODE_COMMAND` may name the executable, including an explicit path with spaces; passive presence uses inherited PATH plus known installation locations, without shell evaluation. Actual upstream auth/request resolution remains independent.
+
+Unavailable Claude Code defaults and saved Resume models produce explicit errors rather than allowing a Pivan-selected fallback to an API-billed provider. Choose another model deliberately when needed. Existing unrelated-provider behavior is unchanged; a failed Claude Code catalog does not remove unrelated model choices.
+
+## Privacy, quota and limitations
+
+While enabled, upstream automatic discovery may contact Claude Code's feature-flag/catalog services and send usage telemetry. It sends no conversation or generation request. Pivan's pre-launch adapter refreshes **only this provider**, leaving unrelated metadata/auth offline/non-refreshing and honoring explicit `PI_OFFLINE`. It loads only the pinned resource, never user/workspace extension lists. Settings reads/Recheck/toggle do not trigger discovery or authentication.
+
+Upstream preserves inherited `DISABLE_TELEMETRY`, `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`, `DO_NOT_TRACK` and `DISABLE_GROWTHBOOK`. Nonempty values for the first two include `0` and `false`; opt-outs can reduce the catalog and are never cleared to restore models. Conversation workers disable nonessential traffic/telemetry. Updates, marketplace installation, feedback uploads and error reporting remain disabled upstream.
+
+Usage consumes the CLI account's quota/rate limits, not unlimited or separate access. Upstream rejects usage credits by default. Only the explicit environment opt-in `PI_CLAUDE_CODE_ALLOW_USAGE_CREDITS` permits them; Pivan never sets it or adds a paid-credit control. A rejection after a response **cannot guarantee no charge already occurred**. Provider refusal and billing rules remain authoritative.
+
+Pi continues to own conversation history, tools, approvals and compaction. The upstream loopback-only relay and inert tool inventory do not give Claude Code a second tool executor. Authentication/backend-conflict refusals, child-only API-key stripping and cancellation remain upstream-owned. No credential files are copied, migrated or logged. This model-transport relay is not the removed Claude GUI/HTTP event-ingestion bridge.
+
+Branches, earlier-message edits and setting/tool changes may require full-history replay, adding latency/quota. Complex tool schemas may be simplified. Disabling affects only subsequent processes, not existing workers/relay resources. Upstream/Pi own shutdown and cancellation. Experimental support is not Anthropic endorsement or guaranteed present/future access, billing or availability.
+
+## Warning
+
+The following historical warning is preserved at the operator's request; it is not an independently verified current billing-policy claim.
+
+> The future of this extension is uncertain. Right now it works by running Pi's requests through the official Claude Code CLI in non-interactive mode (claude -p), and that usage counts against your normal Claude subscription limits. In May 2026 Anthropic [announced](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan) that claude -p, Agent SDK, and third-party usage would move to a separate, smaller "Agent SDK credit" billed at API rates. Anthropic has since put that change on hold and says it will give advance notice before any future change.
+>
+> Until then the extension keeps working as described here, but that could change at any time. If Anthropic changes how claude -p usage is billed, this extension may cost more, stop drawing from your subscription, or stop working altogether. See Zed's [write-up](https://zed.dev/blog/anthropic-subscription-changes) for more background.
+
+## Maintainer validation
+
+Build preparation consumes the nested committed lock and checks the complete runtime-module/license digest inventory in `src-tauri/bundled-pi-cli/claude-code-resource.json`, including warm/alias paths. Artifact verification checks that same packaged inventory. The upstream transport is not forked.
+
+`node scripts/smoke-claude-code-subscription.mjs <fresh-task-scratch-child>` exercises the actual bundled extension and exact Pi RPC host with isolated synthetic CLI/auth/catalog/tool/abort/recovery/Resume inputs. It makes no real provider requests and is not subscription, billing, installed-app or real-service proof. Upstream's exact-pin relay/privacy/billing tests and affected native/UI suites complement it. Actual app smoke uses the [disposable identity-bound recipe](dev-bridge.md#disposable-development-smoke-recommended-for-task-fixtures), without provider workers. Real-service proof requires legitimately available existing CLI authentication; never install, log in, copy credentials or opt into paid credits automatically.

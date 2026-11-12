@@ -45,6 +45,26 @@ try {
 JS
 }
 
+claude_code_assets_ready() {
+  node --input-type=module - "$BUNDLE_DIR" <<'JS'
+import { readFileSync, realpathSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { join, sep } from 'node:path';
+const bundle = process.argv[2];
+const manifest = JSON.parse(readFileSync(join(bundle, 'claude-code-resource.json')));
+const declared = JSON.parse(readFileSync(join(bundle, 'package.json'))).dependencies;
+if (declared[manifest.package] !== manifest.source) throw new Error('Claude Code source pin mismatch');
+const root = realpathSync(join(bundle, 'node_modules', manifest.package));
+for (const [relative, expected] of Object.entries(manifest.sha256)) {
+  const path = realpathSync(join(root, relative));
+  if (!path.startsWith(root + sep)) throw new Error('Claude Code resource escapes package');
+  if (createHash('sha256').update(readFileSync(path)).digest('hex') !== expected) {
+    throw new Error(`Claude Code resource mismatch: ${relative}`);
+  }
+}
+JS
+}
+
 needs_install=0
 if [ ! -f "$PACKAGE_LOCK" ] || [ ! -f "$CLI_ENTRY" ]; then
   needs_install=1
@@ -55,7 +75,7 @@ else
   fi
 fi
 
-if [ "$needs_install" -eq 0 ] && ! parser_assets_ready >/dev/null 2>&1; then
+if [ "$needs_install" -eq 0 ] && ! { parser_assets_ready && claude_code_assets_ready; } >/dev/null 2>&1; then
   needs_install=1
 fi
 
@@ -87,4 +107,5 @@ if [ "$actual_version" != "$EXPECTED_VERSION" ]; then
 fi
 
 parser_assets_ready
-echo "Bundled Pi CLI ready: $actual_version; boundary WASM parser verified"
+claude_code_assets_ready
+echo "Bundled Pi CLI ready: $actual_version; boundary WASM parser and pinned Claude Code inventory verified"

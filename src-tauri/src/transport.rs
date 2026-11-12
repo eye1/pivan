@@ -1062,6 +1062,34 @@ pub(crate) fn stop_remote_ci_monitor_scheduler(
 }
 
 #[tauri::command]
+pub(crate) async fn get_claude_code_subscription(
+) -> Result<crate::claude_code_subscription::Snapshot, String> {
+    tauri::async_runtime::spawn_blocking(crate::claude_code_subscription::get)
+        .await
+        .map_err(|_| "Claude Code settings read interrupted")?
+}
+
+#[tauri::command]
+pub(crate) async fn save_claude_code_subscription(
+    enabled: bool,
+    expected_revision: u64,
+) -> Result<crate::claude_code_subscription::Snapshot, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::claude_code_subscription::save(enabled, expected_revision)
+    })
+    .await
+    .map_err(|_| "Claude Code settings save interrupted")?
+}
+
+#[tauri::command]
+pub(crate) async fn recheck_claude_code_subscription(
+) -> Result<crate::claude_code_subscription::Snapshot, String> {
+    tauri::async_runtime::spawn_blocking(crate::claude_code_subscription::recheck)
+        .await
+        .map_err(|_| "Claude Code presence check interrupted")?
+}
+
+#[tauri::command]
 pub(crate) async fn get_task_cleanup_preferences(
 ) -> Result<crate::task_cleanup_preferences::Preference, String> {
     tauri::async_runtime::spawn_blocking(crate::task_cleanup_preferences::get)

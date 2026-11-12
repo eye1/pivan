@@ -140,6 +140,14 @@ with the dev safety gate. Async native get/set is not a reducer/localStorage wri
 Request identities reject late results; switching roots cannot reuse another root's
 choice. Settings, watcher and explicit Pi effects consume this same projection.
 
+T1716's Claude Code enable choice has one app-wide native-persisted value and one
+`uiPrefs.claudeCode` acknowledgment/request/operation/error projection. It is not
+browser-persisted or workspace-scoped. Passive Settings reads return the native
+lifetime's startup presence observation, not a new CLI/auth/catalog probe. Explicit
+unavailable-only Recheck and confirmed revision-checked saves use typed thunk IO;
+late replies cannot retire newer requests. Failed saves preserve the acknowledgment,
+not phantom success. Toggle changes never express model/session/task UI intent.
+
 T1569 cleanup expiration has one installation-wide `uiPrefs.cleanup` acknowledged
 native policy/revision and request/operation/error projection. It is not browser-persisted
 or scoped to the selected workspace. Typed service/thunk IO owns read/save; request

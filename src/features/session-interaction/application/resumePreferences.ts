@@ -25,7 +25,21 @@ export async function restoreResumePreferences(
     saved?.model &&
     state.model?.provider === saved.model.provider &&
     state.model.id === saved.model.id;
-  if (!restoredModel && defaults.model) {
+  if (!restoredModel && saved?.model?.provider === "claude-code") {
+    if (!(await ports.setModel(saved.model))) {
+      throw new Error(
+        "Saved Claude Code model is unavailable. Enable the integration and verify CLI login, or explicitly choose another model. No fallback provider was selected by Pivan.",
+      );
+    }
+    if (!isCurrent()) return;
+    state = await ports.state();
+    if (!isCurrent()) return;
+    if (state.model?.provider !== saved.model.provider || state.model.id !== saved.model.id) {
+      throw new Error(
+        "Pi did not restore the saved Claude Code model; choose a model explicitly before continuing.",
+      );
+    }
+  } else if (!restoredModel && defaults.model) {
     await ports.setModel(defaults.model);
     if (!isCurrent()) return;
     state = await ports.state();

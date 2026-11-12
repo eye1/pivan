@@ -632,6 +632,7 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
             command_args.push(path.to_string());
         }
         command_args.extend(pi_rpc_command_args(&guard_path, &skill_package));
+        append_claude_code_extension(&mut command_args, crate::claude_code_subscription::enabled()?, resource_dir.as_deref())?;
 
         let repositories_root = pivan_repositories_root();
         let worktree_root = pivan_worktree_root();
@@ -893,6 +894,19 @@ fn pre_spawn_rejection(session_id: &str, message: String) -> String {
             "schemaVersion": 1, "sessionId": session_id, "message": message
         })
     )
+}
+
+fn append_claude_code_extension(
+    args: &mut Vec<String>,
+    enabled: bool,
+    resource_dir: Option<&Path>,
+) -> Result<(), String> {
+    if enabled {
+        let extension = pi_runtime::claude_code_extension(resource_dir)?;
+        args.push("--extension".into());
+        args.push(extension.to_string_lossy().into_owned());
+    }
+    Ok(())
 }
 
 fn pi_rpc_command_args(guard_path: &Path, skill_package: &Path) -> Vec<String> {
@@ -1685,7 +1699,53 @@ pub(crate) fn get_available_models_snapshot(
     };
     let _ = child.kill();
     let _ = child.wait();
-    parse_available_models_response(&line)
+    let mut snapshot = parse_available_models_response(&line)?;
+    if crate::claude_code_subscription::enabled()? {
+        let catalog = (|| -> Result<JsonValue, String> {
+            let extension = pi_runtime::claude_code_extension(resource_dir)?;
+            let node = crate::exec_env::resolved_path("node")
+                .ok_or("Node unavailable for Claude Code catalog")?;
+            let output = crate::diagnostic_probe::output(
+                Command::new(node)
+                    .args([
+                        "--input-type=module",
+                        "-e",
+                        include_str!("claude_code_catalog.mjs"),
+                        &pi_command.pi_path,
+                        &extension.to_string_lossy(),
+                    ])
+                    .env("PATH", crate::exec_env::startup_safe_augmented_path()),
+                Duration::from_secs(28),
+            )
+            .map_err(|_| {
+                "Claude Code catalog check failed or timed out; inspect CLI login and connection"
+            })?;
+            serde_json::from_str::<JsonValue>(&output)
+                .map_err(|_| "Invalid Claude Code catalog response".to_string())
+        })();
+        match catalog {
+            Ok(catalog) => {
+                if let (Some(models), Some(extra)) = (
+                    snapshot.get_mut("models").and_then(JsonValue::as_array_mut),
+                    catalog.get("models").and_then(JsonValue::as_array),
+                ) {
+                    models.extend(
+                        extra
+                            .iter()
+                            .filter(|model| {
+                                model.get("provider").and_then(JsonValue::as_str)
+                                    == Some("claude-code")
+                            })
+                            .cloned(),
+                    );
+                }
+                snapshot["claudeCodeError"] =
+                    catalog.get("error").cloned().unwrap_or(JsonValue::Null);
+            }
+            Err(error) => snapshot["claudeCodeError"] = JsonValue::String(error),
+        }
+    }
+    Ok(snapshot)
 }
 
 struct NativeInstallation<R: Runtime> {
@@ -2270,6 +2330,34 @@ mod tests {
                 "/pivan/skill package/pivan-skill-context.txt".to_string(),
             ]
         );
+    }
+
+    #[test]
+    fn claude_code_resource_is_explicit_future_process_only_and_keeps_guards() {
+        let _environment = crate::test_support::env_guard();
+        let dir = tempfile::tempdir().unwrap();
+        let _bundle = crate::test_support::EnvVarGuard::set("PIVAN_BUNDLED_PI_CLI_DIR", dir.path());
+        let original = pi_rpc_command_args(Path::new("/guard.ts"), Path::new("/skills"));
+        let mut off = original.clone();
+        append_claude_code_extension(&mut off, false, None).unwrap();
+        assert_eq!(off, original); // Disabled does not even resolve the extension.
+        assert!(append_claude_code_extension(&mut off, true, None).is_err());
+        let root = dir
+            .path()
+            .join("node_modules/@earendil-works/pi-claude-code");
+        fs::create_dir_all(root.join("src")).unwrap();
+        fs::write(root.join("src/index.ts"), "fixture").unwrap();
+        fs::write(root.join("LICENSE"), "MIT").unwrap();
+        let mut enabled = original.clone();
+        append_claude_code_extension(&mut enabled, true, None).unwrap();
+        assert_eq!(&enabled[..original.len()], &original);
+        assert_eq!(enabled[original.len()], "--extension");
+        assert_eq!(
+            enabled.last().unwrap(),
+            root.join("src/index.ts").to_str().unwrap()
+        );
+        assert!(enabled.iter().any(|arg| arg == "--no-extensions"));
+        assert_eq!(off, original); // Existing process arguments are not hot-mutated.
     }
 
     #[test]

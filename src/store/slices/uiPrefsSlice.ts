@@ -4,6 +4,7 @@ import { sessionRemoved, taskRemembered } from "./sessionsSlice";
 import type { SidebarView, WorkspaceSummary } from "../../types";
 import type { WorkspaceAutoSyncPreference } from "../../shared/workspaceAutoSync";
 import type { CleanupPreference } from "../../shared/taskCleanup";
+import type { ClaudeCodeSubscriptionSnapshot } from "../../shared/claudeCodeSubscription";
 import {
   DEFAULT_COCKPIT_DIFF_FILTERS,
   type CockpitDiffCategory,
@@ -91,6 +92,13 @@ function loadNewSessionEpic(): NewSessionEpicPreference | null {
 }
 
 interface UiPrefsState {
+  claudeCode: {
+    value: ClaudeCodeSubscriptionSnapshot | null;
+    requestId: string | null;
+    applying: boolean;
+    operation: "read" | "save" | "recheck" | null;
+    error: string | null;
+  };
   cleanup: {
     value: CleanupPreference | null;
     requestId: string | null;
@@ -198,6 +206,7 @@ function persistPref<T>(key: string, value: T) {
 }
 
 const initialState: UiPrefsState = {
+  claudeCode: { value: null, requestId: null, applying: false, operation: null, error: null },
   cleanup: { value: null, requestId: null, applying: false, operation: null, error: null },
   workspaceAutoSync: { root: null, value: null, requestId: null, applying: false, error: null },
   memoryIndicatorVisible: true,
@@ -250,6 +259,29 @@ export const uiPrefsSlice = createSlice({
     },
     appSettingsClosed(state) {
       state.appSettingsSection = null;
+    },
+    claudeCodeRequested(
+      state,
+      action: PayloadAction<{ requestId: string; operation: "read" | "save" | "recheck" }>,
+    ) {
+      state.claudeCode.requestId = action.payload.requestId;
+      state.claudeCode.operation = action.payload.operation;
+      state.claudeCode.applying = true;
+      state.claudeCode.error = null;
+    },
+    claudeCodeReceived(
+      state,
+      action: PayloadAction<{ requestId: string; value: ClaudeCodeSubscriptionSnapshot }>,
+    ) {
+      if (state.claudeCode.requestId !== action.payload.requestId) return;
+      state.claudeCode.value = action.payload.value;
+      state.claudeCode.applying = false;
+      state.claudeCode.error = null;
+    },
+    claudeCodeFailed(state, action: PayloadAction<{ requestId: string; error: string }>) {
+      if (state.claudeCode.requestId !== action.payload.requestId) return;
+      state.claudeCode.applying = false;
+      state.claudeCode.error = action.payload.error;
     },
     cleanupRequested(state, action: PayloadAction<{ requestId: string; saving: boolean }>) {
       state.cleanup.requestId = action.payload.requestId;
@@ -552,6 +584,9 @@ export const {
   memoryIndicatorVisibleSet,
   appSettingsOpened,
   appSettingsClosed,
+  claudeCodeRequested,
+  claudeCodeReceived,
+  claudeCodeFailed,
   cleanupRequested,
   cleanupReceived,
   cleanupFailed,
