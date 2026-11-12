@@ -278,6 +278,87 @@ def test_historical_marker_without_registration_is_not_adopted(workspace):
     assert snapshot(root) == before
 
 
+@pytest.mark.parametrize("evidence_seconds", [604800, 36000])
+def test_submitted_images_use_real_resolver_and_configured_evidence_expiry(workspace, evidence_seconds):
+    import base64
+    import hashlib
+    from pathlib import Path
+    import subprocess
+    import sys
+    from test_task_scratch import ROOT
+    from test_task_retention import git
+    from test_terminal_worktree_retention import close
+    from test_rh_kanban_remote_ci import canonical
+    from task_cleanup_configuration import Policy
+
+    root, first, scratch = workspace
+    scratch.chmod(0o700)
+    (root / "README.md").write_text("# Disposable workspace\n")
+    (root / "AGENTS.md").write_text("# Disposable guidance\n")
+    (root / ".agents/skills").mkdir(parents=True)
+    (root / ".gitignore").write_text("/tmp/\n/artifacts/\n")
+    second = first.parent / "T0002-second"
+    second.mkdir()
+    tasks = [first, second]
+    png = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aD1sAAAAASUVORK5CYII=")
+    staging = root / "session-staging.png"
+    staging.write_bytes(png)
+    artifact = root / "artifacts/E0005/T0001/input-images/historical.png"
+    artifact.parent.mkdir(parents=True)
+    artifact.write_bytes(b"historical artifact sentinel")
+    destinations = []
+    cli = ROOT / "tools/pivan-harness/cli.py"
+    for task in tasks:
+        (task / "checklist.md").write_text("## Status: 🟡 In progress\n")
+        # Intentionally wrong inherited context must not redirect explicit resolution.
+        env = {**os.environ, "PIVAN_TASK_PATH": str(first), "PIVAN_TASK_SCRATCH": str(scratch)}
+        result = subprocess.run([sys.executable, str(cli), "--workspace", str(root),
+            "task-scratch", "path", str(task), "--category", "evidence", "--create"],
+            env=env, capture_output=True, text=True)
+        assert result.returncode == 0, result.stderr
+        evidence = Path(result.stdout.strip())
+        assert evidence == task_scratch_path(task) / "evidence"
+        verify(task, "evidence")
+        inputs = evidence / "input-images"
+        inputs.mkdir()
+        destination = inputs / "submitted-01.png"
+        with destination.open("xb") as stream:
+            stream.write(staging.read_bytes())
+        assert destination.stat().st_size == len(png)
+        assert hashlib.sha256(destination.read_bytes()).digest() == hashlib.sha256(png).digest()
+        with pytest.raises(FileExistsError):
+            destination.open("xb")
+        assert destination.read_bytes() == png
+        relative = os.path.relpath(destination, task)
+        for document in ("checklist.md", "tech-spec.md"):
+            with (task / document).open("a") as stream:
+                stream.write(f"\n[Submitted screenshot]({relative})\nLocal-only; links expire with configured evidence scratch.\n")
+            assert (task / relative).resolve() == destination.resolve()
+        git(root, "check-ignore", str(destination))
+        assert not git(root, "ls-files", "--", str(destination))
+        smoke = evidence / "screenshots"
+        smoke.mkdir()
+        (smoke / "capture.png").write_bytes(b"independent generated smoke")
+        disposable = resolve(task, "disposable", create=True)
+        (disposable / "runtime").write_bytes(b"rebuildable")
+        destinations.append(destination)
+    assert destinations[0] != destinations[1]
+    staging.unlink()  # Native staging ownership itself is covered by guided_tests.rs.
+    policy = Policy(evidenceScratchSeconds=evidence_seconds)
+    retention.sweep(root, apply=True, now=NOW + timedelta(days=20), policy=policy)
+    assert all(path.read_bytes() == png for path in destinations)  # Active tasks.
+    for task in tasks:
+        close(root, task, canonical(), NOW)
+    retention.sweep(root, apply=True, now=NOW + timedelta(hours=6), policy=policy)
+    assert all(path.read_bytes() == png for path in destinations)
+    assert all(not (task_scratch_path(task) / "disposable").exists() for task in tasks)
+    (second / "checklist.md").write_text("## Status: 🟡 In progress\n")
+    retention.sweep(root, apply=True, now=NOW + timedelta(seconds=evidence_seconds), policy=policy)
+    assert not destinations[0].exists()
+    assert destinations[1].read_bytes() == png  # Reopening cancels expiry.
+    assert artifact.read_bytes() == b"historical artifact sentinel"
+
+
 def test_real_source_category_cli_and_retired_preserve_refusal(workspace):
     import subprocess
     import sys
