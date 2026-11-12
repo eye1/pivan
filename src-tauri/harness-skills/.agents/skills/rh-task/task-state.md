@@ -61,7 +61,7 @@ Update lifecycle status, work items, blockers and repo/PR facts. Do not leave un
 pivan-harness checklist verify <path>
 ```
 
-Verification checks structure only. Unchecked accepted work needs a truthful disposition, never a fabricated check. For executable successor chains, read source [task successors](https://github.com/codexa-bh/pivan/blob/main/docs/task-successors.md) first.
+Verification checks structure only. Unchecked accepted work needs a truthful disposition, never a fabricated check. For executable successor chains, read source [task successors](https://github.com/codexa-bh/pivan/blob/main/docs/task-successors.md) → **Guided creation recipe** first.
 
 ## 3. Independent lifecycle, worker and delivery facts
 

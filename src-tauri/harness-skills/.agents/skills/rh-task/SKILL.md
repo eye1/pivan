@@ -50,7 +50,7 @@ Readiness checks confirm the target, not packet completeness: a missing plan, tr
 
 1. Before switching away from a previously active task, run its task-state sweep and delete its `.lock`. Do not infer "active" from same-owner locks.
 2. Lock the task with `pivan-harness lock <task>/.lock`, even if the lock looks like yours; this refreshes it.
-3. Read task state. For implementation tasks with `tech-spec.md`, the checklist plus spec are the execution packet; on resume also read the latest trace entries. Open `plan.md` and wider docs when the packet points there or a decision needs them.
+3. Read task state. For implementation tasks with `tech-spec.md`, the checklist plus spec are the execution packet; without a spec (exempt or older tasks) use checklist, plan and trace. On resume also read the latest trace entries. Open `plan.md` and wider docs when the packet points there or a decision needs them.
 4. If `epics/<epic>/repos.md` exists, read it in full.
 5. Retained task inputs, attachments and outputs go in the primary workspace's `artifacts/<epic>/<task>/` (see [workspace artifacts](https://github.com/codexa-bh/pivan/blob/main/docs/workspace-artifacts.md)); legacy task `content/` stays readable.
 6. Summarize the current state briefly, then do the next unfinished checklist item unless a real gate blocks it.
