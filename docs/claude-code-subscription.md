@@ -14,6 +14,17 @@ Sign in separately with `claude auth login`; inspect status with `claude auth st
 
 Unavailable Claude Code defaults and saved Resume models produce explicit errors rather than allowing a Pivan-selected fallback to an API-billed provider. Choose another model deliberately when needed. Existing unrelated-provider behavior is unchanged; a failed Claude Code catalog does not remove unrelated model choices.
 
+## Model choices
+
+Shared pickers visibly identify **Claude Code · Experimental** under Subscription,
+retain technical `provider/model` IDs, and distinguish direct Anthropic OAuth and
+unknown credentials without inferring API-key use or billing guarantees. Pre-launch
+controls prepare choices while the dialog is open; general choices need not wait
+for a slow/unavailable Claude Code catalog. Warm results are presentation-only, not
+authentication or launch authorization. Explicit unavailable selections remain visible
+and retained for launch verification. [Preparation lifetime](session-interaction.md#model-choices-and-authentication-presentation-t1727)
+owns reuse, cancellation and freshness limits. The full warning below is unchanged.
+
 ## Privacy, quota and limitations
 
 While enabled, upstream automatic discovery may contact Claude Code's feature-flag/catalog services and send usage telemetry. It sends no conversation or generation request. Pivan's pre-launch adapter refreshes **only this provider**, leaving unrelated metadata/auth offline/non-refreshing and honoring explicit `PI_OFFLINE`. It loads only the pinned resource, never user/workspace extension lists. Settings reads/Recheck/toggle do not trigger discovery or authentication.

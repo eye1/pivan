@@ -1,5 +1,5 @@
 import { createRef } from "react";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   PiSessionOverridesFieldset,
@@ -11,13 +11,15 @@ import {
 } from "../lib/piThinkingCapabilities";
 import { piRpcGetAvailableModelsSnapshot } from "../services/piRpc";
 import type { AvailableModel } from "../types/piRpc";
-import { installScrollIntoViewMock } from "./test-utils";
+import { installScrollIntoViewMock, renderWithProviders as render } from "./test-utils";
+import { modelChoices } from "../features/session-interaction/adapters/modelChoices";
 
 vi.mock("../services/piRpc", () => ({ piRpcGetAvailableModelsSnapshot: vi.fn() }));
 const standard = ["off", "minimal", "low", "medium", "high", "xhigh"];
 const unknown: AvailableModel = { provider: "fixture", id: "unknown", reasoning: true };
 beforeEach(() => {
   installScrollIntoViewMock();
+  modelChoices.invalidate();
   vi.mocked(piRpcGetAvailableModelsSnapshot).mockResolvedValue({ models: [unknown] });
 });
 function setup(model: AvailableModel = unknown) {

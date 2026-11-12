@@ -19,7 +19,7 @@ vi.mock("../services/toolBoundaryGuard", () => ({
 vi.mock("../services/piRpc", () => ({
   piRpcGetConfigControls: vi.fn(async () => ({ settings: {} })),
   piRpcSetConfigControl: vi.fn(),
-  piRpcGetAvailableModelsSnapshot: vi.fn(),
+  piRpcGetAvailableModelsSnapshot: vi.fn(async () => ({ models: [] })),
 }));
 vi.mock("../services/workspace", () => ({
   getPivanWorktreeRootInfo: vi.fn(async () => ({ root: "/worktrees" })),

@@ -143,7 +143,7 @@
   "task_chain_approve": ["snapshot"],
   "task_chain_revoke": ["predecessor"],
   "pi_rpc_build_kanban_session_path": ["task_path", "run_id", "attempt"],
-  "pi_rpc_get_available_models_snapshot": ["app"],
+  "pi_rpc_get_available_models_snapshot": ["app", "preparation"],
   "pi_rpc_get_settings_snapshot": [],
   "pi_rpc_set_config_control": ["key", "value"],
   "pi_rpc_list_sessions_snapshot": ["query", "picker"],

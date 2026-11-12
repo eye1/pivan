@@ -129,6 +129,7 @@
       "responsibility": "Session interaction, authentication and transcript",
       "files": [
         "src/features/session-interaction/adapters/piAuth.ts",
+        "src/features/session-interaction/adapters/modelChoices.ts",
         "src/features/session-interaction/adapters/resumePreferences.ts",
         "src/features/session-interaction/application/resumePreferences.ts",
         "src/features/session-interaction/application/hydrateActivity.ts",
@@ -145,6 +146,7 @@
         "src/features/session-interaction/domain/sessionToolOutputPreview.ts",
         "src/features/session-interaction/domain/toolLogReferences.ts",
         "src/features/session-interaction/hooks/useActivityAutoScroll.ts",
+        "src/features/session-interaction/hooks/useModelChoices.ts",
         "src/features/session-interaction/hooks/usePiAuthDialogController.ts",
         "src/features/session-interaction/hooks/usePiActivityHydration.ts",
         "src/features/session-interaction/hooks/usePiAutocomplete.ts",
@@ -670,6 +672,7 @@
       "src/features/session-interaction/ui/PiAuthDialog.tsx",
       "src/features/session-interaction/ui/PiHarnessPanel.tsx",
       "src/features/session-interaction/ui/PiModelPickerModal.tsx",
+      "src/features/session-interaction/hooks/useModelChoices.ts",
       "src/features/session-interaction/ui/PiSessionOverridesFieldset.tsx",
       "src/features/session-interaction/ui/ThinkingLevelPickerModal.tsx",
       "src/features/session-interaction/ui/SessionToolBoundaryGuard.tsx"

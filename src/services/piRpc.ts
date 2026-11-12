@@ -100,12 +100,20 @@ import {
   type PiConfigControlKey,
 } from "../shared/piConfigControls";
 
-export function piRpcGetAvailableModelsSnapshot(): Promise<{
+export interface PiModelChoicesSnapshot {
   models: AvailableModel[];
   claudeCodeError?: string | null;
-}> {
-  return invoke<{ models: AvailableModel[]; claudeCodeError?: string | null }>(
+  error?: string | null;
+}
+
+export function piRpcGetAvailableModelsSnapshot(preparation?: {
+  id: string;
+  source: "general" | "claude-code";
+  cancel?: boolean;
+}): Promise<PiModelChoicesSnapshot> {
+  return invoke<PiModelChoicesSnapshot>(
     "pi_rpc_get_available_models_snapshot",
+    ...(preparation ? [{ preparation }] : []),
   );
 }
 

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { modelChoices } from "../features/session-interaction/adapters/modelChoices";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { AppSettingsModal } from "../features/preferences/ui/AppSettingsModal";
 import { renderWithProviders } from "./test-utils";
@@ -90,6 +91,7 @@ function renderModal(preloadedState = {}) {
 }
 
 beforeEach(() => {
+  modelChoices.invalidate();
   vi.stubEnv("DEV", true);
   vi.stubEnv("VITE_PIVAN_DEV_NATIVE_GIT_SYNC", "");
   localStorage.clear();

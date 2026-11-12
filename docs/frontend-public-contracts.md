@@ -109,6 +109,7 @@ through imports and the checked owner inventory; tests alone never justify admis
 | `features/session-interaction/ui/PiAuthDialog.tsx`                 | onboarding                                           | Direct UI/provider composition, no pass-through wrapper        |
 | `features/session-interaction/ui/PiHarnessPanel.tsx`               | session-launch                                       | Direct UI/provider composition, no pass-through wrapper        |
 | `features/session-interaction/ui/PiModelPickerModal.tsx`           | preferences                                          | Direct UI/provider composition, no pass-through wrapper        |
+| `features/session-interaction/hooks/useModelChoices.ts`            | preferences                                          | Shared on-demand future-process preparation lifecycle          |
 | `features/session-interaction/ui/PiSessionOverridesFieldset.tsx`   | kanban, session-launch                               | Direct UI/provider composition, no pass-through wrapper        |
 | `features/session-interaction/ui/SessionIndicatorSet.tsx`          | cockpit                                              | Direct UI/provider composition, no pass-through wrapper        |
 | `features/session-interaction/ui/ThinkingLevelPickerModal.tsx`     | preferences                                          | Direct UI/provider composition, no pass-through wrapper        |

@@ -9,8 +9,7 @@ use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{ChildStdin, Command, Stdio};
-use std::sync::{mpsc, Arc, Mutex};
-use std::time::Duration;
+use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Manager, Runtime};
 
 use crate::workspace_ops::current_workspace_root;
@@ -1612,142 +1611,14 @@ pub(crate) fn build_kanban_session_path(
     Ok(session_path.to_string_lossy().to_string())
 }
 
-fn parse_available_models_response(raw: &str) -> Result<JsonValue, String> {
-    let value: JsonValue = serde_json::from_str(raw.trim())
-        .map_err(|err| format!("failed to parse Pi RPC models response: {err}"))?;
-    if value.get("success").and_then(|v| v.as_bool()) == Some(false) {
-        return Err(value
-            .get("error")
-            .and_then(|v| v.as_str())
-            .unwrap_or("Pi RPC returned success=false")
-            .to_string());
-    }
-    let models = value
-        .get("data")
-        .and_then(|data| data.get("models"))
-        .cloned()
-        .ok_or_else(|| "Pi RPC response did not include data.models".to_string())?;
-    Ok(serde_json::json!({ "models": models }))
-}
-
 pub(crate) fn get_available_models_snapshot(
     resource_dir: Option<&Path>,
 ) -> Result<JsonValue, String> {
-    let pi_command = pi_runtime::resolve_pi_command(resource_dir)?;
-    let args = [
-        "--mode",
-        "rpc",
-        "--offline",
-        "--no-context-files",
-        "--no-extensions",
-        "--no-skills",
-        "--no-prompt-templates",
-        "--no-themes",
-        "--no-session",
-    ];
-    let mut full_args = pi_command.args_prefix.clone();
-    full_args.extend(args.iter().map(|arg| (*arg).to_string()));
-    let mut child = Command::new(&pi_command.program)
-        .args(&full_args)
-        .env("PI_OFFLINE", "1")
-        .env("PATH", crate::exec_env::augmented_path())
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|err| {
-            format!(
-                "failed to start Pi model probe using {} runtime: {err}",
-                pi_command.source
-            )
-        })?;
-
-    if let Some(stdin) = child.stdin.as_mut() {
-        if let Err(err) = stdin.write_all(b"{\"type\":\"get_available_models\"}\n") {
-            let _ = child.kill();
-            return Err(format!("failed to write Pi RPC model probe: {err}"));
-        }
-    }
-
-    let stdout = match child.stdout.take() {
-        Some(stdout) => stdout,
-        None => {
-            let _ = child.kill();
-            return Err("failed to capture Pi RPC model probe stdout".to_string());
-        }
-    };
-    let (tx, rx) = mpsc::channel();
-    std::thread::spawn(move || {
-        let mut reader = BufReader::new(stdout);
-        let mut line = String::new();
-        let result = reader
-            .read_line(&mut line)
-            .map(|_| line)
-            .map_err(|err| err.to_string());
-        let _ = tx.send(result);
-    });
-
-    let line = match rx.recv_timeout(Duration::from_secs(7)) {
-        Ok(Ok(line)) => line,
-        Ok(Err(err)) => {
-            let _ = child.kill();
-            return Err(format!("failed to read Pi RPC model probe response: {err}"));
-        }
-        Err(_) => {
-            let _ = child.kill();
-            return Err("Pi RPC model probe timed out".to_string());
-        }
-    };
-    let _ = child.kill();
-    let _ = child.wait();
-    let mut snapshot = parse_available_models_response(&line)?;
-    if crate::claude_code_subscription::enabled()? {
-        let catalog = (|| -> Result<JsonValue, String> {
-            let extension = pi_runtime::claude_code_extension(resource_dir)?;
-            let node = crate::exec_env::resolved_path("node")
-                .ok_or("Node unavailable for Claude Code catalog")?;
-            let output = crate::diagnostic_probe::output(
-                Command::new(node)
-                    .args([
-                        "--input-type=module",
-                        "-e",
-                        include_str!("claude_code_catalog.mjs"),
-                        &pi_command.pi_path,
-                        &extension.to_string_lossy(),
-                    ])
-                    .env("PATH", crate::exec_env::startup_safe_augmented_path()),
-                Duration::from_secs(28),
-            )
-            .map_err(|_| {
-                "Claude Code catalog check failed or timed out; inspect CLI login and connection"
-            })?;
-            serde_json::from_str::<JsonValue>(&output)
-                .map_err(|_| "Invalid Claude Code catalog response".to_string())
-        })();
-        match catalog {
-            Ok(catalog) => {
-                if let (Some(models), Some(extra)) = (
-                    snapshot.get_mut("models").and_then(JsonValue::as_array_mut),
-                    catalog.get("models").and_then(JsonValue::as_array),
-                ) {
-                    models.extend(
-                        extra
-                            .iter()
-                            .filter(|model| {
-                                model.get("provider").and_then(JsonValue::as_str)
-                                    == Some("claude-code")
-                            })
-                            .cloned(),
-                    );
-                }
-                snapshot["claudeCodeError"] =
-                    catalog.get("error").cloned().unwrap_or(JsonValue::Null);
-            }
-            Err(error) => snapshot["claudeCodeError"] = JsonValue::String(error),
-        }
-    }
-    Ok(snapshot)
+    model_catalog::snapshot(resource_dir)
 }
+
+#[path = "pi_rpc_ops/model_catalog.rs"]
+pub(crate) mod model_catalog;
 
 struct NativeInstallation<R: Runtime> {
     read_cwd: PathBuf,

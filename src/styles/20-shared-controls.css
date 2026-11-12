@@ -300,9 +300,14 @@
 
 .new-pi-session-mode-dialog .manual-pi-session-overrides .kanban-start-override-label,
 .new-pi-session-mode-dialog .manual-pi-session-overrides .kanban-start-override-note,
-.new-pi-session-mode-dialog .manual-pi-session-overrides .kanban-start-override-warning,
 .new-pi-session-mode-dialog .manual-pi-session-overrides-help {
   display: none;
+}
+
+.new-pi-session-mode-dialog .manual-pi-session-overrides .kanban-start-override-warning {
+  grid-column: 1 / -1;
+  margin: 3px 0;
+  font-size: 12px;
 }
 
 .new-pi-session-mode-dialog .manual-pi-session-overrides legend {
