@@ -371,7 +371,7 @@ fn native_reader_correlates_helper_interval_then_observes_release_without_git_ch
     let agent = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../tools/pivan-harness/runtime/agent");
     let mut helper = python_command().unwrap()
-        .args(["-c", "import sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]); import task_content; root=Path(sys.argv[2]);\nwith task_content.index_lock(root):\n print('held', flush=True); sys.stdin.readline()"])
+        .args(["-c", "import sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]); import task_completion; root=Path(sys.argv[2]);\nwith task_completion.index_lock(root):\n print('held', flush=True); sys.stdin.readline()"])
         .arg(agent)
         .arg(&root)
         .current_dir(&root)
