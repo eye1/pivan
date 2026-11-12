@@ -182,7 +182,11 @@ def set_checklist_done(path: Path, *, actor: str | None = None, judgment: str | 
         attribution = f"Task completion accepted by {actor}."
         if judgment:
             attribution += " Judgment: " + " ".join(judgment.split())
-        new_text = new_text.rstrip() + "\n\n" + attribution + "\n"
+        # The verifier permits Notes to be absent, but phase bodies cannot
+        # contain free-form attribution. Preserve existing content verbatim.
+        if not re.search(r"^##[ \t]+Notes?\b", new_text, re.MULTILINE | re.IGNORECASE):
+            new_text += ("\n" if new_text.endswith("\n") else "\n\n") + "## Notes\n"
+        new_text += ("\n" if new_text.endswith("\n") else "\n\n") + attribution + "\n"
     return task_completion.replace(path, before, new_text)
 
 
