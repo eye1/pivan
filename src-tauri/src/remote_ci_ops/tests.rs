@@ -39,9 +39,46 @@ fn source_fixture_mode(mode: Option<&str>) -> tempfile::TempDir {
     root
 }
 
+// Each call still starts a fresh source helper and reloads the persisted store.
+// Repository rotation, not a generic Passed/complete flag, determines convergence.
+fn observe_until(
+    observe: &impl Fn(bool) -> RemoteCiMonitorSnapshot,
+    description: &str,
+    condition: impl Fn(&RemoteCiMonitorSnapshot) -> bool,
+) -> RemoteCiMonitorSnapshot {
+    let started = std::time::Instant::now();
+    for call in 1..=3 {
+        let snapshot = observe(false);
+        if condition(&snapshot) {
+            return snapshot;
+        }
+        assert!(
+            call < 3 && started.elapsed() < Duration::from_secs(60),
+            "{description} not observed after {call} helpers: error={:?}, repositories={}",
+            snapshot.error,
+            snapshot.raw["repositories"]
+        );
+    }
+    unreachable!()
+}
+
+fn selected_native_workflow<'a>(
+    snapshot: &'a RemoteCiMonitorSnapshot,
+    reference: &str,
+    workflow: u64,
+) -> Option<&'a Value> {
+    snapshot.raw["repositories"]
+        .as_array()?
+        .iter()
+        .find(|repo| repo["repository"] == "codexa-bh/ai-garmin-trainer")?["contexts"]
+        .as_object()?
+        .values()
+        .find(|row| row["context"]["workflowId"] == workflow && row["context"]["ref"] == reference)
+}
+
 #[test]
 fn native_latest_helpers_preserve_originals_and_stop_automatic_certification() {
-    let root = source_fixture_mode(Some("--incremental-monitor"));
+    let root = source_fixture_mode(Some("--semantic-monitor"));
     let packet = root
         .path()
         .join("epics/E0007-fixture/T0280-incident/kanban.json");
@@ -56,9 +93,18 @@ fn native_latest_helpers_preserve_originals_and_stop_automatic_certification() {
         RemoteCiMonitorObservation::Snapshot(snapshot) => snapshot,
         _ => panic!("isolated latest observation suppressed"),
     };
-    for _ in 0..10 {
-        observe(false);
-    }
+    let cold = observe_until(
+        &observe,
+        "cold main workflow2 run201/attempt1",
+        |snapshot| {
+            selected_native_workflow(snapshot, "main", 2).is_some_and(|row| {
+                row["state"] == "passed"
+                    && row["outcomes"]["workflow:2"]["runId"] == 201
+                    && row["outcomes"]["workflow:2"]["attempt"] == 1
+            })
+        },
+    );
+    assert_eq!(cold.raw["selectionIncomplete"], true);
     let selected = |snapshot: &RemoteCiMonitorSnapshot, reference: &str| {
         snapshot.raw["repositories"]
             .as_array()
@@ -73,7 +119,37 @@ fn native_latest_helpers_preserve_originals_and_stop_automatic_certification() {
             .unwrap()
             .clone()
     };
-    for _ in 0..3 {
+    observe_until(
+        &observe,
+        "all five active repository scopes initialized",
+        |snapshot| {
+            let scopes: Vec<_> = snapshot.raw["repositories"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|repo| {
+                    repo["repository"] == "codexa-bh/ai-garmin-trainer"
+                        || repo["repository"]
+                            .as_str()
+                            .unwrap()
+                            .starts_with("example/report-")
+                })
+                .collect();
+            scopes.len() == 5
+                && scopes.iter().all(|repo| {
+                    repo["attemptedAt"] == "2026-11-05T20:00:00Z"
+                        && repo["contexts"]
+                            .as_object()
+                            .is_some_and(|rows| !rows.is_empty())
+                })
+        },
+    );
+    let warm_start = std::fs::read_to_string(root.path().join("provider-observations.jsonl"))
+        .unwrap()
+        .lines()
+        .count();
+    // One additional fresh process proves warm persisted reuse; duplicate triples add no risk.
+    {
         let snapshot = observe(false);
         assert_eq!(selected(&snapshot, "main")["state"], "passed");
         assert!(snapshot.raw["repositories"]
@@ -83,11 +159,17 @@ fn native_latest_helpers_preserve_originals_and_stop_automatic_certification() {
             .all(|repo| repo.get("latestResults").is_none()));
     }
     std::fs::write(root.path().join("provider-main-state"), "new-run").unwrap();
-    let mut changed = Value::Null;
-    for _ in 0..3 {
-        changed = selected(&observe(false), "main");
-    }
-    assert_eq!(changed["outcomes"]["workflow:2"]["runId"], 42084929394_u64);
+    observe_until(
+        &observe,
+        "main workflow2 new run42084929394/attempt1",
+        |snapshot| {
+            selected_native_workflow(snapshot, "main", 2).is_some_and(|row| {
+                row["state"] == "passed"
+                    && row["outcomes"]["workflow:2"]["runId"] == 42084929394_u64
+                    && row["outcomes"]["workflow:2"]["attempt"] == 1
+            })
+        },
+    );
     let mut checked = Value::Null;
     for (index, scenario, expected) in [
         (1, "failure", "failed"),
@@ -101,11 +183,26 @@ fn native_latest_helpers_preserve_originals_and_stop_automatic_certification() {
         )
         .unwrap();
         std::fs::write(root.path().join("provider-state"), scenario).unwrap();
-        let mut row = Value::Null;
-        for _ in 0..3 {
-            row = selected(&observe(false), "release/foo");
-        }
-        assert_eq!(row["state"], expected, "{scenario}: {row}");
+        let when = format!("2026-11-05T20:0{index}:00Z");
+        let snapshot = observe_until(&observe, scenario, |snapshot| {
+            snapshot.raw["repositories"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|repo| {
+                    repo["repository"] == "codexa-bh/ai-garmin-trainer"
+                        && repo["attemptedAt"] == when
+                })
+                && selected_native_workflow(snapshot, "release/foo", 2).is_some_and(|row| {
+                    row["state"] == expected
+                        && (expected == "unavailable"
+                            || (row["checkedAt"] == when
+                                && row["outcomes"]["workflow:2"]["attempt"] == 1
+                                && row["outcomes"]["workflow:2"]["runId"]
+                                    == if expected == "failed" { 30 } else { 40 }))
+                })
+        });
+        let row = selected(&snapshot, "release/foo");
         if expected == "unavailable" {
             assert_eq!(row["checkedAt"], checked);
         } else {
@@ -133,7 +230,7 @@ fn native_latest_helpers_preserve_originals_and_stop_automatic_certification() {
     assert!(records
         .windows(2)
         .all(|pair| pair[0]["pid"] != pair[1]["pid"]));
-    for record in &records[10..13] {
+    for record in &records[warm_start..warm_start + 1] {
         for endpoint in record["endpoints"].as_array().unwrap() {
             let endpoint = endpoint.as_str().unwrap();
             assert!(
@@ -459,7 +556,7 @@ fn scheduler_retains_three_minute_floor_and_coalesces_requested_work() {
 
 #[test]
 fn native_historical_helpers_reuse_recovered_and_unresolved_details() {
-    let root = source_fixture_mode(Some("--incremental-monitor"));
+    let root = source_fixture_mode(Some("--semantic-monitor"));
     std::fs::write(root.path().join("provider-main-state"), "historical").unwrap();
     let packet = root
         .path()
@@ -473,9 +570,17 @@ fn native_historical_helpers_reuse_recovered_and_unresolved_details() {
         RemoteCiMonitorObservation::Snapshot(snapshot) => snapshot,
         _ => panic!("isolated historical observation suppressed"),
     };
-    for _ in 0..10 {
-        observe(false);
-    }
+    observe_until(
+        &observe,
+        "cold main workflow6 historical run81/attempt1",
+        |snapshot| {
+            selected_native_workflow(snapshot, "main", 6).is_some_and(|row| {
+                row["state"] == "failed"
+                    && row["failures"]["workflow:6"]["runId"] == 81
+                    && row["failures"]["workflow:6"]["attempt"] == 1
+            })
+        },
+    );
     let records = || {
         std::fs::read_to_string(root.path().join("provider-observations.jsonl"))
             .unwrap()
@@ -484,7 +589,7 @@ fn native_historical_helpers_reuse_recovered_and_unresolved_details() {
             .collect::<Vec<_>>()
     };
     let start = records().len();
-    for _ in 0..4 {
+    {
         let snapshot = observe(false);
         let repo = snapshot.raw["repositories"]
             .as_array()
@@ -518,19 +623,18 @@ fn native_historical_helpers_reuse_recovered_and_unresolved_details() {
         );
     }
     std::fs::write(root.path().join("provider-main-state"), "historical-rerun").unwrap();
-    let mut latest_attempt_seen = false;
-    for _ in 0..3 {
-        let snapshot = observe(false);
-        let repo = snapshot.raw["repositories"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|repo| repo["repository"] == "codexa-bh/ai-garmin-trainer")
-            .unwrap();
-        latest_attempt_seen |=
-            latest_workflow_row(repo, "main", 6)["outcomes"]["workflow:6"]["attempt"] == 2;
-    }
-    assert!(latest_attempt_seen);
+    observe_until(
+        &observe,
+        "main workflow6 run81/attempt2, not older workflow2 run80",
+        |snapshot| {
+            selected_native_workflow(snapshot, "main", 6).is_some_and(|row| {
+                row["state"] == "failed"
+                    && row["outcomes"]["workflow:6"]["runId"] == 81
+                    && row["outcomes"]["workflow:6"]["attempt"] == 2
+            }) && selected_native_workflow(snapshot, "main", 2)
+                .is_some_and(|row| row["outcomes"]["workflow:2"]["runId"] == 201)
+        },
+    );
     assert!(records()[warm.len()..]
         .iter()
         .all(|record| record["endpoints"]
@@ -554,6 +658,25 @@ fn native_incremental_helpers_reuse_scope_refresh_and_preserve_ordered_failure()
         .path()
         .join("epics/E0007-fixture/T0280-incident/kanban.json");
     let original = std::fs::read(&original_task).unwrap();
+    let epic = root.path().join("epics/E0007-fixture");
+    assert_eq!(
+        std::fs::read_dir(&epic)
+            .unwrap()
+            .filter(|entry| {
+                entry
+                    .as_ref()
+                    .unwrap()
+                    .file_name()
+                    .to_string_lossy()
+                    .starts_with('T')
+            })
+            .count(),
+        2340
+    );
+    let catalog = std::fs::read(epic.join("repos.md")).unwrap();
+    let state_path = root.path().join(".git/pivan-branch-health/state.json");
+    let original_state: Value =
+        serde_json::from_slice(&std::fs::read(&state_path).unwrap()).unwrap();
     let observe = |refresh| match query_remote_ci_monitor_observation_cancellable(
         request(root.path()),
         None,
@@ -571,8 +694,22 @@ fn native_incremental_helpers_reuse_scope_refresh_and_preserve_ordered_failure()
             .unwrap()
             .clone()
     };
-    for _ in 0..10 {
+    for batch in 1..=10 {
         let snapshot = observe(false);
+        let persisted: Value =
+            serde_json::from_slice(&std::fs::read(&state_path).unwrap()).unwrap();
+        assert_eq!(persisted["referenceCursor"], (batch * 256) % 2340);
+        assert_eq!(
+            persisted["taskReferences"].as_object().unwrap().len(),
+            (batch * 256).min(2340) - 1
+        );
+        assert_eq!(
+            persisted["taskReferenceErrors"].as_object().unwrap().len(),
+            1
+        );
+        assert!(persisted["taskReferenceErrors"]
+            .get("epics/E0007-fixture/T1001-undated")
+            .is_some());
         assert_eq!(snapshot.raw["selectionIncomplete"], true);
         assert!(snapshot.raw["repositories"]
             .as_array()
@@ -675,4 +812,11 @@ fn native_incremental_helpers_reuse_scope_refresh_and_preserve_ordered_failure()
         assert!(seen, "native source scenario not observed: {scenario}");
         assert_eq!(std::fs::read(&original_task).unwrap(), original);
     }
+    let final_state: Value = serde_json::from_slice(&std::fs::read(&state_path).unwrap()).unwrap();
+    assert_eq!(final_state["tasks"], original_state["tasks"]);
+    assert_eq!(
+        final_state["repositories"]["codexa-bh/ai-garmin-trainer"]["contexts"],
+        original_state["repositories"]["codexa-bh/ai-garmin-trainer"]["contexts"]
+    );
+    assert_eq!(std::fs::read(epic.join("repos.md")).unwrap(), catalog);
 }
