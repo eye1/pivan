@@ -10,6 +10,7 @@ const { mockReadOnlyDiffViewer } = vi.hoisted(() => ({
       original: string;
       modified: string;
       splitView?: boolean;
+      className?: string;
       testId?: string;
       hunkDiffPayload?: unknown;
       onModifiedLineNumberClick?: unknown;
@@ -21,6 +22,7 @@ const { mockReadOnlyDiffViewer } = vi.hoisted(() => ({
         data-original={props.original}
         data-modified={props.modified}
         data-split-view={String(props.splitView)}
+        data-class-name={props.className ?? ""}
         data-has-line-click={String(Boolean(props.onModifiedLineNumberClick))}
         data-has-hunk-payload={String(Boolean(props.hunkDiffPayload))}
         data-enable-syntax-highlight={String(Boolean(props.enableSyntaxHighlight))}
@@ -112,6 +114,7 @@ describe("CockpitDiffPane component", () => {
     expect(diff.getAttribute("data-original")).toBe("original content");
     expect(diff.getAttribute("data-modified")).toBe("modified content");
     expect(diff.getAttribute("data-split-view")).toBe("false");
+    expect(diff.getAttribute("data-class-name")).toContain("read-only-diff-viewer--wrap");
     expect(diff.getAttribute("data-has-line-click")).toBe("false");
     expect(diff.getAttribute("data-enable-syntax-highlight")).toBe("true");
     expect(diff.getAttribute("data-syntax-highlight-language")).toBe("typescript");
@@ -139,6 +142,9 @@ describe("CockpitDiffPane component", () => {
     render(<CockpitDiffPane selection={selection} files={[file]} />);
     expect(screen.queryByText("All edits")).toBeNull();
     expect(screen.getByTestId("pi-tool-diff-cockpit")).toBeDefined();
+    expect(screen.getByTestId("pi-tool-diff-cockpit").getAttribute("data-class-name")).toContain(
+      "read-only-diff-viewer--wrap",
+    );
     expect(screen.getByTestId("pi-tool-diff-cockpit").getAttribute("data-has-hunk-payload")).toBe(
       "true",
     );
