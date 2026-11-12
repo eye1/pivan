@@ -185,6 +185,7 @@ describe("Cockpit optimization source reference handoff", () => {
       const destination = vi.mocked(piRpcStartSession).mock.calls[0][0];
       expect(piRpcStartSession).toHaveBeenCalledWith(destination, undefined, {
         sessionContext: null,
+        displayType: "other",
       });
       expect(piRpcSendInput).toHaveBeenCalledWith(destination, expect.stringContaining(taskPath));
       expect(store.getState().piRpc.sessions[destination].isConnected).toBe(true);

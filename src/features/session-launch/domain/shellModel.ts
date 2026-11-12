@@ -1,4 +1,8 @@
-import type { PiSessionLaunchIdentity } from "../../../shared/piSessionIdentity";
+import {
+  isPiSessionDisplayType,
+  type PiSessionLaunchIdentity,
+  type PiSessionDisplayType,
+} from "../../../shared/piSessionIdentity";
 export type { PiSessionLaunchIdentity } from "../../../shared/piSessionIdentity";
 
 export interface PiSessionTabInfo {
@@ -10,7 +14,12 @@ export interface PiSessionTabInfo {
   /** Transient launch intent, not a persisted assignment or a display-name fact. */
   launchIdentity?: PiSessionLaunchIdentity;
   /** Validated native display fact for this exact selected history, not launch authority. */
-  savedGrouping?: { workspaceRoot: string; path: string; epicId: string | null };
+  savedGrouping?: {
+    workspaceRoot: string;
+    path: string;
+    epicId: string | null;
+    displayType?: PiSessionDisplayType;
+  };
 }
 
 export interface PiSessionTabView extends PiSessionTabInfo {
@@ -157,6 +166,8 @@ export function epicAssistantLaunchIdentity(label: string): PiSessionLaunchIdent
 /** Bounded legacy launch names only; never extract task assignment from a title. */
 function initialSessionIdentity(tab: PiSessionTabInfo): PiSessionLaunchIdentity {
   if (tab.launchIdentity) return tab.launchIdentity;
+  // Selected Resume resolves durable facts before admitting legacy name evidence.
+  if (tab.resumeSessionPath) return { role: "other" };
   if (tab.sessionId.startsWith("guided-create-task-")) {
     return { role: "creator", epicId: tab.label.match(/^Create task · [^·]+ · (E\d{4})$/)?.[1] };
   }
@@ -179,15 +190,26 @@ function semanticIdentity(
   // A present but stale/malformed assignment must not resurrect an old launch epic.
   const saved = tab.savedGrouping;
   const currentPath = facts.rpcSessionPaths?.[tab.sessionId];
-  const fallbackEpic = saved
-    ? saved.workspaceRoot === facts.workspaceRoot && (!currentPath || currentPath === saved.path)
-      ? saved.epicId
-      : undefined
-    : launch.epicId;
+  const validSaved =
+    saved &&
+    saved.workspaceRoot === facts.workspaceRoot &&
+    (!currentPath || currentPath === saved.path) &&
+    (saved.epicId === null || facts.epicIds.has(saved.epicId));
+  const fallbackEpic = saved ? (validSaved ? saved.epicId : undefined) : launch.epicId;
+  // Resume's default ordinary launch is not fresh role intent. A real non-Resume
+  // launch keeps precedence; recovered display facts never become launch authority.
+  const savedType =
+    validSaved && tab.resumeSessionPath === saved.path && isPiSessionDisplayType(saved.displayType)
+      ? saved.displayType
+      : undefined;
+  const role = savedType && !tab.launchIdentity ? savedType : launch.role;
   const epicId = taskPath ? task?.epicId : (context?.epicId ?? fallbackEpic);
   const taskMatch = task?.taskId.match(/^T(\d{4})$/);
   return {
-    role: launch.role === "other" && task && !tab.launchIdentity ? "task" : launch.role,
+    role:
+      role === "other" && !savedType && task && !tab.launchIdentity && !tab.resumeSessionPath
+        ? "task"
+        : role,
     epicId: epicId && /^E\d{4}$/.test(epicId) && facts.epicIds.has(epicId) ? epicId : null,
     taskNumber: taskMatch && Number(taskMatch[1]) > 0 ? Number(taskMatch[1]) : null,
   };

@@ -512,7 +512,7 @@ describe("service invoke wrappers", () => {
     mockInvoke.mockResolvedValueOnce(undefined);
     mockInvoke.mockResolvedValueOnce(undefined);
 
-    await expect(piRpcStartSession("sid-1", "hello")).resolves.toBe(3);
+    await expect(piRpcStartSession("sid-1", "hello", { displayType: "epic" })).resolves.toBe(3);
     await expect(
       piRpcBuildKanbanSessionPath("/ws/epics/E0007-demo/T0001-demo", "workflow-1", 2),
     ).resolves.toBe("/sessions/kanban.jsonl");
@@ -549,6 +549,7 @@ describe("service invoke wrappers", () => {
     expect(mockInvoke).toHaveBeenNthCalledWith(1, "pi_rpc_start_session", {
       sessionId: "sid-1",
       sessionPrompt: "hello",
+      displayType: "epic",
       sessionPath: null,
       sessionContext: null,
     });

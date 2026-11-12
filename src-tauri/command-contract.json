@@ -86,6 +86,7 @@
     "session_path",
     "session_context",
     "start_authority",
+    "display_type",
     "app",
     "state"
   ],

@@ -7,6 +7,17 @@ pub mod compactions;
 pub mod diff;
 pub mod origin;
 pub mod settings;
+
+/// Saved display classification only; never a launch role or execution claim.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PiSessionDisplayType {
+    Epic,
+    Creator,
+    Task,
+    Other,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct PiRpcActivityHydrateRef {

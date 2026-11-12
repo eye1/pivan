@@ -1,6 +1,15 @@
 use super::*;
 use std::os::unix::fs::symlink;
 
+fn save(
+    root: &Path,
+    identity: &Identity,
+    generation: u64,
+    epic: Option<&str>,
+) -> Result<(), String> {
+    super::save(root, identity, generation, Some(epic), None)
+}
+
 fn fixture() -> (tempfile::TempDir, PathBuf, PathBuf, PathBuf) {
     let dir = tempfile::tempdir().unwrap();
     let workspace = dir.path().join("workspace");
@@ -17,6 +26,78 @@ fn fixture() -> (tempfile::TempDir, PathBuf, PathBuf, PathBuf) {
     .unwrap();
     let root = dir.path().join("metadata");
     (dir, workspace, path, root)
+}
+
+#[test]
+fn display_types_roundtrip_upgrade_and_absent_input_preserves_known_facts() {
+    for display_type in [
+        DisplayType::Epic,
+        DisplayType::Creator,
+        DisplayType::Task,
+        DisplayType::Other,
+    ] {
+        let (_dir, workspace, path, root) = fixture();
+        let identity = Identity::read(&path, &workspace).unwrap();
+        fs::create_dir(&root).unwrap();
+        let target = root.join(identity.filename());
+        let legacy = serde_json::json!({"schemaVersion":1,"identity":identity,"generation":1,"epicId":"E0007"});
+        fs::write(&target, serde_json::to_vec(&legacy).unwrap()).unwrap();
+        let old = read_from(&root, &path, &workspace).unwrap().unwrap();
+        assert_eq!(old["epicId"], "E0007");
+        assert!(old.get("displayType").is_none());
+        super::save(&root, &identity, 2, None, Some(display_type)).unwrap();
+        // A fresh reader needs no live owner, name or prompt to recover the type.
+        let fact = read_from(&root, &path, &workspace).unwrap().unwrap();
+        assert_eq!(fact["displayType"], serde_json::json!(display_type));
+        assert_eq!(fact["epicId"], "E0007");
+        assert_eq!(load(&root, &identity).unwrap().unwrap().schema_version, 2);
+        super::save(&root, &identity, 3, Some(None), None).unwrap();
+        let cleared = read_from(&root, &path, &workspace).unwrap().unwrap();
+        assert!(cleared["epicId"].is_null());
+        assert_eq!(cleared["displayType"], fact["displayType"]);
+        assert!(super::save(&root, &identity, 2, None, Some(DisplayType::Other)).is_err());
+        assert!(
+            super::save(&root, &identity, 3, None, Some(DisplayType::Task)).is_err()
+                || display_type == DisplayType::Task
+        );
+        let before = fs::read(&target).unwrap();
+        super::save(&root, &identity, 3, None, None).unwrap();
+        assert_eq!(fs::read(&target).unwrap(), before);
+        // Existing strict v1 readers refuse v2; they cannot pass load and erase it.
+        let disk: Value = serde_json::from_slice(&before).unwrap();
+        assert_ne!(disk["schemaVersion"], 1);
+    }
+}
+
+#[test]
+fn invalid_type_and_schema_leave_original_bytes_untouched() {
+    let (_dir, workspace, path, root) = fixture();
+    let identity = Identity::read(&path, &workspace).unwrap();
+    fs::create_dir(&root).unwrap();
+    let target = root.join(identity.filename());
+    for (schema, display_type) in [
+        (2, serde_json::json!("admin")),
+        (2, serde_json::json!(42)),
+        (1, serde_json::json!("epic")),
+        (99, serde_json::json!("epic")),
+    ] {
+        let bytes = serde_json::to_vec(&serde_json::json!({"schemaVersion":schema,"identity":identity,"generation":1,"epicId":"E0007","displayType":display_type})).unwrap();
+        fs::write(&target, &bytes).unwrap();
+        assert!(read_from(&root, &path, &workspace).is_err());
+        assert!(super::save(&root, &identity, 10, None, Some(DisplayType::Epic)).is_err());
+        assert_eq!(fs::read(&target).unwrap(), bytes);
+    }
+}
+
+#[test]
+fn display_only_capture_and_invalidation_do_not_require_or_create_epic_context() {
+    let mut live = LiveGrouping::default();
+    live.display_type(Some(DisplayType::Other));
+    assert!(live.desired.is_none());
+    assert_eq!(live.display_type, Some(DisplayType::Other));
+    live.invalidate();
+    assert!(live.desired.is_none());
+    assert!(live.display_type.is_none());
 }
 
 #[test]
@@ -91,6 +172,7 @@ fn malformed_unsupported_oversized_and_io_errors_preserve_bytes() {
             identity: identity.clone(),
             generation: 1,
             epic_id: Some("E0007".into()),
+            display_type: None,
         })
         .unwrap(),
     ] {

@@ -35,17 +35,31 @@ Background creator delegation (T1443): [public input, lifetime and authority](ta
   declaration and Start configuration; image retention and captured-opt-in handoff
   remain independent conditional tails. Categories and launch semantics are unchanged.
 
-Known epic grouping (T1680) is optional native display metadata, independent of the
-Pi-owned name and transient launch role. Native context changes and correlated saved
+Known epic grouping (T1680) and display type (T1714: epic/creator/task/other) are
+optional native display metadata, independent of the Pi-owned name and transient
+launch authority. Native context changes and correlated saved
 identity observations publish a bounded, atomic sidecar bound to canonical workspace,
 transcript/header and file inode. Identity-changing commands revoke inherited capture;
 old writers cannot replace newer associations. Selected Resume reads that exact file's
 companion before startup, validates workspace/catalog membership and projects it through
-the existing placement/interaction holds. Current task/context wins; a different runtime
-history or workspace discards the saved fallback. No task assignment, shell context,
-automatic naming, navigation or execution permission is restored. Missing metadata is
-compatible absence; unusable metadata is diagnosed without blocking history Resume or
-rewriting transcripts. There is no guessing/backfill for arbitrary old names.
+the existing placement/interaction holds. Known types are captured at ordinary/epic,
+guided and task Start seams through a display-only option, never a Start claim.
+Selected Resume's unknown type is absence, not an instruction to overwrite a known
+type with ordinary. Current task/context controls association as before; a different
+runtime history or workspace discards the saved fallback. Saved types do not override
+explicit launch identity or supply task assignment, shell context, automatic naming,
+navigation, creator publication or execution permission. Missing metadata is compatible
+absence; unusable metadata is diagnosed without blocking history Resume or rewriting
+transcripts. Existing bounded canonical Epic assistant name recognition is retained;
+there is no guessing/backfill for arbitrary old names. Durable type takes precedence
+over this legacy cosmetic-name recognition, so renaming an ordinary session to a
+canonical-looking label cannot promote it or rewrite its type. Epic-only v1 remains
+group-only.
+The v2 companion uses the same exact identity/key and generation fence. New readers
+accept v1; absent fields preserve prior facts on an eligible update. Old strict v1
+readers/writers refuse v2, so rollback loses display recovery but cannot erase newer
+facts through that writer. This is not mixed-version display interoperability or a
+bulk migration; malformed/unsupported records remain untouched.
 
 Thin Redux thunks remain adapters at their current paths. Selected resume history
 loading retains its existing cockpit inference/artifact/diff owners; launch awaits

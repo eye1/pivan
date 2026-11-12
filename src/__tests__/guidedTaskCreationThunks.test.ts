@@ -147,6 +147,7 @@ describe("startGuidedCreateTaskSession", () => {
       undefined,
       {
         creatorClaim: { sessionId: "caller", requestId: delegatedRequest.id },
+        displayType: "creator",
       },
     );
     const after = store.getState();
@@ -638,7 +639,11 @@ describe("startGuidedCreateTaskSession", () => {
     expect(configureTaskAutostart).not.toHaveBeenCalled();
     expect(payload.prompt).toContain("Existing epic E0007-repohub-gui");
 
-    expect(piRpcStartSessionMock).toHaveBeenCalledWith("guided-create-task-20260615-230000Z");
+    expect(piRpcStartSessionMock).toHaveBeenCalledWith(
+      "guided-create-task-20260615-230000Z",
+      undefined,
+      { displayType: "creator" },
+    );
     expect(piRpcSendRawAndWaitForResponseMock).toHaveBeenCalledWith(
       "guided-create-task-20260615-230000Z",
       JSON.stringify({
