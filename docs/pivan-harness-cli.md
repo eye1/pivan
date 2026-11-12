@@ -163,6 +163,15 @@ Other workflow-job failures stay raw diagnostics; a pending repository verdict
 cannot be replaced by the installed app's guess about upstream applicability.
 Changed head/base never silently rebinds; revalidate the new delivery target.
 
+When complete Actions identity is verified but only pending/success result snapshots
+straddle a transition, the foreground wait may reobserve at its existing cadence and
+within the same deadline. The original bounded result differences remain in
+`resultTransitionHistory` (with `transitionHistoryTruncated` when capped). A changed
+run, attempt, source or target, known required failure, unverified identity or other
+unknown is not retried away. Persistent inconsistency ends as unknown scope, not a
+normal pending timeout. Only a fresh internally consistent observation can become
+ready; checked merge independently reads fresh provider evidence.
+
 A progressing timeout permits another useful bounded invocation with no task-wide
 attempt cap, compulsory operator action, session end or background fallback.
 Diagnose failures, stalls and repeated infrastructure/auth/unknown-scope refusals

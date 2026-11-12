@@ -30,6 +30,7 @@ class Provider:
         self.check = dict(id=50, name="Required CI", head_sha=HEAD,
                           app=dict(id=15368 if workflow else 1, slug="github-actions" if workflow else "fixture-ci"),
                           check_suite=dict(id=40), status="completed", conclusion="success",
+                          url=f"https://api.github.com/repos/{repository}/check-runs/50",
                           details_url=f"https://github.com/{repository}/actions/runs/20/job/50" if workflow else "https://ci.example.invalid/run/20")
         self.checks = [self.check]
         self.suite = dict(id=40, head_sha=HEAD, app=self.check["app"])
@@ -175,6 +176,64 @@ def exercise_merge_entrypoints(tmp_path, monkeypatch, capsys, provider, state):
     assert path.read_bytes() == before
 
 
+@pytest.mark.parametrize("shape", ["detail", "job"])
+def test_actions_result_transition_requires_reobservation(shape):
+    provider = Provider(workflow=True)
+    provider.set_required("in_progress", None)
+
+    def transform(endpoint, raw):
+        if shape == "detail" and endpoint.endswith("/check-runs/50"):
+            raw.update(status="completed", conclusion="success")
+        if shape == "job" and "/attempts/2/jobs?" in endpoint:
+            raw["jobs"][0].update(status="completed", conclusion="success")
+        return raw
+
+    provider.transform = transform
+    result = provider.observe()
+    assert result["state"] == "unknown", result
+    assert result.get("reobserveEligible") is True, result
+
+
+def test_transitional_evidence_never_authorizes_independent_merge(tmp_path, monkeypatch, capsys):
+    provider = Provider(workflow=True)
+    provider.set_required("in_progress", None)
+    def transform(endpoint, raw):
+        if endpoint.endswith("/check-runs/50"):
+            raw.update(status="completed", conclusion="success")
+        return raw
+    provider.transform = transform
+    exercise_merge_entrypoints(tmp_path, monkeypatch, capsys, provider, "unknown")
+
+
+@pytest.mark.parametrize("second", ["failure", "source"])
+def test_transient_context_never_masks_another_required_failure_or_source(second):
+    provider = Provider(workflow=True)
+    provider.set_required("in_progress", None)
+    check = copy.deepcopy(provider.check)
+    check.update(id=51, name="Z required", url=check["url"].replace("/50", "/51"),
+                 details_url=check["details_url"].replace("/50", "/51"))
+    job = copy.deepcopy(provider.jobs[0])
+    job.update(id=51, name="Z required", check_run_url=job["check_run_url"].replace("/50", "/51"))
+    if second == "failure":
+        check.update(status="completed", conclusion="failure")
+        job.update(status="completed", conclusion="failure")
+    else:
+        check["app"]["slug"] = "wrong-source"
+    provider.checks.append(check)
+    provider.jobs.append(job)
+    setup = provider.setup()
+    setup["checks"].append({"context": "Z required", "appId": 15368})
+    provider.setup = lambda: setup
+    def transform(endpoint, raw):
+        if endpoint.endswith("/check-runs/50"):
+            raw.update(status="completed", conclusion="success")
+        return raw
+    provider.transform = transform
+    result = provider.observe()
+    assert result["state"] == ("failed" if second == "failure" else "unknown"), result
+    assert not result.get("reobserveEligible"), result
+
+
 def test_actions_success_at_real_foreground_entrypoint(tmp_path, monkeypatch, capsys):
     exercise_merge_entrypoints(tmp_path, monkeypatch, capsys, Provider(workflow=True), "success")
 
@@ -202,7 +261,7 @@ def test_actions_provider_and_arbitrary_workflow_bytes_do_not_import_classifier(
 FAULTS = ["wrong-pr", "wrong-base", "fork", "wrong-source-repo-id", "wrong-head", "wrong-branch", "wrong-path",
           "wrong-workflow-id", "wrong-suite", "wrong-app-slug", "wrong-job-url", "wrong-job-result", "wrong-job-head",
           "old-attempt-job", "duplicate-job", "truncated-jobs", "duplicate-runs", "newer-run", "attempt-race",
-          "pr-race", "source-race", "setup-race", "wrong-event", "wrong-details-url", "missing-workflow"]
+          "pr-race", "source-race", "setup-race", "wrong-event", "wrong-details-url", "wrong-check-url", "missing-check-url", "missing-workflow"]
 
 
 def actions_case(fault):
@@ -227,6 +286,8 @@ def actions_case(fault):
     if fault == "newer-run": p.runs.append({**p.run, "id": 21})
     if fault == "wrong-event": p.run["event"] = "schedule"
     if fault == "wrong-details-url": p.check["details_url"] = p.check["details_url"].replace("example/fixture", "wrong/repository")
+    if fault == "wrong-check-url": p.check["url"] = "https://api.github.com/repos/other/repo/check-runs/50"
+    if fault == "missing-check-url": p.check.pop("url")
     if fault == "missing-workflow": p.workflow_info["state"] = "disabled_manually"
     reads = {}
     def transform(endpoint, raw):
@@ -245,7 +306,10 @@ def actions_case(fault):
 
 @pytest.mark.parametrize("fault", FAULTS)
 def test_actions_negative_entrypoints_never_issue_merge(tmp_path, monkeypatch, capsys, fault):
-    exercise_merge_entrypoints(tmp_path, monkeypatch, capsys, actions_case(fault), "unknown")
+    # A matching current-attempt job reporting failure is retained as a
+    # required failure even when its check disagrees; it must never merge.
+    exercise_merge_entrypoints(tmp_path, monkeypatch, capsys, actions_case(fault),
+                               "failed" if fault == "wrong-job-result" else "unknown")
 
 
 @pytest.mark.parametrize("status,conclusion,state", [("in_progress", None, "pending"), ("completed", "success", "success"),
@@ -341,6 +405,21 @@ def test_check_source_and_final_result_rebinding_refuses_malformed_or_changed_da
         return raw
     provider.transform = transform
     assert provider.observe()["state"] == "unknown"
+
+
+def test_actions_check_appearing_at_final_rebind_is_not_eligible():
+    provider = Provider(workflow=True)
+    reads = 0
+    def transform(endpoint, raw):
+        nonlocal reads
+        if "/check-runs?" in endpoint:
+            reads += 1
+            if reads == 1:
+                return {"total_count": 0, "check_runs": []}
+        return raw
+    provider.transform = transform
+    result = provider.observe()
+    assert result["state"] == "unknown" and not result.get("reobserveEligible"), result
 
 
 def test_neutral_base_tip_advance_does_not_transfer_or_invalidate_same_head_proof():
