@@ -418,6 +418,7 @@ fn native_start_stream_recover_abort_close_story_preserves_resource_ownership() 
             None,
             None,
             crate::transport::StartAuthority::default(),
+            None,
             app.handle().clone(),
             app.state::<RpcGlobalState>(),
         )
@@ -496,6 +497,7 @@ fn native_start_stream_recover_abort_close_story_preserves_resource_ownership() 
         Some(resumed_path.to_string_lossy().into_owned()),
         None,
         crate::transport::StartAuthority::default(),
+        None,
         app.handle().clone(),
         app.state(),
     )
@@ -814,6 +816,7 @@ fn lost_ui_resume_refuses_live_transcript_and_task_before_spawn_then_allows_dead
                 ..Default::default()
             }),
             crate::transport::StartAuthority::default(),
+            None,
             app.handle().clone(),
             app.state(),
         )

@@ -803,7 +803,17 @@
         "reason": "Reuse the validated four-number timing DTO shared with same-native capture; durable storage remains a separate native snapshot adapter with no second phase clock."
       }
     },
+    "src/pi_session_grouping.rs": {
+      "crates/pivan-domain/src/pi_history/mod.rs": {
+        "owner": "domain:pi_history",
+        "reason": "Serialize the shared four-value display category in the existing exact-identity companion; storage effects remain native and no execution claim is represented."
+      }
+    },
     "src/pi_live/recovery.rs": {
+      "crates/pivan-domain/src/pi_history/mod.rs": {
+        "owner": "domain:pi_history",
+        "reason": "Capture only the optional shared display category for existing grouping persistence; identity invalidation revokes it and it never enters shell context or admission."
+      },
       "src/pi_session_grouping.rs": {
         "owner": "outer:pi-history",
         "reason": "Publish display-only epic association from observed exact saved identity and current context; revoke on switch/close."
@@ -1560,6 +1570,10 @@
       }
     },
     "src/pi_rpc_ops.rs": {
+      "crates/pivan-domain/src/pi_history/mod.rs": {
+        "owner": "domain:pi_history",
+        "reason": "Carry the pure optional display category across startup to the existing live recovery owner, separately from Start authority and shell context."
+      },
       "src/bundled_skills.rs": {
         "owner": "outer:bundled-skills",
         "reason": "Working-session preparation obtains a complete app-owned native skill-only package; no broader extension discovery or workspace migration."

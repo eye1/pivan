@@ -150,7 +150,13 @@ function createStore(overrides: Record<string, unknown> = {}) {
   });
 }
 
-function PiSessionPanelHarness({ resumeLabel = "Previous session" }: { resumeLabel?: string }) {
+function PiSessionPanelHarness({
+  resumeLabel = "Previous session",
+  selectedLabel,
+}: {
+  resumeLabel?: string;
+  selectedLabel?: string;
+}) {
   const { canOpenPiSession, openPiSession } = usePiSessionShell();
   return (
     <>
@@ -223,6 +229,7 @@ function PiSessionPanelHarness({ resumeLabel = "Previous session" }: { resumeLab
         onClick={() =>
           openPiSession({
             showCockpit: true,
+            label: selectedLabel,
             resumeSession: {
               id: "session-1",
               path: "/tmp/session.jsonl",
@@ -246,12 +253,12 @@ function PiSessionPanelHarness({ resumeLabel = "Previous session" }: { resumeLab
   );
 }
 
-function renderPiSessionPanel(store = createStore(), resumeLabel?: string) {
+function renderPiSessionPanel(store = createStore(), resumeLabel?: string, selectedLabel?: string) {
   return {
     store,
     ...renderWithProviders(
       <PiSessionShellProvider>
-        <PiSessionPanelHarness resumeLabel={resumeLabel} />
+        <PiSessionPanelHarness resumeLabel={resumeLabel} selectedLabel={selectedLabel} />
       </PiSessionShellProvider>,
       { store },
     ),
@@ -1121,6 +1128,7 @@ describe("PiSessionPanel", () => {
       expect(mockPiRpcStartSession).toHaveBeenCalledWith(expect.any(String), undefined, {
         sessionContext: null,
         sessionPath: "/tmp/session.jsonl",
+        displayType: "epic",
       });
       expect(mockPiRpcSendInput).not.toHaveBeenCalled();
       expect(
@@ -1163,6 +1171,65 @@ describe("PiSessionPanel", () => {
       ),
     ).toBe(false);
   });
+
+  it.each([
+    ["epic", "KPI assistant planner", true],
+    ["creator", "Renamed creator", true],
+    ["task", "Renamed task", false],
+    ["other", "Renamed ordinary", false],
+    ["other", "Epic assistant · E0007 · misleading cosmetic name", false],
+  ] as const)(
+    "restores saved %s display rank for %s without authority",
+    async (displayType, savedName, beforePeer) => {
+      const taskPath = "/ws/epics/E0007-seven/T0321-worker";
+      const store = createStore({
+        workspace: {
+          summary: {
+            root: "/ws",
+            epics: [
+              { id: "E0005", tasks: [] },
+              { id: "E0007", tasks: [{ id: "T0321", path: taskPath }] },
+            ],
+            repos: [],
+          },
+        },
+        selection: { epicId: "E0005", taskPath: null, browsedPath: null },
+      });
+      store.dispatch(
+        harnessSlice.actions.piRpcSessionRegistered({
+          cockpitSessionId: 8,
+          rpcSessionId: "kanban-task-peer",
+          label: "Task peer",
+          context: { taskPath, taskId: "T0321", taskSlug: "worker", epicId: "E0007" },
+        }),
+      );
+      mockPiRpcLoadSessionActivity.mockResolvedValue({
+        entries: [],
+        savedEpicGrouping: { workspaceRoot: "/ws", epicId: "E0007", displayType },
+      });
+      renderPiSessionPanel(store, savedName, savedName);
+      fireEvent.click(screen.getByTitle("New Pi Session with Selected Resume"));
+      await waitFor(() => expect(store.getState().harness.piRpcSessionIds).toContain(7));
+      const labels = screen.getAllByRole("tab").map((node) => node.textContent);
+      expect(labels.some((label) => label?.includes(savedName))).toBe(true);
+      expect(labels.some((label) => label?.includes("Task peer"))).toBe(true);
+      expect(
+        labels.findIndex((label) => label?.includes(savedName)) <
+          labels.findIndex((label) => label?.includes("Task peer")),
+      ).toBe(beforePeer);
+      expect(mockPiRpcStartSession).toHaveBeenCalledWith(expect.any(String), undefined, {
+        sessionContext: null,
+        sessionPath: "/tmp/session.jsonl",
+      });
+      expect(store.getState().sessions.byId[7]?.taskPath ?? null).toBeNull();
+      expect(mockPiRpcSendInput).not.toHaveBeenCalled();
+      expect(
+        mockPiRpcSendRawAndWaitForResponsePayload.mock.calls.some(
+          ([, json]) => JSON.parse(json).type === "set_session_name",
+        ),
+      ).toBe(false);
+    },
+  );
 
   it("renders the first cold Resume picker only after its response listener is ready", async () => {
     let signalResponseReady: (() => void) | undefined;

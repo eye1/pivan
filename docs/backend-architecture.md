@@ -851,16 +851,21 @@ module. Shared serde values retain their original fields, nulls and omissions.
   request (actual missing-record extraction opens/bytes/result); production builds omit it. Omitted
   picker arguments retain necessary legacy behavior.
 
-- `pi_session_grouping` owns optional display-only epic sidecars under Pi's local
+- `pi_session_grouping` owns optional display-only epic/type sidecars under Pi's local
   agent directory, separately from raw JSONL, measurements and settings. Bounded
   regular-file reads validate workspace/path/header/device/inode and current epic
   membership; atomic writes serialize by directory-inode lock and monotonic native
   association generation. Native live context and correlated saved-path observations
   capture known associations, revoking inherited context on identity change/close.
   The exact-history transport adds an optional `savedEpicGrouping` companion; failures
-  retain bounded diagnostics and never block otherwise valid history. No task, role,
-  prompt, credentials or execution consent is stored or restored. Old histories are
-  not migrated; see [launch placement](session-launch-workflows.md#public-contracts-and-single-owners).
+  retain bounded diagnostics and never block otherwise valid history. T1714 adds the
+  four-value display category through a separate optional startup input, never shell
+  context or Start authority. V2 records read/upgrade eligible v1 epic-only facts;
+  absent type knowledge preserves known values, including explicit ordinary. Strict
+  old v1 writers refuse v2 before replacement, rather than erasing newer facts. No
+  task, permission-bearing launch role, prompt, credentials or execution consent is
+  stored or restored. Old histories are not bulk migrated; unknown types stay unknown.
+  See [launch placement and compatibility](session-launch-workflows.md#public-contracts-and-single-owners).
 - `SettingsStore` retains one resolved global settings path per operation. App
   Settings exposes only six typed boolean controls through session-independent
   snapshot/write commands (T1261). Domain maps canonical nested Pi keys and rejects

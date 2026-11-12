@@ -1169,12 +1169,17 @@ pub(crate) struct StartAuthority {
     pub(crate) creator_claim: Option<crate::task_start::StartClaim>,
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Mirror the compatible IPC fields; display metadata must stay separate from shell context and Start authority"
+)]
 pub(crate) fn pi_rpc_start_session_inner<R: Runtime>(
     session_id: String,
     session_prompt: Option<String>,
     session_path: Option<String>,
     session_context: Option<pi_rpc_ops::PiRpcShellContextInput>,
     authority: StartAuthority,
+    display_type: Option<pivan_domain::pi_history::PiSessionDisplayType>,
     app: AppHandle<R>,
     state: State<RpcGlobalState>,
 ) -> Result<u32, String> {
@@ -1186,6 +1191,7 @@ pub(crate) fn pi_rpc_start_session_inner<R: Runtime>(
         &session_id,
         session_prompt.as_deref(),
         pi_rpc_ops::PiRpcStartup {
+            display_type,
             session_file_path: session_path.as_deref(),
             successor_request_id: authority.successor_request_id.as_deref(),
             task_start_claim: authority.task_start_claim.as_ref(),
@@ -1205,12 +1211,17 @@ pub(crate) fn pi_rpc_start_session_inner<R: Runtime>(
 }
 
 #[tauri::command]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Preserve existing named IPC arguments while adding a separate optional display-only field"
+)]
 pub(crate) fn pi_rpc_start_session(
     session_id: String,
     session_prompt: Option<String>,
     session_path: Option<String>,
     session_context: Option<pi_rpc_ops::PiRpcShellContextInput>,
     start_authority: Option<StartAuthority>,
+    display_type: Option<pivan_domain::pi_history::PiSessionDisplayType>,
     app: AppHandle,
     state: State<RpcGlobalState>,
 ) -> Result<u32, String> {
@@ -1220,6 +1231,7 @@ pub(crate) fn pi_rpc_start_session(
         session_path,
         session_context,
         start_authority.unwrap_or_default(),
+        display_type,
         app,
         state,
     )
@@ -2501,6 +2513,7 @@ mod tests {
             None,
             None,
             StartAuthority::default(),
+            None,
             app.handle().clone(),
             app.state::<RpcGlobalState>(),
         )
@@ -2596,6 +2609,7 @@ mod tests {
             None,
             None,
             StartAuthority::default(),
+            None,
             app.handle().clone(),
             app.state::<RpcGlobalState>(),
         )

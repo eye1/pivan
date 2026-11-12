@@ -117,6 +117,8 @@ impl Identity {
     }
 }
 
+use pivan_domain::pi_history::PiSessionDisplayType as DisplayType;
+
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Envelope {
@@ -124,6 +126,8 @@ struct Envelope {
     identity: Identity,
     generation: u64,
     epic_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    display_type: Option<DisplayType>,
 }
 
 pub(crate) fn valid_epic(workspace: &Path, epic: &str) -> bool {
@@ -173,7 +177,11 @@ fn load(root: &Path, identity: &Identity) -> Result<Option<Envelope>, String> {
     }
     let saved: Envelope =
         serde_json::from_slice(&bytes).map_err(|_| "Invalid grouping metadata")?;
-    if saved.schema_version != 1 || saved.identity != *identity || saved.generation == 0 {
+    if !matches!(saved.schema_version, 1 | 2)
+        || (saved.schema_version == 1 && saved.display_type.is_some())
+        || saved.identity != *identity
+        || saved.generation == 0
+    {
         return Err("Unsupported or inconsistent grouping metadata".into());
     }
     Ok(Some(saved))
@@ -182,7 +190,8 @@ fn save(
     root: &Path,
     identity: &Identity,
     generation: u64,
-    epic: Option<&str>,
+    epic: Option<Option<&str>>,
+    display_type: Option<DisplayType>,
 ) -> Result<(), String> {
     let _disk = DISK.lock().map_err(|_| "Grouping storage busy")?;
     check_root(root)?;
@@ -197,12 +206,24 @@ fn save(
         return Err("Grouping storage busy".into());
     }
     identity.revalidate()?;
-    if epic.is_some_and(|epic| !valid_epic(&identity.workspace, epic)) {
+    if epic
+        .flatten()
+        .is_some_and(|epic| !valid_epic(&identity.workspace, epic))
+    {
         return Err("Unknown grouping epic".into());
     }
-    if let Some(saved) = load(root, identity)? {
+    let saved = load(root, identity)?;
+    // Absent knowledge preserves the prior fact, including explicit ordinary type.
+    let epic_id = epic
+        .map(|value| value.map(str::to_owned))
+        .unwrap_or_else(|| saved.as_ref().and_then(|value| value.epic_id.clone()));
+    let display_type = display_type.or_else(|| saved.as_ref().and_then(|value| value.display_type));
+    if let Some(saved) = &saved {
         if saved.generation >= generation {
-            return if saved.epic_id.as_deref() == epic && saved.generation == generation {
+            return if saved.epic_id == epic_id
+                && saved.display_type == display_type
+                && saved.generation == generation
+            {
                 Ok(())
             } else {
                 Err("Superseded grouping writer".into())
@@ -210,11 +231,13 @@ fn save(
         }
     }
     check_root(root)?;
+    // v2 fences older strict v1 writers: their load refuses before replacement.
     let bytes = serde_json::to_vec(&Envelope {
-        schema_version: 1,
+        schema_version: 2,
         identity: identity.clone(),
         generation,
-        epic_id: epic.map(str::to_owned),
+        epic_id,
+        display_type,
     })
     .map_err(|_| "Grouping encoding failed")?;
     if bytes.len() as u64 > LIMIT {
@@ -236,10 +259,18 @@ fn save(
 #[derive(Default)]
 pub(crate) struct LiveGrouping {
     desired: Option<Option<String>>,
+    display_type: Option<DisplayType>,
     generation: u64,
     published: Option<(String, Option<String>)>,
 }
 impl LiveGrouping {
+    pub(crate) fn display_type(&mut self, display_type: Option<DisplayType>) {
+        if self.display_type != display_type {
+            self.display_type = display_type;
+            self.generation = generation();
+            self.published = None;
+        }
+    }
     pub(crate) fn context(&mut self, epic: Option<String>, explicit: bool) {
         if (explicit || self.desired.is_some()) && self.desired.as_ref() != Some(&epic) {
             self.desired = Some(epic);
@@ -249,22 +280,30 @@ impl LiveGrouping {
     }
     pub(crate) fn invalidate(&mut self) {
         self.desired = None;
+        self.display_type = None;
         self.published = None;
     }
     pub(crate) fn observe(&mut self, workspace: &str, path: &str) -> Result<(), String> {
-        let Some(epic) = &self.desired else {
+        if self.desired.is_none() && self.display_type.is_none() {
             return Ok(());
-        };
-        let key = (path.to_owned(), epic.clone());
+        }
+        let key = (path.to_owned(), self.desired.clone().flatten());
         if self.published.as_ref() == Some(&key) {
             return Ok(());
         }
         let identity = Identity::read(Path::new(path), Path::new(workspace))?;
         // An authoritative invalid assignment clears the old fallback, never guesses.
-        let epic = epic
-            .as_deref()
-            .filter(|epic| valid_epic(&identity.workspace, epic));
-        save(&root()?, &identity, self.generation, epic)?;
+        let epic = self.desired.as_ref().map(|epic| {
+            epic.as_deref()
+                .filter(|epic| valid_epic(&identity.workspace, epic))
+        });
+        save(
+            &root()?,
+            &identity,
+            self.generation,
+            epic,
+            self.display_type,
+        )?;
         self.published = Some(key);
         Ok(())
     }
@@ -281,6 +320,10 @@ fn read_from(root: &Path, path: &Path, workspace: &Path) -> Result<Option<Value>
         let epic = saved
             .epic_id
             .filter(|epic| valid_epic(&identity.workspace, epic));
-        serde_json::json!({"workspaceRoot": identity.workspace, "epicId": epic})
+        let mut fact = serde_json::json!({"workspaceRoot": identity.workspace, "epicId": epic});
+        if let Some(display_type) = saved.display_type {
+            fact["displayType"] = serde_json::json!(display_type);
+        }
+        fact
     }))
 }

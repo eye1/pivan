@@ -87,6 +87,13 @@ impl LiveRecovery {
         live
     }
 
+    pub(crate) fn capture_display_type(
+        &mut self,
+        display_type: Option<pivan_domain::pi_history::PiSessionDisplayType>,
+    ) {
+        self.grouping.display_type(display_type);
+    }
+
     fn inventory_item(&self, session_id: &str, root: &str) -> Option<InventoryItem> {
         (self.workspace.as_deref() == Some(root) && self.cockpit_id != 0).then(|| InventoryItem {
             session_id: session_id.into(),
@@ -565,6 +572,9 @@ mod tests {
             })
         };
         let mut live = LiveRecovery::new(workspace.to_str().unwrap().into(), 7, context("E0007"));
+        live.capture_display_type(Some(
+            pivan_domain::pi_history::PiSessionDisplayType::Creator,
+        ));
         let reply = |id: &str| json!({"type":"response", "command":"get_state", "id":id, "success":true, "data":{"sessionFile":path}});
         live.command(&json!({"type":"get_state", "id":"before"}));
         live.command(&json!({"type":"fork"}));
@@ -573,6 +583,7 @@ mod tests {
         assert!(crate::pi_session_grouping::read(&path, &workspace)
             .unwrap()
             .is_none());
+        live.capture_display_type(Some(pivan_domain::pi_history::PiSessionDisplayType::Epic));
         live.command(&json!({"type":"get_state", "id":"current"}));
         observe(&mut live, reply("current"));
         assert_eq!(
@@ -591,6 +602,20 @@ mod tests {
                 .unwrap()["epicId"],
             "E0005"
         );
+        assert_eq!(
+            crate::pi_session_grouping::read(&path, &workspace)
+                .unwrap()
+                .unwrap()["displayType"],
+            "epic"
+        );
+        // A later explicit context change on Resume must not erase the saved type.
+        resumed.update_grouping_context(context("E0007"));
+        assert_eq!(
+            crate::pi_session_grouping::read(&path, &workspace)
+                .unwrap()
+                .unwrap()["displayType"],
+            "epic"
+        );
         let switched = workspace.join("unannounced.jsonl");
         std::fs::copy(&path, &switched).unwrap();
         live.command(&json!({"type":"get_state", "id":"unannounced"}));
@@ -602,14 +627,14 @@ mod tests {
             .unwrap()
             .is_none());
         live.close_timing();
-        live.update_grouping_context(context("E0007"));
+        live.update_grouping_context(context("E0005"));
         live.command(&json!({"type":"get_state", "id":"closed"}));
         observe(&mut live, reply("closed"));
         assert_eq!(
             crate::pi_session_grouping::read(&path, &workspace)
                 .unwrap()
                 .unwrap()["epicId"],
-            "E0005"
+            "E0007"
         );
     }
 

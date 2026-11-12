@@ -380,6 +380,7 @@ use wire::{
 // ── Spawn + event loop ──
 
 pub(crate) struct PiRpcStartup<'a> {
+    pub(crate) display_type: Option<pivan_domain::pi_history::PiSessionDisplayType>,
     pub(crate) session_file_path: Option<&'a str>,
     pub(crate) successor_request_id: Option<&'a str>,
     pub(crate) task_start_claim: Option<&'a crate::task_start::StartClaim>,
@@ -399,6 +400,7 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
     numeric_id: u32,
 ) -> Result<(), String> {
     let PiRpcStartup {
+        display_type,
         session_file_path,
         successor_request_id,
         task_start_claim,
@@ -466,6 +468,7 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
         session_id,
         session_prompt,
         startup: PiRpcStartup {
+            display_type,
             session_file_path,
             successor_request_id,
             task_start_claim,
@@ -827,11 +830,13 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
     }
 
     fn install(&mut self, child: Self::Process, prepared: &Self::Prepared) -> Result<(), String> {
-        let recovery = Arc::new(Mutex::new(recovery::LiveRecovery::new(
+        let mut recovery = recovery::LiveRecovery::new(
             self.workspace_root.to_string_lossy().into_owned(),
             self.numeric_id,
             self.shell_context.clone(),
-        )));
+        );
+        recovery.capture_display_type(self.startup.display_type);
+        let recovery = Arc::new(Mutex::new(recovery));
         pi_live::install(NativeInstallation {
             tool_boundary_guard: prepared.tool_boundary_guard.clone(),
             recovery,
