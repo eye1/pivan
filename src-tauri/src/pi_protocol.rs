@@ -406,16 +406,33 @@ pub(crate) fn error_message_from_value(val: &serde_json::Value) -> String {
 }
 
 pub(crate) fn input_path(input: &serde_json::Value) -> Option<PathBuf> {
-    let path = input
-        .get("path")
-        .or_else(|| input.get("file_path"))
-        .and_then(|value| value.as_str())?;
-    let path = PathBuf::from(path);
+    let path = input_path_at(input, None)?;
     if path.is_absolute() {
         Some(path)
     } else {
         current_workspace_root().ok().map(|root| root.join(path))
     }
+}
+
+/// A historical or live read uses its originating cwd, never today's selection.
+/// Without provenance, retain the relative spelling rather than guess a root.
+pub(crate) fn input_path_at(
+    input: &serde_json::Value,
+    cwd: Option<&std::path::Path>,
+) -> Option<PathBuf> {
+    let path = PathBuf::from(
+        input
+            .get("path")
+            .or_else(|| input.get("file_path"))?
+            .as_str()?,
+    );
+    Some(if path.is_absolute() {
+        path
+    } else if let Some(cwd) = cwd.filter(|cwd| cwd.is_absolute()) {
+        cwd.join(path)
+    } else {
+        path
+    })
 }
 
 pub(crate) fn message_content_text(content: &JsonValue) -> String {

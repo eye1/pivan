@@ -3,6 +3,36 @@ use tauri::test::{mock_builder, mock_context, noop_assets};
 use tauri::Listener;
 
 #[test]
+fn read_tool_paths_use_the_worker_origin_without_rewriting_arguments() {
+    let app = mock_builder().build(mock_context(noop_assets())).unwrap();
+    let mut emitter = EventLoopEmitter::new(app.handle().clone(), "read-origin".into(), 42);
+    emitter.read_cwd = Some(std::path::PathBuf::from("/origin workspace"));
+    let observed = Arc::new(Mutex::new(Vec::new()));
+    let facts = observed.clone();
+    app.listen("pi-rpc:tool-use", move |event| {
+        facts
+            .lock()
+            .unwrap()
+            .push(serde_json::from_str::<JsonValue>(event.payload()).unwrap());
+    });
+    for (id, path) in [
+        ("relative", "docs/file.md"),
+        ("absolute", "/other/docs/file.md"),
+    ] {
+        emitter.handle_tool_use(
+            id.into(),
+            "read".into(),
+            serde_json::json!({"path":path}),
+            &mut HashMap::new(),
+        );
+    }
+    let facts = observed.lock().unwrap();
+    assert_eq!(facts[0]["filePath"], "/origin workspace/docs/file.md");
+    assert_eq!(facts[0]["input"]["path"], "docs/file.md");
+    assert_eq!(facts[1]["filePath"], "/other/docs/file.md");
+}
+
+#[test]
 fn pi150_fidelity_maps_raw_facts_without_inventing_authority() {
     let app = mock_builder().build(mock_context(noop_assets())).unwrap();
     let emitter = EventLoopEmitter::new(app.handle().clone(), "fidelity".into(), 42);
@@ -947,6 +977,7 @@ fn duplicate_registration_stops_owned_child_and_preserves_original_handle() {
     let pid = child.id();
     assert_eq!(
         pi_live::install(NativeInstallation {
+            read_cwd: temporary.path().to_path_buf(),
             tool_boundary_guard: Arc::new(Mutex::new(
                 crate::tool_boundary_guard::SessionToolBoundaryGuard::new(temporary.path())
                     .unwrap()

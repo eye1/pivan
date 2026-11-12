@@ -177,6 +177,7 @@ pub(super) struct EventLoopEmitter<R: Runtime> {
     pub(super) app: AppHandle<R>,
     pub(super) sid: String,
     pub(super) numeric_id: u32,
+    pub(super) read_cwd: Option<std::path::PathBuf>,
     saved_counts:
         std::sync::Arc<std::sync::Mutex<crate::pi_history::compactions::SavedSessionCounts>>,
 }
@@ -188,6 +189,7 @@ impl<R: Runtime> Clone for EventLoopEmitter<R> {
             app: self.app.clone(),
             sid: self.sid.clone(),
             numeric_id: self.numeric_id,
+            read_cwd: self.read_cwd.clone(),
             saved_counts: self.saved_counts.clone(),
         }
     }
@@ -200,6 +202,7 @@ impl<R: Runtime> EventLoopEmitter<R> {
             app,
             sid,
             numeric_id,
+            read_cwd: None,
             saved_counts: Default::default(),
         }
     }
@@ -456,6 +459,11 @@ impl<R: Runtime> EventLoopEmitter<R> {
                 session_id: self.sid.clone(),
                 cockpit_session_id: Some(self.numeric_id),
                 id: Some(id),
+                file_path: name
+                    .eq_ignore_ascii_case("read")
+                    .then(|| crate::pi_protocol::input_path_at(&input, self.read_cwd.as_deref()))
+                    .flatten()
+                    .map(|path| path.to_string_lossy().into_owned()),
                 name: Some(name),
                 input: Some(input),
                 ..Default::default()

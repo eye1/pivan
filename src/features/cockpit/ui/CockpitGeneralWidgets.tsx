@@ -16,7 +16,7 @@ import {
   type LargestFileReadRow,
 } from "../domain/cockpitGeneral";
 import { CockpitCallStatistics } from "./CockpitCallStatistics";
-import { workspaceRelativePath } from "../../../utils";
+import { unambiguousWorkspaceRelativePath, workspaceRelativePath } from "../../../utils";
 
 function largestFilesShownLabel(rowsLength: number, exactReadCount: number): string {
   return rowsLength === exactReadCount
@@ -68,6 +68,9 @@ export function CockpitGeneralWidgets({
   );
   const longestToolCalls = deriveLongestLastingToolCalls(piRpcActivityLog, 10);
   const largestFileReads = deriveLargestExactFileReads(piRpcActivityLog, null);
+  const readPaths = new Set(largestFileReads.rows.map((row) => row.filePath));
+  const readPathLabel = (path: string) =>
+    unambiguousWorkspaceRelativePath(path, workspaceRoot, readPaths);
   const largestToolResults = deriveLargestExactToolResults(piRpcActivityLog, 10);
   const failedToolCalls = aiSessionContext.failedToolCalls;
   const sessionElapsed = deriveSessionRangeElapsed(activityRange);
@@ -376,12 +379,10 @@ export function CockpitGeneralWidgets({
                       className="cockpit-read-file-main cockpit-read-file-open-button"
                       onClick={() => onOpenReadFile(read.filePath)}
                       aria-label={`Open ${read.fileName}`}
-                      title={`Open ${workspaceRelativePath(read.filePath, workspaceRoot)}`}
+                      title={`Open ${readPathLabel(read.filePath)}`}
                     >
                       <span className="cockpit-read-file-name">{read.fileName}</span>
-                      <span className="cockpit-read-file-path">
-                        {workspaceRelativePath(read.filePath, workspaceRoot)}
-                      </span>
+                      <span className="cockpit-read-file-path">{readPathLabel(read.filePath)}</span>
                     </button>
                     <span className="cockpit-read-file-meta">
                       <span className="cockpit-read-file-meta-part">

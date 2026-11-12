@@ -41,11 +41,17 @@ function getToolFilePath(input: unknown): string | undefined {
 
 export function rememberToolInfo(
   toolInfoById: PiRpcToolInfoMap,
-  payload: Pick<PiRpcToolUsePayload, "id" | "name" | "input">,
+  payload: Pick<PiRpcToolUsePayload, "id" | "name" | "input" | "filePath">,
 ): void {
   const filePath = getToolFilePath(payload.input);
   const existing = toolInfoById.get(payload.id);
-  const resolvedFilePath = filePath ?? existing?.filePath;
+  // Output updates may repeat raw arguments after the native final tool-use.
+  // Preserve its origin-bound path when those arguments have not changed.
+  const resolvedFilePath =
+    payload.filePath ??
+    (filePath === getToolFilePath(existing?.input) ? existing?.filePath : undefined) ??
+    filePath ??
+    existing?.filePath;
   const resolvedName = hasMeaningfulToolName(payload.name)
     ? payload.name
     : existing?.name || "tool";

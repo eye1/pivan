@@ -443,6 +443,7 @@ struct NativeHistoryCursor {
     path: PathBuf,
     lines: std::iter::Enumerate<std::io::Lines<Box<dyn BufRead>>>,
     snapshot: bool,
+    read_cwd: Option<PathBuf>,
     current: JsonValue,
     line_number: usize,
     tool_calls: HashMap<String, (String, JsonValue)>,
@@ -463,6 +464,7 @@ impl pivan_application::pi_history::HistoryRead for NativeHistory {
             path: path.to_path_buf(),
             lines: reader.lines().enumerate(),
             snapshot: self.snapshot.is_some(),
+            read_cwd: None,
             current: JsonValue::Null,
             line_number: 0,
             tool_calls: HashMap::new(),
@@ -494,6 +496,12 @@ impl pivan_application::pi_history::HistoryCursor for NativeHistoryCursor {
                 continue;
             };
             self.line_number = line_index + 1;
+            if line_index == 0 && val["type"] == "session" {
+                self.read_cwd = val["cwd"]
+                    .as_str()
+                    .map(PathBuf::from)
+                    .filter(|p| p.is_absolute());
+            }
             let id = val.get("id").and_then(|v| v.as_str()).map(str::to_string);
             if val["message"]["role"] == "assistant" {
                 if let Some(blocks) = val["message"]["content"].as_array() {
@@ -557,6 +565,25 @@ impl pivan_application::pi_history::HistoryCursor for NativeHistoryCursor {
             &self.path,
             self.line_number,
         );
+        // Read summaries must not resolve old relative paths against today's workspace.
+        for entry in &mut entries {
+            if entry["type"] == "tool-result"
+                && entry["toolName"]
+                    .as_str()
+                    .is_some_and(|name| name.eq_ignore_ascii_case("read"))
+            {
+                if let Some((_, input)) = entry["toolUseId"]
+                    .as_str()
+                    .and_then(|id| self.tool_calls.get(id))
+                {
+                    if let Some(path) =
+                        crate::pi_protocol::input_path_at(input, self.read_cwd.as_deref())
+                    {
+                        entry["filePath"] = serde_json::json!(path.to_string_lossy());
+                    }
+                }
+            }
+        }
         if self.snapshot {
             // SessionManager IDs are authoritative; array offsets are not physical
             // JSONL line numbers (unflushed and imported histories included).
@@ -916,7 +943,13 @@ fn append_tool_result_activity(
         .unwrap_or("");
     let stored_tool = tool_calls.get(tool_call_id);
     let tool_name = session_activity_tool_name(message, stored_tool);
-    let file_path = stored_tool.and_then(|(_, input)| input_path(input));
+    let file_path = stored_tool.and_then(|(_, input)| {
+        if tool_name.eq_ignore_ascii_case("read") {
+            crate::pi_protocol::input_path_at(input, None)
+        } else {
+            input_path(input)
+        }
+    });
     let diff_payload =
         session_activity_diff_payload(message, stored_tool, &file_path, tool_call_id, tool_name);
 

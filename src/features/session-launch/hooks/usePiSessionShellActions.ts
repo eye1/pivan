@@ -49,6 +49,7 @@ import {
 } from "../domain/shellModel";
 import type { PiSessionShellContextValue } from "./usePiSessionShell";
 import { isPiSessionDisplayType } from "../../../shared/piSessionIdentity";
+import { refreshPiRpcSessionSnapshot } from "../../../services/piRpcRefresh";
 
 let piTabCounter = 0;
 
@@ -272,8 +273,12 @@ export function useOpenPiSession({
             ),
         },
       ).finally(() => {
-        if (resumeSession && responseReadiness.isCurrent())
+        if (resumeSession && responseReadiness.isCurrent()) {
           dispatch(sessionRestorationCompleted(sid));
+          // Startup/preference snapshots may arrive while restoration rejects scalars.
+          // Read again only after the exact selected history is ready to accept them.
+          refreshPiRpcSessionSnapshot(sid);
+        }
         if (responseReadinessBySessionIdRef.current.get(sid) === responseReadiness) {
           responseReadinessBySessionIdRef.current.delete(sid);
         }
