@@ -340,6 +340,48 @@ for (const path of ["direct", "compiled asset"] as const) {
         "grep",
       );
     });
+
+    // Ownership semantics, not a model-compliance claim: each packet file has one role,
+    // standing policy is routed to resolvable owners, and task-specific obligations remain.
+    it("assigns one packet owner and routes standing policy instead of copying it", () => {
+      const prompt = render({ idea: "Fixture", category: "general", target: { mode: "new" } });
+      const parts = sections(prompt);
+      const ownership = parts.find(({ title }) => title.startsWith("Task artifact ownership"))!;
+      const spec = parts.find(({ title }) => title.startsWith("Technical-spec execution packet"))!;
+      expect(ownership.body).toMatch(/one packet owner[\s\S]*plan\.md[\s\S]*tech-spec\.md/);
+      expect(ownership.body).toMatch(/checklist\.md[\s\S]*actionable[\s\S]*trace\.md/);
+      expect(ownership.body).toContain("Avoid non-trivial redundancy");
+      expect(ownership.body).toMatch(/one-line summary or a link[\s\S]*second narrative/);
+      expect(ownership.body).toMatch(/spec implements acceptance by linking it/);
+      expect(ownership.body).toMatch(/plan states strategy without mirroring checklist steps/);
+      expect(ownership.body).toContain("Repeated words and short navigation are not redundancy");
+      expect(ownership.body).toMatch(/task-specific deviations or stronger obligations[^.]*once/);
+      expect(ownership.body).toContain("guardrails stay discoverable and binding");
+      expect(ownership.body).toMatch(/template\/type guidance[\s\S]*not the guidance wholesale/);
+      expect(ownership.body).toContain("never drop required content or guess a link");
+      // Standing validation policy is a pointer plus essentials, not a copied narrative.
+      expect(spec.body).not.toContain("Validation defaults in future packets");
+      expect(spec.body).not.toContain("Sequencing defaults in future packets");
+      expect(spec.body).toContain("does not restate them");
+      expect(spec.body).toContain("State a genuinely stronger task obligation");
+      const skills = "src-tauri/harness-skills/.agents/skills";
+      const slug = (heading: string) =>
+        heading
+          .toLowerCase()
+          .replace(/[^a-z0-9 -]/g, "")
+          .replace(/ /g, "-");
+      const routes = [
+        ...`${ownership.body}\n${spec.body}`.matchAll(/([a-z-]+\/[A-Za-z-]+\.md)#([a-z0-9-]+)/g),
+      ];
+      expect(routes.length).toBeGreaterThanOrEqual(4);
+      for (const [, file, anchor] of routes) {
+        const headings = [...readFileSync(`${skills}/${file}`, "utf8").matchAll(/^#{2,4} (.+)$/gm)];
+        expect(
+          headings.map(([, heading]) => slug(heading)),
+          `${file}#${anchor}`,
+        ).toContain(anchor);
+      }
+    });
   });
 }
 
