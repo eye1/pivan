@@ -245,8 +245,10 @@ nor interrupt implementation for improvement approval. Explicit wrench/friction-
 intake evaluates evidence/ownership/duplicates and uses ordinary complete Not started
 creation. `task-lifecycle.md` owns concise qualitative responsibility/read-frequency/
 cost guidance; no mandatory tables/calculator/joint approval applies to new tasks.
-The retained `e0001-proposals.md` asset is legacy-only inspection/recovery, preserving
-saved gates and non-startability without originating or converting proposals.
+The legacy `e0001-proposals.md` helper was retired after 0.4.0 (T1736): no live
+Proposed records remained. Older cached generations containing it stay recognized for
+retention. Historical Proposed records stay non-startable, and the Kanban review
+prompt reads their saved requirements from the packet itself.
 
 New assets require a rebuilt/updated app; running immutable generations, historical
 packets, legacy workspace copies and custom resources are not rewritten. Selected

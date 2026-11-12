@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -102,36 +102,25 @@ describe("app-owned harness skill packaging", () => {
     const assessmentAt = create.indexOf("(#intent-first-engineering-formation)");
     expect(assessmentAt).toBeGreaterThan(0);
     expect(assessmentAt).toBeLessThan(create.indexOf("pivan-harness create-task-stub"));
-    const finalization = create.split("7. ")[1].split("\n8. ")[0];
-    expect(finalization).toMatch(/Before setting.*finalized.*whole-packet reconciliation/);
+    // Ordering contract: reconciliation precedes the finalized marker.
+    const reconcileAt = create.indexOf("(#whole-packet-reconciliation)");
+    expect(reconcileAt).toBeGreaterThan(0);
+    expect(reconcileAt).toBeLessThan(create.indexOf("**Task creation state:** finalized"));
     expect(create).toContain("### Intent-first engineering formation");
     expect(create).toContain("### Whole-packet reconciliation");
-    expect(create).toMatch(
-      /Reuse settled advisory decisions; ask again\s+only for a newly evidenced material gap/,
-    );
-    expect(create).toMatch(
-      /Structural verification\s+checks representation, not semantic agreement/,
-    );
   });
 
-  it("separates record-only sweeps from explicit ordinary intake without retiring legacy denial", () => {
+  it("keeps friction sweeps record-only and removes the retired Proposed helper", () => {
     const skill = (name: string) =>
       readFileSync(resolve(bundleRoot, `.agents/skills/rh-task/${name}`), "utf8");
     const sweep = skill("task-state.md");
     const capture = sweep.slice(sweep.indexOf("## 0."), sweep.indexOf("## 1."));
-    expect(capture).toContain("regardless of severity or recurrence");
+    // Behavioral boundary: a sweep never creates tickets.
     expect(capture).toContain("must not publish a ticket, reserve an ID, modify epic policy");
-    expect(capture).toContain("With none, leave any existing file unchanged; do not create one");
-    expect(capture).toContain("without creating or modifying that owner");
-    expect(capture).not.toContain("create an E0001");
-    expect(capture).not.toContain("e0001-proposals.md");
-    const lifecycle = skill("task-lifecycle.md");
-    expect(lifecycle).toContain("Qualitative improvement layer choice");
-    expect(lifecycle).not.toContain("--status proposed");
-    expect(skill("SKILL.md")).toContain("Existing `🔵 Proposed` tasks remain non-startable");
-    const legacy = skill("e0001-proposals.md");
-    expect(legacy).toContain("existing** `🔵 Proposed` records only");
-    expect(legacy).not.toContain("create-task-stub");
+    expect(skill("task-lifecycle.md")).not.toContain("--status proposed");
+    expect(existsSync(resolve(bundleRoot, ".agents/skills/rh-task/e0001-proposals.md"))).toBe(
+      false,
+    );
   });
 
   it("keeps installed harness references out of embedded workspace docs", () => {

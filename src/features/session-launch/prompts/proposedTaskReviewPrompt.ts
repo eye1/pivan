@@ -39,7 +39,7 @@ Skill/helper prereads follow the runtime/AGENTS guidance-reuse rule: first-use o
 Recheck that the task is still Proposed before acting; if it was deleted, approved or changed, stop and report the changed state. Do not activate/lock it as implementation work.
 Review and clarify the proposal with the operator. Do not edit status, creation metadata or approval records merely because review was launched or completed.
 New Proposed publication is retired. This path inspects only this existing legacy record; it must not originate another proposal or apply its historical ceremony to new intake.
-For legacy E0001 proposed stubs, read .agents/skills/rh-task/e0001-proposals.md. Present the recorded Target layer and Cost estimate truthfully; if either is missing, report the gap. Preserve any saved requirement for joint approval in one explicit operator response; retirement grants no approval or automatic conversion.
+For legacy E0001 proposed stubs, present the recorded Target layer and Cost estimate from the packet truthfully; if either is missing, report the gap. Preserve any saved requirement for joint approval in one explicit operator response; retirement grants no approval or automatic conversion.
 For other proposals, follow their applicable recorded approval requirements; do not invent approval or waive gates.
 Only genuine later operator approval may authorize canonical proposal finalization. Stop after review/approved finalization; implementation remains a separate normal Start.
 Do not implement, create an implementation branch, call pivan-harness task-start or dispatcher Start, register/approve successors, merge, deploy, release or mutate production in this review session.

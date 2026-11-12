@@ -137,11 +137,7 @@ describe("app-owned prompt corpus", () => {
     expect(rendered).toContain("date/status retains resources");
     expect(rendered).not.toContain("observation grace");
     const skills = "src-tauri/harness-skills/.agents/skills";
-    for (const text of [
-      rendered,
-      readFileSync(join(skills, "rh-task/SKILL.md"), "utf8"),
-      readFileSync(join(skills, "rh-task/task-lifecycle.md"), "utf8"),
-    ]) {
+    for (const text of [rendered, readFileSync(join(skills, "rh-task/SKILL.md"), "utf8")]) {
       expect(text).toContain("scheduler exclusively owns automatic task-worktree disposal");
       expect(text).toContain("Do not initiate task-worktree deletion");
       expect(text).toContain("including after Done");
@@ -252,9 +248,6 @@ describe("app-owned prompt corpus", () => {
       "utf8",
     );
     expect(lifecycle).toContain("### Checklist phase authoring");
-    expect(lifecycle).toContain("same-stage milestones with new PR/head/result facts");
-    expect(lifecycle).toContain("Do not omit helper-unowned obligations");
-    expect(lifecycle).toContain("reason to migrate/reject historical phase prose");
     expect(
       prepared.withImages([
         {

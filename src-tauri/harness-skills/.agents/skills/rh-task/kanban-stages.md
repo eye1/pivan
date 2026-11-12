@@ -37,30 +37,11 @@ transition tokens intact; do not migrate historical tasks.
 
 ## Persist deliberately
 
-Read current checklist/spec/latest trace and saved controls/ownership/Stop/Pause.
-Keep current stage, state and next action in existing Kanban metadata, using
-`pivan-harness kanban-transition`; trace may record historical transitions. Do not
-duplicate operational declarations in checklist Notes or invent a second workflow.
+Read the current checklist, spec, latest trace and saved controls (ownership, Stop/Pause) first. Keep the current stage, state and next action in `kanban.json` using `pivan-harness kanban-transition`; trace may record history. Do not duplicate operational state in checklist Notes.
 
-With matching source/runtime, intentional stage presets are `--phase implementation`
-(`Coding`), `--phase validation` (`QA`) and `--phase delivery` (`Review/PR`). Legacy
-`coding`, `qa`, `review-pr` aliases remain supported. Supply `--next-action` and
-`--evidence`. Consult installed `--help`: older runtimes lack the new aliases.
-Custom `--lane <wire-token> --substate <state> --run-state <supported-state>` remains
-available for an authorized explicit transition. Never write literal Validation or
-Delivery as JSON lanes or patch an installed helper to obtain support.
+- **Stage moves:** `--phase implementation` (`Coding`), `--phase validation` (`QA`), `--phase delivery` (`Review/PR`), each with `--next-action` and `--evidence`. The old `coding`, `qa` and `review-pr` names still work. Never write `Validation` or `Delivery` as JSON lane values.
+- **Operational states** `blocked`, `needs-operator`, `ci-failed`, `validation-failed`, `runner-merge-pending` and pre-close `done` keep the current stage. `--phase done` is not lifecycle finalization.
+- **`--bookkeeping`** only updates next action and evidence; it cannot move a stage or add PR data.
+- **Custom** `--lane <wire-token> --substate <state> --run-state <state>` is available for an authorized explicit transition.
 
-Operational presets `blocked`, `needs-operator`, `ci-failed`, `validation-failed`,
-`runner-merge-pending` and pre-close `done` preserve the chosen stage with matching
-runtime. Older presets may force Review/PR: use supported explicit custom flags
-when preservation is needed. `--bookkeeping` only reaffirms existing lane/substate
-and preserves execution controls; it cannot move a stage or enrich PR metadata.
-`--phase done` is not lifecycle finalization. Only actual fresh Start has existing
-Implementation-entry authority; Resume/heartbeats/outcomes preserve saved stage.
-
-Lane selection never grants Start/Resume, another worker, merge, deployment,
-release, completion, successor or cleanup authority. Independent controls and
-provider checks still bind. Review/readiness is not delivery confirmation: apply
-[delivery before agent completion](SKILL.md#delivery-before-agent-completion),
-including every agreed PR and legitimate no-PR outcomes. Source changes are not
-installed adoption; retain adverse facts and report incompatible participants.
+Only a real fresh Start moves a card into Implementation; Resume, heartbeats and outcomes keep the saved stage. No stage grants Start, another worker, merge, deployment, release, completion, successor or cleanup authority, and review/readiness is not delivery: apply [delivery before agent completion](SKILL.md#delivery-before-agent-completion).

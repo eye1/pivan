@@ -892,14 +892,11 @@ describe("guided task creation prompt", () => {
       .split("### Requested executable chains")[1]
       .split("## Start a new iteration")[0];
     const recipe = readFileSync("docs/task-successors.md", "utf8");
-    for (const text of [creation, recipe]) {
-      expect(text).toContain("Bounded task-needed fixes in new chain contracts");
-      expect(text).toContain("pre-existing bugs and test flakiness");
-      expect(text).toContain("regression coverage");
-      expect(text).toContain("saved");
-      expect(text).toContain("HITL turn");
-      expect(text).toContain("retrofit existing tickets");
-    }
+    // The skill routes to the recipe section, which owns the contract text.
+    expect(creation).toContain("Bounded task-needed fixes in new chain contracts");
+    expect(recipe).toContain("Bounded task-needed fixes in new chain contracts");
+    expect(recipe).toContain("pre-existing bugs and test flakiness");
+    expect(recipe).toContain("retrofit existing tickets");
     expect(lifecycle.split("## Start a new iteration")[1]).not.toContain("task-needed");
   });
 

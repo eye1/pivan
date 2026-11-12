@@ -11,6 +11,10 @@ const RETIRED_PROMPT: &str = "prompts/rh-hygiene.md";
 // Retired from the bundle after 0.4.0; every earlier generation contains all of them,
 // in this order, directly after rh-gh-git/SKILL.md.
 const RETIRED_SKILL_ANCHOR: &str = ".agents/skills/rh-gh-git/SKILL.md";
+// Retired legacy Proposed helper (after 0.4.0). Optional in history: generations
+// that predate it lack it; when present it sits directly after rh-task/SKILL.md.
+const RETIRED_HELPER_ANCHOR: &str = ".agents/skills/rh-task/SKILL.md";
+const RETIRED_HELPER: &str = ".agents/skills/rh-task/e0001-proposals.md";
 const RETIRED_SKILL_ASSETS: [&str; 5] = [
     ".agents/skills/rh-gh-git-fleet/SKILL.md",
     ".agents/skills/rh-gh-git-fleet/bulk-config-patterns.md",
@@ -28,6 +32,9 @@ fn historical_paths() -> Vec<&'static str> {
         paths.push(*path);
         if *path == RETIRED_SKILL_ANCHOR {
             paths.extend(RETIRED_SKILL_ASSETS);
+        }
+        if *path == RETIRED_HELPER_ANCHOR {
+            paths.push(RETIRED_HELPER);
         }
     }
     paths

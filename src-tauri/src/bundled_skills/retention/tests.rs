@@ -65,9 +65,15 @@ fn seed_inventory(
                 b"Historical prompt fixture\n".to_vec(),
             ),
         );
-    } else {
-        // Older generations legitimately predate this optional helper.
-        assets.retain(|(p, _)| *p != ".agents/skills/rh-task/e0001-proposals.md");
+        // Prompt-era generations also carried the now-retired legacy Proposed helper.
+        let anchor = assets
+            .iter()
+            .position(|(p, _)| *p == RETIRED_HELPER_ANCHOR)
+            .unwrap();
+        assets.insert(
+            anchor + 1,
+            (RETIRED_HELPER, b"Retired helper fixture\n".to_vec()),
+        );
     }
     for (p, b) in &assets {
         digest.update(p.as_bytes());
@@ -193,6 +199,20 @@ fn retired_skill_generations_remain_recognized_and_byte_preserved() {
     // Retired assets are never served by the current preview allow-list.
     assert!(preview_path(support.path(), &retired).is_none());
     validate(&current).unwrap();
+}
+
+#[test]
+fn retired_helper_generations_remain_recognized_and_byte_preserved() {
+    let support = tempfile::tempdir().unwrap();
+    let cache = support.path().join("harness-skills");
+    let old = seed(&cache, 1, false, true);
+    let helper = old.join(RETIRED_HELPER);
+    let before = fs::read(&helper).unwrap();
+    let current = materialize(support.path()).unwrap();
+    assert!(!current.join(RETIRED_HELPER).exists());
+    assert_eq!(fs::read(&helper).unwrap(), before);
+    assert_eq!(inventory(&cache).unwrap().len(), 2);
+    assert!(preview_path(support.path(), &helper).is_none());
 }
 
 #[test]
