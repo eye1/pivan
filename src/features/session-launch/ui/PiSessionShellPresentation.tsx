@@ -288,7 +288,9 @@ export function PiSessionsSidebarPane() {
                     <span className="pi-session-tab-status-dot" aria-hidden="true" />
                     <span>{tab.label}</span>
                   </span>
-                  <span className="pi-session-tab-subtitle">{tab.status}</span>
+                  <span className="pi-session-tab-subtitle">
+                    {tab.status === "connected" ? "idle" : tab.status}
+                  </span>
                 </span>
                 <span
                   className="pi-session-close-button"
