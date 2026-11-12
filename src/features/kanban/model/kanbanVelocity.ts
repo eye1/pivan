@@ -5,7 +5,7 @@ import { parseImplementationTimestamp } from "./kanbanImplementationTimestamp";
 export type KanbanVelocityMode = "daily" | "weekly";
 
 const MINUTE_MS = 60 * 1000;
-export const KANBAN_VELOCITY_MAX_PERIOD_OFFSET = 1000;
+const KANBAN_VELOCITY_MAX_PERIOD_OFFSET = 1000;
 
 export const KANBAN_EXECUTION_TIME_BUCKET_SAMPLE_FLOOR = 5;
 
@@ -50,6 +50,7 @@ export type KanbanVelocityModel = {
   executionTime: KanbanExecutionTimeStats;
   period: {
     offset: number;
+    maxOffset: number;
     startKey: string;
     endKey: string;
     detailLabel: string;
@@ -90,8 +91,9 @@ export function deriveKanbanVelocity(
   periodOffset = 0,
 ): KanbanVelocityModel {
   const safeNow = Number.isNaN(now.getTime()) ? new Date() : now;
+  const maxOffset = historyMaxOffset(workspace, mode, safeNow);
   const offset = Number.isFinite(periodOffset)
-    ? Math.min(KANBAN_VELOCITY_MAX_PERIOD_OFFSET, Math.max(0, Math.floor(periodOffset)))
+    ? Math.min(maxOffset, Math.max(0, Math.floor(periodOffset)))
     : 0;
   const anchor = addDays(safeNow, -offset * (mode === "weekly" ? 84 : 30));
   const buckets = mode === "weekly" ? buildWeeklyBuckets(anchor) : buildDailyBuckets(anchor);
@@ -198,6 +200,7 @@ export function deriveKanbanVelocity(
     ),
     period: {
       offset,
+      maxOffset,
       startKey: dateKey(first.start),
       endKey: dateKey(last.end),
       detailLabel: `${formatLongDate(first.start)} – ${formatLongDate(last.end)}`,
@@ -307,6 +310,40 @@ function deriveExecutionTimeDurationMs(task: TaskSummary, completedAt: Date): nu
   return Number.isFinite(durationMs) && durationMs >= 0 ? durationMs : null;
 }
 
+function historyMaxOffset(
+  workspace: WorkspaceSummary | null,
+  mode: KanbanVelocityMode,
+  now: Date,
+): number {
+  let oldest: Date | null = null;
+  for (const epic of workspace?.epics ?? []) {
+    for (const task of epic.tasks) {
+      if (!isVelocityEligibleTask(task)) continue;
+      const date = parseCompletionDate(task.completedAt);
+      if (date && date <= now && (!oldest || date < oldest)) oldest = date;
+    }
+  }
+  if (!oldest) return 0;
+
+  const days = mode === "weekly" ? 84 : 30;
+  const start = mode === "weekly" ? addDays(startOfWeek(now), -77) : addDays(startOfDay(now), -29);
+  const target = startOfDay(oldest).getTime();
+  const reachesHistory = (offset: number) => {
+    const candidate = addDays(start, -offset * days).getTime();
+    return !Number.isFinite(candidate) || candidate <= target;
+  };
+  if (reachesHistory(0)) return 0;
+  let high = KANBAN_VELOCITY_MAX_PERIOD_OFFSET;
+  while (!reachesHistory(high)) high *= 2;
+  let low = 0;
+  while (high - low > 1) {
+    const middle = Math.floor((low + high) / 2);
+    if (reachesHistory(middle)) high = middle;
+    else low = middle;
+  }
+  return high;
+}
+
 function buildDailyBuckets(now: Date): BucketSeed[] {
   const today = startOfDay(now);
   return Array.from({ length: 30 }, (_, index) => {
@@ -343,7 +380,9 @@ function buildWeeklyBuckets(now: Date): BucketSeed[] {
 }
 
 function startOfDay(value: Date): Date {
-  return new Date(value.getFullYear(), value.getMonth(), value.getDate());
+  const day = new Date(value);
+  day.setHours(0, 0, 0, 0);
+  return day;
 }
 
 function startOfWeek(value: Date): Date {
@@ -353,11 +392,13 @@ function startOfWeek(value: Date): Date {
 }
 
 function addDays(value: Date, days: number): Date {
-  return new Date(value.getFullYear(), value.getMonth(), value.getDate() + days);
+  const day = startOfDay(value);
+  day.setDate(day.getDate() + days);
+  return day;
 }
 
 function dateKey(value: Date): string {
-  const year = value.getFullYear();
+  const year = String(value.getFullYear()).padStart(4, "0");
   const month = String(value.getMonth() + 1).padStart(2, "0");
   const day = String(value.getDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;

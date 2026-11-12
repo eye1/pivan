@@ -11,7 +11,6 @@ import { SVGRenderer } from "echarts/renderers";
 import type { WorkspaceSummary } from "../../../types";
 import {
   deriveKanbanVelocity,
-  KANBAN_VELOCITY_MAX_PERIOD_OFFSET,
   describeVelocityBucket,
   formatExecutionTimeDuration,
   type KanbanVelocityLegendEntry,
@@ -60,13 +59,19 @@ export function KanbanVelocityDialog({ workspace, onClose }: KanbanVelocityDialo
     () => deriveKanbanVelocity(workspace, mode, new Date(), periodOffset),
     [workspace, mode, periodOffset],
   );
+  const effectiveOffset = model.period.offset;
+  if (periodOffset !== effectiveOffset) setPeriodOffset(effectiveOffset);
   const chartOption = useMemo(() => buildKanbanVelocityChartOption(model), [model]);
   const latestBucket = model.buckets[model.buckets.length - 1];
   const rangeExecutionTime = formatVelocityRangeExecutionTime(model.executionTime);
 
   useEffect(() => {
-    chartStateRef.current = { mode, periodOffset, bucketCount: model.buckets.length };
-  }, [mode, periodOffset, model.buckets.length]);
+    chartStateRef.current = {
+      mode,
+      periodOffset: effectiveOffset,
+      bucketCount: model.buckets.length,
+    };
+  }, [mode, effectiveOffset, model.buckets.length]);
 
   useEffect(() => {
     const container = chartContainerRef.current;
@@ -102,7 +107,7 @@ export function KanbanVelocityDialog({ workspace, onClose }: KanbanVelocityDialo
 
   useEffect(() => {
     latestZoomRangeRef.current = null;
-  }, [mode, periodOffset]);
+  }, [mode, effectiveOffset]);
 
   useEffect(() => {
     const chart = chartInstanceRef.current;
@@ -112,14 +117,14 @@ export function KanbanVelocityDialog({ workspace, onClose }: KanbanVelocityDialo
     const restoredRange = clampChartZoomRange(
       latestZoomRangeRef.current,
       mode,
-      periodOffset,
+      effectiveOffset,
       model.buckets.length,
     );
     if (restoredRange) {
       chart.dispatchAction({ type: "dataZoom", ...restoredRange });
     }
     chart.resize();
-  }, [chartOption, mode, periodOffset, model.buckets.length]);
+  }, [chartOption, mode, effectiveOffset, model.buckets.length]);
 
   return (
     <div className="modal-backdrop kanban-velocity-backdrop" onClick={onClose} role="presentation">
@@ -178,11 +183,9 @@ export function KanbanVelocityDialog({ workspace, onClose }: KanbanVelocityDialo
               <button
                 type="button"
                 aria-label={`Previous ${mode} period`}
-                disabled={periodOffset === KANBAN_VELOCITY_MAX_PERIOD_OFFSET}
+                disabled={effectiveOffset >= model.period.maxOffset}
                 onClick={() =>
-                  setPeriodOffset((offset) =>
-                    Math.min(KANBAN_VELOCITY_MAX_PERIOD_OFFSET, offset + 1),
-                  )
+                  setPeriodOffset((offset) => Math.min(model.period.maxOffset, offset + 1))
                 }
               >
                 ← Previous period
@@ -190,7 +193,7 @@ export function KanbanVelocityDialog({ workspace, onClose }: KanbanVelocityDialo
               <button
                 type="button"
                 aria-label={`Next ${mode} period`}
-                disabled={periodOffset === 0}
+                disabled={effectiveOffset === 0}
                 onClick={() => setPeriodOffset((offset) => Math.max(0, offset - 1))}
               >
                 Next period →
@@ -204,11 +207,11 @@ export function KanbanVelocityDialog({ workspace, onClose }: KanbanVelocityDialo
               {model.grandTotal === 1 ? "task" : "tasks"}
             </span>
             <span className="kanban-velocity-summary-period">
-              {periodOffset === 0
+              {effectiveOffset === 0
                 ? mode === "daily"
                   ? "Last 30 days"
                   : "Last 12 weeks"
-                : `${mode === "daily" ? "30-day" : "12-week"} period ${periodOffset} ${periodOffset === 1 ? "window" : "windows"} back`}
+                : `${mode === "daily" ? "30-day" : "12-week"} period ${effectiveOffset} ${effectiveOffset === 1 ? "window" : "windows"} back`}
               {" · "}
               {model.period.detailLabel}
             </span>

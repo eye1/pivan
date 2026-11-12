@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   deriveKanbanVelocity,
-  KANBAN_VELOCITY_MAX_PERIOD_OFFSET,
   deriveTaskExecutionTimeDurationMs,
   describeVelocityBucket,
   formatExecutionTimeDuration,
@@ -55,7 +54,7 @@ describe("backend completion-evidence fixture reaches Daily/Weekly analytics", (
     expect(deriveTaskExecutionTimeDurationMs(tasks[3], now)).toBe(1500 * 60_000);
     for (const task of tasks) task.terminalAt = "2026-10-28T19:00:00";
     expect(deriveKanbanVelocity(workspace, mode, now)).toEqual(before);
-    expect(deriveKanbanVelocity(workspace, mode, now, 1).grandTotal).toBe(0);
+    expect(deriveKanbanVelocity(workspace, mode, now, 1).period.offset).toBe(0);
     expect(deriveKanbanVelocity(workspace, mode, now).grandTotal).toBe(4);
     for (const bucket of before.buckets)
       expect(bucket.executionTime.includedCount + bucket.executionTime.excludedCount).toBe(
@@ -368,7 +367,7 @@ describe("migrated ordinary-v1 execution timing", () => {
       expect(
         model.buckets.reduce((sum, bucket) => sum + bucket.executionTime.excludedCount, 0),
       ).toBe(1);
-      expect(deriveKanbanVelocity(workspace, mode, now, 1).grandTotal).toBe(0);
+      expect(deriveKanbanVelocity(workspace, mode, now, 1).period.offset).toBe(0);
       const futureReference = new Date(now.getTime() + (mode === "daily" ? 30 : 84) * DAY_MS);
       expect(deriveKanbanVelocity(workspace, mode, futureReference, 1).executionTime).toEqual(
         model.executionTime,
@@ -507,6 +506,91 @@ describe("legacy start resolution before canonical-field persistence", () => {
 });
 
 describe("deriveKanbanVelocity", () => {
+  it.each(["daily", "weekly"] as const)(
+    "bounds %s by eligible history across epics, including excluded timing",
+    (mode) => {
+      const now = new Date(2026, 6, 21, 12);
+      const old = makeTaskSummary({
+        statusText: "✅ Done",
+        completedAt: "2025-01-01T12:00:00",
+        kanban: null,
+      });
+      const workspace = makeWorkspaceSummary({
+        epics: [
+          makeEpicSummary({
+            id: "E0001",
+            tasks: [
+              makeTaskSummary({ statusText: "🟡 In progress", completedAt: "2020-01-01T12:00:00" }),
+              makeTaskSummary({ statusText: "✅ Done", completedAt: "2030-01-01T12:00:00" }),
+            ],
+          }),
+          makeEpicSummary({ id: "E0002", tasks: [old] }),
+        ],
+      });
+      const snapshot = JSON.stringify(workspace);
+      const current = deriveKanbanVelocity(workspace, mode, now);
+      expect(current.period.maxOffset).toBeGreaterThan(1);
+      const oldest = deriveKanbanVelocity(workspace, mode, now, Number.MAX_VALUE);
+      expect(oldest.period.offset).toBe(current.period.maxOffset);
+      expect(oldest.grandTotal).toBe(1);
+      expect(oldest.executionTime.excludedCount).toBe(1);
+      expect(deriveKanbanVelocity(workspace, mode, now, 1).grandTotal).toBe(0);
+      expect(JSON.stringify(workspace)).toBe(snapshot);
+    },
+  );
+
+  it.each([
+    ["daily", "2026-06-22T12:00:00", 0],
+    ["daily", "2026-06-21T12:00:00", 1],
+    ["weekly", "2026-05-04T12:00:00", 0],
+    ["weekly", "2026-05-03T12:00:00", 1],
+  ] as const)("places %s boundary date %s in window %i", (mode, date, expected) => {
+    const workspace = makeWorkspaceSummary({
+      epics: [
+        makeEpicSummary({ tasks: [makeTaskSummary({ statusText: "✅ Done", completedAt: date })] }),
+      ],
+    });
+    expect(
+      deriveKanbanVelocity(workspace, mode, new Date(2026, 6, 21, 12), 100).period.offset,
+    ).toBe(expected);
+  });
+
+  it("reaches an early four-digit year without the Date constructor's 1900 offset", () => {
+    const workspace = makeWorkspaceSummary({
+      epics: [
+        makeEpicSummary({
+          tasks: [makeTaskSummary({ statusText: "✅ Done", completedAt: "0099-01-01T12:00:00" })],
+        }),
+      ],
+    });
+    const model = deriveKanbanVelocity(
+      workspace,
+      "daily",
+      new Date(2026, 6, 21, 12),
+      Number.MAX_VALUE,
+    );
+    expect(model.grandTotal).toBe(1);
+    expect(model.buckets.some((bucket) => bucket.key === "0099-01-01")).toBe(true);
+  });
+
+  it("reaches valid history beyond the old 1000-window guard", () => {
+    const workspace = makeWorkspaceSummary({
+      epics: [
+        makeEpicSummary({
+          tasks: [makeTaskSummary({ statusText: "✅ Done", completedAt: "1900-01-01T12:00:00" })],
+        }),
+      ],
+    });
+    const model = deriveKanbanVelocity(
+      workspace,
+      "daily",
+      new Date(2026, 6, 21, 12),
+      Number.MAX_VALUE,
+    );
+    expect(model.period.offset).toBeGreaterThan(1000);
+    expect(model.grandTotal).toBe(1);
+  });
+
   it.each([
     ["daily", "2026-01-07", "2025-12-09", "2025-12-08", "2025-11-09"],
     ["weekly", "2026-01-11", "2025-10-20", "2025-10-19", "2025-07-28"],
@@ -514,8 +598,15 @@ describe("deriveKanbanVelocity", () => {
     "derives adjacent complete %s windows across years",
     (mode, end, start, previousEnd, previousStart) => {
       const now = new Date(2026, 0, 7, 12);
-      const current = deriveKanbanVelocity(null, mode, now);
-      const previous = deriveKanbanVelocity(null, mode, now, 1);
+      const workspace = makeWorkspaceSummary({
+        epics: [
+          makeEpicSummary({
+            tasks: [makeTaskSummary({ statusText: "✅ Done", completedAt: "2025-01-01T12:00:00" })],
+          }),
+        ],
+      });
+      const current = deriveKanbanVelocity(workspace, mode, now);
+      const previous = deriveKanbanVelocity(workspace, mode, now, 1);
       expect(current.period).toMatchObject({ offset: 0, startKey: start, endKey: end });
       expect(previous.period).toMatchObject({
         offset: 1,
@@ -612,10 +703,7 @@ describe("deriveKanbanVelocity", () => {
     "bounds offset %s",
     (offset) => {
       const model = deriveKanbanVelocity(null, "daily", new Date(2026, 6, 21), offset);
-      const expected = Number.isFinite(offset)
-        ? Math.min(KANBAN_VELOCITY_MAX_PERIOD_OFFSET, Math.max(0, Math.floor(offset)))
-        : 0;
-      expect(model.period.offset).toBe(expected);
+      expect(model.period.offset).toBe(0);
       expect(model.buckets).toHaveLength(30);
       expect(model.period.detailLabel).not.toContain("Invalid");
     },
@@ -624,8 +712,15 @@ describe("deriveKanbanVelocity", () => {
   it.each([new Date(2024, 2, 15, 12), new Date(2024, 10, 15, 12)])(
     "preserves leap/DST calendar keys near %s",
     (now) => {
-      const current = deriveKanbanVelocity(null, "daily", now);
-      const prior = deriveKanbanVelocity(null, "daily", now, 1);
+      const workspace = makeWorkspaceSummary({
+        epics: [
+          makeEpicSummary({
+            tasks: [makeTaskSummary({ statusText: "✅ Done", completedAt: "2023-01-01T12:00:00" })],
+          }),
+        ],
+      });
+      const current = deriveKanbanVelocity(workspace, "daily", now);
+      const prior = deriveKanbanVelocity(workspace, "daily", now, 1);
       const boundary = new Date(`${current.period.startKey}T12:00:00`);
       boundary.setDate(boundary.getDate() - 1);
       expect(prior.period.endKey).toBe(

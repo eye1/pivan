@@ -172,6 +172,7 @@ describe("KanbanVelocityDialog", () => {
         epics: [
           makeEpicSummary({
             tasks: [
+              makeTaskSummary({ statusText: "✅ Done", completedAt: "2025-01-01T12:00:00Z" }),
               ...Array.from({ length: count }, () =>
                 makeTaskSummary({
                   statusText: "✅ Done",
@@ -250,6 +251,11 @@ describe("KanbanVelocityDialog", () => {
               kanban: makeMetadata({ implementationStartedAt: "2026-06-20T10:00:00Z" }),
             }),
             makeTaskSummary({
+              id: "gap-boundary",
+              statusText: "✅ Done",
+              completedAt: "2026-01-01T12:00:00",
+            }),
+            makeTaskSummary({
               id: "weekly",
               statusText: "✅ Done",
               completedAt: "2026-05-03T23:59:59",
@@ -290,7 +296,11 @@ describe("KanbanVelocityDialog", () => {
   });
 
   it("resets chart zoom on period navigation but preserves it on workspace refresh", () => {
-    render(<KanbanVelocityDialog workspace={velocityWorkspace()} onClose={vi.fn()} />);
+    const workspace = velocityWorkspace();
+    workspace.epics[0].tasks.push(
+      makeTaskSummary({ statusText: "✅ Done", completedAt: "2026-01-01T12:00:00" }),
+    );
+    render(<KanbanVelocityDialog workspace={workspace} onClose={vi.fn()} />);
     const handler = echartsMock.on.mock.calls.find(([event]) => event === "dataZoom")?.[1];
     echartsMock.getOption.mockReturnValue({ dataZoom: [{ startValue: 4, endValue: 10 }] });
     handler?.();
@@ -305,6 +315,45 @@ describe("KanbanVelocityDialog", () => {
       true,
     );
   });
+
+  it.each(["Daily", "Weekly"] as const)(
+    "clamps %s refresh and advances from the visible period",
+    (mode) => {
+      const withDate = (date: string) =>
+        makeWorkspaceSummary({
+          epics: [
+            makeEpicSummary({
+              tasks: [makeTaskSummary({ statusText: "✅ Done", completedAt: date })],
+            }),
+          ],
+        });
+      const { rerender } = render(
+        <KanbanVelocityDialog workspace={withDate("2025-01-01T12:00:00")} onClose={vi.fn()} />,
+      );
+      fireEvent.click(screen.getByRole("button", { name: mode }));
+      const previous = screen.getByRole("button", {
+        name: `Previous ${mode.toLowerCase()} period`,
+      });
+      for (let i = 0; i < 3; i++) fireEvent.click(previous);
+      const chart = screen.getByRole("img", {
+        name: "Velocity completion and median execution time chart",
+      });
+      expect(chart).toHaveAttribute("data-period-offset", "3");
+      const date = mode === "Daily" ? "2026-06-01T12:00:00" : "2026-04-01T12:00:00";
+      rerender(<KanbanVelocityDialog workspace={withDate(date)} onClose={vi.fn()} />);
+      expect(chart).toHaveAttribute("data-period-offset", "1");
+      expect(previous).toBeDisabled();
+      fireEvent.click(previous);
+      fireEvent.click(screen.getByRole("button", { name: `Next ${mode.toLowerCase()} period` }));
+      expect(chart).toHaveAttribute("data-period-offset", "0");
+      rerender(<KanbanVelocityDialog workspace={makeWorkspaceSummary()} onClose={vi.fn()} />);
+      expect(previous).toBeDisabled();
+      rerender(
+        <KanbanVelocityDialog workspace={withDate("2025-01-01T12:00:00")} onClose={vi.fn()} />,
+      );
+      expect(previous).toBeEnabled();
+    },
+  );
 
   it("refreshes an open dialog from updated workspace props", () => {
     const onClose = vi.fn();
