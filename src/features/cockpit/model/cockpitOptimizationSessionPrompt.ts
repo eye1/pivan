@@ -10,7 +10,7 @@ import {
   type PiSessionStatusSnapshot,
 } from "../../../shared/piSessionStatus";
 import type { PiRpcActivityEntry } from "../../../shared/piActivity";
-import { workspaceRelativePath } from "../../../utils";
+import { unambiguousWorkspaceRelativePath, workspaceRelativePath } from "../../../utils";
 
 const EVIDENCE_ROW_LIMIT = 5;
 const FIELD_PREVIEW_CHARS = 240;
@@ -100,6 +100,7 @@ export function buildCockpitOptimizationSessionPrompt(
   const longestToolCalls = deriveLongestLastingToolCalls(input.activityLog, EVIDENCE_ROW_LIMIT);
   const largestToolResults = deriveLargestExactToolResults(input.activityLog, EVIDENCE_ROW_LIMIT);
   const largestFileReads = deriveLargestExactFileReads(input.activityLog, EVIDENCE_ROW_LIMIT);
+  const readPaths = new Set(largestFileReads.rows.map((row) => row.filePath));
   const failedToolCalls = input.aiSessionContext.failedToolCalls.slice(0, EVIDENCE_ROW_LIMIT);
   const contextLoads = input.aiSessionContext.contextLoads.slice(0, EVIDENCE_ROW_LIMIT);
   const elapsed = deriveSessionElapsed(input.activityLog);
@@ -165,7 +166,7 @@ export function buildCockpitOptimizationSessionPrompt(
     `- Count: ${largestFileReads.exactReadCount} exact non-context file reads; ${largestFileReads.rows.length} shown; total exact size ${largestFileReads.totalExactSizeLabel}; ${largestFileReads.unavailableReadCount} unavailable.`,
     ...largestFileReads.rows.map(
       (row, index) =>
-        `- ${index + 1}. ${compactPath(row.filePath, input.workspaceRoot)} — ${row.sizeLabel}; ${row.readCount} read${row.readCount === 1 ? "" : "s"}.`,
+        `- ${index + 1}. ${compactText(unambiguousWorkspaceRelativePath(row.filePath, input.workspaceRoot, readPaths))} — ${row.sizeLabel}; ${row.readCount} read${row.readCount === 1 ? "" : "s"}.`,
     ),
   ];
 

@@ -368,6 +368,9 @@ hide the pill; only safe nonnegative integers are accepted. Current Pi ID/path a
 Redux path/restoration/disconnection guards reject stale/foreign snapshots; duplicate
 refreshes replace, never accumulate. Reopen and same-native UI recovery obtain new
 authoritative matching saved snapshots rather than persisting a second counter.
+Selected saved-session startup requests a new state/stats snapshot **after** history
+and preference restoration completes; startup snapshots rejected during restoration
+cannot be the only observation. This also applies to a fresh app/native process.
 
 ## Current-connection exclusive timing totals (T1292)
 

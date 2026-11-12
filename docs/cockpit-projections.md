@@ -110,6 +110,15 @@ truncated previews or timestamps. Identical messages without known references re
 ambiguous. Debug projects recovered text once an original is available. No missing
 history, launch provenance or attachments are reconstructed.
 
+Largest files read aggregates origin-bound file paths before its 5-KiB cutoff.
+Native live reads use the worker's captured launch cwd; saved reads use their
+session header cwd, not the currently selected workspace. Missing provenance keeps
+relative paths distinct. The pure model removes only absolute POSIX slash/`.`
+spelling aliases, not case, `..` or symlink differences. Genuine reads sum exact
+returned bytes; receipt replay is rejected at ingestion. When shortening an absolute
+path would collide with an unbound relative row, the list and optimizer evidence
+keep the absolute label. Open targets remain the underlying file paths.
+
 General's context-read list sorts by aggregate numeric bytes: available sizes first,
 with recency retained for ties and wholly unavailable sizes. A single tool-result
 presentation builder supplies full/compact size and duration rows; correlation order,

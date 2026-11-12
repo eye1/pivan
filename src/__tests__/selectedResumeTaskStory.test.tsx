@@ -10,6 +10,13 @@ import {
 } from "../store/thunks/harnessThunks";
 import { selectCockpitCapturedFiles as selectCockpitSessionFilesIncludingHarness } from "../features/cockpit/state/cockpitSelectors";
 import { handlePiRpcResponse } from "../features/session-events/application/response";
+import { createSessionRoutingState } from "../features/session-events/application/contracts";
+import {
+  sessionCompactionCountReceived,
+  sessionUserMessageCountReceived,
+} from "../features/session-interaction/state/piRpcSlice";
+import { CockpitCallStatistics } from "../features/cockpit/ui/CockpitCallStatistics";
+import { useAppSelector } from "../store/hooks";
 import { createSessionFacts } from "../features/session-events/events/factsAdapter";
 import type { PiRpcActivityEntry } from "../shared/piActivity";
 import { createTestStore, makeWorkspaceSummary } from "./factories/index";
@@ -161,6 +168,80 @@ beforeEach(() => {
 });
 
 describe("task-associated selected Resume through the real shell", () => {
+  it("refreshes authoritative saved counters after selected restoration before any input", async () => {
+    const store = createTestStore();
+    store.dispatch(workspaceLoaded(workspace));
+    const routing = createSessionRoutingState();
+    const restoringAtStats: boolean[] = [];
+    io.raw.mockImplementation(async (sessionId: string, json: string) => {
+      const request = JSON.parse(json);
+      if (request.type === "get_session_stats")
+        restoringAtStats.push(
+          Boolean(store.getState().piRpc.sessions[sessionId]?.isRestoringSession),
+        );
+      handlePiRpcResponse({
+        payload: {
+          sessionId,
+          command: request.type,
+          responseId: request.id,
+          success: true,
+          data: {
+            sessionId: saved.id,
+            sessionFile: saved.path,
+            sessionCompactionCount: 2,
+            sessionUserMessageCount: 4,
+          },
+        },
+        sessionId,
+        state: routing,
+        facts: createSessionFacts(store.dispatch),
+        present: (fact) => {
+          if (fact.kind === "sessionCompactionCount")
+            store.dispatch(
+              sessionCompactionCountReceived({
+                sessionId,
+                sessionPath: fact.sessionPath,
+                sessionCompactionCount: fact.value,
+              }),
+            );
+          if (fact.kind === "sessionUserMessageCount")
+            store.dispatch(
+              sessionUserMessageCountReceived({
+                sessionId,
+                sessionPath: fact.sessionPath,
+                sessionUserMessageCount: fact.value,
+              }),
+            );
+        },
+        effects: { refreshSnapshot: vi.fn(), refreshCommands: vi.fn() },
+      });
+    });
+    function Counters() {
+      const session = useAppSelector((state) => Object.values(state.piRpc.sessions)[0]);
+      return (
+        <CockpitCallStatistics
+          compactionCount={session?.sessionCompactionCount}
+          userMessageCount={session?.sessionUserMessageCount}
+        />
+      );
+    }
+    renderWithProviders(
+      <PiSessionShellProvider>
+        <Launcher />
+        <Counters />
+      </PiSessionShellProvider>,
+      { store },
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Resume saved" }));
+    await waitFor(() =>
+      expect(screen.getByText("Operator replies").parentElement).toHaveTextContent(
+        "Operator replies3",
+      ),
+    );
+    expect(screen.getByText("Compactions").parentElement).toHaveTextContent("Compactions2");
+    expect(restoringAtStats).toContain(false);
+    expect(io.raw.mock.calls.every(([, json]) => JSON.parse(json).type !== "prompt")).toBe(true);
+  });
   it.each(["workspace scan", "checklist read"])(
     "publishes recorded edits while inferred-task %s is pending",
     async (pendingStage) => {

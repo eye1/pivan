@@ -656,18 +656,30 @@ export function deriveLargestExactToolResults(
   };
 }
 
+// Native read facts bind relative paths to their actual origin before this model.
+// Only remove POSIX spelling aliases; never fold case, backslashes, symlinks or '..'.
+function fileReadIdentity(path: string): string {
+  if (!path.startsWith("/") || path.startsWith("//")) return path;
+  return `/${path
+    .split("/")
+    .filter((part) => part && part !== ".")
+    .join("/")}`;
+}
+
 function addAggregatedFileReadRow(
   rowsByPath: Map<string, LargestFileReadRow>,
   row: LargestFileReadRow,
 ): void {
-  const previous = rowsByPath.get(row.filePath);
+  const identity = fileReadIdentity(row.filePath);
+  const previous = rowsByPath.get(identity);
   if (!previous) {
-    rowsByPath.set(row.filePath, row);
+    // Identity is not the opener target: preserve the first actual path spelling.
+    rowsByPath.set(identity, { ...row, id: `file-read:${identity}` });
     return;
   }
 
   const bytes = previous.bytes + row.bytes;
-  rowsByPath.set(row.filePath, {
+  rowsByPath.set(identity, {
     ...previous,
     bytes,
     sizeLabel: formatBytes(bytes),

@@ -3,6 +3,36 @@ use crate::test_support::{env_guard, HomeGuard};
 use tempfile::tempdir;
 
 #[test]
+fn saved_reads_bind_header_cwd_not_the_current_workspace() {
+    let directory = tempdir().unwrap();
+    let path = directory.path().join("read-origins.jsonl");
+    for cwd in [Some("/old workspace"), None] {
+        let raw = [
+            serde_json::json!({"type":"session", "version":3, "id":"saved", "cwd":cwd}),
+            serde_json::json!({"type":"message", "id":"a", "message":{"role":"assistant","content":[{"type":"toolCall","id":"relative","name":"read","arguments":{"path":"docs/file.md"}},{"type":"toolCall","id":"absolute","name":"read","arguments":{"path":"/other/docs/file.md"}}]}}),
+            serde_json::json!({"type":"message", "id":"r1", "message":{"role":"toolResult","toolCallId":"relative","toolName":"read","content":"synthetic read"}}),
+            serde_json::json!({"type":"message", "id":"r2", "message":{"role":"toolResult","toolCallId":"absolute","toolName":"read","content":"second read"}}),
+        ].iter().map(|entry| format!("{entry}\n")).collect::<String>();
+        fs::write(&path, &raw).unwrap();
+        let loaded = load_session_activity(&path, 20, None).unwrap();
+        let reads: Vec<_> = loaded["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|entry| entry["type"] == "tool-result")
+            .collect();
+        assert_eq!(
+            reads[0]["filePath"],
+            cwd.map(|root| format!("{root}/docs/file.md"))
+                .unwrap_or_else(|| "docs/file.md".into())
+        );
+        assert_eq!(reads[1]["filePath"], "/other/docs/file.md");
+        assert_eq!(reads[0]["exactResultBytes"], 14);
+        assert_eq!(fs::read_to_string(&path).unwrap(), raw);
+    }
+}
+
+#[test]
 fn resume_metadata_cost_baseline() {
     let directory = tempdir().unwrap();
     let path = directory.path().join("authored-large.jsonl");

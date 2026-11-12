@@ -20,6 +20,35 @@ function read(id: string, path: string, bytes: number): PiRpcActivityEntry {
 afterEach(() => vi.useRealTimers());
 
 describe("CockpitGeneralWidgets complete file list", () => {
+  it("keeps unbound relative reads visibly distinct from absolute paths with the same label", () => {
+    const activity = [
+      read("absolute", "/ws/docs/file.md", 6000),
+      read("unknown", "docs/file.md", 6000),
+    ];
+    const open = vi.fn();
+    render(
+      <CockpitGeneralWidgets
+        piRpcActivityLog={activity}
+        piSessionStatusSnapshot={{
+          status: "idle",
+          currentModel: null,
+          currentThinkingLevel: null,
+          contextPct: 0,
+          turnCount: 0,
+          sessionCost: 0,
+        }}
+        aiSessionContext={deriveAiSessionContext(activity)}
+        workspaceRoot="/ws"
+        onOpenReadFile={open}
+        onInspectTool={vi.fn()}
+      />,
+    );
+    const list = screen.getByLabelText("Largest files read");
+    expect(within(list).getByText("/ws/docs/file.md")).toBeTruthy();
+    expect(within(list).getByText("docs/file.md")).toBeTruthy();
+    fireEvent.click(within(list).getByTitle("Open /ws/docs/file.md"));
+    expect(open).toHaveBeenCalledWith("/ws/docs/file.md");
+  });
   it("projects complete session Total on the sampled cadence, preserving Unknown and real overcoverage", () => {
     vi.useFakeTimers();
     vi.setSystemTime(60_000_000);

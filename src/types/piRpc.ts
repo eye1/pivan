@@ -28,6 +28,8 @@ export interface PiRpcToolUsePayload {
   id: string;
   name: string;
   input: unknown;
+  /** Read path bound to the native worker's originating cwd, not UI selection. */
+  filePath?: string;
 }
 
 export interface PiRpcToolResultPayload {

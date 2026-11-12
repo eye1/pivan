@@ -55,6 +55,31 @@ function frictionModel(content: string | null, path: string | null = null, turns
 const findingHeading = "### 2026-09-07 12:00 — Recorded overhead";
 
 describe("buildCockpitOptimizationSessionPrompt", () => {
+  it("keeps ambiguous relative and absolute file identities distinct in optimizer evidence", () => {
+    const activityLog: PiRpcActivityEntry[] = ["/ws/docs/file.md", "docs/file.md"].map(
+      (filePath, i) => ({
+        type: "tool-result",
+        toolUseId: `read-${i}`,
+        toolName: "read",
+        filePath,
+        content: "",
+        isError: false,
+        exactResultBytes: 6000,
+        ts: i,
+      }),
+    );
+    const result = buildCockpitOptimizationSessionPrompt({
+      activityLog,
+      aiSessionContext: emptyContext(),
+      statusSnapshot,
+      workspaceRoot: "/ws",
+      taskPath: null,
+      rawSessionPath: null,
+    });
+    expect(result.evidenceCounts.largestFileReads).toBe(2);
+    expect(result.prompt).toContain("/ws/docs/file.md —");
+    expect(result.prompt).toContain("1. docs/file.md —");
+  });
   it("does not label invalidated context as numeric zero", () => {
     const result = buildCockpitOptimizationSessionPrompt({
       activityLog: [],

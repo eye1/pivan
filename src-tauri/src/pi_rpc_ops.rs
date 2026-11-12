@@ -839,6 +839,7 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
         recovery.capture_display_type(self.startup.display_type);
         let recovery = Arc::new(Mutex::new(recovery));
         pi_live::install(NativeInstallation {
+            read_cwd: self.workspace_root.clone(),
             tool_boundary_guard: prepared.tool_boundary_guard.clone(),
             recovery,
             child,
@@ -1749,6 +1750,7 @@ pub(crate) fn get_available_models_snapshot(
 }
 
 struct NativeInstallation<R: Runtime> {
+    read_cwd: PathBuf,
     tool_boundary_guard: Arc<Mutex<crate::tool_boundary_guard::SessionToolBoundaryGuard>>,
     recovery: recovery::Shared,
     child: std::process::Child,
@@ -1828,6 +1830,7 @@ impl<R: Runtime> pi_live::ProcessInstallation for NativeInstallation<R> {
             pipes,
             ownership,
             recovery,
+            read_cwd,
             ..
         } = self;
         // capture/register have succeeded before ownership can reach workers.
@@ -1836,6 +1839,7 @@ impl<R: Runtime> pi_live::ProcessInstallation for NativeInstallation<R> {
         };
         let mut emitter = EventLoopEmitter::new(app_handle, session_id.clone(), numeric_id);
         emitter.recovery = recovery;
+        emitter.read_cwd = Some(read_cwd);
         let state_clone = state.clone();
         let stderr_emitter = emitter.clone();
         let initial_prompt_emitter = emitter.clone();
