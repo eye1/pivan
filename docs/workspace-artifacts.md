@@ -1,20 +1,31 @@
 # Retained workspace artifacts
 
-A workspace-root `artifacts/E000N/TNNNN/` holds accepted large outputs outside Git.
-It is **not** expiring `tmp/` scratch and must not live only in a disposable source
-worktree. Fresh confirmed workspace creation creates an empty ignored directory;
-open, select and clone do not migrate existing outputs. No tracked marker is added.
-Small Markdown contracts, provenance, inputs and a metadata catalog stay in Git.
-Ignored files are local-only unless independently backed up outside Pivan.
+The selected primary workspace's `artifacts/E000N/TNNNN/` holds retained task
+inputs, attachments and outputs, including small Markdown/text and submitted images.
+It is Git-ignored retained storage, **not** expiring `tmp/` scratch. Resolve the
+primary workspace and exact canonical task; never retain copies only in a disposable
+source/workspace feature worktree. Ordinary artifact writes need no Git commit,
+feature worktree, PR or close-time durability inspection. Source/docs/config and
+tracked migration changes still use their normal task feature-worktree/PR policy.
 
-Task `content/` primarily holds small Markdown and other textual inputs/outputs.
-Large files (including large text) and binary retained outputs belong in canonical
-`artifacts/E000N/TNNNN/`, with small tracked links/provenance in the task. Scratch
-remains in `tmp/`; no numeric size or extension gate or automatic migration is
-introduced. Use the explicit [task-content commit](pivan-harness-cli.md#explicit-local-task-content-commits)
-action for current-task tracked content. Canonical close requires its local Git
-commit, not a push or another ticket's clean tree; excluded untracked content must
-be deliberately relocated or its exclusion corrected, never silently force-added.
+Artifacts are local-only and are not protected by Git sync. You may independently
+back up the workspace artifacts folder using rsync or any tool you choose.
+
+Root task contracts/control state (checklist, plan, trace, tech-spec, friction,
+Kanban and locks) remain in the task packet and retain operational sync. Keep small
+links/provenance there, not duplicated attachments. Epic `content/` remains tracked
+reusable cross-task knowledge. Deliberate promotion from artifacts uses a reviewed
+copy and source PR, not mandatory close-time duplication or `git mv` of ignored data.
+
+Task `content/` is a retired destination. Existing bytes and links remain readable
+in Workspace and, when present, the **Legacy content** resource shortcut. Opening,
+selecting, starting or closing a task never migrates/deletes legacy content.
+The [legacy command](pivan-harness-cli.md#explicit-local-task-content-commits) is a
+nonzero, no-write retirement response, not persistence success. Close no longer
+requires legacy attachments to be committed; independent target, writer/lock,
+lifecycle, scratch hygiene and real Git safety still bind. Operational sync never
+stages task content or artifacts. Existing local-ahead commits remain subject to
+[explicit history reconciliation](git-workflows.md#retained-content-publication-and-primary-reconciliation).
 
 ## Deliberate migration
 
@@ -22,7 +33,11 @@ For each explicitly selected file, record original relative path, destination,
 size and SHA-256; verify originals, copy exclusively into the canonical selected
 workspace, then verify the destination before removing any tracked original in a
 feature PR. Identical destinations may be reused; collisions/changed bytes stop.
-Preserve source scratch until local and independent backup verification. Never
+For the explicitly authorized paired selected-workspace migration (T1717/T1718),
+hash-verified primary-workspace copies, preserved Git history and documented recovery
+replace the independent-backup prerequisite; independent backup is optional. Preserve
+source/recovery data until local copies and Git recovery are verified. This is not
+a waiver of other copy, integrity, ownership or explicit safety obligations. Never
 rewrite Git history or recursively sweep epics. Rollback restores pointers
 deliberately and never deletes retained local/cloud copies.
 
@@ -44,7 +59,21 @@ Existing catalog format (schema 1, no extra fields) remains useful provenance:
 
 `sourcePath` is provenance only. Paths should remain normalized, relative and
 unique (including case), with no symlinked artifact component. Credentials,
-configuration, raw stock and unrelated inputs are not retained outputs.
+configuration, raw stock and unrelated inputs are not attachment-migration scope.
+
+## New attachment integrity
+
+Validate exact selected-primary/task membership and no-follow source/destination
+components. Treat submitted paths/manifests as data, use safe generated names and
+exclusive creation. Read back size/SHA-256 before linking each accepted copy from
+the task; same-byte destinations may be reused only after verification. Differing
+collisions preserve originals and refuse or use a proven collision-safe fresh name.
+Never force-add ignored bytes or copy secrets. Submitted input images belong in
+`artifacts/E000N/TNNNN/input-images/`, separate from expiring execution smoke captures
+in task scratch. Inspect retained images and preserve essential interpretation in
+tracked text. Missing/mismatched copies or broken links are failures, not readiness.
+Native composer/session staging remains temporary; cleanup only owns those temporary
+copies after verified retention, never retained artifacts.
 
 ## Backup retirement (T1684)
 

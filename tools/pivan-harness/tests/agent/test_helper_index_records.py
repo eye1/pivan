@@ -9,7 +9,7 @@ import subprocess
 import sys
 
 import pytest
-import task_content as content
+import task_completion as content
 from test_rh_task_finalize import make_workspace, finish, mod
 
 records = content.managed_tools
@@ -52,7 +52,7 @@ def test_held_between_children_contention_and_absence(workspace):
         assert observed["presence"] == "present" and observed["confidence"] == "candidate"
         assert observed["holderReason"] == "holder-inspection-unavailable"
         assert observed["operations"][0]["operationId"] == held["operationId"]
-        with pytest.raises(content.ContentError, match="writer is busy"):
+        with pytest.raises(ValueError, match="writer is busy"):
             with content.index_lock(root):
                 pytest.fail("contended acquisition must not yield")
         refused = next(r for r in helpers(root) if r["lifecycle"] == "helper-refused")
@@ -198,7 +198,7 @@ def test_helper_crash_leaves_unknown_lock_without_live_candidate(workspace, deat
     script = """import os, sys
 from pathlib import Path
 sys.path.insert(0, sys.argv[1])
-import task_content
+import task_completion
 if sys.argv[3] == 'intent':
     original = os.open
     def stop_before_open(path, *a, **kw):
@@ -206,8 +206,8 @@ if sys.argv[3] == 'intent':
         return original(path, *a, **kw)
     os.open = stop_before_open
 elif sys.argv[3] == 'acquisition-gap':
-    task_content.managed_tools.HelperIndexInterval.acquired = lambda *a: os._exit(10)
-with task_content.index_lock(Path(sys.argv[2])):
+    task_completion.managed_tools.HelperIndexInterval.acquired = lambda *a: os._exit(10)
+with task_completion.index_lock(Path(sys.argv[2])):
     print('held', flush=True)
     if sys.argv[3] == 'exit': os._exit(8)
     sys.stdin.readline()
@@ -248,17 +248,15 @@ def test_pid_reuse_and_lock_replacement_cannot_inherit_candidate(workspace, monk
     assert lock.read_bytes() == b"foreign"
 
 
-def test_commit_replacement_and_finalizer_outcomes_are_independent(workspace, monkeypatch):
+def test_attachment_retirement_and_finalizer_outcomes_are_independent(workspace, monkeypatch):
     root, task = workspace
     (task / "content").mkdir()
     (task / "content/input.md").write_text("secret content never diagnostic payload")
-    sha = content.commit(task, root)
-    committed = helpers(root)[0]
-    assert sha and committed["helper"]["purpose"] == "content-commit"
-    assert committed["helper"]["release"] == "index-replaced"
-    assert committed["exitCode"] is None
-    assert "secret content" not in json.dumps(helpers(root))
+    # Legacy attachment dirt no longer creates a commit or content-lock interval.
+    before = content.git(root, "rev-parse", "HEAD")
     dry = finish(task, dry_run=True)
+    assert content.git(root, "rev-parse", "HEAD") == before
+    assert "secret content" not in json.dumps(helpers(root))
     assert dry.outcome == "finalized" and not dry.lifecycle_persisted
     assert any(r["helper"]["purpose"] == "task-finalize-dry-run" for r in helpers(root))
     monkeypatch.setattr(mod, "run_index_row_sync", lambda *a: False)

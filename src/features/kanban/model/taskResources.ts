@@ -6,7 +6,7 @@ import { isCanonicalTaskId, isCanonicalTaskDirectory } from "../../../lib/taskId
 
 export type TaskResource = {
   id: string;
-  role: "Primary clone" | "Worktree" | "Scratch" | "Artifacts" | "Content";
+  role: "Primary clone" | "Worktree" | "Scratch" | "Artifacts" | "Legacy content";
   repository: string | null;
   branch: string | null;
   path: string | null;
@@ -55,14 +55,14 @@ export function projectTaskLocalFolders(
   task: TaskSummary,
 ): TaskResource[] {
   const location = canonicalTaskLocation(summary, task);
-  return (["Scratch", "Artifacts", "Content"] as const).map((role) => ({
-    id: role.toLowerCase(),
+  return (["Scratch", "Artifacts", "Legacy content"] as const).map((role) => ({
+    id: role === "Legacy content" ? "content" : role.toLowerCase(),
     role,
     repository: null,
     branch: null,
     path: !location
       ? null
-      : role === "Content"
+      : role === "Legacy content"
         ? `${location.taskPath}/content`
         : `${location.root}/${role === "Scratch" ? "tmp" : "artifacts"}/${location.epicId}/${location.taskId}`,
     reason: location ? null : `Canonical task ${role.toLowerCase()} identity unavailable.`,

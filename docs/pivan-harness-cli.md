@@ -378,7 +378,7 @@ Primary dirt is classified without staging, cleanup or content inheritance. Unre
 `--allow-dirty-primary` remains an explicit, policy-bound acceptance of explained unrelated tracked changes, not automatic recovery. It cannot bypass unmerged indexes, ongoing merge/rebase/cherry-pick/revert operations, wrong/detached primary branches, missing bases, repository/branch/target collisions, ownership or canonical write-root/marker safety. Overrides resolving inside the primary are refused before marker/worktree allocation, including symlink aliases. Existing dirty feature content remains untouched on reuse; `--check` still requires a clean existing feature checkout and never fetches/allocates. `--dry-run` remains non-mutating. Packaged-source delivery requires a separately authorized compatible app/helper update before installed consumers gain this behavior.
 
 See [checkout preparation](development-testing.md#prepare-a-checkout) for the separate
-repository development step, [task-content commits](#explicit-local-task-content-commits)
+repository development step, [legacy task-content retirement](#explicit-local-task-content-commits)
 for narrowly scoped operational content, [starts/chains](task-successors.md) and
 [scheduler resource ownership](task-scratch.md#automatic-terminal-task-retention).
 Source delivery alone neither installs behavior nor authorizes app restart.
@@ -912,10 +912,10 @@ into verified ownership.
 
 ### Helper-held index-lock intervals (T1408)
 
-`task_content.index_lock` records one attempted admission in the same store, with
+`task_completion.index_lock` records one attempted admission in the same store, with
 producer `helper-index-lock`, category `index-lock`, ordinary repository/context/parent
 fields and a `helper` object. Its closed `purpose` is `content-status`, `content-commit`,
-`task-finalize`, `task-finalize-dry-run` or `unspecified`. Explicit caller task and available
+`task-finalize`, `task-finalize-dry-run` or `unspecified`; content purposes remain readable historical values, not new producers after T1717. Explicit caller task and available
 session/call context are facts, not authorization. `helper.process` contains the helper's
 PID/birth/boot; `git` remains unobserved. Each actual adapter-routed Git child keeps its
 own record and scoped `parentOperationId`. A context-local copied environment is reset
@@ -930,8 +930,8 @@ commit/finalizer success: refused and finalized-partial finalizers can return no
 Older readers reject unfamiliar helper lifecycle states as unavailable, not Git success.
 
 `release` is `unlinked` only after the original same-inode unlink succeeds;
-`index-replaced` only after the existing content reconciliation's successful replace was
-explicitly observed; `missing` when the path vanished without that evidence; `replaced`
+`index-replaced` only after a historical content reconciliation's successful replace was
+explicitly observed (that producer is retired); `missing` when the path vanished without that evidence; `replaced`
 when the path names a different object; otherwise `unobserved`. No final snapshot is
 success by default. Intent/open/fstat/recording remain separate effects: interruption
 can leave intent with an actual held lock, or helper-held after release. Failed writes
@@ -946,9 +946,11 @@ may remain historical-failure references after absence; they cannot revive a cur
 warning, assert release, hide an ahead refusal or authorize cleanup. Helpers never add
 provenance bytes, another lock descriptor/protocol, acquisition retry, lifecycle writer,
 content publication or broader release authority. Original close/inode-check/unlink and
-private-index reconciliation remain the sole effect owners.
+historical private-index reconciliation retain their actual effect facts; retirement never rewrites history.
 
 ### Bounded task-content inspection (T1431)
+
+Historical implementation reference only: T1717 removes these attachment inspections and commit production; current completion retains independent Git/HEAD/index/writer safety in `task_completion`. The following describes older participants, not current close prerequisites.
 
 Content inspection and its immediately-before-write recheck remain inside the
 same exclusive index-lock interval. Global `status --porcelain=v1 -z
@@ -1535,40 +1537,24 @@ pivan-harness task-content status /absolute/workspace/epics/E0005-example/T0001-
 pivan-harness task-content commit /absolute/workspace/epics/E0005-example/T0001-example
 ```
 
-This explicit action owns only that canonical task's recursive `content/`, on the
-selected workspace's `main`. It creates a **local** commit, never fetches/pulls/pushes,
-never enables automatic sync, and never includes task-state files, epic content or
-another ticket's staging. Source deliverables still require a feature worktree/PR.
-`status` inspects without committing; exit 0 can report dirty content. `commit`
-reports the actual SHA or a successful no-op; refused operations exit 3. If staged
-changes cancel against working bytes already in HEAD, only that content's index
-entries are reconciled, without an empty commit. Unrelated staging and working
-bytes survive. Normal Git hooks/signing remain enabled; hooks are trusted executable
-repository configuration, not sandboxed code.
+Retired by T1717; this compatibility heading and both command spellings remain for
+old callers. Both return exit 3 with `RESULT: retired` and the canonical primary
+workspace `artifacts/<epic>/<task>/` destination. They do not inspect attachments,
+copy/migrate files, create directories, commit, reconcile staging or use the network.
+A retirement response is not successful persistence. Invalid/aliased targets refuse.
 
-New/nested files, staged/unstaged edits, deletions and internal renames are included.
-Git-recognized cross-boundary renames and exact untracked/deleted blob matches
-refuse with escaped, bounded paths; reconcile moves deliberately outside this
-command. An unstaged copy plus deletion is indistinguishable from such a move.
-Ignored untracked content is **not durable**: explicitly correct the exclusion or
-relocate retained large/binary outputs to [artifacts](workspace-artifacts.md) with
-small tracked provenance; the helper never force-adds. Tracked ignored files still
-count. Missing/empty content is clean, but missing Git/HEAD, wrong/detached branch,
-active operations/conflicts, index flags hiding changes, aliases/symlinks/nonregular
-content, foreign task locks or competing writers refuse rather than pretend clean.
+Use [retained artifacts](workspace-artifacts.md) for all new task attachments,
+including small text and submitted images. Ordinary artifact writes and close need
+no content commit, feature worktree or PR. Root operational state and deliberate
+source/tracked migration delivery keep their existing policies. Legacy content stays
+readable; no automatic migration/deletion or operational eligibility expansion occurs.
 
-Task admission, the real index lock, private indexes and fresh input snapshots
-protect cooperating writers and unrelated staging. External editors and hooks are
-not a multi-file transaction. A commit can persist before later index reconciliation
-fails: the error names its HEAD and retained effects; inspect HEAD/index before a
-new explicit attempt, never roll back or blindly replay. No remote durability is
-claimed. Automatic content-sync eligibility is unchanged. Status, commit and no-op
-results explicitly say remote publication was not checked (no network); they do
-not infer live remote state from a possibly stale/missing tracking ref. Unpublished
-content commits can block operational sync. Use the concrete
-[feature-worktree/PR publication and ancestry-preserving primary reconciliation recipe](git-workflows.md#retained-content-publication-and-primary-reconciliation).
-Local commit, feature publication, checked merge and primary alignment are separate
-outcomes; squash/rebase-only merge policy may require operator reconciliation.
+Existing local-ahead content commits are still real history, not operational state.
+Use the [reviewed ancestry-preserving reconciliation recipe](git-workflows.md#retained-content-publication-and-primary-reconciliation)
+only under its explicit scope/ownership gates. No automatic reset, stash, push or
+reclassification is introduced. Historical command results and partial effects remain
+unchanged; an older installed runtime can still produce local commits until separately
+authorized compatible adoption.
 
 Matching installation is required. Source/package tests do not upgrade the app;
 contributors can use `python3 <source>/tools/pivan-harness/cli.py --workspace
@@ -1614,14 +1600,14 @@ See [record budgets and matching adoption](task-successors.md#encoded-record-bud
 For each new close attempt, including dry-run, the finalizer runs [warning-first scratch hygiene](task-scratch.md#warning-first-pre-close-hygiene) once before lifecycle writes. Only positively proven substantial generated misplacement without justified recovery adds a refusal; ordinary warnings, unknown proof and incomplete/failed inspection do not certify or veto completion. Optional `--recovery-justification <JSON>` binds one current reported tree and its retained purpose, not a blanket waiver or persistent bit. Prior accepted Done/tail recovery and `--resolve-closure` skip hygiene; closure clocks and independent gates are unchanged.
 
 The finalizer checks canonical task identity, supported mutation shape, writer ownership
-and concurrent changes. Before its first lifecycle write (and in dry-run), it checks
-only the current task's recursive `content/` against local Git HEAD/index/working
-bytes, then rechecks immediately before persisting Done. Uncommitted or excluded
-content and unknown/unsafe inspection refuse **before** summaries, lock removal,
-dependent unblocking or successor acknowledgment. `--close-authorized` does not
-bypass this durability rule; use explicit `task-content commit` first. Close never
-commits or pushes. Other tickets' dirt, unrelated staging and ahead/unpushed local
-commits do not veto a clean current task. No remote or evidence certificate is added. It atomically replaces individual files, not an entire transaction.
+and concurrent changes. The completion owner retains exact primary/main Git-root,
+HEAD/index, active-operation/conflict and real index-writer safety, with fresh rechecks
+before lifecycle persistence. It no longer inventories or enforces cleanliness of task
+`content/`. Dirty legacy attachments and artifact edits do not force publication;
+close never commits, pushes, migrates or deletes them. Other tickets' dirt, unrelated
+staging and ahead/unpushed commits do not alone veto completion. Unsafe Git state,
+foreign task locks and competing writers still refuse their affected action. No remote
+or evidence certificate is added. It atomically replaces individual files, not an entire transaction.
 `RESULT: finalized` (exit 0) reports completed lifecycle/tail; `finalized-partial` (exit 2)
 reports persisted lifecycle plus a named unresolved independent effect. Pre-write
 representation/ownership failures report no completion. Inspect partial effects before

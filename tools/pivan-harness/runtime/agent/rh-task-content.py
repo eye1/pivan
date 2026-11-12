@@ -1,13 +1,11 @@
 #!/usr/bin/env python3
-"""Explicit task-local workspace content persistence; no network effects."""
+"""Retired task-content command: no copying, Git mutation or network effects."""
 from __future__ import annotations
 
 import argparse
 import os
 from pathlib import Path
 
-import task_completion
-import task_content
 from task_scratch import task_workspace
 
 
@@ -21,21 +19,13 @@ def main(argv=None):
         if not task.is_absolute() or task.resolve() != task:
             raise ValueError("Use an absolute canonical task directory, without symlink/traversal aliases.")
         workspace = task_workspace(task, os.environ.get("PIVAN_WORKSPACE_ROOT"))
-        if args.action == "commit":
-            head = task_content.commit(task, workspace)
-            print("RESULT: committed " + head if head else "RESULT: no-op; task content is already committed locally")
-        else:
-            with task_completion.task_writer(task, workspace), task_content.index_lock(workspace, task=task, purpose="content-status") as (index, _, _):
-                view = task_content.inspect(task, workspace, index)
-                print("Uncommitted: " + (task_content.describe(view.dirty) or "none"))
-                print("Ignored/untracked: " + (task_content.describe(view.excluded) or "none"))
-                print("RESULT: dirty" if view.dirty or view.excluded else "RESULT: clean; local HEAD " + view.head.decode())
-        print("Local retention only; remote publication was not checked (no network). "
-              "Unpublished content commits are not eligible for automatic operational sync. "
-              "Review and publish through an explicit feature-worktree/PR, then reconcile primary main: "
-              "docs/git-workflows.md#retained-content-publication-and-primary-reconciliation. "
-              "Do not push deliverables directly to main or reset/stash unrelated work.")
-        return 0
+        destination = workspace / "artifacts" / task.parent.name[:5] / task.name[:5]
+        print(f"RESULT: retired; task-content no longer inspects or commits attachments. Use {destination}/ for retained task inputs and outputs.")
+        print("No files were copied or changed; no Git or network action occurred. Legacy content remains readable. "
+              "Artifacts are local-only and are not protected by Git sync. "
+              "Existing local-ahead content commits still require explicit reviewed reconciliation: "
+              "docs/git-workflows.md#retained-content-publication-and-primary-reconciliation.")
+        return 3
     except (OSError, ValueError, RuntimeError) as error:
         print("RESULT: refused; " + str(error))
         return 3

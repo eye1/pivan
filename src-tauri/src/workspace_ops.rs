@@ -3145,7 +3145,6 @@ mod tests {
             "epics/E0001-harness-improvements/T0001-example-completed/plan.md",
             "epics/E0001-harness-improvements/T0001-example-completed/trace.md",
             "epics/E0001-harness-improvements/T0001-example-completed/tech-spec.md",
-            "epics/E0001-harness-improvements/T0001-example-completed/content/.gitkeep",
             "epics/E0001-harness-improvements/T0001-example-completed/tmp/.gitkeep",
         ] {
             assert!(
@@ -3156,6 +3155,9 @@ mod tests {
             );
         }
 
+        assert!(!WORKSPACE_SCAFFOLD_FILES.iter().any(|file| file
+            .path
+            .starts_with("epics/E0001-harness-improvements/T0001-example-completed/content/")));
         for file in WORKSPACE_SCAFFOLD_FILES {
             assert!(
                 !file.path.contains("fake"),
