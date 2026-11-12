@@ -72,6 +72,37 @@ class TechnicalSpecExecutionPacketPolicyTests(unittest.TestCase):
             with self.subTest(required=required):
                 self.assertIn(required, self.rh_task)
 
+    def test_lifecycle_owns_nonredundant_packet_authoring(self) -> None:
+        section = self.lifecycle.split("### Nonredundant packet authoring\n", 1)[1].split("\n### ", 1)[0]
+        for required in (
+            "non-trivial redundancy",
+            "`plan.md` owns intent, scope, acceptance, non-goals and rationale",
+            "`tech-spec.md` owns the task-specific technical contract",
+            "`checklist.md` owns\nactionable steps",
+            "`trace.md` owns execution deltas",
+            "The spec does not re-express acceptance",
+            "the plan does not\nmirror checklist steps",
+            "packets cite it instead of copying it",
+            "task-specific deviations or stronger obligations",
+            "required guardrails remain\ndiscoverable and binding",
+            "not its full text",
+            "never delete required content or guess a pointer",
+            "not a size limit",
+        ):
+            with self.subTest(required=required):
+                self.assertIn(required, section)
+        create = self.lifecycle.split("## Create a new task\n", 1)[1].split("\n## ", 1)[0]
+        # Spec validation guidance routes to standing owners instead of restating them.
+        for route in (
+            "SKILL.md#early-smoke-and-stable-head-validation",
+            "SKILL.md#unified-run-contract",
+            "SKILL.md#diagnosis-and-bounded-necessary-repair",
+            "#nonredundant-packet-authoring",
+        ):
+            with self.subTest(route=route):
+                self.assertIn(route, create)
+        self.assertIn("not semantic deduplication", create)
+
 
 if __name__ == "__main__":
     unittest.main()
