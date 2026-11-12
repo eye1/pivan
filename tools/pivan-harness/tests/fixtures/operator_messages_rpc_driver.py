@@ -117,6 +117,17 @@ def main():
             content = [{"type": "image", "mimeType": "image/png", "data": "fixture-only"}] if text == "image-only" else text
             persist({"type": "message", "message": {"role": "user", "content": content, "timestamp": int(time.time() * 1000)}})
             emit({"type": "agent_start"})
+            if text == "file-reads":
+                # Raw live and persisted reads share real IDs/paths/returned bytes.
+                # No normalized frontend facts or counter scalars are injected.
+                for index, path in enumerate(["docs/read rows.md", str(workspace / "docs/read rows.md"), str(workspace / "other/read rows.md")]):
+                    call_id = str(uuid.uuid4())
+                    arguments = {"path": path}
+                    returned = [{"type": "text", "text": "x" * (3000 if index < 2 else 6000)}]
+                    persist({"type": "message", "message": {"role": "assistant", "content": [{"type": "toolCall", "id": call_id, "name": "read", "arguments": arguments}]}})
+                    emit({"type": "tool_execution_start", "toolCallId": call_id, "toolName": "read", "args": arguments})
+                    persist({"type": "message", "message": {"role": "toolResult", "toolCallId": call_id, "toolName": "read", "content": returned, "isError": False}})
+                    emit({"type": "tool_execution_end", "toolCallId": call_id, "toolName": "read", "result": {"content": returned}, "isError": False})
             if context is not None and text == "context-stale":
                 emit({"type": "message_update", "assistantMessageEvent": {"type": "text_delta", "delta": "Synthetic activity"}})
                 threading.Thread(target=settle_stale, daemon=True).start()

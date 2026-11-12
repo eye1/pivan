@@ -260,6 +260,10 @@ Resume picker exercise compaction, isolation and reopen without provider calls.
 The image-only payload is synthetic classification evidence, not image decoding
 or provider behavior. Inspect captures and unchanged saved bytes around read-only
 refreshes; stop only the owned supervisor. No live task or operator data is needed.
+For file-row identity smoke, `file-reads` emits and persists three distinct raw read
+calls: relative and absolute spellings of `docs/read rows.md` (3000 bytes each),
+plus `other/read rows.md` (6000 bytes). Assert one 2-read/6000-byte aggregate and
+one distinct 1-read/6000-byte row, then reopen to verify saved/live consistency.
 
 #### Nonpublishing guided Create capture (T0202)
 

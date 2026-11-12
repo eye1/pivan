@@ -76,6 +76,28 @@ class OperatorMessageFixtureTests(unittest.TestCase):
                         self.assertFalse(any(m['role'] == 'system' for m in messages))
                 self.assertEqual(len((workspace / 'context-reads.jsonl').read_text().splitlines()), 4)
 
+    def test_file_reads_emit_raw_origin_variants_with_distinct_actual_ids_and_exact_bytes(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            workspace = root / 'workspace'
+            workspace.mkdir()
+            (workspace / 'AGENTS.md').write_text('# Disposable operator-message count smoke\n')
+            home = root / 'home'
+            result = subprocess.run([sys.executable, str(DRIVER)],
+                env={**os.environ, 'HOME': str(home), 'PIVAN_WORKSPACE_ROOT': str(workspace)},
+                input=json.dumps({'type':'prompt', 'message':'file-reads'})+'\n', capture_output=True, text=True, timeout=10)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            events = list(map(json.loads, result.stdout.splitlines()))
+            starts = [event for event in events if event['type'] == 'tool_execution_start']
+            ends = [event for event in events if event['type'] == 'tool_execution_end']
+            self.assertEqual([event['args']['path'] for event in starts], ['docs/read rows.md', str(workspace / 'docs/read rows.md'), str(workspace / 'other/read rows.md')])
+            self.assertEqual(len(set(event['toolCallId'] for event in starts)), 3)
+            self.assertEqual([len(event['result']['content'][0]['text'].encode()) for event in ends], [3000,3000,6000])
+            self.assertEqual(events[-1]['type'], 'agent_settled')
+            saved = next((home / '.pi/agent/sessions').glob('*.jsonl'))
+            records = list(map(json.loads, saved.read_text().splitlines()))
+            self.assertEqual(len([r for r in records if r.get('message', {}).get('role') == 'toolResult']), 3)
+
     def test_unmarked_workspace_is_rejected(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
