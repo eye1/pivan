@@ -25,10 +25,9 @@ Run the `rh-task/task-state.md` sweep before switching tasks, ending a session, 
 | `epics/`                                                                                          | Epics and their task folders                                                            |
 | `README.md`                                                                                       | Master epic index; update when an epic is added, completed or changes status            |
 | `epics/*/repos.md`                                                                                | Epic repository router: repo roots, branches, commands, quirks, required docs           |
-| `${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/<repo>` | Canonical primary clones (`repos/` is legacy, ignored)                                  |
+| `${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/<repo>` | Canonical primary clones                                                                |
 | `artifacts/<epic-id>/<task-id>/`                                                                  | Ignored, local-only retained task inputs, attachments and outputs                       |
 | `tmp/<epic-id>/<task-id>/`                                                                        | Ignored task scratch                                                                    |
-| `audits/`, `reports/`                                                                             | Optional dated retained reports (seeded empty)                                          |
 | `pivan-harness`                                                                                   | Installed CLI for task state, validation, bootstrap, hygiene and PRs (not tracked here) |
 
 ### Task folders

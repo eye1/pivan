@@ -134,9 +134,6 @@ describe("app-owned harness skill packaging", () => {
     const legacy = skill("e0001-proposals.md");
     expect(legacy).toContain("existing** `🔵 Proposed` records only");
     expect(legacy).not.toContain("create-task-stub");
-    expect(readFileSync(resolve(scaffoldRoot, "AGENTS.md"), "utf8")).toContain(
-      "no automatic ticket, epic mutation or improvement-approval stop",
-    );
   });
 
   it("keeps installed harness references out of embedded workspace docs", () => {

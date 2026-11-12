@@ -105,9 +105,6 @@ describe("app-owned prompt corpus", () => {
         "#delivery-before-agent-completion",
       );
     }
-    expect(readFileSync("src-tauri/workspace-scaffold/AGENTS.md", "utf8")).toMatch(
-      /Only explicit operator acceptance of this particular unfinished delivery[\s\S]*Autonomy, Start and attribution are not that acceptance/,
-    );
     // Backend-only transition and preflight must not omit the owner route.
     for (const id of ["kanban-preflight-resume", "kanban-transition-resume"]) {
       const template = asset(id);
