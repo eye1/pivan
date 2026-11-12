@@ -88,49 +88,34 @@ def test_python_dead_code_gate_enrolls_once_at_authoritative_failure_boundary():
     assert local.count("python3 scripts/check_python_dead_code.py") == 1
     section = local.split('if [ "$TIER" = "final" ]; then', 1)[1].split("fi", 1)[0]
     assert "python3 scripts/check_python_dead_code.py" in section
-    for batch in (1, 2):
-        job = text.split(f"  harness-batch-{batch}:", 1)[1].split("\n  harness-", 1)[0]
-        assert "-r scripts/python-dead-code-requirements.txt" in job
+    harness_job = text.split("  harness-tests:", 1)[1].split("  rust-checks:", 1)[0]
+    assert "-r scripts/python-dead-code-requirements.txt" in harness_job
     assert "-r scripts/python-dead-code-requirements.txt" in NIGHTLY_WORKFLOW.read_text()
 
 
-def test_pivan_ci_owns_portable_harness_tests():
+def test_pivan_ci_owns_complete_portable_harness_tests_on_one_runner():
     text = WORKFLOW.read_text()
-
-    assert "harness-tooling:" in text
-    assert "Harness tooling (Linux)" in text
-    for batch in (1, 2):
-        job = text.split(f"  harness-batch-{batch}:", 1)[1].split("\n  #", 1)[0].split("\n  harness-", 1)[0]
-        assert f"name: Harness tests (Linux {batch}/2)" in job
-        assert "runs-on: ubuntu-latest" in job
-        assert "needs: classify-changes" in job
-        assert "needs.classify-changes.outputs.harness_ci == 'true'" in job
-        assert "scripts/pivan-python-requirements.txt" in job
-        assert "scripts/prepare-ci-git.sh" in job
-        assert "run: nproc" in job
-        assert ("python3 -m pytest -p scripts.harness_test_batches tools/pivan-harness/tests "
-                f"-q -n 4 --dist=worksteal --harness-batch={batch}") in job
-        assert "continue-on-error" not in job
-    assert text.count("run: python3 -m pytest ") == 2
-    gate = text.split("  harness-tooling:", 1)[1].split("  rust-checks:", 1)[0]
-    assert "needs: [classify-changes, harness-batch-1, harness-batch-2]" in gate
-    assert "always() && needs.classify-changes.outputs.harness_ci == 'true'" in gate
-    assert "python3" not in gate  # Status-only coordinator, not a third test VM.
+    assert "harness-tests:" in text
+    assert "Harness tests (Linux)" in text
+    job = text.split("  harness-tests:", 1)[1].split("  rust-checks:", 1)[0]
+    assert "timeout-minutes: 30" in job
+    assert "runs-on: ubuntu-latest" in job
+    assert "needs: classify-changes" in job
+    assert "needs.classify-changes.outputs.harness_ci == 'true'" in job
+    assert "scripts/pivan-python-requirements.txt" in job
+    assert "scripts/prepare-ci-git.sh" in job
+    assert "nproc" in job and "getconf _NPROCESSORS_ONLN" in job
+    assert "cat /sys/fs/cgroup/cpu.max" in job and "cat /sys/fs/cgroup/memory.max" in job
+    assert "/usr/bin/time -v python3 -m pytest tools/pivan-harness/tests -q -n 4 --dist=worksteal" in job
+    assert "--harness-batch" not in job
+    assert "python3 -m unittest scripts.tests.test_web_inspector_cli" in job
+    assert "xargs -0 bash -n" in job
+    assert "python3 tools/pivan-harness/cli.py --version" in job
+    assert text.count("run: /usr/bin/time -v python3 -m pytest ") == 1
+    assert "harness-batch-1:" not in text and "harness-batch-2:" not in text
+    assert "harness-tooling:" not in text
     assert "find tools/pivan-harness/runtime" in text
     assert "scripts/ci/run-script-tests.sh" not in text
-
-
-@pytest.mark.parametrize("batch1,batch2", [
-    ("success", "success"),
-    *[(bad, "success") for bad in ("failure", "cancelled", "skipped", "")],
-    *[("success", bad) for bad in ("failure", "cancelled", "skipped", "")],
-])
-def test_harness_logical_gate_requires_both_actual_successes(batch1, batch2):
-    gate = WORKFLOW.read_text().split("  harness-tooling:", 1)[1].split("  rust-checks:", 1)[0]
-    script = textwrap.dedent(gate.split("        run: |\n", 1)[1])
-    result = subprocess.run(["/bin/bash", "-e", "-c", script], capture_output=True, text=True,
-                            env={**os.environ, "BATCH_1": batch1, "BATCH_2": batch2})
-    assert (result.returncode == 0) == (batch1 == batch2 == "success"), result.stdout + result.stderr
 
 
 def branch_push_patterns():
@@ -269,8 +254,7 @@ def test_push_ci_bounds_every_job_and_preserves_rust_setup():
     jobs = re.split(r"^  ([\w-]+):\n", text.split("jobs:\n", 1)[1], flags=re.M)
     expected = {"classify-changes": 5, "scaffold-integrity": 5,
                 "release-note-fragments": 5, "node-checks": 20,
-                "harness-batch-1": 20, "harness-batch-2": 20,
-                "harness-tooling": 5, "rust-checks": "${{ matrix.timeout }}", "required-ci": 5}
+                "harness-tests": 30, "rust-checks": "${{ matrix.timeout }}", "required-ci": 5}
     actual = {}
     for name, body in zip(jobs[1::2], jobs[2::2]):
         matches = re.findall(r"^    timeout-minutes: (.+)$", body, re.M)
@@ -292,7 +276,8 @@ def test_push_ci_bounds_every_job_and_preserves_rust_setup():
     assert "uses: actions-rust-lang/setup-rust-toolchain@v1\n        timeout-minutes: 5\n" in rust
     assert "sudo apt-get" not in text
     assert "continue-on-error" not in text
-    assert text.count("-n 4 --dist=worksteal --harness-batch=") == 2
+    assert "/usr/bin/time -v python3 -m pytest tools/pivan-harness/tests -q -n 4 --dist=worksteal" in text
+    assert "--harness-batch" not in text
     # The shim below enrolls fixtures once, not again as a duplicate hosted step.
     assert "python3 -m unittest scripts.tests.test_prepare_ci_linux_deps" not in text
     enrollment = ROOT / "tools/pivan-harness/tests/ci/test_ci_linux_dependencies.py"
@@ -402,7 +387,8 @@ def test_owned_script_tests_stay_enrolled_in_selected_domains():
 
     harness_final = local.split("run_harness_final_checks() {", 1)[1].split("\n}", 1)[0]
     assert "python3 -m pytest tools/pivan-harness/tests -q -n 8 --dist=worksteal" in harness_final
-    assert hosted.count("-p scripts.harness_test_batches tools/pivan-harness/tests -q -n 4 --dist=worksteal --harness-batch=") == 2
+    assert hosted.count("/usr/bin/time -v python3 -m pytest tools/pivan-harness/tests -q -n 4 --dist=worksteal") == 1
+    assert "--harness-batch" not in hosted
     nightly = (ROOT / ".github/workflows/nightly-macos-validation.yaml").read_text()
     assert "python3 -m pytest tools/pivan-harness/tests -q -n 8 --dist=worksteal" in nightly
     # Prove real pytest discovery includes every portable wrapper safety case.
