@@ -11,8 +11,8 @@ pub mod metadata;
 mod tests;
 use metadata::{
     derive_task_dates, read_epic_status, read_first_optional_section, read_optional_section,
-    read_task_created_by, read_task_created_date, read_task_creation_state, read_task_lock,
-    read_task_status, TaskRead,
+    read_task_brief_sources, read_task_created_by, read_task_created_date,
+    read_task_creation_state, read_task_lock, read_task_status, TaskRead,
 };
 use pivan_domain::task::{identity, metadata::split_prefixed_name};
 use pivan_domain::workspace::{
@@ -177,6 +177,11 @@ fn scan_tasks(
             notes_text,
             plan_goal_text,
             plan_summary_text,
+            brief_sources: read_task_brief_sources(
+                catalog,
+                &checklist_path,
+                &task_path.join("plan.md"),
+            ),
             lock,
             kanban,
         });

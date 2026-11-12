@@ -98,7 +98,8 @@ Static wiring: the existing `lib.rs::scan_current_workspace` command delegates t
 `workspace_ops::scan_current_workspace`. Selected-root resolution stays there;
 `scan_workspace_from_roots` calls application `workspace::scan_workspace` with
 `workspace_scan::FsWorkspaceCatalog`. Selection/scaffold/clone callers reuse this
-same scanner. No command names, arguments, JSON fields or root authority change.
+same scanner. Command names, arguments and root authority remain unchanged; the
+additive full-brief summary fields are described below.
 
 The application accepts explicit workspace/repository paths and `WorkspaceCatalog`
 (including `TaskRead`). Directory enumeration, native filename sorting before
@@ -146,6 +147,13 @@ Application `workspace::metadata` owns reads and their lazy precedence:
 Repeated reads are intentionally preserved, not replaced by an atomic snapshot
 or cached authorization. Scanning has no write capability and does not change
 selection, task-start authority or resource lifetimes.
+
+Task summaries also carry additive read-only `briefSources` (T1715): complete
+cleaned checklist Goal/Notes and plan Goal/Approach text. Existing excerpt fields
+retain their 220-character/first-paragraph semantics. The frontend selects from
+those unchanged excerpts once, using the matching full candidate only in Details;
+older summaries without full candidates fall back to their existing text. No new
+command, persisted task field or lifecycle/state owner is introduced.
 
 ### Evidence and local reasoning
 

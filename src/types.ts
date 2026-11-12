@@ -65,6 +65,13 @@ export type TaskSummary = {
   notesText?: string | null;
   planGoalText?: string | null;
   planSummaryText?: string | null;
+  /** Full Details candidates alongside unchanged compact excerpts; absent in older summaries. */
+  briefSources?: {
+    goalText: string | null;
+    notesText: string | null;
+    planGoalText: string | null;
+    planSummaryText: string | null;
+  };
   lock: LockInfo | null;
   kanban?: KanbanMetadata | null;
 };

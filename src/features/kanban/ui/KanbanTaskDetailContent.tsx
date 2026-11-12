@@ -11,14 +11,18 @@ import {
   formatCheckedTime,
 } from "../model/remoteCiPresentation";
 import type { KanbanRemoteCiRequest } from "../../../shared/kanban";
-import { formatKanbanLane, getKanbanGuardrailStatus, type KanbanCard } from "../model/kanbanBoard";
+import {
+  deriveTaskBrief,
+  formatKanbanLane,
+  getKanbanGuardrailStatus,
+  type KanbanCard,
+} from "../model/kanbanBoard";
 import { useTaskGitInventory } from "../../git/hooks/useTaskGitInventory";
 import { buildKanbanAutonomyPolicy } from "../model/kanbanAutonomy";
 import { buildKanbanBranchPrSnapshot, type KanbanBranchPrSnapshot } from "../model/kanbanBranchPr";
 import { deriveKanbanBlockerPresentation } from "../model/kanbanBlockerPresentation";
 import {
   deriveKanbanSessionTraceability,
-  formatSchedulerRunState,
   formatSchedulerSessionCost,
 } from "../model/kanbanScheduler";
 import { deriveSingleCardDispatcherEligibility } from "../index";
@@ -186,7 +190,6 @@ export function KanbanTaskDetailContent({
   const workflowEligibility = deriveStartWorkflowEligibility(task);
   const dispatcherEligibility = deriveSingleCardDispatcherEligibility(task);
   const scheduler = metadata?.scheduler ?? null;
-  const schedulerState = formatSchedulerRunState(scheduler?.runState);
   const mapping = useAppSelector((state) => state.harness.piRpcSessionIdByCockpitId);
   const traceability = deriveKanbanSessionTraceability(
     task,
@@ -226,7 +229,7 @@ export function KanbanTaskDetailContent({
     >
       <section className="kanban-detail-section kanban-task-brief">
         <h3>Task brief</h3>
-        <p className="kanban-detail-lede">{card.summary}</p>
+        <p className="kanban-detail-lede">{deriveTaskBrief(task, metadata)}</p>
         {isProposedTask(task) ? (
           <>
             <p role="note">
@@ -261,7 +264,6 @@ export function KanbanTaskDetailContent({
         </dl>
         <dl className="kanban-detail-grid kanban-detail-metadata-grid">
           <div className="kanban-detail-indicator-group">
-            <DetailField label="Run state">{schedulerState}</DetailField>
             <DetailField label="Planning cost">
               {formatSchedulerSessionCost(metadata?.planningSessionCostUsd)}
             </DetailField>
@@ -631,12 +633,16 @@ export function KanbanTaskDetailContent({
       <section className="kanban-detail-section">
         <h3>Review and branch context</h3>
         {branchPr.repositoryRecords.length > 0 ? (
-          <ul className="kanban-detail-list" aria-label="Repository branch context">
+          <ul
+            className="kanban-detail-list kanban-branch-context-list"
+            aria-label="Repository branch context"
+            role="list"
+          >
             {branchPr.repositoryRecords.map((repo) => (
-              <li key={repo.repoLabel}>
+              <li key={repo.repoLabel} className="kanban-detail-field">
                 <strong>{repo.repoLabel}</strong>
                 <span className="kanban-branch-muted">
-                  {` · base ${repo.baseBranch} · feature ${repo.featureBranch}`}
+                  {`base ${repo.baseBranch} · feature ${repo.featureBranch}`}
                   {repo.pullRequests.length > 0
                     ? ` · ${repo.pullRequests.length} PR${repo.pullRequests.length === 1 ? "" : "s"}`
                     : " · no PR"}

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   deriveKanbanCards,
+  deriveTaskBrief,
   formatKanbanLane,
   groupKanbanCardsByLane,
   isKanbanCardAssociatedWithCurrentUser,
@@ -604,6 +605,74 @@ describe("kanbanBoard derivation", () => {
     expect(card?.tooltip).toBe("Open task details.");
     expect(card?.tooltip).not.toContain("Next: Complete planning and entry criteria.");
   });
+
+  it.each([0, 1, 2, 3, 4, 5])(
+    "shares meaningful source precedence and normalization with the full brief (source %i)",
+    (sourceIndex) => {
+      const fullText = "Keep every meaningful word in Details. ".repeat(10) + "x".repeat(300);
+      const rawText = `Created from operator request:  ${fullText.replace(/ /g, "  ")}`;
+      const fields = ["goalText", "notesText", "planGoalText", "planSummaryText"] as const;
+      const sources = [
+        "checklist Goal",
+        "checklist Notes",
+        "plan Goal",
+        "plan Approach",
+        "Kanban next action",
+        "task slug",
+      ];
+      const task = makeTaskSummary({
+        slug: "full-brief-fallback",
+        goalText: "Define plan and checklist.",
+        notesText: null,
+        planGoalText: "Phase 1 — planning",
+        planSummaryText: "",
+        ...(sourceIndex < fields.length ? { [fields[sourceIndex]]: rawText } : {}),
+        kanban: makeKanbanMetadata({
+          handoffNextAction:
+            sourceIndex === 4 ? rawText : "Continue implementation on the task branch.",
+        }),
+      });
+      const [card] = deriveKanbanCards(makePivanWorkspaceWithTasks([task]).epics);
+      const expected = sourceIndex === 5 ? "Full Brief Fallback" : fullText;
+      expect(deriveTaskBrief(task, card.metadata)).toBe(expected);
+      expect(card.summarySource).toBe(sources[sourceIndex]);
+      expect(card.summary).toBe(
+        sourceIndex === 5 ? expected : `${fullText.slice(0, 165).trimEnd()}…`,
+      );
+      expect(card.tooltip).toBe("Open task details.");
+    },
+  );
+
+  it.each(["goalText", "notesText", "planGoalText", "planSummaryText"] as const)(
+    "projects full native %s only after the unchanged excerpt selection",
+    (field) => {
+      const excerpt = "Selected meaningful first paragraph.";
+      const fullText = `${excerpt} Second paragraph must remain visible. ${"x".repeat(300)}`;
+      const task = makeTaskSummary({
+        slug: "unchanged-card-fallback",
+        goalText: "Define plan and checklist.",
+        notesText: null,
+        planGoalText: null,
+        planSummaryText: null,
+        [field]: excerpt,
+        briefSources: {
+          goalText: "This full candidate must not override the selected excerpt source.",
+          notesText: null,
+          planGoalText: null,
+          planSummaryText: null,
+          [field]: `Created from operator request: ${fullText}`,
+        },
+      });
+      const [card] = deriveKanbanCards(makePivanWorkspaceWithTasks([task]).epics);
+      expect(card.summary).toBe(excerpt);
+      expect(deriveTaskBrief(task, card.metadata)).toBe(fullText);
+      task[field] = null;
+      task.kanban = null;
+      const [fallback] = deriveKanbanCards(makePivanWorkspaceWithTasks([task]).epics);
+      expect(fallback.summarySource).toBe("task slug");
+      expect(deriveTaskBrief(task, fallback.metadata)).toBe("Unchanged Card Fallback");
+    },
+  );
 
   it("falls back through notes and plan content while suppressing generic plan text", () => {
     const [card] = deriveKanbanCards([

@@ -20,6 +20,62 @@ function detailCard(kanban = makeKanbanMetadata(), statusText = "🟡 In progres
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
 describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
+  it.each([false, true])(
+    "shows the complete brief without lengthening cards (native full text: %s)",
+    (native) => {
+      const goal = "Read the complete task goal with normal spacing. ".repeat(8) + "x".repeat(300);
+      const task = makeTaskSummary({
+        goalText: `Operator request:  ${native ? goal.slice(0, 220) + "…" : goal}`,
+        ...(native
+          ? {
+              briefSources: {
+                goalText: `Operator request:  ${goal}`,
+                notesText: null,
+                planGoalText: null,
+                planSummaryText: null,
+              },
+            }
+          : {}),
+      });
+      const card = deriveKanbanCards(makePivanWorkspaceWithTasks([task]).epics)[0];
+      const { container } = renderWithProviders(
+        <KanbanTaskDetailContent card={card} mode={mode} onOpenArtifact={vi.fn()} />,
+      );
+      expect(container.querySelector(".kanban-detail-lede")?.textContent).toBe(goal);
+      expect(card.summary).toBe(`${goal.slice(0, 165).trimEnd()}…`);
+      expect(card.summarySource).toBe("checklist Goal");
+    },
+  );
+
+  it.each([0, 1, 2])("boxes each repository context record (%i repositories)", (count) => {
+    const repositories = Array.from({ length: count }, (_, index) => ({
+      name: `repository-${index}-${"long".repeat(30)}`,
+      baseBranch: "main",
+      featureBranch: `feature/${"branch".repeat(50)}`,
+      deployTarget: null,
+      pullRequests:
+        index === 0 ? [] : [{ number: 123, url: null, state: "open", ci: null, taskLink: null }],
+    }));
+    const card = detailCard(makeKanbanMetadata({ repositories }));
+    renderWithProviders(
+      <KanbanTaskDetailContent card={card} mode={mode} onOpenArtifact={vi.fn()} />,
+    );
+    if (count === 0) {
+      expect(screen.queryByRole("list", { name: "Repository branch context" })).toBeNull();
+      expect(screen.getByText("No repository execution records yet.")).toBeVisible();
+      return;
+    }
+    const list = screen.getByRole("list", { name: "Repository branch context" });
+    const records = within(list).getAllByRole("listitem");
+    expect(records).toHaveLength(count);
+    records.forEach((record, index) => {
+      expect(record).toHaveClass("kanban-detail-field");
+      expect(record).toHaveTextContent(repositories[index].name);
+      expect(record).toHaveTextContent(`base main · feature ${repositories[index].featureBranch}`);
+      expect(record).toHaveTextContent(index === 0 ? "no PR" : "1 PR");
+      expect(within(record).queryByRole("link")).toBeNull();
+    });
+  });
   it.each([
     [undefined, undefined, "Unknown", "Unknown"],
     [null, "Pi default/configured model — unresolved (no model)", "Unknown", "Unknown"],
@@ -126,7 +182,7 @@ describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
       cost: null,
       start: null,
       end: null,
-      values: ["idle", "not recorded", "not recorded", ""],
+      values: ["not recorded", "not recorded", ""],
     },
     {
       name: "running with recorded costs",
@@ -135,16 +191,16 @@ describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
       cost: 0.004321,
       start: "2020-01-01T09:00:00Z",
       end: null,
-      values: ["running", "$0.004321", "$0.004321", ""],
+      values: ["$0.004321", "$0.004321", ""],
     },
     {
-      name: "completed with duration",
+      name: "completed with duration and stale running state",
       status: "✅ Done",
-      runState: "succeeded",
+      runState: "running",
       cost: 1.25,
       start: "2020-01-01T09:00:00Z",
       end: "2020-01-01T09:12:00Z",
-      values: ["succeeded", "$1.25", "$1.25", "12 min"],
+      values: ["$1.25", "$1.25", "12 min"],
     },
     {
       name: "completed with long duration",
@@ -153,16 +209,16 @@ describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
       cost: 1.25,
       start: "2020-01-01T09:00:00Z",
       end: "2020-01-02T01:31:00Z",
-      values: ["succeeded", "$1.25", "$1.25", "16 h 31 min"],
+      values: ["$1.25", "$1.25", "16 h 31 min"],
     },
     {
-      name: "completed without a start",
-      status: "✅ Done",
-      runState: "succeeded",
+      name: "interrupted without a start",
+      status: "🟡 In progress",
+      runState: "timeout",
       cost: null,
       start: null,
       end: "2020-01-01T09:12:00Z",
-      values: ["succeeded", "not recorded", "not recorded", ""],
+      values: ["not recorded", "not recorded", ""],
     },
   ] as const)(
     "keeps unique ordered indicators inside Task brief: $name",
@@ -220,7 +276,9 @@ describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
           (field) => field.textContent,
         ),
       ).toEqual(["Task status", "Checklist progress", "Current lane"]);
-      const labels = ["Run state", "Planning cost", "Implementation cost", "Execution time"];
+      expect(screen.queryByText("Run state", { selector: "dt" })).toBeNull();
+      expect(task.kanban?.scheduler?.runState ?? null).toBe(runState);
+      const labels = ["Planning cost", "Implementation cost", "Execution time"];
       expect(Array.from(group.querySelectorAll("dt"), (field) => field.textContent)).toEqual(
         labels,
       );
@@ -292,7 +350,7 @@ describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
     },
   );
 
-  it("retains long status text and all seven fields when costs and duration are unavailable", () => {
+  it("retains long status text and all six fields when costs and duration are unavailable", () => {
     const statusText = "🟡 In progress — inspecting a particularly long task status description";
     const task = makeTaskSummary({ statusText, kanban: null });
     const card = deriveKanbanCards(makePivanWorkspaceWithTasks([task]).epics)[0];
@@ -300,7 +358,7 @@ describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
       <KanbanTaskDetailContent card={card} mode={mode} onOpenArtifact={vi.fn()} />,
     );
     const brief = container.querySelector(".kanban-task-brief")!;
-    expect(brief.querySelectorAll(".kanban-detail-field")).toHaveLength(7);
+    expect(brief.querySelectorAll(".kanban-detail-field")).toHaveLength(6);
     expect(within(brief as HTMLElement).getByText(statusText, { selector: "dd" })).toBeVisible();
     expect(
       within(brief as HTMLElement).getAllByText("not recorded", { selector: "dd" }),
