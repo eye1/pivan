@@ -320,6 +320,20 @@ workspaces. No operator install/restart is part of this source change. Normal
 operator delivery requires a later approved released installer/reinstall. Source,
 dev-app, packaged-asset and installed-app evidence must be reported separately.
 
+## Task attachment retirement (T1717)
+
+Source-owned rh-task guidance/scaffold now routes all new retained task inputs and
+outputs, including text and submitted images, to selected-primary-workspace artifacts.
+The content-commit producer/close cleanliness prerequisite and task-content seed are
+retired, not migrated. Legacy content remains readable; epic reference content and
+operational sync eligibility are unchanged. The source-first, selected-workspace-second
+T1717 scoped operator override permits only this retirement-specific shared alignment;
+unrelated E0001 ownership, historical packets and byte-preserved legacy built-ins remain.
+The owning [storage contract](workspace-artifacts.md) covers copy integrity, local-only
+storage, optional backup and the paired migration recovery change. Old running/installed
+participants may still use the old rules until separately authorized compatible adoption;
+source delivery grants no release/install/restart or live historical migration.
+
 ## Scaffold ownership and drift
 
 Resource inventory/discovery and legacy-copy handling stay in the sections above;

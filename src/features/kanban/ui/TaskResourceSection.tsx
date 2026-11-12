@@ -153,7 +153,7 @@ function inspectDirectory(
   const read = (async () => {
     // Parent membership rejects aliases/non-directories before enabling the new local shortcuts.
     // Native reads canonicalize ancestors, so an aliased parent cannot advertise this exact path.
-    if (row.role === "Artifacts" || row.role === "Content") {
+    if (row.role === "Artifacts" || row.role === "Legacy content") {
       const entries = await readWorkspaceDirectory(row.path!.slice(0, row.path!.lastIndexOf("/")));
       if (!entries.some((entry) => entry.path === row.path && entry.isDirectory))
         throw new Error("This folder is missing or cannot be browsed in Workspace.");
@@ -238,6 +238,9 @@ function InspectedTaskResource({
   // Keep this inspector mounted even with no card so refresh/recreation can recover.
   // Association failures are not physical absence and keep their diagnostics.
   if (!row.reason && observation?.key === targetKey && observation.missing) return null;
+  // Legacy content is a read-only transition shortcut, never a new destination.
+  // Do not advertise it until an existing safe directory has been observed.
+  if (row.role === "Legacy content" && (!observation || observation.key !== targetKey)) return null;
   return children(
     row.reason ??
       (observation?.key === targetKey ? observation.reason : "Checking directory availability…"),

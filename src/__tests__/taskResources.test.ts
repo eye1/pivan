@@ -36,9 +36,9 @@ describe("conservative task resources", () => {
       [
         ["Scratch", "/ws/tmp/E0001/T0001"],
         ["Artifacts", "/ws/artifacts/E0001/T0001"],
-        ["Content", `${task.path}/content`],
+        ["Legacy content", `${task.path}/content`],
       ].map(([role, path]) => ({
-        id: role.toLowerCase(),
+        id: role === "Legacy content" ? "content" : role.toLowerCase(),
         role,
         path,
         repository: null,

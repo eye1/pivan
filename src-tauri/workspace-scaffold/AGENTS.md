@@ -44,11 +44,11 @@ Follow advertised `rh-task/task-state.md` before switching tasks, ending a sessi
 
 ### Task folder structure
 
-`epics/E000N-<epic>/TNNNN-slug/` has one active root checklist (current state), plan (before execution) and trace (history); optional friction/kanban; content holds tracked inputs. Never create `vN/` state or select a latest version. INDEX links the root checklist.
+`epics/E000N-<epic>/TNNNN-slug/` has one active root checklist (current state), plan (before execution) and trace (history); optional friction/kanban. Retained inputs/attachments/outputs, small text included, belong in the selected primary workspace's ignored `artifacts/<epic-id>/<task-id>/`, never only in a disposable worktree. Legacy task `content/` stays readable but is not a new destination. Never create `vN/` state or select a latest version. INDEX links the root checklist.
 
 Scratch belongs only in `<workspace>/tmp/<epic-id>/<task-id>/`: `pivan-harness task-scratch path "$PIVAN_TASK_PATH" --create`; Pi Bash exports `PIVAN_TASK_SCRATCH`. Never task-folder scratch. Active legacy tmp requires an explicitly reviewed inode-bound transition inventory (`task-scratch inventory`/`check`); no blanket deletion or following source aliases. Worktrees are app-owned.
 
-Epic content holds accepted reusable reference outputs. At close, promote accepted/reused task outputs there and update links; task inputs stay local.
+Artifacts are local-only and are not protected by Git sync. You may independently back up the workspace artifacts folder using rsync or any tool you choose. Ordinary artifact writes need no Git commit/worktree/PR or close cleanliness check; root task contracts/control state retain operational sync. Epic content remains tracked reusable knowledge; deliberate promotion uses a reviewed copy/source PR, not a mandatory close ceremony. See the source storage contract `docs/workspace-artifacts.md`.
 
 ## Working Conventions
 

@@ -41,11 +41,12 @@ fn creator_copies_survive_composer_cleanup_and_retained_inputs_survive_session_c
         let root = workspace.path().join("epics/E0001-demo").join(task);
         fs::create_dir_all(&root).unwrap();
         let scratch = workspace.path().join("tmp/E0001").join(id);
-        fs::create_dir_all(scratch.join("input-images")).unwrap();
+        let artifacts = workspace.path().join("artifacts/E0001").join(id);
+        fs::create_dir_all(artifacts.join("input-images")).unwrap();
         fs::create_dir_all(scratch.join("screenshots")).unwrap();
         let smoke = scratch.join("screenshots/submitted-01.png");
         fs::write(&smoke, b"independent smoke capture").unwrap();
-        let destination = scratch.join("input-images/submitted-01.png");
+        let destination = artifacts.join("input-images/submitted-01.png");
         assert!(destination
             .parent()
             .unwrap()
@@ -69,7 +70,7 @@ fn creator_copies_survive_composer_cleanup_and_retained_inputs_survive_session_c
             .is_err());
         // Same-byte collision is idempotent; different bytes must remain untouched.
         assert_eq!(fs::read(&destination).unwrap(), bytes);
-        let collision = scratch.join("input-images/submitted-02.png");
+        let collision = artifacts.join("input-images/submitted-02.png");
         fs::write(&collision, b"existing unrelated image").unwrap();
         assert!(fs::OpenOptions::new()
             .write(true)
@@ -78,12 +79,12 @@ fn creator_copies_survive_composer_cleanup_and_retained_inputs_survive_session_c
             .is_err());
         assert_ne!(fs::read(&collision).unwrap(), bytes);
         assert_eq!(fs::read(&collision).unwrap(), b"existing unrelated image");
-        let relative = format!("../../../tmp/E0001/{id}/input-images/submitted-01.png");
+        let relative = format!("../../../artifacts/E0001/{id}/input-images/submitted-01.png");
         for document in ["checklist.md", "tech-spec.md"] {
             fs::write(
                 root.join(document),
                 format!(
-                    "[Submitted screenshot]({relative})\nLocal-only; expires with task scratch.\n"
+                    "[Submitted screenshot]({relative})\nRetained local-only artifacts; not protected by Git sync.\n"
                 ),
             )
             .unwrap();

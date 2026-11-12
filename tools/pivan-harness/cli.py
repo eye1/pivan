@@ -103,7 +103,7 @@ HELP_GROUPS = (
         ("scan-open-kanban", "Report operational health and gates of live dispatcher tasks."),
     )),
     ("Artifacts and resources", (
-        ("task-content", "Explicitly persist task-local workspace content without network effects."),
+        ("task-content", "Retired: no-write response directing retained attachments to artifacts."),
         ("task-scratch", "Resolve task scratch paths and check legacy scratch transitions."),
         ("task-retention", "Inspect or apply task resource retention policy."),
     )),

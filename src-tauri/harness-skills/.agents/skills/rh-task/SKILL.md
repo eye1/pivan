@@ -56,7 +56,7 @@ Activation steps:
 3. Lock the task with `pivan-harness lock <task>/.lock`. Do not skip this even if the lock appears to be yours; the script refreshes timestamp state.
 4. Read root task state. For repo-changing implementation tasks with an applicable `tech-spec.md`, read `checklist.md` plus `tech-spec.md` as the primary coder execution packet; on resume also read the latest relevant `trace.md` delta. Open `plan.md` and broader repo docs on demand when the packet references them or a decision requires omitted rationale/constraints. If no technical specification exists because the task is exempt or predates the procedure, read the existing `checklist.md`/`plan.md`/`trace.md` path.
 5. If `epics/E000N-<epic>/repos.md` exists, read it in full. It is the per-epic repo router.
-6. If the task references shared artifacts, inspect the epic-level `content/` folder for relevant references.
+6. If the task references shared artifacts, inspect the epic-level `content/` folder for relevant references. New task-specific retained inputs/attachments/outputs (small text included) use selected-primary-workspace `artifacts/<epic>/<task>/`; never infer storage from a feature CWD. Keep root contracts/control state in the packet. Legacy task content remains readable, not a new destination or close commit gate; `task-content` is retired. Follow source `docs/workspace-artifacts.md` for verified copies, local-only durability and optional backup.
 7. Print a brief current-state summary, then execute the next unfinished checklist/plan item unless a real gate blocks.
 
 ### Ordinary intake and legacy Proposed safety

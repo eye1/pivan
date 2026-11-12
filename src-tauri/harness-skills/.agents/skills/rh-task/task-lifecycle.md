@@ -41,7 +41,7 @@ Explicit task intake, including E0001 improvement and operator-invoked friction 
 
 9. For finalized new tasks, run `pivan-harness plan-checklist-lint <task-dir>` to catch duplicated checklist-style action steps in `plan.md` while allowing shared phase names/high-level sequencing.
 10. Keep `trace.md` as the standard nav/heading unless there is real trace activity to append.
-11. Verify `plan.md`, `checklist.md`, `trace.md`, and any applicable `tech-spec.md` have nav links.
+11. Verify `plan.md`, `checklist.md`, `trace.md`, and any applicable `tech-spec.md` have nav links. Retain accepted attachments/inputs, including text and submitted images, in selected-primary-workspace `artifacts/<epic>/<task>/` with verified exclusive copies and task links, following source `docs/workspace-artifacts.md`; not task content or expiring scratch. This ordinary retention creates no Git commit/PR. Preserve legacy content and temporary native staging ownership.
 12. Update `epic.md` only if the new task introduces workstreams or motivations not already described.
 13. Run `pivan-harness sync-progress <epic-slug> <task-id>`.
 

@@ -82,19 +82,20 @@ describe("screenshot intake contracts", () => {
         "independent copies",
         "no overwrite",
         "broken links BLOCK",
-        'pivan-harness task-scratch path "<absolute-new-task-path>" --create',
-        "separately for EACH ticket",
+        "selected canonical PRIMARY workspace",
         "do not reuse inherited PIVAN_TASK_SCRATCH",
-        "<returned-root>/input-images/",
-        "../../../tmp/E0005/T0123/input-images/submitted-01.png",
+        "<primary-workspace>/artifacts/<epic-id>/<task-id>/input-images/",
+        "../../../artifacts/E0005/T0123/input-images/submitted-01.png",
         "Git-ignored and untracked",
         "Never stage, commit or upload",
-        "local-only, temporary and not remotely viewable",
-        "expire under existing terminal-task scratch retention",
+        "Artifacts are local-only and are not protected by Git sync",
+        "do not expire with task scratch",
         "symlinked sources/destinations",
         "Keep input-images/ separate from smoke screenshots/",
       ])
         expect(prompt).toContain(contract);
+      expect(prompt).not.toContain("expire under existing terminal-task scratch retention");
+      expect(prompt).not.toContain("<returned-root>/input-images/");
       expect(prompt).not.toContain("captured operator opt-in");
       expect(prompt).not.toContain("ticket's own content/ directory");
       expect(prompt).not.toContain("task-relative content/ Markdown link");

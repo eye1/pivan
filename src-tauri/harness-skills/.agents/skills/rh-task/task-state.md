@@ -93,9 +93,9 @@ pivan-harness sync-progress <epic-slug> <task-id>
 
 Report verifier-derived eligible phase-leaf progress, rounded nearest integer/ties up; empty 0%, Done 100%, Cancelled 0%. `[-]` cancels only that item, not eligible children. Grouping parents, cancelled leaves, other sections and fenced examples do not count. No percentage grants Done; sync writes summaries only. Live legacy-metadata migration needs installation approval and proven compatible readers/writers.
 
-## 5. Close-only artifact promotion
+## 5. Retained artifacts and optional promotion
 
-At close scan task-local `content/`; `git mv` accepted/reused epic outputs to epic `content/` and update links. Inputs stay task-local; scratch stays workspace-root `tmp/<epic>/<task>/`.
+Retained task inputs/attachments/outputs, including small text, belong in selected-primary-workspace `artifacts/<epic>/<task>/`, not task `content/` or expiring scratch. Ordinary artifact edits need no Git commit or close cleanliness inspection. Leave legacy content readable and unchanged absent explicit migration. Epic `content/` remains tracked reusable knowledge: deliberately promote accepted cross-task outputs with a verified copy and normal source/worktree/PR policy only when agreed, not a mandatory close ceremony. Keep task links/provenance current; scratch stays workspace-root `tmp/<epic>/<task>/`. The source `docs/workspace-artifacts.md` owns integrity, optional backup and migration recovery.
 
 ## 6. Auto-verify when PR evidence exists
 
