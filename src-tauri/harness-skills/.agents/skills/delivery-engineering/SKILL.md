@@ -16,45 +16,49 @@ Optimize the whole path from an idea to safe, observable, reversible value—not
 
 ## Improve flow and finish work
 
-Limit WIP; finish one coherent, reviewable outcome before opening more fronts. Expose queues/handoffs/overload rather than transfer unfinished risk. Prefer short-lived branches where policy supports them. Judge end-to-end value and recoverability, not activity/volume or universal size/age/throughput thresholds.
+Limit work in progress: finish one coherent, reviewable outcome before opening more fronts. Make queues, handoffs and overload visible instead of passing unfinished risk downstream. Prefer short-lived branches where policy allows. Judge end-to-end value and recoverability, not activity or universal size, age or throughput thresholds.
 
 ## Small-batch planning and scope alarms
 
-When a plan starts solving a larger or different problem, use
-[pragmatic-engineering](../pragmatic-engineering/SKILL.md) for recognition examples
-and simpler alternatives; this section remains the small-batch/scope-alarm owner.
+Plan outcomes that can be verified, inspected and rejected or reverted cheaply, and get early operator feedback. Many commits or phases do not make a giant delivery small. Prefer independently safe migration stages over speculative redesign.
 
-Plan an independently verifiable, inspectable outcome that is economical to reject/revert; get early operator feedback. Many commits/phases do not make a giant delivery small. Prefer independently safe migration stages, not speculative redesign.
+Judge intent, blast radius and the cost of validation and reversal, not counts of files, lines or time. Necessary tests, bounded task-needed repairs and safe mechanical changes are not expansion by themselves.
 
-Judge intent, blast radius and validation/reversal, not counts of files/lines/time. Necessary tests, bounded task-needed repairs and safe mechanical changes are not automatically expansion; existing deviation/repair authority, exclusions and prereads bind.
-
-When a simple request grows into broad abstraction, restructuring or unrelated migration, **warn and stop before finalizing/implementing that expansion**. Explain disproportionate review/reversal risk and offer minimal scope or independent deliveries; never automatically declare/start successors. One exceptional large task needs explicit operator override responding to that warning. Record exact boundary/consent once in plan and point from the execution packet. Silence, original-goal approval, creation/Start or chain declaration is not the override. Reassess cumulative expansion during execution under [rh-task's material-scope rule](../rh-task/SKILL.md#material-scope-changes-require-operator-approval). This adds no mandatory coder read or safety/guardrail/human-gate waiver.
+When a simple request grows into broad abstraction, restructuring or an unrelated migration, **warn and stop before planning or implementing that expansion**. Explain the review and reversal risk and offer a minimal scope or separate deliveries. [rh-task](../rh-task/SKILL.md#material-scope-changes-require-operator-approval) owns what counts as approval and how it is recorded. [pragmatic-engineering](../pragmatic-engineering/SKILL.md) has recognition examples and simpler alternatives.
 
 ## Build quality in and shorten feedback
 
-Use repository-supported cheap deterministic checks of observable behavior, broadening to required integration/operational evidence as risk grows. Meaningful failures stop delivery: diagnose/repair shared paths, preserve bounded non-secret context and name the failing stage/owner. Fast feedback replaces neither stronger evidence nor guardrails; do not normalize retries or pass defects downstream.
+Use the repository's cheap, deterministic checks of observable behavior first, and broaden to integration and operational evidence as risk grows. A meaningful failure stops delivery: diagnose the shared cause, keep bounded non-secret context and name the failing stage. Fast feedback never replaces stronger evidence or guardrails, and retrying until green is not a fix.
 
 ## Early smoke and stable-head validation
 
-Prefer cheap affected checks plus the build genuinely needed to exercise behavior, then **early risk-selected smoke**. Diagnose/fix and repeat affected checks/smoke until behavior stabilizes, before repeating expensive suites. Smoke must assert actual changed behavior and adjacent risks, not just build success, readiness/transport or an empty fixture. Use the repository recipe and smoke-testing evidence levels; native/macOS/artifact requirements and real smoke costs still bind.
+This skill owns the validation sequence. Other guidance points here.
 
-At final delivery integrate/review current base and whole-branch/local/environment impact, refresh affected checks/current smoke, then publish on sufficient local evidence. Aim for one final expensive hosted validation on the stable PR head before checked merge. This cost/feedback preference is **not a mandatory stage machine**: early PR/hosted feedback and artifact smoke after its necessary build are valid; explain the tradeoff without waiving coverage/gates. [rh-task](../rh-task/SKILL.md#unified-run-contract) owns foreground bounded CI/checked merge/provider confirmation, retired unattended merging and asynchronous post-merge main monitoring.
+1. Run cheap checks for what changed, plus only the build needed to exercise it.
+2. Smoke the actual changed behavior and its adjacent risks early, using the repository's smoke recipe. Build success, a ready server or an empty fixture is not behavior proof.
+3. Fix and repeat the affected checks and smoke until behavior is stable, before running expensive suites again.
+4. At final delivery, merge the current base and review the impact of the whole branch, the incoming base and local/environment inputs. Refresh what that impact touches.
+5. Publish the PR on that targeted evidence; hosted CI can still be running.
+6. Aim for one expensive hosted run on the stable PR head, then a checked merge. rh-task owns CI waiting, merge and provider confirmation.
 
-A smoke-driven code correction after green CI needs fresh affected local checks/smoke and every applicable required hosted check successful on the resulting current PR head; old-head green stays history, never transfers. A same-code launcher/fixture/infrastructure refusal is diagnosed in its own layer: it does not alone invalidate unrelated valid same-head CI, but required smoke remains unsatisfied. Neutral base integration retains only demonstrably unaffected, source-qualified evidence; shared/adjacent/uncertain impact expands relevant validation. Later main-tip advancement alone does not demand endless sync/full-suite/smoke cycles. Actual conflict/compatibility, provider up-to-date/merge-queue and required integration-candidate checks still bind; no check-name shortcut or cross-head green cache.
+Edge rules:
 
-These are prospective defaults. Stronger saved contracts require their legitimate owner/operator's deliberate scoped update, retaining old/new obligations and failures; never bulk-rewrite historical packets. Non-software work may explain N/A, not invent hosted success or CI onboarding authority.
+- A code fix after green CI needs fresh affected checks/smoke and fresh required hosted checks on the new head. Green on an old head never carries over.
+- A launcher, fixture or infrastructure failure on unchanged code is diagnosed in its own layer. It does not by itself invalidate valid CI for that head, but the required smoke is still unmet.
+- Evidence from before a base sync counts only where the incoming change demonstrably does not affect it. Main moving on later does not require endless re-syncs; real conflicts, merge-queue and required integration checks still apply.
+- This is a cost/feedback preference, not a mandatory stage machine. An early PR for feedback, or smoke that needs a CI-built artifact, is fine; explain the trade-off. Native/macOS/artifact requirements and stronger saved task obligations still apply, and only their owner or the operator can change them.
 
 ## Smoke-design prerequisite
 
-Before a new epic establishes its validation/smoke approach, or when establishing or materially adjusting smoke coverage, tooling or strategy (including existing-epic engineering intake), explicitly read `.agents/skills/smoke-testing/SKILL.md` with the read tool. Reuse applicable usable unchanged guidance and preserve advertised-path/selected-workspace ordered-plugin rules. Ordinary execution reads/uses the established applicable repository/task recipe, not a full-design reread; a missing recipe invokes that design guidance. Non-software concerns may be explicitly N/A. This is conditional, not a universal read for all engineering intake.
+Before a new epic sets its validation/smoke approach, or when smoke coverage, tooling or strategy is established or materially changed, read `.agents/skills/smoke-testing/SKILL.md` with the read tool. Ordinary runs use the existing repository/task smoke recipe; a missing recipe triggers the design guidance. Non-software concerns may be marked N/A.
 
 ## Treat CI capacity as a development bottleneck
 
-Heavy local/hosted suites, build contention, queues and process multiply across frequent parallel worktrees. Consider marginal runtime × frequency × concurrency alongside regression value; prefer cheaper fixtures only when they prove the same behavior. No universal budget, benchmark ritual or test cuts.
+Heavy suites, build contention and queues multiply across parallel worktrees. Weigh runtime × frequency × concurrency against regression value, and prefer cheaper fixtures only when they prove the same behavior. There is no universal budget, and speed never justifies weakening or skipping tests.
 
-Select evidence for the whole branch/incoming base, adjacent/local/environment inputs—not only the latest commit or diagnostic pass. Explain tested source, sufficiency, retained-input basis, actual local/hosted results and residual risk. Keep mutable worktree state isolated. Sync prompts impact review, not full rerun; retained evidence needs demonstrably unchanged relevant inputs, never another session's pass or old-head green.
+Choose evidence for the whole branch and incoming base, not just the latest commit or a diagnostic pass. Say what was tested, why it is sufficient and what risk remains. Keep mutable build state isolated per worktree. A base sync calls for impact review, not an automatic full rerun; never reuse another session's or an old head's pass. A full local run needs a stated reason or an explicit saved obligation. Linux cannot prove macOS behavior.
 
-Apply [rh-task's validation/failure/saved-obligation contract](../rh-task/SKILL.md#diagnosis-and-bounded-necessary-repair) and [publication/required-merge split](../rh-task/SKILL.md#unified-run-contract), rather than duplicate their gates here. New/changed and adjacent tests, selected guards/current smoke remain required; full local needs necessity or explicit obligation. Failed broad runs stay failed; explicit stronger obligations need legitimate scoped updates, not historical migration. Linux cannot prove macOS. Speed authorizes no test weakening/quarantine, blind retries, protection bypass or human-gate waiver; focused success alone is insufficient.
+[rh-task](../rh-task/SKILL.md#diagnosis-and-bounded-necessary-repair) owns failure handling, repair limits and changes to saved validation obligations; its [unified run contract](../rh-task/SKILL.md#unified-run-contract) owns publication and merge gates.
 
 ## Integrate continuously and grow pipeline confidence
 
@@ -109,16 +113,7 @@ When applicable, controlled sources should reconstruct the assets needed to buil
 
 ## Forming a new epic
 
-Before selecting responsibility and workstream boundaries, apply the smoke-design prerequisite above before establishing the validation/smoke approach:
-
-1. Map the path from idea to production or operator value, including queues, handoffs, bottlenecks, and owners.
-2. Identify validation and pipeline needs, integration points, artifact/configuration ownership, and reproducibility boundaries.
-3. Surface compatibility, migration, activation, rollback, roll-forward, blast-radius, and recovery risks.
-4. Define applicable operability, security, supply-chain, and versioned-asset responsibilities.
-5. Decide how production/user feedback will reach the work and how learning changes priorities or design.
-6. Split workstreams where ownership, independent validation, deployability, risk, or sequencing justifies it.
-
-For non-software epics, mark delivery concerns not applicable rather than forcing artificial pipeline or operations work.
+From the delivery angle, before choosing workstreams: map the path from idea to operator value (queues, handoffs, owners); identify validation and pipeline needs, integration points and artifact/configuration ownership; surface migration, rollback, blast-radius and recovery risks; define operability, security and versioned-asset responsibilities; and decide how production or user feedback reaches the work. Split workstreams where ownership, independent validation, deployability, risk or sequencing justifies it. For non-software epics, mark delivery concerns N/A instead of inventing pipeline work. [rh-epic](../rh-epic/SKILL.md) owns the creation procedure.
 
 ## Boundaries with other guidance
 

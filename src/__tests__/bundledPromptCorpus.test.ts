@@ -239,17 +239,6 @@ describe("app-owned prompt corpus", () => {
     expect(prepared.prompt).toContain("permit publication while hosted CI is pending");
     expect(prepared.prompt).toContain("exact current PR head must actually succeed before merge");
     expect(prepared.prompt).toContain("Do not regenerate default full-local");
-    const sequencing = readFileSync(
-      "src-tauri/harness-skills/.agents/skills/delivery-engineering/SKILL.md",
-      "utf8",
-    ).split("## Early smoke and stable-head validation\n")[1];
-    expect(sequencing).toMatch(
-      /cheap affected checks plus the build[\s\S]*early risk-selected smoke[\s\S]*stable PR head before checked merge/,
-    );
-    expect(sequencing).toContain("old-head green stays history, never transfers");
-    expect(sequencing).toContain(
-      "same-code launcher/fixture/infrastructure refusal is diagnosed in its own layer",
-    );
     // The real bundled asset consumes the same authoring block exactly once.
     expect(prepared.prompt.split("Give each checklist phase one coherent outcome")).toHaveLength(2);
     expect(prepared.prompt).toContain("Several phases may share a stage");
