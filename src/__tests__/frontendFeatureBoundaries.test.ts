@@ -499,7 +499,7 @@ describe("real-config resolved feature boundaries", () => {
     expect(
       await messages(
         "import type { ReactNode } from 'react';",
-        "src/features/cockpit/model/cockpitOptimizationSessionPrompt.ts",
+        "src/features/cockpit/model/cockpitWidgetAnalysisPrompt.ts",
         "no-restricted-imports",
       ),
     ).toHaveLength(1);

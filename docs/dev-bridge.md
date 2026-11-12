@@ -193,6 +193,18 @@ native default insertion. Combine with input/default-insertion regressions and n
 send/source-lifetime fixtures; launch isolation alone proves no Pi/provider behavior. Inspect captured PNGs and retain local textual evidence with the
 compatibility `pr_smoke_assets.sh` helper; never promote new images into Git.
 
+The existing `pi-fidelity` fixture also accepts `widget-evidence` (T1728): twelve
+ordinary file reads, twelve distinct-generation context reads, twelve large successful
+non-read results and twelve failed calls, all persisted as raw Pi input/result records with synthetic timing.
+Click each actual Indicators header wrench and inspect its destination's persisted
+user prompt and exact source-file pointers. `widget-evidence-live` emits the same
+persisted calls but remains active, allowing click-time live-without-hydrated-lines
+coverage before settlement/history refresh. The fixture captures widget-analysis
+prompts without executing tools, publishing tickets or contacting providers. Resume
+the source to exercise physical-line history, and Resume a destination to verify
+source-task inference isolation. This is raw-wire/native-admission fixture evidence,
+not real provider timing, trusted native input or installed adoption.
+
 #### Text-stream measurement smoke (T1626)
 
 Use `--source-harness --rpc-fixture pi-measurement` with fixture AGENTS.md exactly

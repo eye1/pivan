@@ -210,16 +210,22 @@ not silently repaired by this extraction.
 ## Improvement intake and historical review (T1381)
 
 Compiled guided-create Markdown, its TypeScript fallback/category guidance and both
-existing Cockpit wrench prompt owners use ordinary finalized Not started intake,
+Cockpit widget-analysis and selected-entry proposal prompt owners use ordinary finalized Not started intake,
 including E0001 friction scans. Evidence qualification, bounded duplicates/grouping,
 no-ticket outcomes, destination resolution and normal clarification remain intact.
 The selected-entry wrench still requires conversational approval before delegation
-and never implements the remedy or adopts the source task. The General/Friction toolbar
-wrench opens a fresh workspace-scoped ordinary session with no source task shell
-context or source transcript resume. Its bounded prompt carries source references
-as provenance only. On Resume, the exact initial optimization-analysis prompt role
-excludes heuristic source-task adoption (including artifact-read activity); explicit
-task facts still take precedence. Native task/transcript admission remains unchanged,
+and never implements the remedy or adopts the source task. Indicators provides five
+list-header wrenches instead of a global General/Friction toolbar action. Each opens
+a fresh widget-named workspace-scoped ordinary session with null shell context and
+no source transcript resume. It snapshots complete threshold-qualified target evidence
+at click time after revalidating workspace, registered source/RPC, task and raw path;
+normal live appends are included without silently retargeting. Other widgets supply
+counts only, not a Friction backlog. Empty own lists disable their actions; taskless
+sources remain supported. On Resume, the exact initial widget-analysis role and
+historical optimization-analysis role (including compact initial prompts) exclude
+heuristic source-task adoption, including artifact-read activity; explicit task facts
+still take precedence. Native admission and the separate Friction proposal approval
+contract are unchanged. Native task/transcript admission remains unchanged,
 so genuine competing executors still refuse while idle sources retain ownership.
 Both wrench owners delegate
 new tickets to dedicated guided creators, retaining normal complete-contract formation; no new persisted Proposed stage or

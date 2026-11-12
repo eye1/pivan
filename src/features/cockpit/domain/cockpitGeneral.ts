@@ -5,6 +5,12 @@ import {
   type AiSessionContext,
 } from "../../../shared/aiSessionContext";
 import { isReadEquivalentTool } from "../../../shared/pi";
+import {
+  toolCallEvidence,
+  readContribution,
+  type ToolCallEvidence,
+  type ReadContribution,
+} from "../../../shared/piToolEvidence";
 import { toolKeyFromCompact } from "../../../shared/piToolIdentity";
 
 export function sortContextLoadsByReadSize(
@@ -25,6 +31,7 @@ const MIN_LARGEST_FILE_READ_BYTES = 5 * 1024;
 
 interface ToolResultPresentation {
   toolId: string;
+  evidence: ToolCallEvidence;
   name: string;
   kind: string;
   input: unknown;
@@ -69,6 +76,7 @@ export interface LongestToolCallDurationsModel {
 
 export interface LargestFileReadRow {
   id: string;
+  contributions: ReadContribution[];
   filePath: string;
   fileName: string;
   bytes: number;
@@ -88,6 +96,7 @@ export interface LargestFileReadsModel {
 }
 
 interface ToolUseSnapshot {
+  hydrateRef?: import("../../../shared/piActivity").PiRpcActivityHydrateRef;
   id: string;
   name: string;
   input: unknown;
@@ -292,15 +301,23 @@ function recordCompactToolUse(
   toolUses: Map<string, ToolUseSnapshot>,
   entry: Extract<PiRpcActivityEntry, { type: "compact" }>,
 ): void {
-  if (!entry.toolUseId) return;
-  const existing = toolUses.get(entry.toolUseId);
+  const evidence = toolCallEvidence(entry);
+  const id = evidence.toolUseId;
+  if (!id) return;
+  const existing = toolUses.get(id);
   if (existing?.input !== undefined) return;
+  const original =
+    entry.hydratedEntry?.type === "tool-use" && entry.hydratedEntry.id === id
+      ? entry.hydratedEntry
+      : null;
+  const input = original?.input ?? entry.readArguments;
   const detail = compactToolInputDetail(entry);
-  toolUses.set(entry.toolUseId, {
-    id: entry.toolUseId,
+  toolUses.set(id, {
+    id,
     name: compactToolName(entry),
-    input: undefined,
-    path: entry.filePath ?? null,
+    input,
+    hydrateRef: evidence.inputRef ?? undefined,
+    path: entry.filePath ?? toolInputPath(input),
     ts: entry.ts,
     ...(detail
       ? {
@@ -328,6 +345,7 @@ function* correlateToolResults(activityLog: PiRpcActivityEntry[]): Generator<Cor
         id: entry.id,
         name: entry.name,
         input: entry.input,
+        hydrateRef: entry.hydrateRef,
         path: toolInputPath(entry.input),
         ts: entry.ts,
         // Duration policy uses startedAt; size policies retain the event timestamp.
@@ -431,6 +449,7 @@ function toolResultPresentation(
   const isError = result?.isError ?? Boolean(compact?.isError);
   return {
     toolId: entry.type === "compact" ? toolKeyFromCompact(entry) : entry.toolUseId,
+    evidence: toolCallEvidence(entry, toolUse),
     name,
     kind: toolCategoryLabel(name, input),
     input,
@@ -530,11 +549,13 @@ function rowFromCompactResult(
 function rowFromFileReadResult(
   entry: Extract<PiRpcActivityEntry, { type: "tool-result" }>,
   filePath: string,
+  toolUse: ToolUseSnapshot | null,
 ): LargestFileReadRow | null {
   const bytes = exactBytesFromReadResult(entry);
   if (bytes === null) return null;
   return {
     id: `file-read:${filePath}`,
+    contributions: [readContribution(entry, toolUse, filePath, bytes)],
     filePath,
     fileName: fileNameFromPath(filePath),
     bytes,
@@ -547,11 +568,13 @@ function rowFromFileReadResult(
 function rowFromCompactFileReadResult(
   entry: Extract<PiRpcActivityEntry, { type: "compact" }>,
   filePath: string,
+  toolUse: ToolUseSnapshot | null,
 ): LargestFileReadRow | null {
   const bytes = exactBytesFromCompactReadResult(entry);
   if (bytes === null) return null;
   return {
     id: `file-read:${filePath}`,
+    contributions: [readContribution(entry, toolUse, filePath, bytes)],
     filePath,
     fileName: fileNameFromPath(filePath),
     bytes,
@@ -563,7 +586,7 @@ function rowFromCompactFileReadResult(
 
 export function deriveLongestLastingToolCalls(
   activityLog: PiRpcActivityEntry[],
-  limit = 10,
+  limit: number | null = 10,
 ): LongestToolCallDurationsModel {
   const rows: LongestToolCallDurationRow[] = [];
 
@@ -604,7 +627,7 @@ export function deriveLongestLastingToolCalls(
     (row) => row.durationMs >= MIN_LONGEST_TOOL_CALL_DURATION_MS,
   );
   return {
-    rows: thresholdQualifying.slice(0, limit),
+    rows: limit === null ? thresholdQualifying : thresholdQualifying.slice(0, limit),
     eligibleDurationCount: rows.length,
     belowThresholdDurationCount: rows.length - thresholdQualifying.length,
   };
@@ -612,7 +635,7 @@ export function deriveLongestLastingToolCalls(
 
 export function deriveLargestExactToolResults(
   activityLog: PiRpcActivityEntry[],
-  limit = 10,
+  limit: number | null = 10,
 ): LargestToolResultsModel {
   const rows: LargestToolResultRow[] = [];
   let completedResultCount = 0;
@@ -646,7 +669,7 @@ export function deriveLargestExactToolResults(
   const exactResultCount = rows.length;
   const totalExactBytes = rows.reduce((total, row) => total + row.bytes, 0);
   return {
-    rows: thresholdQualifying.slice(0, limit),
+    rows: limit === null ? thresholdQualifying : thresholdQualifying.slice(0, limit),
     completedResultCount,
     exactResultCount,
     unavailableResultCount,
@@ -684,6 +707,7 @@ function addAggregatedFileReadRow(
     bytes,
     sizeLabel: formatBytes(bytes),
     readCount: previous.readCount + row.readCount,
+    contributions: [...previous.contributions, ...row.contributions],
     ts: Math.max(previous.ts, row.ts),
   });
 }
@@ -696,15 +720,20 @@ export function deriveLargestExactFileReads(
   const rowsByPath = new Map<string, LargestFileReadRow>();
   let completedReadCount = 0;
   let unavailableReadCount = 0;
+  const seenCalls = new Set<string>();
 
   for (const { entry, toolUse } of correlateToolResults(activityLog)) {
+    const rawId = toolCallEvidence(entry, toolUse).toolUseId;
+    const key = rawId ? `${rawId}:${entry.ts}` : null;
+    if (key && seenCalls.has(key)) continue;
     if (entry.type === "tool-result") {
       const name = entry.toolName ?? toolUse?.name ?? null;
       if (!isReadToolResult(name) || entry.isError) continue;
       const filePath = entry.filePath ?? toolUse?.path ?? toolInputPath(toolUse?.input) ?? null;
       if (!filePath || isContextLoadPath(filePath)) continue;
+      if (key) seenCalls.add(key);
       completedReadCount += 1;
-      const row = rowFromFileReadResult(entry, filePath);
+      const row = rowFromFileReadResult(entry, filePath, toolUse);
       if (row) addAggregatedFileReadRow(rowsByPath, row);
       else unavailableReadCount += 1;
       continue;
@@ -721,8 +750,9 @@ export function deriveLargestExactFileReads(
         toolInputPath(toolUse?.input) ??
         null;
       if (!filePath || isContextLoadPath(filePath)) continue;
+      if (key) seenCalls.add(key);
       completedReadCount += 1;
-      const row = rowFromCompactFileReadResult(entry, filePath);
+      const row = rowFromCompactFileReadResult(entry, filePath, toolUse);
       if (row) addAggregatedFileReadRow(rowsByPath, row);
       else unavailableReadCount += 1;
     }

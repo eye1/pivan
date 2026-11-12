@@ -161,6 +161,8 @@ export type PiRpcActivityEntry =
       detail?: string;
       /** Frontend compaction provenance: detail is the complete string command, not a fallback. */
       toolInputDetailSource?: "command";
+      /** Known read scalars survive compaction; absent legacy values stay unknown. */
+      readArguments?: import("./piToolEvidence").ReadArguments;
       meta?: string;
       originalType: string;
       /** Full displayed operator-text SHA-256; never a preview/timestamp identity. */

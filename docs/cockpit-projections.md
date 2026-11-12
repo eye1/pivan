@@ -116,7 +116,7 @@ session header cwd, not the currently selected workspace. Missing provenance kee
 relative paths distinct. The pure model removes only absolute POSIX slash/`.`
 spelling aliases, not case, `..` or symlink differences. Genuine reads sum exact
 returned bytes; receipt replay is rejected at ingestion. When shortening an absolute
-path would collide with an unbound relative row, the list and optimizer evidence
+path would collide with an unbound relative row, the list and widget-analysis evidence
 keep the absolute label. Open targets remain the underlying file paths.
 
 General's context-read list sorts by aggregate numeric bytes: available sizes first,
@@ -124,6 +124,27 @@ with recency retained for ties and wholly unavailable sizes. A single tool-resul
 presentation builder supplies full/compact size and duration rows; correlation order,
 metric-specific name precedence, thresholds, measurements, compact identities and
 bounded preview/detail policies remain independent and unchanged.
+
+### Targeted widget analysis (T1728)
+
+Five accessible list-header actions analyze largest files, context loads, longest
+calls, largest non-read results and failures. The common pure widget prompt owner
+includes all threshold-qualified target rows (numeric display caps are unchanged),
+every known aggregate read contribution and brief other-widget counts only. Raw tool
+IDs are separate from UI inspection keys. Optional input/result hydrate references
+retain distinct physical lines/message/block identity; snapshots without physical
+lines and legacy compact records remain explicitly incomplete. Known path/offset/limit
+scalars survive new compaction without retaining arbitrary input/result bodies.
+Returned bytes are not disk file size. Foreign reference paths remain foreign, not
+lines in the selected raw file. Analysis requests bounded lookup by exact file/tool ID
+or recorded line, never whole-history mining or eager hydration.
+
+Rendering only expresses the widget gesture; the feature-local hook owns current
+identity validation, coherent click-time derivation and ordinary launch/errors.
+No selected source hides the actions; each empty eligible list independently disables
+its own action, including when its count badge is absent. No summary-strip/per-row
+analysis action is added. File opening, AI Trace controls and Friction proposals keep
+their existing owners. See [launch isolation](session-launch-workflows.md#improvement-intake-and-historical-review-t1381).
 
 ## Captured Diff categories (T1634)
 

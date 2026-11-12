@@ -172,7 +172,12 @@ describe("General exact tool inspection", () => {
   it("shows unavailable rather than substituting an evicted General target", () => {
     const { store } = renderCockpitWithAiActivity(log);
     fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
-    fireEvent.click(document.querySelector(".task-cockpit-longest-tools-widget button")!);
+    fireEvent.click(
+      within(document.querySelector(".task-cockpit-longest-tools-widget") as HTMLElement).getByRole(
+        "button",
+        { name: /Inspect .*bash in AI Trace/ },
+      ),
+    );
     act(() => {
       store.dispatch(activityLoaded({ sessionId: "rpc-1", entries: log.slice(2) }));
     });
@@ -190,7 +195,9 @@ describe("General exact tool inspection", () => {
     (change) => {
       const { store } = renderCockpitWithAiActivity(log);
       fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
-      const oldButton = document.querySelector(".task-cockpit-longest-tools-widget button")!;
+      const oldButton = within(
+        document.querySelector(".task-cockpit-longest-tools-widget") as HTMLElement,
+      ).getByRole("button", { name: /Inspect .*bash in AI Trace/ });
       act(() => {
         if (change === "rpc-session") store.dispatch(userLiveSessionChanged(2));
         else store.dispatch(sessionPathUpdated({ sessionId: "rpc-1", sessionPath: "/new.jsonl" }));

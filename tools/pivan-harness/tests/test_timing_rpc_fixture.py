@@ -84,3 +84,37 @@ def test_fidelity_continuation_uses_the_selected_original_parent_chain(tmp_path)
         assert current["parentId"] == prior["id"]
     replies = [json.loads(line) for line in result.stdout.splitlines()]
     assert replies[-1]["data"]["entries"] == entries
+
+
+def test_widget_fixture_retains_complete_raw_calls_and_captures_analysis_without_execution(tmp_path):
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    (workspace / "AGENTS.md").write_text("# Disposable Pi fidelity smoke\n")
+    prompt = "You are a dedicated Pivan widget-analysis session launched from an Indicators widget wrench."
+    commands = [{"type": "prompt", "message": "widget-evidence"}, {"type": "prompt", "message": prompt}, {"type": "get_entries"}]
+    result = subprocess.run([sys.executable, str(DRIVER)], input="\n".join(json.dumps(command) for command in commands) + "\n", text=True, capture_output=True, timeout=10,
+                            env={**os.environ, "HOME": str(tmp_path / "home"), "PIVAN_WORKSPACE_ROOT": str(workspace)})
+    assert result.returncode == 0, result.stderr
+    events = [json.loads(line) for line in result.stdout.splitlines()]
+    calls = [event for event in events if event["type"] == "tool_execution_end"]
+    assert len(calls) == 48
+    assert sum(call["isError"] for call in calls) == 12
+    entries = events[-1]["data"]["entries"]
+    assert entries[-1]["message"]["content"] == prompt
+    assert len([entry for entry in entries if entry["message"]["role"] == "toolResult"]) == 48
+    args = entries[1]["message"]["content"][0]["arguments"]
+    assert args["offset"] == 0 and args["limit"] == 80
+
+
+def test_widget_live_fixture_remains_active_before_history_refresh(tmp_path):
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    (workspace / "AGENTS.md").write_text("# Disposable Pi fidelity smoke\n")
+    commands = [{"type": "prompt", "message": "widget-evidence-live"}, {"type": "get_state"}]
+    result = subprocess.run([sys.executable, str(DRIVER)], input="\n".join(json.dumps(command) for command in commands) + "\n", text=True, capture_output=True, timeout=10,
+                            env={**os.environ, "HOME": str(tmp_path / "home"), "PIVAN_WORKSPACE_ROOT": str(workspace)})
+    assert result.returncode == 0, result.stderr
+    events = [json.loads(line) for line in result.stdout.splitlines()]
+    assert events[-1]["data"]["isStreaming"] is True
+    assert not any(event["type"] == "agent_settled" for event in events)
+    assert len([event for event in events if event["type"] == "tool_execution_end"]) == 48

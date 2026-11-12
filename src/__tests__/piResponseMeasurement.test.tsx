@@ -18,7 +18,7 @@ import {
 import { PiHarnessStatusBar } from "../features/session-interaction/ui/PiHarnessStatusBar";
 import { measurementFixture, callStatisticsFixture } from "./factories/piResponseMeasurement";
 import { CockpitCallStatistics } from "../features/cockpit/ui/CockpitCallStatistics";
-import { deriveSessionElapsed } from "../shared/piSessionStatus";
+import { deriveSessionRangeElapsed } from "../shared/piSessionStatus";
 import { projectSessionTiming, type PiSessionTiming } from "../shared/piSessionTiming";
 import { selectPiResponseMeasurementForSession } from "../features/session-interaction/state/piRpcSelectors";
 import { createTestStore } from "./factories/store";
@@ -129,10 +129,14 @@ describe("session statistics scalar projection", () => {
       modelPhase: null,
       pendingIdle: null,
     };
-    const elapsed = deriveSessionElapsed([
-      { type: "status", status: "connected", ts: 1000 },
-      { type: "status", status: "idle", ts: 1000 + ms },
-    ]);
+    const elapsed = deriveSessionRangeElapsed({
+      sessionId: null,
+      stopMessageId: null,
+      complete: true,
+      activityCount: 2,
+      startMs: 1000,
+      endMs: 1000 + ms,
+    });
     render(
       <CockpitCallStatistics
         statistics={statistics()}
