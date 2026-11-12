@@ -36,8 +36,10 @@ export async function applyDefaultPiModelPreference({
     models = snapshot.models ?? [];
   } catch (error) {
     if (defaultModel.provider === "claude-code")
-      throw new Error(
-        `Claude Code model could not be verified; no automatic provider fallback is allowed. ${formatErrorMessage(error)}`,
+      throw Object.assign(
+        new Error(
+          `Claude Code model could not be verified; no automatic provider fallback is allowed. ${formatErrorMessage(error)}`,
+        ),
         { cause: error },
       );
     return {
@@ -74,8 +76,10 @@ export async function applyDefaultPiModelPreference({
     return { applied: true, modelLabel: label, warning: null };
   } catch (error) {
     if (defaultModel.provider === "claude-code")
-      throw new Error(
-        `Claude Code model could not be applied; choose a model explicitly before continuing. ${formatErrorMessage(error)}`,
+      throw Object.assign(
+        new Error(
+          `Claude Code model could not be applied; choose a model explicitly before continuing. ${formatErrorMessage(error)}`,
+        ),
         { cause: error },
       );
     return {
