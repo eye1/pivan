@@ -333,6 +333,9 @@ def supervise(run: Path, timeout: float, build_fd: int) -> int:
     finally:
         try:
             cleanup(child, receipt)
+            # Stop callers may launch again as soon as the terminal receipt is
+            # visible. Settle the lease first, not later at interpreter exit.
+            os.close(FD)
         except Exception as error:
             receipt.update(status="failed", cleanup=str(error))
         write_receipt(run, receipt)

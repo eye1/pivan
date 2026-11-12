@@ -320,6 +320,19 @@ else:
 
     def test_managed_repeated_runs_keep_target_and_refuse_competing_run(self):
         task, disposable = self.managed_checkout()
+        # Keep the fixture supervisor alive after it publishes stopped. The next
+        # launch must depend on cleanup/lease settlement, not interpreter exit.
+        script = self.repo / 'scripts/dev_smoke_launch.py'
+        script.write_text(script.read_text().replace('if __name__ == "__main__":', '''
+original_write_receipt = write_receipt
+def write_receipt(run, receipt):
+    original_write_receipt(run, receipt)
+    if receipt['status'] == 'stopped' and run.name == 'one':
+        deadline = time.monotonic() + 10
+        while not (run / 'allow-supervisor-exit').exists() and time.monotonic() < deadline:
+            time.sleep(0.01)
+
+if __name__ == "__main__":'''))
         target = self.repo / 'src-tauri/target'
         target.mkdir()
         sentinel = target / 'compiled-state'
@@ -334,9 +347,15 @@ else:
         self.assertIn('writer/run busy', competing.stderr)
         self.assertFalse((disposable / 'competing').exists())
         self.assertEqual(self.invoke('stop', '--run-dir', str(run)).returncode, 0)
-        second = self.start('second', extra=flags)
-        self.runs.append(disposable / 'second')
-        self.assertEqual(second.returncode, 0, second.stderr)
+        supervisor_pid = launcher.read_receipt(run)['supervisorPid']
+        try:
+            os.kill(supervisor_pid, 0)
+            second = self.start('second', extra=flags)
+            self.runs.append(disposable / 'second')
+            self.assertEqual(second.returncode, 0, second.stderr)
+            os.kill(supervisor_pid, 0)
+        finally:
+            (run / 'allow-supervisor-exit').touch()
         self.assertEqual(launcher.read_receipt(disposable / 'second')['buildDir'], str(target))
         self.assertEqual(sentinel.read_bytes(), b'keep compiler state')
         self.assertFalse(list(disposable.glob('pivan-build-*')))
@@ -439,8 +458,10 @@ else:
              patch.object(launcher, 'read_receipt', return_value=receipt), \
              patch.object(launcher, 'write_receipt') as written, \
              patch.object(launcher, 'verify_build_binding', side_effect=ValueError('original launch binding failure')), \
-             patch.object(launcher, 'cleanup', side_effect=RuntimeError('owned cleanup uncertain; foreign listener retained')):
+             patch.object(launcher, 'cleanup', side_effect=RuntimeError('owned cleanup uncertain; foreign listener retained')), \
+             patch.object(launcher.os, 'close') as close:
             self.assertEqual(launcher.supervise(disposable, 1, launcher.FD), 1)
+            close.assert_not_called()
         self.assertEqual(receipt['status'], 'failed')
         self.assertEqual(receipt['error'], 'original launch binding failure')
         self.assertEqual(receipt['cleanup'], 'owned cleanup uncertain; foreign listener retained')
