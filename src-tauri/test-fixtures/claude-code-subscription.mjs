@@ -10,20 +10,24 @@ appendFileSync(
   JSON.stringify({ pid: process.pid, args: process.argv.slice(2) }) + "\n",
 );
 const mode = readFileSync(`${root}/mode`, "utf8").trim();
+const ready = mode === "ready" || mode === "hold-catalog";
 if (process.argv.includes("auth")) {
-  if (mode === "error") {
-    console.log("synthetic malformed status");
-    process.exit(2);
-  }
-  console.log(
-    JSON.stringify({
-      loggedIn: mode === "ready",
-      subscriptionType: mode === "ready" ? "fixture" : undefined,
-    }),
-  );
-  process.exit(mode === "ready" ? 0 : 1);
+  const output =
+    mode === "error"
+      ? "synthetic malformed status"
+      : JSON.stringify({
+          loggedIn: ready,
+          subscriptionType: ready ? "fixture" : undefined,
+        });
+  // A forced exit after console.log can truncate piped status output. Finish
+  // the write and let Node settle naturally, like a well-behaved status CLI.
+  await new Promise((resolve) => process.stdout.write(`${output}\n`, resolve));
+  process.exitCode = mode === "error" ? 2 : ready ? 0 : 1;
 }
-for await (const line of createInterface({ input: process.stdin, crlfDelay: Infinity })) {
+const frames = process.argv.includes("auth")
+  ? []
+  : createInterface({ input: process.stdin, crlfDelay: Infinity });
+for await (const line of frames) {
   const frame = JSON.parse(line);
   if (frame.type === "control_request") {
     assert.equal(frame.request.subtype, "initialize");
@@ -49,6 +53,10 @@ for await (const line of createInterface({ input: process.stdin, crlfDelay: Infi
     continue;
   }
   if (frame.shouldQuery === false) {
+    if (mode === "hold-catalog") {
+      appendFileSync(`${root}/catalog-held.jsonl`, JSON.stringify({ pid: process.pid }) + "\n");
+      await new Promise(() => {});
+    }
     appendFileSync(
       `${root}/replay.jsonl`,
       JSON.stringify({ type: frame.type, noGeneration: true }) + "\n",

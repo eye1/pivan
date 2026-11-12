@@ -4,6 +4,7 @@ use crate::test_support::{env_guard, IsolatedWorkspaceRootGuard};
 use pivan_application::pi_live::Startup;
 use serde_json::json;
 use std::os::unix::{fs::PermissionsExt, process::CommandExt};
+use std::time::Duration;
 use tauri::test::{mock_builder, mock_context, noop_assets, MockRuntime};
 
 struct Fixture {

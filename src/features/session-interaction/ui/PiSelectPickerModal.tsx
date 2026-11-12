@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useRef, useState } from "react";
+import React, { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
 /**
  * Generic filterable picker modal.
@@ -13,6 +13,9 @@ export function SelectPickerModal({
   onSelect,
   onClose,
   emptyMessage,
+  getItemKey,
+  getGroup,
+  status,
 }: {
   title: string;
   items: unknown[];
@@ -22,34 +25,55 @@ export function SelectPickerModal({
   onSelect: (item: unknown) => void;
   onClose: () => void;
   emptyMessage?: string;
+  getItemKey?: (item: unknown) => string;
+  getGroup?: (item: unknown) => string;
+  status?: React.ReactNode;
 }) {
   const [filter, setFilter] = useState("");
-  const [selectedIndex, setSelectedIndex] = useState(-1);
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const titleId = useId();
   const descriptionId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const focusedOption = useRef<string | null>(null);
 
   useEffect(() => {
-    const t = setTimeout(() => inputRef.current?.focus(), 50);
+    const t = setTimeout(() => {
+      if (!inputRef.current?.closest('[role="dialog"]')?.contains(document.activeElement))
+        inputRef.current?.focus();
+    }, 50);
     return () => clearTimeout(t);
   }, []);
 
-  // Reset selected index when filter changes — intentional effect, not derived state
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setSelectedIndex(-1);
-  }, [filter]);
-
-  useEffect(() => {
-    if (selectedIndex < 0 || !listRef.current) return;
-    const el = listRef.current.children[selectedIndex] as HTMLElement | undefined;
-    el?.scrollIntoView({ block: "nearest" });
-  }, [selectedIndex]);
-
-  const filtered = filter.trim()
+  const matching = filter.trim()
     ? items.filter((item) => filterMatch(item, filter.toLowerCase()))
     : items;
+  const groups = new Map<string, unknown[]>();
+  for (const item of matching) {
+    const group = getGroup?.(item) ?? "";
+    if (!groups.has(group)) groups.set(group, []);
+    groups.get(group)!.push(item);
+  }
+  const filtered = [...groups.values()].flat();
+
+  const keyOf = (item: unknown) => getItemKey?.(item) ?? String(items.indexOf(item));
+  const selectedIndex = filtered.findIndex((item) => keyOf(item) === selectedKey);
+  const options = () => listRef.current?.querySelectorAll<HTMLElement>('[role="option"]');
+  const focusOption = (index: number) => {
+    if (!filtered[index]) return;
+    setSelectedKey(keyOf(filtered[index]));
+    const option = options()?.[index];
+    option?.focus();
+    option?.scrollIntoView({ block: "nearest" });
+  };
+  useLayoutEffect(() => {
+    if (focusedOption.current === null || document.activeElement !== document.body) return;
+    if (selectedIndex >= 0) options()?.[selectedIndex]?.focus();
+    else {
+      focusedOption.current = null;
+      inputRef.current?.focus();
+    }
+  });
 
   const handleSelect = (item: unknown) => {
     onSelect(item);
@@ -64,8 +88,7 @@ export function SelectPickerModal({
     }
     if (e.key === "ArrowDown" && filtered.length > 0) {
       e.preventDefault();
-      setSelectedIndex(0);
-      (listRef.current?.children[0] as HTMLElement)?.focus();
+      focusOption(0);
     }
   };
 
@@ -74,17 +97,15 @@ export function SelectPickerModal({
     if (e.key === "ArrowDown") {
       e.preventDefault();
       const next = Math.min(idx + 1, filtered.length - 1);
-      setSelectedIndex(next);
-      (listRef.current?.children[next] as HTMLElement)?.focus();
+      focusOption(next);
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
       if (idx <= 0) {
-        setSelectedIndex(-1);
+        setSelectedKey(null);
         inputRef.current?.focus();
       } else {
         const prev = idx - 1;
-        setSelectedIndex(prev);
-        (listRef.current?.children[prev] as HTMLElement)?.focus();
+        focusOption(prev);
       }
     } else if (e.key === "Enter") {
       e.preventDefault();
@@ -123,13 +144,21 @@ export function SelectPickerModal({
           aria-label={`Filter ${title}`}
           placeholder={filterPlaceholder}
           value={filter}
-          onChange={(e) => setFilter(e.target.value)}
+          onChange={(e) => {
+            setFilter(e.target.value);
+            setSelectedKey(null);
+          }}
           onKeyDown={handleInputKeyDown}
           autoComplete="off"
           autoCorrect="off"
           autoCapitalize="off"
           spellCheck={false}
         />
+        {status ? (
+          <div role="status" className="pi-select-description">
+            {status}
+          </div>
+        ) : null}
         <div
           className="pi-select-list"
           ref={listRef}
@@ -142,19 +171,47 @@ export function SelectPickerModal({
               {items.length === 0 && emptyMessage ? emptyMessage : `No matches for "${filter}"`}
             </div>
           )}
-          {filtered.map((item, i) => (
-            <button
-              key={i}
-              type="button"
-              className={`pi-select-option${i === selectedIndex ? " pi-select-selected" : ""}`}
-              tabIndex={i === selectedIndex ? 0 : -1}
-              role="option"
-              aria-selected={i === selectedIndex}
-              onClick={() => handleSelect(item)}
-              onMouseEnter={() => setSelectedIndex(i)}
+          {[...groups].map(([group, groupItems]) => (
+            <div
+              key={group}
+              role={group ? "group" : "presentation"}
+              aria-label={group || undefined}
             >
-              {renderItem(item, i)}
-            </button>
+              {group ? (
+                <div className="pi-select-group-title" role="presentation">
+                  {group}
+                </div>
+              ) : null}
+              {groupItems.map((item) => {
+                const key = keyOf(item);
+                const selected = key === selectedKey;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    className={`pi-select-option${selected ? " pi-select-selected" : ""}`}
+                    tabIndex={selected ? 0 : -1}
+                    role="option"
+                    aria-selected={selected}
+                    onClick={() => handleSelect(item)}
+                    onFocus={() => {
+                      focusedOption.current = key;
+                      setSelectedKey(key);
+                    }}
+                    onBlur={(event) => {
+                      if (
+                        event.relatedTarget &&
+                        !listRef.current?.contains(event.relatedTarget as Node)
+                      )
+                        focusedOption.current = null;
+                    }}
+                    onMouseEnter={() => setSelectedKey(key)}
+                  >
+                    {renderItem(item, filtered.indexOf(item))}
+                  </button>
+                );
+              })}
+            </div>
           ))}
         </div>
         <div className="artifact-actions modal-actions">

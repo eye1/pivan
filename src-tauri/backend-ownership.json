@@ -302,6 +302,7 @@
         "src/pi_live/timing_storage.rs",
         "src/pi_live/wire.rs",
         "src/pi_rpc_ops.rs",
+        "src/pi_rpc_ops/model_catalog.rs",
         "src/session_id_ops.rs",
         "src/tool_boundary_guard.rs"
       ]
@@ -1587,14 +1588,28 @@
         "reason": "Consume pure pi_history values/policy at their domain owner; no native effect authority flows inward."
       }
     },
+    "src/pi_rpc_ops/model_catalog.rs": {
+      "src/claude_code_subscription.rs": {
+        "owner": "outer:readiness",
+        "reason": "Read the acknowledged native integration choice before the Claude-only catalog subprocess; no CLI presence refresh."
+      },
+      "src/pi_runtime.rs": {
+        "owner": "outer:readiness",
+        "reason": "Resolve the existing pinned Pi runtime and enabled extension for non-refreshing general or scoped Claude metadata."
+      },
+      "src/exec_env.rs": {
+        "owner": "outer:readiness",
+        "reason": "Select the existing Node executable and startup-safe child PATH for bounded metadata helpers."
+      },
+      "src/diagnostic_probe.rs": {
+        "owner": "outer:readiness",
+        "reason": "Reuse bounded process-group output with scoped cancellation and kill/reap settlement; no provider worker or inference."
+      }
+    },
     "src/pi_rpc_ops.rs": {
       "src/claude_code_subscription.rs": {
         "owner": "outer:readiness",
         "reason": "Read the saved explicit resource choice at future process/catalog launch only."
-      },
-      "src/diagnostic_probe.rs": {
-        "owner": "outer:readiness",
-        "reason": "Bound the enabled-provider-only catalog subprocess and its owned process group."
       },
       "crates/pivan-domain/src/pi_history/mod.rs": {
         "owner": "domain:pi_history",
@@ -2165,6 +2180,10 @@
       "src/pi_history/picker.rs": {
         "owner": "outer:pi-history",
         "reason": "Route additive picker requests to the native bounded catalog and cancellation owner, preserving omitted-argument legacy reads."
+      },
+      "src/pi_rpc_ops/model_catalog.rs": {
+        "owner": "outer:pi-live",
+        "reason": "Map optional future-process preparation identities/source/cancellation and schedule native blocking work outside presentation dispatch."
       },
       "src/pi_rpc_ops.rs": {
         "owner": "outer:pi-live",

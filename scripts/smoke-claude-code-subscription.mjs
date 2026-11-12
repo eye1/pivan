@@ -133,7 +133,7 @@ function launch(enabled, session) {
     },
   };
 }
-function catalog(mode, offline = false) {
+function catalog(mode, offline = false, general = false) {
   writeFileSync(join(root, "mode"), mode);
   const helperEnv = { ...env };
   if (!offline) delete helperEnv.PI_OFFLINE;
@@ -144,11 +144,15 @@ function catalog(mode, offline = false) {
       "-e",
       readFileSync(join(repo, "src-tauri/src/claude_code_catalog.mjs"), "utf8"),
       cli,
-      extension,
+      general ? "--general" : extension,
     ],
     { cwd, env: helperEnv, encoding: "utf8", timeout: 30_000 },
   );
   assert.equal(result.status, 0, result.stderr);
+  writeFileSync(
+    join(root, `catalog-${mode}-${general ? "general" : offline ? "offline" : "online"}.json`),
+    result.stdout,
+  );
   return JSON.parse(result.stdout.trim());
 }
 writeFileSync(join(root, "mode"), "ready");
@@ -161,6 +165,33 @@ try {
 } finally {
   await disabled.stop();
 }
+// A populated general catalog must initialize availability, not merely read the
+// empty snapshot of create(refreshOnCreate:false). No real key or endpoint.
+writeFileSync(
+  join(home, ".pi/agent/models.json"),
+  JSON.stringify({
+    providers: {
+      "picker-fixture": {
+        baseUrl: "https://example.invalid/v1",
+        api: "openai-completions",
+        apiKey: "synthetic-not-a-secret",
+        models: [{ id: "fixture-model", name: "Fixture model" }],
+      },
+    },
+  }),
+);
+const generalCatalog = catalog("ready", true, true);
+assert(
+  generalCatalog.models.some(
+    (model) => model.provider === "picker-fixture" && model.id === "fixture-model",
+  ),
+  JSON.stringify(generalCatalog),
+);
+assert(!generalCatalog.models.some((model) => model.provider === "claude-code"));
+assert(
+  !existsSync(join(root, "children.jsonl")),
+  "General choices must not run Claude CLI or discover enabled providers",
+);
 for (const mode of ["signed-out", "error"]) {
   const result = catalog(mode);
   assert.deepEqual(result.models, []);
@@ -183,8 +214,83 @@ const discoveryCount = () =>
     .map(JSON.parse)
     .filter((item) => item.args.includes("-p")).length;
 const beforeOffline = discoveryCount();
-assert(catalog("ready", true).models.some((model) => model.provider === "claude-code"));
+const offlineCatalog = catalog("ready", true);
+assert(
+  offlineCatalog.models.some((model) => model.provider === "claude-code"),
+  JSON.stringify(offlineCatalog),
+);
 assert.equal(discoveryCount(), beforeOffline, "Explicit offline must suppress discovery");
+// Exercise the real helper/extension cancellation path, including its detached
+// discovery CLI. Native cancellation sends SIGTERM before its hard-kill bound.
+writeFileSync(join(root, "mode"), "hold-catalog");
+const cancellationHome = join(root, "catalog-cancellation-home");
+mkdirSync(join(cancellationHome, ".pi/agent"), { recursive: true });
+// The populated general-catalog scenario must not lend its warm metadata cache
+// to this specifically cold, held-discovery cancellation scenario.
+const cancellationEnv = {
+  ...env,
+  HOME: cancellationHome,
+  PI_CODING_AGENT_DIR: join(cancellationHome, ".pi/agent"),
+};
+delete cancellationEnv.PI_OFFLINE;
+const heldCatalog = spawn(
+  process.execPath,
+  [
+    "--input-type=module",
+    "-e",
+    readFileSync(join(repo, "src-tauri/src/claude_code_catalog.mjs"), "utf8"),
+    cli,
+    extension,
+  ],
+  { cwd, env: cancellationEnv, stdio: ["ignore", "pipe", "pipe"] },
+);
+let heldOutput = "";
+heldCatalog.stdout.setEncoding("utf8");
+heldCatalog.stdout.on("data", (chunk) => {
+  heldOutput = (heldOutput + chunk).slice(-32768);
+});
+heldCatalog.stderr.resume();
+const heldExit = new Promise((resolve) =>
+  heldCatalog.once("exit", (code) => {
+    writeFileSync(join(root, "catalog-cancellation-helper.json"), heldOutput);
+    resolve(code);
+  }),
+);
+try {
+  await waitUntil(
+    () =>
+      existsSync(join(root, "catalog-held.jsonl")) ||
+      heldCatalog.exitCode !== null ||
+      heldCatalog.signalCode !== null,
+    "held catalog CLI started",
+  );
+  assert(
+    existsSync(join(root, "catalog-held.jsonl")),
+    `Held catalog unexpectedly settled: ${heldOutput}`,
+  );
+  const heldPid = JSON.parse(readFileSync(join(root, "catalog-held.jsonl"), "utf8").trim()).pid;
+  heldCatalog.kill("SIGTERM");
+  await waitUntil(
+    () => heldCatalog.exitCode !== null || heldCatalog.signalCode !== null,
+    "catalog helper cancelled",
+  );
+  await heldExit;
+  await waitUntil(() => !processAlive(heldPid), "detached catalog CLI settled");
+  writeFileSync(
+    join(root, "catalog-cancellation.json"),
+    JSON.stringify({
+      helperPid: heldCatalog.pid,
+      cliPid: heldPid,
+      helperExited: true,
+      cliExited: true,
+    }),
+  );
+} finally {
+  if (heldCatalog.exitCode === null && heldCatalog.signalCode === null) {
+    heldCatalog.kill("SIGKILL");
+    await heldExit;
+  }
+}
 const authScript = readFileSync(
   join(repo, "src-tauri/src/pi_auth_ops/helper.js"),
   "utf8",

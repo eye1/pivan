@@ -146,6 +146,8 @@ export interface PiRpcWorkspaceCommandsPayload {
 export interface AvailableModel {
   provider: string;
   id: string;
+  /** Presentation observation only, never authentication/readiness authority. */
+  authMethod?: "subscription" | "oauth" | "api-key" | "unknown";
   reasoning?: boolean;
   thinkingLevelMap?: Record<string, string | null>;
   thinkingLevels?: string[];

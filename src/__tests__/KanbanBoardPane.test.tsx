@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { useState } from "react";
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
+import { expectEmptyPicker, resetChoiceMocks, seedModelContext } from "./factories/modelChoices";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { KanbanBoardPane } from "../features/kanban/ui/KanbanBoardPane";
 import { renderWithProviders } from "./test-utils";
@@ -296,7 +297,7 @@ describe("KanbanBoardPane", () => {
     expect(task.statusText).toBe("🔵 Proposed");
   });
   beforeEach(() => {
-    vi.clearAllMocks();
+    resetChoiceMocks();
     vi.mocked(piRpcGetAvailableModelsSnapshot).mockResolvedValue({
       models: [{ provider: "openai", id: "gpt-5", thinkingLevels: ["off", "low", "high"] }],
     });
@@ -1719,6 +1720,7 @@ describe("KanbanBoardPane", () => {
     const workspace = makePivanWorkspaceWithTasks([eligible, creating, blocked]);
     const store = createTestStore();
     store.dispatch(workspaceLoaded(workspace));
+    seedModelContext(store);
     const before = store.getState();
     renderWithProviders(
       <KanbanBoardPane
@@ -1836,7 +1838,7 @@ describe("KanbanBoardPane", () => {
     await waitFor(() =>
       expect(within(dialog).getByText(/Model choices unavailable/)).toBeDefined(),
     );
-    expect(within(dialog).getByRole("button", { name: "Choose model override" })).toBeDisabled();
+    expectEmptyPicker(dialog);
     const thinkingButton = within(dialog).getByRole("button", { name: "Choose thinking override" });
     expect(thinkingButton).toBeDisabled();
     expect(within(dialog).getByText(/Choose a model override first/)).toBeDefined();

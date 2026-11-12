@@ -95,6 +95,44 @@ repopulating released or replaced entries, including close/reopen during a read.
 The recovered string remains available for ordinary text selection; last disclosure
 release drops its full body from Redux/DOM.
 
+## Model choices and authentication presentation (T1727)
+
+The shared model picker groups known Claude Code routes as Subscription, known
+OAuth separately (without implying subscription/billing), explicit API-key metadata
+separately, and missing/ambient auth as unknown. Provider/model IDs remain visible
+and filterable. Older/live RPC replies without auth metadata stay unknown; they
+never borrow a future-process snapshot's authentication facts. Group headings are
+not options; keyboard highlight and focus follow provider/model identity across
+insertion, regrouping and removal. No model is automatically preferred or selected.
+
+`adapters/modelChoices.ts` is the single imperative preparation-resource home for
+future-process catalog facts and nonserializable native IO interests. Consumers read
+it directly through `hooks/useModelChoices.ts`/`useSyncExternalStore`, without React
+or Redux mirrors. Redux still owns the acknowledged integration setting and workspace;
+selection, thinking/filter/focus remain local. The hook reads a missing saved native
+setting once on demand (cached CLI presence only), never assumes unknown means Off,
+and reports read failure without an automatic retry loop.
+
+One workspace/integration-revision context is retained, with 60-second settled-result
+reuse and explicit Refresh. Concurrent fieldsets/Settings coalesce; stale warm rows
+remain usable during compatible refresh, explicitly labelled as previous results;
+failed refresh retains that cached status rather than claiming fresh availability.
+Context changes and auth mutations invalidate
+facts; external CLI changes are observed on Refresh/expiry, not through polling.
+Last-interest disposal cancels pending source requests after the same-turn subscriber
+handoff; late replies cannot publish. Native async/blocking-worker commands independently
+bound general/Claude catalog processes. Cancellation signals the helper to abort
+its extension-owned detached children, allows at most one second for cooperative
+settlement, then kills/reaps its own process group as a fallback. Only enabled
+Claude Code may refresh its own provider catalog. General ModelRuntime discovery is
+non-networking/non-refreshing; `getAvailable` initializes local availability before
+reading the snapshot, and its auth projection never exports credentials/source labels.
+
+Live workers keep their own catalog. Default/Resume/launch availability still performs
+fresh authoritative reads, not UI-cache certification. A vanished explicit override
+keeps its provider/model payload and a visible unverified warning; it cannot silently
+become an unset override. Planning/implementation consent remains independent.
+
 ## Screenshot paste and readable sources (T1383)
 
 Shared Sidebar/Cockpit chat suppresses accompanying clipboard paths and prose when

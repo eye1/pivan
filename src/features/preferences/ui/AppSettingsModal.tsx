@@ -28,10 +28,9 @@ import { autoSyncEnvironmentAllowed } from "../../../shared/workspaceAutoSync";
 import { useModalEscapeClose } from "../../../hooks/useModalEscapeClose";
 import { ModelPickerModal } from "../../session-interaction/ui/PiModelPickerModal";
 import { ThinkingLevelPickerModal } from "../../session-interaction/ui/ThinkingLevelPickerModal";
-import { piRpcGetAvailableModelsSnapshot } from "../../../services/piRpc";
+import { useModelChoices } from "../../session-interaction/hooks/useModelChoices";
 import { getModelThinkingLevelPreview } from "../../../lib/piThinkingCapabilities";
 import type { PivanWorktreeRootInfo } from "../../../types";
-import type { AvailableModel } from "../../../types/piRpc";
 
 import { PiConfigSettingsSection } from "./PiConfigSettingsSection";
 import { CleanupSettingsSection } from "./CleanupSettingsSection";
@@ -60,16 +59,26 @@ export function AppSettingsModal({
   const [workspaceActionBusy, setWorkspaceActionBusy] = useState(false);
   const [workspaceActionMessage, setWorkspaceActionMessage] = useState<string | null>(null);
   const [resetConfirmationOpen, setResetConfirmationOpen] = useState(false);
-  const [modelPickerModels, setModelPickerModels] = useState<AvailableModel[]>([]);
+  const {
+    models: modelPickerModels,
+    loading: modelPickerLoading,
+    cached: modelPickerCached,
+    warning: modelChoiceWarning,
+    refresh: refreshModelChoices,
+    whenReady,
+  } = useModelChoices();
   const [modelPickerOpen, setModelPickerOpen] = useState(false);
-  const [modelPickerLoading, setModelPickerLoading] = useState(false);
   const [thinkingLevels, setThinkingLevels] = useState<readonly string[]>([]);
   const [thinkingPickerOpen, setThinkingPickerOpen] = useState(false);
   const [thinkingPickerLoading, setThinkingPickerLoading] = useState(false);
   const [worktreeRootInfo, setWorktreeRootInfo] = useState<PivanWorktreeRootInfo | null>(null);
 
   useModalEscapeClose(() => {
-    if (resetConfirmationOpen) {
+    if (modelPickerOpen) {
+      setModelPickerOpen(false);
+    } else if (thinkingPickerOpen) {
+      setThinkingPickerOpen(false);
+    } else if (resetConfirmationOpen) {
       setResetConfirmationOpen(false);
     } else {
       onClose();
@@ -105,25 +114,15 @@ export function AppSettingsModal({
     }
   }
 
-  async function openDefaultModelPicker() {
-    setModelPickerLoading(true);
-    try {
-      const snapshot = await piRpcGetAvailableModelsSnapshot();
-      setModelPickerModels(snapshot.models ?? []);
-      setModelPickerOpen(true);
-      dispatch(workspaceErrorSet(snapshot.claudeCodeError ?? null));
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      dispatch(workspaceErrorSet(`Failed to load Pi models for default model setting: ${message}`));
-    } finally {
-      setModelPickerLoading(false);
-    }
+  function openDefaultModelPicker() {
+    setModelPickerOpen(true);
   }
 
   async function openDefaultThinkingPicker() {
     setThinkingPickerLoading(true);
     try {
-      const snapshot = await piRpcGetAvailableModelsSnapshot();
+      const snapshot = await whenReady();
+      if (snapshot.warning && !snapshot.models.length) throw new Error(snapshot.warning);
       const targetModel = defaultPiModel
         ? (snapshot.models ?? []).find(
             (model) => model.provider === defaultPiModel.provider && model.id === defaultPiModel.id,
@@ -144,6 +143,7 @@ export function AppSettingsModal({
         );
       }
     } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") return;
       setThinkingLevels([]);
       const message = error instanceof Error ? error.message : String(error);
       dispatch(
@@ -341,10 +341,9 @@ export function AppSettingsModal({
                 <button
                   type="button"
                   className="secondary-button compact-button"
-                  onClick={() => void openDefaultModelPicker()}
-                  disabled={modelPickerLoading}
+                  onClick={openDefaultModelPicker}
                 >
-                  {modelPickerLoading ? "Loading…" : "Choose"}
+                  Choose
                 </button>
                 <button
                   type="button"
@@ -446,6 +445,10 @@ export function AppSettingsModal({
           <ModelPickerModal
             title="Choose Default Pi Model"
             models={modelPickerModels}
+            loading={modelPickerLoading}
+            cached={modelPickerCached}
+            warning={modelChoiceWarning}
+            onRefresh={refreshModelChoices}
             onSelectModel={(model) =>
               dispatch(defaultPiModelSet({ provider: model.provider, id: model.id }))
             }

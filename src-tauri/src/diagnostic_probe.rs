@@ -6,16 +6,14 @@ use std::time::{Duration, Instant};
 
 const OUTPUT_LIMIT: u64 = 16 * 1024;
 
-fn reader(pipe: impl Read + Send + 'static) -> Receiver<Result<String, String>> {
+fn reader(pipe: impl Read + Send + 'static, limit: u64) -> Receiver<Result<String, String>> {
     let (sender, receiver) = mpsc::channel();
     std::thread::spawn(move || {
         let mut bytes = Vec::new();
-        let result = pipe.take(OUTPUT_LIMIT + 1).read_to_end(&mut bytes);
+        let result = pipe.take(limit + 1).read_to_end(&mut bytes);
         let result = match result {
             Err(error) => Err(error.to_string()),
-            Ok(_) if bytes.len() as u64 > OUTPUT_LIMIT => {
-                Err("diagnostic output limit exceeded".into())
-            }
+            Ok(_) if bytes.len() as u64 > limit => Err("diagnostic output limit exceeded".into()),
             Ok(_) => Ok(String::from_utf8_lossy(&bytes).trim().to_string()),
         };
         let _ = sender.send(result);
@@ -24,6 +22,23 @@ fn reader(pipe: impl Read + Send + 'static) -> Receiver<Result<String, String>> 
 }
 
 pub(crate) fn output(command: &mut Command, timeout: Duration) -> Result<String, String> {
+    output_cancellable(
+        command,
+        timeout,
+        &std::sync::atomic::AtomicBool::new(false),
+        OUTPUT_LIMIT,
+    )
+}
+
+pub(crate) fn output_cancellable(
+    command: &mut Command,
+    timeout: Duration,
+    cancelled: &std::sync::atomic::AtomicBool,
+    limit: u64,
+) -> Result<String, String> {
+    if cancelled.load(std::sync::atomic::Ordering::Acquire) {
+        return Err("diagnostic probe cancelled".into());
+    }
     command
         .env_remove("BASH_ENV")
         .stdin(Stdio::null())
@@ -35,10 +50,29 @@ pub(crate) fn output(command: &mut Command, timeout: Duration) -> Result<String,
         command.process_group(0);
     }
     let mut child = command.spawn().map_err(|error| error.to_string())?;
-    let stdout = reader(child.stdout.take().ok_or("missing diagnostic stdout")?);
-    let stderr = reader(child.stderr.take().ok_or("missing diagnostic stderr")?);
+    let stdout = reader(
+        child.stdout.take().ok_or("missing diagnostic stdout")?,
+        limit,
+    );
+    let stderr = reader(
+        child.stderr.take().ok_or("missing diagnostic stderr")?,
+        OUTPUT_LIMIT,
+    );
     let deadline = Instant::now() + timeout;
     let status = loop {
+        if cancelled.load(std::sync::atomic::Ordering::Acquire) {
+            // Let signal-aware helpers abort their own detached child groups
+            // before our bounded hard-kill fallback. Never signal stored PIDs.
+            #[cfg(unix)]
+            unsafe {
+                libc::kill(-(child.id() as i32), libc::SIGTERM);
+            }
+            let grace = Instant::now() + Duration::from_secs(1);
+            while matches!(child.try_wait(), Ok(None)) && Instant::now() < grace {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            break Err("diagnostic probe cancelled".into());
+        }
         match child.try_wait() {
             Ok(Some(status)) => break Ok(status),
             Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(10)),
@@ -93,6 +127,26 @@ mod tests {
         assert!(probe("echo rejected >&2; exit 1")
             .unwrap_err()
             .contains("rejected"));
+    }
+
+    #[test]
+    fn cancellation_kills_and_reaps_held_work() {
+        let cancelled = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let flag = cancelled.clone();
+        let cancel = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(30));
+            flag.store(true, std::sync::atomic::Ordering::Release);
+        });
+        let start = Instant::now();
+        let result = output_cancellable(
+            Command::new("/bin/sh").args(["-c", "sleep 20"]),
+            Duration::from_secs(5),
+            &cancelled,
+            OUTPUT_LIMIT,
+        );
+        assert!(cancel.join().is_ok());
+        assert!(result.unwrap_err().contains("cancelled"));
+        assert!(start.elapsed() < Duration::from_secs(2));
     }
 
     #[test]

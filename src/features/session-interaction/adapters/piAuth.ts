@@ -1,6 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
+import { modelChoices } from "./modelChoices";
+
 const PI_AUTH_EVENT_NAME = "pi-auth-event";
 
 import type {
@@ -32,7 +34,7 @@ export function piAuthLogin(options: {
     providerId: options.providerId,
     method: options.method,
     secret: options.secret ?? null,
-  });
+  }).finally(() => modelChoices.invalidate());
 }
 
 export function piAuthStartLogin(options: {
@@ -68,9 +70,15 @@ export function piAuthCancelOperation(operationId: string): Promise<void> {
 export function listenPiAuthEvents(
   handler: (event: PiAuthEventEnvelope) => void,
 ): Promise<UnlistenFn> {
-  return listen<PiAuthEventEnvelope>(PI_AUTH_EVENT_NAME, (event) => handler(event.payload));
+  return listen<PiAuthEventEnvelope>(PI_AUTH_EVENT_NAME, (event) => {
+    if (["complete", "failed", "cancelled", "timeout"].includes(event.payload.event.type))
+      modelChoices.invalidate();
+    handler(event.payload);
+  });
 }
 
 export function piAuthLogout(providerId: string): Promise<PiAuthOperationResult> {
-  return invoke<PiAuthOperationResult>("pi_auth_logout", { providerId });
+  return invoke<PiAuthOperationResult>("pi_auth_logout", { providerId }).finally(() =>
+    modelChoices.invalidate(),
+  );
 }

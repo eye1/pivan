@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useId, useImperativeHandle, useMemo, useState } from "react";
-import { piRpcGetAvailableModelsSnapshot } from "../../../services/piRpc";
+import { useModelChoices } from "../hooks/useModelChoices";
 import type { AvailableModel } from "../../../types/piRpc";
 import { ModelPickerModal } from "./PiModelPickerModal";
 import { ThinkingLevelPickerModal } from "./ThinkingLevelPickerModal";
@@ -49,13 +49,17 @@ export const PiSessionOverridesFieldset = forwardRef<
   },
   ref,
 ) {
-  const [modelChoice, setModelChoice] = useState(DEFAULT_CHOICE);
+  const [modelChoice, setModelChoice] = useState<AvailableModel | null>(null);
   const [thinkingChoice, setThinkingChoice] = useState(DEFAULT_CHOICE);
-  const [models, setModels] = useState<AvailableModel[]>([]);
+  const {
+    models,
+    loading: loadingChoices,
+    cached,
+    warning: choiceWarning,
+    refresh,
+  } = useModelChoices();
   const [modelPickerOpen, setModelPickerOpen] = useState(false);
   const [thinkingPickerOpen, setThinkingPickerOpen] = useState(false);
-  const [loadingChoices, setLoadingChoices] = useState(true);
-  const [choiceWarning, setChoiceWarning] = useState<string | null>(null);
 
   const pickerOpen = modelPickerOpen || thinkingPickerOpen;
   useEffect(() => {
@@ -70,42 +74,14 @@ export const PiSessionOverridesFieldset = forwardRef<
     }
   }, [disabled]);
 
-  useEffect(() => {
-    let cancelled = false;
-
-    async function loadChoices() {
-      const warnings: string[] = [];
-      const modelsResult = await Promise.resolve(piRpcGetAvailableModelsSnapshot()).then(
-        (value) => ({ status: "fulfilled" as const, value }),
-        (reason) => ({ status: "rejected" as const, reason }),
-      );
-      if (cancelled) return;
-
-      if (modelsResult.status === "fulfilled") {
-        setModels(modelsResult.value?.models ?? []);
-        if (modelsResult.value?.claudeCodeError) warnings.push(modelsResult.value.claudeCodeError);
-      } else {
-        setModels([]);
-        warnings.push(
-          "Model choices unavailable; the session will use the App Settings default or Pi default unless you leave the model override unset.",
-        );
-      }
-
-      setChoiceWarning(warnings.length > 0 ? warnings.join(" ") : null);
-      setLoadingChoices(false);
-    }
-
-    void loadChoices();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
   const modelHelpId = useId();
   const thinkingHelpId = useId();
 
   const selectedModel = useMemo(
-    () => models.find((model) => piModelValue(model) === modelChoice) ?? null,
+    () =>
+      modelChoice
+        ? (models.find((model) => piModelValue(model) === piModelValue(modelChoice)) ?? modelChoice)
+        : null,
     [modelChoice, models],
   );
   const thinkingPreview = useMemo(
@@ -150,7 +126,7 @@ export const PiSessionOverridesFieldset = forwardRef<
             type="button"
             className="secondary-button compact-button"
             onClick={() => setModelPickerOpen(true)}
-            disabled={disabled || models.length === 0}
+            disabled={disabled}
             aria-label="Choose model override"
             aria-describedby={modelHelpId}
           >
@@ -161,7 +137,7 @@ export const PiSessionOverridesFieldset = forwardRef<
               type="button"
               className="secondary-button compact-button"
               onClick={() => {
-                setModelChoice(DEFAULT_CHOICE);
+                setModelChoice(null);
                 setThinkingChoice(DEFAULT_CHOICE);
               }}
               disabled={disabled}
@@ -171,9 +147,7 @@ export const PiSessionOverridesFieldset = forwardRef<
           ) : null}
         </span>
         <small id={modelHelpId}>
-          {models.length > 0
-            ? "Optional per-run override. Leave unset to use the App Settings default or Pi default."
-            : "Model override unavailable; Pi default will be used."}
+          Optional per-run override. Leave unset to use the App Settings default or Pi default.
         </small>
       </div>
       <div className="kanban-start-override-field">
@@ -214,14 +188,27 @@ export const PiSessionOverridesFieldset = forwardRef<
           ? "Loading Pi model/thinking choices…"
           : "No override is selected by default; App Settings defaults still apply when unset."}
       </p>
-      {choiceWarning ? <p className="kanban-start-override-warning">{choiceWarning}</p> : null}
+      {selectedModel &&
+      !models.some((model) => piModelValue(model) === piModelValue(selectedModel)) ? (
+        <p className="kanban-start-override-warning">
+          Selected model is unverified in the current catalog. Kept for launch validation; clear it
+          to use defaults.
+        </p>
+      ) : null}
+      {choiceWarning && !disabled ? (
+        <p className="kanban-start-override-warning">{choiceWarning}</p>
+      ) : null}
 
       {modelPickerOpen ? (
         <ModelPickerModal
           title={modelPickerTitle}
           models={models}
+          loading={loadingChoices}
+          cached={cached}
+          warning={choiceWarning}
+          onRefresh={refresh}
           onSelectModel={(model) => {
-            setModelChoice(piModelValue(model));
+            setModelChoice(model);
             setThinkingChoice(DEFAULT_CHOICE);
           }}
           onClose={() => setModelPickerOpen(false)}

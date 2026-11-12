@@ -1441,11 +1441,23 @@ pub(crate) fn pi_rpc_build_kanban_session_path(
 }
 
 #[tauri::command]
-pub(crate) fn pi_rpc_get_available_models_snapshot<R: Runtime>(
+pub(crate) async fn pi_rpc_get_available_models_snapshot<R: Runtime>(
     app: AppHandle<R>,
+    preparation: Option<pi_rpc_ops::model_catalog::Request>,
 ) -> Result<serde_json::Value, String> {
     let resource_dir = pi_runtime::resource_dir_for_app(&app);
-    pi_rpc_ops::get_available_models_snapshot(resource_dir.as_deref())
+    let registered = preparation
+        .as_ref()
+        .map(pi_rpc_ops::model_catalog::register)
+        .transpose()?;
+    tauri::async_runtime::spawn_blocking(move || match (preparation, registered) {
+        (Some(request), Some(flag)) => {
+            pi_rpc_ops::model_catalog::run(resource_dir.as_deref(), request, flag)
+        }
+        _ => pi_rpc_ops::get_available_models_snapshot(resource_dir.as_deref()),
+    })
+    .await
+    .map_err(|_| "Model-choice worker failed".to_string())?
 }
 
 #[tauri::command]

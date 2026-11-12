@@ -13,6 +13,8 @@ fn native_auth_story_preserves_correlation_credentials_and_unrelated_configurati
         .prefix("auth # story ")
         .tempdir()
         .unwrap();
+    // Keep app-wide integration preferences out of this synthetic SDK fixture.
+    let _home = EnvVarGuard::set("HOME", root.path());
     let package = root
         .path()
         .join("node_modules/@earendil-works/pi-coding-agent");

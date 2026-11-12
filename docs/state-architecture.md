@@ -293,6 +293,16 @@ Current root reducer entries are registered in `src/store/store.ts`. The table b
 
 The `sourceBrowser` slice independently owns the nonpersisted Sources catalog, shallow listings, request/error/generation lifecycle and controlled expansion/selection. It resets on workspace identity changes and has no watcher listeners. See [Sources browser](sources-browser.md) for refresh and capability ownership.
 
+### Model-choice preparation resource
+
+Future-process catalog preparation has one imperative external-store home in
+`features/session-interaction/adapters/modelChoices.ts`, directly subscribed through
+`useModelChoices`. This bounded on-demand resource co-locates native request interests
+and reusable facts; it is not mirrored in Redux or component state. Redux retains
+workspace/acknowledged integration context, and React retains explicit local choices.
+See [model choices](session-interaction.md#model-choices-and-authentication-presentation-t1727)
+for lifetime, invalidation and the separation from live-worker/readiness authority.
+
 ### Local-state boundary
 
 Keep state local when it is single-surface, transient, or an imperative handle with no cross-component reader. Current categories include:

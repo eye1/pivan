@@ -1507,6 +1507,24 @@
   background: rgba(30, 31, 34, 0.72);
 }
 
+.pi-select-list > [role="group"],
+.pi-select-list > [role="presentation"] {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.pi-select-group-title {
+  padding: 6px 4px 2px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.pi-model-route-label {
+  font-family: var(--font-sans);
+}
+
 .pi-select-option {
   display: flex;
   width: 100%;
