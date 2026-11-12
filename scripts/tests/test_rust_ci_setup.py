@@ -153,7 +153,7 @@ while True: time.sleep(1)
         self.assertIn("original 360-second deadline", joined.stderr)
         settled = self.command("settle", timeout=7)
         self.assertEqual(settled.returncode, 1, settled.stdout + settled.stderr)
-        self.assertIn("outcome=cancelled", settled.stdout)
+        self.assertIn("outcome=cancelled", settled.stdout, settled.stderr or "settlement emitted no result")
 
     def test_foreign_token_and_malformed_result_fail_closed(self):
         child = self.write_child("success.py", "raise SystemExit(0)\n")
