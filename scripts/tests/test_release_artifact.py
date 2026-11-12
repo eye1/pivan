@@ -55,6 +55,18 @@ def package(tmp_path, monkeypatch):
     for name in ("@earendil-works/pi-coding-agent/dist/bundle/cli.js", "web-tree-sitter/web-tree-sitter.js",
                  "web-tree-sitter/web-tree-sitter.wasm", "tree-sitter-bash/tree-sitter-bash.wasm"):
         put(pi / f"node_modules/{name}", mode=0o755)
+    extension = "@earendil-works/pi-claude-code"
+    source = "https://codeload.github.com/earendil-works/pi-claude-code/tar.gz/d5b5e04c314d3452d357174d16d10dda34daa2d2"
+    dependencies[extension] = source
+    put(pi / "package.json", json.dumps({"dependencies": dependencies}).encode())
+    hashes = {}
+    for name in ("package.json", "LICENSE", "src/index.ts", "src/inert-mcp.mjs", "src/stream.ts"):
+        put(pi / f"node_modules/{extension}/{name}")
+        hashes[name] = hashlib.sha256(b"fixture").hexdigest()
+    put(pi / "claude-code-resource.json", json.dumps({
+        "package": extension, "version": "0.1.0", "license": "MIT",
+        "entry": "src/index.ts", "source": source, "sha256": hashes,
+    }).encode())
     pkg = root / "Install.Pivan.pkg"
     pkg.write_bytes(b"package bytes")
     certificate = b"fixture DER certificate"
@@ -105,6 +117,8 @@ def test_positive_artifact_and_structural_xml_version(package):
     "Payload/usr/local/bin/pivan-harness",
     "Payload/Applications/Pivan.app/Contents/Resources/bundled-pi-cli/node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js",
     "Payload/Applications/Pivan.app/Contents/Resources/bundled-pi-cli/node_modules/tree-sitter-bash/tree-sitter-bash.wasm",
+    "Payload/Applications/Pivan.app/Contents/Resources/bundled-pi-cli/node_modules/@earendil-works/pi-claude-code/LICENSE",
+    "Payload/Applications/Pivan.app/Contents/Resources/bundled-pi-cli/node_modules/@earendil-works/pi-claude-code/src/stream.ts",
     "Scripts/postinstall",
 ])
 def test_missing_required_resource(package, relative):
@@ -114,6 +128,7 @@ def test_missing_required_resource(package, relative):
 
 
 @pytest.mark.parametrize("relative,value", [
+    ("Payload/Applications/Pivan.app/Contents/Resources/bundled-pi-cli/node_modules/@earendil-works/pi-claude-code/src/index.ts", b"changed"),
     ("PackageInfo", b'<?xml version="1.0"?><pkg-info version="9.8.7"/>'),
     ("Payload/Library/Pivan/harness/VERSION", b"9.8.7"),
     ("Scripts/postinstall", b"changed"),

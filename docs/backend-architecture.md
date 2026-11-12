@@ -974,6 +974,17 @@ filesystem, thread or lock type enters the application contracts.
   byte thresholds and authoritative final arguments. Event delivery remains
   best-effort; failed delivery cannot acquire task authority or change cleanup.
   The adapter has no navigation, launch or channel-settlement capability.
+- **Optional subscription provider (T1716):** the native `claude_code_subscription`
+  adapter owns only atomic app-wide enable storage and one startup passive CLI-presence
+  observation with explicit unavailable-only Recheck. Future live processes append the
+  exact pinned bundled extension only while enabled, preserving `--no-extensions`,
+  the guard/catalog/skills and all task admission. A bounded native-only catalog helper
+  uses Pi's exact loader/ModelRuntime and allows network refresh only for that provider,
+  preserving unrelated offline metadata/auth and explicit PI_OFFLINE. Failed provider
+  discovery retains unrelated choices with an honest diagnostic. Auth metadata uses
+  the same resource without model-network refresh and exposes CLI-owned login/logout,
+  never a new credential flow. [Integration](claude-code-subscription.md) owns behavior,
+  privacy/billing limits and proof boundaries; no upstream transport fork or Pi upgrade.
 - **Catalog producer:** the separately materialized `pivanSessionCatalog.ts` is
   explicitly loaded alongside the boundary runtime and skills while `--no-extensions`
   continues disabling user discovery. It observes Pi `session_start` and

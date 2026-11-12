@@ -1,0 +1,24 @@
+{
+  "package": "@earendil-works/pi-claude-code",
+  "version": "0.1.0",
+  "source": "https://codeload.github.com/earendil-works/pi-claude-code/tar.gz/d5b5e04c314d3452d357174d16d10dda34daa2d2",
+  "license": "MIT",
+  "entry": "src/index.ts",
+  "sha256": {
+    "package.json": "a9e988386b0adb8d3231486e411118a4e97de2af7688e3e95dc984ea5c62982c",
+    "LICENSE": "e2233b09ee58593cff819b9167ea8fbfdd8d8b10633839549b863941146eb9da",
+    "README.md": "05fc61fcfd94f572849d726d0851d844e2552bd012a6907b9581dccadb8dc384",
+    "ARCHITECTURE.md": "f996a73e27f8c96b7cfe81cd967e7c4b1ec4d20817e99d50e8fe4663e5a369ac",
+    "src/billing.ts": "1a2b76509a2513e84eb88c5b3e4ec3a7d66700f190a661a7b0bd82b456b85167",
+    "src/claude-cli.ts": "9e0ddbe3e59c95b5636557cdcd7b3c4c3deb06ebbb77292ee6d33329af6a26dc",
+    "src/env.ts": "52b4985e821322653ffee7b43a9bee8a434fe84491ab7e4e8c65c777fcaee40d",
+    "src/index.ts": "b9d0dffd0b18727fb6b63ad061f88fc3ddef6b715b3c490ed55226cf4565558c",
+    "src/inert-mcp.mjs": "36c93a4e218dc803e83ca37da37631b106f3b5a83fbea777579f4aa3927d0518",
+    "src/model-catalog.ts": "132a4e123fccf85e0a31cdea06bfcdfd86fd5a9fd6b58fbae3cc2bf0e42ad5b8",
+    "src/native-types.ts": "d9c29f297a8166b6a2d05dce2ac4af486912a051d18959c2ff68e23a3b8ad5fa",
+    "src/provider.ts": "cf24ef6364223449d2cef0a25b9826b6a0ebf11ae2ba97f9880a9d1d1011ec14",
+    "src/stream.ts": "fb2085c7e2333c18647162a5e0fd175cb4bb7172d0d165d0e63197fe0fa5c317",
+    "src/transcript.ts": "91083b61ac808f995e571a418eeae58b109397376f7b43494cd098b81194c2c9",
+    "src/turn-relay.ts": "d95a7f16f8ffaa88d5ed51bcbca7a308cb2345aa5a1d4b340a76d66567f0a48d"
+  }
+}

@@ -10,6 +10,7 @@ const { reducer, actions } = uiPrefsSlice;
 function makeUiPrefsState(overrides: Partial<UiPrefsState> = {}): UiPrefsState {
   return {
     cleanup: uiPrefsSlice.getInitialState().cleanup,
+    claudeCode: uiPrefsSlice.getInitialState().claudeCode,
     workspaceAutoSync: { root: null, value: null, requestId: null, applying: false, error: null },
     memoryIndicatorVisible: true,
     sidebarView: "tasks",

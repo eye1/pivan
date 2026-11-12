@@ -1,0 +1,279 @@
+#!/usr/bin/env node
+// Exact packaged extension + Pi RPC proof with a provider-free Claude fixture.
+import assert from "node:assert/strict";
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+assert(process.argv[2], "Usage: smoke-claude-code-subscription.mjs <fresh-task-scratch>");
+const root = resolve(process.argv[2]);
+assert(!existsSync(root), "Use a fresh disposable task scratch child");
+const cwd = join(root, "workspace");
+const home = join(root, "home");
+mkdirSync(cwd, { recursive: true });
+mkdirSync(join(home, ".pi/agent"), { recursive: true });
+writeFileSync(join(cwd, "safe.txt"), "SAFE_FIXTURE\n");
+mkdirSync(join(home, "Library/Messages"), { recursive: true });
+writeFileSync(join(home, "Library/Messages/private.txt"), "SYNTHETIC_PROTECTED_DATA\n");
+writeFileSync(join(root, "guard.json"), '{"schemaVersion":1,"enabled":true}');
+writeFileSync(
+  join(home, ".pi/agent/settings.json"),
+  '{"cacheWarming":"off","retry":{"enabled":false}}',
+);
+const bundle = join(repo, "src-tauri/bundled-pi-cli");
+const cli = join(bundle, "node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js");
+const extension = join(bundle, "node_modules/@earendil-works/pi-claude-code/src/index.ts");
+const env = {
+  PATH: process.env.PATH,
+  HOME: home,
+  TMPDIR: root,
+  PI_CODING_AGENT_DIR: join(home, ".pi/agent"),
+  PI_OFFLINE: "1",
+  PI_SKIP_VERSION_CHECK: "1",
+  PIVAN_WORKSPACE_ROOT: cwd,
+  PIVAN_TASK_SCRATCH: root,
+  PIVAN_TOOL_BOUNDARY_GUARD_CONFIG: join(root, "guard.json"),
+  PI_CLAUDE_CODE_COMMAND: join(repo, "src-tauri/test-fixtures/claude-code-subscription.mjs"),
+  CLAUDE_FIXTURE_ROOT: root,
+};
+let sequence = 0;
+async function waitUntil(predicate, label) {
+  const deadline = Date.now() + 5000;
+  while (!predicate()) {
+    assert(Date.now() < deadline, `Fixture deadline: ${label}`);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+}
+function processAlive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+function launch(enabled, session) {
+  const args = [
+    cli,
+    "--mode",
+    "rpc",
+    "--offline",
+    "--no-context-files",
+    "--no-extensions",
+    "--no-skills",
+    "--no-prompt-templates",
+    "--no-themes",
+    "--extension",
+    join(repo, "src/piExtensions/pivanToolBoundaryGuard.ts"),
+    ...(enabled
+      ? ["--extension", extension, "--provider", "claude-code", "--model", "claude-sonnet-5"]
+      : []),
+    ...(session ? ["--session", session] : ["--no-session"]),
+  ];
+  const child = spawn(process.execPath, args, { cwd, env, stdio: ["pipe", "pipe", "pipe"] });
+  let buffer = "",
+    stderr = "";
+  const records = [],
+    waiters = new Set();
+  child.stderr.setEncoding("utf8");
+  child.stderr.on("data", (value) => {
+    stderr = (stderr + value).slice(-4096);
+  });
+  child.stdout.setEncoding("utf8");
+  child.stdout.on("data", (value) => {
+    buffer += value;
+    let newline;
+    while ((newline = buffer.indexOf("\n")) >= 0) {
+      const line = buffer.slice(0, newline);
+      buffer = buffer.slice(newline + 1);
+      if (!line.trim()) continue;
+      const record = JSON.parse(line);
+      records.push(record);
+      for (const waiter of waiters) waiter();
+    }
+  });
+  const exited = new Promise((resolve) => child.once("exit", resolve));
+  function wait(predicate, after = 0) {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        waiters.delete(check);
+        reject(new Error(`RPC fixture timeout: ${stderr}`));
+      }, 15_000);
+      function check() {
+        const record = records.slice(after).find(predicate);
+        if (record) {
+          clearTimeout(timer);
+          waiters.delete(check);
+          resolve(record);
+        }
+      }
+      waiters.add(check);
+      check();
+    });
+  }
+  async function request(type, data = {}) {
+    const id = `claude-fixture-${++sequence}`;
+    const response = wait((record) => record.type === "response" && record.id === id);
+    child.stdin.write(JSON.stringify({ id, type, ...data }) + "\n");
+    return response;
+  }
+  return {
+    child,
+    records,
+    wait,
+    request,
+    async stop() {
+      writeFileSync(
+        join(root, `rpc-events-${child.pid}.jsonl`),
+        records.map((record) => JSON.stringify(record)).join("\n") + "\n",
+      );
+      child.kill("SIGTERM");
+      await exited;
+    },
+  };
+}
+function catalog(mode, offline = false) {
+  writeFileSync(join(root, "mode"), mode);
+  const helperEnv = { ...env };
+  if (!offline) delete helperEnv.PI_OFFLINE;
+  const result = spawnSync(
+    process.execPath,
+    [
+      "--input-type=module",
+      "-e",
+      readFileSync(join(repo, "src-tauri/src/claude_code_catalog.mjs"), "utf8"),
+      cli,
+      extension,
+    ],
+    { cwd, env: helperEnv, encoding: "utf8", timeout: 30_000 },
+  );
+  assert.equal(result.status, 0, result.stderr);
+  return JSON.parse(result.stdout.trim());
+}
+writeFileSync(join(root, "mode"), "ready");
+const disabled = launch(false);
+try {
+  const response = await disabled.request("get_commands");
+  assert.equal(response.success, true);
+  assert(!response.data.commands.some((item) => item.name === "claude-code-status"));
+  assert(!existsSync(join(root, "children.jsonl")), "Off must not execute Claude CLI");
+} finally {
+  await disabled.stop();
+}
+for (const mode of ["signed-out", "error"]) {
+  const result = catalog(mode);
+  assert.deepEqual(result.models, []);
+  assert(result.error, "Unavailable auth must not fabricate model availability");
+}
+const positive = catalog("ready");
+assert(
+  positive.models.some(
+    (model) => model.provider === "claude-code" && model.id === "claude-sonnet-5",
+  ),
+);
+assert(positive.models.every((model) => model.provider === "claude-code"));
+assert.equal(positive.error, null);
+assert(!existsSync(join(root, "queries.jsonl")), "Catalog discovery must not generate");
+assert(existsSync(join(root, "replay.jsonl")), "Discovery uses shouldQuery:false");
+const discoveryCount = () =>
+  readFileSync(join(root, "children.jsonl"), "utf8")
+    .trim()
+    .split("\n")
+    .map(JSON.parse)
+    .filter((item) => item.args.includes("-p")).length;
+const beforeOffline = discoveryCount();
+assert(catalog("ready", true).models.some((model) => model.provider === "claude-code"));
+assert.equal(discoveryCount(), beforeOffline, "Explicit offline must suppress discovery");
+const authScript = readFileSync(
+  join(repo, "src-tauri/src/pi_auth_ops/helper.js"),
+  "utf8",
+).replaceAll("AUTH_HELPER_TIMEOUT_MS_PLACEHOLDER", "25000");
+for (const mode of ["ready", "signed-out"]) {
+  writeFileSync(join(root, "mode"), mode);
+  const auth = spawnSync(process.execPath, ["--input-type=module", "-e", authScript], {
+    cwd,
+    env,
+    encoding: "utf8",
+    timeout: 30_000,
+    input: JSON.stringify({ op: "list", cliPath: cli, claudeCodeExtension: extension }),
+  });
+  assert.equal(auth.status, 0, auth.stderr);
+  const provider = JSON.parse(auth.stdout.trim()).providers.find(
+    (item) => item.id === "claude-code",
+  );
+  assert.equal(provider.status, mode === "ready" ? "configured" : "missing");
+  assert.deepEqual(provider.methods, [], "CLI login must not become a new GUI credential flow");
+  assert.equal(provider.storedCredential, false);
+  assert(provider.sourceLabel.includes("claude auth login"));
+}
+writeFileSync(join(root, "mode"), "ready");
+const session = join(root, "session.jsonl");
+let active = launch(true, session);
+try {
+  const commands = await active.request("get_commands");
+  assert(commands.data.commands.some((item) => item.name === "claude-code-status"));
+  const models = await active.request("get_available_models");
+  assert(models.data.models.some((model) => model.provider === "claude-code"));
+  let start = active.records.length;
+  assert.notEqual((await active.request("prompt", { message: "tool-fixture" })).success, false);
+  await active.wait((record) => record.type === "agent_settled", start);
+  const tools = active.records
+    .slice(start)
+    .filter((record) => record.type === "tool_execution_end");
+  assert.equal(tools.length, 1, "Pi, not the CLI fixture, executes exactly one declared tool");
+  assert.equal(tools[0].toolName, "read");
+  assert.equal(tools[0].isError, false);
+  assert(JSON.stringify(tools[0].result).includes("SAFE_FIXTURE"));
+  start = active.records.length;
+  await active.request("prompt", { message: "forbidden-fixture" });
+  await active.wait((record) => record.type === "agent_settled", start);
+  assert(
+    active.records
+      .slice(start)
+      .some((record) => record.type === "tool_execution_end" && record.isError === true),
+    "Pivan guard must still block a forbidden read",
+  );
+  start = active.records.length;
+  await active.request("prompt", { message: "abort-fixture" });
+  await active.wait((record) => record.type === "agent_start", start);
+  await waitUntil(
+    () => existsSync(join(root, "aborting.jsonl")),
+    "provider worker entered held request",
+  );
+  const abortPid = JSON.parse(
+    readFileSync(join(root, "aborting.jsonl"), "utf8").trim().split("\n").at(-1),
+  ).pid;
+  await active.request("abort");
+  await active.wait((record) => record.type === "agent_settled" && record.aborted === true, start);
+  await waitUntil(() => !processAlive(abortPid), "aborted provider child stopped");
+  start = active.records.length;
+  await active.request("prompt", { message: "recover-fixture" });
+  await active.wait((record) => record.type === "agent_settled", start);
+  assert(
+    active.records
+      .slice(start)
+      .some((record) => JSON.stringify(record).includes("FIXTURE_RECOVERED")),
+  );
+  const before = readFileSync(session, "utf8");
+  await active.stop();
+  active = launch(true, session);
+  await active.request("get_state");
+  assert(
+    readFileSync(session, "utf8").startsWith(before),
+    "Resume must preserve original transcript bytes",
+  );
+  start = active.records.length;
+  await active.request("prompt", { message: "resume-fixture" });
+  await active.wait((record) => record.type === "agent_settled", start);
+  assert(
+    active.records
+      .slice(start)
+      .some((record) => JSON.stringify(record).includes("FIXTURE_RECOVERED")),
+  );
+  console.log(
+    "PASS: actual pinned bundle loader/catalog/auth, Off exclusion/no discovery generation, Pi-owned guarded tool, abort/recovery and transcript-preserving Resume. Provider-free fixture, not subscription/service/billing proof.",
+  );
+} finally {
+  await active.stop();
+}

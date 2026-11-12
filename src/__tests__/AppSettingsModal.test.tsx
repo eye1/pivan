@@ -10,6 +10,16 @@ import { getWorkspaceAutoSync, setWorkspaceAutoSync } from "../services/git";
 
 type UiPrefsState = ReturnType<typeof uiPrefsSlice.reducer>;
 
+vi.mock("../services/claudeCodeSubscription", () => ({
+  getClaudeCodeSubscription: vi.fn(async () => ({
+    enabled: false,
+    revision: 0,
+    presence: "present",
+    reason: null,
+  })),
+  saveClaudeCodeSubscription: vi.fn(),
+  recheckClaudeCodeSubscription: vi.fn(),
+}));
 vi.mock("../services/taskRetention", () => ({
   getCleanupPreferences: vi.fn(async () => ({
     revision: 0,
@@ -188,6 +198,7 @@ describe("AppSettingsModal", () => {
         "Workspace",
         "Workspace Git",
         "Scheduled cleanup expiration",
+        "Claude Code · Experimental",
         "AI sessions",
         "Kanban",
         "Pi configuration",

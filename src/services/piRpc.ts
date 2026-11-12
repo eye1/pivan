@@ -100,8 +100,13 @@ import {
   type PiConfigControlKey,
 } from "../shared/piConfigControls";
 
-export function piRpcGetAvailableModelsSnapshot(): Promise<{ models: AvailableModel[] }> {
-  return invoke<{ models: AvailableModel[] }>("pi_rpc_get_available_models_snapshot");
+export function piRpcGetAvailableModelsSnapshot(): Promise<{
+  models: AvailableModel[];
+  claudeCodeError?: string | null;
+}> {
+  return invoke<{ models: AvailableModel[]; claudeCodeError?: string | null }>(
+    "pi_rpc_get_available_models_snapshot",
+  );
 }
 
 export function piRpcGetSettingsSnapshot(): Promise<{ settings: Record<string, unknown> }> {

@@ -31,6 +31,31 @@ function runtime(initial: ResumeRuntimeState, levels = ["off", "low", "medium", 
   return { state, setModel, setThinking, levels: vi.fn(async () => levels) };
 }
 
+describe("Claude Code saved model restoration", () => {
+  it("refuses disabled/signed-out saved provider instead of using an API default", async () => {
+    const ports = runtime({ model: a, thinkingLevel: "off" });
+    ports.setModel.mockResolvedValue(false);
+    await expect(
+      restoreResumePreferences(
+        { model: { provider: "claude-code", id: "sonnet" }, thinkingLevel: "high" },
+        defaults,
+        ports,
+      ),
+    ).rejects.toThrow("Saved Claude Code model is unavailable");
+    expect(ports.setModel).toHaveBeenCalledTimes(1);
+    expect(ports.setModel).toHaveBeenCalledWith({ provider: "claude-code", id: "sonnet" });
+    expect(ports.setThinking).not.toHaveBeenCalled();
+  });
+  it("restores the authenticated saved provider without replacing it with an App default", async () => {
+    const ports = runtime({ model: a, thinkingLevel: "off" });
+    const model = { provider: "claude-code", id: "sonnet" };
+    await restoreResumePreferences({ model, thinkingLevel: "high" }, defaults, ports);
+    expect(ports.setModel).toHaveBeenCalledTimes(1);
+    expect(ports.setModel).toHaveBeenCalledWith(model);
+    expect((await ports.state()).model).toEqual(model);
+  });
+});
+
 describe("Resume preference RPC adapter", () => {
   beforeEach(() => {
     vi.resetAllMocks();
