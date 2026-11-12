@@ -35,6 +35,7 @@ import type { AvailableModel } from "../../../types/piRpc";
 
 import { PiConfigSettingsSection } from "./PiConfigSettingsSection";
 import { CleanupSettingsSection } from "./CleanupSettingsSection";
+import { ClaudeCodeSubscriptionSection } from "./ClaudeCodeSubscriptionSection";
 
 export function AppSettingsModal({
   onClose,
@@ -110,7 +111,7 @@ export function AppSettingsModal({
       const snapshot = await piRpcGetAvailableModelsSnapshot();
       setModelPickerModels(snapshot.models ?? []);
       setModelPickerOpen(true);
-      dispatch(workspaceErrorSet(null));
+      dispatch(workspaceErrorSet(snapshot.claudeCodeError ?? null));
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       dispatch(workspaceErrorSet(`Failed to load Pi models for default model setting: ${message}`));
@@ -317,6 +318,7 @@ export function AppSettingsModal({
           </section>
 
           <CleanupSettingsSection />
+          <ClaudeCodeSubscriptionSection />
 
           <section
             className="app-settings-section app-settings-section-card"

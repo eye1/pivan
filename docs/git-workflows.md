@@ -329,11 +329,15 @@ Arbitrary external Git/tools are outside app admission and retain their own safe
 
 ## Retained-content publication and primary reconciliation
 
-`task-content commit` persists only the current task's content locally. Success is
-not publication, merge, or primary alignment. Content is deliberately outside
-native operational auto-rebase/push; another task's cleanup can expose that
-workspace-wide blocker without causing it. Notifications identify actual history;
+This is legacy-history recovery, not a prospective attachment workflow. T1717
+retired `task-content` commit production and the content cleanliness close gate;
+new task inputs/attachments/outputs, including small text, use primary-workspace
+[artifacts](workspace-artifacts.md) without Git effects. Do not create a new local
+content commit as a prerequisite for this recipe. Existing local-ahead content
+commits remain outside native operational auto-rebase/push; another task's cleanup
+can expose that blocker without causing it. Notifications identify actual history;
 the cleanup trigger is secondary context. No notification authorizes publication.
+Local commit, publication, merge and primary alignment remain separate facts.
 
 Use the existing task feature-worktree/PR workflow, not a second publisher. This
 recipe applies when **every unpublished ancestor** being introduced is explicitly

@@ -191,7 +191,7 @@ describe.each(["kanban", "cockpit"] as const)(
 
     it("retains visible cards during a pending removal check and rejects its late result after task replacement", async () => {
       const view = setup(mode);
-      const reveal = () => view.resources().getByRole("button", { name: /^Reveal Content/ });
+      const reveal = () => view.resources().getByRole("button", { name: /^Reveal Legacy content/ });
       await waitFor(() => expect(reveal()).toBeEnabled());
       expect(sourceService.sourceDirectoryMissing).not.toHaveBeenCalled();
       expect(workspaceService.workspaceDirectoryMissing).not.toHaveBeenCalled();
@@ -213,7 +213,7 @@ describe.each(["kanban", "cockpit"] as const)(
       await act(async () => finish(true));
       await waitFor(() =>
         expect(
-          view.resources().queryByRole("button", { name: /^Reveal Content/ }),
+          view.resources().queryByRole("button", { name: /^Reveal Legacy content/ }),
         ).not.toBeInTheDocument(),
       );
       // A second hidden-target recheck must not hide the replacement task.
@@ -278,8 +278,8 @@ describe.each(["kanban", "cockpit"] as const)(
       expect(heading.parentElement).toBe(refresh.parentElement);
       expect(refresh.parentElement).toHaveClass("task-resource-header");
       const list = view.resources().getByRole("list");
+      await waitFor(() => expect(within(list).getAllByRole("listitem")).toHaveLength(7));
       const rows = within(list).getAllByRole("listitem");
-      expect(rows).toHaveLength(7);
       for (const row of rows) {
         expect(row).toHaveClass("kanban-detail-field");
         expect(row.querySelector(".task-resource-label")).toHaveTextContent(/\S/);
@@ -316,7 +316,8 @@ describe.each(["kanban", "cockpit"] as const)(
         return listings[path] ?? [];
       });
       const view = setup(mode);
-      const contentButton = () => view.resources().getByRole("button", { name: /^Reveal Content/ });
+      const contentButton = () =>
+        view.resources().getByRole("button", { name: /^Reveal Legacy content/ });
       await waitFor(() =>
         expect(contentButton()).toHaveAccessibleDescription(
           "This folder is missing or cannot be browsed in Workspace.",
@@ -392,7 +393,7 @@ describe.each(["kanban", "cockpit"] as const)(
 
     it("does not retain a tooltip or its identity after the displayed task changes", async () => {
       const view = setup(mode);
-      const button = () => view.resources().getByRole("button", { name: /^Reveal Content/ });
+      const button = () => view.resources().getByRole("button", { name: /^Reveal Legacy content/ });
       await waitFor(() => expect(button()).toBeEnabled());
       act(() => button().focus());
       expect(screen.getByRole("tooltip")).toBeVisible();
@@ -683,7 +684,7 @@ describe.each(["kanban", "cockpit"] as const)(
       fireEvent.click(screen.getByRole("button", { name: "Checklist" }));
       expect(view.onOpenArtifact).toHaveBeenCalledWith(task, "checklist.md");
     });
-    it("reveals empty Artifacts and populated Content in Workspace without changing populated context", async () => {
+    it("reveals empty Artifacts and populated Legacy content in Workspace without changing populated context", async () => {
       const view = setup(mode);
       await waitFor(() => expect(view.store.getState().git.inventory.phase).toBe("ready"));
       act(() => {
@@ -694,7 +695,7 @@ describe.each(["kanban", "cockpit"] as const)(
       const before = view.store.getState();
       for (const [role, path] of [
         ["Artifacts", "/ws/artifacts/E0001/T0001"],
-        ["Content", `${task.path}/content`],
+        ["Legacy content", `${task.path}/content`],
       ]) {
         const button = view
           .resources()
@@ -735,7 +736,7 @@ describe.each(["kanban", "cockpit"] as const)(
       expect(
         view.resources().getByRole("button", { name: "Reveal Worktree in Sources" }),
       ).toBeDisabled();
-      for (const role of ["Scratch", "Artifacts", "Content"])
+      for (const role of ["Scratch", "Artifacts", "Legacy content"])
         await waitFor(() =>
           expect(
             view
@@ -765,7 +766,7 @@ describe.each(["kanban", "cockpit"] as const)(
       ).toBeDisabled();
       await act(async () => finish([]));
     });
-    it.each(["Artifacts", "Content"])(
+    it.each(["Artifacts", "Legacy content"])(
       "disables an aliased or non-directory %s before reveal",
       async (role) => {
         const path = role === "Artifacts" ? "/ws/artifacts/E0001/T0001" : `${task.path}/content`;
@@ -787,7 +788,7 @@ describe.each(["kanban", "cockpit"] as const)(
         expect(workspaceService.createWorkspaceDirectory).not.toHaveBeenCalled();
       },
     );
-    it.each(["Artifacts", "Content"])(
+    it.each(["Artifacts", "Legacy content"])(
       "refreshes %s independently after missing/unsafe/file/unreadable errors and creation/removal",
       async (role) => {
         const path = role === "Artifacts" ? "/ws/artifacts/E0001/T0001" : `${task.path}/content`;
@@ -819,7 +820,7 @@ describe.each(["kanban", "cockpit"] as const)(
           await refresh();
           await waitFor(() => expect(button()).toHaveAccessibleDescription(new RegExp(reason)));
           expect(button()).toBeDisabled();
-          const adjacent = role === "Artifacts" ? "Content" : "Artifacts";
+          const adjacent = role === "Artifacts" ? "Legacy content" : "Artifacts";
           await waitFor(() =>
             expect(
               view
@@ -849,7 +850,7 @@ describe.each(["kanban", "cockpit"] as const)(
       async (change) => {
         const view = setup(mode);
         const button = () =>
-          view.resources().getByRole("button", { name: /^Reveal Content in Workspace/ });
+          view.resources().getByRole("button", { name: /^Reveal Legacy content in Workspace/ });
         await waitFor(() => expect(button()).toBeEnabled());
         let finish!: (entries: FileTreeEntry[]) => void;
         vi.mocked(workspaceService.readWorkspaceDirectory).mockReturnValueOnce(
@@ -971,7 +972,9 @@ describe.each(["kanban", "cockpit"] as const)(
         });
         expect(button()).toBe(original);
         expect(button()).toBeEnabled();
-        expect(view.resources().getByRole("button", { name: /^Reveal Content/ })).toBeEnabled();
+        expect(
+          view.resources().getByRole("button", { name: /^Reveal Legacy content/ }),
+        ).toBeEnabled();
         await act(async () => finish([checkout, primary, other]));
         act(() => view.store.dispatch(allReposGitStatusRefreshed([dirty(), resourceGit(other)])));
         await waitFor(() => expect(original).toBeEnabled());
@@ -1101,7 +1104,9 @@ describe.each(["kanban", "cockpit"] as const)(
     it("rechecks on actual Details reopen and task identity change without reusing another task observation", async () => {
       const view = setup(mode);
       await waitFor(() =>
-        expect(view.resources().getByRole("button", { name: /^Reveal Content/ })).toBeEnabled(),
+        expect(
+          view.resources().getByRole("button", { name: /^Reveal Legacy content/ }),
+        ).toBeEnabled(),
       );
       const reads = vi.mocked(sourceService.readSourceDirectory).mock.calls.length;
       const catalogs = vi.mocked(sourceService.readSourceCatalog).mock.calls.length;
@@ -1186,7 +1191,9 @@ describe.each(["kanban", "cockpit"] as const)(
       });
       expect(button()).toBeDisabled();
       expect(view.resources().queryByText(checkout.path)).not.toBeInTheDocument();
-      expect(view.resources().getByRole("button", { name: /^Reveal Content/ })).toBeEnabled();
+      expect(
+        view.resources().getByRole("button", { name: /^Reveal Legacy content/ }),
+      ).toBeEnabled();
     });
 
     it("rejects a late shallow result after the catalog replaces its target", async () => {

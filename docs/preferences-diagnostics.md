@@ -368,6 +368,18 @@ an explicit opt-in; process exit resets it. Context menus remain unchanged.
 Native bridge status and identity-bound disable-only revocation work with About
 closed. See the [verified native capture protocol and privacy limits](web-inspector-memory-capture.md).
 
+## Experimental Claude Code subscription (T1716)
+
+The feature-local `ClaudeCodeSubscriptionSection` uses one acknowledged native
+`uiPrefs.claudeCode` projection and typed service/thunk IO, never browser persistence
+or Pi package settings. Native setup performs one passive executable-presence check;
+Settings reads cached results and unavailable-only Recheck is explicit. Confirmed
+saves apply app-wide to future Pi processes, not current sessions/models. Request IDs
+reject late replies and saves/rechecks exclude overlapping UI IO. Missing CLI cannot
+enable; saved On remains disableable. The adjacent accessible disclosure retains the
+full historical warning; essential billing/privacy/application meaning stays visible.
+[Integration behavior and limits](claude-code-subscription.md) owns the full contract.
+
 ## Retained outer owners (intentional, not pure by directory)
 
 - `store/slices/uiPrefsSlice.ts` remains the sole shared-consumer Redux owner;

@@ -35,6 +35,13 @@ export async function applyDefaultPiModelPreference({
     const snapshot = await getAvailableModels();
     models = snapshot.models ?? [];
   } catch (error) {
+    if (defaultModel.provider === "claude-code")
+      throw Object.assign(
+        new Error(
+          `Claude Code model could not be verified; no automatic provider fallback is allowed. ${formatErrorMessage(error)}`,
+        ),
+        { cause: error },
+      );
     return {
       applied: false,
       modelLabel: null,
@@ -44,6 +51,10 @@ export async function applyDefaultPiModelPreference({
 
   const available = findAvailablePiModel(models, defaultModel);
   if (!available) {
+    if (defaultModel.provider === "claude-code")
+      throw new Error(
+        "Claude Code model is unavailable. Enable the integration and verify CLI login, or explicitly choose another model.",
+      );
     return {
       applied: false,
       modelLabel: null,
@@ -64,6 +75,13 @@ export async function applyDefaultPiModelPreference({
     }
     return { applied: true, modelLabel: label, warning: null };
   } catch (error) {
+    if (defaultModel.provider === "claude-code")
+      throw Object.assign(
+        new Error(
+          `Claude Code model could not be applied; choose a model explicitly before continuing. ${formatErrorMessage(error)}`,
+        ),
+        { cause: error },
+      );
     return {
       applied: false,
       modelLabel: null,

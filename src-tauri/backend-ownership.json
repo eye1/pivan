@@ -395,6 +395,7 @@
       "role": "Executable/runtime/environment/process/JSON transport adapters; helper-owned policy is not copied into Rust.",
       "paths": [
         "src/app_operations.rs",
+        "src/claude_code_subscription.rs",
         "src/diagnostic_probe.rs",
         "src/exec_env.rs",
         "src/harness_runtime.rs",
@@ -640,6 +641,9 @@
     }
   ],
   "nativeOpsEdges": {
+    "src/claude_code_subscription.rs": {
+      "workspace_ops": "Resolve only installation-wide app-support storage for the opt-in preference."
+    },
     "src/task_cleanup_preferences.rs": {
       "workspace_ops": "Resolve installation-wide app-support configuration storage only; no selected-workspace or retention effects."
     },
@@ -737,6 +741,12 @@
     }
   },
   "capabilityEdges": {
+    "src/claude_code_subscription.rs": {
+      "src/workspace_ops.rs": {
+        "owner": "outer:workspace",
+        "reason": "Resolve installation-wide settings storage without workspace or session authority."
+      }
+    },
     "src/task_cleanup_preferences.rs": {
       "src/workspace_ops.rs": {
         "owner": "outer:workspace",
@@ -1304,6 +1314,10 @@
       }
     },
     "src/lib.rs": {
+      "src/claude_code_subscription.rs": {
+        "owner": "outer:readiness",
+        "reason": "Start the single passive CLI-presence observation for the native process lifetime."
+      },
       "src/storage_usage.rs": {
         "owner": "outer:storage-usage",
         "reason": "Compose selected-workspace measurement lifetime and stop on app exit."
@@ -1418,6 +1432,10 @@
       }
     },
     "src/pi_auth_ops.rs": {
+      "src/claude_code_subscription.rs": {
+        "owner": "outer:readiness",
+        "reason": "Snapshot the explicit shipped-provider enable preference, never broaden discovery."
+      },
       "crates/pivan-application/src/pi_auth/mod.rs": {
         "owner": "application:pi_auth",
         "reason": "Native adapter implements/delegates the pi_auth use-case contract; effects remain outer."
@@ -1570,6 +1588,14 @@
       }
     },
     "src/pi_rpc_ops.rs": {
+      "src/claude_code_subscription.rs": {
+        "owner": "outer:readiness",
+        "reason": "Read the saved explicit resource choice at future process/catalog launch only."
+      },
+      "src/diagnostic_probe.rs": {
+        "owner": "outer:readiness",
+        "reason": "Bound the enabled-provider-only catalog subprocess and its owned process group."
+      },
       "crates/pivan-domain/src/pi_history/mod.rs": {
         "owner": "domain:pi_history",
         "reason": "Carry the pure optional display category across startup to the existing live recovery owner, separately from Start authority and shell context."
@@ -1995,6 +2021,10 @@
       "src/pi_live/timing_storage.rs": {
         "owner": "outer:pi-live",
         "reason": "Typed asynchronous numeric timing read/write commands delegate to the live-identity-validated snapshot adapter; no timing clock, navigation or task authority."
+      },
+      "src/claude_code_subscription.rs": {
+        "owner": "outer:readiness",
+        "reason": "Typed native preference/read/recheck commands, without login or session effects."
       },
       "src/task_cleanup_preferences.rs": {
         "owner": "outer:ci-maintenance",

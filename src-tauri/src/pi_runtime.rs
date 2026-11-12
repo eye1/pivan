@@ -250,6 +250,15 @@ pub(crate) fn node_diagnostic(resolution: &ExecResolution) -> PiRuntimeComponent
     }
 }
 
+pub(crate) fn claude_code_extension(resource_dir: Option<&Path>) -> Result<PathBuf, String> {
+    let root = bundled_pi_root(resource_dir)?.join("node_modules/@earendil-works/pi-claude-code");
+    let entry = root.join("src/index.ts");
+    if !entry.is_file() || !root.join("LICENSE").is_file() {
+        return Err("Bundled Claude Code extension missing; rebuild or reinstall Pivan. Runtime package installation is not supported.".into());
+    }
+    Ok(entry)
+}
+
 fn bundled_pi_cli_path(resource_dir: Option<&Path>) -> Result<PathBuf, String> {
     Ok(bundled_pi_root(resource_dir)?.join_many(BUNDLED_PI_CLI_RELATIVE_PATH))
 }

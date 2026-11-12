@@ -44,6 +44,21 @@ describe("defaultPiModel helpers", () => {
     expect(sendRaw).not.toHaveBeenCalled();
   });
 
+  it("refuses an unavailable Claude Code default rather than permitting a paid fallback", async () => {
+    const sendRaw = vi.fn(async () => undefined);
+    await expect(
+      applyDefaultPiModelPreference({
+        sessionId: "sid-1",
+        defaultModel: { provider: "claude-code", id: "sonnet" },
+        getAvailableModels: vi.fn(async () => ({
+          models: [{ provider: "anthropic", id: "sonnet" }],
+        })),
+        sendRaw,
+      }),
+    ).rejects.toThrow("Enable the integration");
+    expect(sendRaw).not.toHaveBeenCalled();
+  });
+
   it("preserves upstream and unknown provider identities without a model allowlist", async () => {
     const sendRaw = vi.fn(async () => undefined);
     const models = [

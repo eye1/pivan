@@ -3,6 +3,8 @@
     "src/main.tsx!",
     "scripts/smoke-bundled-harness-skills.mjs!",
     "scripts/smoke-bundled-pi-compatibility.mjs!",
+    "scripts/smoke-claude-code-subscription.mjs!",
+    "src-tauri/test-fixtures/claude-code-subscription.mjs!",
     "scripts/test-session-catalog-writers.mjs!",
     "scripts/test-tool-log-origin.mjs!",
     "scripts/replay-tool-boundary.mjs!",
@@ -16,6 +18,7 @@
     "scripts/session_lifecycle_memory_profile.mjs!",
     "scripts/ui-blocking-profiler.mjs!",
     "src-tauri/src/pi_auth_ops/helper.js!",
+    "src-tauri/src/claude_code_catalog.mjs!",
     "src-tauri/test-fixtures/auth-model-runtime.js!",
     "src-tauri/test-fixtures/image_source_tool_path.mjs!"
   ],

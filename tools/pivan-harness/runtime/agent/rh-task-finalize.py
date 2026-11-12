@@ -25,7 +25,6 @@ from pathlib import Path
 
 from checklist_progress import has_unchecked_phase_items
 import task_completion
-import task_content
 import task_scratch_hygiene
 from terminal_gate_facts import owner as load_owner
 
@@ -140,7 +139,7 @@ def run_command(ctx: FinalizeContext, args: list[str]) -> CommandResult:
     completed = subprocess.run(
         args,
         cwd=ctx.workspace,
-        env=task_content.managed_tools.helper_git_environment(dict(os.environ)),
+        env=task_completion.managed_tools.helper_git_environment(dict(os.environ)),
         text=True,
         capture_output=True,
         check=False,
@@ -527,14 +526,13 @@ def finalize(
                     result.outcome = "finalized-partial" if prior else "failed"
                     result.next_action = "Repair unsupported checklist representation, not its completion/evidence content."
                     return result
-                index, _, _ = stack.enter_context(task_content.index_lock(
+                index, _, _ = stack.enter_context(task_completion.index_lock(
                     ctx.workspace, task=ctx.task_dir,
                     purpose="task-finalize-dry-run" if dry_run else "task-finalize"))
                 if ctx.kanban_path is not None:
                     load_owner("rh-kanban-json-validate").validate(json.loads(before["kanban.json"]), profile="active")
                 task_completion.unchanged(ctx.task_dir, before, identity=identity)
-                content = task_content.inspect(ctx.task_dir, ctx.workspace, index)
-                task_content.require_clean(content, ctx.task_dir)
+                git_state = task_completion.git_snapshot(ctx.workspace, index)
                 if not prior and not resolve_closure:
                     result.scratch_hygiene = task_scratch_hygiene.inspect(
                         ctx.task_dir, ctx.workspace, recovery_justification=recovery_justification)
@@ -544,19 +542,19 @@ def finalize(
                         result.blockers.append("Scratch hygiene positively identified substantial generated bulk outside verified disposable storage without justified recovery.")
                         result.next_action = task_scratch_hygiene.REMEDIATION
                         return result
+                task_completion.recheck_git(ctx.workspace, index, git_state)
                 if dry_run:
                     result.outcome = "finalized"
                     result.next_action = "Dry run only; no lifecycle, monitoring, summary or acknowledgment effects occurred."
                     return result
                 # External/old editors still require compare-before-replace.
-                task_content.recheck(ctx.task_dir, ctx.workspace, index, content)
                 if resolve_closure:
                     result.pending_tail = "closure resolution"
                     from task_closure import resolve_legacy
                     text = resolve_legacy(ctx.workspace, ctx.task_dir, before["checklist.md"].decode("utf-8"),
                                           json.loads(before["kanban.json"]) if before["kanban.json"] else None)
                     task_completion.unchanged(ctx.task_dir, before, identity=identity)
-                    task_content.recheck(ctx.task_dir, ctx.workspace, index, content)
+                    task_completion.recheck_git(ctx.workspace, index, git_state)
                     if task_completion.replace(ctx.checklist_path, before["checklist.md"], text):
                         result.lifecycle_written = True
                         result.changed.append(f"resolved actual closure in {ctx.checklist_path.relative_to(ctx.workspace)}")

@@ -1,4 +1,3 @@
-
 import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
 
@@ -49,11 +48,15 @@ const cliPath = input.cliPath;
 const { ModelRuntime } = await import(new URL('../core/model-runtime.js', pathToFileURL(cliPath)).href);
 
 function sanitizeText(value) {
-  return String(value ?? '').replace(/[A-Za-z0-9_=-]{24,}/g, '[redacted]').slice(0, 2000);
+  return String(value ?? '')
+    .replace(/[A-Za-z0-9_=-]{24,}/g, '[redacted]')
+    .slice(0, 2000);
 }
 
 function sanitizeUrl(value) {
-  return String(value ?? '').replace(/[A-Za-z0-9_=-]{48,}/g, '[redacted]').slice(0, 2000);
+  return String(value ?? '')
+    .replace(/[A-Za-z0-9_=-]{48,}/g, '[redacted]')
+    .slice(0, 2000);
 }
 
 function send(record) {
@@ -71,6 +74,17 @@ function authStatus(runtime, providerId) {
 }
 
 function providerOption(runtime, provider, storedSet) {
+  if (provider.id === 'claude-code') {
+    const status = authStatus(runtime, provider.id);
+    return {
+      id: provider.id,
+      name: 'Claude Code Subscription (Experimental)',
+      methods: [],
+      status: status.configured ? 'configured' : 'missing',
+      sourceLabel: 'Claude Code manages login. Run claude auth login in a terminal.',
+      storedCredential: false,
+    };
+  }
   const methods = [];
   if (provider.auth?.oauth) {
     methods.push({
@@ -98,13 +112,34 @@ function providerOption(runtime, provider, storedSet) {
 }
 
 async function createRuntime() {
-  return await ModelRuntime.create({ allowModelNetwork: false, modelRefreshTimeoutMs: 15_000 });
+  const runtime = await ModelRuntime.create({
+    allowModelNetwork: false,
+    modelRefreshTimeoutMs: 15_000,
+  });
+  if (input.claudeCodeExtension) {
+    const { loadExtensions } = await import(new URL('../core/extensions/loader.js', pathToFileURL(cliPath)).href);
+    const loaded = await loadExtensions([input.claudeCodeExtension], process.cwd());
+    const registrations = loaded.runtime.pendingNativeProviderRegistrations;
+    if (loaded.errors.length || registrations.length !== 1 || registrations[0].provider.id !== 'claude-code') {
+      throw new Error('Bundled Claude Code provider unavailable');
+    }
+    runtime.registerNativeProvider(registrations[0].provider);
+    await runtime.refresh({
+      providers: ['claude-code'],
+      allowNetwork: false,
+      signal: AbortSignal.timeout(25_000),
+    });
+  }
+  return runtime;
 }
 
 async function listProviders(runtime) {
   const stored = await runtime.listCredentials({ signal: AbortSignal.timeout(15_000) });
   const storedSet = new Set(stored.map((item) => item.providerId));
-  return runtime.getProviders().map((provider) => providerOption(runtime, provider, storedSet)).sort((a, b) => a.name.localeCompare(b.name));
+  return runtime
+    .getProviders()
+    .map((provider) => providerOption(runtime, provider, storedSet))
+    .sort((a, b) => a.name.localeCompare(b.name));
 }
 
 function normalizePromptType(prompt) {
@@ -155,6 +190,7 @@ try {
 
   const provider = runtime.getProvider(input.providerId);
   if (!provider) throw new Error(`Unknown provider ${input.providerId}`);
+  if (provider.id === 'claude-code') throw new Error('Claude Code owns login and logout. Run claude auth login or claude auth logout in a terminal.');
 
   if (input.op === 'logout') {
     await runtime.logout(provider.id, { signal: AbortSignal.timeout(15_000) });
@@ -193,7 +229,13 @@ try {
                 id: promptId,
                 type: promptType,
                 message: sanitizeText(prompt.message),
-                options: Array.isArray(prompt.options) ? prompt.options.map((option) => ({ id: String(option.id), label: sanitizeText(option.label), description: sanitizeText(option.description ?? '') })) : undefined,
+                options: Array.isArray(prompt.options)
+                  ? prompt.options.map((option) => ({
+                      id: String(option.id),
+                      label: sanitizeText(option.label),
+                      description: sanitizeText(option.description ?? ''),
+                    }))
+                  : undefined,
               },
             },
           });

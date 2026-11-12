@@ -46,6 +46,20 @@ fn bundled_cli_path<R: Runtime>(app: &AppHandle<R>) -> Result<(String, String), 
     Ok((spec.program, spec.pi_path))
 }
 
+fn add_claude_code_resource<R: Runtime>(
+    app: &AppHandle<R>,
+    input: &mut JsonValue,
+) -> Result<(), String> {
+    if crate::claude_code_subscription::enabled()? {
+        input["claudeCodeExtension"] = JsonValue::String(
+            pi_runtime::claude_code_extension(app.path().resource_dir().ok().as_deref())?
+                .to_string_lossy()
+                .into_owned(),
+        );
+    }
+    Ok(())
+}
+
 fn login_input(input: auth::Login<'_>) -> JsonValue {
     serde_json::json!({ "op": "login", "providerId": input.provider_id, "method": input.method, "secret": input.secret.unwrap_or_default() })
 }
@@ -174,6 +188,7 @@ fn run_auth_helper<R: Runtime>(
 ) -> Result<(JsonValue, Vec<JsonValue>), String> {
     let (node_path, cli_path) = bundled_cli_path(app)?;
     input["cliPath"] = JsonValue::String(cli_path);
+    add_claude_code_resource(app, &mut input)?;
     let mut child = Command::new(node_path)
         .arg("--input-type=module")
         .arg("--eval")
@@ -296,6 +311,7 @@ fn start_live_auth_helper<R: Runtime + 'static>(
 ) -> Result<(), String> {
     let (node_path, cli_path) = bundled_cli_path(&app)?;
     input["cliPath"] = JsonValue::String(cli_path);
+    add_claude_code_resource(&app, &mut input)?;
     let mut child = Command::new(node_path)
         .arg("--input-type=module")
         .arg("--eval")

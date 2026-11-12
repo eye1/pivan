@@ -2,6 +2,7 @@
 mod app_operations;
 mod bundled_skills;
 mod ci_monitor_ops;
+mod claude_code_subscription;
 #[cfg(test)]
 mod coverage_metadata_tests;
 mod dev_bridge;
@@ -213,6 +214,9 @@ pub fn run() {
             transport::start_remote_ci_monitor_scheduler,
             transport::request_remote_ci_monitor_run,
             transport::stop_remote_ci_monitor_scheduler,
+            transport::get_claude_code_subscription,
+            transport::save_claude_code_subscription,
+            transport::recheck_claude_code_subscription,
             transport::get_task_cleanup_preferences,
             transport::save_task_cleanup_preferences,
             transport::start_task_retention_scheduler,
@@ -319,6 +323,7 @@ fn build_app_menu<R: Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<tauri:
 /// setup closure.
 fn setup_app_runtime(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     lifecycle_diagnostics::start();
+    claude_code_subscription::initialize();
     #[cfg(not(debug_assertions))]
     if let Some(main_webview) = app.get_webview_window("main") {
         main_webview.navigate(tauri::Url::parse(webview_origin::PIVAN_ORIGIN)?)?;
