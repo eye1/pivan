@@ -1038,7 +1038,6 @@ class HelperIndexInterval:
         self.store = self.writer = None
         self.disabled = False
         self.release = "unobserved"
-        self.replaced = False
         self.env = os.environ.copy()
         self.env.setdefault("PIVAN_WORKSPACE_ROOT", str(workspace))
         # Caller task is known; inherited ownership must not substitute for it.
@@ -1123,12 +1122,6 @@ def helper_git_environment(env: dict, *, private_index=False) -> dict:
             env["PIVAN_GIT_PARENT_OPERATION"] = interval.writer.record["operationId"]
             env["PIVAN_STATE_LOG_DIR"] = str(interval.store.path.parent)
     return env
-
-
-def helper_index_replaced():
-    interval = _helper_interval.get()
-    if interval is not None:
-        interval.replaced = True
 
 
 def run_git(executable: str, args: list[str], *, producer: str = "managed-adapter",

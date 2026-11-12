@@ -103,7 +103,7 @@ def index_lock(workspace, *, task=None, purpose="unspecified"):
                 else:
                     interval.release = "replaced"
             except FileNotFoundError:
-                interval.release = "index-replaced" if interval.replaced else "missing"
+                interval.release = "missing"
 
 
 def git_snapshot(workspace, index):
