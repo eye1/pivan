@@ -1589,6 +1589,8 @@ rewrite historical packets, or infer install/restart/release authority.
 `task-finalize <task> --close-authorized [--judgment <explanation>]` records the
 operator/authorized session's acceptance without certifying evidence, checked boxes,
 PR state or worker success. It preserves original observations and pending next actions.
+New checklist attribution goes in the final Notes section, which is created if absent;
+existing Notes content and already-Done recovery remain unchanged.
 `--dry-run` performs no lifecycle/enrollment/acknowledgment effects. `--pr-json` is
 optional metadata for the separate post-completion base-CI enrollment tail, not admission.
 

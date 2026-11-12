@@ -132,6 +132,63 @@ def test_foreign_owner_cannot_mutate_completion(completion_task):
     assert snapshot(task) == before
 
 
+@pytest.mark.parametrize("ending", ["\n", "", "\n\n## Outputs\n\n- [x] fixture output\n"])
+@pytest.mark.parametrize("judgment", [None, "Accepted   despite\n  pending work"])
+def test_public_completion_creates_notes_after_last_section(completion_task, ending, judgment):
+    workspace, task = completion_task
+    checklist = task / "checklist.md"
+    original = checklist.read_text().split("\n\n## Notes\n", 1)[0] + ending
+    original = original.replace("**Epic:** E9999-fixture", "**Epic:** E9999-fixture\n**Created at:** 2026-01-01T00:00:00Z")
+    checklist.write_text(original)
+    before = json.loads((task / "kanban.json").read_text())
+    args = ["--close-authorized"] + (["--judgment", judgment] if judgment else [])
+    result = public_finalize(workspace, task, *args)
+    assert result.returncode == 0, result.stdout + result.stderr
+    text = checklist.read_text()
+    assert text.count("## Notes\n") == 1
+    assert text.index("## Notes\n") > text.index("### Phase 1")
+    if "## Outputs" in original:
+        assert text.index("## Notes\n") > text.index("## Outputs")
+    expected = "Task completion accepted by tester."
+    if judgment:
+        expected += " Judgment: Accepted despite pending work"
+    assert text.endswith(expected + "\n")
+    assert json.loads((task / "kanban.json").read_text())["scheduler"] == before["scheduler"]
+    verify = subprocess.run([sys.executable, str(HARNESS_ROOT / "runtime/agent/rh-checklist.py"),
+                             "verify", str(checklist)], capture_output=True, text=True)
+    assert verify.returncode == 0, verify.stdout + verify.stderr
+    if ending == "\n" and judgment is None:
+        env = {key: value for key, value in os.environ.items()
+               if key not in {"PIVAN_TASK_START_CHANNEL", "PIVAN_TASK_SUCCESSOR_CHANNEL",
+                              "PIVAN_TASK_CREATED_CHANNEL", "PIVAN_TASK_PATH"}}
+        validation = subprocess.run([sys.executable, str(HARNESS_ROOT / "tests/fixtures/fixture_git_cli.py"),
+                                     str(HARNESS_ROOT), "--workspace", str(workspace), "validate-harness",
+                                     "--scope", str(task)], cwd=workspace, env=env,
+                                    capture_output=True, text=True, timeout=60)
+        assert validation.returncode == 0, validation.stdout + validation.stderr
+    closed = checklist.read_bytes()
+    repeated = public_finalize(workspace, task, "--close-authorized", "--judgment", "Different judgment")
+    assert repeated.returncode == 0, repeated.stdout + repeated.stderr
+    assert checklist.read_bytes() == closed
+
+
+@pytest.mark.parametrize("notes", ["", "Existing notes.  \n\n", "Existing notes without final newline"])
+def test_public_completion_preserves_existing_notes_bytes(completion_task, notes):
+    workspace, task = completion_task
+    checklist = task / "checklist.md"
+    prefix = checklist.read_text().split("## Notes\n", 1)[0]
+    checklist.write_text(prefix + "## Notes\n" + notes)
+    result = public_finalize(workspace, task, "--close-authorized")
+    assert result.returncode == 0, result.stdout + result.stderr
+    text = checklist.read_text()
+    assert text.count("## Notes\n") == 1
+    assert ("## Notes\n" + notes) in text
+    assert text.endswith("Task completion accepted by tester.\n")
+    verify = subprocess.run([sys.executable, str(HARNESS_ROOT / "runtime/agent/rh-checklist.py"),
+                             "verify", str(checklist)], capture_output=True, text=True)
+    assert verify.returncode == 0, verify.stdout + verify.stderr
+
+
 def test_repeated_completion_does_not_duplicate_lifecycle_effects(completion_task):
     workspace, task = completion_task
     first = public_finalize(workspace, task, "--close-authorized")
