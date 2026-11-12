@@ -12,19 +12,16 @@ description: >
 
 ## Sources and intent
 
-Start with Gene Kim and **The DevOps Handbook**: [the Three Ways](https://itrevolution.com/articles/the-three-ways-principles-underpinning-devops/)
-connect flow, feedback and learning. Judge the whole path to useful delivery:
-short feedback exposes mistaken intent before review, operator correction and
-rework multiply. Cheap code generation is not cheap delivery or operation. Robert C.
-Martin's [Pattern Pushers](https://blog.cleancoder.com/uncle-bob/2015/07/05/PatternPushers.html)
-warns against hunting for places to apply patterns: design serves a need.
-
-This is original practical synthesis, not a claim of fresh complete-book reading
-or that these authors prescribed AI-agent behavior. Supporting perspectives:
-[Fowler on YAGNI](https://martinfowler.com/bliki/Yagni.html),
-[Beck's simple design via Fowler](https://martinfowler.com/bliki/BeckDesignRules.html),
-[Metz on the wrong abstraction](https://sandimetz.com/blog/2016/1/20/the-wrong-abstraction),
-and [Google's review guidance](https://google.github.io/eng-practices/review/reviewer/looking-for.html).
+Judge the whole path to useful delivery: short feedback exposes mistaken intent
+before review, operator correction and rework multiply, and cheap code generation
+is not cheap delivery or operation. Design serves a need; do not hunt for places to
+apply patterns. Influences (a practical synthesis, not their prescription for AI
+agents): [the Three Ways](https://itrevolution.com/articles/the-three-ways-principles-underpinning-devops/),
+[Pattern Pushers](https://blog.cleancoder.com/uncle-bob/2015/07/05/PatternPushers.html),
+[YAGNI](https://martinfowler.com/bliki/Yagni.html),
+[Beck's simple design](https://martinfowler.com/bliki/BeckDesignRules.html),
+[the wrong abstraction](https://sandimetz.com/blog/2016/1/20/the-wrong-abstraction),
+[Google review guidance](https://google.github.io/eng-practices/review/reviewer/looking-for.html).
 
 ## A useful question, not a form
 
@@ -45,11 +42,11 @@ proposals; a plausible suggestion or silence is not acceptance of a material
 addition. Reuse settled decisions, and clarify only consequential unresolved choices.
 A trivial fix needs a brief assessment, not an architecture ritual.
 
-Inspect the relevant current seam before assigning responsibility. New structured
-data need not create a new product lifecycle: a conversation-owned commitment can
-remain conversational while tools persist it and views display it. Identify who
-chooses and interprets meaning versus who stores, validates and presents it. A view
-should not quietly become an assessment engine. Explicitly requested editing or
+Inspect the relevant current seam before assigning responsibility. Identify who
+chooses and interprets meaning versus who stores, validates and presents it. New
+structured data need not create a new product lifecycle: for example, if the model
+and operator agree a plan in conversation, a tool can save it and a view can show
+it, without the view starting to grade or veto plans. Explicitly requested editing or
 automation is legitimate scope; do not reject it merely because another task did.
 [clean-code](../clean-code/SKILL.md#separation-of-concerns-first) owns boundary design;
 [task formation](../rh-task/task-lifecycle.md#intent-first-engineering-formation)
@@ -111,7 +108,9 @@ owns the procedure, not a new semantic validator.
   rubric or veto may still be the wrong product. Review requirements and user
   outcomes alongside mechanical correctness; test observable accepted behavior
   and meaningful failure boundaries. If a test fossilizes rejected behavior,
-  establish the legitimate requirement change before revising it. Never weaken
+  establish the legitimate requirement change before revising it. The reverse also
+  holds: a test that only pins wording or structure, without protecting behavior,
+  is a fossil too; remove it with the owner's agreement. Never weaken
   assertions, quarantine tests or change expectations merely to manufacture green.
 - **Optimization precedes a measured problem.** Caches, parallelism and clever
   shortcuts can add invalidation, ordering and recovery work. Start with the
