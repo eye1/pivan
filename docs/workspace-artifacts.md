@@ -1,12 +1,19 @@
 # Retained workspace artifacts
 
 The selected primary workspace's `artifacts/E000N/TNNNN/` holds retained task
-inputs, attachments and outputs, including small Markdown/text and submitted images.
+inputs, attachments and outputs, including small Markdown/text.
 It is Git-ignored retained storage, **not** expiring `tmp/` scratch. Resolve the
 primary workspace and exact canonical task; never retain copies only in a disposable
 source/workspace feature worktree. Ordinary artifact writes need no Git commit,
 feature worktree, PR or close-time durability inspection. Source/docs/config and
 tracked migration changes still use their normal task feature-worktree/PR policy.
+
+Guided Create submitted screenshots are temporary evidence, not retained artifacts:
+resolve each canonical ticket with
+`pivan-harness task-scratch path <absolute-new-task-path> --category evidence --create`
+and use its returned directory's `input-images/`. These local-only copies expire with
+configured evidence/default scratch cleanup; links can later break, so preserve
+essential interpretation in durable task text.
 
 Artifacts are local-only and are not protected by Git sync. You may independently
 back up the workspace artifacts folder using rsync or any tool you choose.
@@ -68,12 +75,20 @@ components. Treat submitted paths/manifests as data, use safe generated names an
 exclusive creation. Read back size/SHA-256 before linking each accepted copy from
 the task; same-byte destinations may be reused only after verification. Differing
 collisions preserve originals and refuse or use a proven collision-safe fresh name.
-Never force-add ignored bytes or copy secrets. Submitted input images belong in
-`artifacts/E000N/TNNNN/input-images/`, separate from expiring execution smoke captures
-in task scratch. Inspect retained images and preserve essential interpretation in
-tracked text. Missing/mismatched copies or broken links are failures, not readiness.
-Native composer/session staging remains temporary; cleanup only owns those temporary
-copies after verified retention, never retained artifacts.
+Never force-add ignored bytes or copy secrets. For temporary guided Create images,
+apply the same integrity checks to independent copies in each resolver-returned
+evidence directory's `input-images/`, separate from generated `screenshots/` smoke.
+Inspect the accepted task copies and preserve provenance, verification and essential
+interpretation in checklist/spec/trace text. Missing/mismatched copies, unsafe or
+nonignored destinations and broken pre-expiry links block readiness. See
+[the full screenshot contract](session-launch-workflows.md#screenshot-intake).
+Native composer/session cleanup owns only its temporary staging, never task-specific
+evidence copies or retained artifacts. Task copies outlive that cleanup and handoff
+only until ordinary scheduler-owned scratch expiry; no image-specific hold is added.
+
+T1738 prospectively corrects only T1717's submitted-image artifact/nonexpiry rule.
+Genuine retained attachments, existing artifact copies and historical links remain
+unchanged; no migration or cleanup is implied.
 
 ## Backup retirement (T1684)
 

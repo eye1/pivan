@@ -48,6 +48,8 @@ Follow advertised `rh-task/task-state.md` before switching tasks, ending a sessi
 
 Scratch belongs only in `<workspace>/tmp/<epic-id>/<task-id>/`: `pivan-harness task-scratch path "$PIVAN_TASK_PATH" --create`; Pi Bash exports `PIVAN_TASK_SCRATCH`. Never task-folder scratch. Active legacy tmp requires an explicitly reviewed inode-bound transition inventory (`task-scratch inventory`/`check`); no blanket deletion or following source aliases. Worktrees are app-owned.
 
+Guided Create submitted screenshots are temporary evidence, not retained artifacts. For each canonical ticket resolve `pivan-harness task-scratch path <absolute-new-task-path> --category evidence --create` and use the returned directory's `input-images/`; follow rh-task lifecycle creation integrity/inspection/link checks. Copies outlive composer/session cleanup and handoff only until configured evidence/default expiry; links may later break. Preserve essential interpretation/verification in durable text, keep inputs separate from smoke `screenshots/`, and never commit/upload images. No historical migration or model cleanup is implied.
+
 Artifacts are local-only and are not protected by Git sync. You may independently back up the workspace artifacts folder using rsync or any tool you choose. Ordinary artifact writes need no Git commit/worktree/PR or close cleanliness check; root task contracts/control state retain operational sync. Epic content remains tracked reusable knowledge; deliberate promotion uses a reviewed copy/source PR, not a mandatory close ceremony. See the source storage contract `docs/workspace-artifacts.md`.
 
 ## Working Conventions
