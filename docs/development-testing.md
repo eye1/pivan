@@ -278,8 +278,9 @@ per-job caps, not a workflow-wide cap. Rust toolchain/cache setup has a 5-minute
 matrix members start the unchanged Linux package provisioner before the Rust toolchain
 and cache action, then join its invocation-local result before any build, Clippy or
 test command. The coordinator is limited to `RUNNER_TEMP`, preserves runner tracking
-through the existing sudo environment allowlist, verifies its private handoff and
-owned supervisor, includes setup elapsed time in the original 360-second deadline,
+through the existing sudo environment allowlist, masks its per-invocation handoff token
+before exporting it to later action steps, verifies its private handoff and owned
+supervisor, includes setup elapsed time in the original 360-second deadline,
 and explicitly settles the provisioner on action failure/cancellation. Only the
 package provisioner's actual reaped zero exit and successful Rust action admit Cargo;
 missing/foreign state, a lost supervisor/result or either failure refuses. Format / backend

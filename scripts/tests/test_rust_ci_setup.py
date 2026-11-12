@@ -53,6 +53,7 @@ class CoordinatorProcessTests(unittest.TestCase):
         result = self.command("start")
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
         values = dict(line.split("=", 1) for line in self.env_file.read_text().splitlines())
+        self.assertIn(f"::add-mask::{values['PIVAN_CI_SETUP_TOKEN']}", result.stdout)
         self.env.update(values)
         return result
 

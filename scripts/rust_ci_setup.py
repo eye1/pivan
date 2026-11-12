@@ -272,6 +272,7 @@ def start() -> None:
         fail("runner process tracking identity is unavailable")
     launch_started = time.monotonic()
     token = secrets.token_hex(32)
+    print(f"::add-mask::{token}", flush=True)
     directory = Path(tempfile.mkdtemp(prefix="pivan-rust-deps-", dir=temp))
     directory.chmod(0o700)
     invocation = {"schema": SCHEMA, "token": token, "context": job_context,
