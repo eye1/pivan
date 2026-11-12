@@ -131,7 +131,7 @@ fn known_native_parent_is_normalized_but_store_and_channel_aliases_are_refused()
 #[test]
 fn completed_history_is_not_a_lifetime_256_start_quota_and_archive_is_bounded() {
     let f = Fixture::new();
-    for index in 0..320 {
+    for index in 0..=MAX_PROTECTED {
         let mut channel = f.channel(&format!("session-{index}")).unwrap();
         channel
             .operator_input("Private fixture text, never a PR asset")
@@ -333,15 +333,48 @@ fn native_terminal_count_byte_and_age_bounds_apply_only_to_closed_evidence() {
     write(&path.join(CLOSED), &marker).unwrap();
     let _current = f.channel("new").unwrap();
     assert_eq!(inventory(&f.root).unwrap().archived, 0);
-    for i in 0..70 {
-        let mut channel = f.channel(&format!("large-{i}")).unwrap();
-        for _ in 0..3 {
-            channel.operator_input(&"x".repeat(240000)).unwrap();
-        }
-        drop(channel);
+    // Copy one genuinely closed, validated disposable channel into independent
+    // archive directories. These are byte-budget fixtures, not historical starts.
+    let mut template = f.channel("large-template").unwrap();
+    for _ in 0..3 {
+        template.operator_input(&"x".repeat(240000)).unwrap();
     }
+    confirmed_fixture(&mut template);
+    let source = template.directory.clone();
+    drop(template);
+    let original = eligible(&source).unwrap();
+    let bytes = original.bytes;
+    drop(original);
+    let archive = f.root.join(ARCHIVE);
+    let copies = (MAX_ARCHIVE_BYTES / bytes + 1) as usize;
+    assert!(copies < MAX_ARCHIVED);
+    for i in 0..copies {
+        let destination = archive.join(format!("session-fixture-{i}"));
+        fs::create_dir(&destination).unwrap();
+        fs::set_permissions(&destination, fs::Permissions::from_mode(0o700)).unwrap();
+        for file in entries(&source).unwrap() {
+            let target = destination.join(file.file_name().unwrap());
+            fs::copy(&file, &target).unwrap();
+            fs::set_permissions(&target, fs::metadata(&file).unwrap().permissions()).unwrap();
+        }
+        let cloned = eligible(&destination).unwrap();
+        assert_eq!(cloned.bytes, bytes);
+        assert_eq!(
+            fs::metadata(&destination).unwrap().permissions().mode() & 0o777,
+            0o700
+        );
+        assert!(cloned
+            .files
+            .iter()
+            .all(|p| fs::metadata(p).unwrap().permissions().mode() & 0o077 == 0));
+    }
+    let before = inventory(&f.root).unwrap();
+    assert_eq!(before.archived, copies);
+    assert_eq!(before.unknown_archived, 0);
+    assert!(before.archive_bytes > MAX_ARCHIVE_BYTES);
     let _last = f.channel("last").unwrap();
     let summary = inventory(&f.root).unwrap();
+    assert!(summary.archived < copies);
     assert!(
         summary.archived < MAX_ARCHIVED,
         "byte budget must bind before count budget"
