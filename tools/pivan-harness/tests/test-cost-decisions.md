@@ -173,13 +173,11 @@ focused command improved **11.52s to 5.66s**, 4 tests/12 subtests to 3 tests/6
 subtests. This is selected-case evidence, not a promised whole-suite/hosted gain.
 Real deadline, cancellation and no-publication integration proofs remain.
 
-`scripts/harness_test_batches.py` assigns every collected test to exactly one of
-two file-cohesive batches, balancing historical top-family phase sums plus a
-bounded count estimate for unknown files. New files always enroll. There is no
-result cache, per-case preservation ledger, extra tier or general shard service.
-Both standard test jobs use the same pins and four workers. A small status-only
-coordinator preserves `Harness tooling (Linux)` and cannot pass for a failed,
-cancelled, skipped or missing batch; it runs no pytest workers. Inspector/native,
-syntax and CLI steps stay once, not twice. The exact workflow and selector blobs
-are bound in the incremental-CI registry; both older workflow versions remain
-supported for frozen facts. Local/nightly/standalone full entry points are intact.
+The former `scripts.harness_test_batches.py` selector assigned the collected suite
+to two file-cohesive batches across two standard runners. T1726 supersedes that
+topology: hosted push now runs the unsharded complete suite once on one standard
+runner, with measured worker concurrency, and runs the native, syntax and CLI
+auxiliary checks in the same job. The Required CI verdict binds this current job;
+prior exact workflow/selector fingerprints remain in the incremental-CI registry
+for historical interpretation only and never transfer results to the new topology.
+Local/nightly/standalone full entry points remain intact.
