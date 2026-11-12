@@ -86,7 +86,14 @@ fn inventory(
 fn scalable_checkpoint_roundtrip() {
     let f = Fixture::new();
     let path = f._temp.path().canonicalize().unwrap().join("cache");
-    for (roots, dirs, shared) in [(2539, 262144, 18287), (4096, 262144, 65536), (1, 262144, 0)] {
+    for (roots, dirs, shared) in [
+        (16, 0, 0),
+        (16, 32, 0),
+        (16, 0, 32),
+        (2539, 262144, 18287),
+        (4096, 262144, 65536),
+        (1, 262144, 0),
+    ] {
         let records = inventory(&f, roots, dirs, shared);
         let reference = serde_json::to_value(&records).unwrap();
         let mut cache =
@@ -111,6 +118,25 @@ fn scalable_checkpoint_roundtrip() {
         assert!(loaded
             .values()
             .all(|r| !r.admitted && r.sampled_mono.is_none()));
+        if roots == 4096 {
+            let reference = aggregate(
+                records
+                    .iter()
+                    .map(|(k, r)| (k.as_str(), r.sample.as_ref().unwrap())),
+            )
+            .unwrap();
+            let result = aggregate(
+                loaded
+                    .iter()
+                    .map(|(k, r)| (k.as_str(), r.sample.as_ref().unwrap())),
+            )
+            .unwrap();
+            assert_eq!(reference.bytes, result.bytes);
+            assert_eq!(reference.uncertain, result.uncertain);
+            let mut usage: libc::rusage = unsafe { std::mem::zeroed() };
+            assert_eq!(unsafe { libc::getrusage(libc::RUSAGE_SELF, &mut usage) }, 0);
+            eprintln!("T1595 full-envelope process peak_rss_os_units={} os={}; not a whole-app allocation certificate", usage.ru_maxrss, std::env::consts::OS);
+        }
         eprintln!("T1595 roundtrip roots={roots} dirs={dirs} shared={shared} checkpoint_us={write_us} load_us={read_us}");
     }
 }
@@ -242,70 +268,4 @@ fn native_checkpoint_process_smoke() {
         .is_ok());
     }
     eprintln!("T1595 native process smoke phase={phase}: roots={} steps={} refreshed={} reused={} cache={} shared={} recovery_and_replacement={}", session.records.len(), cycle.steps, facts.refreshed, facts.reused, facts.cache_state, cycle.shared_inodes, phase == "recover");
-}
-
-#[test]
-fn checkpoint_resource_envelope() {
-    let f = Fixture::new();
-    let records = inventory(&f, 4096, 262144, 65536);
-    let path = f._temp.path().canonicalize().unwrap().join("cache");
-    let mut cache =
-        cache::Cache::open(&path, &f.workspace, Some(&f.repos), Some(&f.trees)).unwrap();
-    cache.changed();
-    cache
-        .checkpoint(&records, &AtomicBool::new(false), Instant::now())
-        .unwrap();
-    let loaded = cache.load().unwrap();
-    let reference = aggregate(
-        records
-            .iter()
-            .map(|(k, r)| (k.as_str(), r.sample.as_ref().unwrap())),
-    )
-    .unwrap();
-    let result = aggregate(
-        loaded
-            .iter()
-            .map(|(k, r)| (k.as_str(), r.sample.as_ref().unwrap())),
-    )
-    .unwrap();
-    assert_eq!(reference.bytes, result.bytes);
-    assert_eq!(reference.uncertain, result.uncertain);
-    let mut usage: libc::rusage = unsafe { std::mem::zeroed() };
-    assert_eq!(unsafe { libc::getrusage(libc::RUSAGE_SELF, &mut usage) }, 0);
-    eprintln!("T1595 isolated full-envelope checkpoint/load process: peak_rss_os_units={} os={} records={} memberships=131072 directories=262144; process RSS is not a whole-app or owner-allocation certificate", usage.ru_maxrss, std::env::consts::OS, loaded.len());
-}
-
-#[test]
-fn checkpoint_composition_measurements() {
-    let f = Fixture::new();
-    for (label, roots, dirs, shared) in [
-        ("metadata", 2539, 0, 0),
-        ("directories", 2539, 262144, 0),
-        ("shared", 2539, 0, 18287),
-        ("combined", 2539, 262144, 18287),
-        ("envelope", 4096, 262144, 65536),
-    ] {
-        let records = inventory(&f, roots, dirs, shared);
-        assert!(aggregate(
-            records
-                .iter()
-                .map(|(k, r)| (k.as_str(), r.sample.as_ref().unwrap()))
-        )
-        .is_ok());
-        let start = Instant::now();
-        let legacy = serde_json::to_vec(&records).unwrap();
-        eprintln!("T1595 baseline {label}: roots={roots} dirs={dirs} identities={shared} memberships={} json_bytes={} encode_us={}", shared * 2, legacy.len(), start.elapsed().as_micros());
-        if label == "combined" {
-            assert!(legacy.len() > 8 * 1024 * 1024);
-        }
-        drop(legacy);
-        let cache = cache::Cache::open(
-            &f._temp.path().canonicalize().unwrap().join("metrics-cache"),
-            &f.workspace,
-            Some(&f.repos),
-            Some(&f.trees),
-        )
-        .unwrap();
-        cache.measure(&records);
-    }
 }

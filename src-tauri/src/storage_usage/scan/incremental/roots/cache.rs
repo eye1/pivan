@@ -382,21 +382,6 @@ impl Cache {
             Ok(BTreeMap::new())
         }
     }
-    #[cfg(test)]
-    pub(super) fn measure(&self, records: &BTreeMap<String, Record>) {
-        let cancelled = AtomicBool::new(false);
-        let start = Instant::now();
-        let bytes = codec::encode(&self.scope, records, &cancelled).unwrap();
-        let encode = start.elapsed().as_micros();
-        let start = Instant::now();
-        let loaded = self.decode(&bytes, &cancelled).unwrap();
-        let decode = start.elapsed().as_micros();
-        assert_eq!(
-            serde_json::to_value(loaded).unwrap(),
-            serde_json::to_value(records).unwrap()
-        );
-        eprintln!("T1595 binary bytes={} capacity={} ceiling={} encode_us={} decode_us={} Record={} Sample={} Membership={} Node={}", bytes.len(), bytes.capacity(), MAX_PAYLOAD, encode, decode, std::mem::size_of::<Record>(), std::mem::size_of::<super::accounting::Sample>(), std::mem::size_of::<super::accounting::Membership>(), std::mem::size_of::<Node>());
-    }
     pub(super) fn changed(&mut self) {
         self.pending = true;
     }
