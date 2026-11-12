@@ -18,15 +18,19 @@ import remote_ci_attempts as attempts
 # conditional expressions, dependencies and the classifier's fail-closed policy.
 SUPPORTED_INPUTS = {
     "scripts/ci_path_classifier.py": "e76ddf956bbb585af5d5b9f1f049a3fa1332efbb",
-    ".github/workflows/ci.yaml": "889513b81955e29743eb51431cab0349ea74cd38",
-    "scripts/harness_test_batches.py": "6773195f88336053662ccabd060d8c51d1840f03",
+    ".github/workflows/ci.yaml": "e7fe6b5c230b5bb169efb3add89c0d428c11ae5a",
 }
-# Preserve both pre-batch workflow versions for frozen provider facts. The new
-# logical harness gate requires both static batch jobs; bind its selector too.
-# Whole versions only, never arbitrary per-path mixes/unknown fingerprints.
+# Whole reviewed workflow versions only, never arbitrary per-path mixes or
+# unknown fingerprints. Historical two-runner topologies stay readable below.
 LEGACY_CLASSIFIER = "5b52032009d2ac749aab7507e78a8ecb07d179b7"
 SUPPORTED_INPUT_VERSIONS = (
     SUPPORTED_INPUTS,
+    # Pre-T1726 complete-suite/two-runner workflow remains readable as history.
+    {
+        "scripts/ci_path_classifier.py": "e76ddf956bbb585af5d5b9f1f049a3fa1332efbb",
+        ".github/workflows/ci.yaml": "889513b81955e29743eb51431cab0349ea74cd38",
+        "scripts/harness_test_batches.py": "6773195f88336053662ccabd060d8c51d1840f03",
+    },
     # Prior Required CI/two-frontend-shard topology remains source-qualified.
     {
         "scripts/ci_path_classifier.py": "e76ddf956bbb585af5d5b9f1f049a3fa1332efbb",
@@ -77,7 +81,10 @@ _classifier = importlib.util.module_from_spec(_spec)
 sys.modules[_spec.name] = _classifier
 _spec.loader.exec_module(_classifier)
 
-HARNESS_CHECKS = ("Harness tooling (Linux)", "Harness tests (Linux 1/2)", "Harness tests (Linux 2/2)")
+CURRENT_HARNESS_CHECKS = ("Harness tests (Linux)",)
+LEGACY_HARNESS_CHECKS = ("Harness tooling (Linux)", "Harness tests (Linux 1/2)",
+                         "Harness tests (Linux 2/2)")
+HARNESS_CHECKS = (*CURRENT_HARNESS_CHECKS, *LEGACY_HARNESS_CHECKS)
 CONDITIONAL_CHECKS = frozenset(("Scaffold ownership", "Release-note fragments", *HARNESS_CHECKS))
 
 LEGACY_FRONTEND = ("Frontend Tests (Vitest 1/2)", "Frontend Tests (Vitest 2/2)")
@@ -90,6 +97,13 @@ def frontend_checks(tree):
         SUPPORTED_INPUTS[".github/workflows/ci.yaml"], "644bc925d9a3c6de2a73d10441ce163efa4ea508",
         "036341a57ee3af4afdb64748f6667287289ec1db",
     } else LEGACY_FRONTEND)
+
+
+def harness_checks(tree):
+    """Select the exact current or historical harness topology for a bound tree."""
+    if tree[".github/workflows/ci.yaml"] == SUPPORTED_INPUTS[".github/workflows/ci.yaml"]:
+        return CURRENT_HARNESS_CHECKS
+    return LEGACY_HARNESS_CHECKS
 
 
 DOMAINS = {
@@ -245,7 +259,8 @@ def classified_skip_applies(query: Callable, repository: dict, witness: dict, ch
 def push_job_not_applicable(query: Callable, repository: dict, revision: str, name: str) -> bool:
     classification = push_classification(query, repository, revision)
     if name in HARNESS_CHECKS:
-        return not classification.harness_ci
+        tree = complete_tree(query, repository, revision)
+        return name in harness_checks(tree) and not classification.harness_ci
     if name == "Release-note fragments":
         return not classification.release_notes_changed
     return name == "Scaffold ownership" and not _classifier.has_scaffold_changes(classification.files)
@@ -369,6 +384,8 @@ def unchanged_inputs(query: Callable, repository: dict, before: str, after: str,
     if name in (*LEGACY_FRONTEND, *FRONTEND) and (
         name not in frontend_checks(old) or name not in frontend_checks(new)
     ):
+        return False
+    if name in HARNESS_CHECKS and (name not in harness_checks(old) or name not in harness_checks(new)):
         return False
     paths = sorted(path for path in old.keys() | new.keys() if old.get(path) != new.get(path)
                    or getattr(old, "modes", {}).get(path) != getattr(new, "modes", {}).get(path))

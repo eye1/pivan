@@ -33,6 +33,20 @@ def test_exact_reviewed_workflow_versions_preserve_complete_tree_binding(version
     assert coverage.complete_tree(lambda args: raw, REPO, "captured") == version
 
 
+def test_harness_check_names_follow_exact_current_and_historical_topologies():
+    assert coverage.harness_checks(coverage.SUPPORTED_INPUTS) == coverage.CURRENT_HARNESS_CHECKS
+    for version in coverage.SUPPORTED_INPUT_VERSIONS[1:]:
+        assert coverage.harness_checks(version) == coverage.LEGACY_HARNESS_CHECKS
+    current = tree(coverage.SUPPORTED_INPUTS)
+    legacy = tree(coverage.SUPPORTED_INPUT_VERSIONS[1])
+    for name in coverage.CURRENT_HARNESS_CHECKS:
+        assert coverage.unchanged_inputs(lambda args: current, REPO, "before", "after", name)
+        assert not coverage.unchanged_inputs(lambda args: legacy, REPO, "before", "after", name)
+    for name in coverage.LEGACY_HARNESS_CHECKS:
+        assert not coverage.unchanged_inputs(lambda args: current, REPO, "before", "after", name)
+        assert coverage.unchanged_inputs(lambda args: legacy, REPO, "before", "after", name)
+
+
 def test_reviewed_version_change_never_carries_forward_domain_coverage():
     old = tree({**coverage.SUPPORTED_INPUT_VERSIONS[1], "src/App.tsx": "same"})
     new = tree({"src/App.tsx": "same"})
@@ -157,7 +171,9 @@ def test_incomplete_or_unsupported_tree_never_means_unchanged(fault):
 def test_all_harness_checks_follow_the_same_actual_classifier_domain(monkeypatch, name, selected):
     from types import SimpleNamespace
     monkeypatch.setattr(coverage, "push_classification", lambda *args: SimpleNamespace(harness_ci=selected))
-    assert coverage.push_job_not_applicable(None, REPO, "revision", name) is not selected
+    monkeypatch.setattr(coverage, "complete_tree", lambda *args: coverage.SUPPORTED_INPUTS)
+    current_name = name in coverage.CURRENT_HARNESS_CHECKS
+    assert coverage.push_job_not_applicable(None, REPO, "revision", name) is (current_name and not selected)
 
 
 @pytest.mark.parametrize("name", coverage.HARNESS_CHECKS)
