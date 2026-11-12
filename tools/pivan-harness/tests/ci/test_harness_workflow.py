@@ -108,7 +108,7 @@ def test_pivan_ci_owns_complete_portable_harness_tests_on_one_runner():
     assert "cat /sys/fs/cgroup/cpu.max" in job and "cat /sys/fs/cgroup/memory.max" in job
     assert "cpu.cfs_quota_us" in job and "memory.limit_in_bytes" in job
     assert "cgroup CPU quota: unavailable" in job and "cgroup memory limit: unavailable" in job
-    assert "/usr/bin/time -v python3 -m pytest tools/pivan-harness/tests -q -n 4 --dist=worksteal" in job
+    assert "/usr/bin/time -v python3 -m pytest tools/pivan-harness/tests -q -n 2 --dist=worksteal" in job
     assert "--harness-batch" not in job
     assert "python3 -m unittest scripts.tests.test_web_inspector_cli" in job
     assert "xargs -0 bash -n" in job
@@ -278,7 +278,7 @@ def test_push_ci_bounds_every_job_and_preserves_rust_setup():
     assert "uses: actions-rust-lang/setup-rust-toolchain@v1\n        timeout-minutes: 5\n" in rust
     assert "sudo apt-get" not in text
     assert "continue-on-error" not in text
-    assert "/usr/bin/time -v python3 -m pytest tools/pivan-harness/tests -q -n 4 --dist=worksteal" in text
+    assert "/usr/bin/time -v python3 -m pytest tools/pivan-harness/tests -q -n 2 --dist=worksteal" in text
     assert "--harness-batch" not in text
     # The shim below enrolls fixtures once, not again as a duplicate hosted step.
     assert "python3 -m unittest scripts.tests.test_prepare_ci_linux_deps" not in text
@@ -389,7 +389,7 @@ def test_owned_script_tests_stay_enrolled_in_selected_domains():
 
     harness_final = local.split("run_harness_final_checks() {", 1)[1].split("\n}", 1)[0]
     assert "python3 -m pytest tools/pivan-harness/tests -q -n 8 --dist=worksteal" in harness_final
-    assert hosted.count("/usr/bin/time -v python3 -m pytest tools/pivan-harness/tests -q -n 4 --dist=worksteal") == 1
+    assert hosted.count("/usr/bin/time -v python3 -m pytest tools/pivan-harness/tests -q -n 2 --dist=worksteal") == 1
     assert "--harness-batch" not in hosted
     nightly = (ROOT / ".github/workflows/nightly-macos-validation.yaml").read_text()
     assert "python3 -m pytest tools/pivan-harness/tests -q -n 8 --dist=worksteal" in nightly

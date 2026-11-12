@@ -18,7 +18,7 @@ import remote_ci_attempts as attempts
 # conditional expressions, dependencies and the classifier's fail-closed policy.
 SUPPORTED_INPUTS = {
     "scripts/ci_path_classifier.py": "e76ddf956bbb585af5d5b9f1f049a3fa1332efbb",
-    ".github/workflows/ci.yaml": "121ef895ce00efd3e91ca0da301aecb3522aecc4",
+    ".github/workflows/ci.yaml": "e7fe6b5c230b5bb169efb3add89c0d428c11ae5a",
 }
 # Whole reviewed workflow versions only, never arbitrary per-path mixes or
 # unknown fingerprints. Historical two-runner topologies stay readable below.

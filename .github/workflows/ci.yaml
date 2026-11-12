@@ -185,7 +185,7 @@ jobs:
             printf 'cgroup memory limit: unavailable\n'
           fi
       - name: Portable harness tests (complete suite)
-        run: /usr/bin/time -v python3 -m pytest tools/pivan-harness/tests -q -n 4 --dist=worksteal
+        run: /usr/bin/time -v python3 -m pytest tools/pivan-harness/tests -q -n 2 --dist=worksteal
       - name: Native Web Inspector CLI contracts
         run: python3 -m unittest scripts.tests.test_web_inspector_cli
       - name: Shell syntax
