@@ -530,6 +530,30 @@ describe("PiSessionPanel", () => {
     expect(screen.queryByRole("tab")).toBeNull();
   });
 
+  it("shows a selected resumed session as idle while connected and awaiting input", async () => {
+    const { store } = renderPiSessionPanel();
+    fireEvent.click(screen.getByTitle("New Pi Session with Selected Resume"));
+    await waitFor(() => expect(store.getState().harness.piRpcSessionIds).toEqual([7]));
+    const sid = store.getState().harness.piRpcSessionIdByCockpitId[7];
+    expect(store.getState().piRpc.sessions[sid].status).toBe("connected");
+    expect(mockPiRpcSendInput).not.toHaveBeenCalled();
+    const tab = screen.getByRole("tab", { selected: true });
+    expect(tab.querySelector(".pi-session-tab-subtitle")).toHaveTextContent("idle");
+    expect(tab).toHaveClass("pi-session-tab-status-idle");
+    act(() => store.dispatch(piRpcSlice.actions.turnRunning(sid)));
+    expect(tab.querySelector(".pi-session-tab-subtitle")).toHaveTextContent("running");
+    act(() => store.dispatch(piRpcSlice.actions.turnIdle(sid)));
+    expect(tab.querySelector(".pi-session-tab-subtitle")).toHaveTextContent("idle");
+    act(() => store.dispatch(piRpcSlice.actions.sessionDisconnected(sid)));
+    expect(tab.querySelector(".pi-session-tab-subtitle")).toHaveTextContent("disconnected");
+    act(() =>
+      store.dispatch(piRpcSlice.actions.sessionError({ sessionId: sid, message: "failure" })),
+    );
+    expect(tab.querySelector(".pi-session-tab-subtitle")).toHaveTextContent("error");
+    act(() => store.dispatch(piRpcSlice.actions.sessionDisconnected(sid)));
+    expect(tab.querySelector(".pi-session-tab-subtitle")).toHaveTextContent("error");
+  });
+
   it("keeps a late startup rejection on its originating tab after switching sessions", async () => {
     let rejectStart!: (reason: unknown) => void;
     mockPiRpcStartSession.mockReturnValueOnce(
