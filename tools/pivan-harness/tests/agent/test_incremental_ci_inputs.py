@@ -34,35 +34,47 @@ def test_exact_reviewed_workflow_versions_preserve_complete_tree_binding(version
 
 
 def test_harness_check_names_follow_exact_current_and_historical_topologies():
-    assert coverage.harness_checks(coverage.SUPPORTED_INPUTS) == coverage.CURRENT_HARNESS_CHECKS
+    assert coverage.harness_checks(coverage.SUPPORTED_INPUTS) == coverage.SPLIT_HARNESS_CHECKS
     for version in coverage.SUPPORTED_INPUT_VERSIONS[1:]:
         workflow = version[".github/workflows/ci.yaml"]
-        expected = (coverage.CURRENT_HARNESS_CHECKS if workflow in {
+        expected = (coverage.SINGLE_RUNNER_HARNESS_CHECKS if workflow in {
             "022343b5bed498d011ab00843159a7ebcc031056",
             "e7fe6b5c230b5bb169efb3add89c0d428c11ae5a",
-        } else coverage.LEGACY_HARNESS_CHECKS)
+        } else coverage.SPLIT_HARNESS_CHECKS)
         assert coverage.harness_checks(version) == expected
     current = tree(coverage.SUPPORTED_INPUTS)
-    legacy = tree(coverage.SUPPORTED_INPUT_VERSIONS[1])
-    for name in coverage.CURRENT_HARNESS_CHECKS:
+    single = tree(next(version for version in coverage.SUPPORTED_INPUT_VERSIONS
+                       if version[".github/workflows/ci.yaml"] == "022343b5bed498d011ab00843159a7ebcc031056"))
+    for name in coverage.SPLIT_HARNESS_CHECKS:
         assert coverage.unchanged_inputs(lambda args: current, REPO, "before", "after", name)
-        assert not coverage.unchanged_inputs(lambda args: legacy, REPO, "before", "after", name)
-    for name in coverage.LEGACY_HARNESS_CHECKS:
+        assert not coverage.unchanged_inputs(lambda args: single, REPO, "before", "after", name)
+    for name in coverage.SINGLE_RUNNER_HARNESS_CHECKS:
         assert not coverage.unchanged_inputs(lambda args: current, REPO, "before", "after", name)
-        assert coverage.unchanged_inputs(lambda args: legacy, REPO, "before", "after", name)
+        assert coverage.unchanged_inputs(lambda args: single, REPO, "before", "after", name)
+
+
+def test_restored_split_topology_never_inherits_single_runner_history():
+    old = tree(next(version for version in coverage.SUPPORTED_INPUT_VERSIONS
+                    if version[".github/workflows/ci.yaml"] == "022343b5bed498d011ab00843159a7ebcc031056"))
+    new = tree(coverage.SUPPORTED_INPUTS)
+    def query(args):
+        return old if "/before?" in args[1] else new
+    for name in coverage.HARNESS_CHECKS:
+        assert not coverage.unchanged_inputs(query, REPO, "before", "after", name)
 
 
 def test_t1725_and_t1726_workflow_histories_retain_their_distinct_topologies():
     versions = {version[".github/workflows/ci.yaml"]: version
                 for version in coverage.SUPPORTED_INPUT_VERSIONS}
-    overlap = versions["70162f1278d21f39cc4f4be80d272986f97e8b38"]
-    pre_overlap = versions["e7fe6b5c230b5bb169efb3add89c0d428c11ae5a"]
-    assert overlap["scripts/harness_test_batches.py"] == "6773195f88336053662ccabd060d8c51d1840f03"
-    assert "scripts/harness_test_batches.py" not in pre_overlap
-    assert coverage.frontend_checks(overlap) == coverage.FRONTEND
-    assert coverage.harness_checks(overlap) == coverage.LEGACY_HARNESS_CHECKS
-    assert coverage.frontend_checks(pre_overlap) == coverage.FRONTEND
-    assert coverage.harness_checks(pre_overlap) == coverage.CURRENT_HARNESS_CHECKS
+    restored = versions["70162f1278d21f39cc4f4be80d272986f97e8b38"]
+    assert restored is coverage.SUPPORTED_INPUTS
+    assert restored["scripts/harness_test_batches.py"] == "6773195f88336053662ccabd060d8c51d1840f03"
+    for one_runner in ("022343b5bed498d011ab00843159a7ebcc031056", "e7fe6b5c230b5bb169efb3add89c0d428c11ae5a"):
+        assert "scripts/harness_test_batches.py" not in versions[one_runner]
+        assert coverage.frontend_checks(versions[one_runner]) == coverage.FRONTEND
+        assert coverage.harness_checks(versions[one_runner]) == coverage.SINGLE_RUNNER_HARNESS_CHECKS
+    assert coverage.frontend_checks(restored) == coverage.FRONTEND
+    assert coverage.harness_checks(restored) == coverage.SPLIT_HARNESS_CHECKS
 
 
 def test_reviewed_version_change_never_carries_forward_domain_coverage():
@@ -190,7 +202,7 @@ def test_all_harness_checks_follow_the_same_actual_classifier_domain(monkeypatch
     from types import SimpleNamespace
     monkeypatch.setattr(coverage, "push_classification", lambda *args: SimpleNamespace(harness_ci=selected))
     monkeypatch.setattr(coverage, "complete_tree", lambda *args: coverage.SUPPORTED_INPUTS)
-    current_name = name in coverage.CURRENT_HARNESS_CHECKS
+    current_name = name in coverage.SPLIT_HARNESS_CHECKS
     assert coverage.push_job_not_applicable(None, REPO, "revision", name) is (current_name and not selected)
 
 
