@@ -8,6 +8,7 @@ import { uiPrefsSlice } from "../store/slices/uiPrefsSlice";
 import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 import { applyWorkspaceAutoSync } from "../store/thunks/workspaceAutoSyncThunks";
 import { getWorkspaceAutoSync, setWorkspaceAutoSync } from "../services/git";
+import { getClaudeCodeSubscription } from "../services/claudeCodeSubscription";
 
 type UiPrefsState = ReturnType<typeof uiPrefsSlice.reducer>;
 
@@ -60,7 +61,8 @@ vi.mock("../services/piRpc", () => ({
   piRpcGetAvailableThinkingLevels: vi.fn(async () => ({
     levels: ["off", "low", "medium", "high", "xhigh"],
   })),
-  piRpcGetAvailableModelsSnapshot: () => mockGetAvailableModels(),
+  piRpcGetAvailableModelsSnapshot: (options: { source: string; cancel?: boolean }) =>
+    mockGetAvailableModels(options),
   piRpcGetSettingsSnapshot: () => mockGetSettings(),
   piRpcGetConfigControls: () => mockGetSettings(),
   piRpcSetConfigControl: vi.fn(),
@@ -92,6 +94,12 @@ function renderModal(preloadedState = {}) {
 
 beforeEach(() => {
   modelChoices.invalidate();
+  vi.mocked(getClaudeCodeSubscription).mockResolvedValue({
+    enabled: false,
+    revision: 0,
+    presence: "present",
+    reason: null,
+  });
   vi.stubEnv("DEV", true);
   vi.stubEnv("VITE_PIVAN_DEV_NATIVE_GIT_SYNC", "");
   localStorage.clear();
@@ -574,6 +582,153 @@ describe("AppSettingsModal", () => {
     fireEvent.click(screen.getAllByRole("button", { name: "Use Pi default" })[1]);
     expect(store.getState().uiPrefs.defaultPiThinkingLevel).toBeNull();
   });
+
+  it("uses prepared exact thinking choices without waiting for an unrelated provider", async () => {
+    vi.mocked(getClaudeCodeSubscription).mockResolvedValue({
+      enabled: true,
+      revision: 1,
+      presence: "present",
+      reason: null,
+    });
+    mockGetAvailableModels.mockImplementation(({ source }) =>
+      source === "general"
+        ? Promise.resolve({
+            models: [{ provider: "openai", id: "gpt-5", thinkingLevels: ["off", "high"] }],
+          })
+        : new Promise(() => {}),
+    );
+    renderModal({
+      uiPrefs: {
+        defaultPiModel: { provider: "openai", id: "gpt-5" },
+        claudeCode: {
+          ...uiPrefsSlice.getInitialState().claudeCode,
+          value: { enabled: true, revision: 1, presence: "present", reason: null },
+        },
+      },
+    });
+    fireEvent.click(screen.getAllByRole("button", { name: "Choose" })[0]);
+    await screen.findByText("openai/gpt-5");
+    fireEvent.keyDown(window, { key: "Escape" });
+    fireEvent.click(screen.getAllByRole("button", { name: "Choose" })[1]);
+    const picker = await screen.findByRole("dialog", { name: "Choose Default Pi Thinking Level" });
+    expect(within(picker).getByText("high")).toBeInTheDocument();
+  });
+
+  it("does not resurrect a pending thinking picker after choosing another default model", async () => {
+    let settle!: (value: {
+      models: { provider: string; id: string; thinkingLevels: string[] }[];
+    }) => void;
+    mockGetAvailableModels.mockReturnValue(
+      new Promise((resolve) => {
+        settle = resolve;
+      }),
+    );
+    const { store } = renderModal({
+      uiPrefs: { defaultPiModel: { provider: "openai", id: "gpt-5" } },
+    });
+    fireEvent.click(screen.getAllByRole("button", { name: "Choose" })[1]);
+    fireEvent.click(screen.getByRole("button", { name: "Choose" }));
+    await act(async () =>
+      settle({
+        models: [
+          { provider: "openai", id: "gpt-5", thinkingLevels: ["off", "high"] },
+          { provider: "anthropic", id: "claude-sonnet", thinkingLevels: ["off", "low"] },
+        ],
+      }),
+    );
+    fireEvent.click(screen.getByText("anthropic/claude-sonnet"));
+    expect(store.getState().uiPrefs.defaultPiModel?.provider).toBe("anthropic");
+    expect(screen.queryByRole("dialog", { name: "Choose Default Pi Thinking Level" })).toBeNull();
+    expect(store.getState().uiPrefs.defaultPiThinkingLevel).toBeNull();
+  });
+
+  it("cancels pending thinking intent on Escape without closing Settings or reporting a late failure", async () => {
+    let reject!: (reason: Error) => void;
+    mockGetAvailableModels.mockReturnValue(
+      new Promise((_, fail) => {
+        reject = fail;
+      }),
+    );
+    const { store, onClose } = renderModal({
+      uiPrefs: { defaultPiModel: { provider: "openai", id: "gpt-5" } },
+    });
+    fireEvent.click(screen.getAllByRole("button", { name: "Choose" })[1]);
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(onClose).not.toHaveBeenCalled();
+    await act(async () => reject(new Error("late failure")));
+    expect(store.getState().uiPrefs.workspaceError).toBeNull();
+    expect(screen.getAllByRole("button", { name: "Choose" })).toHaveLength(2);
+    expect(screen.queryByRole("dialog", { name: "Choose Default Pi Thinking Level" })).toBeNull();
+  });
+
+  it("prepares Settings before an early picker gesture and ignores disposed thinking replies", async () => {
+    let settle!: (value: {
+      models: { provider: string; id: string; thinkingLevels: string[] }[];
+    }) => void;
+    mockGetAvailableModels.mockReturnValue(
+      new Promise((resolve) => {
+        settle = resolve;
+      }),
+    );
+    const { unmount, store } = renderModal({
+      uiPrefs: { defaultPiModel: { provider: "openai", id: "gpt-5" } },
+    });
+    expect(mockGetAvailableModels).toHaveBeenCalledWith(
+      expect.objectContaining({ source: "general" }),
+    );
+    fireEvent.click(screen.getAllByRole("button", { name: "Choose" })[0]);
+    expect(screen.getByRole("dialog", { name: "Choose Default Pi Model" })).toHaveTextContent(
+      "Preparing choices…",
+    );
+    fireEvent.keyDown(window, { key: "Escape" });
+    fireEvent.click(screen.getAllByRole("button", { name: "Choose" })[1]);
+    unmount();
+    await act(async () =>
+      settle({ models: [{ provider: "openai", id: "gpt-5", thinkingLevels: ["off", "high"] }] }),
+    );
+    expect(store.getState().uiPrefs.defaultPiThinkingLevel).toBeNull();
+    expect(store.getState().uiPrefs.workspaceError).toBeNull();
+  });
+
+  it.each(["default model", "workspace"])(
+    "retires pending thinking intent after a %s change",
+    async (change) => {
+      let settle!: (value: {
+        models: { provider: string; id: string; thinkingLevels: string[] }[];
+      }) => void;
+      mockGetAvailableModels.mockReturnValue(
+        new Promise((resolve) => {
+          settle = resolve;
+        }),
+      );
+      const { store } = renderModal({
+        uiPrefs: { defaultPiModel: { provider: "openai", id: "gpt-5" } },
+      });
+      fireEvent.click(screen.getAllByRole("button", { name: "Choose" })[1]);
+      act(() => {
+        if (change === "default model") {
+          store.dispatch(
+            uiPrefsSlice.actions.defaultPiModelSet({ provider: "anthropic", id: "claude-sonnet" }),
+          );
+        } else {
+          store.dispatch(
+            workspaceLoaded({ root: "/synthetic-other-workspace", epics: [], repos: [] }),
+          );
+        }
+      });
+      await act(async () =>
+        settle({
+          models: [
+            { provider: "openai", id: "gpt-5", thinkingLevels: ["off", "high"] },
+            { provider: "anthropic", id: "claude-sonnet", thinkingLevels: ["off", "low"] },
+          ],
+        }),
+      );
+      expect(screen.queryByRole("dialog", { name: "Choose Default Pi Thinking Level" })).toBeNull();
+      expect(store.getState().uiPrefs.workspaceError).toBeNull();
+      expect(store.getState().uiPrefs.defaultPiThinkingLevel).toBeNull();
+    },
+  );
 
   it("does not fabricate thinking levels when model capabilities are unavailable", async () => {
     mockGetAvailableModels.mockRejectedValueOnce(new Error("no pi"));

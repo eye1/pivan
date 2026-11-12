@@ -1,5 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, screen } from "@testing-library/react";
+import { modelChoices } from "../features/session-interaction/adapters/modelChoices";
+import { piRpcGetAvailableModelsSnapshot } from "../services/piRpc";
+
+vi.mock("../services/piRpc", () => ({
+  piRpcGetAvailableModelsSnapshot: vi.fn(async () => ({ models: [] })),
+}));
 import { StartTaskConfirmationDialog } from "../features/kanban/ui/KanbanStartTaskDialog";
 import { renderWithProviders } from "./test-utils";
 import { makeTaskSummary } from "./factories/index";
@@ -42,6 +48,65 @@ function getDeployReleaseCheckbox() {
 
 beforeEach(() => {
   localStorage.clear();
+  modelChoices.invalidate();
+  vi.mocked(piRpcGetAvailableModelsSnapshot).mockClear();
+  vi.mocked(piRpcGetAvailableModelsSnapshot).mockResolvedValue({ models: [] });
+});
+
+describe("KanbanStartTaskDialog — background preparation", () => {
+  it("prepares before picker activation while default Start, gates, navigation and Cancel stay usable", () => {
+    vi.mocked(piRpcGetAvailableModelsSnapshot).mockReturnValue(new Promise(() => {}));
+    const { onStart, onCancel } = renderStartDialog({ defaultQaSmokeGate: true });
+    expect(piRpcGetAvailableModelsSnapshot).toHaveBeenCalledWith(
+      expect.objectContaining({ source: "general" }),
+    );
+    expect(screen.queryByRole("dialog", { name: "Choose Kanban Start Model" })).toBeNull();
+    fireEvent.click(getQaSmokeCheckbox());
+    fireEvent.click(getReviewPrCheckbox());
+    fireEvent.click(screen.getByRole("checkbox", { name: "Stay in Kanban" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(onCancel).toHaveBeenCalledOnce();
+    fireEvent.submit(screen.getByRole("form"));
+    expect(onStart).toHaveBeenCalledWith(
+      { qaManualSmoke: false, reviewPr: true, deployRelease: false },
+      undefined,
+      { stayInKanban: true },
+    );
+  });
+
+  it("opens an early pending picker, keeps explicit identity on refresh failure and reuses warm preparation", async () => {
+    let settle!: (value: { models: { provider: string; id: string }[] }) => void;
+    vi.mocked(piRpcGetAvailableModelsSnapshot).mockReturnValue(
+      new Promise((resolve) => {
+        settle = resolve;
+      }),
+    );
+    const { onStart } = renderStartDialog();
+    fireEvent.click(screen.getByRole("button", { name: "Choose model override" }));
+    expect(screen.getByRole("dialog", { name: "Choose Kanban Start Model" })).toHaveTextContent(
+      "Preparing choices…",
+    );
+    await act(async () => settle({ models: [{ provider: "fixture", id: "same-id" }] }));
+    fireEvent.click(screen.getByText("fixture/same-id"));
+    fireEvent.click(screen.getByRole("button", { name: "Choose model override" }));
+    expect(
+      vi.mocked(piRpcGetAvailableModelsSnapshot).mock.calls.filter(([o]) => !o?.cancel),
+    ).toHaveLength(1);
+    vi.mocked(piRpcGetAvailableModelsSnapshot).mockRejectedValue(new Error("offline"));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Refresh choices" }));
+    });
+    expect(screen.getByRole("dialog", { name: "Choose Kanban Start Model" })).toHaveTextContent(
+      "Previous choices retained.",
+    );
+    fireEvent.keyDown(window, { key: "Escape" });
+    fireEvent.submit(screen.getByRole("form"));
+    expect(onStart).toHaveBeenCalledWith(
+      expect.anything(),
+      { model: { provider: "fixture", id: "same-id" } },
+      { stayInKanban: false },
+    );
+  });
 });
 
 describe("KanbanStartTaskDialog — default gate seeding", () => {
