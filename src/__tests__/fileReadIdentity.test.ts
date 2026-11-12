@@ -92,6 +92,29 @@ it("aggregates origin-bound live/compact saved reads without losing real read mu
   expect(deriveLargestExactFileReads(log, 1).rows).toHaveLength(1);
 });
 
+it("normalizes the aggregate identity without rewriting the actual opener path", () => {
+  const model = deriveLargestExactFileReads(
+    ["/ws/./src/file.md", "/ws/src/file.md"].map((filePath, index) => ({
+      type: "tool-result",
+      toolUseId: `read-${index}`,
+      toolName: "read",
+      filePath,
+      content: "",
+      exactResultBytes: 2560,
+      isError: false,
+      ts: index,
+    })),
+    null,
+  );
+  expect(model.rows).toHaveLength(1);
+  expect(model.rows[0]).toMatchObject({
+    filePath: "/ws/./src/file.md",
+    id: "file-read:/ws/src/file.md",
+    bytes: 5120,
+    readCount: 2,
+  });
+});
+
 it("never infers a base or folds case, parent traversal or different roots", () => {
   const paths = [
     "/one/File.md",

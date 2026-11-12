@@ -670,16 +670,16 @@ function addAggregatedFileReadRow(
   rowsByPath: Map<string, LargestFileReadRow>,
   row: LargestFileReadRow,
 ): void {
-  const filePath = fileReadIdentity(row.filePath);
-  row = { ...row, filePath, id: `file-read:${filePath}` };
-  const previous = rowsByPath.get(filePath);
+  const identity = fileReadIdentity(row.filePath);
+  const previous = rowsByPath.get(identity);
   if (!previous) {
-    rowsByPath.set(row.filePath, row);
+    // Identity is not the opener target: preserve the first actual path spelling.
+    rowsByPath.set(identity, { ...row, id: `file-read:${identity}` });
     return;
   }
 
   const bytes = previous.bytes + row.bytes;
-  rowsByPath.set(row.filePath, {
+  rowsByPath.set(identity, {
     ...previous,
     bytes,
     sizeLabel: formatBytes(bytes),
