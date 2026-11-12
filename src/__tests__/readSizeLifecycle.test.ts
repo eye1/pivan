@@ -8,6 +8,7 @@ import {
   sessionConnecting,
   toolUseEnded,
   toolUseStarted,
+  turnRunning,
 } from "../features/session-interaction/state/piRpcSlice";
 import {
   deriveLargestExactFileReads,
@@ -46,18 +47,18 @@ describe("persisted read-size lifecycle", () => {
       },
     ]);
     const initial = piRpcSlice.reducer(undefined, sessionConnecting(sessionId));
-    let live = initial;
+    let live = piRpcSlice.reducer(initial, turnRunning(sessionId));
     for (const entry of results) {
+      const clock = vi.spyOn(Date, "now").mockReturnValue(entry.ts);
       if (entry.type === "tool-use") {
         live = piRpcSlice.reducer(
           live,
           toolUseStarted({ sessionId, id: entry.id, name: entry.name, input: entry.input }),
         );
       } else if (entry.type === "tool-result") {
-        const clock = vi.spyOn(Date, "now").mockReturnValue(entry.ts);
         live = piRpcSlice.reducer(live, toolUseEnded({ sessionId, ...entry }));
-        clock.mockRestore();
       }
+      clock.mockRestore();
     }
     const expected = deriveLargestExactFileReads(live.sessions[sessionId].activityLog);
     expect(expected).toMatchObject({
@@ -68,8 +69,32 @@ describe("persisted read-size lifecycle", () => {
     expect(expected.rows).toHaveLength(1);
     expect(expected.rows[0]).toMatchObject({ bytes: 6058, readCount: 3 });
     let loaded = piRpcSlice.reducer(initial, activityLoaded({ sessionId, entries: results }));
+    // Byte/count presentation is representation-independent; locator/timing facts are not.
+    // Live calls have execution timing but no disk refs; saved fixture records have physical
+    // result lines but no recorded duration. Assert both contracts, not identical provenance.
+    const metrics = (model: ReturnType<typeof deriveLargestExactFileReads>) => ({
+      ...model,
+      rows: model.rows.map(({ contributions: _contributions, ...row }) => row),
+    });
+    expect(
+      expected.rows[0].contributions.every(
+        (call) =>
+          call.offset === 20 &&
+          call.limit === 21 &&
+          call.resultRef === null &&
+          call.durationMs === 1,
+      ),
+    ).toBe(true);
+    const savedContributions = expected.rows[0].contributions.map((call) => {
+      const index = Number(call.toolUseId!.slice("read-".length));
+      const result = results[index * 2 + 1];
+      if (result.type !== "tool-result") throw new Error("missing recorded read result");
+      return { ...call, durationMs: null, durationBasis: null, resultRef: result.hydrateRef };
+    });
     const assertMetrics = () => {
-      expect(deriveLargestExactFileReads(loaded.sessions[sessionId].activityLog)).toEqual(expected);
+      const actual = deriveLargestExactFileReads(loaded.sessions[sessionId].activityLog);
+      expect(metrics(actual)).toEqual(metrics(expected));
+      expect(actual.rows[0].contributions).toEqual(savedContributions);
       expect(deriveLargestExactToolResults(loaded.sessions[sessionId].activityLog).rows).toEqual(
         [],
       );
