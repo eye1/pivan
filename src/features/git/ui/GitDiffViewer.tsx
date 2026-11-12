@@ -46,6 +46,7 @@ export function GitDiffViewer({
             original={originalContent ?? ""}
             modified={modifiedContent ?? ""}
             splitView={false}
+            className="read-only-diff-viewer--git-wrap"
             testId="git-read-only-diff-viewer"
             enableSyntaxHighlight
             syntaxHighlightLanguage={selectedDiffLanguage}

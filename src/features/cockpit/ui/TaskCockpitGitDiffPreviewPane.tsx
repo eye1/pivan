@@ -84,6 +84,7 @@ export function TaskCockpitGitDiffPreviewPane({
             original={originalContent ?? ""}
             modified={modifiedContent ?? ""}
             splitView={false}
+            className="read-only-diff-viewer--git-wrap"
             testId="cockpit-git-read-only-diff-viewer"
             enableSyntaxHighlight
             syntaxHighlightLanguage={selectedDiffLanguage}
