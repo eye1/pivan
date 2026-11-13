@@ -1,12 +1,15 @@
 import { readWorkspacePromptTemplate } from "../../../services/promptTemplates";
-import { prepareWorkspaceGuidedCreateTaskPrompt } from "./guidedCreateTaskPromptAssembly";
+import {
+  buildGuidedCreateTaskPrompt,
+  prepareWorkspaceGuidedCreateTaskPrompt,
+} from "./guidedCreateTaskPromptAssembly";
 
 export async function prepareGuidedCreateTaskLaunchPrompt(
   input: Parameters<typeof prepareWorkspaceGuidedCreateTaskPrompt>[0],
 ) {
   // Sample time and validate/assemble context before native IO.
   const snapshot = { ...input, now: input.now ?? new Date() };
-  const render = prepareWorkspaceGuidedCreateTaskPrompt(snapshot);
+  prepareWorkspaceGuidedCreateTaskPrompt(snapshot);
   // Preload tails too: withImages may add images to an initially image-less intake,
   // and must remain synchronous after session startup/staging.
   const [task, imageRetention, autostartHandoff] = await Promise.all([
@@ -16,7 +19,7 @@ export async function prepareGuidedCreateTaskLaunchPrompt(
   ]);
   const assets = { task, imageRetention, autostartHandoff };
   return {
-    prompt: render(assets),
+    prompt: buildGuidedCreateTaskPrompt(assets, snapshot),
     withImages: (images: NonNullable<typeof input.intake.images>) =>
       prepareWorkspaceGuidedCreateTaskPrompt({ ...snapshot, intake: { ...input.intake, images } })(
         assets,
