@@ -15,7 +15,7 @@ import pytest
 FAMILY_COSTS = {
     "ci/test_local_ci_regressions.py": 269.48,
     "agent/test_rh_create_task_stub.py": 159.93,
-    "test_task_worktree_helper.py": 143.94,
+    "test_task_worktree_wrapper.py": 143.94,
     "agent/test_real_ci_incidents.py": 83.89,
     "agent/test_rh_task_finalize_python.py": 81.69,
     "agent/test_task_content.py": 73.67,

@@ -1,4 +1,4 @@
-"""Portable coverage for the internal task-worktree helper, independent of Node/Vitest.
+"""Portable coverage for the internal task-worktree helper (file name kept: pinned CI cost-hint input), independent of Node/Vitest.
 
 All allocation/deletion targets are fixture-owned; never resolve operator roots.
 """

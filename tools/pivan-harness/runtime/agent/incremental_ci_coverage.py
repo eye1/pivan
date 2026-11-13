@@ -17,7 +17,7 @@ import remote_ci_attempts as attempts
 # Git blob identities bind the mapping to reviewed source, including all commands,
 # conditional expressions, dependencies and the classifier's fail-closed policy.
 SUPPORTED_INPUTS = {
-    "scripts/ci_path_classifier.py": "e76ddf956bbb585af5d5b9f1f049a3fa1332efbb",
+    "scripts/ci_path_classifier.py": "d9a7b9ec3de1a661ebeeba22031ac470547cbb26",
     ".github/workflows/ci.yaml": "2f525fca06a45b1f917bfff26f495806fc745090",
     "scripts/harness_test_batches.py": "6773195f88336053662ccabd060d8c51d1840f03",
 }
@@ -30,29 +30,29 @@ SUPPORTED_INPUT_VERSIONS = (
     SUPPORTED_INPUTS,
     # T1734 prior four-Rust/five-Node topology remains readable, never transferable.
     {
-        "scripts/ci_path_classifier.py": "e76ddf956bbb585af5d5b9f1f049a3fa1332efbb",
+        "scripts/ci_path_classifier.py": "d9a7b9ec3de1a661ebeeba22031ac470547cbb26",
         ".github/workflows/ci.yaml": "70162f1278d21f39cc4f4be80d272986f97e8b38",
         "scripts/harness_test_batches.py": "6773195f88336053662ccabd060d8c51d1840f03",
     },
     # Pre-T1726 complete-suite/two-runner workflow remains readable as history.
     {
-        "scripts/ci_path_classifier.py": "e76ddf956bbb585af5d5b9f1f049a3fa1332efbb",
+        "scripts/ci_path_classifier.py": "d9a7b9ec3de1a661ebeeba22031ac470547cbb26",
         ".github/workflows/ci.yaml": "889513b81955e29743eb51431cab0349ea74cd38",
         "scripts/harness_test_batches.py": "6773195f88336053662ccabd060d8c51d1840f03",
     },
     # T1726 one-runner topology with the T1725 Rust overlap (reverted by T1734).
     {
-        "scripts/ci_path_classifier.py": "e76ddf956bbb585af5d5b9f1f049a3fa1332efbb",
+        "scripts/ci_path_classifier.py": "d9a7b9ec3de1a661ebeeba22031ac470547cbb26",
         ".github/workflows/ci.yaml": "022343b5bed498d011ab00843159a7ebcc031056",
     },
     # T1726's one-runner topology without the T1725 Rust setup change remains readable.
     {
-        "scripts/ci_path_classifier.py": "e76ddf956bbb585af5d5b9f1f049a3fa1332efbb",
+        "scripts/ci_path_classifier.py": "d9a7b9ec3de1a661ebeeba22031ac470547cbb26",
         ".github/workflows/ci.yaml": "e7fe6b5c230b5bb169efb3add89c0d428c11ae5a",
     },
     # Prior Required CI/two-frontend-shard topology remains source-qualified.
     {
-        "scripts/ci_path_classifier.py": "e76ddf956bbb585af5d5b9f1f049a3fa1332efbb",
+        "scripts/ci_path_classifier.py": "d9a7b9ec3de1a661ebeeba22031ac470547cbb26",
         ".github/workflows/ci.yaml": "5967374f6ec9c98b8782b0c98de21fc735ef6fa2",
         "scripts/harness_test_batches.py": "6773195f88336053662ccabd060d8c51d1840f03",
     },
@@ -72,25 +72,25 @@ SUPPORTED_INPUT_VERSIONS = (
     # Prior release-metadata topology remains readable for independent history.
     # Required CI is additive; no old result is a pass for that new check.
     {
-        "scripts/ci_path_classifier.py": "e76ddf956bbb585af5d5b9f1f049a3fa1332efbb",
+        "scripts/ci_path_classifier.py": "d9a7b9ec3de1a661ebeeba22031ac470547cbb26",
         ".github/workflows/ci.yaml": "6b7557c03404cc979ddc320be64091d9f959aaf1",
         "scripts/harness_test_batches.py": "6773195f88336053662ccabd060d8c51d1840f03",
     },
     # Pre-attribution three-shard workflow stays source-qualified, without pass transfer.
     {
-        "scripts/ci_path_classifier.py": "e76ddf956bbb585af5d5b9f1f049a3fa1332efbb",
+        "scripts/ci_path_classifier.py": "d9a7b9ec3de1a661ebeeba22031ac470547cbb26",
         ".github/workflows/ci.yaml": "036341a57ee3af4afdb64748f6667287289ec1db",
         "scripts/harness_test_batches.py": "6773195f88336053662ccabd060d8c51d1840f03",
     },
     # Pre-Python-ratchet three-shard version stays readable as historical fact.
     {
-        "scripts/ci_path_classifier.py": "e76ddf956bbb585af5d5b9f1f049a3fa1332efbb",
+        "scripts/ci_path_classifier.py": "d9a7b9ec3de1a661ebeeba22031ac470547cbb26",
         ".github/workflows/ci.yaml": "644bc925d9a3c6de2a73d10441ce163efa4ea508",
         "scripts/harness_test_batches.py": "6773195f88336053662ccabd060d8c51d1840f03",
     },
     # Pre-flag-alignment consolidated workflow retains its exact historical binding.
     {
-        "scripts/ci_path_classifier.py": "e76ddf956bbb585af5d5b9f1f049a3fa1332efbb",
+        "scripts/ci_path_classifier.py": "d9a7b9ec3de1a661ebeeba22031ac470547cbb26",
         ".github/workflows/ci.yaml": "8b55cea3fa7fcffbf99478279491b39f7d6e28bc",
         "scripts/harness_test_batches.py": "6773195f88336053662ccabd060d8c51d1840f03",
     },

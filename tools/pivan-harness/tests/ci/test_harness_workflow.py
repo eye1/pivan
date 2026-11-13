@@ -448,7 +448,7 @@ def test_owned_script_tests_stay_enrolled_in_selected_domains():
     assert "python3 -m pytest tools/pivan-harness/tests -q -n 8 --dist=worksteal" in nightly
     # Prove real pytest discovery includes every portable worktree-helper safety case.
     collected = subprocess.run(
-        [sys.executable, "-m", "pytest", "tools/pivan-harness/tests/test_task_worktree_helper.py", "--collect-only", "-q"],
+        [sys.executable, "-m", "pytest", "tools/pivan-harness/tests/test_task_worktree_wrapper.py", "--collect-only", "-q"],
         cwd=ROOT, capture_output=True, text=True,
     )
     assert collected.returncode == 0, collected.stdout + collected.stderr
