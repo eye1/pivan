@@ -35,6 +35,7 @@ Those policies are not universal contributor prerequisites. No router grants act
   no stale-head passes, blind reruns or weakened assertions.
 - Visual smoke needs inspected local images and durable textual evidence, never new
   image commits/uploads. Docs/nonvisual use justified screenshot N/A + stronger text.
+  Only exception: the curated [README product images](dev-bridge.md#curated-product-images).
   [Dev bridge](dev-bridge.md#smoke-evidence-contract) owns capture/readiness mechanics.
 - Manual release/deploy/production mutation and operator-app install/restart require
   separate explicit scope/authority. Release smoke is artifact-only, no operator app
