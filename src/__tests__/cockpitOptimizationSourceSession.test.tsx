@@ -23,6 +23,10 @@ import { taskRemembered } from "../store/slices/sessionsSlice";
 import { createTestStore } from "./factories/store";
 import { renderHookWithProviders } from "./test-utils";
 import type { PiRpcActivityEntry } from "../shared/piActivity";
+vi.mock("../services/promptTemplates", async () => {
+  const { bundledPrompt } = await import("./fixtures/bundledPrompts");
+  return { readWorkspacePromptTemplate: vi.fn(async (id: string) => bundledPrompt(id as never)) };
+});
 
 vi.mock("../services/piRpc", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../services/piRpc")>()),
@@ -94,7 +98,9 @@ describe("widget source-isolated launch", () => {
         },
         { store },
       );
-      act(() => result.current.onAnalyze("largestToolResults"));
+      await act(async () => {
+        await result.current.onAnalyze("largestToolResults");
+      });
       await waitFor(() => expect(piRpcSendInput).toHaveBeenCalledTimes(1));
       const destination = vi.mocked(piRpcStartSession).mock.calls[0][0];
       expect(piRpcStartSession).toHaveBeenCalledWith(destination, undefined, {
@@ -125,7 +131,7 @@ describe("widget source-isolated launch", () => {
       ).toBeNull();
     },
   );
-  it("supports taskless sources and coherent click-time live appends, snapshots before navigation", () => {
+  it("supports taskless sources and coherent click-time live appends, snapshots before navigation", async () => {
     const store = setup(false);
     const openPiSession = vi.fn<PiSessionShellContextValue["openPiSession"]>(() => {
       store.dispatch(userLiveSessionChanged(null));
@@ -147,14 +153,16 @@ describe("widget source-isolated launch", () => {
         }),
       ),
     );
-    act(() => retained("largestToolResults"));
+    await act(async () => {
+      await retained("largestToolResults");
+    });
     expect(openPiSession).toHaveBeenCalledTimes(1);
     expect(openPiSession.mock.calls[0][0]?.initialPrompt).toContain('"toolUseId": "append"');
     expect(openPiSession.mock.calls[0][0]?.shellContext).toBeNull();
   });
   it.each(["selection", "unregister", "remap", "raw-path", "task", "workspace"])(
     "rejects retained stale callback after %s changes",
-    (change) => {
+    async (change) => {
       const store = setup();
       const openPiSession = vi.fn<PiSessionShellContextValue["openPiSession"]>(() => "dest");
       const { result } = renderHookWithProviders(
@@ -180,12 +188,14 @@ describe("widget source-isolated launch", () => {
             summaryRefreshed({ ...makePivanWorkspaceWithTasks([]), root: "/different" }),
           );
       });
-      act(() => retained("largestToolResults"));
+      await act(async () => {
+        await retained("largestToolResults");
+      });
       expect(openPiSession).not.toHaveBeenCalled();
       expect(store.getState().uiPrefs.workspaceError).toContain("context changed");
     },
   );
-  it.each(["null", "throw"])("reports %s launch failure", (failure) => {
+  it.each(["null", "throw"])("reports %s launch failure", async (failure) => {
     const store = setup();
     const openPiSession = vi.fn<PiSessionShellContextValue["openPiSession"]>(() => {
       if (failure === "throw") throw new Error("failed");
@@ -195,20 +205,26 @@ describe("widget source-isolated launch", () => {
       () => useCockpitWidgetAnalysisAction({ canOpenPiSession: true, openPiSession }),
       { store },
     );
-    act(() => result.current.onAnalyze("largestToolResults"));
+    await act(async () => {
+      await result.current.onAnalyze("largestToolResults");
+    });
     expect(store.getState().uiPrefs.workspaceError).toContain("Unable to start");
   });
-  it("guards missing launch context and each own-widget emptiness", () => {
+  it("guards missing launch context and each own-widget emptiness", async () => {
     const store = setup();
     const openPiSession = vi.fn<PiSessionShellContextValue["openPiSession"]>();
     const { result, rerender } = renderHookWithProviders(
       ({ canOpenPiSession }) => useCockpitWidgetAnalysisAction({ canOpenPiSession, openPiSession }),
       { store, initialProps: { canOpenPiSession: false } },
     );
-    act(() => result.current.onAnalyze("largestToolResults"));
+    await act(async () => {
+      await result.current.onAnalyze("largestToolResults");
+    });
     expect(openPiSession).not.toHaveBeenCalled();
     rerender({ canOpenPiSession: true });
-    act(() => result.current.onAnalyze("failedToolCalls"));
+    await act(async () => {
+      await result.current.onAnalyze("failedToolCalls");
+    });
     expect(openPiSession).not.toHaveBeenCalled();
     expect(store.getState().uiPrefs.workspaceError).toContain("No eligible evidence");
   });

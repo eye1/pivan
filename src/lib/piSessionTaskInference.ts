@@ -262,6 +262,7 @@ export function inferTaskForResumedPiSession({
     [
       "You are a dedicated Pivan optimization-analysis session launched from the Cockpit wrench (General or Friction).",
       "You are a dedicated Pivan widget-analysis session launched from an Indicators widget wrench.",
+      "You are a dedicated Pivan single-entry friction evaluation and ticket-proposal session.",
     ].some((role) => roleText.startsWith(role))
   ) {
     return null;

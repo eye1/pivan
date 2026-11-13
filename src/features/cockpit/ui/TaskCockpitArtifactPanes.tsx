@@ -176,7 +176,7 @@ export function TaskCockpitFrictionTab({
                     proposalAction.disabledReason ??
                     "Evaluate this finding and propose a ticket; approval before publication, no fix implementation."
                   }
-                  onClick={() => proposalAction.onPropose(entry)}
+                  onClick={() => void proposalAction.onPropose(entry)}
                 >
                   <span aria-hidden="true">🔧</span>
                 </button>

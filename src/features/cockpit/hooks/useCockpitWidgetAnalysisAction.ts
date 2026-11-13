@@ -13,11 +13,12 @@ import {
   WIDGET_ANALYSES,
   type CockpitAnalysisWidget,
 } from "../model/cockpitWidgetAnalysisPrompt";
+import { readWorkspacePromptTemplate } from "../../../services/promptTemplates";
 
 export interface CockpitWidgetAnalysisAction {
   visible: boolean;
   disabledReason: string | null;
-  onAnalyze: (widget: CockpitAnalysisWidget) => void;
+  onAnalyze: (widget: CockpitAnalysisWidget) => Promise<void> | void;
 }
 
 export function useCockpitWidgetAnalysisAction({
@@ -49,7 +50,14 @@ export function useCockpitWidgetAnalysisAction({
         ? "Select an available source session."
         : null;
   const onAnalyze = useCallback(
-    (widget: CockpitAnalysisWidget) => {
+    async (widget: CockpitAnalysisWidget) => {
+      let template;
+      try {
+        template = await readWorkspacePromptTemplate("cockpit-widget-analysis");
+      } catch {
+        dispatch(workspaceErrorSet("Unable to load the widget analysis prompt."));
+        return;
+      }
       const current = store.getState();
       const currentRawPath = sourceSessionId
         ? (current.piRpc.sessions[sourceSessionId]?.activeSessionPath ?? null)
@@ -75,7 +83,7 @@ export function useCockpitWidgetAnalysisAction({
         return;
       }
       // Identity is retained, activity is sampled coherently now: normal live appends remain usable.
-      const model = buildCockpitWidgetAnalysisPrompt({
+      const model = buildCockpitWidgetAnalysisPrompt(template, {
         widget,
         activityLog: selectPiRpcActivityLogForSession(current, sourceSessionId),
         workspaceRoot,

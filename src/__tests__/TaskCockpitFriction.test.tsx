@@ -14,6 +14,10 @@ import {
   sessionPathUpdated,
 } from "../features/session-interaction/state/piRpcSlice";
 import { refreshCockpitContentForTouchedFiles } from "../store/thunks/harnessThunks";
+vi.mock("../services/promptTemplates", async () => {
+  const { bundledPrompt } = await import("./fixtures/bundledPrompts");
+  return { readWorkspacePromptTemplate: vi.fn(async (id: string) => bundledPrompt(id as never)) };
+});
 
 const workspace = await vi.hoisted(async () => {
   const { createWorkspaceMocks } = await import("./factories/workspaceMocks");
@@ -81,7 +85,7 @@ beforeEach(() => {
 });
 
 describe("Cockpit Friction counter integration", () => {
-  it("launches the clicked duplicate/tied card with a source snapshot before destination navigation", () => {
+  it("launches the clicked duplicate/tied card with a source snapshot before destination navigation", async () => {
     const { store, load } = setup();
     const heading = "### 2026-10-20 13:39 — Duplicate";
     const sourceFile = "/Pi sessions/source [1];'literal'.jsonl";
@@ -116,6 +120,7 @@ describe("Cockpit Friction counter integration", () => {
       expect(shell.value.openPiSession).not.toHaveBeenCalled();
     }
     fireEvent.click(buttons[0]);
+    await act(async () => {});
     const options = shell.value.openPiSession.mock.calls[0]?.[0];
     expect(options).toMatchObject({
       showCockpit: true,
@@ -131,7 +136,7 @@ describe("Cockpit Friction counter integration", () => {
     expect(store.getState().harness.liveCockpitSessionId).toBe(2);
   });
 
-  it("uses refreshed evidence, disables absent launch prerequisites and exposes launch refusal", () => {
+  it("uses refreshed evidence, disables absent launch prerequisites and exposes launch refusal", async () => {
     const { store, load } = setup();
     act(() => load(1, taskPath, finding));
     fireEvent.click(screen.getByRole("button", { name: /Friction/ }));
@@ -139,6 +144,7 @@ describe("Cockpit Friction counter integration", () => {
     expect(button).toHaveProperty("disabled", true);
     expect(button.getAttribute("title")).toContain("source session");
     fireEvent.click(button);
+    await act(async () => {});
     expect(shell.value.openPiSession).not.toHaveBeenCalled();
     act(() => {
       store.dispatch(sessionConnecting("source"));
@@ -148,6 +154,7 @@ describe("Cockpit Friction counter integration", () => {
     shell.value.openPiSession.mockReturnValue(null);
     button = screen.getByRole("button", { name: /Propose ticket for friction entry/ });
     fireEvent.click(button);
+    await act(async () => {});
     expect(shell.value.openPiSession.mock.calls[0]?.[0]?.initialPrompt).toContain("REFRESHED");
     expect(store.getState().uiPrefs.workspaceError).toContain(
       "Unable to start a friction ticket-proposal",
@@ -197,7 +204,7 @@ describe("Cockpit Friction counter integration", () => {
     );
   });
 
-  it("isolates counts across live sessions, task replacement, and no live context", () => {
+  it("isolates counts across live sessions, task replacement, and no live context", async () => {
     const { store, load } = setup();
     act(() => {
       load(1, taskPath, finding);

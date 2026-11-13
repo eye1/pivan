@@ -6,7 +6,9 @@ export type PromptTemplateId =
   | "harness-sync-repair"
   | "local-harness-check-repair"
   | "remote-ci-repair"
-  | "kanban-dispatcher";
+  | "kanban-dispatcher"
+  | "cockpit-friction-proposal"
+  | "cockpit-widget-analysis";
 
 // Compatibility names/IPC are retained. These are app-owned compiled templates,
 // never selected-workspace files or editable overrides.

@@ -9,10 +9,11 @@ import { findTaskForPath } from "../../workspace/model/project-tree";
 import { selectCockpitFriction, selectCockpitTaskPath } from "../state/cockpitSelectors";
 import { parseFrictionEntries } from "../domain/friction-parser";
 import { buildCockpitFrictionProposalPrompt } from "../model/cockpitFrictionProposalPrompt";
+import { readWorkspacePromptTemplate } from "../../../services/promptTemplates";
 
 export interface CockpitFrictionProposalAction {
   disabledReason: string | null;
-  onPropose: (entry: ParsedTraceEntry) => void;
+  onPropose: (entry: ParsedTraceEntry) => Promise<void> | void;
 }
 
 export function useCockpitFrictionProposalAction({
@@ -51,8 +52,15 @@ export function useCockpitFrictionProposalAction({
             : null;
 
   const onPropose = useCallback(
-    (selected: ParsedTraceEntry) => {
+    async (selected: ParsedTraceEntry) => {
       if (disabledReason || !workspaceRoot || !taskPath || !friction.path) return;
+      let template;
+      try {
+        template = await readWorkspacePromptTemplate("cockpit-friction-proposal");
+      } catch {
+        dispatch(workspaceErrorSet("Unable to load the friction proposal prompt."));
+        return;
+      }
       // Reject a retained card/handler after refresh or source switching. Snapshot before launch navigates.
       const current = store.getState();
       const currentFriction = selectCockpitFriction(current);
@@ -89,7 +97,7 @@ export function useCockpitFrictionProposalAction({
         );
         return;
       }
-      const initialPrompt = buildCockpitFrictionProposalPrompt({
+      const initialPrompt = buildCockpitFrictionProposalPrompt(template, {
         workspaceRoot,
         taskPath,
         frictionPath: friction.path,

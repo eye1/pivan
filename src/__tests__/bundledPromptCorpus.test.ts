@@ -28,6 +28,8 @@ const ids = [
   "local-harness-check-repair",
   "remote-ci-repair",
   "kanban-dispatcher",
+  "cockpit-friction-proposal",
+  "cockpit-widget-analysis",
 ] as const;
 function asset(id: string) {
   return {
@@ -125,7 +127,7 @@ describe("app-owned prompt corpus", () => {
       expect(text).toContain("including after Done");
     }
   });
-  it("enrolls exactly twelve assets, including backend-only transition, with strict single-pass syntax", () => {
+  it("enrolls exactly the compiled prompt assets with strict single-pass syntax", () => {
     expect(readdirSync(root).sort()).toEqual(ids.map((id) => `${id}.md`).sort());
     for (const id of ids) {
       const template = asset(id);
