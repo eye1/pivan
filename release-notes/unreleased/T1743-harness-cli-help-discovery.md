@@ -56,3 +56,6 @@ release_note_required: true
 - T1743 — `pivan-harness task-finalize --help` now says what closing does, shows the normal `--close-authorized` example and lists outcomes with exit codes.
   - Technical: help text only.
   - Risk/Migration: none.
+- T1743 — `pivan-harness checklist --help` now explains item addresses and that commands take the `checklist.md` file.
+  - Technical: help text only.
+  - Risk/Migration: none.

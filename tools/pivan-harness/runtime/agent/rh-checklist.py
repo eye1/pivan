@@ -263,8 +263,12 @@ USAGE = ("Usage: pivan-harness checklist verify|list <path>\n"
 
 def main():
     if sys.argv[1:] in (["--help"], ["-h"]):
-        print(USAGE + "\n\nverify: read-only schema check; list: show item addresses; "
-              "check: complete selected pending items.")
+        print(USAGE + "\n\n"
+              "<path> is the checklist.md file, not the task folder.\n"
+              "verify: read-only schema check; list: show item addresses; "
+              "check: complete selected pending items only.\n"
+              "Address <phase>/<item>: phase is the heading label (\"### Phase V3.1\" -> V3.1), not its\n"
+              "position; item counts every checkbox in that phase, nested ones included. Run list first.")
         return
     if len(sys.argv) >= 3 and sys.argv[1] in {"list", "check"}:
         if sys.argv[1] == "list" and len(sys.argv) != 3:
