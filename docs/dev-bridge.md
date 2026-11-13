@@ -191,7 +191,7 @@ with synthetic image bytes and reports `defaultPrevented` plus the current texta
 `value`; this tests the real paste owner, not an OS clipboard keystroke or browser
 native default insertion. Combine with input/default-insertion regressions and native
 send/source-lifetime fixtures; launch isolation alone proves no Pi/provider behavior. Inspect captured PNGs and retain local textual evidence with the
-compatibility `pr_smoke_assets.sh` helper; never promote new images into Git.
+`pivan-harness smoke-evidence` command; never promote new images into Git.
 
 The existing `pi-fidelity` fixture also accepts `widget-evidence` (T1728): twelve
 ordinary file reads, twelve distinct-generation context reads, twelve large successful
@@ -1230,8 +1230,7 @@ explicit TERM only for separately authorized owned processes. Never broadly kill
 apps or delete directories; Git worktrees and children containing `.git` are preserved.
 For task resources use [scheduler ownership](task-scratch.md#automatic-terminal-task-retention),
 not model-initiated worktree removal/retention apply. Read-only worktree inventory is
-available through `pivan-harness worktree-audit` (read-only; removal options were dropped in T1743);
-`scripts/task_worktree.sh --list-leftovers` inventories repo-local direct-child remnants.
+available through `pivan-harness worktree-audit` (read-only; removal options were dropped in T1743).
 An inventory is not cleanup permission.
 
 ## Caveats

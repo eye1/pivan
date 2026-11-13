@@ -218,14 +218,13 @@ that range, historical applicability conservatively reports unavailable rather
 than certifying skips. Current feature-PR evaluation has an authoritative merge-base
 and does not have that limitation. Provider-required checks still bind independently.
 
-Four exact script paths share domain ownership in local fast/final and hosted CI:
+Three exact script paths share domain ownership in local fast/final and hosted CI:
 
-| Exact path                                      | Domain / relevant test enrollment                                                                                               |
-| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `scripts/check-rust-backend-guardrails.py`      | Rust; guardrail and its unittest run in fast/final Rust and hosted Rust guardrails                                              |
-| `scripts/tests/test_rust_backend_guardrails.py` | Rust; same guardrail unittest enrollment                                                                                        |
-| `scripts/coverage.sh`                           | Frontend; isolated `coverageScript.test.ts` subprocess fixtures run in normal Vitest without real coverage                      |
-| `scripts/task_worktree.sh`                      | Harness; `test_task_worktree_wrapper.py` runs portable safety/compatibility fixtures in final harness and hosted harness pytest |
+| Exact path                                      | Domain / relevant test enrollment                                                                          |
+| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `scripts/check-rust-backend-guardrails.py`      | Rust; guardrail and its unittest run in fast/final Rust and hosted Rust guardrails                         |
+| `scripts/tests/test_rust_backend_guardrails.py` | Rust; same guardrail unittest enrollment                                                                   |
+| `scripts/coverage.sh`                           | Frontend; isolated `coverageScript.test.ts` subprocess fixtures run in normal Vitest without real coverage |
 
 These are exact-path exceptions, not script prefixes or filename patterns. Same-domain
 source and neutral docs/release assets stay narrow. Cross-domain local changes still

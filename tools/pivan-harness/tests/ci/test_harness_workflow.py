@@ -446,9 +446,9 @@ def test_owned_script_tests_stay_enrolled_in_selected_domains():
     assert hosted.count("-p scripts.harness_test_batches tools/pivan-harness/tests -q -n 4 --dist=worksteal --harness-batch=") == 2
     nightly = (ROOT / ".github/workflows/nightly-macos-validation.yaml").read_text()
     assert "python3 -m pytest tools/pivan-harness/tests -q -n 8 --dist=worksteal" in nightly
-    # Prove real pytest discovery includes every portable wrapper safety case.
+    # Prove real pytest discovery includes every portable worktree-helper safety case.
     collected = subprocess.run(
-        [sys.executable, "-m", "pytest", "tools/pivan-harness/tests/test_task_worktree_wrapper.py", "--collect-only", "-q"],
+        [sys.executable, "-m", "pytest", "tools/pivan-harness/tests/test_task_worktree_helper.py", "--collect-only", "-q"],
         cwd=ROOT, capture_output=True, text=True,
     )
     assert collected.returncode == 0, collected.stdout + collected.stderr
@@ -459,7 +459,6 @@ def test_owned_script_tests_stay_enrolled_in_selected_domains():
         "test_unrelated_untracked_primary_is_preserved_and_not_inherited",
         "test_tracked_primary_is_refused_without_allocating",
         "test_list_leftovers_preserves_everything", "test_delete_leftovers_option_is_removed",
-        "test_wrapper_helper_boundary_and_argument_forwarding",
     ):
         assert name in collected.stdout
 

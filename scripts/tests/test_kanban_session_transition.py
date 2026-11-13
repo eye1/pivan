@@ -5,7 +5,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-SCRIPT = Path(__file__).resolve().parents[1] / "kanban_session_transition.py"
+REPO = Path(__file__).resolve().parents[2]
+SCRIPT = REPO / "tools/pivan-harness/runtime/agent/kanban_transition.py"
 
 def canonical_kanban():
     return {
@@ -117,7 +118,7 @@ class TestKanbanSessionTransition(unittest.TestCase):
 
     def test_invalid_candidate_refuses_before_invalidation_callback(self):
         import importlib.util
-        spec = importlib.util.spec_from_file_location("transition_under_test", SCRIPT.parents[1] / "tools/pivan-harness/runtime/agent/kanban_transition.py")
+        spec = importlib.util.spec_from_file_location("transition_under_test", SCRIPT)
         module = importlib.util.module_from_spec(spec)
         sys.modules[spec.name] = module
         spec.loader.exec_module(module)
@@ -139,7 +140,7 @@ class TestKanbanSessionTransition(unittest.TestCase):
 
     def test_invalid_pr_identity_refuses_before_invalidation_callback(self):
         import importlib.util
-        spec = importlib.util.spec_from_file_location("identity_transition_under_test", SCRIPT.parents[1] / "tools/pivan-harness/runtime/agent/kanban_transition.py")
+        spec = importlib.util.spec_from_file_location("identity_transition_under_test", SCRIPT)
         module = importlib.util.module_from_spec(spec)
         sys.modules[spec.name] = module
         spec.loader.exec_module(module)
@@ -377,7 +378,7 @@ class TestKanbanSessionTransition(unittest.TestCase):
                 self.assertEqual((task / "kanban.json").read_bytes(), before)
 
     def test_legacy_deadline_round_trip_omits_only_obsolete_field(self):
-        fixture = json.loads((SCRIPT.parents[1] / "src/__tests__/fixtures/task-run-legacy.json").read_text())
+        fixture = json.loads((REPO / "src/__tests__/fixtures/task-run-legacy.json").read_text())
         for value in (None, "2000-01-01T00:00:00Z", "2099-01-01T00:00:00Z", "bad", 42, {"invalid": True}):
             with self.subTest(value=value), tempfile.TemporaryDirectory() as tmp:
                 task = self.make_workspace(Path(tmp))

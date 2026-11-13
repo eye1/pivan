@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 
 const scriptPath = resolve(
   dirname(fileURLToPath(import.meta.url)),
-  "../../scripts/kanban_session_transition.py",
+  "../../tools/pivan-harness/runtime/agent/kanban_transition.py",
 );
 
 function fixtureTask(prefix: string) {
@@ -79,7 +79,7 @@ function writeFixtureKanban(dir: string) {
   return kanbanPath;
 }
 
-describe("kanban_session_transition.py", () => {
+describe("kanban_transition.py", () => {
   it("accepts implementation as the preferred display phase alias while writing Coding", () => {
     const dir = fixtureTask("pivan-kanban-transition-implementation-");
     const kanbanPath = writeFixtureKanban(dir);

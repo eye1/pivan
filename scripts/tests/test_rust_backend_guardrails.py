@@ -101,7 +101,6 @@ class WorkspaceCoverageTests(unittest.TestCase):
             "scripts/local-full-ci.sh": ["clippy --workspace", "build --workspace", "test --workspace", "udeps --workspace"],
             ".github/workflows/ci.yaml": ["clippy --workspace", "build -p pivan --bin Pivan", "test --workspace"],
             ".github/workflows/nightly-macos-validation.yaml": ["llvm-cov --workspace"],
-            "test-all.sh": ["test --workspace"],
             "package.json": ["fmt --all"],
         }.items():
             text = (root / file).read_text()

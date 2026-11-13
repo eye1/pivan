@@ -470,7 +470,7 @@ localStorage.setItem("pivan.state-log", "force-off");
 localStorage.setItem("pivan.perf-trace", "on");
 ```
 
-Use `node scripts/perf-trace-graph.mjs .` to summarize perf traces when investigating freezes or watcher/action storms. Perf tracing is permanent but opt-in: file writes of `perf/*` records require the flag and a workspace root, and the trace stall monitor does not start with tracing disabled. Full Redux logging has its separate override above; keep production diagnostics explicitly gated.
+When investigating freezes or watcher/action storms, inspect the raw `perf/*` trace records. Perf tracing is permanent but opt-in: file writes of `perf/*` records require the flag and a workspace root, and the trace stall monitor does not start with tracing disabled. Full Redux logging has its separate override above; keep production diagnostics explicitly gated.
 
 For ranked event/action durations without browser devtools, use the [UI-blocking profiler](dev-bridge.md#ui-blocking-profiler-smoke). It is independently enabled and can aggregate timing points without enabling file-based perf tracing.
 
