@@ -134,3 +134,6 @@ release_note_required: true
 - T1743 — `pivan-harness dev-process-audit` is now a read-only report (with `--json`); stopping stale processes is left to the app's automatic cleanup.
   - Technical: `--commands`, `--apply`, `--safe-only` and `--term-timeout` are removed from the CLI; the app's `processes.cleanup-safe` operation still uses the same audit and safe-only stop.
   - Risk/Migration: none; task sessions must not kill processes.
+- T1743 — `pivan-harness worktree-audit` is now a read-only report (with `--json`); worktree removal is left to the app's scheduler.
+  - Technical: `--commands`, `--apply`, `--safe-only`, `--legacy-only` and `--migration-plan` are removed; the legacy root is still included in the report when present.
+  - Risk/Migration: none; task sessions must not delete worktrees.
