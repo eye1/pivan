@@ -86,3 +86,6 @@ release_note_required: true
 - T1743 — `pivan-harness task-pr-merge --help` now explains every option, the exit codes and an example; passing `owner/name` to `--repo` gives a clear message instead of a file error.
   - Technical: help/argument messaging only; merge checks unchanged.
   - Risk/Migration: none.
+- T1743 — `pivan-harness task-ci-wait --help` now explains every option with defaults, an example and its outcomes, including that `pending-timeout` (exit 2) means call again.
+  - Technical: help text only.
+  - Risk/Migration: none.
