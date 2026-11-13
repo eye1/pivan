@@ -185,7 +185,7 @@ and `app` (and explains the retired `docs`/`run`) without a workspace; for other
 `<command> --help`, which keeps that command's normal workspace resolution and
 admission. An unknown command exits 1 with up to three close-match suggestions
 and a pointer to `--help`, not the full catalog. Built-in `doctor` and
-version/help entry points are listed separately; the retired `docs`, `run`, `reserve-task-id`, `task-ready`, `task-successor`, `index-audit`, `validate-harness-core`, `task-worktree`, `task-merge`, `kanban-remote-ci`, `kanban-terminal-state` and `terminal-evidence` commands are not
+version/help entry points are listed separately; the retired `docs`, `run`, `reserve-task-id`, `task-ready`, `task-successor`, `index-audit`, `validate-harness-core`, `task-worktree`, `task-merge`, `kanban-remote-ci`, `kanban-terminal-state`, `terminal-evidence` and `scan-open-kanban` commands are not
 listed (`reserve-task-id` refuses and points to `create-task-stub`, which still uses the reservation logic internally); `app` is the
 [machine-facing JSON interface](app-operations.md), not an `app --help` workflow.
 Help is static presentation:
@@ -1684,7 +1684,7 @@ read-only, non-certifying and nonblocking, including explicitly labeled out-of-s
 observations; existing schema/reverse-direction errors remain errors.
 
 The former `kanban-terminal-state` command is retired (T1743); its read-only structural
-inspection stays internal (used by `scan-open-kanban` and other helpers) with compatible
+inspection stays internal (used by other helpers) with compatible
 strict/soft exit and RESULT spellings. `close-eligible` is not approval or proof of validation.
 It no longer classifies success/failure prose, queries PR providers or consumes optional
 report assessment. Finalizer and foreground merge have no report-based admission edge; unattended merging is retired.
@@ -1715,7 +1715,6 @@ Optional reporting APIs above retain their wire behavior, never lifecycle author
 | `scripts/agent/rh-pi-session-friction-scan.py` | `runtime/agent/rh-pi-session-friction-scan.py`                             | `pi-session-friction-scan` |
 | `scripts/agent/rh-plan-checklist-lint.py`      | `runtime/agent/rh-plan-checklist-lint.py`                                  | `plan-checklist-lint`      |
 | Source `scripts/pr_smoke_assets.sh`            | `runtime/agent/rh-pr-smoke-assets.py` + `runtime/agent/pr-smoke-assets.sh` | `smoke-evidence`            |
-| `scripts/ci/scan-open-kanban.sh`               | `runtime/ci/scan-open-kanban.sh`                                           | `scan-open-kanban`         |
 | `scripts/ci/run-script-tests.sh`               | `runtime/ci/run-script-tests.sh`                                           | `script-tests`             |
 | `scripts/agent/rh-sync-progress.py`            | `runtime/agent/rh-sync-progress.py`                                        | `sync-progress`            |
 | Pivan-native command                           | `runtime/agent/rh-task-ci-wait.py`                                         | `task-ci-wait`             |

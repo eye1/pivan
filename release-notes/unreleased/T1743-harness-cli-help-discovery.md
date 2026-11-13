@@ -113,3 +113,6 @@ release_note_required: true
 - T1743 — The optional terminal evidence report tooling (`pivan-harness terminal-evidence`) is removed; record validation, smoke and delivery evidence in the task trace and PR.
   - Technical: command refuses without effects; `terminal_evidence`, `terminal_readiness`, the report-only parts of `terminal_gate_facts` and an orphaned smoke-omission predicate are deleted with their tests; the structured-report smoke path is dropped; `docs/terminal-evidence.md` keeps only the attributed-completion policy plus a retirement note. Existing report files in old tasks remain inert history.
   - Risk/Migration: none expected; completion never depended on these reports.
+- T1743 — `pivan-harness scan-open-kanban` is retired; the Kanban board shows open-task state and `validate-harness` checks consistency.
+  - Technical: the command refuses without effects; its shell wrapper and the internal open-task scan are removed.
+  - Risk/Migration: none expected; nothing invoked it.

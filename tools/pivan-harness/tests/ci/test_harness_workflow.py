@@ -18,7 +18,6 @@ WORKFLOW = ROOT / ".github" / "workflows" / "ci.yaml"
 NIGHTLY_WORKFLOW = ROOT / ".github" / "workflows" / "nightly-macos-validation.yaml"
 LOCAL_FULL_CI = ROOT / "scripts" / "local-full-ci.sh"
 LOCAL_APPLICABILITY = ROOT / "scripts" / "local_full_ci_applicability.py"
-SCAN_SCRIPT = HARNESS_ROOT / "runtime" / "ci" / "scan-open-kanban.sh"
 
 
 def load_applicability_module():
@@ -677,12 +676,3 @@ def test_nightly_macos_validation_contract():
     assert "steps.gate.outputs.should_run" not in macos_job
     assert "id: gate" not in macos_job
     assert "gh run list" not in macos_job
-
-
-def test_open_kanban_scan_script_declares_manual_operational_role():
-    text = SCAN_SCRIPT.read_text()
-
-    assert "Manual/report operational-health scanner" in text
-    assert "Required Harness Guardrails intentionally does not invoke this helper" in text
-    assert "rh-kanban-terminal-state.py" in text
-    assert "--scan-open" in text

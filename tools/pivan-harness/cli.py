@@ -47,7 +47,6 @@ COMMANDS = {
     "trace": "agent/rh-trace.py",
     "bootstrap": "bootstrap/bootstrap-pivan-machine.sh",
     "script-tests": "ci/run-script-tests.sh",
-    "scan-open-kanban": "ci/scan-open-kanban.sh",
     "validate-harness": "ci/validate-harness.sh",
     "dev-process-audit": "hygiene/rh-dev-process-audit.py",
     "worktree-audit": "hygiene/rh-worktree-audit.py",
@@ -83,7 +82,6 @@ HELP_GROUPS = (
     ("Kanban state and diagnostics", (
         ("kanban-transition", "Update saved Kanban lane/state and handoff metadata."),
         ("kanban-json-validate", "Check a new task's Kanban configuration (--creation-ready); read-only."),
-        ("scan-open-kanban", "Report operational health and gates of live dispatcher tasks."),
     )),
     ("Artifacts and resources", (
         ("task-content", "Retired: no-write response directing retained attachments to artifacts."),
@@ -120,6 +118,7 @@ BUILTIN_HELP = {
     "kanban-remote-ci": ("kanban-remote-ci", "Retired: CI registration is automatic via task-pr and task-finalize."),
     "kanban-terminal-state": ("kanban-terminal-state", "Retired: close with task-finalize; it performs its own checks."),
     "terminal-evidence": ("terminal-evidence", "Retired: optional terminal evidence reports are gone; record evidence in trace/PR."),
+    "scan-open-kanban": ("scan-open-kanban", "Retired: the Kanban board shows open-task state."),
     "app": ("app", "Machine-facing JSON interface; see docs/app-operations.md in the source repository."),
     "docs": ("docs", "Retired: reference schemas now live in the bundled rh-task skill directory."),
 }
@@ -128,7 +127,7 @@ ALIASES = {"pr-smoke-assets": "smoke-evidence"}
 # Reachable for explanation, never offered as a typo fix.
 NOT_SUGGESTED = {"app", "docs", "run", "reserve-task-id", "task-ready", "task-successor", "index-audit",
                  "validate-harness-core", "task-worktree", "task-merge", "kanban-remote-ci",
-                 "kanban-terminal-state", "terminal-evidence"}
+                 "kanban-terminal-state", "terminal-evidence", "scan-open-kanban"}
 # Named commands that work without a workspace; they still receive one when available.
 # `bootstrap` checks a fresh machine before the app has a selection: without one it
 # checks the clone it is run from (its own documented setup-time fallback).
@@ -459,6 +458,10 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{CLI_NAME}: run is retired; nothing was executed. Use the named command "
               f"(see: {CLI_NAME} --help).", file=sys.stderr)
         return 1
+    if command == "scan-open-kanban":
+        print(f"{CLI_NAME}: scan-open-kanban is retired; nothing was scanned. The Kanban board shows "
+              f"open-task state; use {CLI_NAME} validate-harness for consistency checks.", file=sys.stderr)
+        return 1
     if command == "terminal-evidence":
         print(f"{CLI_NAME}: terminal-evidence is retired; nothing was recorded. Record validation and smoke "
               f"evidence in the task trace and PR; existing report files are inert history.", file=sys.stderr)
@@ -534,7 +537,7 @@ def main(argv: list[str] | None = None) -> int:
         "agent/rh-workspace-publish.py",
     }
     identity_sensitive = relative.startswith("agent/") or relative in {
-        "ci/validate-harness.sh", "ci/scan-open-kanban.sh",
+        "ci/validate-harness.sh",
     }
     if identity_sensitive and relative not in identity_independent:
         sys.path.insert(0, str(RUNTIME_ROOT / "agent"))
