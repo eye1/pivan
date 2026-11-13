@@ -31,7 +31,6 @@ COMMANDS = {
     "kanban-transition": "agent/kanban_transition.py",
     "kanban-pr-disposition": "agent/kanban_pr_disposition.py",
     "smoke-evidence": "agent/rh-pr-smoke-assets.py",
-    "kanban-terminal-state": "agent/rh-kanban-terminal-state.py",
     "terminal-evidence": "agent/rh-terminal-evidence.py",
     "lock": "agent/rh-lock.py",
     "pi-session-friction-scan": "agent/rh-pi-session-friction-scan.py",
@@ -85,7 +84,6 @@ HELP_GROUPS = (
     ("Kanban state and diagnostics", (
         ("kanban-transition", "Update saved Kanban lane/state and handoff metadata."),
         ("kanban-json-validate", "Check a new task's Kanban configuration (--creation-ready); read-only."),
-        ("kanban-terminal-state", "Inspect saved lifecycle structure, not completion authority."),
         ("terminal-evidence", "Record or assess terminal evidence without granting authority."),
         ("scan-open-kanban", "Report operational health and gates of live dispatcher tasks."),
     )),
@@ -122,6 +120,7 @@ BUILTIN_HELP = {
     "task-worktree": ("task-worktree", "Retired: use task-source-setup (add --repo pivan-workspace --repo-path <workspace> for workspace changes)."),
     "task-merge": ("task-merge", "Retired: unattended merging is gone; historical merge controls are inert. Use task-pr-merge."),
     "kanban-remote-ci": ("kanban-remote-ci", "Retired: CI registration is automatic via task-pr and task-finalize."),
+    "kanban-terminal-state": ("kanban-terminal-state", "Retired: close with task-finalize; it performs its own checks."),
     "app": ("app", "Machine-facing JSON interface; see docs/app-operations.md in the source repository."),
     "docs": ("docs", "Retired: reference schemas now live in the bundled rh-task skill directory."),
 }
@@ -129,7 +128,8 @@ BUILTIN_HELP = {
 ALIASES = {"pr-smoke-assets": "smoke-evidence"}
 # Reachable for explanation, never offered as a typo fix.
 NOT_SUGGESTED = {"app", "docs", "run", "reserve-task-id", "task-ready", "task-successor", "index-audit",
-                 "validate-harness-core", "task-worktree", "task-merge", "kanban-remote-ci"}
+                 "validate-harness-core", "task-worktree", "task-merge", "kanban-remote-ci",
+                 "kanban-terminal-state"}
 # Named commands that work without a workspace; they still receive one when available.
 # `bootstrap` checks a fresh machine before the app has a selection: without one it
 # checks the clone it is run from (its own documented setup-time fallback).
@@ -459,6 +459,10 @@ def main(argv: list[str] | None = None) -> int:
     if command == "run":
         print(f"{CLI_NAME}: run is retired; nothing was executed. Use the named command "
               f"(see: {CLI_NAME} --help).", file=sys.stderr)
+        return 1
+    if command == "kanban-terminal-state" and command not in COMMANDS:
+        print(f"{CLI_NAME}: kanban-terminal-state is retired; nothing was inspected. Close with "
+              f"{CLI_NAME} task-finalize, which performs its own lifecycle checks.", file=sys.stderr)
         return 1
     if command == "kanban-remote-ci" and command not in COMMANDS:
         print(f"{CLI_NAME}: kanban-remote-ci is retired; nothing was registered. CI registration is automatic: "

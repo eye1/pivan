@@ -72,4 +72,4 @@ When ending, include a `Terminal handoff` section. Its first line is `PR: <url>`
 
 ## 6. Completion
 
-Close only under `rh-task` → Delivery before agent completion: every PR required for the agreed delivery is merged (current provider facts) and the remaining work is done, unless the operator explicitly accepts this particular unfinished delivery. Then follow `rh-task/task-lifecycle.md` → Close ceremony (`pivan-harness task-finalize {{taskPath}} --close-authorized`). Optional structural inspection: {{terminalVerifierCommand}}. Worktrees and scratch are disposed of by the scheduler; never delete them yourself (`rh-task` → Scheduler-owned worktree disposal).
+Close only under `rh-task` → Delivery before agent completion: every PR required for the agreed delivery is merged (current provider facts) and the remaining work is done, unless the operator explicitly accepts this particular unfinished delivery. Then follow `rh-task/task-lifecycle.md` → Close ceremony (`pivan-harness task-finalize {{taskPath}} --close-authorized`). Worktrees and scratch are disposed of by the scheduler; never delete them yourself (`rh-task` → Scheduler-owned worktree disposal).

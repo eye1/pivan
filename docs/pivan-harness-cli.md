@@ -185,7 +185,7 @@ and `app` (and explains the retired `docs`/`run`) without a workspace; for other
 `<command> --help`, which keeps that command's normal workspace resolution and
 admission. An unknown command exits 1 with up to three close-match suggestions
 and a pointer to `--help`, not the full catalog. Built-in `doctor` and
-version/help entry points are listed separately; the retired `docs`, `run`, `reserve-task-id`, `task-ready`, `task-successor`, `index-audit`, `validate-harness-core`, `task-worktree`, `task-merge` and `kanban-remote-ci` commands are not
+version/help entry points are listed separately; the retired `docs`, `run`, `reserve-task-id`, `task-ready`, `task-successor`, `index-audit`, `validate-harness-core`, `task-worktree`, `task-merge`, `kanban-remote-ci` and `kanban-terminal-state` commands are not
 listed (`reserve-task-id` refuses and points to `create-task-stub`, which still uses the reservation logic internally); `app` is the
 [machine-facing JSON interface](app-operations.md), not an `app --help` workflow.
 Help is static presentation:
@@ -1713,8 +1713,9 @@ validation) warns about Done-checklist/non-Done-or-incomplete Kanban independent
 read-only, non-certifying and nonblocking, including explicitly labeled out-of-scope
 observations; existing schema/reverse-direction errors remain errors.
 
-`kanban-terminal-state` is read-only structural inspection with compatible strict/soft
-exit and RESULT spellings. `close-eligible` is not approval or proof of validation.
+The former `kanban-terminal-state` command is retired (T1743); its read-only structural
+inspection stays internal (used by `scan-open-kanban` and other helpers) with compatible
+strict/soft exit and RESULT spellings. `close-eligible` is not approval or proof of validation.
 It no longer classifies success/failure prose, queries PR providers or consumes optional
 report assessment. Finalizer and foreground merge have no report-based admission edge; unattended merging is retired.
 Missing, expired or damaged selectors/reports cannot veto supported completion.
@@ -1739,7 +1740,6 @@ Optional reporting APIs above retain their wire behavior, never lifecycle author
 | `scripts/hygiene/rh-dev-process-audit.py`      | `runtime/hygiene/rh-dev-process-audit.py`                                  | `dev-process-audit`        |
 | Schema-v1 Kanban validation                    | `runtime/agent/rh-kanban-json-validate.py`                                 | `kanban-json-validate`     |
 | Pivan-native command                           | `runtime/agent/kanban_pr_disposition.py`                                   | `kanban-pr-disposition`    |
-| `scripts/agent/rh-kanban-terminal-state.py`    | `runtime/agent/rh-kanban-terminal-state.py`                                | `kanban-terminal-state`    |
 | Source `scripts/kanban_session_transition.py`  | `runtime/agent/kanban_transition.py`                                       | `kanban-transition`        |
 | `scripts/agent/rh-lock.py`                     | `runtime/agent/rh-lock.py`                                                 | `lock`                     |
 | `scripts/agent/rh-pi-session-friction-scan.py` | `runtime/agent/rh-pi-session-friction-scan.py`                             | `pi-session-friction-scan` |

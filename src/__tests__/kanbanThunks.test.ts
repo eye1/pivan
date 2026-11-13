@@ -66,7 +66,7 @@ vi.mock("../services/promptTemplates", () => {
   const contentFor = (id: string) => {
     switch (id) {
       case "kanban-dispatcher":
-        return "{{taskId}} {{taskSlug}} {{taskPath}} {{taskStatePath}} {{runId}} {{lane}} {{policySummary}} {{hitlGateSummary}} {{transitionCommand}} {{smokeAssetCommand}} {{pivanTaskBacklinkBlock}} {{terminalVerifierCommand}}";
+        return "{{taskId}} {{taskSlug}} {{taskPath}} {{taskStatePath}} {{runId}} {{lane}} {{policySummary}} {{hitlGateSummary}} {{transitionCommand}} {{smokeAssetCommand}} {{pivanTaskBacklinkBlock}}";
       default:
         return "{{taskId}}";
     }

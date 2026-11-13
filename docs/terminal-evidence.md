@@ -22,7 +22,7 @@ rationale parser, report requirement or automatic post-merge closer is added.
 Legitimate no-PR tasks gain no PR requirement; ordinary merge need not wait for
 post-merge main CI, installation or release. Independent task-specific gates remain.
 
-`kanban-terminal-state` is now read-only structural inspection, not admission. Its
+The internal terminal-state inspection (the `kanban-terminal-state` command was retired in T1743) is read-only structural inspection, not admission. Its
 legacy `RESULT: close-eligible` spelling means supported saved representation only.
 The finalizer does not call it. Frontend handoff records no longer classify prose or
 require PR sentences/selectors. Unattended merging is retired. Bounded foreground CI observation and checked
@@ -540,7 +540,7 @@ skipped omission IDs, always `readiness: false` and `authority: false`. Represen
 capability and access refusals retain exit 1. Provider checks and operation gates are
 not established by this local assessment report.
 
-`kanban-terminal-state` retains strict/soft exit and RESULT spellings for structural
+The internal terminal-state inspection retains strict/soft exit and RESULT spellings for structural
 inspection only. It does not acquire provider metadata or assess reports. Finalization
 checks supported mutation shape and writer ownership, never synthesizes worker success,
 and leaves non-Kanban tasks without Kanban. Optional `--pr-json` on finalization serves

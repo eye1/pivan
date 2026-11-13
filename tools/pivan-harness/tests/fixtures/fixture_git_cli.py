@@ -36,6 +36,8 @@ def main():
     sys.path.insert(0, str(package))
     import cli
     import managed_tools
+    # Retired public commands whose internal scripts these fixtures still exercise.
+    cli.COMMANDS.setdefault("kanban-terminal-state", "agent/rh-kanban-terminal-state.py")
     with once_selected_git(managed_tools):
         return cli.main(sys.argv[2:])
 

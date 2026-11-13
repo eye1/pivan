@@ -107,3 +107,6 @@ release_note_required: true
 - T1743 — `pivan-harness kanban-json-validate` help now leads with its main use (`--creation-ready` for a new task) and points to `validate-harness` for workspace validation.
   - Technical: help and catalog text only.
   - Risk/Migration: none.
+- T1743 — `pivan-harness kanban-terminal-state` is retired; closing uses `task-finalize`, which runs its own lifecycle checks, and the optional "structural inspection" step is gone from task guidance and the Kanban dispatcher prompt.
+  - Technical: the command refuses without effects; the inspection logic stays internal for `scan-open-kanban` and other helpers. Also corrects a CI enrollment list for the earlier worktree-test rename.
+  - Risk/Migration: none expected; the step was optional.

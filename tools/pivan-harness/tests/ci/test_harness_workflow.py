@@ -459,8 +459,8 @@ def test_owned_script_tests_stay_enrolled_in_selected_domains():
         "test_explicit_root_overrides_environment",
         "test_unrelated_untracked_primary_is_preserved_and_not_inherited",
         "test_tracked_primary_is_refused_without_allocating",
-        "test_list_leftovers_preserves_everything", "test_delete_only_eligible_leftovers",
-        "test_ambiguous_child_refuses_all_deletion", "test_wrapper_helper_boundary_and_argument_forwarding",
+        "test_list_leftovers_preserves_everything", "test_delete_leftovers_option_is_removed",
+        "test_wrapper_helper_boundary_and_argument_forwarding",
     ):
         assert name in collected.stdout
 

@@ -51,8 +51,6 @@ function buildDispatcherPromptContext({
     transitionCommand,
     smokeAssetCommand: smokeAssetHelperCommand,
     pivanTaskBacklinkBlock: buildPivanTaskBacklinkBlock(task),
-    terminalVerifierCommand:
-      "pivan-harness kanban-terminal-state --soft-exit <task-path> [--pr-json <file>]",
   };
 }
 
