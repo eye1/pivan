@@ -65,3 +65,6 @@ release_note_required: true
 - T1743 — `pivan-harness sync-progress` accepts the short epic ID (`E0005`) as well as the full folder name, and its help describes both arguments.
   - Technical: a bare `E000N` resolves only when exactly one `epics/E000N-*` folder exists; otherwise it fails clearly.
   - Risk/Migration: none.
+- T1743 — `pivan-harness index-audit` is retired; INDEX row audit/repair runs inside `validate-harness` (`--scope <epic>`, `--repair-generated-progress`), and `sync-progress` fixes a single task row.
+  - Technical: the command refuses without effects; the audit script stays internal to `validate-harness`.
+  - Risk/Migration: scripts calling `index-audit` should call `validate-harness` instead.

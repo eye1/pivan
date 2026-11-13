@@ -186,7 +186,7 @@ and `app` (and explains the retired `docs`/`run`) without a workspace; for other
 `<command> --help`, which keeps that command's normal workspace resolution and
 admission. An unknown command exits 1 with up to three close-match suggestions
 and a pointer to `--help`, not the full catalog. Built-in `doctor` and
-version/help entry points are listed separately; the retired `docs`, `run`, `reserve-task-id`, `task-ready` and `task-successor` commands are not
+version/help entry points are listed separately; the retired `docs`, `run`, `reserve-task-id`, `task-ready`, `task-successor` and `index-audit` commands are not
 listed (`reserve-task-id` refuses and points to `create-task-stub`, which still uses the reservation logic internally); `app` is the
 [machine-facing JSON interface](app-operations.md), not an `app --help` workflow.
 Help is static presentation:
@@ -320,11 +320,11 @@ or unreadable inputs emit failure diagnostics without the success summary.
 
 ## Dependency-aware INDEX audit and repair
 
-`sync-progress` and `index-audit` derive the complete INDEX status cell from the
+`sync-progress` and the INDEX audit inside `validate-harness` derive the complete INDEX status cell from the
 root checklist lifecycle status plus canonical `Blocked by: E000N/TNNNN — reason`
 lines. References keep first-occurrence order with duplicates removed. Audit
 compares that entire rendered cell: missing, extra, wrong or reordered references
-remain status mismatches. Explicit `index-audit --repair` uses the same rendering;
+remain status mismatches. `validate-harness --repair-generated-progress` uses the same rendering;
 it changes generated INDEX rows, not checklist status or blocker lines.
 
 Dependency decoration does not change lifecycle-based severity: In progress
@@ -1741,7 +1741,6 @@ Optional reporting APIs above retain their wire behavior, never lifecycle author
 | New canonical epic creation helper             | `runtime/agent/rh-create-epic.py`                                          | `create-epic`              |
 | `scripts/agent/rh-create-task-stub.py`         | `runtime/agent/rh-create-task-stub.py`                                     | `create-task-stub`         |
 | `scripts/hygiene/rh-dev-process-audit.py`      | `runtime/hygiene/rh-dev-process-audit.py`                                  | `dev-process-audit`        |
-| `scripts/agent/rh-index-audit.py`              | `runtime/agent/rh-index-audit.py`                                          | `index-audit`              |
 | Schema-v1 Kanban validation                    | `runtime/agent/rh-kanban-json-validate.py`                                 | `kanban-json-validate`     |
 | Pivan-native command                           | `runtime/agent/kanban_pr_disposition.py`                                   | `kanban-pr-disposition`    |
 | Pivan-native command                           | `runtime/agent/rh-kanban-remote-ci.py`                                     | `kanban-remote-ci`         |

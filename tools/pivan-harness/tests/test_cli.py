@@ -560,7 +560,7 @@ def test_explicit_workspace_wins_over_environment(tmp_path: Path):
 # The copied layout is the stricter end-to-end boundary; source dispatch and
 # source/copied checklist primitives already have separate focused coverage.
 @pytest.mark.parametrize("copied_package", [True])
-def test_dependency_index_round_trip_public_cli(tmp_path: Path, copied_package: bool):
+def test_dependency_index_round_trip(tmp_path: Path, copied_package: bool):
     package = PACKAGE
     if copied_package:
         package = tmp_path / "copied package"
@@ -587,6 +587,14 @@ def test_dependency_index_round_trip_public_cli(tmp_path: Path, copied_package: 
         inputs.update({path: path.read_bytes() for path in task.iterdir()})
 
     def invoke(*args):
+        if args[0] == "index-audit":
+            # Internal to validate-harness since T1743; exercise the same script directly.
+            env = dict(os.environ, PIVAN_WORKSPACE_ROOT=str(ws),
+                       PIVAN_HARNESS_RUNTIME_ROOT=str(package / "runtime"))
+            return subprocess.run(
+                [sys.executable, str(package / "runtime/agent/rh-index-audit.py"), *args[1:]],
+                cwd=tmp_path, env=env, capture_output=True, text=True, timeout=30,
+            )
         return subprocess.run(
             [sys.executable, str(package / "cli.py"), "--workspace", str(ws), *args],
             cwd=tmp_path, capture_output=True, text=True, timeout=30,
@@ -626,7 +634,7 @@ def test_dependency_index_round_trip_public_cli(tmp_path: Path, copied_package: 
     # Admission refusal stays ahead of either writer, preserving all existing bytes.
     (epic / "T10000-invalid").mkdir()
     before_refusal = snapshot()
-    for args in (("sync-progress", epic.name, "T1205"), ("index-audit", "--repair")):
+    for args in (("sync-progress", epic.name, "T1205"),):
         result = invoke(*args)
         assert result.returncode == 1 and "T10000" in result.stderr
         assert snapshot() == before_refusal

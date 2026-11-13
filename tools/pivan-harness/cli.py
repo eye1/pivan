@@ -28,7 +28,6 @@ COMMANDS = {
     "task-start": "agent/rh-task-start.py",
     "task-create-session": "agent/rh-task-create-session.py",
     "task-merge": "agent/rh-task-merge.py",
-    "index-audit": "agent/rh-index-audit.py",
     "kanban-json-validate": "agent/rh-kanban-json-validate.py",
     "kanban-transition": "agent/kanban_transition.py",
     "kanban-pr-disposition": "agent/kanban_pr_disposition.py",
@@ -76,7 +75,6 @@ HELP_GROUPS = (
         ("trace", "Append a canonical entry to an existing task trace."),
         ("sync-progress", "Regenerate task and epic summaries from checklists."),
         ("plan-checklist-lint", "Check one task for duplicated plan/checklist action steps."),
-        ("index-audit", "Audit or repair generated epic INDEX task rows."),
         ("validate-harness", "Run workspace harness consistency checks and audits."),
         ("validate-harness-core", "Validate core workspace Markdown and task consistency."),
         ("workspace-publish", "Commit and push approved exact files in the primary workspace to main; observe/resume."),
@@ -127,11 +125,12 @@ BUILTIN_HELP = {
     "reserve-task-id": ("reserve-task-id", "Retired: use create-task-stub, which reserves the ID and publishes the task."),
     "task-ready": ("task-ready", "Retired: use task-start (creator handoff); the app checks readiness via its JSON interface."),
     "task-successor": ("task-successor", "Retired: successor registration is automatic; finish with task-finalize."),
+    "index-audit": ("index-audit", "Retired: run validate-harness [--scope <epic>] or sync-progress for one task."),
     "app": ("app", "Machine-facing JSON interface; see docs/app-operations.md in the source repository."),
     "docs": ("docs", "Retired: reference schemas now live in the bundled rh-task skill directory."),
 }
 # Reachable for explanation, never offered as a typo fix.
-NOT_SUGGESTED = {"app", "docs", "run", "reserve-task-id", "task-ready", "task-successor"}
+NOT_SUGGESTED = {"app", "docs", "run", "reserve-task-id", "task-ready", "task-successor", "index-audit"}
 # Named commands that work without a workspace; they still receive one when available.
 # `bootstrap` checks a fresh machine before the app has a selection: without one it
 # checks the clone it is run from (its own documented setup-time fallback).
@@ -461,6 +460,12 @@ def main(argv: list[str] | None = None) -> int:
     if command == "run":
         print(f"{CLI_NAME}: run is retired; nothing was executed. Use the named command "
               f"(see: {CLI_NAME} --help).", file=sys.stderr)
+        return 1
+    if command == "index-audit":
+        # The INDEX audit/repair now runs only inside validate-harness.
+        print(f"{CLI_NAME}: index-audit is retired; nothing was checked. Use {CLI_NAME} validate-harness "
+              f"[--scope <epic>] (add --repair-generated-progress to repair) or "
+              f"{CLI_NAME} sync-progress <epic> <task> for one task.", file=sys.stderr)
         return 1
     if command == "task-successor":
         # The app provisions the registration with the channel; task-finalize acknowledges it.
