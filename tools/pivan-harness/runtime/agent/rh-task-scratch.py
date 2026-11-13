@@ -1,154 +1,16 @@
 #!/usr/bin/env python3
-"""Resolve root task scratch, check legacy paths, and explicitly clean proven inactive scratch."""
+"""Resolve a task's scratch folder and report its hygiene; also hosts the scheduler's safe-removal helpers."""
 from __future__ import annotations
 
 import argparse
 import ctypes
 import errno
-from datetime import datetime, timezone
 import json
 import os
-from pathlib import Path
 import stat
-import subprocess
 import sys
 
-from task_scratch import (
-    EPIC_ID, TASK_ID, EXCEPTIONS, legacy_scratch_diagnostics, no_symlink_components,
-    path_identity, protected_reason, task_scratch_path, task_workspace, known_task_status,
-)
-
-
-def command_output(command):
-    result = subprocess.run(command, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60)
-    if result.returncode or result.stderr.strip():
-        raise ValueError(f"safety probe failed: {command[0]}: {result.stderr.strip() or result.returncode}")
-    return result.stdout
-
-
-def live_paths():
-    # Process metadata, not a recursive filesystem scan. Incomplete probes fail closed.
-    return [line[1:] for line in command_output(["lsof", "-nP", "-F", "n"]).splitlines() if line.startswith("n/")]
-
-
-def tracked_paths(root):
-    return command_output(["git", "-C", str(root), "ls-files", "-z"]).split("\0")
-
-
-def tasks(root):
-    no_symlink_components(root / "epics", root)
-    for epic in sorted((root / "epics").iterdir()):
-        if EPIC_ID.fullmatch(epic.name):
-            if epic.is_symlink():
-                raise ValueError(f"symlinked epic must be reviewed: {epic}")
-            if epic.is_dir():
-                for task in sorted(epic.iterdir()):
-                    if TASK_ID.fullmatch(task.name):
-                        if task.is_symlink():
-                            raise ValueError(f"symlinked task must be reviewed: {task}")
-                        if task.is_dir() and os.path.lexists(task / "tmp"):
-                            yield task
-
-
-def tree_conflict(path, device):
-    info = path.lstat()
-    if stat.S_ISLNK(info.st_mode):
-        return None
-    if info.st_dev != device:
-        return f"mount/device boundary: {path}"
-    if not stat.S_ISDIR(info.st_mode):
-        return None if stat.S_ISREG(info.st_mode) else f"special/live filesystem entry: {path}"
-    fd = os.open(path, DIRECTORY_FLAGS)
-    try:
-        return tree_conflict_fd(fd, device)
-    finally:
-        os.close(fd)
-
-
-def tree_conflict_fd(fd, device):
-    for name in os.listdir(fd):
-        if name == ".git":
-            return "physical repository/worktree marker: .git"
-        info = os.stat(name, dir_fd=fd, follow_symlinks=False)
-        if stat.S_ISLNK(info.st_mode):
-            continue
-        if info.st_dev != device:
-            return f"mount/device boundary: {name}"
-        if stat.S_ISDIR(info.st_mode):
-            child = os.open(name, DIRECTORY_FLAGS, dir_fd=fd)
-            try:
-                conflict = tree_conflict_fd(child, device)
-                if conflict:
-                    return conflict
-            finally:
-                os.close(child)
-        elif not stat.S_ISREG(info.st_mode):
-            return f"special/live filesystem entry: {name}"
-    return None
-
-
-def inspect_task(root, task, open_paths, tracked):
-    legacy = task / "tmp"
-    row = {"task": str(task.relative_to(root)), "path": str(legacy), "action": "preserve"}
-    try:
-        task_workspace(task, root)
-        row["identity"] = path_identity(legacy)
-        row["ancestors"] = [path_identity(p) for p in (root, root / "epics", task.parent, task)]
-        reason = protected_reason(task)
-        if not reason:
-            prefixes = (str(task), str(legacy))
-            if any(p == prefix or p.startswith(prefix + "/") for p in open_paths for prefix in prefixes):
-                reason = "possible live process file/cwd use"
-        if not reason:
-            relative = str(legacy.relative_to(root))
-            if any(p == relative or p.startswith(relative + "/") for p in tracked):
-                reason = "tracked material under legacy scratch"
-        if not reason:
-            reason = tree_conflict(legacy, legacy.lstat().st_dev)
-        row["reason"] = reason or "terminal checklist, quiescent metadata/process snapshot, untracked scratch, no physical worktree"
-        if not reason:
-            row["action"] = "delete"
-    except (OSError, ValueError) as exc:
-        row["reason"] = f"safety conflict: {exc}"
-    return row
-
-
-def inventory(root):
-    open_paths, tracked = live_paths(), tracked_paths(root)
-    entries = [inspect_task(root, task, open_paths, tracked) for task in tasks(root)]
-    return {"schemaVersion": 1, "workspace": str(root), "capturedAt": datetime.now(timezone.utc).isoformat(),
-            "entries": entries, "counts": counts(entries)}
-
-
-def counts(entries):
-    return {action: sum(row["action"] == action for row in entries)
-            for action in ("delete", "deleted", "preserve", "error")}
-
-
-def read_inventory(path, root):
-    data = json.loads(path.read_text(encoding="utf-8"))
-    if data.get("schemaVersion") != 1 or data.get("workspace") != str(root) or not isinstance(data.get("entries"), list):
-        raise ValueError("inventory does not belong to the selected workspace")
-    return data
-
-
-def register_exceptions(root, manifest):
-    destination = root / EXCEPTIONS
-    no_symlink_components(destination, root)
-    entries = {}
-    for row in manifest["entries"]:
-        task = root / row["task"]
-        task_workspace(task, root)
-        if row["action"] == "preserve" and known_task_status(task) and protected_reason(task) and not (task / "tmp").is_symlink():
-            if path_identity(task / "tmp") != row.get("identity"):
-                raise ValueError(f"legacy path changed since inventory: {task}")
-            entries[row["task"]] = {"identity": row["identity"], "reason": row["reason"]}
-    destination.parent.mkdir(exist_ok=True)
-    # Never widen a rollout's allowance implicitly on a later run.
-    with destination.open("x", encoding="utf-8") as handle:
-        json.dump({"schemaVersion": 1, "workspace": str(root), "entries": entries}, handle, indent=2)
-        handle.write("\n")
-    return {"registered": len(entries), "path": str(destination)}
+from task_scratch import task_scratch_path, task_workspace
 
 
 DIRECTORY_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
@@ -239,115 +101,38 @@ def remove_tree_at(parent_fd, name, expected_device, *, allow_repository_markers
         raise ValueError("special/live entry encountered; cleanup stopped")
 
 
-def remove_candidate(root, task, row):
-    """Pin every ancestor with O_NOFOLLOW; don't follow replaced parent paths."""
-    fds = []
-    try:
-        fd = os.open(root, DIRECTORY_FLAGS)
-        fds.append(fd)
-        for part in ("epics", task.parent.name, task.name):
-            fd = os.open(part, DIRECTORY_FLAGS, dir_fd=fd)
-            fds.append(fd)
-        for fd, expected in zip(fds, row["ancestors"]):
-            info = os.fstat(fd)
-            if [info.st_dev, info.st_ino] != expected[:2]:
-                raise ValueError("ancestor changed since inventory")
-        info = os.stat("tmp", dir_fd=fds[-1], follow_symlinks=False)
-        if [info.st_dev, info.st_ino] != row["identity"][:2]:
-            raise ValueError("legacy path changed since inventory")
-        # Recheck metadata after opening/pinning the candidate's ancestors.
-        if protected_reason(task):
-            raise ValueError("task became protected before deletion")
-        remove_tree_at(fds[-1], "tmp", info.st_dev)
-    finally:
-        for fd in reversed(fds):
-            os.close(fd)
-
-
-def apply_cleanup(root, manifest):
-    results = []
-    for old in manifest["entries"]:
-        task = root / old["task"]
-        task_workspace(task, root)
-        if old["action"] != "delete":
-            results.append({**old, "action": "preserve"})
-            continue
-        if not os.path.lexists(task / "tmp"):
-            results.append({**old, "action": "deleted", "reason": "already absent"})
-            continue
-        try:
-            fresh = inspect_task(root, task, live_paths(), tracked_paths(root))
-            if fresh["action"] != "delete" or any(fresh.get(k) != old.get(k) for k in ("identity", "ancestors", "path")):
-                results.append({**fresh, "action": "preserve", "reason": "fresh safety/state/path recheck: " + fresh["reason"]})
-                continue
-            remove_candidate(root, task, fresh)
-            results.append({**fresh, "action": "deleted"})
-        except (OSError, ValueError, subprocess.SubprocessError) as exc:
-            results.append({**old, "action": "error", "reason": f"cleanup stopped; inspect residuals: {exc}"})
-    return {"schemaVersion": 1, "workspace": str(root), "entries": results, "counts": counts(results)}
-
-
 def main():
-    parser = argparse.ArgumentParser(prog="pivan-harness task-scratch", description=__doc__)
-    parser.add_argument("command", choices=("path", "preserve", "hygiene", "inventory", "check", "register-exceptions", "cleanup"))
-    parser.add_argument("task", nargs="?")
-    parser.add_argument("--inventory", type=Path)
-    parser.add_argument("--create", action="store_true", help="create root or exclusively classified category for path")
-    parser.add_argument("--category", choices=("evidence", "disposable"), help="finite canonical scratch category (path only)")
-    parser.add_argument("--apply", action="store_true", help="explicitly remove candidates after fresh safety checks")
-    parser.add_argument("--json", action="store_true", help="structured hygiene report")
-    parser.add_argument("--recovery-justification", help="bounded invocation-scoped exact-tree recovery JSON; hygiene only")
+    parser = argparse.ArgumentParser(
+        prog="pivan-harness task-scratch", formatter_class=argparse.RawDescriptionHelpFormatter,
+        description="Resolve a task's scratch folder under <workspace>/tmp/<epic>/<task>/, or report its hygiene.\n\n"
+                    "  pivan-harness task-scratch path \"$PIVAN_TASK_PATH\" --create\n"
+                    "  pivan-harness task-scratch path \"$PIVAN_TASK_PATH\" --category evidence --create\n"
+                    "  pivan-harness task-scratch hygiene \"$PIVAN_TASK_PATH\" [--json]\n\n"
+                    "evidence/ keeps logs, receipts and inspected captures (default 7 days after close);\n"
+                    "disposable/ is rebuildable bulk (default 6 hours). Removal is scheduler-owned.")
+    parser.add_argument("command", choices=("path", "hygiene"),
+                        help="path: print (and with --create make) the folder; hygiene: read-only size/content report")
+    parser.add_argument("task", help="absolute canonical task directory")
+    parser.add_argument("--create", action="store_true", help="path: create the folder (or category) if missing")
+    parser.add_argument("--category", choices=("evidence", "disposable"), help="path: a category subfolder")
+    parser.add_argument("--json", action="store_true", help="hygiene: structured report")
+    parser.add_argument("--recovery-justification", help="hygiene: bounded invocation-scoped exact-tree recovery JSON")
     args = parser.parse_args()
     try:
         selected = os.environ.get("PIVAN_WORKSPACE_ROOT")
         if args.command == "hygiene":
-            if not args.task or args.create or args.apply or args.category or args.inventory:
-                parser.error("hygiene requires one canonical task; no create/apply/category/inventory")
+            if args.create or args.category:
+                parser.error("hygiene is read-only; --create/--category apply to path")
             from task_scratch_hygiene import inspect, render, exit_code
             report = inspect(args.task, selected, recovery_justification=args.recovery_justification)
             print(json.dumps(report, indent=2, ensure_ascii=True) if args.json else render(report))
             return exit_code(report)
         if args.json or args.recovery_justification is not None:
             parser.error("--json and --recovery-justification are hygiene-only")
-        if args.command in ("path", "preserve") and args.task:
-            root = task_workspace(args.task, selected)
-        elif selected:
-            root = Path(selected).absolute()
-        else:
-            raise ValueError("selected workspace is required")
-        if args.command == "path":
-            if not args.task:
-                parser.error("path requires a canonical task path")
-            print(task_scratch_path(args.task, root, create=args.create, category=args.category))
-            return 0
-        if args.command == "preserve":
-            if not args.task or args.category != "disposable" or args.create or args.apply:
-                parser.error("preserve requires a canonical task and --category disposable; no create/apply")
-            from task_scratch_categories import preserve
-            print(preserve(args.task, root))
-            return 0
-        if args.category:
-            parser.error("--category is supported only by path or preserve")
-        if args.command == "check":
-            errors = [error for task in tasks(root) for error in legacy_scratch_diagnostics(task)]
-            for error in errors:
-                print(error, file=sys.stderr)
-            if not errors:
-                print("Root-only task scratch check passed")
-            return bool(errors)
-        if args.command in ("cleanup", "register-exceptions"):
-            if not args.inventory:
-                parser.error("an explicit --inventory file is required")
-            manifest = read_inventory(args.inventory, root)
-            if args.command == "register-exceptions":
-                result = register_exceptions(root, manifest)
-            else:
-                result = apply_cleanup(root, manifest) if args.apply else inventory(root)
-        else:
-            result = inventory(root)
-        print(json.dumps(result, indent=2, ensure_ascii=False))
-        return bool(result.get("counts", {}).get("error"))
-    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
+        root = task_workspace(args.task, selected)
+        print(task_scratch_path(args.task, root, create=args.create, category=args.category))
+        return 0
+    except (OSError, ValueError, KeyError, TypeError) as exc:
         print(f"task-scratch: {exc}", file=sys.stderr)
         return 1
 

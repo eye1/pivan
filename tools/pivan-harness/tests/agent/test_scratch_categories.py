@@ -214,19 +214,6 @@ def test_marker_damaged_between_observation_and_effect_never_shortens_retention(
     assert marker.read_bytes() == b"invalid-marker"
 
 
-@pytest.mark.parametrize("legacy", [False, True])
-def test_retired_preserve_refuses_without_any_write(workspace, legacy):
-    from task_scratch_categories import preserve
-    root, task, _, _, disposable = categories(workspace)
-    if legacy:
-        historical_marker(task, disposable)
-    before = snapshot(root)
-    for _ in range(2):
-        with pytest.raises(ValueError, match="holds are retired.*evidence.*no data was preserved"):
-            preserve(task)
-    assert snapshot(root) == before
-
-
 def test_legacy_read_keywords_and_resolution_are_identical_and_no_write(workspace):
     root, task, _, _, disposable = categories(workspace)
     marker = historical_marker(task, disposable)
@@ -375,8 +362,8 @@ def test_real_source_category_cli_and_retired_preserve_refusal(workspace):
     assert result.stdout.strip() == str(scratch / "disposable")
     before = snapshot(root)
     result = subprocess.run(command + ["preserve", str(task), "--category", "disposable"], capture_output=True, text=True)
-    assert result.returncode != 0
-    assert "holds are retired" in result.stderr and "no data was preserved" in result.stderr
+    # `preserve` was removed in T1743: now an invalid subcommand, still without effects.
+    assert result.returncode != 0 and "invalid choice" in result.stderr
     assert not result.stdout
     assert snapshot(root) == before
     verify(task, "disposable")

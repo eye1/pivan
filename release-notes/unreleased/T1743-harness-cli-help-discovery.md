@@ -119,3 +119,6 @@ release_note_required: true
 - T1743 — The already-retired `pivan-harness task-content` no longer appears in the command catalog; it still answers old callers with the same `artifacts/` pointer and exit code.
   - Technical: response moved into the CLI dispatcher; the standalone script is removed.
   - Risk/Migration: none.
+- T1743 — `pivan-harness task-scratch` now offers only `path` and `hygiene`, with help that explains both and the evidence/disposable categories; the finished legacy-scratch migration subcommands and the retired `preserve` are removed.
+  - Technical: removed `inventory`, `check`, `register-exceptions`, `cleanup [--apply]` and `preserve`; the scheduler's safe-removal helpers in the same script are unchanged; `validate-harness` still reports any task-local `tmp/` and honors an existing exception file. Migration runbook reduced to a completion note.
+  - Risk/Migration: workspaces that never ran the migration must move leftover task-local tmp files by hand.
