@@ -45,7 +45,6 @@ COMMANDS = {
     "task-retention": "agent/rh-task-retention.py",
     "trace": "agent/rh-trace.py",
     "bootstrap": "bootstrap/bootstrap-pivan-machine.sh",
-    "script-tests": "ci/run-script-tests.sh",
     "validate-harness": "ci/validate-harness.sh",
     "dev-process-audit": "hygiene/rh-dev-process-audit.py",
     "worktree-audit": "hygiene/rh-worktree-audit.py",
@@ -88,7 +87,6 @@ HELP_GROUPS = (
     )),
     ("Setup, testing and hygiene", (
         ("bootstrap", "Bootstrap or check a Pivan workstation."),
-        ("script-tests", "Run the portable harness test suite."),
         ("dev-process-audit", "Audit ownership of task-scoped local dev-server processes."),
         ("worktree-audit", "Audit app-owned and legacy task worktrees."),
         ("pi-session-friction-scan", "Scan bounded Pi-session and task-friction evidence."),
@@ -118,6 +116,7 @@ BUILTIN_HELP = {
     "terminal-evidence": ("terminal-evidence", "Retired: optional terminal evidence reports are gone; record evidence in trace/PR."),
     "scan-open-kanban": ("scan-open-kanban", "Retired: the Kanban board shows open-task state."),
     "task-content": ("task-content", "Retired: retained task attachments live in artifacts/<epic>/<task>/."),
+    "script-tests": ("script-tests", "Retired: run pytest from a source checkout (see docs/development-testing.md)."),
     "app": ("app", "Machine-facing JSON interface; see docs/app-operations.md in the source repository."),
     "docs": ("docs", "Retired: reference schemas now live in the bundled rh-task skill directory."),
 }
@@ -127,11 +126,11 @@ ALIASES = {"pr-smoke-assets": "smoke-evidence"}
 NOT_SUGGESTED = {"app", "docs", "run", "reserve-task-id", "task-ready", "task-successor", "index-audit",
                  "validate-harness-core", "task-worktree", "task-merge", "kanban-remote-ci",
                  "kanban-terminal-state", "terminal-evidence", "scan-open-kanban",
-                 "task-content"}
+                 "task-content", "script-tests"}
 # Named commands that work without a workspace; they still receive one when available.
 # `bootstrap` checks a fresh machine before the app has a selection: without one it
 # checks the clone it is run from (its own documented setup-time fallback).
-WORKSPACE_OPTIONAL = frozenset({"bootstrap", "calc-proposal-cost", "script-tests", "task-ci-wait", "task-create-session"})
+WORKSPACE_OPTIONAL = frozenset({"bootstrap", "calc-proposal-cost", "task-ci-wait", "task-create-session"})
 # Built-ins whose own --help is the authoritative command help.
 BUILTINS_WITH_HELP = ("git-record", "git-index-lock")
 
@@ -476,6 +475,10 @@ def main(argv: list[str] | None = None) -> int:
     if command == "run":
         print(f"{CLI_NAME}: run is retired; nothing was executed. Use the named command "
               f"(see: {CLI_NAME} --help).", file=sys.stderr)
+        return 1
+    if command == "script-tests":
+        print(f"{CLI_NAME}: script-tests is retired; nothing was run. Run pytest from a Pivan source checkout "
+              f"(see docs/development-testing.md).", file=sys.stderr)
         return 1
     if command == "task-content":
         return retired_task_content(args, explicit_workspace)

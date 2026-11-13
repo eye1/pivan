@@ -15,7 +15,7 @@ release_note_required: true
   - Technical: problems are missing runtime/task-identity protocol, unsupported Python, no valid workspace, unavailable git/gh, or degraded/unavailable git operation records (a not-yet-created store is fine). `doctor --json` output is unchanged but shares the new exit status; `doctor --help` works.
   - Risk/Migration: scripts that ran `doctor` and expected exit 0 whenever the runtime existed will now see exit 1 on reported problems.
 - T1743 — `pivan-harness` always works in the one workspace your Pivan session uses (or the one selected in the app), no matter which directory you run it from; every `<command> --help` now works anywhere.
-  - Technical: resolution is `PIVAN_WORKSPACE_ROOT`, else the app's saved `workspace.json` selection; the current-directory search is removed and an invalid configured source is refused instead of skipped. `bootstrap`, `calc-proposal-cost`, `script-tests`, `task-ci-wait` and `task-create-session` run without a workspace; help skips workspace, identity validation and admission. `checklist`, `lock`, `script-tests` and `scan-open-kanban` gained real `--help`. `--workspace` remains only as an undocumented override.
+  - Technical: resolution is `PIVAN_WORKSPACE_ROOT`, else the app's saved `workspace.json` selection; the current-directory search is removed and an invalid configured source is refused instead of skipped. `bootstrap`, `calc-proposal-cost`, `task-ci-wait` and `task-create-session` run without a workspace; help skips workspace, identity validation and admission. `checklist` and `lock` gained real `--help`. `--workspace` remains only as an undocumented override.
   - Risk/Migration: terminal use outside a Pivan session now uses the app's selected workspace rather than the directory you are in; with no selection, commands needing a workspace refuse with a clear message (`bootstrap` still checks the current clone for first-time setup).
 - T1743 — `pivan-harness git-record` prints readable indented JSON in a terminal (or with `--pretty`), and its help explains where operation IDs come from.
   - Technical: piped output stays one compact JSON line; other arguments are refused with a pointer to `help git-record`.
@@ -128,3 +128,6 @@ release_note_required: true
 - T1743 — `pivan-harness bootstrap` now finds the installed app in `/Applications` (where the installer puts it) and suggests a plain `open` instead of a workspace environment variable the app no longer uses.
   - Technical: default app path is /Applications/Pivan.app, falling back to ~/Applications for source installs; `--app-path`/`PIVAN_PROD_APP_PATH` still override.
   - Risk/Migration: none.
+- T1743 — `pivan-harness script-tests` is retired; it could no longer collect the suite outside a source checkout. Run pytest from a Pivan source checkout instead.
+  - Technical: the command refuses without effects and its wrapper script is removed.
+  - Risk/Migration: none; nothing invoked it.
