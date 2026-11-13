@@ -22,6 +22,8 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 const root = "src-tauri/harness-prompts";
 const ids = [
   "guided-create-task",
+  "guided-create-image-retention",
+  "guided-create-autostart-handoff",
   "epic-assistant",
   "harness-sync-repair",
   "local-harness-check-repair",
@@ -132,7 +134,8 @@ describe("app-owned prompt corpus", () => {
       ];
       const values = Object.fromEntries(keys.map((key) => [key, "literal {{notASecondPass}}"]));
       const rendered = renderWorkspacePromptTemplate(template, keys, keys, values);
-      expect(rendered).toContain("literal {{notASecondPass}}");
+      if (keys.length) expect(rendered).toContain("literal {{notASecondPass}}");
+      else expect(rendered).toBe(template.content);
       expect(template.content.trim()).not.toBe("");
       expect(Buffer.byteLength(template.content)).toBeLessThanOrEqual(256 * 1024);
     }
@@ -150,7 +153,7 @@ describe("app-owned prompt corpus", () => {
         autostartImplementation: false,
       },
     });
-    expect(invoke).toHaveBeenCalledTimes(1);
+    expect(invoke).toHaveBeenCalledTimes(3);
     expect(invoke).toHaveBeenCalledWith("read_workspace_prompt_template", {
       id: "guided-create-task",
     });
@@ -172,7 +175,7 @@ describe("app-owned prompt corpus", () => {
         byteSize: 68,
       },
     ]);
-    expect(invoke).toHaveBeenCalledTimes(1);
+    expect(invoke).toHaveBeenCalledTimes(3);
     expect(withImages.startsWith(prepared.prompt)).toBe(true);
     expect(withImages).toContain("## Submitted screenshots");
     expect(withImages).not.toContain("## Autostart implementation");
@@ -217,7 +220,7 @@ describe("app-owned prompt corpus", () => {
         },
       ]),
     ).toContain('"sourcePath": "/fixture/image.png"');
-    expect(invoke).toHaveBeenCalledTimes(1);
+    expect(invoke).toHaveBeenCalledTimes(3);
     expect(
       await buildWorkspaceEpicAssistantPrompt({ epic, workspaceRoot: workspace.root }),
     ).toContain(epic.path);

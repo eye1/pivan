@@ -495,30 +495,22 @@ describe("kanbanScheduler", () => {
     const bundled = await renderWorkspaceSingleCardDispatcherPrompt(input);
     const synchronous = renderSingleCardDispatcherPrompt(bundledPrompt("kanban-dispatcher"), input);
     const workerBoundary = (prompt: string) =>
-      prompt.split("\n").find((line) => line.includes("already-started worker"));
+      prompt.split("### Existing worker and operator-directed starts\n")[1]?.split("\n## 2.")[0];
     expect(workerBoundary(bundled)).toBeTruthy();
     expect(workerBoundary(synchronous)).toBe(workerBoundary(bundled));
     for (const prompt of [bundled, synchronous]) {
       const boundary = workerBoundary(prompt)!;
-      expect(boundary).toMatch(/do not run task-ready.*default.*task-start/i);
-      expect(boundary).toMatch(/reauthoriz/i);
-      for (const concept of [
-        "current run contract",
-        "origin-channel-missing",
-        "preserve",
-        "exact session",
-        "current controls",
-        "Stop/Pause",
-        "target/write/worker exclusion",
-        "HITL",
-        "fabricate",
-        "clear claims",
-        "relaunch",
-        "bypass",
-      ])
-        expect(boundary).toContain(concept);
-      expect(prompt).toContain("Only on explicit operator chat naming a target");
-      expect(prompt).toContain("task-start <absolute-target-path> --operator-message latest");
+      expect(boundary).not.toMatch(/{{|}}/);
+      expect(boundary).toContain("`rh-task/SKILL.md` → Unified run contract");
+      expect(boundary).toContain("pivan-harness task-start --help");
+      expect(boundary).toContain("task-start <absolute-target-path> --operator-message latest");
+      expect(boundary).toContain("--approve-chain --operator-message latest");
+      expect(boundary).toContain("--revoke");
+      const owner = readFileSync(
+        "src-tauri/harness-skills/.agents/skills/rh-task/SKILL.md",
+        "utf8",
+      );
+      expect(owner).toContain("## Unified run contract\n");
     }
   });
 

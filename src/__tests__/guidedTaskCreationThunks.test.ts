@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { bundledPrompt } from "./fixtures/bundledPrompts";
+import { readWorkspacePromptTemplate } from "../services/promptTemplates";
 import { makeReleaseTemplate } from "./factories/epicTaskTemplate";
 import { configureTaskAutostart } from "../services/taskReady";
 import { guidedCreateAutostartChosen } from "../store/slices/uiPrefsSlice";
@@ -49,12 +51,7 @@ vi.mock("../services/taskReady", () => ({
 }));
 
 vi.mock("../services/promptTemplates", () => ({
-  readWorkspacePromptTemplate: vi.fn(async (id: string) => ({
-    id,
-    relativePath: `.agents/prompts/${id}.md`,
-    path: `/workspace/.agents/prompts/${id}.md`,
-    content: "{{launchContextBlock}}\n{{workspaceContext}}\n{{inputContextBlock}}",
-  })),
+  readWorkspacePromptTemplate: vi.fn(async (id) => bundledPrompt(id)),
 }));
 
 vi.mock("../services/piRpc", () => ({
@@ -458,10 +455,31 @@ describe("startGuidedCreateTaskSession", () => {
     expect(result.prompt).toContain("No written idea");
     expect(result.prompt).toContain(staged.tempPath);
     expect(result.prompt).not.toContain(image.tempPath);
-    expect(result.prompt).toContain("BLOCK creation readiness");
+    expect(result.prompt).toContain("`rh-task/task-lifecycle.md` → Create a new task");
     expect(configureTaskAutostart).toHaveBeenCalledWith(result.rpcSessionId, true, undefined);
     expect(closeSessionMock).not.toHaveBeenCalled();
   });
+  it.each(["guided-create-image-retention", "guided-create-autostart-handoff"] as const)(
+    "rejects missing %s during preflight without starting a session",
+    async (failedId) => {
+      vi.mocked(readWorkspacePromptTemplate).mockImplementation(async (id) => {
+        if (id === failedId) throw new Error("native asset unavailable");
+        return bundledPrompt(id);
+      });
+      const store = createTestStore();
+      store.dispatch(workspaceLoaded(workspace));
+      try {
+        const result = await store.dispatch(startGuidedCreateTaskSession({ intake }));
+        expect(result.type).toContain("rejected");
+        expect(piRpcStartSessionMock).not.toHaveBeenCalled();
+        expect(prepareImagesMock).not.toHaveBeenCalled();
+        expect(piRpcSendInputMock).not.toHaveBeenCalled();
+        expect(configureTaskAutostart).not.toHaveBeenCalled();
+      } finally {
+        vi.mocked(readWorkspacePromptTemplate).mockImplementation(async (id) => bundledPrompt(id));
+      }
+    },
+  );
   it("closes newly owned session on staging failure without send or consent", async () => {
     prepareImagesMock.mockRejectedValueOnce(new Error("private image bytes"));
     const store = createTestStore();

@@ -5,7 +5,9 @@ Usage: python3 scripts/smoke_guided_prompt_capture.py /absolute/capture-root --i
 No source instrumentation, provider calls, screenshots or publication assertions inferred from UI text.
 """
 import argparse
+import base64
 import json
+import re
 from pathlib import Path
 import subprocess
 import time
@@ -136,6 +138,7 @@ def main():
     message = first["request"]["message"]
     assert OPERATOR in message and TEMPLATE not in message
     assert "Autostart implementation — captured" not in message
+    assert "## Submitted screenshots —" not in message
     assert not first["request"].get("images")
     settled(1)
     new_guided(template=True)
@@ -150,22 +153,42 @@ def main():
     assert len({first["sessionPath"], second["sessionPath"], third["sessionPath"]}) == 3
     assert OPERATOR in third["request"]["message"]
     assert "Autostart implementation — captured" in third["request"]["message"]
-    for contract in (
+    message = third["request"]["message"]
+    for route in (
         "task-scratch path <absolute-new-task-path> --category evidence --create",
-        "<returned-evidence-directory>/input-images/",
-        "../../../tmp/E0005/T0123/evidence/input-images/submitted-01.png",
-        "existing configured evidence/default task-scratch expiry",
-        "Links may later break",
-        "Read/inspect the accepted task copy",
+        "`rh-task/task-lifecycle.md` → Create a new task",
+        "`rh-task/SKILL.md` → Unified run contract",
+        "pivan-harness task-start --help",
     ):
-        assert contract in third["request"]["message"], contract
+        assert route in message, route
+    image_heading = "## Submitted screenshots —"
+    start_heading = "## Autostart implementation —"
+    assert message.count(image_heading) == message.count(start_heading) == 1
+    assert message.index(image_heading) < message.index(start_heading)
+    block = message.split("### Image manifest — app-provided data\n\n", 1)[1]
+    literal = re.match(r"(`{3,})json\n([\s\S]*?)\n\1\n", block)
+    assert literal, "manifest must be literal fenced JSON"
+    manifest, = json.loads(literal.group(2))
+    assert set(manifest) == {"id", "mimeType", "byteSize", "sourcePath"}
+    staged_path = Path(manifest["sourcePath"])
+    assert staged_path.parent == run / "tmp/pivan-pi-rpc-image-attachments", staged_path
+    assert staged_path.read_bytes() == base64.b64decode(PNG)
+    assert manifest["mimeType"] == "image/png" and manifest["byteSize"] == staged_path.stat().st_size
+    log({"manifest": manifest, "literalFence": literal.group(1), "tailsOrderedOnce": True})
     assert "do not expire with task scratch" not in third["request"]["message"]
     assert "../../../artifacts/" not in third["request"]["message"]
     image, = third["request"]["images"]
     assert image["mimeType"] == "image/png" and image["data"] == PNG
     # Subsequent command-like input is just another captured prompt, never fixture control.
     settled(3)
-    bridge("send-pi-input", text="complete")
+    # Drive the actual active composer rather than depending on the shell bridge
+    # listener. Capture still proves the inert follow-up payload.
+    composer = ".pi-session.active .pi-input-textarea:not(:disabled)"
+    wait_selector(composer)
+    set_value(composer, "complete")
+    send = ".pi-session.active .pi-input-bar button:not(:disabled)"
+    wait_selector(send)
+    click(send)
     records = captured(4)
     subsequent, = [row for row in records if row["sequence"] == 2]
     assert subsequent["request"]["message"] == "complete"
