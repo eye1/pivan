@@ -13,7 +13,7 @@ Checklist owns current execution state and actionable checkboxes. Plan owns prob
 | 3   | `## Status:`                 | Required canonical emoji/text; optional task blockers directly below |
 | 4   | Metadata                     | Required `**Epic:**`; creator/timestamp rules below; no stored progress |
 | 5   | `## Goal`                    | Required single plain-Markdown paragraph                             |
-| 6   | `## Phases`                  | Execution phase headings/checkboxes; Proposed stubs have none yet    |
+| 6   | `## Phases`                  | Execution phase headings/checkboxes                                  |
 | 7   | `## Dependencies`            | Optional checkbox list                                               |
 | 8   | `## Outputs`                 | Optional checkbox list of created/modified paths                     |
 | 9   | `## Notes`                   | Optional free-form content; always last, preserved verbatim          |
@@ -32,12 +32,14 @@ Blocked by: E0012/T0001 — waiting for source archive access
 **Created at:** 2026-10-11T07:30:02Z
 ```
 
-- Exactly one `## Status:` heading with one canonical emoji/text: 🟡 Not started / In progress, ✅ Done, 🔴 Blocked, ❌ Cancelled, or 🔵 Proposed (E0001 only).
+- Exactly one `## Status:` heading with one canonical emoji/text: 🟡 Not started / In progress, ✅ Done, 🔴 Blocked or ❌ Cancelled. 🔵 Proposed remains valid only on historical E0001 records; new Proposed publication is retired.
 - One `Blocked by: E000N/TNNNN — <reason>` per task blocker, immediately below status and before metadata.
 - Epic is a required bold-label line. Do not author Progress metadata or bars; legacy fields are tolerated but ignored.
 - Creator comes **only** from workspace `git config user.name`, never OS-user/lock-owner/prose inference. Require nonempty `**Created by:**` while `**Task creation state:** creating`; any present creator line must be nonempty. Finalized historical tasks lacking creator metadata remain valid—no broad backfill.
 - `**Created at:**` is helper-authored canonical RFC3339 UTC (the producer emits `YYYY-MM-DDTHH:MM:SSZ`), required while creation state is `creating`. Any present timestamp must use UTC `Z` and a real calendar date/time; the existing verifier also accepts fractional seconds before `Z`. Preserve creator and timestamp during expansion, retries and recovery. Finalized historical tasks without a timestamp remain valid; do not backfill them.
-- `create-task-stub --status proposed` publishes thin E0001 approval-gated stubs with no implementation phases; publication does not approve or start work.
+- `**Task creation state:** creating` marks a stub still being expanded; creation sets `finalized` only after the full packet is written. Absent on historical tasks.
+- `**Technical specification:** [tech-spec.md](tech-spec.md)` links an applicable spec; omit it when the task has none.
+- `**Closed at:**` (zoned ISO instant) and `**Closure ID:**` (32 hex) are written together by the finalizer directly below the terminal status; never author them by hand. Retention and CI-monitoring eligibility read Closed at; missing, duplicate, malformed or future values keep resources and are reported. Historical terminal tasks without them stay valid.
 
 ## Legacy summary compatibility
 

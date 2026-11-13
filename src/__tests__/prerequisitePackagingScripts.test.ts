@@ -1,5 +1,6 @@
 import {
   copyFileSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -43,7 +44,6 @@ function unifiedInstallerFixture() {
   mkdirSync(resolve(root, "scripts"), { recursive: true });
   mkdirSync(resolve(root, "src-tauri"), { recursive: true });
   mkdirSync(resolve(root, "tools/pivan-harness/runtime"), { recursive: true });
-  mkdirSync(resolve(root, "tools/pivan-harness/references"), { recursive: true });
 
   copyFileSync(unifiedInstallerScript, resolve(root, "scripts/package-unified-installer-pkg.sh"));
   spawnSync("chmod", ["755", resolve(root, "scripts/package-unified-installer-pkg.sh")]);
@@ -71,11 +71,6 @@ function unifiedInstallerFixture() {
     "tools/pivan-harness/managed_tools.py",
     "tools/pivan-harness/app_interface.py",
     "tools/pivan-harness/runtime_context.py",
-    "tools/pivan-harness/reference_docs.py",
-    "tools/pivan-harness/references/checklist-schema.md",
-    "tools/pivan-harness/references/kanban-json-schema.md",
-    "tools/pivan-harness/references/kanban.schema.json",
-    "tools/pivan-harness/references/workspace-hygiene.md",
   ]) {
     copyFileSync(resolve(repoRoot, path), resolve(root, path));
   }
@@ -564,15 +559,7 @@ describe("Pivan prerequisite packaging scripts", () => {
     expect(launcher).not.toContain("/usr/local/share/pivan-harness");
     expect(launcher).not.toContain("/opt/homebrew/bin/python3");
     expect(launcher).not.toContain("command -v python3");
-    for (const module of [
-      "app_interface.py",
-      "runtime_context.py",
-      "reference_docs.py",
-      "references/checklist-schema.md",
-      "references/kanban-json-schema.md",
-      "references/kanban.schema.json",
-      "references/workspace-hygiene.md",
-    ]) {
+    for (const module of ["app_interface.py", "runtime_context.py"]) {
       expect(
         readFileSync(
           resolve(root, "tmp/unified-installer-pkg/payload/Library/Pivan/harness", module),
@@ -582,7 +569,7 @@ describe("Pivan prerequisite packaging scripts", () => {
     }
   });
 
-  it.each(["app_interface.py", "runtime_context.py", "reference_docs.py"])(
+  it.each(["app_interface.py", "runtime_context.py"])(
     "rejects a package missing the shared/app module %s",
     (module) => {
       const root = unifiedInstallerFixture();
@@ -598,22 +585,18 @@ describe("Pivan prerequisite packaging scripts", () => {
     },
   );
 
-  it.each([
-    "checklist-schema.md",
-    "kanban-json-schema.md",
-    "kanban.schema.json",
-    "workspace-hygiene.md",
-  ])("rejects a package missing reference %s", (name) => {
+  it("does not package the retired harness reference payload", () => {
     const root = unifiedInstallerFixture();
-    rmSync(resolve(root, "tools/pivan-harness/references", name));
     const { result } = runUnifiedInstallerFixture(root, [
       "--no-sign",
       "--skip-build",
       "--output-dir",
       resolve(root, "output"),
     ]);
-    expect(result.status).not.toBe(0);
-    expect(`${result.stdout}\n${result.stderr}`).toContain("reference payload is incomplete");
+    expect(result.status, `${result.stdout}\n${result.stderr}`).toBe(0);
+    const harness = resolve(root, "tmp/unified-installer-pkg/payload/Library/Pivan/harness");
+    expect(existsSync(resolve(harness, "reference_docs.py"))).toBe(false);
+    expect(existsSync(resolve(harness, "references"))).toBe(false);
   });
 
   it("preserves seeded selected-workspace state while staging the unified installer payload", () => {

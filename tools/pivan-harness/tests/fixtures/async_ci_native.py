@@ -119,6 +119,8 @@ def environment(root):
     env = {key: value for key, value in os.environ.items() if not key.startswith("PIVAN_") and key not in (
         "BASH_ENV", "ENV", "GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN", "GH_CONFIG_DIR")}
     env["PIVAN_HARNESS_RUNTIME_ROOT"] = str(HARNESS / "runtime")
+    # The CLI never searches the current directory; name the fixture workspace.
+    env["PIVAN_WORKSPACE_ROOT"] = str(root)
     env["PATH"] = str(root / ".test-bin") + os.pathsep + env["PATH"]
     return env
 

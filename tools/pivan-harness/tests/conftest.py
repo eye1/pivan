@@ -65,3 +65,19 @@ def isolate_ambient_pivan_roots(monkeypatch: pytest.MonkeyPatch) -> None:
     for key in PIVAN_ROOT_ENV_KEYS:
         monkeypatch.delenv(key, raising=False)
 
+
+@pytest.fixture(autouse=True)
+def isolate_app_workspace_selection(monkeypatch: pytest.MonkeyPatch, tmp_path_factory) -> None:
+    """The CLI falls back to the app's saved workspace selection under HOME.
+
+    Tests must never reach the operator's real selection; child processes
+    inherit this empty HOME unless a test supplies its own.
+    """
+    home = Path(tmp_path_factory.mktemp("home-without-app-selection"))
+    real = os.environ.get("HOME")
+    if real and (Path(real) / ".gitconfig").is_file():
+        # Keep the developer's global Git config (identity) visible as before;
+        # tests that hide it set their own HOME, which this copy does not affect.
+        (home / ".gitconfig").write_bytes((Path(real) / ".gitconfig").read_bytes())
+    monkeypatch.setenv("HOME", str(home))
+

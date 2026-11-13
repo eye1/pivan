@@ -6,29 +6,20 @@ Task IDs use the strict **T0001–T9999** contract. See [four-digit identity](ta
 
 ## Offline reference documents
 
-Generic Pivan references ship in the harness package, not the workspace scaffold:
-`checklist-schema.md`, `kanban-json-schema.md`, `kanban.schema.json`, and `workspace-hygiene.md`.
+Retired by T1743. The checklist and Kanban schemas ship with the bundled `rh-task`
+skill: [`checklist-schema.md`](../src-tauri/harness-skills/.agents/skills/rh-task/checklist-schema.md),
+[`kanban-json-schema.md`](../src-tauri/harness-skills/.agents/skills/rh-task/kanban-json-schema.md)
+and [`kanban.schema.json`](../src-tauri/harness-skills/.agents/skills/rh-task/kanban.schema.json).
+Agents read them with the read tool next to the advertised `rh-task/SKILL.md`, which
+lists them under Helper refs. `workspace-hygiene.md` was retired: its advice to run
+removal commands conflicted with scheduler-owned worktree disposal; use
+`worktree-audit --help` and `dev-process-audit --help`.
 
-```bash
-pivan-harness docs list
-pivan-harness docs show checklist-schema.md
-pivan-harness docs path kanban.schema.json
-```
-
-`list` prints the four exact filenames; `show` prints UTF-8 content; `path` prints one
-absolute readable path for an agent's read tool. These read-only commands work offline,
-from any directory, without a workspace, source clone, Git or GitHub readiness.
-Only the listed filenames are accepted, never arbitrary paths. Missing/unreadable
-payload and unknown/unsafe names fail on stderr with nonzero status, with no fallback
-to workspace copies. `list` verifies the complete payload before printing.
-
-New scaffolds no longer seed these references or require them for drift checks.
-Existing workspace docs are not automatically deleted: compare each copy with the
-reviewed product baseline and preserve customized, uncertain and unrelated docs.
-Prepare cleanup in a separate workspace PR only after source delivery; hold it until
-an independently authorized runtime upgrade supports all three docs operations for
-all four files and the new scaffold baseline. A staged fixture is not installed-version
-proof. No source merge itself installs, upgrades or restarts the operator app.
+`pivan-harness docs ...` (any arguments) now prints that location on stderr and exits
+1 without reading or changing anything, and is not offered as a typo suggestion.
+`help docs` explains the retirement. Older installed harnesses still serve the
+previous packaged copies until a compatible installer is adopted; workspace copies
+are never touched.
 
 ## Independent application contract
 
@@ -182,26 +173,32 @@ remains registered asynchronous monitoring, not this command's default target.
 
 ## Installed command
 
-`pivan-harness` is the stable command surface. It accepts `--workspace <path>` or discovers the nearest valid workspace from the current directory. The installed launcher uses Pivan's package-owned Python 3.12 entrypoint at `/Library/Pivan/python/bin/python3` and fails with reinstall/repair guidance if that managed runtime is missing or not Python 3.12. It does not search Homebrew, `PATH`, or old system/CLT Python as the normal runtime path. `pivan-harness --version` and `pivan-harness doctor` report the product version, runtime source, selected workspace, and Python/runtime paths.
+`pivan-harness` is the stable command surface. Each session works in exactly one workspace: the Pivan session's `PIVAN_WORKSPACE_ROOT` (always set for Pi processes and Bash calls), otherwise the workspace selected in the app (`workspaceRoot` in the app's `workspace.json`). The current directory is never searched, and a configured but invalid source is refused rather than skipped. Commands that need a workspace fail with `no Pivan workspace: run from a Pivan session (PIVAN_WORKSPACE_ROOT) or select a workspace in the Pivan app` when neither exists. `bootstrap`, `calc-proposal-cost`, `script-tests`, `task-ci-wait` and `task-create-session` run without a workspace (bootstrap then checks its current directory for first-time setup), and every `<command> --help`/`-h` runs without workspace, identity validation or admission. An undocumented `--workspace <path>` override remains for tests, scripts and nested helper calls; it is not part of help (T1743). The installed launcher uses Pivan's package-owned Python 3.12 entrypoint at `/Library/Pivan/python/bin/python3` and fails with reinstall/repair guidance if that managed runtime is missing or not Python 3.12. It does not search Homebrew, `PATH`, or old system/CLT Python as the normal runtime path. `pivan-harness --version` and `pivan-harness doctor` report the product version, runtime source, selected workspace, and Python/runtime paths. Plain `doctor` prints one short line per area (version and source/installed mode, package, Python, workspace, git/gh, git operation records) followed by a `Problems:` list with a suggested fix, or `No problems found.`. It exits 1 when any problem is listed: missing runtime or task-identity protocol, unsupported Python, no valid workspace, an unavailable git/gh tool, or git operation records that are neither available nor simply not created yet. `doctor --json` prints the unchanged full report with the same exit status. `doctor --help`/`-h` and `help doctor` need no workspace; other options are refused (T1743).
 
 New Pivan LLM working sessions inspect `pivan-harness --help` once before choosing
 operational commands; subsequent command-specific help is conditional on need.
 Top-level help groups named commands by purpose, with short summaries rather than
 implementation paths. No arguments, `-h`, `--help` and `help` show the same catalog
 without workspace discovery, operational dispatch or a runnable runtime tree.
-Use `pivan-harness <command> --help` for named operational commands. Built-in `docs`,
-`doctor` and version/help entry points are listed separately; `app` is the
+Use `pivan-harness <command> --help` (or `pivan-harness help <command>`) for one
+command. `help <command>` prints a short usage for `help`, `version`, `doctor`,
+`run` and `app` without a workspace; for other commands it is exactly
+`<command> --help`, which keeps that command's normal workspace resolution and
+admission. An unknown command exits 1 with up to three close-match suggestions
+and a pointer to `--help`, not the full catalog. Built-in `doctor` and
+version/help entry points are listed separately; the retired `docs` built-in is not
+listed; `app` is the
 [machine-facing JSON interface](app-operations.md), not an `app --help` workflow.
 `run` remains a low-level compatibility entry point. Help is static presentation:
 it does not change dispatch, command arguments, safety admission or authority.
 Technical script mappings remain in the source `cli.py` dispatch map and the
-[operational file manifest](#operational-file-manifest-26-commands) below.
+[operational file manifest](#operational-file-manifest) below.
 See [session boundaries and adoption limits](bundled-harness-skills.md#initial-cli-orientation).
 
 `validate-harness --help` / `-h` and `validate-harness-core --help` / `-h` return
 command-specific usage without validation, Git scope discovery, repair or generated
-writes. Help wins even when mixed with operational flags in either order. Named
-commands retain normal workspace resolution and identity/resource admission;
+writes. Help wins even when mixed with operational flags in either order. Real (non-help)
+commands retain workspace resolution and identity/resource admission;
 direct runtime entry points also support help (the shell entry handles it before
 changing directory).
 
@@ -218,7 +215,7 @@ are unchanged. Source delivery does not update an installed runtime.
 Examples:
 
 ```bash
-pivan-harness --workspace /path/to/pivan-workspace lock epics/E0007-task/T0001-task/.lock
+pivan-harness lock epics/E0007-task/T0001-task/.lock
 pivan-harness checklist verify epics/E0007-task/T0001-task/checklist.md
 pivan-harness checklist list epics/E0007-task/T0001-task/checklist.md
 pivan-harness checklist check epics/E0007-task/T0001-task/checklist.md 2/2 2/3
@@ -268,7 +265,7 @@ validation, severity changes, or historical task repair.
 
 `task-source-setup --repo-path <absolute-primary>` requires an explicit nonempty `--repo <name>`. The name remains the alias/metadata identity; the path overrides the default application clone and is passed as one argument to the canonical `task-worktree` helper. This works without catalog inference, including a selected-workspace primary with no application clone or a same-named decoy clone. Empty/relative paths and missing names fail; missing/non-Git or unsafe primaries retain the worktree helper's refusal diagnostics, with no fallback to another clone. Existing aliases are not repointed. Calls without the flag retain existing catalog/name-only behavior and worktree safeguards. Source delivery does not update installed helpers; older installations may reject the option until separately authorized compatible adoption.
 
-The `run <runtime-relative-path>` compatibility surface exposes every migrated operation while named aliases provide the normal operator/skill path. Child exit codes and stdout/stderr are passed through unchanged. The CLI exports `PIVAN_WORKSPACE_ROOT`, `PIVAN_WORKSPACE_ROOT`, `PIVAN_HARNESS_RUNTIME_ROOT`, and `PIVAN_HARNESS_PYTHON` for bundled helpers so nested Python helpers reuse the selected interpreter instead of falling back to ambient `python3`.
+The `run <runtime-relative-path>` compatibility surface exposes every migrated operation while named aliases provide the normal operator/skill path. Child exit codes and stdout/stderr are passed through unchanged. The CLI exports `PIVAN_WORKSPACE_ROOT`, `PIVAN_HARNESS_RUNTIME_ROOT`, `PIVAN_HARNESS_PACKAGE_ROOT`, `PIVAN_HARNESS_VERSION`, and `PIVAN_HARNESS_PYTHON` for bundled helpers so nested Python helpers reuse the selected interpreter instead of falling back to ambient `python3`.
 
 `checklist verify` accepts an explicit readable UTF-8 checklist **file**, not a task directory. Directory errors suggest `<task>/checklist.md` without selecting or reading it automatically. Missing, non-regular, unreadable, and invalid UTF-8 inputs exit nonzero with corrective diagnostics; verification never writes files and schema violations retain their existing exit status.
 
@@ -785,8 +782,8 @@ Adapter-routed nested children receive distinct IDs and optional parent referenc
 Use the installed read-only single-ID route:
 
 ```bash
-pivan-harness --workspace /exact/selected/workspace git-record <32-hex-operation-id>
-pivan-harness --workspace /exact/selected/workspace doctor --json
+pivan-harness git-record <32-hex-operation-id>
+pivan-harness doctor --json
 ```
 
 `git-record` returns JSON `{availability: "available", store, record, observation}` and exit 0.
@@ -1234,7 +1231,7 @@ Intake/Ready defaults, null scheduler/owner and the creating distribution's opti
 `createdWithPivanVersion`. It is enrolled with the task directory before publication;
 planning-cost enrichment and exact publication retries/reconciliation preserve it.
 No implementation version is inferred at creation. See
-[Pivan version provenance](../tools/pivan-harness/references/kanban-json-schema.md#pivan-version-provenance-t1502)
+[Pivan version provenance](../src-tauri/harness-skills/.agents/skills/rh-task/kanban-json-schema.md#pivan-version-provenance-t1502)
 for deterministic version sources, Unknown and first confirmed implementation capture.
 
 Ordinary publication retains helper-owned creator/UTC timestamp/navigation,
@@ -1550,9 +1547,9 @@ extensions/keywords are not authorization. Source/scripts/config/workflows and
 policy/safety/visibility decisions keep their task/PR and independent safety gates.
 
 ```bash
-pivan-harness --workspace /exact/selected/workspace workspace-publish --message "Approved reference maintenance" --path epics/E0005-example/content/reference.md --path epics/E0005-example/content/.gitkeep
-pivan-harness --workspace /exact/selected/workspace workspace-publish --observe <full-original-sha>
-pivan-harness --workspace /exact/selected/workspace workspace-publish --resume <full-original-sha> --path epics/E0005-example/content/reference.md --path epics/E0005-example/content/.gitkeep
+pivan-harness workspace-publish --message "Approved reference maintenance" --path epics/E0005-example/content/reference.md --path epics/E0005-example/content/.gitkeep
+pivan-harness workspace-publish --observe <full-original-sha>
+pivan-harness workspace-publish --resume <full-original-sha> --path epics/E0005-example/content/reference.md --path epics/E0005-example/content/.gitkeep
 ```
 
 Repeat `--path` for concrete literal files, never directories/globs; use
@@ -1734,36 +1731,51 @@ independent successor consent, checked-merge controls and resource fences remain
 See [participant compatibility, retirement and rollback](terminal-evidence.md#attributed-completion-t1229).
 Optional reporting APIs above retain their wire behavior, never lifecycle authority.
 
-## Operational file manifest (26 commands)
+## Operational file manifest
+
+`cli.py::COMMANDS` is the dispatch truth; this table maps each named command to its runtime path and any former workspace script.
 
 | Previous workspace path                        | Pivan runtime path                                                         | Named command              |
 | ---------------------------------------------- | -------------------------------------------------------------------------- | -------------------------- |
+| `scripts/bootstrap/bootstrap-pivan-machine.sh` | `runtime/bootstrap/bootstrap-pivan-machine.sh`                             | `bootstrap`                |
 | `scripts/agent/rh-calc-proposal-cost.py`       | `runtime/agent/rh-calc-proposal-cost.py`                                   | `calc-proposal-cost`       |
 | `scripts/agent/rh-checklist.py`                | `runtime/agent/rh-checklist.py`                                            | `checklist`                |
 | New canonical epic creation helper             | `runtime/agent/rh-create-epic.py`                                          | `create-epic`              |
 | `scripts/agent/rh-create-task-stub.py`         | `runtime/agent/rh-create-task-stub.py`                                     | `create-task-stub`         |
+| `scripts/hygiene/rh-dev-process-audit.py`      | `runtime/hygiene/rh-dev-process-audit.py`                                  | `dev-process-audit`        |
 | `scripts/agent/rh-index-audit.py`              | `runtime/agent/rh-index-audit.py`                                          | `index-audit`              |
 | Schema-v1 Kanban validation                    | `runtime/agent/rh-kanban-json-validate.py`                                 | `kanban-json-validate`     |
-| Source `scripts/kanban_session_transition.py`  | `runtime/agent/kanban_transition.py`                                       | `kanban-transition`        |
-| Source `scripts/pr_smoke_assets.sh`            | `runtime/agent/rh-pr-smoke-assets.py` + `runtime/agent/pr-smoke-assets.sh` | `pr-smoke-assets`          |
+| Pivan-native command                           | `runtime/agent/kanban_pr_disposition.py`                                   | `kanban-pr-disposition`    |
+| Pivan-native command                           | `runtime/agent/rh-kanban-remote-ci.py`                                     | `kanban-remote-ci`         |
 | `scripts/agent/rh-kanban-terminal-state.py`    | `runtime/agent/rh-kanban-terminal-state.py`                                | `kanban-terminal-state`    |
+| Source `scripts/kanban_session_transition.py`  | `runtime/agent/kanban_transition.py`                                       | `kanban-transition`        |
 | `scripts/agent/rh-lock.py`                     | `runtime/agent/rh-lock.py`                                                 | `lock`                     |
 | `scripts/agent/rh-pi-session-friction-scan.py` | `runtime/agent/rh-pi-session-friction-scan.py`                             | `pi-session-friction-scan` |
 | `scripts/agent/rh-plan-checklist-lint.py`      | `runtime/agent/rh-plan-checklist-lint.py`                                  | `plan-checklist-lint`      |
+| Source `scripts/pr_smoke_assets.sh`            | `runtime/agent/rh-pr-smoke-assets.py` + `runtime/agent/pr-smoke-assets.sh` | `pr-smoke-assets`          |
 | `scripts/agent/rh-reserve-task-id.py`          | `runtime/agent/rh-reserve-task-id.py`                                      | `reserve-task-id`          |
+| `scripts/ci/scan-open-kanban.sh`               | `runtime/ci/scan-open-kanban.sh`                                           | `scan-open-kanban`         |
+| `scripts/ci/run-script-tests.sh`               | `runtime/ci/run-script-tests.sh`                                           | `script-tests`             |
 | `scripts/agent/rh-sync-progress.py`            | `runtime/agent/rh-sync-progress.py`                                        | `sync-progress`            |
+| Pivan-native command                           | `runtime/agent/rh-task-ci-wait.py`                                         | `task-ci-wait`             |
+| Pivan-native command                           | `runtime/agent/rh-task-content.py`                                         | `task-content`             |
+| Pivan-native command                           | `runtime/agent/rh-task-create-session.py`                                  | `task-create-session`      |
 | `scripts/agent/rh-task-finalize.py`            | `runtime/agent/rh-task-finalize.py`                                        | `task-finalize`            |
+| Pivan-native command                           | `runtime/agent/rh-task-merge.py`                                           | `task-merge`               |
+| Pivan-native command                           | `runtime/agent/rh-task-pr-merge.py`                                        | `task-pr-merge`            |
 | `scripts/agent/rh-task-pr.sh`                  | `runtime/agent/rh-task-pr.sh`                                              | `task-pr`                  |
-| Explicit approved workspace maintenance        | `runtime/agent/rh-workspace-publish.py` + `runtime/agent/workspace_mutation.py` | `workspace-publish`       |
+| Pivan-native command                           | `runtime/agent/rh-task-ready.py`                                           | `task-ready`               |
+| Pivan-native command                           | `runtime/agent/rh-task-retention.py`                                       | `task-retention`           |
+| Pivan-native command                           | `runtime/agent/rh-task-scratch.py`                                         | `task-scratch`             |
 | New task source setup helper                   | `runtime/agent/rh-task-source-setup.py`                                    | `task-source-setup`        |
+| Pivan-native command                           | `runtime/agent/rh-task-start.py`                                           | `task-start`               |
+| Pivan-native command                           | `runtime/agent/rh-task-successor.py`                                       | `task-successor`           |
 | Repo-specific/manual worktree creation         | `runtime/agent/rh-task-worktree.sh` + `runtime/worktree_paths.py`          | `task-worktree`            |
+| Pivan-native command                           | `runtime/agent/rh-terminal-evidence.py`                                    | `terminal-evidence`        |
 | Manual trace entry composition                 | `runtime/agent/rh-trace.py`                                                | `trace`                    |
 | `scripts/agent/rh-validate-harness.py`         | `runtime/agent/rh-validate-harness.py`                                     | `validate-harness-core`    |
-| `scripts/bootstrap/bootstrap-pivan-machine.sh` | `runtime/bootstrap/bootstrap-pivan-machine.sh`                             | `bootstrap`                |
-| `scripts/ci/run-script-tests.sh`               | `runtime/ci/run-script-tests.sh`                                           | `script-tests`             |
-| `scripts/ci/scan-open-kanban.sh`               | `runtime/ci/scan-open-kanban.sh`                                           | `scan-open-kanban`         |
 | `scripts/ci/validate-harness.sh`               | `runtime/ci/validate-harness.sh`                                           | `validate-harness`         |
-| `scripts/hygiene/rh-dev-process-audit.py`      | `runtime/hygiene/rh-dev-process-audit.py`                                  | `dev-process-audit`        |
+| Explicit approved workspace maintenance        | `runtime/agent/rh-workspace-publish.py` + `runtime/agent/workspace_mutation.py` | `workspace-publish`       |
 | `scripts/hygiene/rh-worktree-audit.py`         | `runtime/hygiene/rh-worktree-audit.py`                                     | `worktree-audit`           |
 
 ## Test and fixture manifest (25 files)

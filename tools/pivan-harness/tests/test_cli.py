@@ -122,8 +122,9 @@ def test_version_and_doctor_report_runtime(tmp_path: Path):
     ws = workspace(tmp_path / "workspace")
     result = run("--workspace", str(ws), "doctor", "--json")
 
-    assert result.returncode == 0, result.stderr
     report = json.loads(result.stdout)
+    # Host git/gh/recording state varies; the exit status must match the reported problems.
+    assert result.returncode == (1 if load_cli().doctor_problems(report) else 0), result.stderr
     assert report["runtimeAvailable"] is True
     assert report["workspace"] == str(ws)
     assert report["version"] != "unknown"
@@ -132,14 +133,163 @@ def test_version_and_doctor_report_runtime(tmp_path: Path):
     assert report["pythonSupported"] is True
 
 
-def test_cwd_workspace_discovery_and_dispatch_exit_code(tmp_path: Path):
+def load_cli():
+    spec = importlib.util.spec_from_file_location("pivan_cli_under_test", CLI)
+    module = importlib.util.module_from_spec(spec)
+    sys.path.insert(0, str(PACKAGE))
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        sys.path.remove(str(PACKAGE))
+    return module
+
+
+def healthy_report(**changes):
+    report = {
+        "cli": "pivan-harness", "version": "1.2.3", "sourceMode": False,
+        "packageRoot": "/pkg", "runtimeRoot": "/pkg/runtime", "runtimeAvailable": True,
+        "taskIdDigits": 4, "taskIdProtocolAvailable": True,
+        "workspace": "/ws", "workspaceValid": True,
+        "python": "/py", "pythonVersion": "3.12.1", "pythonMinimum": "3.9", "pythonSupported": True,
+        "gitTools": {"git": {"tool": "git", "minimum": "2.55.0", "path": "/g", "version": "2.55.0",
+                             "origin": "managed", "reason": "", "repair": "x"}},
+        "gitOperationRecords": {"availability": "available", "store": "/ws/store"},
+    }
+    report.update(changes)
+    return report
+
+
+@pytest.mark.parametrize("changes, expected", [
+    ({}, None),
+    ({"gitOperationRecords": {"availability": "unavailable", "category": "storage-missing", "reason": "store-unavailable"}}, None),
+    ({"runtimeAvailable": False}, "runtime missing"),
+    ({"pythonSupported": False}, "below 3.9"),
+    ({"taskIdProtocolAvailable": False}, "task identity protocol"),
+    ({"workspace": None, "workspaceValid": False,
+      "gitOperationRecords": {"availability": "unavailable", "reason": "workspace-unavailable"}}, "no valid workspace"),
+    ({"gitTools": {"gh": {"error": "gh 2.10 is below 2.98.0"}}}, "gh: gh 2.10 is below"),
+    ({"gitOperationRecords": {"availability": "degraded", "reason": "recording-failed",
+                              "recovery": "Inspect store access."}}, "degraded (recording-failed): Inspect store access."),
+])
+def test_doctor_lists_actionable_problems_only(changes, expected):
+    cli = load_cli()
+    report = healthy_report(**changes)
+    problems = cli.doctor_problems(report)
+    text = cli.format_doctor(report, problems)
+    lines = text.splitlines()
+    assert lines[0] == "pivan-harness 1.2.3 (installed)"
+    assert all(len(line) <= 160 for line in lines if not line.startswith("  - "))
+    assert "{" not in text
+    if expected is None:
+        assert problems == [] and lines[-1] == "No problems found."
+    else:
+        assert len(problems) == 1 and expected in problems[0]
+        assert "Problems:" in lines and lines[-1] == f"  - {problems[0]}"
+
+
+def test_doctor_help_and_strict_arguments_need_no_workspace(tmp_path: Path):
+    env = dict(os.environ, PIVAN_WORKSPACE_ROOT=str(tmp_path / "absent"))
+    for args in (["doctor", "--help"], ["doctor", "-h"], ["help", "doctor"]):
+        result = run(*args, cwd=tmp_path, env=env)
+        assert result.returncode == 0 and result.stdout.startswith("Usage: pivan-harness ") and "exits 1" in result.stdout
+    bad = run("doctor", "--verbose", cwd=tmp_path, env=env)
+    assert bad.returncode == 1 and "help doctor" in bad.stderr and not bad.stdout
+    plain = run("doctor", cwd=tmp_path, env=env)
+    assert plain.returncode == 1 and "no valid workspace found" in plain.stdout
+    assert not list(tmp_path.iterdir())
+
+
+def select_in_app(home: Path, root: Path | str) -> None:
+    state = home / "Library/Application Support/com.pivan.app/workspace.json"
+    state.parent.mkdir(parents=True, exist_ok=True)
+    state.write_text(json.dumps({"workspaceRoot": str(root)}))
+
+
+def test_current_directory_never_selects_a_workspace(tmp_path: Path):
     ws = workspace(tmp_path / "workspace")
     nested = ws / "epics" / "E0001-test"
     nested.mkdir()
-    result = run("checklist", "verify", "missing.md", cwd=nested)
-
+    env = dict(os.environ, HOME=str(tmp_path / "home"))
+    env.pop("PIVAN_WORKSPACE_ROOT", None)
+    result = run("checklist", "verify", "missing.md", cwd=nested, env=env)
     assert result.returncode == 1
-    assert "missing.md" in result.stderr
+    assert "no Pivan workspace" in result.stderr and "select a workspace in the Pivan app" in result.stderr
+    assert "--workspace" not in result.stderr
+
+
+def test_session_workspace_wins_then_app_selection(tmp_path: Path):
+    session, selected = workspace(tmp_path / "session ws"), workspace(tmp_path / "selected ws")
+    home = tmp_path / "home"
+    select_in_app(home, selected)
+    env = dict(os.environ, HOME=str(home), PIVAN_WORKSPACE_ROOT=str(session))
+    report = json.loads(run("doctor", "--json", cwd=tmp_path, env=env).stdout)
+    assert report["workspace"] == str(session.resolve())
+    env.pop("PIVAN_WORKSPACE_ROOT")
+    report = json.loads(run("doctor", "--json", cwd=tmp_path, env=env).stdout)
+    assert report["workspace"] == str(selected.resolve())
+    # A dispatched command runs against the selection and receives it explicitly.
+    result = run("checklist", "verify", "missing.md", cwd=tmp_path, env=env)
+    assert result.returncode == 1 and "missing.md" in result.stderr
+
+
+@pytest.mark.parametrize("source", ["env", "app"])
+def test_invalid_selected_workspace_is_refused_not_skipped(tmp_path: Path, source: str):
+    good = workspace(tmp_path / "good")
+    home = tmp_path / "home"
+    env = dict(os.environ, HOME=str(home))
+    env.pop("PIVAN_WORKSPACE_ROOT", None)
+    if source == "env":
+        select_in_app(home, good)
+        env["PIVAN_WORKSPACE_ROOT"] = str(tmp_path / "not a workspace")
+        label = "PIVAN_WORKSPACE_ROOT"
+    else:
+        select_in_app(home, tmp_path / "gone")
+        label = "app selection"
+    result = run("checklist", "verify", "x.md", cwd=good, env=env)
+    assert result.returncode == 1 and f"{label} is not a valid Pivan workspace" in result.stderr
+
+
+def test_malformed_app_selection_is_treated_as_absent(tmp_path: Path):
+    home = tmp_path / "home"
+    state = home / "Library/Application Support/com.pivan.app/workspace.json"
+    state.parent.mkdir(parents=True)
+    env = dict(os.environ, HOME=str(home))
+    env.pop("PIVAN_WORKSPACE_ROOT", None)
+    for content in ("not json", "[]", '{"workspaceRoot": ""}', '{"workspaceRoot": 3}'):
+        state.write_text(content)
+        result = run("checklist", "verify", "x.md", cwd=tmp_path, env=env)
+        assert result.returncode == 1 and "no Pivan workspace" in result.stderr, content
+
+
+def test_every_named_command_help_needs_no_workspace_and_writes_nothing(tmp_path: Path):
+    commands, _ = help_catalog()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    env = dict(os.environ, HOME=str(tmp_path / "home"), PYTHONDONTWRITEBYTECODE="1")
+    env.pop("PIVAN_WORKSPACE_ROOT", None)
+    for name in sorted(commands):
+        result = run(name, "--help", cwd=outside, env=env)
+        assert result.returncode == 0, (name, result.stderr)
+        assert "usage" in (result.stdout + result.stderr).lower(), name
+        assert "no Pivan workspace" not in result.stderr, name
+    assert not list(outside.iterdir()) and not (tmp_path / "home").exists()
+
+
+def test_workspace_optional_commands_run_without_workspace(tmp_path: Path):
+    env = dict(os.environ, HOME=str(tmp_path / "home"))
+    env.pop("PIVAN_WORKSPACE_ROOT", None)
+    example = PACKAGE / "tests/fixtures/rh-calc-proposal-cost-example.json"
+    result = subprocess.run([sys.executable, str(CLI), "calc-proposal-cost", "--stdin"], input=example.read_text(),
+                            cwd=tmp_path, env=env, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    assert "no Pivan workspace" not in result.stderr
+
+
+def test_workspace_override_is_hidden_from_help(tmp_path: Path):
+    env = dict(os.environ, HOME=str(tmp_path / "home"))
+    texts = [run("--help", cwd=tmp_path, env=env).stdout]
+    texts += [run("help", name, cwd=tmp_path, env=env).stdout for name in ("doctor", "run", "git-record")]
+    assert all("--workspace" not in text for text in texts)
 
 
 def test_checklist_item_operations_route_through_source_and_copied_package(tmp_path: Path):
@@ -515,6 +665,14 @@ def test_help_metadata_covers_dispatch_catalog_once_with_purpose_summaries():
             assert summary != name and summary != commands[name]
 
 
+def test_cli_doc_manifest_lists_every_dispatched_command():
+    commands, _ = help_catalog()
+    doc = (PACKAGE.parents[1] / "docs" / "pivan-harness-cli.md").read_text()
+    manifest = doc.split("## Operational file manifest\n", 1)[1].split("\n## ", 1)[0]
+    rows = dict(re.findall(r"\| `runtime/([^`]+)`[^|]*\| `([a-z-]+)`\s*\|", manifest))
+    assert {name: path for path, name in rows.items()} == commands
+
+
 def test_task_ready_public_help_distinguishes_creator_handoff_from_verification(tmp_path):
     catalog = run("--help", cwd=tmp_path)
     assert catalog.returncode == 0
@@ -564,8 +722,8 @@ def test_top_level_help_needs_no_workspace_or_operational_helpers(tmp_path: Path
             for line in output.splitlines() if re.match(r"^  [a-z][a-z-]*\s{2,}", line)]
     operational_rows = [(name, summary) for name, summary in rows if name in commands]
     assert operational_rows == [(name, summary) for _, entries in groups for name, summary in entries]
-    assert {name for name, _ in rows} == set(commands) | {"docs", "doctor", "app", "run", "git-index-lock"}
-    for builtin in ("help, -h, --help", "version, -V, --version", "docs", "doctor", "app", "run"):
+    assert {name for name, _ in rows} == set(commands) | {"doctor", "app", "run", "git-index-lock"}
+    for builtin in ("help, -h, --help", "version, -V, --version", "doctor", "app", "run"):
         assert builtin in output
     assert "Machine-facing JSON" in output
     assert "Low-level compatibility" in output
@@ -580,8 +738,52 @@ def test_top_level_help_needs_no_workspace_or_operational_helpers(tmp_path: Path
     assert unknown.returncode == 1
     assert unknown.stdout == ""
     assert "unknown command: not-a-command" in unknown.stderr
-    assert output.strip() in unknown.stderr
+    # A typo gets a short pointer, not the whole catalog again.
+    assert "pivan-harness --help" in unknown.stderr
+    assert "Task and epic lifecycle:" not in unknown.stderr
     assert not list(outside.iterdir())
+    # Built-in and catalog label columns line up.
+    starts = {line.index(summary) for line in output.splitlines()
+              for summary in ("Show this catalog", "Print the harness version", "Report harness, runtime")
+              if summary in line}
+    assert len(starts) == 1
+
+
+def test_unknown_command_suggests_close_matches_without_catalog(tmp_path: Path):
+    env = dict(os.environ, PIVAN_WORKSPACE_ROOT=str(tmp_path / "absent"))
+    result = run("task-pr-merj", cwd=tmp_path, env=env)
+    assert result.returncode == 1 and result.stdout == ""
+    lines = result.stderr.splitlines()
+    assert lines[0] == "pivan-harness: unknown command: task-pr-merj"
+    assert lines[1].startswith("Did you mean: task-pr-merge")
+    assert len(lines) == 3
+    unrelated = run("zzzz", cwd=tmp_path, env=env)
+    assert unrelated.returncode == 1 and "Did you mean" not in unrelated.stderr
+    # The machine JSON interface is never offered as an operator typo fix.
+    assert not re.search(r"Did you mean:.*\bapp\b", run("ap", cwd=tmp_path, env=env).stderr)
+
+
+@pytest.mark.parametrize("target", ["help", "version", "doctor", "run", "app"])
+def test_help_for_builtins_needs_no_workspace(tmp_path: Path, target: str):
+    env = dict(os.environ, PIVAN_WORKSPACE_ROOT=str(tmp_path / "absent"))
+    result = run("help", target, cwd=tmp_path, env=env)
+    assert result.returncode == 0 and not result.stderr
+    assert result.stdout.startswith("Usage: pivan-harness ")
+    assert "Task and epic lifecycle:" not in result.stdout
+    assert not list(tmp_path.iterdir())
+
+
+def test_help_for_command_delegates_to_its_own_help(tmp_path: Path):
+    ws = workspace(tmp_path / "work space")
+    before = {p: p.read_bytes() for p in ws.rglob("*") if p.is_file()}
+    for target in ("git-index-lock", "trace"):
+        via_help = run("--workspace", str(ws), "help", target, cwd=tmp_path)
+        direct = run("--workspace", str(ws), target, "--help", cwd=tmp_path)
+        assert via_help.returncode == direct.returncode == 0, via_help.stderr
+        assert via_help.stdout == direct.stdout and "usage:" in via_help.stdout
+    unknown = run("--workspace", str(ws), "help", "trcae", cwd=tmp_path)
+    assert unknown.returncode == 1 and "Did you mean: trace" in unknown.stderr
+    assert {p: p.read_bytes() for p in ws.rglob("*") if p.is_file()} == before
 
 
 @pytest.mark.parametrize("alias", ["-V", "--version", "version"])

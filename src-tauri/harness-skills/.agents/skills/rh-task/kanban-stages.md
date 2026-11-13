@@ -37,7 +37,7 @@ transition tokens intact; do not migrate historical tasks.
 
 ## Persist deliberately
 
-Read the current checklist, spec, latest trace and saved controls (ownership, Stop/Pause) first. Keep the current stage, state and next action in `kanban.json` using `pivan-harness kanban-transition`; trace may record history. Do not duplicate operational state in checklist Notes.
+Read the current checklist, spec, latest trace and saved controls (ownership, Stop/Pause) first. Keep the current stage, state and next action in `kanban.json` ([fields](kanban-json-schema.md)) using `pivan-harness kanban-transition`; trace may record history. Do not duplicate operational state in checklist Notes.
 
 - **Stage moves:** `--phase implementation` (`Coding`), `--phase validation` (`QA`), `--phase delivery` (`Review/PR`), each with `--next-action` and `--evidence`. The old `coding`, `qa` and `review-pr` names still work. Never write `Validation` or `Delivery` as JSON lane values.
 - **Operational states** `blocked`, `needs-operator`, `ci-failed`, `validation-failed`, `runner-merge-pending` and pre-close `done` keep the current stage. `--phase done` is not lifecycle finalization.

@@ -65,10 +65,8 @@ def verify_payload(expanded: Path, version: str, scripts_root: Path) -> Path:
     resource(app, "Contents/MacOS/Pivan", executable=True)
     require(resource(payload, "Library/Pivan/harness/VERSION").read_text().strip() == version,
             "payload harness VERSION mismatch")
-    for name in ("cli.py", "app_interface.py", "runtime_context.py", "reference_docs.py", "git_index_lock.py",
-                 "runtime/repository_paths.py", "runtime/worktree_paths.py",
-                 "references/checklist-schema.md", "references/kanban-json-schema.md",
-                 "references/kanban.schema.json", "references/workspace-hygiene.md"):
+    for name in ("cli.py", "app_interface.py", "runtime_context.py", "git_index_lock.py",
+                 "runtime/repository_paths.py", "runtime/worktree_paths.py"):
         resource(payload, f"Library/Pivan/harness/{name}", executable=name == "cli.py")
     launcher = resource(payload, "usr/local/bin/pivan-harness", executable=True).read_text()
     for marker in ("PIVAN-HARNESS-LAUNCHER", "/Library/Pivan/python/bin/python3",

@@ -27,7 +27,8 @@ usage() {
 Usage: pivan-harness bootstrap [options]
 
 Default: operator profile (lightweight)
-  - checks the pivan-workspace harness workspace
+  - checks the selected Pivan workspace, or the clone it is run from when the
+    app has no selection yet (first-time setup)
   - checks Git, pi, optional gh, and the installed Pivan.app path
   - does NOT require the pivan source repo, Node/npm, Rust/Cargo, Tauri,
     or Xcode build tooling

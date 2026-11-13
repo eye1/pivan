@@ -32,10 +32,8 @@ def package(tmp_path, monkeypatch):
         "CFBundleVersion": "1.2.3", "CFBundleShortVersionString": "1.2.3", "CFBundleExecutable": "Pivan"}))
     put(app / "Contents/MacOS/Pivan", mode=0o755)
     harness = payload / "Library/Pivan/harness"
-    for name in ("cli.py", "app_interface.py", "runtime_context.py", "reference_docs.py", "git_index_lock.py",
-                 "runtime/repository_paths.py", "runtime/worktree_paths.py",
-                 "references/checklist-schema.md", "references/kanban-json-schema.md",
-                 "references/kanban.schema.json", "references/workspace-hygiene.md"):
+    for name in ("cli.py", "app_interface.py", "runtime_context.py", "git_index_lock.py",
+                 "runtime/repository_paths.py", "runtime/worktree_paths.py"):
         put(harness / name, mode=0o755 if name == "cli.py" else 0o644)
     put(harness / "VERSION", b"1.2.3\n")
     put(payload / "usr/local/bin/pivan-harness",
@@ -112,7 +110,6 @@ def test_positive_artifact_and_structural_xml_version(package):
     "Payload/Applications/Pivan.app/Contents/MacOS/Pivan",
     "Payload/Library/Pivan/harness/cli.py",
     "Payload/Library/Pivan/harness/runtime/repository_paths.py",
-    "Payload/Library/Pivan/harness/references/checklist-schema.md",
     "Payload/Library/Pivan/prerequisites/pivan_prereq_setup.sh",
     "Payload/usr/local/bin/pivan-harness",
     "Payload/Applications/Pivan.app/Contents/Resources/bundled-pi-cli/node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js",

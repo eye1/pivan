@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """
-Deterministic task lock management — backs the lock workflow documented in the rh-task skill
-and rh-session-resume.md with a single scripted call.
+Acquire or refresh a task lock (the rh-task skill's lock workflow) in one call.
 
 Usage:
   pivan-harness lock <path-to-lock-file> [--force] [--session-id <id>] [--session-label <label>]
@@ -24,6 +23,9 @@ from pathlib import Path
 
 def main() -> int:
     args = sys.argv[1:]
+    if args in (["--help"], ["-h"]):
+        print(__doc__.strip())
+        return 0
 
     force = False
     session_id: str | None = None

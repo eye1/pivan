@@ -116,8 +116,8 @@ generic workspace > RPC > builtin precedence for all names. Legacy
 no startup path deletes or rewrites them.
 
 Shared cleanup consumers remain available independently: `pivan-harness
-worktree-audit`, `pivan-harness dev-process-audit`, packaged `workspace-hygiene.md`
-and automatic safe stale dev-process cleanup. Their interfaces, approval and
+worktree-audit`, `pivan-harness dev-process-audit` (see their `--help`) and automatic
+safe stale dev-process cleanup. Their interfaces, approval and
 eligibility rules are unchanged; prompt retirement authorizes no real cleanup.
 
 ## Initial CLI orientation

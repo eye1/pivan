@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 from contextlib import nullcontext
+import difflib
 import json
 import os
 import subprocess
@@ -120,6 +121,51 @@ HELP_GROUPS = (
 )
 
 
+# `help <name>` for built-ins without their own --help parser: (synopsis, summary).
+BUILTIN_HELP = {
+    "help": ("help [<command>]", "Show the command catalog, or one command's help."),
+    "version": ("--version", "Print the harness version (aliases: version, -V)."),
+    "doctor": ("doctor [--json]",
+               "Report harness, Python, workspace, git/gh and git-recording readiness.\n"
+               "Lists problems with a suggested fix and exits 1 when any are found; --json prints\n"
+               "the full machine-readable report with the same exit status."),
+    "run": ("run <runtime-relative-path> [args...]",
+            "Low-level compatibility: execute a runtime-relative path."),
+    "app": ("app", "Machine-facing JSON interface; see docs/app-operations.md in the source repository."),
+    "docs": ("docs", "Retired: reference schemas now live in the bundled rh-task skill directory."),
+}
+# Reachable for explanation, never offered as a typo fix.
+NOT_SUGGESTED = {"app", "docs"}
+# Named commands that work without a workspace; they still receive one when available.
+# `bootstrap` checks a fresh machine before the app has a selection: without one it
+# checks the clone it is run from (its own documented setup-time fallback).
+WORKSPACE_OPTIONAL = frozenset({"bootstrap", "calc-proposal-cost", "script-tests", "task-ci-wait", "task-create-session"})
+# Built-ins whose own --help is the authoritative command help.
+BUILTINS_WITH_HELP = ("git-record", "git-index-lock")
+
+
+def retired_docs() -> str:
+    # The schemas ship with the bundled rh-task skill so models read them directly.
+    skills = os.environ.get("PIVAN_BUILTIN_SKILLS_ROOT")
+    location = (str(Path(skills) / "rh-task") if skills
+                else "the directory of the advertised rh-task/SKILL.md")
+    return (
+        f"{CLI_NAME}: docs is retired; nothing was read or changed.\n"
+        f"Read checklist-schema.md, kanban-json-schema.md or kanban.schema.json directly in {location}.\n"
+        "workspace-hygiene.md is retired; see worktree-audit --help and dev-process-audit --help."
+    )
+
+
+def unknown_command(command: str) -> str:
+    known = [name for name in (*COMMANDS, *BUILTINS_WITH_HELP, *BUILTIN_HELP) if name not in NOT_SUGGESTED]
+    matches = difflib.get_close_matches(command, known, n=3, cutoff=0.6)
+    lines = [f"{CLI_NAME}: unknown command: {command}"]
+    if matches:
+        lines.append(f"Did you mean: {', '.join(matches)}?")
+    lines.append(f"Run '{CLI_NAME} --help' for the command catalog.")
+    return "\n".join(lines)
+
+
 def version() -> str:
     version_file = PACKAGE_ROOT / "VERSION"
     if version_file.is_file():
@@ -145,32 +191,55 @@ def is_workspace(path: Path) -> bool:
     )
 
 
-def find_workspace(start: Path) -> Path | None:
-    candidate = start.expanduser().resolve()
-    if candidate.is_file():
-        candidate = candidate.parent
-    for path in (candidate, *candidate.parents):
-        if is_workspace(path):
-            return path
-    return None
+# The app persists the operator-selected workspace here (see workspace_ops.rs).
+APP_SELECTION = Path("Library/Application Support/com.pivan.app/workspace.json")
+WORKSPACE_UNAVAILABLE = (
+    "no Pivan workspace: run from a Pivan session (PIVAN_WORKSPACE_ROOT) "
+    "or select a workspace in the Pivan app"
+)
+
+
+def app_selected_workspace() -> Path | None:
+    home = os.environ.get("HOME")
+    if not home:
+        return None
+    try:
+        value = json.loads((Path(home) / APP_SELECTION).read_text(encoding="utf-8"))["workspaceRoot"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    if not isinstance(value, str) or not value.strip():
+        return None
+    return Path(value.strip()).expanduser()
 
 
 def resolve_workspace(explicit: str | None) -> Path:
-    candidates = [explicit, os.environ.get("PIVAN_WORKSPACE_ROOT")]
-    for raw in candidates:
-        if raw:
-            resolved = find_workspace(Path(raw))
-            if resolved:
-                return resolved
-            if raw == explicit:
-                raise SystemExit(f"{CLI_NAME}: --workspace does not identify a valid Pivan workspace: {raw}")
-    resolved = find_workspace(Path.cwd())
-    if resolved:
-        return resolved
-    raise SystemExit(
-        f"{CLI_NAME}: could not discover a workspace; pass --workspace <path> "
-        "(requires AGENTS.md, README.md, and epics/)"
+    """Exactly one workspace per session: the session's, else the app's selection.
+
+    `--workspace` is an undocumented override for tests, scripts and nested helper
+    calls. The current directory is never searched.
+    """
+    sources = (
+        ("--workspace", explicit),
+        ("PIVAN_WORKSPACE_ROOT", os.environ.get("PIVAN_WORKSPACE_ROOT")),
+        ("app selection", app_selected_workspace()),
     )
+    for label, raw in sources:
+        if raw:
+            path = Path(raw).expanduser().resolve()
+            if not is_workspace(path):
+                raise SystemExit(f"{CLI_NAME}: {label} is not a valid Pivan workspace "
+                                 f"(requires AGENTS.md, README.md and epics/): {raw}")
+            return path
+    raise SystemExit(f"{CLI_NAME}: {WORKSPACE_UNAVAILABLE}")
+
+
+def optional_workspace(explicit: str | None) -> Path | None:
+    try:
+        return resolve_workspace(explicit)
+    except SystemExit:
+        if explicit:
+            raise
+        return None
 
 
 def usage() -> str:
@@ -179,16 +248,13 @@ def usage() -> str:
         for group, entries in HELP_GROUPS
     )
     return f"""Usage:
-  {CLI_NAME} [--workspace PATH] <command> [args...]
-  {CLI_NAME} [--workspace PATH] run <runtime-relative-path> [args...]
-  {CLI_NAME} [--workspace PATH] doctor [--json]
-  {CLI_NAME} docs list|show <name>|path <name>
+  {CLI_NAME} <command> [args...]
+  {CLI_NAME} help <command>
   {CLI_NAME} --version
 
 Built-in entry points:
-  help, -h, --help            Show this command catalog (also shown with no arguments).
-  version, -V, --version      Print the harness version.
-  docs                       List, show or locate packaged offline reference documents.
+  help, -h, --help           Show this catalog (also with no arguments); help <command> shows one command.
+  version, -V, --version     Print the harness version.
   doctor                     Report harness, runtime and workspace readiness.
   git-record <operation-id>  Read one canonical managed Git operation snapshot.
   git-index-lock             Inspect or explicitly confirm exact-target lock recovery.
@@ -200,6 +266,7 @@ Machine interface and compatibility:
   run                        Low-level compatibility: execute a runtime-relative path.
 
 For named operational commands, use: {CLI_NAME} <command> --help
+The workspace is the Pivan session's (PIVAN_WORKSPACE_ROOT), else the one selected in the app.
 For the machine JSON interface, see docs/app-operations.md in the source repository.
 """
 
@@ -275,9 +342,69 @@ def diagnostics(workspace: Path | None) -> dict[str, object]:
     }
 
 
+def doctor_problems(report: dict[str, object]) -> list[str]:
+    """Actionable readiness problems; informational facts stay out of this list."""
+    problems = []
+    if not report["runtimeAvailable"]:
+        problems.append(f"runtime missing at {report['runtimeRoot']}: reinstall Pivan")
+    if not report["pythonSupported"]:
+        problems.append(f"Python {report['pythonVersion']} is below {report['pythonMinimum']}: reinstall Pivan")
+    if not report["taskIdProtocolAvailable"]:
+        problems.append("task identity protocol missing from runtime: reinstall Pivan")
+    if not report["workspaceValid"]:
+        problems.append("no valid workspace found: run inside the workspace or pass --workspace <path>")
+    for name, tool in report["gitTools"].items():
+        if "error" in tool:
+            problems.append(f"{name}: {tool['error']}")
+    records = report["gitOperationRecords"]
+    # A workspace that has not run a managed Git command yet simply has no store.
+    benign = records.get("availability") == "available" or records.get("category") == "storage-missing"
+    if report["workspaceValid"] and not benign:
+        problems.append(f"git operation records {records.get('availability')} ({records.get('reason')}): {records.get('recovery', '')}".rstrip(": "))
+    return problems
+
+
+def format_doctor(report: dict[str, object], problems: list[str]) -> str:
+    mode = "source" if report["sourceMode"] else "installed"
+    workspace = report["workspace"] or "not found"
+    if report["workspace"]:
+        workspace += " (valid)" if report["workspaceValid"] else " (invalid)"
+    lines = [
+        f"{CLI_NAME} {report['version']} ({mode})",
+        f"  package:   {report['packageRoot']}",
+        f"  python:    {report['pythonVersion']} {report['python']} (minimum {report['pythonMinimum']})",
+        f"  workspace: {workspace}",
+    ]
+    for name, tool in report["gitTools"].items():
+        if "error" in tool:
+            lines.append(f"  {name + ':':10} unavailable")
+        else:
+            lines.append(f"  {name + ':':10} {tool['version']} {tool['origin']} {tool['path']} (minimum {tool['minimum']})")
+    records = report["gitOperationRecords"]
+    state = records.get("availability", "unknown")
+    if records.get("category") == "storage-missing":
+        state = "no records yet"
+    elif state != "available" and records.get("reason"):
+        state += f" ({records['reason']})"
+    lines.append(f"  git operation records: {state}")
+    lines.append("Problems:" if problems else "No problems found.")
+    lines.extend(f"  - {problem}" for problem in problems)
+    return "\n".join(lines)
+
+
 def main(argv: list[str] | None = None) -> int:
     raw = list(sys.argv[1:] if argv is None else argv)
     explicit_workspace, args = parse_global(raw)
+    if args[:1] == ["help"] and len(args) > 1:
+        target = args[1]
+        if target in BUILTIN_HELP:
+            synopsis, summary = BUILTIN_HELP[target]
+            print(f"Usage: {CLI_NAME} {synopsis}\n\n{summary}")
+            return 0
+        if target not in COMMANDS and target not in BUILTINS_WITH_HELP:
+            print(unknown_command(target), file=sys.stderr)
+            return 1
+        args = [target, "--help"]
     if not args or args[0] in {"-h", "--help", "help"}:
         print(usage())
         return 0
@@ -287,8 +414,8 @@ def main(argv: list[str] | None = None) -> int:
 
     command = args.pop(0)
     if command == "docs":
-        import reference_docs
-        return reference_docs.main(args)
+        print(retired_docs(), file=sys.stderr)
+        return 1
     if command == "app":
         # A separate public adapter, not a route through COMMANDS or `run`.
         import app_interface
@@ -298,7 +425,7 @@ def main(argv: list[str] | None = None) -> int:
         return git_index_lock.main(args, dict(os.environ))
     if command == "git-record":
         if args in (["--help"], ["-h"]):
-            print(f"Usage: {CLI_NAME} [--workspace PATH] git-record <32-hex-operation-id>")
+            print(f"Usage: {CLI_NAME} git-record <32-hex-operation-id>")
             return 0
         if len(args) != 1 or not managed_tools.OPERATION_ID.fullmatch(args[0]):
             raise SystemExit(f"{CLI_NAME}: git-record requires one 32-hex operation ID")
@@ -307,21 +434,20 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(result, sort_keys=True))
         return 0 if result["availability"] == "available" else 1
     if command == "doctor":
-        workspace = None
-        try:
-            workspace = resolve_workspace(explicit_workspace)
-        except SystemExit:
-            if explicit_workspace:
-                raise
+        if args in (["--help"], ["-h"]):
+            synopsis, summary = BUILTIN_HELP["doctor"]
+            print(f"Usage: {CLI_NAME} {synopsis}\n\n{summary}")
+            return 0
+        workspace = optional_workspace(explicit_workspace)
+        if args not in ([], ["--json"]):
+            raise SystemExit(f"{CLI_NAME}: doctor accepts only --json (see: {CLI_NAME} help doctor)")
         report = diagnostics(workspace)
+        problems = doctor_problems(report)
         if args == ["--json"]:
             print(json.dumps(report, indent=2, sort_keys=True))
-        elif args:
-            raise SystemExit(f"{CLI_NAME}: doctor accepts only --json")
         else:
-            for key, value in report.items():
-                print(f"{key}: {value}")
-        return 0 if report["runtimeAvailable"] else 1
+            print(format_doctor(report, problems))
+        return 1 if problems else 0
 
     if command == "run":
         if not args:
@@ -330,10 +456,22 @@ def main(argv: list[str] | None = None) -> int:
     else:
         relative = COMMANDS.get(command, "")
         if not relative:
-            raise SystemExit(f"{CLI_NAME}: unknown command: {command}\n\n{usage()}")
+            print(unknown_command(command), file=sys.stderr)
+            return 1
 
-    workspace = resolve_workspace(explicit_workspace)
     path = runtime_path(relative)
+    if args in (["--help"], ["-h"]):
+        # Help is read-only presentation: no workspace, identity or admission needed.
+        workspace = optional_workspace(explicit_workspace)
+        with execution_environment(workspace, version()) as env:
+            return subprocess.run(command_argv(path, args), env=env, check=False).returncode
+    if command in WORKSPACE_OPTIONAL:
+        workspace = optional_workspace(explicit_workspace)
+        if workspace is None:
+            with execution_environment(None, version()) as env:
+                return subprocess.run(command_argv(path, args), env=env, check=False).returncode
+    else:
+        workspace = resolve_workspace(explicit_workspace)
     # Task operations must not silently process a subset of an unmigrated workspace.
     # Identity-independent diagnostics remain available for incompatible workspaces.
     identity_independent = {

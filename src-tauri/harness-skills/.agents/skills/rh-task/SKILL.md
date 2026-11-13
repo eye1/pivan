@@ -23,6 +23,8 @@ Read required guidance genuinely on first use. A previous read stays valid while
 - `task-state.md` — the task-state sweep: friction capture, trace, checklist, progress sync.
 - `task-lifecycle.md` — read only the section for the flow you are running: [list](task-lifecycle.md#list-tasks), [create](task-lifecycle.md#create-a-new-task), [iterate](task-lifecycle.md#start-a-new-iteration), [release lock](task-lifecycle.md#release-a-task-lock). Closing reads both [close judgment](task-lifecycle.md#close-judgment-and-independent-obligations) and [close ceremony](task-lifecycle.md#close-ceremony).
 - `kanban-stages.md` — for Kanban tasks: what each board stage means and how to move a card.
+- `checklist-schema.md` — the `checklist.md` format and what `checklist verify` checks.
+- `kanban-json-schema.md` — `kanban.json` fields and validation rules; [`kanban.schema.json`](kanban.schema.json) is the machine-readable structure.
 
 ## Task command choice
 
@@ -77,7 +79,7 @@ Genuine operator approval may authorize an exact-path non-code maintenance edit 
 Review/report the exact files and diff, then use the named managed command only:
 
 ```bash
-pivan-harness --workspace /exact/selected/workspace workspace-publish --message "Approved maintenance" --path epics/E0005-example/content/reference.md --path epics/E0005-example/content/.gitkeep
+pivan-harness workspace-publish --message "Approved maintenance" --path epics/E0005-example/content/reference.md --path epics/E0005-example/content/.gitkeep
 ```
 
 Selection means the **whole working file**, including partially staged selected files; both rename endpoints must be selected. Unrelated staging/bytes stay intact. The command refuses unpublished ancestors, unsafe paths/metadata, other writers and provider/hook refusals. Primary stays on `main`; no manual `git push main`, force push, reset/stash, lock deletion or protection bypass follows. Automatic sync eligibility/preferences stay unchanged, including Off.
@@ -195,7 +197,7 @@ Refresh with `pivan-harness lock <task>/.lock` on activation. Same-owner locks m
 
 ## Checklist shape
 
-The schema is packaged: `pivan-harness docs show checklist-schema.md`. Direct edits are fine. For checkbox batches:
+The format is in [checklist-schema.md](checklist-schema.md). Direct edits are fine. For checkbox batches:
 
 ```bash
 pivan-harness checklist list <file>

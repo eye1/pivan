@@ -1,9 +1,9 @@
 # Checklist Schema v1
 
-The canonical, packaged [checklist schema](../tools/pivan-harness/references/checklist-schema.md)
-owns section order, status/creator metadata, blockers, nested phase work, cancellation
-and validation rules. The GUI parser and `pivan-harness checklist verify` implement
-that contract; use `pivan-harness docs path checklist-schema.md` for the installed copy.
+The canonical [checklist schema](../src-tauri/harness-skills/.agents/skills/rh-task/checklist-schema.md) ships with the bundled
+`rh-task` skill and owns section order, status/creator/closure metadata, blockers, nested
+phase work, cancellation and validation rules. The GUI parser and `pivan-harness checklist
+verify` implement that contract; agents read it directly next to `rh-task/SKILL.md`.
 
 ## Progress and compatibility
 
