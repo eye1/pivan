@@ -85,9 +85,9 @@ HELP_GROUPS = (
         ("index-audit", "Audit or repair generated epic INDEX task rows."),
         ("validate-harness", "Run workspace harness consistency checks and audits."),
         ("validate-harness-core", "Validate core workspace Markdown and task consistency."),
+        ("workspace-publish", "Commit and push approved exact files in the primary workspace to main; observe/resume."),
     )),
     ("Source and PR delivery", (
-        ("workspace-publish", "Publish approved exact-path workspace maintenance; observe or resume its commit."),
         ("task-source-setup", "Prepare a source worktree, task metadata and scratch aliases."),
         ("task-worktree", "Create or verify a task-scoped source worktree."),
         ("task-pr", "Open or inspect a task PR and register task-linked CI."),

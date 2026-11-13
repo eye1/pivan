@@ -10,7 +10,7 @@ from task_scratch import task_workspace
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(prog="pivan-harness task-content", description=__doc__)
     parser.add_argument("action", choices=("status", "commit"))
     parser.add_argument("task", type=Path, help="absolute canonical task directory")
     args = parser.parse_args(argv)

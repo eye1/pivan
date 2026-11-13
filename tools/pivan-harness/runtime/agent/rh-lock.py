@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """
-Acquire or refresh a task lock (the rh-task skill's lock workflow) in one call.
+Usage: pivan-harness lock <path-to-lock-file> [--force] [--session-id <id>] [--session-label <label>]
 
-Usage:
-  pivan-harness lock <path-to-lock-file> [--force] [--session-id <id>] [--session-label <label>]
+Acquire or refresh a task lock (the rh-task skill's lock workflow) in one call.
 
 Exit codes:
   0 — lock created or updated successfully (or force-claimed)
@@ -45,7 +44,7 @@ def main() -> int:
         elif not args[i].startswith("--") and lock_path is None:
             lock_path = args[i]
         else:
-            print(f"Usage: rh-lock.py <path-to-lock-file> [--force] [--session-id <id>] [--session-label <label>]", file=sys.stderr)
+            print("Usage: pivan-harness lock <path-to-lock-file> [--force] [--session-id <id>] [--session-label <label>]", file=sys.stderr)
             return 2
         i += 1
 

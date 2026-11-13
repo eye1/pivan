@@ -1,15 +1,11 @@
 #!/usr/bin/env python3
 """
-# rh-sync-progress.py — propagate checklist.md changes to INDEX.md and README.md.
+Regenerate a task's INDEX.md row and its epic's README.md row from checklist.md.
 
-After checklist.md has been updated, call this once to sync the task
-row in INDEX.md and the epic row in README.md. Sources all values from checklist.md files.
-
-Usage:
-    pivan-harness sync-progress <epic-slug> <task-id>
+Run once after updating a checklist; all values come from checklist files.
 
 Example:
-    pivan-harness sync-progress E0007-repohub-gui T020
+    pivan-harness sync-progress E0007-repohub-gui T0020
 """
 
 import argparse
@@ -575,7 +571,7 @@ def _sync_progress(epic_slug: str, task_id: str) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(prog="pivan-harness sync-progress", description=__doc__)
     parser.add_argument("epic_slug")
     parser.add_argument("task_id")
     parser.add_argument("--handoff-digest", help=argparse.SUPPRESS)

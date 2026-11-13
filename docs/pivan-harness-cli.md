@@ -181,7 +181,7 @@ Top-level help groups named commands by purpose, with short summaries rather tha
 implementation paths. No arguments, `-h`, `--help` and `help` show the same catalog
 without workspace discovery, operational dispatch or a runnable runtime tree.
 Use `pivan-harness <command> --help` (or `pivan-harness help <command>`) for one
-command. `help <command>` prints a short usage for `help`, `version`, `doctor`,
+command; every command's help names itself `pivan-harness <command>`, never an internal script path, and a test enforces this for the whole catalog (T1743). `help <command>` prints a short usage for `help`, `version`, `doctor`,
 `run` and `app` without a workspace; for other commands it is exactly
 `<command> --help`, which keeps that command's normal workspace resolution and
 admission. An unknown command exits 1 with up to three close-match suggestions
@@ -1576,7 +1576,7 @@ not rollback. Ordinary hooks, non-force Git and provider protections remain inta
 Automatic sync admission/preferences are unchanged; explicit publication works
 with automatic sync Off and never asks background sync to finish a partial result.
 
-JSON results carry `state`, `commit`, `paths`, `localCreated`, `pushAttempted`,
+`workspace-publish --help` gives the purpose, approval responsibility, publish/observe/resume examples, result states and exit codes; JSON is indented on a terminal and one line when piped (T1743). JSON results carry `state`, `commit`, `paths`, `localCreated`, `pushAttempted`,
 `indexReconciled`, `remote`, `ref`, `operationIds`, `failure` and `nextAction`:
 
 - `no-op`: no commit/push created; `refused`: no admitted publication effect.

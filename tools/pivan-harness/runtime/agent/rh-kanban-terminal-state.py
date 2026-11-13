@@ -275,7 +275,7 @@ def exit_code(outcome):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(prog="pivan-harness kanban-terminal-state", description=__doc__)
     parser.add_argument("path", nargs="?", default=".")
     parser.add_argument("--pr-json", type=Path, help="optional provider observations to display, never lifecycle permission")
     parser.add_argument("--scan-open", action="store_true")

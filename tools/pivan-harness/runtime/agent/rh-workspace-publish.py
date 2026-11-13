@@ -406,8 +406,27 @@ class Publisher:
                 "operationIds": list(self.operations), "failure": self.failure, "nextAction": next_action}
 
 
+HELP = """Commit and push operator-approved exact files in the primary workspace to main,
+without a task, worktree or PR. Use only after the operator approved both the edit
+and its publication; this command enforces safety boundaries, not that approval.
+
+Examples:
+  pivan-harness workspace-publish --message "Fix epic reference" \\
+      --path epics/E0005-example/content/reference.md
+  pivan-harness workspace-publish --observe <full-sha>    # check an earlier publish
+  pivan-harness workspace-publish --resume <full-sha> --path <same paths>   # retry its push
+
+Each --path is one literal file (whole working file); give both ends of a rename.
+Refuses if main has unpublished commits, paths are unsafe or another writer is active.
+
+Result JSON "state": published | no-op (exit 0); refused | local | pending | unknown
+(exit 3; only published means it reached origin/main). Invalid arguments exit 2.
+JSON is indented on a terminal, one line when piped."""
+
+
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(prog="pivan-harness workspace-publish", description=HELP,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
     action = parser.add_mutually_exclusive_group(required=True)
     action.add_argument("--message", help="Nonempty message; explicitly publish approved whole working files")
     action.add_argument("--observe", metavar="SHA", help="Observe the original marked commit, without commit/push")
@@ -427,7 +446,7 @@ def main(argv=None):
         result = publisher.result("unknown" if publisher.push_attempted or publisher.uncertain else "local" if publisher.commit else "refused", "Inspect HEAD, original operation records and selected index/files before any retry; never blindly recommit.")
         result["failure"] = ((publisher.failure + "\n" if publisher.failure else "") + str(error))[:2400]
     result["paths"] = args.path
-    print(json.dumps(result, ensure_ascii=True, sort_keys=True))
+    print(json.dumps(result, ensure_ascii=True, sort_keys=True, indent=2 if sys.stdout.isatty() else None))
     return 0 if result["state"] in {"published", "no-op"} else 3
 
 

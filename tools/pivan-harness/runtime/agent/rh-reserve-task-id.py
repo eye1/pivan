@@ -172,7 +172,7 @@ def reserve(epic_path: Path, slug: str, *, before_create=None) -> dict[str, str]
 
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Atomically reserve the next Pivan task ID")
+    parser = argparse.ArgumentParser(prog="pivan-harness reserve-task-id", description="Atomically reserve the next Pivan task ID")
     parser.add_argument("epic_path", help="Path to an E000N-* epic directory")
     parser.add_argument("slug", help="Task slug to append after the reserved TNNNN")
     parser.add_argument("--json", action="store_true", help="Print machine-readable JSON")

@@ -1097,7 +1097,7 @@ RENDERERS = {"text": render_text, "json": render_json, "markdown": render_markdo
 # ============================================================================
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
+    parser = argparse.ArgumentParser(prog="pivan-harness pi-session-friction-scan",
         description="Read-only Pi-session and task-friction scanner (no task creation or mutation).",
     )
     parser.add_argument("--workspace-root", default=str(WORKSPACE),

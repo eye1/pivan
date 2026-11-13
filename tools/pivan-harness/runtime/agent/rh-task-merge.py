@@ -51,7 +51,7 @@ def submit(args):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(prog="pivan-harness task-merge", description=__doc__)
     parser.add_argument("task", type=Path)
     parser.add_argument("action", choices=["inspect", "handoff", "grant", "revoke"])
     parser.add_argument("--request-id", required=True)

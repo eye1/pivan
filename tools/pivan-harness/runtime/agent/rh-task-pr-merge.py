@@ -227,7 +227,7 @@ def sync(repo, repository, base, merge_commit, result):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser = argparse.ArgumentParser(prog="pivan-harness task-pr-merge", description=__doc__, allow_abbrev=False)
     parser.add_argument("--repo", required=True, type=Path)
     parser.add_argument("--pr", required=True)
     parser.add_argument("--head", required=True, help="Exact expected PR head SHA")

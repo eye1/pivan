@@ -294,7 +294,7 @@ def parse_transition(args: argparse.Namespace) -> Transition | None:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(prog="pivan-harness kanban-transition", description=__doc__)
     parser.add_argument("path", type=Path)
     parser.add_argument("--bookkeeping", action="store_true", help="descriptive reaffirmation, including agreeing already-Done/Complete tasks; preserve scheduler/attribution; no execution controls")
     parser.add_argument("--phase", choices=sorted(PHASE_DEFAULTS))

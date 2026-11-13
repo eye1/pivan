@@ -288,7 +288,7 @@ def apply_cleanup(root, manifest):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(prog="pivan-harness task-scratch", description=__doc__)
     parser.add_argument("command", choices=("path", "preserve", "hygiene", "inventory", "check", "register-exceptions", "cleanup"))
     parser.add_argument("task", nargs="?")
     parser.add_argument("--inventory", type=Path)

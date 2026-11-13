@@ -567,7 +567,7 @@ def apply_safe(items: list[WorktreeAudit]) -> int:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Audit task-scoped worktrees under the app-owned root and legacy repos/_worktrees")
+    parser = argparse.ArgumentParser(prog="pivan-harness worktree-audit", description="Audit task-scoped worktrees under the app-owned root and legacy repos/_worktrees")
     parser.add_argument("--commands", action="store_true", help="print cleanup commands for safe-to-remove worktrees")
     parser.add_argument("--apply", action="store_true", help="execute cleanup commands; requires --safe-only")
     parser.add_argument("--safe-only", action="store_true", help="with --apply, only safe-to-remove worktrees are touched")

@@ -49,6 +49,8 @@ def test_workspace_publish_named_help_and_strict_arguments(tmp_path, copied_pack
     command = [sys.executable, str(package / "cli.py"), "--workspace", str(ws), "workspace-publish"]
     help_result = subprocess.run([*command, "--help"], capture_output=True, text=True)
     assert help_result.returncode == 0 and "--observe" in help_result.stdout and "--resume" in help_result.stdout
+    for text in ("pivan-harness workspace-publish --message", "exit 3", "only published means", "operator approved"):
+        assert text in help_result.stdout, text
     for args in ([], ["--message", ""], ["--message", "approved"],
                  ["--message", "approved", "--path", "file.md", "--force"],
                  ["--observe", "a" * 40, "--path", "file.md"]):
@@ -273,6 +275,17 @@ def test_every_named_command_help_needs_no_workspace_and_writes_nothing(tmp_path
         assert "usage" in (result.stdout + result.stderr).lower(), name
         assert "no Pivan workspace" not in result.stderr, name
     assert not list(outside.iterdir()) and not (tmp_path / "home").exists()
+
+
+def test_every_named_command_help_names_the_public_command(tmp_path: Path):
+    commands, _ = help_catalog()
+    env = dict(os.environ, HOME=str(tmp_path / "home"), PYTHONDONTWRITEBYTECODE="1")
+    env.pop("PIVAN_WORKSPACE_ROOT", None)
+    for name in sorted(commands):
+        text = run(name, "--help", cwd=tmp_path, env=env).stdout
+        head = "\n".join(text.strip().splitlines()[:3])
+        assert f"pivan-harness {name}" in head, (name, head)
+        assert not re.search(r"\brh-[a-z-]+\.(?:py|sh)\b|\b[a-z_]+\.py\b", head), (name, head)
 
 
 def test_workspace_optional_commands_run_without_workspace(tmp_path: Path):

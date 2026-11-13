@@ -10,7 +10,7 @@ from task_scratch import task_workspace
 
 
 def main(selected_workspace=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(prog="pivan-harness kanban-pr-disposition", description=__doc__)
     parser.add_argument("path", type=Path, help="canonical task directory or kanban.json")
     parser.add_argument("--repo", required=True, help="exact existing repository name")
     target = parser.add_mutually_exclusive_group(required=True)

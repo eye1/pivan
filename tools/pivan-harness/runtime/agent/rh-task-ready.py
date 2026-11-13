@@ -205,7 +205,7 @@ def handoff(task):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(prog="pivan-harness task-ready", description=__doc__)
     parser.add_argument("task", type=Path)
     parser.add_argument("--verify-only", type=Path, metavar="WORKSPACE",
                         help="inspect the canonical target without creator sync or launch; not a worker authorization check")

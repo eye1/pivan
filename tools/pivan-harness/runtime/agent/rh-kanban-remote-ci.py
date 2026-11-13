@@ -1997,7 +1997,7 @@ def observe_workspace(args: argparse.Namespace) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(prog="pivan-harness kanban-remote-ci", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
     reg = sub.add_parser("register")
     reg.add_argument("--task", type=Path, required=True)

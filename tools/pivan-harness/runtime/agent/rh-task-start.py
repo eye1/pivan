@@ -106,7 +106,7 @@ def complete(task):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(prog="pivan-harness task-start", description=__doc__)
     parser.add_argument("task", type=Path)
     parser.add_argument("--operator-message", help="Native message ID or latest; model attests this explicit operator instruction authorizes the action/target")
     actions = parser.add_mutually_exclusive_group()

@@ -675,7 +675,7 @@ def print_report(groups: list[ProcessGroupAudit], show_commands: bool, errors: l
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Audit task-scoped localhost dev-server process trees")
+    parser = argparse.ArgumentParser(prog="pivan-harness dev-process-audit", description="Audit task-scoped localhost dev-server process trees")
     parser.add_argument("--commands", action="store_true", help="print kill commands only for safe stale task process groups")
     parser.add_argument("--json", action="store_true", help="emit JSON instead of a human-readable report")
     parser.add_argument("--apply", action="store_true", help="terminate process groups that pass the selected safety mode")

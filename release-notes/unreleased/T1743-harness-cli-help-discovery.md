@@ -26,3 +26,6 @@ release_note_required: true
 - T1743 — Pivan sessions now fix a stale Git `index.lock` themselves through the safe `git-index-lock` inspect → recover flow instead of stopping or deleting it by hand.
   - Technical: bundled rh-task guidance and the harness-sync-repair prompt allow `recover` only when `inspect` reports `eligible: true` (no holder or running Git), followed by one retry of the failed Git command; otherwise stop and report. No tool behavior change.
   - Risk/Migration: the tool's documented residual race with unmanaged Git writers still applies.
+- T1743 — Every `pivan-harness <command> --help` now shows the real command name instead of an internal script file, and `workspace-publish --help` explains what it does, with examples, result states and exit codes.
+  - Technical: argparse helpers set `prog="pivan-harness <command>"`; `lock` and `sync-progress` help reworded; `workspace-publish` moved to the "Task state and validation" catalog group and prints indented JSON on a terminal.
+  - Risk/Migration: none; arguments, output fields and exit codes are unchanged.

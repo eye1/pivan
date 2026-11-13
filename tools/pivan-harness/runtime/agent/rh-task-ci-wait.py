@@ -188,7 +188,7 @@ def positive(value):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser = argparse.ArgumentParser(prog="pivan-harness task-ci-wait", description=__doc__, allow_abbrev=False)
     parser.add_argument("--repository", required=True)
     parser.add_argument("--pr", type=int)
     parser.add_argument("--head")

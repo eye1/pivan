@@ -28,7 +28,7 @@ def git(source, *args):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(prog="pivan-harness pr-smoke-assets", description=__doc__)
     parser.add_argument("--source-worktree", required=True)
     parser.add_argument("--task", required=True)
     parser.add_argument("--task-path", default=os.environ.get("PIVAN_TASK_PATH"))

@@ -759,7 +759,7 @@ def validate_creation_configuration(task_dir: Path) -> str:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(prog="pivan-harness kanban-json-validate", description=__doc__)
     parser.add_argument(
         "--local-check-noise-policy",
         action="store_true",

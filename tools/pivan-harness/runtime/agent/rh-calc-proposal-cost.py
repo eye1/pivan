@@ -181,7 +181,7 @@ def to_markdown(result: dict[str, Any]) -> str:
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Calculate deterministic E0001 proposal cost from structured token counts")
+    parser = argparse.ArgumentParser(prog="pivan-harness calc-proposal-cost", description="Calculate deterministic E0001 proposal cost from structured token counts")
     parser.add_argument("input", nargs="?", help="Path to input JSON file")
     parser.add_argument("--stdin", action="store_true", help="Read input JSON from stdin")
     parser.add_argument("--format", choices=["json", "markdown"], default="json", help="Output format")

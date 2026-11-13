@@ -679,7 +679,7 @@ def exit_code(outcome: str) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Finalize the deterministic tail of a Pivan task close.")
+    parser = argparse.ArgumentParser(prog="pivan-harness task-finalize", description="Finalize the deterministic tail of a Pivan task close.")
     parser.add_argument("path", type=Path, nargs="?", help="task directory, checklist.md, or kanban.json")
     parser.add_argument("--capabilities", action="store_true", help="report supported attributed-completion semantics without mutation")
     parser.add_argument("--judgment", help="optional explanatory lifecycle judgment; never parsed as approval or test results")

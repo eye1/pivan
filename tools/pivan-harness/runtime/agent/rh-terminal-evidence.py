@@ -16,7 +16,7 @@ from task_scratch import task_workspace
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(prog="pivan-harness terminal-evidence", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("capabilities", help="Print producer and opt-in consumer capabilities")
     for name in ("record", "validate", "activate", "adopt", "assess"):

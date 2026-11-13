@@ -1686,7 +1686,7 @@ def _reconcile_pending(path: Path, *, publish: bool = False, native_origin: str 
 
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Create and publish a minimal Pivan task stub to origin/main")
+    parser = argparse.ArgumentParser(prog="pivan-harness create-task-stub", description="Create and publish a minimal Pivan task stub to origin/main")
     parser.add_argument("epic_path", nargs="?", help="Path to an E000N-* epic directory under epics/")
     parser.add_argument("slug", nargs="?", help="Task slug to append after the reserved TNNNN")
     parser.add_argument("--title", help="Human-readable task title")
