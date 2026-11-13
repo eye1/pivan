@@ -84,7 +84,7 @@ HELP_GROUPS = (
     )),
     ("Kanban state and diagnostics", (
         ("kanban-transition", "Update saved Kanban lane/state and handoff metadata."),
-        ("kanban-json-validate", "Validate Kanban record integrity without writing."),
+        ("kanban-json-validate", "Check a new task's Kanban configuration (--creation-ready); read-only."),
         ("kanban-terminal-state", "Inspect saved lifecycle structure, not completion authority."),
         ("terminal-evidence", "Record or assess terminal evidence without granting authority."),
         ("scan-open-kanban", "Report operational health and gates of live dispatcher tasks."),

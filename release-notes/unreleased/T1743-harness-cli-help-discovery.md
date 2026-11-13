@@ -104,3 +104,6 @@ release_note_required: true
 - T1743 — `pivan-harness kanban-transition --help` now shows the two common calls (stage move and note-only), lists stages and operational states clearly, and explains every option.
   - Technical: help text only; old phase aliases (coding, qa, review-pr) are still accepted.
   - Risk/Migration: none.
+- T1743 — `pivan-harness kanban-json-validate` help now leads with its main use (`--creation-ready` for a new task) and points to `validate-harness` for workspace validation.
+  - Technical: help and catalog text only.
+  - Risk/Migration: none.
