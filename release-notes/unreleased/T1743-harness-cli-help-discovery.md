@@ -95,3 +95,6 @@ release_note_required: true
 - T1743 — The "PR is recorded open" warning after closing a task now shows the exact `pivan-harness kanban-pr-disposition` command to record an intentionally unmerged PR.
   - Technical: advisory text only; behavior unchanged.
   - Risk/Migration: none.
+- T1743 — `pivan-harness kanban-remote-ci` is retired; CI registration happens automatically through `task-pr` (rerun it for a PR made by hand) and `task-finalize`, and the app observes CI through its own interface.
+  - Technical: the command refuses without effects; the registration/observe script stays internal.
+  - Risk/Migration: none expected; no guidance asked agents to run it.

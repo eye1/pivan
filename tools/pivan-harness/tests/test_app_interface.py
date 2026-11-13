@@ -208,7 +208,7 @@ def test_packaged_app_and_legacy_cli_without_source_checkout(tmp_path):
                                 capture_output=True, cwd=root, env=env, timeout=20)
         assert result.returncode == 0, result.stderr
         assert json.loads(result.stdout)["ok"]
-    for args in (["--version"], ["--workspace", str(root), "kanban-remote-ci", "observe", "--workspace", str(root)]):
+    for args in (["--version"],):
         result = subprocess.run([sys.executable, str(package / "cli.py"), *args], capture_output=True, text=True, cwd=root, env=env, timeout=20)
         assert result.returncode == 0, result.stderr
 

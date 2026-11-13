@@ -27,9 +27,9 @@ Native app automation uses `pivan-harness app`, a versioned, allowlisted JSON in
 
 ## Protected-branch monitoring enrollment (T1625)
 
-Routine `kanban-remote-ci register` / `register-pr-json`, task PR outcomes and finalizer tails enroll a durable workspace-owned repository plus optional finite task/PR revision context. Their version-1 receipt names `monitoring: "protected-branches"`, repository, association ID, generation and whether registration changed state. It is not hosted coverage, merge approval or task success. Duplicate activity coalesces canonical provider identity; new task activity does not append an indefinite historical alarm.
+`task-pr` outcomes and `task-finalize` tails (through the internal remote-CI registration script; the public `kanban-remote-ci` command is retired in T1743) enroll a durable workspace-owned repository plus optional finite task/PR revision context. Their version-1 receipt names `monitoring: "protected-branches"`, repository, association ID, generation and whether registration changed state. It is not hosted coverage, merge approval or task success. Duplicate activity coalesces canonical provider identity; new task activity does not append an indefinite historical alarm.
 
-`kanban-remote-ci observe` accepts `--workspace`, not a task selector. Its explicit version-2 result contains task-reference eligibility, actual protection anchors and definition-led latest non-PR workflow/ref executions, retained frozen/pending finite contexts, scoped evidence/attempt times, summary and diagnostics. Legacy audit history remains unchanged in the Git-private store, not replayed into current rows. Registration receipts remain version 1. Routine provider reads require an open or canonically closed-within-72h task reference; missing/invalid/future Closed at does not qualify a closed task. Expiry preserves evidence and frozen results, not current archival-unavailable alarms. Exact trusted saved CI=no is omitted from normal monitoring rows/totals/copy, never a passed check or an inference from empty/API-refused results. Undated terminal packets are authoritative cached exclusions; feature/PR contexts stay historical and never trigger routine detail/recovery reads. Protected-ref scope is shared by provider scheduling and all current summaries. Empty enrollment/proof is not passed. State lives under the exact selected workspace Git directory at `pivan-branch-health/state.json`; validated v1 state is upgraded without resetting facts, while malformed/unsupported/unavailable identity refuses. Archival seed is read-only repository input, not retrospective task settlement. See [monitoring ownership](monitoring-workflows.md#protected-branch-health-t1625) for budgets, aliases, persistence and adoption limits.
+The internal observe entry (`rh-kanban-remote-ci.py observe`, used by the app's `remote-ci.observe`) accepts `--workspace`, not a task selector. Its explicit version-2 result contains task-reference eligibility, actual protection anchors and definition-led latest non-PR workflow/ref executions, retained frozen/pending finite contexts, scoped evidence/attempt times, summary and diagnostics. Legacy audit history remains unchanged in the Git-private store, not replayed into current rows. Registration receipts remain version 1. Routine provider reads require an open or canonically closed-within-72h task reference; missing/invalid/future Closed at does not qualify a closed task. Expiry preserves evidence and frozen results, not current archival-unavailable alarms. Exact trusted saved CI=no is omitted from normal monitoring rows/totals/copy, never a passed check or an inference from empty/API-refused results. Undated terminal packets are authoritative cached exclusions; feature/PR contexts stay historical and never trigger routine detail/recovery reads. Protected-ref scope is shared by provider scheduling and all current summaries. Empty enrollment/proof is not passed. State lives under the exact selected workspace Git directory at `pivan-branch-health/state.json`; validated v1 state is upgraded without resetting facts, while malformed/unsupported/unavailable identity refuses. Archival seed is read-only repository input, not retrospective task settlement. See [monitoring ownership](monitoring-workflows.md#protected-branch-health-t1625) for budgets, aliases, persistence and adoption limits.
 
 Normal monitoring uses bounded 30-minute private protected-scope/metadata reuse across
 helper processes, fresh latest workflow/ref manifests, without run-age/event/HEAD/job/ancestry or
@@ -39,8 +39,8 @@ and new automatic finite certification are retired. Pending finite contexts stay
 Unassessed; stored frozen results and independent fresh merge/Repair/explicit
 hosted proof remain intact. Empirical newest-first API ordering is an explicitly
 accepted limitation, not a documented provider guarantee. This is not saved merge
-setup or finite delivery proof. `kanban-remote-ci observe --workspace <root>
---refresh-metadata` explicitly invalidates eligible metadata under the same single-flight
+setup or finite delivery proof. The app's observe operation with `refreshMetadata`
+(internally `observe --workspace <root> --refresh-metadata`) explicitly invalidates eligible metadata under the same single-flight
 and provider/time bounds; deferred siblings refresh on their next fair opportunity.
 The existing native requested-run entry coalesces that intent at its next admitted
 start (default/minimum 180 seconds start-to-start), without another sweep/service/UI.
@@ -185,7 +185,7 @@ and `app` (and explains the retired `docs`/`run`) without a workspace; for other
 `<command> --help`, which keeps that command's normal workspace resolution and
 admission. An unknown command exits 1 with up to three close-match suggestions
 and a pointer to `--help`, not the full catalog. Built-in `doctor` and
-version/help entry points are listed separately; the retired `docs`, `run`, `reserve-task-id`, `task-ready`, `task-successor`, `index-audit`, `validate-harness-core`, `task-worktree` and `task-merge` commands are not
+version/help entry points are listed separately; the retired `docs`, `run`, `reserve-task-id`, `task-ready`, `task-successor`, `index-audit`, `validate-harness-core`, `task-worktree`, `task-merge` and `kanban-remote-ci` commands are not
 listed (`reserve-task-id` refuses and points to `create-task-stub`, which still uses the reservation logic internally); `app` is the
 [machine-facing JSON interface](app-operations.md), not an `app --help` workflow.
 Help is static presentation:
@@ -1739,7 +1739,6 @@ Optional reporting APIs above retain their wire behavior, never lifecycle author
 | `scripts/hygiene/rh-dev-process-audit.py`      | `runtime/hygiene/rh-dev-process-audit.py`                                  | `dev-process-audit`        |
 | Schema-v1 Kanban validation                    | `runtime/agent/rh-kanban-json-validate.py`                                 | `kanban-json-validate`     |
 | Pivan-native command                           | `runtime/agent/kanban_pr_disposition.py`                                   | `kanban-pr-disposition`    |
-| Pivan-native command                           | `runtime/agent/rh-kanban-remote-ci.py`                                     | `kanban-remote-ci`         |
 | `scripts/agent/rh-kanban-terminal-state.py`    | `runtime/agent/rh-kanban-terminal-state.py`                                | `kanban-terminal-state`    |
 | Source `scripts/kanban_session_transition.py`  | `runtime/agent/kanban_transition.py`                                       | `kanban-transition`        |
 | `scripts/agent/rh-lock.py`                     | `runtime/agent/rh-lock.py`                                                 | `lock`                     |

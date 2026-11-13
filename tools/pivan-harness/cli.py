@@ -31,7 +31,6 @@ COMMANDS = {
     "kanban-transition": "agent/kanban_transition.py",
     "kanban-pr-disposition": "agent/kanban_pr_disposition.py",
     "pr-smoke-assets": "agent/rh-pr-smoke-assets.py",
-    "kanban-remote-ci": "agent/rh-kanban-remote-ci.py",
     "kanban-terminal-state": "agent/rh-kanban-terminal-state.py",
     "terminal-evidence": "agent/rh-terminal-evidence.py",
     "lock": "agent/rh-lock.py",
@@ -81,7 +80,6 @@ HELP_GROUPS = (
         ("task-pr-merge", "Merge a specific checked PR and safely reconcile the primary checkout."),
         ("task-ci-wait", "Observe exact-current-head required CI within a bounded foreground wait."),
         ("kanban-pr-disposition", "Record descriptive PR delivery intent without executing it."),
-        ("kanban-remote-ci", "Register or observe task-linked CI without merge effects."),
         ("pr-smoke-assets", "Record inspected local smoke evidence without uploading images."),
     )),
     ("Kanban state and diagnostics", (
@@ -123,12 +121,13 @@ BUILTIN_HELP = {
     "validate-harness-core": ("validate-harness-core", "Retired: run validate-harness, which includes the core checks."),
     "task-worktree": ("task-worktree", "Retired: use task-source-setup (add --repo pivan-workspace --repo-path <workspace> for workspace changes)."),
     "task-merge": ("task-merge", "Retired: unattended merging is gone; historical merge controls are inert. Use task-pr-merge."),
+    "kanban-remote-ci": ("kanban-remote-ci", "Retired: CI registration is automatic via task-pr and task-finalize."),
     "app": ("app", "Machine-facing JSON interface; see docs/app-operations.md in the source repository."),
     "docs": ("docs", "Retired: reference schemas now live in the bundled rh-task skill directory."),
 }
 # Reachable for explanation, never offered as a typo fix.
 NOT_SUGGESTED = {"app", "docs", "run", "reserve-task-id", "task-ready", "task-successor", "index-audit",
-                 "validate-harness-core", "task-worktree", "task-merge"}
+                 "validate-harness-core", "task-worktree", "task-merge", "kanban-remote-ci"}
 # Named commands that work without a workspace; they still receive one when available.
 # `bootstrap` checks a fresh machine before the app has a selection: without one it
 # checks the clone it is run from (its own documented setup-time fallback).
@@ -458,6 +457,11 @@ def main(argv: list[str] | None = None) -> int:
     if command == "run":
         print(f"{CLI_NAME}: run is retired; nothing was executed. Use the named command "
               f"(see: {CLI_NAME} --help).", file=sys.stderr)
+        return 1
+    if command == "kanban-remote-ci" and command not in COMMANDS:
+        print(f"{CLI_NAME}: kanban-remote-ci is retired; nothing was registered. CI registration is automatic: "
+              f"{CLI_NAME} task-pr registers the PR (rerun it for a PR made without it) and task-finalize "
+              f"registers the base branch.", file=sys.stderr)
         return 1
     if command == "task-merge":
         print(f"{CLI_NAME}: task-merge is retired; nothing was inspected or changed. Unattended merging is gone and "
