@@ -59,3 +59,6 @@ release_note_required: true
 - T1743 — `pivan-harness checklist --help` now explains item addresses and that commands take the `checklist.md` file.
   - Technical: help text only.
   - Risk/Migration: none.
+- T1743 — `pivan-harness trace append --help` now shows the safe `--stdin` heredoc example for text with backticks, variables or quotes.
+  - Technical: help text only.
+  - Risk/Migration: none.
