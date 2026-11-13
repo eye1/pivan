@@ -78,7 +78,11 @@ function headingSlug(heading: string) {
 
 // Every `skill/file.md` → Section route in the prompt names a real heading.
 function expectRoutesResolve(prompt: string) {
-  const routes = [...prompt.matchAll(/`([a-z-]+)\/([A-Za-z-]+\.md)` → ([A-Z][a-z]+(?: [a-z-]+){0,4}?)(?= and | \(|[,;.)]|$)/gm)];
+  const routes = [
+    ...prompt.matchAll(
+      /`([a-z-]+)\/([A-Za-z-]+\.md)` → ([A-Z][a-z]+(?: [a-z-]+){0,4}?)(?= and | \(|[,;.)]|$)/gm,
+    ),
+  ];
   expect(routes.length).toBeGreaterThanOrEqual(3);
   for (const [, skill, file, section] of routes) {
     if (skill === "docs") continue; // source docs are checked by documentation route tests

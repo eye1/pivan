@@ -53,8 +53,7 @@ vi.mock("../services/promptTemplates", () => ({
     id,
     relativePath: `.agents/prompts/${id}.md`,
     path: `/workspace/.agents/prompts/${id}.md`,
-    content:
-      "{{launchContextBlock}}\n{{workspaceContext}}\n{{inputContextBlock}}",
+    content: "{{launchContextBlock}}\n{{workspaceContext}}\n{{inputContextBlock}}",
   })),
 }));
 
