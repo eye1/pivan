@@ -97,13 +97,18 @@ release drops its full body from Redux/DOM.
 
 ## Model choices and authentication presentation (T1727)
 
-The shared model picker groups known Claude Code routes as Subscription, known
-OAuth separately (without implying subscription/billing), explicit API-key metadata
-separately, and missing/ambient auth as unknown. Provider/model IDs remain visible
-and filterable. Older/live RPC replies without auth metadata stay unknown; they
-never borrow a future-process snapshot's authentication facts. Group headings are
-not options; keyboard highlight and focus follow provider/model identity across
-insertion, regrouping and removal. No model is automatically preferred or selected.
+The shared model picker groups the known `claude-code` and `openai-codex` routes
+as Subscription, presented first whenever nonempty (T1739). Incoming order within
+each group and first-seen order among other groups are preserved, including late
+arrivals and Refresh. Other OAuth routes remain separate without a billing claim;
+explicit API-key metadata and missing/ambient auth retain their own groups.
+Claude Code picker rows use the plain `Claude Code` label; Settings warnings are
+unchanged. Provider/model IDs remain visible and filterable. Older/live Codex rows
+without auth metadata still belong to Subscription, but their authentication stays
+unknown; they never borrow a future-process snapshot's authentication facts.
+Group headings are not options; keyboard highlight and focus follow provider/model
+identity across insertion, regrouping and removal. No model is automatically
+preferred or selected, and the source catalog is not mutated.
 
 `adapters/modelChoices.ts` is the single imperative preparation-resource home for
 future-process catalog facts and nonserializable native IO interests. Consumers read
