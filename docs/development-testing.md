@@ -184,7 +184,7 @@ changed fingerprints until separately authorized compatible adoption. Never patc
 installed bytes, relax checks or use unreviewed PR code to authorize its own merge;
 operator bootstrap/installation effects retain their actual authority boundaries.
 
-Caches: setup-node keys npm cache on `package-lock.json`, never `node_modules`; Rust caches `src-tauri`/target with separate routine matrix and nightly macOS keys, never cross-OS/matrix reuse. The consolidated Rust checks member has a new cache key and may start cold; a cache hit never replaces validation.
+Caches: setup-node keys npm cache on `package-lock.json`, never `node_modules`; Rust caches `src-tauri`/target with separate routine matrix and nightly macOS keys, never cross-OS/matrix reuse. Routine Rust Tests declares its strict compiler flags through the toolchain action before cache lookup, matching both the normal build and serial tests; Rust checks retains its existing flags. The corrected flag identity naturally starts with a cold cache before compatible reuse. Cargo still validates inputs and a cache hit never replaces validation or guarantees a speedup.
 
 Routine push combines version, formatting, ESLint, production knip, TypeScript and Vite build into one Node member, while retaining all three Vitest shards. Rust uses one format/guardrails/Clippy member and one strict-warning serial tests member; the latter separately links the normal Pivan binary before tests. Classification runs scaffold and release-fragment checks under their independent applicability flags. These changes remove five routine runner allocations when all checks apply, but combine previously parallel work; queue time, cold caches and setup can change elapsed time, so no speedup is assumed.
 

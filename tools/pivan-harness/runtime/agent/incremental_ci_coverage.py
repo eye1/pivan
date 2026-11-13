@@ -18,7 +18,7 @@ import remote_ci_attempts as attempts
 # conditional expressions, dependencies and the classifier's fail-closed policy.
 SUPPORTED_INPUTS = {
     "scripts/ci_path_classifier.py": "e76ddf956bbb585af5d5b9f1f049a3fa1332efbb",
-    ".github/workflows/ci.yaml": "8b55cea3fa7fcffbf99478279491b39f7d6e28bc",
+    ".github/workflows/ci.yaml": "2f525fca06a45b1f917bfff26f495806fc745090",
     "scripts/harness_test_batches.py": "6773195f88336053662ccabd060d8c51d1840f03",
 }
 # T1734 restored the two-batch harness topology (same reviewed workflow blob as
@@ -88,6 +88,12 @@ SUPPORTED_INPUT_VERSIONS = (
         ".github/workflows/ci.yaml": "644bc925d9a3c6de2a73d10441ce163efa4ea508",
         "scripts/harness_test_batches.py": "6773195f88336053662ccabd060d8c51d1840f03",
     },
+    # Pre-flag-alignment consolidated workflow retains its exact historical binding.
+    {
+        "scripts/ci_path_classifier.py": "e76ddf956bbb585af5d5b9f1f049a3fa1332efbb",
+        ".github/workflows/ci.yaml": "8b55cea3fa7fcffbf99478279491b39f7d6e28bc",
+        "scripts/harness_test_batches.py": "6773195f88336053662ccabd060d8c51d1840f03",
+    },
 )
 _CLASSIFIER = Path(__file__).with_name("ci_path_classifier.py")
 _content = _CLASSIFIER.read_bytes()
@@ -111,12 +117,14 @@ CONDITIONAL_CHECKS = frozenset(("Scaffold ownership", "Release-note fragments", 
 
 LEGACY_FRONTEND = ("Frontend Tests (Vitest 1/2)", "Frontend Tests (Vitest 2/2)")
 FRONTEND = tuple(f"Frontend Tests (Vitest {index}/3)" for index in (1, 2, 3))
+CONSOLIDATED_WORKFLOWS = frozenset((SUPPORTED_INPUTS[".github/workflows/ci.yaml"],
+                                    "8b55cea3fa7fcffbf99478279491b39f7d6e28bc"))
 
 
 def frontend_checks(tree):
     """Select concrete historical members only after complete_tree binds a version."""
     return (FRONTEND if tree[".github/workflows/ci.yaml"] in {
-        SUPPORTED_INPUTS[".github/workflows/ci.yaml"], "70162f1278d21f39cc4f4be80d272986f97e8b38",
+        *CONSOLIDATED_WORKFLOWS, "70162f1278d21f39cc4f4be80d272986f97e8b38",
         "022343b5bed498d011ab00843159a7ebcc031056",
         "e7fe6b5c230b5bb169efb3add89c0d428c11ae5a", "644bc925d9a3c6de2a73d10441ce163efa4ea508",
         "036341a57ee3af4afdb64748f6667287289ec1db",
@@ -146,7 +154,7 @@ DOMAINS = {
 
 def matrix_groups(tree):
     """Concrete children for this reviewed whole workflow, never a union of versions."""
-    if tree[".github/workflows/ci.yaml"] == SUPPORTED_INPUTS[".github/workflows/ci.yaml"]:
+    if tree[".github/workflows/ci.yaml"] in CONSOLIDATED_WORKFLOWS:
         return {"node_ci": {"Node checks / Build / Knip", *FRONTEND},
                 "rust_ci": {"Rust checks", "Rust Tests"}}
     frontend = set(frontend_checks(tree))
@@ -266,7 +274,7 @@ def classified_skip_applies(query: Callable, repository: dict, witness: dict, ch
     if name not in CONDITIONAL_CHECKS:
         return False
     tree = complete_tree(query, repository, witness.get("headSha"))
-    current = tree[".github/workflows/ci.yaml"] == SUPPORTED_INPUTS[".github/workflows/ci.yaml"]
+    current = tree[".github/workflows/ci.yaml"] in CONSOLIDATED_WORKFLOWS
     if current and name in {"Scaffold ownership", "Release-note fragments"}:
         return False
     if name in HARNESS_CHECKS and name not in harness_checks(tree):
@@ -306,7 +314,7 @@ def push_job_not_applicable(query: Callable, repository: dict, revision: str, na
         return name in harness_checks(tree) and not classification.harness_ci
     if name in {"Scaffold ownership", "Release-note fragments"}:
         tree = complete_tree(query, repository, revision)
-        if tree[".github/workflows/ci.yaml"] == SUPPORTED_INPUTS[".github/workflows/ci.yaml"]:
+        if tree[".github/workflows/ci.yaml"] in CONSOLIDATED_WORKFLOWS:
             return False
     if name == "Release-note fragments":
         return not classification.release_notes_changed
@@ -433,7 +441,7 @@ def unchanged_inputs(query: Callable, repository: dict, before: str, after: str,
         if name not in matrix_groups(old)[DOMAINS[name]] or name not in matrix_groups(new)[DOMAINS[name]]:
             return False
     if name in {"Scaffold ownership", "Release-note fragments"} and any(
-        tree[".github/workflows/ci.yaml"] == SUPPORTED_INPUTS[".github/workflows/ci.yaml"]
+        tree[".github/workflows/ci.yaml"] in CONSOLIDATED_WORKFLOWS
         for tree in (old, new)
     ):
         return False

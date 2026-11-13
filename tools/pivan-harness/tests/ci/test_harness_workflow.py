@@ -197,7 +197,14 @@ def test_push_rust_ci_declares_matrix_safe_rust_cache_contract():
     text = WORKFLOW.read_text()
     rust_job = text.split("  rust-checks:", 1)[1]
 
+    checks, tests = rust_job.split("          - id: rust-tests\n", 1)
+    tests = tests.split("    steps:", 1)[0]
+    assert "rustflags: -D warnings\n" in checks
+    assert "rustflags: -D warnings -W unreachable-pub\n" in tests
+    assert "RUSTFLAGS" not in rust_job
     assert "uses: actions-rust-lang/setup-rust-toolchain@v1" in rust_job
+    assert "rustflags: ${{ matrix.rustflags }}" in rust_job
+    assert rust_job.index("rustflags: ${{ matrix.rustflags }}") < rust_job.index("      - name: Run Rust check")
     assert "rust-src-dir: src-tauri" in rust_job
     assert 'cache: "true"' in rust_job
     assert "cache-workspaces: src-tauri" in rust_job
@@ -275,7 +282,7 @@ def test_rust_timing_wraps_the_unchanged_suite_exactly_once():
     rust = text.split('          - id: rust-tests\n', 1)[1].split('    steps:', 1)[0]
     command = 'cargo test --workspace --manifest-path src-tauri/Cargo.toml -- --test-threads=1'
     assert f'python3 scripts/rust_test_timing.py -- {command}' in rust
-    assert 'export RUSTFLAGS="-D warnings -W unreachable-pub"' in rust
+    assert 'rustflags: -D warnings -W unreachable-pub' in rust
     assert 'cargo build -p pivan --bin Pivan --manifest-path src-tauri/Cargo.toml' in rust
     assert text.count(command) == 1
     assert '--no-capture' not in rust
