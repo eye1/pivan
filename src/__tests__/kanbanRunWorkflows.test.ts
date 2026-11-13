@@ -24,7 +24,7 @@ vi.mock("../services/promptTemplates", () => ({
     content: (
       {
         "kanban-dispatcher":
-          "{{taskId}} {{taskSlug}} {{taskPath}} {{taskStatePath}} {{runId}} {{lane}} {{policySummary}} {{hitlGateSummary}} {{workerControlsBlock}} {{executionNotesBlock}} {{pivanTaskBacklinkBlock}} {{terminalVerifierCommand}}",
+          "{{taskId}} {{taskSlug}} {{taskPath}} {{taskStatePath}} {{runId}} {{lane}} {{policySummary}} {{hitlGateSummary}} {{workerControlsBlock}} {{transitionCommand}} {{smokeAssetCommand}} {{pivanTaskBacklinkBlock}} {{terminalVerifierCommand}}",
       } as Record<string, string>
     )[id],
   })),

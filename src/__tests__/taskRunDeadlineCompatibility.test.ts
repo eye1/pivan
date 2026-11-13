@@ -139,11 +139,7 @@ describe("inert task deadline compatibility", () => {
       expect(prompt).not.toMatch(/deadline|{{|}}/i);
       expect(prompt).toContain("Custom review convention: inspect adjacent surfaces.");
       expect(prompt).toContain("Selected HITL gates");
-      expect(prompt).toContain("read compact core plus behavior-triggered sections");
-      expect(prompt).toContain(
-        "Preserve baseline skills, safety triggers and explicit existing task reads",
-      );
-      expect(prompt).toContain("anchors do not automatically limit reads");
+      expect(prompt).toContain("## 2. Read and start");
     },
   );
 

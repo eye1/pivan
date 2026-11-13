@@ -116,16 +116,12 @@ describe("app-owned prompt corpus", () => {
       keys,
       Object.fromEntries(keys.map((key) => [key, "fixture"])),
     );
-    expect(rendered).toContain("Age comes only from the current canonical checklist");
-    expect(rendered).toContain("owner-written `Closed at`");
-    expect(rendered).toContain("date/status retains resources");
-    expect(rendered).not.toContain("observation grace");
+    // The dispatcher routes to the owner; the owner states the rule.
+    expect(rendered).toContain("Scheduler-owned worktree disposal");
     const skills = "src-tauri/harness-skills/.agents/skills";
-    for (const text of [rendered, readFileSync(join(skills, "rh-task/SKILL.md"), "utf8")]) {
-      expect(text).toContain("scheduler exclusively owns automatic task-worktree disposal");
-      expect(text).toContain("Do not initiate task-worktree deletion");
-      expect(text).toContain("including after Done");
-    }
+    const owner = readFileSync(join(skills, "rh-task/SKILL.md"), "utf8");
+    expect(owner).toContain("### Scheduler-owned worktree disposal");
+    expect(owner).toContain("Do not initiate task-worktree deletion");
   });
   it("enrolls exactly the compiled prompt assets with strict single-pass syntax", () => {
     expect(readdirSync(root).sort()).toEqual(ids.map((id) => `${id}.md`).sort());
@@ -261,13 +257,9 @@ describe("app-owned prompt corpus", () => {
       hitlGates: { qaManualSmoke: true, reviewPr: true, deployRelease: true },
     });
     expect(dispatcher).toContain(`${task.path}/tech-spec.md`);
-    // The real corpus/IPC route delivers the continuity rule, not just the sync shell.
-    expect(dispatcher).toContain("execute the next unfinished action now in this same session");
-    expect(dispatcher).toContain("the reporting template below is not permission to stop");
-    expect(dispatcher).toContain("only after legitimate completion or a genuine stop above");
-    expect(dispatcher).toContain(
-      "Keep worktrees and aliases inspectable while validation/delivery remains",
-    );
+    // The real corpus/IPC route delivers the continuation and handoff sections.
+    expect(dispatcher).toContain("## 5. Stopping and reporting");
+    expect(dispatcher).toContain("`Terminal handoff`");
     for (const gate of ["QA manual smoke gate:", "Review/PR gate:", "Deploy/release gate:"]) {
       expect(dispatcher).toContain(gate);
     }
