@@ -17,3 +17,6 @@ release_note_required: true
 - T1743 — `pivan-harness` always works in the one workspace your Pivan session uses (or the one selected in the app), no matter which directory you run it from; every `<command> --help` now works anywhere.
   - Technical: resolution is `PIVAN_WORKSPACE_ROOT`, else the app's saved `workspace.json` selection; the current-directory search is removed and an invalid configured source is refused instead of skipped. `bootstrap`, `calc-proposal-cost`, `script-tests`, `task-ci-wait` and `task-create-session` run without a workspace; help skips workspace, identity validation and admission. `checklist`, `lock`, `script-tests` and `scan-open-kanban` gained real `--help`. `--workspace` remains only as an undocumented override.
   - Risk/Migration: terminal use outside a Pivan session now uses the app's selected workspace rather than the directory you are in; with no selection, commands needing a workspace refuse with a clear message (`bootstrap` still checks the current clone for first-time setup).
+- T1743 — `pivan-harness git-record` prints readable indented JSON in a terminal (or with `--pretty`), and its help explains where operation IDs come from.
+  - Technical: piped output stays one compact JSON line; other arguments are refused with a pointer to `help git-record`.
+  - Risk/Migration: none for scripts that pipe the output.

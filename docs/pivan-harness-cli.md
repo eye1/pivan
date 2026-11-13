@@ -786,7 +786,7 @@ pivan-harness git-record <32-hex-operation-id>
 pivan-harness doctor --json
 ```
 
-`git-record` returns JSON `{availability: "available", store, record, observation}` and exit 0.
+`git-record` returns JSON `{availability: "available", store, record, observation}` and exit 0. Output is one compact line when piped and indented on a terminal or with `--pretty` (same document); `git-record --help` explains where IDs come from (T1743).
 The additive `observation.terminalOutcome` is `observed` or `unobserved` from the saved
 lifecycle, and `processActivity` is always `not-assessed`: a running snapshot does not
 assert current liveness. Existing schema-v1 snapshots remain unchanged. Lookup returns

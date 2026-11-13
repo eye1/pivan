@@ -144,6 +144,16 @@ WORKSPACE_OPTIONAL = frozenset({"bootstrap", "calc-proposal-cost", "script-tests
 BUILTINS_WITH_HELP = ("git-record", "git-index-lock")
 
 
+GIT_RECORD_HELP = f"""Usage: {CLI_NAME} git-record [--pretty] <32-hex-operation-id>
+
+Show one recorded managed Git operation from the selected workspace's store.
+Operation IDs appear in Pivan's Git failure messages ("Operation references").
+A record is diagnostic evidence of what was observed, not proof of cause or that
+Git had no other effect. Exit 0 when available; exit 1 with a reason and recovery
+hint when missing, expired or unreadable. JSON is indented on a terminal or with
+--pretty, and one compact line otherwise. Run doctor for overall store health."""
+
+
 def retired_docs() -> str:
     # The schemas ship with the bundled rh-task skill so models read them directly.
     skills = os.environ.get("PIVAN_BUILTIN_SKILLS_ROOT")
@@ -425,13 +435,17 @@ def main(argv: list[str] | None = None) -> int:
         return git_index_lock.main(args, dict(os.environ))
     if command == "git-record":
         if args in (["--help"], ["-h"]):
-            print(f"Usage: {CLI_NAME} git-record <32-hex-operation-id>")
+            print(GIT_RECORD_HELP)
             return 0
+        pretty = "--pretty" in args
+        args = [arg for arg in args if arg != "--pretty"]
         if len(args) != 1 or not managed_tools.OPERATION_ID.fullmatch(args[0]):
-            raise SystemExit(f"{CLI_NAME}: git-record requires one 32-hex operation ID")
+            raise SystemExit(f"{CLI_NAME}: git-record requires one 32-hex operation ID (see: {CLI_NAME} help git-record)")
         workspace = resolve_workspace(explicit_workspace)
         result = managed_tools.read_operation(args[0], dict(os.environ, PIVAN_WORKSPACE_ROOT=str(workspace)))
-        print(json.dumps(result, sort_keys=True))
+        # Scripts keep one compact line; people at a terminal get indented JSON.
+        indent = 2 if pretty or sys.stdout.isatty() else None
+        print(json.dumps(result, sort_keys=True, indent=indent))
         return 0 if result["availability"] == "available" else 1
     if command == "doctor":
         if args in (["--help"], ["-h"]):
