@@ -116,3 +116,6 @@ release_note_required: true
 - T1743 — `pivan-harness scan-open-kanban` is retired; the Kanban board shows open-task state and `validate-harness` checks consistency.
   - Technical: the command refuses without effects; its shell wrapper and the internal open-task scan are removed.
   - Risk/Migration: none expected; nothing invoked it.
+- T1743 — The already-retired `pivan-harness task-content` no longer appears in the command catalog; it still answers old callers with the same `artifacts/` pointer and exit code.
+  - Technical: response moved into the CLI dispatcher; the standalone script is removed.
+  - Risk/Migration: none.

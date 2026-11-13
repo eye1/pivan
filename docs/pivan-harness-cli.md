@@ -185,7 +185,7 @@ and `app` (and explains the retired `docs`/`run`) without a workspace; for other
 `<command> --help`, which keeps that command's normal workspace resolution and
 admission. An unknown command exits 1 with up to three close-match suggestions
 and a pointer to `--help`, not the full catalog. Built-in `doctor` and
-version/help entry points are listed separately; the retired `docs`, `run`, `reserve-task-id`, `task-ready`, `task-successor`, `index-audit`, `validate-harness-core`, `task-worktree`, `task-merge`, `kanban-remote-ci`, `kanban-terminal-state`, `terminal-evidence` and `scan-open-kanban` commands are not
+version/help entry points are listed separately; the retired `docs`, `run`, `reserve-task-id`, `task-ready`, `task-successor`, `index-audit`, `validate-harness-core`, `task-worktree`, `task-merge`, `kanban-remote-ci`, `kanban-terminal-state`, `terminal-evidence`, `scan-open-kanban` and `task-content` commands are not
 listed (`reserve-task-id` refuses and points to `create-task-stub`, which still uses the reservation logic internally); `app` is the
 [machine-facing JSON interface](app-operations.md), not an `app --help` workflow.
 Help is static presentation:
@@ -1583,8 +1583,8 @@ pivan-harness task-content status /absolute/workspace/epics/E0005-example/T0001-
 pivan-harness task-content commit /absolute/workspace/epics/E0005-example/T0001-example
 ```
 
-Retired by T1717; this compatibility heading and both command spellings remain for
-old callers. Both return exit 3 with `RESULT: retired` and the canonical primary
+Retired by T1717 (and handled inside the CLI dispatcher since T1743, no longer listed);
+this compatibility heading and both command spellings remain for old callers. Both return exit 3 with `RESULT: retired` and the canonical primary
 workspace `artifacts/<epic>/<task>/` destination. They do not inspect attachments,
 copy/migrate files, create directories, commit, reconcile staging or use the network.
 A retirement response is not successful persistence. Invalid/aliased targets refuse.
@@ -1718,7 +1718,6 @@ Optional reporting APIs above retain their wire behavior, never lifecycle author
 | `scripts/ci/run-script-tests.sh`               | `runtime/ci/run-script-tests.sh`                                           | `script-tests`             |
 | `scripts/agent/rh-sync-progress.py`            | `runtime/agent/rh-sync-progress.py`                                        | `sync-progress`            |
 | Pivan-native command                           | `runtime/agent/rh-task-ci-wait.py`                                         | `task-ci-wait`             |
-| Pivan-native command                           | `runtime/agent/rh-task-content.py`                                         | `task-content`             |
 | Pivan-native command                           | `runtime/agent/rh-task-create-session.py`                                  | `task-create-session`      |
 | `scripts/agent/rh-task-finalize.py`            | `runtime/agent/rh-task-finalize.py`                                        | `task-finalize`            |
 | Pivan-native command                           | `runtime/agent/rh-task-pr-merge.py`                                        | `task-pr-merge`            |

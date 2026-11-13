@@ -35,7 +35,6 @@ COMMANDS = {
     "pi-session-friction-scan": "agent/rh-pi-session-friction-scan.py",
     "plan-checklist-lint": "agent/rh-plan-checklist-lint.py",
     "sync-progress": "agent/rh-sync-progress.py",
-    "task-content": "agent/rh-task-content.py",
     "workspace-publish": "agent/rh-workspace-publish.py",
     "task-finalize": "agent/rh-task-finalize.py",
     "task-pr": "agent/rh-task-pr.sh",
@@ -84,7 +83,6 @@ HELP_GROUPS = (
         ("kanban-json-validate", "Check a new task's Kanban configuration (--creation-ready); read-only."),
     )),
     ("Artifacts and resources", (
-        ("task-content", "Retired: no-write response directing retained attachments to artifacts."),
         ("task-scratch", "Resolve task scratch paths and check legacy scratch transitions."),
         ("task-retention", "Inspect or apply task resource retention policy."),
     )),
@@ -119,6 +117,7 @@ BUILTIN_HELP = {
     "kanban-terminal-state": ("kanban-terminal-state", "Retired: close with task-finalize; it performs its own checks."),
     "terminal-evidence": ("terminal-evidence", "Retired: optional terminal evidence reports are gone; record evidence in trace/PR."),
     "scan-open-kanban": ("scan-open-kanban", "Retired: the Kanban board shows open-task state."),
+    "task-content": ("task-content", "Retired: retained task attachments live in artifacts/<epic>/<task>/."),
     "app": ("app", "Machine-facing JSON interface; see docs/app-operations.md in the source repository."),
     "docs": ("docs", "Retired: reference schemas now live in the bundled rh-task skill directory."),
 }
@@ -127,7 +126,8 @@ ALIASES = {"pr-smoke-assets": "smoke-evidence"}
 # Reachable for explanation, never offered as a typo fix.
 NOT_SUGGESTED = {"app", "docs", "run", "reserve-task-id", "task-ready", "task-successor", "index-audit",
                  "validate-harness-core", "task-worktree", "task-merge", "kanban-remote-ci",
-                 "kanban-terminal-state", "terminal-evidence", "scan-open-kanban"}
+                 "kanban-terminal-state", "terminal-evidence", "scan-open-kanban",
+                 "task-content"}
 # Named commands that work without a workspace; they still receive one when available.
 # `bootstrap` checks a fresh machine before the app has a selection: without one it
 # checks the clone it is run from (its own documented setup-time fallback).
@@ -156,6 +156,25 @@ def retired_docs() -> str:
         f"Read checklist-schema.md, kanban-json-schema.md or kanban.schema.json directly in {location}.\n"
         "workspace-hygiene.md is retired; see worktree-audit --help and dev-process-audit --help."
     )
+
+
+def retired_task_content(args: list[str], explicit_workspace: str | None) -> int:
+    """Former `task-content status|commit` (retired by T1717): explain, never act (exit 3)."""
+    if len(args) != 2 or args[0] not in {"status", "commit"}:
+        print(f"{CLI_NAME}: task-content is retired; use artifacts/<epic>/<task>/ for retained task files.",
+              file=sys.stderr)
+        return 2
+    task = Path(args[1])
+    if not task.is_absolute() or task.resolve() != task:
+        print("RESULT: refused; Use an absolute canonical task directory, without symlink/traversal aliases.")
+        return 3
+    workspace = optional_workspace(explicit_workspace) or task.parents[2]
+    destination = workspace / "artifacts" / task.parent.name[:5] / task.name[:5]
+    print(f"RESULT: retired; task-content no longer inspects or commits attachments. "
+          f"Use {destination}/ for retained task inputs and outputs.")
+    print("No files were copied or changed; no Git or network action occurred. Legacy content remains readable. "
+          "Artifacts are local-only and are not protected by Git sync.")
+    return 3
 
 
 def unknown_command(command: str) -> str:
@@ -458,6 +477,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{CLI_NAME}: run is retired; nothing was executed. Use the named command "
               f"(see: {CLI_NAME} --help).", file=sys.stderr)
         return 1
+    if command == "task-content":
+        return retired_task_content(args, explicit_workspace)
     if command == "scan-open-kanban":
         print(f"{CLI_NAME}: scan-open-kanban is retired; nothing was scanned. The Kanban board shows "
               f"open-task state; use {CLI_NAME} validate-harness for consistency checks.", file=sys.stderr)
