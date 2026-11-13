@@ -9,6 +9,14 @@ const BUILT_IN_PROMPTS: &[(&str, &str)] = &[
         include_str!("../harness-prompts/guided-create-task.md"),
     ),
     (
+        "harness-prompts/guided-create-image-retention.md",
+        include_str!("../harness-prompts/guided-create-image-retention.md"),
+    ),
+    (
+        "harness-prompts/guided-create-autostart-handoff.md",
+        include_str!("../harness-prompts/guided-create-autostart-handoff.md"),
+    ),
+    (
         "harness-prompts/epic-assistant.md",
         include_str!("../harness-prompts/epic-assistant.md"),
     ),
@@ -176,7 +184,7 @@ mod tests {
             .collect();
         actual.sort();
         assert_eq!(actual, expected);
-        assert_eq!(expected.len(), 7);
+        assert_eq!(expected.len(), 9);
         assert_eq!(prompt_relative_path("artifact-backup-setup"), None);
         assert!(read_workspace_prompt_template("artifact-backup-setup".into()).is_err());
         assert!(NativePromptRead

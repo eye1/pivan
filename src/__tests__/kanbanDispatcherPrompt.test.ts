@@ -134,9 +134,22 @@ describe("dispatcher prompt structure and routing", () => {
     }
   });
 
-  it("rejects missing worker controls and obsolete active constraints without fallback", async () => {
+  it("keeps worker controls static in the real asset and routes separate starts to their owners", () => {
+    const section = template.content
+      .split("### Existing worker and operator-directed starts\n")[1]
+      .split("\n## 2.")[0];
+    expect(section).not.toContain("{{");
+    expect(section).toContain("`rh-task/SKILL.md` → Unified run contract");
+    expect(section).toContain("pivan-harness task-start --help");
+    expect(section).toContain("--operator-message latest");
+    expect(section).toContain("--approve-chain");
+    expect(section).toContain("--revoke");
+  });
+
+  it("rejects missing/unknown dynamic keys and obsolete active constraints without fallback", async () => {
     for (const [content, error] of [
-      [template.content.replace("{{workerControlsBlock}}", ""), /required placeholder/],
+      [template.content.replace("{{policySummary}}", ""), /required placeholder/],
+      [`${template.content}\n{{unknown}}`, /unknown placeholder/],
       [`${template.content}\nDeadline: enforce a wall clock`, /obsolete deadline/],
     ] as const) {
       vi.mocked(readWorkspacePromptTemplate).mockResolvedValueOnce({ ...template, content });

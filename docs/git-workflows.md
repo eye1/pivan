@@ -327,6 +327,23 @@ this task neither kills/adopts old apps nor deletes their coordination files.
 Source merge/build is not installation, rollout or operator-app restart proof.
 Arbitrary external Git/tools are outside app admission and retain their own safety.
 
+## Explicit maintenance versus automatic sync
+
+Operator-approved exact-path non-code workspace maintenance may use the named
+[`workspace-publish` command](pivan-harness-cli.md#explicit-workspace-maintenance-publication-t1740)
+without a new task/worktree/PR, including an epic reference edit or tracked `.gitkeep`
+removal. Approval must cover publication, not just editing. The agent judges intent;
+the tool enforces literal selection, isolated whole-file commits, current target and
+zero-unpublished-ancestor admission, native-shared writer exclusion and real remote
+confirmation. Preserve local/pending/unknown outcomes and observe/resume only the
+original marked commit, never blindly recommit. This is not manual `git push main`
+or a protection bypass. Source/config/workflow/policy/safety decisions retain normal
+task/PR gates; automatic/native GUI semantics and automatic sync Off stay unchanged.
+
+This command does **not** drain existing local-ahead retained-content history. That
+history still uses the separately authorized reconciliation recipe below. Retired
+task-content and ignored local-only artifacts are not revived or reclassified.
+
 ## Retained-content publication and primary reconciliation
 
 This is legacy-history recovery, not a prospective attachment workflow. T1717

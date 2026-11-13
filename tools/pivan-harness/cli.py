@@ -44,6 +44,7 @@ COMMANDS = {
     "reserve-task-id": "agent/rh-reserve-task-id.py",
     "sync-progress": "agent/rh-sync-progress.py",
     "task-content": "agent/rh-task-content.py",
+    "workspace-publish": "agent/rh-workspace-publish.py",
     "task-finalize": "agent/rh-task-finalize.py",
     "task-pr": "agent/rh-task-pr.sh",
     "task-pr-merge": "agent/rh-task-pr-merge.py",
@@ -86,6 +87,7 @@ HELP_GROUPS = (
         ("validate-harness-core", "Validate core workspace Markdown and task consistency."),
     )),
     ("Source and PR delivery", (
+        ("workspace-publish", "Publish approved exact-path workspace maintenance; observe or resume its commit."),
         ("task-source-setup", "Prepare a source worktree, task metadata and scratch aliases."),
         ("task-worktree", "Create or verify a task-scoped source worktree."),
         ("task-pr", "Open or inspect a task PR and register task-linked CI."),
@@ -476,6 +478,7 @@ def main(argv: list[str] | None = None) -> int:
         "agent/rh-calc-proposal-cost.py",
         "agent/rh-pi-session-friction-scan.py",
         "agent/rh-task-worktree.sh",
+        "agent/rh-workspace-publish.py",
     }
     identity_sensitive = relative.startswith("agent/") or relative in {
         "ci/validate-harness.sh", "ci/scan-open-kanban.sh",
