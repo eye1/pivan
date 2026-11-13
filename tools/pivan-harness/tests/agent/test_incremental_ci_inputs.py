@@ -80,6 +80,10 @@ def test_t1725_and_t1726_workflow_histories_retain_their_distinct_topologies():
 def test_consolidated_and_previous_topologies_are_exact_and_distinct():
     current = coverage.matrix_groups(coverage.SUPPORTED_INPUTS)
     previous = coverage.matrix_groups(coverage.SUPPORTED_INPUT_VERSIONS[1])
+    aligned_predecessor = coverage.SUPPORTED_INPUT_VERSIONS[-1]
+    assert coverage.matrix_groups(aligned_predecessor) == current
+    assert coverage.frontend_checks(aligned_predecessor) == coverage.FRONTEND
+    assert coverage.harness_checks(aligned_predecessor) == coverage.SPLIT_HARNESS_CHECKS
     assert current == {"node_ci": {"Node checks / Build / Knip", *coverage.FRONTEND},
                        "rust_ci": {"Rust checks", "Rust Tests"}}
     assert previous == {"node_ci": {"Lint / Format / TS Build", "Dead Code Check (knip)", *coverage.FRONTEND},
@@ -89,6 +93,9 @@ def test_consolidated_and_previous_topologies_are_exact_and_distinct():
     def query(args):
         return old if "/before?" in args[1] else new
     for name in set().union(*current.values(), *previous.values(), {"Scaffold ownership", "Release-note fragments"}):
+        assert not coverage.unchanged_inputs(query, REPO, "before", "after", name)
+    old = tree(aligned_predecessor)
+    for name in set().union(*current.values(), {"Scaffold ownership", "Release-note fragments"}):
         assert not coverage.unchanged_inputs(query, REPO, "before", "after", name)
 
 

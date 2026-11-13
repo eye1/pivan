@@ -203,6 +203,7 @@ jobs:
         include:
           - id: rust-checks
             name: Rust checks
+            rustflags: -D warnings
             timeout: 30
             native-deps: true
             command: |
@@ -219,10 +220,10 @@ jobs:
                 -D clippy::wildcard_imports
           - id: rust-tests
             name: Rust Tests
+            rustflags: -D warnings -W unreachable-pub
             timeout: 30
             native-deps: true
             command: |
-              export RUSTFLAGS="-D warnings -W unreachable-pub"
               cargo build -p pivan --bin Pivan --manifest-path src-tauri/Cargo.toml
               python3 scripts/rust_test_timing.py -- cargo test --workspace --manifest-path src-tauri/Cargo.toml -- --test-threads=1
     steps:
@@ -239,6 +240,7 @@ jobs:
         with:
           toolchain: stable
           components: clippy,rustfmt
+          rustflags: ${{ matrix.rustflags }}
           rust-src-dir: src-tauri
           cache: "true"
           cache-workspaces: src-tauri
