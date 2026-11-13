@@ -385,7 +385,7 @@ an explicit opt-in; process exit resets it. Context menus remain unchanged.
 Native bridge status and identity-bound disable-only revocation work with About
 closed. See the [verified native capture protocol and privacy limits](web-inspector-memory-capture.md).
 
-## Experimental Claude Code subscription (T1716)
+## Claude Code subscription (T1716)
 
 The feature-local `ClaudeCodeSubscriptionSection` uses one acknowledged native
 `uiPrefs.claudeCode` projection and typed service/thunk IO, never browser persistence
