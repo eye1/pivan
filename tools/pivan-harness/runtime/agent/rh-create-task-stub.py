@@ -1686,15 +1686,19 @@ def _reconcile_pending(path: Path, *, publish: bool = False, native_origin: str 
 
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(prog="pivan-harness create-task-stub", description="Create and publish a minimal Pivan task stub to origin/main")
+    parser = argparse.ArgumentParser(
+        prog="pivan-harness create-task-stub",
+        description="Create and publish a minimal Pivan task stub to origin/main.\n\n"
+                    "Exit codes: 0 published, 1 failed, 2 pending (local files verified, publication not),\n"
+                    "3 uncertain. After 2 or 3, finish with --reconcile <requestPath> from the JSON result.",
+        formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("epic_path", nargs="?", help="Path to an E000N-* epic directory under epics/")
     parser.add_argument("slug", nargs="?", help="Task slug to append after the reserved TNNNN")
     parser.add_argument("--title", help="Human-readable task title")
-    parser.add_argument("--allow-pending", action="store_true", help="Typed publication result: 0 published, 2 verified local pending, 3 uncertain")
+    parser.add_argument("--allow-pending", action="store_true",
+                        help="Exit 2 (pending) or 3 (uncertain) instead of failing when publication can't be confirmed; then use --reconcile")
     parser.add_argument("--reconcile", type=Path, help="Observe an exact retained pending request; never reserve another ID")
     parser.add_argument("--publish-pending", action="store_true", help="Single creator-owned CLI publication attempt (no native origin)")
-    parser.add_argument("--status", choices=("not-started",), default="not-started",
-                        help="Initial stub status (default: not-started; new Proposed publication is retired)")
     parser.add_argument("--json", action="store_true", help="Print machine-readable JSON")
     parser.add_argument("--max-retries", type=int, default=3, help="Maximum publish attempts after remote movement")
     return parser.parse_args(argv)
@@ -1726,7 +1730,7 @@ def main(argv: list[str] | None = None) -> int:
             if not args.epic_path or not args.slug or not args.title or args.publish_pending:
                 raise StubError("creation requires epic, slug and --title; --publish-pending requires --reconcile")
             epic_dir = validate_epic_in_workspace(Path(args.epic_path))
-            result = create_and_publish(epic_dir, args.slug, args.title, args.max_retries, status=args.status,
+            result = create_and_publish(epic_dir, args.slug, args.title, args.max_retries,
                                         allow_pending=args.allow_pending)
     except Exception as exc:
         print(f"error: {exc}", file=sys.stderr)

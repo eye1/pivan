@@ -35,3 +35,6 @@ release_note_required: true
 - T1743 — `pivan-harness reserve-task-id` is retired; use `create-task-stub`, which reserves the ID and publishes a valid task in one step.
   - Technical: the command refuses without reserving anything; the reservation script remains internal to `create-task-stub`.
   - Risk/Migration: scripts that reserved IDs directly must use `create-task-stub`.
+- T1743 — `create-task-stub --help` now explains `--allow-pending` and lists its exit codes; the inert `--status` option is removed.
+  - Technical: stubs are always Not started; `--status` (any value) is now an unknown-argument error with no effects, as `--status proposed` already was.
+  - Risk/Migration: callers passing `--status not-started` must drop it (no in-repo caller does).

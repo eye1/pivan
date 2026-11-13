@@ -1218,12 +1218,13 @@ Failure semantics are fail-closed: the helper requires the primary workspace che
 
 ## Initial task stub status
 
-`create-task-stub <epic-path> <slug> --title "<title>" [--status not-started] [--json]`
+`create-task-stub <epic-path> <slug> --title "<title>" [--json] [--allow-pending]`
 publishes an ordinary task stub for complete expansion and finalized Not started
-intake, including E0001 improvement/friction-scan tasks. Omitting `--status` and
-explicit `--status not-started` are equivalent. New Proposed publication is retired:
-`--status proposed` and other unsupported values reject before publication locking,
-reservation, fetch, filesystem/Git writes or receipt effects, even in E0001.
+intake, including E0001 improvement/friction-scan tasks. Stubs are always Not started;
+the inert `--status` option was removed (T1743), so any `--status ...` is rejected as an
+unknown argument before publication locking, reservation, fetch, filesystem/Git writes
+or receipt effects, even in E0001. Exit codes: 0 published, 1 failed, 2 pending,
+3 uncertain (2/3 only with `--allow-pending`; finish with `--reconcile`).
 
 Creation also writes a complete schema-v1 `kanban.json` with Dispatcher-managed/A3
 Intake/Ready defaults, null scheduler/owner and the creating distribution's optional
