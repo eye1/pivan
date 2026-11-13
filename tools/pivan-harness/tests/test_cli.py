@@ -279,10 +279,10 @@ def test_every_named_command_help_works_anywhere_and_names_the_public_command(tm
 def test_workspace_optional_commands_run_without_workspace(tmp_path: Path):
     env = dict(os.environ, HOME=str(tmp_path / "home"))
     env.pop("PIVAN_WORKSPACE_ROOT", None)
-    example = PACKAGE / "tests/fixtures/rh-calc-proposal-cost-example.json"
-    result = subprocess.run([sys.executable, str(CLI), "calc-proposal-cost", "--stdin"], input=example.read_text(),
-                            cwd=tmp_path, env=env, capture_output=True, text=True)
-    assert result.returncode == 0, result.stderr
+    # Reaches the command's own argument validation instead of the workspace refusal.
+    result = subprocess.run([sys.executable, str(CLI), "task-ci-wait", "--repository", "a/b", "--base", "main",
+                             "--discover-setup", "--pr", "1"], cwd=tmp_path, env=env, capture_output=True, text=True)
+    assert result.returncode == 2 and "setup discovery accepts" in result.stderr, result.stderr
     assert "no Pivan workspace" not in result.stderr
 
 

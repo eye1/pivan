@@ -21,7 +21,6 @@ RUNTIME_ROOT = Path(__file__).resolve().parent / "runtime"
 PACKAGE_ROOT = Path(__file__).resolve().parent
 
 COMMANDS = {
-    "calc-proposal-cost": "agent/rh-calc-proposal-cost.py",
     "checklist": "agent/rh-checklist.py",
     "create-epic": "agent/rh-create-epic.py",
     "create-task-stub": "agent/rh-create-task-stub.py",
@@ -90,7 +89,6 @@ HELP_GROUPS = (
         ("dev-process-audit", "Audit ownership of task-scoped local dev-server processes."),
         ("worktree-audit", "Audit app-owned and legacy task worktrees."),
         ("pi-session-friction-scan", "Scan bounded Pi-session and task-friction evidence."),
-        ("calc-proposal-cost", "Calculate proposal cost from structured token counts."),
     )),
 )
 
@@ -117,6 +115,7 @@ BUILTIN_HELP = {
     "scan-open-kanban": ("scan-open-kanban", "Retired: the Kanban board shows open-task state."),
     "task-content": ("task-content", "Retired: retained task attachments live in artifacts/<epic>/<task>/."),
     "script-tests": ("script-tests", "Retired: run pytest from a source checkout (see docs/development-testing.md)."),
+    "calc-proposal-cost": ("calc-proposal-cost", "Retired with the Proposed/cost-table workflow."),
     "app": ("app", "Machine-facing JSON interface; see docs/app-operations.md in the source repository."),
     "docs": ("docs", "Retired: reference schemas now live in the bundled rh-task skill directory."),
 }
@@ -126,11 +125,11 @@ ALIASES = {"pr-smoke-assets": "smoke-evidence"}
 NOT_SUGGESTED = {"app", "docs", "run", "reserve-task-id", "task-ready", "task-successor", "index-audit",
                  "validate-harness-core", "task-worktree", "task-merge", "kanban-remote-ci",
                  "kanban-terminal-state", "terminal-evidence", "scan-open-kanban",
-                 "task-content", "script-tests"}
+                 "task-content", "script-tests", "calc-proposal-cost"}
 # Named commands that work without a workspace; they still receive one when available.
 # `bootstrap` checks a fresh machine before the app has a selection: without one it
 # checks the clone it is run from (its own documented setup-time fallback).
-WORKSPACE_OPTIONAL = frozenset({"bootstrap", "calc-proposal-cost", "task-ci-wait", "task-create-session"})
+WORKSPACE_OPTIONAL = frozenset({"bootstrap", "task-ci-wait", "task-create-session"})
 # Built-ins whose own --help is the authoritative command help.
 BUILTINS_WITH_HELP = ("git-record", "git-index-lock")
 
@@ -476,6 +475,10 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{CLI_NAME}: run is retired; nothing was executed. Use the named command "
               f"(see: {CLI_NAME} --help).", file=sys.stderr)
         return 1
+    if command == "calc-proposal-cost":
+        print(f"{CLI_NAME}: calc-proposal-cost is retired with the Proposed/cost-table workflow; nothing was computed.",
+              file=sys.stderr)
+        return 1
     if command == "script-tests":
         print(f"{CLI_NAME}: script-tests is retired; nothing was run. Run pytest from a Pivan source checkout "
               f"(see docs/development-testing.md).", file=sys.stderr)
@@ -556,7 +559,6 @@ def main(argv: list[str] | None = None) -> int:
     # Task operations must not silently process a subset of an unmigrated workspace.
     # Identity-independent diagnostics remain available for incompatible workspaces.
     identity_independent = {
-        "agent/rh-calc-proposal-cost.py",
         "agent/rh-pi-session-friction-scan.py",
         "agent/rh-workspace-publish.py",
     }

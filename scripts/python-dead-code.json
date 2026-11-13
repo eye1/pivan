@@ -90,14 +90,6 @@
       "reason": "empty_metadata helper has no production caller; existing metadata-construction debt is not a supported bootstrap path."
     },
     {
-      "fingerprint": "0b618566722ef0ad1b657cac1842bfb830fbdb6ea3e9941fa1692cbd22e9bf15",
-      "kind": "attribute",
-      "path": "tools/pivan-harness/runtime/agent/rh-calc-proposal-cost.py",
-      "symbol": "prec",
-      "disposition": "dynamic",
-      "reason": "decimal.getcontext().prec is consumed by Decimal arithmetic, not an in-repository attribute read."
-    },
-    {
       "fingerprint": "dc07857b420c17e42c6a5dae7ae1083831444a6d77750bcb2eeee2485b1cf90b",
       "kind": "variable",
       "path": "tools/pivan-harness/runtime/agent/rh-create-epic.py",
