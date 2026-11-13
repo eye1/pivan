@@ -168,7 +168,7 @@ class TestReleaseGitDispatch(unittest.TestCase):
         for job, domain in (("node-checks", "node_ci"), ("harness-batch-1", "harness_ci"), ("harness-batch-2", "harness_ci"), ("rust-checks", "rust_ci")):
             block = workflow.split(f"  {job}:", 1)[1].split("    steps:", 1)[0]
             self.assertIn(f"needs.classify-changes.outputs.{domain} == 'true'", block)
-        classification = workflow.split("  classify-changes:", 1)[1].split("  scaffold-integrity:", 1)[0]
+        classification = workflow.split("  classify-changes:", 1)[1].split("  node-checks:", 1)[0]
         self.assertNotIn("npm ci", classification)
         self.assertNotIn("cargo ", classification)
         self.assertNotIn("continue-on-error", classification)

@@ -68,7 +68,8 @@ def test_input_queries_are_cached_only_within_one_decision(tmp_path):
     _, request, runs, original, repair = fixture(tmp_path)
     import test_incremental_ci_inputs as inputs
     def query(args):
-        return inputs.tree({"src-tauri/src/measurement_storage.rs": "old" if "abc123?" in args[1] else "new"})
+        return inputs.tree({**inputs.coverage.SUPPORTED_INPUT_VERSIONS[1],
+                            "src-tauri/src/measurement_storage.rs": "old" if "abc123?" in args[1] else "new"})
     success = {**runs[1], "headSha": "def456"}
     failed = {**runs[0], "headSha": "abc123", "checks": original}
     with patch.object(mod, "_gh_json", side_effect=query) as provider:

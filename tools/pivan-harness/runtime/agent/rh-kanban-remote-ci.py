@@ -1164,8 +1164,12 @@ def inherited_check_applies(request: dict[str, Any], witness: dict[str, Any], su
     if (not isinstance(jobs, list) or type(raw.get("total_count")) is not int
         or raw["total_count"] != len(jobs) or any(not isinstance(job, dict) for job in jobs)):
         raise RuntimeError("incremental CI proof unavailable: incomplete witness provider jobs")
-    groups = [{label for label, owner in incremental_ci_coverage.DOMAINS.items() if owner == domain}
-              for domain in ("node_ci", "rust_ci")]
+    tree = incremental_ci_coverage.complete_tree(gh_json, request["repository"], source["headSha"])
+    groups = list(incremental_ci_coverage.matrix_groups(tree).values())
+    opposite = {label for label, owner in incremental_ci_coverage.DOMAINS.items()
+                if owner in {"node_ci", "rust_ci"}} - set().union(*groups)
+    if any(job.get("name") in opposite for job in jobs):
+        raise RuntimeError("incremental CI proof unavailable: witness children contradict workflow topology")
     executed = 0
     for group in groups:
         children = [job for job in jobs if job.get("name") in group]

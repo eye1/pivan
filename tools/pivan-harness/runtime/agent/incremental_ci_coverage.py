@@ -18,7 +18,7 @@ import remote_ci_attempts as attempts
 # conditional expressions, dependencies and the classifier's fail-closed policy.
 SUPPORTED_INPUTS = {
     "scripts/ci_path_classifier.py": "e76ddf956bbb585af5d5b9f1f049a3fa1332efbb",
-    ".github/workflows/ci.yaml": "70162f1278d21f39cc4f4be80d272986f97e8b38",
+    ".github/workflows/ci.yaml": "8b55cea3fa7fcffbf99478279491b39f7d6e28bc",
     "scripts/harness_test_batches.py": "6773195f88336053662ccabd060d8c51d1840f03",
 }
 # T1734 restored the two-batch harness topology (same reviewed workflow blob as
@@ -28,6 +28,12 @@ SUPPORTED_INPUTS = {
 LEGACY_CLASSIFIER = "5b52032009d2ac749aab7507e78a8ecb07d179b7"
 SUPPORTED_INPUT_VERSIONS = (
     SUPPORTED_INPUTS,
+    # T1734 prior four-Rust/five-Node topology remains readable, never transferable.
+    {
+        "scripts/ci_path_classifier.py": "e76ddf956bbb585af5d5b9f1f049a3fa1332efbb",
+        ".github/workflows/ci.yaml": "70162f1278d21f39cc4f4be80d272986f97e8b38",
+        "scripts/harness_test_batches.py": "6773195f88336053662ccabd060d8c51d1840f03",
+    },
     # Pre-T1726 complete-suite/two-runner workflow remains readable as history.
     {
         "scripts/ci_path_classifier.py": "e76ddf956bbb585af5d5b9f1f049a3fa1332efbb",
@@ -110,7 +116,8 @@ FRONTEND = tuple(f"Frontend Tests (Vitest {index}/3)" for index in (1, 2, 3))
 def frontend_checks(tree):
     """Select concrete historical members only after complete_tree binds a version."""
     return (FRONTEND if tree[".github/workflows/ci.yaml"] in {
-        SUPPORTED_INPUTS[".github/workflows/ci.yaml"], "022343b5bed498d011ab00843159a7ebcc031056",
+        SUPPORTED_INPUTS[".github/workflows/ci.yaml"], "70162f1278d21f39cc4f4be80d272986f97e8b38",
+        "022343b5bed498d011ab00843159a7ebcc031056",
         "e7fe6b5c230b5bb169efb3add89c0d428c11ae5a", "644bc925d9a3c6de2a73d10441ce163efa4ea508",
         "036341a57ee3af4afdb64748f6667287289ec1db",
     } else LEGACY_FRONTEND)
@@ -124,6 +131,8 @@ def harness_checks(tree):
 
 
 DOMAINS = {
+    "Node checks / Build / Knip": "node_ci",
+    "Rust checks": "rust_ci",
     "Lint / Format / TS Build": "node_ci",
     **dict.fromkeys((*LEGACY_FRONTEND, *FRONTEND), "node_ci"),
     "Dead Code Check (knip)": "node_ci",
@@ -133,6 +142,16 @@ DOMAINS = {
     "Rust Clippy": "rust_ci",
     **dict.fromkeys(HARNESS_CHECKS, "harness_ci"),
 }
+
+
+def matrix_groups(tree):
+    """Concrete children for this reviewed whole workflow, never a union of versions."""
+    if tree[".github/workflows/ci.yaml"] == SUPPORTED_INPUTS[".github/workflows/ci.yaml"]:
+        return {"node_ci": {"Node checks / Build / Knip", *FRONTEND},
+                "rust_ci": {"Rust checks", "Rust Tests"}}
+    frontend = set(frontend_checks(tree))
+    return {"node_ci": {"Lint / Format / TS Build", "Dead Code Check (knip)", *frontend},
+            "rust_ci": {"Rust Format / Backend Guardrails", "Rust Build", "Rust Tests", "Rust Clippy"}}
 
 
 class InputTree(dict):
@@ -246,7 +265,14 @@ def classified_skip_applies(query: Callable, repository: dict, witness: dict, ch
     """
     if name not in CONDITIONAL_CHECKS:
         return False
-    classified = [job for job in checks if job.get("name") == "Classify changed paths"]
+    tree = complete_tree(query, repository, witness.get("headSha"))
+    current = tree[".github/workflows/ci.yaml"] == SUPPORTED_INPUTS[".github/workflows/ci.yaml"]
+    if current and name in {"Scaffold ownership", "Release-note fragments"}:
+        return False
+    if name in HARNESS_CHECKS and name not in harness_checks(tree):
+        return False
+    classification_name = "Change scope / Repository checks" if current else "Classify changed paths"
+    classified = [job for job in checks if job.get("name") == classification_name]
     conditional = [job for job in checks if job.get("name") == name]
     if (len(classified) != 1 or len(conditional) != 1
         or classified[0].get("status") != "completed" or classified[0].get("conclusion") != "success"
@@ -264,7 +290,7 @@ def classified_skip_applies(query: Callable, repository: dict, witness: dict, ch
         jobs = raw.get("jobs") if isinstance(raw, dict) else None
     if not isinstance(jobs, list) or any(not isinstance(job, dict) for job in jobs):
         return False
-    for label, conclusion in (("Classify changed paths", "success"), (name, "skipped")):
+    for label, conclusion in ((classification_name, "success"), (name, "skipped")):
         outputs = [job for job in jobs if job.get("name") == label]
         if len(outputs) != 1 or outputs[0].get("status") != "completed" or outputs[0].get("conclusion") != conclusion:
             return False
@@ -278,6 +304,10 @@ def push_job_not_applicable(query: Callable, repository: dict, revision: str, na
     if name in HARNESS_CHECKS:
         tree = complete_tree(query, repository, revision)
         return name in harness_checks(tree) and not classification.harness_ci
+    if name in {"Scaffold ownership", "Release-note fragments"}:
+        tree = complete_tree(query, repository, revision)
+        if tree[".github/workflows/ci.yaml"] == SUPPORTED_INPUTS[".github/workflows/ci.yaml"]:
+            return False
     if name == "Release-note fragments":
         return not classification.release_notes_changed
     return name == "Scaffold ownership" and not _classifier.has_scaffold_changes(classification.files)
@@ -329,9 +359,10 @@ def matrix_obligation_checks(query: Callable, request: dict, success: dict, chec
         if provider.get("conclusion") != "success" or not attempts.same_jobs(checks, attempts.jobs(query, repository, provider)):
             raise RuntimeError("incremental CI proof unavailable: matrix attempt jobs mismatch")
     frontend = set(frontend_checks(tree))
-    groups = {domain: {name for name, owner in DOMAINS.items() if owner == domain
-                       and (name not in (*LEGACY_FRONTEND, *FRONTEND) or name in frontend)}
-              for domain in ("node_ci", "rust_ci")}
+    groups = matrix_groups(tree)
+    opposite = {name for name, domain in DOMAINS.items() if domain in groups} - set().union(*groups.values())
+    if any(job.get("name") in opposite for job in checks):
+        raise RuntimeError("incremental CI proof unavailable: children contradict workflow topology")
     if any(job.get("name") in set((*LEGACY_FRONTEND, *FRONTEND)) - frontend for job in checks):
         raise RuntimeError("incremental CI proof unavailable: frontend children contradict workflow topology")
     # A failed-jobs-only rerun can omit earlier passing children. The earlier
@@ -398,8 +429,12 @@ def unchanged_inputs(query: Callable, repository: dict, before: str, after: str,
         return False
     old = complete_tree(query, repository, before)
     new = complete_tree(query, repository, after)
-    if name in (*LEGACY_FRONTEND, *FRONTEND) and (
-        name not in frontend_checks(old) or name not in frontend_checks(new)
+    if name in DOMAINS and DOMAINS[name] in {"node_ci", "rust_ci"}:
+        if name not in matrix_groups(old)[DOMAINS[name]] or name not in matrix_groups(new)[DOMAINS[name]]:
+            return False
+    if name in {"Scaffold ownership", "Release-note fragments"} and any(
+        tree[".github/workflows/ci.yaml"] == SUPPORTED_INPUTS[".github/workflows/ci.yaml"]
+        for tree in (old, new)
     ):
         return False
     if name in HARNESS_CHECKS and (name not in harness_checks(old) or name not in harness_checks(new)):

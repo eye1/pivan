@@ -184,12 +184,14 @@ changed fingerprints until separately authorized compatible adoption. Never patc
 installed bytes, relax checks or use unreviewed PR code to authorize its own merge;
 operator bootstrap/installation effects retain their actual authority boundaries.
 
-Caches: setup-node keys npm cache on `package-lock.json`, never `node_modules`; Rust caches `src-tauri`/target with separate routine matrix and nightly macOS keys, never cross-OS/matrix reuse.
+Caches: setup-node keys npm cache on `package-lock.json`, never `node_modules`; Rust caches `src-tauri`/target with separate routine matrix and nightly macOS keys, never cross-OS/matrix reuse. The consolidated Rust checks member has a new cache key and may start cold; a cache hit never replaces validation.
+
+Routine push combines version, formatting, ESLint, production knip, TypeScript and Vite build into one Node member, while retaining all three Vitest shards. Rust uses one format/guardrails/Clippy member and one strict-warning serial tests member; the latter separately links the normal Pivan binary before tests. Classification runs scaffold and release-fragment checks under their independent applicability flags. These changes remove five routine runner allocations when all checks apply, but combine previously parallel work; queue time, cold caches and setup can change elapsed time, so no speedup is assumed.
 
 Required for runner, classifier, environment isolation, toolchain/preflight or hosted-job changes; ordinary feature work uses the commands and completion contract above. Exact implementation owners are `scripts/local-full-ci.sh`, `scripts/local_full_ci_applicability.py`, `scripts/ci_path_classifier.py`, their tests under `scripts/tests/`, and `.github/workflows/ci.yaml`. Inspect source before changing behavior; code is not authority to waive policy.
 
 Routine release metadata has a **content-proven hosted-only fast path**. The required
-`Classify changed paths` job compares immutable Git trees: the whole feature branch
+`Change scope / Repository checks` job compares immutable Git trees: the whole feature branch
 from `merge-base(origin/main, head)`, or main's actual `event.before..head` push range.
 Only coherent increasing `x.y.z` app-version edits in the five manifests/lockfiles
 plus optional `RELEASE_NOTES.md` / `release-notes/**/*.md` promotion qualify. JSON
@@ -273,10 +275,9 @@ Routine nightly raw Tauri DMG generation is removed: it adds no verified release
 
 #### Routine Linux dependency deadlines
 
-Routine push jobs have explicit budgets: classification/scaffold/fragments 5 minutes,
+Routine push jobs have explicit budgets: combined classification/repository checks 5 minutes,
 Node/harness test batches 20 minutes, status-only harness gate 5 minutes,
-Rust Format / Backend Guardrails 10 minutes, and Rust
-clippy/build/tests 30 minutes. Compile jobs retain cold-cache headroom; these are
+and both consolidated Rust checks and tests 30 minutes. Compile jobs retain cold-cache headroom; these are
 per-job caps, not a workflow-wide cap. Rust toolchain/cache setup has a 5-minute step backstop. Native-dependency Rust
 matrix members start the unchanged Linux package provisioner before the Rust toolchain
 and cache action, then join its invocation-local result before any build, Clippy or
@@ -286,14 +287,14 @@ before exporting it to later action steps, verifies its private handoff and owne
 supervisor, includes setup elapsed time in the original 360-second deadline,
 and explicitly settles the provisioner on action failure/cancellation. Only the
 package provisioner's actual reaped zero exit and successful Rust action admit Cargo;
-missing/foreign state, a lost supervisor/result or either failure refuses. Format / backend
-guardrails remain outside native provisioning. Setup logs report launch, elapsed,
+missing/foreign state, a lost supervisor/result or either failure refuses. Format and backend
+guardrails run after toolchain setup while native provisioning proceeds, before its join and Clippy. Setup logs report launch, elapsed,
 completion and bounded diagnostics; compare candidate launch-to-join with the complete
 sequential setup interval, including cache restore, overlap and settlement. The two
 setup owners remain separate and current hosted Linux evidence is required to establish
 real provisioning and useful savings; a fixture alone is not that proof.
-Format/backend guardrails use rustfmt and Cargo metadata/tree (no native compilation),
-so they do not provision GTK/WebKit development packages.
+Format/backend guardrails themselves use rustfmt and Cargo metadata/tree without native compilation;
+the combined Clippy consumer still requires GTK/WebKit development packages.
 
 The CI-only `scripts/prepare-ci-linux-deps.sh` wrapper invokes the standard-library
 Python helper as root **only in Linux GitHub Actions**. No arguments or production
