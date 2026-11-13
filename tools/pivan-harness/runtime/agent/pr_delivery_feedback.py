@@ -31,8 +31,11 @@ def advisories(status, metadata):
     for key in sorted(targets):
         identity, accepted = targets[key]
         if done and not accepted:
+            repo_name, selector = key
+            option = f"--pr-number {selector}" if selector.isdigit() else f"--pr-url {selector}"
             messages.append(f"WARN: PR {identity} is recorded open; completion does not imply merge. "
-                            "Confirm intentionally unfinished delivery and record its disposition.")
+                            "If unfinished delivery is intentional, record it: pivan-harness "
+                            f"kanban-pr-disposition <task> --repo {repo_name} {option} --reason \"...\"")
         elif qa:
             messages.append(f"WARN: PR {identity} is recorded open; lane remains QA. "
                             "Consider Review/PR, or explain why QA remains current.")

@@ -92,3 +92,6 @@ release_note_required: true
 - T1743 — `pivan-harness task-merge` is retired; unattended merging was already gone and its historical merge controls are inert. Use `task-pr-merge` for checked merges.
   - Technical: the CLI command refuses without effects and its script is removed; the app's native merge-control operation and historical record readers are unchanged.
   - Risk/Migration: none expected; no guidance asked agents to run it.
+- T1743 — The "PR is recorded open" warning after closing a task now shows the exact `pivan-harness kanban-pr-disposition` command to record an intentionally unmerged PR.
+  - Technical: advisory text only; behavior unchanged.
+  - Risk/Migration: none.
