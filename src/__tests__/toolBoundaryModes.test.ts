@@ -78,7 +78,8 @@ it("T0214 legacy corrections never authorize strict unknown commands or executab
   vi.stubEnv("PIVAN_BUILTIN_SKILLS_ROOT", bundled);
   const trace = `pivan-harness trace append '${f.workspace}/epics/E0001-demo/T0214-repair/trace.md' --note 'Took ~100ms' --bullet '~2m.'`;
   const read = `rg -n -- '^#' '${bundled}/rh-task/task-state.md'`;
-  for (const command of [trace, read]) {
+  const stdinTrace = `pivan-harness trace append '${f.workspace}/epics/E0001-demo/T0219-repair/trace.md' --stdin <<'TRACE_BODY'\n- Reviewed inputs (~247 MB); literal data.\nTRACE_BODY`;
+  for (const command of [trace, read, stdinTrace]) {
     f.publish("baseline");
     expect(f.evaluate("bash", { command })).toBeUndefined();
     await expect(f.spawn(command)).resolves.toBeUndefined();
@@ -88,7 +89,7 @@ it("T0214 legacy corrections never authorize strict unknown commands or executab
     expect(f.evaluate("bash", { command })).toBeUndefined();
     await expect(f.spawn(command)).rejects.toThrow(/Pivan strict tool boundary: (?!legacy-denial)/);
   }
-  expect(f.entries).toHaveLength(2);
+  expect(f.entries).toHaveLength(3);
 });
 
 it("a shadow recording error stops comparison only and cannot change baseline enforcement", async () => {

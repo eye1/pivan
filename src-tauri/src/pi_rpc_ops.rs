@@ -40,6 +40,10 @@ const BOUNDARY_ASSETS: &[(&str, &str)] = &[
         include_str!("../../src/piExtensions/toolBoundaryPaths.ts"),
     ),
     (
+        "toolBoundaryTraceData.ts",
+        include_str!("../../src/piExtensions/toolBoundaryTraceData.ts"),
+    ),
+    (
         "toolBoundaryPolicy.ts",
         include_str!("../../src/piExtensions/toolBoundaryPolicy.ts"),
     ),
