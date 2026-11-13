@@ -38,6 +38,8 @@ For Kanban state, use `pivan-harness kanban-transition <task-path>`:
 
 No transition grants Start, merge or close authority.
 
+**Stale Git index lock:** when your Git command fails because `index.lock` exists, run `pivan-harness git-index-lock inspect --checkout <exact checkout root>`. Only if it reports `eligible: true`, immediately run `recover` with its confirmation and `--confirm-remove-lock`, then retry your Git command once. Otherwise (not eligible, refused, partial) stop and report. Never `rm` a lock or kill processes.
+
 Check each command's result before depending on it. After a refusal, stop the dependent steps, keep the partial effects visible and reconcile saved state before retrying. Never retry blindly or report success after a refused prerequisite.
 
 ## Clean-code preread before implementation

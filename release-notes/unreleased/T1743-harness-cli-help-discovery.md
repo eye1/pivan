@@ -23,3 +23,6 @@ release_note_required: true
 - T1743 — `pivan-harness git-index-lock --help` now explains its purpose and the inspect → recover steps up front, and its JSON is readable in a terminal.
   - Technical: piped output stays one compact line; no behavior or safety-check change.
   - Risk/Migration: none.
+- T1743 — Pivan sessions now fix a stale Git `index.lock` themselves through the safe `git-index-lock` inspect → recover flow instead of stopping or deleting it by hand.
+  - Technical: bundled rh-task guidance and the harness-sync-repair prompt allow `recover` only when `inspect` reports `eligible: true` (no holder or running Git), followed by one retry of the failed Git command; otherwise stop and report. No tool behavior change.
+  - Risk/Migration: the tool's documented residual race with unmanaged Git writers still applies.

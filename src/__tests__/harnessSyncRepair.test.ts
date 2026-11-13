@@ -61,7 +61,10 @@ describe("buildHarnessSyncRepairPrompt", () => {
       "docs/git-workflows.md#retained-content-publication-and-primary-reconciliation",
     );
     expect(prompt).toMatch(/local commit, publication, merge and primary alignment/i);
-    expect(prompt).toContain("never reset or stash unrelated work or delete Git locks");
+    expect(prompt).toContain("never reset or stash unrelated work");
+    expect(prompt).toContain("Never delete Git locks directly");
+    expect(prompt).toContain("pivan-harness git-index-lock inspect");
+    expect(prompt).toContain("`eligible: true`");
   });
 
   it("marks unavailable diagnostics explicitly when harness status is missing", () => {
