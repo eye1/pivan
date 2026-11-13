@@ -1130,7 +1130,7 @@ pivan-harness git-index-lock recover --checkout /exact/physical/checkout \
   --expect '<fresh confirmation from inspect>' --confirm-remove-lock
 ```
 
-Inspection is read-only and allocates no confirmation store. Its short-lived
+`git-index-lock --help` leads with this purpose and two-step flow before the limitations; JSON is indented on a terminal and one line when piped (T1743). Inspection is read-only and allocates no confirmation store. Its short-lived
 confirmation (60 seconds) binds checkout, Git/common directory, active physical
 index, parent and lock device/inode/type/ownership/metadata. Linked worktrees and
 in-root alternate indexes use Git's actual routing, including physical index

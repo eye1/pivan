@@ -26,6 +26,21 @@ LIMITATIONS = (
 )
 
 
+DESCRIPTION = """Safely remove a stale Git index lock (.git/index.lock) in an exact checkout.
+
+  1. pivan-harness git-index-lock inspect --checkout <exact physical checkout root>
+     Read target/evidence. When eligible (no current holder or Git process) it
+     returns a confirmation valid for 60 seconds.
+  2. pivan-harness git-index-lock recover --checkout <same root> \\
+       --expect '<confirmation>' --confirm-remove-lock
+     Rechecks everything and removes only that lock.
+
+Exit 0: present, already-absent or removed; exit 1: refused or partial.
+JSON is indented on a terminal, one line when piped.
+
+Limits: """ + LIMITATIONS
+
+
 class Refused(RuntimeError):
     pass
 
@@ -273,7 +288,8 @@ def recover(executable, checkout, expected, confirmed, env):
 
 
 def main(args, env):
-    parser = argparse.ArgumentParser(prog="pivan-harness git-index-lock", description=LIMITATIONS)
+    parser = argparse.ArgumentParser(prog="pivan-harness git-index-lock", description=DESCRIPTION,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("action", choices=("inspect", "recover"))
     parser.add_argument("--checkout", required=True, help="Exact absolute physical checkout root")
     parser.add_argument("--expect", help="Fresh token from inspect for this unchanged target")
@@ -282,5 +298,5 @@ def main(args, env):
     executable = tools.select("git")["path"]
     result = (inspect(executable, options.checkout, env) if options.action == "inspect" else
               recover(executable, options.checkout, options.expect, options.confirm_remove_lock, env))
-    print(json.dumps(result, sort_keys=True))
+    print(json.dumps(result, sort_keys=True, indent=2 if sys.stdout.isatty() else None))
     return 0 if result["disposition"] in ("present", "already-absent", "removed") else 1

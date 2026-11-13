@@ -20,3 +20,6 @@ release_note_required: true
 - T1743 — `pivan-harness git-record` prints readable indented JSON in a terminal (or with `--pretty`), and its help explains where operation IDs come from.
   - Technical: piped output stays one compact JSON line; other arguments are refused with a pointer to `help git-record`.
   - Risk/Migration: none for scripts that pipe the output.
+- T1743 — `pivan-harness git-index-lock --help` now explains its purpose and the inspect → recover steps up front, and its JSON is readable in a terminal.
+  - Technical: piped output stays one compact line; no behavior or safety-check change.
+  - Risk/Migration: none.
