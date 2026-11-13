@@ -678,8 +678,23 @@ def exit_code(outcome: str) -> int:
     }.get(outcome, 1)
 
 
+FINALIZE_HELP = """Close a task: set the checklist to Done (with Closed at), move Kanban to Done,
+sync summaries, remove the lock and acknowledge any successor/start channel.
+
+  pivan-harness task-finalize <task> --close-authorized --judgment "Agreed delivery merged."
+
+--close-authorized is required to close; without it the result is needs-operator.
+Done is an attributed judgment: it certifies no test/PR/worker result and grants no
+merge, start, deploy or cleanup authority.
+
+Outcome (JSON/text) and exit code:
+  finalized 0 | finalized-partial 2 (lifecycle saved; reconcile only the named tail)
+  needs-operator 2 | blocked 3 | failed 3"""
+
+
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="pivan-harness task-finalize", description="Finalize the deterministic tail of a Pivan task close.")
+    parser = argparse.ArgumentParser(prog="pivan-harness task-finalize", description=FINALIZE_HELP,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("path", type=Path, nargs="?", help="task directory, checklist.md, or kanban.json")
     parser.add_argument("--capabilities", action="store_true", help="report supported attributed-completion semantics without mutation")
     parser.add_argument("--judgment", help="optional explanatory lifecycle judgment; never parsed as approval or test results")
