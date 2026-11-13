@@ -25,14 +25,11 @@ def main():
     parser.add_argument("--port", type=int, required=True)
     parser.add_argument("--bridge-port", type=int, required=True)
     parser.add_argument("--start-lifecycle", action="store_true", help="prove confirmed canonical lifecycle and Active badge with no model checklist writes")
-    parser.add_argument("--structured", action="store_true", help="explicitly activate source structured evidence before disposable finalization")
     parser.add_argument("--retention", action="store_true", help="also prove protected capacity rejection and owned-claim rollback using disposable legacy records")
     parser.add_argument("--attributed", action="store_true", help="accept fixture completion with failed worker, open PR, unfinished work and malformed optional reports")
     parser.add_argument("--continuation", action="store_true", help="explicitly start a failed/blocked fixture, then Resume with changed saved gates and preserved failure")
     parser.add_argument("--mechanical-readiness", action="store_true", help="inspect an incomplete packet through public CLI/app operations and Start with missing trace")
     args = parser.parse_args()
-    if args.attributed and args.structured:
-        parser.error("Choose attributed malformed-report or structured-report smoke, not both")
     root = args.scratch.resolve()
     evidence = None
     disposable = None
@@ -384,8 +381,6 @@ def main():
             time.sleep(.5)
             bridge("capture-self", str(screenshots / "02-resumed-failure-details.png"), '.kanban-detail-section:has([aria-label="Engineering observations"])')
         assert (newer / "kanban.json").read_bytes() == original
-        if args.structured:
-            (root / "structured-proof.txt").write_text("Actual fixture assertions passed: Start persisted QA, exact-file Resume preserved gates/session path, foreign metadata bytes unchanged.\n")
         if args.mechanical_readiness:
             # The fixture worker has reached Start/Resume without INDEX. Repair
             # this disposable missing generated file before its unchanged close
@@ -408,8 +403,6 @@ def main():
             assert not (task / ".lock").exists()
             helpers = [json.loads(line) for line in (root / "helpers.jsonl").read_text().splitlines()]
             assert any(item["argv"][0] == "task-finalize" and "Lifecycle persisted: yes" in item["stdout"] for item in helpers)
-        if args.structured:
-            assert json.loads((task / "terminal-readiness.json").read_text())["mode"] == "structured"
             helpers = [json.loads(line) for line in (root / "helpers.jsonl").read_text().splitlines()]
             assert any(item["argv"][:2] == ["terminal-evidence", "activate"] and item["code"] == 0 for item in helpers)
             assert any(item["argv"][:2] == ["terminal-evidence", "assess"] and item["code"] == 0 for item in helpers)
@@ -423,7 +416,7 @@ def main():
         assert Path(provenance["cli"]).resolve() == REPO / "tools/pivan-harness/cli.py"
         workers = [json.loads(line) for line in (root / "workers.jsonl").read_text().splitlines()]
         assert len(workers) == 2 and workers[0]["session"] == workers[1]["session"]
-        (root / "result.json").write_text(json.dumps({"result": "passed", "workers": workers, "screenshots": [str(p) for p in screenshots.glob("*.png")], "currentRecordBytesPreserved": True, "historicalFilesPreserved": len(historical_bytes), "retentionRejectionAndRecovery": args.retention, "structuredFinalization": args.structured, "attributedCompletion": args.attributed, "actionScopedContinuation": args.continuation, "mechanicalReadiness": args.mechanical_readiness}, indent=2) + "\n")
+        (root / "result.json").write_text(json.dumps({"result": "passed", "workers": workers, "screenshots": [str(p) for p in screenshots.glob("*.png")], "currentRecordBytesPreserved": True, "historicalFilesPreserved": len(historical_bytes), "retentionRejectionAndRecovery": args.retention, "attributedCompletion": args.attributed, "actionScopedContinuation": args.continuation, "mechanicalReadiness": args.mechanical_readiness}, indent=2) + "\n")
         print(f"PASS: isolated Start, QA, exact-file Resume, source finalizer; inspect {screenshots}")
     except Exception:
         for diagnostic in (("get-state",), ("capture-self", str(screenshots / "failure.png"))):

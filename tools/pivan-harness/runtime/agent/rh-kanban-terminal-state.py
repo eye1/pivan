@@ -171,34 +171,6 @@ def kanban_requires_hosted_ci_gate(raw: dict[str, Any]) -> bool:
                for guard in raw.get("guardrails") or [])
 
 
-def canonical_plan_smoke_omission(task_dir: Path, checklist_text: str) -> str | None:
-    """Compatibility validation of an optional historical report, never admission.
-
-    Retain its own wire semantics without allowing report validation to authorize
-    or veto lifecycle/merge/launch. No completion consumer calls this predicate.
-    """
-    match = re.match(r"^(T[0-9]{4})-", task_dir.name)
-    if not match or not re.search(r"^# Task " + match[1] + r"\s+[—–-]\s", checklist_text, re.MULTILINE):
-        return None
-    plan = task_dir / "plan.md"
-    if plan.is_symlink() or not plan.is_file():
-        return None
-    text = plan.read_text()
-    section = re.search(r"^## Constraints and explicit operator override\s*$([\s\S]*?)(?=^## |\Z)", text, re.MULTILINE)
-    if not section:
-        return None
-    body = section.group(1)
-    if any(identity != match[1] for identity in re.findall(r"\bT[0-9]{4}\b", body)):
-        return None
-    approval = re.search(r'(?:^|\n|[.!?]\s+)The operator explicitly says [“"](?P<reason>[^”"\n]+)[”"]; this ticket records that scoped Pivan-process override:', body, re.IGNORECASE)
-    if not approval:
-        return None
-    reason = approval["reason"]
-    if re.search(r"\b(if|unless|maybe|might|not|never|whether)\b|\?", reason, re.IGNORECASE):
-        return None
-    return reason if re.search(r"(?:^|[,;.]\s*)skip smoke(?:[.;]|$)", reason, re.IGNORECASE) else None
-
-
 @dataclass(frozen=True)
 class ScanScope:
     epic_dir: Path

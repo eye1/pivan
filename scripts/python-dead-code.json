@@ -402,14 +402,6 @@
       "reason": "ctypes foreign function declaration consumed internally by ctypes on invocation; sets ABI argument/return types for safe native calls."
     },
     {
-      "fingerprint": "8d937c1f06c88c94acb080ab863da3f503051c591673dff0a1ca94e28ee75b79",
-      "kind": "variable",
-      "path": "tools/pivan-harness/runtime/agent/terminal_readiness.py",
-      "symbol": "CONSUMERS",
-      "disposition": "debt",
-      "reason": "CONSUMERS constant has no production read under attributed lifecycle; retained existing selector debt."
-    },
-    {
       "fingerprint": "467dc7428a1d98f1a7cde8c2c0d853e471dc61a092c24de87e21b2f882a13bd6",
       "kind": "variable",
       "path": "tools/pivan-harness/runtime/hygiene/rh-dev-process-audit.py",

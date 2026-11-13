@@ -185,7 +185,7 @@ and `app` (and explains the retired `docs`/`run`) without a workspace; for other
 `<command> --help`, which keeps that command's normal workspace resolution and
 admission. An unknown command exits 1 with up to three close-match suggestions
 and a pointer to `--help`, not the full catalog. Built-in `doctor` and
-version/help entry points are listed separately; the retired `docs`, `run`, `reserve-task-id`, `task-ready`, `task-successor`, `index-audit`, `validate-harness-core`, `task-worktree`, `task-merge`, `kanban-remote-ci` and `kanban-terminal-state` commands are not
+version/help entry points are listed separately; the retired `docs`, `run`, `reserve-task-id`, `task-ready`, `task-successor`, `index-audit`, `validate-harness-core`, `task-worktree`, `task-merge`, `kanban-remote-ci`, `kanban-terminal-state` and `terminal-evidence` commands are not
 listed (`reserve-task-id` refuses and points to `create-task-stub`, which still uses the reservation logic internally); `app` is the
 [machine-facing JSON interface](app-operations.md), not an `app --help` workflow.
 Help is static presentation:
@@ -1493,43 +1493,13 @@ Workspace guidance must use `--stdin` only after compatible runtime/guidance ado
 
 ## Draft terminal evidence declarations
 
-`pivan-harness terminal-evidence capabilities|record|validate` exposes additive
-protocol-v1 draft recording at `<task>/terminal-evidence.json`. It never selects
-readiness or changes Kanban/lifecycle authority. The writer binds session reports
-to selected Git/source identity and actual confined receipt bytes, rejects stale
-updates, and distinguishes reports from helper byte observations. Read-only
-validation retains failed/unknown/skipped outcomes as unresolved and never parses
-explanation text for success. See the [wire/CLI contract and executable fixtures](terminal-evidence.md)
-for exact keys, update tokens, exit codes, local screenshot retention and capability
-boundaries. Historical task/report bytes remain unchanged; optional report validation has no
-ordinary operation authority. Old mandatory consumers need compatible readers;
-source delivery is not installed adoption.
-
-The optional `gate-facts/1` capability extends that same draft with finite adverse
-facts, scoped existing smoke-omission reports and canonical PR/hosted references.
-It does not activate lifecycle readers or clear any saved controls. See the exact
-[kind/precedence/authority matrix](terminal-evidence.md#operational-facts-and-references-gate-facts1).
-Unsupported hosted-exception provenance is explicitly unavailable, never inferred
-from explanatory text or presented as new consent.
+Retired in T1743 together with "Opt-in structured terminal readiness": the
+`terminal-evidence` command refuses without effects. See
+[retired terminal evidence reports](terminal-evidence.md#retired-terminal-evidence-reports-t1743).
 
 ## Opt-in structured terminal readiness
 
-`terminal-evidence activate|adopt|assess` uses the explicit compatible consumer contract
-and the existing single draft envelope; see [exact admission, results and fixture
-commands](terminal-evidence.md#structured-consumer-admission-t1206). Draft presence
-is never adoption. This retained optional utility does not scan explanatory narrative
-or fall back when its own data/capability is unsupported. Selection grants no lifecycle,
-merge or launch authority, and unselected tasks have no legacy certification fallback.
-Actual provider facts, saved execution controls and operation-specific authority remain
-independent. Source capability does not prove installed adoption; old mandatory
-consumers may refuse affected operations, and no release/install is authorized.
-
-Ordinary `create-task-stub` publishes plan/checklist/trace without report or selector.
-No terminal-evidence descriptor or report handshake gates CLI creation or native Pi
-Start/Resume. Existing operation-specific identity/publication/Start/app protocols
-remain. Historical files stay untouched; optional single-task `adopt` reuses its
-retained report-format/CAS validation and grants no operation authority.
-See [defaults, participant admission and rollback limits](terminal-evidence.md#future-task-defaults-and-explicit-adoption-t1207).
+Retired in T1743 (see above); these headings remain only as link anchors.
 
 ## Explicit workspace maintenance publication (T1740)
 
@@ -1758,7 +1728,6 @@ Optional reporting APIs above retain their wire behavior, never lifecycle author
 | Pivan-native command                           | `runtime/agent/rh-task-scratch.py`                                         | `task-scratch`             |
 | New task source setup helper                   | `runtime/agent/rh-task-source-setup.py`                                    | `task-source-setup`        |
 | Pivan-native command                           | `runtime/agent/rh-task-start.py`                                           | `task-start`               |
-| Pivan-native command                           | `runtime/agent/rh-terminal-evidence.py`                                    | `terminal-evidence`        |
 | Manual trace entry composition                 | `runtime/agent/rh-trace.py`                                                | `trace`                    |
 | `scripts/ci/validate-harness.sh`               | `runtime/ci/validate-harness.sh`                                           | `validate-harness`         |
 | Explicit approved workspace maintenance        | `runtime/agent/rh-workspace-publish.py` + `runtime/agent/workspace_mutation.py` | `workspace-publish`       |
