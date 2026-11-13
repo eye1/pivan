@@ -142,6 +142,7 @@ def write_workspace(ws: Path) -> None:
     (ws / "scripts" / "ci").mkdir(parents=True)
     (ws / "scripts" / "agent").mkdir(parents=True)
     shutil.copy2(HARNESS_ROOT / "runtime" / "ci" / "validate-harness.sh", ws / "scripts" / "ci" / "validate-harness.sh")
+    shutil.copy2(HARNESS_ROOT / "runtime" / "ci" / "resolve_scope.py", ws / "scripts" / "ci" / "resolve_scope.py")
     for name in [
         "rh-index-audit.py",
         "task_ids.py",
@@ -524,3 +525,21 @@ def test_unwritable_ci_repairs_then_fails_with_fallback(tmp_path):
     assert "CI write-back is not enabled" in result.stderr
     assert "pivan-harness validate-harness --repair-generated-progress --scope E9999-test-epic" in result.stderr
     assert "epics/E9999-test-epic/INDEX.md" in result.stderr
+
+
+def test_scope_forms_resolve_identically_and_unknown_input_refuses(tmp_path):
+    ws = prepare_workspace(tmp_path)
+    stale = ws / "epics" / "E9998-other-epic" / "T0001-other"
+    write_kanban(stale, run_state="failed")
+    stale.joinpath(".lock").write_text('{"owner":"tester","started":"2026-07-16T13:45:00Z"}\n')
+    task = ws / "epics" / "E9999-test-epic" / "T0001-one"
+    # Every accepted form must also scope the Kanban audit (out-of-scope lock stays quiet).
+    for scope in ("E9999", "E9999-test-epic", "epics/E9999-test-epic", str(task)):
+        result = run(["bash", "scripts/ci/validate-harness.sh", "--scope", scope], cwd=ws)
+        assert result.returncode == 0, (scope, result.stdout + result.stderr)
+        assert "warnings: 0" in result.stdout and "INDEX.md audit clean" in result.stdout, scope
+    for args in (["--scope", "E9997-missing"], ["--scope", "E9999-test-epic/T9999-gone"],
+                 ["--scope", str(tmp_path)], ["--bogus"]):
+        result = run(["bash", "scripts/ci/validate-harness.sh", *args], cwd=ws)
+        assert result.returncode == 2 and "validate-harness" in result.stderr, args
+        assert "harness valid" not in result.stdout

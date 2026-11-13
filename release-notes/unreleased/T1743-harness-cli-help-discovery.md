@@ -68,3 +68,6 @@ release_note_required: true
 - T1743 — `pivan-harness index-audit` is retired; INDEX row audit/repair runs inside `validate-harness` (`--scope <epic>`, `--repair-generated-progress`), and `sync-progress` fixes a single task row.
   - Technical: the command refuses without effects; the audit script stays internal to `validate-harness`.
   - Risk/Migration: scripts calling `index-audit` should call `validate-harness` instead.
+- T1743 — `pivan-harness validate-harness --scope` now accepts `E0005`, full epic folder names, `epics/...` and absolute task paths for both the INDEX and Kanban checks, and rejects unknown scopes or options instead of silently passing.
+  - Fixed: a short ID or absolute path previously scoped the INDEX audit but left the Kanban check with an empty scope; typos such as `--bogus` were ignored with exit 0.
+  - Risk/Migration: invalid scopes or options now exit 2.

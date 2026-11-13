@@ -202,8 +202,8 @@ commands retain workspace resolution and identity/resource admission;
 direct runtime entry points also support help (the shell entry handles it before
 changing directory).
 
-`validate-harness` supports repeatable `--scope <epic-or-task-dir> [...]` (also
-`--scope=<value>`) for INDEX/Kanban audits, `--repair-generated-progress` for
+`validate-harness` supports repeatable `--scope <epic-or-task> [...]` (also
+`--scope=<value>`) for INDEX/Kanban audits. Each value (`E0005`, `E0005-pivan`, `epics/...` or an absolute epic/task path) is resolved once and the same set is passed to both audits; unknown, ambiguous or non-epic values, and any unknown option, exit 2 without validating (T1743). It also takes `--repair-generated-progress` for
 restricted generated-summary repair followed by strict validation, and
 `--local-check-noise-policy` for the Kanban local-check warning policy. Without
 explicit scope, `CHANGED_EPICS`, then `CHANGED_DIRS`, then GitHub Actions change
