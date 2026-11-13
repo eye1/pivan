@@ -14,7 +14,7 @@ Mechanics for working with GitHub from the terminal. [rh-task](../rh-task/SKILL.
 
 ## Safety rules (every repository)
 
-- Never push directly to a protected or base branch; always open a PR, however small the change.
+- Source and non-exempt delivery always use a PR, never a direct protected/base push. The only explicit workspace-maintenance exception is [rh-task → Explicit workspace maintenance](../rh-task/SKILL.md#explicit-workspace-maintenance), through `pivan-harness workspace-publish`, not manual `git push main`. Actual protections and failed guardrails still bind.
 - Never force-push a shared branch (`dev`, `staging`, `main`, `master`). Force-pushing your own feature branch is fine.
 
 ## Worktrees and branches

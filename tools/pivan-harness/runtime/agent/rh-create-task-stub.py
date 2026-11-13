@@ -89,28 +89,15 @@ def managed_creation_mutation(*, wait: bool = True):
     All mutable observations follow acquisition. Native pending reconciliation
     delegates this exclusion to its child, avoiding recursive-owner deadlock.
     """
-    before = WORKSPACE.stat()
+    from workspace_mutation import mutation
     common = Path(run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"]).stdout.strip())
-    path = common / "pivan-creation-mutation.lock"
-    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0), 0o600)
-    with os.fdopen(descriptor, "a") as lock:
-        deadline = time.monotonic() + 10
-        while True:
-            try:
-                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                break
-            except BlockingIOError:
-                if not wait or time.monotonic() >= deadline:
-                    raise CreationMutationBusy("managed creation mutation owner busy; no task effects admitted")
-                time.sleep(0.02)
-        after = WORKSPACE.stat()
-        held = os.fstat(lock.fileno())
-        named = path.lstat()
-        if ((before.st_dev, before.st_ino) != (after.st_dev, after.st_ino)
-                or not stat.S_ISREG(held.st_mode)
-                or (held.st_dev, held.st_ino) != (named.st_dev, named.st_ino)):
-            raise StubError("managed creation mutation workspace/lock identity changed")
-        yield
+    try:
+        with mutation(WORKSPACE, common, wait=wait):
+            yield
+    except ValueError as error:
+        if "owner busy" in str(error):
+            raise CreationMutationBusy(str(error)) from error
+        raise StubError(str(error)) from error
 
 
 def is_index_lock_contention(result: CommandResult) -> bool:

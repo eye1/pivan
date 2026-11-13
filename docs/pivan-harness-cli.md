@@ -1540,6 +1540,81 @@ remain. Historical files stay untouched; optional single-task `adopt` reuses its
 retained report-format/CAS validation and grants no operation authority.
 See [defaults, participant admission and rollback limits](terminal-evidence.md#future-task-defaults-and-explicit-adoption-t1207).
 
+## Explicit workspace maintenance publication (T1740)
+
+`workspace-publish` is explicit managed persistence for operator-approved exact-path
+non-code maintenance in the selected primary workspace. It needs no task, task lock,
+worker, feature worktree or PR. The conversation-aware agent owns approval and
+maintenance suitability; edit approval alone is not publication approval. File
+extensions/keywords are not authorization. Source/scripts/config/workflows and
+policy/safety/visibility decisions keep their task/PR and independent safety gates.
+
+```bash
+pivan-harness --workspace /exact/selected/workspace workspace-publish --message "Approved reference maintenance" --path epics/E0005-example/content/reference.md --path epics/E0005-example/content/.gitkeep
+pivan-harness --workspace /exact/selected/workspace workspace-publish --observe <full-original-sha>
+pivan-harness --workspace /exact/selected/workspace workspace-publish --resume <full-original-sha> --path epics/E0005-example/content/reference.md --path epics/E0005-example/content/.gitkeep
+```
+
+Repeat `--path` for concrete literal files, never directories/globs; use
+`--path=-leading-name.md` for a leading dash. Spaces, Unicode and pathspec-looking
+names are literal. Selection uses the **whole working file**, not just its staged
+portion. Both rename endpoints must be approved. A repeated selection already equal
+to HEAD (including an already deleted missing leaf) is a no-op, not a new commit.
+Unselected index entries and staged/unstaged/untracked bytes remain intact; ignored
+artifacts, symlinks/unsafe parents, nested Git roots and selected hidden index flags
+refuse. A temporary HEAD-based index creates the selected tree; a separate copy of
+the original index reconciles only selected entries after verified commit success.
+Private indexes live only in the admitted Git directory for this bounded Git
+interval; they are not task attachments or a shared mutable compiler cache.
+
+Admission requires a physical primary `.git` directory, existing main HEAD, no
+merge/rebase/unmerged state, safe Git environment/metadata, one matching origin
+fetch/push URL and **HEAD equal to actual remote main**. Every unpublished ancestor
+refuses, even operational-only history; this command never imports automatic-sync
+eligibility. Native/task helpers share the common-directory mutation flock; the
+real index lock remains held through commit, push and readback. Target/HEAD/index,
+selected inputs, URL and remote ancestry are rechecked around effects. Same-user
+unmanaged processes are not universally serialized; detected interference refuses,
+not rollback. Ordinary hooks, non-force Git and provider protections remain intact.
+Automatic sync admission/preferences are unchanged; explicit publication works
+with automatic sync Off and never asks background sync to finish a partial result.
+
+JSON results carry `state`, `commit`, `paths`, `localCreated`, `pushAttempted`,
+`indexReconciled`, `remote`, `ref`, `operationIds`, `failure` and `nextAction`:
+
+- `no-op`: no commit/push created; `refused`: no admitted publication effect.
+- `local`: a local commit exists but a later safety/reconciliation step refused.
+- `pending`: remote observation does not confirm the original commit; retain the
+  original failure (e.g. a rejecting hook), SHA and ref.
+- `unknown`: an effect/remote readback could not be settled. This never means no
+  commit or safe-to-retry. Timeout settles the owned process group without claiming
+  rollback; a kill/interruption can still leave private state or locks to inspect.
+- `published`: actual remote main equals or demonstrably contains the original
+  commit; a preceding client failure remains a separate fact. Exit 0 is only
+  `published`/`no-op`; other structured outcomes exit 3. Invalid arguments exit 2.
+
+New commits carry a unique `Pivan-Workspace-Publish: <id>` trailer, not an approval
+ledger. After interruption inspect HEAD/history and the original
+[managed operation records](#managed-git-operation-records); observe the full original
+SHA before retrying. `--observe` performs no commit/push or index reconciliation.
+`--resume` requires a marked single-parent commit, exact original changed paths,
+unchanged local HEAD, and remote still equal to its parent; an already-published
+commit returns confirmation without another push. Recovery never creates a duplicate
+commit. Remote advancement/divergence, missing ancestry/records, changed inputs or
+foreign locks require exact reconciliation, never reset/stash/history rewriting,
+force push, hook suppression or lock deletion. Missing records prove no absence of
+effects. Recovery preserves the current index: an interrupted original selected-entry
+reconciliation can remain unfinished even after remote confirmation. Inspect it
+without discarding newer staging. This is a bounded recovery interface, not a second
+Git scheduler, approval store or task-content replacement.
+
+This exception grants no manual protected/base push or protection bypass. A provider
+refusal is real; use a separately authorized normal route when necessary. Source
+and fixture evidence do not prove live authentication, service protection acceptance
+or installed adoption. Older runtimes report unavailable; separately authorize a
+compatible update, never patch installed bytes or manually push main as fallback.
+Retired task-content and local-only artifacts remain unchanged.
+
 ## Explicit local task-content commits
 
 ```bash
@@ -1679,6 +1754,7 @@ Optional reporting APIs above retain their wire behavior, never lifecycle author
 | `scripts/agent/rh-sync-progress.py`            | `runtime/agent/rh-sync-progress.py`                                        | `sync-progress`            |
 | `scripts/agent/rh-task-finalize.py`            | `runtime/agent/rh-task-finalize.py`                                        | `task-finalize`            |
 | `scripts/agent/rh-task-pr.sh`                  | `runtime/agent/rh-task-pr.sh`                                              | `task-pr`                  |
+| Explicit approved workspace maintenance        | `runtime/agent/rh-workspace-publish.py` + `runtime/agent/workspace_mutation.py` | `workspace-publish`       |
 | New task source setup helper                   | `runtime/agent/rh-task-source-setup.py`                                    | `task-source-setup`        |
 | Repo-specific/manual worktree creation         | `runtime/agent/rh-task-worktree.sh` + `runtime/worktree_paths.py`          | `task-worktree`            |
 | Manual trace entry composition                 | `runtime/agent/rh-trace.py`                                                | `trace`                    |
@@ -1728,6 +1804,10 @@ T161 adds:
 T825 adds:
 
 25. `agent/test_rh_task_source_setup.py`
+
+T1740 adds `agent/test_workspace_operational_publish.py` and
+`agent/test_workspace_publish_recovery.py`: source/copied public CLI, real bare-origin
+publication/isolation, literal paths, hook/race refusals and original-commit recovery.
 
 Policy tests read the still-app-maintained workspace scaffold copies of workspace-owned rules. CLI/package tests add explicit/cwd workspace discovery, source-clone independence, dispatch/exit parity, resource discovery, launcher collision, and version diagnostics coverage.
 

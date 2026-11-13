@@ -57,7 +57,7 @@ Before marking a task Done, every agreed PR must be provider-confirmed merged an
 
 ### Ticket boundary
 
-Create or use a task before **any tracked content or state change**, however small; bookkeeping inside an existing task needs no second task. Releases, tags, manual deploys or production changes, visibility or policy decisions, safety exceptions and durable deliverables always need a task.
+Create or use a task before **any tracked content or state change**, however small; bookkeeping inside an existing task needs no second task. Narrow exception: genuinely operator-approved exact-path non-code workspace maintenance, including explicit publication approval, may use `pivan-harness workspace-publish` without a new task/worktree/PR (see `rh-task` → Explicit workspace maintenance). Source, scripts, configuration, workflows, policy/safety/visibility decisions, approvals/safety exceptions, releases/tags, manual deploys and production changes retain their task and safety gates. Other durable deliverables outside this maintenance exception still need a task.
 
 Untracked read-only or mechanical work needs no task when it adds no tracked change, risky mutation, bypass or durable evidence. Examples: rerunning validation, inspecting state, restarting via an existing runbook, mirroring an unchanged approved document.
 
@@ -67,7 +67,7 @@ The task-state sweep (Step 0) records evidenced, avoidable process drag in the t
 
 ### Git
 
-- **Never commit or push directly to protected, base or shared branches.** Every repository change goes through a task worktree, a feature branch and a PR.
+- **Source delivery always uses a task worktree, feature branch and PR; never directly push protected/base/shared branches.** Only approved explicit workspace maintenance through the managed `workspace-publish` exception above may persist on primary `main`; it grants no manual direct push, force push, protection or failed-guardrail bypass.
 - Keep the primary pivan-workspace checkout on **main**. Create workspace worktrees with `pivan-harness task-worktree --repo-path <absolute-primary> --branch <branch>`; never create or switch feature branches in the primary. `--allow-dirty-primary` is only for classified task-state changes; unexplained changes are a stop.
-- Operational auto-commit persists task and control state, not source delivery.
+- Operational auto-commit persists task and control state, not source delivery. Explicit maintenance does not broaden automatic sync, and works with automatic sync Off. Missing command support requires separately authorized compatible adoption, never an installed patch or direct-main workaround.
 - Validation, publication, CI and merge follow `rh-task` → Unified run contract and `delivery-engineering` → Early smoke and stable-head validation.

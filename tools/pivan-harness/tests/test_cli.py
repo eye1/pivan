@@ -40,6 +40,24 @@ def run(*args: str, cwd: Path | None = None, env: dict[str, str] | None = None):
 
 
 @pytest.mark.parametrize("copied_package", [False, True])
+def test_workspace_publish_named_help_and_strict_arguments(tmp_path, copied_package):
+    package = PACKAGE
+    if copied_package:
+        package = tmp_path / "copied package"
+        shutil.copytree(PACKAGE, package, ignore=shutil.ignore_patterns("tests", "__pycache__", ".pytest_cache"))
+    ws = workspace(tmp_path / "selected workspace")
+    command = [sys.executable, str(package / "cli.py"), "--workspace", str(ws), "workspace-publish"]
+    help_result = subprocess.run([*command, "--help"], capture_output=True, text=True)
+    assert help_result.returncode == 0 and "--observe" in help_result.stdout and "--resume" in help_result.stdout
+    for args in ([], ["--message", ""], ["--message", "approved"],
+                 ["--message", "approved", "--path", "file.md", "--force"],
+                 ["--observe", "a" * 40, "--path", "file.md"]):
+        invalid = subprocess.run([*command, *args], capture_output=True, text=True)
+        assert invalid.returncode == 2 and "error:" in invalid.stderr
+    assert not (ws / ".git").exists()
+
+
+@pytest.mark.parametrize("copied_package", [False, True])
 def test_foreground_pr_merge_named_dispatch_and_strict_arguments(tmp_path: Path, copied_package: bool):
     package = PACKAGE
     if copied_package:
