@@ -28,7 +28,6 @@ COMMANDS = {
     "task-start": "agent/rh-task-start.py",
     "task-create-session": "agent/rh-task-create-session.py",
     "task-merge": "agent/rh-task-merge.py",
-    "task-successor": "agent/rh-task-successor.py",
     "index-audit": "agent/rh-index-audit.py",
     "kanban-json-validate": "agent/rh-kanban-json-validate.py",
     "kanban-transition": "agent/kanban_transition.py",
@@ -70,7 +69,6 @@ HELP_GROUPS = (
         ("lock", "Acquire or refresh a task lock."),
         ("task-start", "Request an operator-authorized task start or chain approval."),
         ("task-create-session", "Request a background guided Create session from the live GUI."),
-        ("task-successor", "Register a native-authorized successor without launching it."),
         ("task-finalize", "Persist attributed task completion and reconcile its close tail."),
     )),
     ("Task state and validation", (
@@ -128,11 +126,12 @@ BUILTIN_HELP = {
     "run": ("run", "Retired: use the named command (see pivan-harness --help)."),
     "reserve-task-id": ("reserve-task-id", "Retired: use create-task-stub, which reserves the ID and publishes the task."),
     "task-ready": ("task-ready", "Retired: use task-start (creator handoff); the app checks readiness via its JSON interface."),
+    "task-successor": ("task-successor", "Retired: successor registration is automatic; finish with task-finalize."),
     "app": ("app", "Machine-facing JSON interface; see docs/app-operations.md in the source repository."),
     "docs": ("docs", "Retired: reference schemas now live in the bundled rh-task skill directory."),
 }
 # Reachable for explanation, never offered as a typo fix.
-NOT_SUGGESTED = {"app", "docs", "run", "reserve-task-id", "task-ready"}
+NOT_SUGGESTED = {"app", "docs", "run", "reserve-task-id", "task-ready", "task-successor"}
 # Named commands that work without a workspace; they still receive one when available.
 # `bootstrap` checks a fresh machine before the app has a selection: without one it
 # checks the clone it is run from (its own documented setup-time fallback).
@@ -462,6 +461,11 @@ def main(argv: list[str] | None = None) -> int:
     if command == "run":
         print(f"{CLI_NAME}: run is retired; nothing was executed. Use the named command "
               f"(see: {CLI_NAME} --help).", file=sys.stderr)
+        return 1
+    if command == "task-successor":
+        # The app provisions the registration with the channel; task-finalize acknowledges it.
+        print(f"{CLI_NAME}: task-successor is retired; nothing was registered. Successor registration "
+              f"is automatic; finish the task with {CLI_NAME} task-finalize.", file=sys.stderr)
         return 1
     if command == "task-ready":
         # Readiness logic stays internal to task-start and the app interface.

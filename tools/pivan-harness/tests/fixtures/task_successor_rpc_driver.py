@@ -94,11 +94,8 @@ def run():
             if task.name[:5] == "T0013":
                 subprocess.run([sys.executable, str(REPO / "scripts/kanban_session_transition.py"), str(task), "--phase", "needs-operator", "--next-action", "QA/manual smoke and Review/PR confirmation required", "--evidence", "Saved successor HITL gates retained; fixture worker stopped without finalization"], env=env, check=True, capture_output=True)
                 return
-            channel = os.environ.get("PIVAN_TASK_SUCCESSOR_CHANNEL")
-            if channel:
-                target = json.loads((Path(channel) / "context.json").read_text())["successor"]
-                cli("task-successor", target)
-                cli("task-successor", target)  # producer replay never launches
+            # Successor registration is native (request.json is provisioned with the
+            # channel); the worker only finalizes. The CLI command is retired (T1743).
             checklist = task / "checklist.md"
             checklist.write_text(checklist.read_text().replace("🟡 Not started", "🟡 In progress").replace("- [ ]", "- [x]"))
             # Actual finalizer/verifier, not direct Done synthesis. Evidence is for this disposable docs fixture.

@@ -186,7 +186,7 @@ and `app` (and explains the retired `docs`/`run`) without a workspace; for other
 `<command> --help`, which keeps that command's normal workspace resolution and
 admission. An unknown command exits 1 with up to three close-match suggestions
 and a pointer to `--help`, not the full catalog. Built-in `doctor` and
-version/help entry points are listed separately; the retired `docs`, `run`, `reserve-task-id` and `task-ready` commands are not
+version/help entry points are listed separately; the retired `docs`, `run`, `reserve-task-id`, `task-ready` and `task-successor` commands are not
 listed (`reserve-task-id` refuses and points to `create-task-stub`, which still uses the reservation logic internally); `app` is the
 [machine-facing JSON interface](app-operations.md), not an `app --help` workflow.
 Help is static presentation:
@@ -1765,7 +1765,6 @@ Optional reporting APIs above retain their wire behavior, never lifecycle author
 | Pivan-native command                           | `runtime/agent/rh-task-scratch.py`                                         | `task-scratch`             |
 | New task source setup helper                   | `runtime/agent/rh-task-source-setup.py`                                    | `task-source-setup`        |
 | Pivan-native command                           | `runtime/agent/rh-task-start.py`                                           | `task-start`               |
-| Pivan-native command                           | `runtime/agent/rh-task-successor.py`                                       | `task-successor`           |
 | Repo-specific/manual worktree creation         | `runtime/agent/rh-task-worktree.sh` + `runtime/worktree_paths.py`          | `task-worktree`            |
 | Pivan-native command                           | `runtime/agent/rh-terminal-evidence.py`                                    | `terminal-evidence`        |
 | Manual trace entry composition                 | `runtime/agent/rh-trace.py`                                                | `trace`                    |

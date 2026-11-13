@@ -50,3 +50,6 @@ release_note_required: true
 - T1743 — `pivan-harness task-create-session --help` now explains its result statuses: only `started` means the creator session launched, and uncertain/unknown must be reconciled with the same request ID.
   - Technical: help text only.
   - Risk/Migration: none.
+- T1743 — `pivan-harness task-successor` is retired: successor registration already happens automatically when the app provisions the run, and `task-finalize` acknowledges completion.
+  - Technical: the command refuses without effects; the script stays internal to `task-finalize`.
+  - Risk/Migration: none expected; no guidance asked agents to run it.
