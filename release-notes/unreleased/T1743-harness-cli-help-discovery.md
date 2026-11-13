@@ -101,3 +101,6 @@ release_note_required: true
 - T1743 — `pivan-harness pr-smoke-assets` is renamed `smoke-evidence` (the old name still works), with help that explains every option, shows an example and says what it prints.
   - Technical: same behavior; dispatcher prompt and docs use the new name; `pr-smoke-assets` is an unlisted alias.
   - Risk/Migration: none; existing guidance keeps working.
+- T1743 — `pivan-harness kanban-transition --help` now shows the two common calls (stage move and note-only), lists stages and operational states clearly, and explains every option.
+  - Technical: help text only; old phase aliases (coding, qa, review-pr) are still accepted.
+  - Risk/Migration: none.
