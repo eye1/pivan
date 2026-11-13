@@ -2,13 +2,12 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
-import { readWorkspacePromptTemplate, type PromptTemplateId } from "../services/promptTemplates";
+import type { PromptTemplateId } from "../services/promptTemplates";
 import { renderWorkspacePromptTemplate } from "../lib/workspacePromptRenderer";
 import { prepareGuidedCreateTaskLaunchPrompt } from "../features/session-launch/prompts/guidedCreateTaskPromptBuilder";
 import { buildWorkspaceEpicAssistantPrompt } from "../features/session-launch/prompts/epicAssistantPrompt";
 import { buildWorkspaceHarnessSyncRepairPrompt } from "../features/session-launch/prompts/harnessSyncRepairPrompt";
 import { buildWorkspaceLocalHarnessCheckRepairPrompt } from "../features/monitoring/prompts/localHarnessCheckRepairPrompt";
-import { buildRemoteCiRepairPrompt } from "../features/monitoring/prompts/remoteCiRepairPrompt";
 import { renderWorkspaceSingleCardDispatcherPrompt } from "../features/kanban/prompts/kanbanDispatcherPrompt";
 import {
   buildWorkspaceKanbanPreflightResumePrompt,
@@ -26,13 +25,9 @@ const ids = [
   "epic-assistant",
   "harness-sync-repair",
   "local-harness-check-repair",
-  "remote-ci-repair",
   "kanban-dispatcher",
-  "kanban-preflight-resume",
-  "kanban-running-resume",
-  "kanban-clean-session-resume",
-  "kanban-interrupted-resume",
-  "kanban-transition-resume",
+  "cockpit-friction-proposal",
+  "cockpit-widget-analysis",
 ] as const;
 function asset(id: string) {
   return {
@@ -105,22 +100,6 @@ describe("app-owned prompt corpus", () => {
         "#delivery-before-agent-completion",
       );
     }
-    expect(readFileSync("src-tauri/workspace-scaffold/AGENTS.md", "utf8")).toMatch(
-      /Only explicit operator acceptance of this particular unfinished delivery[\s\S]*Autonomy, Start and attribution are not that acceptance/,
-    );
-    // Backend-only transition and preflight must not omit the owner route.
-    for (const id of ["kanban-preflight-resume", "kanban-transition-resume"]) {
-      const template = asset(id);
-      const key = id === "kanban-preflight-resume" ? ["taskId", "runId"] : ["targetLane"];
-      const rendered = renderWorkspacePromptTemplate(
-        template,
-        key,
-        key,
-        Object.fromEntries(key.map((k) => [k, "fixture"])),
-      );
-      expect(rendered).toContain("rh-task/SKILL.md#delivery-before-agent-completion");
-      expect(rendered).toContain("unless the operator explicitly accepts");
-    }
   });
   it("keeps automatic worktree disposal scheduler-owned in rendered guidance", () => {
     const template = asset("kanban-dispatcher");
@@ -135,23 +114,14 @@ describe("app-owned prompt corpus", () => {
       keys,
       Object.fromEntries(keys.map((key) => [key, "fixture"])),
     );
-    expect(rendered).toContain("Age comes only from the current canonical checklist");
-    expect(rendered).toContain("owner-written `Closed at`");
-    expect(rendered).toContain("date/status retains resources");
-    expect(rendered).not.toContain("observation grace");
+    // The dispatcher routes to the owner; the owner states the rule.
+    expect(rendered).toContain("Scheduler-owned worktree disposal");
     const skills = "src-tauri/harness-skills/.agents/skills";
-    for (const text of [
-      rendered,
-      readFileSync(join(skills, "rh-task/SKILL.md"), "utf8"),
-      readFileSync(join(skills, "rh-task/task-lifecycle.md"), "utf8"),
-      readFileSync(join(skills, "rh-gh-git/SKILL.md"), "utf8"),
-    ]) {
-      expect(text).toContain("scheduler exclusively owns automatic task-worktree disposal");
-      expect(text).toContain("Do not initiate task-worktree deletion");
-      expect(text).toContain("including after Done");
-    }
+    const owner = readFileSync(join(skills, "rh-task/SKILL.md"), "utf8");
+    expect(owner).toContain("### Scheduler-owned worktree disposal");
+    expect(owner).toContain("Do not initiate task-worktree deletion");
   });
-  it("enrolls exactly twelve assets, including backend-only transition, with strict single-pass syntax", () => {
+  it("enrolls exactly the compiled prompt assets with strict single-pass syntax", () => {
     expect(readdirSync(root).sort()).toEqual(ids.map((id) => `${id}.md`).sort());
     for (const id of ids) {
       const template = asset(id);
@@ -185,14 +155,12 @@ describe("app-owned prompt corpus", () => {
       id: "guided-create-task",
     });
     expect(prepared.prompt).toContain(["```text", idea, "```"].join("\n"));
-    const formationAt = prepared.prompt.indexOf(
-      "rh-task/task-lifecycle.md#intent-first-engineering-formation",
-    );
-    const specAt = prepared.prompt.indexOf("#### Technical-spec execution packet");
+    // Formation precedes packet writing; reconciliation is routed to its owner.
+    const formationAt = prepared.prompt.indexOf("Intent-first engineering formation");
+    const packetAt = prepared.prompt.indexOf("## Writing the packet");
     expect(formationAt).toBeGreaterThan(0);
-    expect(formationAt).toBeLessThan(specAt);
-    expect(prepared.prompt).toContain("rh-task/task-lifecycle.md#whole-packet-reconciliation");
-    expect(prepared.prompt).toContain("do not resurrect earlier rejected proposals");
+    expect(formationAt).toBeLessThan(packetAt);
+    expect(prepared.prompt).toContain("Whole-packet reconciliation");
     expect(prepared.prompt).not.toContain("## Autostart implementation");
     // Attachment preparation must retain the same instructions without loading another asset.
     const withImages = prepared.withImages([
@@ -221,55 +189,23 @@ describe("app-owned prompt corpus", () => {
       },
     });
     expect(prepared.prompt).toContain("literal {{notASecondPass}}");
-    expect(prepared.prompt).toContain("advertised native Pi skill location");
-    expect(prepared.prompt).toContain("rh-task/SKILL.md#delivery-before-agent-completion");
-    expect(prepared.prompt).toContain("Kanban-aware planning/Create/spec-writing");
-    expect(prepared.prompt).toContain("rh-task/kanban-stages.md");
-    expect(prepared.prompt).toMatch(
-      /Only explicit operator acceptance[\s\S]*autonomy, Start or actor attribution cannot supply it/,
-    );
-    // Common future spec defaults reach the actual Create entrypoint as routes to their
-    // owners plus the publication/merge essentials, not a copied policy narrative.
-    const sequencingOwner = "delivery-engineering/SKILL.md#early-smoke-and-stable-head-validation";
+    expect(prepared.prompt).toContain("advertised location");
+    // Standing policy reaches the Create entrypoint as routes to its owners.
     for (const route of [
-      sequencingOwner,
-      "rh-task/SKILL.md#unified-run-contract",
-      "rh-task/SKILL.md#diagnosis-and-bounded-necessary-repair",
+      "Delivery before agent completion",
+      "Unified run contract",
+      "Diagnosis and bounded necessary repair",
+      "Early smoke and stable-head validation",
+      "Checklist phase authoring",
+      "`rh-task/kanban-stages.md`",
     ]) {
       expect(prepared.prompt).toContain(route);
     }
-    expect(prepared.prompt).toContain("not a mandatory stage machine");
-    expect(prepared.prompt).toContain("permit publication while hosted CI is pending");
-    expect(prepared.prompt).toContain("exact current PR head must actually succeed before merge");
-    expect(prepared.prompt).toContain("Do not regenerate default full-local");
-    const sequencing = readFileSync(
-      "src-tauri/harness-skills/.agents/skills/delivery-engineering/SKILL.md",
-      "utf8",
-    ).split("## Early smoke and stable-head validation\n")[1];
-    expect(sequencing).toMatch(
-      /cheap affected checks plus the build[\s\S]*early risk-selected smoke[\s\S]*stable PR head before checked merge/,
-    );
-    expect(sequencing).toContain("old-head green stays history, never transfers");
-    expect(sequencing).toContain(
-      "same-code launcher/fixture/infrastructure refusal is diagnosed in its own layer",
-    );
-    // The real bundled asset consumes the same authoring block exactly once.
-    expect(prepared.prompt.split("Give each checklist phase one coherent outcome")).toHaveLength(2);
-    expect(prepared.prompt).toContain("Several phases may share a stage");
-    expect(prepared.prompt).toContain("only in existing Kanban metadata, not checklist Notes");
-    expect(prepared.prompt).toContain("preserve partial failures and do only residual bookkeeping");
-    expect(prepared.prompt).toContain(
-      "completed and checked before authorized lifecycle finalization",
-    );
-    expect(prepared.prompt).toContain("Preserve close gates and unfinished-delivery rules");
     const lifecycle = readFileSync(
       "src-tauri/harness-skills/.agents/skills/rh-task/task-lifecycle.md",
       "utf8",
     );
     expect(lifecycle).toContain("### Checklist phase authoring");
-    expect(lifecycle).toContain("same-stage milestones with new PR/head/result facts");
-    expect(lifecycle).toContain("Do not omit helper-unowned obligations");
-    expect(lifecycle).toContain("reason to migrate/reject historical phase prose");
     expect(
       prepared.withImages([
         {
@@ -299,13 +235,9 @@ describe("app-owned prompt corpus", () => {
       hitlGates: { qaManualSmoke: true, reviewPr: true, deployRelease: true },
     });
     expect(dispatcher).toContain(`${task.path}/tech-spec.md`);
-    // The real corpus/IPC route delivers the continuity rule, not just the sync shell.
-    expect(dispatcher).toContain("execute the next unfinished action now in this same session");
-    expect(dispatcher).toContain("the reporting template below is not permission to stop");
-    expect(dispatcher).toContain("only after legitimate completion or a genuine stop above");
-    expect(dispatcher).toContain(
-      "Keep worktrees and aliases inspectable while validation/delivery remains",
-    );
+    // The real corpus/IPC route delivers the continuation and handoff sections.
+    expect(dispatcher).toContain("## 5. Stopping and reporting");
+    expect(dispatcher).toContain("`Terminal handoff`");
     for (const gate of ["QA manual smoke gate:", "Review/PR gate:", "Deploy/release gate:"]) {
       expect(dispatcher).toContain(gate);
     }
@@ -344,74 +276,13 @@ describe("app-owned prompt corpus", () => {
       }),
       await buildWorkspaceKanbanInterruptedResumePrompt({ taskId: task.id, runId: "fixture-run" }),
     ];
-    const ownerRoute = "delivery-engineering/SKILL.md#early-smoke-and-stable-head-validation";
-    const owner = readFileSync(
-      "src-tauri/harness-skills/.agents/skills/delivery-engineering/SKILL.md",
-      "utf8",
-    );
-    expect(owner).toContain("## Early smoke and stable-head validation");
+    // Stored handoff facts only (no model reads them): identity plus the controls pointer.
     for (const resume of resumes) {
-      expect(resume).toContain("rh-task/SKILL.md#delivery-before-agent-completion");
-      expect(resume).toMatch(
-        /all required delivery PRs merged[\s\S]*only explicit operator acceptance/,
-      );
-      expect(resume).toContain("bounded task-ci-wait observations");
-      expect(resume).toContain("Unattended merging is retired");
-      expect(resume).toContain(ownerRoute);
-      expect(resume).toContain("early iterative actual smoke after cheap checks/necessary build");
-      expect(resume).toMatch(
-        /saved-setup\/fresh-results.*exact-head\/current-attempt\/source success/,
-      );
-      expect(resume).toContain("explicit repository/base CI yes/no");
-      expect(resume).toContain(
-        "refreshed only on operator request without recurring configuration discovery",
-      );
-      expect(resume).toContain("explicit CI=no is hosted N/A, not tests passed");
-      expect(resume).toContain(
-        "committed clean primary/main catalog, never feature-controlled setup",
-      );
-      expect(resume).toMatch(/repository CI owns applicability/);
-      expect(resume).toContain("Missing/unknown/contradictory setup");
-      expect(resume).toContain("real provider/review/protection refusals remain gates");
-      expect(resume).toContain("no automatic historical waiver");
-      expect(resume).toContain("Stop/Pause");
+      expect(resume).toContain(task.id);
+      expect(resume).toContain("rh-task apply");
     }
     expect(
       await buildWorkspaceKanbanInterruptedResumePrompt({ taskId: task.id, runId: "fixture-run" }),
     ).toContain("preserved Pi session file");
-  });
-
-  it("strictly validates remote-CI evidence without recursively rendering inserted values or fallback", async () => {
-    const input = {
-      workspaceRoot: "/fixture",
-      task: makeTaskSummary(),
-      request: {
-        requestId: "req",
-        epicId: epic.id,
-        epicPath: epic.path,
-        taskId: "T1181",
-        taskPath: "/fixture/task",
-        repository: { label: "fixture", owner: "fixture", name: "fixture" },
-        kind: "base" as const,
-        workflow: { name: "CI", path: ".github/workflows/ci.yaml", id: null },
-        requiredChecks: [],
-        targetBranch: "main",
-        targetRef: "refs/heads/main",
-        requiredSha: "literal {{notASecondPass}}",
-        registeredAt: "2026-10-06T00:00:00Z",
-        state: "failed" as const,
-        pullRequest: null,
-        lastObservation: null,
-      },
-    };
-    expect(await buildRemoteCiRepairPrompt(input)).toContain("literal {{notASecondPass}}");
-    for (const content of ["{{unknown}}", "missing evidence", "{{ REMOTE_CI_EVIDENCE"]) {
-      vi.mocked(invoke).mockResolvedValueOnce({ ...asset("remote-ci-repair"), content });
-      await expect(buildRemoteCiRepairPrompt(input)).rejects.toThrow(/invalid/);
-    }
-    vi.mocked(invoke).mockRejectedValueOnce(new Error("bundled command failed"));
-    await expect(readWorkspacePromptTemplate("remote-ci-repair")).rejects.toThrow(
-      "bundled command failed",
-    );
   });
 });

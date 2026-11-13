@@ -1246,7 +1246,8 @@ layer/cost tables, calculator or joint approval. Qualitative layer guidance live
 in bundled `rh-task/task-lifecycle.md`.
 
 Existing Proposed records remain visible/inspectable and non-startable, with saved
-approval requirements preserved by the legacy-only `e0001-proposals.md` helper.
+approval requirements read from their own packets (the legacy `e0001-proposals.md`
+helper was retired in T1736).
 There is no automatic conversion or historical rewrite. Older installed helpers
 may still offer the retired production mode; report that compatibility limit,
 never patch installed bytes or use a manual-writer fallback. Source delivery alone

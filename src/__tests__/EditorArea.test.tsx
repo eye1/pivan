@@ -60,8 +60,7 @@ const {
   mockReadWorkspacePromptTemplate,
 } = vi.hoisted(() => {
   const contentById: Record<string, string> = {
-    "guided-create-task":
-      "{{launchContextBlock}}\n{{workspaceContext}}\n{{inputContextBlock}}\n{{operatorOverrideProtocolBlock}} {{executionFirstAnalysisBlock}} {{readyToCreateContractBlock}} {{artifactOwnershipBlock}} {{technicalSpecContractBlock}} {{deviationContractBlock}}",
+    "guided-create-task": "{{launchContextBlock}}\n{{workspaceContext}}\n{{inputContextBlock}}",
     "epic-assistant":
       "Pivan epic assistant focused on {{epicId}} — {{epicSlug}}. Use this session primarily as an advisory and operational companion.\n\nTask-creation decision order:\nOperational/read-only requests do not imply or authorize task creation. Do not create task files while waiting for that answer. Do not bypass ticket boundaries.\nRead {{epicPath}}/epic.md and {{reposPath}}. {{epicStatus}} {{workspaceRoot}}",
     "harness-sync-repair": "Pivan harness-sync repair Pi session\n{{diagnosticsBlock}}",
@@ -505,7 +504,7 @@ describe("EditorArea component", () => {
         const id = String(args?.id ?? "epic-assistant");
         const contentById: Record<string, string> = {
           "guided-create-task":
-            "{{launchContextBlock}}\n{{workspaceContext}}\n{{inputContextBlock}}\n{{operatorOverrideProtocolBlock}} {{executionFirstAnalysisBlock}} {{readyToCreateContractBlock}} {{artifactOwnershipBlock}} {{technicalSpecContractBlock}} {{deviationContractBlock}}",
+            "{{launchContextBlock}}\n{{workspaceContext}}\n{{inputContextBlock}}",
           "epic-assistant":
             "Pivan epic assistant focused on {{epicId}} — {{epicSlug}}. Use this session primarily as an advisory and operational companion.\n\nTask-creation decision order:\nOperational/read-only requests do not imply or authorize task creation. Do not create task files while waiting for that answer. Do not bypass ticket boundaries.\nRead {{epicPath}}/epic.md and {{reposPath}}. {{epicStatus}} {{workspaceRoot}}",
           "harness-sync-repair": "Pivan harness-sync repair Pi session\n{{diagnosticsBlock}}",

@@ -1,3 +1,4 @@
+import { bundledPrompt } from "./fixtures/bundledPrompts";
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import type { TaskSummary } from "../types";
@@ -10,7 +11,6 @@ import {
   formatSchedulerSessionCost,
   normalizeKanbanStartHitlGates,
 } from "../features/kanban/model/kanbanScheduler";
-import { buildSingleCardDispatcherPrompt } from "../features/kanban/model/kanbanPromptTemplate";
 import { deriveSingleCardDispatcherEligibility } from "../features/kanban/index";
 import {
   updateKanbanPlanningSessionCostContent,
@@ -420,7 +420,7 @@ describe("kanbanScheduler", () => {
   });
 
   it("renders the centralized one-session dispatcher prompt template", () => {
-    const prompt = renderSingleCardDispatcherPrompt({
+    const prompt = renderSingleCardDispatcherPrompt(bundledPrompt("kanban-dispatcher"), {
       task: task(),
       metadata: metadata(),
       runId: "workflow-1",
@@ -428,8 +428,7 @@ describe("kanbanScheduler", () => {
 
     expect(prompt).not.toMatch(/deadline/i);
     expect(prompt).toContain("single Pivan Kanban task-run session");
-    expect(prompt).toContain("Run contract:");
-    expect(prompt).toContain("HITL gate selection:");
+    expect(prompt).toContain("HITL gates:");
     expect(prompt).toContain(
       "pivan-harness task-pr --repo <source-worktree> --task /ws/epics/E0001-test/T0001-test --title",
     );
@@ -460,12 +459,13 @@ describe("kanbanScheduler", () => {
         hitlGates: { reviewPr },
       };
       const bundled = await renderWorkspaceSingleCardDispatcherPrompt(input);
-      const synchronous = renderSingleCardDispatcherPrompt(input);
+      const synchronous = renderSingleCardDispatcherPrompt(
+        bundledPrompt("kanban-dispatcher"),
+        input,
+      );
       // Protect delivery/parity and placement, not an editorial sentence snapshot.
       const stopGuidance = (prompt: string) =>
-        prompt.match(
-          /Plain-language explanation[^\n]*:\n([\s\S]+?)\nFinal operator-facing response[^\n]*:/,
-        )?.[1];
+        prompt.split("## 5. Stopping and reporting")[1]?.split("## 6.")[0];
       expect(stopGuidance(bundled)).toBeTruthy();
       expect(stopGuidance(synchronous)).toBe(stopGuidance(bundled));
       for (const prompt of [bundled, synchronous]) {
@@ -474,23 +474,12 @@ describe("kanbanScheduler", () => {
         expect(prompt).toContain("Task-specific forbidden actions: merge, deploy.");
         expect(prompt).toContain(reviewPr ? "Review/PR gate:" : "Selected HITL gates: none");
         expect(prompt).not.toMatch(/{{|}}/);
-        for (const token of [
-          "task-ci-wait --repository",
-          "--pr <n>",
-          "--head <full-sha>",
-          "final bounded observation",
-          "Unattended merge handoffs/grants/execution and timeout fallbacks are retired",
-          "diagnose",
-        ])
-          expect(prompt).toContain(token);
-        expect(prompt).not.toContain(
-          "Task Details offers exact task/repository/PR/head/base inspection, delegation",
-        );
-        const finalResponse = prompt.split("Final operator-facing response")[1];
-        expect(finalResponse).toContain("only after legitimate completion or a genuine stop above");
-        expect(finalResponse).toMatch(/first content line[^\n]+PR: <url>/);
-        expect(finalResponse).toContain("PR: N/A — <reason>");
-        expect(finalResponse).toContain("validation commands/results");
+        expect(prompt).toContain("pivan-harness task-ci-wait");
+        expect(prompt).toContain("pivan-harness task-pr-merge");
+        const finalResponse = stopGuidance(prompt)!;
+        expect(finalResponse).toContain("`PR: <url>`");
+        expect(finalResponse).toContain("`PR: N/A — <concrete reason>`");
+        expect(finalResponse).toContain("validation commands and results");
       }
     },
   );
@@ -504,7 +493,7 @@ describe("kanbanScheduler", () => {
     });
     const input = { task: task(), metadata: metadata(), runId: "existing-worker-run" };
     const bundled = await renderWorkspaceSingleCardDispatcherPrompt(input);
-    const synchronous = renderSingleCardDispatcherPrompt(input);
+    const synchronous = renderSingleCardDispatcherPrompt(bundledPrompt("kanban-dispatcher"), input);
     const workerBoundary = (prompt: string) =>
       prompt.split("\n").find((line) => line.includes("already-started worker"));
     expect(workerBoundary(bundled)).toBeTruthy();
@@ -539,13 +528,16 @@ describe("kanbanScheduler", () => {
       id: "kanban-dispatcher",
       relativePath: ".agents/prompts/kanban-dispatcher.md",
       path: "/ws/.agents/prompts/kanban-dispatcher.md",
-      content: `# Operator task run\n${content.replace(/^Run contract:$/m, "Operating agreement:")}\nCustom instructions: preserve the incident worktree.`,
+      content: `# Operator task run\n${content.replace(/^HITL gates:$/m, "Human gates:")}\nCustom instructions: preserve the incident worktree.`,
     });
     const input = { task: task(), metadata: metadata(), runId: "customized-run" };
     const prompt = await renderWorkspaceSingleCardDispatcherPrompt(input);
     expect(prompt).toContain("# Operator task run");
     expect(prompt).toContain("Custom instructions: preserve the incident worktree.");
-    for (const rendered of [prompt, renderSingleCardDispatcherPrompt(input)]) {
+    for (const rendered of [
+      prompt,
+      renderSingleCardDispatcherPrompt(bundledPrompt("kanban-dispatcher"), input),
+    ]) {
       expect(rendered).toContain("customized-run");
       expect(rendered).toContain(input.task.path);
       expect(rendered).toContain("Task-specific forbidden actions: merge, deploy.");
@@ -555,17 +547,7 @@ describe("kanbanScheduler", () => {
       );
       expect(rendered).toContain('--task-path "$PIVAN_TASK_PATH"');
       expect(rendered).toContain('--analysis "<actual visual inspection result>"');
-      expect(rendered).toContain("Local smoke evidence");
-      for (const token of [
-        "terminal-readiness.json",
-        "terminal-evidence record",
-        "terminal-evidence validate",
-        "--expect",
-        "declarationId",
-      ]) {
-        expect(rendered).toContain(token);
-      }
-      expect(rendered).not.toContain("Commit the generated .github/pr-assets");
+      expect(rendered).toContain("Recording screenshot evidence");
     }
   });
 
@@ -611,13 +593,10 @@ describe("kanbanScheduler", () => {
     expect(prompt).toContain("Review/PR gate:");
     expect(prompt).toContain("Deploy/release gate:");
     expect(prompt).toContain("overrides safe auto-merge for this run");
-    expect(prompt).toContain(
-      "Explicit no-touch exclusions and saved task/epic/repo human gates still win",
-    );
   });
 
   it("builds a one-session task-run prompt from task metadata", () => {
-    const prompt = buildSingleCardDispatcherPrompt({
+    const prompt = renderSingleCardDispatcherPrompt(bundledPrompt("kanban-dispatcher"), {
       task: task(),
       metadata: metadata(),
       runId: "workflow-20260605-101500",
@@ -636,7 +615,7 @@ describe("kanbanScheduler", () => {
   });
 
   it("adds selected HITL gate instructions to the one-session prompt", () => {
-    const prompt = buildSingleCardDispatcherPrompt({
+    const prompt = renderSingleCardDispatcherPrompt(bundledPrompt("kanban-dispatcher"), {
       task: task(),
       metadata: metadata(),
       runId: "workflow-20260605-101500",

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { canReviewTaskProposal, isProposedTask } from "../../../shared/taskCreation";
+import { isProposedTask } from "../../../shared/taskCreation";
 import { useAppSelector } from "../../../store/hooks";
 import { selectTaskBranchCiResults } from "../../monitoring/state/remoteCiMonitorSelectors";
 import type { CiMonitorRecord } from "../../../shared/monitoring";
@@ -42,7 +42,6 @@ export type KanbanTaskDetailContentProps = {
   card: KanbanCard;
   onOpenArtifact: (task: TaskSummary, fileName: string) => void;
   onResumeDispatcher?: ResumeDispatcherHandler;
-  onReviewProposal?: (task: TaskSummary) => void;
   dispatcherSaving?: boolean;
   dispatcherError?: string | null;
   liveCockpitSessionIds?: number[];
@@ -152,7 +151,6 @@ export function KanbanTaskDetailContent({
   card,
   onOpenArtifact,
   onResumeDispatcher,
-  onReviewProposal,
   dispatcherSaving = false,
   dispatcherError = null,
   liveCockpitSessionIds,
@@ -231,23 +229,9 @@ export function KanbanTaskDetailContent({
         <h3>Task brief</h3>
         <p className="kanban-detail-lede">{deriveTaskBrief(task, metadata)}</p>
         {isProposedTask(task) ? (
-          <>
-            <p role="note">
-              Proposed ticket: Review opens a review-only session. It does not approve, finalize or
-              start implementation. Explicit approval/finalization must precede a separate Start.
-            </p>
-            {onReviewProposal && canReviewTaskProposal(task) ? (
-              <div className="kanban-detail-actions">
-                <button
-                  type="button"
-                  className="primary-button compact-button"
-                  onClick={() => onReviewProposal(task)}
-                >
-                  Review proposal
-                </button>
-              </div>
-            ) : null}
-          </>
+          <p role="note">
+            Historical proposed ticket: it cannot be started. New work uses ordinary task creation.
+          </p>
         ) : null}
         <div className="kanban-card-overlays">
           <CardSignalBadges

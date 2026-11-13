@@ -1,66 +1,50 @@
 #!/usr/bin/env python3
-"""Regression checks for T0149's repository-change-first ticket boundary."""
+"""Structural checks for T0149's repository-change-first ticket boundary.
+
+AGENTS.md owns the workspace rule and rh-task carries the operational version.
+These check that both sections exist and keep their key boundaries, not exact
+wording (T1736 removed wording pins).
+"""
 
 from pathlib import Path
 import unittest
 
 
 ROOT = Path(__file__).resolve().parents[4]
-HARNESS_ROOT = ROOT / "tools" / "pivan-harness"
 SCAFFOLD = ROOT / "src-tauri/workspace-scaffold"
 AGENTS = SCAFFOLD / "AGENTS.md"
 RH_TASK = ROOT / "src-tauri/harness-skills/.agents/skills/rh-task/SKILL.md"
 
 
+def section(text: str, heading: str) -> str:
+    return text.split(f"{heading}\n", 1)[1].split("\n#", 1)[0]
+
+
 class TicketBoundaryPolicyTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        cls.agents = AGENTS.read_text(encoding="utf-8").split(
-            "### Ticket boundary: repository changes and safety-sensitive operations\n", 1
-        )[1].split("\n### ", 1)[0]
-        # rh-task delegates the detailed boundary to AGENTS rather than copying it.
-        cls.rh_task = RH_TASK.read_text(encoding="utf-8").split(
-            "## Ticket boundary for operational actions\n", 1
-        )[1].split("\n## ", 1)[0]
-
-    def test_t1_and_t2_use_repository_change_first_boundary(self) -> None:
-        self.assertIn("any tracked content/state change", self.agents)
-        self.assertIn("regardless of size", self.agents)
-        self.assertIn("bookkeeping needs no second task", self.agents)
-        self.assertIn("AGENTS' task boundary", self.rh_task)
-        self.assertIn("**before** tracked changes", self.rh_task)
-        self.assertIn("Bookkeeping needs no second task", self.rh_task)
-
-    def test_unchanged_unlisted_gist_mirror_does_not_require_new_task(self) -> None:
-        self.assertIn("unchanged accepted document", self.agents)
-        self.assertIn("Unchanged authorized mirroring", self.rh_task)
-        self.assertIn("authorized unlisted Gist", self.agents)
-        self.assertIn("needs none only without new content/risk/gates/durable obligations", self.rh_task)
-
-    def test_tracked_changes_and_safety_exceptions_remain_gated(self) -> None:
-        required = (
-            "durable reports/research/evidence",
-            "tracked changes",
-            "release/tag",
-            "manual production/deploy",
-            "visibility/policy/approval/safety decisions",
-            "bypass requests",
-            "Establish an owner if scope grows",
+        cls.agents = section(AGENTS.read_text(encoding="utf-8"), "### Ticket boundary")
+        cls.rh_task = section(
+            RH_TASK.read_text(encoding="utf-8"), "## Ticket boundary for operational actions"
         )
-        for phrase in required:
-            with self.subTest(phrase=phrase):
-                self.assertIn(phrase, self.rh_task)
-        self.assertIn("require a task and gates", self.agents)
-        self.assertIn("protection/failed-guardrail bypass", self.agents)
 
-    def test_read_only_inspection_and_mechanical_restart_are_lightweight(self) -> None:
-        for phrase in (
-            "bounded read-only inspection",
-            "mechanical runbook restart",
-            "needs none only without new content/risk/gates/durable obligations",
-        ):
-            with self.subTest(phrase=phrase):
-                self.assertIn(phrase, self.rh_task)
+    def test_both_owners_define_the_boundary(self) -> None:
+        self.assertIn("tracked", self.agents)
+        self.assertIn("tracked", self.rh_task)
+
+    def test_safety_sensitive_operations_need_a_task(self) -> None:
+        for text in (self.agents, self.rh_task):
+            with self.subTest(owner=text[:30]):
+                lowered = text.lower()
+                for topic in ("release", "deploy", "production"):
+                    self.assertIn(topic, lowered)
+
+    def test_read_only_and_mechanical_work_stays_lightweight(self) -> None:
+        for text in (self.agents, self.rh_task):
+            with self.subTest(owner=text[:30]):
+                lowered = text.lower()
+                self.assertIn("read-only", lowered)
+                self.assertIn("runbook", lowered)
 
 
 if __name__ == "__main__":

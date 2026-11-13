@@ -1,3 +1,4 @@
+import { bundledPrompt } from "./fixtures/bundledPrompts";
 import { describe, expect, it } from "vitest";
 import { buildLocalHarnessCheckRepairPrompt } from "../features/monitoring/prompts/localHarnessCheckRepairPrompt";
 import type { WorkspaceCiMonitorRecord } from "../shared/monitoring";
@@ -25,7 +26,7 @@ function record(overrides: Partial<WorkspaceCiMonitorRecord> = {}): WorkspaceCiM
 
 describe("buildLocalHarnessCheckRepairPrompt", () => {
   it("includes bounded local Check diagnostics and safe repair gates", () => {
-    const prompt = buildLocalHarnessCheckRepairPrompt({
+    const prompt = buildLocalHarnessCheckRepairPrompt(bundledPrompt("local-harness-check-repair"), {
       workspaceRoot: "/ws",
       record: record(),
       sweepInFlight: true,
@@ -45,20 +46,16 @@ describe("buildLocalHarnessCheckRepairPrompt", () => {
     expect(prompt).toContain("Failing checks 1 status: completed");
     expect(prompt).toContain("Failing checks 1 conclusion: failure");
     expect(prompt).toContain("INDEX audit failed");
-    expect(prompt).toContain(
-      "authorized to perform bounded operational harness/control repairs without creating a separate task",
-    );
-    expect(prompt).toContain(
-      "Do not create a new task for routine generated summary, progress, checklist, kanban, or INDEX repair",
-    );
-    expect(prompt).toContain("Create or switch tasks only when the repair expands beyond");
-    expect(prompt).toContain("Stop for foreign locks, conflicts, unsafe branch/worktree state");
+    expect(prompt).toContain("needs no separate task");
+    expect(prompt).toContain("pivan-harness validate-harness --repair-generated-progress");
+    expect(prompt).toContain("create or switch tasks only when the repair grows beyond");
+    expect(prompt).toContain("Stop for foreign locks, conflicts");
     expect(prompt).toContain("validation-semantics changes");
-    expect(prompt).toContain("Do not weaken shared harness validation semantics");
+    expect(prompt).toContain("Never weaken harness validation");
   });
 
   it("surfaces failure-focused prompt evidence before the bounded raw output block", () => {
-    const prompt = buildLocalHarnessCheckRepairPrompt({
+    const prompt = buildLocalHarnessCheckRepairPrompt(bundledPrompt("local-harness-check-repair"), {
       workspaceRoot: "/ws",
       record: record({
         error: [
@@ -83,7 +80,7 @@ describe("buildLocalHarnessCheckRepairPrompt", () => {
   });
 
   it("adds a no-detail prompt fallback while retaining the raw snapshot", () => {
-    const prompt = buildLocalHarnessCheckRepairPrompt({
+    const prompt = buildLocalHarnessCheckRepairPrompt(bundledPrompt("local-harness-check-repair"), {
       workspaceRoot: "/ws",
       record: record({ error: "✅ INDEX.md audit clean" }),
     });
@@ -97,7 +94,7 @@ describe("buildLocalHarnessCheckRepairPrompt", () => {
   });
 
   it("describes recoverable scratch noise before the repair instructions", () => {
-    const prompt = buildLocalHarnessCheckRepairPrompt({
+    const prompt = buildLocalHarnessCheckRepairPrompt(bundledPrompt("local-harness-check-repair"), {
       workspaceRoot: "/ws",
       record: record({
         error:
@@ -119,7 +116,7 @@ describe("buildLocalHarnessCheckRepairPrompt", () => {
       "- /ws/epics/E0005-pivan/T1426-task/checklist.md: R10: Non-checkbox line in phase body",
     ].join("\n");
     const source = Object.freeze(record({ error: raw }));
-    const prompt = buildLocalHarnessCheckRepairPrompt({
+    const prompt = buildLocalHarnessCheckRepairPrompt(bundledPrompt("local-harness-check-repair"), {
       record: source,
       errorCharLimit: raw.length,
     });
@@ -127,14 +124,17 @@ describe("buildLocalHarnessCheckRepairPrompt", () => {
     expect(source.error).toBe(raw);
 
     const longRaw = `${"WARN: historical warning\n".repeat(200)}${raw}`;
-    const bounded = buildLocalHarnessCheckRepairPrompt({ record: record({ error: longRaw }) });
+    const bounded = buildLocalHarnessCheckRepairPrompt(
+      bundledPrompt("local-harness-check-repair"),
+      { record: record({ error: longRaw }) },
+    );
     expect(bounded).toContain(`${longRaw.length} UTF-16 units originally; tail truncated`);
     expect(bounded).toContain(raw.replace(/\n/g, "\n    "));
     expect(bounded).not.toContain(longRaw.replace(/\n/g, "\n    "));
   });
 
   it("bounds long error output to the prompt tail", () => {
-    const prompt = buildLocalHarnessCheckRepairPrompt({
+    const prompt = buildLocalHarnessCheckRepairPrompt(bundledPrompt("local-harness-check-repair"), {
       workspaceRoot: "/ws",
       record: record({ error: `${"x".repeat(50)}tail` }),
       errorCharLimit: 8,

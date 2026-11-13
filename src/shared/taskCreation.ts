@@ -16,22 +16,12 @@ export function isTaskVisibleInKanbanCards(task: {
   return isTaskCreationFinalized(task) || isProposedTask(task);
 }
 
-export function canReviewTaskProposal(task: {
-  statusText?: string | null;
-  kanban?: { schemaVersion: number; warnings: readonly string[] } | null;
-}) {
-  return (
-    isProposedTask(task) &&
-    (!task.kanban || (task.kanban.schemaVersion === 1 && task.kanban.warnings.length === 0))
-  );
-}
-
 export function taskProposalNotApprovedReason() {
   return "Task proposal is awaiting operator approval/finalization before it can be started.";
 }
 
 export function proposedTaskReviewNextAction() {
-  return "Review the proposal; explicit approval/finalization and implementation Start remain separate.";
+  return "Historical proposed ticket; it cannot be started. Create new work as an ordinary task.";
 }
 
 export function taskCreationNotFinalizedReason() {

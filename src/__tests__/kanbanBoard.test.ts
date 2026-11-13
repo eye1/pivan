@@ -221,7 +221,7 @@ describe("kanbanBoard derivation", () => {
       expect(card.task).toEqual(task);
       expect(card.laneId).toBe("intake");
       expect(card.laneSource).toBe("derived");
-      expect(card.nextAction).toContain("Review the proposal");
+      expect(card.nextAction).toContain("cannot be started");
     },
   );
 

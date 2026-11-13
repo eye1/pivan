@@ -26,13 +26,9 @@ import type { TaskSummary } from "../types";
 export function EditorKanbanBoard({
   hideBoard,
   onFilterToolbarStateChange,
-  onReviewProposal,
-  openProposalReviewTaskPaths,
 }: {
   hideBoard: () => void;
   onFilterToolbarStateChange: (state: KanbanFilterToolbarState | null) => void;
-  onReviewProposal: (task: TaskSummary) => Promise<void>;
-  openProposalReviewTaskPaths?: ReadonlySet<string>;
 }) {
   const dispatch = useAppDispatch();
   const workspace = useAppSelector((state) => state.workspace.summary);
@@ -77,8 +73,6 @@ export function EditorKanbanBoard({
       onResumeDispatcher={resumeDispatcher}
       liveCockpitSessionIds={liveCockpitSessionIds}
       ciMonitorRecordsByTaskPath={ciMonitorRecordsByTaskPath}
-      onReviewProposal={onReviewProposal}
-      openProposalReviewTaskPaths={openProposalReviewTaskPaths}
       onFilterToolbarStateChange={onFilterToolbarStateChange}
     />
   );

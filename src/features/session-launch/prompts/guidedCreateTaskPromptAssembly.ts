@@ -11,17 +11,7 @@ import {
   type GuidedCreateTaskIntake,
 } from "../../../lib/guidedTaskCreation";
 import {
-  GUIDED_CREATE_TASK_ARTIFACT_OWNERSHIP,
-  GUIDED_CREATE_TASK_CHAIN_CONTRACT,
-  GUIDED_CREATE_TASK_CHAIN_TITLE,
-  GUIDED_CREATE_TASK_DEVIATION_CONTRACT,
-  GUIDED_CREATE_TASK_EXECUTION_FIRST_ANALYSIS,
-  GUIDED_CREATE_TASK_OPERATOR_OVERRIDE_PROTOCOL,
-  GUIDED_CREATE_TASK_REQUIRED_CONTRACT,
-  GUIDED_CREATE_TASK_START_CONFIGURATION,
-  GUIDED_CREATE_TASK_TECHNICAL_SPEC_CONTRACT,
   renderGuidedCreateTaskLiteralContext,
-  renderGuidedCreateTaskPrompt,
   renderGuidedCreateTaskInputContext,
 } from "./guidedCreateTaskPrompt";
 
@@ -66,62 +56,12 @@ const GUIDED_CREATE_TEMPLATE_KEYS = [
   "launchContextBlock",
   "workspaceContext",
   "inputContextBlock",
-  "operatorOverrideProtocolBlock",
-  "executionFirstAnalysisBlock",
-  "readyToCreateContractBlock",
-  "artifactOwnershipBlock",
-  "technicalSpecContractBlock",
-  "deviationContractBlock",
 ] as const;
 
 type GuidedCreateTaskPromptValueKey = (typeof GUIDED_CREATE_TEMPLATE_KEYS)[number];
 
 type GuidedCreateTaskPromptValues = PromptRenderValues &
   Record<GuidedCreateTaskPromptValueKey, string>;
-
-function renderContractBlock(title: string, lines: readonly string[], level = 3) {
-  return `${"#".repeat(level)} ${title}\n\n${lines.map((item) => `- ${item}`).join("\n")}`;
-}
-
-// Shared composition for the direct renderer and the compiled Markdown asset.
-// In particular, readiness includes the unconditional chain and Start contracts.
-function renderGuidedCreateTaskContractBlocks() {
-  return {
-    operatorOverrideProtocolBlock: renderContractBlock(
-      "Operator override protocol — scoped to Pivan-authored guidance",
-      GUIDED_CREATE_TASK_OPERATOR_OVERRIDE_PROTOCOL,
-    ),
-    executionFirstAnalysisBlock: renderContractBlock(
-      "Execution-first task formation — analysis happens before the ticket unless an exception applies",
-      GUIDED_CREATE_TASK_EXECUTION_FIRST_ANALYSIS,
-    ),
-    readyToCreateContractBlock: [
-      renderContractBlock(
-        "Ready-to-create contract — for an existing target epic, do not create the task until every item is gathered, resolved, or explicitly marked unavailable with no material assumption being encoded",
-        GUIDED_CREATE_TASK_REQUIRED_CONTRACT,
-      ),
-      renderContractBlock(GUIDED_CREATE_TASK_CHAIN_TITLE, GUIDED_CREATE_TASK_CHAIN_CONTRACT),
-      renderContractBlock(
-        "New-task Start configuration — configured does not mean started",
-        GUIDED_CREATE_TASK_START_CONFIGURATION,
-      ),
-    ].join("\n\n"),
-    artifactOwnershipBlock: renderContractBlock(
-      "Task artifact ownership — avoid duplicating the task contract across files",
-      GUIDED_CREATE_TASK_ARTIFACT_OWNERSHIP,
-    ),
-    technicalSpecContractBlock: renderContractBlock(
-      "Technical-spec execution packet — make proven implementation details explicit without inventing unknowns",
-      GUIDED_CREATE_TASK_TECHNICAL_SPEC_CONTRACT,
-      4,
-    ),
-    deviationContractBlock: renderContractBlock(
-      "Bounded coder deviation authority — permit evidence-based local improvement without scope drift",
-      GUIDED_CREATE_TASK_DEVIATION_CONTRACT,
-      4,
-    ),
-  };
-}
 
 function buildGuidedCreateTaskPromptValues({
   intake,
@@ -169,7 +109,6 @@ function buildGuidedCreateTaskPromptValues({
       categoryGuidance,
       hasEpicTemplate: Boolean(intake.epicTemplate),
     }),
-    ...renderGuidedCreateTaskContractBlocks(),
   };
 }
 
@@ -194,21 +133,12 @@ export function prepareWorkspaceGuidedCreateTaskPrompt({
     autostartHandoffPrompt(intake);
 }
 
-export function buildGuidedCreateTaskPrompt({
-  intake,
-  workspace,
-  now = new Date(),
-}: {
-  intake: GuidedCreateTaskIntake;
-  workspace: WorkspaceSummary;
-  now?: Date;
-}): string {
-  const values = buildGuidedCreateTaskPromptValues({ intake, workspace, now });
-  return (
-    renderGuidedCreateTaskPrompt(values) +
-    imageRetentionPrompt(intake) +
-    autostartHandoffPrompt(intake)
-  );
+/** Render a supplied template (tests pass the real compiled asset). */
+export function buildGuidedCreateTaskPrompt(
+  template: Parameters<typeof renderWorkspacePromptTemplate>[0],
+  input: { intake: GuidedCreateTaskIntake; workspace: WorkspaceSummary; now?: Date },
+): string {
+  return prepareWorkspaceGuidedCreateTaskPrompt(input)(template);
 }
 
 function imageRetentionPrompt(intake: GuidedCreateTaskIntake): string {

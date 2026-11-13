@@ -18,10 +18,6 @@
       "ownership": "workspace-mutable-seed"
     },
     {
-      "path": "audits/.gitkeep",
-      "ownership": "workspace-mutable-seed"
-    },
-    {
       "path": "epics/E0001-harness-improvements/INDEX.md",
       "ownership": "workspace-mutable-seed"
     },
@@ -51,14 +47,6 @@
     },
     {
       "path": "epics/E0001-harness-improvements/epic.md",
-      "ownership": "workspace-mutable-seed"
-    },
-    {
-      "path": "reports/.gitkeep",
-      "ownership": "workspace-mutable-seed"
-    },
-    {
-      "path": "repos/.gitkeep",
       "ownership": "workspace-mutable-seed"
     },
     {

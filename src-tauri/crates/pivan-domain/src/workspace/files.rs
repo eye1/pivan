@@ -180,13 +180,9 @@ pub fn prompt_relative_path(id: &str) -> Option<&'static str> {
         "epic-assistant" => Some("harness-prompts/epic-assistant.md"),
         "harness-sync-repair" => Some("harness-prompts/harness-sync-repair.md"),
         "local-harness-check-repair" => Some("harness-prompts/local-harness-check-repair.md"),
-        "remote-ci-repair" => Some("harness-prompts/remote-ci-repair.md"),
         "kanban-dispatcher" => Some("harness-prompts/kanban-dispatcher.md"),
-        "kanban-preflight-resume" => Some("harness-prompts/kanban-preflight-resume.md"),
-        "kanban-running-resume" => Some("harness-prompts/kanban-running-resume.md"),
-        "kanban-clean-session-resume" => Some("harness-prompts/kanban-clean-session-resume.md"),
-        "kanban-interrupted-resume" => Some("harness-prompts/kanban-interrupted-resume.md"),
-        "kanban-transition-resume" => Some("harness-prompts/kanban-transition-resume.md"),
+        "cockpit-friction-proposal" => Some("harness-prompts/cockpit-friction-proposal.md"),
+        "cockpit-widget-analysis" => Some("harness-prompts/cockpit-widget-analysis.md"),
         _ => None,
     }
 }

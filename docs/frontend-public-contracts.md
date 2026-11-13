@@ -171,7 +171,6 @@ through imports and the checked owner inventory; tests alone never justify admis
 | `features/monitoring/hooks/useCiFailureMonitor.ts`                 | app                                                  | Named React lifecycle/gesture/context contract                 |
 | `features/monitoring/hooks/useRemoteCiMonitor.ts`                  | app                                                  | Named React lifecycle/gesture/context contract                 |
 | `features/monitoring/prompts/localHarnessCheckRepairPrompt.ts`     | app, session-launch                                  | Repair/launch prompt composition                               |
-| `features/monitoring/prompts/remoteCiRepairPrompt.ts`              | app                                                  | Retained diagnostic compatibility; no ordinary repair launch   |
 | `features/monitoring/state/ciMonitorSelectors.ts`                  | app, cockpit                                         | Existing single-owner state, projection or command composition |
 | `features/monitoring/state/ciMonitorSlice.ts`                      | app                                                  | Existing single-owner state, projection or command composition |
 | `features/monitoring/state/remoteCiMonitorSelectors.ts`            | app                                                  | Existing single-owner state, projection or command composition |

@@ -475,7 +475,6 @@ describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
           card={detailCard(makeKanbanMetadata(), statusText)}
           mode={mode}
           onOpenArtifact={vi.fn()}
-          onReviewProposal={vi.fn()}
         />,
       );
       expect(screen.queryByRole("button", { name: "Review proposal" })).toBeNull();
@@ -488,7 +487,6 @@ describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
         card={detailCard(makeKanbanMetadata({ warnings: ["Unsupported schema3"] }), "🔵 Proposed")}
         mode={mode}
         onOpenArtifact={vi.fn()}
-        onReviewProposal={vi.fn()}
       />,
     );
     expect(screen.queryByRole("button", { name: "Review proposal" })).toBeNull();

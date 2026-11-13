@@ -15,6 +15,10 @@ import { cockpitContentLoaded, taskRemembered } from "../store/slices/sessionsSl
 import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 import { createTestStore, makePivanWorkspaceWithTasks, makeTaskSummary } from "./factories/index";
 import { renderHookWithProviders } from "./test-utils";
+vi.mock("../services/promptTemplates", async () => {
+  const { bundledPrompt } = await import("./fixtures/bundledPrompts");
+  return { readWorkspacePromptTemplate: vi.fn(async (id: string) => bundledPrompt(id as never)) };
+});
 
 const taskPath = "/ws/epics/E0005-pivan/T1375-source";
 const heading = "2026-10-20 13:39 — Selected";
@@ -58,7 +62,7 @@ function setup(canOpenPiSession = true) {
 describe("friction proposal source lifetime", () => {
   it.each(["refresh", "task", "session", "workspace", "raw-path", "unregister"] as const)(
     "rejects a retained handler after %s changes and never silently retargets",
-    (change) => {
+    async (change) => {
       const { result, store, load, openPiSession } = setup();
       const retained = result.current.onPropose;
       act(() => {
@@ -73,26 +77,34 @@ describe("friction proposal source lifetime", () => {
           );
         if (change === "unregister") store.dispatch(piRpcSessionUnregistered(1));
       });
-      act(() => retained(selected));
+      await act(async () => {
+        await retained(selected);
+      });
       expect(openPiSession).not.toHaveBeenCalled();
       expect(store.getState().uiPrefs.workspaceError).toContain("source friction context changed");
     },
   );
 
-  it("accepts current refreshed evidence but not stale selection at the same ordinal", () => {
+  it("accepts current refreshed evidence but not stale selection at the same ordinal", async () => {
     const { result, load, openPiSession } = setup();
     act(() => load("- Finding: UPDATED_SENTINEL"));
-    act(() => result.current.onPropose(selected));
+    await act(async () => {
+      await result.current.onPropose(selected);
+    });
     expect(openPiSession).not.toHaveBeenCalled();
-    act(() => result.current.onPropose({ ...selected, body: "- Finding: UPDATED_SENTINEL" }));
+    await act(async () => {
+      await result.current.onPropose({ ...selected, body: "- Finding: UPDATED_SENTINEL" });
+    });
     expect(openPiSession.mock.calls[0]?.[0]?.initialPrompt).toContain("UPDATED_SENTINEL");
     expect(openPiSession.mock.calls[0]?.[0]?.initialPrompt).not.toContain("SOURCE_SENTINEL");
   });
 
-  it("disables missing launch/workspace/artifact/task context", () => {
+  it("disables missing launch/workspace/artifact/task context", async () => {
     const { result, store, load, openPiSession } = setup(false);
     expect(result.current.disabledReason).toContain("workspace");
-    act(() => result.current.onPropose(selected));
+    await act(async () => {
+      await result.current.onPropose(selected);
+    });
     expect(openPiSession).not.toHaveBeenCalled();
     act(() => {
       load(null);
@@ -101,12 +113,14 @@ describe("friction proposal source lifetime", () => {
     expect(result.current.disabledReason).not.toBeNull();
   });
 
-  it("reports synchronous launch failure without claiming success", () => {
+  it("reports synchronous launch failure without claiming success", async () => {
     const { result, store, openPiSession } = setup();
     openPiSession.mockImplementation(() => {
       throw new Error("refused");
     });
-    act(() => result.current.onPropose(selected));
+    await act(async () => {
+      await result.current.onPropose(selected);
+    });
     expect(store.getState().uiPrefs.workspaceError).toContain(
       "Unable to start a friction ticket-proposal",
     );

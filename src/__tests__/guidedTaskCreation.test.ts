@@ -1,3 +1,5 @@
+import { bundledPrompt } from "./fixtures/bundledPrompts";
+import { buildGuidedCreateTaskPrompt } from "../features/session-launch/prompts/guidedCreateTaskPromptAssembly";
 import { readFileSync } from "node:fs";
 import { makeReleaseTemplate } from "./factories/epicTaskTemplate";
 import { describe, expect, it, vi } from "vitest";
@@ -6,16 +8,9 @@ import {
   guidedCreateTaskCategorySpec,
   validateGuidedCreateTaskIntake,
   type GuidedCreateTaskIntake,
-} from "../lib/guidedTaskCreation";
-import {
   guidedCreateTaskCategoryGuidance,
-  GUIDED_CREATE_TASK_CHAIN_CONTRACT,
-  GUIDED_CREATE_TASK_CHAIN_TITLE,
-} from "../features/session-launch/prompts/guidedCreateTaskPrompt";
-import {
-  buildGuidedCreateTaskPrompt,
-  buildWorkspaceGuidedCreateTaskPrompt,
-} from "../features/session-launch/prompts/guidedCreateTaskPromptBuilder";
+} from "../lib/guidedTaskCreation";
+import { buildWorkspaceGuidedCreateTaskPrompt } from "../features/session-launch/prompts/guidedCreateTaskPromptBuilder";
 import { readWorkspacePromptTemplate } from "../services/promptTemplates";
 import type { WorkspaceSummary } from "../types";
 
@@ -24,8 +19,7 @@ vi.mock("../services/promptTemplates", () => ({
     id,
     relativePath: `.agents/prompts/${id}.md`,
     path: `/workspace/.agents/prompts/${id}.md`,
-    content:
-      "{{launchContextBlock}}\n{{workspaceContext}}\n{{inputContextBlock}}\n{{operatorOverrideProtocolBlock}}\n\n{{executionFirstAnalysisBlock}}\n\n{{readyToCreateContractBlock}}\n\n{{artifactOwnershipBlock}}\n\n{{technicalSpecContractBlock}}\n\n{{deviationContractBlock}}",
+    content: "{{launchContextBlock}}\n{{workspaceContext}}\n{{inputContextBlock}}",
   })),
 }));
 
@@ -70,7 +64,7 @@ describe("screenshot intake contracts", () => {
   });
   it("requires verified independent expiring evidence inputs in both render paths without granting consent", async () => {
     for (const prompt of [
-      buildGuidedCreateTaskPrompt({ intake, workspace }),
+      buildGuidedCreateTaskPrompt(bundledPrompt("guided-create-task"), { intake, workspace }),
       await buildWorkspaceGuidedCreateTaskPrompt({ intake, workspace }),
     ]) {
       expect(prompt).toContain("No written idea was supplied");
@@ -112,7 +106,10 @@ describe("screenshot intake contracts", () => {
   it("does not add retention work to text-only intake in either builder", async () => {
     const textOnly = { ...intake, images: [], idea: "Keep text-only intake unchanged" };
     for (const prompt of [
-      buildGuidedCreateTaskPrompt({ intake: textOnly, workspace }),
+      buildGuidedCreateTaskPrompt(bundledPrompt("guided-create-task"), {
+        intake: textOnly,
+        workspace,
+      }),
       await buildWorkspaceGuidedCreateTaskPrompt({ intake: textOnly, workspace }),
     ]) {
       expect(prompt).not.toContain("Submitted screenshots — operator evidence");
@@ -131,7 +128,10 @@ describe("epic template prompt snapshots", () => {
   };
   it("renders the exact pilot in both builders while retaining common contracts and no release authority", async () => {
     for (const prompt of [
-      buildGuidedCreateTaskPrompt({ intake: custom, workspace }),
+      buildGuidedCreateTaskPrompt(bundledPrompt("guided-create-task"), {
+        intake: custom,
+        workspace,
+      }),
       await buildWorkspaceGuidedCreateTaskPrompt({ intake: custom, workspace }),
     ]) {
       expect(prompt).toContain(epicTemplate.guidance);
@@ -140,8 +140,7 @@ describe("epic template prompt snapshots", () => {
       expect(prompt).toContain("docs/release-notes.md");
       expect(prompt).toContain("not release execution");
       expect(prompt).toContain("not execution consent");
-      expect(prompt).toContain("Ready-to-create contract");
-      expect(prompt).toContain("technical-spec");
+      expect(prompt).toContain("Task template: Full release of Pivan");
       expect(prompt).not.toContain("pivan-harness task-start");
     }
   });
@@ -150,9 +149,9 @@ describe("epic template prompt snapshots", () => {
       ...custom,
       epicTemplate: { ...epicTemplate, guidance: "Literal {{idea}} and {{targetSummary}}" },
     };
-    expect(buildGuidedCreateTaskPrompt({ intake, workspace })).toContain(
-      intake.epicTemplate.guidance,
-    );
+    expect(
+      buildGuidedCreateTaskPrompt(bundledPrompt("guided-create-task"), { intake, workspace }),
+    ).toContain(intake.epicTemplate.guidance);
     expect(await buildWorkspaceGuidedCreateTaskPrompt({ intake, workspace })).toContain(
       intake.epicTemplate.guidance,
     );
@@ -162,7 +161,7 @@ describe("epic template prompt snapshots", () => {
       const intake = { ...custom, idea };
       expect(validateGuidedCreateTaskIntake(intake, workspace).valid).toBe(true);
       for (const prompt of [
-        buildGuidedCreateTaskPrompt({ intake, workspace }),
+        buildGuidedCreateTaskPrompt(bundledPrompt("guided-create-task"), { intake, workspace }),
         await buildWorkspaceGuidedCreateTaskPrompt({ intake, workspace }),
       ]) {
         expect(prompt).toContain("No additional rough idea was supplied");
@@ -190,7 +189,7 @@ describe("epic template prompt snapshots", () => {
       ],
     };
     for (const prompt of [
-      buildGuidedCreateTaskPrompt({ intake, workspace }),
+      buildGuidedCreateTaskPrompt(bundledPrompt("guided-create-task"), { intake, workspace }),
       await buildWorkspaceGuidedCreateTaskPrompt({ intake, workspace }),
     ]) {
       expect(prompt).toContain(intake.idea.trim());
@@ -231,7 +230,9 @@ describe("epic template prompt snapshots", () => {
       for (const idea of [value.idea, " \n "]) {
         const intake = { ...value, idea };
         expect(validateGuidedCreateTaskIntake(intake, workspace).valid).toBe(false);
-        expect(() => buildGuidedCreateTaskPrompt({ intake, workspace })).toThrow();
+        expect(() =>
+          buildGuidedCreateTaskPrompt(bundledPrompt("guided-create-task"), { intake, workspace }),
+        ).toThrow();
       }
     }
   });
@@ -245,7 +246,7 @@ const guidedCreatePromptSeed = readFileSync(
 describe.each(["direct", "compiled asset"] as const)("input provenance — %s", (path) => {
   const templateHeading = "### Selected task template/type — original guidance\n\n";
   const operatorHeading = "### Operator additions — rough idea from creation dialog\n\n";
-  const commonHeading = "## Common task-creation rules";
+  const commonHeading = "## Before drafting";
   const epicTemplate = makeReleaseTemplate("/workspace", "E0007");
   const custom: GuidedCreateTaskIntake = {
     idea: "do a patch release",
@@ -255,7 +256,11 @@ describe.each(["direct", "compiled asset"] as const)("input provenance — %s", 
   };
 
   async function render(intake: GuidedCreateTaskIntake) {
-    if (path === "direct") return buildGuidedCreateTaskPrompt({ intake, workspace });
+    if (path === "direct")
+      return buildGuidedCreateTaskPrompt(bundledPrompt("guided-create-task"), {
+        intake,
+        workspace,
+      });
     vi.mocked(readWorkspacePromptTemplate).mockResolvedValueOnce({
       id: "guided-create-task",
       relativePath: "guided-create-task.md",
@@ -424,17 +429,14 @@ it("requires the executable creation configuration check in direct and compiled 
     },
   };
   for (const prompt of [
-    buildGuidedCreateTaskPrompt(input),
+    buildGuidedCreateTaskPrompt(bundledPrompt("guided-create-task"), input),
     await buildWorkspaceGuidedCreateTaskPrompt(input),
   ]) {
     expect(prompt).toContain(
       'pivan-harness kanban-json-validate "<absolute-new-task-path>" --creation-ready',
     );
     expect(prompt).toContain("Dispatcher-managed / A3 defaults");
-    expect(prompt).toContain("not by nulling workflow/autonomy");
     expect(prompt).toContain("saved HITL gates");
-    expect(prompt).toContain("scheduler/owner/run identity absent or null");
-    expect(prompt).toContain("before handoff submission");
     expect(prompt).not.toContain("captured operator opt-in");
   }
 });
@@ -456,14 +458,12 @@ it("routes future packets by section in fallback and real customized workspace r
   };
   const rendered = await buildWorkspaceGuidedCreateTaskPrompt(input);
   expect(rendered).toContain("Local customization: retain this sentence.");
-  for (const prompt of [buildGuidedCreateTaskPrompt(input), rendered]) {
-    expect(prompt).toContain("applicable document headings/anchors and why");
-    expect(prompt).toContain("verified source/test entry paths");
-    expect(prompt).toContain("anchors do not automatically limit reads");
-    expect(prompt).toContain("Expand cross-cutting/uncertain scope conservatively");
-    expect(prompt).toContain(
-      "Preserve baseline skills, safety triggers and explicit existing task reads",
-    );
+  for (const prompt of [
+    buildGuidedCreateTaskPrompt(bundledPrompt("guided-create-task"), input),
+    rendered,
+  ]) {
+    expect(prompt).toContain("name in the packet the doc sections");
+    expect(prompt).toContain("verified source/test entry points");
     expect(prompt).not.toContain("docs/pivan-overview.md");
   }
 });
@@ -484,160 +484,54 @@ it("requires ordinary questionnaires for even one clarification in default and s
     },
   };
   for (const prompt of [
-    buildGuidedCreateTaskPrompt(input),
+    buildGuidedCreateTaskPrompt(bundledPrompt("guided-create-task"), input),
     await buildWorkspaceGuidedCreateTaskPrompt(input),
   ]) {
     const clarification = prompt
-      .split("### Clarification behavior\n")[1]
-      .split("### Ticket creation and verification\n")[0];
-    expect(clarification).toMatch(
-      /one or more clarifying questions, including a single simple question/,
-    );
-    expect(clarification).toContain("only a Pivan questionnaire protocol block");
-    expect(clarification).toContain("normal assistant message");
+      .split("## Clarification behavior\n")[1]
+      .split("## Creation, verification and summary\n")[0];
+    expect(clarification).toContain("including a single one");
+    expect(clarification).toContain("only a Pivan questionnaire block");
     expect(clarification).toContain("brief requirement-summary title");
-    expect(clarification).toContain("concrete options and Other for free-text needs");
-    expect(clarification).toContain("ordinary questionnaire, not confirmation style");
-    expect(clarification).toContain("If no clarification is needed, do not emit a questionnaire");
-    expect(clarification).toContain('wait for a "Questionnaire answers:" user message');
-    expect(clarification).toContain("do not duplicate those same questions inline");
-    expect(clarification).toContain("only when the operator explicitly requests it");
-    expect(clarification).toContain("question count alone never permits");
-    expect(clarification).not.toContain("For grouped");
-    expect(clarification).not.toContain("Use RPC-supported");
+    expect(clarification).toContain('wait for a "Questionnaire answers:" message');
     expect(clarification).not.toContain('"style":"confirmation"');
-    expect(prompt).toContain("Do not ask for a separate final approval");
+    expect(prompt).toContain("do not ask for a separate final approval");
   }
 });
 
 // Independent semantic checks: parity alone would accept a shared but incomplete policy.
+// Chain repair authority is owned by task-lifecycle and the successor recipe; the prompt routes there.
 function expectBoundedChainFixAuthority(prompt: string) {
-  expect(prompt.split("For future chain tickets only")).toHaveLength(2);
-  const scenarios = {
-    "current member pre-existing defect":
-      /directly necessary to implement or reliably validate that current member, including pre-existing bugs/,
-    "task-needed flaky fixture": /deterministic isolation of a flaky clock\/fixture can qualify/,
-    "clear intent and preserved acceptance":
-      /clear intended behavior and preserved task goal, acceptance criteria and safety boundaries/,
-    "unrelated or successor-only work":
-      /unrelated cleanup and work needed only by another chain member are outside this authority/,
-    "ambiguous or expanded behavior":
-      /Ambiguous behavior, public\/API redesign, material scope growth/,
-    "explicit exclusions and gates":
-      /Specific operator exclusions and saved task\/epic\/repo human gates still win/,
-    "no failure suppression":
-      /skipping\/quarantining tests, weakening assertions, changing expectations merely to pass, ignoring failures or rerunning until green cannot substitute for repair and required revalidation/,
-    "repair evidence":
-      /diagnosis and necessity rationale, bounded-impact evidence, relevant regression coverage and successful applicable validation in trace\.md/,
-    "durable authority and packet pointer":
-      /once in plan\.md or a clearly linked shared chain contract, and expose a pointer from the technical execution packet/,
-    "no redundant permission turn":
-      /no additional HITL turn solely because it was unplanned or corrects an observed buggy outcome/,
-    "consistent refactor exception":
-      /explicit exception to refactor behavior-preservation wording; do not pair this authority with blanket separate-approval requirements/,
-    "prospective and chain-only":
-      /Do not retrofit existing tickets or broaden standalone-task authority/,
-    "no runtime or safety authority":
-      /grants no start, chain-approval, merge, deploy\/release, protected-branch or failed-guardrail bypass permission/,
-    "material packet updates":
-      /material technical-contract changes in tech-spec\.md and task state before phase completion or handoff/,
-  };
-  for (const [scenario, requirement] of Object.entries(scenarios)) {
-    expect(prompt, scenario).toMatch(requirement);
-  }
+  expect(prompt).toContain("`rh-task/task-lifecycle.md` → Requested executable chains");
+  expect(prompt).toContain("`docs/task-successors.md` → Guided creation recipe");
 }
 
 function expectPostCreationArtifactLinks(prompt: string) {
-  expect(prompt).toContain("clickable Markdown links");
-  expect(prompt).toContain("using actual created paths");
   expect(prompt).toContain("[checklist.md](<created-task-path>/checklist.md)");
   expect(prompt).toContain("[plan.md](<created-task-path>/plan.md)");
   expect(prompt).toContain("[trace.md](<created-task-path>/trace.md)");
-  expect(prompt).toContain("[tech-spec.md](<created-task-path>/tech-spec.md) when applicable");
+  expect(prompt).toContain("[tech-spec.md](<created-task-path>/tech-spec.md)");
   expect(prompt).toContain("Technical specification: not applicable — <reason>");
-  for (const token of [
-    "terminal-readiness.json",
-    "terminal-evidence.json",
-    "record/validate/assess",
-  ]) {
-    expect(prompt).toContain(token);
-  }
 }
 
 function expectExecutionFirstAnalysisGuidance(prompt: string) {
-  expect(prompt).toContain(
-    "Execution-first task formation — analysis happens before the ticket unless an exception applies",
-  );
-  expect(prompt).toContain(
-    "Treat audit, analyse/analyze, research, review, investigate, and look-into wording as task-creation analysis by default",
-  );
-  expect(prompt).toContain("not as the created task's deliverable");
-  expect(prompt).toContain(
-    "Perform the bounded prereads, duplicate/overlap lookup, and relevant repo/docs/code analysis during this guided creation session",
-  );
-  expect(prompt).toContain("create the concrete executable/actionable follow-up task");
-  expect(prompt).toContain(
-    "Do not create an audit/analyse/research-only task merely because the rough idea used those words",
-  );
-  expect(prompt).toContain(
-    "Narrow exceptions: an audit/report/research artifact is explicitly requested",
-  );
-  expect(prompt).toContain("no safe actionable execution scope remains after clarification");
-  expect(prompt).toContain("a policy/routing gate requires a proposal, blocked handoff");
+  expect(prompt).toContain("## Execution-first task formation");
+  expect(prompt).toMatch(/audit, analyse, research, review or investigate/);
+  expect(prompt).toContain("explicitly the durable deliverable");
 }
 
 function expectOperatorOverrideProtocol(prompt: string) {
-  expect(prompt).toContain("Operator override protocol — scoped to Pivan-authored guidance");
-  expect(prompt).toContain(
-    "For Pivan-authored prompts, skills, commands, and workspace-process guidance, the operator is the final authority",
-  );
-  expect(prompt).toContain("an explicit operator override wins");
-  expect(prompt).toContain("identify the conflict");
-  expect(prompt).toContain("ask for explicit override when the override is not already explicit");
-  expect(prompt).toContain("record the override in task state when relevant");
-  expect(prompt).toContain("continue under the operator's direction");
-  expect(prompt).toContain("instead of treating the Pivan rule as immutable");
-  expect(prompt).toContain("does not bypass higher-priority model/provider/system constraints");
-  expect(prompt).toContain("tool capability limits");
-  expect(prompt).toContain("missing credentials/network");
-  expect(prompt).toContain("protected-branch safety gates");
+  expect(prompt).toContain("## Operator override");
+  expect(prompt).toContain("final authority over Pivan-authored guidance");
   expect(prompt).toContain("failed guardrails");
-  expect(prompt).toContain("low-level harness implementation limits");
 }
 
 function expectTechnicalSpecGuidance(prompt: string) {
-  expect(prompt).toContain(
-    "Technical-spec execution packet — make proven implementation details explicit without inventing unknowns",
-  );
-  expect(prompt).toContain("create and link a concise standalone tech-spec.md execution packet");
-  expect(prompt).toContain("Applicable tasks change tracked application or harness implementation");
-  expect(prompt).toContain("docs-only, durable research/audit/report");
-  expect(prompt).toContain("do not create an empty tech spec");
-  expect(prompt).toContain(
-    "tech-spec.md responsible for the implementation-ready technical contract",
-  );
-  expect(prompt).toContain("For applicable finalized tasks, create tech-spec.md");
-  expect(prompt).toContain("Execution outcome and guardrails");
-  expect(prompt).toContain("Target files and symbols");
-  expect(prompt).toContain("Interfaces and data shapes");
-  expect(prompt).toContain("Edge cases and rejected cases");
-  expect(prompt).toContain("Coder deviation authority");
-  expect(prompt).toContain("The coder's primary packet is checklist.md plus tech-spec.md");
-  expect(prompt).toContain("existing checklist/plan/trace path remains valid");
-  expect(prompt).toContain("Do not invent exact code-level details");
-  expect(prompt).toContain("bounded coder decision with constraints");
-  expect(prompt).toContain("all new/changed tests");
-  expect(prompt).toContain("publication while hosted CI is pending");
-  expect(prompt).toContain("exact current PR head must actually succeed before merge");
-  expect(prompt).toContain("old/new scope, authority, reason and failed history");
-  expect(prompt).toContain("never bulk-migrate old tasks");
-  expect(prompt).toContain(
-    "Bounded coder deviation authority — permit evidence-based local improvement without scope drift",
-  );
-  expect(prompt).toContain(
-    "repository evidence shows a safer, simpler, or more correct implementation",
-  );
-  expect(prompt).toContain("scope, acceptance, public behavior not already authorized");
+  expect(prompt).toContain("## Writing the packet");
+  expect(prompt).toContain("`tech-spec.md`");
+  expect(prompt).toContain("Technical specification: not applicable — <reason>");
+  expect(prompt).toContain("`rh-task` → Bounded implementation deviation");
+  expect(prompt).toContain("Early smoke and stable-head validation");
 }
 
 function expectRefactoringEngineeringPrereads(prompt: string) {
@@ -739,35 +633,15 @@ describe("guided task creation prompt", () => {
       const input = { workspace, intake };
       const rendered = await buildWorkspaceGuidedCreateTaskPrompt(input);
       expect(rendered).toContain("Local customization stays intact.");
-      for (const prompt of [buildGuidedCreateTaskPrompt(input), rendered]) {
+      for (const prompt of [
+        buildGuidedCreateTaskPrompt(bundledPrompt("guided-create-task"), input),
+        rendered,
+      ]) {
+        expect(prompt).toContain("Engineering work");
         expect(prompt).toContain(
-          "For engineering implementation/refactoring planning (including existing epics)",
+          "read `delivery-engineering` and apply its Small-batch planning and scope alarms",
         );
-        expect(prompt).toContain(
-          "explicitly read .agents/skills/delivery-engineering/SKILL.md with the read tool before proposing scope or drafting/finalizing the ticket",
-        );
-        expect(prompt).toContain("apply its Small-batch planning and scope alarms section");
-        expect(prompt).toContain(
-          "source, tests, scripts, schemas, configuration, workflows, build/install and packaged behavior",
-        );
-        expect(prompt).toContain(
-          "If intake is discovered to be engineering later, perform this read before finalizing its contract",
-        );
-        expect(prompt).toContain(
-          "Non-engineering docs-only, research-only and bounded mechanical intake is exempt unless it grows into implementation; existing explicit prereads still bind",
-        );
-        expect(prompt).toContain(
-          "approved batch boundary and a plan.md pointer to any exceptional large-task override",
-        );
-        expect(prompt).toContain(
-          "For future engineering execution packets, state the approved batch boundary and link any exceptional override recorded in plan.md",
-        );
-        expect(prompt).toContain(
-          "Require the coder to warn and stop before material expansion beyond that boundary",
-        );
-        expect(prompt).toContain(
-          "preserve existing bounded-repair/deviation authority, explicit exclusions and task-specific prereads without adding a mandatory coder skill read",
-        );
+        expect(prompt).toContain("approved batch boundary");
         // Full normative scenarios stay in the skill, not duplicated into both prompts.
         expect(prompt).not.toContain("Many commits or checklist phases");
         expect(prompt).not.toContain("Always read .agents/skills/delivery-engineering/SKILL.md");
@@ -775,18 +649,15 @@ describe("guided task creation prompt", () => {
         expectTechnicalSpecGuidance(prompt);
         expectBoundedChainFixAuthority(prompt);
         expectOperatorOverrideProtocol(prompt);
-        expect(prompt).toContain("Pivan questionnaire protocol block");
-        expect(prompt).toContain("Declaration and validation must not invoke task-start");
+        expect(prompt).toContain("Pivan questionnaire block");
+        expect(prompt).toContain("never invoke `task-start`");
         expect(prompt).not.toContain("Autostart implementation — captured operator opt-in");
         if (intake.category === "improve-code-abstraction-refactoring") {
           expectRefactoringEngineeringPrereads(prompt);
         } else {
           expectNoRefactoringEngineeringPrereads(prompt);
         }
-        expect(prompt).toContain("If a new epic is requested");
-        expect(prompt).toContain(
-          "explicitly read both .agents/skills/clean-code/SKILL.md and .agents/skills/delivery-engineering/SKILL.md with the read tool",
-        );
+        expect(prompt).toContain("`rh-epic` → Create a new epic");
       }
     },
   );
@@ -807,14 +678,14 @@ describe("guided task creation prompt", () => {
           frictionLookbackSessions: 10,
           autostartImplementation: true,
         };
-        expect(buildGuidedCreateTaskPrompt({ workspace, intake })).toContain(
-          "pivan-harness task-start",
-        );
+        expect(
+          buildGuidedCreateTaskPrompt(bundledPrompt("guided-create-task"), { workspace, intake }),
+        ).toContain("pivan-harness task-start");
         expect(await buildWorkspaceGuidedCreateTaskPrompt({ workspace, intake })).toContain(
           "pivan-harness task-start",
         );
         expect(
-          buildGuidedCreateTaskPrompt({
+          buildGuidedCreateTaskPrompt(bundledPrompt("guided-create-task"), {
             workspace,
             intake: { ...intake, autostartImplementation: false },
           }),
@@ -846,21 +717,15 @@ describe("guided task creation prompt", () => {
             autostartImplementation,
           };
           const prompts = [
-            buildGuidedCreateTaskPrompt({ workspace, intake }),
+            buildGuidedCreateTaskPrompt(bundledPrompt("guided-create-task"), { workspace, intake }),
             await buildWorkspaceGuidedCreateTaskPrompt({ workspace, intake }),
           ];
           for (const prompt of prompts) {
-            expect(prompt.split(GUIDED_CREATE_TASK_CHAIN_TITLE)).toHaveLength(2);
-            for (const rule of GUIDED_CREATE_TASK_CHAIN_CONTRACT) {
-              expect(prompt.split(rule)).toHaveLength(2);
-            }
+            expect(prompt.split("## Executable successor chains")).toHaveLength(2);
             expectBoundedChainFixAuthority(prompt);
-            expect(prompt).toContain("Clarify ambiguous dependency-only requests before creation");
-            expect(prompt).toContain("read docs/task-successors.md");
-            expect(prompt).toContain("terminal successor omitted (not null)");
-            expect(prompt).toContain("Missing or partial declarations fail verification");
+            expect(prompt).toContain("clarify ambiguous dependency-only requests");
             expect(prompt).toContain(
-              "must not invoke task-start, approve-chain or successor registration",
+              "never invoke `task-start`, `--approve-chain` or successor registration",
             );
             for (const fact of [
               "Links declared",
@@ -872,7 +737,7 @@ describe("guided task creation prompt", () => {
             }
             const handoff = "Autostart implementation — captured operator opt-in";
             if (autostartImplementation) {
-              expect(prompt.indexOf(GUIDED_CREATE_TASK_CHAIN_TITLE)).toBeLessThan(
+              expect(prompt.indexOf("## Executable successor chains")).toBeLessThan(
                 prompt.indexOf(handoff),
               );
               expect(prompt).toContain(
@@ -900,14 +765,11 @@ describe("guided task creation prompt", () => {
       .split("### Requested executable chains")[1]
       .split("## Start a new iteration")[0];
     const recipe = readFileSync("docs/task-successors.md", "utf8");
-    for (const text of [creation, recipe]) {
-      expect(text).toContain("Bounded task-needed fixes in new chain contracts");
-      expect(text).toContain("pre-existing bugs and test flakiness");
-      expect(text).toContain("regression coverage");
-      expect(text).toContain("saved");
-      expect(text).toContain("HITL turn");
-      expect(text).toContain("retrofit existing tickets");
-    }
+    // The skill routes to the recipe section, which owns the contract text.
+    expect(creation).toContain("Bounded task-needed fixes in new chain contracts");
+    expect(recipe).toContain("Bounded task-needed fixes in new chain contracts");
+    expect(recipe).toContain("pre-existing bugs and test flakiness");
+    expect(recipe).toContain("retrofit existing tickets");
     expect(lifecycle.split("## Start a new iteration")[1]).not.toContain("task-needed");
   });
 
@@ -929,7 +791,7 @@ describe("guided task creation prompt", () => {
         content: guidedCreatePromptSeed,
       });
       for (const prompt of [
-        buildGuidedCreateTaskPrompt({ workspace, intake }),
+        buildGuidedCreateTaskPrompt(bundledPrompt("guided-create-task"), { workspace, intake }),
         await buildWorkspaceGuidedCreateTaskPrompt({ workspace, intake }),
       ]) {
         expectBoundedChainFixAuthority(prompt);
@@ -978,7 +840,7 @@ describe("guided task creation prompt", () => {
   });
 
   it("renders the centralized guided prompt template with protocol placeholders", () => {
-    const prompt = buildGuidedCreateTaskPrompt({
+    const prompt = buildGuidedCreateTaskPrompt(bundledPrompt("guided-create-task"), {
       workspace,
       now: new Date("2026-06-15T12:20:00.000Z"),
       intake: {
@@ -992,20 +854,16 @@ describe("guided task creation prompt", () => {
     expect(prompt).not.toContain("Operator confirmation to create the final ticket");
     expect(prompt).toContain("Task template: friction scan");
     expect(prompt).toContain("```text\nFind recent process friction.\n```");
-    expect(prompt).toContain("Pivan questionnaire protocol block");
+    expect(prompt).toContain("Pivan questionnaire block");
     expect(prompt).not.toContain('"style":"confirmation"');
     expect(prompt).not.toContain("final_confirmation");
     expect(prompt).toContain("No unresolved material ambiguity");
     expectOperatorOverrideProtocol(prompt);
     expectExecutionFirstAnalysisGuidance(prompt);
-    expect(prompt).toContain("Task artifact ownership — avoid duplicating the task contract");
-    expect(prompt).toContain("durable task contract once in plan.md");
-    expect(prompt).toContain("keep checklist.md concise and current-state oriented");
-    expect(prompt).toContain("use compact pointers and links instead");
-    expect(prompt).toContain("keep trace.md as the running execution log");
+    expect(prompt).toContain("## Writing the packet");
     expectTechnicalSpecGuidance(prompt);
-    expect(prompt).toContain("Do not ask for a separate final approval");
-    expect(prompt).toContain("After creation, provide a post-creation summary");
+    expect(prompt).toContain("do not ask for a separate final approval");
+    expect(prompt).toContain("Post-creation summary");
     expectPostCreationArtifactLinks(prompt);
     expect(prompt).toContain("harness/process improvements use E0001");
     expect(prompt).toContain(
@@ -1014,9 +872,7 @@ describe("guided task creation prompt", () => {
     expect(prompt).toContain("`epics/*/T*/friction.md`");
     expect(prompt).toContain("do not substitute a local prompt taxonomy");
     expect(prompt).not.toContain(".agents/skills/rh-task/e0001-proposals.md");
-    expect(prompt).toContain("ordinary finalized 🟡 Not started creation");
-    expect(prompt).toContain("Implementation sweeps only record evidence");
-    expect(prompt).toContain("saved approval/non-startability gates");
+    expect(prompt).toContain("ordinary `🟡 Not started` tasks in **E0001**");
     expect(prompt).not.toContain("findings route to 🔵 Proposed");
     expect(prompt).not.toContain("E0006 proposed-stub rules");
     expect(prompt).toContain(
@@ -1043,7 +899,7 @@ describe("guided task creation prompt", () => {
   });
 
   it("builds a generic prompt without quick-template guidance", () => {
-    const prompt = buildGuidedCreateTaskPrompt({
+    const prompt = buildGuidedCreateTaskPrompt(bundledPrompt("guided-create-task"), {
       workspace,
       now: new Date("2026-06-15T12:20:00.000Z"),
       intake: {
@@ -1055,7 +911,7 @@ describe("guided task creation prompt", () => {
 
     expect(prompt).toContain("Task template: none (general task)");
     expect(prompt).toContain("Existing epic E0007-repohub-gui");
-    expect(prompt).toContain("Prompt-specific task-creation prereads before drafting any ticket");
+    expect(prompt).toContain("## Before drafting");
     expectOperatorOverrideProtocol(prompt);
     expectExecutionFirstAnalysisGuidance(prompt);
     expectTechnicalSpecGuidance(prompt);
@@ -1080,7 +936,7 @@ describe("guided task creation prompt", () => {
   });
 
   it("builds a friction-scan prompt with canonical reads, bounded lookback, and questionnaire clarifications", () => {
-    const prompt = buildGuidedCreateTaskPrompt({
+    const prompt = buildGuidedCreateTaskPrompt(bundledPrompt("guided-create-task"), {
       workspace,
       now: new Date("2026-06-15T12:20:00.000Z"),
       intake: {
@@ -1100,27 +956,25 @@ describe("guided task creation prompt", () => {
     expect(prompt).toContain("Epic count: 2");
     expect(prompt).toContain("Current task count: 1");
     expect(prompt).toContain("Epic path: /workspace/epics/E0007-repohub-gui");
-    expect(prompt).toContain("bounded INDEX.md id/slug/title searches");
-    expect(prompt).toContain("Do not read the full epic INDEX.md into context");
+    expect(prompt).toContain("bounded `INDEX.md` searches by id, slug or title");
+    expect(prompt).toContain("do not load the whole `INDEX.md`");
     expect(prompt).not.toContain("Read for task lookup");
-    expect(prompt).toContain("Prompt-specific task-creation prereads before drafting any ticket");
+    expect(prompt).toContain("## Before drafting");
     expectOperatorOverrideProtocol(prompt);
-    expect(prompt).toContain("Read .agents/skills/rh-task/SKILL.md");
-    expect(prompt).toContain(".agents/skills/rh-task/task-state.md");
-    expect(prompt).toContain("Read .agents/skills/rh-task/task-lifecycle.md");
+    expect(prompt).toContain("`rh-task/SKILL.md`");
+    expect(prompt).toContain("`rh-task/task-state.md`");
+    expect(prompt).toContain("`rh-task/task-lifecycle.md` → Create a new task");
     expect(prompt).not.toContain("Read .agents/commands/rh-task.md");
     expect(prompt).not.toContain(".agents/commands/rh-task-new.md");
-    expect(prompt).toContain("Check duplicates/overlap with bounded INDEX.md");
+    expect(prompt).toContain("Check duplicates and overlap with bounded `INDEX.md` searches");
     expect(prompt).not.toContain("Do not call the native pi.dev questionnaire tool");
-    expect(prompt).toContain("Pivan questionnaire protocol block");
+    expect(prompt).toContain("Pivan questionnaire block");
     expect(prompt).toContain("brief requirement-summary title");
-    expect(prompt).toContain('"type":"pivan-questionnaire"');
-    expect(prompt).toContain('"title":"Clarify task scope for <brief user requirement>"');
-    expect(prompt).toContain(
-      "one or more clarifying questions, including a single simple question",
-    );
+    expect(prompt).toMatch(/"type":\s*"pivan-questionnaire"/);
+    expect(prompt).toMatch(/"title":\s*"Clarify task scope for <brief user requirement>"/);
+    expect(prompt).toContain("one or more clarifying questions (including a single one)");
     expect(prompt).not.toContain("Use RPC-supported input/select/confirm or plain questions");
-    expect(prompt).toContain('wait for a "Questionnaire answers:" user message');
+    expect(prompt).toContain('wait for a "Questionnaire answers:" message');
     expect(prompt).not.toContain("Final ticket confirmation protocol");
     expect(prompt).not.toContain('"style":"confirmation"');
     expect(prompt).not.toContain(
@@ -1145,17 +999,12 @@ describe("guided task creation prompt", () => {
     );
     expect(prompt).toContain("Retain every substantive finding");
     expect(prompt).toContain("harness/process improvements use E0001");
-    expect(prompt).toContain(".agents/skills/rh-task/task-state.md");
+    expect(prompt).toContain("`rh-task/task-state.md`");
     expect(prompt).not.toContain(".agents/skills/rh-task/e0001-proposals.md");
     expect(prompt).not.toContain("E0006 proposed-stub rules");
     expect(prompt).not.toContain(".agents/commands/rh-task-state.md");
-    expect(prompt).toContain(
-      "once the ready-to-create contract is complete and no open assumptions or blockers remain",
-    );
-    expect(prompt).toContain(
-      "immediately use the canonical task-creation workflow from .agents/skills/rh-task/task-lifecycle.md",
-    );
-    expect(prompt).toContain("After creation, provide a post-creation summary");
+    expect(prompt).toContain("Once complete, do not ask for a separate final approval");
+    expect(prompt).toContain("Post-creation summary");
     expectPostCreationArtifactLinks(prompt);
     expect(prompt).not.toContain("T0221-guided-create-task-ux");
     expect(prompt).not.toContain("unrelated-epic");
@@ -1182,7 +1031,7 @@ describe("guided task creation prompt", () => {
         content: guidedCreatePromptSeed,
       });
       const prompts = [
-        buildGuidedCreateTaskPrompt(input),
+        buildGuidedCreateTaskPrompt(bundledPrompt("guided-create-task"), input),
         await buildWorkspaceGuidedCreateTaskPrompt(input),
       ];
       for (const prompt of prompts) {
@@ -1256,13 +1105,9 @@ describe("guided task creation prompt", () => {
         );
         expect(prompt).toContain("concise ranked findings/recommendations list");
         expect(prompt).toContain("Do not default to scanner/tooling improvements");
-        expect(prompt).toContain("Pivan questionnaire protocol block");
-        expect(prompt).toContain("ordinary finalized 🟡 Not started creation");
+        expect(prompt).toContain("Pivan questionnaire block");
+        expect(prompt).toContain("ordinary `🟡 Not started` tasks in **E0001**");
         expect(prompt).toContain("verifying that destination exists and is unambiguous");
-        expect(prompt).toContain(
-          "no persisted Proposed stage, mandatory layer/cost tables, calculator or joint approval ceremony",
-        );
-        expect(prompt).toContain("saved approval/non-startability gates");
         expect(prompt).not.toContain("--status proposed");
         expect(prompt).not.toContain(".agents/skills/rh-task/e0001-proposals.md");
         expectTechnicalSpecGuidance(prompt);
@@ -1292,7 +1137,7 @@ describe("guided task creation prompt", () => {
       content: guidedCreatePromptSeed,
     });
     for (const prompt of [
-      buildGuidedCreateTaskPrompt(input),
+      buildGuidedCreateTaskPrompt(bundledPrompt("guided-create-task"), input),
       await buildWorkspaceGuidedCreateTaskPrompt(input),
     ]) {
       expect(prompt).not.toContain("Prefer 1–2 coherent follow-up tasks");
@@ -1302,9 +1147,8 @@ describe("guided task creation prompt", () => {
       expect(prompt).not.toContain("qualify each candidate against canonical Step 0");
       expect(prompt).not.toContain("Only qualified findings enter the ranked list");
       expect(prompt).not.toContain("scanner counts/snippets and historical friction entries");
-      expect(prompt).toContain("Do not ask for a separate final approval");
-      expect(prompt).toContain("ordinary finalized 🟡 Not started creation");
-      expect(prompt).toContain("saved approval/non-startability gates");
+      expect(prompt).toContain("do not ask for a separate final approval");
+      expect(prompt).toContain("ordinary `🟡 Not started` tasks in **E0001**");
       expect(prompt).not.toContain(".agents/skills/rh-task/e0001-proposals.md");
       expect(prompt).not.toContain("--status proposed");
       expectPostCreationArtifactLinks(prompt);
@@ -1321,7 +1165,7 @@ describe("guided task creation prompt", () => {
     ];
 
     for (const category of categories) {
-      const prompt = buildGuidedCreateTaskPrompt({
+      const prompt = buildGuidedCreateTaskPrompt(bundledPrompt("guided-create-task"), {
         workspace,
         now: new Date("2026-06-15T12:20:00.000Z"),
         intake: {
@@ -1332,29 +1176,14 @@ describe("guided task creation prompt", () => {
         },
       });
 
-      expect(prompt).toContain("Do not ask for a separate final approval");
-      expect(prompt).toContain(
-        "once the ready-to-create contract is complete and no open assumptions or blockers remain",
-      );
-      expect(prompt).toContain(
-        "immediately use the canonical task-creation workflow from .agents/skills/rh-task/task-lifecycle.md",
-      );
-      expect(prompt).toContain("After creation, provide a post-creation summary");
+      expect(prompt).toContain("do not ask for a separate final approval");
+      expect(prompt).toContain("Post-creation summary");
       expectOperatorOverrideProtocol(prompt);
       expectExecutionFirstAnalysisGuidance(prompt);
       expectPostCreationArtifactLinks(prompt);
-      expect(prompt).toContain("duplicate/overlap result");
-      expect(prompt).toContain("assumptions/resolutions");
-      expect(prompt).toContain("Task artifact ownership — avoid duplicating the task contract");
-      expect(prompt).toContain("durable task contract once in plan.md");
-      expect(prompt).toContain("keep checklist.md concise and current-state oriented");
-      expect(prompt).toContain("granular actionable checkboxes");
-      expect(prompt).toContain("Do not copy the full acceptance criteria");
-      expect(prompt).toContain("use compact pointers and links instead");
-      expect(prompt).toContain("keep trace.md as the running execution log");
+      expect(prompt).toContain("## Writing the packet");
       expectTechnicalSpecGuidance(prompt);
-      expect(prompt).toContain("ordinary finalized 🟡 Not started creation");
-      expect(prompt).toContain("qualitative responsibility/read-frequency/cost guidance");
+      expect(prompt).toContain("ordinary `🟡 Not started` tasks in **E0001**");
       expect(prompt).not.toContain("findings route to 🔵 Proposed");
       expect(prompt).not.toContain("Operator confirmation to create the final ticket");
       expect(prompt).not.toContain("Final ticket confirmation protocol");
@@ -1364,7 +1193,7 @@ describe("guided task creation prompt", () => {
   });
 
   it("treats audit and analysis wording as creation-time scoping for existing-epic tasks", () => {
-    const prompt = buildGuidedCreateTaskPrompt({
+    const prompt = buildGuidedCreateTaskPrompt(bundledPrompt("guided-create-task"), {
       workspace,
       now: new Date("2026-06-15T12:20:00.000Z"),
       intake: {
@@ -1388,33 +1217,10 @@ describe("guided task creation prompt", () => {
       target: { mode: "existing", epicId: "E0007" },
     };
     for (const prompt of [
-      buildGuidedCreateTaskPrompt({ workspace, intake }),
-      await buildWorkspaceGuidedCreateTaskPrompt({ workspace, intake }),
+      buildGuidedCreateTaskPrompt(bundledPrompt("guided-create-task"), { workspace, intake }),
     ]) {
-      expect(prompt).toMatch(
-        /each checklist phase one coherent outcome and one intended dominant Kanban stage/,
-      );
-      expect(prompt).toContain("not a required heading suffix or new field");
-      expect(prompt).toMatch(/Several phases may share a stage; stages can be skipped\/revisited/);
-      expect(prompt).toContain("iterative checks/repairs can stay with implementation");
-      expect(prompt).toMatch(/prepare\/review release metadata separately from delivering its PR/);
-      expect(prompt).toContain("return to Implementation for build/sign");
-      expect(prompt).toContain("not a checkbox per command or metadata write");
-      expect(prompt).toContain("not repeated same-state writes or narration without changed facts");
-      expect(prompt).toMatch(
-        /only in existing Kanban metadata, not checklist Notes or fallback summaries/,
-      );
-      expect(prompt).toContain("trace retains history");
-      expect(prompt).toMatch(/Inspect actual helper contracts\/output, preserve partial failures/);
-      expect(prompt).toContain("do not each synchronize every task field");
-      expect(prompt).toContain("Real acceptance checks and current-control sweeps remain required");
-      expect(prompt).toMatch(/completed and checked before authorized lifecycle finalization/);
-      expect(prompt).toContain("never as a checkbox requiring the task to have already closed");
-      expect(prompt).toContain("Preserve close gates and unfinished-delivery rules");
-      expect(prompt).toContain("not historical prose enforcement or execution consent");
-      expect(prompt).toContain("non-Kanban tasks gain no scheduler");
-      expect(prompt).toContain("Legitimate no-PR tasks gain no PR obligation");
-      expect(prompt).not.toContain("captured operator opt-in");
+      expect(prompt).toContain("Checklist phase authoring");
+      expect(prompt).toContain("Whole-packet reconciliation");
     }
   });
 
@@ -1426,7 +1232,11 @@ describe("guided task creation prompt", () => {
       target: { mode: "existing", epicId: "E0007" },
     };
 
-    const syncPrompt = buildGuidedCreateTaskPrompt({ workspace, now, intake });
+    const syncPrompt = buildGuidedCreateTaskPrompt(bundledPrompt("guided-create-task"), {
+      workspace,
+      now,
+      intake,
+    });
     const workspacePrompt = await buildWorkspaceGuidedCreateTaskPrompt({ workspace, now, intake });
 
     const expectedBlocks = [
@@ -1436,13 +1246,15 @@ describe("guided task creation prompt", () => {
       "Workspace root: /workspace",
       "```text\nImprove repeated guided task prompt construction without behavior changes.\n```",
       "Category-specific analysis: improve code abstraction/refactoring",
-      "Operator override protocol — scoped to Pivan-authored guidance",
-      "Execution-first task formation — analysis happens before the ticket unless an exception applies",
-      "Ready-to-create contract — for an existing target epic",
-      "Task artifact ownership — avoid duplicating the task contract",
-      "Technical-spec execution packet — make proven implementation details explicit without inventing unknowns",
-      "Bounded coder deviation authority — permit evidence-based local improvement without scope drift",
     ];
+    for (const heading of [
+      "## Operator override",
+      "## Execution-first task formation",
+      "## Ready to create (existing epic)",
+      "## Writing the packet",
+    ]) {
+      expect(syncPrompt).toContain(heading);
+    }
 
     for (const block of expectedBlocks) {
       expect(syncPrompt).toContain(block);
@@ -1453,7 +1265,7 @@ describe("guided task creation prompt", () => {
   });
 
   it("builds coverage prompt guidance without friction lookback noise", () => {
-    const prompt = buildGuidedCreateTaskPrompt({
+    const prompt = buildGuidedCreateTaskPrompt(bundledPrompt("guided-create-task"), {
       workspace,
       intake: {
         idea: "Find useful tests for the guided task modal.",
@@ -1469,7 +1281,7 @@ describe("guided task creation prompt", () => {
   });
 
   it("builds refactoring prompt guidance with category-specific engineering skill prereads", () => {
-    const prompt = buildGuidedCreateTaskPrompt({
+    const prompt = buildGuidedCreateTaskPrompt(bundledPrompt("guided-create-task"), {
       workspace,
       intake: {
         idea: "Improve repeated guided task prompt construction without behavior changes.",
@@ -1494,7 +1306,7 @@ describe("guided task creation prompt", () => {
     ];
 
     for (const category of categories) {
-      const prompt = buildGuidedCreateTaskPrompt({
+      const prompt = buildGuidedCreateTaskPrompt(bundledPrompt("guided-create-task"), {
         workspace,
         intake: {
           idea: `Create a ${category} follow-up task.`,
@@ -1504,15 +1316,12 @@ describe("guided task creation prompt", () => {
         },
       });
 
-      expect(prompt).toContain(
-        "Creating a task in an existing epic does not itself trigger either new-epic read",
-      );
       expectNoRefactoringEngineeringPrereads(prompt);
     }
   });
 
   it("builds documentation-improvement prompt guidance with compact docs principles", () => {
-    const prompt = buildGuidedCreateTaskPrompt({
+    const prompt = buildGuidedCreateTaskPrompt(bundledPrompt("guided-create-task"), {
       workspace,
       intake: {
         idea: "Check whether recent Create task changes are reflected in docs.",
@@ -1560,7 +1369,7 @@ describe("guided task creation prompt", () => {
   });
 
   it("builds a new-epic prompt as a blocked handoff unless canonical epic creation is available", () => {
-    const prompt = buildGuidedCreateTaskPrompt({
+    const prompt = buildGuidedCreateTaskPrompt(bundledPrompt("guided-create-task"), {
       workspace,
       intake: {
         idea: "Start a new automation initiative.",
@@ -1576,21 +1385,12 @@ describe("guided task creation prompt", () => {
     expect(prompt).toContain(
       "Proposed epic name: unavailable — to be clarified during this session",
     );
-    expect(prompt).toContain("the GUI does not directly create new epics");
-    expect(prompt).toContain("Do not silently invent an epic folder");
-    for (const text of [prompt, guidedCreatePromptSeed]) {
-      expect(text).toContain("If a new epic is requested");
-      expect(text).toContain(
-        "explicitly read both .agents/skills/clean-code/SKILL.md and .agents/skills/delivery-engineering/SKILL.md with the read tool",
-      );
-      expect(text).toContain(
-        "before drafting its goal, scope, responsibility, or workstream boundaries",
-      );
-    }
+    expect(prompt).toContain("`rh-epic` → Create a new epic");
+    expect(prompt).toContain("`pivan-harness create-epic`");
   });
 
   it("replaces the mandatory full epic INDEX.md read with a bounded duplicate/overlap lookup", () => {
-    const prompt = buildGuidedCreateTaskPrompt({
+    const prompt = buildGuidedCreateTaskPrompt(bundledPrompt("guided-create-task"), {
       workspace,
       now: new Date("2026-06-15T12:20:00.000Z"),
       intake: {
@@ -1604,26 +1404,10 @@ describe("guided task creation prompt", () => {
     expect(prompt).not.toContain("Read for task lookup");
     expect(prompt).not.toMatch(/read the selected epic[^.]*INDEX\.md;/i);
     // epic.md remains a required preread.
-    expect(prompt).toContain("read the selected epic epic.md (required)");
+    expect(prompt).toContain("read its `epic.md` and `repos.md`");
     // Bounded duplicate/overlap lookup instruction is present and strengthened.
     // Direct and compiled renderers share the same dense bounded-lookup wording.
-    for (const text of [prompt, guidedCreatePromptSeed]) {
-      expect(
-        text.split("Check duplicates/overlap with bounded INDEX.md id/slug/title searches"),
-      ).toHaveLength(2);
-      expect(text).toContain("read only matching candidate checklists, not the whole catalog");
-    }
-    expect(prompt).toContain("Do not read the full epic INDEX.md into context");
-    for (const text of [prompt, guidedCreatePromptSeed]) {
-      expect(text).toContain(
-        "Creating a task in an existing epic does not itself trigger either new-epic read",
-      );
-      expect(text).not.toContain(
-        "Always read .agents/skills/clean-code/SKILL.md before creating a task",
-      );
-      expect(text).not.toContain(
-        "Always read .agents/skills/delivery-engineering/SKILL.md before creating a task",
-      );
-    }
+    expect(prompt).toContain("read only matching candidate checklists");
+    expect(prompt).toContain("do not load the whole `INDEX.md`");
   });
 });

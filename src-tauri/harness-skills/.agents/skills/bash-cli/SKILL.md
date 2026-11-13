@@ -28,8 +28,10 @@ Bash and scripts remain appropriate for safe deterministic bulk or multi-file tr
 - Prefer arrays inside scripts for dynamic commands; avoid building one large unquoted string.
 - Put `--` before user-supplied patterns or path-like values when the CLI supports it.
 - Keep broad output bounded: scoped paths, `rg -n`, `find ... -maxdepth`, `head`/`tail`, or redirect full logs to `tmp/` and summarize.
+- Each Bash tool call starts fresh. Do not rely on a `cd` from an earlier call; use absolute paths or `git -C "${repo}"`.
+- Guard variables that name a target of `rm`, `mv` or other destructive commands with `"${dir:?}"`, so an empty value fails instead of hitting the wrong path.
 
-**Filesystem search roots:** Search only an exact known root. Resolve repository/worktree paths from task state, `repos.md`, configured environment paths, or `pivan-harness task-worktree`; if unresolved, ask rather than scan. Never recursively search `/`, `/Users`, `$HOME`, `~`, `~/Library`, `~/Library/Application Support`, Containers, Group Containers, iCloud/Mobile Documents, Mail, Messages, Photos, Safari, Contacts, Calendars, the whole Application Support directory, or another broad macOS app-data/privacy ancestor merely to discover a repository/worktree. Use exact selected workspace, canonical repository child, task-worktree, or workspace-root `tmp/<epic-id>/<task-id>/` roots instead; exact external roots remain valid when the task explicitly supplies them.
+**Search roots:** AGENTS.md owns the filesystem boundary. In practice: take repository, worktree and scratch roots from task state, `repos.md`, `PIVAN_*` environment variables or `pivan-harness task-worktree`, and search only inside them. If no root resolves, ask rather than scan parent directories.
 
 ## Large-output hotpaths
 
@@ -47,6 +49,14 @@ rg -n --heading --max-columns 220 -- '<pattern>' "$repo/src" | head -n 200
 ```
 
 Use this grouped pattern for noisy multi-file or many-match searches; it is not required for every single-file or small `rg` search.
+
+**Piping hides failures.** A pipeline reports the exit status of its last command, so `check | tail -3` looks successful even when `check` failed. When pass/fail matters, redirect to a log and report the status before excerpting:
+
+```bash
+check > "${log}" 2>&1; echo "exit=$?"; tail -n 40 "${log}"
+```
+
+`set -o pipefail` also works, but then `head` closing the pipe early can surface as exit 141.
 
 If a tool lacks width limits, truncate per line before returning output, while saving full evidence to a task artifact when needed:
 
@@ -73,14 +83,17 @@ For validation/CI/log diagnosis, keep the complete raw log in `tmp/` or another 
 Use single-quoted here-doc delimiters so the shell does not expand Python, JSON, regex, braces, backticks, or `$` characters:
 
 ```bash
-python3 - <<'PY'
-from pathlib import Path
-print(Path("example.md").read_text())
+python3 - "${report_json}" <<'PY'
+import json, sys
+failed = [c["name"] for c in json.load(open(sys.argv[1]))["checks"] if c["state"] != "SUCCESS"]
+print(f"{len(failed)} failing: {failed}")
 PY
 ```
 
-For longer or generated scripts, write a temp script under workspace-root `tmp/<epic-id>/<task-id>/`, run it with quoted arguments, and keep or delete it according to whether it is useful evidence.
+This is for transforming data. To look at a file, use the `read` tool; to change one, use Edit/Write as described above.
+
+For longer or generated scripts, write a temp script under workspace-root `tmp/<epic-id>/<task-id>/` and run it with quoted arguments. Leave it there; scratch cleanup is scheduler-owned.
 
 ## Retry/friction signal
 
-If a command fails because raw markdown/backticks were interpreted by the shell, a path split, an option was parsed from content, or an inline script body was malformed, stop and rebuild the command using quoting, `read`, a here-doc, or a temp script before retrying. Repeated command-composition retries are task-state friction evidence, not ordinary validation failures.
+If a command fails because raw markdown/backticks were interpreted by the shell, a path split, an option was parsed from content, or an inline script body was malformed, stop and rebuild the command using quoting, `read`, a here-doc, or a temp script before retrying. Repeated command-composition retries are candidate friction signals, not ordinary validation failures; qualify them under `rh-task/task-state.md` Step 0.

@@ -108,12 +108,7 @@ vi.mock("../services/promptTemplates", () => ({
     content:
       {
         "kanban-dispatcher":
-          "{{taskId}} {{taskSlug}} {{taskPath}} {{taskStatePath}} {{runId}} {{lane}} {{policySummary}} {{hitlGateSummary}} {{workerControlsBlock}} {{executionNotesBlock}} {{pivanTaskBacklinkBlock}} {{terminalVerifierCommand}}",
-        "kanban-preflight-resume": "{{taskId}} {{runId}}",
-        "kanban-running-resume": "{{taskId}} {{cockpitSessionId}} {{rpcSessionId}} {{runId}}",
-        "kanban-interrupted-resume": "{{taskId}} {{runId}}",
-        "kanban-clean-session-resume":
-          "{{taskId}} {{rpcSessionId}} {{sessionPath}} {{resumeInstruction}}",
+          "{{taskId}} {{taskSlug}} {{taskPath}} {{taskStatePath}} {{runId}} {{lane}} {{policySummary}} {{hitlGateSummary}} {{workerControlsBlock}} {{transitionCommand}} {{smokeAssetCommand}} {{pivanTaskBacklinkBlock}} {{terminalVerifierCommand}}",
       }[id] ?? "{{taskId}}",
   })),
 }));

@@ -4,7 +4,7 @@ description: >
   Pivan epic and cross-epic status operating guide. TRIGGER when: the user
   asks to list/switch/create epics, resolve an epic selector, show cross-epic
   in-flight status, inspect locks across tasks, or use task-selection shorthand
-  that names an epic. Replaces the former operational epic/status command docs.
+  that names an epic.
 ---
 
 # rh-epic — epic and status workflow
@@ -26,89 +26,52 @@ Argument resolution:
 Workflow:
 
 1. Read `README.md` to resolve the selector to the epic folder.
-2. Read `epics/E000N-<name>/epic.md` for goal, owner, completion criteria, and `Scope-tag`.
+2. Read `epics/E000N-<name>/epic.md` for goal, owner and completion criteria.
 3. Read `epics/E000N-<name>/INDEX.md` for task status.
 4. If `epics/E000N-<name>/repos.md` exists, read it in full.
-5. Print a brief summary. If `epic.md` declares `**Scope-tag:**`, include the scope-tag line and auto-load note.
+5. Print a brief summary.
 6. Scope subsequent task work to that epic.
-
-Scope-tag registry:
-
-| Scope-tag | Auto-loads |
-|---|---|
-| `fleet-ops` | active epic `repos.md` + `rh-gh-git`/`rh-gh-git-fleet` skills |
 
 ## Create a new epic
 
-Before drafting a new epic's goal, scope, responsibility, or workstream-boundary contract—and before invoking the helper or manual creation path—explicitly read both `.agents/skills/clean-code/SKILL.md` and `.agents/skills/delivery-engineering/SKILL.md` with the read tool. Before establishing its validation/smoke approach, explicitly read `.agents/skills/smoke-testing/SKILL.md` with the read tool, including for non-software epics where irrelevant concerns can be marked N/A. These new-epic reads do not apply merely to selecting an epic or creating an ordinary task in an existing epic. Reuse usable unchanged guidance under the runtime/AGENTS rule and preserve selected-workspace plugin reads.
+Selecting an epic or creating an ordinary task in an existing epic does not need this flow.
 
-When defining prospective software validation, use [delivery-engineering's early-smoke/stable-head defaults](../delivery-engineering/SKILL.md#early-smoke-and-stable-head-validation): cheap checks/necessary build then iterative actual behavior smoke, timely integration/affected refresh and final required hosted success on the stable current PR head before merge. Preserve stronger local/platform/artifact gates and legitimate early-hosted/artifact exceptions; reasoned non-software N/A or supported absent-hosted applicability is not fictional green or CI onboarding authority.
+1. **Read the engineering angles** with the read tool: `clean-code` and `delivery-engineering` (each has a short "Forming a new epic" section) and `smoke-testing` (for the validation/smoke approach). Non-software concerns can be marked N/A.
+2. **Agree the epic contract** with the operator: slug, title, kind (`initiative` = fixed scope, `ongoing` = perpetual), Goal, Why, Scope, owner and dependencies, the workstream split and the validation/smoke approach, and an optional `repos.md` repository catalog. Validation follows [delivery-engineering](../delivery-engineering/SKILL.md#early-smoke-and-stable-head-validation).
+3. **Create it with the helper.** Write Goal, Why, Scope and the optional catalog to UTF-8 files in task scratch, then run:
 
-1. Clarify the complete epic contract before writing: slug, title, kind (`initiative` fixed-scope or `ongoing` perpetual), Goal, Why, Scope, optional `repos.md` catalog, owner/dependencies, and whether remote-visible helper publication is required.
-2. Prefer the packaged helper when the installed command is available. Check capability first with `pivan-harness create-epic --help`; do not assume every machine has a compatible runtime yet.
-3. For the helper path, write rich Goal/Why/Scope/Repo catalog text to UTF-8 files under workspace-root `tmp/<epic-id>/<task-id>/` or another scratch path, then run `pivan-harness create-epic <slug> --title "<title>" --kind initiative|ongoing --goal-file <goal> --why-file <why> --scope-file <scope> [--repo-catalog-file <repos>] --json`. Record the returned epic ID/path/commit/push metadata in task state, then continue with first-task creation only after the helper succeeds.
-4. If the helper is unavailable or incompatible:
-   - If remote-visible atomic publication/collision recovery is required, stop with a clear no-helper handoff: compatible `pivan-harness create-epic` is not installed, so epic publication must wait for install or operator-approved manual fallback.
-   - If the operator accepts manual/local fallback, create the files manually using the exact canonical schema below, then run validation/sync before creating the first task.
-5. Manual fallback creates:
-
-   ```text
-   epics/E000N-<name>/
-   ├── epic.md
-   └── INDEX.md
+   ```bash
+   pivan-harness create-epic <slug> --title "<title>" --kind initiative|ongoing \
+     --goal-file <goal> --why-file <why> --scope-file <scope> [--repo-catalog-file <repos>] --json
    ```
 
-6. Manual `epic.md` must include:
-   - First line: `← [README](../../README.md)`
-   - Heading
-   - Canonical status line `**Status:** 🟡 In progress`, or `**Status:** 🔵 Active — ongoing` for perpetual epics
-   - Goal, Why, Owner, Scope bullets, and dependencies when present
-   - `See [INDEX.md](INDEX.md) for task-level status.`
-7. Manual `INDEX.md` must include the exact empty task table accepted by `rh-sync-progress.py` and `create-task-stub`:
+   It writes `epic.md`, `INDEX.md` and the README row, validates them, then commits and pushes to `origin/main`. Record the returned epic ID, path and commit in task state.
 
-   ```markdown
-   | # | Slug | Versions | Progress | Status |
-   |---|---|---|---|---|
-   ```
-
-   Do not add epic-level `**Status:**`; canonical status belongs only in `epic.md`.
-8. Update `README.md` with the new epic row: ongoing epics go under `## Ongoing` with task counts; fixed-scope initiatives go under `## Initiatives` with `□□□□□□□□□□   0%`, `🟡 In progress`, and `0 done`.
-9. Before first-task creation, verify the new epic artifacts with `pivan-harness index-audit --scope epics/E000N-<name>` where available, then run `pivan-harness create-task-stub` for the first task.
+4. **Create the first task** with `pivan-harness create-task-stub` (see `rh-task` → Create a new task).
 
 ## Cross-epic status summary
 
-Use this when the user asks for at-a-glance status across active work.
+Use this when the user asks for an at-a-glance view of active work.
 
-1. Read `README.md` and extract all epic rows, including folder paths and statuses.
-2. Read each epic's `INDEX.md`.
-3. Skip tasks marked `✅ Done`.
-4. Print a flat table:
+1. Prefer `pivan-harness scan-open-kanban` (optionally `--scope <epic-or-task-dir>`): it reports each live Kanban task's state and gates. The GUI Kanban board shows the same.
+2. For tasks without Kanban records, read `README.md` for epic rows and only the relevant epics' `INDEX.md`, skipping `✅ Done` rows. Print:
 
    ```markdown
    | Epic | Task | Progress | Status |
-   |---|---|---|---|
+   | ---- | ---- | -------- | ------ |
    ```
 
-   - `Epic` — `E000N short-name` (keep E-number, drop dash-slug prefix)
-   - `Task` — `TNNNN slug`
-   - `Progress` — progress bar from INDEX as-is
-   - `Status` — status cell from INDEX as-is
+   using `E000N short-name`, `TNNNN slug`, and the INDEX progress and status cells as-is. If nothing is in flight, say `All tasks complete. Nothing in flight.`
 
-5. If all tasks are done, say `All tasks complete. Nothing in flight.`
-6. Scan all non-done task folders for `.lock` files and print lock summary if any exist:
-
-   ```text
-   Locks held:
-     <owner> → E0002 / T0007-workspace-commands (since 2026-04-15T16:41Z)
-   ```
+3. For locks, list exact `epics/*/T*/.lock` files and print `<owner> → E000N / TNNNN-slug (since <time>)` for each.
 
 ## Epic status values
 
-| Status | Meaning |
-|---|---|
-| `🟡 In progress` | Fixed-scope epic has active/incomplete tasks |
-| `✅ Done` | Fixed-scope epic complete |
+| Status                | Meaning                                           |
+| --------------------- | ------------------------------------------------- |
+| `🟡 In progress`      | Fixed-scope epic has active/incomplete tasks      |
+| `✅ Done`             | Fixed-scope epic complete                         |
 | `🔵 Active — ongoing` | Perpetual infrastructure/skills/spec/harness epic |
-| `🔴 Blocked` | Cannot proceed because a dependency is unresolved |
+| `🔴 Blocked`          | Cannot proceed because a dependency is unresolved |
 
-Fixed-scope epics use a progress bar. Perpetual epics show task counts (`N done · N active · N proposed`) and never become terminal solely because active count reaches zero.
+Fixed-scope epics use a progress bar. Perpetual epics show task counts (`N done · N active`) and never become terminal solely because the active count reaches zero.

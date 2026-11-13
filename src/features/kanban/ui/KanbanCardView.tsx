@@ -10,10 +10,8 @@ import { deriveSingleCardDispatcherEligibility } from "../index";
 import { deriveStartWorkflowEligibility } from "../model/kanbanWorkflow";
 import { piSessionStatusClass } from "../../session-launch/domain/shellModel";
 import { useAppSelector } from "../../../store/hooks";
-import { canReviewTaskProposal } from "../../../shared/taskCreation";
 import { isDoneTask } from "../../../parsers/status-helpers";
 import { recordedOpenPullRequests } from "../model/prDeliveryFeedback";
-import type { TaskSummary } from "../../../types";
 import {
   selectKanbanDispatcherSession,
   selectKanbanDispatcherStatus,
@@ -164,7 +162,6 @@ export function KanbanCardView({
   onStartDispatcher,
   onResumeDispatcher,
   dispatcherSaving = false,
-  onReviewProposal,
   liveCockpitSessionIds,
   localResumeSessionPath,
   ciMonitorRecord,
@@ -176,7 +173,6 @@ export function KanbanCardView({
   onStartDispatcher?: StartDispatcherHandler;
   onResumeDispatcher?: ResumeDispatcherHandler;
   dispatcherSaving?: boolean;
-  onReviewProposal?: (task: TaskSummary) => void;
   liveCockpitSessionIds?: number[];
   localResumeSessionPath?: string | null;
   ciMonitorRecord?: CiMonitorRecord;
@@ -255,18 +251,6 @@ export function KanbanCardView({
           >
             Details
           </button>
-          {onReviewProposal && canReviewTaskProposal(task) ? (
-            <button
-              type="button"
-              className="secondary-button compact-button"
-              onClick={(event) => {
-                event.stopPropagation();
-                onReviewProposal(task);
-              }}
-            >
-              Review proposal
-            </button>
-          ) : null}
           {resumeAvailable && onResumeDispatcher ? (
             <button
               type="button"

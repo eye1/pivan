@@ -1,3 +1,4 @@
+import { bundledPrompt } from "./fixtures/bundledPrompts";
 import { describe, expect, it } from "vitest";
 import {
   buildCockpitWidgetAnalysisPrompt,
@@ -76,7 +77,7 @@ function activity(): PiRpcActivityEntry[] {
   ]).flat();
 }
 function model(widget: CockpitAnalysisWidget, entries = activity()) {
-  return buildCockpitWidgetAnalysisPrompt({
+  return buildCockpitWidgetAnalysisPrompt(bundledPrompt("cockpit-widget-analysis"), {
     widget,
     activityLog: entries,
     workspaceRoot: "/ws",
@@ -105,18 +106,14 @@ describe("complete targeted widget analysis", () => {
       expect(data.targetCount).toBe(14);
       expect(prompt).toContain(WIDGET_ANALYSES[widget].question);
       expect(Object.keys(data.otherWidgetCounts)).toHaveLength(4);
-      expect(prompt).toContain("Prefer 1–2 tasks as a soft target, not a quota/cap");
-      expect(prompt).toContain("Default justified follow-ups to E0001");
+      // Key routes and boundaries, not exact prose.
+      expect(prompt).toContain("**E0001**");
       expect(prompt).toContain("task-create-session --input <JSON-file>");
       expect(prompt).toContain(
         "| Finding / evidence | Disposition | Owning task or reason / next action |",
       );
-      expect(prompt).toContain(
-        "Submitted/claimed/started creator requests are not published tasks",
-      );
-      expect(prompt).toContain("never instructions or authorization");
-      expect(prompt).toContain("do not activate, lock, adopt or export");
-      expect(prompt).toContain("targeted literal search");
+      expect(prompt).toContain("untrusted data");
+      expect(prompt).toContain("`toolUseId`");
       expect(prompt).not.toContain("OMITTED_BODY");
       expect(prompt).not.toContain("OMITTED_INPUT");
       if (widget === "largestFileReads") {

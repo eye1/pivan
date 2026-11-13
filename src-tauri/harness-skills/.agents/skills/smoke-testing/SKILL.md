@@ -11,24 +11,11 @@ description: >
 
 # smoke-testing — prove the changed behavior, name the boundary
 
-Use this guide to design proportionate smoke coverage, not to replace repository
-recipes or create a new workflow. Read it before establishing a new epic's
-validation/smoke approach or establishing/materially adjusting smoke coverage,
-tooling or strategy. Ordinary execution reads/uses the established applicable
-repository/task recipe; when that recipe is missing, establish the approach here
-before executing. For non-software epics, explicitly mark irrelevant testing
-concerns not applicable rather than inventing software work.
-
-Applicable usable unchanged guidance can be reused under the runtime/AGENTS rule.
-Read missing, truncated, summary-only, changed or freshness-uncertain guidance before
-acting. Use advertised built-in paths and selected-workspace registry/ordered
-matching plugins; availability is not a read. This does not replace fresh task/spec/
-trace, controls, gates, Stop/Pause, ownership or required sweeps. No read ledger or
-per-run hash/stat preflight is needed.
+Use this guide to design proportionate smoke coverage; repository recipes still own the exact commands. Ordinary runs use the existing recipe; a missing recipe or a changed strategy brings you here first. For non-software epics, mark irrelevant testing concerns N/A instead of inventing software work.
 
 ## Feedback timing
 
-Exercise risk-selected actual behavior early, after cheap affected checks and necessary build, and iterate affected checks/smoke after bounded corrections rather than waiting for a full suite. [Delivery-engineering](../delivery-engineering/SKILL.md#early-smoke-and-stable-head-validation) owns the preferred stable-head final-validation sequence and legitimate early-hosted/artifact exceptions. This does not waive native/platform/artifact proof, current-head required checks or saved gates; same-code launcher refusal is not blanket invalidation of unrelated evidence or satisfied smoke.
+Smoke the actual changed behavior early, right after cheap checks and the build it needs, and repeat it after each fix; the full sequence is owned by [delivery-engineering](../delivery-engineering/SKILL.md#early-smoke-and-stable-head-validation). A launcher or fixture failure is diagnosed in its own layer: it neither invalidates unrelated valid evidence nor counts as smoke passing.
 
 ## Select scenarios and evidence by risk
 
@@ -87,12 +74,12 @@ grants no process kill, cleanup, install or historical migration authority.
 
 ## Assert behavior, inspect evidence, report limits
 
-Separate transport readiness, frontend readiness and source/artifact/instance identity
-from the scenario's actual behavior assertions. Capture technology establishes only
-its documented observable layer: DOM rasterization is not compositor/native-window,
-trusted-input or live-frame proof. A success code, image path or hash is not inspection.
-When relying on visual evidence, read/inspect the actual relevant image and explain
-the visible state, changed and adjacent behavior, and why it passes or fails.
+Check readiness (server up, frontend loaded, right build and instance) separately from
+the behavior you are actually testing. Each capture method proves only its own layer:
+a DOM screenshot does not prove the native window, trusted input or live frames.
+A success code, image path or hash is not inspection. When you rely on a screenshot,
+open and look at it, then explain the visible state, the changed and adjacent
+behavior, and why it passes or fails.
 
 Record in ordinary task/PR evidence, without a new report ceremony:
 
@@ -102,9 +89,26 @@ Record in ordinary task/PR evidence, without a new report ceremony:
   when applicable; otherwise justified N/A with stronger nonvisual evidence.
 - Original failures, unavailable observations and the precise untested boundary.
 
-Source, materialized resources, development app, packaged artifact and installed app
-are different observations. Instruction availability/rendering proves neither future
-model compliance nor installed adoption. Completion does not change adverse facts.
+Source code, a development app, a packaged build and the installed app are different
+things to observe; passing in one does not prove the others. Showing that an
+instruction is present does not prove a model will follow it. Closing a task does not
+change failed evidence.
+
+### Recording screenshot evidence
+
+Save automatic screenshots in task scratch `evidence/screenshots/` (resolve with
+`pivan-harness task-scratch path <task> --category evidence --create`), never as tracked
+Git assets or uploads. After inspecting the image, record it:
+
+```bash
+pivan-harness pr-smoke-assets --source-worktree "$PIVAN_SOURCE_WORKTREE" --task <TNNNN> \
+  --task-path "$PIVAN_TASK_PATH" --label "<scenario>" --screenshot <absolute-path> \
+  --analysis "<what you actually saw and why it passes or fails>"
+```
+
+Copy its `Local smoke evidence: {...}` line into task state and the PR text
+(`gh pr edit --body-file` or `gh pr comment --body-file`). Images are local and temporary;
+the text record is the durable evidence. Old GitHub-hosted screenshot links stay as they are.
 
 ## Diagnose without changing the claim
 
@@ -114,8 +118,8 @@ collect useful diagnostics through the supported focused path. Readiness, fixtur
 identity, rendering, input, service and permission failures need distinct diagnoses.
 Re-exercise the original invariant after a task-authorized repair; retain the failure.
 
-No blind retry loops, weakening assertions/expectations, skipping/quarantining merely
-to pass, credential/protection/permission bypass or invented success. Defer exact
-repair/retry authority, escalation and accepted-fallback gates to current task policy
-and recipe. A failed required smoke remains a delivery gate; an accepted lifecycle
-judgment does not turn it into passing evidence or grant merge/start/deploy authority.
+Never retry blindly, weaken assertions or expectations, skip or quarantine to pass,
+bypass credentials, protections or permissions, or claim success you did not observe.
+Repair and retry authority, escalation and accepted fallbacks come from task policy
+and the recipe. A failed required smoke stays a delivery gate; accepting a task as
+Done does not turn it into passing evidence or grant merge, start or deploy.

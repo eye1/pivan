@@ -21,32 +21,16 @@ const BUILT_IN_PROMPTS: &[(&str, &str)] = &[
         include_str!("../harness-prompts/local-harness-check-repair.md"),
     ),
     (
-        "harness-prompts/remote-ci-repair.md",
-        include_str!("../harness-prompts/remote-ci-repair.md"),
-    ),
-    (
         "harness-prompts/kanban-dispatcher.md",
         include_str!("../harness-prompts/kanban-dispatcher.md"),
     ),
     (
-        "harness-prompts/kanban-preflight-resume.md",
-        include_str!("../harness-prompts/kanban-preflight-resume.md"),
+        "harness-prompts/cockpit-friction-proposal.md",
+        include_str!("../harness-prompts/cockpit-friction-proposal.md"),
     ),
     (
-        "harness-prompts/kanban-running-resume.md",
-        include_str!("../harness-prompts/kanban-running-resume.md"),
-    ),
-    (
-        "harness-prompts/kanban-clean-session-resume.md",
-        include_str!("../harness-prompts/kanban-clean-session-resume.md"),
-    ),
-    (
-        "harness-prompts/kanban-interrupted-resume.md",
-        include_str!("../harness-prompts/kanban-interrupted-resume.md"),
-    ),
-    (
-        "harness-prompts/kanban-transition-resume.md",
-        include_str!("../harness-prompts/kanban-transition-resume.md"),
+        "harness-prompts/cockpit-widget-analysis.md",
+        include_str!("../harness-prompts/cockpit-widget-analysis.md"),
     ),
 ];
 const _: () = {
@@ -192,7 +176,7 @@ mod tests {
             .collect();
         actual.sort();
         assert_eq!(actual, expected);
-        assert_eq!(expected.len(), 11);
+        assert_eq!(expected.len(), 7);
         assert_eq!(prompt_relative_path("artifact-backup-setup"), None);
         assert!(read_workspace_prompt_template("artifact-backup-setup".into()).is_err());
         assert!(NativePromptRead

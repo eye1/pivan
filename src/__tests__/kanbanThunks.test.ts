@@ -61,16 +61,7 @@ vi.mock("../services/promptTemplates", () => {
   const contentFor = (id: string) => {
     switch (id) {
       case "kanban-dispatcher":
-        return "{{taskId}} {{taskSlug}} {{taskPath}} {{taskStatePath}} {{runId}} {{lane}} {{policySummary}} {{hitlGateSummary}} {{workerControlsBlock}} {{executionNotesBlock}} {{pivanTaskBacklinkBlock}} {{terminalVerifierCommand}}";
-      case "kanban-preflight-resume":
-      case "kanban-interrupted-resume":
-        return "{{taskId}} {{runId}}";
-      case "kanban-running-resume":
-        return "{{taskId}} {{cockpitSessionId}} {{rpcSessionId}} {{runId}}";
-      case "kanban-clean-session-resume":
-        return "{{taskId}} {{rpcSessionId}} {{sessionPath}} {{resumeInstruction}}";
-      case "kanban-transition-resume":
-        return "{{targetLane}}";
+        return "{{taskId}} {{taskSlug}} {{taskPath}} {{taskStatePath}} {{runId}} {{lane}} {{policySummary}} {{hitlGateSummary}} {{workerControlsBlock}} {{transitionCommand}} {{smokeAssetCommand}} {{pivanTaskBacklinkBlock}} {{terminalVerifierCommand}}";
       default:
         return "{{taskId}}";
     }

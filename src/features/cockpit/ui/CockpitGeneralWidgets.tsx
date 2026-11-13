@@ -106,7 +106,7 @@ export function CockpitGeneralWidgets({
             : "No eligible evidence in this widget.")
         }
         disabled={Boolean(analysisAction.disabledReason) || !hasRows}
-        onClick={() => analysisAction.onAnalyze(widget)}
+        onClick={() => void analysisAction.onAnalyze(widget)}
       >
         <span aria-hidden="true">🔧</span>
       </button>

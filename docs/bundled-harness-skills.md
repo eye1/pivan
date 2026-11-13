@@ -62,7 +62,11 @@ and `pragmatic-engineering` assets in addition order; current validation require
 both. Retained digest verification still binds the original bytes. The finite historical inventory also recognizes the retired
 `prompts/rh-hygiene.md` in its original digest position after `package.json`, using
 retained bytes/context and the matching historical manifest. The current inventory
-never includes or materializes it. Unrecognized inventories, malformed ownership, corruption or unsafe
+never includes or materializes it. The organisation-specific `rh-gh-git-fleet` skill
+and its four helpers were retired after 0.4.0 (T1736). Older generations, which
+always contain all five assets right after `rh-gh-git/SKILL.md`, stay recognized for
+retention; a partial set fails closed. The current inventory never materializes them.
+Generic release and branch-protection techniques moved into `rh-gh-git`. Unrecognized inventories, malformed ownership, corruption or unsafe
 links are preserved and fail preparation for reviewed recovery rather than being
 classified disposable from a hex name alone. Non-generation entries are preserved
 and reported as excluded from the cap.
@@ -86,7 +90,7 @@ Pi 0.87.1's plain `--skill` additions load after discovered resources and cannot
 establish bundled-name authority. Pivan instead uses Pi's native local package
 resource interface, `--extension <native-resource-package>`. CLI package skills precede
 discovered/configured skills. The package explicitly declares **zero executable
-extensions**, prompts and themes, and ten skills. Explicit empty resource arrays
+extensions**, prompts and themes, and nine skills. Explicit empty resource arrays
 prevent conventional package discovery from adding prompts. `--no-extensions` and the separately explicit
 Pivan tool-boundary guard remain in force; unrelated extension discovery stays
 disabled. Model/readiness catalog probes do not load this working-session package.
@@ -241,8 +245,10 @@ nor interrupt implementation for improvement approval. Explicit wrench/friction-
 intake evaluates evidence/ownership/duplicates and uses ordinary complete Not started
 creation. `task-lifecycle.md` owns concise qualitative responsibility/read-frequency/
 cost guidance; no mandatory tables/calculator/joint approval applies to new tasks.
-The retained `e0001-proposals.md` asset is legacy-only inspection/recovery, preserving
-saved gates and non-startability without originating or converting proposals.
+The legacy `e0001-proposals.md` helper was retired after 0.4.0 (T1736): no live
+Proposed records remained. Older cached generations containing it stay recognized for
+retention. Historical Proposed records stay non-startable, and the Kanban review
+prompt reads their saved requirements from the packet itself.
 
 New assets require a rebuilt/updated app; running immutable generations, historical
 packets, legacy workspace copies and custom resources are not rewritten. Selected

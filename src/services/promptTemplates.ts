@@ -5,13 +5,9 @@ export type PromptTemplateId =
   | "epic-assistant"
   | "harness-sync-repair"
   | "local-harness-check-repair"
-  | "remote-ci-repair"
   | "kanban-dispatcher"
-  | "kanban-preflight-resume"
-  | "kanban-running-resume"
-  | "kanban-clean-session-resume"
-  | "kanban-interrupted-resume"
-  | "kanban-transition-resume";
+  | "cockpit-friction-proposal"
+  | "cockpit-widget-analysis";
 
 // Compatibility names/IPC are retained. These are app-owned compiled templates,
 // never selected-workspace files or editable overrides.

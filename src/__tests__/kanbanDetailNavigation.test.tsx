@@ -47,7 +47,6 @@ function NavigationComposition() {
         <EditorKanbanBoard
           hideBoard={board.hide}
           onFilterToolbarStateChange={board.onFilterToolbarStateChange}
-          onReviewProposal={async () => {}}
         />
       ) : (
         <div data-testid="away-surface">{activeTab?.kind}</div>

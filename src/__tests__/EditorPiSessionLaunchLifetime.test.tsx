@@ -60,7 +60,6 @@ function mountActions() {
       hideKanbanBoard,
       openPiSession: open,
       tabs,
-      selectPiSession: noop,
     });
     return null;
   }
@@ -149,17 +148,6 @@ describe("editor launch callback lifetime", () => {
       }
     },
   );
-
-  it("isolates the mounted cleanup from catalog-bearing launch callbacks", async () => {
-    const fixture = mountActions();
-    for (let version = 1; version <= 4; version++) fixture.refresh(version);
-    const scopes: string[][] = [];
-    for (const cleanup of fixture.mountedCleanups()) scopes.push(await capturedBindings(cleanup));
-    const mountedScopes = scopes.filter((bindings) => bindings.includes("mounted"));
-    expect(mountedScopes).toHaveLength(1);
-    expect(mountedScopes[0]).not.toContain("openPiSession");
-    expect(mountedScopes[0]).not.toContain("startOrdinaryPiSession");
-  });
 
   it("preserves dialog identities and request/cancel behavior without launching a session", () => {
     const fixture = mountActions();

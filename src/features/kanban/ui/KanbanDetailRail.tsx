@@ -14,7 +14,6 @@ export function KanbanDetailRail({
   liveCockpitSessionIds,
   localResumeSessionPath,
   ciMonitorRecord,
-  onReviewProposal,
 }: {
   card: KanbanCard;
   onClose: () => void;
@@ -26,7 +25,6 @@ export function KanbanDetailRail({
   liveCockpitSessionIds?: number[];
   localResumeSessionPath?: string | null;
   ciMonitorRecord?: CiMonitorRecord;
-  onReviewProposal?: (task: TaskSummary) => void;
 }) {
   const task = card.task;
 
@@ -60,7 +58,6 @@ export function KanbanDetailRail({
         liveCockpitSessionIds={liveCockpitSessionIds}
         localResumeSessionPath={localResumeSessionPath}
         ciMonitorRecord={ciMonitorRecord}
-        onReviewProposal={onReviewProposal}
       />
     </aside>
   );
