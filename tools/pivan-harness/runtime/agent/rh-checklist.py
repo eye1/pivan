@@ -257,7 +257,15 @@ def item_operation(operation: str, path: Path, selectors: list[str]) -> None:
               "trace history, Kanban bookkeeping, or the task-state sweep.")
 
 
+USAGE = ("Usage: pivan-harness checklist verify|list <path>\n"
+         "       pivan-harness checklist check <path> <phase>/<item> [<phase>/<item> ...]")
+
+
 def main():
+    if sys.argv[1:] in (["--help"], ["-h"]):
+        print(USAGE + "\n\nverify: read-only schema check; list: show item addresses; "
+              "check: complete selected pending items.")
+        return
     if len(sys.argv) >= 3 and sys.argv[1] in {"list", "check"}:
         if sys.argv[1] == "list" and len(sys.argv) != 3:
             print("Usage: pivan-harness checklist list <path>", file=sys.stderr)
@@ -275,8 +283,7 @@ def main():
             sys.exit(1)
         return
     if len(sys.argv) != 3 or sys.argv[1] != "verify":
-        print("Usage: pivan-harness checklist verify|list <path>\n"
-              "       pivan-harness checklist check <path> <phase>/<item> [<phase>/<item> ...]", file=sys.stderr)
+        print(USAGE, file=sys.stderr)
         sys.exit(1)
 
     path = Path(sys.argv[2])

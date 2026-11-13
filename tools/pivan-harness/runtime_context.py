@@ -15,14 +15,17 @@ RUNTIME_ROOT = PACKAGE_ROOT / "runtime"
 
 
 @contextmanager
-def execution_environment(workspace: Path, version: str):
+def execution_environment(workspace: Path | None, version: str):
     env = os.environ.copy()
     # A shell startup hook must not replace the adapter's explicit workspace or
     # interpreter after validation (Pi sessions may inherit a routing BASH_ENV).
     env.pop("BASH_ENV", None)
     env.pop("ENV", None)
+    # Workspace-free commands never see a stale or unvalidated ambient root.
+    env.pop("PIVAN_WORKSPACE_ROOT", None)
+    if workspace is not None:
+        env["PIVAN_WORKSPACE_ROOT"] = str(workspace)
     env.update({
-        "PIVAN_WORKSPACE_ROOT": str(workspace),
         "PIVAN_HARNESS_RUNTIME_ROOT": str(RUNTIME_ROOT),
         "PIVAN_HARNESS_PACKAGE_ROOT": str(PACKAGE_ROOT),
         "PIVAN_HARNESS_VERSION": version,

@@ -181,14 +181,97 @@ def test_doctor_help_and_strict_arguments_need_no_workspace(tmp_path: Path):
     assert not list(tmp_path.iterdir())
 
 
-def test_cwd_workspace_discovery_and_dispatch_exit_code(tmp_path: Path):
+def select_in_app(home: Path, root: Path | str) -> None:
+    state = home / "Library/Application Support/com.pivan.app/workspace.json"
+    state.parent.mkdir(parents=True, exist_ok=True)
+    state.write_text(json.dumps({"workspaceRoot": str(root)}))
+
+
+def test_current_directory_never_selects_a_workspace(tmp_path: Path):
     ws = workspace(tmp_path / "workspace")
     nested = ws / "epics" / "E0001-test"
     nested.mkdir()
-    result = run("checklist", "verify", "missing.md", cwd=nested)
-
+    env = dict(os.environ, HOME=str(tmp_path / "home"))
+    env.pop("PIVAN_WORKSPACE_ROOT", None)
+    result = run("checklist", "verify", "missing.md", cwd=nested, env=env)
     assert result.returncode == 1
-    assert "missing.md" in result.stderr
+    assert "no Pivan workspace" in result.stderr and "select a workspace in the Pivan app" in result.stderr
+    assert "--workspace" not in result.stderr
+
+
+def test_session_workspace_wins_then_app_selection(tmp_path: Path):
+    session, selected = workspace(tmp_path / "session ws"), workspace(tmp_path / "selected ws")
+    home = tmp_path / "home"
+    select_in_app(home, selected)
+    env = dict(os.environ, HOME=str(home), PIVAN_WORKSPACE_ROOT=str(session))
+    report = json.loads(run("doctor", "--json", cwd=tmp_path, env=env).stdout)
+    assert report["workspace"] == str(session.resolve())
+    env.pop("PIVAN_WORKSPACE_ROOT")
+    report = json.loads(run("doctor", "--json", cwd=tmp_path, env=env).stdout)
+    assert report["workspace"] == str(selected.resolve())
+    # A dispatched command runs against the selection and receives it explicitly.
+    result = run("checklist", "verify", "missing.md", cwd=tmp_path, env=env)
+    assert result.returncode == 1 and "missing.md" in result.stderr
+
+
+@pytest.mark.parametrize("source", ["env", "app"])
+def test_invalid_selected_workspace_is_refused_not_skipped(tmp_path: Path, source: str):
+    good = workspace(tmp_path / "good")
+    home = tmp_path / "home"
+    env = dict(os.environ, HOME=str(home))
+    env.pop("PIVAN_WORKSPACE_ROOT", None)
+    if source == "env":
+        select_in_app(home, good)
+        env["PIVAN_WORKSPACE_ROOT"] = str(tmp_path / "not a workspace")
+        label = "PIVAN_WORKSPACE_ROOT"
+    else:
+        select_in_app(home, tmp_path / "gone")
+        label = "app selection"
+    result = run("checklist", "verify", "x.md", cwd=good, env=env)
+    assert result.returncode == 1 and f"{label} is not a valid Pivan workspace" in result.stderr
+
+
+def test_malformed_app_selection_is_treated_as_absent(tmp_path: Path):
+    home = tmp_path / "home"
+    state = home / "Library/Application Support/com.pivan.app/workspace.json"
+    state.parent.mkdir(parents=True)
+    env = dict(os.environ, HOME=str(home))
+    env.pop("PIVAN_WORKSPACE_ROOT", None)
+    for content in ("not json", "[]", '{"workspaceRoot": ""}', '{"workspaceRoot": 3}'):
+        state.write_text(content)
+        result = run("checklist", "verify", "x.md", cwd=tmp_path, env=env)
+        assert result.returncode == 1 and "no Pivan workspace" in result.stderr, content
+
+
+def test_every_named_command_help_needs_no_workspace_and_writes_nothing(tmp_path: Path):
+    commands, _ = help_catalog()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    env = dict(os.environ, HOME=str(tmp_path / "home"), PYTHONDONTWRITEBYTECODE="1")
+    env.pop("PIVAN_WORKSPACE_ROOT", None)
+    for name in sorted(commands):
+        result = run(name, "--help", cwd=outside, env=env)
+        assert result.returncode == 0, (name, result.stderr)
+        assert "usage" in (result.stdout + result.stderr).lower(), name
+        assert "no Pivan workspace" not in result.stderr, name
+    assert not list(outside.iterdir()) and not (tmp_path / "home").exists()
+
+
+def test_workspace_optional_commands_run_without_workspace(tmp_path: Path):
+    env = dict(os.environ, HOME=str(tmp_path / "home"))
+    env.pop("PIVAN_WORKSPACE_ROOT", None)
+    example = PACKAGE / "tests/fixtures/rh-calc-proposal-cost-example.json"
+    result = subprocess.run([sys.executable, str(CLI), "calc-proposal-cost", "--stdin"], input=example.read_text(),
+                            cwd=tmp_path, env=env, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    assert "no Pivan workspace" not in result.stderr
+
+
+def test_workspace_override_is_hidden_from_help(tmp_path: Path):
+    env = dict(os.environ, HOME=str(tmp_path / "home"))
+    texts = [run("--help", cwd=tmp_path, env=env).stdout]
+    texts += [run("help", name, cwd=tmp_path, env=env).stdout for name in ("doctor", "run", "git-record")]
+    assert all("--workspace" not in text for text in texts)
 
 
 def test_checklist_item_operations_route_through_source_and_copied_package(tmp_path: Path):

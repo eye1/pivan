@@ -87,9 +87,12 @@ Run the lightweight harness check:
 ```bash
 cd ~/IdeaProjects/pivan-workspace
 pivan-harness --version
-pivan-harness doctor
 pivan-harness bootstrap
 ```
+
+`bootstrap` checks the clone you run it from until the app has a selected workspace.
+After you select or clone the workspace in Pivan, `pivan-harness doctor` (from any
+directory) reports readiness for that selected workspace and lists problems to fix.
 
 Launch Pivan and select or clone the workspace through startup setup. Production launches use the persisted startup selection, not `PIVAN_WORKSPACE_ROOT`:
 

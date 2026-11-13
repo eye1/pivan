@@ -61,6 +61,13 @@ add_scope_value() {
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
+    -h|--help)
+      echo "Usage: pivan-harness scan-open-kanban [--scope <epic-or-task> ...]"
+      echo
+      echo "Report operational health and gates of live dispatcher-managed tasks (read-only)."
+      echo "Without --scope, CHANGED_EPICS may narrow the scan; exits nonzero when gates are found."
+      exit 0
+      ;;
     --scope)
       SCOPE_MODE=1
       shift

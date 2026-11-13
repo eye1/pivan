@@ -173,7 +173,7 @@ remains registered asynchronous monitoring, not this command's default target.
 
 ## Installed command
 
-`pivan-harness` is the stable command surface. It accepts `--workspace <path>` or discovers the nearest valid workspace from the current directory. The installed launcher uses Pivan's package-owned Python 3.12 entrypoint at `/Library/Pivan/python/bin/python3` and fails with reinstall/repair guidance if that managed runtime is missing or not Python 3.12. It does not search Homebrew, `PATH`, or old system/CLT Python as the normal runtime path. `pivan-harness --version` and `pivan-harness doctor` report the product version, runtime source, selected workspace, and Python/runtime paths. Plain `doctor` prints one short line per area (version and source/installed mode, package, Python, workspace, git/gh, git operation records) followed by a `Problems:` list with a suggested fix, or `No problems found.`. It exits 1 when any problem is listed: missing runtime or task-identity protocol, unsupported Python, no valid workspace, an unavailable git/gh tool, or git operation records that are neither available nor simply not created yet. `doctor --json` prints the unchanged full report with the same exit status. `doctor --help`/`-h` and `help doctor` need no workspace; other options are refused (T1743).
+`pivan-harness` is the stable command surface. Each session works in exactly one workspace: the Pivan session's `PIVAN_WORKSPACE_ROOT` (always set for Pi processes and Bash calls), otherwise the workspace selected in the app (`workspaceRoot` in the app's `workspace.json`). The current directory is never searched, and a configured but invalid source is refused rather than skipped. Commands that need a workspace fail with `no Pivan workspace: run from a Pivan session (PIVAN_WORKSPACE_ROOT) or select a workspace in the Pivan app` when neither exists. `bootstrap`, `calc-proposal-cost`, `script-tests`, `task-ci-wait` and `task-create-session` run without a workspace (bootstrap then checks its current directory for first-time setup), and every `<command> --help`/`-h` runs without workspace, identity validation or admission. An undocumented `--workspace <path>` override remains for tests, scripts and nested helper calls; it is not part of help (T1743). The installed launcher uses Pivan's package-owned Python 3.12 entrypoint at `/Library/Pivan/python/bin/python3` and fails with reinstall/repair guidance if that managed runtime is missing or not Python 3.12. It does not search Homebrew, `PATH`, or old system/CLT Python as the normal runtime path. `pivan-harness --version` and `pivan-harness doctor` report the product version, runtime source, selected workspace, and Python/runtime paths. Plain `doctor` prints one short line per area (version and source/installed mode, package, Python, workspace, git/gh, git operation records) followed by a `Problems:` list with a suggested fix, or `No problems found.`. It exits 1 when any problem is listed: missing runtime or task-identity protocol, unsupported Python, no valid workspace, an unavailable git/gh tool, or git operation records that are neither available nor simply not created yet. `doctor --json` prints the unchanged full report with the same exit status. `doctor --help`/`-h` and `help doctor` need no workspace; other options are refused (T1743).
 
 New Pivan LLM working sessions inspect `pivan-harness --help` once before choosing
 operational commands; subsequent command-specific help is conditional on need.
@@ -197,8 +197,8 @@ See [session boundaries and adoption limits](bundled-harness-skills.md#initial-c
 
 `validate-harness --help` / `-h` and `validate-harness-core --help` / `-h` return
 command-specific usage without validation, Git scope discovery, repair or generated
-writes. Help wins even when mixed with operational flags in either order. Named
-commands retain normal workspace resolution and identity/resource admission;
+writes. Help wins even when mixed with operational flags in either order. Real (non-help)
+commands retain workspace resolution and identity/resource admission;
 direct runtime entry points also support help (the shell entry handles it before
 changing directory).
 
@@ -215,7 +215,7 @@ are unchanged. Source delivery does not update an installed runtime.
 Examples:
 
 ```bash
-pivan-harness --workspace /path/to/pivan-workspace lock epics/E0007-task/T0001-task/.lock
+pivan-harness lock epics/E0007-task/T0001-task/.lock
 pivan-harness checklist verify epics/E0007-task/T0001-task/checklist.md
 pivan-harness checklist list epics/E0007-task/T0001-task/checklist.md
 pivan-harness checklist check epics/E0007-task/T0001-task/checklist.md 2/2 2/3
@@ -782,8 +782,8 @@ Adapter-routed nested children receive distinct IDs and optional parent referenc
 Use the installed read-only single-ID route:
 
 ```bash
-pivan-harness --workspace /exact/selected/workspace git-record <32-hex-operation-id>
-pivan-harness --workspace /exact/selected/workspace doctor --json
+pivan-harness git-record <32-hex-operation-id>
+pivan-harness doctor --json
 ```
 
 `git-record` returns JSON `{availability: "available", store, record, observation}` and exit 0.

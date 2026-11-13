@@ -109,10 +109,10 @@ legacy versus structured choice of operation authority.
 ## Commands and capability boundary
 
 ```bash
-pivan-harness --workspace "$WORKSPACE" terminal-evidence capabilities
-pivan-harness --workspace "$WORKSPACE" terminal-evidence record "$TASK" \
+pivan-harness terminal-evidence capabilities
+pivan-harness terminal-evidence record "$TASK" \
   --source "pivan=$SOURCE" --input tmp/E0005/T1204/candidate.json --expect absent
-pivan-harness --workspace "$WORKSPACE" terminal-evidence validate "$TASK" \
+pivan-harness terminal-evidence validate "$TASK" \
   --source "pivan=$SOURCE"
 ```
 
@@ -512,13 +512,13 @@ before adopting a real task. The capability file is a caller-supplied compatibil
 report, not authentication, semantic proof or approval.
 
 ```bash
-pivan-harness --workspace "$WORKSPACE" terminal-evidence capabilities > "$CAPABILITIES"
+pivan-harness terminal-evidence capabilities > "$CAPABILITIES"
 # Validate first; use its exact evidence-file sha256 for the CAS.
-pivan-harness --workspace "$WORKSPACE" terminal-evidence validate "$TASK" --source "pivan=$SOURCE"
-pivan-harness --workspace "$WORKSPACE" terminal-evidence activate "$TASK" \
+pivan-harness terminal-evidence validate "$TASK" --source "pivan=$SOURCE"
+pivan-harness terminal-evidence activate "$TASK" \
   --source "pivan=$SOURCE" --expect "$EVIDENCE_SHA256" \
   --capabilities tmp/E0005/T1206/capabilities.json
-pivan-harness --workspace "$WORKSPACE" terminal-evidence assess "$TASK" --source "pivan=$SOURCE"
+pivan-harness terminal-evidence assess "$TASK" --source "pivan=$SOURCE"
 ```
 
 `--capabilities` is a confined workspace-relative JSON file containing the public
@@ -607,7 +607,7 @@ For an explicitly selected existing task only, record and validate complete decl
 then invoke the shared admission operation with the actual selected consumer report:
 
 ```bash
-pivan-harness --workspace "$WORKSPACE" terminal-evidence adopt "$TASK" \
+pivan-harness terminal-evidence adopt "$TASK" \
   --source "pivan=$SOURCE" --expect "$EVIDENCE_SHA256" \
   --capabilities tmp/E0005/T1207/capabilities.json
 ```
