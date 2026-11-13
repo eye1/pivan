@@ -614,9 +614,9 @@ existing rounded capacity shares and removes only its visible heading. Positive
 categories receive proportional rectangle areas with stable category colors and
 thin separators; zero categories receive no invented area. T1567 ranks positive
 projected shares, including Free, by descending value with canonical category ties.
-Both tiles and the compact single-column legend retain the top five. T1611 reduces
-the treemap to a 64px-wide preview and the legend to 10px text with tighter spacing,
-without changing category shares, acquisition, accessible disclosures or thresholds. One sixth Other
+Both tiles and the single-column legend retain the top four (T1745). The full-size
+120px-wide treemap and 12px legend preserve readable values and accessible disclosures;
+on constrained layouts the legend can use the available width below the chart. One fifth Other
 category aggregates the remainder only above 0.1% of chart capacity; exactly 0.1%
 is omitted, reserving its original area without a visible tile. Integer-tenths
 comparison preserves that boundary. Visible shares are never renormalized or inflated.
