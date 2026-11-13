@@ -157,14 +157,12 @@ describe("app-owned prompt corpus", () => {
       id: "guided-create-task",
     });
     expect(prepared.prompt).toContain(["```text", idea, "```"].join("\n"));
-    const formationAt = prepared.prompt.indexOf(
-      "rh-task/task-lifecycle.md#intent-first-engineering-formation",
-    );
-    const specAt = prepared.prompt.indexOf("#### Technical-spec execution packet");
+    // Formation precedes packet writing; reconciliation is routed to its owner.
+    const formationAt = prepared.prompt.indexOf("Intent-first engineering formation");
+    const packetAt = prepared.prompt.indexOf("## Writing the packet");
     expect(formationAt).toBeGreaterThan(0);
-    expect(formationAt).toBeLessThan(specAt);
-    expect(prepared.prompt).toContain("rh-task/task-lifecycle.md#whole-packet-reconciliation");
-    expect(prepared.prompt).toContain("do not resurrect earlier rejected proposals");
+    expect(formationAt).toBeLessThan(packetAt);
+    expect(prepared.prompt).toContain("Whole-packet reconciliation");
     expect(prepared.prompt).not.toContain("## Autostart implementation");
     // Attachment preparation must retain the same instructions without loading another asset.
     const withImages = prepared.withImages([
@@ -193,36 +191,18 @@ describe("app-owned prompt corpus", () => {
       },
     });
     expect(prepared.prompt).toContain("literal {{notASecondPass}}");
-    expect(prepared.prompt).toContain("advertised native Pi skill location");
-    expect(prepared.prompt).toContain("rh-task/SKILL.md#delivery-before-agent-completion");
-    expect(prepared.prompt).toContain("Kanban-aware planning/Create/spec-writing");
-    expect(prepared.prompt).toContain("rh-task/kanban-stages.md");
-    expect(prepared.prompt).toMatch(
-      /Only explicit operator acceptance[\s\S]*autonomy, Start or actor attribution cannot supply it/,
-    );
-    // Common future spec defaults reach the actual Create entrypoint as routes to their
-    // owners plus the publication/merge essentials, not a copied policy narrative.
-    const sequencingOwner = "delivery-engineering/SKILL.md#early-smoke-and-stable-head-validation";
+    expect(prepared.prompt).toContain("advertised location");
+    // Standing policy reaches the Create entrypoint as routes to its owners.
     for (const route of [
-      sequencingOwner,
-      "rh-task/SKILL.md#unified-run-contract",
-      "rh-task/SKILL.md#diagnosis-and-bounded-necessary-repair",
+      "Delivery before agent completion",
+      "Unified run contract",
+      "Diagnosis and bounded necessary repair",
+      "Early smoke and stable-head validation",
+      "Checklist phase authoring",
+      "`rh-task/kanban-stages.md`",
     ]) {
       expect(prepared.prompt).toContain(route);
     }
-    expect(prepared.prompt).toContain("not a mandatory stage machine");
-    expect(prepared.prompt).toContain("permit publication while hosted CI is pending");
-    expect(prepared.prompt).toContain("exact current PR head must actually succeed before merge");
-    expect(prepared.prompt).toContain("Do not regenerate default full-local");
-    // The real bundled asset consumes the same authoring block exactly once.
-    expect(prepared.prompt.split("Give each checklist phase one coherent outcome")).toHaveLength(2);
-    expect(prepared.prompt).toContain("Several phases may share a stage");
-    expect(prepared.prompt).toContain("only in existing Kanban metadata, not checklist Notes");
-    expect(prepared.prompt).toContain("preserve partial failures and do only residual bookkeeping");
-    expect(prepared.prompt).toContain(
-      "completed and checked before authorized lifecycle finalization",
-    );
-    expect(prepared.prompt).toContain("Preserve close gates and unfinished-delivery rules");
     const lifecycle = readFileSync(
       "src-tauri/harness-skills/.agents/skills/rh-task/task-lifecycle.md",
       "utf8",
