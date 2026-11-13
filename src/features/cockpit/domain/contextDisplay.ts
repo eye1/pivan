@@ -14,12 +14,12 @@ export function groupContextDisplay(segments: readonly Segment[]) {
     .map((segment, index) => ({ ...segment, index }))
     .filter(({ percent }) => percent > 0)
     .sort((a, b) => b.percent - a.percent || a.index - b.index);
-  const legend: ContextDisplaySegment[] = ranked.slice(0, 5).map(({ id, percent }) => ({
+  const legend: ContextDisplaySegment[] = ranked.slice(0, 4).map(({ id, percent }) => ({
     id,
     percent,
     members: [{ id, percent }],
   }));
-  const members = ranked.slice(5).map(({ id, percent }) => ({ id, percent }));
+  const members = ranked.slice(4).map(({ id, percent }) => ({ id, percent }));
   const remainderTenths = members.reduce((sum, { percent }) => sum + Math.round(percent * 10), 0);
   if (remainderTenths > 1) legend.push({ id: "other", percent: remainderTenths / 10, members });
   const layout: { id: ContextDisplayId | "omitted"; percent: number }[] = legend.map(
