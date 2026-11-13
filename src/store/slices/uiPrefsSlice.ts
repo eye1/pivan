@@ -58,6 +58,7 @@ export interface SmokeScreenshotSelection {
   workspaceRoot: string;
   taskPath: string;
   name: string;
+  presentation?: "gallery" | "detail";
 }
 
 export interface Notification {

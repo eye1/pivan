@@ -35,20 +35,20 @@ export function selectKanbanDetailTaskPath(s: RootState, workspace: WorkspaceSum
   return workspace && target?.workspaceRoot === workspace.root ? target.taskPath : null;
 }
 
-export function selectSmokeScreenshotName(
+export function selectSmokeScreenshotSelection(
   state: RootState,
   cockpitSessionId: number | null,
   rpcSessionId: string | null,
   workspaceRoot: string | null,
   taskPath: string | null,
-): string | null {
+) {
   if (cockpitSessionId === null || !rpcSessionId || !workspaceRoot || !taskPath) return null;
   if (state.harness.piRpcSessionIdByCockpitId[cockpitSessionId] !== rpcSessionId) return null;
   const selection = state.uiPrefs.smokeScreenshotBySession[cockpitSessionId];
   return selection?.rpcSessionId === rpcSessionId &&
     selection.workspaceRoot === workspaceRoot &&
     selection.taskPath === taskPath
-    ? selection.name
+    ? selection
     : null;
 }
 
