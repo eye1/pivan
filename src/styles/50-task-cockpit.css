@@ -1198,7 +1198,11 @@ button.task-inline-link {
 
 @container cockpit-context (max-width: 280px) {
   .cockpit-context-composition-body {
-    grid-template-columns: minmax(0, 120px);
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cockpit-context-treemap {
+    max-width: 120px;
   }
 }
 

@@ -78,12 +78,12 @@ describe("context presentation grouping", () => {
     const before = structuredClone(input);
     const model = groupContextDisplay(input);
     expect(input).toEqual(before);
-    expect(model.legend.length).toBeLessThanOrEqual(6);
+    expect(model.legend.length).toBeLessThanOrEqual(5);
     const ranked = [...input].sort((a, b) => b.percent - a.percent);
-    expect(model.legend.slice(0, 5).map(({ id }) => id)).toEqual(
-      ranked.slice(0, 5).map(({ id }) => id),
+    expect(model.legend.slice(0, 4).map(({ id }) => id)).toEqual(
+      ranked.slice(0, 4).map(({ id }) => id),
     );
-    const remainder = ranked.slice(5).reduce((sum, s) => sum + Math.round(s.percent * 10), 0);
+    const remainder = ranked.slice(4).reduce((sum, s) => sum + Math.round(s.percent * 10), 0);
     expect(model.legend.find(({ id }) => id === "other")?.percent).toBe(
       remainder > 1 ? remainder / 10 : undefined,
     );
@@ -111,15 +111,45 @@ describe("context presentation grouping", () => {
         .sort(),
     ).toEqual(model.legend.map(({ id }) => id).sort());
   });
-  it("keeps Other sixth even when larger, and ranks Free normally", () => {
+  it.each([0, 0.1, 0.2])("preserves the remainder threshold at %s%%", (remainder) => {
+    const model = groupContextDisplay(segments([50, 25, 15, 10 - remainder, remainder]));
+    expect(model.legend.find(({ id }) => id === "other")?.percent).toBe(
+      remainder > 0.1 ? remainder : undefined,
+    );
+    expect(model.layout.find(({ id }) => id === "omitted")?.percent).toBe(
+      remainder === 0.1 ? 0.1 : undefined,
+    );
+  });
+  it("groups the submitted proportions without renormalizing or losing members", () => {
+    const model = groupContextDisplay([
+      { id: "empty", percent: 47.9 },
+      { id: "readMaterial", percent: 27.9 },
+      { id: "toolActivity", percent: 19.6 },
+      { id: "conversation", percent: 2.3 },
+      { id: "instructions", percent: 1.5 },
+      { id: "tools", percent: 0.8 },
+    ]);
+    expect(model.legend.map(({ id, percent }) => [id, percent])).toEqual([
+      ["empty", 47.9],
+      ["readMaterial", 27.9],
+      ["toolActivity", 19.6],
+      ["conversation", 2.3],
+      ["other", 2.3],
+    ]);
+    expect(model.legend[4].members).toEqual([
+      { id: "instructions", percent: 1.5 },
+      { id: "tools", percent: 0.8 },
+    ]);
+    expect(model.layout).toHaveLength(5);
+  });
+  it("keeps Other fifth even when larger, and ranks Free normally", () => {
     const model = groupContextDisplay(segments(Array(10).fill(10)));
     expect(model.legend.map(({ id, percent }) => [id, percent])).toEqual([
       ["instructions", 10],
       ["tools", 10],
       ["conversation", 10],
       ["toolActivity", 10],
-      ["readMaterial", 10],
-      ["other", 50],
+      ["other", 60],
     ]);
     expect(
       groupContextDisplay([

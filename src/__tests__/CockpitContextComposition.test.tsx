@@ -27,10 +27,10 @@ const weighted = (): ContextComposition => ({
       tools: 100,
       conversation: 10000,
       toolActivity: 0,
-      readMaterial: 20000,
+      readMaterial: 29900,
       injected: 0,
       summaries: 0,
-      images: 9900,
+      images: 0,
     },
   },
 });
@@ -38,15 +38,14 @@ const weighted = (): ContextComposition => ({
 describe("accessible capacity composition", () => {
   it("groups a real remainder into one matching Other tile/row and cleans mounted ranking disclosures", () => {
     const sample = weighted();
-    sample.estimate!.weights.tools = 200;
-    sample.estimate!.weights.images = 9800;
+    sample.estimate!.weights.readMaterial = 29800;
+    sample.estimate!.weights.images = 100;
     const view = render(<CockpitContextComposition sample={sample} />);
     expect(rows()).toEqual([
       "Free50.0%",
-      "Read material20.0%",
+      "Read material29.8%",
       "Instructions10.0%",
       "Conversation10.0%",
-      "attachments9.8%",
       "Other0.2%",
     ]);
     const other = document.querySelector("rect[data-category='other']")!;
@@ -57,38 +56,37 @@ describe("accessible capacity composition", () => {
     expect(row("Other").style.getPropertyValue("--context-color")).toBe(other.getAttribute("fill"));
     fireEvent.mouseEnter(other);
     expect(screen.getByRole("tooltip")).toHaveTextContent(
-      "Other · 0.2% Includes Tool definitions · 0.2%.",
+      "Other · 0.2% Includes Tool definitions · 0.1%; attachments · 0.1%.",
     );
     fireEvent.focus(row("Other"));
     const previousDescription = row("Other").getAttribute("aria-describedby")!;
     expect(screen.getByRole("tooltip").id).toBe(previousDescription);
     view.rerender(<CockpitContextComposition sample={weighted()} />);
     expect(screen.queryByRole("tooltip")).toBeNull();
-    expect(row("attachments")).toHaveTextContent("9.9%");
+    expect(screen.queryByText("Other", { selector: "dt" })).toBeNull();
     expect(document.getElementById(previousDescription)).toBeNull();
     view.rerender(<CockpitContextComposition sample={sample} />);
     expect(screen.queryByRole("tooltip")).toBeNull();
-    expect(document.querySelectorAll("dl > div")).toHaveLength(6);
+    expect(document.querySelectorAll("dl > div")).toHaveLength(5);
     const ranked = structuredClone(sample);
     ranked.estimate!.weights.tools = 30000;
     view.rerender(<CockpitContextComposition sample={ranked} />);
     expect(rows()[1]).toMatch(/^Tool definitions/);
-    expect(document.querySelectorAll("rect[data-category]")).toHaveLength(6);
+    expect(document.querySelectorAll("rect[data-category]")).toHaveLength(5);
   });
 
-  it("sorts top five including Free, keeps canonical ties and reserves omitted 0.1% area", () => {
+  it("sorts top four including Free, keeps canonical ties and reserves omitted 0.1% area", () => {
     const sample = weighted();
     const before = JSON.stringify(sample);
     render(<CockpitContextComposition sample={sample} />);
     expect(rows()).toEqual([
       "Free50.0%",
-      "Read material20.0%",
+      "Read material29.9%",
       "Instructions10.0%",
       "Conversation10.0%",
-      "attachments9.9%",
     ]);
-    expect(document.querySelectorAll("dl [tabindex='0']")).toHaveLength(5);
-    expect(document.querySelectorAll("rect[data-category]")).toHaveLength(5);
+    expect(document.querySelectorAll("dl [tabindex='0']")).toHaveLength(4);
+    expect(document.querySelectorAll("rect[data-category]")).toHaveLength(4);
     expect(document.querySelector("rect[data-category='tools']")).toBeNull();
     const area = Array.from(
       document.querySelectorAll("rect[data-category]"),
@@ -98,8 +96,8 @@ describe("accessible capacity composition", () => {
     expect(screen.queryByText("Unattributed")).not.toBeInTheDocument();
     expect(screen.queryByText("Tool activity")).not.toBeInTheDocument();
     expect(JSON.stringify(sample)).toBe(before);
-    fireEvent.focus(row("attachments"));
-    expect(screen.getByRole("tooltip")).toHaveTextContent("attachments · 9.9%");
+    fireEvent.focus(row("Conversation"));
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Conversation · 10.0%");
   });
 
   it("keeps missing attribution accessible without extra category rows and compacts unavailable samples", () => {
