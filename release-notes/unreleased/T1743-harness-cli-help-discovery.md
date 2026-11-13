@@ -137,3 +137,6 @@ release_note_required: true
 - T1743 — `pivan-harness worktree-audit` is now a read-only report (with `--json`); worktree removal is left to the app's scheduler.
   - Technical: `--commands`, `--apply`, `--safe-only`, `--legacy-only` and `--migration-plan` are removed; the legacy root is still included in the report when present.
   - Risk/Migration: none; task sessions must not delete worktrees.
+- T1743 — Guided "friction scan" task creation now tells the creator to use `pivan-harness pi-session-friction-scan` with the chosen lookback for bounded evidence.
+  - Technical: one line in the friction-scan category prompt; the scanner itself is unchanged.
+  - Risk/Migration: none.
