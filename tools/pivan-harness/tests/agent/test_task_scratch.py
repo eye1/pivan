@@ -29,9 +29,8 @@ def task(ws, identity="E0005-epic/T0001-task", status="✅ Done"):
 
 
 @pytest.fixture
-def probes(monkeypatch):
-    monkeypatch.setattr(cleanup, "live_paths", lambda: [])
-    monkeypatch.setattr(cleanup, "tracked_paths", lambda root: [])
+def probes():
+    """Legacy migration probes were retired with the cleanup flow (T1743)."""
 
 
 def test_resolution_is_id_only_and_isolated(tmp_path):
@@ -229,90 +228,6 @@ def test_root_and_task_symlink_escapes_rejected(tmp_path):
         policy.task_scratch_path(path)
 
 
-def test_exception_is_bounded_to_original_active_inode_and_expires(tmp_path, probes):
-    active = task(tmp_path, status="🟡 In progress")
-    assert policy.legacy_scratch_diagnostics(active)
-    cleanup.register_exceptions(tmp_path, cleanup.inventory(tmp_path))
-    assert policy.legacy_exception(active)
-    assert not policy.legacy_scratch_diagnostics(active)
-    newer = task(tmp_path, "E0005-epic/T0002-new", "🟡 In progress")
-    assert policy.legacy_scratch_diagnostics(newer)
-    with pytest.raises(FileExistsError):
-        cleanup.register_exceptions(tmp_path, cleanup.inventory(tmp_path))
-    (active / "tmp").rename(active / "old-tmp")
-    (active / "tmp").mkdir()
-    assert not policy.legacy_exception(active)
-    (active / "tmp").rmdir()
-    (active / "old-tmp").rename(active / "tmp")
-    (active / "checklist.md").write_text("## Status: ✅ Done\n")
-    assert not policy.legacy_exception(active)
-
-
-def test_cleanup_deletes_inactive_evidence_preserves_active_unknown_live_and_targets(tmp_path, probes, monkeypatch):
-    done = task(tmp_path)
-    cancelled = task(tmp_path, "E0005-epic/T0002-cancelled", "❌ Cancelled")
-    active = task(tmp_path, "E0005-epic/T0003-active", "🟡 In progress")
-    unknown = task(tmp_path, "E0005-epic/T0004-unknown", "unknown")
-    locked = task(tmp_path, "E0005-epic/T0005-locked")
-    (locked / ".lock").write_text("{}")
-    live = task(tmp_path, "E0005-epic/T0006-live")
-    monkeypatch.setattr(cleanup, "live_paths", lambda: [str(live / "tmp/evidence.txt")])
-    external = tmp_path / "physical-worktree"
-    external.mkdir()
-    (external / ".git").write_text("sentinel")
-    (done / "tmp/alias").symlink_to(external, target_is_directory=True)
-    before = {p: (p / "tmp/evidence.txt").read_bytes() for p in (active, unknown, locked, live)}
-    manifest = cleanup.inventory(tmp_path)
-    assert manifest["counts"]["delete"] == 2
-    assert (done / "tmp/evidence.txt").exists()  # dry run
-    result = cleanup.apply_cleanup(tmp_path, manifest)
-    assert result["counts"]["deleted"] == 2
-    assert not (done / "tmp").exists() and not (cancelled / "tmp").exists()
-    assert (external / ".git").read_text() == "sentinel"
-    for p, content in before.items():
-        assert (p / "tmp/evidence.txt").read_bytes() == content
-    assert cleanup.apply_cleanup(tmp_path, manifest)["counts"]["deleted"] == 2
-
-
-@pytest.mark.parametrize("conflict", ["tracked", "worktree", "running", "malformed"])
-def test_safety_conflicts_are_preserved(tmp_path, probes, monkeypatch, conflict):
-    path = task(tmp_path)
-    if conflict == "tracked":
-        monkeypatch.setattr(cleanup, "tracked_paths", lambda root: [str((path / "tmp/evidence.txt").relative_to(root))])
-    elif conflict == "worktree":
-        (path / "tmp/nested").mkdir()
-        (path / "tmp/nested/.git").write_text("gitdir: elsewhere")
-    elif conflict == "running":
-        (path / "kanban.json").write_text(json.dumps({"schemaVersion": 1, "currentLane": "Done", "scheduler": {"runState": "running"}}))
-    else:
-        (path / "kanban.json").write_text("broken")
-    assert cleanup.inventory(tmp_path)["counts"]["preserve"] == 1
-
-
-@pytest.mark.parametrize("change", ["state", "path", "ancestor", "permission"])
-def test_apply_rechecks_state_paths_and_reports_partial_failure(tmp_path, probes, monkeypatch, change):
-    path = task(tmp_path)
-    manifest = cleanup.inventory(tmp_path)
-    if change == "state":
-        (path / "checklist.md").write_text("## Status: 🟡 In progress\n")
-    elif change == "path":
-        (path / "tmp").rename(path / "saved")
-        (path / "tmp").mkdir()
-    elif change == "ancestor":
-        path.rename(path.with_name("T0001-saved"))
-        path.mkdir()
-        (path / "checklist.md").write_text("## Status: ✅ Done\n")
-        (path / "tmp").mkdir()
-    else:
-        def deny(*args):
-            raise PermissionError("fixture denial")
-        monkeypatch.setattr(cleanup, "remove_candidate", deny)
-    result = cleanup.apply_cleanup(tmp_path, manifest)
-    assert result["counts"]["deleted"] == 0
-    assert (path / "tmp").exists()
-    assert result["counts"]["error" if change == "permission" else "preserve"] == 1
-
-
 def embedded_context(path, ws):
     rust = (ROOT / "src-tauri/src/pi_rpc_ops.rs").read_text()
     section = rust.split("const SOURCE_CONTEXT_PYTHON:", 1)[1].split("\n);", 1)[0]
@@ -329,8 +244,6 @@ def test_embedded_shell_root_precedence_legacy_fallback_and_multi_repo_reset(tmp
     repos = [{"name": "pivan", "baseBranch": "main", "featureBranch": "task/one"}]
     (path / "kanban.json").write_text(json.dumps({"schemaVersion": 1, "repositories": repos}))
     assert "export PIVAN_SOURCE_WORKTREE=" not in embedded_context(path, tmp_path)
-    cleanup.register_exceptions(tmp_path, cleanup.inventory(tmp_path))
-    assert f"export PIVAN_SOURCE_WORKTREE='{path}/tmp/source-worktree'" in embedded_context(path, tmp_path)
     scratch = policy.task_scratch_path(path, create=True)
     (scratch / "source-worktree").mkdir()
     out = embedded_context(path, tmp_path)

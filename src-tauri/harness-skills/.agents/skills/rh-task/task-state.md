@@ -67,13 +67,7 @@ Verification checks structure only. Unchecked accepted work needs a truthful dis
 
 Apply [delivery before agent completion](SKILL.md#delivery-before-agent-completion). Record actual worker, test and provider results separately from the lifecycle judgment; keep failures, open work and monitoring visible. Never rewrite a worker to succeeded, infer merge or approval from prose, or treat pending, skipped or unavailable as green.
 
-Optional structural inspection:
-
-```bash
-pivan-harness kanban-terminal-state --soft-exit <task-path> [--pr-json <task-scratch>/pr-<number>.json]
-```
-
-`close-eligible` describes saved shape only: not approval, evidence or merge. Optional reports never grant or veto completion.
+Optional reports never grant or veto completion.
 
 ## 4. Sync generated progress
 

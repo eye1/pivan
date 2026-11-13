@@ -123,4 +123,4 @@ def legacy_scratch_diagnostics(task):
         print(f"Legacy scratch exception (pending quiescence): {legacy}")
         return []
     return [f"{legacy}: forbidden task-local scratch; use {task_scratch_path(task)}. "
-            "Run task-scratch inventory; preserve unknown/live data and register only reviewed pre-existing active exceptions."]
+            "Move any still-needed files there by hand and remove the task-local tmp/ folder."]

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Audit task-scoped source worktrees under app-owned and legacy roots.
 
-Default mode is read-only. Use --commands to print cleanup commands for worktrees
-classified as safe. Use --apply --safe-only to execute only those safe commands.
+The CLI is read-only; worktree disposal is owned by the Pivan scheduler. Each item's
+`commands` field records what removal would involve, for diagnosis only.
 """
 
 from __future__ import annotations
@@ -456,7 +456,7 @@ def audit_worktree(repo_name: str, path: Path, cwd_map: dict[str, list[str]], pr
     return audit
 
 
-def print_report(items: list[WorktreeAudit], show_commands: bool) -> None:
+def print_report(items: list[WorktreeAudit]) -> None:
     order = [
         "safe-to-remove",
         "keep-active-pr",
@@ -519,72 +519,22 @@ def print_report(items: list[WorktreeAudit], show_commands: bool) -> None:
                 )
                 print(f"    task_refs: {refs}")
             print(f"    reason: {'; '.join(item.reasons) if item.reasons else '(none)'}")
-            if show_commands and item.commands:
-                print("    commands:")
-                for cmd in item.commands:
-                    print(f"      {cmd}")
         print()
 
 
-def print_migration_plan(items: list[WorktreeAudit]) -> None:
-    print("Pivan legacy worktree migration dry run")
-    print(f"Legacy root: {LEGACY_WORKTREES_ROOT}")
-    for item in items:
-        if item.bucket == "safe-to-remove":
-            action = "REMOVE-GIT-AWARE"
-        elif item.bucket == "review-unregistered":
-            action = "BLOCK-UNREGISTERED"
-        elif item.bucket.startswith("keep"):
-            action = "BLOCK-ACTIVE"
-        elif item.bucket == "review-dirty":
-            action = "BLOCK-DIRTY"
-        else:
-            action = "REVIEW"
-        print(f"{action}: {item.path}")
-        if item.canonical_target:
-            print(f"  canonical target: {item.canonical_target}")
-        print(f"  registration: {'registered' if item.registered else 'unregistered'}")
-        print(f"  reason: {'; '.join(item.reasons) if item.reasons else '(none)'}")
-        for command in item.commands:
-            print(f"  planned command: {command}")
-    blockers = sum(1 for item in items if item.bucket != "safe-to-remove")
-    print(f"Summary: {len(items)} entries · {blockers} blockers/review · dry-run only")
-
-
-def apply_safe(items: list[WorktreeAudit]) -> int:
-    failures = 0
-    for item in items:
-        if item.bucket != "safe-to-remove":
-            continue
-        for command in item.commands:
-            print(f"$ {command}")
-            # Commands are generated with repr-quoted path args; use shell for exact printed command.
-            proc = subprocess.run(command, shell=True, cwd=str(WORKSPACE), text=True)
-            if proc.returncode != 0:
-                failures += 1
-                break
-    return 1 if failures else 0
-
-
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Audit task-scoped worktrees under the app-owned root and legacy repos/_worktrees")
-    parser.add_argument("--commands", action="store_true", help="print cleanup commands for safe-to-remove worktrees")
-    parser.add_argument("--apply", action="store_true", help="execute cleanup commands; requires --safe-only")
-    parser.add_argument("--safe-only", action="store_true", help="with --apply, only safe-to-remove worktrees are touched")
-    parser.add_argument("--json", action="store_true", help="emit JSON instead of human-readable report")
-    parser.add_argument("--legacy-only", action="store_true", help="scan only the legacy workspace root")
-    parser.add_argument("--migration-plan", action="store_true", help="print a read-only legacy migration plan")
+    parser = argparse.ArgumentParser(
+        prog="pivan-harness worktree-audit", formatter_class=argparse.RawDescriptionHelpFormatter,
+        description="Read-only report of task worktrees under the app-owned root and why each would be\n"
+                    "kept, reviewed or is safe to remove (task status, PR state, dirt, running processes).\n\n"
+                    "  pivan-harness worktree-audit [--json]\n\n"
+                    "Removes nothing: worktree disposal is scheduler-owned. For why a closed task's\n"
+                    "resources were not removed yet, see 'pivan-harness task-retention inspect'.")
+    parser.add_argument("--json", action="store_true", help="emit JSON instead of a human-readable report")
     args = parser.parse_args()
 
-    if args.apply and not args.safe_only:
-        print("--apply requires --safe-only", file=sys.stderr)
-        return 2
-    if args.apply and args.migration_plan:
-        print("--migration-plan is read-only and cannot be combined with --apply", file=sys.stderr)
-        return 2
-
     cwd_map, process_scan_error = process_cwds()
-    roots = [LEGACY_WORKTREES_ROOT] if args.legacy_only or args.migration_plan else worktree_roots()
+    roots = worktree_roots()
     items = [
         audit_worktree(repo_name, path, cwd_map, process_scan_error)
         for root in roots
@@ -593,22 +543,16 @@ def main() -> int:
 
     if args.json:
         print(json.dumps([asdict(item) for item in items], indent=2))
-    elif args.migration_plan:
-        print_migration_plan(items)
+    elif not items:
+        print("No worktrees found under " + ", ".join(rel(root) for root in roots))
     else:
-        if not items:
-            print("No worktrees found under " + ", ".join(rel(root) for root in roots))
-        else:
-            print_report(items, args.commands)
-            safe_count = sum(1 for item in items if item.bucket == "safe-to-remove")
-            review_count = sum(1 for item in items if item.bucket.startswith("review"))
-            keep_count = sum(1 for item in items if item.bucket.startswith("keep"))
-            print(f"Summary: {safe_count} safe · {keep_count} keep · {review_count} review")
-            if safe_count and not args.commands:
-                print("Run with --commands to print cleanup commands for safe worktrees.")
-
-    if args.apply:
-        return apply_safe(items)
+        print_report(items)
+        safe_count = sum(1 for item in items if item.bucket == "safe-to-remove")
+        review_count = sum(1 for item in items if item.bucket.startswith("review"))
+        keep_count = sum(1 for item in items if item.bucket.startswith("keep"))
+        print(f"Summary: {safe_count} safe · {keep_count} keep · {review_count} review")
+        if safe_count:
+            print("Safe worktrees are removed by the Pivan scheduler after the configured delay.")
     return 0
 
 

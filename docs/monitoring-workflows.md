@@ -359,8 +359,8 @@ is hosted N/A, not tests/local validation passed. Repository CI owns applicabili
 not installed workflow classifiers. Real protection/review/provider refusals bind.
 Branch green, enrollment and historical coverage waive none of these controls.
 
-Strict legacy v1/v2 controls/history stay readable and inert. `task-merge inspect`
-and genuinely authorized `revoke` retain generation/head/native-origin/CAS controls.
+Strict legacy v1/v2 controls/history stay readable and inert. The native merge-control
+operation retains generation/head/native-origin/CAS controls; the `task-merge` CLI command is retired (T1743).
 Marked/in-flight/unknown external effects require provider observation, never replay
 or a rollback claim. A confirmed merge does not authorize retrospective task-history
 rewrites; explicit current enrollment can record its finite context. Already-running

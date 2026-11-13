@@ -38,6 +38,8 @@ For Kanban state, use `pivan-harness kanban-transition <task-path>`:
 
 No transition grants Start, merge or close authority.
 
+**Stale Git index lock:** when your Git command fails because `index.lock` exists, run `pivan-harness git-index-lock inspect --checkout <exact checkout root>`. Only if it reports `eligible: true`, immediately run `recover` with its confirmation and `--confirm-remove-lock`, then retry your Git command once. Otherwise (not eligible, refused, partial) stop and report. Never `rm` a lock or kill processes.
+
 Check each command's result before depending on it. After a refusal, stop the dependent steps, keep the partial effects visible and reconcile saved state before retrying. Never retry blindly or report success after a refused prerequisite.
 
 ## Clean-code preread before implementation
@@ -65,7 +67,7 @@ Every new task, including harness improvements, is created complete and `🟡 No
 
 Persist as you go, not at session end: update checklist and trace whenever files, validation, branches or PRs, scope, risks or operator corrections change the approach.
 
-- Stay within exact roots resolved from task state, `repos.md`, `PIVAN_*` variables or `task-worktree`; ask rather than scan parent directories.
+- Stay within exact roots resolved from task state, `repos.md`, `PIVAN_*` variables or `task-source-setup` output; ask rather than scan parent directories.
 - Keep reads and output bounded (heading/symbol reads, counts first, capped rows and width, full logs in scratch). Load `bash-cli` before non-trivial shell construction or after a quoting failure.
 - Current lane, state and next action live only in `kanban.json`, written with `kanban-transition`. Checklist holds lifecycle status and work; trace may record history. A missing Kanban record is not a reason to create one.
 - Complete a phase's items before moving on. Update `tech-spec.md` before finishing a phase when the technical contract changed materially; change `plan.md` only for material approach or scope changes.

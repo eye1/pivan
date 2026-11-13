@@ -622,6 +622,14 @@ def test_cli_lookup_uses_exact_selected_workspace_and_bounded_id(tmp_path):
     assert missing.returncode == 1 and json.loads(missing.stdout)["availability"] == "unavailable"
     invalid = subprocess.run([*command, "../escape"], env=env, capture_output=True, text=True, timeout=20)
     assert invalid.returncode != 0 and not invalid.stdout
+    # Piped output stays one compact line; --pretty indents the same document.
+    assert found.stdout.count("\n") == 1
+    pretty = subprocess.run([*command, "--pretty", operation_id], env=env, capture_output=True, text=True, timeout=20)
+    assert pretty.returncode == 0 and pretty.stdout.count("\n") > 5
+    assert json.loads(pretty.stdout) == json.loads(found.stdout)
+    for args in (["--pretty"], ["--pretty", operation_id, "extra"], ["--json", operation_id]):
+        refused = subprocess.run([*command, *args], env=env, capture_output=True, text=True, timeout=20)
+        assert refused.returncode != 0 and not refused.stdout and "help git-record" in refused.stderr
 
 
 @pytest.mark.parametrize("mode", [None, 0o700, 0o755])

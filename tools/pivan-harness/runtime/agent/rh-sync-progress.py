@@ -1,15 +1,11 @@
 #!/usr/bin/env python3
 """
-# rh-sync-progress.py — propagate checklist.md changes to INDEX.md and README.md.
+Regenerate a task's INDEX.md row and its epic's README.md row from checklist.md.
 
-After checklist.md has been updated, call this once to sync the task
-row in INDEX.md and the epic row in README.md. Sources all values from checklist.md files.
-
-Usage:
-    pivan-harness sync-progress <epic-slug> <task-id>
+Run once after updating a checklist; all values come from checklist files.
 
 Example:
-    pivan-harness sync-progress E0007-repohub-gui T020
+    pivan-harness sync-progress E0007-repohub-gui T0020
 """
 
 import argparse
@@ -574,13 +570,24 @@ def _sync_progress(epic_slug: str, task_id: str) -> None:
     emit_task_advisories(task_dir, task_status)
 
 
+def resolve_epic_slug(value: str) -> str:
+    """Accept the full epic folder name, or a bare E000N ID matching exactly one folder."""
+    if not re.fullmatch(r"E[0-9]{4}", value):
+        return value
+    matches = sorted(path.name for path in (WORKSPACE / "epics").glob(value + "-*") if path.is_dir())
+    if len(matches) != 1:
+        print(f"Error: epic ID {value} matches {len(matches)} epic folders; pass the full folder name", file=sys.stderr)
+        sys.exit(1)
+    return matches[0]
+
+
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("epic_slug")
-    parser.add_argument("task_id")
+    parser = argparse.ArgumentParser(prog="pivan-harness sync-progress", description=__doc__)
+    parser.add_argument("epic_slug", help="epic folder name (E0007-repohub-gui) or its ID (E0007)")
+    parser.add_argument("task_id", help="task ID: T0020 or 20")
     parser.add_argument("--handoff-digest", help=argparse.SUPPRESS)
     args = parser.parse_args()
-    sync_progress(args.epic_slug, args.task_id, handoff_digest=args.handoff_digest)
+    sync_progress(resolve_epic_slug(args.epic_slug), args.task_id, handoff_digest=args.handoff_digest)
 
 
 if __name__ == "__main__":

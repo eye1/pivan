@@ -143,11 +143,13 @@ class TestArgumentErrors(unittest.TestCase):
         result = _run("/tmp/x.lock", "--bogus")
         self.assertEqual(result.returncode, 2)
 
-    def test_session_id_accepted(self):
-        result = _run("/tmp/test-sid.lock", "--session-id", "claude:pid:123")
-        self.assertEqual(result.returncode, 0)
-        self.assertTrue(os.path.exists("/tmp/test-sid.lock"))
-        os.unlink("/tmp/test-sid.lock")
+    def test_removed_session_options_are_usage_errors(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            lock_path = os.path.join(tmp, ".lock")
+            for option in ("--session-id", "--session-label"):
+                result = _run(lock_path, option, "x")
+                self.assertEqual(result.returncode, 2)
+                self.assertFalse(os.path.exists(lock_path))
 
 
 class TestOwnerDetection(unittest.TestCase):
@@ -228,106 +230,3 @@ class TestMissingOwnerKey(unittest.TestCase):
             with open(lock_path) as f:
                 data = json.load(f)
             self.assertIn("owner", data)
-
-
-class TestSessionLabelArg(unittest.TestCase):
-    def test_label_accepted(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            lock_path = os.path.join(tmp, ".lock")
-            result = _run(lock_path, "--session-id", "s1", "--session-label", "my-label")
-            self.assertEqual(result.returncode, 0)
-
-
-# ============================================================================
-# Unit tests for internal helpers (imported module)
-# ============================================================================
-
-spec = importlib.util.spec_from_file_location("rh_lock", SCRIPT)
-lock_mod = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(lock_mod)
-
-_find_workspace_root = lock_mod._find_workspace_root
-_derive_task_path = lock_mod._derive_task_path
-_detect_session_id = lock_mod._detect_session_id
-
-
-class TestFindWorkspaceRoot(unittest.TestCase):
-    def test_finds_workspace_with_agents_md(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            ws = os.path.join(tmp, "ws")
-            os.makedirs(os.path.join(ws, "epics"))
-            with open(os.path.join(ws, "AGENTS.md"), "w") as f:
-                f.write("# test")
-            lock = os.path.join(ws, "epics", "E0001", "T0001", ".lock")
-            os.makedirs(os.path.dirname(lock))
-            result = _find_workspace_root(lock)
-            self.assertEqual(result, ws)
-
-    def test_legacy_claude_md_without_agents_md_is_not_a_workspace_root(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            ws = os.path.join(tmp, "ws")
-            os.makedirs(os.path.join(ws, "epics"))
-            with open(os.path.join(ws, "CLAUDE.md"), "w") as f:
-                f.write("# legacy")
-            lock = os.path.join(ws, "epics", "E0001", "T0001", ".lock")
-            os.makedirs(os.path.dirname(lock))
-            result = _find_workspace_root(lock)
-            self.assertIsNone(result)
-
-    def test_no_context_file_returns_none(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            os.makedirs(os.path.join(tmp, "epics"))
-            lock = os.path.join(tmp, "epics", "E0001", "T0001", ".lock")
-            os.makedirs(os.path.dirname(lock))
-            result = _find_workspace_root(lock)
-            self.assertIsNone(result)
-
-    def test_no_epics_dir_returns_none(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            with open(os.path.join(tmp, "AGENTS.md"), "w") as f:
-                f.write("# test")
-            lock = os.path.join(tmp, "some", "nested", ".lock")
-            os.makedirs(os.path.dirname(lock))
-            result = _find_workspace_root(lock)
-            self.assertIsNone(result)
-
-
-class TestDeriveTaskPathInternal(unittest.TestCase):
-    def test_from_lock(self):
-        result = _derive_task_path("/ws/epics/E0007/T0024/.lock", "/ws")
-        self.assertEqual(result, "/ws/epics/E0007/T0024")
-
-    def test_too_shallow_returns_none(self):
-        result = _derive_task_path("/ws/epics/E0007/.lock", "/ws")
-        self.assertIsNone(result)
-
-    def test_outside_epics_returns_none(self):
-        result = _derive_task_path("/ws/repos/x/.lock", "/ws")
-        self.assertIsNone(result)
-
-
-class TestDetectSessionID(unittest.TestCase):
-    def test_claude_directory_does_not_create_gui_session_identity(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            os.makedirs(os.path.join(tmp, ".claude"))
-            sid = _detect_session_id(tmp)
-            self.assertIn("local:pid:", sid)
-            self.assertNotIn("claude", sid)
-
-    def test_pi_workspace(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            os.makedirs(os.path.join(tmp, ".pi", "extensions"))
-            sid = _detect_session_id(tmp)
-            # Either pi:pid: if no sessions, or a session file path
-            self.assertTrue(sid.startswith("pi:pid:") or "/.pi/sessions/" in sid)
-
-    def test_no_harness_fallback(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            sid = _detect_session_id(tmp)
-            self.assertIn("pid:", sid)
-            self.assertNotIn("claude", sid)
-            self.assertNotIn("/.pi/", sid)
-
-
-if __name__ == "__main__":
-    unittest.main()

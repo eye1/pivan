@@ -59,8 +59,8 @@ describe("dispatcher prompt structure and routing", () => {
     expect(prompt).toContain(`pivan-harness task-source-setup ${task.path}`);
     expect(prompt).toContain(`--task ${task.path}`);
     expect(prompt).toContain("pivan-harness kanban-transition <task-path> --phase");
-    expect(prompt).toContain("pivan-harness pr-smoke-assets --source-worktree");
-    expect(prompt).toContain("pivan-harness kanban-terminal-state --soft-exit");
+    expect(prompt).toContain("pivan-harness smoke-evidence --source-worktree");
+    expect(prompt).not.toContain("kanban-terminal-state");
     expect(prompt).toContain("## Pivan task");
     for (const [key, label] of [
       ["qaManualSmoke", "QA manual smoke gate:"],

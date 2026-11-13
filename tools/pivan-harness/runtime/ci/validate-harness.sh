@@ -11,7 +11,8 @@ Validate INDEX summaries, Kanban records and core workspace consistency.
 
 Options:
   -h, --help                   Show this help without validation or writes.
-  --scope <epic-or-task-dir> [...]  Scope INDEX/Kanban audits (repeatable).
+  --scope <epic-or-task> [...]  Scope INDEX/Kanban audits (repeatable): E0005,
+                               E0005-pivan, epics/... or an absolute epic/task path.
   --repair-generated-progress  Repair derived summaries, then validate strictly.
   --local-check-noise-policy   Apply local-check warning policy to Kanban validation.
 
@@ -30,7 +31,6 @@ RUNTIME_ROOT="${PIVAN_HARNESS_RUNTIME_ROOT:-$ROOT/scripts}"
 cd "$ROOT"
 
 AUDIT_SCOPE=()
-VALIDATE_ARGS=()
 SCOPE_MODE=0
 REPAIR_GENERATED_PROGRESS=0
 REPAIRED_GENERATED_PROGRESS=0
@@ -93,19 +93,25 @@ while [ "$#" -gt 0 ]; do
       AUDIT_SCOPE+=("${1#--scope=}")
       shift
       ;;
-    --)
-      shift
-      while [ "$#" -gt 0 ]; do
-        VALIDATE_ARGS+=("$1")
-        shift
-      done
-      ;;
     *)
-      VALIDATE_ARGS+=("$1")
-      shift
+      echo "pivan-harness validate-harness: unknown argument: $1 (see --help)" >&2
+      exit 2
       ;;
   esac
 done
+
+# Resolve explicit --scope values once so the INDEX and Kanban audits see the same set.
+if [ "$SCOPE_MODE" -eq 1 ] && [ ${#AUDIT_SCOPE[@]} -gt 0 ]; then
+  resolved_scope=$(python3 "$RUNTIME_ROOT/ci/resolve_scope.py" "$ROOT" "${AUDIT_SCOPE[@]}") || exit 2
+  AUDIT_SCOPE=()
+  while IFS= read -r value; do
+    if [ -n "$value" ]; then
+      AUDIT_SCOPE+=("$value")
+    fi
+  done <<SCOPES
+$resolved_scope
+SCOPES
+fi
 
 if [ "$SCOPE_MODE" -eq 0 ] && [ -n "${CHANGED_EPICS:-}" ]; then
   SCOPE_MODE=1
@@ -320,11 +326,7 @@ else
   python3 "$RUNTIME_ROOT/agent/rh-kanban-json-validate.py" "${KANBAN_VALIDATE_ARGS[@]}"
 fi
 
-if [ ${#VALIDATE_ARGS[@]} -gt 0 ]; then
-  python3 "$RUNTIME_ROOT/agent/rh-validate-harness.py" "${VALIDATE_ARGS[@]}"
-else
-  python3 "$RUNTIME_ROOT/agent/rh-validate-harness.py"
-fi
+python3 "$RUNTIME_ROOT/agent/rh-validate-harness.py"
 
 if [ "$REPAIRED_GENERATED_PROGRESS" -eq 1 ]; then
   echo "✅ generated progress repair completed; strict harness validation passed"

@@ -114,7 +114,7 @@ def complete(task):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(prog="pivan-harness task-successor", description=__doc__)
     parser.add_argument("successor", type=Path)
     args = parser.parse_args()
     try:

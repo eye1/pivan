@@ -570,7 +570,7 @@ describe("kanbanScheduler", () => {
       expect(rendered).toContain("Task-specific forbidden actions: merge, deploy.");
       expect(rendered).not.toMatch(/{{|}}/);
       expect(rendered).toContain(
-        'pivan-harness pr-smoke-assets --source-worktree "$PIVAN_SOURCE_WORKTREE"',
+        'pivan-harness smoke-evidence --source-worktree "$PIVAN_SOURCE_WORKTREE"',
       );
       expect(rendered).toContain('--task-path "$PIVAN_TASK_PATH"');
       expect(rendered).toContain('--analysis "<actual visual inspection result>"');

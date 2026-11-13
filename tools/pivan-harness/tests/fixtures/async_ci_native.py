@@ -138,6 +138,10 @@ def main():
         sys.path.insert(0, str(HARNESS))
         import cli
         import managed_tools
+        # The public command is retired (T1743); fixtures still drive the internal
+        # registration script through the real dispatcher/admission path.
+        cli.COMMANDS.setdefault("kanban-remote-ci", "agent/rh-kanban-remote-ci.py")
+        cli.COMMANDS.setdefault("kanban-terminal-state", "agent/rh-kanban-terminal-state.py")
         original = managed_tools.write_adapters
         os.environ['PIVAN_FIXTURE_GH'] = str(Path.cwd() / '.test-bin/gh')
         if mode == "--provider-cli":

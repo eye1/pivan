@@ -19,7 +19,6 @@ Legacy Progress fields are tolerated but ignored. Readers/verification do not wr
 sync regenerates summaries without modifying checklists, creation omits the field,
 and finalization changes authorized status without writing a percentage.
 
-Do not remove live metadata while old installed readers/writers are active. Obtain
-explicit installation approval, verify compatible app/helper behavior on disposable
-fixtures, then review and apply the [bounded migration](checklist-progress-migration.md).
-Preserve historical prose and independently authored contracts.
+The one-time workspace migration that removed live Progress metadata (T1037) is
+complete; its tooling was retired in T1743. Remaining legacy fields in historical
+checklists are left as-is.

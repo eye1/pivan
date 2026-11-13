@@ -52,7 +52,7 @@ def test_unregistered_empty_directory_never_inherits_parent_git_state(tmp_path: 
     env["PIVAN_WORKTREE_ROOT"] = str(tmp_path / "canonical")
 
     result = subprocess.run(
-        [sys.executable, str(SCRIPT), "--legacy-only", "--json"],
+        [sys.executable, str(SCRIPT), "--json"],
         env=env,
         text=True,
         stdout=subprocess.PIPE,
@@ -104,7 +104,7 @@ def test_external_canonical_repository_is_registered_and_cleanup_is_qualified(tm
         }
     )
     result = subprocess.run(
-        [sys.executable, str(SCRIPT), "--commands", "--json"],
+        [sys.executable, str(SCRIPT), "--json"],
         env=env,
         text=True,
         stdout=subprocess.PIPE,
@@ -125,24 +125,11 @@ def test_external_canonical_repository_is_registered_and_cleanup_is_qualified(tm
     )
 
 
-def test_migration_plan_is_read_only_and_reports_unregistered_blocker(tmp_path: Path):
+def test_removal_options_are_gone_and_nothing_is_removed(tmp_path: Path):
     workspace = tmp_path / "workspace"
     init_workspace(workspace)
-    residual = workspace / "repos/_worktrees/pivan-workspace/task"
-    residual.mkdir(parents=True)
-    env = os.environ.copy()
-    env["PIVAN_WORKSPACE_ROOT"] = str(workspace)
-    env["PIVAN_WORKTREE_ROOT"] = str(tmp_path / "canonical")
-
-    result = subprocess.run(
-        [sys.executable, str(SCRIPT), "--migration-plan"],
-        env=env,
-        text=True,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        check=False,
-    )
-
-    assert result.returncode == 0, result.stderr
-    assert "BLOCK-UNREGISTERED" in result.stdout
-    assert residual.is_dir()
+    env = dict(os.environ, PIVAN_WORKSPACE_ROOT=str(workspace), PIVAN_WORKTREE_ROOT=str(tmp_path / "canonical"))
+    for option in ("--apply", "--commands", "--safe-only", "--migration-plan", "--legacy-only"):
+        result = subprocess.run([sys.executable, str(SCRIPT), option], env=env, text=True,
+                                capture_output=True, check=False)
+        assert result.returncode == 2 and "unrecognized arguments" in result.stderr, option

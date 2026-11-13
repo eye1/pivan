@@ -364,7 +364,7 @@ def validate() -> list[str]:
 
 def main() -> None:
     if any(arg in {"-h", "--help"} for arg in sys.argv[1:]):
-        print("""Usage: pivan-harness validate-harness-core
+        print("""Usage: rh-validate-harness.py (internal core stage of pivan-harness validate-harness)
 
 Validate core harness Markdown and task consistency across the full workspace.
 

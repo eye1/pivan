@@ -759,13 +759,19 @@ def validate_creation_configuration(task_dir: Path) -> str:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(
+        prog="pivan-harness kanban-json-validate", formatter_class=argparse.RawDescriptionHelpFormatter,
+        description="Read-only kanban.json validation. Main use: check a newly created task's Kanban\n"
+                    "configuration before handoff:\n\n"
+                    "  pivan-harness kanban-json-validate \"<absolute-new-task-path>\" --creation-ready\n\n"
+                    "For workspace validation use 'pivan-harness validate-harness [--scope ...]', which runs\n"
+                    "this check together with the INDEX and core checks. Never writes; exit 1 on failures.")
     parser.add_argument(
         "--local-check-noise-policy",
         action="store_true",
         help="demote only bounded active-task local Check noise while preserving strict terminal validation",
     )
-    parser.add_argument("root", type=Path)
+    parser.add_argument("root", type=Path, help="task directory (with --creation-ready), or workspace/task/kanban.json to validate")
     parser.add_argument(
         "--creation-ready",
         action="store_true",

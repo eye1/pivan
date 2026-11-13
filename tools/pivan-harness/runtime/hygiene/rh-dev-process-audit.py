@@ -1,11 +1,9 @@
 #!/usr/bin/env python3
 """Audit task-scoped localhost dev-server process trees.
 
-Default mode is read-only. The audit groups localhost dev-server wrappers and
-children, classifies ownership conservatively, and prints review/cleanup
-suggestions. Use --commands to print TERM/KILL process-group commands only
-for groups classified as safe stale task processes. Use --apply --safe-only to
-terminate only those groups after the same conservative classification.
+The CLI is read-only: it groups localhost dev-server wrappers and children and
+classifies ownership conservatively. The app's automatic cleanup reuses
+build_audit/apply_safe_only to stop only safe stale task process groups.
 """
 
 from __future__ import annotations
@@ -582,26 +580,6 @@ def apply_safe_only(
     )
 
 
-def print_apply_summary(result: ApplyResult) -> None:
-    print("Apply summary:")
-    if result.stopped_groups:
-        for group in result.stopped_groups:
-            rss_mb = group.total_rss_kb / 1024
-            signals = ", ".join(group.signals_sent) if group.signals_sent else "none"
-            remaining = f"; remaining PIDs: {', '.join(str(pid) for pid in group.remaining_pids)}" if group.remaining_pids else ""
-            print(f"  stopped PGID {group.pgid} · RSS {rss_mb:.1f} MB · signals: {signals}{remaining}")
-    else:
-        print("  stopped: none")
-    if result.skipped_groups:
-        counts: dict[str, int] = {}
-        for group in result.skipped_groups:
-            counts[group.bucket] = counts.get(group.bucket, 0) + 1
-        print("  skipped: " + " · ".join(f"{count} {bucket}" for bucket, count in sorted(counts.items())))
-    if result.errors:
-        print("  errors: " + "; ".join(result.errors))
-    print(f"  reclaimed RSS estimate: {result.reclaimed_rss_kb / 1024:.1f} MB")
-
-
 def attach_process_metadata(processes: list[ProcessInfo], cwd_by_pid: dict[int, str], listeners_by_pid: dict[int, list[str]]) -> list[ProcessInfo]:
     for proc in processes:
         proc.cwd = cwd_by_pid.get(proc.pid)
@@ -620,7 +598,7 @@ def build_audit() -> tuple[list[ProcessGroupAudit], list[str]]:
     return audit_groups(processes, errors), errors
 
 
-def print_report(groups: list[ProcessGroupAudit], show_commands: bool, errors: list[str]) -> None:
+def print_report(groups: list[ProcessGroupAudit], errors: list[str]) -> None:
     if errors:
         print(f"Scan warnings: {'; '.join(errors)}")
     if not groups:
@@ -663,43 +641,29 @@ def print_report(groups: list[ProcessGroupAudit], show_commands: bool, errors: l
             if len(group.processes) > 8:
                 print(f"    ... {len(group.processes) - 8} more process(es)")
             print(f"    reason: {'; '.join(group.reasons)}")
-            if show_commands and group.commands:
-                print("    commands:")
-                for command in group.commands:
-                    print(f"      {command}")
         print()
     counts = {bucket: sum(1 for group in groups if group.bucket == bucket) for bucket in order}
     print("Summary: " + " · ".join(f"{counts[bucket]} {bucket}" for bucket in order if counts[bucket]))
-    if any(group.bucket == "safe-stale-task-process" and group.commands for group in groups) and not show_commands:
-        print("Run with --commands to print process-group stop commands for safe stale task processes.")
+    if any(group.bucket == "safe-stale-task-process" for group in groups):
+        print("Safe stale task processes are stopped automatically by the Pivan app's cleanup.")
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Audit task-scoped localhost dev-server process trees")
-    parser.add_argument("--commands", action="store_true", help="print kill commands only for safe stale task process groups")
+    parser = argparse.ArgumentParser(
+        prog="pivan-harness dev-process-audit", formatter_class=argparse.RawDescriptionHelpFormatter,
+        description="Read-only report of local dev-server process trees (node/vite/tauri/...) and why each is\n"
+                    "kept or considered stale (closed task, active task/PR, user-owned, needs review).\n\n"
+                    "  pivan-harness dev-process-audit [--json]\n\n"
+                    "Stops nothing. Safe stale task processes are terminated automatically by the Pivan app;\n"
+                    "never kill processes from a task session.")
     parser.add_argument("--json", action="store_true", help="emit JSON instead of a human-readable report")
-    parser.add_argument("--apply", action="store_true", help="terminate process groups that pass the selected safety mode")
-    parser.add_argument("--safe-only", action="store_true", help="with --apply, terminate only safe-stale-task-process groups")
-    parser.add_argument("--term-timeout", type=float, default=2.0, help="seconds to wait after TERM before KILL fallback")
     args = parser.parse_args()
-
-    if args.safe_only and not args.apply:
-        parser.error("--safe-only requires --apply")
-    if args.apply and not args.safe_only:
-        parser.error("--apply currently requires --safe-only")
-
     groups, errors = build_audit()
-    apply_result = apply_safe_only(groups, term_timeout=args.term_timeout) if args.apply else None
     if args.json:
-        payload: dict[str, Any] = {"errors": errors, "groups": [asdict(group) for group in groups]}
-        if apply_result:
-            payload["apply"] = asdict(apply_result)
-        print(json.dumps(payload, indent=2))
+        print(json.dumps({"errors": errors, "groups": [asdict(group) for group in groups]}, indent=2))
     else:
-        print_report(groups, args.commands, errors)
-        if apply_result:
-            print_apply_summary(apply_result)
-    return 1 if apply_result and apply_result.errors else 0
+        print_report(groups, errors)
+    return 0
 
 
 if __name__ == "__main__":

@@ -309,3 +309,9 @@ def test_unsupported_platform_fails_closed(fixture, monkeypatch):
     result = recovery.inspect(tools.select("git")["path"], str(repo), env)
     assert result["disposition"] == "refused" and lock.exists()
     assert result["reason"] == "platform-holder-inspection-unsupported"
+
+
+def test_piped_output_stays_one_json_line(fixture):
+    repo, env, _ = fixture
+    result, payload = dispatch(repo, env, "inspect")
+    assert result.stdout.count(b"\n") == 1 and payload["disposition"] in {"present", "refused"}

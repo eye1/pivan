@@ -430,7 +430,7 @@ def create_and_publish(args: argparse.Namespace) -> dict[str, Any]:
 
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(
+    parser = argparse.ArgumentParser(prog="pivan-harness create-epic",
         description="Create, validate, commit, and push a canonical Pivan epic to origin/main"
     )
     parser.add_argument("slug", help="New epic slug without E-number prefix; lowercase kebab-case")

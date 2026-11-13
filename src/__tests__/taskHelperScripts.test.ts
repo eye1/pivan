@@ -5,7 +5,6 @@ import {
   readdirSync,
   readFileSync,
   statSync,
-  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -70,7 +69,8 @@ function commitFixtureFile(
 function worktreeCleanupFixture(prefix: string) {
   const harnessRoot = tempHarness(prefix);
   const primaryRepo = resolve(harnessRoot, "repos/pivan");
-  const worktreeRoot = resolve(harnessRoot, "repos/_worktrees/pivan");
+  const appRoot = resolve(harnessRoot, "app-worktrees");
+  const worktreeRoot = resolve(appRoot, "pivan");
   const registered = resolve(worktreeRoot, "e0007-t0001-active-worktree");
   const stale = resolve(worktreeRoot, "e0007-t0002-stale-leftover");
   const preservedGit = resolve(worktreeRoot, "e0007-t0003-preserve-git-dir");
@@ -82,7 +82,7 @@ function worktreeCleanupFixture(prefix: string) {
   mkdirSync(resolve(stale, ".vite"), { recursive: true });
   mkdirSync(preservedGit, { recursive: true });
   writeFileSync(resolve(preservedGit, ".git"), "gitdir: /tmp/not-a-real-worktree\n");
-  return { harnessRoot, primaryRepo, worktreeRoot, registered, stale, preservedGit };
+  return { harnessRoot, primaryRepo, appRoot, worktreeRoot, registered, stale, preservedGit };
 }
 
 describe("Pivan task helper scripts", () => {
@@ -370,7 +370,7 @@ describe("Pivan task helper scripts", () => {
   });
 
   it("lists stale leftover worktree directories without deleting preserved worktrees", () => {
-    const { harnessRoot, primaryRepo, worktreeRoot, registered, stale, preservedGit } =
+    const { harnessRoot, primaryRepo, appRoot, registered, stale, preservedGit } =
       worktreeCleanupFixture("pivan-leftover-list-");
 
     const result = spawnSync(
@@ -382,8 +382,8 @@ describe("Pivan task helper scripts", () => {
         harnessRoot,
         "--repo-path",
         primaryRepo,
-        "--worktree-root",
-        worktreeRoot,
+        "--root",
+        appRoot,
       ],
       { encoding: "utf8" },
     );
@@ -396,64 +396,6 @@ describe("Pivan task helper scripts", () => {
     expect(existsSync(registered)).toBe(true);
     expect(existsSync(stale)).toBe(true);
     expect(existsSync(preservedGit)).toBe(true);
-  });
-
-  it("deletes only eligible stale leftover worktree directories", () => {
-    const { harnessRoot, primaryRepo, worktreeRoot, registered, stale, preservedGit } =
-      worktreeCleanupFixture("pivan-leftover-delete-");
-
-    const result = spawnSync(
-      "bash",
-      [
-        worktreeScript,
-        "--delete-leftovers",
-        "--harness-root",
-        harnessRoot,
-        "--repo-path",
-        primaryRepo,
-        "--worktree-root",
-        worktreeRoot,
-      ],
-      { encoding: "utf8" },
-    );
-
-    expect(result.status).toBe(0);
-    expect(result.stdout).toContain("DELETE leftover: e0007-t0002-stale-leftover");
-    expect(result.stdout).toContain("SUMMARY preserved=2 leftovers=1 deleted=1 skipped=0");
-    expect(existsSync(registered)).toBe(true);
-    expect(existsSync(stale)).toBe(false);
-    expect(existsSync(preservedGit)).toBe(true);
-  });
-
-  it("refuses leftover deletion when an ambiguous child is present", () => {
-    const { harnessRoot, primaryRepo, worktreeRoot, stale } = worktreeCleanupFixture(
-      "pivan-leftover-ambiguous-",
-    );
-    const outsideTarget = resolve(harnessRoot, "outside-target");
-    mkdirSync(outsideTarget, { recursive: true });
-    symlinkSync(outsideTarget, resolve(worktreeRoot, "e0007-t0004-ambiguous-symlink"));
-
-    const result = spawnSync(
-      "bash",
-      [
-        worktreeScript,
-        "--delete-leftovers",
-        "--harness-root",
-        harnessRoot,
-        "--repo-path",
-        primaryRepo,
-        "--worktree-root",
-        worktreeRoot,
-      ],
-      { encoding: "utf8" },
-    );
-
-    expect(result.status).not.toBe(0);
-    expect(result.stdout).toContain("SKIP ambiguous-symlink: e0007-t0004-ambiguous-symlink");
-    expect(result.stderr).toContain(
-      "ambiguous worktree-root children were found; refusing deletion",
-    );
-    expect(existsSync(stale)).toBe(true);
   });
 
   it("dry-runs PR asset retention without deleting expired assets", () => {

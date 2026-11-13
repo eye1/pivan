@@ -18,7 +18,6 @@ WORKFLOW = ROOT / ".github" / "workflows" / "ci.yaml"
 NIGHTLY_WORKFLOW = ROOT / ".github" / "workflows" / "nightly-macos-validation.yaml"
 LOCAL_FULL_CI = ROOT / "scripts" / "local-full-ci.sh"
 LOCAL_APPLICABILITY = ROOT / "scripts" / "local_full_ci_applicability.py"
-SCAN_SCRIPT = HARNESS_ROOT / "runtime" / "ci" / "scan-open-kanban.sh"
 
 
 def load_applicability_module():
@@ -459,8 +458,8 @@ def test_owned_script_tests_stay_enrolled_in_selected_domains():
         "test_explicit_root_overrides_environment",
         "test_unrelated_untracked_primary_is_preserved_and_not_inherited",
         "test_tracked_primary_is_refused_without_allocating",
-        "test_list_leftovers_preserves_everything", "test_delete_only_eligible_leftovers",
-        "test_ambiguous_child_refuses_all_deletion", "test_wrapper_helper_boundary_and_argument_forwarding",
+        "test_list_leftovers_preserves_everything", "test_delete_leftovers_option_is_removed",
+        "test_wrapper_helper_boundary_and_argument_forwarding",
     ):
         assert name in collected.stdout
 
@@ -677,12 +676,3 @@ def test_nightly_macos_validation_contract():
     assert "steps.gate.outputs.should_run" not in macos_job
     assert "id: gate" not in macos_job
     assert "gh run list" not in macos_job
-
-
-def test_open_kanban_scan_script_declares_manual_operational_role():
-    text = SCAN_SCRIPT.read_text()
-
-    assert "Manual/report operational-health scanner" in text
-    assert "Required Harness Guardrails intentionally does not invoke this helper" in text
-    assert "rh-kanban-terminal-state.py" in text
-    assert "--scan-open" in text

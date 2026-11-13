@@ -156,7 +156,7 @@ Do not maintain an exhaustive per-file Kanban inventory in this guide; it drifts
 - Board/scheduler/serialization projections: `src/features/kanban/model/` and `prompts/`.
 - Orchestration: `src/features/kanban/application/`, composed by `state/kanbanThunks.ts`; native-driven reconciliation lives in `events/`.
 - Parsed task metadata: `src-tauri/crates/pivan-domain/src/task/metadata.rs`; read orchestration in `pivan-application/src/workspace/metadata.rs`. See [backend wiring and contracts](backend-architecture.md#task-metadata-and-workspace-scanning-t0978).
-- Workspace helper used by task runs: `pivan-harness kanban-transition`; canonical implementation `tools/pivan-harness/runtime/agent/kanban_transition.py` (source script remains a compatibility wrapper). Local-only smoke evidence uses the compatibility command `pivan-harness pr-smoke-assets --source-worktree <absolute-Git-root>` with full task path and actual visual analysis; see [CLI helper contract](pivan-harness-cli.md#gui-prompt-helper-commands).
+- Workspace helper used by task runs: `pivan-harness kanban-transition`; canonical implementation `tools/pivan-harness/runtime/agent/kanban_transition.py` (source script remains a compatibility wrapper). Local-only smoke evidence uses `pivan-harness smoke-evidence --source-worktree <absolute-Git-root>` with full task path and actual visual analysis; see [CLI helper contract](pivan-harness-cli.md#gui-prompt-helper-commands).
 
 Cockpit feature contracts and evidence live in [Cockpit projections](cockpit-projections.md):
 `features/cockpit/application/` owns artifact reads/activation, `domain/` owns pure

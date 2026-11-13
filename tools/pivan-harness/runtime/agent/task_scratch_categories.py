@@ -209,13 +209,6 @@ def _allocate(selected, category):
         return target
 
 
-def preserve(task, workspace=None):
-    """Retired compatibility entry point: refusal has no filesystem effects."""
-    raise ValueError("whole-allocation recovery holds are retired; explicitly preserve necessary "
-                     "failure/reproduction data in evidence with its purpose before closure; "
-                     "no data was preserved by this call")
-
-
 @contextmanager
 def pinned_root(selected):
     descriptors = []

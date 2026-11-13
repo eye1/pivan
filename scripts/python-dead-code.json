@@ -90,14 +90,6 @@
       "reason": "empty_metadata helper has no production caller; existing metadata-construction debt is not a supported bootstrap path."
     },
     {
-      "fingerprint": "0b618566722ef0ad1b657cac1842bfb830fbdb6ea3e9941fa1692cbd22e9bf15",
-      "kind": "attribute",
-      "path": "tools/pivan-harness/runtime/agent/rh-calc-proposal-cost.py",
-      "symbol": "prec",
-      "disposition": "dynamic",
-      "reason": "decimal.getcontext().prec is consumed by Decimal arithmetic, not an in-repository attribute read."
-    },
-    {
       "fingerprint": "dc07857b420c17e42c6a5dae7ae1083831444a6d77750bcb2eeee2485b1cf90b",
       "kind": "variable",
       "path": "tools/pivan-harness/runtime/agent/rh-create-epic.py",
@@ -184,46 +176,6 @@
       "symbol": "PrState.merge_oid",
       "disposition": "debt",
       "reason": "PrState field is populated from provider DTO but not read by the current structural inspector; reviewed existing DTO debt."
-    },
-    {
-      "fingerprint": "527013d04a6e6411d13eeb07041c5d909d6253777bfe509993d604e914c1f1ad",
-      "kind": "variable",
-      "path": "tools/pivan-harness/runtime/agent/rh-lock.py",
-      "symbol": "main.session_label",
-      "disposition": "debt",
-      "reason": "Legacy session-label storage or session/workspace discovery helper has no production read/caller after native session ownership; retained existing debt."
-    },
-    {
-      "fingerprint": "cae9cf5eaed01983eaca06f748762bfd2cd2292e33923889f4a27b95bb995297",
-      "kind": "variable",
-      "path": "tools/pivan-harness/runtime/agent/rh-lock.py",
-      "symbol": "main.session_label",
-      "disposition": "debt",
-      "reason": "Legacy session-label storage or session/workspace discovery helper has no production read/caller after native session ownership; retained existing debt."
-    },
-    {
-      "fingerprint": "713d5b86c732cff15be224da1601c35ec33d6cf917fdd04b77459d90bd79d37a",
-      "kind": "function",
-      "path": "tools/pivan-harness/runtime/agent/rh-lock.py",
-      "symbol": "_find_workspace_root",
-      "disposition": "debt",
-      "reason": "Legacy session-label storage or session/workspace discovery helper has no production read/caller after native session ownership; retained existing debt."
-    },
-    {
-      "fingerprint": "9a4f3794d1896ca5467898ffaf369ee3c924c31f61766576780de1d9d3a723a1",
-      "kind": "function",
-      "path": "tools/pivan-harness/runtime/agent/rh-lock.py",
-      "symbol": "_derive_task_path",
-      "disposition": "debt",
-      "reason": "Legacy session-label storage or session/workspace discovery helper has no production read/caller after native session ownership; retained existing debt."
-    },
-    {
-      "fingerprint": "89321a44fb596795039ffbce541efad96fb370d352766e2812bff60e25d99fd9",
-      "kind": "function",
-      "path": "tools/pivan-harness/runtime/agent/rh-lock.py",
-      "symbol": "_detect_session_id",
-      "disposition": "debt",
-      "reason": "Legacy session-label storage or session/workspace discovery helper has no production read/caller after native session ownership; retained existing debt."
     },
     {
       "fingerprint": "ebc5418aa2e2b1598f42819438ea6d2860169f26d5d629c02c052f1e83676a36",
@@ -442,14 +394,6 @@
       "reason": "ctypes foreign function declaration consumed internally by ctypes on invocation; sets ABI argument/return types for safe native calls."
     },
     {
-      "fingerprint": "8d937c1f06c88c94acb080ab863da3f503051c591673dff0a1ca94e28ee75b79",
-      "kind": "variable",
-      "path": "tools/pivan-harness/runtime/agent/terminal_readiness.py",
-      "symbol": "CONSUMERS",
-      "disposition": "debt",
-      "reason": "CONSUMERS constant has no production read under attributed lifecycle; retained existing selector debt."
-    },
-    {
       "fingerprint": "467dc7428a1d98f1a7cde8c2c0d853e471dc61a092c24de87e21b2f882a13bd6",
       "kind": "variable",
       "path": "tools/pivan-harness/runtime/hygiene/rh-dev-process-audit.py",
@@ -464,6 +408,30 @@
       "symbol": "ProcessInfo.pcpu",
       "disposition": "dynamic",
       "reason": "Process records are nested in group JSON via dataclasses.asdict in main; retain CPU evidence."
+    },
+    {
+      "fingerprint": "6e60e7016c8ca9f58c18da6869a88066f97d197d5a343aea861ee3735123ed62",
+      "kind": "variable",
+      "path": "tools/pivan-harness/runtime/hygiene/rh-dev-process-audit.py",
+      "symbol": "ApplyResult.stopped_groups",
+      "disposition": "dynamic",
+      "reason": "Returned to the app via dataclasses.asdict in app_interface processes.cleanup-safe; the CLI is read-only since T1743."
+    },
+    {
+      "fingerprint": "7b2698094d0e6ecbdb77bac44950e0c8e212788e5dafd5b8a5b17d332cc62ea8",
+      "kind": "variable",
+      "path": "tools/pivan-harness/runtime/hygiene/rh-dev-process-audit.py",
+      "symbol": "ApplyResult.skipped_groups",
+      "disposition": "dynamic",
+      "reason": "Returned to the app via dataclasses.asdict in app_interface processes.cleanup-safe; the CLI is read-only since T1743."
+    },
+    {
+      "fingerprint": "16923f9e4e5fe38882a41517d3bde729c3c2e72ab704719322bc41739a4d2778",
+      "kind": "variable",
+      "path": "tools/pivan-harness/runtime/hygiene/rh-dev-process-audit.py",
+      "symbol": "ApplyResult.reclaimed_rss_kb",
+      "disposition": "dynamic",
+      "reason": "Returned to the app via dataclasses.asdict in app_interface processes.cleanup-safe; the CLI is read-only since T1743."
     }
   ]
 }

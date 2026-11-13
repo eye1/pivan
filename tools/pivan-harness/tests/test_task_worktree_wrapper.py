@@ -97,6 +97,19 @@ def test_allocation_creates_markers_before_worktree_content(fixture):
         assert marker.stat().st_mtime_ns <= (worktree / "README.md").stat().st_mtime_ns
 
 
+def fixture_cli(workspace):
+    """Copy the package and register the internal helper as a named command (test only)."""
+    import shutil
+    package = workspace.parent / "fixture harness package"
+    if not package.exists():
+        shutil.copytree(ROOT / "tools/pivan-harness", package,
+                        ignore=shutil.ignore_patterns("tests", "__pycache__", ".pytest_cache"))
+        cli = package / "cli.py"
+        cli.write_text(cli.read_text().replace(
+            "COMMANDS = {\n", "COMMANDS = {\n    'fixture-task-worktree': 'agent/rh-task-worktree.sh',\n", 1))
+    return package / "cli.py"
+
+
 def test_supported_cli_worktree_records_real_git_without_mutating_primary(fixture):
     repo, root, git, _, env = fixture
     workspace = repo.parent.parent
@@ -105,8 +118,10 @@ def test_supported_cli_worktree_records_real_git_without_mutating_primary(fixtur
     (workspace / "epics").mkdir()
     before = (git("rev-parse", "HEAD").stdout, (repo / ".git/index").read_bytes())
     result = subprocess.run(
-        [sys.executable, str(ROOT / "tools/pivan-harness/cli.py"), "--workspace", str(workspace),
-         "task-worktree", "--harness-root", str(workspace), "--repo-path", str(repo),
+        # task-worktree is internal since T1743; run it through the managed CLI environment
+        # the same way task-source-setup does, via a disposable named fixture command.
+        [sys.executable, str(fixture_cli(workspace)), "--workspace", str(workspace),
+         "fixture-task-worktree", "--harness-root", str(workspace), "--repo-path", str(repo),
          "--root", str(root), "--base", "main", "--no-fetch", "--task", "T1406-recording"],
         env=env, cwd=workspace, text=True, capture_output=True, timeout=30)
     assert result.returncode == 0, result.stderr
@@ -259,7 +274,7 @@ def leftovers(fixture):
 
 def test_list_leftovers_preserves_everything(leftovers):
     parent, registered, stale, preserved, run = leftovers
-    result = run("--list-leftovers", "--worktree-root", parent)
+    result = run("--list-leftovers")
     assert result.returncode == 0, result.stderr
     assert "PRESERVE registered: " + registered.name in result.stdout
     assert "LEFTOVER no-git: " + stale.name in result.stdout
@@ -268,29 +283,12 @@ def test_list_leftovers_preserves_everything(leftovers):
     assert all(path.exists() for path in (registered, stale, preserved))
 
 
-def test_delete_only_eligible_leftovers(leftovers):
+def test_delete_leftovers_option_is_removed(leftovers):
     parent, registered, stale, preserved, run = leftovers
-    result = run("--delete-leftovers", "--worktree-root", parent)
-    assert result.returncode == 0, result.stderr
-    assert "DELETE leftover: " + stale.name in result.stdout
-    assert "SUMMARY preserved=2 leftovers=1 deleted=1 skipped=0" in result.stdout
-    assert registered.exists() and preserved.exists()
-    assert not stale.exists()
-
-
-def test_ambiguous_child_refuses_all_deletion(leftovers, tmp_path):
-    parent, registered, stale, preserved, run = leftovers
-    outside = tmp_path / "outside fixture target"
-    outside.mkdir()
-    sentinel = outside / "keep.txt"
-    sentinel.write_text("keep\n")
-    (parent / "e0007-t0004-ambiguous-symlink").symlink_to(outside, target_is_directory=True)
-    result = run("--delete-leftovers", "--worktree-root", parent)
-    assert result.returncode != 0
-    assert "SKIP ambiguous-symlink: e0007-t0004-ambiguous-symlink" in result.stdout
-    assert "ambiguous worktree-root children were found; refusing deletion" in result.stderr
+    for option in ("--delete-leftovers", "--worktree-root"):
+        result = run(option, str(parent)) if option == "--worktree-root" else run(option)
+        assert result.returncode != 0
     assert all(path.exists() for path in (registered, stale, preserved))
-    assert sentinel.read_text() == "keep\n"
 
 
 @pytest.mark.parametrize("helper_state", ["missing", "nonexecutable", "available"])

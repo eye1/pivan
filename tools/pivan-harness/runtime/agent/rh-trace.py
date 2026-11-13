@@ -124,7 +124,14 @@ def append_trace(
 def parser() -> argparse.ArgumentParser:
     root = argparse.ArgumentParser(prog="pivan-harness trace", description=__doc__)
     subcommands = root.add_subparsers(dest="operation", required=True)
-    append = subcommands.add_parser("append", help="append one canonical timestamped trace entry")
+    append = subcommands.add_parser(
+        "append", help="append one canonical timestamped trace entry",
+        description="Append one timestamped entry; the helper writes the heading.",
+        epilog="For text with backticks, $VARS or quotes, use --stdin with a quoted heredoc:\n"
+               "  pivan-harness trace append <trace.md> --stdin <<'EOF'\n"
+               "  - First bullet with `code`, $VARS and quotes kept literally.\n"
+               "  EOF",
+        formatter_class=argparse.RawDescriptionHelpFormatter)
     append.add_argument("trace_path", type=Path, help="existing workspace-contained trace.md")
     append.add_argument("--note", help="optional nonempty single-line heading note")
     body = append.add_mutually_exclusive_group(required=True)

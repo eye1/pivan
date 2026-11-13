@@ -8,6 +8,11 @@ autostartImplementation (false), implementationOverrides. Overrides use
 Implementation overrides require explicit autostart true. No ticket is published.
 Use --request-id to reconcile the SAME request; never use a new ID after unknown.
 Unsupported app/runtime: upgrade together or use New AI Session → Create task.
+
+Prints JSON "status": started = creator session launched (no ticket yet; attend it in
+Sidebar AI Sessions); uncertain/unknown = request kept but startup unconfirmed, so
+reconcile with the same --request-id and never send a new request. Exit 1 only for
+rejected/unavailable.
 """
 import argparse
 import importlib.util
@@ -180,7 +185,7 @@ def read_input(source):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(prog="pivan-harness task-create-session", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--input", required=True, help="UTF-8 JSON file, or - for stdin; never interpolate rough idea as shell code")
     parser.add_argument("--request-id", default=None, help="32 lowercase hex characters; reuse exact ID and input only for reconciliation")
     args = parser.parse_args()

@@ -601,7 +601,7 @@ fn check_harness_validation(workspace_path: Option<&Path>) -> PrerequisiteCheckR
             "Pivan harness validation failed. Fix the reported workspace issue, then retry.",
             Some(run.command.clone()),
             Some(summarize_run(&run)),
-            Some("pivan-harness validate-harness-core"),
+            Some("pivan-harness validate-harness"),
             Some(INSTALL_DOCS_URL),
             true,
         )

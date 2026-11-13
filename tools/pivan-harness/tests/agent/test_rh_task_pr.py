@@ -95,6 +95,11 @@ class TaskPrTest(unittest.TestCase):
         self.git("add", "README.md")
         self.git("commit", "-m", "fixture")
         self.git("switch", "-c", "task/quoted-path")
+        # A real pushed branch: task-pr refuses when local and origin heads differ.
+        self.origin = self.root / "origin.git"
+        subprocess.run(["git", "init", "-q", "--bare", str(self.origin)], check=True, capture_output=True)
+        self.git("remote", "add", "origin", str(self.origin))
+        self.git("push", "-q", "origin", "main", "task/quoted-path")
         self.bin = self.root / "bin"
         self.bin.mkdir()
         self.log = self.root / "gh.log"
@@ -156,6 +161,20 @@ class TaskPrTest(unittest.TestCase):
             "else:\n"
             f"    exec(compile(open({str(SCRIPT.parent / 'rh-kanban-remote-ci.py')!r}).read(), __file__, 'exec'))\n"
         )
+
+    def test_unpushed_or_diverged_branch_refuses_before_any_pr_query(self):
+        (self.repo / "later.txt").write_text("not pushed\n")
+        self.git("add", "later.txt")
+        self.git("commit", "-m", "local only")
+        result = self.run_helper("--repo", str(self.repo), "--title", "T", "--body", "b")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("push your branch first", result.stderr)
+        self.assertEqual(self.pr_calls(), [])
+        self.git("switch", "-c", "task/never-pushed")
+        result = self.run_helper("--repo", str(self.repo), "--title", "T", "--body", "b")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("is not on origin", result.stderr)
+        self.assertEqual(self.pr_calls(), [])
 
     def test_dry_run_and_view_dry_run_never_call_gh(self):
         body = self.root / "body file.md"

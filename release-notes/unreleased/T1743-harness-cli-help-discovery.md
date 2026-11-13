@@ -15,5 +15,131 @@ release_note_required: true
   - Technical: problems are missing runtime/task-identity protocol, unsupported Python, no valid workspace, unavailable git/gh, or degraded/unavailable git operation records (a not-yet-created store is fine). `doctor --json` output is unchanged but shares the new exit status; `doctor --help` works.
   - Risk/Migration: scripts that ran `doctor` and expected exit 0 whenever the runtime existed will now see exit 1 on reported problems.
 - T1743 — `pivan-harness` always works in the one workspace your Pivan session uses (or the one selected in the app), no matter which directory you run it from; every `<command> --help` now works anywhere.
-  - Technical: resolution is `PIVAN_WORKSPACE_ROOT`, else the app's saved `workspace.json` selection; the current-directory search is removed and an invalid configured source is refused instead of skipped. `bootstrap`, `calc-proposal-cost`, `script-tests`, `task-ci-wait` and `task-create-session` run without a workspace; help skips workspace, identity validation and admission. `checklist`, `lock`, `script-tests` and `scan-open-kanban` gained real `--help`. `--workspace` remains only as an undocumented override.
+  - Technical: resolution is `PIVAN_WORKSPACE_ROOT`, else the app's saved `workspace.json` selection; the current-directory search is removed and an invalid configured source is refused instead of skipped. `bootstrap`, `task-ci-wait` and `task-create-session` run without a workspace; help skips workspace, identity validation and admission. `checklist` and `lock` gained real `--help`. `--workspace` remains only as an undocumented override.
   - Risk/Migration: terminal use outside a Pivan session now uses the app's selected workspace rather than the directory you are in; with no selection, commands needing a workspace refuse with a clear message (`bootstrap` still checks the current clone for first-time setup).
+- T1743 — `pivan-harness git-record` prints readable indented JSON in a terminal (or with `--pretty`), and its help explains where operation IDs come from.
+  - Technical: piped output stays one compact JSON line; other arguments are refused with a pointer to `help git-record`.
+  - Risk/Migration: none for scripts that pipe the output.
+- T1743 — `pivan-harness git-index-lock --help` now explains its purpose and the inspect → recover steps up front, and its JSON is readable in a terminal.
+  - Technical: piped output stays one compact line; no behavior or safety-check change.
+  - Risk/Migration: none.
+- T1743 — Pivan sessions now fix a stale Git `index.lock` themselves through the safe `git-index-lock` inspect → recover flow instead of stopping or deleting it by hand.
+  - Technical: bundled rh-task guidance and the harness-sync-repair prompt allow `recover` only when `inspect` reports `eligible: true` (no holder or running Git), followed by one retry of the failed Git command; otherwise stop and report. No tool behavior change.
+  - Risk/Migration: the tool's documented residual race with unmanaged Git writers still applies.
+- T1743 — Every `pivan-harness <command> --help` now shows the real command name instead of an internal script file, and `workspace-publish --help` explains what it does, with examples, result states and exit codes.
+  - Technical: argparse helpers set `prog="pivan-harness <command>"`; `lock` and `sync-progress` help reworded; `workspace-publish` moved to the "Task state and validation" catalog group and prints indented JSON on a terminal.
+  - Risk/Migration: none; arguments, output fields and exit codes are unchanged.
+- T1743 — `pivan-harness run <runtime-path>` is retired; use the named commands. The finished checklist-progress migration tool and its runbook are removed.
+  - Technical: `run` refuses without executing anything (exit 1) and is no longer listed or suggested. `rh-migrate-checklist-progress.py`, its tests and `docs/checklist-progress-migration.md` are deleted (T1037 migration already applied). Some low-value help-wording tests were removed; behavior tests remain.
+  - Risk/Migration: scripts calling `run agent/...` must switch to the named command.
+- T1743 — `pivan-harness reserve-task-id` is retired; use `create-task-stub`, which reserves the ID and publishes a valid task in one step.
+  - Technical: the command refuses without reserving anything; the reservation script remains internal to `create-task-stub`.
+  - Risk/Migration: scripts that reserved IDs directly must use `create-task-stub`.
+- T1743 — `create-task-stub --help` now explains `--allow-pending` and lists its exit codes; the inert `--status` option is removed.
+  - Technical: stubs are always Not started; `--status` (any value) is now an unknown-argument error with no effects, as `--status proposed` already was.
+  - Risk/Migration: callers passing `--status not-started` must drop it (no in-repo caller does).
+- T1743 — `pivan-harness lock` drops the ignored `--session-id`/`--session-label` options and unused internal helpers; locking behavior is unchanged.
+  - Technical: those options never reached the lock file (which records only owner and start time); they are now usage errors (exit 2). Dead-code baseline entries removed.
+  - Risk/Migration: callers passing those options must drop them (no in-repo caller does).
+- T1743 — `pivan-harness task-ready` is retired; creators use `task-start`, which performs the same handoff.
+  - Technical: the command refuses without effects; the readiness logic stays internal to `task-start` and the app's `task.ready-verify` operation. The dispatcher prompt now only warns against re-running creator `task-start`.
+  - Risk/Migration: scripts using `task-ready --verify-only` should use the app operation or the internal script.
+- T1743 — `pivan-harness task-start --help` now explains its three modes (creator handoff, operator-named background start, chain approve/revoke) with examples and exit codes.
+  - Technical: help text only; behavior unchanged.
+  - Risk/Migration: none.
+- T1743 — `pivan-harness task-create-session --help` now explains its result statuses: only `started` means the creator session launched, and uncertain/unknown must be reconciled with the same request ID.
+  - Technical: help text only.
+  - Risk/Migration: none.
+- T1743 — `pivan-harness task-successor` is retired: successor registration already happens automatically when the app provisions the run, and `task-finalize` acknowledges completion.
+  - Technical: the command refuses without effects; the script stays internal to `task-finalize`.
+  - Risk/Migration: none expected; no guidance asked agents to run it.
+- T1743 — `pivan-harness task-finalize --help` now says what closing does, shows the normal `--close-authorized` example and lists outcomes with exit codes.
+  - Technical: help text only.
+  - Risk/Migration: none.
+- T1743 — `pivan-harness checklist --help` now explains item addresses and that commands take the `checklist.md` file.
+  - Technical: help text only.
+  - Risk/Migration: none.
+- T1743 — `pivan-harness trace append --help` now shows the safe `--stdin` heredoc example for text with backticks, variables or quotes.
+  - Technical: help text only.
+  - Risk/Migration: none.
+- T1743 — `pivan-harness sync-progress` accepts the short epic ID (`E0005`) as well as the full folder name, and its help describes both arguments.
+  - Technical: a bare `E000N` resolves only when exactly one `epics/E000N-*` folder exists; otherwise it fails clearly.
+  - Risk/Migration: none.
+- T1743 — `pivan-harness index-audit` is retired; INDEX row audit/repair runs inside `validate-harness` (`--scope <epic>`, `--repair-generated-progress`), and `sync-progress` fixes a single task row.
+  - Technical: the command refuses without effects; the audit script stays internal to `validate-harness`.
+  - Risk/Migration: scripts calling `index-audit` should call `validate-harness` instead.
+- T1743 — `pivan-harness validate-harness --scope` now accepts `E0005`, full epic folder names, `epics/...` and absolute task paths for both the INDEX and Kanban checks, and rejects unknown scopes or options instead of silently passing.
+  - Fixed: a short ID or absolute path previously scoped the INDEX audit but left the Kanban check with an empty scope; typos such as `--bogus` were ignored with exit 0.
+  - Risk/Migration: invalid scopes or options now exit 2.
+- T1743 — `pivan-harness validate-harness-core` is retired; `validate-harness` runs the same core checks plus the INDEX and Kanban audits, and the app's failed-validation hint now suggests it.
+  - Technical: the command refuses without effects; the core validator stays internal to `validate-harness` and the app interface.
+  - Risk/Migration: scripts calling `validate-harness-core` should call `validate-harness`.
+- T1743 — `pivan-harness task-source-setup --help` now says it creates the task's source worktree, records it in Kanban and adds the scratch aliases.
+  - Technical: help text only.
+  - Risk/Migration: none.
+- T1743 — `pivan-harness task-worktree` is retired; `task-source-setup` is the one command for task worktrees (for workspace changes add `--repo pivan-workspace --repo-path <workspace>`), and it now also accepts `--allow-dirty-primary`.
+  - Technical: the worktree helper stays internal; its model-run `--delete-leftovers` and the legacy `--worktree-root` override are removed (disposal is scheduler-owned; read-only `--list-leftovers` remains). Dispatcher prompt, rh-task/rh-gh-git skills, scaffold AGENTS.md and docs now point to `task-source-setup`.
+  - Risk/Migration: direct `task-worktree` callers must use `task-source-setup`, which also records Kanban metadata and aliases.
+- T1743 — `pivan-harness task-pr` now refuses to create or reuse a PR when the local branch differs from the branch on origin, so a rejected push can no longer leave a PR pointing at stale commits.
+  - Technical: compares the local head with `git ls-remote origin` before any PR query/mutation; `--dry-run` and `--view-only` are unaffected.
+  - Risk/Migration: push the branch before calling task-pr.
+- T1743 — `pivan-harness task-pr-merge --help` now explains every option, the exit codes and an example; passing `owner/name` to `--repo` gives a clear message instead of a file error.
+  - Technical: help/argument messaging only; merge checks unchanged.
+  - Risk/Migration: none.
+- T1743 — `pivan-harness task-ci-wait --help` now explains every option with defaults, an example and its outcomes, including that `pending-timeout` (exit 2) means call again.
+  - Technical: help text only.
+  - Risk/Migration: none.
+- T1743 — `pivan-harness task-merge` is retired; unattended merging was already gone and its historical merge controls are inert. Use `task-pr-merge` for checked merges.
+  - Technical: the CLI command refuses without effects and its script is removed; the app's native merge-control operation and historical record readers are unchanged.
+  - Risk/Migration: none expected; no guidance asked agents to run it.
+- T1743 — The "PR is recorded open" warning after closing a task now shows the exact `pivan-harness kanban-pr-disposition` command to record an intentionally unmerged PR.
+  - Technical: advisory text only; behavior unchanged.
+  - Risk/Migration: none.
+- T1743 — `pivan-harness kanban-remote-ci` is retired; CI registration happens automatically through `task-pr` (rerun it for a PR made by hand) and `task-finalize`, and the app observes CI through its own interface.
+  - Technical: the command refuses without effects; the registration/observe script stays internal.
+  - Risk/Migration: none expected; no guidance asked agents to run it.
+- T1743 — `pivan-harness pr-smoke-assets` is renamed `smoke-evidence` (the old name still works), with help that explains every option, shows an example and says what it prints.
+  - Technical: same behavior; dispatcher prompt and docs use the new name; `pr-smoke-assets` is an unlisted alias.
+  - Risk/Migration: none; existing guidance keeps working.
+- T1743 — `pivan-harness kanban-transition --help` now shows the two common calls (stage move and note-only), lists stages and operational states clearly, and explains every option.
+  - Technical: help text only; old phase aliases (coding, qa, review-pr) are still accepted.
+  - Risk/Migration: none.
+- T1743 — `pivan-harness kanban-json-validate` help now leads with its main use (`--creation-ready` for a new task) and points to `validate-harness` for workspace validation.
+  - Technical: help and catalog text only.
+  - Risk/Migration: none.
+- T1743 — `pivan-harness kanban-terminal-state` is retired; closing uses `task-finalize`, which runs its own lifecycle checks, and the optional "structural inspection" step is gone from task guidance and the Kanban dispatcher prompt.
+  - Technical: the command refuses without effects; the inspection logic stays internal for other helpers. Also corrects a CI enrollment list for the earlier worktree-test rename.
+  - Risk/Migration: none expected; the step was optional.
+- T1743 — The optional terminal evidence report tooling (`pivan-harness terminal-evidence`) is removed; record validation, smoke and delivery evidence in the task trace and PR.
+  - Technical: command refuses without effects; `terminal_evidence`, `terminal_readiness`, the report-only parts of `terminal_gate_facts` and an orphaned smoke-omission predicate are deleted with their tests; the structured-report smoke path is dropped; `docs/terminal-evidence.md` keeps only the attributed-completion policy plus a retirement note. Existing report files in old tasks remain inert history.
+  - Risk/Migration: none expected; completion never depended on these reports.
+- T1743 — `pivan-harness scan-open-kanban` is retired; the Kanban board shows open-task state and `validate-harness` checks consistency.
+  - Technical: the command refuses without effects; its shell wrapper and the internal open-task scan are removed.
+  - Risk/Migration: none expected; nothing invoked it.
+- T1743 — The already-retired `pivan-harness task-content` no longer appears in the command catalog; it still answers old callers with the same `artifacts/` pointer and exit code.
+  - Technical: response moved into the CLI dispatcher; the standalone script is removed.
+  - Risk/Migration: none.
+- T1743 — `pivan-harness task-scratch` now offers only `path` and `hygiene`, with help that explains both and the evidence/disposable categories; the finished legacy-scratch migration subcommands and the retired `preserve` are removed.
+  - Technical: removed `inventory`, `check`, `register-exceptions`, `cleanup [--apply]` and `preserve`; the scheduler's safe-removal helpers in the same script are unchanged; `validate-harness` still reports any task-local `tmp/` and honors an existing exception file. Migration runbook reduced to a completion note.
+  - Risk/Migration: workspaces that never ran the migration must move leftover task-local tmp files by hand.
+- T1743 — `pivan-harness task-retention` is now read-only (`inspect`), with help explaining what it reports; cleanup runs only in the app's scheduler.
+  - Technical: the CLI `apply` entry is removed; the app's `retention.sweep` operation is unchanged.
+  - Risk/Migration: none; task sessions were already forbidden to run apply.
+- T1743 — `pivan-harness bootstrap` now finds the installed app in `/Applications` (where the installer puts it) and suggests a plain `open` instead of a workspace environment variable the app no longer uses.
+  - Technical: default app path is /Applications/Pivan.app, falling back to ~/Applications for source installs; `--app-path`/`PIVAN_PROD_APP_PATH` still override.
+  - Risk/Migration: none.
+- T1743 — `pivan-harness script-tests` is retired; it could no longer collect the suite outside a source checkout. Run pytest from a Pivan source checkout instead.
+  - Technical: the command refuses without effects and its wrapper script is removed.
+  - Risk/Migration: none; nothing invoked it.
+- T1743 — `pivan-harness dev-process-audit` is now a read-only report (with `--json`); stopping stale processes is left to the app's automatic cleanup.
+  - Technical: `--commands`, `--apply`, `--safe-only` and `--term-timeout` are removed from the CLI; the app's `processes.cleanup-safe` operation still uses the same audit and safe-only stop.
+  - Risk/Migration: none; task sessions must not kill processes.
+- T1743 — `pivan-harness worktree-audit` is now a read-only report (with `--json`); worktree removal is left to the app's scheduler.
+  - Technical: `--commands`, `--apply`, `--safe-only`, `--legacy-only` and `--migration-plan` are removed; the legacy root is still included in the report when present.
+  - Risk/Migration: none; task sessions must not delete worktrees.
+- T1743 — Guided "friction scan" task creation now tells the creator to use `pivan-harness pi-session-friction-scan` with the chosen lookback for bounded evidence.
+  - Technical: one line in the friction-scan category prompt; the scanner itself is unchanged.
+  - Risk/Migration: none.
+- T1743 — `pivan-harness calc-proposal-cost` is retired together with the old Proposed/cost-table workflow.
+  - Technical: the command refuses without effects; the calculator, its tests and fixture are removed.
+  - Risk/Migration: none; no current guidance used it.

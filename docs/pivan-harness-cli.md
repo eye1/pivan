@@ -27,9 +27,9 @@ Native app automation uses `pivan-harness app`, a versioned, allowlisted JSON in
 
 ## Protected-branch monitoring enrollment (T1625)
 
-Routine `kanban-remote-ci register` / `register-pr-json`, task PR outcomes and finalizer tails enroll a durable workspace-owned repository plus optional finite task/PR revision context. Their version-1 receipt names `monitoring: "protected-branches"`, repository, association ID, generation and whether registration changed state. It is not hosted coverage, merge approval or task success. Duplicate activity coalesces canonical provider identity; new task activity does not append an indefinite historical alarm.
+`task-pr` outcomes and `task-finalize` tails (through the internal remote-CI registration script; the public `kanban-remote-ci` command is retired in T1743) enroll a durable workspace-owned repository plus optional finite task/PR revision context. Their version-1 receipt names `monitoring: "protected-branches"`, repository, association ID, generation and whether registration changed state. It is not hosted coverage, merge approval or task success. Duplicate activity coalesces canonical provider identity; new task activity does not append an indefinite historical alarm.
 
-`kanban-remote-ci observe` accepts `--workspace`, not a task selector. Its explicit version-2 result contains task-reference eligibility, actual protection anchors and definition-led latest non-PR workflow/ref executions, retained frozen/pending finite contexts, scoped evidence/attempt times, summary and diagnostics. Legacy audit history remains unchanged in the Git-private store, not replayed into current rows. Registration receipts remain version 1. Routine provider reads require an open or canonically closed-within-72h task reference; missing/invalid/future Closed at does not qualify a closed task. Expiry preserves evidence and frozen results, not current archival-unavailable alarms. Exact trusted saved CI=no is omitted from normal monitoring rows/totals/copy, never a passed check or an inference from empty/API-refused results. Undated terminal packets are authoritative cached exclusions; feature/PR contexts stay historical and never trigger routine detail/recovery reads. Protected-ref scope is shared by provider scheduling and all current summaries. Empty enrollment/proof is not passed. State lives under the exact selected workspace Git directory at `pivan-branch-health/state.json`; validated v1 state is upgraded without resetting facts, while malformed/unsupported/unavailable identity refuses. Archival seed is read-only repository input, not retrospective task settlement. See [monitoring ownership](monitoring-workflows.md#protected-branch-health-t1625) for budgets, aliases, persistence and adoption limits.
+The internal observe entry (`rh-kanban-remote-ci.py observe`, used by the app's `remote-ci.observe`) accepts `--workspace`, not a task selector. Its explicit version-2 result contains task-reference eligibility, actual protection anchors and definition-led latest non-PR workflow/ref executions, retained frozen/pending finite contexts, scoped evidence/attempt times, summary and diagnostics. Legacy audit history remains unchanged in the Git-private store, not replayed into current rows. Registration receipts remain version 1. Routine provider reads require an open or canonically closed-within-72h task reference; missing/invalid/future Closed at does not qualify a closed task. Expiry preserves evidence and frozen results, not current archival-unavailable alarms. Exact trusted saved CI=no is omitted from normal monitoring rows/totals/copy, never a passed check or an inference from empty/API-refused results. Undated terminal packets are authoritative cached exclusions; feature/PR contexts stay historical and never trigger routine detail/recovery reads. Protected-ref scope is shared by provider scheduling and all current summaries. Empty enrollment/proof is not passed. State lives under the exact selected workspace Git directory at `pivan-branch-health/state.json`; validated v1 state is upgraded without resetting facts, while malformed/unsupported/unavailable identity refuses. Archival seed is read-only repository input, not retrospective task settlement. See [monitoring ownership](monitoring-workflows.md#protected-branch-health-t1625) for budgets, aliases, persistence and adoption limits.
 
 Normal monitoring uses bounded 30-minute private protected-scope/metadata reuse across
 helper processes, fresh latest workflow/ref manifests, without run-age/event/HEAD/job/ancestry or
@@ -39,8 +39,8 @@ and new automatic finite certification are retired. Pending finite contexts stay
 Unassessed; stored frozen results and independent fresh merge/Repair/explicit
 hosted proof remain intact. Empirical newest-first API ordering is an explicitly
 accepted limitation, not a documented provider guarantee. This is not saved merge
-setup or finite delivery proof. `kanban-remote-ci observe --workspace <root>
---refresh-metadata` explicitly invalidates eligible metadata under the same single-flight
+setup or finite delivery proof. The app's observe operation with `refreshMetadata`
+(internally `observe --workspace <root> --refresh-metadata`) explicitly invalidates eligible metadata under the same single-flight
 and provider/time bounds; deferred siblings refresh on their next fair opportunity.
 The existing native requested-run entry coalesces that intent at its next admitted
 start (default/minimum 180 seconds start-to-start), without another sweep/service/UI.
@@ -51,10 +51,9 @@ Explicit saved hosted-CI gates keep their independently provider-bound workflow/
 
 ## Exact delayed merge handoff
 
-Retired by T1602; this heading is a compatibility anchor. `task-merge grant|handoff`
-and direct unattended execution refuse without new effects. Strict historical
-v1/v2 records stay readable; `inspect` and genuinely authorized legacy `revoke`
-remain supported, preserving unknown/in-flight outcomes without replay or rollback
+Retired by T1602; this heading is a compatibility anchor. Direct unattended execution
+refuses without new effects, and the `task-merge` CLI command itself is retired (T1743).
+Strict historical v1/v2 records stay readable through the app's native merge-control operation, preserving unknown/in-flight outcomes without replay or rollback
 claims. Old running participants can still complete previously issued requests;
 source delivery is not installed adoption or live revocation authority.
 [Compatibility](monitoring-workflows.md#exact-revocable-unattended-merge-t1230).
@@ -173,7 +172,7 @@ remains registered asynchronous monitoring, not this command's default target.
 
 ## Installed command
 
-`pivan-harness` is the stable command surface. Each session works in exactly one workspace: the Pivan session's `PIVAN_WORKSPACE_ROOT` (always set for Pi processes and Bash calls), otherwise the workspace selected in the app (`workspaceRoot` in the app's `workspace.json`). The current directory is never searched, and a configured but invalid source is refused rather than skipped. Commands that need a workspace fail with `no Pivan workspace: run from a Pivan session (PIVAN_WORKSPACE_ROOT) or select a workspace in the Pivan app` when neither exists. `bootstrap`, `calc-proposal-cost`, `script-tests`, `task-ci-wait` and `task-create-session` run without a workspace (bootstrap then checks its current directory for first-time setup), and every `<command> --help`/`-h` runs without workspace, identity validation or admission. An undocumented `--workspace <path>` override remains for tests, scripts and nested helper calls; it is not part of help (T1743). The installed launcher uses Pivan's package-owned Python 3.12 entrypoint at `/Library/Pivan/python/bin/python3` and fails with reinstall/repair guidance if that managed runtime is missing or not Python 3.12. It does not search Homebrew, `PATH`, or old system/CLT Python as the normal runtime path. `pivan-harness --version` and `pivan-harness doctor` report the product version, runtime source, selected workspace, and Python/runtime paths. Plain `doctor` prints one short line per area (version and source/installed mode, package, Python, workspace, git/gh, git operation records) followed by a `Problems:` list with a suggested fix, or `No problems found.`. It exits 1 when any problem is listed: missing runtime or task-identity protocol, unsupported Python, no valid workspace, an unavailable git/gh tool, or git operation records that are neither available nor simply not created yet. `doctor --json` prints the unchanged full report with the same exit status. `doctor --help`/`-h` and `help doctor` need no workspace; other options are refused (T1743).
+`pivan-harness` is the stable command surface. Each session works in exactly one workspace: the Pivan session's `PIVAN_WORKSPACE_ROOT` (always set for Pi processes and Bash calls), otherwise the workspace selected in the app (`workspaceRoot` in the app's `workspace.json`). The current directory is never searched, and a configured but invalid source is refused rather than skipped. Commands that need a workspace fail with `no Pivan workspace: run from a Pivan session (PIVAN_WORKSPACE_ROOT) or select a workspace in the Pivan app` when neither exists. `bootstrap`, `task-ci-wait` and `task-create-session` run without a workspace (bootstrap then checks its current directory for first-time setup), and every `<command> --help`/`-h` runs without workspace, identity validation or admission. An undocumented `--workspace <path>` override remains for tests, scripts and nested helper calls; it is not part of help (T1743). The installed launcher uses Pivan's package-owned Python 3.12 entrypoint at `/Library/Pivan/python/bin/python3` and fails with reinstall/repair guidance if that managed runtime is missing or not Python 3.12. It does not search Homebrew, `PATH`, or old system/CLT Python as the normal runtime path. `pivan-harness --version` and `pivan-harness doctor` report the product version, runtime source, selected workspace, and Python/runtime paths. Plain `doctor` prints one short line per area (version and source/installed mode, package, Python, workspace, git/gh, git operation records) followed by a `Problems:` list with a suggested fix, or `No problems found.`. It exits 1 when any problem is listed: missing runtime or task-identity protocol, unsupported Python, no valid workspace, an unavailable git/gh tool, or git operation records that are neither available nor simply not created yet. `doctor --json` prints the unchanged full report with the same exit status. `doctor --help`/`-h` and `help doctor` need no workspace; other options are refused (T1743).
 
 New Pivan LLM working sessions inspect `pivan-harness --help` once before choosing
 operational commands; subsequent command-specific help is conditional on need.
@@ -181,36 +180,35 @@ Top-level help groups named commands by purpose, with short summaries rather tha
 implementation paths. No arguments, `-h`, `--help` and `help` show the same catalog
 without workspace discovery, operational dispatch or a runnable runtime tree.
 Use `pivan-harness <command> --help` (or `pivan-harness help <command>`) for one
-command. `help <command>` prints a short usage for `help`, `version`, `doctor`,
-`run` and `app` without a workspace; for other commands it is exactly
+command; every command's help names itself `pivan-harness <command>`, never an internal script path, and a test enforces this for the whole catalog (T1743). `help <command>` prints a short usage for `help`, `version`, `doctor`
+and `app` (and explains the retired `docs`/`run`) without a workspace; for other commands it is exactly
 `<command> --help`, which keeps that command's normal workspace resolution and
 admission. An unknown command exits 1 with up to three close-match suggestions
 and a pointer to `--help`, not the full catalog. Built-in `doctor` and
-version/help entry points are listed separately; the retired `docs` built-in is not
-listed; `app` is the
+version/help entry points are listed separately; the retired `docs`, `run`, `reserve-task-id`, `task-ready`, `task-successor`, `index-audit`, `validate-harness-core`, `task-worktree`, `task-merge`, `kanban-remote-ci`, `kanban-terminal-state`, `terminal-evidence`, `scan-open-kanban`, `task-content`, `script-tests` and `calc-proposal-cost` commands are not
+listed (`reserve-task-id` refuses and points to `create-task-stub`, which still uses the reservation logic internally); `app` is the
 [machine-facing JSON interface](app-operations.md), not an `app --help` workflow.
-`run` remains a low-level compatibility entry point. Help is static presentation:
+Help is static presentation:
 it does not change dispatch, command arguments, safety admission or authority.
 Technical script mappings remain in the source `cli.py` dispatch map and the
 [operational file manifest](#operational-file-manifest) below.
 See [session boundaries and adoption limits](bundled-harness-skills.md#initial-cli-orientation).
 
-`validate-harness --help` / `-h` and `validate-harness-core --help` / `-h` return
+`validate-harness --help` / `-h` returns
 command-specific usage without validation, Git scope discovery, repair or generated
 writes. Help wins even when mixed with operational flags in either order. Real (non-help)
 commands retain workspace resolution and identity/resource admission;
 direct runtime entry points also support help (the shell entry handles it before
 changing directory).
 
-`validate-harness` supports repeatable `--scope <epic-or-task-dir> [...]` (also
-`--scope=<value>`) for INDEX/Kanban audits, `--repair-generated-progress` for
+`validate-harness` supports repeatable `--scope <epic-or-task> [...]` (also
+`--scope=<value>`) for INDEX/Kanban audits. Each value (`E0005`, `E0005-pivan`, `epics/...` or an absolute epic/task path) is resolved once and the same set is passed to both audits; unknown, ambiguous or non-epic values, and any unknown option, exit 2 without validating (T1743). It also takes `--repair-generated-progress` for
 restricted generated-summary repair followed by strict validation, and
 `--local-check-noise-policy` for the Kanban local-check warning policy. Without
 explicit scope, `CHANGED_EPICS`, then `CHANGED_DIRS`, then GitHub Actions change
 discovery may select touched epic audits; otherwise audits are workspace-wide.
-The core pass always validates the full workspace. `validate-harness-core` has no
-scope or repair options; ordinary validation/repair exit behavior and admission
-are unchanged. Source delivery does not update an installed runtime.
+The core pass always validates the full workspace. The former standalone
+`validate-harness-core` command is retired (T1743); its checks run only as this core pass. Source delivery does not update an installed runtime.
 
 Examples:
 
@@ -223,11 +221,9 @@ pivan-harness trace append epics/E0007-task/T0001-task/trace.md --bullet "Record
 pivan-harness create-epic ai-training --title "AI Training" --kind initiative --goal-file /tmp/goal.md --why-file /tmp/why.md --scope-file /tmp/scope.md --json
 pivan-harness task-source-setup /path/to/pivan-workspace/epics/E0007-task/T0001-task
 pivan-harness task-source-setup /path/to/pivan-workspace/epics/E0007-task/T0001-task --repo pivan-workspace --repo-path /authorized/selected/workspace
-pivan-harness task-worktree --repo km-payment --branch task/T0001-change
-pivan-harness worktree-audit --migration-plan
+pivan-harness worktree-audit
 pivan-harness validate-harness --scope E0007-task
 pivan-harness task-pr --repo /path/to/source-worktree --title "T0001 — Change" --body-file /tmp/pr.md
-pivan-harness run agent/rh-checklist.py verify epics/E0007-task/T0001-task/checklist.md
 ```
 
 `kanban-json-validate "<absolute-new-task-path>" --creation-ready` is an explicit
@@ -265,7 +261,7 @@ validation, severity changes, or historical task repair.
 
 `task-source-setup --repo-path <absolute-primary>` requires an explicit nonempty `--repo <name>`. The name remains the alias/metadata identity; the path overrides the default application clone and is passed as one argument to the canonical `task-worktree` helper. This works without catalog inference, including a selected-workspace primary with no application clone or a same-named decoy clone. Empty/relative paths and missing names fail; missing/non-Git or unsafe primaries retain the worktree helper's refusal diagnostics, with no fallback to another clone. Existing aliases are not repointed. Calls without the flag retain existing catalog/name-only behavior and worktree safeguards. Source delivery does not update installed helpers; older installations may reject the option until separately authorized compatible adoption.
 
-The `run <runtime-relative-path>` compatibility surface exposes every migrated operation while named aliases provide the normal operator/skill path. Child exit codes and stdout/stderr are passed through unchanged. The CLI exports `PIVAN_WORKSPACE_ROOT`, `PIVAN_HARNESS_RUNTIME_ROOT`, `PIVAN_HARNESS_PACKAGE_ROOT`, `PIVAN_HARNESS_VERSION`, and `PIVAN_HARNESS_PYTHON` for bundled helpers so nested Python helpers reuse the selected interpreter instead of falling back to ambient `python3`.
+Named commands are the only dispatch route: the former `run <runtime-relative-path>` compatibility entry is retired (T1743) and refuses without executing anything. Child exit codes and stdout/stderr are passed through unchanged. The CLI exports `PIVAN_WORKSPACE_ROOT`, `PIVAN_HARNESS_RUNTIME_ROOT`, `PIVAN_HARNESS_PACKAGE_ROOT`, `PIVAN_HARNESS_VERSION`, and `PIVAN_HARNESS_PYTHON` for bundled helpers so nested Python helpers reuse the selected interpreter instead of falling back to ambient `python3`.
 
 `checklist verify` accepts an explicit readable UTF-8 checklist **file**, not a task directory. Directory errors suggest `<task>/checklist.md` without selecting or reading it automatically. Missing, non-regular, unreadable, and invalid UTF-8 inputs exit nonzero with corrective diagnostics; verification never writes files and schema violations retain their existing exit status.
 
@@ -321,11 +317,11 @@ or unreadable inputs emit failure diagnostics without the success summary.
 
 ## Dependency-aware INDEX audit and repair
 
-`sync-progress` and `index-audit` derive the complete INDEX status cell from the
+`sync-progress` and the INDEX audit inside `validate-harness` derive the complete INDEX status cell from the
 root checklist lifecycle status plus canonical `Blocked by: E000N/TNNNN — reason`
 lines. References keep first-occurrence order with duplicates removed. Audit
 compares that entire rendered cell: missing, extra, wrong or reordered references
-remain status mismatches. Explicit `index-audit --repair` uses the same rendering;
+remain status mismatches. `validate-harness --repair-generated-progress` uses the same rendering;
 it changes generated INDEX rows, not checklist status or blocker lines.
 
 Dependency decoration does not change lifecycle-based severity: In progress
@@ -340,7 +336,7 @@ retires the workspace-effect admission owner and its T1470-only contention recov
 there is no replacement lock, sleep/backoff or transient classification. Real
 parsing/validation/storage/write failures and partial effects propagate without replay.
 
-Guided `task-start`/legacy `task-ready` retain their 30-second sync subprocess
+Guided `task-start` retains its 30-second sync subprocess
 timeout and independent producer exclusion. Internal sync verifies the bound initial
 target digest and consumed-file safety before writes; the producer compares target
 and chain again before publishing the immutable request. Native owners still reread
@@ -377,7 +373,7 @@ New default branches use verified canonical epic/task identity: `epics/E0001-too
 
 Without canonical context, bare-selector compatibility may still create an unbound worktree; names alone cannot claim a task. The repository wrapper retains its historical `e0007-` default only for these unbound calls, not as repository-to-epic inference. Explicit `--branch-prefix` remains a caller choice (prefix plus task basename), not a second inferred epic. Existing branches, worktree paths and receipts are never migrated automatically.
 
-`task-worktree` creates/verifies app-owned `<worktrees-root>/<normalized-repo>/<task-or-branch>` from `origin/main`, using canonical catalog clones under `${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}`. It refuses unsafe primaries, normalizes segments collision-safely, creates `.metadata_never_index` at root/repo parent before content, supports `PIVAN_WORKTREE_ROOT`/`--root`, and prints branch/base/path. `scripts/task_worktree.sh` is the GUI compatibility wrapper. Legacy-root scans are bounded migration/cleanup only.
+The internal worktree helper behind `task-source-setup` (the former public `task-worktree` command, retired in T1743) creates/verifies app-owned `<worktrees-root>/<normalized-repo>/<task-or-branch>` from `origin/main`, using canonical catalog clones under `${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}`. It refuses unsafe primaries, normalizes segments collision-safely, creates `.metadata_never_index` at root/repo parent before content, supports `PIVAN_WORKTREE_ROOT`/`--root`, and prints branch/base/path. `scripts/task_worktree.sh` is the GUI compatibility wrapper. Legacy-root scans are bounded migration/cleanup only.
 
 Primary dirt is classified without staging, cleanup or content inheritance. Unrelated untracked files (including task inputs/outputs) proceed automatically; exact root checklist/plan/trace/tech-spec/friction/Kanban/lock files under existing committed task packets and generated-only README/epic INDEX rows or epic status changes also proceed. Both staged and unstaged summary boundaries must be generated-only; human prose, deletes/renames and arbitrary tracked source/config/docs remain explicit classification gates. Diagnostics show category counts and at most ten escaped, width-bounded path entries; source setup preserves these diagnostics, including on success. The feature checkout starts from the requested committed base, never primary dirt.
 
@@ -439,8 +435,7 @@ pivan-harness task-pr-merge --repo /path/to/source-worktree --pr 42 \
 ```
 
 This additive **foreground** command does not grant merge authority. Apply current
-caller/task/repository gates first. Unattended `task-merge handoff|grant` effects are retired; only historical
-`inspect|revoke` compatibility remains. This command neither changes historical
+caller/task/repository gates first. Unattended merging is retired; the `task-merge` command is retired too (T1743). This command neither changes historical
 controls, scheduler state, task lifecycle nor CI enrollment. Source
 publication does not install the command: compatible installer adoption is separate.
 
@@ -692,7 +687,7 @@ and selected-workspace checks remain independent of completion judgment.
 `done` preserves the stage with Done evidence pending, not lifecycle finalization, chain
 approval or session launch.
 
-`pivan-harness pr-smoke-assets --source-worktree "/absolute/source worktree" --task T0123 --task-path "$PIVAN_TASK_PATH" --label "Scenario" --screenshot "$PIVAN_TASK_SCRATCH/screenshots/proof.png" --analysis "Actual inspected UI state and pass/fail rationale"`
+`pivan-harness smoke-evidence --source-worktree "/absolute/source worktree" --task T0123 --task-path "$PIVAN_TASK_PATH" --label "Scenario" --screenshot "$PIVAN_TASK_SCRATCH/screenshots/proof.png" --analysis "Actual inspected UI state and pass/fail rationale"`
 retains inspected **local-only** evidence. The historical command name remains,
 but it never stages, commits or uploads screenshots. Explicit absolute source Git
 root and full canonical task/workspace identity are required; task-ID lookup is
@@ -786,7 +781,7 @@ pivan-harness git-record <32-hex-operation-id>
 pivan-harness doctor --json
 ```
 
-`git-record` returns JSON `{availability: "available", store, record, observation}` and exit 0.
+`git-record` returns JSON `{availability: "available", store, record, observation}` and exit 0. Output is one compact line when piped and indented on a terminal or with `--pretty` (same document); `git-record --help` explains where IDs come from (T1743).
 The additive `observation.terminalOutcome` is `observed` or `unobserved` from the saved
 lifecycle, and `processActivity` is always `not-assessed`: a running snapshot does not
 assert current liveness. Existing schema-v1 snapshots remain unchanged. Lookup returns
@@ -1130,7 +1125,7 @@ pivan-harness git-index-lock recover --checkout /exact/physical/checkout \
   --expect '<fresh confirmation from inspect>' --confirm-remove-lock
 ```
 
-Inspection is read-only and allocates no confirmation store. Its short-lived
+`git-index-lock --help` leads with this purpose and two-step flow before the limitations; JSON is indented on a terminal and one line when piped (T1743). Inspection is read-only and allocates no confirmation store. Its short-lived
 confirmation (60 seconds) binds checkout, Git/common directory, active physical
 index, parent and lock device/inode/type/ownership/metadata. Linked worktrees and
 in-root alternate indexes use Git's actual routing, including physical index
@@ -1219,12 +1214,13 @@ Failure semantics are fail-closed: the helper requires the primary workspace che
 
 ## Initial task stub status
 
-`create-task-stub <epic-path> <slug> --title "<title>" [--status not-started] [--json]`
+`create-task-stub <epic-path> <slug> --title "<title>" [--json] [--allow-pending]`
 publishes an ordinary task stub for complete expansion and finalized Not started
-intake, including E0001 improvement/friction-scan tasks. Omitting `--status` and
-explicit `--status not-started` are equivalent. New Proposed publication is retired:
-`--status proposed` and other unsupported values reject before publication locking,
-reservation, fetch, filesystem/Git writes or receipt effects, even in E0001.
+intake, including E0001 improvement/friction-scan tasks. Stubs are always Not started;
+the inert `--status` option was removed (T1743), so any `--status ...` is rejected as an
+unknown argument before publication locking, reservation, fetch, filesystem/Git writes
+or receipt effects, even in E0001. Exit codes: 0 published, 1 failed, 2 pending,
+3 uncertain (2/3 only with `--allow-pending`; finish with `--reconcile`).
 
 Creation also writes a complete schema-v1 `kanban.json` with Dispatcher-managed/A3
 Intake/Ready defaults, null scheduler/owner and the creating distribution's optional
@@ -1457,24 +1453,22 @@ no worker started. Never copy receipts, clear claims, or blindly retry an uncert
 launch. Missing/unsupported capability requires a coordinated app/runtime upgrade
 (or supported manual recovery), not another launch API.
 
-Default `task-ready` is the legacy guided-creator launch handoff (prefer `task-start`
-for opted-in creators), not a worker readiness check. Only `task-ready <task-path>
---verify-only WORKSPACE` performs read-only target inspection; it may reject a locked
-task and grants no execution authority. `origin-channel-missing` means the creator
+The `task-ready` command is retired (T1743) and refuses without effects: creators use
+`task-start <task>` (the same handoff), and read-only target inspection is the app's
+`task.ready-verify` operation. The internal `rh-task-ready.py` logic remains for both.
+`origin-channel-missing` means the creator
 handoff channel is missing, not that an existing worker lacks authorization. Preserve
 the refusal and reconcile the exact recorded session and current controls; manual
 Kanban Start is only for established absence of a worker. Never fabricate channel
 evidence, clear claims or relaunch to reauthorize an already-started session.
 
-Guided `task-start` and legacy `task-ready` helper refusals preserve `status` and
+Guided `task-start` helper refusals preserve `status` and
 `message`, adding fixed `reason`, `stage`, and `recovery` strings. Stages are `origin`,
 `capability`, `publication`, `target`, `sync`, or `handoff`; recovery is `inspect-kanban`,
 `upgrade-app-runtime`, or `inspect-session`. These are safe diagnostics, not consent
 or incident-root-cause proof. Unknown internal/malformed failures use a sanitized
 fallback; native outcome objects and operator-message authority remain unchanged.
 Expected rejection remains nonzero at task-start, while unknown remains unknown.
-The legacy task-ready alias retains its existing exit behavior for returned native
-outcomes; producer exceptions remain nonzero.
 
 ## Trace append
 
@@ -1499,43 +1493,13 @@ Workspace guidance must use `--stdin` only after compatible runtime/guidance ado
 
 ## Draft terminal evidence declarations
 
-`pivan-harness terminal-evidence capabilities|record|validate` exposes additive
-protocol-v1 draft recording at `<task>/terminal-evidence.json`. It never selects
-readiness or changes Kanban/lifecycle authority. The writer binds session reports
-to selected Git/source identity and actual confined receipt bytes, rejects stale
-updates, and distinguishes reports from helper byte observations. Read-only
-validation retains failed/unknown/skipped outcomes as unresolved and never parses
-explanation text for success. See the [wire/CLI contract and executable fixtures](terminal-evidence.md)
-for exact keys, update tokens, exit codes, local screenshot retention and capability
-boundaries. Historical task/report bytes remain unchanged; optional report validation has no
-ordinary operation authority. Old mandatory consumers need compatible readers;
-source delivery is not installed adoption.
-
-The optional `gate-facts/1` capability extends that same draft with finite adverse
-facts, scoped existing smoke-omission reports and canonical PR/hosted references.
-It does not activate lifecycle readers or clear any saved controls. See the exact
-[kind/precedence/authority matrix](terminal-evidence.md#operational-facts-and-references-gate-facts1).
-Unsupported hosted-exception provenance is explicitly unavailable, never inferred
-from explanatory text or presented as new consent.
+Retired in T1743 together with "Opt-in structured terminal readiness": the
+`terminal-evidence` command refuses without effects. See
+[retired terminal evidence reports](terminal-evidence.md#retired-terminal-evidence-reports-t1743).
 
 ## Opt-in structured terminal readiness
 
-`terminal-evidence activate|adopt|assess` uses the explicit compatible consumer contract
-and the existing single draft envelope; see [exact admission, results and fixture
-commands](terminal-evidence.md#structured-consumer-admission-t1206). Draft presence
-is never adoption. This retained optional utility does not scan explanatory narrative
-or fall back when its own data/capability is unsupported. Selection grants no lifecycle,
-merge or launch authority, and unselected tasks have no legacy certification fallback.
-Actual provider facts, saved execution controls and operation-specific authority remain
-independent. Source capability does not prove installed adoption; old mandatory
-consumers may refuse affected operations, and no release/install is authorized.
-
-Ordinary `create-task-stub` publishes plan/checklist/trace without report or selector.
-No terminal-evidence descriptor or report handshake gates CLI creation or native Pi
-Start/Resume. Existing operation-specific identity/publication/Start/app protocols
-remain. Historical files stay untouched; optional single-task `adopt` reuses its
-retained report-format/CAS validation and grants no operation authority.
-See [defaults, participant admission and rollback limits](terminal-evidence.md#future-task-defaults-and-explicit-adoption-t1207).
+Retired in T1743 (see above); these headings remain only as link anchors.
 
 ## Explicit workspace maintenance publication (T1740)
 
@@ -1576,7 +1540,7 @@ not rollback. Ordinary hooks, non-force Git and provider protections remain inta
 Automatic sync admission/preferences are unchanged; explicit publication works
 with automatic sync Off and never asks background sync to finish a partial result.
 
-JSON results carry `state`, `commit`, `paths`, `localCreated`, `pushAttempted`,
+`workspace-publish --help` gives the purpose, approval responsibility, publish/observe/resume examples, result states and exit codes; JSON is indented on a terminal and one line when piped (T1743). JSON results carry `state`, `commit`, `paths`, `localCreated`, `pushAttempted`,
 `indexReconciled`, `remote`, `ref`, `operationIds`, `failure` and `nextAction`:
 
 - `no-op`: no commit/push created; `refused`: no admitted publication effect.
@@ -1619,8 +1583,8 @@ pivan-harness task-content status /absolute/workspace/epics/E0005-example/T0001-
 pivan-harness task-content commit /absolute/workspace/epics/E0005-example/T0001-example
 ```
 
-Retired by T1717; this compatibility heading and both command spellings remain for
-old callers. Both return exit 3 with `RESULT: retired` and the canonical primary
+Retired by T1717 (and handled inside the CLI dispatcher since T1743, no longer listed);
+this compatibility heading and both command spellings remain for old callers. Both return exit 3 with `RESULT: retired` and the canonical primary
 workspace `artifacts/<epic>/<task>/` destination. They do not inspect attachments,
 copy/migrate files, create directories, commit, reconcile staging or use the network.
 A retirement response is not successful persistence. Invalid/aliased targets refuse.
@@ -1647,7 +1611,7 @@ rewrite historical packets, or infer install/restart/release authority.
 
 `task-scratch path <task> [--create]` and root exports/source aliases stay compatible. Add `--category evidence|disposable` for finite canonical children. Creation exclusively registers new private directories with exact scoped inode/type/birth and marker proof; existing unclassified named data refuses adoption. Read-only resolution never creates metadata. Unknown categories/escapes/foreign or redirected identities refuse. Allocation/reuse uses a short exclusive canonical task-inode lease, shared with scratch deletion, rather than maintenance single-flight; unrelated tasks remain concurrent. Temporary task contention waits internally for at most five seconds (capped 50ms intervals); exhaustion reports operation/resource, elapsed/budget and holder unknown. Permanent proof/filesystem errors are not retried and interrupts release descriptors. Both categories share the root transaction domain; verification grants no indefinite use lease or age extension. Matching allocator/cleanup adoption with old operations settled is required; concurrent mixed-version scratch operations are unsupported, without receipt migration or installed patch authority.
 
-`task-scratch preserve <task> --category disposable` and Python `preserve` are retired: explicit nonzero/actionable refusal, no writes and no preservation claim. Select necessary failure/reproduction data into evidence with truthful purpose before closure instead. Failures/uncertain settlement do not downgrade an allocation. Exact historical preserve-recovery-v1 marker bytes remain accepted only under full genuine disposable proof, with no retention effect or byte rewrite; the legacy allow_preserved read keyword is inert. The scheduler distinguishes six-hour positively registered disposable effects from seven-day evidence/root/default/unclassified expiry. [Full policy and compatibility](task-scratch.md#explicit-recovery-and-disposable-categories) includes reuse, concrete toolchain exceptions and the transitional explicit-request cleanup agreement. These commands grant no install, historical migration or arbitrary deletion.
+`task-scratch preserve` was retired earlier and removed in T1743; select necessary failed/reproduction data into evidence with its purpose instead.
 
 `task-scratch hygiene <task> [--json] [--recovery-justification <JSON>]` is bounded read-only exact-task inspection. Exit 0 allows warnings, 2 identifies positively proven substantial generated misplacement, and 3 reports unknown/incomplete scope or proof, not a blanket close veto. It never allocates, follows source aliases, clears historical markers or cleans data. See [warning-first hygiene](task-scratch.md#warning-first-pre-close-hygiene) for signatures, budgets, accounting and exact invocation-scoped recovery bindings.
 
@@ -1719,8 +1683,9 @@ validation) warns about Done-checklist/non-Done-or-incomplete Kanban independent
 read-only, non-certifying and nonblocking, including explicitly labeled out-of-scope
 observations; existing schema/reverse-direction errors remain errors.
 
-`kanban-terminal-state` is read-only structural inspection with compatible strict/soft
-exit and RESULT spellings. `close-eligible` is not approval or proof of validation.
+The former `kanban-terminal-state` command is retired (T1743); its read-only structural
+inspection stays internal (used by other helpers) with compatible
+strict/soft exit and RESULT spellings. `close-eligible` is not approval or proof of validation.
 It no longer classifies success/failure prose, queries PR providers or consumes optional
 report assessment. Finalizer and foreground merge have no report-based admission edge; unattended merging is retired.
 Missing, expired or damaged selectors/reports cannot veto supported completion.
@@ -1738,47 +1703,35 @@ Optional reporting APIs above retain their wire behavior, never lifecycle author
 | Previous workspace path                        | Pivan runtime path                                                         | Named command              |
 | ---------------------------------------------- | -------------------------------------------------------------------------- | -------------------------- |
 | `scripts/bootstrap/bootstrap-pivan-machine.sh` | `runtime/bootstrap/bootstrap-pivan-machine.sh`                             | `bootstrap`                |
-| `scripts/agent/rh-calc-proposal-cost.py`       | `runtime/agent/rh-calc-proposal-cost.py`                                   | `calc-proposal-cost`       |
 | `scripts/agent/rh-checklist.py`                | `runtime/agent/rh-checklist.py`                                            | `checklist`                |
 | New canonical epic creation helper             | `runtime/agent/rh-create-epic.py`                                          | `create-epic`              |
 | `scripts/agent/rh-create-task-stub.py`         | `runtime/agent/rh-create-task-stub.py`                                     | `create-task-stub`         |
 | `scripts/hygiene/rh-dev-process-audit.py`      | `runtime/hygiene/rh-dev-process-audit.py`                                  | `dev-process-audit`        |
-| `scripts/agent/rh-index-audit.py`              | `runtime/agent/rh-index-audit.py`                                          | `index-audit`              |
 | Schema-v1 Kanban validation                    | `runtime/agent/rh-kanban-json-validate.py`                                 | `kanban-json-validate`     |
 | Pivan-native command                           | `runtime/agent/kanban_pr_disposition.py`                                   | `kanban-pr-disposition`    |
-| Pivan-native command                           | `runtime/agent/rh-kanban-remote-ci.py`                                     | `kanban-remote-ci`         |
-| `scripts/agent/rh-kanban-terminal-state.py`    | `runtime/agent/rh-kanban-terminal-state.py`                                | `kanban-terminal-state`    |
 | Source `scripts/kanban_session_transition.py`  | `runtime/agent/kanban_transition.py`                                       | `kanban-transition`        |
 | `scripts/agent/rh-lock.py`                     | `runtime/agent/rh-lock.py`                                                 | `lock`                     |
 | `scripts/agent/rh-pi-session-friction-scan.py` | `runtime/agent/rh-pi-session-friction-scan.py`                             | `pi-session-friction-scan` |
 | `scripts/agent/rh-plan-checklist-lint.py`      | `runtime/agent/rh-plan-checklist-lint.py`                                  | `plan-checklist-lint`      |
-| Source `scripts/pr_smoke_assets.sh`            | `runtime/agent/rh-pr-smoke-assets.py` + `runtime/agent/pr-smoke-assets.sh` | `pr-smoke-assets`          |
-| `scripts/agent/rh-reserve-task-id.py`          | `runtime/agent/rh-reserve-task-id.py`                                      | `reserve-task-id`          |
-| `scripts/ci/scan-open-kanban.sh`               | `runtime/ci/scan-open-kanban.sh`                                           | `scan-open-kanban`         |
-| `scripts/ci/run-script-tests.sh`               | `runtime/ci/run-script-tests.sh`                                           | `script-tests`             |
+| Source `scripts/pr_smoke_assets.sh`            | `runtime/agent/rh-pr-smoke-assets.py` + `runtime/agent/pr-smoke-assets.sh` | `smoke-evidence`            |
 | `scripts/agent/rh-sync-progress.py`            | `runtime/agent/rh-sync-progress.py`                                        | `sync-progress`            |
 | Pivan-native command                           | `runtime/agent/rh-task-ci-wait.py`                                         | `task-ci-wait`             |
-| Pivan-native command                           | `runtime/agent/rh-task-content.py`                                         | `task-content`             |
 | Pivan-native command                           | `runtime/agent/rh-task-create-session.py`                                  | `task-create-session`      |
 | `scripts/agent/rh-task-finalize.py`            | `runtime/agent/rh-task-finalize.py`                                        | `task-finalize`            |
-| Pivan-native command                           | `runtime/agent/rh-task-merge.py`                                           | `task-merge`               |
 | Pivan-native command                           | `runtime/agent/rh-task-pr-merge.py`                                        | `task-pr-merge`            |
 | `scripts/agent/rh-task-pr.sh`                  | `runtime/agent/rh-task-pr.sh`                                              | `task-pr`                  |
-| Pivan-native command                           | `runtime/agent/rh-task-ready.py`                                           | `task-ready`               |
 | Pivan-native command                           | `runtime/agent/rh-task-retention.py`                                       | `task-retention`           |
 | Pivan-native command                           | `runtime/agent/rh-task-scratch.py`                                         | `task-scratch`             |
 | New task source setup helper                   | `runtime/agent/rh-task-source-setup.py`                                    | `task-source-setup`        |
 | Pivan-native command                           | `runtime/agent/rh-task-start.py`                                           | `task-start`               |
-| Pivan-native command                           | `runtime/agent/rh-task-successor.py`                                       | `task-successor`           |
-| Repo-specific/manual worktree creation         | `runtime/agent/rh-task-worktree.sh` + `runtime/worktree_paths.py`          | `task-worktree`            |
-| Pivan-native command                           | `runtime/agent/rh-terminal-evidence.py`                                    | `terminal-evidence`        |
 | Manual trace entry composition                 | `runtime/agent/rh-trace.py`                                                | `trace`                    |
-| `scripts/agent/rh-validate-harness.py`         | `runtime/agent/rh-validate-harness.py`                                     | `validate-harness-core`    |
 | `scripts/ci/validate-harness.sh`               | `runtime/ci/validate-harness.sh`                                           | `validate-harness`         |
 | Explicit approved workspace maintenance        | `runtime/agent/rh-workspace-publish.py` + `runtime/agent/workspace_mutation.py` | `workspace-publish`       |
 | `scripts/hygiene/rh-worktree-audit.py`         | `runtime/hygiene/rh-worktree-audit.py`                                     | `worktree-audit`           |
 
 ## Test and fixture manifest (25 files)
+
+Historical record of the original scripts/ test migration; some listed files were later removed (e.g. the proposal-cost calculator tests in T1743).
 
 The original 20 paths moved from `scripts/tests/` to `tools/pivan-harness/tests/`:
 
@@ -1828,13 +1781,13 @@ Policy tests read the still-app-maintained workspace scaffold copies of workspac
 Current live callers are workspace `AGENTS.md`, `.agents/skills/**`, retained hygiene command docs, `.githooks/pre-push`, setup/schema/hygiene docs, Pivan startup readiness/local Check Rust callers, scaffold drift logic, and the workspace script-test workflow. They migrate to `pivan-harness`; historical task evidence remains untouched.
 
 Workspace-bound runtime helpers may read/write only the selected workspace.
-`pr-smoke-assets` is explicitly source-worktree-bound as documented above. Sibling helper invocation resolves through `PIVAN_HARNESS_RUNTIME_ROOT`, never through `<workspace>/scripts`. Workspace validity is `AGENTS.md` + `README.md` + `epics/`; a scripts directory is not a marker.
+`smoke-evidence` (formerly `pr-smoke-assets`, still accepted as an alias) is explicitly source-worktree-bound as documented above. Sibling helper invocation resolves through `PIVAN_HARNESS_RUNTIME_ROOT`, never through `<workspace>/scripts`. Workspace validity is `AGENTS.md` + `README.md` + `epics/`; a scripts directory is not a marker.
 
 `task-source-setup` is the preferred model-facing setup path for task source work. It resolves a single epic source repo from `repos.md` or an explicit `--repo`, calls `task-worktree`, creates/reuses the workspace-root `tmp/<epic-id>/<task-id>/source-worktree` alias, upserts canonical Kanban repository metadata, appends trace evidence, and prints a short copy-safe `git -C "$PIVAN_TASK_SCRATCH/source-worktree" ...` command.
 
-`task-scratch path <task-path> [--create]` resolves canonical root scratch; `inventory`, `check`, `register-exceptions` and explicit `cleanup --apply` own the bounded transition described in [task scratch rollout](task-scratch.md).
+`task-scratch path <task-path> [--create] [--category evidence|disposable]` resolves canonical root scratch and `task-scratch hygiene <task-path>` reports it read-only; the legacy migration subcommands and `preserve` were removed in T1743 (see [task scratch](task-scratch.md)).
 
-`task-worktree` is the sole creator contract for all repositories. It defaults to `~/Library/Application Support/com.pivan.app/worktrees/<normalized-repo>/<normalized-task-or-branch>`, honors `PIVAN_WORKTREE_ROOT`/`--root`, creates root and repository `.metadata_never_index` markers before descendant content, and accepts an explicit legacy direct-parent override only for migration compatibility. The worktree audit requires a local `.git` marker and canonical Git registration, reports ignored/upstream/ahead/size facts, and offers a read-only `--migration-plan`; it never treats parent-repository discovery as proof that an unregistered directory is a worktree.
+The internal worktree helper (reached through `task-source-setup`) is the sole creator contract for all repositories. It defaults to `~/Library/Application Support/com.pivan.app/worktrees/<normalized-repo>/<normalized-task-or-branch>`, honors `PIVAN_WORKTREE_ROOT`/`--root`, creates root and repository `.metadata_never_index` markers before descendant content. The legacy direct-parent override and leftover deletion were removed in T1743 (read-only `--list-leftovers` remains internal; disposal is scheduler-owned). The worktree audit requires a local `.git` marker and canonical Git registration, reports ignored/upstream/ahead/size facts, and is read-only (removal and migration-plan options were removed in T1743); it never treats parent-repository discovery as proof that an unregistered directory is a worktree.
 
 ## Validation ownership
 

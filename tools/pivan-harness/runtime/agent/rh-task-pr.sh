@@ -44,6 +44,8 @@ View-only can report historical PRs but never registers merged history.
 Recognized non-enrolled CI skips warn successfully unless an enrollment/hosted-CI
 contract requires registration. Other registration failures preserve the PR identity
 and fail: inspect/update that PR rather than blindly creating another.
+Before creating or reusing a PR, the local head branch must equal the branch on origin
+(push first); otherwise it stops with no PR mutation.
 Update an existing PR with gh pr edit when its title or body must change.
 USAGE
 }
@@ -279,6 +281,17 @@ if [ "$VIEW_ONLY" -eq 1 ]; then
   pr_state=$(printf '%s\n' "$existing_json" | python3 "$OUTCOMES" state "$REPOSITORY_URL" "$HEAD" "$BASE")
   if [ "$pr_state" = OPEN ]; then register_feature_remote_ci "$existing_json"; fi
   exit 0
+fi
+
+# A PR must describe what is actually pushed: refuse when the local branch head differs
+# from the live remote branch (e.g. a rejected push after a rebuilt/squash-merged branch).
+if git -C "$REPO" rev-parse --verify "refs/heads/$HEAD^{commit}" >/dev/null 2>&1; then
+  local_head=$(git -C "$REPO" rev-parse "refs/heads/$HEAD^{commit}")
+  remote_head=$(git -C "$REPO" ls-remote --heads origin "refs/heads/$HEAD" | awk 'NR==1 {print $1}') || \
+    fail "could not read origin/$HEAD; no PR mutation attempted"
+  [ -n "$remote_head" ] || fail "branch $HEAD is not on origin; push it first (no PR mutation attempted)"
+  [ "$local_head" = "$remote_head" ] || \
+    fail "local $HEAD ($local_head) differs from origin ($remote_head); push your branch first (no PR mutation attempted)"
 fi
 
 history_json=$(gh pr list --repo "$REPOSITORY_URL" --state all --head "$HEAD" --base "$BASE" --limit 100 --json "$PR_JSON_FIELDS") || fail "PR query failed; no PR mutation attempted"

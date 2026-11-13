@@ -87,17 +87,3 @@ def test_public_cli_result_and_strict_representation_failure(tmp_path, soft):
     bad = subprocess.run(command, capture_output=True, text=True, timeout=15)
     assert bad.returncode == (0 if soft else 3)
     assert "RESULT: failed" in bad.stdout
-
-
-def test_scoped_scans_do_not_inspect_other_tasks_or_providers(tmp_path, monkeypatch):
-    task = make_workspace(tmp_path)
-    other = task.parent / "T0998-other"
-    other.mkdir()
-    (other / "checklist.md").write_text((task / "checklist.md").read_text())
-    (other / "kanban.json").write_text("broken")
-    monkeypatch.setattr(subprocess, "run", lambda *a, **k: pytest.fail("Inspection must not query providers"))
-    assert mod.scan_open_tasks(tmp_path, [str(task)]).outcome == "safe-to-continue"
-    assert mod.scan_open_tasks(tmp_path).outcome == "failed"
-    assert mod.scan_open_tasks(tmp_path, []).outcome == "safe-to-continue"
-    with pytest.raises(ValueError):
-        mod.resolve_scan_scope(tmp_path, [str(tmp_path)])

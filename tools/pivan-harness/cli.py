@@ -21,29 +21,19 @@ RUNTIME_ROOT = Path(__file__).resolve().parent / "runtime"
 PACKAGE_ROOT = Path(__file__).resolve().parent
 
 COMMANDS = {
-    "calc-proposal-cost": "agent/rh-calc-proposal-cost.py",
     "checklist": "agent/rh-checklist.py",
     "create-epic": "agent/rh-create-epic.py",
     "create-task-stub": "agent/rh-create-task-stub.py",
-    "task-ready": "agent/rh-task-ready.py",
     "task-start": "agent/rh-task-start.py",
     "task-create-session": "agent/rh-task-create-session.py",
-    "task-merge": "agent/rh-task-merge.py",
-    "task-successor": "agent/rh-task-successor.py",
-    "index-audit": "agent/rh-index-audit.py",
     "kanban-json-validate": "agent/rh-kanban-json-validate.py",
     "kanban-transition": "agent/kanban_transition.py",
     "kanban-pr-disposition": "agent/kanban_pr_disposition.py",
-    "pr-smoke-assets": "agent/rh-pr-smoke-assets.py",
-    "kanban-remote-ci": "agent/rh-kanban-remote-ci.py",
-    "kanban-terminal-state": "agent/rh-kanban-terminal-state.py",
-    "terminal-evidence": "agent/rh-terminal-evidence.py",
+    "smoke-evidence": "agent/rh-pr-smoke-assets.py",
     "lock": "agent/rh-lock.py",
     "pi-session-friction-scan": "agent/rh-pi-session-friction-scan.py",
     "plan-checklist-lint": "agent/rh-plan-checklist-lint.py",
-    "reserve-task-id": "agent/rh-reserve-task-id.py",
     "sync-progress": "agent/rh-sync-progress.py",
-    "task-content": "agent/rh-task-content.py",
     "workspace-publish": "agent/rh-workspace-publish.py",
     "task-finalize": "agent/rh-task-finalize.py",
     "task-pr": "agent/rh-task-pr.sh",
@@ -52,12 +42,8 @@ COMMANDS = {
     "task-source-setup": "agent/rh-task-source-setup.py",
     "task-scratch": "agent/rh-task-scratch.py",
     "task-retention": "agent/rh-task-retention.py",
-    "task-worktree": "agent/rh-task-worktree.sh",
     "trace": "agent/rh-trace.py",
-    "validate-harness-core": "agent/rh-validate-harness.py",
     "bootstrap": "bootstrap/bootstrap-pivan-machine.sh",
-    "script-tests": "ci/run-script-tests.sh",
-    "scan-open-kanban": "ci/scan-open-kanban.sh",
     "validate-harness": "ci/validate-harness.sh",
     "dev-process-audit": "hygiene/rh-dev-process-audit.py",
     "worktree-audit": "hygiene/rh-worktree-audit.py",
@@ -68,13 +54,10 @@ COMMANDS = {
 HELP_GROUPS = (
     ("Task and epic lifecycle", (
         ("create-epic", "Create and publish a canonical epic."),
-        ("reserve-task-id", "Atomically reserve the next task ID in an epic."),
         ("create-task-stub", "Create and publish a minimal task packet."),
         ("lock", "Acquire or refresh a task lock."),
-        ("task-ready", "Legacy creator handoff; --verify-only WORKSPACE inspects a target without starting it."),
         ("task-start", "Request an operator-authorized task start or chain approval."),
         ("task-create-session", "Request a background guided Create session from the live GUI."),
-        ("task-successor", "Register a native-authorized successor without launching it."),
         ("task-finalize", "Persist attributed task completion and reconcile its close tail."),
     )),
     ("Task state and validation", (
@@ -82,41 +65,30 @@ HELP_GROUPS = (
         ("trace", "Append a canonical entry to an existing task trace."),
         ("sync-progress", "Regenerate task and epic summaries from checklists."),
         ("plan-checklist-lint", "Check one task for duplicated plan/checklist action steps."),
-        ("index-audit", "Audit or repair generated epic INDEX task rows."),
         ("validate-harness", "Run workspace harness consistency checks and audits."),
-        ("validate-harness-core", "Validate core workspace Markdown and task consistency."),
+        ("workspace-publish", "Commit and push approved exact files in the primary workspace to main; observe/resume."),
     )),
     ("Source and PR delivery", (
-        ("workspace-publish", "Publish approved exact-path workspace maintenance; observe or resume its commit."),
-        ("task-source-setup", "Prepare a source worktree, task metadata and scratch aliases."),
-        ("task-worktree", "Create or verify a task-scoped source worktree."),
+        ("task-source-setup", "Create the task's source worktree and record it in Kanban (one-step setup)."),
         ("task-pr", "Open or inspect a task PR and register task-linked CI."),
         ("task-pr-merge", "Merge a specific checked PR and safely reconcile the primary checkout."),
         ("task-ci-wait", "Observe exact-current-head required CI within a bounded foreground wait."),
-        ("task-merge", "Inspect/revoke historical controls; unattended merging is retired."),
         ("kanban-pr-disposition", "Record descriptive PR delivery intent without executing it."),
-        ("kanban-remote-ci", "Register or observe task-linked CI without merge effects."),
-        ("pr-smoke-assets", "Record inspected local smoke evidence without uploading images."),
+        ("smoke-evidence", "Record an inspected local smoke screenshot as task evidence (no upload)."),
     )),
     ("Kanban state and diagnostics", (
         ("kanban-transition", "Update saved Kanban lane/state and handoff metadata."),
-        ("kanban-json-validate", "Validate Kanban record integrity without writing."),
-        ("kanban-terminal-state", "Inspect saved lifecycle structure, not completion authority."),
-        ("terminal-evidence", "Record or assess terminal evidence without granting authority."),
-        ("scan-open-kanban", "Report operational health and gates of live dispatcher tasks."),
+        ("kanban-json-validate", "Check a new task's Kanban configuration (--creation-ready); read-only."),
     )),
     ("Artifacts and resources", (
-        ("task-content", "Retired: no-write response directing retained attachments to artifacts."),
-        ("task-scratch", "Resolve task scratch paths and check legacy scratch transitions."),
-        ("task-retention", "Inspect or apply task resource retention policy."),
+        ("task-scratch", "Resolve a task's scratch folder (path) or report its contents (hygiene)."),
+        ("task-retention", "Show which closed tasks' resources the scheduler will clean up (read-only)."),
     )),
     ("Setup, testing and hygiene", (
         ("bootstrap", "Bootstrap or check a Pivan workstation."),
-        ("script-tests", "Run the portable harness test suite."),
-        ("dev-process-audit", "Audit ownership of task-scoped local dev-server processes."),
-        ("worktree-audit", "Audit app-owned and legacy task worktrees."),
+        ("dev-process-audit", "Report local dev-server processes and why each is kept or stale (read-only)."),
+        ("worktree-audit", "Report task worktrees and why each is kept or removable (read-only)."),
         ("pi-session-friction-scan", "Scan bounded Pi-session and task-friction evidence."),
-        ("calc-proposal-cost", "Calculate proposal cost from structured token counts."),
     )),
 )
 
@@ -129,19 +101,47 @@ BUILTIN_HELP = {
                "Report harness, Python, workspace, git/gh and git-recording readiness.\n"
                "Lists problems with a suggested fix and exits 1 when any are found; --json prints\n"
                "the full machine-readable report with the same exit status."),
-    "run": ("run <runtime-relative-path> [args...]",
-            "Low-level compatibility: execute a runtime-relative path."),
+    "run": ("run", "Retired: use the named command (see pivan-harness --help)."),
+    "reserve-task-id": ("reserve-task-id", "Retired: use create-task-stub, which reserves the ID and publishes the task."),
+    "task-ready": ("task-ready", "Retired: use task-start (creator handoff); the app checks readiness via its JSON interface."),
+    "task-successor": ("task-successor", "Retired: successor registration is automatic; finish with task-finalize."),
+    "index-audit": ("index-audit", "Retired: run validate-harness [--scope <epic>] or sync-progress for one task."),
+    "validate-harness-core": ("validate-harness-core", "Retired: run validate-harness, which includes the core checks."),
+    "task-worktree": ("task-worktree", "Retired: use task-source-setup (add --repo pivan-workspace --repo-path <workspace> for workspace changes)."),
+    "task-merge": ("task-merge", "Retired: unattended merging is gone; historical merge controls are inert. Use task-pr-merge."),
+    "kanban-remote-ci": ("kanban-remote-ci", "Retired: CI registration is automatic via task-pr and task-finalize."),
+    "kanban-terminal-state": ("kanban-terminal-state", "Retired: close with task-finalize; it performs its own checks."),
+    "terminal-evidence": ("terminal-evidence", "Retired: optional terminal evidence reports are gone; record evidence in trace/PR."),
+    "scan-open-kanban": ("scan-open-kanban", "Retired: the Kanban board shows open-task state."),
+    "task-content": ("task-content", "Retired: retained task attachments live in artifacts/<epic>/<task>/."),
+    "script-tests": ("script-tests", "Retired: run pytest from a source checkout (see docs/development-testing.md)."),
+    "calc-proposal-cost": ("calc-proposal-cost", "Retired with the Proposed/cost-table workflow."),
     "app": ("app", "Machine-facing JSON interface; see docs/app-operations.md in the source repository."),
     "docs": ("docs", "Retired: reference schemas now live in the bundled rh-task skill directory."),
 }
+# Old command names that still run under their new name (not listed or suggested).
+ALIASES = {"pr-smoke-assets": "smoke-evidence"}
 # Reachable for explanation, never offered as a typo fix.
-NOT_SUGGESTED = {"app", "docs"}
+NOT_SUGGESTED = {"app", "docs", "run", "reserve-task-id", "task-ready", "task-successor", "index-audit",
+                 "validate-harness-core", "task-worktree", "task-merge", "kanban-remote-ci",
+                 "kanban-terminal-state", "terminal-evidence", "scan-open-kanban",
+                 "task-content", "script-tests", "calc-proposal-cost"}
 # Named commands that work without a workspace; they still receive one when available.
 # `bootstrap` checks a fresh machine before the app has a selection: without one it
 # checks the clone it is run from (its own documented setup-time fallback).
-WORKSPACE_OPTIONAL = frozenset({"bootstrap", "calc-proposal-cost", "script-tests", "task-ci-wait", "task-create-session"})
+WORKSPACE_OPTIONAL = frozenset({"bootstrap", "task-ci-wait", "task-create-session"})
 # Built-ins whose own --help is the authoritative command help.
 BUILTINS_WITH_HELP = ("git-record", "git-index-lock")
+
+
+GIT_RECORD_HELP = f"""Usage: {CLI_NAME} git-record [--pretty] <32-hex-operation-id>
+
+Show one recorded managed Git operation from the selected workspace's store.
+Operation IDs appear in Pivan's Git failure messages ("Operation references").
+A record is diagnostic evidence of what was observed, not proof of cause or that
+Git had no other effect. Exit 0 when available; exit 1 with a reason and recovery
+hint when missing, expired or unreadable. JSON is indented on a terminal or with
+--pretty, and one compact line otherwise. Run doctor for overall store health."""
 
 
 def retired_docs() -> str:
@@ -154,6 +154,25 @@ def retired_docs() -> str:
         f"Read checklist-schema.md, kanban-json-schema.md or kanban.schema.json directly in {location}.\n"
         "workspace-hygiene.md is retired; see worktree-audit --help and dev-process-audit --help."
     )
+
+
+def retired_task_content(args: list[str], explicit_workspace: str | None) -> int:
+    """Former `task-content status|commit` (retired by T1717): explain, never act (exit 3)."""
+    if len(args) != 2 or args[0] not in {"status", "commit"}:
+        print(f"{CLI_NAME}: task-content is retired; use artifacts/<epic>/<task>/ for retained task files.",
+              file=sys.stderr)
+        return 2
+    task = Path(args[1])
+    if not task.is_absolute() or task.resolve() != task:
+        print("RESULT: refused; Use an absolute canonical task directory, without symlink/traversal aliases.")
+        return 3
+    workspace = optional_workspace(explicit_workspace) or task.parents[2]
+    destination = workspace / "artifacts" / task.parent.name[:5] / task.name[:5]
+    print(f"RESULT: retired; task-content no longer inspects or commits attachments. "
+          f"Use {destination}/ for retained task inputs and outputs.")
+    print("No files were copied or changed; no Git or network action occurred. Legacy content remains readable. "
+          "Artifacts are local-only and are not protected by Git sync.")
+    return 3
 
 
 def unknown_command(command: str) -> str:
@@ -261,9 +280,8 @@ Built-in entry points:
 
 {commands}
 
-Machine interface and compatibility:
+Machine interface:
   app                        Machine-facing JSON interface; not an ordinary command-help entry.
-  run                        Low-level compatibility: execute a runtime-relative path.
 
 For named operational commands, use: {CLI_NAME} <command> --help
 The workspace is the Pivan session's (PIVAN_WORKSPACE_ROOT), else the one selected in the app.
@@ -352,7 +370,7 @@ def doctor_problems(report: dict[str, object]) -> list[str]:
     if not report["taskIdProtocolAvailable"]:
         problems.append("task identity protocol missing from runtime: reinstall Pivan")
     if not report["workspaceValid"]:
-        problems.append("no valid workspace found: run inside the workspace or pass --workspace <path>")
+        problems.append("no valid workspace found: run from a Pivan session or select a workspace in the Pivan app")
     for name, tool in report["gitTools"].items():
         if "error" in tool:
             problems.append(f"{name}: {tool['error']}")
@@ -417,7 +435,7 @@ def main(argv: list[str] | None = None) -> int:
         print(retired_docs(), file=sys.stderr)
         return 1
     if command == "app":
-        # A separate public adapter, not a route through COMMANDS or `run`.
+        # A separate public adapter, not a route through COMMANDS.
         import app_interface
         return app_interface.main(args, version())
     if command == "git-index-lock":
@@ -425,13 +443,17 @@ def main(argv: list[str] | None = None) -> int:
         return git_index_lock.main(args, dict(os.environ))
     if command == "git-record":
         if args in (["--help"], ["-h"]):
-            print(f"Usage: {CLI_NAME} git-record <32-hex-operation-id>")
+            print(GIT_RECORD_HELP)
             return 0
+        pretty = "--pretty" in args
+        args = [arg for arg in args if arg != "--pretty"]
         if len(args) != 1 or not managed_tools.OPERATION_ID.fullmatch(args[0]):
-            raise SystemExit(f"{CLI_NAME}: git-record requires one 32-hex operation ID")
+            raise SystemExit(f"{CLI_NAME}: git-record requires one 32-hex operation ID (see: {CLI_NAME} help git-record)")
         workspace = resolve_workspace(explicit_workspace)
         result = managed_tools.read_operation(args[0], dict(os.environ, PIVAN_WORKSPACE_ROOT=str(workspace)))
-        print(json.dumps(result, sort_keys=True))
+        # Scripts keep one compact line; people at a terminal get indented JSON.
+        indent = 2 if pretty or sys.stdout.isatty() else None
+        print(json.dumps(result, sort_keys=True, indent=indent))
         return 0 if result["availability"] == "available" else 1
     if command == "doctor":
         if args in (["--help"], ["-h"]):
@@ -450,14 +472,76 @@ def main(argv: list[str] | None = None) -> int:
         return 1 if problems else 0
 
     if command == "run":
-        if not args:
-            raise SystemExit(f"{CLI_NAME}: run requires a runtime-relative path")
-        relative = args.pop(0)
-    else:
-        relative = COMMANDS.get(command, "")
-        if not relative:
-            print(unknown_command(command), file=sys.stderr)
-            return 1
+        print(f"{CLI_NAME}: run is retired; nothing was executed. Use the named command "
+              f"(see: {CLI_NAME} --help).", file=sys.stderr)
+        return 1
+    if command == "calc-proposal-cost":
+        print(f"{CLI_NAME}: calc-proposal-cost is retired with the Proposed/cost-table workflow; nothing was computed.",
+              file=sys.stderr)
+        return 1
+    if command == "script-tests":
+        print(f"{CLI_NAME}: script-tests is retired; nothing was run. Run pytest from a Pivan source checkout "
+              f"(see docs/development-testing.md).", file=sys.stderr)
+        return 1
+    if command == "task-content":
+        return retired_task_content(args, explicit_workspace)
+    if command == "scan-open-kanban":
+        print(f"{CLI_NAME}: scan-open-kanban is retired; nothing was scanned. The Kanban board shows "
+              f"open-task state; use {CLI_NAME} validate-harness for consistency checks.", file=sys.stderr)
+        return 1
+    if command == "terminal-evidence":
+        print(f"{CLI_NAME}: terminal-evidence is retired; nothing was recorded. Record validation and smoke "
+              f"evidence in the task trace and PR; existing report files are inert history.", file=sys.stderr)
+        return 1
+    if command == "kanban-terminal-state" and command not in COMMANDS:
+        print(f"{CLI_NAME}: kanban-terminal-state is retired; nothing was inspected. Close with "
+              f"{CLI_NAME} task-finalize, which performs its own lifecycle checks.", file=sys.stderr)
+        return 1
+    if command == "kanban-remote-ci" and command not in COMMANDS:
+        print(f"{CLI_NAME}: kanban-remote-ci is retired; nothing was registered. CI registration is automatic: "
+              f"{CLI_NAME} task-pr registers the PR (rerun it for a PR made without it) and task-finalize "
+              f"registers the base branch.", file=sys.stderr)
+        return 1
+    if command == "task-merge":
+        print(f"{CLI_NAME}: task-merge is retired; nothing was inspected or changed. Unattended merging is gone and "
+              f"historical merge controls are inert; merge with {CLI_NAME} task-pr-merge.", file=sys.stderr)
+        return 1
+    if command == "task-worktree":
+        # Worktree allocation stays internal to task-source-setup, which also records Kanban/aliases.
+        print(f"{CLI_NAME}: task-worktree is retired; nothing was created. Use {CLI_NAME} task-source-setup <task> "
+              f"(for workspace changes: --repo pivan-workspace --repo-path <absolute workspace>).", file=sys.stderr)
+        return 1
+    if command == "validate-harness-core":
+        print(f"{CLI_NAME}: validate-harness-core is retired; nothing was checked. Run {CLI_NAME} "
+              f"validate-harness, which includes the core checks.", file=sys.stderr)
+        return 1
+    if command == "index-audit":
+        # The INDEX audit/repair now runs only inside validate-harness.
+        print(f"{CLI_NAME}: index-audit is retired; nothing was checked. Use {CLI_NAME} validate-harness "
+              f"[--scope <epic>] (add --repair-generated-progress to repair) or "
+              f"{CLI_NAME} sync-progress <epic> <task> for one task.", file=sys.stderr)
+        return 1
+    if command == "task-successor":
+        # The app provisions the registration with the channel; task-finalize acknowledges it.
+        print(f"{CLI_NAME}: task-successor is retired; nothing was registered. Successor registration "
+              f"is automatic; finish the task with {CLI_NAME} task-finalize.", file=sys.stderr)
+        return 1
+    if command == "task-ready":
+        # Readiness logic stays internal to task-start and the app interface.
+        print(f"{CLI_NAME}: task-ready is retired; nothing was started or checked. Creators use "
+              f"{CLI_NAME} task-start <task>; already-started workers never reauthorize themselves.", file=sys.stderr)
+        return 1
+    if command == "reserve-task-id":
+        # The reservation logic stays internal to create-task-stub; a bare reserved
+        # folder outside that flow is never a valid task.
+        print(f"{CLI_NAME}: reserve-task-id is retired; nothing was reserved. Use "
+              f"{CLI_NAME} create-task-stub, which reserves the ID and publishes the task.", file=sys.stderr)
+        return 1
+    command = ALIASES.get(command, command)
+    relative = COMMANDS.get(command, "")
+    if not relative:
+        print(unknown_command(command), file=sys.stderr)
+        return 1
 
     path = runtime_path(relative)
     if args in (["--help"], ["-h"]):
@@ -475,13 +559,11 @@ def main(argv: list[str] | None = None) -> int:
     # Task operations must not silently process a subset of an unmigrated workspace.
     # Identity-independent diagnostics remain available for incompatible workspaces.
     identity_independent = {
-        "agent/rh-calc-proposal-cost.py",
         "agent/rh-pi-session-friction-scan.py",
-        "agent/rh-task-worktree.sh",
         "agent/rh-workspace-publish.py",
     }
     identity_sensitive = relative.startswith("agent/") or relative in {
-        "ci/validate-harness.sh", "ci/scan-open-kanban.sh",
+        "ci/validate-harness.sh",
     }
     if identity_sensitive and relative not in identity_independent:
         sys.path.insert(0, str(RUNTIME_ROOT / "agent"))
@@ -489,7 +571,7 @@ def main(argv: list[str] | None = None) -> int:
         try:
             # Targeted launch/inspection validates its consumed target, not generated
             # INDEX or unrelated packets. Other workspace mutations stay strict.
-            if relative not in {"agent/rh-task-ready.py", "agent/rh-task-start.py"}:
+            if relative != "agent/rh-task-start.py":
                 validate_workspace_ids(workspace)
             for index, value in enumerate(args):
                 validate_task_path_argument(value, workspace)

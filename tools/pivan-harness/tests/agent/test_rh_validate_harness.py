@@ -83,7 +83,7 @@ class TestCommandHelp(unittest.TestCase):
                     patch.object(mod, "validate", side_effect=AssertionError("validation called")), \
                     redirect_stdout(io.StringIO()) as output:
                 mod.main()
-                self.assertIn("Usage: pivan-harness validate-harness-core", output.getvalue())
+                self.assertIn("internal core stage of pivan-harness validate-harness", output.getvalue())
                 self.assertIn("--help", output.getvalue())
                 self.assertIn("-h", output.getvalue())
 

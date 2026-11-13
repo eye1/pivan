@@ -483,7 +483,7 @@ class TestCreateTaskStub(unittest.TestCase):
                 channel.assert_not_called()
 
     def test_status_modes_publish_shared_metadata_and_receipts_without_start(self):
-        for status in (None, "not-started"):
+        for status in (None,):
             with self.subTest(status=status), tempfile.TemporaryDirectory() as name:
                 root = Path(name)
                 epic = "E0001-harness-improvements"
@@ -549,7 +549,7 @@ class TestCreateTaskStub(unittest.TestCase):
                 result = create_stub(ws, env=env, epic=epic, status=status)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertEqual(result.stdout, "")
-                self.assertIn("invalid choice", result.stderr)
+                self.assertIn("unrecognized arguments", result.stderr)
                 after = {str(p.relative_to(ws)): p.read_bytes() for p in ws.rglob("*")
                          if p.is_file() and ".git" not in p.relative_to(ws).parts}
                 self.assertEqual(after, before)
@@ -565,7 +565,7 @@ class TestCreateTaskStub(unittest.TestCase):
             with self.subTest(mode=mode), tempfile.TemporaryDirectory() as name:
                 root = Path(name)
                 ws, _ = init_repo_with_remote(root, epic)
-                result = create_stub(ws, epic=epic, status="not-started",
+                result = create_stub(ws, epic=epic,
                                      env=publication_race_environment(root, ws, mode))
                 task = ws / f"epics/{epic}/T0001-new-task"
                 original = (root / "attempted").read_text().strip()
@@ -593,7 +593,7 @@ class TestCreateTaskStub(unittest.TestCase):
             hook = ws / ".git/hooks/pre-push"
             hook.write_text(create_remote_task_one_script(remote, root / "marker").replace("E9999-test-epic", epic))
             hook.chmod(0o755)
-            process = create_stub(ws, epic=epic, status="not-started",
+            process = create_stub(ws, epic=epic,
                                   env={**os.environ, "PIVAN_WORKSPACE_ROOT": str(ws)})
             self.assertEqual(process.returncode, 0, process.stderr)
             result = json.loads(process.stdout)
@@ -614,7 +614,7 @@ class TestCreateTaskStub(unittest.TestCase):
             ws, _ = init_repo_with_remote(root, epic)
             env = publication_race_environment(root, ws, "tip")
             (root / "channel/context.json").write_text("invalid")
-            result = create_stub(ws, epic=epic, status="not-started", env=env)
+            result = create_stub(ws, epic=epic, env=env)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("notification failed after successful push", result.stderr)
             self.assertEqual(json.loads(result.stdout)["commit"], (root / "attempted").read_text())

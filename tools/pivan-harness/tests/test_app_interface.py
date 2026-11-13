@@ -208,7 +208,7 @@ def test_packaged_app_and_legacy_cli_without_source_checkout(tmp_path):
                                 capture_output=True, cwd=root, env=env, timeout=20)
         assert result.returncode == 0, result.stderr
         assert json.loads(result.stdout)["ok"]
-    for args in (["--version"], ["--workspace", str(root), "kanban-remote-ci", "observe", "--workspace", str(root)]):
+    for args in (["--version"],):
         result = subprocess.run([sys.executable, str(package / "cli.py"), *args], capture_output=True, text=True, cwd=root, env=env, timeout=20)
         assert result.returncode == 0, result.stderr
 
@@ -245,7 +245,7 @@ def test_ready_digest_shared_with_legacy_verifier_and_read_only(tmp_path):
     result = app.respond(request(root, "task.ready-verify", {"taskPath": str(task)}), "test")
     assert result["ok"] and result["effects"] == []
     assert result["result"]["digest"] == fixture.ready.verify(task, root)
-    legacy = subprocess.run([sys.executable, str(PACKAGE / "cli.py"), "--workspace", str(root), "task-ready", str(task), "--verify-only", str(root)], capture_output=True, text=True, timeout=20)
+    legacy = subprocess.run([sys.executable, str(PACKAGE / "runtime/agent/rh-task-ready.py"), str(task), "--verify-only", str(root)], capture_output=True, text=True, timeout=20)
     assert legacy.returncode == 0, legacy.stderr
     assert legacy.stdout.strip() == result["result"]["digest"]
     assert before == {str(path): path.read_bytes() for path in root.rglob("*") if path.is_file()}
@@ -295,7 +295,7 @@ def test_targeted_ready_consumers_ignore_packet_and_generated_index_quality(tmp_
         result = app.respond(request(root, operation, {"taskPath": str(task)}), "test")
         assert result["ok"] and result["effects"] == []
         assert result["result"] == ({"digest": first} if operation.endswith("verify") else {"ready": True})
-    legacy = subprocess.run([sys.executable, str(PACKAGE / "cli.py"), "--workspace", str(root), "task-ready", str(task), "--verify-only", str(root)], capture_output=True, text=True, timeout=20)
+    legacy = subprocess.run([sys.executable, str(PACKAGE / "runtime/agent/rh-task-ready.py"), str(task), "--verify-only", str(root)], capture_output=True, text=True, timeout=20)
     assert legacy.returncode == 0, legacy.stderr
     assert legacy.stdout.strip() == first
     assert before == {str(p): p.read_bytes() for p in root.rglob("*") if p.is_file()}
@@ -434,7 +434,7 @@ def test_validation_repair_and_summary_share_legacy_behavior(tmp_path, monkeypat
     summary = app.respond(request(root, "summaries.regenerate", {"epic": "E9999-test-epic", "task": "T0001"}), "test")
     assert summary["ok"] and summary["result"]["exitCode"] == 0, summary
     env = {key: value for key, value in os.environ.items() if not key.startswith("PIVAN_")}
-    for command, args in [("validate-harness-core", []), ("validate-harness", ["--repair-generated-progress", "--local-check-noise-policy"]), ("sync-progress", ["E9999-test-epic", "T0001"])]:
+    for command, args in [("validate-harness", []), ("validate-harness", ["--repair-generated-progress", "--local-check-noise-policy"]), ("sync-progress", ["E9999-test-epic", "T0001"])]:
         completed = subprocess.run([sys.executable, str(PACKAGE / "cli.py"), "--workspace", str(root), command, *args], capture_output=True, text=True, env=env)
         assert completed.returncode == 0, completed.stdout + completed.stderr
 

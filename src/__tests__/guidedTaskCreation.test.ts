@@ -1014,6 +1014,7 @@ describe("guided task creation prompt", () => {
       for (const prompt of prompts) {
         const requiredInstructions = [
           `Inspect at most ${frictionLookbackSessions} recent Pi sessions`,
+          `pivan-harness pi-session-friction-scan --limit ${frictionLookbackSessions} --format markdown`,
           "Prefer 1–2 coherent follow-up tasks",
           "shared outcome and compatible ownership/approval boundaries",
           "soft target, not a hard cap or a one-finding-one-ticket quota",

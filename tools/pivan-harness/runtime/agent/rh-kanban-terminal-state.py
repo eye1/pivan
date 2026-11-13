@@ -18,7 +18,6 @@ from typing import Any
 
 from terminal_gate_facts import owner
 
-OPEN_TASK_STATUSES = {"🟡 Not started", "🟡 In progress", "🔴 Blocked", "🔵 Proposed"}
 SUCCESSFUL_CHECK_CONCLUSIONS = {"success", "skipped", "neutral"}
 PENDING_CHECK_STATUSES = {"queued", "requested", "waiting", "pending", "in_progress", "in progress"}
 ACTIONS_RUN_RE = re.compile(r"/actions/runs/(\d+)(?:/|$)")
@@ -171,98 +170,6 @@ def kanban_requires_hosted_ci_gate(raw: dict[str, Any]) -> bool:
                for guard in raw.get("guardrails") or [])
 
 
-def canonical_plan_smoke_omission(task_dir: Path, checklist_text: str) -> str | None:
-    """Compatibility validation of an optional historical report, never admission.
-
-    Retain its own wire semantics without allowing report validation to authorize
-    or veto lifecycle/merge/launch. No completion consumer calls this predicate.
-    """
-    match = re.match(r"^(T[0-9]{4})-", task_dir.name)
-    if not match or not re.search(r"^# Task " + match[1] + r"\s+[—–-]\s", checklist_text, re.MULTILINE):
-        return None
-    plan = task_dir / "plan.md"
-    if plan.is_symlink() or not plan.is_file():
-        return None
-    text = plan.read_text()
-    section = re.search(r"^## Constraints and explicit operator override\s*$([\s\S]*?)(?=^## |\Z)", text, re.MULTILINE)
-    if not section:
-        return None
-    body = section.group(1)
-    if any(identity != match[1] for identity in re.findall(r"\bT[0-9]{4}\b", body)):
-        return None
-    approval = re.search(r'(?:^|\n|[.!?]\s+)The operator explicitly says [“"](?P<reason>[^”"\n]+)[”"]; this ticket records that scoped Pivan-process override:', body, re.IGNORECASE)
-    if not approval:
-        return None
-    reason = approval["reason"]
-    if re.search(r"\b(if|unless|maybe|might|not|never|whether)\b|\?", reason, re.IGNORECASE):
-        return None
-    return reason if re.search(r"(?:^|[,;.]\s*)skip smoke(?:[.;]|$)", reason, re.IGNORECASE) else None
-
-
-@dataclass(frozen=True)
-class ScanScope:
-    epic_dir: Path
-    task_ids: frozenset[str] | None
-
-
-def resolve_scan_scope(root: Path, scope_values: list[str] | None) -> list[ScanScope] | None:
-    if scope_values is None:
-        return None
-    epics_dir = (root / "epics").resolve()
-    scoped: dict[Path, frozenset[str] | None] = {}
-    for raw in scope_values:
-        value = raw.strip()
-        if not value:
-            continue
-        candidate = Path(value)
-        candidates = [candidate] if candidate.is_absolute() else [root / candidate, epics_dir / candidate]
-        resolved = next((path.resolve() for path in candidates if path.exists()), None)
-        if resolved is None:
-            matches = sorted(epics_dir.glob(f"{value}*")) if re.match(r"^E\d{4}", value) else []
-            if len(matches) != 1:
-                raise ValueError(f"No epic/task path matches --scope {raw!r}")
-            resolved = matches[0].resolve()
-        try:
-            relative = resolved.relative_to(epics_dir)
-        except ValueError as error:
-            raise ValueError(f"--scope path must be under epics/: {resolved}") from error
-        if not relative.parts or not re.match(r"^E\d{4}-", relative.parts[0]):
-            raise ValueError(f"--scope path must name an epic/task under epics/: {resolved}")
-        epic = epics_dir / relative.parts[0]
-        identity = relative.parts[1].split("-", 1)[0] if len(relative.parts) >= 2 and re.match(r"^T(?!0000)[0-9]{4}-", relative.parts[1]) else None
-        if identity is None:
-            scoped[epic] = None
-        elif epic not in scoped or scoped[epic] is not None:
-            scoped[epic] = frozenset(set(scoped.get(epic) or []) | {identity})
-    return [ScanScope(epic, ids) for epic, ids in sorted(scoped.items())]
-
-
-def iter_open_kanban_tasks(root: Path, scope_values: list[str] | None = None):
-    scopes = resolve_scan_scope(root, scope_values)
-    roots = list((root / "epics").glob("E[0-9][0-9][0-9][0-9]-*/T*-*")) if scopes is None else []
-    for scope in scopes or []:
-        if scope.task_ids is None:
-            roots.extend(scope.epic_dir.glob("T*-*"))
-        else:
-            for identity in scope.task_ids:
-                roots.extend(scope.epic_dir.glob(f"{identity}-*"))
-    result = []
-    for task in sorted(set(roots)):
-        status = parse_checklist_status(task / "checklist.md")
-        if status in OPEN_TASK_STATUSES and (task / "kanban.json").is_file():
-            result.append((task / "kanban.json", task / "checklist.md", status))
-    return result
-
-
-def scan_open_tasks(root: Path, scope_values: list[str] | None = None) -> Result:
-    findings = []
-    for kanban, checklist, status in iter_open_kanban_tasks(root, scope_values):
-        result = verify(kanban, checklist)
-        print(f"{kanban.parent.relative_to(root)}: {result.outcome} ({status})")
-        findings.extend(Finding(item.severity, f"{kanban.parent.name}: {item.message}") for item in result.findings if item.severity == "failed")
-    return Result("failed" if findings else "safe-to-continue", findings)
-
-
 def print_result(result):
     print(f"RESULT: {result.outcome}")
     print("Lifecycle inspection: attributed/1; evidence certification: none; authority: none")
@@ -275,16 +182,13 @@ def exit_code(outcome):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(prog="pivan-harness kanban-terminal-state", description=__doc__)
     parser.add_argument("path", nargs="?", default=".")
     parser.add_argument("--pr-json", type=Path, help="optional provider observations to display, never lifecycle permission")
-    parser.add_argument("--scan-open", action="store_true")
-    parser.add_argument("--scope", nargs="*")
     parser.add_argument("--soft-exit", "--report-only", action="store_true")
     args = parser.parse_args(argv)
     try:
-        result = (scan_open_tasks(Path(args.path).resolve(), args.scope) if args.scan_open else
-                  verify(*resolve_paths(Path(args.path)), load_pr_metadata(args.pr_json)))
+        result = verify(*resolve_paths(Path(args.path)), load_pr_metadata(args.pr_json))
     except (OSError, ValueError, TypeError, KeyError) as error:
         result = Result("failed", [Finding("failed", str(error))])
     print_result(result)

@@ -180,7 +180,7 @@ const readyPrerequisiteReport = {
       severity: "required",
       status: "passed",
       explanation: "Harness validation passed.",
-      command: "pivan-harness validate-harness-core",
+      command: "pivan-harness validate-harness",
       outputSummary: "valid",
       remediationCommand: null,
       docsUrl: "https://example.com/harness",

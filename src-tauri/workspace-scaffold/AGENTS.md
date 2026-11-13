@@ -36,14 +36,14 @@ Run the `rh-task/task-state.md` sweep before switching tasks, ending a session, 
 
 - **Retained outputs** go in the primary workspace's `artifacts/<epic-id>/<task-id>/`, never only in a worktree. Legacy task `content/` folders stay readable but are not a destination. Artifacts are not protected by Git; back them up yourself if needed. Writing artifacts needs no commit or PR. See source `docs/workspace-artifacts.md`.
 - **Guided Create screenshots** are temporary evidence, not artifacts: each ticket's `task-scratch path <task> --category evidence --create` directory, `input-images/`, per `rh-task/task-lifecycle.md` → Create a new task. They expire with evidence retention; record their essential interpretation in text and never commit or upload them.
-- **Scratch** goes only in `tmp/<epic-id>/<task-id>/` (`pivan-harness task-scratch path "$PIVAN_TASK_PATH" --create`; Pi Bash exports `PIVAN_TASK_SCRATCH`), never in the task folder. Legacy tmp transitions need a reviewed `task-scratch inventory`/`check`, never blanket deletion.
+- **Scratch** goes only in `tmp/<epic-id>/<task-id>/` (`pivan-harness task-scratch path "$PIVAN_TASK_PATH" --create`; Pi Bash exports `PIVAN_TASK_SCRATCH`), never in the task folder. Never blanket-delete legacy task-local tmp folders.
 - **Worktrees** are app-owned; the scheduler owns their disposal.
 
 ## Working conventions
 
 ### Filesystem boundary
 
-Use only exact roots resolved from task state, `repos.md`, `PIVAN_*` environment variables or `pivan-harness task-worktree`; if none resolves, ask. Pi runs inside the macOS app, so never scan broad home, Library, Application Support, Containers, iCloud or personal-data folders (Mail, Messages, Photos, Safari, Contacts, Calendars): doing so triggers macOS privacy prompts. The tool boundary guard enforces this. If a task genuinely needs a path outside the boundary and no in-boundary route exists (read tool, resolved roots), ask the operator to turn the guard off. Do not ask for likely false positives, and never rewrite a path to get around the guard.
+Use only exact roots resolved from task state, `repos.md`, `PIVAN_*` environment variables or `pivan-harness task-source-setup` output; if none resolves, ask. Pi runs inside the macOS app, so never scan broad home, Library, Application Support, Containers, iCloud or personal-data folders (Mail, Messages, Photos, Safari, Contacts, Calendars): doing so triggers macOS privacy prompts. The tool boundary guard enforces this. If a task genuinely needs a path outside the boundary and no in-boundary route exists (read tool, resolved roots), ask the operator to turn the guard off. Do not ask for likely false positives, and never rewrite a path to get around the guard.
 
 ### Operator override
 
@@ -68,6 +68,6 @@ The task-state sweep (Step 0) records evidenced, avoidable process drag in the t
 ### Git
 
 - **Source delivery always uses a task worktree, feature branch and PR; never directly push protected/base/shared branches.** Only approved explicit workspace maintenance through the managed `workspace-publish` exception above may persist on primary `main`; it grants no manual direct push, force push, protection or failed-guardrail bypass.
-- Keep the primary pivan-workspace checkout on **main**. Create workspace worktrees with `pivan-harness task-worktree --repo-path <absolute-primary> --branch <branch>`; never create or switch feature branches in the primary. `--allow-dirty-primary` is only for classified task-state changes; unexplained changes are a stop.
+- Keep the primary pivan-workspace checkout on **main**. Create workspace worktrees with `pivan-harness task-source-setup <task> --repo pivan-workspace --repo-path <absolute-primary>`; never create or switch feature branches in the primary. `--allow-dirty-primary` is only for classified task-state changes; unexplained changes are a stop.
 - Operational auto-commit persists task and control state, not source delivery. Explicit maintenance does not broaden automatic sync, and works with automatic sync Off. Missing command support requires separately authorized compatible adoption, never an installed patch or direct-main workaround.
 - Validation, publication, CI and merge follow `rh-task` → Unified run contract and `delivery-engineering` → Early smoke and stable-head validation.

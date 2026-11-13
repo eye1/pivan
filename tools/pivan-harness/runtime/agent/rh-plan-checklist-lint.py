@@ -104,7 +104,7 @@ def lint(plan: Path, checklist: Path) -> list[str]:
 
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(
+    parser = argparse.ArgumentParser(prog="pivan-harness plan-checklist-lint",
         description="Lint one Pivan task for duplicated plan/checklist action steps"
     )
     parser.add_argument("target", help="Path to task directory, plan.md, or checklist.md")
