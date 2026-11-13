@@ -83,3 +83,6 @@ release_note_required: true
 - T1743 — `pivan-harness task-pr` now refuses to create or reuse a PR when the local branch differs from the branch on origin, so a rejected push can no longer leave a PR pointing at stale commits.
   - Technical: compares the local head with `git ls-remote origin` before any PR query/mutation; `--dry-run` and `--view-only` are unaffected.
   - Risk/Migration: push the branch before calling task-pr.
+- T1743 — `pivan-harness task-pr-merge --help` now explains every option, the exit codes and an example; passing `owner/name` to `--repo` gives a clear message instead of a file error.
+  - Technical: help/argument messaging only; merge checks unchanged.
+  - Risk/Migration: none.
