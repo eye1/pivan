@@ -125,3 +125,6 @@ release_note_required: true
 - T1743 — `pivan-harness task-retention` is now read-only (`inspect`), with help explaining what it reports; cleanup runs only in the app's scheduler.
   - Technical: the CLI `apply` entry is removed; the app's `retention.sweep` operation is unchanged.
   - Risk/Migration: none; task sessions were already forbidden to run apply.
+- T1743 — `pivan-harness bootstrap` now finds the installed app in `/Applications` (where the installer puts it) and suggests a plain `open` instead of a workspace environment variable the app no longer uses.
+  - Technical: default app path is /Applications/Pivan.app, falling back to ~/Applications for source installs; `--app-path`/`PIVAN_PROD_APP_PATH` still override.
+  - Risk/Migration: none.

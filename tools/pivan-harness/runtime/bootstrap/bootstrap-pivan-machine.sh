@@ -14,7 +14,14 @@ if [ -n "${PIVAN_GUI_PATH:-}" ]; then
 else
   GUI_PATH=$(python3 "$REPOSITORY_PATH_RESOLVER" resolve --repo pivan) || exit 1
 fi
-APP_PATH="${PIVAN_PROD_APP_PATH:-$HOME/Applications/Pivan.app}"
+# The unified installer installs to /Applications; install-prod.sh source builds default to ~/Applications.
+if [ -n "${PIVAN_PROD_APP_PATH:-}" ]; then
+  APP_PATH="$PIVAN_PROD_APP_PATH"
+elif [ -d /Applications/Pivan.app ] || [ ! -d "$HOME/Applications/Pivan.app" ]; then
+  APP_PATH=/Applications/Pivan.app
+else
+  APP_PATH="$HOME/Applications/Pivan.app"
+fi
 GUI_DEV=0
 DO_CLONE=0
 DO_NPM_CI=0
@@ -41,7 +48,8 @@ Options:
   --install-gui-deps    Run npm ci in the GUI repo (implies --gui-dev)
   --install-prod        Build/install production app from GUI source (implies --gui-dev)
   --no-sign             With --install-prod, skip codesigning
-  --app-path PATH       Installed Pivan.app path (default: ~/Applications/Pivan.app)
+  --app-path PATH       Installed Pivan.app path (default: /Applications/Pivan.app,
+                        else ~/Applications/Pivan.app from a source install)
   --gui-path PATH       Override GUI source clone path
   --gui-remote URL      Override GUI remote URL
   -h, --help            Show this help
@@ -260,7 +268,7 @@ cd "$ROOT_DIR"
 pi
 
 # Launch installed Pivan app (operator profile)
-PIVAN_WORKSPACE_ROOT="$ROOT_DIR" open -n "$APP_PATH"
+open "$APP_PATH"   # the app opens its selected workspace; select or clone it on first launch
 EOF
 
 if [ "$GUI_DEV" -eq 1 ]; then
