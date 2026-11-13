@@ -386,11 +386,11 @@ its existing narrower allowlist, not a commit subject or arbitrary path prefix.
    uncertain previous pushes/PRs before invoking anything again.
 
 2. Create/reuse the owning task's workspace-source feature worktree from current
-   `origin/main` (primary stays on `main`):
+   `origin/main` (primary stays on `main`; `TASK` is that task's absolute folder):
 
    ```bash
-   pivan-harness task-worktree --repo-path "$WORKSPACE" --branch retained-content-review
-   # Set FEATURE to the exact worktree printed by the helper; do not guess it.
+   pivan-harness task-source-setup "$TASK" --repo pivan-workspace --repo-path "$WORKSPACE" --branch retained-content-review
+   # Set FEATURE to the exact worktree printed by task-source-setup; do not guess it.
    git -C "$FEATURE" merge --no-ff "$RETAINED_SHA" -m "Review retained content ancestry"
    git -C "$FEATURE" log --format='%H %P %s' origin/main..HEAD
    git -C "$FEATURE" diff --stat origin/main...HEAD

@@ -67,7 +67,7 @@ Every new task, including harness improvements, is created complete and `🟡 No
 
 Persist as you go, not at session end: update checklist and trace whenever files, validation, branches or PRs, scope, risks or operator corrections change the approach.
 
-- Stay within exact roots resolved from task state, `repos.md`, `PIVAN_*` variables or `task-worktree`; ask rather than scan parent directories.
+- Stay within exact roots resolved from task state, `repos.md`, `PIVAN_*` variables or `task-source-setup` output; ask rather than scan parent directories.
 - Keep reads and output bounded (heading/symbol reads, counts first, capped rows and width, full logs in scratch). Load `bash-cli` before non-trivial shell construction or after a quoting failure.
 - Current lane, state and next action live only in `kanban.json`, written with `kanban-transition`. Checklist holds lifecycle status and work; trace may record history. A missing Kanban record is not a reason to create one.
 - Complete a phase's items before moving on. Update `tech-spec.md` before finishing a phase when the technical contract changed materially; change `plan.md` only for material approach or scope changes.

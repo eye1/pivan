@@ -138,6 +138,7 @@ def run_task_worktree(
     branch: str | None,
     base: str,
     repo_path: str | None = None,
+    allow_dirty_primary: bool = False,
 ) -> dict[str, str]:
     helper = worktree_helper()
     if not helper.is_file():
@@ -148,6 +149,8 @@ def run_task_worktree(
     command.extend(["--task", str(task_path)])
     if branch:
         command.extend(["--branch", branch])
+    if allow_dirty_primary:
+        command.append("--allow-dirty-primary")
     completed = subprocess.run(
         command,
         cwd=str(workspace),
@@ -316,7 +319,9 @@ def parser() -> argparse.ArgumentParser:
     root.add_argument("--repo", help="source repository name; required with --repo-path or when repos.md is missing/ambiguous")
     root.add_argument("--repo-path", help="explicit absolute primary checkout; requires --repo and retains task-worktree safeguards")
     root.add_argument("--branch", help="explicit feature branch; otherwise reuse established identity or derive an epic-qualified new default")
-    root.add_argument("--base", help="base ref for task-worktree (default: saved repository base or origin/main)")
+    root.add_argument("--base", help="base ref for the new branch (default: saved repository base or origin/main)")
+    root.add_argument("--allow-dirty-primary", action="store_true",
+                      help="accept classified unrelated task-state changes in the primary checkout; unexplained changes still stop")
     return root
 
 
@@ -356,6 +361,7 @@ def setup(argv: Sequence[str] | None = None) -> int:
             branch=args.branch,
             base=base,
             repo_path=args.repo_path,
+            allow_dirty_primary=args.allow_dirty_primary,
         )
         branch = fields["branch"]
         base = fields["base"]

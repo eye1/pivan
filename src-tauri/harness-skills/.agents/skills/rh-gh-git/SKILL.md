@@ -19,7 +19,7 @@ Mechanics for working with GitHub from the terminal. [rh-task](../rh-task/SKILL.
 
 ## Worktrees and branches
 
-Create source worktrees with `pivan-harness task-source-setup <task-path>` (or `pivan-harness task-worktree --repo <name> --branch <branch>`). Never create feature branches in a primary checkout.
+Create source worktrees with `pivan-harness task-source-setup <task-path>` (for workspace changes add `--repo pivan-workspace --repo-path <absolute workspace>`). Never create feature branches in a primary checkout.
 
 Pivan's scheduler exclusively owns automatic task-worktree disposal. Do not initiate task-worktree deletion, worktree removal or broad cleanup, including after Done; see [rh-task](../rh-task/SKILL.md#scheduler-owned-worktree-disposal).
 

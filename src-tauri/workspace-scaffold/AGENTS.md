@@ -43,7 +43,7 @@ Run the `rh-task/task-state.md` sweep before switching tasks, ending a session, 
 
 ### Filesystem boundary
 
-Use only exact roots resolved from task state, `repos.md`, `PIVAN_*` environment variables or `pivan-harness task-worktree`; if none resolves, ask. Pi runs inside the macOS app, so never scan broad home, Library, Application Support, Containers, iCloud or personal-data folders (Mail, Messages, Photos, Safari, Contacts, Calendars): doing so triggers macOS privacy prompts. The tool boundary guard enforces this. If a task genuinely needs a path outside the boundary and no in-boundary route exists (read tool, resolved roots), ask the operator to turn the guard off. Do not ask for likely false positives, and never rewrite a path to get around the guard.
+Use only exact roots resolved from task state, `repos.md`, `PIVAN_*` environment variables or `pivan-harness task-source-setup` output; if none resolves, ask. Pi runs inside the macOS app, so never scan broad home, Library, Application Support, Containers, iCloud or personal-data folders (Mail, Messages, Photos, Safari, Contacts, Calendars): doing so triggers macOS privacy prompts. The tool boundary guard enforces this. If a task genuinely needs a path outside the boundary and no in-boundary route exists (read tool, resolved roots), ask the operator to turn the guard off. Do not ask for likely false positives, and never rewrite a path to get around the guard.
 
 ### Operator override
 
@@ -68,6 +68,6 @@ The task-state sweep (Step 0) records evidenced, avoidable process drag in the t
 ### Git
 
 - **Source delivery always uses a task worktree, feature branch and PR; never directly push protected/base/shared branches.** Only approved explicit workspace maintenance through the managed `workspace-publish` exception above may persist on primary `main`; it grants no manual direct push, force push, protection or failed-guardrail bypass.
-- Keep the primary pivan-workspace checkout on **main**. Create workspace worktrees with `pivan-harness task-worktree --repo-path <absolute-primary> --branch <branch>`; never create or switch feature branches in the primary. `--allow-dirty-primary` is only for classified task-state changes; unexplained changes are a stop.
+- Keep the primary pivan-workspace checkout on **main**. Create workspace worktrees with `pivan-harness task-source-setup <task> --repo pivan-workspace --repo-path <absolute-primary>`; never create or switch feature branches in the primary. `--allow-dirty-primary` is only for classified task-state changes; unexplained changes are a stop.
 - Operational auto-commit persists task and control state, not source delivery. Explicit maintenance does not broaden automatic sync, and works with automatic sync Off. Missing command support requires separately authorized compatible adoption, never an installed patch or direct-main workaround.
 - Validation, publication, CI and merge follow `rh-task` → Unified run contract and `delivery-engineering` → Early smoke and stable-head validation.

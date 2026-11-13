@@ -186,7 +186,7 @@ and `app` (and explains the retired `docs`/`run`) without a workspace; for other
 `<command> --help`, which keeps that command's normal workspace resolution and
 admission. An unknown command exits 1 with up to three close-match suggestions
 and a pointer to `--help`, not the full catalog. Built-in `doctor` and
-version/help entry points are listed separately; the retired `docs`, `run`, `reserve-task-id`, `task-ready`, `task-successor`, `index-audit` and `validate-harness-core` commands are not
+version/help entry points are listed separately; the retired `docs`, `run`, `reserve-task-id`, `task-ready`, `task-successor`, `index-audit`, `validate-harness-core` and `task-worktree` commands are not
 listed (`reserve-task-id` refuses and points to `create-task-stub`, which still uses the reservation logic internally); `app` is the
 [machine-facing JSON interface](app-operations.md), not an `app --help` workflow.
 Help is static presentation:
@@ -222,7 +222,6 @@ pivan-harness trace append epics/E0007-task/T0001-task/trace.md --bullet "Record
 pivan-harness create-epic ai-training --title "AI Training" --kind initiative --goal-file /tmp/goal.md --why-file /tmp/why.md --scope-file /tmp/scope.md --json
 pivan-harness task-source-setup /path/to/pivan-workspace/epics/E0007-task/T0001-task
 pivan-harness task-source-setup /path/to/pivan-workspace/epics/E0007-task/T0001-task --repo pivan-workspace --repo-path /authorized/selected/workspace
-pivan-harness task-worktree --repo km-payment --branch task/T0001-change
 pivan-harness worktree-audit --migration-plan
 pivan-harness validate-harness --scope E0007-task
 pivan-harness task-pr --repo /path/to/source-worktree --title "T0001 — Change" --body-file /tmp/pr.md
@@ -375,7 +374,7 @@ New default branches use verified canonical epic/task identity: `epics/E0001-too
 
 Without canonical context, bare-selector compatibility may still create an unbound worktree; names alone cannot claim a task. The repository wrapper retains its historical `e0007-` default only for these unbound calls, not as repository-to-epic inference. Explicit `--branch-prefix` remains a caller choice (prefix plus task basename), not a second inferred epic. Existing branches, worktree paths and receipts are never migrated automatically.
 
-`task-worktree` creates/verifies app-owned `<worktrees-root>/<normalized-repo>/<task-or-branch>` from `origin/main`, using canonical catalog clones under `${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}`. It refuses unsafe primaries, normalizes segments collision-safely, creates `.metadata_never_index` at root/repo parent before content, supports `PIVAN_WORKTREE_ROOT`/`--root`, and prints branch/base/path. `scripts/task_worktree.sh` is the GUI compatibility wrapper. Legacy-root scans are bounded migration/cleanup only.
+The internal worktree helper behind `task-source-setup` (the former public `task-worktree` command, retired in T1743) creates/verifies app-owned `<worktrees-root>/<normalized-repo>/<task-or-branch>` from `origin/main`, using canonical catalog clones under `${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}`. It refuses unsafe primaries, normalizes segments collision-safely, creates `.metadata_never_index` at root/repo parent before content, supports `PIVAN_WORKTREE_ROOT`/`--root`, and prints branch/base/path. `scripts/task_worktree.sh` is the GUI compatibility wrapper. Legacy-root scans are bounded migration/cleanup only.
 
 Primary dirt is classified without staging, cleanup or content inheritance. Unrelated untracked files (including task inputs/outputs) proceed automatically; exact root checklist/plan/trace/tech-spec/friction/Kanban/lock files under existing committed task packets and generated-only README/epic INDEX rows or epic status changes also proceed. Both staged and unstaged summary boundaries must be generated-only; human prose, deletes/renames and arbitrary tracked source/config/docs remain explicit classification gates. Diagnostics show category counts and at most ten escaped, width-bounded path entries; source setup preserves these diagnostics, including on success. The feature checkout starts from the requested committed base, never primary dirt.
 
@@ -1763,7 +1762,6 @@ Optional reporting APIs above retain their wire behavior, never lifecycle author
 | Pivan-native command                           | `runtime/agent/rh-task-scratch.py`                                         | `task-scratch`             |
 | New task source setup helper                   | `runtime/agent/rh-task-source-setup.py`                                    | `task-source-setup`        |
 | Pivan-native command                           | `runtime/agent/rh-task-start.py`                                           | `task-start`               |
-| Repo-specific/manual worktree creation         | `runtime/agent/rh-task-worktree.sh` + `runtime/worktree_paths.py`          | `task-worktree`            |
 | Pivan-native command                           | `runtime/agent/rh-terminal-evidence.py`                                    | `terminal-evidence`        |
 | Manual trace entry composition                 | `runtime/agent/rh-trace.py`                                                | `trace`                    |
 | `scripts/ci/validate-harness.sh`               | `runtime/ci/validate-harness.sh`                                           | `validate-harness`         |
@@ -1826,7 +1824,7 @@ Workspace-bound runtime helpers may read/write only the selected workspace.
 
 `task-scratch path <task-path> [--create]` resolves canonical root scratch; `inventory`, `check`, `register-exceptions` and explicit `cleanup --apply` own the bounded transition described in [task scratch rollout](task-scratch.md).
 
-`task-worktree` is the sole creator contract for all repositories. It defaults to `~/Library/Application Support/com.pivan.app/worktrees/<normalized-repo>/<normalized-task-or-branch>`, honors `PIVAN_WORKTREE_ROOT`/`--root`, creates root and repository `.metadata_never_index` markers before descendant content, and accepts an explicit legacy direct-parent override only for migration compatibility. The worktree audit requires a local `.git` marker and canonical Git registration, reports ignored/upstream/ahead/size facts, and offers a read-only `--migration-plan`; it never treats parent-repository discovery as proof that an unregistered directory is a worktree.
+The internal worktree helper (reached through `task-source-setup`) is the sole creator contract for all repositories. It defaults to `~/Library/Application Support/com.pivan.app/worktrees/<normalized-repo>/<normalized-task-or-branch>`, honors `PIVAN_WORKTREE_ROOT`/`--root`, creates root and repository `.metadata_never_index` markers before descendant content. The legacy direct-parent override and leftover deletion were removed in T1743 (read-only `--list-leftovers` remains internal; disposal is scheduler-owned). The worktree audit requires a local `.git` marker and canonical Git registration, reports ignored/upstream/ahead/size facts, and offers a read-only `--migration-plan`; it never treats parent-repository discovery as proof that an unregistered directory is a worktree.
 
 ## Validation ownership
 

@@ -48,7 +48,6 @@ COMMANDS = {
     "task-source-setup": "agent/rh-task-source-setup.py",
     "task-scratch": "agent/rh-task-scratch.py",
     "task-retention": "agent/rh-task-retention.py",
-    "task-worktree": "agent/rh-task-worktree.sh",
     "trace": "agent/rh-trace.py",
     "bootstrap": "bootstrap/bootstrap-pivan-machine.sh",
     "script-tests": "ci/run-script-tests.sh",
@@ -79,7 +78,6 @@ HELP_GROUPS = (
     )),
     ("Source and PR delivery", (
         ("task-source-setup", "Prepare a source worktree, task metadata and scratch aliases."),
-        ("task-worktree", "Create or verify a task-scoped source worktree."),
         ("task-pr", "Open or inspect a task PR and register task-linked CI."),
         ("task-pr-merge", "Merge a specific checked PR and safely reconcile the primary checkout."),
         ("task-ci-wait", "Observe exact-current-head required CI within a bounded foreground wait."),
@@ -125,12 +123,13 @@ BUILTIN_HELP = {
     "task-successor": ("task-successor", "Retired: successor registration is automatic; finish with task-finalize."),
     "index-audit": ("index-audit", "Retired: run validate-harness [--scope <epic>] or sync-progress for one task."),
     "validate-harness-core": ("validate-harness-core", "Retired: run validate-harness, which includes the core checks."),
+    "task-worktree": ("task-worktree", "Retired: use task-source-setup (add --repo pivan-workspace --repo-path <workspace> for workspace changes)."),
     "app": ("app", "Machine-facing JSON interface; see docs/app-operations.md in the source repository."),
     "docs": ("docs", "Retired: reference schemas now live in the bundled rh-task skill directory."),
 }
 # Reachable for explanation, never offered as a typo fix.
 NOT_SUGGESTED = {"app", "docs", "run", "reserve-task-id", "task-ready", "task-successor", "index-audit",
-                 "validate-harness-core"}
+                 "validate-harness-core", "task-worktree"}
 # Named commands that work without a workspace; they still receive one when available.
 # `bootstrap` checks a fresh machine before the app has a selection: without one it
 # checks the clone it is run from (its own documented setup-time fallback).
@@ -461,6 +460,11 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{CLI_NAME}: run is retired; nothing was executed. Use the named command "
               f"(see: {CLI_NAME} --help).", file=sys.stderr)
         return 1
+    if command == "task-worktree":
+        # Worktree allocation stays internal to task-source-setup, which also records Kanban/aliases.
+        print(f"{CLI_NAME}: task-worktree is retired; nothing was created. Use {CLI_NAME} task-source-setup <task> "
+              f"(for workspace changes: --repo pivan-workspace --repo-path <absolute workspace>).", file=sys.stderr)
+        return 1
     if command == "validate-harness-core":
         print(f"{CLI_NAME}: validate-harness-core is retired; nothing was checked. Run {CLI_NAME} "
               f"validate-harness, which includes the core checks.", file=sys.stderr)
@@ -510,7 +514,6 @@ def main(argv: list[str] | None = None) -> int:
     identity_independent = {
         "agent/rh-calc-proposal-cost.py",
         "agent/rh-pi-session-friction-scan.py",
-        "agent/rh-task-worktree.sh",
         "agent/rh-workspace-publish.py",
     }
     identity_sensitive = relative.startswith("agent/") or relative in {

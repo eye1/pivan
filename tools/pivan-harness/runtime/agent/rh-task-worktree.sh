@@ -14,7 +14,6 @@ PRIMARY_REPO=""
 REPO_NAME=""
 REPOSITORIES_ROOT=""
 WORKTREE_ROOT=""
-WORKTREE_ROOT_EXPLICIT=0
 APP_WORKTREES_ROOT=""
 APP_ROOT_EXPLICIT=0
 DRY_RUN=0
@@ -28,11 +27,10 @@ REPOSITORY_PATH_RESOLVER="$RUNTIME_ROOT/repository_paths.py"
 
 usage() {
   cat <<'USAGE'
-Usage:
-  pivan-harness task-worktree --repo <name> --task T0228-some-task [options]
-  pivan-harness task-worktree --repo-path /path/to/repo --branch feature/name [options]
-  pivan-harness task-worktree --repo <name> --list-leftovers [options]
-  pivan-harness task-worktree --repo <name> --delete-leftovers [options]
+Usage (internal helper of pivan-harness task-source-setup; not a public command):
+  rh-task-worktree.sh --repo <name> --task T0228-some-task [options]
+  rh-task-worktree.sh --repo-path /path/to/repo --branch feature/name [options]
+  rh-task-worktree.sh --repo <name> --list-leftovers [options]
 
 Creates or verifies a canonical Pivan feature worktree:
   <root>/<normalized-repo>/<normalized-task-or-branch>
@@ -42,8 +40,7 @@ The macOS default root is:
 
 The helper creates .metadata_never_index at the canonical root and repository
 parent before allocating descendant content. PIVAN_WORKTREE_ROOT and --root are
-global-root overrides. --worktree-root preserves the old direct repository-parent
-override only for bounded legacy migration/cleanup compatibility.
+global-root overrides.
 
 Options:
   --repo <name>                Workspace-catalog repository name
@@ -56,10 +53,8 @@ Options:
   --primary-branch <branch>    Required primary checkout branch (default: branch from origin/<branch>)
   --harness-root <path>        Harness/control workspace root
   --root <path>                Canonical global worktree-root override
-  --worktree-root <path>       Legacy direct repo-parent override
   --check                      Verify only; do not fetch or create
-  --list-leftovers             List direct-child no-.git leftovers; do not delete
-  --delete-leftovers           Delete only eligible direct-child leftovers
+  --list-leftovers             List direct-child no-.git leftovers (read-only; disposal is scheduler-owned)
   --dry-run                    Print resolved paths/actions without mutation
   --no-fetch                   Skip Git fetch before creation
   --allow-dirty-primary        Explicitly accept classified unrelated tracked dirt (not conflicts/unsafe paths)
@@ -224,23 +219,6 @@ run_leftover_cleanup() {
     leftovers=$((leftovers + 1))
   done
 
-  if [ "$mode" = "delete" ] && [ "$DRY_RUN" -eq 0 ] && [ "$ambiguous" -gt 0 ]; then
-    fail "ambiguous worktree-root children were found; refusing deletion"
-  fi
-
-  if [ "$mode" = "delete" ]; then
-    if [ "$DRY_RUN" -eq 1 ]; then
-      info "Dry run only; no leftover directories will be deleted."
-    else
-      while IFS= read -r leftover_path; do
-        [ -n "$leftover_path" ] || continue
-        rm -rf -- "$leftover_path"
-        printf 'DELETE leftover: %s\n' "$(basename "$leftover_path")"
-        deleted=$((deleted + 1))
-      done < "$eligible_file"
-    fi
-  fi
-
   printf 'SUMMARY preserved=%s leftovers=%s deleted=%s skipped=%s\n' "$preserved" "$leftovers" "$deleted" "$skipped"
 }
 
@@ -298,22 +276,11 @@ while [ $# -gt 0 ]; do
       APP_ROOT_EXPLICIT=1
       shift
       ;;
-    --worktree-root)
-      [ $# -ge 2 ] || fail "--worktree-root requires a value"
-      WORKTREE_ROOT=$(abspath "$2")
-      WORKTREE_ROOT_EXPLICIT=1
-      shift
-      ;;
     --check)
       CHECK_ONLY=1
       ;;
     --list-leftovers)
-      [ -z "$LEFTOVER_MODE" ] || fail "choose only one leftover cleanup mode"
       LEFTOVER_MODE="list"
-      ;;
-    --delete-leftovers)
-      [ -z "$LEFTOVER_MODE" ] || fail "choose only one leftover cleanup mode"
-      LEFTOVER_MODE="delete"
       ;;
     --dry-run)
       DRY_RUN=1
@@ -373,17 +340,13 @@ if [ -z "$PRIMARY_REPO" ]; then
   REPOSITORIES_ROOT=$(app_repositories_root)
   PRIMARY_REPO="$REPOSITORIES_ROOT/$REPO_SEGMENT"
 fi
-if [ -z "$WORKTREE_ROOT" ]; then
-  if [ -z "$APP_WORKTREES_ROOT" ]; then
-    APP_WORKTREES_ROOT=$(app_worktrees_root)
-  fi
-  WORKTREE_ROOT="$APP_WORKTREES_ROOT/$REPO_SEGMENT"
+if [ -z "$APP_WORKTREES_ROOT" ]; then
+  APP_WORKTREES_ROOT=$(app_worktrees_root)
 fi
+WORKTREE_ROOT="$APP_WORKTREES_ROOT/$REPO_SEGMENT"
 PRIMARY_REPO=$(abspath "$PRIMARY_REPO")
 WORKTREE_ROOT=$(abspath "$WORKTREE_ROOT")
-if [ -n "$APP_WORKTREES_ROOT" ]; then
-  APP_WORKTREES_ROOT=$(abspath "$APP_WORKTREES_ROOT")
-fi
+APP_WORKTREES_ROOT=$(abspath "$APP_WORKTREES_ROOT")
 
 if [ -n "$LEFTOVER_MODE" ]; then
   run_leftover_cleanup "$LEFTOVER_MODE"
@@ -417,7 +380,7 @@ info "Harness root: $HARNESS_ROOT"
 info "Repository: $REPO_NAME (segment: $REPO_SEGMENT)"
 info "Primary repo: $PRIMARY_REPO"
 info "Repositories root: ${REPOSITORIES_ROOT:-explicit-repo-path}"
-info "Canonical root: ${APP_WORKTREES_ROOT:-legacy-direct-override}"
+info "Canonical root: $APP_WORKTREES_ROOT"
 info "Worktree root: $WORKTREE_ROOT"
 info "Feature branch: $BRANCH"
 info "Path segment: $WORKTREE_SEGMENT"
@@ -450,10 +413,8 @@ if [ "$DRY_RUN" -eq 1 ]; then
   if [ "$CHECK_ONLY" -eq 1 ]; then
     printf 'Would verify existing worktree: %s\n' "$WORKTREE_PATH"
   else
-    if [ "$WORKTREE_ROOT_EXPLICIT" -eq 0 ]; then
-      printf 'Would ensure Spotlight marker: %s\n' "$APP_WORKTREES_ROOT/.metadata_never_index"
-      printf 'Would ensure Spotlight marker: %s\n' "$WORKTREE_ROOT/.metadata_never_index"
-    fi
+    printf 'Would ensure Spotlight marker: %s\n' "$APP_WORKTREES_ROOT/.metadata_never_index"
+    printf 'Would ensure Spotlight marker: %s\n' "$WORKTREE_ROOT/.metadata_never_index"
     printf 'Would run: mkdir -p %s\n' "$WORKTREE_ROOT"
     printf 'Would run: git -C %s worktree add -b %s %s %s\n' "$PRIMARY_REPO" "$BRANCH" "$WORKTREE_PATH" "$BASE_REF"
   fi
@@ -473,11 +434,7 @@ fi
 primary_branch=$(git -C "$PRIMARY_REPO" branch --show-current 2>/dev/null || true)
 [ "$primary_branch" = "$EXPECTED_PRIMARY_BRANCH" ] || fail "primary checkout must be on $EXPECTED_PRIMARY_BRANCH before creating task worktrees (current: ${primary_branch:-detached})"
 preflight_args=(--primary "$PRIMARY_REPO" --target "$WORKTREE_PATH")
-if [ "$WORKTREE_ROOT_EXPLICIT" -eq 0 ]; then
-  preflight_args+=(--write-root "$APP_WORKTREES_ROOT" --write-root "$WORKTREE_ROOT")
-else
-  preflight_args+=(--write-root "$WORKTREE_ROOT")
-fi
+preflight_args+=(--write-root "$APP_WORKTREES_ROOT" --write-root "$WORKTREE_ROOT")
 if [ "$ALLOW_DIRTY_PRIMARY" -eq 1 ]; then
   preflight_args+=(--allow-dirty-primary)
 fi
@@ -511,7 +468,7 @@ if [ -n "$existing_branch_path" ]; then
   fi
 fi
 
-if [ "$CHECK_ONLY" -eq 0 ] && [ "$WORKTREE_ROOT_EXPLICIT" -eq 0 ]; then
+if [ "$CHECK_ONLY" -eq 0 ]; then
   ensure_spotlight_marker "$APP_WORKTREES_ROOT"
   ensure_spotlight_marker "$WORKTREE_ROOT"
 fi

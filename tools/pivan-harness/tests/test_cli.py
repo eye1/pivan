@@ -943,38 +943,13 @@ def test_trace_stdin_dispatch_is_literal_file_free_and_atomic(tmp_path: Path, co
         assert set(ws.rglob("*")) == before
 
 
-def test_generic_task_worktree_dispatch_uses_app_owned_root(tmp_path: Path):
+def test_task_worktree_command_is_retired_and_creates_nothing(tmp_path: Path):
     ws = workspace(tmp_path / "workspace")
-    home = tmp_path / "home with spaces"
-    home.mkdir()
-    env = os.environ.copy()
-    env["HOME"] = str(home)
-    env["PIVAN_WORKSPACE_ROOT"] = str(ws)
-    env["PIVAN_REPOSITORIES_ROOT"] = str(home / "Library/Application Support/com.pivan.app/repositories")
-    env["PIVAN_WORKTREE_ROOT"] = str(home / "Library/Application Support/com.pivan.app/worktrees")
-    result = run(
-        "--workspace",
-        str(ws),
-        "task-worktree",
-        "--repo",
-        "km-payment",
-        "--task",
-        "T0001-generic-create",
-        "--harness-root",
-        str(ws),
-        "--repositories-root",
-        str(home / "Library/Application Support/com.pivan.app/repositories"),
-        "--root",
-        str(home / "Library/Application Support/com.pivan.app/worktrees"),
-        "--dry-run",
-        env=env,
-    )
-
-    assert result.returncode == 0, result.stderr
-    expected = home / "Library/Application Support/com.pivan.app/worktrees/km-payment/t0001-generic-create"
-    assert str(expected) in result.stdout
-    assert "repos/_worktrees" not in result.stdout
-    assert "Would ensure Spotlight marker" in result.stdout
+    env = dict(os.environ, HOME=str(tmp_path / "home"), PIVAN_WORKSPACE_ROOT=str(ws))
+    result = run("task-worktree", "--repo", "km-payment", "--branch", "x", cwd=tmp_path, env=env)
+    assert result.returncode == 1 and not result.stdout
+    assert "task-source-setup" in result.stderr
+    assert not (tmp_path / "home").exists()
 
 
 def register_fixture_command(package: Path, name: str, relative: str) -> None:

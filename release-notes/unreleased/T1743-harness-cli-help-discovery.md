@@ -77,3 +77,6 @@ release_note_required: true
 - T1743 — `pivan-harness task-source-setup --help` now says it creates the task's source worktree, records it in Kanban and adds the scratch aliases.
   - Technical: help text only.
   - Risk/Migration: none.
+- T1743 — `pivan-harness task-worktree` is retired; `task-source-setup` is the one command for task worktrees (for workspace changes add `--repo pivan-workspace --repo-path <workspace>`), and it now also accepts `--allow-dirty-primary`.
+  - Technical: the worktree helper stays internal; its model-run `--delete-leftovers` and the legacy `--worktree-root` override are removed (disposal is scheduler-owned; read-only `--list-leftovers` remains). Dispatcher prompt, rh-task/rh-gh-git skills, scaffold AGENTS.md and docs now point to `task-source-setup`.
+  - Risk/Migration: direct `task-worktree` callers must use `task-source-setup`, which also records Kanban metadata and aliases.
