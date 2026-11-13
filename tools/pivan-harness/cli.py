@@ -69,7 +69,7 @@ HELP_GROUPS = (
         ("workspace-publish", "Commit and push approved exact files in the primary workspace to main; observe/resume."),
     )),
     ("Source and PR delivery", (
-        ("task-source-setup", "Prepare a source worktree, task metadata and scratch aliases."),
+        ("task-source-setup", "Create the task's source worktree and record it in Kanban (one-step setup)."),
         ("task-pr", "Open or inspect a task PR and register task-linked CI."),
         ("task-pr-merge", "Merge a specific checked PR and safely reconcile the primary checkout."),
         ("task-ci-wait", "Observe exact-current-head required CI within a bounded foreground wait."),
@@ -81,13 +81,13 @@ HELP_GROUPS = (
         ("kanban-json-validate", "Check a new task's Kanban configuration (--creation-ready); read-only."),
     )),
     ("Artifacts and resources", (
-        ("task-scratch", "Resolve task scratch paths and check legacy scratch transitions."),
+        ("task-scratch", "Resolve a task's scratch folder (path) or report its contents (hygiene)."),
         ("task-retention", "Show which closed tasks' resources the scheduler will clean up (read-only)."),
     )),
     ("Setup, testing and hygiene", (
         ("bootstrap", "Bootstrap or check a Pivan workstation."),
-        ("dev-process-audit", "Audit ownership of task-scoped local dev-server processes."),
-        ("worktree-audit", "Audit app-owned and legacy task worktrees."),
+        ("dev-process-audit", "Report local dev-server processes and why each is kept or stale (read-only)."),
+        ("worktree-audit", "Report task worktrees and why each is kept or removable (read-only)."),
         ("pi-session-friction-scan", "Scan bounded Pi-session and task-friction evidence."),
     )),
 )
