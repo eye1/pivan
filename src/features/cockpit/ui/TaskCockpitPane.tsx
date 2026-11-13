@@ -64,7 +64,7 @@ import {
   TaskCockpitTraceTab,
 } from "./TaskCockpitArtifactPanes";
 import { SmokeScreenshots } from "./SmokeScreenshots";
-import { selectSmokeScreenshotName } from "../../../store/selectors/uiPrefsSelectors";
+import { selectSmokeScreenshotSelection } from "../../../store/selectors/uiPrefsSelectors";
 import { chooseSmokeScreenshot } from "../../../store/thunks/smokeScreenshotThunks";
 import { useSmokeScreenshotList } from "../hooks/useSmokeScreenshotList";
 import { TaskCockpitDiffTab } from "./TaskCockpitDiffTab";
@@ -258,8 +258,8 @@ export function TaskCockpitPane() {
   const [dispatcherError, setDispatcherError] = useState<string | null>(null);
   const workspaceRoot = workspace?.root ?? null;
   const smokeMetadata = useSmokeScreenshotList(workspaceRoot, cockpitTaskPath);
-  const selectedSmokeName = useAppSelector((state) =>
-    selectSmokeScreenshotName(
+  const smokeSelection = useAppSelector((state) =>
+    selectSmokeScreenshotSelection(
       state,
       liveCockpitSessionId,
       livePiRpcSessionId,
@@ -529,8 +529,9 @@ export function TaskCockpitPane() {
             taskPath={cockpitTaskPath}
             metadata={smokeMetadata}
             sessionKey={JSON.stringify([liveCockpitSessionId, livePiRpcSessionId])}
-            selectedName={selectedSmokeName}
-            onSelected={(name) => {
+            selectedName={smokeSelection?.name ?? null}
+            presentation={smokeSelection ? (smokeSelection.presentation ?? "detail") : "gallery"}
+            onSelected={(name, presentation) => {
               if (
                 liveCockpitSessionId === null ||
                 !livePiRpcSessionId ||
@@ -545,6 +546,7 @@ export function TaskCockpitPane() {
                   workspaceRoot,
                   taskPath: cockpitTaskPath,
                   name,
+                  presentation,
                 }),
               );
             }}

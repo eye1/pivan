@@ -225,6 +225,7 @@
         "src/features/cockpit/hooks/useCockpitAutoSelect.ts",
         "src/features/cockpit/hooks/useCockpitDiffRoot.ts",
         "src/features/cockpit/hooks/useSmokeScreenshots.ts",
+        "src/features/cockpit/hooks/useSmokeThumbnail.ts",
         "src/features/cockpit/hooks/useTimingPresentation.ts",
         "src/features/cockpit/hooks/useSmokeScreenshotList.ts",
         "src/features/cockpit/hooks/useCockpitCommands.ts",

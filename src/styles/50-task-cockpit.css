@@ -2126,6 +2126,70 @@ button.task-inline-link {
   gap: 8px;
 }
 
+.smoke-screenshots-gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 160px), 1fr));
+  gap: 10px;
+  overflow: auto;
+  min-height: 0;
+  align-content: start;
+  padding: 2px;
+}
+
+.smoke-screenshots-gallery[hidden] {
+  display: none;
+}
+
+.smoke-screenshots-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 6px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  background: var(--bg-panel-strong);
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.smoke-screenshots-card:hover {
+  border-color: var(--accent);
+}
+
+.smoke-screenshots-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.smoke-screenshots-preview {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 120px;
+  width: 100%;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.smoke-screenshots-card-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  width: 100%;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.smoke-screenshots-detail {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  gap: 8px;
+}
+
 .smoke-screenshots p {
   margin: 0;
   flex-shrink: 0;
@@ -2141,8 +2205,9 @@ button.task-inline-link {
 
 .smoke-screenshots-navigation {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  flex-shrink: 0;
+  flex-shrink: 1;
   gap: 8px;
   white-space: nowrap;
 }

@@ -6,16 +6,21 @@ import { useSmokeScreenshotList } from "../features/cockpit/hooks/useSmokeScreen
 
 function SmokeScreenshots(props: { workspaceRoot: string | null; taskPath: string | null }) {
   const metadata = useSmokeScreenshotList(props.workspaceRoot, props.taskPath);
-  const [selection, setSelection] = useState<{ taskPath: string | null; name: string } | null>(
-    null,
-  );
+  const [selection, setSelection] = useState<{
+    taskPath: string | null;
+    name: string;
+    presentation: "gallery" | "detail";
+  } | null>(null);
   return (
     <ScreenshotViewer
       {...props}
       metadata={metadata}
       sessionKey="test-session"
       selectedName={selection?.taskPath === props.taskPath ? selection.name : null}
-      onSelected={(name) => setSelection({ taskPath: props.taskPath, name })}
+      presentation={selection?.taskPath === props.taskPath ? selection.presentation : "gallery"}
+      onSelected={(name, presentation) =>
+        setSelection({ taskPath: props.taskPath, name, presentation })
+      }
     />
   );
 }
@@ -33,11 +38,19 @@ async function tick(ms = 0) {
   });
 }
 beforeEach(() => {
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
   vi.useFakeTimers();
   vi.mocked(listTaskScreenshots).mockResolvedValue([]);
   vi.mocked(readTaskScreenshot).mockResolvedValue("data:image/png;base64,proof");
 });
 afterEach(() => {
+  vi.unstubAllGlobals();
   vi.useRealTimers();
   vi.resetAllMocks();
   vi.restoreAllMocks();
@@ -48,6 +61,8 @@ describe("local Smoke Screenshots", () => {
     const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
     vi.mocked(listTaskScreenshots).mockResolvedValue([image("a.png"), image("b.png")]);
     render(<SmokeScreenshots {...props} />);
+    await tick();
+    fireEvent.click(screen.getByRole("button", { name: "Open a.png" }));
     await tick();
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     await tick();
@@ -102,6 +117,8 @@ describe("local Smoke Screenshots", () => {
     ]);
     render(<SmokeScreenshots {...props} />);
     await tick();
+    fireEvent.click(screen.getByRole("button", { name: "Open first.png" }));
+    await tick();
     const previous = screen.getByRole("button", { name: "Previous" });
     const next = screen.getByRole("button", { name: "Next" });
     const header = previous.closest(".smoke-screenshots-controls");
@@ -141,6 +158,8 @@ describe("local Smoke Screenshots", () => {
     vi.mocked(readTaskScreenshot).mockReturnValue(new Promise(() => {}));
     render(<SmokeScreenshots {...props} />);
     await tick();
+    fireEvent.click(screen.getByRole("button", { name: "Open single.png" }));
+    await tick();
     expect(screen.getByText("1 / 1")).toBeTruthy();
     expect(screen.getByTitle("single.png")).toBeTruthy();
     expect(screen.getByText("Loading screenshot…")).toBeTruthy();
@@ -155,6 +174,8 @@ describe("local Smoke Screenshots", () => {
     expect(screen.getByText(/No smoke screenshots yet/)).toBeTruthy();
     vi.mocked(listTaskScreenshots).mockResolvedValue([image("a.png")]);
     await tick(2000);
+    fireEvent.click(screen.getByRole("button", { name: "Open a.png" }));
+    await tick();
     expect(screen.getByRole("img").getAttribute("alt")).toBe("a.png");
     expect(screen.getByRole("button", { name: "Previous" }).hasAttribute("disabled")).toBe(true);
     vi.mocked(listTaskScreenshots).mockResolvedValue([image("a.png"), image("b.png")]);
@@ -183,6 +204,8 @@ describe("local Smoke Screenshots", () => {
     );
     const view = render(<SmokeScreenshots {...props} />);
     await tick();
+    fireEvent.click(screen.getByRole("button", { name: "Open old.png" }));
+    await tick();
     vi.mocked(listTaskScreenshots).mockResolvedValue([]);
     view.rerender(<SmokeScreenshots {...props} taskPath="/ws/epics/E0005-test/T1181-test" />);
     await tick();
@@ -200,6 +223,8 @@ describe("local Smoke Screenshots", () => {
     const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
     vi.mocked(listTaskScreenshots).mockResolvedValue([image("a.png")]);
     render(<SmokeScreenshots {...props} />);
+    await tick();
+    fireEvent.click(screen.getByRole("button", { name: "Open a.png" }));
     await tick();
     const calls = vi.mocked(listTaskScreenshots).mock.calls.length;
     visibility.mockReturnValue("hidden");
@@ -233,6 +258,8 @@ describe("local Smoke Screenshots", () => {
     await act(async () => {
       resolveList([image("a.png")]);
     });
+    fireEvent.click(screen.getByRole("button", { name: "Open a.png" }));
+    await tick();
     vi.mocked(listTaskScreenshots).mockResolvedValue([image("a.png")]);
     await tick(2000);
     expect(readTaskScreenshot).toHaveBeenCalledTimes(1);
@@ -252,6 +279,8 @@ describe("local Smoke Screenshots", () => {
       }),
     );
     render(<SmokeScreenshots {...props} />);
+    await tick();
+    fireEvent.click(screen.getByRole("button", { name: "Open a.png" }));
     await tick();
     visibility.mockReturnValue("hidden");
     fireEvent(document, new Event("visibilitychange"));
@@ -280,6 +309,8 @@ describe("local Smoke Screenshots", () => {
     vi.mocked(listTaskScreenshots).mockResolvedValue([image("bad.png")]);
     vi.mocked(readTaskScreenshot).mockRejectedValue(new Error("corrupt image"));
     render(<SmokeScreenshots {...props} />);
+    await tick();
+    fireEvent.click(screen.getByRole("button", { name: "Open bad.png" }));
     await tick();
     expect(screen.getByRole("alert").textContent).toContain("corrupt image");
     vi.mocked(readTaskScreenshot).mockResolvedValue("data:image/png;base64,proof");

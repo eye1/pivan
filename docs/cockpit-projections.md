@@ -202,12 +202,18 @@ Tech Spec conditional on readable content (including empty content).
 
 Smoke is available after Friction for assigned sessions, including empty tasks.
 It projects the Cockpit task identity, not Sidebar selection. Nonpersisted `uiPrefs`
-remembers a selected filename per open numeric Cockpit session, guarded by its RPC,
+remembers a selected filename and gallery/detail presentation per open numeric Cockpit session, guarded by its RPC,
 workspace and task identity (T1494). User navigation writes that single owner through
 a current-registration/context check; removal, unregister, remapping and task/workspace
 replacement invalidate affected bookmarks. Idle and artifact clearing are not closure.
 Rail switches, Cockpit unmount and switching still-open sessions preserve independent
 positions, even on the same task. There is no disk or frontend-reset recovery contract.
+A fresh context opens a responsive thumbnail gallery; activating a card opens inline
+detail. Previous/Next and scoped Left/Right keys do not wrap. Back/Backspace return
+to the gallery's saved mounted scroll position and focus the current available card
+(or first surviving card); returning changes presentation, not the filename bookmark.
+Editing, modified/composing keys and other surfaces are not intercepted. Mode survives
+rail/Cockpit remounts alongside the filename; scroll is a mounted-view mechanic only.
 A session/context-keyed active viewer owns only disposable image resources; a single
 Cockpit-local metadata hook supplies both the positive-only Smoke total badge and the
 viewer (T1195).
@@ -215,7 +221,13 @@ Serialized discovery refreshes 2 seconds after settlement across selected tabs
 while the Cockpit is mounted and document-visible. Missing/changed context,
 listing failure and hiding clear the count; late or hidden results are rejected.
 Only active Smoke mounts the image reader/viewer; background counts never read
-or decode image bytes. No persisted image cache or Session lifecycle change. Filename identity stays selected on arrival;
+or decode image bytes. Gallery cards within 160px of its scroll viewport demand
+previews through one three-slot read/decode queue. Cancelled native reads keep their
+slots until settlement; queued offscreen work is removed. Each preview is downsampled
+to at most 320×200, without cropping, into a disposable object URL. Offscreen, detail,
+hidden, unmounted and foreign-context work releases URLs and rejects late publication;
+image bytes never enter Redux. Per-card failures leave neighboring cards usable and
+can still be opened in detail. No persisted image cache or Session lifecycle change. Filename identity stays selected on arrival;
 mtime/name order, Previous/Next boundaries, unavailable/deleted/error/empty states
 are explicit. Missing filenames derive the first-available fallback; no metadata
 completion writes UI intent, so transient loading/hidden/error lists never erase a

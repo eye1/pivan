@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createTestStore, makePivanWorkspaceWithTasks, makeTaskSummary } from "./factories";
 import { chooseSmokeScreenshot } from "../store/thunks/smokeScreenshotThunks";
-import { selectSmokeScreenshotName } from "../store/selectors/uiPrefsSelectors";
+import { selectSmokeScreenshotSelection } from "../store/selectors/uiPrefsSelectors";
 import {
   agentIdle,
   piRpcSessionRegistered,
@@ -38,7 +38,7 @@ function setup() {
     name: "late.png",
   });
   const selected = (id = 1, rpc = `rpc-${id}`, root = "/ws", path = task.path) =>
-    selectSmokeScreenshotName(store.getState(), id, rpc, root, path);
+    selectSmokeScreenshotSelection(store.getState(), id, rpc, root, path)?.name ?? null;
   return { store, task, gesture, selected };
 }
 
@@ -57,6 +57,30 @@ describe("open-session Smoke intent", () => {
     expect(selected(1, "foreign")).toBeNull();
     expect(selected(1, "rpc-1", "/other")).toBeNull();
     expect(selected(1, "rpc-1", "/ws", "/other-task")).toBeNull();
+  });
+
+  it("keeps presentation and filename in the same guarded bookmark", () => {
+    const { store, task, selected } = setup();
+    store.dispatch(
+      chooseSmokeScreenshot({
+        cockpitSessionId: 1,
+        rpcSessionId: "rpc-1",
+        workspaceRoot: "/ws",
+        taskPath: task.path,
+        name: "1.png",
+        presentation: "gallery",
+      }),
+    );
+    expect(selected()).toBe("1.png");
+    expect(
+      selectSmokeScreenshotSelection(store.getState(), 1, "rpc-1", "/ws", task.path)?.presentation,
+    ).toBe("gallery");
+    expect(
+      selectSmokeScreenshotSelection(store.getState(), 1, "foreign", "/ws", task.path),
+    ).toBeNull();
+    expect(
+      selectSmokeScreenshotSelection(store.getState(), 2, "rpc-2", "/ws", task.path)?.name,
+    ).toBe("2.png");
   });
 
   it.each(["remove", "unregister", "remap", "task", "workspace"] as const)(

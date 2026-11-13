@@ -53,6 +53,7 @@ function Surface({
           metadata={metadata}
           sessionKey="test-session"
           selectedName={selectedName}
+          presentation={selectedName ? "detail" : "gallery"}
           onSelected={onSelected}
         />
       )}
@@ -75,11 +76,19 @@ function deferred<T>() {
   return { promise, resolve };
 }
 beforeEach(() => {
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
   vi.useFakeTimers();
   vi.mocked(listTaskScreenshots).mockResolvedValue([]);
   vi.mocked(readTaskScreenshot).mockResolvedValue("data:image/png;base64,proof");
 });
 afterEach(() => {
+  vi.unstubAllGlobals();
   vi.useRealTimers();
   vi.resetAllMocks();
   vi.restoreAllMocks();
@@ -117,6 +126,8 @@ describe("Cockpit shared Smoke metadata", () => {
     const view = render(<Surface {...props} />);
     await tick();
     view.rerender(<Surface {...props} tab="smoke-screenshots" />);
+    await tick();
+    fireEvent.click(screen.getByRole("button", { name: "Open a.png" }));
     await tick();
     expect(screen.getByText("1 / 2")).toBeTruthy();
     expect(listTaskScreenshots).toHaveBeenCalledTimes(1);
@@ -196,6 +207,8 @@ describe("Cockpit shared Smoke metadata", () => {
     render(<Surface {...props} tab="smoke-screenshots" />);
     await tick();
     expect(badge()).toBe("1");
+    fireEvent.click(screen.getByRole("button", { name: "Open a.png" }));
+    await tick();
     expect(screen.getByRole("alert")).toHaveTextContent("corrupt image");
     vi.mocked(listTaskScreenshots).mockRejectedValue(new Error("permission denied"));
     await tick(2000);

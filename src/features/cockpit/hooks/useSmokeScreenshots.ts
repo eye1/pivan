@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { readTaskScreenshot } from "../../../services/workspace";
 import type { TaskScreenshot } from "../../../services/workspace";
 
-// Mounted only for active Smoke; the Cockpit owns metadata across all tabs.
+// Mounted only for active Smoke detail; the Cockpit owns metadata across all tabs.
 export function useSmokeScreenshots(
   workspaceRoot: string,
   taskPath: string,
