@@ -137,6 +137,18 @@ def test_redirected_environment_has_no_effect(repository, key):
     assert not data["operationIds"] and git(root, "rev-parse", "HEAD") == before
 
 
+def test_shared_mutation_preserves_admitted_callers_exception_identity(repository, monkeypatch):
+    from test_rh_create_task_stub import load_stub_module
+    stub = load_stub_module()
+    root, _ = repository
+    monkeypatch.setattr(stub, "WORKSPACE", root)
+    original = ValueError("caller-owned safety refusal")
+    with pytest.raises(ValueError) as caught:
+        with stub.managed_creation_mutation():
+            raise original
+    assert caught.value is original
+
+
 def test_merge_ancestry_with_unchanged_final_tree_is_not_published(repository):
     root, _ = repository
     parent = git(root, "rev-parse", "HEAD").decode()

@@ -89,12 +89,12 @@ def managed_creation_mutation(*, wait: bool = True):
     All mutable observations follow acquisition. Native pending reconciliation
     delegates this exclusion to its child, avoiding recursive-owner deadlock.
     """
-    from workspace_mutation import mutation
+    from workspace_mutation import MutationError, mutation
     common = Path(run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"]).stdout.strip())
     try:
         with mutation(WORKSPACE, common, wait=wait):
             yield
-    except ValueError as error:
+    except MutationError as error:
         if "owner busy" in str(error):
             raise CreationMutationBusy(str(error)) from error
         raise StubError(str(error)) from error

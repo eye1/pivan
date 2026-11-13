@@ -7,6 +7,10 @@ import stat
 import time
 
 
+class MutationError(ValueError):
+    """Admission failed; distinct from exceptions raised by the admitted caller."""
+
+
 @contextmanager
 def mutation(workspace, common, *, wait=True):
     """Never unlink the shared lock; recheck the admitted root and lock inode."""
@@ -21,12 +25,12 @@ def mutation(workspace, common, *, wait=True):
                 break
             except BlockingIOError:
                 if not wait or time.monotonic() >= deadline:
-                    raise ValueError("managed creation mutation owner busy; no effects admitted")
+                    raise MutationError("managed creation mutation owner busy; no effects admitted")
                 time.sleep(0.02)
         after, held, named = workspace.stat(), os.fstat(lock.fileno()), path.lstat()
         if ((before.st_dev, before.st_ino) != (after.st_dev, after.st_ino)
                 or not stat.S_ISREG(held.st_mode) or held.st_nlink != 1
                 or held.st_uid != os.geteuid() or held.st_mode & 0o022
                 or (held.st_dev, held.st_ino) != (named.st_dev, named.st_ino)):
-            raise ValueError("managed creation mutation workspace/lock identity changed or unsafe")
+            raise MutationError("managed creation mutation workspace/lock identity changed or unsafe")
         yield
