@@ -46,12 +46,16 @@ def assert_before(steps: dict[str, int], earlier: str, later: str):
 
 def test_scaffold_integrity_enrollment_is_independent_of_heavyweight_domains():
     text = WORKFLOW.read_text()
-    job = text.split("  scaffold-integrity:", 1)[1].split("  release-note-fragments:", 1)[0]
-    assert "needs: classify-changes" in job
-    assert "needs.classify-changes.outputs.scaffold_changed == 'true'" in job
-    assert "python3 scripts/check_workspace_scaffold_drift.py --check-manifest" in job
-    assert "outputs.rust_ci" not in job
-    classification = text.split("  classify-changes:", 1)[1].split("  scaffold-integrity:", 1)[0]
+    classification = text.split("  classify-changes:", 1)[1].split("  node-checks:", 1)[0]
+    for step, flag, command in (
+        ("Validate embedded scaffold enrollment", "scaffold_changed", "python3 scripts/check_workspace_scaffold_drift.py --check-manifest"),
+        ("Validate release-note fragments", "release_notes_changed", "python3 scripts/collect_release_note_fragments.py --check"),
+    ):
+        block = classification.split(f"      - name: {step}", 1)[1].split("      - ", 1)[0]
+        assert f"steps.classify.outputs.{flag} == 'true'" in block
+        assert command in block
+        assert "continue-on-error" not in block
+        assert classification.index("id: classify") < classification.index(step)
     for module in ("test_ci_path_classifier", "test_local_full_ci_applicability", "test_scaffold_ownership"):
         assert f"scripts.tests.{module}" in classification
     script = LOCAL_FULL_CI.read_text()
@@ -61,7 +65,7 @@ def test_scaffold_integrity_enrollment_is_independent_of_heavyweight_domains():
 
 def test_python_dead_code_gate_enrolls_once_at_authoritative_failure_boundary():
     text = WORKFLOW.read_text()
-    classify = text.split("  classify-changes:", 1)[1].split("  scaffold-integrity:", 1)[0]
+    classify = text.split("  classify-changes:", 1)[1].split("  node-checks:", 1)[0]
     assert text.count("run: python3 scripts/check_python_dead_code.py") == 1
     for step in ("Install pinned Python analysis tool", "Python production dead code"):
         block = classify.split(f"      - name: {step}", 1)[1].split("      - ", 1)[0]
@@ -178,6 +182,17 @@ def test_workflows_preserve_npm_dependency_cache_contract():
         assert "node_modules" not in text
 
 
+def test_consolidated_node_member_retains_all_checks_before_build():
+    node = WORKFLOW.read_text().split("  node-checks:", 1)[1].split("  harness-batch-1:", 1)[0]
+    checks = node.split("          - id: lint-format-ts\n", 1)[1].split("          - id: frontend-tests-1\n", 1)[0]
+    commands = ("npm run -s version:check", "npm run -s format:js", "npm run -s lint",
+                "npx knip --production", "npm run -s build")
+    assert all(command in checks for command in commands)
+    assert [checks.index(command) for command in commands] == sorted(checks.index(command) for command in commands)
+    assert node.count("npx knip --production") == 1
+    assert '"build": "tsc && vite build"' in (ROOT / "package.json").read_text()
+
+
 def test_push_rust_ci_declares_matrix_safe_rust_cache_contract():
     text = WORKFLOW.read_text()
     rust_job = text.split("  rust-checks:", 1)[1]
@@ -236,10 +251,9 @@ def test_push_ci_uses_linux_only_non_coverage_guardrails():
     assert "rust-lint-build-test:" not in text
     assert "Rust (Format / Clippy / Build / Test)" not in text
     assert "rust-checks:" in text
-    assert "Rust Format / Backend Guardrails" in text
-    assert "Rust Clippy" in text
-    assert "Rust Build" in text
-    assert "Rust Tests" in text
+    assert "name: Rust checks" in text
+    assert "name: Rust Tests" in text
+    assert "name: Rust Build" not in text
     assert "runs-on: ubuntu-latest" in text
     helper = (ROOT / "scripts/prepare_ci_linux_deps.py").read_text()
     provisioner = (ROOT / "scripts/prepare-ci-linux-deps.sh").read_text()
@@ -260,7 +274,9 @@ def test_rust_timing_wraps_the_unchanged_suite_exactly_once():
     text = WORKFLOW.read_text()
     rust = text.split('          - id: rust-tests\n', 1)[1].split('    steps:', 1)[0]
     command = 'cargo test --workspace --manifest-path src-tauri/Cargo.toml -- --test-threads=1'
-    assert f'command: python3 scripts/rust_test_timing.py -- {command}' in rust
+    assert f'python3 scripts/rust_test_timing.py -- {command}' in rust
+    assert 'export RUSTFLAGS="-D warnings -W unreachable-pub"' in rust
+    assert 'cargo build -p pivan --bin Pivan --manifest-path src-tauri/Cargo.toml' in rust
     assert text.count(command) == 1
     assert '--no-capture' not in rust
     assert '--report-time' not in rust
@@ -270,8 +286,7 @@ def test_rust_timing_wraps_the_unchanged_suite_exactly_once():
 def test_push_ci_bounds_every_job_and_preserves_rust_setup():
     text = WORKFLOW.read_text()
     jobs = re.split(r"^  ([\w-]+):\n", text.split("jobs:\n", 1)[1], flags=re.M)
-    expected = {"classify-changes": 5, "scaffold-integrity": 5,
-                "release-note-fragments": 5, "node-checks": 20,
+    expected = {"classify-changes": 5, "node-checks": 20,
                 "harness-batch-1": 20, "harness-batch-2": 20,
                 "harness-tooling": 5, "rust-checks": "${{ matrix.timeout }}", "required-ci": 5}
     actual = {}
@@ -283,11 +298,10 @@ def test_push_ci_bounds_every_job_and_preserves_rust_setup():
     rust = text.split("  rust-checks:", 1)[1]
     matrix = rust.split("        include:\n", 1)[1].split("    steps:", 1)[0]
     entries = re.split(r"          - id: ", matrix)[1:]
-    assert len(entries) == 4
+    assert len(entries) == 2
     for entry in entries:
-        static = entry.startswith("rust-format-backend-guardrails\n")
-        assert f"            timeout: {10 if static else 30}\n" in entry
-        assert f"            native-deps: {'false' if static else 'true'}\n" in entry
+        assert "            timeout: 30\n" in entry
+        assert "            native-deps: true\n" in entry
     launch = rust.split("      - name: Start Linux Rust/Tauri system dependency setup\n", 1)[1].split("      - uses:", 1)[0]
     assert "if: ${{ matrix.native-deps }}" in launch
     assert "timeout-minutes: 1" in launch
@@ -302,7 +316,13 @@ def test_push_ci_bounds_every_job_and_preserves_rust_setup():
     assert "run: python3 scripts/rust_ci_setup.py settle" in settle
     assert rust.index("run: python3 scripts/rust_ci_setup.py start") < rust.index("actions-rust-lang/setup-rust-toolchain@v1")
     assert rust.index("actions-rust-lang/setup-rust-toolchain@v1") < rust.index("run: python3 scripts/rust_ci_setup.py join")
+    assert rust.index("Rust format and backend guardrails") < rust.index("run: python3 scripts/rust_ci_setup.py join")
     assert rust.index("run: python3 scripts/rust_ci_setup.py join") < rust.index("      - name: Run Rust check")
+    for flag in ("-D warnings", "-W unreachable_pub", "-D clippy::dbg_macro", "-D clippy::todo",
+                 "-D clippy::unimplemented", "-D clippy::await_holding_lock",
+                 "-D clippy::await_holding_refcell_ref", "-D clippy::suspicious_command_arg_space",
+                 "-D clippy::wildcard_imports"):
+        assert flag in matrix
     assert "uses: actions-rust-lang/setup-rust-toolchain@v1\n        timeout-minutes: 5\n" in rust
     assert "sudo apt-get" not in text
     assert "continue-on-error" not in text
