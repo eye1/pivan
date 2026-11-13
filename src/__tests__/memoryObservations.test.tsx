@@ -53,7 +53,6 @@ vi.mock("../app/frontendRecovery", async (original) => {
 vi.mock("../store/thunks/toolBoundaryGuardThunks", () => ({
   applyToolBoundaryGuard: () => async () => {},
 }));
-vi.mock("../lib/promptTemplateCompatibility", () => ({}));
 vi.mock("../App", async () => {
   const { MemoryIndicator } = await import("../features/preferences/ui/MemoryIndicator");
   const { PiSessionShellProvider } = await import("../surfaces/PiSessionPanel");

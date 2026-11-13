@@ -1,3 +1,4 @@
+import { bundledPrompt } from "./fixtures/bundledPrompts";
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import type { TaskSummary } from "../types";
@@ -10,7 +11,6 @@ import {
   formatSchedulerSessionCost,
   normalizeKanbanStartHitlGates,
 } from "../features/kanban/model/kanbanScheduler";
-import { buildSingleCardDispatcherPrompt } from "../features/kanban/model/kanbanPromptTemplate";
 import { deriveSingleCardDispatcherEligibility } from "../features/kanban/index";
 import {
   updateKanbanPlanningSessionCostContent,
@@ -420,7 +420,7 @@ describe("kanbanScheduler", () => {
   });
 
   it("renders the centralized one-session dispatcher prompt template", () => {
-    const prompt = renderSingleCardDispatcherPrompt({
+    const prompt = renderSingleCardDispatcherPrompt(bundledPrompt("kanban-dispatcher"), {
       task: task(),
       metadata: metadata(),
       runId: "workflow-1",
@@ -460,7 +460,10 @@ describe("kanbanScheduler", () => {
         hitlGates: { reviewPr },
       };
       const bundled = await renderWorkspaceSingleCardDispatcherPrompt(input);
-      const synchronous = renderSingleCardDispatcherPrompt(input);
+      const synchronous = renderSingleCardDispatcherPrompt(
+        bundledPrompt("kanban-dispatcher"),
+        input,
+      );
       // Protect delivery/parity and placement, not an editorial sentence snapshot.
       const stopGuidance = (prompt: string) =>
         prompt.match(
@@ -504,7 +507,7 @@ describe("kanbanScheduler", () => {
     });
     const input = { task: task(), metadata: metadata(), runId: "existing-worker-run" };
     const bundled = await renderWorkspaceSingleCardDispatcherPrompt(input);
-    const synchronous = renderSingleCardDispatcherPrompt(input);
+    const synchronous = renderSingleCardDispatcherPrompt(bundledPrompt("kanban-dispatcher"), input);
     const workerBoundary = (prompt: string) =>
       prompt.split("\n").find((line) => line.includes("already-started worker"));
     expect(workerBoundary(bundled)).toBeTruthy();
@@ -545,7 +548,10 @@ describe("kanbanScheduler", () => {
     const prompt = await renderWorkspaceSingleCardDispatcherPrompt(input);
     expect(prompt).toContain("# Operator task run");
     expect(prompt).toContain("Custom instructions: preserve the incident worktree.");
-    for (const rendered of [prompt, renderSingleCardDispatcherPrompt(input)]) {
+    for (const rendered of [
+      prompt,
+      renderSingleCardDispatcherPrompt(bundledPrompt("kanban-dispatcher"), input),
+    ]) {
       expect(rendered).toContain("customized-run");
       expect(rendered).toContain(input.task.path);
       expect(rendered).toContain("Task-specific forbidden actions: merge, deploy.");
@@ -617,7 +623,7 @@ describe("kanbanScheduler", () => {
   });
 
   it("builds a one-session task-run prompt from task metadata", () => {
-    const prompt = buildSingleCardDispatcherPrompt({
+    const prompt = renderSingleCardDispatcherPrompt(bundledPrompt("kanban-dispatcher"), {
       task: task(),
       metadata: metadata(),
       runId: "workflow-20260605-101500",
@@ -636,7 +642,7 @@ describe("kanbanScheduler", () => {
   });
 
   it("adds selected HITL gate instructions to the one-session prompt", () => {
-    const prompt = buildSingleCardDispatcherPrompt({
+    const prompt = renderSingleCardDispatcherPrompt(bundledPrompt("kanban-dispatcher"), {
       task: task(),
       metadata: metadata(),
       runId: "workflow-20260605-101500",

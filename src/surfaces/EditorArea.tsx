@@ -82,12 +82,7 @@ export function EditorArea() {
   const appSettingsSection = useAppSelector((s) => s.uiPrefs.appSettingsSection);
   const showAppSettings = appSettingsSection != null;
   const memoryIndicatorVisible = useAppSelector(selectMemoryIndicatorVisible);
-  const {
-    openPiSession,
-    canOpenPiSession,
-    tabs: piSessionTabs,
-    selectPiSession,
-  } = usePiSessionShell();
+  const { openPiSession, canOpenPiSession, tabs: piSessionTabs } = usePiSessionShell();
   const workspaceSummary = useAppSelector((s: RootState) => s.workspace.summary);
   const allReposGitStatus = useAppSelector(selectAllReposGitStatus);
   const harnessDivergenceIndicator = useAppSelector(selectHarnessDivergenceIndicator);
@@ -171,7 +166,6 @@ export function EditorArea() {
     hideKanbanBoard,
     openPiSession,
     tabs: piSessionTabs,
-    selectPiSession,
   });
 
   const handleNewPiSession = piSessionLaunchActions.newSessionDialog.request;
@@ -489,8 +483,6 @@ export function EditorArea() {
           <EditorKanbanBoard
             hideBoard={hideKanbanBoard}
             onFilterToolbarStateChange={kanban.onFilterToolbarStateChange}
-            onReviewProposal={piSessionLaunchActions.reviewTaskProposal}
-            openProposalReviewTaskPaths={piSessionLaunchActions.openProposalReviewTaskPaths}
           />
         ) : activeTab ? (
           <div key={activeTab.id} className="tab-panel-inner is-active">

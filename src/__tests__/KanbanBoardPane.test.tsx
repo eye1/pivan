@@ -211,14 +211,13 @@ function renderBoard(selectedTaskPath = "/ws/epics/E0007/T0140-projection-board"
 }
 
 describe("KanbanBoardPane", () => {
-  it("shows proposal Review consistently on card/detail, never Start, without selecting from review click", () => {
+  it("keeps historical proposed tasks read-only: no Review, no Start", () => {
     const task = makeTaskSummary({
       statusText: "🔵 Proposed",
       taskCreationState: "creating",
       progressPercent: 100,
     });
     const workspace = makePivanWorkspaceWithTasks([task]);
-    const review = vi.fn();
     const start = vi.fn();
     const before = structuredClone(workspace);
     renderWithProviders(
@@ -228,74 +227,17 @@ describe("KanbanBoardPane", () => {
         onOpenTask={onOpenTask}
         onOpenArtifact={onOpenArtifact}
         onStartDispatcher={start}
-        onReviewProposal={review}
       />,
     );
     expect(screen.queryByRole("button", { name: "Start task" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Review proposal" }));
-    expect(review).toHaveBeenCalledWith(task);
-    expect(screen.queryByLabelText("Kanban task detail")).toBeNull();
-    expect(start).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Review proposal" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Details" }));
     const detail = screen.getByLabelText("Kanban task detail");
-    expect(within(detail).getByText(/does not approve/)).toBeInTheDocument();
-    fireEvent.click(within(detail).getByRole("button", { name: "Review proposal" }));
-    expect(review).toHaveBeenCalledTimes(2);
+    expect(within(detail).getByRole("note")).toHaveTextContent(/cannot be started/);
+    expect(start).not.toHaveBeenCalled();
     expect(workspace).toEqual(before);
   });
 
-  it("matches proposal Review to the neutral compact Start card action", () => {
-    const proposal = makeTaskSummary({ id: "T0140", statusText: "🔵 Proposed" });
-    const ready = makeTaskSummary({
-      id: "T0141",
-      path: "/ws/epics/E0007/T0141-ready",
-      statusText: "🟡 Not started",
-      progressPercent: 0,
-    });
-    renderWithProviders(
-      <KanbanBoardPane
-        workspace={makePivanWorkspaceWithTasks([proposal, ready])}
-        selectedTaskPath={null}
-        onOpenTask={onOpenTask}
-        onOpenArtifact={onOpenArtifact}
-        onStartDispatcher={onStartDispatcher}
-        onReviewProposal={vi.fn()}
-      />,
-    );
-    const review = screen.getByRole("button", { name: "Review proposal" });
-    const start = screen.getByRole("button", { name: "Start task" });
-    expect(review).toHaveClass("secondary-button", "compact-button");
-    expect(review).not.toHaveClass("primary-button");
-    expect(review.className).toBe(start.className);
-    expect(review).toHaveAttribute("type", "button");
-    expect(start).toBeEnabled();
-    const proposalCard = review.closest<HTMLElement>(".kanban-card")!;
-    const readyCard = start.closest<HTMLElement>(".kanban-card")!;
-    expect(within(proposalCard).queryByRole("button", { name: "Start task" })).toBeNull();
-    expect(within(readyCard).queryByRole("button", { name: "Review proposal" })).toBeNull();
-    expect(within(readyCard).getByRole("button", { name: "Details" })).toHaveClass(
-      "secondary-button",
-      "compact-button",
-    );
-  });
-
-  it("shows failed Review as an error without Start or proposal mutation", async () => {
-    const task = makeTaskSummary({ statusText: "🔵 Proposed" });
-    renderWithProviders(
-      <KanbanBoardPane
-        workspace={makePivanWorkspaceWithTasks([task])}
-        selectedTaskPath={null}
-        onOpenTask={onOpenTask}
-        onOpenArtifact={onOpenArtifact}
-        onReviewProposal={async () => {
-          throw new Error("Proposal changed");
-        }}
-      />,
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Review proposal" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Proposal changed");
-    expect(task.statusText).toBe("🔵 Proposed");
-  });
   beforeEach(() => {
     resetChoiceMocks();
     vi.mocked(piRpcGetAvailableModelsSnapshot).mockResolvedValue({

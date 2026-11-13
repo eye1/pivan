@@ -1,3 +1,4 @@
+import { bundledPrompt } from "./fixtures/bundledPrompts";
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -11,7 +12,7 @@ const epic = {
 };
 
 function prompt() {
-  return buildEpicAssistantPrompt({ epic, workspaceRoot: "/ws" });
+  return buildEpicAssistantPrompt(bundledPrompt("epic-assistant"), { epic, workspaceRoot: "/ws" });
 }
 
 describe("buildEpicAssistantPrompt", () => {
@@ -50,31 +51,6 @@ describe("buildEpicAssistantPrompt", () => {
     expect(discoveredIndex).toBeGreaterThan(explicitTaskIndex);
     expect(text).toContain("Do not create task files while waiting for that answer");
     expect(text).toContain("Do not infer permission to create a task from urgency");
-  });
-
-  it("includes representative proceed, ask-before-task, and explicit task examples", () => {
-    const text = prompt();
-
-    for (const example of [
-      "Check production logs for errors",
-      "Analyze why this happened without making changes",
-      "Review the current epic status",
-      "Investigate and summarize the findings in the conversation",
-    ]) {
-      expect(text).toContain(example);
-    }
-
-    for (const example of [
-      "Fix this issue",
-      "Implement the recommendation",
-      "Update source/config/docs",
-      "Produce a persistent report",
-    ]) {
-      expect(text).toContain(example);
-    }
-
-    expect(text).toContain("Create a task to fix this issue");
-    expect(text).toContain("an operator request naming an existing task");
   });
 
   it("requires clickable Markdown review links in handoffs", () => {

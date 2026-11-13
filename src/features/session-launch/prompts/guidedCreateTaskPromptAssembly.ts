@@ -21,7 +21,6 @@ import {
   GUIDED_CREATE_TASK_START_CONFIGURATION,
   GUIDED_CREATE_TASK_TECHNICAL_SPEC_CONTRACT,
   renderGuidedCreateTaskLiteralContext,
-  renderGuidedCreateTaskPrompt,
   renderGuidedCreateTaskInputContext,
 } from "./guidedCreateTaskPrompt";
 
@@ -194,21 +193,12 @@ export function prepareWorkspaceGuidedCreateTaskPrompt({
     autostartHandoffPrompt(intake);
 }
 
-export function buildGuidedCreateTaskPrompt({
-  intake,
-  workspace,
-  now = new Date(),
-}: {
-  intake: GuidedCreateTaskIntake;
-  workspace: WorkspaceSummary;
-  now?: Date;
-}): string {
-  const values = buildGuidedCreateTaskPromptValues({ intake, workspace, now });
-  return (
-    renderGuidedCreateTaskPrompt(values) +
-    imageRetentionPrompt(intake) +
-    autostartHandoffPrompt(intake)
-  );
+/** Render a supplied template (tests pass the real compiled asset). */
+export function buildGuidedCreateTaskPrompt(
+  template: Parameters<typeof renderWorkspacePromptTemplate>[0],
+  input: { intake: GuidedCreateTaskIntake; workspace: WorkspaceSummary; now?: Date },
+): string {
+  return prepareWorkspaceGuidedCreateTaskPrompt(input)(template);
 }
 
 function imageRetentionPrompt(intake: GuidedCreateTaskIntake): string {

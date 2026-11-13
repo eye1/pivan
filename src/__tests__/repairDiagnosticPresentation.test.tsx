@@ -1,3 +1,4 @@
+import { bundledPrompt } from "./fixtures/bundledPrompts";
 import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -230,8 +231,19 @@ describe("repair diagnostic presentation", () => {
       const sp = await buildWorkspaceHarnessSyncRepairPrompt(inputs.sync);
       const rp = await buildRemoteCiRepairPrompt(inputs.remote);
       for (const prompt of [lp, sp, rp]) assertLiteral(prompt);
-      expect(diagnostics(lp)).toBe(diagnostics(buildLocalHarnessCheckRepairPrompt(inputs.local)));
-      expect(diagnostics(sp)).toBe(diagnostics(buildHarnessSyncRepairPrompt(inputs.sync)));
+      expect(diagnostics(lp)).toBe(
+        diagnostics(
+          buildLocalHarnessCheckRepairPrompt(
+            bundledPrompt("local-harness-check-repair"),
+            inputs.local,
+          ),
+        ),
+      );
+      expect(diagnostics(sp)).toBe(
+        diagnostics(
+          buildHarnessSyncRepairPrompt(bundledPrompt("harness-sync-repair"), inputs.sync),
+        ),
+      );
       expect(lp).toContain("Failing checks: 30 total, showing 8, omitted 22");
       expect(lp).toContain("Pending checks: 30 total, showing 8, omitted 22");
       expect(lp).toContain("Last local check scheduler error:");
@@ -262,7 +274,7 @@ describe("repair diagnostic presentation", () => {
   );
 
   it("distinguishes absent evidence, zero list budgets and standalone/distinct errors", async () => {
-    const lp = buildLocalHarnessCheckRepairPrompt({
+    const lp = buildLocalHarnessCheckRepairPrompt(bundledPrompt("local-harness-check-repair"), {
       lastError: "scheduler-only failure",
       errorCharLimit: 0,
     });
@@ -270,40 +282,60 @@ describe("repair diagnostic presentation", () => {
     expect(lp).not.toContain("scheduler-only failure");
     expect(lp).toContain("record error): none in GUI snapshot");
     expect(lp).toContain("No specific failing detail captured");
-    const distinct = buildLocalHarnessCheckRepairPrompt({
-      ...local("record error"),
-      lastError: "scheduler error",
-    });
+    const distinct = buildLocalHarnessCheckRepairPrompt(
+      bundledPrompt("local-harness-check-repair"),
+      {
+        ...local("record error"),
+        lastError: "scheduler error",
+      },
+    );
     expect(distinct).toContain("record error): record error");
     expect(distinct).toContain("scheduler error: scheduler error");
-    const shared = buildLocalHarnessCheckRepairPrompt({ ...local("shared"), lastError: "shared" });
+    const shared = buildLocalHarnessCheckRepairPrompt(bundledPrompt("local-harness-check-repair"), {
+      ...local("shared"),
+      lastError: "shared",
+    });
     expect(shared).toContain("same as record error above (shared snapshot)");
-    const standalone = buildLocalHarnessCheckRepairPrompt({ lastError: huge });
+    const standalone = buildLocalHarnessCheckRepairPrompt(
+      bundledPrompt("local-harness-check-repair"),
+      { lastError: huge },
+    );
     expect(diagnostics(standalone).length).toBeLessThanOrEqual(16_000);
     expect(standalone).toContain("tail truncated");
     for (const limit of [0, -1, 1.8, NaN, Infinity, 100]) {
       const expectedChecks = diagnosticLimit(limit, 8);
       const expectedFiles = diagnosticLimit(limit, 12);
       expect(
-        buildLocalHarnessCheckRepairPrompt({ ...local("check"), checkLimit: limit }),
+        buildLocalHarnessCheckRepairPrompt(bundledPrompt("local-harness-check-repair"), {
+          ...local("check"),
+          checkLimit: limit,
+        }),
       ).toContain(`showing ${expectedChecks}, omitted ${30 - expectedChecks}`);
-      expect(buildHarnessSyncRepairPrompt({ ...sync("path"), changedFileLimit: limit })).toContain(
-        `showing ${expectedFiles}, omitted ${30 - expectedFiles}`,
-      );
+      expect(
+        buildHarnessSyncRepairPrompt(bundledPrompt("harness-sync-repair"), {
+          ...sync("path"),
+          changedFileLimit: limit,
+        }),
+      ).toContain(`showing ${expectedFiles}, omitted ${30 - expectedFiles}`);
     }
     for (const empty of [null, undefined, ""]) {
-      const prompt = buildLocalHarnessCheckRepairPrompt({ lastError: empty });
+      const prompt = buildLocalHarnessCheckRepairPrompt(
+        bundledPrompt("local-harness-check-repair"),
+        { lastError: empty },
+      );
       expect(prompt).toContain("scheduler error: none in GUI snapshot");
       expect(prompt).not.toContain("omitted (zero limit)");
     }
-    expect(buildHarnessSyncRepairPrompt({})).toContain("harness repo status is not loaded");
+    expect(buildHarnessSyncRepairPrompt(bundledPrompt("harness-sync-repair"), {})).toContain(
+      "harness repo status is not loaded",
+    );
     const noFiles = sync("ordinary");
     noFiles.statuses![0].files = [];
     noFiles.indicator = { visible: false };
-    expect(buildHarnessSyncRepairPrompt(noFiles)).toContain(
+    expect(buildHarnessSyncRepairPrompt(bundledPrompt("harness-sync-repair"), noFiles)).toContain(
       "Changed files: none in the GUI snapshot",
     );
-    expect(buildHarnessSyncRepairPrompt(noFiles)).toContain(
+    expect(buildHarnessSyncRepairPrompt(bundledPrompt("harness-sync-repair"), noFiles)).toContain(
       "Toolbar indicator: not visible or unavailable",
     );
   });

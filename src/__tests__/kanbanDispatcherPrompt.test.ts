@@ -1,10 +1,10 @@
+import { bundledPrompt } from "./fixtures/bundledPrompts";
 import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   renderSingleCardDispatcherPrompt,
   renderWorkspaceSingleCardDispatcherPrompt,
 } from "../features/kanban/prompts/kanbanDispatcherPrompt";
-import { buildSingleCardDispatcherPrompt } from "../features/kanban/model/kanbanPromptTemplate";
 import { readWorkspacePromptTemplate } from "../services/promptTemplates";
 import { makeKanbanMetadata, makeTaskSummary } from "./factories/index";
 
@@ -50,8 +50,12 @@ describe("dispatcher stage hierarchy and controls", () => {
   ])("matches actual-asset output, order and stage ownership with gates %j", async (hitlGates) => {
     const input = { task, metadata: null, runId: "actual-asset-run", hitlGates };
     const bundled = await renderWorkspaceSingleCardDispatcherPrompt(input);
-    expect(renderSingleCardDispatcherPrompt(input)).toBe(bundled);
-    expect(buildSingleCardDispatcherPrompt(input)).toBe(bundled);
+    expect(renderSingleCardDispatcherPrompt(bundledPrompt("kanban-dispatcher"), input)).toBe(
+      bundled,
+    );
+    expect(renderSingleCardDispatcherPrompt(bundledPrompt("kanban-dispatcher"), input)).toBe(
+      bundled,
+    );
     expect(readWorkspacePromptTemplate).toHaveBeenCalledExactlyOnceWith("kanban-dispatcher");
     expect(bundled.match(/^## [1-6]\. .+$/gm)).toEqual(stages);
     expect(bundled).toContain("literal {{taskId}}"); // Substituted data is never rendered again.
@@ -175,7 +179,9 @@ describe("dispatcher stage hierarchy and controls", () => {
   ])("requires same-session continuation after %s", async (_scenario, rule) => {
     const input = { task, metadata: null, runId: "continuity" };
     const prompt = await renderWorkspaceSingleCardDispatcherPrompt(input);
-    expect(renderSingleCardDispatcherPrompt(input)).toBe(prompt);
+    expect(renderSingleCardDispatcherPrompt(bundledPrompt("kanban-dispatcher"), input)).toBe(
+      prompt,
+    );
     expect(prompt).toMatch(rule);
     expect(prompt.indexOf("already-started implementation run")).toBeLessThan(
       prompt.indexOf(stages[0]),
@@ -193,7 +199,9 @@ describe("dispatcher stage hierarchy and controls", () => {
   ])("keeps genuine stop and completion reporting with %s", async (_scenario, hitlGates) => {
     const input = { task, metadata: null, runId: "genuine-boundary", hitlGates };
     const prompt = await renderWorkspaceSingleCardDispatcherPrompt(input);
-    expect(renderSingleCardDispatcherPrompt(input)).toBe(prompt);
+    expect(renderSingleCardDispatcherPrompt(bundledPrompt("kanban-dispatcher"), input)).toBe(
+      prompt,
+    );
     const reporting = stage(prompt, 4);
     expect(reporting).toMatch(
       /actual applicable blocker, required operator decision or explicit operator-directed stop\/disposition/,
@@ -252,7 +260,9 @@ describe("dispatcher stage hierarchy and controls", () => {
   ])("renders the %s sequencing decision without weakening gates", async (_scenario, rule) => {
     const input = { task, metadata: null, runId: "sequencing" };
     const prompt = await renderWorkspaceSingleCardDispatcherPrompt(input);
-    expect(renderSingleCardDispatcherPrompt(input)).toBe(prompt);
+    expect(renderSingleCardDispatcherPrompt(bundledPrompt("kanban-dispatcher"), input)).toBe(
+      prompt,
+    );
     expect(stage(prompt, 2)).toMatch(rule);
     expect(stage(prompt, 2)).toContain("not a full-local entry toll before smoke");
     expect(stage(prompt, 3)).toContain("exact current repository/PR/head/base");
@@ -295,7 +305,9 @@ describe("dispatcher stage hierarchy and controls", () => {
   ])("delivers the %s completion boundary through both render paths", async (_case, boundary) => {
     const input = { task, metadata: null, runId: "delivery" };
     const prompt = await renderWorkspaceSingleCardDispatcherPrompt(input);
-    expect(renderSingleCardDispatcherPrompt(input)).toBe(prompt);
+    expect(renderSingleCardDispatcherPrompt(bundledPrompt("kanban-dispatcher"), input)).toBe(
+      prompt,
+    );
     expect(prompt).toMatch(boundary);
     expect(stage(prompt, 5)).toContain("rh-task/SKILL.md#delivery-before-agent-completion");
     expect(stage(prompt, 5)).toContain("runtime capability is unchanged");
@@ -315,7 +327,9 @@ describe("dispatcher stage hierarchy and controls", () => {
     for (const saved of [metadata, undefined]) {
       const input = { task, metadata: saved, runId: "controls", hitlGates: null };
       const prompt = await renderWorkspaceSingleCardDispatcherPrompt(input);
-      expect(renderSingleCardDispatcherPrompt(input)).toBe(prompt);
+      expect(renderSingleCardDispatcherPrompt(bundledPrompt("kanban-dispatcher"), input)).toBe(
+        prompt,
+      );
       expect(stage(prompt, 0)).toContain("Selected HITL gates: none");
       if (saved) {
         expect(stage(prompt, 0)).toContain("autonomy A2");
@@ -354,7 +368,11 @@ describe("dispatcher stage hierarchy and controls", () => {
   });
 
   it("uses only current canonical closure age and retains invalid/absent evidence", () => {
-    const prompt = renderSingleCardDispatcherPrompt({ task, metadata: null, runId: "retention" });
+    const prompt = renderSingleCardDispatcherPrompt(bundledPrompt("kanban-dispatcher"), {
+      task,
+      metadata: null,
+      runId: "retention",
+    });
     const completion = stage(prompt, 5);
     expect(completion).toContain("owner-written `Closed at`");
     expect(completion).toContain(

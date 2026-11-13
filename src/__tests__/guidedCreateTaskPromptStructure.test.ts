@@ -1,3 +1,4 @@
+import { bundledPrompt } from "./fixtures/bundledPrompts";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
@@ -110,7 +111,7 @@ for (const path of ["direct", "compiled asset"] as const) {
     function render(intake: GuidedCreateTaskIntake) {
       const input = { intake, workspace, now };
       return path === "direct"
-        ? buildGuidedCreateTaskPrompt(input)
+        ? buildGuidedCreateTaskPrompt(bundledPrompt("guided-create-task"), input)
         : prepareWorkspaceGuidedCreateTaskPrompt(input)(asset);
     }
 
@@ -139,7 +140,7 @@ for (const path of ["direct", "compiled asset"] as const) {
           };
           const prompt =
             path === "direct"
-              ? buildGuidedCreateTaskPrompt(input)
+              ? buildGuidedCreateTaskPrompt(bundledPrompt("guided-create-task"), input)
               : prepareWorkspaceGuidedCreateTaskPrompt(input)(asset);
           const prereads = sections(prompt).find(({ title }) =>
             title.startsWith("Prompt-specific"),
@@ -320,7 +321,7 @@ for (const path of ["direct", "compiled asset"] as const) {
       const input = { intake, workspace: epicWorkspace, now };
       const prompt =
         path === "direct"
-          ? buildGuidedCreateTaskPrompt(input)
+          ? buildGuidedCreateTaskPrompt(bundledPrompt("guided-create-task"), input)
           : prepareWorkspaceGuidedCreateTaskPrompt(input)(asset);
       const parts = sections(prompt);
       expectUiPlanningRoute(prompt);
