@@ -40,7 +40,9 @@ All intake, including harness improvements in E0001 from friction and learnings,
 
    These are structural checks only and grant no Start.
 
-9. **Finish:** check navigation links in plan, checklist, trace and spec. Retain accepted attachments in `artifacts/<epic>/<task>/`. Update `epic.md` only for new workstreams or motivations. Run `pivan-harness sync-progress <epic-slug> <task-id>`.
+9. **Finish:** check navigation links in plan, checklist, trace and spec. Retain genuine accepted attachments (including text) in `artifacts/<epic>/<task>/`.
+   - **Exception — screenshots submitted to guided Create are temporary evidence.** For each created ticket, run `pivan-harness task-scratch path <absolute-new-task-path> --category evidence --create` and copy the images into the returned directory's `input-images/` (never an inherited or constructed path). Verify containment and no-follow paths, exclusive copies, source/readback size and SHA-256, that you actually inspected each image, that the storage is ignored and untracked, and that real task-relative links from the checklist and spec (plan for exempt tasks) resolve. Missing, unsafe or corrupt copies or broken links block readiness. Keep these inputs separate from smoke `screenshots/`; they are not smoke proof. Record the essential interpretation in durable text and disclose that the copies are local-only and expire with evidence retention, after which links break. No upload, commit, hold or historical migration.
+   - Update `epic.md` only for new workstreams or motivations, then run `pivan-harness sync-progress <epic-slug> <task-id>`.
 
 ### Intent-first engineering formation
 

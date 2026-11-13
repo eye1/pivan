@@ -87,7 +87,7 @@ Progress is derived from eligible phase checkboxes; Done is 100%, Cancelled 0%. 
 
 ## 5. Retained artifacts
 
-Task inputs, attachments and outputs (even small text) belong in the primary workspace's `artifacts/<epic>/<task>/`, not task `content/` or scratch, and need no commit. Promoting a reusable output into tracked epic `content/` is a deliberate, reviewed change, not a close step. Scratch stays in `tmp/<epic>/<task>/`.
+Task inputs, attachments and outputs (even small text) belong in the primary workspace's `artifacts/<epic>/<task>/`, not task `content/` or scratch, and need no commit. Screenshots submitted to guided Create are the exception: temporary evidence under task-lifecycle create step 9, never smoke proof. Promoting a reusable output into tracked epic `content/` is a deliberate, reviewed change, not a close step. Scratch stays in `tmp/<epic>/<task>/`.
 
 ## Rules
 

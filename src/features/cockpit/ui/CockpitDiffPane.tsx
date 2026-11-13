@@ -140,7 +140,7 @@ export function CockpitDiffPane({
           original={original}
           modified={modified}
           splitView={false}
-          className={usePiToolHunkDiff ? "pi-tool-diff-cockpit" : undefined}
+          className={`read-only-diff-viewer--wrap${usePiToolHunkDiff ? " pi-tool-diff-cockpit" : ""}`}
           testId={usePiToolHunkDiff ? "pi-tool-diff-cockpit" : "cockpit-read-only-diff-viewer"}
           enableSyntaxHighlight
           syntaxHighlightLanguage={selectedLanguage}

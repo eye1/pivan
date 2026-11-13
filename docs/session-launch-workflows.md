@@ -255,8 +255,10 @@ task scratch. Existing opt-in autostart behavior is unchanged.
 
 Both prompt render paths attach the staged images and require the creator to resolve
 each canonical newly created ticket with
-`pivan-harness task-scratch path <absolute-new-task-path> --create`, then retain
-independent relevant copies only in the returned root's `input-images/`. Do not reuse
+`pivan-harness task-scratch path <absolute-new-task-path> --category evidence --create`,
+then retain independent relevant copies only in the returned evidence directory's
+`input-images/`. Never construct a root or fall back to artifacts/content/OS temp
+when the resolver or category is unavailable. Do not reuse
 another ticket's inherited scratch context. Use exclusive safe filenames, byte/size/
 SHA-256 readback, valid task-relative checklist/spec links and actual retained-image
 inspection before each ticket's finalization or an opted-in handoff. Reject foreign,
@@ -266,8 +268,10 @@ and untracked block readiness.
 
 Submitted images remain local-only: never stage, commit, upload or promote them to
 tracked task/epic `content/` or `.github/pr-assets`. `input-images/` is separate from
-smoke captures in `screenshots/`; submitted evidence is not smoke evidence. Verified
-copies outlive composer/session cleanup but intentionally expire through existing
+generated smoke captures in the evidence directory's `screenshots/`; submitted
+evidence is not smoke or readiness proof. Verified
+copies outlive composer/session cleanup and implementation handoff only until
+configured evidence/default expiry through existing
 [terminal task-scratch retention](task-scratch.md#automatic-terminal-task-retention).
 Their relative links may then break and are not remotely viewable; keep essential
 interpretation and verification in durable task text. Future submissions only;

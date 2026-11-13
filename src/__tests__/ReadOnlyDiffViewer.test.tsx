@@ -25,52 +25,55 @@ describe("ReadOnlyDiffViewer", () => {
     expect(screen.getByText("new")).toBeDefined();
   });
 
-  it("preserves whitespace, Unicode and logical rows in opted-in unified and empty-side diffs", () => {
-    const oldLine = "const path = 'α/" + "long-token".repeat(20) + "';  \t";
-    const newLine = oldLine.replace("α/", "β/");
-    const { rerender } = render(
-      <ReadOnlyDiffViewer
-        original={oldLine}
-        modified={newLine}
-        splitView={false}
-        className="read-only-diff-viewer--git-wrap"
-        enableSyntaxHighlight
-        syntaxHighlightLanguage="typescript"
-      />,
-    );
-    const viewer = screen.getByTestId("read-only-diff-viewer");
-    const rows = viewer.querySelectorAll("tr");
-    expect(rows).toHaveLength(2);
-    expect(rows[0].querySelector("pre")?.textContent).toBe(oldLine);
-    expect(rows[1].querySelector("pre")?.textContent).toBe(newLine);
-    expect(rows[0].querySelector(".read-only-diff-marker")?.textContent).toBe("−");
-    expect(rows[1].querySelector(".read-only-diff-marker")?.textContent).toBe("+");
-    expect(viewer.querySelector(".read-only-diff-inline")).not.toBeNull();
-    expect(viewer.querySelector(".syntax-token-keyword")).not.toBeNull();
-    rerender(
-      <ReadOnlyDiffViewer
-        original=""
-        modified={newLine + "\n\nend"}
-        splitView={false}
-        className="read-only-diff-viewer--git-wrap"
-      />,
-    );
-    expect(Array.from(viewer.querySelectorAll("pre"), (pre) => pre.textContent)).toEqual([
-      newLine,
-      "",
-      "end",
-    ]);
-    rerender(
-      <ReadOnlyDiffViewer
-        original={oldLine}
-        modified=""
-        splitView={false}
-        className="read-only-diff-viewer--git-wrap"
-      />,
-    );
-    expect(viewer.querySelector("pre")?.textContent).toBe(oldLine);
-    expect(viewer.querySelector(".read-only-diff-marker")?.textContent).toBe("−");
-  });
+  it.each(["read-only-diff-viewer--git-wrap", "read-only-diff-viewer--wrap"])(
+    "preserves whitespace, Unicode and logical rows in %s unified and empty-side diffs",
+    (wrapClass) => {
+      const oldLine = "const path = 'α/" + "long-token".repeat(20) + "';  \t";
+      const newLine = oldLine.replace("α/", "β/");
+      const { rerender } = render(
+        <ReadOnlyDiffViewer
+          original={oldLine}
+          modified={newLine}
+          splitView={false}
+          className={wrapClass}
+          enableSyntaxHighlight
+          syntaxHighlightLanguage="typescript"
+        />,
+      );
+      const viewer = screen.getByTestId("read-only-diff-viewer");
+      const rows = viewer.querySelectorAll("tr");
+      expect(rows).toHaveLength(2);
+      expect(rows[0].querySelector("pre")?.textContent).toBe(oldLine);
+      expect(rows[1].querySelector("pre")?.textContent).toBe(newLine);
+      expect(rows[0].querySelector(".read-only-diff-marker")?.textContent).toBe("−");
+      expect(rows[1].querySelector(".read-only-diff-marker")?.textContent).toBe("+");
+      expect(viewer.querySelector(".read-only-diff-inline")).not.toBeNull();
+      expect(viewer.querySelector(".syntax-token-keyword")).not.toBeNull();
+      rerender(
+        <ReadOnlyDiffViewer
+          original=""
+          modified={newLine + "\n\nend"}
+          splitView={false}
+          className={wrapClass}
+        />,
+      );
+      expect(Array.from(viewer.querySelectorAll("pre"), (pre) => pre.textContent)).toEqual([
+        newLine,
+        "",
+        "end",
+      ]);
+      rerender(
+        <ReadOnlyDiffViewer
+          original={oldLine}
+          modified=""
+          splitView={false}
+          className={wrapClass}
+        />,
+      );
+      expect(viewer.querySelector("pre")?.textContent).toBe(oldLine);
+      expect(viewer.querySelector(".read-only-diff-marker")?.textContent).toBe("−");
+    },
+  );
 
   it("renders inline character highlights for changed lines", () => {
     render(<ReadOnlyDiffViewer original={"const value = 8;"} modified={"const value = 9;"} />);
@@ -207,6 +210,7 @@ describe("ReadOnlyDiffViewer", () => {
         original={"old value"}
         modified={"new value"}
         splitView={false}
+        className="read-only-diff-viewer--wrap pi-tool-diff-cockpit"
         hunkDiffPayload={{
           before: "old value",
           after: "new value",
@@ -228,6 +232,13 @@ describe("ReadOnlyDiffViewer", () => {
       />,
     );
 
+    const viewer = screen.getByTestId("read-only-diff-viewer");
+    expect(viewer.className).toContain("read-only-diff-viewer--wrap");
+    expect(Array.from(viewer.querySelectorAll("pre"), (pre) => pre.textContent)).toEqual([
+      "@@ -41 +42 @@",
+      "old value",
+      "new value",
+    ]);
     fireEvent.click(screen.getByText("42"));
 
     expect(screen.queryByText("1")).toBeNull();

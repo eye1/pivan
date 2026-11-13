@@ -32,16 +32,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
     parser.add_argument("--instance", default="captureapp")
+    parser.add_argument("--run-dir", type=Path, help="Explicit managed disposable instance directory")
     args = parser.parse_args()
     root = args.root.resolve(strict=True)
-    run = root / args.instance
+    run = args.run_dir.resolve(strict=True) if args.run_dir else root / args.instance
     receipt = json.loads((run / "receipt.json").read_text())
     workspace = root / "scenario/ws"
     assert receipt["status"] == "ready" and receipt["workspace"] == str(workspace)
     assert receipt["harness"]["checkout"] == str(REPO)
     assert (workspace / "AGENTS.md").read_text() == "# Disposable guided-prompt capture workspace\n"
     url = f"http://127.0.0.1:{receipt['ports'][2]}/command"
-    evidence = run / "prompt-smoke.jsonl"
+    evidence = Path(receipt.get("evidenceDir", run)) / "prompt-smoke.jsonl"
     assert not evidence.exists(), "scenario must run once in a fresh app; inspect partial evidence instead of replaying launches"
     evidence.touch(mode=0o600)
 
@@ -149,6 +150,17 @@ def main():
     assert len({first["sessionPath"], second["sessionPath"], third["sessionPath"]}) == 3
     assert OPERATOR in third["request"]["message"]
     assert "Autostart implementation — captured" in third["request"]["message"]
+    for contract in (
+        "task-scratch path <absolute-new-task-path> --category evidence --create",
+        "<returned-evidence-directory>/input-images/",
+        "../../../tmp/E0005/T0123/evidence/input-images/submitted-01.png",
+        "existing configured evidence/default task-scratch expiry",
+        "Links may later break",
+        "Read/inspect the accepted task copy",
+    ):
+        assert contract in third["request"]["message"], contract
+    assert "do not expire with task scratch" not in third["request"]["message"]
+    assert "../../../artifacts/" not in third["request"]["message"]
     image, = third["request"]["images"]
     assert image["mimeType"] == "image/png" and image["data"] == PNG
     # Subsequent command-like input is just another captured prompt, never fixture control.

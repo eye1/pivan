@@ -64,7 +64,7 @@ describe("screenshot intake contracts", () => {
       validateGuidedCreateTaskIntake({ ...intake, images: Array(9).fill(image) }, workspace).valid,
     ).toBe(false);
   });
-  it("requires verified independent retained inputs in both render paths without granting consent", async () => {
+  it("requires verified independent expiring evidence inputs in both render paths without granting consent", async () => {
     for (const prompt of [
       buildGuidedCreateTaskPrompt(bundledPrompt("guided-create-task"), { intake, workspace }),
       await buildWorkspaceGuidedCreateTaskPrompt({ intake, workspace }),
@@ -80,18 +80,26 @@ describe("screenshot intake contracts", () => {
         "broken links BLOCK",
         "selected canonical PRIMARY workspace",
         "do not reuse inherited PIVAN_TASK_SCRATCH",
-        "<primary-workspace>/artifacts/<epic-id>/<task-id>/input-images/",
-        "../../../artifacts/E0005/T0123/input-images/submitted-01.png",
+        "pivan-harness task-scratch path <absolute-new-task-path> --category evidence --create",
+        "<returned-evidence-directory>/input-images/",
+        "never construct a scratch root",
+        "../../../tmp/E0005/T0123/evidence/input-images/submitted-01.png",
         "Git-ignored and untracked",
         "Never stage, commit or upload",
-        "Artifacts are local-only and are not protected by Git sync",
-        "do not expire with task scratch",
+        "Submitted-image task copies are local-only",
+        "existing configured evidence/default task-scratch expiry",
+        "Links may later break",
+        "implementation handoff only until",
+        "Read/inspect the accepted task copy",
+        "never fall back to artifacts, content or OS temp",
+        "Ordinary scratch expiry remains scheduler-owned",
         "symlinked sources/destinations",
-        "Keep input-images/ separate from smoke screenshots/",
+        "Keep evidence input-images/ separate from generated smoke in evidence screenshots/",
       ])
         expect(prompt).toContain(contract);
-      expect(prompt).not.toContain("expire under existing terminal-task scratch retention");
-      expect(prompt).not.toContain("<returned-root>/input-images/");
+      expect(prompt).not.toContain("do not expire with task scratch");
+      expect(prompt).not.toContain("../../../artifacts/");
+      expect(prompt).not.toContain("back up the workspace artifacts folder");
       expect(prompt).not.toContain("captured operator opt-in");
       expect(prompt).not.toContain("ticket's own content/ directory");
       expect(prompt).not.toContain("task-relative content/ Markdown link");
@@ -107,7 +115,7 @@ describe("screenshot intake contracts", () => {
       await buildWorkspaceGuidedCreateTaskPrompt({ intake: textOnly, workspace }),
     ]) {
       expect(prompt).not.toContain("Submitted screenshots — operator evidence");
-      expect(prompt).not.toContain("<returned-root>/input-images/");
+      expect(prompt).not.toContain("<returned-evidence-directory>/input-images/");
     }
   });
 });

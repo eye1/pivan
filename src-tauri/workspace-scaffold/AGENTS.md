@@ -35,6 +35,7 @@ Run the `rh-task/task-state.md` sweep before switching tasks, ending a session, 
 `epics/E000N-<epic>/TNNNN-slug/` holds one root `checklist.md` (current state), `plan.md` (approach) and `trace.md` (history), plus optional `tech-spec.md`, `friction.md` and `kanban.json`. Never create `vN/` versions. The epic `INDEX.md` links each task's checklist.
 
 - **Retained outputs** go in the primary workspace's `artifacts/<epic-id>/<task-id>/`, never only in a worktree. Legacy task `content/` folders stay readable but are not a destination. Artifacts are not protected by Git; back them up yourself if needed. Writing artifacts needs no commit or PR. See source `docs/workspace-artifacts.md`.
+- **Guided Create screenshots** are temporary evidence, not artifacts: each ticket's `task-scratch path <task> --category evidence --create` directory, `input-images/`, per `rh-task/task-lifecycle.md` → Create a new task. They expire with evidence retention; record their essential interpretation in text and never commit or upload them.
 - **Scratch** goes only in `tmp/<epic-id>/<task-id>/` (`pivan-harness task-scratch path "$PIVAN_TASK_PATH" --create`; Pi Bash exports `PIVAN_TASK_SCRATCH`), never in the task folder. Legacy tmp transitions need a reviewed `task-scratch inventory`/`check`, never blanket deletion.
 - **Worktrees** are app-owned; the scheduler owns their disposal.
 

@@ -328,8 +328,14 @@ dev-app, packaged-asset and installed-app evidence must be reported separately.
 
 ## Task attachment retirement (T1717)
 
-Source-owned rh-task guidance/scaffold now routes all new retained task inputs and
-outputs, including text and submitted images, to selected-primary-workspace artifacts.
+Source-owned rh-task guidance/scaffold routes new retained task inputs and
+outputs, including text, to selected-primary-workspace artifacts. T1738 prospectively
+corrects only T1717's submitted-image inclusion: future guided Create screenshots use
+each canonical ticket's resolver-returned evidence `input-images/`, expiring with
+configured evidence/default task scratch, separate from generated smoke `screenshots/`.
+Copies survive composer/session cleanup and handoff only until ordinary expiry;
+preserve essential interpretation/verification in durable text. Genuine artifacts,
+existing historical image copies and links remain unchanged, with no migration or cleanup.
 The content-commit producer/close cleanliness prerequisite and task-content seed are
 retired, not migrated. Legacy content remains readable; epic reference content and
 operational sync eligibility are unchanged. The source-first, selected-workspace-second
