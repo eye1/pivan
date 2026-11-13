@@ -27,7 +27,6 @@ COMMANDS = {
     "create-task-stub": "agent/rh-create-task-stub.py",
     "task-start": "agent/rh-task-start.py",
     "task-create-session": "agent/rh-task-create-session.py",
-    "task-merge": "agent/rh-task-merge.py",
     "kanban-json-validate": "agent/rh-kanban-json-validate.py",
     "kanban-transition": "agent/kanban_transition.py",
     "kanban-pr-disposition": "agent/kanban_pr_disposition.py",
@@ -81,7 +80,6 @@ HELP_GROUPS = (
         ("task-pr", "Open or inspect a task PR and register task-linked CI."),
         ("task-pr-merge", "Merge a specific checked PR and safely reconcile the primary checkout."),
         ("task-ci-wait", "Observe exact-current-head required CI within a bounded foreground wait."),
-        ("task-merge", "Inspect/revoke historical controls; unattended merging is retired."),
         ("kanban-pr-disposition", "Record descriptive PR delivery intent without executing it."),
         ("kanban-remote-ci", "Register or observe task-linked CI without merge effects."),
         ("pr-smoke-assets", "Record inspected local smoke evidence without uploading images."),
@@ -124,12 +122,13 @@ BUILTIN_HELP = {
     "index-audit": ("index-audit", "Retired: run validate-harness [--scope <epic>] or sync-progress for one task."),
     "validate-harness-core": ("validate-harness-core", "Retired: run validate-harness, which includes the core checks."),
     "task-worktree": ("task-worktree", "Retired: use task-source-setup (add --repo pivan-workspace --repo-path <workspace> for workspace changes)."),
+    "task-merge": ("task-merge", "Retired: unattended merging is gone; historical merge controls are inert. Use task-pr-merge."),
     "app": ("app", "Machine-facing JSON interface; see docs/app-operations.md in the source repository."),
     "docs": ("docs", "Retired: reference schemas now live in the bundled rh-task skill directory."),
 }
 # Reachable for explanation, never offered as a typo fix.
 NOT_SUGGESTED = {"app", "docs", "run", "reserve-task-id", "task-ready", "task-successor", "index-audit",
-                 "validate-harness-core", "task-worktree"}
+                 "validate-harness-core", "task-worktree", "task-merge"}
 # Named commands that work without a workspace; they still receive one when available.
 # `bootstrap` checks a fresh machine before the app has a selection: without one it
 # checks the clone it is run from (its own documented setup-time fallback).
@@ -459,6 +458,10 @@ def main(argv: list[str] | None = None) -> int:
     if command == "run":
         print(f"{CLI_NAME}: run is retired; nothing was executed. Use the named command "
               f"(see: {CLI_NAME} --help).", file=sys.stderr)
+        return 1
+    if command == "task-merge":
+        print(f"{CLI_NAME}: task-merge is retired; nothing was inspected or changed. Unattended merging is gone and "
+              f"historical merge controls are inert; merge with {CLI_NAME} task-pr-merge.", file=sys.stderr)
         return 1
     if command == "task-worktree":
         # Worktree allocation stays internal to task-source-setup, which also records Kanban/aliases.

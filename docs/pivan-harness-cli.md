@@ -51,10 +51,9 @@ Explicit saved hosted-CI gates keep their independently provider-bound workflow/
 
 ## Exact delayed merge handoff
 
-Retired by T1602; this heading is a compatibility anchor. `task-merge grant|handoff`
-and direct unattended execution refuse without new effects. Strict historical
-v1/v2 records stay readable; `inspect` and genuinely authorized legacy `revoke`
-remain supported, preserving unknown/in-flight outcomes without replay or rollback
+Retired by T1602; this heading is a compatibility anchor. Direct unattended execution
+refuses without new effects, and the `task-merge` CLI command itself is retired (T1743).
+Strict historical v1/v2 records stay readable through the app's native merge-control operation, preserving unknown/in-flight outcomes without replay or rollback
 claims. Old running participants can still complete previously issued requests;
 source delivery is not installed adoption or live revocation authority.
 [Compatibility](monitoring-workflows.md#exact-revocable-unattended-merge-t1230).
@@ -186,7 +185,7 @@ and `app` (and explains the retired `docs`/`run`) without a workspace; for other
 `<command> --help`, which keeps that command's normal workspace resolution and
 admission. An unknown command exits 1 with up to three close-match suggestions
 and a pointer to `--help`, not the full catalog. Built-in `doctor` and
-version/help entry points are listed separately; the retired `docs`, `run`, `reserve-task-id`, `task-ready`, `task-successor`, `index-audit`, `validate-harness-core` and `task-worktree` commands are not
+version/help entry points are listed separately; the retired `docs`, `run`, `reserve-task-id`, `task-ready`, `task-successor`, `index-audit`, `validate-harness-core`, `task-worktree` and `task-merge` commands are not
 listed (`reserve-task-id` refuses and points to `create-task-stub`, which still uses the reservation logic internally); `app` is the
 [machine-facing JSON interface](app-operations.md), not an `app --help` workflow.
 Help is static presentation:
@@ -436,8 +435,7 @@ pivan-harness task-pr-merge --repo /path/to/source-worktree --pr 42 \
 ```
 
 This additive **foreground** command does not grant merge authority. Apply current
-caller/task/repository gates first. Unattended `task-merge handoff|grant` effects are retired; only historical
-`inspect|revoke` compatibility remains. This command neither changes historical
+caller/task/repository gates first. Unattended merging is retired; the `task-merge` command is retired too (T1743). This command neither changes historical
 controls, scheduler state, task lifecycle nor CI enrollment. Source
 publication does not install the command: compatible installer adoption is separate.
 
@@ -1755,7 +1753,6 @@ Optional reporting APIs above retain their wire behavior, never lifecycle author
 | Pivan-native command                           | `runtime/agent/rh-task-content.py`                                         | `task-content`             |
 | Pivan-native command                           | `runtime/agent/rh-task-create-session.py`                                  | `task-create-session`      |
 | `scripts/agent/rh-task-finalize.py`            | `runtime/agent/rh-task-finalize.py`                                        | `task-finalize`            |
-| Pivan-native command                           | `runtime/agent/rh-task-merge.py`                                           | `task-merge`               |
 | Pivan-native command                           | `runtime/agent/rh-task-pr-merge.py`                                        | `task-pr-merge`            |
 | `scripts/agent/rh-task-pr.sh`                  | `runtime/agent/rh-task-pr.sh`                                              | `task-pr`                  |
 | Pivan-native command                           | `runtime/agent/rh-task-retention.py`                                       | `task-retention`           |

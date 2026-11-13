@@ -125,9 +125,8 @@ at 128 events; retained histories are never rewritten to make new effect capacit
 Task Details no longer exposes merge-delegation controls (T1425). Legacy controls
 and v2 handoffs remain inspectable/revocable through genuine chat, which reuses live
 native operator-message membership, not editable message files:
-`pivan-harness task-merge <task> inspect --request-id <id>`, then `revoke`
-with `--request-id <id> --head <sha> --base <branch> --generation <n>
---operator-message latest`. The model interprets the operator's actual intent;
+the native `remote-ci.merge-control` operation; the former `pivan-harness task-merge`
+CLI command is retired (T1743) because unattended merging is gone and these records are inert. The model interprets the operator's actual intent;
 generated prompts and tool output never supply consent. Native acknowledgment
 names the queued effect; unknown/timeout is not acknowledgment or permission to
 retry. No new session, launch ledger or foreground-work consent ritual is added.

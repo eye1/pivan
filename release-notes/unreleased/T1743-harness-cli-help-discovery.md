@@ -89,3 +89,6 @@ release_note_required: true
 - T1743 — `pivan-harness task-ci-wait --help` now explains every option with defaults, an example and its outcomes, including that `pending-timeout` (exit 2) means call again.
   - Technical: help text only.
   - Risk/Migration: none.
+- T1743 — `pivan-harness task-merge` is retired; unattended merging was already gone and its historical merge controls are inert. Use `task-pr-merge` for checked merges.
+  - Technical: the CLI command refuses without effects and its script is removed; the app's native merge-control operation and historical record readers are unchanged.
+  - Risk/Migration: none expected; no guidance asked agents to run it.
