@@ -38,7 +38,7 @@ export type KanbanSessionTraceability = {
   cockpitSessionId: number | null;
 };
 
-export function parseKanbanPiSessionLink(value: string | null | undefined): KanbanPiSessionLink {
+function parseKanbanPiSessionLink(value: string | null | undefined): KanbanPiSessionLink {
   const normalized = normalizeSingleLine(value);
   if (!normalized || normalized === "none") return { rpcSessionId: null, cockpitSessionId: null };
   const cockpitMatch = /(?:^|\s)cockpit:(\d+)(?:\s|$)/.exec(normalized);
@@ -49,11 +49,41 @@ export function parseKanbanPiSessionLink(value: string | null | undefined): Kanb
   };
 }
 
+/** Current registration or exact current transcript, never names, assignment or selected tab. */
+export function resolveKanbanLiveSession(
+  piSession: string | null | undefined,
+  piSessionPath: string | null | undefined,
+  liveCockpitSessionIds: readonly number[],
+  rpcSessionIdByCockpitId?: Readonly<Record<number, string>>,
+  sessionPathsByRpcId: Readonly<Record<string, string | null>> = {},
+): { rpcSessionId: string; cockpitSessionId: number } | null {
+  if (!piSession || !/^\S+(?:\s+cockpit:\d+)?$/.test(piSession.trim())) return null;
+  const link = parseKanbanPiSessionLink(piSession);
+  if (!link.rpcSessionId) return null;
+  const matches = [...new Set(liveCockpitSessionIds)].flatMap((id) => {
+    const rpc = rpcSessionIdByCockpitId?.[id];
+    const currentPath = rpc ? sessionPathsByRpcId[rpc] : null;
+    // Both paths come from existing native identity observations. Do not guess
+    // aliases, basenames or fork equivalence, or let a known switch keep an old link live.
+    const exactFile = Boolean(piSessionPath?.startsWith("/") && currentPath === piSessionPath);
+    const recordedIdentity =
+      (link.cockpitSessionId === null || link.cockpitSessionId === id) &&
+      (rpc !== undefined ? rpc === link.rpcSessionId : link.cockpitSessionId === id) &&
+      !(currentPath && piSessionPath && currentPath !== piSessionPath);
+    return recordedIdentity || exactFile
+      ? [{ rpcSessionId: rpc ?? link.rpcSessionId!, cockpitSessionId: id }]
+      : [];
+  });
+  // An ambiguous registration is not affirmative live-worker/navigation evidence.
+  return matches.length === 1 ? matches[0] : null;
+}
+
 export function deriveKanbanSessionTraceability(
   task: TaskSummary,
   liveCockpitSessionIds: number[] = [],
   localAvailability: KanbanLocalSessionAvailability = {},
   rpcSessionIdByCockpitId?: Readonly<Record<number, string>>,
+  sessionPathsByRpcId?: Readonly<Record<string, string | null>>,
 ): KanbanSessionTraceability {
   const scheduler = task.kanban?.scheduler ?? null;
   const runState = normalizeSingleLine(scheduler?.runState) as KanbanSchedulerRunState;
@@ -61,11 +91,12 @@ export function deriveKanbanSessionTraceability(
   const link = parseKanbanPiSessionLink(piSession);
   const activeRecordedRun = isActiveDispatcherRun(runState);
   const liveLinkedSession = Boolean(
-    liveCockpitSessionIds.some((id) =>
-      rpcSessionIdByCockpitId?.[id] !== undefined
-        ? (link.cockpitSessionId === null || link.cockpitSessionId === id) &&
-          rpcSessionIdByCockpitId[id] === link.rpcSessionId
-        : link.cockpitSessionId === id,
+    resolveKanbanLiveSession(
+      piSession,
+      scheduler?.piSessionPath,
+      liveCockpitSessionIds,
+      rpcSessionIdByCockpitId,
+      sessionPathsByRpcId,
     ),
   );
   const hasRecordedSchedulerSession = Boolean(

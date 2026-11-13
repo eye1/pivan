@@ -25,6 +25,7 @@ import {
 } from "../../session-launch/adapters/defaultThinking";
 import { createSchedulerRunId, deriveKanbanSessionTraceability } from "../model/kanbanScheduler";
 import { selectActivePiRpcCockpitSessionIds } from "../../../store/selectors/harnessSelectors";
+import { selectKanbanSessionPaths } from "./kanbanSessionSelectors";
 import {
   piRpcBuildKanbanSessionPath,
   piRpcLoadSessionActivity,
@@ -213,6 +214,7 @@ export const resumeKanbanSchedulerDispatcher = createAsyncThunk<void, { task: Ta
               localSessionPath: "candidate", // The workflow resolves the exact recorded file again.
             },
             state.harness.piRpcSessionIdByCockpitId,
+            selectKanbanSessionPaths(state),
           ).resumeAvailable
         ) {
           throw new Error(

@@ -401,9 +401,18 @@ including idle/no-turn connections whose saved scheduler is blocked or needs-ope
 Details and explicit session-dot navigation remain available; no activity, selected-tab
 or local-history lookup is required to exclude fresh Start. This does not prohibit
 manual continuation of blocked tasks after genuine disconnection or replace native admission.
-The board, Cockpit detail, dispatcher status and both Resume admission checks consume
-the same connection-derived cockpit IDs; history restoration never fabricates activity. Delayed lookup results are keyed and cancelled;
-remount resolves availability again without modifying task or navigation state.
+The board, Cockpit detail, dispatcher status/navigation and both Resume admission
+checks share the current-worker resolver. Besides the recorded RPC/cockpit link,
+it recognizes one connected registration whose current native-observed absolute
+transcript path exactly equals the task's recorded path. Ordinary selected-file
+Resume allocates new RPC/cockpit IDs without rewriting scheduler metadata (T1746).
+No basename, label, assignment, selected-tab or path-alias inference is used;
+foreign/forked paths and ambiguous registrations do not establish a live link.
+A known different current transcript also invalidates an otherwise matching stale
+RPC link. Native exact-file/task exclusion remains independent. History restoration
+never fabricates activity. Delayed lookup results are keyed to recorded path and
+current identity facts and cancelled; remount resolves availability again without
+modifying task or navigation state.
 
 Resumable card footers offer **Resume task** instead of fresh **Start task**, using
 that same resolved-path traceability even in blocked/QA-failed or unfinished-success

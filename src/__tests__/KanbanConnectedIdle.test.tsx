@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { KanbanBoardPane } from "../features/kanban/ui/KanbanBoardPane";
+import { EditorKanbanBoard } from "../app/EditorKanban";
+import { PiSessionShellProvider, PiSessionsSidebarPane } from "../surfaces/PiSessionPanel";
+import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 import { renderWithProviders } from "./test-utils";
 import { useAppSelector } from "../store/hooks";
 import {
@@ -14,6 +17,8 @@ import {
   sessionConnecting,
   sessionConnected,
   sessionDisconnected,
+  sessionPathUpdated,
+  turnRunning,
 } from "../features/session-interaction/state/piRpcSlice";
 import { selectActivePiRpcCockpitSessionIds } from "../store/selectors/harnessSelectors";
 import {
@@ -29,6 +34,86 @@ vi.mock("../services/workspace", () => ({
 vi.mock("../services/piRpc", () => ({
   piRpcResolveSessionPath: vi.fn(async () => "/fixture/idle.jsonl"),
 }));
+vi.mock("../services/devBridgeEvents", () => ({
+  onDevBridgeCommand: vi.fn(async () => () => undefined),
+}));
+vi.mock("../features/session-interaction/ui/PiHarnessPanel", () => ({
+  PiHarnessPanel: () => null,
+}));
+
+describe("Kanban exact-file Resume identity in production composition", () => {
+  it.each(["running", "idle"])(
+    "joins a selected-file Resume with a new RPC/cockpit identity while %s",
+    async (status) => {
+      const store = createTestStore();
+      const metadata = makeKanbanMetadata();
+      const task = makeTaskSummary({
+        slug: "resumed-exact-file",
+        statusText: "🟡 In progress",
+        kanban: {
+          ...metadata,
+          scheduler: {
+            ...metadata.scheduler!,
+            runState: "running",
+            runId: "original-run",
+            piSession: "old-rpc cockpit:12",
+            piSessionPath: "/fixture/idle.jsonl",
+          },
+        },
+      });
+      store.dispatch(workspaceLoaded(makePivanWorkspaceWithTasks([task])));
+      store.dispatch(sessionConnecting("selected-resume"));
+      store.dispatch(sessionConnected("selected-resume"));
+      store.dispatch(
+        piRpcSessionRegistered({
+          cockpitSessionId: 37,
+          rpcSessionId: "selected-resume",
+          label: "resumed-exact-file",
+        }),
+      );
+      store.dispatch(
+        sessionPathUpdated({ sessionId: "selected-resume", sessionPath: "/fixture/idle.jsonl" }),
+      );
+      if (status === "running") store.dispatch(turnRunning("selected-resume"));
+      store.dispatch(userLiveSessionChanged(99));
+      const renderBoard = () =>
+        renderWithProviders(
+          <PiSessionShellProvider>
+            <PiSessionsSidebarPane />
+            <EditorKanbanBoard hideBoard={vi.fn()} onFilterToolbarStateChange={vi.fn()} />
+          </PiSessionShellProvider>,
+          { store },
+        );
+      let view = renderBoard();
+      await act(async () => {});
+      // Sidebar and Kanban consume the real reducers/projections, not a mocked live policy.
+      expect(
+        document.querySelector(
+          `.pi-sessions-sidebar-surface .pi-session-tab-status-${status === "running" ? "busy" : "idle"}`,
+        ),
+      ).not.toBeNull();
+      const card = screen.getByTestId("kanban-card");
+      expect(within(card).queryByText("resume available")).toBeNull();
+      expect(within(card).queryByRole("button", { name: "Resume task" })).toBeNull();
+      expect(within(card).queryByRole("button", { name: "Start task" })).toBeNull();
+      const dot = within(card).getByRole("button", { name: /Open Cockpit Session/ });
+      fireEvent.click(dot);
+      expect(store.getState().harness.liveCockpitSessionId).toBe(37);
+      fireEvent.click(within(card).getByText("Details"));
+      expect(screen.queryByRole("button", { name: "Resume task run" })).toBeNull();
+      view.unmount();
+      view = renderBoard();
+      await act(async () => {});
+      expect(screen.queryByText("resume available")).toBeNull();
+      await act(async () => store.dispatch(sessionDisconnected("selected-resume")));
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: "Resume task" })).toBeEnabled(),
+      );
+      expect(screen.getByRole("button", { name: "Resume task run" })).toBeEnabled();
+      view.unmount();
+    },
+  );
+});
 
 describe("Kanban connected-idle read model", () => {
   it.each(

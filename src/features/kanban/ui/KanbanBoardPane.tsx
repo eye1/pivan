@@ -19,6 +19,7 @@ import {
 } from "../model/kanbanBoard";
 import { EmptyState } from "../../../sharedComponents";
 import { deriveKanbanSessionTraceability } from "../model/kanbanScheduler";
+import { selectKanbanSessionPaths } from "../state/kanbanSessionSelectors";
 import type {
   KanbanStartHitlGates,
   KanbanStartSessionOverrides,
@@ -93,6 +94,7 @@ export function KanbanBoardPane({
   const rpcSessionIdByCockpitId = useAppSelector(
     (state) => state.harness.piRpcSessionIdByCockpitId,
   );
+  const sessionPaths = useAppSelector(selectKanbanSessionPaths);
   const epicColourAssignments = useAppSelector((state) => state.workspace.epicColourAssignments);
   const defaultStayInKanban = useAppSelector((state) =>
     workspace?.root ? state.uiPrefs.kanbanStayInKanbanByWorkspace[workspace.root] === true : false,
@@ -166,6 +168,7 @@ export function KanbanBoardPane({
                 localSessionPath: "local-session-candidate",
               },
               rpcSessionIdByCockpitId,
+              sessionPaths,
             ).resumeAvailable,
         )
         .map((card) => {
@@ -173,11 +176,17 @@ export function KanbanBoardPane({
           return {
             taskPath: card.task.path,
             sessionPath,
-            lookupKey: sessionPath ?? "",
+            lookupKey: JSON.stringify([
+              sessionPath,
+              (liveCockpitSessionIds ?? []).map((id) => {
+                const rpc = rpcSessionIdByCockpitId[id];
+                return [id, rpc, sessionPaths[rpc] ?? null];
+              }),
+            ]),
           };
         })
         .filter((lookup) => lookup.sessionPath),
-    [allCards, liveCockpitSessionIds, rpcSessionIdByCockpitId],
+    [allCards, liveCockpitSessionIds, rpcSessionIdByCockpitId, sessionPaths],
   );
 
   useEffect(() => {

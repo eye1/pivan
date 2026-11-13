@@ -42,6 +42,11 @@ import { selectActivePiRpcCockpitSessionIds } from "../store/selectors/harnessSe
 import { deriveKanbanSessionTraceability } from "../features/kanban/model/kanbanScheduler";
 import { userTabActivated } from "../features/editor/state/tabsSlice";
 import {
+  sessionConnecting,
+  sessionConnected,
+  sessionPathUpdated,
+} from "../features/session-interaction/state/piRpcSlice";
+import {
   cockpitRailPanelSet,
   defaultPiModelSet,
   defaultPiThinkingLevelSet,
@@ -983,6 +988,53 @@ describe("kanbanThunks — scheduler dispatchers", () => {
         makeWorkspaceSummary({ epics: [makeEpicSummary({ tasks: [task()] })] }),
       );
     });
+
+    it.each(["initial", "after-file-lookup"])(
+      "refuses a new-identity exact-file duplicate %s without startup/input or writes",
+      async (when) => {
+        const store = createTestStore();
+        const connectExactFile = () => {
+          store.dispatch(sessionConnecting("selected-resume"));
+          store.dispatch(sessionConnected("selected-resume"));
+          store.dispatch(
+            piRpcSessionRegistered({ cockpitSessionId: 37, rpcSessionId: "selected-resume" }),
+          );
+          store.dispatch(
+            sessionPathUpdated({
+              sessionId: "selected-resume",
+              sessionPath: metadata().scheduler!.piSessionPath,
+            }),
+          );
+        };
+        let resolveLookup: ((path: string) => void) | undefined;
+        if (when === "initial") connectExactFile();
+        else
+          vi.mocked(piRpcResolveSessionPath).mockImplementationOnce(
+            () =>
+              new Promise((resolve) => {
+                resolveLookup = resolve;
+              }),
+          );
+        const pending = store.dispatch(resumeKanbanSchedulerDispatcher({ task: task() }));
+        if (when === "after-file-lookup") {
+          await vi.waitFor(() => expect(resolveLookup).toBeDefined());
+          connectExactFile();
+          resolveLookup!(metadata().scheduler!.piSessionPath!);
+        }
+        if (when === "initial") {
+          await expect(pending.unwrap()).rejects.toMatchObject({
+            message: expect.stringContaining("already live"),
+          });
+        } else {
+          await expect(pending.unwrap()).rejects.toContain("already live");
+        }
+        expect(piRpcStartSession).not.toHaveBeenCalled();
+        expect(piRpcSendInput).not.toHaveBeenCalled();
+        expect(writeWorkspaceFile).not.toHaveBeenCalled();
+        expect(createWorkspaceFile).not.toHaveBeenCalled();
+        expect(store.getState().harness.piRpcSessionIds).toEqual([37]);
+      },
+    );
 
     it("lands explicit Kanban Resume in Sidebar Pi Sessions and Cockpit Session over an existing tab", async () => {
       const store = createTestStore();
