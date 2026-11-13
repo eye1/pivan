@@ -74,3 +74,6 @@ release_note_required: true
 - T1743 — `pivan-harness validate-harness-core` is retired; `validate-harness` runs the same core checks plus the INDEX and Kanban audits, and the app's failed-validation hint now suggests it.
   - Technical: the command refuses without effects; the core validator stays internal to `validate-harness` and the app interface.
   - Risk/Migration: scripts calling `validate-harness-core` should call `validate-harness`.
+- T1743 — `pivan-harness task-source-setup --help` now says it creates the task's source worktree, records it in Kanban and adds the scratch aliases.
+  - Technical: help text only.
+  - Risk/Migration: none.

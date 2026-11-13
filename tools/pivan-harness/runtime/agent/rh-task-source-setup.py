@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Set up root task-scratch source aliases and durable task metadata."""
+"""Create or reuse the task's source worktree (via task-worktree), record its repository and
+branch in Kanban, and add tmp/<epic>/<task>/source-worktree aliases. Prints the next git -C command."""
 from __future__ import annotations
 
 import argparse
