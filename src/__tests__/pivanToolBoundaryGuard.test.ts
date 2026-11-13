@@ -386,6 +386,82 @@ describe("pivanToolBoundaryGuard", () => {
     });
   });
 
+  describe("T0219 literal trace stdin heredocs (never executed)", () => {
+    const taskPath = `${roots.workspaceRoot}/epics/E0001-harness-improvements/T0219-boundary-repair`;
+    const bound = { ...roots, taskPath };
+    const body = "- Recorded reviewed synthetic inputs (~247 MB); this is literal trace data.";
+    const header = `pivan-harness trace append "$PIVAN_TASK_PATH/trace.md" --stdin`;
+    const stdin = (head: string, text = body, tag = "TRACE_BODY") =>
+      `${head} <<'${tag}'\n${text}\n${tag}`;
+    const batch = `${stdin(header)}\ncd '${roots.workspaceRoot}' && npm run build > '${roots.workspaceRoot}/out.log' 2>&1; printf 'exit=%s\\n' "$?"; tail -n 22 '${roots.workspaceRoot}/out.log'`;
+
+    it.each([
+      stdin(header),
+      stdin(header.replace("$PIVAN_TASK_PATH", "${PIVAN_TASK_PATH}")),
+      stdin(`pivan-harness trace append '${taskPath}/trace.md' --stdin`),
+      stdin(header, `${body}\n- Second line with $(not-run), \`tick\`, a | b; c && d > e`),
+      stdin(header, "TRACE_BODY_NOT_END\n~247 MB"),
+      stdin(header, ` TRACE_BODY\n~247 MB\nTRACE_BODY `),
+      batch,
+      `${batch.replace("TRACE_BODY", "EOF").replace("TRACE_BODY", "EOF")}`,
+    ])("treats only the proven literal body as data: %s", (command) => {
+      expect(decideBashCommand(command, bound)).toEqual({ action: "allow" });
+    });
+
+    it.each([
+      [stdin(header), roots],
+      [stdin(header), { ...bound, taskPath: "/Users" }],
+      [`PIVAN_TASK_PATH=/Users; ${stdin(header)}`, bound],
+      [`${stdin(header)}\nls /Users`, bound],
+      [`${stdin(header)}\nls ~/Library/Messages`, bound],
+      [`ls ~/Library/Messages\n${stdin(header)}`, bound],
+      [`${stdin(header)}\ncat '$HOME/Library/Messages/x'`, bound],
+      [`${stdin(header)} > ~/out`, bound],
+      [stdin(`${header} --note '~/Library'`), bound],
+      [stdin(`${header} > ~/out`), bound],
+      [stdin(`${header} 2> /Users/x`), bound],
+      [`${header} <<TRACE_BODY\n~247 MB\nTRACE_BODY`, bound],
+      [`${header} <<"TRACE_BODY"\n~247 MB\nTRACE_BODY`, bound],
+      [`${header} <<-'TRACE_BODY'\n~247 MB\nTRACE_BODY`, bound],
+      [`${header} <<'TRACE_BODY'\n~247 MB`, bound],
+      [`${header} <<'TRACE_BODY'\n~247 MB\nTRACE_BODY `, bound],
+      [`${header} <<'TRACE_BODY'\n~247 MB\n TRACE_BODY`, bound],
+      [`${header} <<'TRACE_BODY'\n~247 MB\nTRACE_BODYX`, bound],
+      [`${header} <<'TRACE_BODY'\n~247 MB\nTRACE_BODYX\nTRACE_BODY\nls /Users`, bound],
+      [`${header} <<'OTHER'\n~247 MB\nTRACE_BODY`, bound],
+      [`${stdin(header)}\ncat <<'TWO'\n~/x\nTWO`, bound],
+      [`${header} <<'A' <<'B'\n~247 MB\nA\nB`, bound],
+      [`${header} --stdin <<'TRACE_BODY'\n~247 MB\nTRACE_BODY`, bound],
+      [stdin(`${header} < /Users/x`), bound],
+      [stdin(`${header} | cat`), bound],
+      [stdin(`${header} && true`), bound],
+      [stdin(`(${header})`), bound],
+      [stdin(`sh -c '${header}'`), bound],
+      [stdin(`eval ${header}`), bound],
+      [stdin(`env ${header}`), bound],
+      [stdin(header.replace("pivan-harness", "./pivan-harness")), bound],
+      [stdin(header.replace("--stdin", "--stdin --bullet x")), bound],
+      [stdin(header.replace("$PIVAN_TASK_PATH/trace.md", "$PIVAN_TASK_PATH/other.md")), bound],
+      [stdin(header.replace("$PIVAN_TASK_PATH", "$PIVAN_TASK_PATH/..")), bound],
+      [
+        stdin(header.replace('"$PIVAN_TASK_PATH/trace.md"', `'${roots.workspaceRoot}/trace.md'`)),
+        bound,
+      ],
+      [
+        stdin(header.replace('"$PIVAN_TASK_PATH/trace.md"', "'${PIVAN_TASK_PATH}/trace.md'")),
+        bound,
+      ],
+      [stdin(header, body, "EOF").replace("pivan-harness", "node"), bound],
+      [stdin("node '/fixture/capture.mjs'"), bound],
+      [stdin("python3 -"), bound],
+      [stdin("bash"), bound],
+      [`source '/fixture/context'; ${stdin(header)}`, bound],
+      [`eval 'PIVAN_TASK_PATH=/Users'; ${stdin(header)}`, bound],
+    ] as const)("retains unproven contexts and adjacent operations: %s", (command, context) => {
+      expect(decideBashCommand(command, context).action).toBe("block");
+    });
+  });
+
   it("allows standard Pivan repositories-root default expressions for concrete repository children", () => {
     expect(
       decideBashCommand(

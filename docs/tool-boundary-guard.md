@@ -133,10 +133,24 @@ an exact canonical workspace task trace. A double-quoted
 existing native exact-byte startup manifest's validated task literal; an ambient
 variable or matching name is not proof. A finite direct non-rebinding batch may
 precede it, including an ordinary capture redirect or `&&`. Redirected/piped trace
-commands, heredocs, compound shells, nested evaluation and uncertain quoting gain
-no exemption. Only the numeric tilde is masked; real paths, duration path suffixes
+commands, compound shells, nested evaluation and uncertain quoting gain
+no exemption; heredocs gain only the narrow stdin recognition below. Only the numeric tilde is masked; real paths, duration path suffixes
 and sibling commands remain checked. Rich prose should still use the trace helper's
 `--body-file` transport when it exceeds this small envelope.
+
+#### Literal trace stdin body (T0219)
+
+The documented `pivan-harness trace append <canonical task trace> --stdin` transport
+treats the body of exactly one **single-quoted** heredoc (`<<'TAG'`, identifier tag,
+exact unindented terminator line) as inert literal data, so prose such as `(~247 MB)`
+is not read as a home path. The header must be a standalone direct command with only
+the trace path (literal or native-bound task variable, same proof as above) and
+`--stdin`. Only the body lines are masked; the header, its redirects, the terminator
+and every adjacent command before or after remain checked, so real `~`, `$HOME`,
+`/Users` or privacy-root operations are still blocked. Unquoted/double-quoted/`<<-`
+delimiters, missing or inexact terminators, a second heredoc, another heredoc
+consumer, piped or wrapped headers and unproven task context gain no exemption.
+Strict is independent: this legacy admission is not strict authorization.
 
 Direct `rg`/`grep` heading lookup can identify explicit Markdown file operands below
 exactly the advertised bundled skills root. The legacy subset accepts individual
@@ -231,7 +245,7 @@ shadow aggregates, then verifies strict/error/refusal/off/warming/explicit rollb
 It does not contact a provider, create a real task worker, or launch/restart the
 operator app. Keep live shadow within the task's three-session/500-call authorization.
 `scripts/check-tool-boundary-roots.mjs <fresh-native-export> <new-report>` separately
-exercises inert registered root regressions plus T0214 trace/guidance preflight
+exercises inert registered root regressions plus T0214 trace/guidance and T0219 stdin trace preflight
 positives, defensive refusals and independent strict-unknown refusal, without
 executing Bash or enabling shadow comparison. This does not consume or extend the bounded live-shadow workload.
 Screenshot: not applicable—nonvisual runtime behavior; retain actual logs/hashes,

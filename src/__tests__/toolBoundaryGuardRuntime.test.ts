@@ -139,7 +139,17 @@ describe("registered live guard", () => {
     const evaluate = (command: string) => live.evaluate({ toolName: "bash", input: { command } });
     expect(evaluate(trace)).toBeUndefined();
     expect(evaluate(read)).toBeUndefined();
+    // T0219: inert literal stdin body, standalone and in the adjacent batch.
+    const stdinTrace = `pivan-harness trace append "\${PIVAN_TASK_PATH}/trace.md" --stdin <<'TRACE_BODY'\n- Reviewed inputs (~247 MB); literal data.\nTRACE_BODY`;
+    const stdinBatch = `${stdinTrace}\ncd '/fixture/workspace' && true > '/fixture/output.log' 2>&1; printf 'exit=%s\\n' "$?"`;
+    expect(evaluate(stdinTrace)).toBeUndefined();
+    expect(evaluate(stdinBatch)).toBeUndefined();
     expect(live.notify).not.toHaveBeenCalled();
+    expect(evaluate(`${stdinBatch}\nls /Users`)).toMatchObject({ block: true });
+    expect(evaluate(`ls /Users\n${stdinTrace}`)).toMatchObject({ block: true });
+    expect(evaluate(stdinTrace.replace("<<'TRACE_BODY'", "<<TRACE_BODY"))).toMatchObject({
+      block: true,
+    });
     expect(evaluate(`${trace}; ls /Users`)).toMatchObject({ block: true });
     expect(evaluate(`${read}; rm '${bundled}/rh-task/task-state.md'`)).toMatchObject({
       block: true,
@@ -148,9 +158,11 @@ describe("registered live guard", () => {
     vi.stubEnv("PIVAN_TASK_PATH", taskPath);
     vi.stubEnv("PIVAN_TOOL_BOUNDARY_EXECUTION_CONTEXT", undefined);
     expect(evaluate(trace)).toMatchObject({ block: true });
+    expect(evaluate(stdinTrace)).toMatchObject({ block: true });
     vi.stubEnv("PIVAN_TOOL_BOUNDARY_EXECUTION_CONTEXT", manifest);
     writeFileSync(startup, `${bytes}# changed\n`);
     expect(evaluate(trace)).toMatchObject({ block: true });
+    expect(evaluate(stdinTrace)).toMatchObject({ block: true });
     publish('{"schemaVersion":1,"enabled":false}');
     expect(evaluate(trace)).toBeUndefined();
   });

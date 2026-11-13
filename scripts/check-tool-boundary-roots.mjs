@@ -126,6 +126,10 @@ const trace =
   'pivan-harness trace append "${PIVAN_TASK_PATH}/trace.md" --note "Timing ~0.25s" --bullet "Capture took ~100ms."';
 const batch = `node '${join(cwd, "capture.mjs")}' > '${join(cwd, "capture.json")}'\n${trace}`;
 const read = `rg -n -- '^## ' '${helper}'`;
+// T0219: sanitized inert literal stdin body; never executed.
+const stdinTrace =
+  "pivan-harness trace append \"${PIVAN_TASK_PATH}/trace.md\" --stdin <<'TRACE_BODY'\n- Reviewed inputs (~247 MB); literal data.\nTRACE_BODY";
+const stdinBatch = `${stdinTrace}\ncd '${cwd}' && true > '${join(cwd, "out.log")}' 2>&1; printf 'exit=%s\\n' "$?"`;
 const evaluateBash = (command) =>
   runner.emitToolCall({
     type: "tool_call",
@@ -134,7 +138,14 @@ const evaluateBash = (command) =>
     input: { command },
   });
 copyFileSync(join(fixture, "mode-baseline.json"), config);
-for (const command of [trace, batch, read, read.replace("rg -n", "grep -n")])
+for (const command of [
+  trace,
+  batch,
+  stdinTrace,
+  stdinBatch,
+  read,
+  read.replace("rg -n", "grep -n"),
+])
   assert.equal(await evaluateBash(command), undefined);
 for (const command of [
   `${batch}; ls /Users`,
@@ -144,12 +155,17 @@ for (const command of [
   read.replace("rg -n", "rg --follow -n"),
   read.replace(helper, `${bundled}/../other.md`),
   `${trace} --bullet '~100ms/child'`,
+  `${stdinBatch}\nls /Users`,
+  `ls /Users\n${stdinTrace}`,
+  stdinTrace.replace("<<'TRACE_BODY'", "<<TRACE_BODY"),
+  stdinTrace.replace("--stdin", "--stdin > /Users/trace.out"),
 ])
   assert.equal((await evaluateBash(command))?.block, true);
 // Missing native proof must not be replaced by a matching ambient spelling.
 process.env.PIVAN_TASK_PATH = manifest.literals.PIVAN_TASK_PATH;
 delete process.env.PIVAN_TOOL_BOUNDARY_EXECUTION_CONTEXT;
 assert.equal((await evaluateBash(trace))?.block, true);
+assert.equal((await evaluateBash(stdinTrace))?.block, true);
 process.env.PIVAN_TOOL_BOUNDARY_EXECUTION_CONTEXT = manifestPath;
 delete process.env.PIVAN_TASK_PATH;
 copyFileSync(join(fixture, "mode-strict.json"), config);
@@ -163,6 +179,18 @@ await assert.rejects(
     { cwd, isProjectTrusted: () => false, sessionManager: manager },
   ),
   /Pivan strict tool boundary: command-unsupported \(unknown\)/,
+);
+// Legacy admission of the stdin trace is not strict authorization.
+assert.equal(await evaluateBash(stdinTrace), undefined);
+await assert.rejects(
+  tool.execute(
+    "inert-T0219-strict",
+    { command: stdinTrace, timeout: 10 },
+    new AbortController().signal,
+    undefined,
+    { cwd, isProjectTrusted: () => false, sessionManager: manager },
+  ),
+  /Pivan strict tool boundary: /,
 );
 assert.equal(entries.filter((entry) => entry.type === "pivan-boundary-shadow").length, 0);
 assert.deepEqual(errors, []);
@@ -187,9 +215,12 @@ const report = {
     "adjacent broad operands, bundled mutation/traversal/follow/redirect and duration path suffix denied",
     "ambient task variable without native proof denied",
     "strict unknown trace command still refused before local execution",
+    "T0219 native-bound literal trace stdin body and adjacent batch admitted at preflight",
+    "T0219 adjacent /Users operations before/after, unquoted delimiter, redirected header and ambient-only task variable denied",
+    "T0219 strict stdin trace still refused before local execution",
   ],
   executedShellCalls: 0,
-  bashCallsRefusedBeforeExec: 2,
+  bashCallsRefusedBeforeExec: 3,
   shadowComparisons: 0,
   screenshot: "not applicable — nonvisual inert registered guard regression",
 };
