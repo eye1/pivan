@@ -48,7 +48,7 @@ document helpers without imposing them on standalone contributors.
 
 ## Read on demand
 
-Checklist, Kanban and hygiene contracts are [packaged offline references](docs/pivan-harness-cli.md#offline-reference-documents), discoverable with `pivan-harness docs list`.
+Checklist and Kanban contracts ship with the bundled `rh-task` skill: [checklist schema](src-tauri/harness-skills/.agents/skills/rh-task/checklist-schema.md), [Kanban JSON schema](src-tauri/harness-skills/.agents/skills/rh-task/kanban-json-schema.md).
 
 | Need                                                          | Guide                                                          |
 | ------------------------------------------------------------- | -------------------------------------------------------------- |

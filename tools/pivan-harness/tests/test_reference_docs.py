@@ -1,3 +1,4 @@
+"""Retired `docs` built-in and the bundled rh-task schema contracts (T1743)."""
 from __future__ import annotations
 
 import json
@@ -10,7 +11,9 @@ from pathlib import Path
 import pytest
 
 PACKAGE = Path(__file__).resolve().parents[1]
-NAMES = ("checklist-schema.md", "kanban-json-schema.md", "kanban.schema.json", "workspace-hygiene.md")
+ROOT = PACKAGE.parents[1]
+RH_TASK = ROOT / "src-tauri/harness-skills/.agents/skills/rh-task"
+SCHEMA = RH_TASK / "kanban.schema.json"
 
 
 @pytest.fixture
@@ -20,71 +23,45 @@ def installed(tmp_path):
     return package
 
 
-def run(package, cwd, *args):
+def run(package, cwd, *args, **extra_env):
     env = {key: value for key, value in os.environ.items() if not key.startswith("PIVAN_")}
-    env.update(PATH="", PYTHONDONTWRITEBYTECODE="1", PIVAN_WORKSPACE_ROOT=str(cwd / "nonexistent"))
+    env.update(PATH="", PYTHONDONTWRITEBYTECODE="1", PIVAN_WORKSPACE_ROOT=str(cwd / "nonexistent"), **extra_env)
     return subprocess.run([sys.executable, str(package / "cli.py"), *args], cwd=cwd,
                           env=env, capture_output=True, text=True)
 
 
-@pytest.mark.parametrize("source", [True, False])
-def test_offline_docs_without_workspace_or_external_tools(installed, tmp_path, source):
-    package = PACKAGE if source else installed
+@pytest.mark.parametrize("args", [(), ("list",), ("show", "checklist-schema.md"), ("path", "kanban.schema.json"), ("--help",)])
+def test_retired_docs_refuses_without_effects_and_points_to_skill(installed, tmp_path, args):
     before = sorted(path.relative_to(installed).as_posix() for path in installed.rglob("*"))
-    listing = run(package, tmp_path, "docs", "list")
-    assert listing.returncode == 0, listing.stderr
-    assert listing.stdout.splitlines() == list(NAMES)
-    assert "docs" in run(package, tmp_path, "--help").stdout
-    for name in NAMES:
-        result = run(package, tmp_path, "docs", "path", name)
-        assert result.returncode == 0, result.stderr
-        path = Path(result.stdout.strip())
-        assert path.is_absolute() and path.parent == (package / "references").resolve()
-        shown = run(package, tmp_path, "docs", "show", name)
-        assert shown.returncode == 0, shown.stderr
-        assert shown.stdout == path.read_text(encoding="utf-8")
+    result = run(installed, tmp_path, "docs", *args)
+    assert result.returncode == 1 and result.stdout == ""
+    assert "docs is retired" in result.stderr and "rh-task/SKILL.md" in result.stderr
+    skills = tmp_path / "skills root"
+    located = run(installed, tmp_path, "docs", *args, PIVAN_BUILTIN_SKILLS_ROOT=str(skills))
+    assert str(skills / "rh-task") in located.stderr
+    assert not (installed / "reference_docs.py").exists() and not (installed / "references").exists()
     assert before == sorted(path.relative_to(installed).as_posix() for path in installed.rglob("*"))
-    schema = json.loads((package / "references/kanban.schema.json").read_text())
-    assert schema["$id"].endswith("tools/pivan-harness/references/kanban.schema.json")
-    assert schema["properties"]["schemaVersion"] == {"const": 1}
+    assert not list(tmp_path.glob("docs*"))
+    catalog = run(installed, tmp_path, "--help").stdout
+    assert "\n  docs " not in catalog and "docs list" not in catalog
+    explained = run(installed, tmp_path, "help", "docs")
+    assert explained.returncode == 0 and "Retired" in explained.stdout
 
 
-@pytest.mark.parametrize("name", ["unknown", "../cli.py", "/etc/passwd", "references/checklist-schema.md", "..\\cli.py"])
-@pytest.mark.parametrize("command", ["path", "show"])
-def test_rejects_unknown_and_path_inputs(installed, tmp_path, command, name):
-    result = run(installed, tmp_path, "docs", command, name)
-    assert result.returncode != 0
-    assert not result.stdout
-    assert "unknown reference" in result.stderr
+def test_bundled_references_are_registered_and_discoverable_from_skill():
+    native = (ROOT / "src-tauri/src/bundled_skills.rs").read_text()
+    skill = (RH_TASK / "SKILL.md").read_text()
+    for name in ("checklist-schema.md", "kanban-json-schema.md", "kanban.schema.json"):
+        assert (RH_TASK / name).is_file()
+        assert f'".agents/skills/rh-task/{name}"' in native
+        assert name in skill
+    assert "pivan-harness docs" not in skill
+    assert not (RH_TASK / "workspace-hygiene.md").exists()
 
 
-@pytest.mark.parametrize("name", NAMES)
-def test_missing_payload_never_falls_back_to_workspace(installed, tmp_path, name):
-    (installed / "references" / name).unlink()
-    (tmp_path / "docs").mkdir()
-    (tmp_path / "docs" / name).write_text("stale workspace copy")
-    for args in (("list",), ("path", name), ("show", name)):
-        result = run(installed, tmp_path, "docs", *args)
-        assert result.returncode != 0
-        assert not result.stdout
-        assert "payload missing" in result.stderr
-
-
-def test_escaped_symlink_and_invalid_utf8_fail(installed, tmp_path):
-    path = installed / "references" / NAMES[0]
-    path.unlink()
-    outside = tmp_path / "outside.md"
-    outside.write_text("not package owned")
-    path.symlink_to(outside)
-    assert "unsafe" in run(installed, tmp_path, "docs", "path", NAMES[0]).stderr
-    path.unlink()
-    path.write_bytes(b"\xff")
-    result = run(installed, tmp_path, "docs", "show", NAMES[0])
-    assert result.returncode != 0 and not result.stdout
-
-
-def test_packaged_v1_schema_keeps_known_contracts_and_allows_opaque_additions():
-    schema = json.loads((PACKAGE / "references/kanban.schema.json").read_text())
+def test_bundled_v1_schema_keeps_known_contracts_and_allows_opaque_additions():
+    schema = json.loads(SCHEMA.read_text())
+    assert schema["$id"].endswith("src-tauri/harness-skills/.agents/skills/rh-task/kanban.schema.json")
     assert schema["additionalProperties"] is True
     for name, definition in schema["$defs"].items():
         if definition.get("type") == "object":
@@ -100,21 +77,25 @@ def test_packaged_v1_schema_keeps_known_contracts_and_allows_opaque_additions():
     assert schema["$defs"]["remoteCiRequest"]["properties"]["mergeDelegation"]["$ref"] == "#/$defs/mergeDelegation"
 
 
-def test_argument_errors(installed, tmp_path):
-    for args in ((), ("show",), ("list", "extra"), ("delete", NAMES[0])):
-        assert run(installed, tmp_path, "docs", *args).returncode != 0
+def test_field_guide_matrix_covers_every_schema_root_property():
+    schema = json.loads(SCHEMA.read_text())
+    guide = (RH_TASK / "kanban-json-schema.md").read_text()
+    matrix = guide.split("## Field-use and cardinality matrix", 1)[1].split("\n## ", 1)[0]
+    handoff = {"handoffNextAction", "handoffResumePrompt", "handoffEvidence"}
+    for name in set(schema["properties"]) - handoff - {"remoteCi"}:
+        assert f"`{name}`" in matrix or f"`{name}[]`" in matrix, name
+    assert "handoff fields" in matrix and "`remoteCi." in matrix
 
 
 def test_validators_work_without_workspace_reference_copies(installed, tmp_path):
     workspace = tmp_path / "workspace"
-    scaffold = PACKAGE.parents[1] / "src-tauri/workspace-scaffold"
-    shutil.copytree(scaffold, workspace)
+    shutil.copytree(ROOT / "src-tauri/workspace-scaffold", workspace)
     assert not (workspace / "docs").exists()
     task = workspace / "epics/E0001-harness-improvements/T0001-example-completed"
     checklist = task / "checklist.md"
     valid = run(installed, tmp_path, "--workspace", str(workspace), "checklist", "verify", str(checklist))
     assert valid.returncode == 0, valid.stderr
-    schema = json.loads((installed / "references/kanban.schema.json").read_text())
+    schema = json.loads(SCHEMA.read_text())
     record = dict.fromkeys(schema["required"])
     record.update(schemaVersion=1, currentLane="Done", substate="Complete",
                   allowedActions=[], forbiddenActions=[], stopConditions=[], repositories=[],

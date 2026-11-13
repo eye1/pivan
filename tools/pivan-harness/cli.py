@@ -127,14 +127,28 @@ BUILTIN_HELP = {
     "run": ("[--workspace PATH] run <runtime-relative-path> [args...]",
             "Low-level compatibility: execute a runtime-relative path."),
     "app": ("app", "Machine-facing JSON interface; see docs/app-operations.md in the source repository."),
+    "docs": ("docs", "Retired: reference schemas now live in the bundled rh-task skill directory."),
 }
+# Reachable for explanation, never offered as a typo fix.
+NOT_SUGGESTED = {"app", "docs"}
 # Built-ins whose own --help is the authoritative command help.
-BUILTINS_WITH_HELP = ("docs", "git-record", "git-index-lock")
+BUILTINS_WITH_HELP = ("git-record", "git-index-lock")
+
+
+def retired_docs() -> str:
+    # The schemas ship with the bundled rh-task skill so models read them directly.
+    skills = os.environ.get("PIVAN_BUILTIN_SKILLS_ROOT")
+    location = (str(Path(skills) / "rh-task") if skills
+                else "the directory of the advertised rh-task/SKILL.md")
+    return (
+        f"{CLI_NAME}: docs is retired; nothing was read or changed.\n"
+        f"Read checklist-schema.md, kanban-json-schema.md or kanban.schema.json directly in {location}.\n"
+        "workspace-hygiene.md is retired; see worktree-audit --help and dev-process-audit --help."
+    )
 
 
 def unknown_command(command: str) -> str:
-    known = [*COMMANDS, *BUILTINS_WITH_HELP, *BUILTIN_HELP]
-    known.remove("app")  # machine-facing; never a typo suggestion for operators
+    known = [name for name in (*COMMANDS, *BUILTINS_WITH_HELP, *BUILTIN_HELP) if name not in NOT_SUGGESTED]
     matches = difflib.get_close_matches(command, known, n=3, cutoff=0.6)
     lines = [f"{CLI_NAME}: unknown command: {command}"]
     if matches:
@@ -205,13 +219,11 @@ def usage() -> str:
   {CLI_NAME} [--workspace PATH] <command> [args...]
   {CLI_NAME} [--workspace PATH] run <runtime-relative-path> [args...]
   {CLI_NAME} [--workspace PATH] doctor [--json]
-  {CLI_NAME} docs list|show <name>|path <name>
   {CLI_NAME} --version
 
 Built-in entry points:
   help, -h, --help           Show this catalog (also with no arguments); help <command> shows one command.
   version, -V, --version     Print the harness version.
-  docs                       List, show or locate packaged offline reference documents.
   doctor                     Report harness, runtime and workspace readiness.
   git-record <operation-id>  Read one canonical managed Git operation snapshot.
   git-index-lock             Inspect or explicitly confirm exact-target lock recovery.
@@ -320,8 +332,8 @@ def main(argv: list[str] | None = None) -> int:
 
     command = args.pop(0)
     if command == "docs":
-        import reference_docs
-        return reference_docs.main(args)
+        print(retired_docs(), file=sys.stderr)
+        return 1
     if command == "app":
         # A separate public adapter, not a route through COMMANDS or `run`.
         import app_interface

@@ -554,8 +554,8 @@ def test_top_level_help_needs_no_workspace_or_operational_helpers(tmp_path: Path
             for line in output.splitlines() if re.match(r"^  [a-z][a-z-]*\s{2,}", line)]
     operational_rows = [(name, summary) for name, summary in rows if name in commands]
     assert operational_rows == [(name, summary) for _, entries in groups for name, summary in entries]
-    assert {name for name, _ in rows} == set(commands) | {"docs", "doctor", "app", "run", "git-index-lock"}
-    for builtin in ("help, -h, --help", "version, -V, --version", "docs", "doctor", "app", "run"):
+    assert {name for name, _ in rows} == set(commands) | {"doctor", "app", "run", "git-index-lock"}
+    for builtin in ("help, -h, --help", "version, -V, --version", "doctor", "app", "run"):
         assert builtin in output
     assert "Machine-facing JSON" in output
     assert "Low-level compatibility" in output
@@ -576,7 +576,7 @@ def test_top_level_help_needs_no_workspace_or_operational_helpers(tmp_path: Path
     assert not list(outside.iterdir())
     # Built-in and catalog label columns line up.
     starts = {line.index(summary) for line in output.splitlines()
-              for summary in ("Show this catalog", "Print the harness version", "List, show or locate")
+              for summary in ("Show this catalog", "Print the harness version", "Report harness, runtime")
               if summary in line}
     assert len(starts) == 1
 
@@ -608,7 +608,7 @@ def test_help_for_builtins_needs_no_workspace(tmp_path: Path, target: str):
 def test_help_for_command_delegates_to_its_own_help(tmp_path: Path):
     ws = workspace(tmp_path / "work space")
     before = {p: p.read_bytes() for p in ws.rglob("*") if p.is_file()}
-    for target in ("docs", "trace"):
+    for target in ("git-index-lock", "trace"):
         via_help = run("--workspace", str(ws), "help", target, cwd=tmp_path)
         direct = run("--workspace", str(ws), target, "--help", cwd=tmp_path)
         assert via_help.returncode == direct.returncode == 0, via_help.stderr

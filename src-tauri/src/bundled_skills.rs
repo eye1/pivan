@@ -42,6 +42,18 @@ const ASSETS: &[(&str, &[u8])] = &[
         include_bytes!("../harness-skills/.agents/skills/rh-task/SKILL.md"),
     ),
     (
+        ".agents/skills/rh-task/checklist-schema.md",
+        include_bytes!("../harness-skills/.agents/skills/rh-task/checklist-schema.md"),
+    ),
+    (
+        ".agents/skills/rh-task/kanban-json-schema.md",
+        include_bytes!("../harness-skills/.agents/skills/rh-task/kanban-json-schema.md"),
+    ),
+    (
+        ".agents/skills/rh-task/kanban.schema.json",
+        include_bytes!("../harness-skills/.agents/skills/rh-task/kanban.schema.json"),
+    ),
+    (
         ".agents/skills/rh-task/kanban-stages.md",
         include_bytes!("../harness-skills/.agents/skills/rh-task/kanban-stages.md"),
     ),

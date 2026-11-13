@@ -6,29 +6,20 @@ Task IDs use the strict **T0001–T9999** contract. See [four-digit identity](ta
 
 ## Offline reference documents
 
-Generic Pivan references ship in the harness package, not the workspace scaffold:
-`checklist-schema.md`, `kanban-json-schema.md`, `kanban.schema.json`, and `workspace-hygiene.md`.
+Retired by T1743. The checklist and Kanban schemas ship with the bundled `rh-task`
+skill: [`checklist-schema.md`](../src-tauri/harness-skills/.agents/skills/rh-task/checklist-schema.md),
+[`kanban-json-schema.md`](../src-tauri/harness-skills/.agents/skills/rh-task/kanban-json-schema.md)
+and [`kanban.schema.json`](../src-tauri/harness-skills/.agents/skills/rh-task/kanban.schema.json).
+Agents read them with the read tool next to the advertised `rh-task/SKILL.md`, which
+lists them under Helper refs. `workspace-hygiene.md` was retired: its advice to run
+removal commands conflicted with scheduler-owned worktree disposal; use
+`worktree-audit --help` and `dev-process-audit --help`.
 
-```bash
-pivan-harness docs list
-pivan-harness docs show checklist-schema.md
-pivan-harness docs path kanban.schema.json
-```
-
-`list` prints the four exact filenames; `show` prints UTF-8 content; `path` prints one
-absolute readable path for an agent's read tool. These read-only commands work offline,
-from any directory, without a workspace, source clone, Git or GitHub readiness.
-Only the listed filenames are accepted, never arbitrary paths. Missing/unreadable
-payload and unknown/unsafe names fail on stderr with nonzero status, with no fallback
-to workspace copies. `list` verifies the complete payload before printing.
-
-New scaffolds no longer seed these references or require them for drift checks.
-Existing workspace docs are not automatically deleted: compare each copy with the
-reviewed product baseline and preserve customized, uncertain and unrelated docs.
-Prepare cleanup in a separate workspace PR only after source delivery; hold it until
-an independently authorized runtime upgrade supports all three docs operations for
-all four files and the new scaffold baseline. A staged fixture is not installed-version
-proof. No source merge itself installs, upgrades or restarts the operator app.
+`pivan-harness docs ...` (any arguments) now prints that location on stderr and exits
+1 without reading or changing anything, and is not offered as a typo suggestion.
+`help docs` explains the retirement. Older installed harnesses still serve the
+previous packaged copies until a compatible installer is adopted; workspace copies
+are never touched.
 
 ## Independent application contract
 
@@ -194,8 +185,9 @@ command. `help <command>` prints a short usage for `help`, `version`, `doctor`,
 `run` and `app` without a workspace; for other commands it is exactly
 `<command> --help`, which keeps that command's normal workspace resolution and
 admission. An unknown command exits 1 with up to three close-match suggestions
-and a pointer to `--help`, not the full catalog. Built-in `docs`,
-`doctor` and version/help entry points are listed separately; `app` is the
+and a pointer to `--help`, not the full catalog. Built-in `doctor` and
+version/help entry points are listed separately; the retired `docs` built-in is not
+listed; `app` is the
 [machine-facing JSON interface](app-operations.md), not an `app --help` workflow.
 `run` remains a low-level compatibility entry point. Help is static presentation:
 it does not change dispatch, command arguments, safety admission or authority.
@@ -1239,7 +1231,7 @@ Intake/Ready defaults, null scheduler/owner and the creating distribution's opti
 `createdWithPivanVersion`. It is enrolled with the task directory before publication;
 planning-cost enrichment and exact publication retries/reconciliation preserve it.
 No implementation version is inferred at creation. See
-[Pivan version provenance](../tools/pivan-harness/references/kanban-json-schema.md#pivan-version-provenance-t1502)
+[Pivan version provenance](../src-tauri/harness-skills/.agents/skills/rh-task/kanban-json-schema.md#pivan-version-provenance-t1502)
 for deterministic version sources, Unknown and first confirmed implementation capture.
 
 Ordinary publication retains helper-owned creator/UTC timestamp/navigation,
