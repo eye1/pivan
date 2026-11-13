@@ -235,6 +235,6 @@ pivan-harness task-scratch inventory > "$PIVAN_TASK_SCRATCH/legacy-after.json"
 pivan-harness task-scratch check
 ```
 
-`validate-harness-core` also checks root-only scratch. New/non-exempt legacy paths produce remediation diagnostics; recorded, still-protected exceptions are reported as pending quiescence. Exceptions cease to validate after inode replacement or terminal quiescence. This legacy cleanup command remains explicit and inactive-only; it does not perform root-scratch retention, content migration, other-workspace mutation or physical-worktree relocation.
+The core pass of `validate-harness` also checks root-only scratch. New/non-exempt legacy paths produce remediation diagnostics; recorded, still-protected exceptions are reported as pending quiescence. Exceptions cease to validate after inode replacement or terminal quiescence. This legacy cleanup command remains explicit and inactive-only; it does not perform root-scratch retention, content migration, other-workspace mutation or physical-worktree relocation.
 
 Screenshot: not applicable — filesystem assertions and real shell export/cleanup evidence prove this behavior more directly than UI images. See [contributor validation](development-testing.md#validation) and the active workspace/task policy for delivery gates.

@@ -434,7 +434,7 @@ def test_validation_repair_and_summary_share_legacy_behavior(tmp_path, monkeypat
     summary = app.respond(request(root, "summaries.regenerate", {"epic": "E9999-test-epic", "task": "T0001"}), "test")
     assert summary["ok"] and summary["result"]["exitCode"] == 0, summary
     env = {key: value for key, value in os.environ.items() if not key.startswith("PIVAN_")}
-    for command, args in [("validate-harness-core", []), ("validate-harness", ["--repair-generated-progress", "--local-check-noise-policy"]), ("sync-progress", ["E9999-test-epic", "T0001"])]:
+    for command, args in [("validate-harness", []), ("validate-harness", ["--repair-generated-progress", "--local-check-noise-policy"]), ("sync-progress", ["E9999-test-epic", "T0001"])]:
         completed = subprocess.run([sys.executable, str(PACKAGE / "cli.py"), "--workspace", str(root), command, *args], capture_output=True, text=True, env=env)
         assert completed.returncode == 0, completed.stdout + completed.stderr
 

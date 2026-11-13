@@ -50,7 +50,6 @@ COMMANDS = {
     "task-retention": "agent/rh-task-retention.py",
     "task-worktree": "agent/rh-task-worktree.sh",
     "trace": "agent/rh-trace.py",
-    "validate-harness-core": "agent/rh-validate-harness.py",
     "bootstrap": "bootstrap/bootstrap-pivan-machine.sh",
     "script-tests": "ci/run-script-tests.sh",
     "scan-open-kanban": "ci/scan-open-kanban.sh",
@@ -76,7 +75,6 @@ HELP_GROUPS = (
         ("sync-progress", "Regenerate task and epic summaries from checklists."),
         ("plan-checklist-lint", "Check one task for duplicated plan/checklist action steps."),
         ("validate-harness", "Run workspace harness consistency checks and audits."),
-        ("validate-harness-core", "Validate core workspace Markdown and task consistency."),
         ("workspace-publish", "Commit and push approved exact files in the primary workspace to main; observe/resume."),
     )),
     ("Source and PR delivery", (
@@ -126,11 +124,13 @@ BUILTIN_HELP = {
     "task-ready": ("task-ready", "Retired: use task-start (creator handoff); the app checks readiness via its JSON interface."),
     "task-successor": ("task-successor", "Retired: successor registration is automatic; finish with task-finalize."),
     "index-audit": ("index-audit", "Retired: run validate-harness [--scope <epic>] or sync-progress for one task."),
+    "validate-harness-core": ("validate-harness-core", "Retired: run validate-harness, which includes the core checks."),
     "app": ("app", "Machine-facing JSON interface; see docs/app-operations.md in the source repository."),
     "docs": ("docs", "Retired: reference schemas now live in the bundled rh-task skill directory."),
 }
 # Reachable for explanation, never offered as a typo fix.
-NOT_SUGGESTED = {"app", "docs", "run", "reserve-task-id", "task-ready", "task-successor", "index-audit"}
+NOT_SUGGESTED = {"app", "docs", "run", "reserve-task-id", "task-ready", "task-successor", "index-audit",
+                 "validate-harness-core"}
 # Named commands that work without a workspace; they still receive one when available.
 # `bootstrap` checks a fresh machine before the app has a selection: without one it
 # checks the clone it is run from (its own documented setup-time fallback).
@@ -460,6 +460,10 @@ def main(argv: list[str] | None = None) -> int:
     if command == "run":
         print(f"{CLI_NAME}: run is retired; nothing was executed. Use the named command "
               f"(see: {CLI_NAME} --help).", file=sys.stderr)
+        return 1
+    if command == "validate-harness-core":
+        print(f"{CLI_NAME}: validate-harness-core is retired; nothing was checked. Run {CLI_NAME} "
+              f"validate-harness, which includes the core checks.", file=sys.stderr)
         return 1
     if command == "index-audit":
         # The INDEX audit/repair now runs only inside validate-harness.

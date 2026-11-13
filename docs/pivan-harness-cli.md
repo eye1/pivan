@@ -186,7 +186,7 @@ and `app` (and explains the retired `docs`/`run`) without a workspace; for other
 `<command> --help`, which keeps that command's normal workspace resolution and
 admission. An unknown command exits 1 with up to three close-match suggestions
 and a pointer to `--help`, not the full catalog. Built-in `doctor` and
-version/help entry points are listed separately; the retired `docs`, `run`, `reserve-task-id`, `task-ready`, `task-successor` and `index-audit` commands are not
+version/help entry points are listed separately; the retired `docs`, `run`, `reserve-task-id`, `task-ready`, `task-successor`, `index-audit` and `validate-harness-core` commands are not
 listed (`reserve-task-id` refuses and points to `create-task-stub`, which still uses the reservation logic internally); `app` is the
 [machine-facing JSON interface](app-operations.md), not an `app --help` workflow.
 Help is static presentation:
@@ -195,7 +195,7 @@ Technical script mappings remain in the source `cli.py` dispatch map and the
 [operational file manifest](#operational-file-manifest) below.
 See [session boundaries and adoption limits](bundled-harness-skills.md#initial-cli-orientation).
 
-`validate-harness --help` / `-h` and `validate-harness-core --help` / `-h` return
+`validate-harness --help` / `-h` returns
 command-specific usage without validation, Git scope discovery, repair or generated
 writes. Help wins even when mixed with operational flags in either order. Real (non-help)
 commands retain workspace resolution and identity/resource admission;
@@ -208,9 +208,8 @@ restricted generated-summary repair followed by strict validation, and
 `--local-check-noise-policy` for the Kanban local-check warning policy. Without
 explicit scope, `CHANGED_EPICS`, then `CHANGED_DIRS`, then GitHub Actions change
 discovery may select touched epic audits; otherwise audits are workspace-wide.
-The core pass always validates the full workspace. `validate-harness-core` has no
-scope or repair options; ordinary validation/repair exit behavior and admission
-are unchanged. Source delivery does not update an installed runtime.
+The core pass always validates the full workspace. The former standalone
+`validate-harness-core` command is retired (T1743); its checks run only as this core pass. Source delivery does not update an installed runtime.
 
 Examples:
 
@@ -1767,7 +1766,6 @@ Optional reporting APIs above retain their wire behavior, never lifecycle author
 | Repo-specific/manual worktree creation         | `runtime/agent/rh-task-worktree.sh` + `runtime/worktree_paths.py`          | `task-worktree`            |
 | Pivan-native command                           | `runtime/agent/rh-terminal-evidence.py`                                    | `terminal-evidence`        |
 | Manual trace entry composition                 | `runtime/agent/rh-trace.py`                                                | `trace`                    |
-| `scripts/agent/rh-validate-harness.py`         | `runtime/agent/rh-validate-harness.py`                                     | `validate-harness-core`    |
 | `scripts/ci/validate-harness.sh`               | `runtime/ci/validate-harness.sh`                                           | `validate-harness`         |
 | Explicit approved workspace maintenance        | `runtime/agent/rh-workspace-publish.py` + `runtime/agent/workspace_mutation.py` | `workspace-publish`       |
 | `scripts/hygiene/rh-worktree-audit.py`         | `runtime/hygiene/rh-worktree-audit.py`                                     | `worktree-audit`           |

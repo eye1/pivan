@@ -847,7 +847,7 @@ def test_named_scoped_warning_summary_and_expansion(tmp_path: Path, copied_packa
 
 
 @pytest.mark.parametrize("copied_package", [False, True])
-@pytest.mark.parametrize("command", ["validate-harness", "validate-harness-core"])
+@pytest.mark.parametrize("command", ["validate-harness"])
 def test_validator_help_source_and_copied_package_are_informational(tmp_path, copied_package, command):
     package = PACKAGE
     if copied_package:

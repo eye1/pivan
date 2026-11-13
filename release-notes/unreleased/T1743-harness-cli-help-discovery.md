@@ -71,3 +71,6 @@ release_note_required: true
 - T1743 — `pivan-harness validate-harness --scope` now accepts `E0005`, full epic folder names, `epics/...` and absolute task paths for both the INDEX and Kanban checks, and rejects unknown scopes or options instead of silently passing.
   - Fixed: a short ID or absolute path previously scoped the INDEX audit but left the Kanban check with an empty scope; typos such as `--bogus` were ignored with exit 0.
   - Risk/Migration: invalid scopes or options now exit 2.
+- T1743 — `pivan-harness validate-harness-core` is retired; `validate-harness` runs the same core checks plus the INDEX and Kanban audits, and the app's failed-validation hint now suggests it.
+  - Technical: the command refuses without effects; the core validator stays internal to `validate-harness` and the app interface.
+  - Risk/Migration: scripts calling `validate-harness-core` should call `validate-harness`.
