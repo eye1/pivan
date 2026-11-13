@@ -497,6 +497,14 @@ def test_help_metadata_covers_dispatch_catalog_once_with_purpose_summaries():
             assert summary != name and summary != commands[name]
 
 
+def test_cli_doc_manifest_lists_every_dispatched_command():
+    commands, _ = help_catalog()
+    doc = (PACKAGE.parents[1] / "docs" / "pivan-harness-cli.md").read_text()
+    manifest = doc.split("## Operational file manifest\n", 1)[1].split("\n## ", 1)[0]
+    rows = dict(re.findall(r"\| `runtime/([^`]+)`[^|]*\| `([a-z-]+)`\s*\|", manifest))
+    assert {name: path for path, name in rows.items()} == commands
+
+
 def test_task_ready_public_help_distinguishes_creator_handoff_from_verification(tmp_path):
     catalog = run("--help", cwd=tmp_path)
     assert catalog.returncode == 0
@@ -562,8 +570,52 @@ def test_top_level_help_needs_no_workspace_or_operational_helpers(tmp_path: Path
     assert unknown.returncode == 1
     assert unknown.stdout == ""
     assert "unknown command: not-a-command" in unknown.stderr
-    assert output.strip() in unknown.stderr
+    # A typo gets a short pointer, not the whole catalog again.
+    assert "pivan-harness --help" in unknown.stderr
+    assert "Task and epic lifecycle:" not in unknown.stderr
     assert not list(outside.iterdir())
+    # Built-in and catalog label columns line up.
+    starts = {line.index(summary) for line in output.splitlines()
+              for summary in ("Show this catalog", "Print the harness version", "List, show or locate")
+              if summary in line}
+    assert len(starts) == 1
+
+
+def test_unknown_command_suggests_close_matches_without_catalog(tmp_path: Path):
+    env = dict(os.environ, PIVAN_WORKSPACE_ROOT=str(tmp_path / "absent"))
+    result = run("task-pr-merj", cwd=tmp_path, env=env)
+    assert result.returncode == 1 and result.stdout == ""
+    lines = result.stderr.splitlines()
+    assert lines[0] == "pivan-harness: unknown command: task-pr-merj"
+    assert lines[1].startswith("Did you mean: task-pr-merge")
+    assert len(lines) == 3
+    unrelated = run("zzzz", cwd=tmp_path, env=env)
+    assert unrelated.returncode == 1 and "Did you mean" not in unrelated.stderr
+    # The machine JSON interface is never offered as an operator typo fix.
+    assert not re.search(r"Did you mean:.*\bapp\b", run("ap", cwd=tmp_path, env=env).stderr)
+
+
+@pytest.mark.parametrize("target", ["help", "version", "doctor", "run", "app"])
+def test_help_for_builtins_needs_no_workspace(tmp_path: Path, target: str):
+    env = dict(os.environ, PIVAN_WORKSPACE_ROOT=str(tmp_path / "absent"))
+    result = run("help", target, cwd=tmp_path, env=env)
+    assert result.returncode == 0 and not result.stderr
+    assert result.stdout.startswith("Usage: pivan-harness ")
+    assert "Task and epic lifecycle:" not in result.stdout
+    assert not list(tmp_path.iterdir())
+
+
+def test_help_for_command_delegates_to_its_own_help(tmp_path: Path):
+    ws = workspace(tmp_path / "work space")
+    before = {p: p.read_bytes() for p in ws.rglob("*") if p.is_file()}
+    for target in ("docs", "trace"):
+        via_help = run("--workspace", str(ws), "help", target, cwd=tmp_path)
+        direct = run("--workspace", str(ws), target, "--help", cwd=tmp_path)
+        assert via_help.returncode == direct.returncode == 0, via_help.stderr
+        assert via_help.stdout == direct.stdout and "usage:" in via_help.stdout
+    unknown = run("--workspace", str(ws), "help", "trcae", cwd=tmp_path)
+    assert unknown.returncode == 1 and "Did you mean: trace" in unknown.stderr
+    assert {p: p.read_bytes() for p in ws.rglob("*") if p.is_file()} == before
 
 
 @pytest.mark.parametrize("alias", ["-V", "--version", "version"])

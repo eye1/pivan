@@ -189,13 +189,18 @@ operational commands; subsequent command-specific help is conditional on need.
 Top-level help groups named commands by purpose, with short summaries rather than
 implementation paths. No arguments, `-h`, `--help` and `help` show the same catalog
 without workspace discovery, operational dispatch or a runnable runtime tree.
-Use `pivan-harness <command> --help` for named operational commands. Built-in `docs`,
+Use `pivan-harness <command> --help` (or `pivan-harness help <command>`) for one
+command. `help <command>` prints a short usage for `help`, `version`, `doctor`,
+`run` and `app` without a workspace; for other commands it is exactly
+`<command> --help`, which keeps that command's normal workspace resolution and
+admission. An unknown command exits 1 with up to three close-match suggestions
+and a pointer to `--help`, not the full catalog. Built-in `docs`,
 `doctor` and version/help entry points are listed separately; `app` is the
 [machine-facing JSON interface](app-operations.md), not an `app --help` workflow.
 `run` remains a low-level compatibility entry point. Help is static presentation:
 it does not change dispatch, command arguments, safety admission or authority.
 Technical script mappings remain in the source `cli.py` dispatch map and the
-[operational file manifest](#operational-file-manifest-26-commands) below.
+[operational file manifest](#operational-file-manifest) below.
 See [session boundaries and adoption limits](bundled-harness-skills.md#initial-cli-orientation).
 
 `validate-harness --help` / `-h` and `validate-harness-core --help` / `-h` return
@@ -268,7 +273,7 @@ validation, severity changes, or historical task repair.
 
 `task-source-setup --repo-path <absolute-primary>` requires an explicit nonempty `--repo <name>`. The name remains the alias/metadata identity; the path overrides the default application clone and is passed as one argument to the canonical `task-worktree` helper. This works without catalog inference, including a selected-workspace primary with no application clone or a same-named decoy clone. Empty/relative paths and missing names fail; missing/non-Git or unsafe primaries retain the worktree helper's refusal diagnostics, with no fallback to another clone. Existing aliases are not repointed. Calls without the flag retain existing catalog/name-only behavior and worktree safeguards. Source delivery does not update installed helpers; older installations may reject the option until separately authorized compatible adoption.
 
-The `run <runtime-relative-path>` compatibility surface exposes every migrated operation while named aliases provide the normal operator/skill path. Child exit codes and stdout/stderr are passed through unchanged. The CLI exports `PIVAN_WORKSPACE_ROOT`, `PIVAN_WORKSPACE_ROOT`, `PIVAN_HARNESS_RUNTIME_ROOT`, and `PIVAN_HARNESS_PYTHON` for bundled helpers so nested Python helpers reuse the selected interpreter instead of falling back to ambient `python3`.
+The `run <runtime-relative-path>` compatibility surface exposes every migrated operation while named aliases provide the normal operator/skill path. Child exit codes and stdout/stderr are passed through unchanged. The CLI exports `PIVAN_WORKSPACE_ROOT`, `PIVAN_HARNESS_RUNTIME_ROOT`, `PIVAN_HARNESS_PACKAGE_ROOT`, `PIVAN_HARNESS_VERSION`, and `PIVAN_HARNESS_PYTHON` for bundled helpers so nested Python helpers reuse the selected interpreter instead of falling back to ambient `python3`.
 
 `checklist verify` accepts an explicit readable UTF-8 checklist **file**, not a task directory. Directory errors suggest `<task>/checklist.md` without selecting or reading it automatically. Missing, non-regular, unreadable, and invalid UTF-8 inputs exit nonzero with corrective diagnostics; verification never writes files and schema violations retain their existing exit status.
 
@@ -1659,35 +1664,50 @@ independent successor consent, checked-merge controls and resource fences remain
 See [participant compatibility, retirement and rollback](terminal-evidence.md#attributed-completion-t1229).
 Optional reporting APIs above retain their wire behavior, never lifecycle authority.
 
-## Operational file manifest (26 commands)
+## Operational file manifest
+
+`cli.py::COMMANDS` is the dispatch truth; this table maps each named command to its runtime path and any former workspace script.
 
 | Previous workspace path                        | Pivan runtime path                                                         | Named command              |
 | ---------------------------------------------- | -------------------------------------------------------------------------- | -------------------------- |
+| `scripts/bootstrap/bootstrap-pivan-machine.sh` | `runtime/bootstrap/bootstrap-pivan-machine.sh`                             | `bootstrap`                |
 | `scripts/agent/rh-calc-proposal-cost.py`       | `runtime/agent/rh-calc-proposal-cost.py`                                   | `calc-proposal-cost`       |
 | `scripts/agent/rh-checklist.py`                | `runtime/agent/rh-checklist.py`                                            | `checklist`                |
 | New canonical epic creation helper             | `runtime/agent/rh-create-epic.py`                                          | `create-epic`              |
 | `scripts/agent/rh-create-task-stub.py`         | `runtime/agent/rh-create-task-stub.py`                                     | `create-task-stub`         |
+| `scripts/hygiene/rh-dev-process-audit.py`      | `runtime/hygiene/rh-dev-process-audit.py`                                  | `dev-process-audit`        |
 | `scripts/agent/rh-index-audit.py`              | `runtime/agent/rh-index-audit.py`                                          | `index-audit`              |
 | Schema-v1 Kanban validation                    | `runtime/agent/rh-kanban-json-validate.py`                                 | `kanban-json-validate`     |
-| Source `scripts/kanban_session_transition.py`  | `runtime/agent/kanban_transition.py`                                       | `kanban-transition`        |
-| Source `scripts/pr_smoke_assets.sh`            | `runtime/agent/rh-pr-smoke-assets.py` + `runtime/agent/pr-smoke-assets.sh` | `pr-smoke-assets`          |
+| Pivan-native command                           | `runtime/agent/kanban_pr_disposition.py`                                   | `kanban-pr-disposition`    |
+| Pivan-native command                           | `runtime/agent/rh-kanban-remote-ci.py`                                     | `kanban-remote-ci`         |
 | `scripts/agent/rh-kanban-terminal-state.py`    | `runtime/agent/rh-kanban-terminal-state.py`                                | `kanban-terminal-state`    |
+| Source `scripts/kanban_session_transition.py`  | `runtime/agent/kanban_transition.py`                                       | `kanban-transition`        |
 | `scripts/agent/rh-lock.py`                     | `runtime/agent/rh-lock.py`                                                 | `lock`                     |
 | `scripts/agent/rh-pi-session-friction-scan.py` | `runtime/agent/rh-pi-session-friction-scan.py`                             | `pi-session-friction-scan` |
 | `scripts/agent/rh-plan-checklist-lint.py`      | `runtime/agent/rh-plan-checklist-lint.py`                                  | `plan-checklist-lint`      |
+| Source `scripts/pr_smoke_assets.sh`            | `runtime/agent/rh-pr-smoke-assets.py` + `runtime/agent/pr-smoke-assets.sh` | `pr-smoke-assets`          |
 | `scripts/agent/rh-reserve-task-id.py`          | `runtime/agent/rh-reserve-task-id.py`                                      | `reserve-task-id`          |
+| `scripts/ci/scan-open-kanban.sh`               | `runtime/ci/scan-open-kanban.sh`                                           | `scan-open-kanban`         |
+| `scripts/ci/run-script-tests.sh`               | `runtime/ci/run-script-tests.sh`                                           | `script-tests`             |
 | `scripts/agent/rh-sync-progress.py`            | `runtime/agent/rh-sync-progress.py`                                        | `sync-progress`            |
+| Pivan-native command                           | `runtime/agent/rh-task-ci-wait.py`                                         | `task-ci-wait`             |
+| Pivan-native command                           | `runtime/agent/rh-task-content.py`                                         | `task-content`             |
+| Pivan-native command                           | `runtime/agent/rh-task-create-session.py`                                  | `task-create-session`      |
 | `scripts/agent/rh-task-finalize.py`            | `runtime/agent/rh-task-finalize.py`                                        | `task-finalize`            |
+| Pivan-native command                           | `runtime/agent/rh-task-merge.py`                                           | `task-merge`               |
+| Pivan-native command                           | `runtime/agent/rh-task-pr-merge.py`                                        | `task-pr-merge`            |
 | `scripts/agent/rh-task-pr.sh`                  | `runtime/agent/rh-task-pr.sh`                                              | `task-pr`                  |
+| Pivan-native command                           | `runtime/agent/rh-task-ready.py`                                           | `task-ready`               |
+| Pivan-native command                           | `runtime/agent/rh-task-retention.py`                                       | `task-retention`           |
+| Pivan-native command                           | `runtime/agent/rh-task-scratch.py`                                         | `task-scratch`             |
 | New task source setup helper                   | `runtime/agent/rh-task-source-setup.py`                                    | `task-source-setup`        |
+| Pivan-native command                           | `runtime/agent/rh-task-start.py`                                           | `task-start`               |
+| Pivan-native command                           | `runtime/agent/rh-task-successor.py`                                       | `task-successor`           |
 | Repo-specific/manual worktree creation         | `runtime/agent/rh-task-worktree.sh` + `runtime/worktree_paths.py`          | `task-worktree`            |
+| Pivan-native command                           | `runtime/agent/rh-terminal-evidence.py`                                    | `terminal-evidence`        |
 | Manual trace entry composition                 | `runtime/agent/rh-trace.py`                                                | `trace`                    |
 | `scripts/agent/rh-validate-harness.py`         | `runtime/agent/rh-validate-harness.py`                                     | `validate-harness-core`    |
-| `scripts/bootstrap/bootstrap-pivan-machine.sh` | `runtime/bootstrap/bootstrap-pivan-machine.sh`                             | `bootstrap`                |
-| `scripts/ci/run-script-tests.sh`               | `runtime/ci/run-script-tests.sh`                                           | `script-tests`             |
-| `scripts/ci/scan-open-kanban.sh`               | `runtime/ci/scan-open-kanban.sh`                                           | `scan-open-kanban`         |
 | `scripts/ci/validate-harness.sh`               | `runtime/ci/validate-harness.sh`                                           | `validate-harness`         |
-| `scripts/hygiene/rh-dev-process-audit.py`      | `runtime/hygiene/rh-dev-process-audit.py`                                  | `dev-process-audit`        |
 | `scripts/hygiene/rh-worktree-audit.py`         | `runtime/hygiene/rh-worktree-audit.py`                                     | `worktree-audit`           |
 
 ## Test and fixture manifest (25 files)

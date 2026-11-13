@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 from contextlib import nullcontext
+import difflib
 import json
 import os
 import subprocess
@@ -118,6 +119,30 @@ HELP_GROUPS = (
 )
 
 
+# `help <name>` for built-ins without their own --help parser: (synopsis, summary).
+BUILTIN_HELP = {
+    "help": ("help [<command>]", "Show the command catalog, or one command's help."),
+    "version": ("--version", "Print the harness version (aliases: version, -V)."),
+    "doctor": ("[--workspace PATH] doctor [--json]", "Report harness, runtime and workspace readiness."),
+    "run": ("[--workspace PATH] run <runtime-relative-path> [args...]",
+            "Low-level compatibility: execute a runtime-relative path."),
+    "app": ("app", "Machine-facing JSON interface; see docs/app-operations.md in the source repository."),
+}
+# Built-ins whose own --help is the authoritative command help.
+BUILTINS_WITH_HELP = ("docs", "git-record", "git-index-lock")
+
+
+def unknown_command(command: str) -> str:
+    known = [*COMMANDS, *BUILTINS_WITH_HELP, *BUILTIN_HELP]
+    known.remove("app")  # machine-facing; never a typo suggestion for operators
+    matches = difflib.get_close_matches(command, known, n=3, cutoff=0.6)
+    lines = [f"{CLI_NAME}: unknown command: {command}"]
+    if matches:
+        lines.append(f"Did you mean: {', '.join(matches)}?")
+    lines.append(f"Run '{CLI_NAME} --help' for the command catalog.")
+    return "\n".join(lines)
+
+
 def version() -> str:
     version_file = PACKAGE_ROOT / "VERSION"
     if version_file.is_file():
@@ -184,8 +209,8 @@ def usage() -> str:
   {CLI_NAME} --version
 
 Built-in entry points:
-  help, -h, --help            Show this command catalog (also shown with no arguments).
-  version, -V, --version      Print the harness version.
+  help, -h, --help           Show this catalog (also with no arguments); help <command> shows one command.
+  version, -V, --version     Print the harness version.
   docs                       List, show or locate packaged offline reference documents.
   doctor                     Report harness, runtime and workspace readiness.
   git-record <operation-id>  Read one canonical managed Git operation snapshot.
@@ -276,6 +301,16 @@ def diagnostics(workspace: Path | None) -> dict[str, object]:
 def main(argv: list[str] | None = None) -> int:
     raw = list(sys.argv[1:] if argv is None else argv)
     explicit_workspace, args = parse_global(raw)
+    if args[:1] == ["help"] and len(args) > 1:
+        target = args[1]
+        if target in BUILTIN_HELP:
+            synopsis, summary = BUILTIN_HELP[target]
+            print(f"Usage: {CLI_NAME} {synopsis}\n\n{summary}")
+            return 0
+        if target not in COMMANDS and target not in BUILTINS_WITH_HELP:
+            print(unknown_command(target), file=sys.stderr)
+            return 1
+        args = [target, "--help"]
     if not args or args[0] in {"-h", "--help", "help"}:
         print(usage())
         return 0
@@ -328,7 +363,8 @@ def main(argv: list[str] | None = None) -> int:
     else:
         relative = COMMANDS.get(command, "")
         if not relative:
-            raise SystemExit(f"{CLI_NAME}: unknown command: {command}\n\n{usage()}")
+            print(unknown_command(command), file=sys.stderr)
+            return 1
 
     workspace = resolve_workspace(explicit_workspace)
     path = runtime_path(relative)
