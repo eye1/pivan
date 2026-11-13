@@ -791,8 +791,8 @@ If `capture-self` fails, record the helper output. Screen Recording/TCC settings
 root `README.md`. They are product documentation, not smoke evidence, and are the
 only screenshots committed to this repository. Adding or replacing one needs an
 explicit operator decision in its task, an inspection of the final pixels for
-anything the operator does not want published, and an optimized metadata-free WebP
-(aim for at most 500 KB each). Smoke captures stay local and temporary as described
+anything the operator does not want published, and an lossless WebP at the captured resolution
+with EXIF/XMP removed (aim for at most 500 KB each). Smoke captures stay local and temporary as described
 below and never become product images automatically.
 
 ### Smoke evidence contract

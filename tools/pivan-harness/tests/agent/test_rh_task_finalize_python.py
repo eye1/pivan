@@ -203,3 +203,26 @@ def test_selected_python_preserves_close_refusals(tmp_path, dispatch_fixture, fa
     if expected != "finalized-partial":
         assert (task / "checklist.md").read_bytes() == before_checklist
     assert_identity(dispatch_fixture)
+
+
+# The checklist reminder is read before lifecycle is written and printed after
+# the unchanged RESULT block; it never changes the outcome or exit code.
+@pytest.mark.parametrize("dispatch_fixture", ["direct-git"], indirect=True)
+@pytest.mark.parametrize("status,phase_box,expected", [
+    ("🟡 In progress", " ", ["CHECKLIST: 0/1 ticked; next 1/1", "WARN: 1 checklist item(s) remain unchecked"]),
+    ("🟡 In progress", "x", ["CHECKLIST: 1/1 ticked; all items ticked"]),
+    ("🟡 Not started", " ", []),
+])
+def test_finalize_prints_advisory_reminder_without_changing_result(tmp_path, dispatch_fixture, status, phase_box, expected):
+    root, _, _ = dispatch_fixture
+    task = make_workspace(root, status=status, phase_box=phase_box)
+    result = run_finalizer(dispatch_fixture, package_root(tmp_path, "source"), task, "direct", "--close-authorized")
+    assert result.returncode == 0, result.stdout + result.stderr
+    lines = result.stdout.splitlines()
+    assert lines[0] == "RESULT: finalized"
+    tail = lines[len(lines) - len(expected):] if expected else []
+    assert [line for line in lines if line.startswith(("CHECKLIST:", "WARN:"))] == tail
+    for line, prefix in zip(tail, expected):
+        assert line.startswith(prefix)
+    assert "## Status: ✅ Done" in (task / "checklist.md").read_text()
+    assert f"[{phase_box}] Fixture work complete" in (task / "checklist.md").read_text()

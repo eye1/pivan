@@ -24,6 +24,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from checklist_progress import has_unchecked_phase_items
+import checklist_reminder
 import task_completion
 import task_scratch_hygiene
 from terminal_gate_facts import owner as load_owner
@@ -718,14 +719,19 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.path is None:
         parser.error("path is required for completion")
+    reminder: list[str] = []
     try:
         ctx = resolve_context(args.path)
+        # Read before lifecycle is written, while the task is still In progress.
+        reminder = checklist_reminder.collect(ctx.task_dir, checklist_reminder.CLOSE)
         pr_json = args.pr_json.resolve() if args.pr_json else None
         result = finalize(ctx, close_authorized=args.close_authorized, pr_json=pr_json, dry_run=args.dry_run, judgment=args.judgment,
                           resolve_closure=args.resolve_closure, recovery_justification=args.recovery_justification)
     except Exception as exc:
         result = FinalizeResult(outcome="failed", blockers=[str(exc)], next_action="Fix the reported finalization error, then rerun.")
     print_summary(result)
+    for line in reminder:
+        print(line)
     return exit_code(result.outcome)
 
 

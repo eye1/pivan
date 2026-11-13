@@ -175,6 +175,8 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     heading = entry.splitlines()[0].removeprefix("### ")
     print(f"appended trace entry: {args.trace_path} ({heading})")
+    import checklist_reminder
+    checklist_reminder.emit(args.trace_path.expanduser().resolve().parent)
     return 0
 
 
