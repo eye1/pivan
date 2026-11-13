@@ -297,7 +297,7 @@ def test_real_cli_and_git_setup_and_direct_wrapper_progress(tmp_path, holder):
             assert result.returncode == 0, result.stderr
         alias = root / "tmp/E0005/T0002/source-worktrees/pivan"
         assert alias.is_symlink() and (alias / "source.txt").read_text() == "committed source\n"
-        result = subprocess.run(["/bin/bash", str(ROOT / "scripts/task_worktree.sh"), "--harness-root", str(root),
+        result = subprocess.run(["/bin/bash", str(ROOT / "tools/pivan-harness/runtime/agent/rh-task-worktree.sh"), "--harness-root", str(root),
                                  "--task", str(task), "--repo-path", str(repo), "--base", "origin/main", "--no-fetch"],
                                 cwd=root, env=env, text=True, capture_output=True, timeout=30)
         assert result.returncode == 0, result.stderr

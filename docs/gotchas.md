@@ -121,7 +121,7 @@ node scripts/dev_process_audit.mjs cleanup          # dry-run kill plan
 node scripts/dev_process_audit.mjs cleanup --execute # TERM classified stale PIDs only
 ```
 
-After process cleanup, use `pivan-harness worktree-audit` (read-only; disposal is scheduler-owned) to review task worktrees. Use `${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/pivan/scripts/task_worktree.sh --list-leftovers` only for bounded repo-local no-`.git` direct-child inspection; unregistered or ambiguous entries require explicit review before deletion.
+After process cleanup, use `pivan-harness worktree-audit` (read-only; disposal is scheduler-owned) to review task worktrees. Unregistered or ambiguous entries require explicit review before deletion.
 
 ## Production app launch
 

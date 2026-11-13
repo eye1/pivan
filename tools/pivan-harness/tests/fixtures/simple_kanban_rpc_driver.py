@@ -47,7 +47,7 @@ def run():
     def declare(phase, action):
         checklist = task / "checklist.md"
         text = checklist.read_text().replace("🟡 Not started", "🟡 In progress")
-        result = subprocess.run([sys.executable, str(REPO / "scripts/kanban_session_transition.py"), str(task), "--phase", phase, "--next-action", action, "--evidence", "Disposable source fixture; no provider or production action."], capture_output=True, text=True, timeout=30)
+        result = subprocess.run([sys.executable, str(REPO / "tools/pivan-harness/runtime/agent/kanban_transition.py"), str(task), "--phase", phase, "--next-action", action, "--evidence", "Disposable source fixture; no provider or production action."], capture_output=True, text=True, timeout=30)
         append(root / "helpers.jsonl", {"argv": ["transition", phase], "code": result.returncode, "stdout": result.stdout, "stderr": result.stderr})
         if result.returncode:
             raise RuntimeError("Fixture transition failed")

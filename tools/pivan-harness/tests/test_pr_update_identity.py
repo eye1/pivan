@@ -30,7 +30,7 @@ def invoke_pr(request, installed):
             return command(installed, "kanban-transition", *flags)
         env = {**os.environ, "PIVAN_WORKSPACE_ROOT": str(installed[1]),
                "PIVAN_TASK_PATH": str(installed[2])}
-        return subprocess.run([sys.executable, str(ROOT / "scripts/kanban_session_transition.py"),
+        return subprocess.run([sys.executable, str(ROOT / "tools/pivan-harness/runtime/agent/kanban_transition.py"),
                                *map(str, flags)], env=env, capture_output=True, text=True)
     return invoke
 

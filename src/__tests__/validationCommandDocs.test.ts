@@ -2,14 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 
-const rootsToScan = [
-  "README.md",
-  "docs",
-  "scripts",
-  "test-all.sh",
-  "package.json",
-  ".github/workflows",
-];
+const rootsToScan = ["README.md", "docs", "scripts", "package.json", ".github/workflows"];
 const textExtensions = new Set([".md", ".sh", ".json", ".yaml", ".yml"]);
 const unsupportedTestFlags = [
   "--runInBand",

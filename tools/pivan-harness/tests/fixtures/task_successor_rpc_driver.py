@@ -92,7 +92,7 @@ def run():
                 if result.returncode: raise RuntimeError(f"{arguments[0]} failed; inspect helpers.jsonl")
             cli("lock", str(task / ".lock"))
             if task.name[:5] == "T0013":
-                subprocess.run([sys.executable, str(REPO / "scripts/kanban_session_transition.py"), str(task), "--phase", "needs-operator", "--next-action", "QA/manual smoke and Review/PR confirmation required", "--evidence", "Saved successor HITL gates retained; fixture worker stopped without finalization"], env=env, check=True, capture_output=True)
+                subprocess.run([sys.executable, str(REPO / "tools/pivan-harness/runtime/agent/kanban_transition.py"), str(task), "--phase", "needs-operator", "--next-action", "QA/manual smoke and Review/PR confirmation required", "--evidence", "Saved successor HITL gates retained; fixture worker stopped without finalization"], env=env, check=True, capture_output=True)
                 return
             # Successor registration is native (request.json is provisioned with the
             # channel); the worker only finalizes. The CLI command is retired (T1743).
@@ -100,7 +100,7 @@ def run():
             checklist.write_text(checklist.read_text().replace("🟡 Not started", "🟡 In progress").replace("- [ ]", "- [x]"))
             # Actual finalizer/verifier, not direct Done synthesis. Evidence is for this disposable docs fixture.
             evidence = "PR: N/A — docs-only isolated fixture. Local validation passed; final smoke passed using fixture assertions; Screenshot: not applicable — protocol fixture. Release notes: not required — disposable fixture."
-            result = subprocess.run([sys.executable, str(REPO / "scripts/kanban_session_transition.py"), str(task), "--phase", "done", "--next-action", "Canonical finalization", "--evidence", evidence], env=env, capture_output=True, text=True, timeout=20)
+            result = subprocess.run([sys.executable, str(REPO / "tools/pivan-harness/runtime/agent/kanban_transition.py"), str(task), "--phase", "done", "--next-action", "Canonical finalization", "--evidence", evidence], env=env, capture_output=True, text=True, timeout=20)
             if result.returncode: raise RuntimeError(result.stderr)
             if task.name[:5] == "T0008":
                 # Partial tail: corrupt only the disposable generated index; finalizer must not emit completion.

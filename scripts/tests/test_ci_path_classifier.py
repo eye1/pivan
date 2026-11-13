@@ -90,7 +90,6 @@ class TestCiPathClassifier(unittest.TestCase):
             "scripts/check-rust-backend-guardrails.py": ("rust", "src-tauri/src/lib.rs"),
             "scripts/tests/test_rust_backend_guardrails.py": ("rust", "src-tauri/src/lib.rs"),
             "scripts/coverage.sh": ("node", "src/App.tsx"),
-            "scripts/task_worktree.sh": ("harness", "tools/pivan-harness/cli.py"),
         }
         for path, (domain, source) in ownership.items():
             for spelling in (path, "./" + path, path.replace("/", "\\")):
@@ -109,8 +108,8 @@ class TestCiPathClassifier(unittest.TestCase):
 
     def test_owned_scripts_do_not_exempt_ambiguous_neighbors(self):
         for unknown in (
-            "scripts/coverage.sh.bak", "scripts/coverage.py", "scripts/task_worktree.sh.old",
-            "scripts/task_worktree.py", "scripts/check-rust-backend-guardrails-extra.py",
+            "scripts/coverage.sh.bak", "scripts/coverage.py",
+            "scripts/check-rust-backend-guardrails-extra.py",
             "scripts/tests/test_rust_backend_guardrails_extra.py",
             "other/coverage.sh", "scripts/new-rust-helper.py",
             "scripts/ci_path_classifier.py", "scripts/local_full_ci_applicability.py",

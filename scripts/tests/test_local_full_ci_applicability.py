@@ -89,7 +89,6 @@ class TestLocalFullCiApplicability(unittest.TestCase):
             "scripts/check-rust-backend-guardrails.py": ("rust", "src-tauri/crates/pivan-domain/src/lib.rs"),
             "scripts/tests/test_rust_backend_guardrails.py": ("rust", "src-tauri/crates/pivan-domain/src/lib.rs"),
             "scripts/coverage.sh": ("frontend", "src/App.tsx"),
-            "scripts/task_worktree.sh": ("harness", "tools/pivan-harness/cli.py"),
         }
         for path, (domain, source) in ownership.items():
             for spelling in (path, "./" + path, path.replace("/", "\\")):
@@ -111,8 +110,8 @@ class TestLocalFullCiApplicability(unittest.TestCase):
 
     def test_owned_scripts_plus_near_misses_or_ci_controls_stay_full(self):
         for unknown in (
-            "scripts/coverage.sh.bak", "scripts/coverage.py", "scripts/task_worktree.sh.old",
-            "scripts/task_worktree.py", "scripts/check-rust-backend-guardrails-extra.py",
+            "scripts/coverage.sh.bak", "scripts/coverage.py",
+            "scripts/check-rust-backend-guardrails-extra.py",
             "scripts/tests/test_rust_backend_guardrails_extra.py", "other/coverage.sh",
             "scripts/new-rust-helper.py", "scripts/ci_path_classifier.py",
             "scripts/local_full_ci_applicability.py", "scripts/local-full-ci.sh",
@@ -198,7 +197,7 @@ class TestLocalFullCiApplicability(unittest.TestCase):
         for path in ["src/App.tsx", "src/__tests__/App.test.tsx", "eslint.config.js",
                      "vitest.config.ts", "src-tauri/crates/pivan-domain/src/lib.rs",
                      "src-tauri/tests/domain.rs", "scripts/check-rust-backend-guardrails.py",
-                     "tools/pivan-harness/runtime/task/state.py", "scripts/task_worktree.sh",
+                     "tools/pivan-harness/runtime/task/state.py",
                      "src-tauri/workspace-scaffold/AGENTS.md", "docs/guide.md"]:
             with self.subTest(path=path):
                 result = local_ci.evaluate([path])

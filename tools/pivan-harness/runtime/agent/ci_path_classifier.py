@@ -87,7 +87,7 @@ def is_rust_path(path: str) -> bool:
 
 
 def is_harness_path(path: str) -> bool:
-    return path.startswith("tools/pivan-harness/") or path == "scripts/task_worktree.sh"
+    return path.startswith("tools/pivan-harness/")
 
 
 def classify_paths(paths: Iterable[str]) -> CiClassification:

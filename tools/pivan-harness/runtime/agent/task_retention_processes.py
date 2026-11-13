@@ -107,7 +107,7 @@ def processes(probe, app_pid, *, paths=None):
                 or "pi-coding-agent" in text or re.search(r"(?:^|/)pi\s+--mode\s+rpc", text)):
             participants[pid] = "uncoordinated app/Pi process; compatible quiescence required"
         if pid not in ancestors and re.search(
-                r"(?:^|/)(?:pivan-harness|rh-[a-z-]+\.(?:py|sh)|kanban_session_transition\.py|task_worktree\.sh)(?:\s|$)|/pivan-harness/cli\.py(?:\s|$)", executable):
+                r"(?:^|/)(?:pivan-harness|rh-[a-z-]+\.(?:py|sh))(?:\s|$)|/pivan-harness/cli\.py(?:\s|$)", executable):
             participants[pid] = "uncoordinated operational helper; compatible quiescence required"
     if not participants:
         return groups, None

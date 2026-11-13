@@ -2,6 +2,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  realpathSync,
   readdirSync,
   readFileSync,
   statSync,
@@ -14,19 +15,9 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-const worktreeScript = resolve(repoRoot, "scripts/task_worktree.sh");
-const genericWorktreeScript = resolve(
-  repoRoot,
-  "tools/pivan-harness/runtime/agent/rh-task-worktree.sh",
-);
-const smokeAssetsScript = resolve(repoRoot, "scripts/pr_smoke_assets.sh");
-const smokeAssetsRetentionScript = resolve(repoRoot, "scripts/pr_smoke_assets_retention.py");
-
-const pivanRootEnvKeys = [
-  "PIVAN_WORKSPACE_ROOT",
-  "PIVAN_WORKTREE_ROOT",
-  "PIVAN_REPOSITORIES_ROOT",
-] as const;
+const worktreeScript = resolve(repoRoot, "tools/pivan-harness/runtime/agent/rh-task-worktree.sh");
+const genericWorktreeScript = worktreeScript;
+const harnessCli = resolve(repoRoot, "tools/pivan-harness/cli.py");
 
 function tempHarness(prefix: string) {
   return mkdtempSync(resolve(tmpdir(), prefix));
@@ -34,10 +25,23 @@ function tempHarness(prefix: string) {
 
 function isolatedFixtureEnv(overrides: NodeJS.ProcessEnv = {}) {
   const env = { ...process.env };
-  for (const key of pivanRootEnvKeys) {
-    delete env[key];
+  for (const key of Object.keys(env)) {
+    if (key.startsWith("PIVAN_") && key !== "PIVAN_HARNESS_PYTHON") delete env[key];
   }
-  return { ...env, ...overrides };
+  // Non-interactive bash would otherwise re-source a caller shell context.
+  delete env.BASH_ENV;
+  delete env.ENV;
+  // The retired repo wrapper injected this unbound-call prefix; fixtures that
+  // assert it now set it explicitly on the internal helper.
+  return { ...env, PIVAN_TASK_WORKTREE_DEFAULT_PREFIX: "e0007-", ...overrides };
+}
+
+function validWorkspace(prefix: string) {
+  const workspace = realpathSync(tempHarness(prefix));
+  writeFileSync(resolve(workspace, "AGENTS.md"), "# rules\n");
+  writeFileSync(resolve(workspace, "README.md"), "# workspace\n");
+  mkdirSync(resolve(workspace, "epics"));
+  return workspace;
 }
 
 function initGitRepo(repoPath: string) {
@@ -48,22 +52,6 @@ function initGitRepo(repoPath: string) {
   writeFileSync(resolve(repoPath, "README.md"), "# fixture\n");
   execFileSync("git", ["add", "README.md"], { cwd: repoPath });
   execFileSync("git", ["commit", "-m", "fixture"], { cwd: repoPath });
-}
-
-function commitFixtureFile(
-  repoPath: string,
-  relativePath: string,
-  content: string,
-  isoDate: string,
-) {
-  const fullPath = resolve(repoPath, relativePath);
-  mkdirSync(dirname(fullPath), { recursive: true });
-  writeFileSync(fullPath, content);
-  execFileSync("git", ["add", relativePath], { cwd: repoPath });
-  execFileSync("git", ["commit", "-m", `add ${relativePath}`], {
-    cwd: repoPath,
-    env: { ...process.env, GIT_AUTHOR_DATE: isoDate, GIT_COMMITTER_DATE: isoDate },
-  });
 }
 
 function worktreeCleanupFixture(prefix: string) {
@@ -89,14 +77,17 @@ describe("Pivan task helper scripts", () => {
   it.each(["T001", "T0000", "T10000", "t0001", "T０００１", "T0001\n"])(
     "rejects noncanonical local evidence task ID %s before writing images",
     (id) => {
-      const workspace = tempHarness("pivan-local-smoke-id-");
+      const workspace = validWorkspace("pivan-local-smoke-id-");
       const task = resolve(workspace, "epics/E9999-fixture/T0999-fixture");
       mkdirSync(task, { recursive: true });
       writeFileSync(resolve(task, "checklist.md"), "task");
       const result = spawnSync(
-        "/bin/bash",
+        "python3",
         [
-          smokeAssetsScript,
+          harnessCli,
+          "smoke-evidence",
+          "--source-worktree",
+          repoRoot,
           "--task",
           id,
           "--label",
@@ -109,7 +100,7 @@ describe("Pivan task helper scripts", () => {
         {
           cwd: repoRoot,
           encoding: "utf8",
-          env: { ...process.env, PIVAN_WORKSPACE_ROOT: workspace, PIVAN_TASK_PATH: task },
+          env: isolatedFixtureEnv({ PIVAN_WORKSPACE_ROOT: workspace, PIVAN_TASK_PATH: task }),
         },
       );
       expect(result.status).toBe(1);
@@ -127,6 +118,8 @@ describe("Pivan task helper scripts", () => {
       "bash",
       [
         worktreeScript,
+        "--repo",
+        "pivan",
         "--dry-run",
         "--task",
         "T0228-pivan-worktree-pr-helpers",
@@ -137,7 +130,7 @@ describe("Pivan task helper scripts", () => {
         "--root",
         appRoot,
       ],
-      { encoding: "utf8", env: isolatedFixtureEnv({ HOME: homeRoot }) },
+      { cwd: tmpdir(), encoding: "utf8", env: isolatedFixtureEnv({ HOME: homeRoot }) },
     );
 
     expect(result.status).toBe(0);
@@ -160,6 +153,8 @@ describe("Pivan task helper scripts", () => {
       "bash",
       [
         worktreeScript,
+        "--repo",
+        "pivan",
         "--task",
         "T0531-spotlight-safe-app-support-worktrees",
         "--harness-root",
@@ -172,7 +167,7 @@ describe("Pivan task helper scripts", () => {
         "main",
         "--no-fetch",
       ],
-      { encoding: "utf8", env: isolatedFixtureEnv({ HOME: homeRoot }) },
+      { cwd: tmpdir(), encoding: "utf8", env: isolatedFixtureEnv({ HOME: homeRoot }) },
     );
 
     const appRoot = resolve(homeRoot, "Library/Application Support/com.pivan.app/worktrees");
@@ -194,6 +189,8 @@ describe("Pivan task helper scripts", () => {
       "bash",
       [
         worktreeScript,
+        "--repo",
+        "pivan",
         "--dry-run",
         "--task",
         "T0690-fixture-root-override",
@@ -245,7 +242,11 @@ describe("Pivan task helper scripts", () => {
       "main",
       "--no-fetch",
     ];
-    const first = spawnSync("/bin/bash", args, { encoding: "utf8" });
+    const first = spawnSync("/bin/bash", args, {
+      cwd: tmpdir(),
+      encoding: "utf8",
+      env: isolatedFixtureEnv(),
+    });
     expect(first.status).toBe(0);
     const repoParent = resolve(appRoot, "km-payment");
     const children = readdirSync(repoParent).filter((name) => name !== ".metadata_never_index");
@@ -258,7 +259,11 @@ describe("Pivan task helper scripts", () => {
       statSync(resolve(worktreePath, "README.md")).mtimeMs,
     );
 
-    const second = spawnSync("/bin/bash", args, { encoding: "utf8" });
+    const second = spawnSync("/bin/bash", args, {
+      cwd: tmpdir(),
+      encoding: "utf8",
+      env: isolatedFixtureEnv(),
+    });
     expect(second.status).toBe(0);
     expect(second.stdout).toContain("Reusing existing worktree");
     expect(readdirSync(repoParent).filter((name) => name !== ".metadata_never_index")).toEqual(
@@ -285,7 +290,7 @@ describe("Pivan task helper scripts", () => {
           "--harness-root",
           harnessRoot,
         ],
-        { encoding: "utf8" },
+        { cwd: tmpdir(), encoding: "utf8", env: isolatedFixtureEnv() },
       );
     const slash = run("feature/a");
     const dash = run("feature-a");
@@ -315,6 +320,8 @@ describe("Pivan task helper scripts", () => {
       "bash",
       [
         worktreeScript,
+        "--repo",
+        "pivan",
         "--task",
         "T0001-dirty",
         "--harness-root",
@@ -327,7 +334,7 @@ describe("Pivan task helper scripts", () => {
         "main",
         "--no-fetch",
       ],
-      { encoding: "utf8", env: isolatedFixtureEnv() },
+      { cwd: tmpdir(), encoding: "utf8", env: isolatedFixtureEnv() },
     );
 
     expect(result.status, result.stderr).toBe(0);
@@ -349,6 +356,8 @@ describe("Pivan task helper scripts", () => {
       "/bin/bash",
       [
         worktreeScript,
+        "--repo",
+        "pivan",
         "--harness-root",
         harnessRoot,
         "--repo-path",
@@ -361,7 +370,7 @@ describe("Pivan task helper scripts", () => {
         "main",
         "--no-fetch",
       ],
-      { encoding: "utf8", env: isolatedFixtureEnv() },
+      { cwd: tmpdir(), encoding: "utf8", env: isolatedFixtureEnv() },
     );
     expect(result.status).not.toBe(0);
     expect(result.stderr).toContain("tracked-unclassified=1");
@@ -377,6 +386,8 @@ describe("Pivan task helper scripts", () => {
       "bash",
       [
         worktreeScript,
+        "--repo",
+        "pivan",
         "--list-leftovers",
         "--harness-root",
         harnessRoot,
@@ -398,140 +409,24 @@ describe("Pivan task helper scripts", () => {
     expect(existsSync(preservedGit)).toBe(true);
   });
 
-  it("dry-runs PR asset retention without deleting expired assets", () => {
-    const repoPath = tempHarness("pivan-pr-assets-retention-dry-run-");
-    initGitRepo(repoPath);
-    commitFixtureFile(
-      repoPath,
-      ".github/pr-assets/T0100/01-old.png",
-      "old asset\n",
-      "2026-07-01T00:00:00Z",
-    );
-    commitFixtureFile(
-      repoPath,
-      ".github/pr-assets/T0101/01-new.png",
-      "new asset\n",
-      "2026-08-01T00:00:00Z",
-    );
-
-    const result = spawnSync(
-      "python3",
-      [smokeAssetsRetentionScript, "--days", "30", "--as-of", "2026-08-10T00:00:00Z"],
-      { cwd: repoPath, encoding: "utf8" },
-    );
-
-    expect(result.status).toBe(0);
-    expect(result.stdout).toContain("Mode: dry-run");
-    expect(result.stdout).toContain("Tracked assets considered: 2");
-    expect(result.stdout).toContain("Expired assets: 1");
-    expect(result.stdout).toContain(".github/pr-assets/T0100/01-old.png");
-    expect(result.stdout).not.toContain(".github/pr-assets/T0101/01-new.png");
-    expect(existsSync(resolve(repoPath, ".github/pr-assets/T0100/01-old.png"))).toBe(true);
-    expect(existsSync(resolve(repoPath, ".github/pr-assets/T0101/01-new.png"))).toBe(true);
-  });
-
-  it("executes PR asset retention while preserving newer and unrelated files", () => {
-    const repoPath = tempHarness("pivan-pr-assets-retention-execute-");
-    initGitRepo(repoPath);
-    commitFixtureFile(
-      repoPath,
-      ".github/pr-assets/T0100/01-old.png",
-      "old asset\n",
-      "2026-07-01T00:00:00Z",
-    );
-    commitFixtureFile(
-      repoPath,
-      ".github/pr-assets/T0101/01-new.png",
-      "new asset\n",
-      "2026-08-01T00:00:00Z",
-    );
-    commitFixtureFile(
-      repoPath,
-      ".github/pr-assets/T0102/01-old-with-local-note.png",
-      "old asset with local note\n",
-      "2026-07-01T00:00:00Z",
-    );
-    commitFixtureFile(
-      repoPath,
-      "tmp/screenshots/old-local-smoke.png",
-      "not a PR asset\n",
-      "2026-07-01T00:00:00Z",
-    );
-    writeFileSync(resolve(repoPath, ".github/pr-assets/T0102/local-note.txt"), "untracked note\n");
-    const subdir = resolve(repoPath, "docs");
-    mkdirSync(subdir, { recursive: true });
-
-    const result = spawnSync(
-      "python3",
-      [smokeAssetsRetentionScript, "--days", "30", "--as-of", "2026-08-10T00:00:00Z", "--execute"],
-      { cwd: subdir, encoding: "utf8" },
-    );
-
-    expect(result.status).toBe(0);
-    expect(result.stdout).toContain("Mode: execute");
-    expect(result.stdout).toContain("Expired assets: 2");
-    expect(result.stdout).toContain("Removed assets: 2");
-    expect(existsSync(resolve(repoPath, ".github/pr-assets/T0100/01-old.png"))).toBe(false);
-    expect(existsSync(resolve(repoPath, ".github/pr-assets/T0100"))).toBe(false);
-    expect(existsSync(resolve(repoPath, ".github/pr-assets/T0101/01-new.png"))).toBe(true);
-    expect(
-      existsSync(resolve(repoPath, ".github/pr-assets/T0102/01-old-with-local-note.png")),
-    ).toBe(false);
-    expect(existsSync(resolve(repoPath, ".github/pr-assets/T0102/local-note.txt"))).toBe(true);
-    expect(existsSync(resolve(repoPath, "tmp/screenshots/old-local-smoke.png"))).toBe(true);
-    const status = execFileSync("git", ["status", "--short"], { cwd: repoPath, encoding: "utf8" });
-    expect(status).toContain("D  .github/pr-assets/T0100/01-old.png");
-    expect(status).toContain("D  .github/pr-assets/T0102/01-old-with-local-note.png");
-    expect(status).not.toContain("tmp/screenshots/old-local-smoke.png");
-  });
-
-  it("uses a strict PR asset retention cutoff and rejects invalid input", () => {
-    const repoPath = tempHarness("pivan-pr-assets-retention-cutoff-");
-    initGitRepo(repoPath);
-    commitFixtureFile(
-      repoPath,
-      ".github/pr-assets/T0100/01-before-cutoff.png",
-      "before cutoff\n",
-      "2026-07-10T23:59:59Z",
-    );
-    commitFixtureFile(
-      repoPath,
-      ".github/pr-assets/T0100/02-at-cutoff.png",
-      "at cutoff\n",
-      "2026-07-11T00:00:00Z",
-    );
-
-    const dryRun = spawnSync(
-      "python3",
-      [smokeAssetsRetentionScript, "--cutoff-date", "2026-07-11T00:00:00Z"],
-      { cwd: repoPath, encoding: "utf8" },
-    );
-    const invalid = spawnSync("python3", [smokeAssetsRetentionScript, "--days", "0"], {
-      cwd: repoPath,
-      encoding: "utf8",
-    });
-
-    expect(dryRun.status).toBe(0);
-    expect(dryRun.stdout).toContain("Expired assets: 1");
-    expect(dryRun.stdout).toContain(".github/pr-assets/T0100/01-before-cutoff.png");
-    expect(dryRun.stdout).not.toContain(".github/pr-assets/T0100/02-at-cutoff.png");
-    expect(invalid.status).not.toBe(0);
-    expect(invalid.stderr).toContain("--days must be greater than zero");
-  });
-
   it("retains inspected screenshots locally without Git asset publication", () => {
     const repoPath = tempHarness("pivan-smoke-assets-");
     initGitRepo(repoPath);
-    const workspace = tempHarness("pivan-smoke-workspace-");
+    const workspace = validWorkspace("pivan-smoke-workspace-");
     const task = resolve(workspace, "epics/E9999-fixture/T0256-fixture");
     mkdirSync(task, { recursive: true });
     writeFileSync(resolve(task, "checklist.md"), "task");
     const screenshotPath = resolve(repoPath, "General Icon Smoke.PNG");
     writeFileSync(screenshotPath, Buffer.from("89504e470d0a1a0a00", "hex"));
     const result = spawnSync(
-      "/bin/bash",
+      "python3",
       [
-        smokeAssetsScript,
+        harnessCli,
+        "smoke-evidence",
+        "--source-worktree",
+        repoPath,
+        "--task-path",
+        task,
         "--task",
         "T0256",
         "--label",
@@ -544,7 +439,7 @@ describe("Pivan task helper scripts", () => {
       {
         cwd: repoPath,
         encoding: "utf8",
-        env: { ...process.env, PIVAN_WORKSPACE_ROOT: workspace, PIVAN_TASK_PATH: task },
+        env: isolatedFixtureEnv({ PIVAN_WORKSPACE_ROOT: workspace, PIVAN_TASK_PATH: task }),
       },
     );
     expect(result.status, result.stderr).toBe(0);
