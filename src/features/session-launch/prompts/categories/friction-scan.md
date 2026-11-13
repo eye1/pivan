@@ -1,4 +1,5 @@
 Category-specific analysis: friction scan
+
 - Inspect at most {{frictionLookbackSessions}} recent Pi sessions across this workspace plus related task-local friction artifacts such as `epics/*/T*/friction.md`; keep the scan bounded and summarize the evidence used.
 - Use `.agents/skills/rh-task/task-state.md` Step 0 / `What counts as friction` as the canonical friction definition and record-only capture source; do not substitute a local prompt taxonomy.
 - Treat current session signals, scanner counts/snippets and historical friction entries as candidate evidence, not proven friction; do not rewrite scanner output or historical records. Before ranking or grouping, qualify each candidate against canonical Step 0: require evidenced avoidable harness/process drag and a plausible reusable harness/workflow improvement, not a completed fix. Do not infer friction merely from operator input, corrective keywords or retries.
