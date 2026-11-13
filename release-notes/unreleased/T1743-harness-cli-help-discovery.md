@@ -108,7 +108,7 @@ release_note_required: true
   - Technical: help and catalog text only.
   - Risk/Migration: none.
 - T1743 — `pivan-harness kanban-terminal-state` is retired; closing uses `task-finalize`, which runs its own lifecycle checks, and the optional "structural inspection" step is gone from task guidance and the Kanban dispatcher prompt.
-  - Technical: the command refuses without effects; the inspection logic stays internal for `scan-open-kanban` and other helpers. Also corrects a CI enrollment list for the earlier worktree-test rename.
+  - Technical: the command refuses without effects; the inspection logic stays internal for other helpers. Also corrects a CI enrollment list for the earlier worktree-test rename.
   - Risk/Migration: none expected; the step was optional.
 - T1743 — The optional terminal evidence report tooling (`pivan-harness terminal-evidence`) is removed; record validation, smoke and delivery evidence in the task trace and PR.
   - Technical: command refuses without effects; `terminal_evidence`, `terminal_readiness`, the report-only parts of `terminal_gate_facts` and an orphaned smoke-omission predicate are deleted with their tests; the structured-report smoke path is dropped; `docs/terminal-evidence.md` keeps only the attributed-completion policy plus a retirement note. Existing report files in old tasks remain inert history.
