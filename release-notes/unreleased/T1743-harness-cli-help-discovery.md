@@ -131,3 +131,6 @@ release_note_required: true
 - T1743 — `pivan-harness script-tests` is retired; it could no longer collect the suite outside a source checkout. Run pytest from a Pivan source checkout instead.
   - Technical: the command refuses without effects and its wrapper script is removed.
   - Risk/Migration: none; nothing invoked it.
+- T1743 — `pivan-harness dev-process-audit` is now a read-only report (with `--json`); stopping stale processes is left to the app's automatic cleanup.
+  - Technical: `--commands`, `--apply`, `--safe-only` and `--term-timeout` are removed from the CLI; the app's `processes.cleanup-safe` operation still uses the same audit and safe-only stop.
+  - Risk/Migration: none; task sessions must not kill processes.

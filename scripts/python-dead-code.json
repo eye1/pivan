@@ -416,6 +416,30 @@
       "symbol": "ProcessInfo.pcpu",
       "disposition": "dynamic",
       "reason": "Process records are nested in group JSON via dataclasses.asdict in main; retain CPU evidence."
+    },
+    {
+      "fingerprint": "6e60e7016c8ca9f58c18da6869a88066f97d197d5a343aea861ee3735123ed62",
+      "kind": "variable",
+      "path": "tools/pivan-harness/runtime/hygiene/rh-dev-process-audit.py",
+      "symbol": "ApplyResult.stopped_groups",
+      "disposition": "dynamic",
+      "reason": "Returned to the app via dataclasses.asdict in app_interface processes.cleanup-safe; the CLI is read-only since T1743."
+    },
+    {
+      "fingerprint": "7b2698094d0e6ecbdb77bac44950e0c8e212788e5dafd5b8a5b17d332cc62ea8",
+      "kind": "variable",
+      "path": "tools/pivan-harness/runtime/hygiene/rh-dev-process-audit.py",
+      "symbol": "ApplyResult.skipped_groups",
+      "disposition": "dynamic",
+      "reason": "Returned to the app via dataclasses.asdict in app_interface processes.cleanup-safe; the CLI is read-only since T1743."
+    },
+    {
+      "fingerprint": "16923f9e4e5fe38882a41517d3bde729c3c2e72ab704719322bc41739a4d2778",
+      "kind": "variable",
+      "path": "tools/pivan-harness/runtime/hygiene/rh-dev-process-audit.py",
+      "symbol": "ApplyResult.reclaimed_rss_kb",
+      "disposition": "dynamic",
+      "reason": "Returned to the app via dataclasses.asdict in app_interface processes.cleanup-safe; the CLI is read-only since T1743."
     }
   ]
 }
