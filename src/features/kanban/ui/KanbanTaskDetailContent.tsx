@@ -33,6 +33,7 @@ import {
 } from "../model/kanbanVelocity";
 import { formatTaskModel } from "../model/modelIdentity";
 import { CardSignalBadges } from "./KanbanCardView";
+import { selectKanbanSessionPaths } from "../state/kanbanSessionSelectors";
 import { TaskResourceSection } from "./TaskResourceSection";
 import { currentLaneLabel, metadataText, type ResumeDispatcherHandler } from "./kanbanBoardUi";
 
@@ -189,6 +190,7 @@ export function KanbanTaskDetailContent({
   const dispatcherEligibility = deriveSingleCardDispatcherEligibility(task);
   const scheduler = metadata?.scheduler ?? null;
   const mapping = useAppSelector((state) => state.harness.piRpcSessionIdByCockpitId);
+  const sessionPaths = useAppSelector(selectKanbanSessionPaths);
   const traceability = deriveKanbanSessionTraceability(
     task,
     liveCockpitSessionIds ?? [],
@@ -196,6 +198,7 @@ export function KanbanTaskDetailContent({
       localSessionPath: localResumeSessionPath,
     },
     mapping,
+    sessionPaths,
   );
   const canResumeTask = Boolean(
     onResumeDispatcher && !dispatcherSaving && traceability.resumeAvailable,

@@ -15,6 +15,7 @@ import { recordedOpenPullRequests } from "../model/prDeliveryFeedback";
 import {
   selectKanbanDispatcherSession,
   selectKanbanDispatcherStatus,
+  selectKanbanSessionPaths,
 } from "../state/kanbanSessionSelectors";
 
 function KanbanBadge({
@@ -32,18 +33,27 @@ function KanbanBadge({
 }
 function DispatcherSessionDot({
   piSession,
+  piSessionPath,
   interactive,
 }: {
   piSession: string | null | undefined;
+  piSessionPath: string | null | undefined;
   interactive: boolean;
 }) {
-  const status = useAppSelector((state) => selectKanbanDispatcherStatus(state, piSession));
+  const status = useAppSelector((state) =>
+    selectKanbanDispatcherStatus(state, piSession, piSessionPath),
+  );
   const statusClass = piSessionStatusClass(status ?? "disconnected");
   if (statusClass === "pi-session-tab-status-unknown" || !status) return null;
   const label = `Dispatcher session: ${status[0].toUpperCase()}${status.slice(1)}`;
   if (interactive) {
     return (
-      <DispatcherSessionButton piSession={piSession} statusClass={statusClass} label={label} />
+      <DispatcherSessionButton
+        piSession={piSession}
+        piSessionPath={piSessionPath}
+        statusClass={statusClass}
+        label={label}
+      />
     );
   }
   return (
@@ -55,10 +65,12 @@ function DispatcherSessionDot({
 
 function DispatcherSessionButton({
   piSession,
+  piSessionPath,
   statusClass,
   label,
 }: {
   piSession: string | null | undefined;
+  piSessionPath: string | null | undefined;
   statusClass: string;
   label: string;
 }) {
@@ -74,7 +86,7 @@ function DispatcherSessionButton({
       onClick={(event) => {
         event.stopPropagation();
         // A queued click must not navigate after registration/status disappears.
-        const session = selectKanbanDispatcherSession(store.getState(), piSession);
+        const session = selectKanbanDispatcherSession(store.getState(), piSession, piSessionPath);
         if (session) selectPiSession?.(session.rpcSessionId, { showSession: true });
       }}
     >
@@ -105,6 +117,7 @@ export function CardSignalBadges({
   ciMonitorRecord?: CiMonitorRecord;
 }) {
   const mapping = useAppSelector((state) => state.harness.piRpcSessionIdByCockpitId);
+  const sessionPaths = useAppSelector(selectKanbanSessionPaths);
   const openPrs = isDoneTask(card.task)
     ? recordedOpenPullRequests(card.metadata?.repositories ?? [])
     : [];
@@ -116,6 +129,7 @@ export function CardSignalBadges({
       localSessionPath: localResumeSessionPath,
     },
     mapping,
+    sessionPaths,
   );
   return (
     <>
@@ -135,6 +149,7 @@ export function CardSignalBadges({
       {showDispatcher ? (
         <DispatcherSessionDot
           piSession={card.task.kanban?.scheduler?.piSession}
+          piSessionPath={card.task.kanban?.scheduler?.piSessionPath}
           interactive={false}
         />
       ) : null}
@@ -180,11 +195,13 @@ export function KanbanCardView({
   const task = card.task;
   const metadata = card.metadata;
   const mapping = useAppSelector((state) => state.harness.piRpcSessionIdByCockpitId);
+  const sessionPaths = useAppSelector(selectKanbanSessionPaths);
   const { liveLinkedSession, resumeAvailable } = deriveKanbanSessionTraceability(
     task,
     liveCockpitSessionIds,
     { localSessionPath: localResumeSessionPath },
     mapping,
+    sessionPaths,
   );
   const workflowEligibility = deriveStartWorkflowEligibility(task);
   const dispatcherEligibility = deriveSingleCardDispatcherEligibility(task);
@@ -242,7 +259,11 @@ export function KanbanCardView({
       </div>
 
       <div className="kanban-card-actions">
-        <DispatcherSessionDot piSession={task.kanban?.scheduler?.piSession} interactive />
+        <DispatcherSessionDot
+          piSession={task.kanban?.scheduler?.piSession}
+          piSessionPath={task.kanban?.scheduler?.piSessionPath}
+          interactive
+        />
         <div className="kanban-card-action-buttons">
           <button
             type="button"

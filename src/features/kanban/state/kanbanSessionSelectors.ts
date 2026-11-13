@@ -1,32 +1,49 @@
+import { createSelector } from "@reduxjs/toolkit";
 import { piSessionStatusClass } from "../../session-launch/domain/shellModel";
-import { parseKanbanPiSessionLink } from "../model/kanbanScheduler";
+import { resolveKanbanLiveSession } from "../model/kanbanScheduler";
 import type { RootState } from "../../../store/store";
 import { selectActivePiRpcCockpitSessionIds } from "../../../store/selectors/harnessSelectors";
 import { selectPiStatuses } from "../../session-interaction/state/piRpcSelectors";
 
-/** Recorded identity plus current registration, never selection, locks or session history. */
+/** Preserve path-map identity across activity-only updates. */
+export const selectKanbanSessionPaths = createSelector(
+  [(state: RootState) => state.piRpc.sessions],
+  (sessions): Record<string, string | null> =>
+    Object.fromEntries(
+      Object.entries(sessions).map(([rpc, session]) => [rpc, session.activeSessionPath ?? null]),
+    ),
+  {
+    memoizeOptions: {
+      resultEqualityCheck: (a, b) =>
+        Object.keys(a).length === Object.keys(b).length &&
+        Object.keys(a).every((rpc) => a[rpc] === b[rpc]),
+    },
+  },
+);
+
+/** Recorded or exact-file identity plus current connection, never selection or assignment. */
 export function selectKanbanDispatcherSession(
   state: RootState,
   piSession: string | null | undefined,
+  piSessionPath?: string | null,
 ): { rpcSessionId: string; cockpitSessionId: number; status: string } | null {
-  // Reject malformed partial cockpit links instead of treating them as RPC-only identity.
-  if (!piSession || !/^\S+(?:\s+cockpit:\d+)?$/.test(piSession.trim())) return null;
-  const { rpcSessionId, cockpitSessionId } = parseKanbanPiSessionLink(piSession);
-  if (!rpcSessionId) return null;
-  const activeIds = selectActivePiRpcCockpitSessionIds(state);
-  const mapping = state.harness.piRpcSessionIdByCockpitId;
-  const registeredId = activeIds.find(
-    (id) => (cockpitSessionId === null || id === cockpitSessionId) && mapping[id] === rpcSessionId,
+  const session = resolveKanbanLiveSession(
+    piSession,
+    piSessionPath,
+    selectActivePiRpcCockpitSessionIds(state),
+    state.harness.piRpcSessionIdByCockpitId,
+    selectKanbanSessionPaths(state),
   );
-  if (registeredId === undefined) return null;
-  const status = selectPiStatuses(state)[rpcSessionId];
+  if (!session) return null;
+  const status = selectPiStatuses(state)[session.rpcSessionId];
   if (!status || piSessionStatusClass(status) === "pi-session-tab-status-unknown") return null;
-  return { rpcSessionId, cockpitSessionId: registeredId, status };
+  return { ...session, status };
 }
 
 export function selectKanbanDispatcherStatus(
   state: RootState,
   piSession: string | null | undefined,
+  piSessionPath?: string | null,
 ): string | null {
-  return selectKanbanDispatcherSession(state, piSession)?.status ?? null;
+  return selectKanbanDispatcherSession(state, piSession, piSessionPath)?.status ?? null;
 }

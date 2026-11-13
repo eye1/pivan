@@ -8,6 +8,7 @@ import {
   buildKanbanSchedulerFiles,
   buildMissingSessionReconciliationRequest,
   deriveKanbanSessionTraceability,
+  resolveKanbanLiveSession,
   formatSchedulerSessionCost,
   normalizeKanbanStartHitlGates,
 } from "../features/kanban/model/kanbanScheduler";
@@ -79,6 +80,40 @@ function task(overrides: Partial<TaskSummary> = {}) {
     ...overrides,
   });
 }
+
+describe("exact current Kanban worker identity", () => {
+  it("resolves the uniquely connected original transcript after RPC/cockpit identity changes", () => {
+    expect(
+      resolveKanbanLiveSession(
+        "old cockpit:12",
+        "/saved/run.jsonl",
+        [37],
+        { 37: "new" },
+        { new: "/saved/run.jsonl" },
+      ),
+    ).toEqual({ rpcSessionId: "new", cockpitSessionId: 37 });
+  });
+
+  it.each([
+    ["/foreign/run.jsonl", [37], { 37: "new" }, { new: "/saved/run.jsonl" }],
+    ["/saved/run.jsonl", [12], { 12: "new" }, { new: "/saved/fork.jsonl" }],
+    ["/saved/run.jsonl", [12], { 12: "old" }, { old: "/saved/fork.jsonl" }],
+    ["/saved/run.jsonl", [], { 37: "new" }, { new: "/saved/run.jsonl" }],
+    ["/saved/run.jsonl", [37], { 37: "new" }, { new: null }],
+    ["run.jsonl", [37], { 37: "new" }, { new: "run.jsonl" }],
+    [
+      "/saved/run.jsonl",
+      [37, 38],
+      { 37: "new", 38: "other" },
+      { new: "/saved/run.jsonl", other: "/saved/run.jsonl" },
+    ],
+  ] as const)(
+    "rejects foreign, forked, disconnected, unknown, relative or ambiguous identity %#",
+    (path, ids, mapping, paths) => {
+      expect(resolveKanbanLiveSession("old cockpit:12", path, ids, mapping, paths)).toBeNull();
+    },
+  );
+});
 
 describe("kanbanScheduler", () => {
   it("does not turn a proposal's stale recorded worker into implementation Resume authority", () => {
