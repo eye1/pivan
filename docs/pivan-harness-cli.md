@@ -398,6 +398,8 @@ before mutation. Creation failures are never blindly retried.
 history is not registered as a new feature-CI request. `--dry-run` performs no
 GitHub calls. Relative task/body paths remain relative to the invocation directory;
 `--task` accepts either a task folder or its `kanban.json`.
+After a reported PR, an In-progress Kanban task gets the advisory
+[checklist progress reminder](kanban-workflows.md#checklist-progress-reminders-t1751); it never changes the exit code.
 
 Base registration and provider-confirmed merged-feature reconciliation share the
 [compatible enrollment owner](monitoring-workflows.md#equivalent-post-merge-enrollment-t1609).
@@ -612,7 +614,8 @@ behavior are unchanged. Notification Open alone changes navigation.
 ## GUI prompt helper commands
 
 `pivan-harness kanban-transition <task-path> --phase <phase> --next-action "..." --evidence "..."`
-forwards execution phase aliases, repository/PR flags and timestamps. Intentional
+forwards execution phase aliases, repository/PR flags and timestamps. After its
+`updated ...` line it may print the advisory [checklist progress reminder](kanban-workflows.md#checklist-progress-reminders-t1751). Intentional
 stage selection uses implementation (Coding), validation (QA), or delivery
 (Review/PR), retaining coding/qa/review-pr aliases. Operational presets preserve the
 saved lane while updating substate/run-state; [stage semantics](../src-tauri/harness-skills/.agents/skills/rh-task/kanban-stages.md)
@@ -1487,7 +1490,7 @@ TRACE_BODY
 
 Exactly one of the three modes is required. `--stdin` reads the complete stream until EOF and decodes UTF-8 independently of locale; no other mode reads stdin. Both stdin and UTF-8 `--body-file` require each nonblank line to be a nonempty canonical `- ` bullet. Blank lines are ignored, CRLF is normalized like file input, and accepted bullet content is preserved. Repeated bullets and existing body-file callers remain supported.
 
-The helper validates only the target and new entry. It preserves existing bytes, does not parse or repair historical content, and appends the actual current local minute even when an older clock value follows a later historical timestamp. Invalid paths, notes, modes, bullets, body lines, UTF-8 or input-read failures reject before append, with no partial entry from a malformed later line. No shell evaluation or automatic scratch-file fallback occurs.
+The helper validates only the target and new entry. It preserves existing bytes, does not parse or repair historical content, and appends the actual current local minute even when an older clock value follows a later historical timestamp. Invalid paths, notes, modes, bullets, body lines, UTF-8 or input-read failures reject before append, with no partial entry from a malformed later line. No shell evaluation or automatic scratch-file fallback occurs. After `appended trace entry`, an In-progress Kanban task also gets the advisory [checklist progress reminder](kanban-workflows.md#checklist-progress-reminders-t1751) progress line (no warning).
 
 Workspace guidance must use `--stdin` only after compatible runtime/guidance adoption: installed `trace append --help` must expose it. Source/copied-package proof is not installed readiness and grants no install/restart. Older helpers retain safely quoted bullet/file transport; never patch installed bytes or rewrite historical packets to adopt this preference. Necessary legacy transport is not a new evidence report.
 
@@ -1625,6 +1628,8 @@ New checklist attribution goes in the final Notes section, which is created if a
 existing Notes content and already-Done recovery remain unchanged.
 `--dry-run` performs no lifecycle/enrollment/acknowledgment effects. `--pr-json` is
 optional metadata for the separate post-completion base-CI enrollment tail, not admission.
+After the `RESULT:` block, an In-progress Kanban task gets the advisory [checklist progress reminder](kanban-workflows.md#checklist-progress-reminders-t1751),
+read before lifecycle is written; it never gates completion or changes the exit code.
 
 The checklist owner co-persists `Closed at` / `Closure ID` with a new actual closure,
 including non-Kanban tasks. Repeated close/tail recovery preserves the fact; genuine
@@ -1709,6 +1714,7 @@ Optional reporting APIs above retain their wire behavior, never lifecycle author
 | `scripts/hygiene/rh-dev-process-audit.py`      | `runtime/hygiene/rh-dev-process-audit.py`                                  | `dev-process-audit`        |
 | Schema-v1 Kanban validation                    | `runtime/agent/rh-kanban-json-validate.py`                                 | `kanban-json-validate`     |
 | Pivan-native command                           | `runtime/agent/kanban_pr_disposition.py`                                   | `kanban-pr-disposition`    |
+| Shared advisory (T1751), no command of its own | `runtime/agent/checklist_reminder.py`                                      | used by `kanban-transition`, `trace`, `task-pr`, `task-finalize` |
 | Former source compatibility entry point        | `runtime/agent/kanban_transition.py`                                       | `kanban-transition`        |
 | `scripts/agent/rh-lock.py`                     | `runtime/agent/rh-lock.py`                                                 | `lock`                     |
 | `scripts/agent/rh-pi-session-friction-scan.py` | `runtime/agent/rh-pi-session-friction-scan.py`                             | `pi-session-friction-scan` |
@@ -1773,6 +1779,9 @@ T825 adds:
 T1740 adds `agent/test_workspace_operational_publish.py` and
 `agent/test_workspace_publish_recovery.py`: source/copied public CLI, real bare-origin
 publication/isolation, literal paths, hook/race refusals and original-commit recovery.
+
+T1751 adds `agent/test_checklist_reminder.py` for the advisory checklist reminder;
+per-command regressions live in the existing trace, task-pr, finalize and prompt-helper suites.
 
 Policy tests read the still-app-maintained workspace scaffold copies of workspace-owned rules. CLI/package tests add explicit/cwd workspace discovery, source-clone independence, dispatch/exit parity, resource discovery, launcher collision, and version diagnostics coverage.
 

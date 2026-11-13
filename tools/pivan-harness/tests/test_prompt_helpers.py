@@ -98,6 +98,30 @@ def test_packaged_transition_dispatch_does_not_complete_lifecycle(installed, pha
     assert (installed[2] / "checklist.md").read_bytes() == before
 
 
+PHASED = "## Status: {status}\n\n## Phases\n\n### Phase 1 — Build\n\n- [{mark}] Build it\n- [ ] Ship it\n"
+
+
+@pytest.mark.parametrize("status,mark,phase,expected", [
+    ("🟡 In progress", " ", "validation", ["CHECKLIST: 0/2 ticked; next 1/1", "WARN: work has reached Validation/Delivery"]),
+    ("🟡 In progress", " ", "review-pr", ["CHECKLIST: 0/2 ticked", "WARN: work has reached"]),
+    ("🟡 In progress", "x", "delivery", ["CHECKLIST: 1/2 ticked; next 1/2"]),
+    ("🟡 In progress", "x", "done", ["CHECKLIST: 1/2 ticked", "WARN: 1 checklist item(s) remain unchecked"]),
+    ("🟡 In progress", " ", "implementation", ["CHECKLIST: 0/2 ticked"]),
+    ("🟡 Not started", " ", "validation", []),
+])
+def test_transition_prints_advisory_checklist_reminder_after_result(installed, status, mark, phase, expected):
+    checklist = installed[2] / "checklist.md"
+    checklist.write_text(PHASED.format(status=status, mark=mark))
+    before = checklist.read_bytes()
+    result = transition(installed, phase)
+    assert result.returncode == 0, result.stderr
+    lines = result.stdout.splitlines()
+    assert lines[0].startswith("updated ") and len(lines) == 1 + len(expected)
+    for line, prefix in zip(lines[1:], expected):
+        assert line.startswith(prefix)
+    assert checklist.read_bytes() == before
+
+
 def test_same_lane_preserves_metadata_and_upserts_pr(installed):
     path = installed[2] / "kanban.json"
     record = json.loads(path.read_text())

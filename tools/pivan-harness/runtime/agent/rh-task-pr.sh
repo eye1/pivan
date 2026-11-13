@@ -268,6 +268,12 @@ register_feature_remote_ci() {
   fi
 }
 
+# Advisory only: a reminder failure never changes this command's result.
+checklist_reminder() {
+  [ -n "$TASK_PATH" ] || return 0
+  python3 "$RUNTIME_DIR/checklist_reminder.py" "$TASK_PATH" --event delivery || true
+}
+
 cd "$REPO"
 # The explicit worktree, not inherited gh routing, owns repository selection.
 unset GH_REPO
@@ -280,6 +286,7 @@ if [ "$VIEW_ONLY" -eq 1 ]; then
   printf '%s\n' "$existing_json"
   pr_state=$(printf '%s\n' "$existing_json" | python3 "$OUTCOMES" state "$REPOSITORY_URL" "$HEAD" "$BASE")
   if [ "$pr_state" = OPEN ]; then register_feature_remote_ci "$existing_json"; fi
+  checklist_reminder
   exit 0
 fi
 
@@ -301,6 +308,7 @@ if [ -n "$existing_json" ]; then
   printf '%s\n' "$existing_json"
   register_feature_remote_ci "$existing_json"
   info "Update the existing PR body/title with gh pr edit if needed; not creating another PR."
+  checklist_reminder
   exit 0
 fi
 
@@ -329,3 +337,4 @@ created_payload=$(gh pr view "$created_url" --repo "$REPOSITORY_URL" --json "$PR
 created_json=$(printf '%s\n' "$created_payload" | python3 "$OUTCOMES" created "$REPOSITORY_URL" "$HEAD" "$BASE" "$created_url") || fail "PR exists at $created_url; invalid metadata. Inspect that PR; do not repeat creation."
 printf '%s\n' "$created_json"
 register_feature_remote_ci "$created_json"
+checklist_reminder

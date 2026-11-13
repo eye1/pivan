@@ -49,7 +49,7 @@ Then, as needed: `plan.md` for rationale; the epic `repos.md` and the repository
 - Keep output bounded: save chatty logs under `tmp/<epic-id>/<task-id>/` and print the result, the log path and a short excerpt.
 - Bash calls receive Pivan shell context: prefer `${PIVAN_TASK_PATH}`, `${PIVAN_EPIC_PATH}`, `${PIVAN_REPOSITORIES_ROOT}`, `${PIVAN_WORKTREE_ROOT}`, and after source setup `${PIVAN_SOURCE_WORKTREE}` / `${PIVAN_SOURCE_REPO}` (or indexed `${PIVAN_SOURCE_REPO_<N>_*}` for several repos). Unset means unknown; do not guess.
 - Source setup: `pivan-harness task-source-setup {{taskPath}}` (add `--repo <name>` for several repos). For `pivan-workspace` changes add `--repo pivan-workspace --repo-path <absolute workspace>`; keep the primary checkout on `main`.
-- After each meaningful change, update `trace.md` and `checklist.md` (statuses: 🟡 Not started, 🟡 In progress, ✅ Done, 🔴 Blocked, ❌ Cancelled). Current lane, state, next action, repository and PR facts live only in `kanban.json`, written with:
+- Tick each `checklist.md` item as soon as it is finished, before starting the next; never batch ticks at the end. Append `trace.md` after each meaningful change. Checklist statuses: 🟡 Not started, 🟡 In progress, ✅ Done, 🔴 Blocked, ❌ Cancelled. Current lane, state, next action, repository and PR facts live only in `kanban.json`, written with:
   {{transitionCommand}}
 
 ## 4. Validate, smoke and deliver
