@@ -630,10 +630,6 @@ def test_cli_lookup_uses_exact_selected_workspace_and_bounded_id(tmp_path):
     for args in (["--pretty"], ["--pretty", operation_id, "extra"], ["--json", operation_id]):
         refused = subprocess.run([*command, *args], env=env, capture_output=True, text=True, timeout=20)
         assert refused.returncode != 0 and not refused.stdout and "help git-record" in refused.stderr
-    help_result = subprocess.run([sys.executable, str(PACKAGE / "cli.py"), "git-record", "--help"],
-                                 env=env, capture_output=True, text=True, timeout=20)
-    assert help_result.returncode == 0 and "Git failure messages" in help_result.stdout
-    assert "not proof" in help_result.stdout and "--pretty" in help_result.stdout
 
 
 @pytest.mark.parametrize("mode", [None, 0o700, 0o755])

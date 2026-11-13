@@ -29,3 +29,6 @@ release_note_required: true
 - T1743 — Every `pivan-harness <command> --help` now shows the real command name instead of an internal script file, and `workspace-publish --help` explains what it does, with examples, result states and exit codes.
   - Technical: argparse helpers set `prog="pivan-harness <command>"`; `lock` and `sync-progress` help reworded; `workspace-publish` moved to the "Task state and validation" catalog group and prints indented JSON on a terminal.
   - Risk/Migration: none; arguments, output fields and exit codes are unchanged.
+- T1743 — `pivan-harness run <runtime-path>` is retired; use the named commands. The finished checklist-progress migration tool and its runbook are removed.
+  - Technical: `run` refuses without executing anything (exit 1) and is no longer listed or suggested. `rh-migrate-checklist-progress.py`, its tests and `docs/checklist-progress-migration.md` are deleted (T1037 migration already applied). Some low-value help-wording tests were removed; behavior tests remain.
+  - Risk/Migration: scripts calling `run agent/...` must switch to the named command.

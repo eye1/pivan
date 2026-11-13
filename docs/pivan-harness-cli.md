@@ -181,15 +181,15 @@ Top-level help groups named commands by purpose, with short summaries rather tha
 implementation paths. No arguments, `-h`, `--help` and `help` show the same catalog
 without workspace discovery, operational dispatch or a runnable runtime tree.
 Use `pivan-harness <command> --help` (or `pivan-harness help <command>`) for one
-command; every command's help names itself `pivan-harness <command>`, never an internal script path, and a test enforces this for the whole catalog (T1743). `help <command>` prints a short usage for `help`, `version`, `doctor`,
-`run` and `app` without a workspace; for other commands it is exactly
+command; every command's help names itself `pivan-harness <command>`, never an internal script path, and a test enforces this for the whole catalog (T1743). `help <command>` prints a short usage for `help`, `version`, `doctor`
+and `app` (and explains the retired `docs`/`run`) without a workspace; for other commands it is exactly
 `<command> --help`, which keeps that command's normal workspace resolution and
 admission. An unknown command exits 1 with up to three close-match suggestions
 and a pointer to `--help`, not the full catalog. Built-in `doctor` and
-version/help entry points are listed separately; the retired `docs` built-in is not
+version/help entry points are listed separately; the retired `docs` and `run` built-ins are not
 listed; `app` is the
 [machine-facing JSON interface](app-operations.md), not an `app --help` workflow.
-`run` remains a low-level compatibility entry point. Help is static presentation:
+Help is static presentation:
 it does not change dispatch, command arguments, safety admission or authority.
 Technical script mappings remain in the source `cli.py` dispatch map and the
 [operational file manifest](#operational-file-manifest) below.
@@ -227,7 +227,6 @@ pivan-harness task-worktree --repo km-payment --branch task/T0001-change
 pivan-harness worktree-audit --migration-plan
 pivan-harness validate-harness --scope E0007-task
 pivan-harness task-pr --repo /path/to/source-worktree --title "T0001 — Change" --body-file /tmp/pr.md
-pivan-harness run agent/rh-checklist.py verify epics/E0007-task/T0001-task/checklist.md
 ```
 
 `kanban-json-validate "<absolute-new-task-path>" --creation-ready` is an explicit
@@ -265,7 +264,7 @@ validation, severity changes, or historical task repair.
 
 `task-source-setup --repo-path <absolute-primary>` requires an explicit nonempty `--repo <name>`. The name remains the alias/metadata identity; the path overrides the default application clone and is passed as one argument to the canonical `task-worktree` helper. This works without catalog inference, including a selected-workspace primary with no application clone or a same-named decoy clone. Empty/relative paths and missing names fail; missing/non-Git or unsafe primaries retain the worktree helper's refusal diagnostics, with no fallback to another clone. Existing aliases are not repointed. Calls without the flag retain existing catalog/name-only behavior and worktree safeguards. Source delivery does not update installed helpers; older installations may reject the option until separately authorized compatible adoption.
 
-The `run <runtime-relative-path>` compatibility surface exposes every migrated operation while named aliases provide the normal operator/skill path. Child exit codes and stdout/stderr are passed through unchanged. The CLI exports `PIVAN_WORKSPACE_ROOT`, `PIVAN_HARNESS_RUNTIME_ROOT`, `PIVAN_HARNESS_PACKAGE_ROOT`, `PIVAN_HARNESS_VERSION`, and `PIVAN_HARNESS_PYTHON` for bundled helpers so nested Python helpers reuse the selected interpreter instead of falling back to ambient `python3`.
+Named commands are the only dispatch route: the former `run <runtime-relative-path>` compatibility entry is retired (T1743) and refuses without executing anything. Child exit codes and stdout/stderr are passed through unchanged. The CLI exports `PIVAN_WORKSPACE_ROOT`, `PIVAN_HARNESS_RUNTIME_ROOT`, `PIVAN_HARNESS_PACKAGE_ROOT`, `PIVAN_HARNESS_VERSION`, and `PIVAN_HARNESS_PYTHON` for bundled helpers so nested Python helpers reuse the selected interpreter instead of falling back to ambient `python3`.
 
 `checklist verify` accepts an explicit readable UTF-8 checklist **file**, not a task directory. Directory errors suggest `<task>/checklist.md` without selecting or reading it automatically. Missing, non-regular, unreadable, and invalid UTF-8 inputs exit nonzero with corrective diagnostics; verification never writes files and schema violations retain their existing exit status.
 

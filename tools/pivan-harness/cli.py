@@ -129,13 +129,12 @@ BUILTIN_HELP = {
                "Report harness, Python, workspace, git/gh and git-recording readiness.\n"
                "Lists problems with a suggested fix and exits 1 when any are found; --json prints\n"
                "the full machine-readable report with the same exit status."),
-    "run": ("run <runtime-relative-path> [args...]",
-            "Low-level compatibility: execute a runtime-relative path."),
+    "run": ("run", "Retired: use the named command (see pivan-harness --help)."),
     "app": ("app", "Machine-facing JSON interface; see docs/app-operations.md in the source repository."),
     "docs": ("docs", "Retired: reference schemas now live in the bundled rh-task skill directory."),
 }
 # Reachable for explanation, never offered as a typo fix.
-NOT_SUGGESTED = {"app", "docs"}
+NOT_SUGGESTED = {"app", "docs", "run"}
 # Named commands that work without a workspace; they still receive one when available.
 # `bootstrap` checks a fresh machine before the app has a selection: without one it
 # checks the clone it is run from (its own documented setup-time fallback).
@@ -271,9 +270,8 @@ Built-in entry points:
 
 {commands}
 
-Machine interface and compatibility:
+Machine interface:
   app                        Machine-facing JSON interface; not an ordinary command-help entry.
-  run                        Low-level compatibility: execute a runtime-relative path.
 
 For named operational commands, use: {CLI_NAME} <command> --help
 The workspace is the Pivan session's (PIVAN_WORKSPACE_ROOT), else the one selected in the app.
@@ -362,7 +360,7 @@ def doctor_problems(report: dict[str, object]) -> list[str]:
     if not report["taskIdProtocolAvailable"]:
         problems.append("task identity protocol missing from runtime: reinstall Pivan")
     if not report["workspaceValid"]:
-        problems.append("no valid workspace found: run inside the workspace or pass --workspace <path>")
+        problems.append("no valid workspace found: run from a Pivan session or select a workspace in the Pivan app")
     for name, tool in report["gitTools"].items():
         if "error" in tool:
             problems.append(f"{name}: {tool['error']}")
@@ -427,7 +425,7 @@ def main(argv: list[str] | None = None) -> int:
         print(retired_docs(), file=sys.stderr)
         return 1
     if command == "app":
-        # A separate public adapter, not a route through COMMANDS or `run`.
+        # A separate public adapter, not a route through COMMANDS.
         import app_interface
         return app_interface.main(args, version())
     if command == "git-index-lock":
@@ -464,14 +462,13 @@ def main(argv: list[str] | None = None) -> int:
         return 1 if problems else 0
 
     if command == "run":
-        if not args:
-            raise SystemExit(f"{CLI_NAME}: run requires a runtime-relative path")
-        relative = args.pop(0)
-    else:
-        relative = COMMANDS.get(command, "")
-        if not relative:
-            print(unknown_command(command), file=sys.stderr)
-            return 1
+        print(f"{CLI_NAME}: run is retired; nothing was executed. Use the named command "
+              f"(see: {CLI_NAME} --help).", file=sys.stderr)
+        return 1
+    relative = COMMANDS.get(command, "")
+    if not relative:
+        print(unknown_command(command), file=sys.stderr)
+        return 1
 
     path = runtime_path(relative)
     if args in (["--help"], ["-h"]):

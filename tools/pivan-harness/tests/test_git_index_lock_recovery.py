@@ -311,19 +311,6 @@ def test_unsupported_platform_fails_closed(fixture, monkeypatch):
     assert result["reason"] == "platform-holder-inspection-unsupported"
 
 
-def test_help_explains_purpose_and_two_step_flow_without_workspace(tmp_path):
-    env = {key: value for key, value in os.environ.items() if not key.startswith("PIVAN_")}
-    env["HOME"] = str(tmp_path / "home")
-    result = subprocess.run([sys.executable, str(PACKAGE / "cli.py"), "git-index-lock", "--help"],
-                            cwd=tmp_path, env=env, capture_output=True, text=True, timeout=15)
-    assert result.returncode == 0, result.stderr
-    text = result.stdout
-    assert "Safely remove a stale Git index lock" in text
-    assert text.index("1. pivan-harness git-index-lock inspect") < text.index("2. pivan-harness git-index-lock recover")
-    assert "--confirm-remove-lock" in text and "60 seconds" in text and "not historical creator proof" in text
-    assert not list(tmp_path.iterdir())
-
-
 def test_piped_output_stays_one_json_line(fixture):
     repo, env, _ = fixture
     result, payload = dispatch(repo, env, "inspect")

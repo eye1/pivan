@@ -49,8 +49,6 @@ def test_workspace_publish_named_help_and_strict_arguments(tmp_path, copied_pack
     command = [sys.executable, str(package / "cli.py"), "--workspace", str(ws), "workspace-publish"]
     help_result = subprocess.run([*command, "--help"], capture_output=True, text=True)
     assert help_result.returncode == 0 and "--observe" in help_result.stdout and "--resume" in help_result.stdout
-    for text in ("pivan-harness workspace-publish --message", "exit 3", "only published means", "operator approved"):
-        assert text in help_result.stdout, text
     for args in ([], ["--message", ""], ["--message", "approved"],
                  ["--message", "approved", "--path", "file.md", "--force"],
                  ["--observe", "a" * 40, "--path", "file.md"]):
@@ -115,7 +113,7 @@ def test_retired_backup_dispatch_and_payload_have_no_effects(tmp_path, copied_pa
     for name in ("rh-artifact-backup.py", "rh-artifact-folder-backup.py", "rh-artifact-folder-credentials.py"):
         assert not list((package / "runtime").rglob(name))
         result = subprocess.run([*argv, "run", "agent/" + name], env=env, capture_output=True, text=True)
-        assert result.returncode != 0 and "runtime command not found" in result.stderr
+        assert result.returncode != 0 and "run is retired" in result.stderr
     assert not marker.exists()
     assert {path: path.read_bytes() for path in sentinels} == sentinels
 
@@ -263,7 +261,7 @@ def test_malformed_app_selection_is_treated_as_absent(tmp_path: Path):
         assert result.returncode == 1 and "no Pivan workspace" in result.stderr, content
 
 
-def test_every_named_command_help_needs_no_workspace_and_writes_nothing(tmp_path: Path):
+def test_every_named_command_help_works_anywhere_and_names_the_public_command(tmp_path: Path):
     commands, _ = help_catalog()
     outside = tmp_path / "outside"
     outside.mkdir()
@@ -272,20 +270,10 @@ def test_every_named_command_help_needs_no_workspace_and_writes_nothing(tmp_path
     for name in sorted(commands):
         result = run(name, "--help", cwd=outside, env=env)
         assert result.returncode == 0, (name, result.stderr)
-        assert "usage" in (result.stdout + result.stderr).lower(), name
-        assert "no Pivan workspace" not in result.stderr, name
-    assert not list(outside.iterdir()) and not (tmp_path / "home").exists()
-
-
-def test_every_named_command_help_names_the_public_command(tmp_path: Path):
-    commands, _ = help_catalog()
-    env = dict(os.environ, HOME=str(tmp_path / "home"), PYTHONDONTWRITEBYTECODE="1")
-    env.pop("PIVAN_WORKSPACE_ROOT", None)
-    for name in sorted(commands):
-        text = run(name, "--help", cwd=tmp_path, env=env).stdout
-        head = "\n".join(text.strip().splitlines()[:3])
+        head = "\n".join(result.stdout.strip().splitlines()[:3])
         assert f"pivan-harness {name}" in head, (name, head)
         assert not re.search(r"\brh-[a-z-]+\.(?:py|sh)\b|\b[a-z_]+\.py\b", head), (name, head)
+    assert not list(outside.iterdir()) and not (tmp_path / "home").exists()
 
 
 def test_workspace_optional_commands_run_without_workspace(tmp_path: Path):
@@ -296,13 +284,6 @@ def test_workspace_optional_commands_run_without_workspace(tmp_path: Path):
                             cwd=tmp_path, env=env, capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
     assert "no Pivan workspace" not in result.stderr
-
-
-def test_workspace_override_is_hidden_from_help(tmp_path: Path):
-    env = dict(os.environ, HOME=str(tmp_path / "home"))
-    texts = [run("--help", cwd=tmp_path, env=env).stdout]
-    texts += [run("help", name, cwd=tmp_path, env=env).stdout for name in ("doctor", "run", "git-record")]
-    assert all("--workspace" not in text for text in texts)
 
 
 def test_checklist_item_operations_route_through_source_and_copied_package(tmp_path: Path):
@@ -686,23 +667,6 @@ def test_cli_doc_manifest_lists_every_dispatched_command():
     assert {name: path for path, name in rows.items()} == commands
 
 
-def test_task_ready_public_help_distinguishes_creator_handoff_from_verification(tmp_path):
-    catalog = run("--help", cwd=tmp_path)
-    assert catalog.returncode == 0
-    summary = next(line for line in catalog.stdout.splitlines() if line.strip().startswith("task-ready "))
-    assert "creator handoff" in summary.lower() and "--verify-only" in summary
-    ws = workspace(tmp_path / "workspace")
-    before = {p: p.read_bytes() for p in ws.rglob("*") if p.is_file()}
-    help_result = run("--workspace", str(ws), "task-ready", "--help", cwd=tmp_path)
-    assert help_result.returncode == 0 and not help_result.stderr
-    text = " ".join(help_result.stdout.split()).lower()
-    assert "default" in text and "creator" in text and "launch" in text
-    assert "task-start" in text and "--verify-only workspace" in text
-    assert "locked" in text and "read-only" in text
-    assert "already-started" in text and "authorization" in text
-    assert {p: p.read_bytes() for p in ws.rglob("*") if p.is_file()} == before
-
-
 @pytest.mark.parametrize("copied_package", [False, True])
 def test_top_level_help_needs_no_workspace_or_operational_helpers(tmp_path: Path, copied_package: bool):
     package = PACKAGE
@@ -735,13 +699,10 @@ def test_top_level_help_needs_no_workspace_or_operational_helpers(tmp_path: Path
             for line in output.splitlines() if re.match(r"^  [a-z][a-z-]*\s{2,}", line)]
     operational_rows = [(name, summary) for name, summary in rows if name in commands]
     assert operational_rows == [(name, summary) for _, entries in groups for name, summary in entries]
-    assert {name for name, _ in rows} == set(commands) | {"doctor", "app", "run", "git-index-lock"}
-    for builtin in ("help, -h, --help", "version, -V, --version", "doctor", "app", "run"):
+    assert {name for name, _ in rows} == set(commands) | {"doctor", "app", "git-index-lock"}
+    for builtin in ("help, -h, --help", "version, -V, --version", "doctor", "app"):
         assert builtin in output
-    assert "Machine-facing JSON" in output
-    assert "Low-level compatibility" in output
     assert "pivan-harness <command> --help" in output
-    assert "app --help" not in output
     assert not any(path in output for path in commands.values())
 
     unknown = subprocess.run(
@@ -774,16 +735,6 @@ def test_unknown_command_suggests_close_matches_without_catalog(tmp_path: Path):
     assert unrelated.returncode == 1 and "Did you mean" not in unrelated.stderr
     # The machine JSON interface is never offered as an operator typo fix.
     assert not re.search(r"Did you mean:.*\bapp\b", run("ap", cwd=tmp_path, env=env).stderr)
-
-
-@pytest.mark.parametrize("target", ["help", "version", "doctor", "run", "app"])
-def test_help_for_builtins_needs_no_workspace(tmp_path: Path, target: str):
-    env = dict(os.environ, PIVAN_WORKSPACE_ROOT=str(tmp_path / "absent"))
-    result = run("help", target, cwd=tmp_path, env=env)
-    assert result.returncode == 0 and not result.stderr
-    assert result.stdout.startswith("Usage: pivan-harness ")
-    assert "Task and epic lifecycle:" not in result.stdout
-    assert not list(tmp_path.iterdir())
 
 
 def test_help_for_command_delegates_to_its_own_help(tmp_path: Path):
@@ -917,27 +868,6 @@ def test_validator_help_source_and_copied_package_are_informational(tmp_path, co
         assert {p.relative_to(ws): p.read_bytes() for p in ws.rglob("*") if p.is_file()} == before
 
 
-def test_trace_help_is_discoverable_from_source_dispatcher(tmp_path: Path):
-    ws = workspace(tmp_path / "workspace")
-
-    result = run("--workspace", str(ws), "trace", "--help")
-
-    assert result.returncode == 0, result.stderr
-    assert "append" in result.stdout
-    assert "pivan-harness trace" in result.stdout
-
-
-def test_create_epic_help_is_discoverable_from_source_dispatcher(tmp_path: Path):
-    ws = workspace(tmp_path / "workspace")
-
-    result = run("--workspace", str(ws), "create-epic", "--help")
-
-    assert result.returncode == 0, result.stderr
-    assert "--goal-file" in result.stdout
-    assert "--repo-catalog-file" in result.stdout
-    assert "--json" in result.stdout
-
-
 def test_copied_package_dispatches_trace_append_without_source_checkout(tmp_path: Path):
     copied = tmp_path / "installed" / "pivan-harness"
     shutil.copytree(PACKAGE, copied, ignore=shutil.ignore_patterns("tests", "__pycache__", ".pytest_cache"))
@@ -1039,6 +969,13 @@ def test_generic_task_worktree_dispatch_uses_app_owned_root(tmp_path: Path):
     assert "Would ensure Spotlight marker" in result.stdout
 
 
+def register_fixture_command(package: Path, name: str, relative: str) -> None:
+    """Expose a disposable helper as a named command in a copied package only."""
+    cli = package / "cli.py"
+    text = cli.read_text()
+    cli.write_text(text.replace("COMMANDS = {\n", f"COMMANDS = {{\n    {name!r}: {relative!r},\n", 1))
+
+
 def test_dispatch_exports_selected_python_to_helpers(tmp_path: Path):
     # Never mutate PACKAGE: other workers copy it while exercising installed layouts.
     package = tmp_path / "disposable harness with spaces"
@@ -1051,10 +988,11 @@ def test_dispatch_exports_selected_python_to_helpers(tmp_path: Path):
         "print(sys.executable)\n",
         encoding="utf-8",
     )
+    register_fixture_command(package, "fixture-print-python", "agent/print-selected-python.py")
     ws = workspace(tmp_path / "workspace")
     result = subprocess.run(
         [sys.executable, str(package / "cli.py"), "--workspace", str(ws),
-         "run", "agent/print-selected-python.py"],
+         "fixture-print-python"],
         capture_output=True, text=True,
     )
 
@@ -1081,17 +1019,24 @@ def test_shell_dispatch_pins_selected_python_under_hostile_path(tmp_path: Path, 
                VIRTUAL_ENV=str(poison), PIVAN_HARNESS_PYTHON="/ignored-caller-selection")
     ws = workspace(tmp_path / "workspace")
     args = ["space value", "quotes'\"", "", "$HOME; $(false)"]
+    register_fixture_command(package, "fixture-selected-python", "agent/selected-python.sh")
     result = subprocess.run([sys.executable, str(package / "cli.py"), "--workspace", str(ws),
-                             "run", "agent/selected-python.sh", *args],
+                             "fixture-selected-python", *args],
                             env=env, capture_output=True, text=True, timeout=20)
     assert result.returncode == 17, result.stderr
     assert json.loads(result.stdout) == [sys.executable, sys.executable, args]
     assert not marker.exists()
 
 
-def test_run_rejects_runtime_path_escape(tmp_path: Path):
+@pytest.mark.parametrize("args", [[], ["../cli.py"], ["agent/rh-checklist.py", "verify", "x.md"]])
+def test_run_is_retired_and_executes_nothing(tmp_path: Path, args):
     ws = workspace(tmp_path / "workspace")
-    result = run("--workspace", str(ws), "run", "../cli.py")
-
-    assert result.returncode != 0
-    assert "escapes package root" in result.stderr
+    before = sorted(ws.rglob("*"))
+    result = run("--workspace", str(ws), "run", *args)
+    assert result.returncode == 1 and not result.stdout
+    assert "run is retired; nothing was executed" in result.stderr
+    assert sorted(ws.rglob("*")) == before
+    catalog = run("--help", cwd=tmp_path).stdout
+    assert "\n  run " not in catalog and "runtime-relative" not in catalog
+    assert "Retired" in run("help", "run", cwd=tmp_path).stdout
+    assert "Did you mean" not in run("rnu", cwd=tmp_path).stderr

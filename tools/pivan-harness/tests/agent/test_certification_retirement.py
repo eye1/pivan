@@ -29,14 +29,13 @@ def public(workspace, *arguments):
                           cwd=workspace, env=env, capture_output=True, text=True, timeout=30)
 
 
-def publish(tmp_path, route="command"):
+def publish(tmp_path):
     workspace, remote = init_repo_with_remote(tmp_path)
     (workspace / "AGENTS.md").write_text("# Disposable certification retirement fixture\n")
     git(workspace, "add", "AGENTS.md")
     git(workspace, "commit", "-m", "fixture identity")
     git(workspace, "push")
-    argv = ["create-task-stub"] if route == "command" else ["run", "agent/rh-create-task-stub.py"]
-    created = public(workspace, *argv, "epics/E9999-test-epic", "new-task", "--title", "New task", "--json")
+    created = public(workspace, "create-task-stub", "epics/E9999-test-epic", "new-task", "--title", "New task", "--json")
     assert created.returncode == 0, created.stdout + created.stderr
     publication = json.loads(created.stdout)
     task = Path(publication["task_dir"])
@@ -55,9 +54,8 @@ def publish(tmp_path, route="command"):
     return workspace, task
 
 
-@pytest.mark.parametrize("route", ["command", "compatibility-run"])
-def test_packaged_creation_requires_no_evidence_participant(tmp_path, route):
-    publish(tmp_path, route)
+def test_packaged_creation_requires_no_evidence_participant(tmp_path):
+    publish(tmp_path)
 
 
 @pytest.mark.parametrize("dispatcher,reports", [(False, "absent"), (True, "damaged")])
