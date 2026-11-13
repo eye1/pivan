@@ -32,3 +32,6 @@ release_note_required: true
 - T1743 — `pivan-harness run <runtime-path>` is retired; use the named commands. The finished checklist-progress migration tool and its runbook are removed.
   - Technical: `run` refuses without executing anything (exit 1) and is no longer listed or suggested. `rh-migrate-checklist-progress.py`, its tests and `docs/checklist-progress-migration.md` are deleted (T1037 migration already applied). Some low-value help-wording tests were removed; behavior tests remain.
   - Risk/Migration: scripts calling `run agent/...` must switch to the named command.
+- T1743 — `pivan-harness reserve-task-id` is retired; use `create-task-stub`, which reserves the ID and publishes a valid task in one step.
+  - Technical: the command refuses without reserving anything; the reservation script remains internal to `create-task-stub`.
+  - Risk/Migration: scripts that reserved IDs directly must use `create-task-stub`.

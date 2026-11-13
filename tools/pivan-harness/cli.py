@@ -41,7 +41,6 @@ COMMANDS = {
     "lock": "agent/rh-lock.py",
     "pi-session-friction-scan": "agent/rh-pi-session-friction-scan.py",
     "plan-checklist-lint": "agent/rh-plan-checklist-lint.py",
-    "reserve-task-id": "agent/rh-reserve-task-id.py",
     "sync-progress": "agent/rh-sync-progress.py",
     "task-content": "agent/rh-task-content.py",
     "workspace-publish": "agent/rh-workspace-publish.py",
@@ -68,7 +67,6 @@ COMMANDS = {
 HELP_GROUPS = (
     ("Task and epic lifecycle", (
         ("create-epic", "Create and publish a canonical epic."),
-        ("reserve-task-id", "Atomically reserve the next task ID in an epic."),
         ("create-task-stub", "Create and publish a minimal task packet."),
         ("lock", "Acquire or refresh a task lock."),
         ("task-ready", "Legacy creator handoff; --verify-only WORKSPACE inspects a target without starting it."),
@@ -130,11 +128,12 @@ BUILTIN_HELP = {
                "Lists problems with a suggested fix and exits 1 when any are found; --json prints\n"
                "the full machine-readable report with the same exit status."),
     "run": ("run", "Retired: use the named command (see pivan-harness --help)."),
+    "reserve-task-id": ("reserve-task-id", "Retired: use create-task-stub, which reserves the ID and publishes the task."),
     "app": ("app", "Machine-facing JSON interface; see docs/app-operations.md in the source repository."),
     "docs": ("docs", "Retired: reference schemas now live in the bundled rh-task skill directory."),
 }
 # Reachable for explanation, never offered as a typo fix.
-NOT_SUGGESTED = {"app", "docs", "run"}
+NOT_SUGGESTED = {"app", "docs", "run", "reserve-task-id"}
 # Named commands that work without a workspace; they still receive one when available.
 # `bootstrap` checks a fresh machine before the app has a selection: without one it
 # checks the clone it is run from (its own documented setup-time fallback).
@@ -464,6 +463,12 @@ def main(argv: list[str] | None = None) -> int:
     if command == "run":
         print(f"{CLI_NAME}: run is retired; nothing was executed. Use the named command "
               f"(see: {CLI_NAME} --help).", file=sys.stderr)
+        return 1
+    if command == "reserve-task-id":
+        # The reservation logic stays internal to create-task-stub; a bare reserved
+        # folder outside that flow is never a valid task.
+        print(f"{CLI_NAME}: reserve-task-id is retired; nothing was reserved. Use "
+              f"{CLI_NAME} create-task-stub, which reserves the ID and publishes the task.", file=sys.stderr)
         return 1
     relative = COMMANDS.get(command, "")
     if not relative:

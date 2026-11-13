@@ -1028,6 +1028,17 @@ def test_shell_dispatch_pins_selected_python_under_hostile_path(tmp_path: Path, 
     assert not marker.exists()
 
 
+@pytest.mark.parametrize("args", [[], ["epics/E9999-test-epic", "slug"], ["--help"]])
+def test_reserve_task_id_is_retired_and_reserves_nothing(tmp_path: Path, args):
+    ws = workspace(tmp_path / "workspace")
+    (ws / "epics/E9999-test-epic").mkdir()
+    before = sorted(ws.rglob("*"))
+    result = run("--workspace", str(ws), "reserve-task-id", *args, cwd=ws)
+    assert result.returncode == 1 and not result.stdout
+    assert "create-task-stub" in result.stderr
+    assert sorted(ws.rglob("*")) == before
+
+
 @pytest.mark.parametrize("args", [[], ["../cli.py"], ["agent/rh-checklist.py", "verify", "x.md"]])
 def test_run_is_retired_and_executes_nothing(tmp_path: Path, args):
     ws = workspace(tmp_path / "workspace")
