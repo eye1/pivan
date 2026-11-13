@@ -10,15 +10,28 @@ export function piModelValue(model: DefaultPiModel) {
   return `${model.provider}\u0000${model.id}`;
 }
 
+function isSubscriptionRoute(model: AvailableModel): boolean {
+  return model.provider === "claude-code" || model.provider === "openai-codex";
+}
+
+export function piModelsSubscriptionFirst(models: AvailableModel[]): AvailableModel[] {
+  const subscription: AvailableModel[] = [];
+  const other: AvailableModel[] = [];
+  for (const model of models) {
+    (isSubscriptionRoute(model) ? subscription : other).push(model);
+  }
+  return [...subscription, ...other];
+}
+
 export function piModelGroup(model: AvailableModel): string {
-  if (model.provider === "claude-code") return "Subscription";
+  if (isSubscriptionRoute(model)) return "Subscription";
   if (model.authMethod === "oauth") return "OAuth · billing depends on provider";
   if (model.authMethod === "api-key") return "API key / other credentials";
   return "Other credentials · authentication unknown";
 }
 
 export function piModelRouteLabel(model: AvailableModel): string {
-  if (model.provider === "claude-code") return "Claude Code · Experimental";
+  if (model.provider === "claude-code") return "Claude Code";
   const provider = model.provider === "anthropic" ? "Anthropic · Direct" : model.provider;
   const method =
     model.authMethod === "oauth"

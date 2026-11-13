@@ -6,6 +6,7 @@ import {
   piModelFilterMatch,
   piModelGroup,
   piModelRouteLabel,
+  piModelsSubscriptionFirst,
   piModelValue,
 } from "../../../shared/piModel";
 
@@ -36,7 +37,7 @@ export function ModelPickerModal({
   return (
     <SelectPickerModal
       title={title}
-      items={models}
+      items={piModelsSubscriptionFirst(models)}
       filterPlaceholder="Filter models..."
       getItemKey={(item) => piModelValue(item as AvailableModel)}
       getGroup={(item) => piModelGroup(item as AvailableModel)}

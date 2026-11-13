@@ -1,5 +1,5 @@
 import { createRef } from "react";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { ModelPickerModal } from "../features/session-interaction/ui/PiModelPickerModal";
 import {
@@ -83,9 +83,14 @@ it("groups known routes truthfully, retaining technical identity and unknown aut
       onClose={vi.fn()}
     />,
   );
-  expect(screen.getByRole("group", { name: "Subscription" })).toHaveTextContent(
-    "Claude Code · Experimental",
-  );
+  expect(screen.getByRole("group", { name: "Subscription" })).toHaveTextContent("Claude Code");
+  expect(screen.queryByText(/Experimental/)).not.toBeInTheDocument();
+  expect(screen.getAllByRole("group").map((group) => group.getAttribute("aria-label"))).toEqual([
+    "Subscription",
+    "OAuth · billing depends on provider",
+    "Other credentials · authentication unknown",
+    "API key / other credentials",
+  ]);
   expect(screen.getByRole("group", { name: /OAuth/ })).toHaveTextContent(
     "Anthropic · Direct · OAuth",
   );
@@ -101,6 +106,89 @@ it("groups known routes truthfully, retaining technical identity and unknown aut
   });
   expect(screen.getAllByRole("option")).toHaveLength(1);
 });
+it("stably puts both subscription routes first without mutating inputs or guessing authentication", () => {
+  const unknown = { provider: "custom", id: "same", authMethod: "subscription" as const };
+  const codex = { provider: "openai-codex", id: "same", authMethod: "oauth" as const };
+  const legacyCodex = { provider: "openai-codex", id: "legacy" };
+  const key = { provider: "key", id: "configured", authMethod: "api-key" as const };
+  const models = [unknown, direct, codex, key, subscription, legacyCodex];
+  const original = [...models];
+  Object.freeze(models);
+  const selected = vi.fn();
+  render(<ModelPickerModal models={models} onClose={vi.fn()} onSelectModel={selected} />);
+  expect(models).toEqual(original);
+  expect(screen.getAllByRole("group").map((group) => group.getAttribute("aria-label"))).toEqual([
+    "Subscription",
+    "Other credentials · authentication unknown",
+    "OAuth · billing depends on provider",
+    "API key / other credentials",
+  ]);
+  const options = within(screen.getByRole("group", { name: "Subscription" })).getAllByRole(
+    "option",
+  );
+  expect(options.map((option) => option.textContent)).toEqual([
+    "openai-codex · OAuthopenai-codex/same",
+    "Claude Codeclaude-code/claude-same",
+    "openai-codex · Authentication unknownopenai-codex/legacy",
+  ]);
+  expect(
+    screen
+      .getAllByRole("option")
+      .slice(3)
+      .map((option) => option.textContent),
+  ).toEqual([
+    "custom · Authentication unknowncustom/same",
+    "Anthropic · Direct · OAuthanthropic/claude-same",
+    "key · API keykey/configured",
+  ]);
+  fireEvent.click(options[0]);
+  expect(selected.mock.calls[0][0]).toBe(codex);
+});
+
+it("keeps the focused non-subscription identity when subscriptions arrive late or refresh order changes", () => {
+  const codex = { provider: "openai-codex", id: "claude-same" };
+  const selected = vi.fn();
+  const props = { onClose: vi.fn(), onSelectModel: selected };
+  const { rerender } = render(<ModelPickerModal {...props} models={[direct]} loading />);
+  const input = screen.getByPlaceholderText("Filter models...");
+  fireEvent.change(input, { target: { value: "same" } });
+  fireEvent.keyDown(input, { key: "ArrowDown" });
+  rerender(<ModelPickerModal {...props} models={[direct, codex, subscription]} />);
+  expect(input).toHaveValue("same");
+  const focused = screen.getByRole("option", { name: /anthropic\/claude-same/ });
+  expect(focused).toHaveFocus();
+  expect(focused).toHaveAttribute("aria-selected", "true");
+  expect(screen.getAllByRole("option")[0]).toHaveTextContent("openai-codex/claude-same");
+  rerender(<ModelPickerModal {...props} models={[subscription, direct, codex]} cached />);
+  expect(focused).toHaveFocus();
+  expect(screen.getAllByRole("option")[0]).toHaveTextContent("claude-code/claude-same");
+  fireEvent.keyDown(screen.getByRole("listbox"), { key: "Enter" });
+  expect(selected.mock.calls[0][0]).toBe(direct);
+});
+
+it("filters away empty subscription groups and handles only-subscription and empty catalogs", () => {
+  const codex = { provider: "openai-codex", id: "gpt" };
+  const props = { onClose: vi.fn() };
+  const { rerender } = render(<ModelPickerModal {...props} models={[direct, codex]} />);
+  const input = screen.getByPlaceholderText("Filter models...");
+  fireEvent.change(input, { target: { value: "anthropic/" } });
+  expect(screen.queryByRole("group", { name: "Subscription" })).not.toBeInTheDocument();
+  expect(screen.getAllByRole("option")).toHaveLength(1);
+  fireEvent.change(input, { target: { value: "openai-codex/gpt" } });
+  expect(screen.getAllByRole("group")).toHaveLength(1);
+  expect(screen.getByRole("group", { name: "Subscription" })).toHaveTextContent("openai-codex/gpt");
+  fireEvent.change(input, { target: { value: "no-such-model" } });
+  expect(screen.queryByRole("group")).not.toBeInTheDocument();
+  expect(screen.getByRole("status")).toHaveTextContent('No matches for "no-such-model"');
+  fireEvent.change(input, { target: { value: "" } });
+  rerender(<ModelPickerModal {...props} models={[codex]} />);
+  expect(screen.getAllByRole("group")).toHaveLength(1);
+  expect(screen.getByRole("option")).toHaveTextContent("openai-codex/gpt");
+  rerender(<ModelPickerModal {...props} models={[]} />);
+  expect(screen.queryByRole("group")).not.toBeInTheDocument();
+  expect(screen.getByRole("status")).toHaveTextContent("No verified model choices available.");
+});
+
 it("preserves highlighted identity, filter and focus across incremental grouped insertion", async () => {
   const selected = vi.fn();
   const props = { onClose: vi.fn(), onSelectModel: selected };
