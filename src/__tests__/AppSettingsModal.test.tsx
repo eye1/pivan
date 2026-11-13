@@ -208,7 +208,7 @@ describe("AppSettingsModal", () => {
         "Workspace",
         "Workspace Git",
         "Scheduled cleanup expiration",
-        "Claude Code · Experimental",
+        "Claude Code",
         "AI sessions",
         "Kanban",
         "Pi configuration",

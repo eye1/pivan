@@ -17,7 +17,7 @@ export function ClaudeCodeSubscriptionSection() {
       aria-labelledby="claude-code-title"
     >
       <h3 id="claude-code-title" className="app-settings-section-title">
-        Claude Code · Experimental
+        Claude Code
       </h3>
       <label className="app-setting-row">
         <span className="app-setting-copy">
@@ -77,10 +77,12 @@ export function ClaudeCodeSubscriptionSection() {
         </p>
       )}
       <p className="app-setting-description">
-        Experimental: quota and billing rules can change; access is not guaranteed or unlimited.
-        Enabled model discovery can contact Claude Code catalog/feature-flag services and send usage
-        telemetry. Inherited privacy opt-outs are preserved. Pi owns conversations, tools and
-        approvals.
+        Pi routes subscription requests through the separately installed official Claude Code CLI,
+        not the direct provider route. Install and sign in to the CLI separately. Upstream access
+        and billing rules can change, and this integration may stop working; access is not
+        unlimited. Enabled model discovery can contact Claude Code catalog/feature-flag services and
+        send usage telemetry. Inherited privacy opt-outs are preserved. Pi owns conversations, tools
+        and approvals.
       </p>
       <details>
         <summary>Warning and integration details</summary>
