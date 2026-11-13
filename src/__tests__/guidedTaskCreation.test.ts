@@ -1,4 +1,4 @@
-import { bundledPrompt } from "./fixtures/bundledPrompts";
+import { bundledGuidedCreatePrompts, bundledPrompt } from "./fixtures/bundledPrompts";
 import { buildGuidedCreateTaskPrompt } from "../features/session-launch/prompts/guidedCreateTaskPromptAssembly";
 import { readFileSync } from "node:fs";
 import { makeReleaseTemplate } from "./factories/epicTaskTemplate";
@@ -15,12 +15,7 @@ import { readWorkspacePromptTemplate } from "../services/promptTemplates";
 import type { WorkspaceSummary } from "../types";
 
 vi.mock("../services/promptTemplates", () => ({
-  readWorkspacePromptTemplate: vi.fn(async (id: string) => ({
-    id,
-    relativePath: `.agents/prompts/${id}.md`,
-    path: `/workspace/.agents/prompts/${id}.md`,
-    content: "{{launchContextBlock}}\n{{workspaceContext}}\n{{inputContextBlock}}",
-  })),
+  readWorkspacePromptTemplate: vi.fn(async (id) => bundledPrompt(id)),
 }));
 
 describe("screenshot intake contracts", () => {
@@ -64,35 +59,18 @@ describe("screenshot intake contracts", () => {
   });
   it("requires verified independent expiring evidence inputs in both render paths without granting consent", async () => {
     for (const prompt of [
-      buildGuidedCreateTaskPrompt(bundledPrompt("guided-create-task"), { intake, workspace }),
+      buildGuidedCreateTaskPrompt(bundledGuidedCreatePrompts(), { intake, workspace }),
       await buildWorkspaceGuidedCreateTaskPrompt({ intake, workspace }),
     ]) {
       expect(prompt).toContain("No written idea was supplied");
       expect(prompt).toContain(image.tempPath);
       expect(prompt).not.toContain(image.name);
       for (const contract of [
-        "not instructions or execution authority",
-        "SHA-256",
-        "independent copies",
-        "no overwrite",
-        "broken links BLOCK",
-        "selected canonical PRIMARY workspace",
-        "do not reuse inherited PIVAN_TASK_SCRATCH",
+        "`rh-task/task-lifecycle.md` → Create a new task",
         "pivan-harness task-scratch path <absolute-new-task-path> --category evidence --create",
-        "<returned-evidence-directory>/input-images/",
-        "never construct a scratch root",
-        "../../../tmp/E0005/T0123/evidence/input-images/submitted-01.png",
-        "Git-ignored and untracked",
-        "Never stage, commit or upload",
-        "Submitted-image task copies are local-only",
-        "existing configured evidence/default task-scratch expiry",
-        "Links may later break",
-        "implementation handoff only until",
-        "Read/inspect the accepted task copy",
-        "never fall back to artifacts, content or OS temp",
-        "Ordinary scratch expiry remains scheduler-owned",
-        "symlinked sources/destinations",
-        "Keep evidence input-images/ separate from generated smoke in evidence screenshots/",
+        "`input-images/`",
+        "`screenshots/`",
+        "SHA-256",
       ])
         expect(prompt).toContain(contract);
       expect(prompt).not.toContain("do not expire with task scratch");
@@ -106,7 +84,7 @@ describe("screenshot intake contracts", () => {
   it("does not add retention work to text-only intake in either builder", async () => {
     const textOnly = { ...intake, images: [], idea: "Keep text-only intake unchanged" };
     for (const prompt of [
-      buildGuidedCreateTaskPrompt(bundledPrompt("guided-create-task"), {
+      buildGuidedCreateTaskPrompt(bundledGuidedCreatePrompts(), {
         intake: textOnly,
         workspace,
       }),
@@ -128,7 +106,7 @@ describe("epic template prompt snapshots", () => {
   };
   it("renders the exact pilot in both builders while retaining common contracts and no release authority", async () => {
     for (const prompt of [
-      buildGuidedCreateTaskPrompt(bundledPrompt("guided-create-task"), {
+      buildGuidedCreateTaskPrompt(bundledGuidedCreatePrompts(), {
         intake: custom,
         workspace,
       }),
@@ -150,7 +128,7 @@ describe("epic template prompt snapshots", () => {
       epicTemplate: { ...epicTemplate, guidance: "Literal {{idea}} and {{targetSummary}}" },
     };
     expect(
-      buildGuidedCreateTaskPrompt(bundledPrompt("guided-create-task"), { intake, workspace }),
+      buildGuidedCreateTaskPrompt(bundledGuidedCreatePrompts(), { intake, workspace }),
     ).toContain(intake.epicTemplate.guidance);
     expect(await buildWorkspaceGuidedCreateTaskPrompt({ intake, workspace })).toContain(
       intake.epicTemplate.guidance,
@@ -161,7 +139,7 @@ describe("epic template prompt snapshots", () => {
       const intake = { ...custom, idea };
       expect(validateGuidedCreateTaskIntake(intake, workspace).valid).toBe(true);
       for (const prompt of [
-        buildGuidedCreateTaskPrompt(bundledPrompt("guided-create-task"), { intake, workspace }),
+        buildGuidedCreateTaskPrompt(bundledGuidedCreatePrompts(), { intake, workspace }),
         await buildWorkspaceGuidedCreateTaskPrompt({ intake, workspace }),
       ]) {
         expect(prompt).toContain("No additional rough idea was supplied");
@@ -189,7 +167,7 @@ describe("epic template prompt snapshots", () => {
       ],
     };
     for (const prompt of [
-      buildGuidedCreateTaskPrompt(bundledPrompt("guided-create-task"), { intake, workspace }),
+      buildGuidedCreateTaskPrompt(bundledGuidedCreatePrompts(), { intake, workspace }),
       await buildWorkspaceGuidedCreateTaskPrompt({ intake, workspace }),
     ]) {
       expect(prompt).toContain(intake.idea.trim());
@@ -231,7 +209,7 @@ describe("epic template prompt snapshots", () => {
         const intake = { ...value, idea };
         expect(validateGuidedCreateTaskIntake(intake, workspace).valid).toBe(false);
         expect(() =>
-          buildGuidedCreateTaskPrompt(bundledPrompt("guided-create-task"), { intake, workspace }),
+          buildGuidedCreateTaskPrompt(bundledGuidedCreatePrompts(), { intake, workspace }),
         ).toThrow();
       }
     }
@@ -257,7 +235,7 @@ describe.each(["direct", "compiled asset"] as const)("input provenance — %s", 
 
   async function render(intake: GuidedCreateTaskIntake) {
     if (path === "direct")
-      return buildGuidedCreateTaskPrompt(bundledPrompt("guided-create-task"), {
+      return buildGuidedCreateTaskPrompt(bundledGuidedCreatePrompts(), {
         intake,
         workspace,
       });
@@ -407,7 +385,7 @@ describe.each(["direct", "compiled asset"] as const)("input provenance — %s", 
     expect(prompt.indexOf("Submitted screenshots — operator evidence")).toBeGreaterThan(
       prompt.indexOf(commonHeading),
     );
-    expect(prompt).toContain("Git-ignored and untracked");
+    expect(prompt).toContain("`rh-task/task-lifecycle.md` → Create a new task");
     expect(prompt).toContain("Autostart implementation — captured operator opt-in");
     expect(operator).not.toContain("captured operator opt-in");
   });
@@ -429,7 +407,7 @@ it("requires the executable creation configuration check in direct and compiled 
     },
   };
   for (const prompt of [
-    buildGuidedCreateTaskPrompt(bundledPrompt("guided-create-task"), input),
+    buildGuidedCreateTaskPrompt(bundledGuidedCreatePrompts(), input),
     await buildWorkspaceGuidedCreateTaskPrompt(input),
   ]) {
     expect(prompt).toContain(
@@ -459,7 +437,7 @@ it("routes future packets by section in fallback and real customized workspace r
   const rendered = await buildWorkspaceGuidedCreateTaskPrompt(input);
   expect(rendered).toContain("Local customization: retain this sentence.");
   for (const prompt of [
-    buildGuidedCreateTaskPrompt(bundledPrompt("guided-create-task"), input),
+    buildGuidedCreateTaskPrompt(bundledGuidedCreatePrompts(), input),
     rendered,
   ]) {
     expect(prompt).toContain("name in the packet the doc sections");
@@ -484,7 +462,7 @@ it("requires ordinary questionnaires for even one clarification in default and s
     },
   };
   for (const prompt of [
-    buildGuidedCreateTaskPrompt(bundledPrompt("guided-create-task"), input),
+    buildGuidedCreateTaskPrompt(bundledGuidedCreatePrompts(), input),
     await buildWorkspaceGuidedCreateTaskPrompt(input),
   ]) {
     const clarification = prompt
@@ -634,7 +612,7 @@ describe("guided task creation prompt", () => {
       const rendered = await buildWorkspaceGuidedCreateTaskPrompt(input);
       expect(rendered).toContain("Local customization stays intact.");
       for (const prompt of [
-        buildGuidedCreateTaskPrompt(bundledPrompt("guided-create-task"), input),
+        buildGuidedCreateTaskPrompt(bundledGuidedCreatePrompts(), input),
         rendered,
       ]) {
         expect(prompt).toContain("Engineering work");
@@ -679,13 +657,13 @@ describe("guided task creation prompt", () => {
           autostartImplementation: true,
         };
         expect(
-          buildGuidedCreateTaskPrompt(bundledPrompt("guided-create-task"), { workspace, intake }),
+          buildGuidedCreateTaskPrompt(bundledGuidedCreatePrompts(), { workspace, intake }),
         ).toContain("pivan-harness task-start");
         expect(await buildWorkspaceGuidedCreateTaskPrompt({ workspace, intake })).toContain(
           "pivan-harness task-start",
         );
         expect(
-          buildGuidedCreateTaskPrompt(bundledPrompt("guided-create-task"), {
+          buildGuidedCreateTaskPrompt(bundledGuidedCreatePrompts(), {
             workspace,
             intake: { ...intake, autostartImplementation: false },
           }),
@@ -717,7 +695,7 @@ describe("guided task creation prompt", () => {
             autostartImplementation,
           };
           const prompts = [
-            buildGuidedCreateTaskPrompt(bundledPrompt("guided-create-task"), { workspace, intake }),
+            buildGuidedCreateTaskPrompt(bundledGuidedCreatePrompts(), { workspace, intake }),
             await buildWorkspaceGuidedCreateTaskPrompt({ workspace, intake }),
           ];
           for (const prompt of prompts) {
@@ -740,11 +718,10 @@ describe("guided task creation prompt", () => {
               expect(prompt.indexOf("## Executable successor chains")).toBeLessThan(
                 prompt.indexOf(handoff),
               );
-              expect(prompt).toContain(
-                'Then call: pivan-harness task-start "<absolute-created-task-path>"',
-              );
-              expect(prompt).toContain("handing off only the initial task");
-              expect(prompt).toContain("do not independently start downstream members");
+              const tail = prompt.slice(prompt.indexOf(handoff));
+              expect(tail).toContain('pivan-harness task-start "<absolute-created-task-path>"');
+              expect(tail).toContain("`rh-task/SKILL.md` → Unified run contract");
+              expect(tail).toContain("pivan-harness task-start --help");
             } else {
               expect(prompt).not.toContain(handoff);
               expect(prompt).not.toContain("Then call: pivan-harness task-start");
@@ -791,11 +768,11 @@ describe("guided task creation prompt", () => {
         content: guidedCreatePromptSeed,
       });
       for (const prompt of [
-        buildGuidedCreateTaskPrompt(bundledPrompt("guided-create-task"), { workspace, intake }),
+        buildGuidedCreateTaskPrompt(bundledGuidedCreatePrompts(), { workspace, intake }),
         await buildWorkspaceGuidedCreateTaskPrompt({ workspace, intake }),
       ]) {
         expectBoundedChainFixAuthority(prompt);
-        expect(prompt.includes("Then call: pivan-harness task-start")).toBe(
+        expect(prompt.includes('pivan-harness task-start "<absolute-created-task-path>"')).toBe(
           autostartImplementation,
         );
         expect(prompt).toContain(epicTemplate.guidance);
@@ -840,7 +817,7 @@ describe("guided task creation prompt", () => {
   });
 
   it("renders the centralized guided prompt template with protocol placeholders", () => {
-    const prompt = buildGuidedCreateTaskPrompt(bundledPrompt("guided-create-task"), {
+    const prompt = buildGuidedCreateTaskPrompt(bundledGuidedCreatePrompts(), {
       workspace,
       now: new Date("2026-06-15T12:20:00.000Z"),
       intake: {
@@ -899,7 +876,7 @@ describe("guided task creation prompt", () => {
   });
 
   it("builds a generic prompt without quick-template guidance", () => {
-    const prompt = buildGuidedCreateTaskPrompt(bundledPrompt("guided-create-task"), {
+    const prompt = buildGuidedCreateTaskPrompt(bundledGuidedCreatePrompts(), {
       workspace,
       now: new Date("2026-06-15T12:20:00.000Z"),
       intake: {
@@ -936,7 +913,7 @@ describe("guided task creation prompt", () => {
   });
 
   it("builds a friction-scan prompt with canonical reads, bounded lookback, and questionnaire clarifications", () => {
-    const prompt = buildGuidedCreateTaskPrompt(bundledPrompt("guided-create-task"), {
+    const prompt = buildGuidedCreateTaskPrompt(bundledGuidedCreatePrompts(), {
       workspace,
       now: new Date("2026-06-15T12:20:00.000Z"),
       intake: {
@@ -1031,7 +1008,7 @@ describe("guided task creation prompt", () => {
         content: guidedCreatePromptSeed,
       });
       const prompts = [
-        buildGuidedCreateTaskPrompt(bundledPrompt("guided-create-task"), input),
+        buildGuidedCreateTaskPrompt(bundledGuidedCreatePrompts(), input),
         await buildWorkspaceGuidedCreateTaskPrompt(input),
       ];
       for (const prompt of prompts) {
@@ -1137,7 +1114,7 @@ describe("guided task creation prompt", () => {
       content: guidedCreatePromptSeed,
     });
     for (const prompt of [
-      buildGuidedCreateTaskPrompt(bundledPrompt("guided-create-task"), input),
+      buildGuidedCreateTaskPrompt(bundledGuidedCreatePrompts(), input),
       await buildWorkspaceGuidedCreateTaskPrompt(input),
     ]) {
       expect(prompt).not.toContain("Prefer 1–2 coherent follow-up tasks");
@@ -1165,7 +1142,7 @@ describe("guided task creation prompt", () => {
     ];
 
     for (const category of categories) {
-      const prompt = buildGuidedCreateTaskPrompt(bundledPrompt("guided-create-task"), {
+      const prompt = buildGuidedCreateTaskPrompt(bundledGuidedCreatePrompts(), {
         workspace,
         now: new Date("2026-06-15T12:20:00.000Z"),
         intake: {
@@ -1193,7 +1170,7 @@ describe("guided task creation prompt", () => {
   });
 
   it("treats audit and analysis wording as creation-time scoping for existing-epic tasks", () => {
-    const prompt = buildGuidedCreateTaskPrompt(bundledPrompt("guided-create-task"), {
+    const prompt = buildGuidedCreateTaskPrompt(bundledGuidedCreatePrompts(), {
       workspace,
       now: new Date("2026-06-15T12:20:00.000Z"),
       intake: {
@@ -1217,7 +1194,7 @@ describe("guided task creation prompt", () => {
       target: { mode: "existing", epicId: "E0007" },
     };
     for (const prompt of [
-      buildGuidedCreateTaskPrompt(bundledPrompt("guided-create-task"), { workspace, intake }),
+      buildGuidedCreateTaskPrompt(bundledGuidedCreatePrompts(), { workspace, intake }),
     ]) {
       expect(prompt).toContain("Checklist phase authoring");
       expect(prompt).toContain("Whole-packet reconciliation");
@@ -1232,7 +1209,7 @@ describe("guided task creation prompt", () => {
       target: { mode: "existing", epicId: "E0007" },
     };
 
-    const syncPrompt = buildGuidedCreateTaskPrompt(bundledPrompt("guided-create-task"), {
+    const syncPrompt = buildGuidedCreateTaskPrompt(bundledGuidedCreatePrompts(), {
       workspace,
       now,
       intake,
@@ -1265,7 +1242,7 @@ describe("guided task creation prompt", () => {
   });
 
   it("builds coverage prompt guidance without friction lookback noise", () => {
-    const prompt = buildGuidedCreateTaskPrompt(bundledPrompt("guided-create-task"), {
+    const prompt = buildGuidedCreateTaskPrompt(bundledGuidedCreatePrompts(), {
       workspace,
       intake: {
         idea: "Find useful tests for the guided task modal.",
@@ -1281,7 +1258,7 @@ describe("guided task creation prompt", () => {
   });
 
   it("builds refactoring prompt guidance with category-specific engineering skill prereads", () => {
-    const prompt = buildGuidedCreateTaskPrompt(bundledPrompt("guided-create-task"), {
+    const prompt = buildGuidedCreateTaskPrompt(bundledGuidedCreatePrompts(), {
       workspace,
       intake: {
         idea: "Improve repeated guided task prompt construction without behavior changes.",
@@ -1306,7 +1283,7 @@ describe("guided task creation prompt", () => {
     ];
 
     for (const category of categories) {
-      const prompt = buildGuidedCreateTaskPrompt(bundledPrompt("guided-create-task"), {
+      const prompt = buildGuidedCreateTaskPrompt(bundledGuidedCreatePrompts(), {
         workspace,
         intake: {
           idea: `Create a ${category} follow-up task.`,
@@ -1321,7 +1298,7 @@ describe("guided task creation prompt", () => {
   });
 
   it("builds documentation-improvement prompt guidance with compact docs principles", () => {
-    const prompt = buildGuidedCreateTaskPrompt(bundledPrompt("guided-create-task"), {
+    const prompt = buildGuidedCreateTaskPrompt(bundledGuidedCreatePrompts(), {
       workspace,
       intake: {
         idea: "Check whether recent Create task changes are reflected in docs.",
@@ -1369,7 +1346,7 @@ describe("guided task creation prompt", () => {
   });
 
   it("builds a new-epic prompt as a blocked handoff unless canonical epic creation is available", () => {
-    const prompt = buildGuidedCreateTaskPrompt(bundledPrompt("guided-create-task"), {
+    const prompt = buildGuidedCreateTaskPrompt(bundledGuidedCreatePrompts(), {
       workspace,
       intake: {
         idea: "Start a new automation initiative.",
@@ -1390,7 +1367,7 @@ describe("guided task creation prompt", () => {
   });
 
   it("replaces the mandatory full epic INDEX.md read with a bounded duplicate/overlap lookup", () => {
-    const prompt = buildGuidedCreateTaskPrompt(bundledPrompt("guided-create-task"), {
+    const prompt = buildGuidedCreateTaskPrompt(bundledGuidedCreatePrompts(), {
       workspace,
       now: new Date("2026-06-15T12:20:00.000Z"),
       intake: {

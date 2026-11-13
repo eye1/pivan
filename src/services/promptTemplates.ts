@@ -2,6 +2,8 @@ import { invoke } from "@tauri-apps/api/core";
 
 export type PromptTemplateId =
   | "guided-create-task"
+  | "guided-create-image-retention"
+  | "guided-create-autostart-handoff"
   | "epic-assistant"
   | "harness-sync-repair"
   | "local-harness-check-repair"

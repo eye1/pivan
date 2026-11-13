@@ -1,4 +1,4 @@
-import { bundledPrompt } from "./fixtures/bundledPrompts";
+import { bundledGuidedCreatePrompts } from "./fixtures/bundledPrompts";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
@@ -107,8 +107,11 @@ for (const path of ["direct", "compiled asset"] as const) {
     function render(intake: GuidedCreateTaskIntake) {
       const input = { intake, workspace, now };
       return path === "direct"
-        ? buildGuidedCreateTaskPrompt(bundledPrompt("guided-create-task"), input)
-        : prepareWorkspaceGuidedCreateTaskPrompt(input)(asset);
+        ? buildGuidedCreateTaskPrompt(bundledGuidedCreatePrompts(), input)
+        : prepareWorkspaceGuidedCreateTaskPrompt(input)({
+            ...bundledGuidedCreatePrompts(),
+            task: asset,
+          });
     }
 
     it.each([{ mode: "new" as const }, { mode: "existing" as const, epicId: "E0007" }])(
@@ -136,8 +139,11 @@ for (const path of ["direct", "compiled asset"] as const) {
           };
           const prompt =
             path === "direct"
-              ? buildGuidedCreateTaskPrompt(bundledPrompt("guided-create-task"), input)
-              : prepareWorkspaceGuidedCreateTaskPrompt(input)(asset);
+              ? buildGuidedCreateTaskPrompt(bundledGuidedCreatePrompts(), input)
+              : prepareWorkspaceGuidedCreateTaskPrompt(input)({
+                  ...bundledGuidedCreatePrompts(),
+                  task: asset,
+                });
           const prereads = sections(prompt).find(({ title }) => title === "Before drafting")!;
           expect(prereads.body).toContain("`smoke-testing`");
           expect(prereads.body).toContain("`rh-epic` → Create a new epic");
@@ -240,7 +246,7 @@ for (const path of ["direct", "compiled asset"] as const) {
           "Attachment inspection and retention requirements",
         );
         expect(parts[manifestAt + 1].body).toContain(
-          "Missing sources, failed copies, mismatched bytes or broken links BLOCK",
+          "`rh-task/task-lifecycle.md` → Create a new task",
         );
         expect(prompt).not.toContain(image.name);
         const operator = parts.find(({ title }) => title.startsWith("Operator additions"))!;
@@ -251,8 +257,8 @@ for (const path of ["direct", "compiled asset"] as const) {
         const handoff = parts.find(({ title }) => title.startsWith("Autostart implementation"));
         if (autostartImplementation) {
           expect(parts.indexOf(handoff!)).toBeGreaterThan(manifestAt + 1);
-          expect(handoff!.body).toContain("stop writing that ticket, including later sweeps");
-          expect(handoff!.body).toContain("Submitted/claimed/unknown is NOT started");
+          expect(handoff!.body).toContain("pivan-harness task-start --help");
+          expect(handoff!.body).toContain("`rh-task/SKILL.md` → Unified run contract");
         } else expect(handoff).toBeUndefined();
       },
     );
@@ -280,8 +286,11 @@ for (const path of ["direct", "compiled asset"] as const) {
       const input = { intake, workspace: epicWorkspace, now };
       const prompt =
         path === "direct"
-          ? buildGuidedCreateTaskPrompt(bundledPrompt("guided-create-task"), input)
-          : prepareWorkspaceGuidedCreateTaskPrompt(input)(asset);
+          ? buildGuidedCreateTaskPrompt(bundledGuidedCreatePrompts(), input)
+          : prepareWorkspaceGuidedCreateTaskPrompt(input)({
+              ...bundledGuidedCreatePrompts(),
+              task: asset,
+            });
       const parts = sections(prompt);
       expectRoutesResolve(prompt);
       const template = parts.find(({ title }) => title.startsWith("Selected task template"))!;
@@ -342,9 +351,15 @@ it("fails closed for missing or unknown compiled layout keys", () => {
     intake: { idea: "Bounded follow-up", category: "general", target: { mode: "new" } },
   });
   expect(() =>
-    render({ ...asset, content: asset.content.replace("{{launchContextBlock}}", "") }),
+    render({
+      ...bundledGuidedCreatePrompts(),
+      task: { ...asset, content: asset.content.replace("{{launchContextBlock}}", "") },
+    }),
   ).toThrow("required placeholder");
-  expect(() => render({ ...asset, content: `${asset.content}\n{{unknown}}` })).toThrow(
-    "unknown placeholder",
-  );
+  expect(() =>
+    render({
+      ...bundledGuidedCreatePrompts(),
+      task: { ...asset, content: `${asset.content}\n{{unknown}}` },
+    }),
+  ).toThrow("unknown placeholder");
 });

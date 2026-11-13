@@ -177,6 +177,10 @@ pub struct WorkspacePromptTemplate {
 pub fn prompt_relative_path(id: &str) -> Option<&'static str> {
     match id {
         "guided-create-task" => Some("harness-prompts/guided-create-task.md"),
+        "guided-create-image-retention" => Some("harness-prompts/guided-create-image-retention.md"),
+        "guided-create-autostart-handoff" => {
+            Some("harness-prompts/guided-create-autostart-handoff.md")
+        }
         "epic-assistant" => Some("harness-prompts/epic-assistant.md"),
         "harness-sync-repair" => Some("harness-prompts/harness-sync-repair.md"),
         "local-harness-check-repair" => Some("harness-prompts/local-harness-check-repair.md"),
