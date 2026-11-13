@@ -19,7 +19,7 @@ HEAD = "a" * 40
 def fixture(paths):
     outputs = classify_paths(paths).as_github_outputs()
     needs = {"classify-changes": {"result": "success", "outputs": outputs}}
-    jobs = [{"name": "Classify changed paths", "status": "completed", "conclusion": "success"}]
+    jobs = [{"name": "Change scope / Repository checks", "status": "completed", "conclusion": "success"}]
     for dependency, (flag, names) in ci.DEPENDENCIES.items():
         result = "success" if outputs[flag] == "true" else "skipped"
         needs[dependency] = {"result": result, "outputs": {}}
@@ -67,6 +67,20 @@ class RequiredCiTests(unittest.TestCase):
                         job["conclusion"] = fault
                     with self.assertRaises(ci.InvalidVerdict):
                         evaluate(original_needs, jobs)
+
+    def test_consolidated_contract_has_exact_concrete_members(self):
+        self.assertEqual(ci.DEPENDENCIES['node-checks'][1], (
+            'Node checks / Build / Knip', 'Frontend Tests (Vitest 1/3)',
+            'Frontend Tests (Vitest 2/3)', 'Frontend Tests (Vitest 3/3)'))
+        self.assertEqual(ci.DEPENDENCIES['rust-checks'][1], ('Rust checks', 'Rust Tests'))
+        needs, jobs = fixture(['.github/workflows/ci.yaml'])
+        jobs = [job for job in jobs if job['name'] not in {'Rust checks', 'Node checks / Build / Knip'}]
+        for index, name in enumerate(('Rust Format / Backend Guardrails', 'Rust Clippy', 'Rust Build',
+                                      'Lint / Format / TS Build', 'Dead Code Check (knip)'), 100):
+            jobs.append(dict(name=name, status='completed', conclusion='success', id=index,
+                             run_id=42, run_attempt=2, head_sha=HEAD))
+        with self.assertRaisesRegex(ci.InvalidVerdict, 'missing or ambiguous applicable job'):
+            evaluate(needs, jobs)
 
     def test_old_two_shard_success_cannot_replace_current_frontend_members(self):
         needs, jobs = fixture(["src/App.tsx"])
@@ -159,7 +173,8 @@ def response(req, timeout):
 request.urlopen = response
 runpy.run_path(os.environ["SCRIPT"], run_name="__main__")
 '''
-        for scenario in ("success", "failed-member", "missing-member", "old-attempt", "bad-output", "truncated", "provider-error"):
+        for scenario in ("success", "failed-member", "missing-member", "failed-repository", "cancelled-repository",
+                         "old-attempt", "bad-output", "truncated", "provider-error"):
             needs, jobs = fixture([".github/workflows/ci.yaml"])
             payload = {"total_count": len(jobs), "jobs": jobs}
             third = next(job for job in jobs if job["name"] == "Frontend Tests (Vitest 3/3)")
@@ -167,6 +182,8 @@ runpy.run_path(os.environ["SCRIPT"], run_name="__main__")
             elif scenario == "missing-member":
                 jobs.remove(third)
                 payload["total_count"] = len(jobs)
+            elif scenario == "failed-repository": jobs[0]["conclusion"] = "failure"
+            elif scenario == "cancelled-repository": jobs[0]["conclusion"] = "cancelled"
             elif scenario == "old-attempt": third["run_attempt"] = 1
             elif scenario == "bad-output": needs["classify-changes"]["outputs"]["node_ci"] = ""
             elif scenario == "truncated": payload["total_count"] += 1
@@ -180,6 +197,30 @@ runpy.run_path(os.environ["SCRIPT"], run_name="__main__")
                 self.assertNotIn("fixture-only", result.stdout + result.stderr)
                 if scenario == "success": self.assertEqual(json.loads(result.stdout)["state"], "success")
                 else: self.assertIn("Required CI refused:", result.stderr)
+
+    def test_moved_repository_checks_dispatch_and_fail_fatally(self):
+        text = (ROOT / ".github/workflows/ci.yaml").read_text()
+        classification = text.split("  classify-changes:\n", 1)[1].split("  node-checks:\n", 1)[0]
+        steps = (
+            ("Validate embedded scaffold enrollment", "scaffold_changed"),
+            ("Validate release-note fragments", "release_notes_changed"),
+        )
+        commands = []
+        for name, flag in steps:
+            block = classification.split(f"      - name: {name}\n", 1)[1].split("      - ", 1)[0]
+            self.assertIn(f"steps.classify.outputs.{flag} == 'true'", block)
+            commands.append(re.search(r"^        run: (.+)$", block, re.M).group(1))
+        for selected in itertools.product((False, True), repeat=2):
+            for fail in (None, 0, 1):
+                script = 'set -e\npython3() { echo "$*"; [ "$1" != "$FAIL" ]; }\n'
+                script += '\n'.join(command for command, enabled in zip(commands, selected) if enabled)
+                failure = commands[fail].split()[1] if fail is not None else ''
+                result = subprocess.run(['/bin/bash', '-c', script], capture_output=True, text=True,
+                                        env={**os.environ, 'FAIL': failure})
+                self.assertEqual(result.returncode == 0, fail is None or not selected[fail], result.stdout)
+                for index, command in enumerate(commands):
+                    expected = selected[index] and not (fail == 0 and selected[0] and index == 1)
+                    self.assertEqual(command.removeprefix('python3 ') in result.stdout, expected)
 
     def test_workflow_wires_all_dependencies_and_always_runs(self):
         text = (ROOT / ".github/workflows/ci.yaml").read_text()

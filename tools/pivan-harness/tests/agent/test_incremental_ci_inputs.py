@@ -67,7 +67,7 @@ def test_t1725_and_t1726_workflow_histories_retain_their_distinct_topologies():
     versions = {version[".github/workflows/ci.yaml"]: version
                 for version in coverage.SUPPORTED_INPUT_VERSIONS}
     restored = versions["70162f1278d21f39cc4f4be80d272986f97e8b38"]
-    assert restored is coverage.SUPPORTED_INPUTS
+    assert restored is not coverage.SUPPORTED_INPUTS
     assert restored["scripts/harness_test_batches.py"] == "6773195f88336053662ccabd060d8c51d1840f03"
     for one_runner in ("022343b5bed498d011ab00843159a7ebcc031056", "e7fe6b5c230b5bb169efb3add89c0d428c11ae5a"):
         assert "scripts/harness_test_batches.py" not in versions[one_runner]
@@ -75,6 +75,21 @@ def test_t1725_and_t1726_workflow_histories_retain_their_distinct_topologies():
         assert coverage.harness_checks(versions[one_runner]) == coverage.SINGLE_RUNNER_HARNESS_CHECKS
     assert coverage.frontend_checks(restored) == coverage.FRONTEND
     assert coverage.harness_checks(restored) == coverage.SPLIT_HARNESS_CHECKS
+
+
+def test_consolidated_and_previous_topologies_are_exact_and_distinct():
+    current = coverage.matrix_groups(coverage.SUPPORTED_INPUTS)
+    previous = coverage.matrix_groups(coverage.SUPPORTED_INPUT_VERSIONS[1])
+    assert current == {"node_ci": {"Node checks / Build / Knip", *coverage.FRONTEND},
+                       "rust_ci": {"Rust checks", "Rust Tests"}}
+    assert previous == {"node_ci": {"Lint / Format / TS Build", "Dead Code Check (knip)", *coverage.FRONTEND},
+                        "rust_ci": {"Rust Format / Backend Guardrails", "Rust Clippy", "Rust Build", "Rust Tests"}}
+    old = tree(coverage.SUPPORTED_INPUT_VERSIONS[1])
+    new = tree(coverage.SUPPORTED_INPUTS)
+    def query(args):
+        return old if "/before?" in args[1] else new
+    for name in set().union(*current.values(), *previous.values(), {"Scaffold ownership", "Release-note fragments"}):
+        assert not coverage.unchanged_inputs(query, REPO, "before", "after", name)
 
 
 def test_reviewed_version_change_never_carries_forward_domain_coverage():
@@ -88,7 +103,7 @@ def test_reviewed_version_change_never_carries_forward_domain_coverage():
 
 @pytest.mark.parametrize("version,names", [
     (coverage.SUPPORTED_INPUTS, coverage.LEGACY_FRONTEND),
-    (coverage.SUPPORTED_INPUT_VERSIONS[1], coverage.FRONTEND),
+    (coverage.SUPPORTED_INPUT_VERSIONS[5], coverage.FRONTEND),
 ])
 def test_absent_topology_names_never_inherit_even_identical_inputs(version, names):
     raw = tree(version)
@@ -98,12 +113,11 @@ def test_absent_topology_names_never_inherit_even_identical_inputs(version, name
 
 @pytest.mark.parametrize("version,names", [
     (coverage.SUPPORTED_INPUTS, coverage.FRONTEND),
-    (coverage.SUPPORTED_INPUT_VERSIONS[1], coverage.LEGACY_FRONTEND),
+    (coverage.SUPPORTED_INPUT_VERSIONS[5], coverage.LEGACY_FRONTEND),
 ])
 @pytest.mark.parametrize("fault", [None, "missing", "failed", "duplicate", "wrong-topology"])
 def test_matrix_children_follow_exact_reviewed_frontend_topology(version, names, fault):
-    expected = {name for name, domain in coverage.DOMAINS.items()
-                if domain in {"node_ci", "rust_ci"} and name not in (*coverage.FRONTEND, *coverage.LEGACY_FRONTEND)} | set(names)
+    expected = set().union(*coverage.matrix_groups(version).values())
     checks = [dict(name=name, status="completed", conclusion="success") for name in sorted(expected)]
     third_or_second = next(job for job in checks if job["name"] == names[-1])
     if fault == "missing": checks.remove(third_or_second)
@@ -156,7 +170,7 @@ def test_reviewed_version_requires_the_available_packaged_classifier(monkeypatch
 @pytest.mark.parametrize("changed", ["src-tauri/src/measurement_storage.rs", "release-notes/unreleased/T1238.md"])
 @pytest.mark.parametrize("version,names", [
     (coverage.SUPPORTED_INPUTS, coverage.FRONTEND),
-    (coverage.SUPPORTED_INPUT_VERSIONS[1], coverage.LEGACY_FRONTEND),
+    (coverage.SUPPORTED_INPUT_VERSIONS[5], coverage.LEGACY_FRONTEND),
 ])
 def test_complete_unchanged_frontend_inputs_can_carry_forward(changed, version, names):
     old = tree({**version, changed: "old", "src/App.tsx": "same"})
@@ -208,7 +222,7 @@ def test_all_harness_checks_follow_the_same_actual_classifier_domain(monkeypatch
 
 @pytest.mark.parametrize("name", coverage.HARNESS_CHECKS)
 def test_batch_and_logical_skips_require_supported_tree_and_actual_provider_outputs(name):
-    checks = [{"name": "Classify changed paths", "status": "completed", "conclusion": "success"},
+    checks = [{"name": "Change scope / Repository checks", "status": "completed", "conclusion": "success"},
               *[{"name": label, "status": "completed", "conclusion": "skipped"}
                 for label in coverage.HARNESS_CHECKS]]
     run = {"id": 77, "head_sha": "head", "head_branch": "feature/batches", "event": "push",
@@ -223,11 +237,20 @@ def test_batch_and_logical_skips_require_supported_tree_and_actual_provider_outp
         if args == ["run", "view", "77", "--repo", "example-org/repohub-gui", "--json", "jobs"]:
             return {"jobs": checks}
         pytest.fail(f"unexpected provider query: {args}")
-    assert coverage.classified_skip_applies(query, REPO, witness, checks, name)
+    assert coverage.classified_skip_applies(query, REPO, witness, checks, name) is (name in coverage.SPLIT_HARNESS_CHECKS)
     # The same retained labels are insufficient if the provider no longer agrees.
     retained = [dict(job) for job in checks]
     next(job for job in checks if job["name"] == name)["conclusion"] = "cancelled"
     assert not coverage.classified_skip_applies(query, REPO, witness, retained, name)
+
+
+def test_removed_repository_jobs_never_get_current_topology_na(monkeypatch):
+    from types import SimpleNamespace
+    monkeypatch.setattr(coverage, "push_classification", lambda *args: SimpleNamespace(
+        release_notes_changed=False, files=[]))
+    monkeypatch.setattr(coverage, "complete_tree", lambda *args: coverage.SUPPORTED_INPUTS)
+    for name in ("Scaffold ownership", "Release-note fragments"):
+        assert not coverage.push_job_not_applicable(None, REPO, "revision", name)
 
 
 def test_unknown_names_and_missing_revision_refuse_without_queries():
