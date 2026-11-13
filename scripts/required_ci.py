@@ -12,16 +12,12 @@ from urllib.request import Request, urlopen
 OUTPUTS = frozenset(("full_ci", "docs_only", "release_metadata_only", "node_ci",
                      "rust_ci", "harness_ci", "scaffold_changed", "release_notes_changed"))
 DEPENDENCIES = {
-    "scaffold-integrity": ("scaffold_changed", ("Scaffold ownership",)),
-    "release-note-fragments": ("release_notes_changed", ("Release-note fragments",)),
-    "node-checks": ("node_ci", ("Lint / Format / TS Build", "Frontend Tests (Vitest 1/3)",
-                                "Frontend Tests (Vitest 2/3)", "Frontend Tests (Vitest 3/3)",
-                                "Dead Code Check (knip)")),
+    "node-checks": ("node_ci", ("Node checks / Build / Knip", "Frontend Tests (Vitest 1/3)",
+                                "Frontend Tests (Vitest 2/3)", "Frontend Tests (Vitest 3/3)")),
     "harness-batch-1": ("harness_ci", ("Harness tests (Linux 1/2)",)),
     "harness-batch-2": ("harness_ci", ("Harness tests (Linux 2/2)",)),
     "harness-tooling": ("harness_ci", ("Harness tooling (Linux)",)),
-    "rust-checks": ("rust_ci", ("Rust Format / Backend Guardrails", "Rust Clippy",
-                                "Rust Build", "Rust Tests")),
+    "rust-checks": ("rust_ci", ("Rust checks", "Rust Tests")),
 }
 
 
@@ -72,7 +68,7 @@ def verdict(needs, jobs, *, run_id, attempt, head):
         require(matches[0].get("status") == "completed" and matches[0].get("conclusion") == "success",
                 "applicable job did not succeed: " + name)
 
-    successful("Classify changed paths")
+    successful("Change scope / Repository checks")
     inactive = []
     for dependency, (flag, names) in DEPENDENCIES.items():
         active = selected[flag]
