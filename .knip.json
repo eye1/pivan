@@ -25,6 +25,7 @@
   "ignore": [
     "src/__tests__/factories/**",
     "src/__tests__/callbackCapture.ts",
+    "src/__tests__/fixtures/bundledPrompts.ts",
     "src/__tests__/setup.ts",
     "src/__tests__/setup-dom.ts",
     "src/__tests__/test-utils.tsx",

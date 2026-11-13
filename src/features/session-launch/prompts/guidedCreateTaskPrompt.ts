@@ -1,7 +1,3 @@
-import { guidedCreateTaskCategoryGuidance } from "../../../lib/guidedTaskCreation";
-
-export { guidedCreateTaskCategoryGuidance };
-
 // Fenced literal payloads keep Markdown-like content from obscuring input ownership.
 // Choose a fence longer than any payload run so supplied delimiters stay literal.
 export function renderGuidedCreateTaskLiteralContext(payload: string, language = "text"): string {

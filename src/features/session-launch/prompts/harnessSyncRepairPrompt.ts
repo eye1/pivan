@@ -70,13 +70,13 @@ function buildHarnessSyncRepairDiagnostics({
 export async function buildWorkspaceHarnessSyncRepairPrompt(
   input: HarnessSyncRepairPromptInput,
 ): Promise<string> {
-  const template = await readWorkspacePromptTemplate("harness-sync-repair");
-  return renderWorkspacePromptTemplate(template, ["diagnosticsBlock"], ["diagnosticsBlock"], {
-    diagnosticsBlock: buildHarnessSyncRepairDiagnostics(input),
-  });
+  return buildHarnessSyncRepairPrompt(
+    await readWorkspacePromptTemplate("harness-sync-repair"),
+    input,
+  );
 }
 
-/** Render a supplied template (tests pass the real compiled asset). */
+/** @public Synchronous renderer of a supplied template; production uses the async builder. */
 export function buildHarnessSyncRepairPrompt(
   template: WorkspacePromptTemplate,
   input: HarnessSyncRepairPromptInput,

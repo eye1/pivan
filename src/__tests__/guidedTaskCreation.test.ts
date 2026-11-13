@@ -1,4 +1,5 @@
 import { bundledPrompt } from "./fixtures/bundledPrompts";
+import { buildGuidedCreateTaskPrompt } from "../features/session-launch/prompts/guidedCreateTaskPromptAssembly";
 import { readFileSync } from "node:fs";
 import { makeReleaseTemplate } from "./factories/epicTaskTemplate";
 import { describe, expect, it, vi } from "vitest";
@@ -7,12 +8,9 @@ import {
   guidedCreateTaskCategorySpec,
   validateGuidedCreateTaskIntake,
   type GuidedCreateTaskIntake,
+  guidedCreateTaskCategoryGuidance,
 } from "../lib/guidedTaskCreation";
-import { guidedCreateTaskCategoryGuidance } from "../features/session-launch/prompts/guidedCreateTaskPrompt";
-import {
-  buildGuidedCreateTaskPrompt,
-  buildWorkspaceGuidedCreateTaskPrompt,
-} from "../features/session-launch/prompts/guidedCreateTaskPromptBuilder";
+import { buildWorkspaceGuidedCreateTaskPrompt } from "../features/session-launch/prompts/guidedCreateTaskPromptBuilder";
 import { readWorkspacePromptTemplate } from "../services/promptTemplates";
 import type { WorkspaceSummary } from "../types";
 

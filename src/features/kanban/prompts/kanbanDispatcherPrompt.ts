@@ -80,10 +80,13 @@ function renderDispatcherPrompt(template: WorkspacePromptTemplate, input: Dispat
 }
 
 export async function renderWorkspaceSingleCardDispatcherPrompt(input: DispatcherPromptInput) {
-  return renderDispatcherPrompt(await readWorkspacePromptTemplate("kanban-dispatcher"), input);
+  return renderSingleCardDispatcherPrompt(
+    await readWorkspacePromptTemplate("kanban-dispatcher"),
+    input,
+  );
 }
 
-/** Render a supplied dispatcher template (tests pass the real compiled asset). */
+/** @public Synchronous renderer of a supplied template; production uses the async builder. */
 export function renderSingleCardDispatcherPrompt(
   template: WorkspacePromptTemplate,
   input: DispatcherPromptInput,

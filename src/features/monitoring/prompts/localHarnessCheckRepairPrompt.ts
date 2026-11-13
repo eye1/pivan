@@ -119,13 +119,13 @@ function buildLocalHarnessCheckRepairDiagnostics({
 export async function buildWorkspaceLocalHarnessCheckRepairPrompt(
   input: LocalHarnessCheckRepairPromptInput,
 ): Promise<string> {
-  const template = await readWorkspacePromptTemplate("local-harness-check-repair");
-  return renderWorkspacePromptTemplate(template, ["diagnosticsBlock"], ["diagnosticsBlock"], {
-    diagnosticsBlock: buildLocalHarnessCheckRepairDiagnostics(input),
-  });
+  return buildLocalHarnessCheckRepairPrompt(
+    await readWorkspacePromptTemplate("local-harness-check-repair"),
+    input,
+  );
 }
 
-/** Render a supplied template (tests pass the real compiled asset). */
+/** @public Synchronous renderer of a supplied template; production uses the async builder. */
 export function buildLocalHarnessCheckRepairPrompt(
   template: WorkspacePromptTemplate,
   input: LocalHarnessCheckRepairPromptInput,
