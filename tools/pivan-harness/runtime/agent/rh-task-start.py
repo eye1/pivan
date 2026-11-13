@@ -105,13 +105,33 @@ def complete(task):
     successor.publish(channel / "start-completion.json", binding)
 
 
+HELP = """Ask the Pivan app to start a task or change its successor chain. This command never
+starts a worker itself; the app checks consent and launches the session.
+
+Modes:
+  pivan-harness task-start <task>
+      Creator handoff: a guided Create session hands its finished ticket to implementation.
+      An already-started worker must never run this on itself.
+  pivan-harness task-start <task> --operator-message latest
+      Start that task in a separate background session, only when the operator's chat
+      explicitly named it. A specific native message ID may replace latest.
+  pivan-harness task-start <predecessor> --approve-chain --operator-message latest
+  pivan-harness task-start <predecessor> --revoke --operator-message latest
+      Approve or revoke the successor chain declared in the predecessor's kanban.json.
+
+Prints a JSON result. Exit 0 accepted/submitted; exit 1 rejected (inspect "reason"/"recovery";
+never retry blindly or start another way). Missing capability needs an app/runtime upgrade."""
+
+
 def main():
-    parser = argparse.ArgumentParser(prog="pivan-harness task-start", description=__doc__)
-    parser.add_argument("task", type=Path)
-    parser.add_argument("--operator-message", help="Native message ID or latest; model attests this explicit operator instruction authorizes the action/target")
+    parser = argparse.ArgumentParser(prog="pivan-harness task-start", description=HELP,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("task", type=Path, help="Absolute canonical task directory (epics/E000N-*/TNNNN-*)")
+    parser.add_argument("--operator-message", help="Native message ID or latest; you attest that this explicit operator message names this action and target")
     actions = parser.add_mutually_exclusive_group()
-    actions.add_argument("--approve-chain", action="store_true")
-    actions.add_argument("--revoke", action="store_true")
+    actions.add_argument("--approve-chain", action="store_true",
+                         help="Approve the successor chain currently declared in this task's kanban.json")
+    actions.add_argument("--revoke", action="store_true", help="Revoke this task's approved successor chain")
     args = parser.parse_args()
     try:
         if args.operator_message:

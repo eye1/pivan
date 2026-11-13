@@ -44,3 +44,6 @@ release_note_required: true
 - T1743 — `pivan-harness task-ready` is retired; creators use `task-start`, which performs the same handoff.
   - Technical: the command refuses without effects; the readiness logic stays internal to `task-start` and the app's `task.ready-verify` operation. The dispatcher prompt now only warns against re-running creator `task-start`.
   - Risk/Migration: scripts using `task-ready --verify-only` should use the app operation or the internal script.
+- T1743 — `pivan-harness task-start --help` now explains its three modes (creator handoff, operator-named background start, chain approve/revoke) with examples and exit codes.
+  - Technical: help text only; behavior unchanged.
+  - Risk/Migration: none.
