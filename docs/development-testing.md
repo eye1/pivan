@@ -501,7 +501,8 @@ plus [required fragment](release-notes.md#close-time-checklist-for-agents). Conf
 nothing intended remains uncommitted; push the feature and open a main-targeted PR.
 Include intent, tested source/commands/results/limits, smoke, fragment decision and
 actual CI/merge state. Nonvisual work uses screenshot N/A + link/source/route proof;
-never commit/upload new screenshots.
+never commit/upload new screenshots. The only exception is the curated
+[README product images](dev-bridge.md#curated-product-images).
 
 Publication may precede hosted completion; merge still requires actual exact-head
 required success under Validation's contract. Failures route to diagnosis, never

@@ -785,6 +785,16 @@ Without an output argument, the helper creates a unique timestamp/UUID PNG under
 
 If `capture-self` fails, record the helper output. Screen Recording/TCC settings are not relevant to this path.
 
+### Curated product images
+
+`docs/images/` holds the few operator-approved product screenshots shown in the
+root `README.md`. They are product documentation, not smoke evidence, and are the
+only screenshots committed to this repository. Adding or replacing one needs an
+explicit operator decision in its task, an inspection of the final pixels for
+anything the operator does not want published, and an optimized metadata-free WebP
+(aim for at most 500 KB each). Smoke captures stay local and temporary as described
+below and never become product images automatically.
+
 ### Smoke evidence contract
 
 Smoke should prove the changed behavior and adjacent affected surfaces; a clean
@@ -882,7 +892,8 @@ This is explanatory text, not a new lifecycle certificate or runtime schema:
   frontend readiness and expected/pre/post About tuple. Unavailable is not matching.
 - **DOM reconstruction:** `self-dom`/html2canvas capture success, local reference,
   actual inspection/visible state/changed-and-adjacent result; helper records verbatim.
-  Temporary images are local-only, not remotely viewable; no new uploads/Git images.
+  Temporary images are local-only, not remotely viewable; no new uploads/Git images
+  ([curated product images](#curated-product-images) are the only exception).
 - **Live behavior:** actual required scenario assertions and, when applicable,
   sample interval/count/visibility/focus/status separately; otherwise not tested +
   risk-based reason. Include failures, recovery and untested limits.
