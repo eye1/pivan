@@ -70,9 +70,25 @@ Persist as you go, not at session end: update checklist and trace whenever files
 
 Run the [task-state sweep](task-state.md) before switching tasks, ending a session or releasing a lock, after significant plan or scope decisions, and first when closing.
 
+## Explicit workspace maintenance
+
+Genuine operator approval may authorize an exact-path non-code maintenance edit **and its publication** in the selected primary workspace without a new task, worktree or PR. Examples include an epic reference edit or tracked `.gitkeep` removal. Approval to edit alone is not publication approval. Judge suitability from the actual conversation and exact diff, not extensions, keywords, flags or a semantic tool classifier. Source, executable scripts, configuration, workflows, policy/safety/visibility decisions and risky mutations retain ordinary task/PR/gates; this is not permission to label source as maintenance.
+
+Review/report the exact files and diff, then use the named managed command only:
+
+```bash
+pivan-harness --workspace /exact/selected/workspace workspace-publish --message "Approved maintenance" --path epics/E0005-example/content/reference.md --path epics/E0005-example/content/.gitkeep
+```
+
+Selection means the **whole working file**, including partially staged selected files; both rename endpoints must be selected. Unrelated staging/bytes stay intact. The command refuses unpublished ancestors, unsafe paths/metadata, other writers and provider/hook refusals. Primary stays on `main`; no manual `git push main`, force push, reset/stash, lock deletion or protection bypass follows. Automatic sync eligibility/preferences stay unchanged, including Off.
+
+Inspect structured results: `no-op`, `refused`, `local`, `pending`, `unknown`, `published`; only remote confirmation means published. Preserve the original SHA, operation IDs and failure. After interruption, inspect local history for its `Pivan-Workspace-Publish` marker and use `workspace-publish --observe <full-sha>` before any retry. An explicitly authorized `--resume <full-sha> --path <original-file>` pushes only that original commit, never recommits; changed ancestry requires normal reconciliation. Interrupted index reconciliation may remain unfinished even when remote publication is confirmed; inspect, never overwrite newer staging. Missing records prove nothing. See the [command contract](https://github.com/codexa-bh/pivan/blob/main/docs/pivan-harness-cli.md#explicit-workspace-maintenance-publication-t1740).
+
+This exception is managed operational persistence, not source delivery or a bypass of protections, failed guardrails, credentials, controls or target/writer/resource gates. No task/worker/lock identity is required for this operation; do not create a ticket solely to invoke it. Older runtimes need separately authorized compatible adoption, never installed patching or a direct-main fallback. T1740 prospectively changes only this boundary; preserve legacy copies/history and retired task-content/artifact behavior.
+
 ## Ticket boundary for operational actions
 
-Use a task before any tracked change, durable report or evidence, release or tag, manual deploy or production change, visibility/policy/approval decision or bypass request. Bookkeeping inside an existing task needs no second task. Unchanged authorized mirroring, read-only inspection or a mechanical restart from an existing runbook needs none, as long as it adds no new content, risk or obligation. Harness improvements need their own approved E0001 task, never inline implementation.
+Except for [approved explicit workspace maintenance](#explicit-workspace-maintenance), use a task before any tracked change, durable report or evidence, release or tag, manual deploy or production change, visibility/policy/approval decision or bypass request. Bookkeeping inside an existing task needs no second task. Unchanged authorized mirroring, read-only inspection or a mechanical restart from an existing runbook needs none, as long as it adds no new content, risk or obligation. Harness improvements need their own approved E0001 task, never inline implementation.
 
 ## Unified run contract
 
@@ -129,7 +145,7 @@ A failing local check or smoke blocks delivery, not authorized diagnosis or repa
 
 Load `rh-gh-git` before the first git or PR step.
 
-- Use the repo's feature-branch workflow and open or update PRs by default; local-only prep must be explicit. Branch from a freshly fetched remote base. Dirty state or unexplained branch drift is a stop before implementation.
+- Source and other non-exempt repository changes use the repo's feature-branch workflow and open or update PRs by default; local-only prep must be explicit. Branch from a freshly fetched remote base. Dirty state or unexplained branch drift is a stop before implementation.
 - Set up the worktree with `pivan-harness task-source-setup <task-path>` (add `--repo <name>` when the epic has several repos). After a partial setup or refusal, inspect the returned paths and saved facts before repeating; never delete or repoint aliases to force success.
 - In Kanban runs, record the repository before the first source edit (`kanban-transition --repo <name> --base-branch <base> --feature-branch <branch>`). Repository records use only `name`, `baseBranch`, `featureBranch`, `deployTarget`, `pullRequests`; each PR uses only `number`, `url`, `state`, `ci`, `taskLink`. Worktree paths, SHAs, check details and logs go in trace or the PR, never in `kanban.json`.
 - Record PR metadata promptly (`--pr-number`, `--pr-url`, `--pr-state`, `--pr-ci`, `--pr-task-link`); normal publication, CI and merge belong in the Delivery stage. Keep raw PR JSON in task scratch. After merge, update each PR's state and final CI summary.
@@ -152,7 +168,7 @@ Pivan's scheduler exclusively owns automatic task-worktree disposal. Do not init
 
 ### Worktree topology
 
-Keep the primary workspace checkout on `main` for task-state sync, and never create or switch feature branches there, including for `pivan-workspace` itself. Create worktrees with `pivan-harness task-worktree --repo <name> --branch <branch>` (or `--repo-path <absolute-primary>` for the workspace repo) and use the paths it returns. `--allow-dirty-primary` only accepts classified task-state changes; unexplained dirt stops. If the primary is off `main`, stop before implementation.
+Keep the primary workspace checkout on `main` for task-state sync and the narrow [explicit maintenance exception](#explicit-workspace-maintenance), and never create or switch feature branches there, including for `pivan-workspace` itself. Create worktrees with `pivan-harness task-worktree --repo <name> --branch <branch>` (or `--repo-path <absolute-primary>` for the workspace repo) and use the paths it returns. `--allow-dirty-primary` only accepts classified task-state changes; unexplained dirt stops. If the primary is off `main`, stop before implementation.
 
 ### Pre-PR feature-branch sync
 
@@ -167,7 +183,7 @@ For `pivan-workspace` PRs, then run `pivan-harness validate-harness-core` (full 
 
 ### Manual commit boundary
 
-Stage only reviewed deliverables. Never commit operational task state (`trace.md`, `checklist.md`, `.lock`, `kanban.json`, generated `INDEX.md`/`README.md`/`epic.md` progress) to a feature branch; the operational sync on `main` owns those.
+For source delivery, stage only reviewed deliverables; the managed [explicit maintenance command](#explicit-workspace-maintenance) owns its separate exact-path interval. Never commit operational task state (`trace.md`, `checklist.md`, `.lock`, `kanban.json`, generated `INDEX.md`/`README.md`/`epic.md` progress) to a feature branch; the operational sync on `main` owns those.
 
 ## Lock management
 

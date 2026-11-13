@@ -7,6 +7,10 @@ primary workspace and exact canonical task; never retain copies only in a dispos
 source/workspace feature worktree. Ordinary artifact writes need no Git commit,
 feature worktree, PR or close-time durability inspection. Source/docs/config and
 tracked migration changes still use their normal task feature-worktree/PR policy.
+The separate [explicit workspace-maintenance command](pivan-harness-cli.md#explicit-workspace-maintenance-publication-t1740)
+may publish genuinely approved exact-path non-code epic reference maintenance without
+a new task/PR; it does not publish ignored artifacts, revive task-content or authorize
+migration, policy/safety changes, source delivery or automatic content sync.
 
 Guided Create submitted screenshots are temporary evidence, not retained artifacts:
 resolve each canonical ticket with

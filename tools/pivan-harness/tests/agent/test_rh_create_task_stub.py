@@ -22,6 +22,7 @@ ROOT = Path(__file__).resolve().parents[4]
 HARNESS_ROOT = ROOT / "tools" / "pivan-harness"
 SCRIPT_NAMES = [
     "rh-create-task-stub.py",
+    "workspace_mutation.py",
     "rh-reserve-task-id.py",
     "task_ids.py",
     "checklist_progress.py",

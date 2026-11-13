@@ -1203,6 +1203,10 @@ def main(argv: list[str] | None = None) -> int:
         selected = select("git", root=Path(rest[0]))
         print(json.dumps(observe_index_lock(selected["path"])))
         return 0
+    if action == "helper-run" and tool == "git":
+        operation_id, *arguments = rest
+        selected = select("git")
+        return run_git(selected["path"], arguments, operation_id=operation_id)
     if action == "native-run" and tool == "git":
         # The native boundary already selected/validated this executable. No
         # adapter is launched around it, so there is exactly one child record.
