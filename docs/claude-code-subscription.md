@@ -1,10 +1,10 @@
-# Experimental Claude Code subscription integration
+# Claude Code subscription integration
 
 Pivan bundles the [Pi maintainers' extension](https://github.com/earendil-works/pi-claude-code), pinned to commit `d5b5e04c314d3452d357174d16d10dda34daa2d2` (package `@earendil-works/pi-claude-code` 0.1.0, MIT). It is **Off by default**. No runtime package installation or arbitrary extension discovery is enabled. Pi 1.5.0 remains the host.
 
 ## Enable and apply
 
-In **App Settings → Claude Code · Experimental**, enable the integration after installing the official Claude Code CLI separately. Pivan makes one passive executable-presence observation per native app startup, without executing the CLI, evaluating shell profiles or checking login. Missing/unknown presence prevents enabling; **Recheck** is available only while unavailable. Opening Settings, saving the toggle and launching a session do not repeat that observation. A positive observation is cached for this app run, not proof the executable still exists, is trusted, is authenticated or has subscription access.
+In **App Settings → Claude Code**, enable the integration after installing the official Claude Code CLI separately. Pivan makes one passive executable-presence observation per native app startup, without executing the CLI, evaluating shell profiles or checking login. Missing/unknown presence prevents enabling; **Recheck** is available only while unavailable. Opening Settings, saving the toggle and launching a session do not repeat that observation. A positive observation is cached for this app run, not proof the executable still exists, is trusted, is authenticated or has subscription access.
 
 The choice is app-wide and persists across workspace changes/native restarts in Pivan's app-support `claude-code-subscription.json`. Confirmed saves are revision-checked and atomic. Read/save errors are visible, not successful Off defaults. Saved On remains visible and can be turned Off when the CLI is missing. Malformed/inaccessible storage must be repaired before it can be saved.
 
@@ -16,7 +16,7 @@ Unavailable Claude Code defaults and saved Resume models produce explicit errors
 
 ## Model choices
 
-Shared pickers visibly identify **Claude Code · Experimental** under Subscription,
+Shared pickers visibly identify **Claude Code** under Subscription,
 retain technical `provider/model` IDs, and distinguish direct Anthropic OAuth and
 unknown credentials without inferring API-key use or billing guarantees. Pre-launch
 controls prepare choices while the dialog is open; general choices need not wait
@@ -35,7 +35,7 @@ Usage consumes the CLI account's quota/rate limits, not unlimited or separate ac
 
 Pi continues to own conversation history, tools, approvals and compaction. The upstream loopback-only relay and inert tool inventory do not give Claude Code a second tool executor. Authentication/backend-conflict refusals, child-only API-key stripping and cancellation remain upstream-owned. No credential files are copied, migrated or logged. This model-transport relay is not the removed Claude GUI/HTTP event-ingestion bridge.
 
-Branches, earlier-message edits and setting/tool changes may require full-history replay, adding latency/quota. Complex tool schemas may be simplified. Disabling affects only subsequent processes, not existing workers/relay resources. Upstream/Pi own shutdown and cancellation. Experimental support is not Anthropic endorsement or guaranteed present/future access, billing or availability.
+Branches, earlier-message edits and setting/tool changes may require full-history replay, adding latency/quota. Complex tool schemas may be simplified. Disabling affects only subsequent processes, not existing workers/relay resources. Upstream/Pi own shutdown and cancellation. This integration is not Anthropic endorsement or a guarantee of present or future access, billing or availability.
 
 ## Warning
 
