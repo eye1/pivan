@@ -174,9 +174,10 @@ Keep existing cancellation, finite output/inventories, 30-second local planning,
 ```bash
 # Read-only: no clocks, journals, config/ref writes or cleanup.
 pivan-harness task-retention inspect
-# Operator maintenance interface only; model task sessions must not invoke apply.
-pivan-harness task-retention apply
 ```
+
+Cleanup itself runs only through the app scheduler (`retention.sweep`); the former
+`task-retention apply` CLI entry was removed in T1743.
 
 Native Settings owns atomic, revision-checked `task-cleanup.json` in the installation app-support directory (`Library/Application Support/com.pivan.app` beneath the resolved HOME/account home). Schema 1 requires a revision and complete `policy` with `worktreeSeconds`, `disposableScratchSeconds`, `evidenceScratchSeconds`, and `originBranchSeconds`; each must be a whole-hour integer from 3,600 to 315,360,000 seconds. Unrelated top-level settings survive saves. Absence alone uses defaults without writing; invalid/unreadable/unsupported configuration is preserved and blocks affected disposal, not silently reset. Native and Python share HOME/account-home resolution, including ignoring `/var/root` for a nonroot account. A helper reads the file once for both sweep and standalone inspection, returning `effectivePolicy`; no policy payload or arbitrary path is added to the strict app-operation wire. A matching app/helper is required; older runtimes ignore these settings and may use hardcoded periods after downgrade.
 

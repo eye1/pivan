@@ -122,3 +122,6 @@ release_note_required: true
 - T1743 — `pivan-harness task-scratch` now offers only `path` and `hygiene`, with help that explains both and the evidence/disposable categories; the finished legacy-scratch migration subcommands and the retired `preserve` are removed.
   - Technical: removed `inventory`, `check`, `register-exceptions`, `cleanup [--apply]` and `preserve`; the scheduler's safe-removal helpers in the same script are unchanged; `validate-harness` still reports any task-local `tmp/` and honors an existing exception file. Migration runbook reduced to a completion note.
   - Risk/Migration: workspaces that never ran the migration must move leftover task-local tmp files by hand.
+- T1743 — `pivan-harness task-retention` is now read-only (`inspect`), with help explaining what it reports; cleanup runs only in the app's scheduler.
+  - Technical: the CLI `apply` entry is removed; the app's `retention.sweep` operation is unchanged.
+  - Risk/Migration: none; task sessions were already forbidden to run apply.

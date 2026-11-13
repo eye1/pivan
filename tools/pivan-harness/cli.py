@@ -84,7 +84,7 @@ HELP_GROUPS = (
     )),
     ("Artifacts and resources", (
         ("task-scratch", "Resolve task scratch paths and check legacy scratch transitions."),
-        ("task-retention", "Inspect or apply task resource retention policy."),
+        ("task-retention", "Show which closed tasks' resources the scheduler will clean up (read-only)."),
     )),
     ("Setup, testing and hygiene", (
         ("bootstrap", "Bootstrap or check a Pivan workstation."),
