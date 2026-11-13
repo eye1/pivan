@@ -123,7 +123,10 @@ HELP_GROUPS = (
 BUILTIN_HELP = {
     "help": ("help [<command>]", "Show the command catalog, or one command's help."),
     "version": ("--version", "Print the harness version (aliases: version, -V)."),
-    "doctor": ("[--workspace PATH] doctor [--json]", "Report harness, runtime and workspace readiness."),
+    "doctor": ("[--workspace PATH] doctor [--json]",
+               "Report harness, Python, workspace, git/gh and git-recording readiness.\n"
+               "Lists problems with a suggested fix and exits 1 when any are found; --json prints\n"
+               "the full machine-readable report with the same exit status."),
     "run": ("[--workspace PATH] run <runtime-relative-path> [args...]",
             "Low-level compatibility: execute a runtime-relative path."),
     "app": ("app", "Machine-facing JSON interface; see docs/app-operations.md in the source repository."),
@@ -310,6 +313,56 @@ def diagnostics(workspace: Path | None) -> dict[str, object]:
     }
 
 
+def doctor_problems(report: dict[str, object]) -> list[str]:
+    """Actionable readiness problems; informational facts stay out of this list."""
+    problems = []
+    if not report["runtimeAvailable"]:
+        problems.append(f"runtime missing at {report['runtimeRoot']}: reinstall Pivan")
+    if not report["pythonSupported"]:
+        problems.append(f"Python {report['pythonVersion']} is below {report['pythonMinimum']}: reinstall Pivan")
+    if not report["taskIdProtocolAvailable"]:
+        problems.append("task identity protocol missing from runtime: reinstall Pivan")
+    if not report["workspaceValid"]:
+        problems.append("no valid workspace found: run inside the workspace or pass --workspace <path>")
+    for name, tool in report["gitTools"].items():
+        if "error" in tool:
+            problems.append(f"{name}: {tool['error']}")
+    records = report["gitOperationRecords"]
+    # A workspace that has not run a managed Git command yet simply has no store.
+    benign = records.get("availability") == "available" or records.get("category") == "storage-missing"
+    if report["workspaceValid"] and not benign:
+        problems.append(f"git operation records {records.get('availability')} ({records.get('reason')}): {records.get('recovery', '')}".rstrip(": "))
+    return problems
+
+
+def format_doctor(report: dict[str, object], problems: list[str]) -> str:
+    mode = "source" if report["sourceMode"] else "installed"
+    workspace = report["workspace"] or "not found"
+    if report["workspace"]:
+        workspace += " (valid)" if report["workspaceValid"] else " (invalid)"
+    lines = [
+        f"{CLI_NAME} {report['version']} ({mode})",
+        f"  package:   {report['packageRoot']}",
+        f"  python:    {report['pythonVersion']} {report['python']} (minimum {report['pythonMinimum']})",
+        f"  workspace: {workspace}",
+    ]
+    for name, tool in report["gitTools"].items():
+        if "error" in tool:
+            lines.append(f"  {name + ':':10} unavailable")
+        else:
+            lines.append(f"  {name + ':':10} {tool['version']} {tool['origin']} {tool['path']} (minimum {tool['minimum']})")
+    records = report["gitOperationRecords"]
+    state = records.get("availability", "unknown")
+    if records.get("category") == "storage-missing":
+        state = "no records yet"
+    elif state != "available" and records.get("reason"):
+        state += f" ({records['reason']})"
+    lines.append(f"  git operation records: {state}")
+    lines.append("Problems:" if problems else "No problems found.")
+    lines.extend(f"  - {problem}" for problem in problems)
+    return "\n".join(lines)
+
+
 def main(argv: list[str] | None = None) -> int:
     raw = list(sys.argv[1:] if argv is None else argv)
     explicit_workspace, args = parse_global(raw)
@@ -352,21 +405,25 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(result, sort_keys=True))
         return 0 if result["availability"] == "available" else 1
     if command == "doctor":
+        if args in (["--help"], ["-h"]):
+            synopsis, summary = BUILTIN_HELP["doctor"]
+            print(f"Usage: {CLI_NAME} {synopsis}\n\n{summary}")
+            return 0
         workspace = None
         try:
             workspace = resolve_workspace(explicit_workspace)
         except SystemExit:
             if explicit_workspace:
                 raise
+        if args not in ([], ["--json"]):
+            raise SystemExit(f"{CLI_NAME}: doctor accepts only --json (see: {CLI_NAME} help doctor)")
         report = diagnostics(workspace)
+        problems = doctor_problems(report)
         if args == ["--json"]:
             print(json.dumps(report, indent=2, sort_keys=True))
-        elif args:
-            raise SystemExit(f"{CLI_NAME}: doctor accepts only --json")
         else:
-            for key, value in report.items():
-                print(f"{key}: {value}")
-        return 0 if report["runtimeAvailable"] else 1
+            print(format_doctor(report, problems))
+        return 1 if problems else 0
 
     if command == "run":
         if not args:

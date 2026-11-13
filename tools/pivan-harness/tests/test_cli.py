@@ -104,14 +104,81 @@ def test_version_and_doctor_report_runtime(tmp_path: Path):
     ws = workspace(tmp_path / "workspace")
     result = run("--workspace", str(ws), "doctor", "--json")
 
-    assert result.returncode == 0, result.stderr
     report = json.loads(result.stdout)
+    # Host git/gh/recording state varies; the exit status must match the reported problems.
+    assert result.returncode == (1 if load_cli().doctor_problems(report) else 0), result.stderr
     assert report["runtimeAvailable"] is True
     assert report["workspace"] == str(ws)
     assert report["version"] != "unknown"
     assert report["python"] == sys.executable
     assert report["pythonMinimum"] == "3.9"
     assert report["pythonSupported"] is True
+
+
+def load_cli():
+    spec = importlib.util.spec_from_file_location("pivan_cli_under_test", CLI)
+    module = importlib.util.module_from_spec(spec)
+    sys.path.insert(0, str(PACKAGE))
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        sys.path.remove(str(PACKAGE))
+    return module
+
+
+def healthy_report(**changes):
+    report = {
+        "cli": "pivan-harness", "version": "1.2.3", "sourceMode": False,
+        "packageRoot": "/pkg", "runtimeRoot": "/pkg/runtime", "runtimeAvailable": True,
+        "taskIdDigits": 4, "taskIdProtocolAvailable": True,
+        "workspace": "/ws", "workspaceValid": True,
+        "python": "/py", "pythonVersion": "3.12.1", "pythonMinimum": "3.9", "pythonSupported": True,
+        "gitTools": {"git": {"tool": "git", "minimum": "2.55.0", "path": "/g", "version": "2.55.0",
+                             "origin": "managed", "reason": "", "repair": "x"}},
+        "gitOperationRecords": {"availability": "available", "store": "/ws/store"},
+    }
+    report.update(changes)
+    return report
+
+
+@pytest.mark.parametrize("changes, expected", [
+    ({}, None),
+    ({"gitOperationRecords": {"availability": "unavailable", "category": "storage-missing", "reason": "store-unavailable"}}, None),
+    ({"runtimeAvailable": False}, "runtime missing"),
+    ({"pythonSupported": False}, "below 3.9"),
+    ({"taskIdProtocolAvailable": False}, "task identity protocol"),
+    ({"workspace": None, "workspaceValid": False,
+      "gitOperationRecords": {"availability": "unavailable", "reason": "workspace-unavailable"}}, "no valid workspace"),
+    ({"gitTools": {"gh": {"error": "gh 2.10 is below 2.98.0"}}}, "gh: gh 2.10 is below"),
+    ({"gitOperationRecords": {"availability": "degraded", "reason": "recording-failed",
+                              "recovery": "Inspect store access."}}, "degraded (recording-failed): Inspect store access."),
+])
+def test_doctor_lists_actionable_problems_only(changes, expected):
+    cli = load_cli()
+    report = healthy_report(**changes)
+    problems = cli.doctor_problems(report)
+    text = cli.format_doctor(report, problems)
+    lines = text.splitlines()
+    assert lines[0] == "pivan-harness 1.2.3 (installed)"
+    assert all(len(line) <= 160 for line in lines if not line.startswith("  - "))
+    assert "{" not in text
+    if expected is None:
+        assert problems == [] and lines[-1] == "No problems found."
+    else:
+        assert len(problems) == 1 and expected in problems[0]
+        assert "Problems:" in lines and lines[-1] == f"  - {problems[0]}"
+
+
+def test_doctor_help_and_strict_arguments_need_no_workspace(tmp_path: Path):
+    env = dict(os.environ, PIVAN_WORKSPACE_ROOT=str(tmp_path / "absent"))
+    for args in (["doctor", "--help"], ["doctor", "-h"], ["help", "doctor"]):
+        result = run(*args, cwd=tmp_path, env=env)
+        assert result.returncode == 0 and result.stdout.startswith("Usage: pivan-harness ") and "exits 1" in result.stdout
+    bad = run("doctor", "--verbose", cwd=tmp_path, env=env)
+    assert bad.returncode == 1 and "help doctor" in bad.stderr and not bad.stdout
+    plain = run("doctor", cwd=tmp_path, env=env)
+    assert plain.returncode == 1 and "no valid workspace found" in plain.stdout
+    assert not list(tmp_path.iterdir())
 
 
 def test_cwd_workspace_discovery_and_dispatch_exit_code(tmp_path: Path):
