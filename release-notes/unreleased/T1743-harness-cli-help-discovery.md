@@ -47,3 +47,6 @@ release_note_required: true
 - T1743 — `pivan-harness task-start --help` now explains its three modes (creator handoff, operator-named background start, chain approve/revoke) with examples and exit codes.
   - Technical: help text only; behavior unchanged.
   - Risk/Migration: none.
+- T1743 — `pivan-harness task-create-session --help` now explains its result statuses: only `started` means the creator session launched, and uncertain/unknown must be reconciled with the same request ID.
+  - Technical: help text only.
+  - Risk/Migration: none.

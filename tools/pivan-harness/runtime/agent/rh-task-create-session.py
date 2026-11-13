@@ -8,6 +8,11 @@ autostartImplementation (false), implementationOverrides. Overrides use
 Implementation overrides require explicit autostart true. No ticket is published.
 Use --request-id to reconcile the SAME request; never use a new ID after unknown.
 Unsupported app/runtime: upgrade together or use New AI Session → Create task.
+
+Prints JSON "status": started = creator session launched (no ticket yet; attend it in
+Sidebar AI Sessions); uncertain/unknown = request kept but startup unconfirmed, so
+reconcile with the same --request-id and never send a new request. Exit 1 only for
+rejected/unavailable.
 """
 import argparse
 import importlib.util
