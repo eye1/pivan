@@ -38,7 +38,10 @@ export type GuidedCreateTaskCategorySpec = {
 
 // Selected-type guidance lives in Markdown next to the prompt builders (T1736).
 const fillLookback = (text: string, sessions?: number) =>
-  text.split("{{frictionLookbackSessions}}").join(String(sessions ?? "")).trimEnd();
+  text
+    .split("{{frictionLookbackSessions}}")
+    .join(String(sessions ?? ""))
+    .trimEnd();
 
 export const GUIDED_CREATE_TASK_CATEGORIES = [
   {
