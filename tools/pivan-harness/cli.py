@@ -25,7 +25,6 @@ COMMANDS = {
     "checklist": "agent/rh-checklist.py",
     "create-epic": "agent/rh-create-epic.py",
     "create-task-stub": "agent/rh-create-task-stub.py",
-    "task-ready": "agent/rh-task-ready.py",
     "task-start": "agent/rh-task-start.py",
     "task-create-session": "agent/rh-task-create-session.py",
     "task-merge": "agent/rh-task-merge.py",
@@ -69,7 +68,6 @@ HELP_GROUPS = (
         ("create-epic", "Create and publish a canonical epic."),
         ("create-task-stub", "Create and publish a minimal task packet."),
         ("lock", "Acquire or refresh a task lock."),
-        ("task-ready", "Legacy creator handoff; --verify-only WORKSPACE inspects a target without starting it."),
         ("task-start", "Request an operator-authorized task start or chain approval."),
         ("task-create-session", "Request a background guided Create session from the live GUI."),
         ("task-successor", "Register a native-authorized successor without launching it."),
@@ -129,11 +127,12 @@ BUILTIN_HELP = {
                "the full machine-readable report with the same exit status."),
     "run": ("run", "Retired: use the named command (see pivan-harness --help)."),
     "reserve-task-id": ("reserve-task-id", "Retired: use create-task-stub, which reserves the ID and publishes the task."),
+    "task-ready": ("task-ready", "Retired: use task-start (creator handoff); the app checks readiness via its JSON interface."),
     "app": ("app", "Machine-facing JSON interface; see docs/app-operations.md in the source repository."),
     "docs": ("docs", "Retired: reference schemas now live in the bundled rh-task skill directory."),
 }
 # Reachable for explanation, never offered as a typo fix.
-NOT_SUGGESTED = {"app", "docs", "run", "reserve-task-id"}
+NOT_SUGGESTED = {"app", "docs", "run", "reserve-task-id", "task-ready"}
 # Named commands that work without a workspace; they still receive one when available.
 # `bootstrap` checks a fresh machine before the app has a selection: without one it
 # checks the clone it is run from (its own documented setup-time fallback).
@@ -464,6 +463,11 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{CLI_NAME}: run is retired; nothing was executed. Use the named command "
               f"(see: {CLI_NAME} --help).", file=sys.stderr)
         return 1
+    if command == "task-ready":
+        # Readiness logic stays internal to task-start and the app interface.
+        print(f"{CLI_NAME}: task-ready is retired; nothing was started or checked. Creators use "
+              f"{CLI_NAME} task-start <task>; already-started workers never reauthorize themselves.", file=sys.stderr)
+        return 1
     if command == "reserve-task-id":
         # The reservation logic stays internal to create-task-stub; a bare reserved
         # folder outside that flow is never a valid task.
@@ -505,7 +509,7 @@ def main(argv: list[str] | None = None) -> int:
         try:
             # Targeted launch/inspection validates its consumed target, not generated
             # INDEX or unrelated packets. Other workspace mutations stay strict.
-            if relative not in {"agent/rh-task-ready.py", "agent/rh-task-start.py"}:
+            if relative != "agent/rh-task-start.py":
                 validate_workspace_ids(workspace)
             for index, value in enumerate(args):
                 validate_task_path_argument(value, workspace)

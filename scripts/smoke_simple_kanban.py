@@ -119,7 +119,7 @@ def main():
     if args.mechanical_readiness:
         # Publication above remains real. Drop only disposable editorial inputs;
         # readiness must neither rewrite them nor turn gaps into launch authority.
-        before_digest = subprocess.run([sys.executable, str(REPO / "tools/pivan-harness/cli.py"), "--workspace", str(workspace), "task-ready", str(task), "--verify-only", str(workspace)], capture_output=True, text=True, check=True, timeout=30).stdout.strip()
+        before_digest = subprocess.run([sys.executable, str(REPO / "tools/pivan-harness/runtime/agent/rh-task-ready.py"), str(task), "--verify-only", str(workspace)], capture_output=True, text=True, check=True, timeout=30).stdout.strip()
         for name in ("plan.md", "trace.md", "tech-spec.md"):
             (task / name).unlink(missing_ok=True)
         checklist = task / "checklist.md"

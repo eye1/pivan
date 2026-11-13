@@ -156,7 +156,7 @@ def test_metadata_completion_at_one_mib_never_widens_context(fixture, excess):
     ("foreign-target", "target-rejected", "target"),
     ("alias", "target-rejected", "target"),
 ])
-@pytest.mark.parametrize("entry", ["task-start", "task-ready"])
+@pytest.mark.parametrize("entry", ["task-start"])
 def test_public_guided_refusals_are_classified_private_and_nonmutating(tmp_path, case, reason, stage, entry):
     from fixtures.task_ready_fixture import finalize
     task = finalize(tmp_path / "epics/E0005-test/T0951-ready")
@@ -222,7 +222,7 @@ def test_public_guided_refusals_are_classified_private_and_nonmutating(tmp_path,
     assert {str(p.relative_to(tmp_path)): p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()} == before
 
 
-@pytest.mark.parametrize("entry", ["task-start", "task-ready"])
+@pytest.mark.parametrize("entry", ["task-start"])
 def test_missing_creator_origin_does_not_adjudicate_recorded_worker(tmp_path, entry):
     from fixtures.task_ready_fixture import finalize
     task = finalize(tmp_path / "epics/E0005-test/T0951-ready")

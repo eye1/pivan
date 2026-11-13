@@ -186,7 +186,7 @@ and `app` (and explains the retired `docs`/`run`) without a workspace; for other
 `<command> --help`, which keeps that command's normal workspace resolution and
 admission. An unknown command exits 1 with up to three close-match suggestions
 and a pointer to `--help`, not the full catalog. Built-in `doctor` and
-version/help entry points are listed separately; the retired `docs`, `run` and `reserve-task-id` commands are not
+version/help entry points are listed separately; the retired `docs`, `run`, `reserve-task-id` and `task-ready` commands are not
 listed (`reserve-task-id` refuses and points to `create-task-stub`, which still uses the reservation logic internally); `app` is the
 [machine-facing JSON interface](app-operations.md), not an `app --help` workflow.
 Help is static presentation:
@@ -339,7 +339,7 @@ retires the workspace-effect admission owner and its T1470-only contention recov
 there is no replacement lock, sleep/backoff or transient classification. Real
 parsing/validation/storage/write failures and partial effects propagate without replay.
 
-Guided `task-start`/legacy `task-ready` retain their 30-second sync subprocess
+Guided `task-start` retains its 30-second sync subprocess
 timeout and independent producer exclusion. Internal sync verifies the bound initial
 target digest and consumed-file safety before writes; the producer compares target
 and chain again before publishing the immutable request. Native owners still reread
@@ -1457,24 +1457,22 @@ no worker started. Never copy receipts, clear claims, or blindly retry an uncert
 launch. Missing/unsupported capability requires a coordinated app/runtime upgrade
 (or supported manual recovery), not another launch API.
 
-Default `task-ready` is the legacy guided-creator launch handoff (prefer `task-start`
-for opted-in creators), not a worker readiness check. Only `task-ready <task-path>
---verify-only WORKSPACE` performs read-only target inspection; it may reject a locked
-task and grants no execution authority. `origin-channel-missing` means the creator
+The `task-ready` command is retired (T1743) and refuses without effects: creators use
+`task-start <task>` (the same handoff), and read-only target inspection is the app's
+`task.ready-verify` operation. The internal `rh-task-ready.py` logic remains for both.
+`origin-channel-missing` means the creator
 handoff channel is missing, not that an existing worker lacks authorization. Preserve
 the refusal and reconcile the exact recorded session and current controls; manual
 Kanban Start is only for established absence of a worker. Never fabricate channel
 evidence, clear claims or relaunch to reauthorize an already-started session.
 
-Guided `task-start` and legacy `task-ready` helper refusals preserve `status` and
+Guided `task-start` helper refusals preserve `status` and
 `message`, adding fixed `reason`, `stage`, and `recovery` strings. Stages are `origin`,
 `capability`, `publication`, `target`, `sync`, or `handoff`; recovery is `inspect-kanban`,
 `upgrade-app-runtime`, or `inspect-session`. These are safe diagnostics, not consent
 or incident-root-cause proof. Unknown internal/malformed failures use a sanitized
 fallback; native outcome objects and operator-message authority remain unchanged.
 Expected rejection remains nonzero at task-start, while unknown remains unknown.
-The legacy task-ready alias retains its existing exit behavior for returned native
-outcomes; producer exceptions remain nonzero.
 
 ## Trace append
 
@@ -1763,7 +1761,6 @@ Optional reporting APIs above retain their wire behavior, never lifecycle author
 | Pivan-native command                           | `runtime/agent/rh-task-merge.py`                                           | `task-merge`               |
 | Pivan-native command                           | `runtime/agent/rh-task-pr-merge.py`                                        | `task-pr-merge`            |
 | `scripts/agent/rh-task-pr.sh`                  | `runtime/agent/rh-task-pr.sh`                                              | `task-pr`                  |
-| Pivan-native command                           | `runtime/agent/rh-task-ready.py`                                           | `task-ready`               |
 | Pivan-native command                           | `runtime/agent/rh-task-retention.py`                                       | `task-retention`           |
 | Pivan-native command                           | `runtime/agent/rh-task-scratch.py`                                         | `task-scratch`             |
 | New task source setup helper                   | `runtime/agent/rh-task-source-setup.py`                                    | `task-source-setup`        |

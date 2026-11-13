@@ -41,3 +41,6 @@ release_note_required: true
 - T1743 — `pivan-harness lock` drops the ignored `--session-id`/`--session-label` options and unused internal helpers; locking behavior is unchanged.
   - Technical: those options never reached the lock file (which records only owner and start time); they are now usage errors (exit 2). Dead-code baseline entries removed.
   - Risk/Migration: callers passing those options must drop them (no in-repo caller does).
+- T1743 — `pivan-harness task-ready` is retired; creators use `task-start`, which performs the same handoff.
+  - Technical: the command refuses without effects; the readiness logic stays internal to `task-start` and the app's `task.ready-verify` operation. The dispatcher prompt now only warns against re-running creator `task-start`.
+  - Risk/Migration: scripts using `task-ready --verify-only` should use the app operation or the internal script.
