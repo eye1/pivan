@@ -205,7 +205,7 @@ def source(tmp_path):
 def test_packaged_assets_use_canonical_local_storage_and_unique_runs(installed, source):
     outputs = []
     for _ in range(2):
-        result = command(installed, "pr-smoke-assets", "--source-worktree", source,
+        result = command(installed, "smoke-evidence", "--source-worktree", source,
                          "--task", "T0999", "--label", "Space label", "--screenshot", "screen shot.png",
                          "--analysis", "Visible fixture UI passes navigation inspection.")
         assert result.returncode == 0, result.stderr
@@ -224,7 +224,7 @@ def test_packaged_assets_use_canonical_local_storage_and_unique_runs(installed, 
 
 
 def test_packaged_assets_dry_run_and_repo_slug(installed, source):
-    result = command(installed, "pr-smoke-assets", "--source-worktree", source,
+    result = command(installed, "smoke-evidence", "--source-worktree", source,
                      "--task", "T0999", "--label", "Dry run", "--analysis", "Reviewed fixture", "--screenshot", source / "screen shot.png", "--dry-run", "--repo", "other/repo")
     assert result.returncode == 0, result.stderr
     assert "Deprecated remote-ref options ignored" in result.stderr
@@ -255,7 +255,7 @@ def test_assets_refuse_invalid_context_or_arguments(installed, source, case):
         args[-1] = "image.txt"
     else:
         args += ["--label"]
-    result = command(installed, "pr-smoke-assets", *args)
+    result = command(installed, "smoke-evidence", *args)
     assert result.returncode != 0
     assert not list(source.glob(".github/pr-assets/**/*.*"))
     assert not (installed[1] / ".github").exists()
@@ -277,7 +277,7 @@ def test_assets_refuse_symlink_output(installed, source, tmp_path, redirect):
         (source / "screen shot.png").unlink()
         (source / "screen shot.png").symlink_to(target)
     before = {p.name: p.read_bytes() for p in outside.iterdir()}
-    result = command(installed, "pr-smoke-assets", "--source-worktree", source,
+    result = command(installed, "smoke-evidence", "--source-worktree", source,
                      "--task", "T0999", "--label", "proof", "--analysis", "Reviewed fixture", "--screenshot", "screen shot.png")
     assert result.returncode != 0
     assert "symlink" in result.stderr
@@ -287,8 +287,10 @@ def test_assets_refuse_symlink_output(installed, source, tmp_path, redirect):
 def test_public_help(installed):
     result = command(installed, "--help")
     assert result.returncode == 0
-    for name in ("kanban-transition", "pr-smoke-assets"):
+    for name in ("kanban-transition", "smoke-evidence"):
         assert name in result.stdout
         help_result = command(installed, name, "--help")
         assert help_result.returncode == 0, help_result.stderr
+    assert "--source-worktree" in command(installed, "smoke-evidence", "--help").stdout
+    # The former name remains a working alias for existing guidance.
     assert "--source-worktree" in command(installed, "pr-smoke-assets", "--help").stdout

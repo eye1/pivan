@@ -98,3 +98,6 @@ release_note_required: true
 - T1743 — `pivan-harness kanban-remote-ci` is retired; CI registration happens automatically through `task-pr` (rerun it for a PR made by hand) and `task-finalize`, and the app observes CI through its own interface.
   - Technical: the command refuses without effects; the registration/observe script stays internal.
   - Risk/Migration: none expected; no guidance asked agents to run it.
+- T1743 — `pivan-harness pr-smoke-assets` is renamed `smoke-evidence` (the old name still works), with help that explains every option, shows an example and says what it prints.
+  - Technical: same behavior; dispatcher prompt and docs use the new name; `pr-smoke-assets` is an unlisted alias.
+  - Risk/Migration: none; existing guidance keeps working.

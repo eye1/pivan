@@ -30,7 +30,7 @@ COMMANDS = {
     "kanban-json-validate": "agent/rh-kanban-json-validate.py",
     "kanban-transition": "agent/kanban_transition.py",
     "kanban-pr-disposition": "agent/kanban_pr_disposition.py",
-    "pr-smoke-assets": "agent/rh-pr-smoke-assets.py",
+    "smoke-evidence": "agent/rh-pr-smoke-assets.py",
     "kanban-terminal-state": "agent/rh-kanban-terminal-state.py",
     "terminal-evidence": "agent/rh-terminal-evidence.py",
     "lock": "agent/rh-lock.py",
@@ -80,7 +80,7 @@ HELP_GROUPS = (
         ("task-pr-merge", "Merge a specific checked PR and safely reconcile the primary checkout."),
         ("task-ci-wait", "Observe exact-current-head required CI within a bounded foreground wait."),
         ("kanban-pr-disposition", "Record descriptive PR delivery intent without executing it."),
-        ("pr-smoke-assets", "Record inspected local smoke evidence without uploading images."),
+        ("smoke-evidence", "Record an inspected local smoke screenshot as task evidence (no upload)."),
     )),
     ("Kanban state and diagnostics", (
         ("kanban-transition", "Update saved Kanban lane/state and handoff metadata."),
@@ -125,6 +125,8 @@ BUILTIN_HELP = {
     "app": ("app", "Machine-facing JSON interface; see docs/app-operations.md in the source repository."),
     "docs": ("docs", "Retired: reference schemas now live in the bundled rh-task skill directory."),
 }
+# Old command names that still run under their new name (not listed or suggested).
+ALIASES = {"pr-smoke-assets": "smoke-evidence"}
 # Reachable for explanation, never offered as a typo fix.
 NOT_SUGGESTED = {"app", "docs", "run", "reserve-task-id", "task-ready", "task-successor", "index-audit",
                  "validate-harness-core", "task-worktree", "task-merge", "kanban-remote-ci"}
@@ -498,6 +500,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{CLI_NAME}: reserve-task-id is retired; nothing was reserved. Use "
               f"{CLI_NAME} create-task-stub, which reserves the ID and publishes the task.", file=sys.stderr)
         return 1
+    command = ALIASES.get(command, command)
     relative = COMMANDS.get(command, "")
     if not relative:
         print(unknown_command(command), file=sys.stderr)

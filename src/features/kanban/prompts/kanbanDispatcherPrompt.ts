@@ -20,7 +20,7 @@ import {
 const transitionCommand =
   'pivan-harness kanban-transition <task-path> --phase implementation|validation|delivery|qa|review-pr|runner-merge-pending|needs-operator|ci-failed|validation-failed|blocked|done --next-action "..." --evidence "..."';
 const smokeAssetHelperCommand =
-  'pivan-harness pr-smoke-assets --source-worktree "$PIVAN_SOURCE_WORKTREE" --task <TNNNN> --task-path "$PIVAN_TASK_PATH" --label "<scenario>" --screenshot <absolute-path> --analysis "<actual visual inspection result>"';
+  'pivan-harness smoke-evidence --source-worktree "$PIVAN_SOURCE_WORKTREE" --task <TNNNN> --task-path "$PIVAN_TASK_PATH" --label "<scenario>" --screenshot <absolute-path> --analysis "<actual visual inspection result>"';
 
 type DispatcherPromptInput = {
   task: TaskSummary;

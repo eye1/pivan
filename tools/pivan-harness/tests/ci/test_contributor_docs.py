@@ -61,7 +61,7 @@ def test_documented_smoke_helper_options_match_source_interface(tmp_path):
     # Preserve the old handoff test's useful interface check without freezing prose/order.
     text = (ROOT / "docs/pivan-harness-cli.md").read_text()
     example = next(line for line in text.splitlines()
-                   if line.startswith('`pivan-harness pr-smoke-assets --source-worktree '))
+                   if line.startswith('`pivan-harness smoke-evidence --source-worktree '))
     argv = shlex.split(example.strip("`"))
     (tmp_path / "README.md").write_text("# Fixture\n")
     (tmp_path / "AGENTS.md").write_text("# Fixture guidance\n")

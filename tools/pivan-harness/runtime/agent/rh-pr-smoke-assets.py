@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Retain inspected local smoke evidence; never commit or upload image assets.
 
-The historical pr-smoke-assets command name is retained for compatibility.
+Public command: pivan-harness smoke-evidence (pr-smoke-assets remains an alias).
 """
 from __future__ import annotations
 
@@ -28,14 +28,23 @@ def git(source, *args):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(prog="pivan-harness pr-smoke-assets", description=__doc__)
-    parser.add_argument("--source-worktree", required=True)
-    parser.add_argument("--task", required=True)
-    parser.add_argument("--task-path", default=os.environ.get("PIVAN_TASK_PATH"))
-    parser.add_argument("--label", required=True)
+    parser = argparse.ArgumentParser(
+        prog="pivan-harness smoke-evidence", formatter_class=argparse.RawDescriptionHelpFormatter,
+        description="Record an inspected local smoke screenshot as task evidence. Copies the image into\n"
+                    "the task's evidence scratch and prints a 'Local smoke evidence: {...}' line to paste\n"
+                    "into the trace/PR. Never commits or uploads images (formerly pr-smoke-assets).\n\n"
+                    "  pivan-harness smoke-evidence --source-worktree \"$PIVAN_SOURCE_WORKTREE\" --task T0123 \\\n"
+                    "      --task-path \"$PIVAN_TASK_PATH\" --label \"Settings dialog\" \\\n"
+                    "      --screenshot /abs/shot.png --analysis \"Dialog shows ...; passes because ...\"")
+    parser.add_argument("--source-worktree", required=True, help="source Git root that was tested (records its revision)")
+    parser.add_argument("--task", required=True, help="task ID, e.g. T0123")
+    parser.add_argument("--task-path", default=os.environ.get("PIVAN_TASK_PATH"),
+                        help="absolute task directory (default: PIVAN_TASK_PATH)")
+    parser.add_argument("--label", required=True, help="short scenario name")
     parser.add_argument("--analysis", required=True, help="Actual visual inspection result; inspect the image first")
-    parser.add_argument("--screenshot", action="append", required=True)
-    parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--screenshot", action="append", required=True,
+                        help="absolute path of an inspected image; repeat for several")
+    parser.add_argument("--dry-run", action="store_true", help="validate inputs only; write and print no evidence")
     for old in ("repo", "head", "durable-ref"):
         parser.add_argument("--" + old, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
@@ -108,7 +117,7 @@ def main(argv=None):
                 print(PREFIX + json.dumps(record, ensure_ascii=False))
         return 0
     except (OSError, ValueError, KeyError) as error:
-        print("pr-smoke-assets: " + str(error), file=sys.stderr)
+        print("smoke-evidence: " + str(error), file=sys.stderr)
         return 1
 
 
