@@ -46,16 +46,12 @@ describe("buildLocalHarnessCheckRepairPrompt", () => {
     expect(prompt).toContain("Failing checks 1 status: completed");
     expect(prompt).toContain("Failing checks 1 conclusion: failure");
     expect(prompt).toContain("INDEX audit failed");
-    expect(prompt).toContain(
-      "authorized to perform bounded operational harness/control repairs without creating a separate task",
-    );
-    expect(prompt).toContain(
-      "Do not create a new task for routine generated summary, progress, checklist, kanban, or INDEX repair",
-    );
-    expect(prompt).toContain("Create or switch tasks only when the repair expands beyond");
-    expect(prompt).toContain("Stop for foreign locks, conflicts, unsafe branch/worktree state");
+    expect(prompt).toContain("needs no separate task");
+    expect(prompt).toContain("pivan-harness validate-harness --repair-generated-progress");
+    expect(prompt).toContain("create or switch tasks only when the repair grows beyond");
+    expect(prompt).toContain("Stop for foreign locks, conflicts");
     expect(prompt).toContain("validation-semantics changes");
-    expect(prompt).toContain("Do not weaken shared harness validation semantics");
+    expect(prompt).toContain("Never weaken harness validation");
   });
 
   it("surfaces failure-focused prompt evidence before the bounded raw output block", () => {
