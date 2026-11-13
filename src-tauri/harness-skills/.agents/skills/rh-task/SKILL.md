@@ -67,6 +67,8 @@ Every new task, including harness improvements, is created complete and `🟡 No
 
 Persist as you go, not at session end: update checklist and trace whenever files, validation, branches or PRs, scope, risks or operator corrections change the approach.
 
+**Tick each checklist item as soon as that item is finished, before starting the next one.** Never save ticks for the end of a phase or the session: a checklist ticked in one batch at the end is wrong even when every tick is true.
+
 - Stay within exact roots resolved from task state, `repos.md`, `PIVAN_*` variables or `task-source-setup` output; ask rather than scan parent directories.
 - Keep reads and output bounded (heading/symbol reads, counts first, capped rows and width, full logs in scratch). Load `bash-cli` before non-trivial shell construction or after a quoting failure.
 - Current lane, state and next action live only in `kanban.json`, written with `kanban-transition`. Checklist holds lifecycle status and work; trace may record history. A missing Kanban record is not a reason to create one.
@@ -199,7 +201,7 @@ Refresh with `pivan-harness lock <task>/.lock` on activation. Same-owner locks m
 
 ## Checklist shape
 
-The format is in [checklist-schema.md](checklist-schema.md). Direct edits are fine. For checkbox batches:
+The format is in [checklist-schema.md](checklist-schema.md). Direct edits are fine. Tick the item or items you just finished with `checklist check`:
 
 ```bash
 pivan-harness checklist list <file>

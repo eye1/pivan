@@ -322,6 +322,33 @@ class TaskPrTest(unittest.TestCase):
                     self.assertIn('Kanban-only', result.stderr)
                 Path(str(self.log) + ".created").unlink(missing_ok=True)
 
+    def test_reported_pr_prints_advisory_checklist_reminder_last(self):
+        cases = [("🟡 In progress", " ", ["CHECKLIST: 0/1 ticked", "WARN: work has reached Validation/Delivery"]),
+                 ("🟡 In progress", "x", ["CHECKLIST: 1/1 ticked; all items ticked"]),
+                 ("🟡 Not started", " ", [])]
+        for status, box, expected in cases:
+            for existing in ["0", "1"]:
+                with self.subTest(status=status, box=box, existing=existing):
+                    task = self.task()
+                    checklist = task / "checklist.md"
+                    checklist.write_text(f"## Status: {status}\n\n## Phases\n\n### Phase 1\n\n- [{box}] Ship it\n")
+                    before = checklist.read_bytes()
+                    result = self.run_helper("--repo", str(self.repo), "--task", str(task), "--title", "helper",
+                                             env={**self.env, "GH_EXISTING": existing})
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertIn('"monitoring": "protected-branches"', result.stdout)
+                    lines = result.stdout.splitlines()
+                    advisory = [line for line in lines if line.startswith(("CHECKLIST:", "WARN:"))]
+                    self.assertEqual(advisory, lines[len(lines) - len(advisory):])
+                    self.assertEqual(len(advisory), len(expected))
+                    for line, prefix in zip(advisory, expected):
+                        self.assertTrue(line.startswith(prefix), line)
+                    self.assertEqual(checklist.read_bytes(), before)
+                    Path(str(self.log) + ".created").unlink(missing_ok=True)
+        dry = self.run_helper("--repo", str(self.repo), "--task", str(task), "--title", "helper", "--dry-run")
+        self.assertEqual(dry.returncode, 0, dry.stderr)
+        self.assertNotIn("CHECKLIST:", dry.stdout)
+
     def test_registration_bad_outputs_and_nonzero_remain_partial_failure(self):
         task = self.task()
         skip = dict(changed=False, kanban=str(task / "kanban.json"), repository="eye1/pivan", skipped=True, reason=REASON)

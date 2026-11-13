@@ -179,6 +179,31 @@ it unless explicitly replaced/cleared. Use the supported [descriptive CLI writer
 for one existing repository/PR, including after Done. No migration/backfill occurs;
 matching participants are required, and installing/restarting remains separately authorized.
 
+## Checklist progress reminders (T1751)
+
+Task runs should tick each checklist item as soon as it is finished
+([rh-task → Active execution rhythm](../src-tauri/harness-skills/.agents/skills/rh-task/SKILL.md#active-execution-rhythm)).
+To make drift visible, `kanban-transition`, `trace append`, `task-pr` (after it
+reports a PR) and `task-finalize` print an advisory after their own result, but only
+for a `🟡 In progress` task with `kanban.json` and a readable checklist with eligible
+phase items:
+
+- `CHECKLIST: <ticked>/<total> ticked; next <phase>/<item> "<text>"; checklist.md last changed <age>.`
+  Counting matches derived progress; the item text is truncated to one short line.
+- `WARN:` when a stage moves to Validation or Delivery (`validation`, `qa`, `delivery`,
+  `review-pr`) or `task-pr` reports a PR while **no** item is ticked, or when
+  `kanban-transition --phase done` or `task-finalize` runs while items remain
+  unchecked. The close warning asks for a truthful disposition (tick finished
+  work, leave and explain unfinished work), never ticking just to pass.
+
+`trace append` and `--bookkeeping` print progress only. The reminder is output only:
+it never refuses, changes exit codes, writes files or stores state, and machine
+output (`task-finalize --capabilities`, `task-pr --dry-run`) stays unchanged.
+`task-finalize` reads the checklist before writing lifecycle, so the reminder
+reflects the pre-close state. Missing, non-UTF-8 or unaddressable checklists are
+silent; an internal error is at most one stderr note. `checklist`, `sync-progress`
+and `checklist verify` are unchanged.
+
 ## Proposed ticket review (T1148)
 
 This is **legacy-only inspection/recovery** for existing Proposed records. T1381

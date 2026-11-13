@@ -298,3 +298,29 @@ def test_legacy_modes_never_read_stdin(tmp_path: Path, monkeypatch, mode):
     args = ["--bullet", "valid"] if mode == "bullet" else ["--body-file", str(body)]
     assert rh_trace.main(["append", str(target), *args]) == 0
     assert target.read_bytes().endswith(b"\n\n- valid\n")
+
+
+@pytest.mark.parametrize("status,kanban,expected", [
+    ("🟡 In progress", True, 'CHECKLIST: 0/1 ticked; next 1/1 "Build it"'),
+    ("🟡 Not started", True, None),  # guided Create appends stay silent
+    ("🟡 In progress", False, None),  # non-Kanban tasks stay silent
+])
+def test_append_prints_checklist_progress_only_for_in_progress_kanban_tasks(tmp_path: Path, status, kanban, expected):
+    ws = workspace(tmp_path / "workspace")
+    target = trace_file(ws, b"# Trace\n")
+    checklist = target.parent / "checklist.md"
+    checklist.write_text(f"## Status: {status}\n\n## Phases\n\n### Phase 1\n\n- [ ] Build it\n", encoding="utf-8")
+    if kanban:
+        (target.parent / "kanban.json").write_text("{}\n", encoding="utf-8")
+    before = checklist.read_bytes()
+
+    result = run_trace(ws, "append", str(target), "--bullet", "progress")
+
+    assert result.returncode == 0, result.stderr
+    lines = result.stdout.splitlines()
+    assert lines[0].startswith("appended trace entry: ")
+    assert lines[1:] == ([] if expected is None else [lines[1]])
+    if expected:
+        assert lines[1].startswith(expected) and "WARN" not in result.stdout
+    assert checklist.read_bytes() == before
+    assert target.read_text(encoding="utf-8").endswith("- progress\n")

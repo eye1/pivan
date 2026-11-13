@@ -29,6 +29,8 @@ PHASE_DEFAULTS = {
     "blocked": ("Review/PR", "Blocked", "blocked"),
     "done": ("Review/PR", "Done evidence pending", "succeeded"),
 }
+# Advisory checklist reminders after a stage move into readiness/delivery or pre-close done.
+REMINDER_EVENTS = {phase: "delivery" for phase in ("qa", "validation", "review-pr", "delivery")} | {"done": "close"}
 # These presets change operational state, never the model-selected work stage.
 OPERATIONAL_PHASES = {"needs-operator", "runner-merge-pending", "ci-failed", "validation-failed", "blocked", "done"}
 TIMESTAMP_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})$")
@@ -601,6 +603,8 @@ def apply_transition(args, kanban_path, before_write=None, *, writer_state=None)
         f"{format_lane(transition.lane)} / {transition.substate} "
         f"({'bookkeeping; scheduler preserved' if args.bookkeeping else transition.run_state})"
     )
+    import checklist_reminder
+    checklist_reminder.emit(kanban_path.parent, REMINDER_EVENTS.get(args.phase))
     return 0
 
 
