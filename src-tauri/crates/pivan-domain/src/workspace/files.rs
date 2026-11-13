@@ -180,7 +180,6 @@ pub fn prompt_relative_path(id: &str) -> Option<&'static str> {
         "epic-assistant" => Some("harness-prompts/epic-assistant.md"),
         "harness-sync-repair" => Some("harness-prompts/harness-sync-repair.md"),
         "local-harness-check-repair" => Some("harness-prompts/local-harness-check-repair.md"),
-        "remote-ci-repair" => Some("harness-prompts/remote-ci-repair.md"),
         "kanban-dispatcher" => Some("harness-prompts/kanban-dispatcher.md"),
         "cockpit-friction-proposal" => Some("harness-prompts/cockpit-friction-proposal.md"),
         "cockpit-widget-analysis" => Some("harness-prompts/cockpit-widget-analysis.md"),

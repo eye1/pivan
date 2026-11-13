@@ -2,13 +2,12 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
-import { readWorkspacePromptTemplate, type PromptTemplateId } from "../services/promptTemplates";
+import type { PromptTemplateId } from "../services/promptTemplates";
 import { renderWorkspacePromptTemplate } from "../lib/workspacePromptRenderer";
 import { prepareGuidedCreateTaskLaunchPrompt } from "../features/session-launch/prompts/guidedCreateTaskPromptBuilder";
 import { buildWorkspaceEpicAssistantPrompt } from "../features/session-launch/prompts/epicAssistantPrompt";
 import { buildWorkspaceHarnessSyncRepairPrompt } from "../features/session-launch/prompts/harnessSyncRepairPrompt";
 import { buildWorkspaceLocalHarnessCheckRepairPrompt } from "../features/monitoring/prompts/localHarnessCheckRepairPrompt";
-import { buildRemoteCiRepairPrompt } from "../features/monitoring/prompts/remoteCiRepairPrompt";
 import { renderWorkspaceSingleCardDispatcherPrompt } from "../features/kanban/prompts/kanbanDispatcherPrompt";
 import {
   buildWorkspaceKanbanPreflightResumePrompt,
@@ -26,7 +25,6 @@ const ids = [
   "epic-assistant",
   "harness-sync-repair",
   "local-harness-check-repair",
-  "remote-ci-repair",
   "kanban-dispatcher",
   "cockpit-friction-proposal",
   "cockpit-widget-analysis",
@@ -286,39 +284,5 @@ describe("app-owned prompt corpus", () => {
     expect(
       await buildWorkspaceKanbanInterruptedResumePrompt({ taskId: task.id, runId: "fixture-run" }),
     ).toContain("preserved Pi session file");
-  });
-
-  it("strictly validates remote-CI evidence without recursively rendering inserted values or fallback", async () => {
-    const input = {
-      workspaceRoot: "/fixture",
-      task: makeTaskSummary(),
-      request: {
-        requestId: "req",
-        epicId: epic.id,
-        epicPath: epic.path,
-        taskId: "T1181",
-        taskPath: "/fixture/task",
-        repository: { label: "fixture", owner: "fixture", name: "fixture" },
-        kind: "base" as const,
-        workflow: { name: "CI", path: ".github/workflows/ci.yaml", id: null },
-        requiredChecks: [],
-        targetBranch: "main",
-        targetRef: "refs/heads/main",
-        requiredSha: "literal {{notASecondPass}}",
-        registeredAt: "2026-10-06T00:00:00Z",
-        state: "failed" as const,
-        pullRequest: null,
-        lastObservation: null,
-      },
-    };
-    expect(await buildRemoteCiRepairPrompt(input)).toContain("literal {{notASecondPass}}");
-    for (const content of ["{{unknown}}", "missing evidence", "{{ REMOTE_CI_EVIDENCE"]) {
-      vi.mocked(invoke).mockResolvedValueOnce({ ...asset("remote-ci-repair"), content });
-      await expect(buildRemoteCiRepairPrompt(input)).rejects.toThrow(/invalid/);
-    }
-    vi.mocked(invoke).mockRejectedValueOnce(new Error("bundled command failed"));
-    await expect(readWorkspacePromptTemplate("remote-ci-repair")).rejects.toThrow(
-      "bundled command failed",
-    );
   });
 });

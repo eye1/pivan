@@ -386,7 +386,6 @@
         "src/features/monitoring/hooks/useCiFailureMonitor.ts",
         "src/features/monitoring/hooks/useRemoteCiMonitor.ts",
         "src/features/monitoring/prompts/localHarnessCheckRepairPrompt.ts",
-        "src/features/monitoring/prompts/remoteCiRepairPrompt.ts",
         "src/features/monitoring/state/ciMonitorSelectors.ts",
         "src/features/monitoring/state/ciMonitorSlice.ts",
         "src/features/monitoring/state/remoteCiMonitorSelectors.ts",

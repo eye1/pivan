@@ -21,10 +21,6 @@ const BUILT_IN_PROMPTS: &[(&str, &str)] = &[
         include_str!("../harness-prompts/local-harness-check-repair.md"),
     ),
     (
-        "harness-prompts/remote-ci-repair.md",
-        include_str!("../harness-prompts/remote-ci-repair.md"),
-    ),
-    (
         "harness-prompts/kanban-dispatcher.md",
         include_str!("../harness-prompts/kanban-dispatcher.md"),
     ),
@@ -180,7 +176,7 @@ mod tests {
             .collect();
         actual.sort();
         assert_eq!(actual, expected);
-        assert_eq!(expected.len(), 8);
+        assert_eq!(expected.len(), 7);
         assert_eq!(prompt_relative_path("artifact-backup-setup"), None);
         assert!(read_workspace_prompt_template("artifact-backup-setup".into()).is_err());
         assert!(NativePromptRead
