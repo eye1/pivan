@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Usage: pivan-harness lock <path-to-lock-file> [--force] [--session-id <id>] [--session-label <label>]
+Usage: pivan-harness lock <path-to-lock-file> [--force]
 
 Acquire or refresh a task lock (the rh-task skill's lock workflow) in one call.
 
@@ -27,24 +27,16 @@ def main() -> int:
         return 0
 
     force = False
-    session_id: str | None = None
-    session_label: str | None = None
     lock_path: str | None = None
 
     i = 0
     while i < len(args):
         if args[i] == "--force":
             force = True
-        elif args[i] == "--session-id" and i + 1 < len(args):
-            i += 1
-            session_id = args[i]
-        elif args[i] == "--session-label" and i + 1 < len(args):
-            i += 1
-            session_label = args[i]
         elif not args[i].startswith("--") and lock_path is None:
             lock_path = args[i]
         else:
-            print("Usage: pivan-harness lock <path-to-lock-file> [--force] [--session-id <id>] [--session-label <label>]", file=sys.stderr)
+            print("Usage: pivan-harness lock <path-to-lock-file> [--force]", file=sys.stderr)
             return 2
         i += 1
 
@@ -142,53 +134,6 @@ def _atomic_write_lock(lock_path: str, owner: str, started: str) -> None:
         except OSError:
             pass
         raise
-
-
-def _find_workspace_root(start_path: str) -> str | None:
-    """Walk up from start_path to find workspace root (contains AGENTS.md + epics/)."""
-    current = os.path.dirname(os.path.abspath(start_path))
-    while True:
-        if os.path.exists(os.path.join(current, "AGENTS.md")) and os.path.exists(os.path.join(current, "epics")):
-            return current
-        parent = os.path.dirname(current)
-        if parent == current:
-            return None
-        current = parent
-
-
-def _derive_task_path(lock_path: str, workspace_root: str) -> str | None:
-    """Derive task directory from a lock file path inside epics/<epic>/<task>/.lock."""
-    try:
-        rel = os.path.relpath(lock_path, workspace_root)
-    except ValueError:
-        return None
-    parts = rel.split(os.sep)
-    if len(parts) < 4 or parts[0] != "epics":
-        return None
-    return os.path.join(workspace_root, parts[0], parts[1], parts[2])
-
-
-def _detect_session_id(workspace_root: str) -> str:
-    """Best-effort session ID detection.
-
-    - pi harness: checks for session file via pi extension directory
-    - Fallback: local PID-based identifier
-    """
-    # pi harness detection
-    pi_ext = os.path.join(workspace_root, ".pi", "extensions")
-    if os.path.isdir(pi_ext):
-        # Try to find pi session files in common locations
-        pi_sessions = os.path.join(workspace_root, ".pi", "sessions")
-        if os.path.isdir(pi_sessions):
-            try:
-                files = sorted(os.listdir(pi_sessions))
-                if files:
-                    return os.path.join(pi_sessions, files[-1])
-            except OSError:
-                pass
-        return f"pi:pid:{os.getpid()}"
-
-    return f"local:pid:{os.getpid()}"
 
 
 if __name__ == "__main__":

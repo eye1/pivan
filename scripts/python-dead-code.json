@@ -186,46 +186,6 @@
       "reason": "PrState field is populated from provider DTO but not read by the current structural inspector; reviewed existing DTO debt."
     },
     {
-      "fingerprint": "527013d04a6e6411d13eeb07041c5d909d6253777bfe509993d604e914c1f1ad",
-      "kind": "variable",
-      "path": "tools/pivan-harness/runtime/agent/rh-lock.py",
-      "symbol": "main.session_label",
-      "disposition": "debt",
-      "reason": "Legacy session-label storage or session/workspace discovery helper has no production read/caller after native session ownership; retained existing debt."
-    },
-    {
-      "fingerprint": "cae9cf5eaed01983eaca06f748762bfd2cd2292e33923889f4a27b95bb995297",
-      "kind": "variable",
-      "path": "tools/pivan-harness/runtime/agent/rh-lock.py",
-      "symbol": "main.session_label",
-      "disposition": "debt",
-      "reason": "Legacy session-label storage or session/workspace discovery helper has no production read/caller after native session ownership; retained existing debt."
-    },
-    {
-      "fingerprint": "713d5b86c732cff15be224da1601c35ec33d6cf917fdd04b77459d90bd79d37a",
-      "kind": "function",
-      "path": "tools/pivan-harness/runtime/agent/rh-lock.py",
-      "symbol": "_find_workspace_root",
-      "disposition": "debt",
-      "reason": "Legacy session-label storage or session/workspace discovery helper has no production read/caller after native session ownership; retained existing debt."
-    },
-    {
-      "fingerprint": "9a4f3794d1896ca5467898ffaf369ee3c924c31f61766576780de1d9d3a723a1",
-      "kind": "function",
-      "path": "tools/pivan-harness/runtime/agent/rh-lock.py",
-      "symbol": "_derive_task_path",
-      "disposition": "debt",
-      "reason": "Legacy session-label storage or session/workspace discovery helper has no production read/caller after native session ownership; retained existing debt."
-    },
-    {
-      "fingerprint": "89321a44fb596795039ffbce541efad96fb370d352766e2812bff60e25d99fd9",
-      "kind": "function",
-      "path": "tools/pivan-harness/runtime/agent/rh-lock.py",
-      "symbol": "_detect_session_id",
-      "disposition": "debt",
-      "reason": "Legacy session-label storage or session/workspace discovery helper has no production read/caller after native session ownership; retained existing debt."
-    },
-    {
       "fingerprint": "ebc5418aa2e2b1598f42819438ea6d2860169f26d5d629c02c052f1e83676a36",
       "kind": "import",
       "path": "tools/pivan-harness/runtime/agent/rh-pi-session-friction-scan.py",

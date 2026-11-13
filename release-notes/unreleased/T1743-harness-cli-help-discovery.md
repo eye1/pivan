@@ -38,3 +38,6 @@ release_note_required: true
 - T1743 — `create-task-stub --help` now explains `--allow-pending` and lists its exit codes; the inert `--status` option is removed.
   - Technical: stubs are always Not started; `--status` (any value) is now an unknown-argument error with no effects, as `--status proposed` already was.
   - Risk/Migration: callers passing `--status not-started` must drop it (no in-repo caller does).
+- T1743 — `pivan-harness lock` drops the ignored `--session-id`/`--session-label` options and unused internal helpers; locking behavior is unchanged.
+  - Technical: those options never reached the lock file (which records only owner and start time); they are now usage errors (exit 2). Dead-code baseline entries removed.
+  - Risk/Migration: callers passing those options must drop them (no in-repo caller does).
