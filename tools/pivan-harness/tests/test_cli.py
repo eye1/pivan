@@ -1051,3 +1051,24 @@ def test_run_is_retired_and_executes_nothing(tmp_path: Path, args):
     assert "\n  run " not in catalog and "runtime-relative" not in catalog
     assert "Retired" in run("help", "run", cwd=tmp_path).stdout
     assert "Did you mean" not in run("rnu", cwd=tmp_path).stderr
+
+
+def test_sync_progress_accepts_unique_short_epic_id(tmp_path: Path):
+    ws = workspace(tmp_path / "workspace")
+    (ws / "README.md").write_text("# tasks\n\n## Initiatives\n\n| Epic | Progress | Status | Tasks |\n|---|---|---|---|\n")
+    epic = ws / "epics/E0007-demo"
+    task = epic / "T0001-one"
+    task.mkdir(parents=True)
+    (epic / "epic.md").write_text("# E0007 demo\n\n**Status:** 🟡 In progress\n")
+    (epic / "INDEX.md").write_text("# E0007\n\n| # | Slug | Progress | Status |\n|---|---|---|---|\n"
+                                   "| T0001 | [one](T0001-one/checklist.md) | old | 🟡 Not started |\n")
+    (task / "checklist.md").write_text(
+        "# Task T0001 — One\n\n## Status: 🟡 In progress\n\n**Epic:** E0007-demo\n\n## Goal\n\nDo it.\n\n"
+        "## Phases\n\n### Phase 1 — Work\n\n- [x] Step\n")
+    env = dict(os.environ, PIVAN_WORKSPACE_ROOT=str(ws))
+    result = run("sync-progress", "E0007", "1", cwd=tmp_path, env=env)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "T0001" in (epic / "INDEX.md").read_text()
+    (ws / "epics/E0007-other").mkdir()
+    ambiguous = run("sync-progress", "E0007", "1", cwd=tmp_path, env=env)
+    assert ambiguous.returncode == 1 and "matches 2 epic folders" in ambiguous.stderr

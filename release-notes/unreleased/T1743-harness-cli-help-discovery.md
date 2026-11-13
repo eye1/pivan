@@ -62,3 +62,6 @@ release_note_required: true
 - T1743 — `pivan-harness trace append --help` now shows the safe `--stdin` heredoc example for text with backticks, variables or quotes.
   - Technical: help text only.
   - Risk/Migration: none.
+- T1743 — `pivan-harness sync-progress` accepts the short epic ID (`E0005`) as well as the full folder name, and its help describes both arguments.
+  - Technical: a bare `E000N` resolves only when exactly one `epics/E000N-*` folder exists; otherwise it fails clearly.
+  - Risk/Migration: none.
