@@ -87,6 +87,12 @@ def rpc():
         with lock:
             print(json.dumps(event), flush=True)
 
+    def emit_batch(events):
+        # One bounded write models JSONL already available before native parsing.
+        with lock:
+            sys.stdout.write("".join(json.dumps(event) + "\n" for event in events))
+            sys.stdout.flush()
+
     def assistant(error=None):
         if context_usage and not error:
             state["contextPct"] = 17
@@ -141,11 +147,11 @@ def rpc():
             state["active"] = False
             emit({"type": "agent_settled"})
             return
-        if message in {"measurement", "measurement-missing", "measurement-text", "measurement-short", "measurement-interrupt", "measurement-output", "measurement-recovery"}:
+        if message in {"measurement", "measurement-missing", "measurement-text", "measurement-short", "measurement-interrupt", "measurement-output", "measurement-recovery", "measurement-claude-incremental", "measurement-claude-burst"}:
             # Imported fixture helpers must not create __pycache__ under Tauri's watch root.
             sys.dont_write_bytecode = True
             from pi_measurement_rpc_fixture import run_measurement
-            run_measurement(message, root, emit, persist, cancelled)
+            run_measurement(message, root, emit, persist, cancelled, emit_batch)
             state["active"] = False
             emit({"type": "agent_settled", "aborted": cancelled.is_set()})
             return

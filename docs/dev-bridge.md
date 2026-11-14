@@ -255,6 +255,19 @@ own Git/origin as above. The fixture root is workspace.parent.
   omit `message`, matching the selected Pi RPC serializer. Recompute Output from
   the accepted partial-epoch pair; never count the discarded span or pad receipts.
 
+- Send `measurement-claude-incremental` (T1755): release `claude-first`,
+  `claude-second`, `claude-end`, then `claude-tool` under `release-measurement-`.
+  The exact extension-shaped updates omit `message`/`partial`, with identity supplied
+  at assistant start. Inspect text-only Live/First, hold a real stream interval above
+  the legend threshold, recompute the final sampled pair, and verify confirmed tool
+  precedence/settlement. Controlled gate time is delivery evidence, not generation.
+- In a fresh session send `measurement-claude-burst`: a single bounded stdout write
+  supplies start, three text deltas and end together. Verify Calls increments while
+  Output stays `—` with no sampled decode pair. A sub-two-second stream legitimately
+  has no legend row; do not force one. Final provider usage is deliberately unrelated.
+  These cases replay observed exact-pin host shapes; they do not distinguish invisible
+  upstream buffering across separate native reads or reconstruct an operator incident.
+
 Read native and accepted Redux numeric facts, inspect normal/constrained-width
 Session/Indicators captures including activity Model wait, and record source and
 receipt identity plus limits. No live app-data, provider calls or installed-app effects.

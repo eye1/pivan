@@ -63,6 +63,29 @@ def test_buffered_short_has_no_artificial_delay(tmp_path):
     assert [event["assistantMessageEvent"]["type"] for event in events if event["type"] == "message_update"] == ["text_start", "text_delta", "text_end"]
 
 
+def test_claude_burst_is_one_batch_and_incremental_is_gated(tmp_path):
+    events, batches, saved = [], [], []
+    fixture.run_measurement("measurement-claude-burst", tmp_path, events.append, saved.append,
+                            threading.Event(), batches.append)
+    assert len(batches) == 1
+    assert batches[0][0]["message"]["provider"] == "claude-code"
+    updates = batches[0][1:]
+    assert all("message" not in event for event in updates)
+    assert [event["assistantMessageEvent"]["delta"] for event in updates[1:4]] == ["one", " two", " three"]
+    assert len(saved) == 1
+    events.clear()
+    saved.clear()
+    for name in ("claude-first", "claude-second", "claude-end", "claude-tool"):
+        (tmp_path / f"release-measurement-{name}").touch()
+    fixture.run_measurement("measurement-claude-incremental", tmp_path, events.append, saved.append,
+                            threading.Event(), batches.append)
+    assert len(batches) == 1  # incremental must use separate emissions
+    assert [event["assistantMessageEvent"]["delta"] for event in events
+            if event["type"] == "message_update" and event["assistantMessageEvent"]["type"] == "text_delta"] == ["one", " two three"]
+    assert [event["type"] for event in events[-2:]] == ["tool_execution_start", "tool_execution_end"]
+    assert len(saved) == 1
+
+
 def test_cancelled_block_never_emits_end_or_success(tmp_path):
     events, saved = [], []
     cancelled = threading.Event()

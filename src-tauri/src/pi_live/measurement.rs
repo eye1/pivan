@@ -5,11 +5,51 @@ use pivan_domain::pi_live::measurement::{Measurements, OutputSubtype, Phase, Sna
 use serde_json::Value;
 use std::{
     collections::{HashMap, HashSet, VecDeque},
+    io::{self, BufRead, BufReader, Read},
     sync::LazyLock,
 };
 
 static TOKENIZER: LazyLock<Option<tiktoken_rs::CoreBPE>> =
     LazyLock::new(|| tiktoken_rs::cl100k_base().ok());
+
+/// Timestamp bytes at the actual read, not each line's later processing time.
+/// Standard BufReader framing/fragmentation is retained; no extra IO is performed.
+pub(super) struct ReceiptReader<R, C> {
+    reader: BufReader<ReceiptSource<R, C>>,
+}
+
+struct ReceiptSource<R, C> {
+    source: R,
+    clock: C,
+    received_ms: u64,
+}
+
+impl<R: Read, C: FnMut() -> u64> Read for ReceiptSource<R, C> {
+    fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
+        let count = self.source.read(bytes)?;
+        if count > 0 {
+            self.received_ms = (self.clock)();
+        }
+        Ok(count)
+    }
+}
+
+impl<R: Read, C: FnMut() -> u64> ReceiptReader<R, C> {
+    pub(super) fn new(source: R, clock: C) -> Self {
+        Self {
+            reader: BufReader::new(ReceiptSource {
+                source,
+                clock,
+                received_ms: 0,
+            }),
+        }
+    }
+
+    pub(super) fn read_line(&mut self, line: &mut String) -> io::Result<(usize, u64)> {
+        let count = self.reader.read_line(line)?;
+        Ok((count, self.reader.get_ref().received_ms))
+    }
+}
 
 #[derive(Default)]
 pub(super) struct ReceiptMeasurements {
@@ -406,6 +446,103 @@ impl ReceiptMeasurements {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn claude_code_buffered_delivery_must_not_supply_decode_speed() {
+        // All these records are already available in one native read. Local
+        // parsing/tokenizer work between lines must not invent receipt intervals.
+        let mut m = ReceiptMeasurements::new(70);
+        m.observe(&json!({"type":"turn_start"}), 0);
+        m.observe(
+            &json!({"type":"message_start","message":{
+                "role":"assistant","timestamp":42,"content":[],
+                "api":"claude-code-stream-json","provider":"claude-code",
+                "model":"claude-sonnet-5","stopReason":"pending"
+            }}),
+            1,
+        );
+        let event = |kind: &str, delta: &str| {
+            json!({
+                "type":"message_update",
+                "usage":{"input":3,"output":1},
+                "assistantMessageEvent":{"type":kind,"contentIndex":0,"delta":delta}
+            })
+        };
+        let bytes = [
+            event("text_start", ""),
+            event("text_delta", "one"),
+            event("text_delta", " two"),
+            event("text_delta", " three"),
+        ]
+        .map(|event| format!("{event}\n"))
+        .concat();
+        let mut clock = 1000;
+        let mut reader = ReceiptReader::new(bytes.as_bytes(), || {
+            clock += 1;
+            clock
+        });
+        let mut line = String::new();
+        loop {
+            let (count, at) = reader.read_line(&mut line).unwrap();
+            if count == 0 {
+                break;
+            }
+            m.observe(&serde_json::from_str(&line).unwrap(), at);
+            line.clear();
+        }
+        let output = m.measurements.current_snapshot(1004).model_output;
+        assert!(
+            output.decode.is_none(),
+            "known buffered fixture must be unavailable, got {:?}",
+            output.decode
+        );
+    }
+
+    #[test]
+    fn receipt_reader_preserves_fragmented_unicode_crlf_tail_and_eof() {
+        let first = b"one\r\ntwo\n\xe4\xb8".as_slice();
+        let second = b"\x96\xe7\x95\x8c\ntail".as_slice();
+        let mut ticks = [100, 101].into_iter();
+        let mut reader = ReceiptReader::new(first.chain(second), || ticks.next().unwrap());
+        for (text, at) in [
+            ("one\r\n", 100),
+            ("two\n", 100),
+            ("世界\n", 101),
+            ("tail", 101),
+        ] {
+            let mut line = String::new();
+            assert_eq!(reader.read_line(&mut line).unwrap(), (text.len(), at));
+            assert_eq!(line, text);
+        }
+        assert_eq!(reader.read_line(&mut String::new()).unwrap(), (0, 101));
+        assert_eq!(ticks.next(), None); // clocks run once per successful read, never per line/EOF
+    }
+
+    #[test]
+    fn receipt_reader_preserves_errors_and_distinct_close_receipts() {
+        let mut ticks = [1000, 1001].into_iter();
+        let mut reader = ReceiptReader::new(b"one\n".as_slice().chain(b"two\n".as_slice()), || {
+            ticks.next().unwrap()
+        });
+        assert_eq!(reader.read_line(&mut String::new()).unwrap(), (4, 1000));
+        assert_eq!(reader.read_line(&mut String::new()).unwrap(), (4, 1001));
+        struct Broken;
+        impl Read for Broken {
+            fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+                Err(io::Error::other("fixture"))
+            }
+        }
+        let mut error_reader = ReceiptReader::new(Broken, || {
+            panic!("failed reads must not produce receipt times")
+        });
+        assert_eq!(
+            error_reader
+                .read_line(&mut String::new())
+                .unwrap_err()
+                .kind(),
+            io::ErrorKind::Other
+        );
+    }
 
     #[test]
     fn native_decode_recovers_after_real_cl100k_decrease() {

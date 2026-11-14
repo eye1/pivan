@@ -37,6 +37,21 @@ Pi continues to own conversation history, tools, approvals and compaction. The u
 
 Branches, earlier-message edits and setting/tool changes may require full-history replay, adding latency/quota. Complex tool schemas may be simplified. Disabling affects only subsequent processes, not existing workers/relay resources. Upstream/Pi own shutdown and cancellation. This integration is not Anthropic endorsement or a guarantee of present or future access, billing or availability.
 
+## Output and Model stream measurements
+
+Indicators uses native receipt evidence, not Claude Code's final usage divided by
+turn time. Deltas already available in one native read share a receipt timestamp;
+local parsing/tokenization cannot turn a buffered burst into a measured speed.
+Single-receipt/final-only output stays `—`; genuinely incremental receipts can still
+supply approximate delivery throughput. The pinned extension/Pi wire does not mark
+all upstream buffering, so these are not provider-generation benchmarks.
+
+Model stream retains actual frontend-observed non-thinking coverage, independent of
+Output availability. A replayed burst can legitimately be shorter than the existing
+two-second legend threshold; no slice or generation interval is fabricated. Thinking
+and confirmed execution retain their own attribution. See [measurement bases and
+limits](response-measurements.md#numbers-only-session-statistics-t1223).
+
 ## Warning
 
 The following historical warning is preserved at the operator's request; it is not an independently verified current billing-policy claim.

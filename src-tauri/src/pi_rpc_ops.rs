@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value as JsonValue;
 use std::collections::HashMap;
 use std::fs;
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{ChildStdin, Command, Stdio};
 use std::sync::{Arc, Mutex};
@@ -1726,7 +1726,7 @@ impl<R: Runtime> pi_live::ProcessInstallation for NativeInstallation<R> {
         std::thread::spawn(move || {
             // Registry/UI removal does not release admission before actual kill/wait.
             let _ownership = ownership;
-            run_stdout_event_loop(&mut child, BufReader::new(stdout), emitter, state_clone);
+            run_stdout_event_loop(&mut child, stdout, emitter, state_clone);
         });
 
         if let Some(prompt) = session_prompt {
@@ -1789,7 +1789,7 @@ fn run_stderr_event_loop<R: Runtime>(stderr: impl BufRead, emitter: EventLoopEmi
 
 fn run_stdout_event_loop<R: Runtime>(
     child: &mut std::process::Child,
-    stdout: impl BufRead,
+    stdout: impl Read,
     emitter: EventLoopEmitter<R>,
     state: Arc<Mutex<HashMap<String, PiRpcSessionHandle>>>,
 ) {
@@ -1818,30 +1818,30 @@ fn run_stdout_event_loop<R: Runtime>(
     );
     pi_live::run(&mut NativeLiveStream {
         child,
-        reader: stdout,
+        reader: measurement::ReceiptReader::new(stdout, move || {
+            measurement_clock.elapsed().as_millis() as u64
+        }),
         emitter,
         state,
         line: String::new(),
-        measurement_clock,
         measurements,
         tool_call_acc: HashMap::new(),
         pending_file_edits: HashMap::new(),
     });
 }
 
-struct NativeLiveStream<'a, R: Runtime, B: BufRead> {
+struct NativeLiveStream<'a, R: Runtime, B: Read, C: FnMut() -> u64> {
     child: &'a mut std::process::Child,
-    reader: B,
+    reader: measurement::ReceiptReader<B, C>,
     emitter: EventLoopEmitter<R>,
     state: Arc<Mutex<HashMap<String, PiRpcSessionHandle>>>,
     line: String,
-    measurement_clock: std::time::Instant,
     measurements: measurement_storage::StoredMeasurements,
     tool_call_acc: ToolCallAccumulator,
     pending_file_edits: PendingFileEditMap,
 }
 
-impl<R: Runtime, B: BufRead> EventSink for NativeLiveStream<'_, R, B> {
+impl<R: Runtime, B: Read, C: FnMut() -> u64> EventSink for NativeLiveStream<'_, R, B, C> {
     fn publish(&mut self, event: PiRpcEvent) {
         self.emitter
             .handle_event(event, &mut self.tool_call_acc, &mut self.pending_file_edits);
@@ -1851,13 +1851,12 @@ impl<R: Runtime, B: BufRead> EventSink for NativeLiveStream<'_, R, B> {
     }
 }
 
-impl<R: Runtime, B: BufRead> LiveStream for NativeLiveStream<'_, R, B> {
+impl<R: Runtime, B: Read, C: FnMut() -> u64> LiveStream for NativeLiveStream<'_, R, B, C> {
     fn next(&mut self) -> Result<StreamItem, String> {
         self.line.clear();
         match self.reader.read_line(&mut self.line) {
-            Ok(0) => Ok(StreamItem::Eof),
-            Ok(_) => {
-                let received_ms = self.measurement_clock.elapsed().as_millis() as u64;
+            Ok((0, _)) => Ok(StreamItem::Eof),
+            Ok((_, received_ms)) => {
                 if let Ok(value) = serde_json::from_str::<JsonValue>(&self.line) {
                     self.measurements.observe_at(&value, received_ms);
                     if value["type"] == "response"
