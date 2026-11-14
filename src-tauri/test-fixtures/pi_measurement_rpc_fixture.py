@@ -7,7 +7,7 @@ Prompt measurement-missing for final missing-usage evidence.
 import time
 
 
-def run_measurement(prompt, root, emit, persist, cancelled):
+def run_measurement(prompt, root, emit, persist, cancelled, emit_batch=None):
     def gate(name):
         deadline = time.monotonic() + 180
         while time.monotonic() < deadline:
@@ -26,7 +26,7 @@ def run_measurement(prompt, root, emit, persist, cancelled):
     def delta(message, text, kind="text_delta", index=0, **extra):
         event = {"type": "message_update",
                  "assistantMessageEvent": {"type": kind, "delta": text, "contentIndex": index, **extra}}
-        if prompt != "measurement-recovery":
+        if prompt != "measurement-recovery" and not prompt.startswith("measurement-claude-"):
             event["message"] = message
         emit(event)
 
@@ -38,6 +38,43 @@ def run_measurement(prompt, root, emit, persist, cancelled):
         emit({"type": "turn_end", "message": message})
         persist({"type": "message", "message": message})
 
+    if prompt.startswith("measurement-claude-"):
+        # Exact-pin host observations: message_start identifies the assistant;
+        # subsequent serialized updates omit message/partial and delivery metadata.
+        message = {"role": "assistant", "timestamp": time.time_ns() // 1000000,
+                   "content": [], "stopReason": "stop", "provider": "claude-code",
+                   "api": "claude-code-stream-json", "model": "claude-sonnet-5"}
+        if prompt == "measurement-claude-burst":
+            assert emit_batch is not None
+            updates = [("text_start", ""), ("text_delta", "one"),
+                       ("text_delta", " two"), ("text_delta", " three"), ("text_end", "")]
+            emit_batch([{"type": "message_start", "message": message}] + [
+                {"type": "message_update", "assistantMessageEvent": {
+                    "type": kind, "contentIndex": 0, "delta": text}}
+                for kind, text in updates
+            ])
+        else:
+            emit({"type": "message_start", "message": message})
+            delta(message, "", "text_start")
+            if not gate("claude-first"):
+                return
+            delta(message, "one")
+            if not gate("claude-second"):
+                return
+            delta(message, " two three")
+            if not gate("claude-end"):
+                return
+            delta(message, "", "text_end")
+        finish(message, 99999)
+        if prompt == "measurement-claude-incremental":
+            tool = {"type": "tool_execution_start", "toolCallId": "claude-tool",
+                    "toolName": "bash", "args": {"command": "fixture-only; no subprocess"}}
+            emit(tool)
+            if not gate("claude-tool"):
+                return
+            emit({"type": "tool_execution_end", "toolCallId": "claude-tool", "toolName": "bash",
+                  "isError": False, "result": {"content": [{"type": "text", "text": "Synthetic result"}]}})
+        return
     message = start()
     if prompt == "measurement-recovery":
         delta(message, "", "text_start")

@@ -80,7 +80,9 @@ not global storage. The dedicated picker uses the originating model's capabiliti
 ### Response delivery measurements (T1203)
 
 The native raw-receipt adapter emits bounded additive `response_measurement`
-progress facts before preview/frame coalescing. Session Redux and the sibling
+progress facts before preview/frame coalescing. Receipt times belong to underlying
+stdout reads, not later per-line JSON/tokenizer processing; buffered records from
+one read share a clock cut. Standard JSONL framing and event order are unchanged. Session Redux and the sibling
 measurement selector supply the same shared General/Session indicators without
 changing run liveness, wait projection or settlement. Final output usage is
 correlated independently of transcript projection; incremental usage is not a

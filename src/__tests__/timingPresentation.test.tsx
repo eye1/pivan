@@ -133,6 +133,22 @@ describe("matched non-thinking Output sample", () => {
     ).toBe(0);
   });
 
+  it("keeps buffered decode unavailable without erasing independently observed stream coverage", () => {
+    const measurement = {
+      ...model(),
+      callStatistics: callStatisticsFixture(),
+      modelOutput: {
+        ...model().modelOutput!,
+        finalizedTokens: 99999,
+        decode: null,
+      },
+    };
+    render(<CockpitCallStatistics timing={matched()} timingPresentation={{ measurement }} />);
+    expect(value("Output")).toBe("—");
+    expect(value("Model stream")).toBe("10s");
+    expect(screen.queryByText(/Last/)).toBeNull();
+  });
+
   it("samples explicitly partial fresh-epoch pairs without accepting unmarked incomplete data", () => {
     const base = model();
     const measurement = {

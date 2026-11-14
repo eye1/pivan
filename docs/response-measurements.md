@@ -20,8 +20,11 @@ versus zero semantics change. Numeric updates do not announce help on every tick
 
 ## Observations, not provider benchmarks
 
-- Native `NativeLiveStream::next` timestamps raw JSONL receipt with `Instant`, before
-  tool-preview accumulation or frontend batching. The selected Pi 1.5.0 runtime
+- Native stdout reads timestamp arriving bytes with `Instant`, before JSONL
+  parsing, tokenization, tool-preview accumulation or frontend batching. All records
+  already available in one underlying read share that receipt; a fragmented record
+  uses its final bytes' receipt. Local work between buffered lines is not delivery time.
+  The selected Pi 1.5.0 runtime
   emits `turn_start` before request preparation; this is the observation start.
   Assistant `message_start` may occur only when provider streaming starts and is
   used for correlation, **not** to discard first-output wait.
@@ -182,12 +185,20 @@ A second block contributing 30 tokens / 3s gives combined 40 / 4s = 10 tok/s:
 ratio of matching sums, never mean(call rates).
 
 Single-chunk/same-timestamp blocks contribute neither side; no eligible interval
-shows `—`, not an extreme rate or fabricated zero. Valid unmeasurable blocks do not
+shows `—`, not an extreme rate or fabricated zero. This includes multiple serialized
+Claude Code deltas already available in one native read: processing each JSONL line
+cannot manufacture a positive interval. Final-response replay with one delta is
+also unmeasurable. A genuine incremental path across distinct reads stays eligible;
+there is no provider-wide disablement. Valid unmeasurable blocks do not
 poison later measurable output. Thinking, initial wait, inter-block gaps, end-tail,
 metadata, cumulative tool previews, tool execution/results and provider usage are
 excluded. Distinct closely spaced receipts can still yield high rates due to upstream
 buffering; there is no cap, padding, smoothing or minimum-duration threshold. This
 is approximate delivery throughput, not exact model tokens or provider compute speed.
+The pinned Claude Code/Pi update shape carries no upstream delivery-provenance flag;
+invisible upstream buffering across distinct reads cannot be reliably classified from
+these observations. The native clock correction does not reconstruct generation time
+or imply that a high rate alone proves buffering.
 
 The runtime-only measurement owner keeps scalar per-block baselines and disjoint
 sealed/current contributions, reusing existing tokenizer results without another
