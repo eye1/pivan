@@ -114,7 +114,7 @@
       "reason": "Compatibility cancellation predicate has no production caller; retained existing remote-observer debt."
     },
     {
-      "fingerprint": "d054f8a67e0c9b7efbb0971595b1831ea12f6253f65fc5224dba6d22d06cad3f",
+      "fingerprint": "811fbec6fddea3d0e6ad55c666784269c534b3784c2b04dc5e1ebc2532391d60",
       "kind": "function",
       "path": "tools/pivan-harness/runtime/agent/rh-kanban-remote-ci.py",
       "symbol": "validate_delegation_authority",
