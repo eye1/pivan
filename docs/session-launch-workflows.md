@@ -253,6 +253,17 @@ send/close returns its identity and disables duplicate launch. Composer cleanup
 cannot remove session copies; closing the creator removes those copies, not retained
 task scratch. Existing opt-in autostart behavior is unchanged.
 
+Native storage resolves the selected OS temporary base (including launch-controlled
+TMPDIR aliases) before establishing the fixed app-owned child with no-follow,
+current-user ownership and non-group/other-writable checks. Generated originals and
+session copies expose canonical component-safe paths; descriptor-relative exclusive
+writes, reads and cleanup cannot be redirected by an app-root substitution. This
+trust applies only to native base selection, never to arbitrary manifest paths.
+Both prompt render paths use the manifest literally, without model-side normalization
+or a standard OS-alias exception questionnaire. Unexpected unsafe sources still block
+readiness under the unchanged strict retention rules. No historical path migration
+is performed; old alias-containing source strings are not normalized into admission.
+
 Both prompt render paths attach the staged images and require the creator to resolve
 each canonical newly created ticket with
 `pivan-harness task-scratch path <absolute-new-task-path> --category evidence --create`,

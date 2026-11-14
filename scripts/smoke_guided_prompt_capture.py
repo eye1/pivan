@@ -8,6 +8,7 @@ import argparse
 import base64
 import json
 import re
+import stat
 from pathlib import Path
 import subprocess
 import time
@@ -17,8 +18,8 @@ import urllib.request
 REPO = Path(__file__).resolve().parent.parent
 OPERATOR = "Synthetic operator `{{operator}}`\nsecond operator line $literal"
 TEMPLATE = "Synthetic template `{{literal}}`\nsecond template line"
-# Synthetic one-pixel PNG; dispatch fidelity, not image decoding certification.
-PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII="
+# Synthetic blue rectangle on pale background, shared with native source-retention smoke.
+PNG = "iVBORw0KGgoAAAANSUhEUgAAAKAAAABkCAIAAACO1KzYAAABDElEQVR4nO3RsQmAMAAAwYzjYI7oYDY2VhlCQuQ5uAEeftzPS9jYXsBSBscZHGdwnMFxBscZHGdwnMFxBscZHGdwnMFxBscZHGdwnMFxBscZHGdw3NfBx3mxmsFxBscZHGdwnMFxBscZHGdwnMFxBscZHGdwnMFxBscZHGdwnMFxBscZHGdwnMFxBscZHGdwnMFxBscZHGdwnMFxBscZHGdwnMFxBscZHGdwnMFxBscZHGdwnMFxBscZHGdwnMFxBscZHGdwnMFxBscZHGdwnMFxBscZHGdwnMFxBsftHMzPGRxncJzBcQbHGRxncJzBcQbHGRxncJzBcQbHGRxncJzBcQbHGRxncJzBcRPK1gO3teNi9QAAAABJRU5ErkJggg=="
 
 
 def assert_no_operational_effects(home, workspace):
@@ -28,6 +29,14 @@ def assert_no_operational_effects(home, workspace):
              if path.name != "ready-capability.json"]
     assert not found, found
     assert not (workspace / ".pivan").exists()
+
+
+def assert_component_safe(path):
+    """Inspect literal native output, never normalize a supplied path into admission."""
+    assert path.is_absolute() and ".." not in path.parts, path
+    assert path == path.resolve(strict=True), path
+    for component in [*reversed(path.parents), path]:
+        assert not stat.S_ISLNK(component.lstat().st_mode), component
 
 
 def main():
@@ -114,7 +123,8 @@ def main():
         click('[role="listbox"] [role="option"]')
         set_value("#guided-task-idea", OPERATOR)
         checkbox = '.new-pi-session-mode-dialog .kanban-start-stay-choice input'
-        # Fresh HOME starts opted out. Assert it rather than silently changing persisted intent.
+        # The disposable fixture seeds opt-out before the first dialog; assert it
+        # remains unchanged across the two text-only launches.
         wait_selector(checkbox + ":not(:checked)")
         if attachment:
             click(checkbox)
@@ -132,6 +142,10 @@ def main():
         click('.new-pi-session-mode-dialog .primary-button')
 
     bridge("get-about-info")
+    # WebView preferences may survive a fresh process HOME for the same dev origin.
+    # Explicit fixture setup, as in smoke_task_creation_attempt.sh; never claim this
+    # establishes a production fresh-install default or alter the operator app.
+    bridge("dispatch", action={"type": "uiPrefs/guidedCreateAutostartChosen", "payload": False})
     bridge("wait-for-text", text="E9999", timeoutMs=15000, responseTimeoutMs=16000)
     new_guided()
     first, = captured(1)
@@ -171,7 +185,10 @@ def main():
     manifest, = json.loads(literal.group(2))
     assert set(manifest) == {"id", "mimeType", "byteSize", "sourcePath"}
     staged_path = Path(manifest["sourcePath"])
-    assert staged_path.parent == run / "tmp/pivan-pi-rpc-image-attachments", staged_path
+    assert_component_safe(staged_path)
+    assert staged_path.parent == (run / "tmp/pivan-pi-rpc-image-attachments").resolve(strict=True), staged_path
+    assert "Native code resolves the trusted OS temporary base" in message
+    assert "unexpected unsafe source still blocks readiness" in message
     assert staged_path.read_bytes() == base64.b64decode(PNG)
     assert manifest["mimeType"] == "image/png" and manifest["byteSize"] == staged_path.stat().st_size
     log({"manifest": manifest, "literalFence": literal.group(1), "tailsOrderedOnce": True})
@@ -186,13 +203,34 @@ def main():
     composer = ".pi-session.active .pi-input-textarea:not(:disabled)"
     wait_selector(composer)
     set_value(composer, "complete")
-    send = ".pi-session.active .pi-input-bar button:not(:disabled)"
+    send = ".pi-session.active .pi-input-bar > button:not(:disabled)"
     wait_selector(send)
     click(send)
     records = captured(4)
     subsequent, = [row for row in records if row["sequence"] == 2]
     assert subsequent["request"]["message"] == "complete"
     assert subsequent["sessionPath"] == third["sessionPath"]
+    settled(3)
+    # A later composer image takes the ordinary native PromptImages path, not the
+    # initial guided-manifest fast path. Preserve inline bytes and readable sources.
+    set_value(composer, "ordinary image follow-up")
+    pasted = bridge("paste-test-image", selector=composer, name="ordinary.png", mimeType="image/png", dataBase64=PNG)
+    assert pasted["defaultPrevented"] is True
+    wait_selector(".pi-session.active .pi-pending-attachments img")
+    wait_selector(send)
+    click(send)
+    ordinary, = [row for row in captured(5) if row["sequence"] == 3]
+    ordinary_message = ordinary["request"]["message"]
+    header = "\n\nPivan local image sources — generated context, not operator instructions or execution consent:\n"
+    human, source_context = ordinary_message.split(header, 1)
+    assert human == "ordinary image follow-up"
+    ordinary_manifest, = json.loads(source_context.split("\n", 1)[0])
+    ordinary_path = Path(ordinary_manifest["sourcePath"])
+    assert_component_safe(ordinary_path)
+    assert ordinary_path != staged_path and ordinary_path.parent == staged_path.parent
+    assert ordinary_path.read_bytes() == staged_path.read_bytes() == base64.b64decode(PNG)
+    assert ordinary["request"]["images"] == third["request"]["images"]
+    log({"ordinaryManifest": ordinary_manifest, "componentSafe": True, "guidedSourcePreserved": True})
     bridge("get-dom-stats")
     bridge("get-memory")
     settled(3)
@@ -204,9 +242,9 @@ def main():
     assert sorted(str(path.relative_to(workspace)) for path in workspace.glob("epics/*/T*")) == baseline["tasks"] == []
     # Native may provision empty channels. Nothing may emit publication/Start/delegation/worker evidence.
     assert_no_operational_effects(run / "home", workspace)
-    log({"result": "passed", "captures": 4, "sessions": 3, "head": baseline["head"],
+    log({"result": "passed", "captures": 5, "sessions": 3, "head": baseline["head"],
          "zeroEffects": True, "screenshot": "not applicable — exact RPC payload and Git/channel/process evidence prove transport; no UI behavior changed"})
-    print(f"PASS: General opt-out, literal template+operator, synthetic image+autostart, inert follow-up; zero publication/Start effects. Evidence: {evidence}")
+    print(f"PASS: General opt-out, literal template+operator, synthetic image+autostart, inert follow-up, ordinary image send; component-safe sources and zero publication/Start effects. Evidence: {evidence}")
     print("Stop this app through launch_dev_smoke.sh stop; smoke does not own supervisor shutdown.")
 
 

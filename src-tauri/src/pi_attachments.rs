@@ -6,13 +6,13 @@ use pivan_domain::pi_history::attachments::{
 use pivan_domain::pi_history::attachments::{PiRpcPromptImageInput, PiRpcTempImageAttachment};
 use std::fs;
 use std::io::Read;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::SystemTime;
 static TEMP_IMAGE_ATTACHMENT_COUNTER: AtomicU64 = AtomicU64::new(1);
-fn pi_rpc_temp_image_root() -> PathBuf {
-    std::env::temp_dir().join("pivan-pi-rpc-image-attachments")
-}
+#[path = "pi_attachments/temp_storage.rs"]
+mod temp_storage;
+use temp_storage::TempImageRoot;
 
 #[cfg(test)]
 #[path = "pi_attachments/guided_tests.rs"]
@@ -73,24 +73,31 @@ fn persist_image(
     mime_type: String,
     bytes: &[u8],
 ) -> Result<PiRpcTempImageAttachment, String> {
-    let root = pi_rpc_temp_image_root();
-    fs::create_dir_all(&root)
-        .map_err(|error| format!("Failed to create Pi image attachment temp directory: {error}"))?;
+    persist_image_in(&TempImageRoot::selected()?, name, mime_type, bytes)
+}
+
+fn persist_image_in(
+    root: &TempImageRoot,
+    name: Option<String>,
+    mime_type: String,
+    bytes: &[u8],
+) -> Result<PiRpcTempImageAttachment, String> {
     let sequence = TEMP_IMAGE_ATTACHMENT_COUNTER.fetch_add(1, Ordering::Relaxed);
     let timestamp = SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)
         .map(|duration| duration.as_nanos())
         .unwrap_or(0);
     let id = format!("pi-image-{}-{timestamp}-{sequence}", std::process::id());
-    let temp_path = root.join(format!("{}.{}", id, prompt_image_extension(&mime_type)));
+    let filename = format!("{}.{}", id, prompt_image_extension(&mime_type));
+    let temp_path = root.path.join(&filename);
     use std::io::Write;
-    let mut file = fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&temp_path)
-        .map_err(|error| format!("Failed to create Pi image attachment temp file: {error}"))?;
-    if let Err(error) = file.write_all(bytes) {
-        let _ = fs::remove_file(&temp_path);
+    let mut file = root.create(&filename)?;
+    if let Err(error) = file
+        .write_all(bytes)
+        .map_err(|error| error.to_string())
+        .and_then(|()| root.verify_current())
+    {
+        let _ = root.unlink_owned(&temp_path);
         return Err(format!(
             "Failed to write Pi image attachment temp file: {error}"
         ));
@@ -108,7 +115,7 @@ fn persist_image(
 /// Validated copies owned by one live session, independent of composer originals.
 /// Shared by guided intake and ordinary prompt batches. Drop only unlinks generated entries.
 #[derive(Default)]
-pub(crate) struct GuidedImages(Vec<PiRpcTempImageAttachment>);
+pub(crate) struct GuidedImages(Vec<PiRpcTempImageAttachment>, Option<TempImageRoot>);
 
 impl GuidedImages {
     pub(crate) fn prepare(images: &[PiRpcPromptImageInput]) -> Result<Self, String> {
@@ -120,42 +127,23 @@ impl GuidedImages {
 
     fn copy_sources(images: &[PiRpcPromptImageInput]) -> Result<Self, String> {
         let mut owned = Self::default();
+        if images.is_empty() {
+            return Ok(owned);
+        }
+        owned.1 = Some(TempImageRoot::selected()?);
+        let root = owned.1.as_ref().ok_or("Image storage unavailable")?;
         for image in images {
             if !supported_prompt_image_mime_type(&image.mime_type) {
                 return Err("Unsupported Create task image type".into());
             }
-            let source = Path::new(&image.temp_path);
-            if source
-                .components()
-                .any(|part| matches!(part, std::path::Component::ParentDir))
-            {
-                return Err("Refusing traversing image source".into());
-            }
-            if fs::symlink_metadata(source)
-                .map_err(|_| "Image source unavailable")?
-                .file_type()
-                .is_symlink()
-            {
-                return Err("Refusing symlink image source".into());
-            }
-            let path = ensure_temp_image_path(source)?;
-            let metadata = fs::metadata(&path).map_err(|_| "Image source unavailable")?;
+            let file = root.open_source(Path::new(&image.temp_path))?;
+            let metadata = file.metadata().map_err(|_| "Image source unavailable")?;
             if !metadata.is_file()
                 || metadata.len() == 0
                 || metadata.len() > MAX_PI_RPC_IMAGE_ATTACHMENT_BYTES as u64
             {
                 return Err("Image must be nonempty and at most 50 MiB".into());
             }
-            let mut options = fs::OpenOptions::new();
-            options.read(true);
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::OpenOptionsExt;
-                options.custom_flags(libc::O_NOFOLLOW);
-            }
-            let file = options
-                .open(&path)
-                .map_err(|_| "Could not read image source")?;
             let mut bytes = Vec::new();
             file.take(MAX_PI_RPC_IMAGE_ATTACHMENT_BYTES as u64 + 1)
                 .read_to_end(&mut bytes)
@@ -163,9 +151,12 @@ impl GuidedImages {
             if bytes.is_empty() || bytes.len() > MAX_PI_RPC_IMAGE_ATTACHMENT_BYTES {
                 return Err("Image must be nonempty and at most 50 MiB".into());
             }
-            owned
-                .0
-                .push(persist_image(None, image.mime_type.clone(), &bytes)?);
+            owned.0.push(persist_image_in(
+                root,
+                None,
+                image.mime_type.clone(),
+                &bytes,
+            )?);
         }
         Ok(owned)
     }
@@ -179,8 +170,10 @@ impl Drop for GuidedImages {
     fn drop(&mut self) {
         for image in &self.0 {
             // Unlink only our generated entry; never follow a replacement symlink.
-            if let Err(error) = fs::remove_file(&image.temp_path) {
-                eprintln!("Session image cleanup failed: {error}");
+            if let Some(root) = &self.1 {
+                if let Err(error) = root.unlink_owned(Path::new(&image.temp_path)) {
+                    eprintln!("Session image cleanup failed: {error}");
+                }
             }
         }
     }
@@ -229,35 +222,17 @@ impl PromptImages {
     }
 }
 
-fn ensure_temp_image_path(path: &Path) -> Result<PathBuf, String> {
-    let root = pi_rpc_temp_image_root();
-    let canonical_root = root
-        .canonicalize()
-        .map_err(|error| format!("Pi image attachment temp directory is unavailable: {error}"))?;
-    let canonical_path = path
-        .canonicalize()
-        .map_err(|error| format!("Pi image attachment temp file is unavailable: {error}"))?;
-    if !canonical_path.starts_with(&canonical_root) {
-        return Err(
-            "Refusing to access image attachment outside the Pi temp directory".to_string(),
-        );
-    }
-    Ok(canonical_path)
-}
-
 fn remove_image(temp_path: &str) -> Result<bool, String> {
     let path = Path::new(temp_path);
-    let canonical_path = match ensure_temp_image_path(path) {
-        Ok(path) => path,
-        Err(_error) if !path.exists() => return Ok(false),
-        Err(error) => return Err(error),
-    };
-    match fs::remove_file(&canonical_path) {
+    match TempImageRoot::selected().and_then(|root| root.remove(path)) {
         Ok(()) => Ok(true),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
-        Err(error) => Err(format!(
-            "Failed to remove Pi image attachment temp file: {error}"
-        )),
+        Err(_)
+            if fs::symlink_metadata(path)
+                .is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound) =>
+        {
+            Ok(false)
+        }
+        Err(error) => Err(error),
     }
 }
 
@@ -273,10 +248,13 @@ pub(crate) fn prompt_images_from_temp_files(
                     image.mime_type
                 ));
             }
-            let path = ensure_temp_image_path(Path::new(&image.temp_path))?;
-            let bytes = fs::read(&path).map_err(|error| {
-                format!("Failed to read Pi image attachment temp file: {error}")
-            })?;
+            let file = TempImageRoot::selected()?.open_source(Path::new(&image.temp_path))?;
+            let mut bytes = Vec::new();
+            file.take(MAX_PI_RPC_IMAGE_ATTACHMENT_BYTES as u64 + 1)
+                .read_to_end(&mut bytes)
+                .map_err(|error| {
+                    format!("Failed to read Pi image attachment temp file: {error}")
+                })?;
             if bytes.len() > MAX_PI_RPC_IMAGE_ATTACHMENT_BYTES {
                 return Err("Pi image attachment exceeds the 50 MiB send limit".to_string());
             }
