@@ -88,7 +88,10 @@ impl Channel {
         {
             use std::os::unix::fs::MetadataExt;
             let metadata = std::fs::metadata(&canonical).map_err(|e| e.to_string())?;
-            if request.target_identity != format!("{}:{}", metadata.dev(), metadata.ino()) {
+            if !crate::task_successor::same_identity(
+                &request.target_identity,
+                &format!("{}:{}", metadata.dev(), metadata.ino()),
+            ) {
                 return Err("Merge control task directory identity changed".into());
             }
         }

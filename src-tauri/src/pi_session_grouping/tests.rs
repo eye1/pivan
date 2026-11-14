@@ -228,3 +228,67 @@ fn no_task_resume_keeps_absence_while_switch_revokes_launch_capture() {
     live.context(None, true);
     assert_eq!(live.desired, Some(None));
 }
+
+fn write_legacy(
+    root: &Path,
+    identity: &Identity,
+    device: u64,
+    generation: u64,
+    epic: &str,
+) -> PathBuf {
+    fs::create_dir_all(root).unwrap();
+    let target = root.join(identity.legacy_filename(device));
+    fs::write(
+        &target,
+        serde_json::json!({"schemaVersion": 2, "generation": generation, "epicId": epic,
+            "identity": {"transcript": identity.transcript, "workspace": identity.workspace,
+                "headerId": identity.header_id, "device": device, "inode": identity.inode}})
+        .to_string(),
+    )
+    .unwrap();
+    target
+}
+
+#[test]
+fn legacy_device_keyed_sidecar_is_recovered_after_device_renumbering_and_stays_ordered() {
+    let (_dir, workspace, path, root) = fixture();
+    let identity = Identity::read(&path, &workspace).unwrap();
+    // Written under a historical device number unrelated to the current filesystem.
+    let legacy = write_legacy(&root, &identity, 0x0100_0010, 10, "E0007");
+    let before = fs::read(&legacy).unwrap();
+    let fact = read_from(&root, &path, &workspace).unwrap().unwrap();
+    assert_eq!(fact["epicId"], "E0007");
+    assert_eq!(
+        fs::read(&legacy).unwrap(),
+        before,
+        "read never rewrites history"
+    );
+    // A stale writer is still fenced by the recovered generation; a newer one supersedes it.
+    assert!(save(&root, &identity, 10, Some("E0005")).is_err());
+    save(&root, &identity, 11, Some("E0005")).unwrap();
+    assert_eq!(
+        read_from(&root, &path, &workspace).unwrap().unwrap()["epicId"],
+        "E0005"
+    );
+    let written: Value =
+        serde_json::from_slice(&fs::read(root.join(identity.filename())).unwrap()).unwrap();
+    assert!(written["identity"].get("device").is_none());
+}
+
+#[test]
+fn legacy_sidecar_for_replaced_or_foreign_history_and_conflicts_never_inherit() {
+    let (dir, workspace, path, root) = fixture();
+    let identity = Identity::read(&path, &workspace).unwrap();
+    write_legacy(&root, &identity, 7, 10, "E0007");
+    let duplicate = dir.path().join("duplicate.jsonl");
+    fs::copy(&path, &duplicate).unwrap();
+    assert!(read_from(&root, &duplicate, &workspace).unwrap().is_none());
+    let replacement = dir.path().join("replacement.jsonl");
+    fs::copy(&path, &replacement).unwrap();
+    fs::rename(replacement, &path).unwrap();
+    assert!(read_from(&root, &path, &workspace).unwrap().is_none());
+    let current = Identity::read(&path, &workspace).unwrap();
+    write_legacy(&root, &current, 8, 10, "E0007");
+    write_legacy(&root, &current, 9, 10, "E0005");
+    assert!(read_from(&root, &path, &workspace).is_err());
+}

@@ -175,6 +175,17 @@ def validate(value, workspace):
     return value
 
 
+def same_directory(recorded, current):
+    """Durable binding: the saved inode of a directory; the saved device number is history only.
+
+    OS device numbers are renumbered by reboot/remount, so they are never authority.
+    Current-operation descriptor pins keep comparing the live (device, inode) pair.
+    """
+    return (isinstance(recorded, list) and len(recorded) == 2
+            and all(type(item) is int and item >= 0 for item in recorded)
+            and recorded[1] == current[1])
+
+
 class Store:
     def __init__(self, workspace):
         self.workspace = Path(workspace).resolve(strict=True)
@@ -244,7 +255,7 @@ class Store:
             raw = stream.read(MAX_BYTES + 1)
         require(len(raw) <= MAX_BYTES, "branch-health state too large")
         value = validate(json.loads(raw), self.workspace)
-        require(value.get("workspaceIdentity") == self.workspace_identity,
+        require(same_directory(value.get("workspaceIdentity"), self.workspace_identity),
                 "branch-health workspace generation replaced")
         # Validated v1 facts are retained verbatim; only the derived store's
         # version changes on its next normal atomic write. Old participants refuse.

@@ -198,3 +198,57 @@ def test_pagination_complete_and_duplicate_missing_malformed_evidence():
                     {"total_count": True, "items": []}, {"total_count": 1, "items": ["invalid"]}):
         with pytest.raises(ValueError):
             Provider(lambda _: copy.deepcopy(invalid)).pages("fixture", "items")
+
+
+def state_path(store):
+    return store.git / "pivan-branch-health/state.json"
+
+
+def test_device_only_renumbering_keeps_state_usable_and_history(workspace):
+    enroll(workspace)
+    observe(workspace, Github())
+    store = Store(workspace)
+    before = store.load()
+    path = state_path(store)
+    raw = json.loads(path.read_bytes())
+    raw["workspaceIdentity"][0] += 1  # same inode, renumbered device, fresh Store below
+    path.write_text(json.dumps(raw))
+    fresh = Store(workspace)
+    loaded = fresh.load()
+    assert loaded["repositories"] == before["repositories"] and loaded["tasks"] == before["tasks"]
+    health.seed(workspace, loaded)
+    updated = fresh.update(lambda state: state.update(cursor=state.get("cursor", 0) + 1))
+    assert updated["generation"] == before["generation"] + 1
+    assert updated["workspaceIdentity"] == fresh.workspace_identity
+    assert updated["repositories"] == before["repositories"]
+    assert Store(workspace).load()["workspaceIdentity"] == fresh.workspace_identity
+
+
+def test_device_only_renumbering_passes_dependent_seed_check(workspace):
+    value = Store(workspace).load()
+    value["workspaceIdentity"] = [value["workspaceIdentity"][0] + 7, value["workspaceIdentity"][1]]
+    health.seed(workspace, value)
+    assert value["seeded"]
+
+
+def test_replaced_inode_refuses_seed_even_with_same_device(workspace):
+    value = Store(workspace).load()
+    value["workspaceIdentity"] = [value["workspaceIdentity"][0], value["workspaceIdentity"][1] + 1]
+    with pytest.raises(ValueError, match="workspace directory replaced"):
+        health.seed(workspace, value)
+
+
+@pytest.mark.parametrize("mutate", ["inode", "malformed", "short", "bool", "none"])
+def test_replaced_or_malformed_workspace_identity_refuses_and_retains_bytes(workspace, mutate):
+    store = Store(workspace)
+    store.load()
+    path = state_path(store)
+    raw = json.loads(path.read_bytes())
+    device, inode = raw["workspaceIdentity"]
+    raw["workspaceIdentity"] = {"inode": [device, inode + 1], "malformed": "x", "short": [device],
+                                "bool": [device, True], "none": None}[mutate]
+    data = json.dumps(raw).encode()
+    path.write_bytes(data)
+    with pytest.raises(ValueError, match="generation replaced"):
+        Store(workspace).load()
+    assert path.read_bytes() == data

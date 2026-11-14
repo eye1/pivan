@@ -1,7 +1,7 @@
 //! Declaration snapshots and native approval. Editable metadata never grants authority.
 use super::{
-    bytes, completed, directory_identity, identity, read, task, transaction, write, Binding, Edge,
-    Run,
+    bytes, completed, directory_identity, identity, read, same_identity, task, transaction, write,
+    Binding, Edge, Run,
 };
 use pivan_application::task_authority::successor::{self, ChainRead};
 use pivan_domain::task_authority::ChainNode;
@@ -32,9 +32,9 @@ pub(crate) fn declaration_matches(edge: &Edge) -> bool {
     declared_successor(workspace, predecessor)
         .is_ok_and(|value| value.as_deref() == Some(&edge.successor))
         && directory_identity(predecessor)
-            .is_ok_and(|identity| identity == edge.predecessor_identity)
+            .is_ok_and(|identity| same_identity(&edge.predecessor_identity, &identity))
         && directory_identity(Path::new(&edge.successor))
-            .is_ok_and(|identity| identity == edge.successor_identity)
+            .is_ok_and(|identity| same_identity(&edge.successor_identity, &identity))
 }
 
 pub(crate) fn chain_snapshot(workspace: &Path, start: &str) -> Result<Vec<ChainNode>, String> {
@@ -115,7 +115,7 @@ pub(crate) fn approve_chain(workspace: &Path, snapshot: &[ChainNode]) -> Result<
                     && edge.declared
                     && edge.predecessor == node.task_path
                     && edge.successor == *successor
-                    && edge.predecessor_identity == node.identity
+                    && same_identity(&edge.predecessor_identity, &node.identity)
                     && edge.successor_identity == successor_identity
             }) {
                 continue; // Unchanged approval remains bound to the same revision.

@@ -1864,7 +1864,7 @@ def validate_delegation_authority(metadata: dict[str, Any], request: dict[str, A
         validate_handoff_gates(metadata)
         last_handoff = next(event for event in reversed(control["history"]) if event["action"] == "handoff")
         stat = Path(request["taskPath"]).stat()
-        if last_handoff["session"]["taskIdentity"] != f"{stat.st_dev}:{stat.st_ino}":
+        if last_handoff["session"]["taskIdentity"].split(":")[-1] != str(stat.st_ino):
             raise RuntimeError("stale delegation: handoff task directory identity changed")
 
 

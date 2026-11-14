@@ -243,3 +243,30 @@ def test_manual_receipt_contract_and_creation_without_birth_remain_independent(r
     ownership.bind(other, root, task, created=True)
     assert ownership.owner(other)["exclusive"] is True
     assert "scheduledBinding" not in ownership.owner(other)
+
+
+def test_manual_owner_readers_ignore_historical_device_but_refuse_replacement(resources):
+    import json as _json
+    import task_scratch
+    root, task, _, primary, target, _ = resources
+    path = ownership.registration(target) / ownership.NAME
+    receipt = _json.loads(path.read_text())
+    for field in ("workspaceIdentity", "taskIdentity", "identity", "registration"):
+        receipt[field][0] += 11  # OS renumbered devices; same inodes/types/births
+    path.write_text(_json.dumps(receipt))
+    assert ownership.owner(target)["exclusive"] is True
+    # Legacy receipts without birth evidence remain readable by inode/type.
+    for field in ("identity", "registration"):
+        receipt[field][3] = None
+    path.write_text(_json.dumps(receipt))
+    assert ownership.owner(target)["exclusive"] is True
+    assert task_scratch.same_object([1, 5, 16384, None], [2, 5, 16384, 1.5])
+    # Replacement (inode/type) or conflicting birth never matches.
+    assert not task_scratch.same_object([1, 5, 16384, 1.0], [1, 6, 16384, 1.0])
+    assert not task_scratch.same_object([1, 5, 16384, 1.0], [1, 5, 32768, 1.0])
+    assert not task_scratch.same_object([1, 5, 16384, 1.0], [1, 5, 16384, 2.0])
+    assert not task_scratch.same_object([1, 5], [1, 5, 16384, 1.0])
+    receipt["identity"][1] += 1
+    path.write_text(_json.dumps(receipt))
+    with pytest.raises(ValueError, match="identity changed"):
+        ownership.owner(target)

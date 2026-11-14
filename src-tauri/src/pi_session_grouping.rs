@@ -22,6 +22,7 @@ use std::{
 static DISK: Mutex<()> = Mutex::new(());
 static NEXT: AtomicU64 = AtomicU64::new(0);
 const LIMIT: u64 = 8192;
+const MAX_SIDECARS: usize = 100_000;
 
 pub(crate) fn generation() -> u64 {
     let now = SystemTime::now()
@@ -38,8 +39,28 @@ struct Identity {
     transcript: PathBuf,
     workspace: PathBuf,
     header_id: String,
-    device: u64,
     inode: u64,
+}
+/// Historical sidecars also recorded the OS device number. It is read as evidence only:
+/// devices are renumbered by reboot/remount and never decide whether a grouping applies.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct SavedIdentity {
+    transcript: PathBuf,
+    workspace: PathBuf,
+    header_id: String,
+    #[serde(default)]
+    #[allow(dead_code)]
+    device: Option<u64>,
+    inode: u64,
+}
+impl SavedIdentity {
+    fn is(&self, identity: &Identity) -> bool {
+        self.transcript == identity.transcript
+            && self.workspace == identity.workspace
+            && self.header_id == identity.header_id
+            && self.inode == identity.inode
+    }
 }
 impl Identity {
     fn read(path: &Path, workspace: &Path) -> Result<Self, String> {
@@ -91,7 +112,6 @@ impl Identity {
             transcript,
             workspace,
             header_id: id.into(),
-            device: meta.dev(),
             inode: meta.ino(),
         })
     }
@@ -105,7 +125,21 @@ impl Identity {
             hash.update((field.len() as u64).to_le_bytes());
             hash.update(field);
         }
-        hash.update(self.device.to_le_bytes());
+        hash.update(self.inode.to_le_bytes());
+        format!("{:x}.json", hash.finalize())
+    }
+    /// Pre-T1754 name, which also hashed the saved device number.
+    fn legacy_filename(&self, device: u64) -> String {
+        let mut hash = Sha256::new();
+        for field in [
+            self.transcript.as_os_str().as_encoded_bytes(),
+            self.workspace.as_os_str().as_encoded_bytes(),
+            self.header_id.as_bytes(),
+        ] {
+            hash.update((field.len() as u64).to_le_bytes());
+            hash.update(field);
+        }
+        hash.update(device.to_le_bytes());
         hash.update(self.inode.to_le_bytes());
         format!("{:x}.json", hash.finalize())
     }
@@ -119,14 +153,25 @@ impl Identity {
 
 use pivan_domain::pi_history::PiSessionDisplayType as DisplayType;
 
-#[derive(Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct Envelope {
     schema_version: u32,
     identity: Identity,
     generation: u64,
     epic_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    display_type: Option<DisplayType>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct SavedEnvelope {
+    schema_version: u32,
+    identity: SavedIdentity,
+    generation: u64,
+    epic_id: Option<String>,
+    #[serde(default)]
     display_type: Option<DisplayType>,
 }
 
@@ -154,12 +199,11 @@ fn check_root(root: &Path) -> Result<(), String> {
         _ => Err("Grouping directory unavailable or aliased".into()),
     }
 }
-fn load(root: &Path, identity: &Identity) -> Result<Option<Envelope>, String> {
-    check_root(root)?;
+fn read_saved(path: &Path) -> Result<Option<SavedEnvelope>, String> {
     let file = match OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-        .open(root.join(identity.filename()))
+        .open(path)
     {
         Ok(file) => file,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
@@ -175,16 +219,63 @@ fn load(root: &Path, identity: &Identity) -> Result<Option<Envelope>, String> {
     if bytes.len() as u64 > LIMIT {
         return Err("Grouping metadata exceeds bound".into());
     }
-    let saved: Envelope =
-        serde_json::from_slice(&bytes).map_err(|_| "Invalid grouping metadata")?;
-    if !matches!(saved.schema_version, 1 | 2)
-        || (saved.schema_version == 1 && saved.display_type.is_some())
-        || saved.identity != *identity
-        || saved.generation == 0
+    serde_json::from_slice(&bytes)
+        .map(Some)
+        .map_err(|_| "Invalid grouping metadata".into())
+}
+fn consistent(saved: &SavedEnvelope, identity: &Identity) -> bool {
+    matches!(saved.schema_version, 1 | 2)
+        && !(saved.schema_version == 1 && saved.display_type.is_some())
+        && saved.identity.is(identity)
+        && saved.generation != 0
+}
+/// Historical sidecars are named by a hash that included the saved device. A bounded
+/// directory scan finds the one record for the same transcript/workspace/header/inode.
+fn legacy(root: &Path, identity: &Identity) -> Result<Option<SavedEnvelope>, String> {
+    let mut found = None;
+    for (seen, entry) in fs::read_dir(root)
+        .map_err(|_| "Grouping directory unavailable")?
+        .enumerate()
     {
-        return Err("Unsupported or inconsistent grouping metadata".into());
+        if seen >= MAX_SIDECARS {
+            return Err("Grouping metadata inventory exceeds bound".into());
+        }
+        let path = entry.map_err(|_| "Grouping directory unavailable")?.path();
+        if path.extension().is_none_or(|ext| ext != "json") {
+            continue;
+        }
+        let Ok(Some(saved)) = read_saved(&path) else {
+            continue; // Unrelated or malformed neighbours are preserved untouched.
+        };
+        let named = saved.identity.device.is_some_and(|device| {
+            path.file_name()
+                .is_some_and(|name| *name == *identity.legacy_filename(device))
+        });
+        if named && saved.identity.is(identity) {
+            if found.is_some() {
+                return Err(
+                    "Conflicting grouping metadata for one history; reconcile exact sidecars"
+                        .into(),
+                );
+            }
+            found = Some(saved);
+        }
     }
-    Ok(Some(saved))
+    Ok(found)
+}
+fn load(root: &Path, identity: &Identity) -> Result<Option<SavedEnvelope>, String> {
+    check_root(root)?;
+    let saved = match read_saved(&root.join(identity.filename()))? {
+        Some(saved) => Some(saved),
+        None if root.exists() => legacy(root, identity)?,
+        None => None,
+    };
+    match saved {
+        Some(saved) if !consistent(&saved, identity) => {
+            Err("Unsupported or inconsistent grouping metadata".into())
+        }
+        other => Ok(other),
+    }
 }
 fn save(
     root: &Path,

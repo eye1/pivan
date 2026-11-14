@@ -14,7 +14,7 @@ import time
 from urllib.parse import quote
 
 from branch_health_provider import PROVIDER_ERRORS, Provider, instant, repository_name
-from branch_health_store import Store, require
+from branch_health_store import Store, require, same_directory
 from branch_health_references import MonitorCatalog, no_ci, reconcile
 from branch_health_events import current_contexts, monitored
 from branch_health_monitor import DefinitionMetadata
@@ -100,7 +100,7 @@ def legacy_packets(workspace, identity, diagnostic, *, progress=None, deadline=N
     start = progress["cursor"]
     with legacy_directory(workspace) as root:
         info = os.fstat(root)
-        require([info.st_dev, info.st_ino] == identity, "legacy enrollment workspace directory replaced")
+        require(same_directory(identity, [info.st_dev, info.st_ino]), "legacy enrollment workspace directory replaced")
         try:
             with legacy_directory("epics", root) as epics:
                 for epic in legacy_directories(epics):

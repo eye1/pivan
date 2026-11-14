@@ -116,3 +116,16 @@ def test_receipt_corruption_and_aliases_fail_closed(tmp_path):
         with pytest.raises(OSError):
             processes.retire_quiescent(tmp_path, directory, probe(), None)
         assert sentinel.read_text() == "keep"
+
+
+def test_participant_receipt_survives_device_only_renumbering_but_not_inode_replacement(tmp_path):
+    with fence.state_directory(tmp_path, create=True) as directory:
+        path = receipt(tmp_path, directory)
+        data = json.loads(path.read_text())
+        data["workspaceIdentity"][0] += 9  # historical device number only
+        path.write_text(json.dumps(data))
+        assert processes.receipts(tmp_path, directory) == [("participant-fixture.json", GROUP)]
+        data["workspaceIdentity"][1] += 1  # genuine replacement
+        path.write_text(json.dumps(data))
+        with pytest.raises(ValueError, match="unproven"):
+            processes.receipts(tmp_path, directory)
