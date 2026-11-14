@@ -208,16 +208,20 @@ def wait_for_result(directory: Path, token: str, invocation: dict, deadline: flo
         try:
             result = read_json(directory, "result.json")
         except FileNotFoundError:
-            result = None
-        if result is not None:
-            if (result.get("schema") != SCHEMA or result.get("token") != token
-                    or result.get("context") != invocation.get("context")
-                    or result.get("manager") != invocation.get("manager")):
-                fail("invalid or foreign setup result")
-            return result
-        if not verify_identity(invocation.get("manager", {})):
-            fail("setup supervisor exited without a result")
-        time.sleep(0.1)
+            if verify_identity(invocation.get("manager", {})):
+                time.sleep(0.1)
+                continue
+            # Identity observation (notably macOS ps) may overlap publication
+            # and supervisor exit. Recheck the atomic result before refusing.
+            try:
+                result = read_json(directory, "result.json")
+            except FileNotFoundError:
+                fail("setup supervisor exited without a result")
+        if (result.get("schema") != SCHEMA or result.get("token") != token
+                or result.get("context") != invocation.get("context")
+                or result.get("manager") != invocation.get("manager")):
+            fail("invalid or foreign setup result")
+        return result
     fail("Linux dependency setup exceeded its original 360-second deadline")
 
 

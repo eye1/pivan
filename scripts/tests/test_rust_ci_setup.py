@@ -7,8 +7,47 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 from scripts import rust_ci_setup
+
+
+class ResultObservationTests(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory(prefix="pivan-rust-result-test-")
+        self.addCleanup(self.temporary.cleanup)
+        self.directory = Path(self.temporary.name)
+        self.invocation = {"context": {"job": "fixture"}, "manager": {"pid": 123}}
+        self.result = {"schema": rust_ci_setup.SCHEMA, "token": "owned-token",
+                       **self.invocation, "outcome": "cancelled", "exit_status": -15}
+
+    def observe_exit(self, result):
+        def exited(_identity):
+            if result is not None:
+                rust_ci_setup.atomic_json(self.directory, "result.json", result)
+            return False
+
+        with mock.patch.object(rust_ci_setup, "verify_identity", side_effect=exited):
+            return rust_ci_setup.wait_for_result(
+                self.directory, "owned-token", self.invocation, time.monotonic() + 1)
+
+    def test_result_published_during_supervisor_exit_observation_is_consumed(self):
+        # macOS ps can outlive the supervisor after the first absent-result read.
+        # The supervisor publishes only after reaping its child; its exit is not
+        # evidence that the invocation-owned completion record is still absent.
+        self.assertEqual(self.observe_exit(self.result), self.result)
+
+    def test_exit_without_result_still_refuses(self):
+        with self.assertRaisesRegex(RuntimeError, "supervisor exited without a result"):
+            self.observe_exit(None)
+
+    def test_result_published_at_exit_still_requires_owned_identity(self):
+        for field, foreign in (("schema", 99), ("token", "foreign"),
+                               ("context", {"job": "foreign"}), ("manager", {"pid": 456})):
+            with self.subTest(field=field):
+                (self.directory / "result.json").unlink(missing_ok=True)
+                with self.assertRaisesRegex(RuntimeError, "invalid or foreign setup result"):
+                    self.observe_exit({**self.result, field: foreign})
 
 
 class CoordinatorProcessTests(unittest.TestCase):

@@ -286,7 +286,10 @@ before exporting it to later action steps, verifies its private handoff and owne
 supervisor, includes setup elapsed time in the original 360-second deadline,
 and explicitly settles the provisioner on action failure/cancellation. Only the
 package provisioner's actual reaped zero exit and successful Rust action admit Cargo;
-missing/foreign state, a lost supervisor/result or either failure refuses. Format and backend
+missing/foreign state, a lost supervisor/result or either failure refuses. If the supervisor
+exits during identity observation, the coordinator rereads its atomic completion record
+before reporting a missing result; schema, token, job context and supervisor identity
+must still match. Format and backend
 guardrails run after toolchain setup while native provisioning proceeds, before its join and Clippy. Setup logs report launch, elapsed,
 completion and bounded diagnostics; compare candidate launch-to-join with the complete
 sequential setup interval, including cache restore, overlap and settlement. The two
