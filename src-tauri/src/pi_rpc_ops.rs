@@ -3961,7 +3961,29 @@ mod tests {
                 "{}",
                 String::from_utf8_lossy(&driver.stderr)
             );
-            receipt = serde_json::from_slice(&driver.stdout).unwrap();
+            let ordinary_receipt: JsonValue = serde_json::from_slice(&driver.stdout).unwrap();
+            assert_eq!(ordinary_receipt["strictComponents"], true);
+            // Same existing resolver/guard fixture also exercises guided evidence placement.
+            let guided = Command::new("node")
+                .args(["--experimental-strip-types"])
+                .arg(repo.join("src-tauri/test-fixtures/image_source_tool_path.mjs"))
+                .arg(repo)
+                .arg(workspace.path())
+                .arg(&task)
+                .arg(&sources[0])
+                .arg("--guided-evidence")
+                .output()
+                .unwrap();
+            assert!(
+                guided.status.success(),
+                "{}",
+                String::from_utf8_lossy(&guided.stderr)
+            );
+            receipt = serde_json::from_slice(&guided.stdout).unwrap();
+            assert_eq!(
+                receipt["resolver"],
+                "source CLI task-scratch --category evidence"
+            );
             retained = PathBuf::from(receipt["destination"].as_str().unwrap());
             assert_eq!(fs::read(&retained).unwrap(), bytes);
             Ok(())

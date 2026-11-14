@@ -71,6 +71,11 @@ describe("screenshot intake contracts", () => {
         "`input-images/`",
         "`screenshots/`",
         "SHA-256",
+        "Native code resolves the trusted OS temporary base",
+        "supplies canonical component-safe source paths",
+        "Use manifest paths literally",
+        "do not normalize arbitrary supplied paths",
+        "unexpected unsafe source still blocks readiness",
       ])
         expect(prompt).toContain(contract);
       expect(prompt).not.toContain("do not expire with task scratch");
@@ -80,6 +85,25 @@ describe("screenshot intake contracts", () => {
       expect(prompt).not.toContain("ticket's own content/ directory");
       expect(prompt).not.toContain("task-relative content/ Markdown link");
     }
+  });
+  it("forwards source paths literally in both builders, without frontend normalization", async () => {
+    // Deliberately noncanonical data: validation/normalization is native-owned.
+    const sourcePath = "/var/alias-like/../literal source.png";
+    const literal = { ...intake, images: [{ ...image, tempPath: sourcePath }] };
+    for (const prompt of [
+      buildGuidedCreateTaskPrompt(bundledGuidedCreatePrompts(), { intake: literal, workspace }),
+      await buildWorkspaceGuidedCreateTaskPrompt({ intake: literal, workspace }),
+    ]) {
+      expect(prompt).toContain(JSON.stringify(sourcePath));
+      expect(prompt).not.toContain("/private/var/alias-like/");
+    }
+    const lifecycle = readFileSync(
+      "src-tauri/harness-skills/.agents/skills/rh-task/task-lifecycle.md",
+      "utf8",
+    );
+    expect(lifecycle).toContain("Native code resolves only its trusted OS temporary base");
+    expect(lifecycle).toContain("Unexpected unsafe sources still block readiness");
+    expect(lifecycle).toContain("no-follow source/destination paths");
   });
   it("does not add retention work to text-only intake in either builder", async () => {
     const textOnly = { ...intake, images: [], idea: "Keep text-only intake unchanged" };

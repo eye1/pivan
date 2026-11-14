@@ -881,8 +881,13 @@ module. Shared serde values retain their original fields, nulls and omissions.
   bytes/base64, filesystem, PID/time IDs and canonical containment remain native.
   Application checks supported MIME before decode, then empty/50 MiB bounds before
   creation. Names are trimmed and MIME spelling retained. Deletion revalidates
-  the canonical temp root; missing paths return false, foreign existing paths
-  fail without deletion. Send-time reread/50 MiB bounds remain native and shared
+  the no-follow temp root; missing paths return false, foreign existing paths
+  fail without deletion. Only the native-selected OS base resolves aliases; the
+  app-owned child is pinned and verified before canonical paths are advertised.
+  Untrusted source components are opened no-follow, not canonicalized into trust.
+  Generated writes and session cleanup are descriptor-relative; see the
+  [screenshot path contract](session-launch-workflows.md#screenshot-intake).
+  Send-time reread/50 MiB bounds remain native and shared
   with live prompt sending. Temp writes now create exclusively and remove partial writes.
   T1383 ordinary prompt batches reuse the validated guided image-copy primitive;
   native lifetime owns sources while domain formatting supplies bounded JSON source

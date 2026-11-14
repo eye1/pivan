@@ -264,6 +264,7 @@
       "role": "Persisted history/settings/attachment and wire decoding adapters, no live settlement authority.",
       "paths": [
         "src/pi_attachments.rs",
+        "src/pi_attachments/temp_storage.rs",
         "src/pi_history.rs",
         "src/pi_history/compactions.rs",
         "src/pi_history/catalog.rs",

@@ -1,6 +1,7 @@
 use super::*;
 use sha2::{Digest, Sha256};
 use std::io::Write;
+use std::path::PathBuf;
 
 // Synthetic one-pixel PNG, never private operator image content.
 const PNG: &str =
@@ -20,6 +21,155 @@ fn reference(image: &PiRpcTempImageAttachment) -> PiRpcPromptImageInput {
     }
 }
 
+fn assert_component_safe(path: &Path) {
+    assert!(path.is_absolute());
+    assert_eq!(path, path.canonicalize().unwrap());
+    let mut current = PathBuf::new();
+    for part in path.components() {
+        assert!(!matches!(part, std::path::Component::ParentDir));
+        current.push(part);
+        assert!(!fs::symlink_metadata(&current)
+            .unwrap()
+            .file_type()
+            .is_symlink());
+    }
+}
+
+#[test]
+fn generated_original_and_session_manifest_paths_are_component_safe() {
+    let image = original();
+    let owned = GuidedImages::prepare(&[reference(&image)]).unwrap();
+    assert_component_safe(Path::new(&image.temp_path));
+    assert_component_safe(Path::new(&owned.manifest()[0].temp_path));
+    delete_temp_image_attachment(&image.temp_path).unwrap();
+}
+
+#[test]
+#[cfg(unix)]
+fn rejects_inside_root_and_escaping_ancestor_symlinks_without_mutating_targets() {
+    let image = original();
+    let root = Path::new(&image.temp_path).parent().unwrap();
+    let fixture = tempfile::tempdir_in(root).unwrap();
+    let inside = fixture.path().join("inside");
+    fs::create_dir(&inside).unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    for target in [&inside, outside.path()] {
+        fs::write(target.join("source.png"), b"preserve target").unwrap();
+        let alias = fixture.path().join("alias");
+        std::os::unix::fs::symlink(target, &alias).unwrap();
+        let input = PiRpcPromptImageInput {
+            temp_path: alias.join("source.png").to_string_lossy().into(),
+            mime_type: "image/png".into(),
+        };
+        assert!(
+            GuidedImages::prepare(&[input]).is_err(),
+            "ancestor link accepted"
+        );
+        assert_eq!(
+            fs::read(target.join("source.png")).unwrap(),
+            b"preserve target"
+        );
+        fs::remove_file(alias).unwrap();
+    }
+    delete_temp_image_attachment(&image.temp_path).unwrap();
+}
+
+#[test]
+fn selected_base_alias_is_resolved_but_app_root_links_and_replacements_are_refused() {
+    use std::os::unix::fs::{symlink, PermissionsExt};
+    let fixture = tempfile::tempdir().unwrap();
+    let base = fixture.path().canonicalize().unwrap();
+    let alias = base.join("os-base-alias");
+    symlink(&base, &alias).unwrap();
+    let root = TempImageRoot::from_base(&alias).unwrap();
+    let image = persist_image_in(
+        &root,
+        None,
+        "image/png".into(),
+        &decode_image_base64(PNG).unwrap(),
+    )
+    .unwrap();
+    assert_component_safe(Path::new(&image.temp_path));
+    assert_eq!(root.path, base.join("pivan-pi-rpc-image-attachments"));
+    assert!(TempImageRoot::from_base(&base.join("missing")).is_err());
+    let unavailable = base.join("not-a-directory");
+    fs::write(&unavailable, b"preserve").unwrap();
+    assert!(TempImageRoot::from_base(&unavailable).is_err());
+    let moved = base.join("original-root");
+    fs::rename(&root.path, &moved).unwrap();
+    let foreign = tempfile::tempdir().unwrap();
+    let foreign_file = foreign
+        .path()
+        .join(Path::new(&image.temp_path).file_name().unwrap());
+    fs::write(&foreign_file, b"foreign target").unwrap();
+    for target in [&moved, foreign.path()] {
+        symlink(target, &root.path).unwrap();
+        assert!(TempImageRoot::from_base(&base).is_err());
+        assert!(root.create("refused.png").is_err());
+        assert!(root.open_source(Path::new(&image.temp_path)).is_err());
+        fs::remove_file(&root.path).unwrap();
+        assert!(!target.join("refused.png").exists());
+    }
+    // Cleanup stays pinned to the originally owned directory, not a replacement.
+    fs::create_dir(&root.path).unwrap();
+    assert!(root.verify_current().is_err());
+    root.unlink_owned(Path::new(&image.temp_path)).unwrap();
+    assert!(!moved
+        .join(Path::new(&image.temp_path).file_name().unwrap())
+        .exists());
+    assert_eq!(fs::read(&foreign_file).unwrap(), b"foreign target");
+    fs::set_permissions(&root.path, fs::Permissions::from_mode(0o777)).unwrap();
+    assert!(TempImageRoot::from_base(&base).is_err());
+}
+
+#[test]
+fn exclusive_storage_and_final_links_preserve_existing_bytes() {
+    let fixture = tempfile::tempdir().unwrap();
+    let root = TempImageRoot::from_base(fixture.path()).unwrap();
+    root.create("existing.png")
+        .unwrap()
+        .write_all(b"keep")
+        .unwrap();
+    assert!(root.create("existing.png").is_err());
+    let foreign = fixture.path().join("foreign.png");
+    fs::write(&foreign, b"foreign").unwrap();
+    let linked = root.path.join("link.png");
+    std::os::unix::fs::symlink(&foreign, &linked).unwrap();
+    assert!(root.open_source(&linked).is_err());
+    assert!(root.remove(&linked).is_err());
+    assert!(root.create("link.png").is_err());
+    assert_eq!(fs::read(&foreign).unwrap(), b"foreign");
+    assert_eq!(fs::read(root.path.join("existing.png")).unwrap(), b"keep");
+    assert!(root.create("../escape.png").is_err());
+}
+
+// Fixture-only integrity check; not a native retention executor or model proof.
+fn verify_retained_copy(source: &[u8], destination: &Path) -> Result<(), String> {
+    let retained = fs::read(destination).map_err(|error| error.to_string())?;
+    if retained.len() != source.len() || Sha256::digest(&retained) != Sha256::digest(source) {
+        return Err("Retained size/SHA-256 mismatch".into());
+    }
+    Ok(())
+}
+
+#[test]
+fn corrupt_retention_readback_is_refused_without_changing_source() {
+    let image = original();
+    let bytes = fs::read(&image.temp_path).unwrap();
+    let fixture = tempfile::tempdir().unwrap();
+    let copy = fixture.path().join("copy.png");
+    fs::write(&copy, &bytes).unwrap();
+    verify_retained_copy(&bytes, &copy).unwrap();
+    let mut corrupt = bytes.clone();
+    corrupt[0] ^= 1;
+    fs::write(&copy, corrupt).unwrap();
+    assert!(verify_retained_copy(&bytes, &copy).is_err());
+    fs::write(&copy, b"short").unwrap();
+    assert!(verify_retained_copy(&bytes, &copy).is_err());
+    assert_eq!(fs::read(&image.temp_path).unwrap(), bytes);
+    delete_temp_image_attachment(&image.temp_path).unwrap();
+}
+
 #[test]
 fn creator_copies_survive_composer_cleanup_and_task_evidence_survives_session_cleanup() {
     let original = original();
@@ -27,6 +177,7 @@ fn creator_copies_survive_composer_cleanup_and_task_evidence_survives_session_cl
     let staged = owned.manifest()[0].clone();
     assert_ne!(original.temp_path, staged.temp_path);
     delete_temp_image_attachment(&original.temp_path).unwrap();
+    assert_component_safe(Path::new(&staged.temp_path));
     let bytes = fs::read(&staged.temp_path).unwrap();
     assert_eq!(bytes, decode_image_base64(PNG).unwrap());
     assert_eq!(
@@ -58,6 +209,7 @@ fn creator_copies_survive_composer_cleanup_and_task_evidence_survives_session_cl
             .open(&destination)
             .unwrap();
         output.write_all(&bytes).unwrap();
+        verify_retained_copy(&bytes, &destination).unwrap();
         let retained = fs::read(&destination).unwrap();
         assert_eq!(retained.len() as u64, staged.byte_size);
         assert_eq!(Sha256::digest(&retained), Sha256::digest(&bytes));
