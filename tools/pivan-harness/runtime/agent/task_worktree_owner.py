@@ -15,7 +15,7 @@ import sys
 # Also invoked directly by task-worktree, outside the CLI import router.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from task_scratch import path_identity, task_workspace
+from task_scratch import path_identity, same_object, task_workspace
 
 
 NAME = "pivan-task-owner-v1.json"
@@ -88,7 +88,7 @@ def read_owner(worktree, admin):
     data = json.loads(path.read_text())
     if not isinstance(data, dict) or data.get("schemaVersion") != 1:
         raise ValueError("malformed worktree ownership receipt")
-    if data.get("identity") != path_identity(worktree) or data.get("registration") != path_identity(admin):
+    if not same_object(data.get("identity"), path_identity(worktree)) or not same_object(data.get("registration"), path_identity(admin)):
         raise ValueError("worktree ownership identity changed")
     return data
 
@@ -126,7 +126,9 @@ def bind(worktree, workspace, task, *, created):
             handle.write("\n")
     except FileExistsError:
         existing = owner(worktree)
-        if existing.get("exclusive") and any(existing.get(key) != data[key] for key in ("workspace", "task", "workspaceIdentity", "taskIdentity")):
+        if existing.get("exclusive") and (any(existing.get(key) != data[key] for key in ("workspace", "task"))
+                or not all(same_object(existing.get(key), data[key]) if data[key] is not None else existing.get(key) is None
+                           for key in ("workspaceIdentity", "taskIdentity"))):
             raise ValueError("worktree already belongs to another workspace/task; reuse refused")
 
 

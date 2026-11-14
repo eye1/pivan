@@ -1420,7 +1420,7 @@ def _reconcile_creation_attempt(path: Path) -> dict[str, Any]:
                 return uncertain  # Crash before durable directory/content proof; never adopt by resemblance.
             bound = read_publication_json(bound_path)
             info = task.stat()
-            if bound != {"taskIdentity": [info.st_dev, info.st_ino]}:
+            if set(bound) != {"taskIdentity"} or not same_task_identity(bound["taskIdentity"], [info.st_dev, info.st_ino]):
                 raise StubError("creation attempt directory replaced")
             artifacts = read_publication_json(prepared_path)
             if (set(artifacts) != {"artifacts"} or not isinstance(artifacts["artifacts"], dict)
@@ -1456,7 +1456,7 @@ def _reconcile_creation_attempt(path: Path) -> dict[str, Any]:
                     raise StubError("creation attempt original artifact changed")
             exc = PushFailed(base_sha=request["base"], reservation=reservation, commit_sha=commit,
                              push=CommandResult([], -1, "", failure))
-            if list(verify_local_preparation(exc)) != bound["taskIdentity"]:
+            if not same_task_identity(bound["taskIdentity"], verify_local_preparation(exc)):
                 raise StubError("creation attempt directory changed during reconciliation")
             if run(["git", "merge-base", "--is-ancestor", commit, remote], check=False).returncode == 0:
                 result = recover_published(exc, remote, task.parent, observation_only=True)
@@ -1477,6 +1477,13 @@ def _reconcile_creation_attempt(path: Path) -> dict[str, Any]:
                 # Reuse the immutable known-commit request, never replace or duplicate it.
                 return _reconcile_pending(pending_path)
             return pending_result(exc, remote, task.parent, [])
+
+
+def same_task_identity(saved, current) -> bool:
+    """Saved [device, inode] task bindings compare by inode; the device number is only history."""
+    return (all(isinstance(value, (list, tuple)) and len(value) == 2
+                and all(type(item) is int and item >= 0 for item in value) for value in (saved, current))
+            and saved[1] == current[1])
 
 
 def verify_local_preparation(exc: PushFailed) -> tuple[int, int]:
@@ -1605,7 +1612,7 @@ def _reconcile_pending(path: Path, *, publish: bool = False, native_origin: str 
     with (path.parent / "publication.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         identity = verify_local_preparation(exc)
-        if list(identity) != request["taskIdentity"]:
+        if not same_task_identity(request["taskIdentity"], identity):
             raise StubError("pending task directory replaced")
         remote, published = fresh_remote_publication(exc)
         if published:

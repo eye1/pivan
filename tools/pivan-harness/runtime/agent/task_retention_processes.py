@@ -134,7 +134,7 @@ def receipts(root, directory):
             data = json.load(stream)
         if (not isinstance(data, dict) or type(data.get("schemaVersion")) is not int
                 or data["schemaVersion"] not in (1, 2)
-                or data.get("workspaceIdentity") != identity
+                or not isinstance(data.get("workspaceIdentity"), list) or data["workspaceIdentity"][1:] != identity[1:]
                 or type(data.get("processGroup")) is not int or data["processGroup"] <= 1):
             raise ValueError("unproven Pi participant ownership")
         if data["schemaVersion"] == 2:

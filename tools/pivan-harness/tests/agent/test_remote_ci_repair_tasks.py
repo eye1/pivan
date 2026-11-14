@@ -157,3 +157,47 @@ def test_create_and_start_consumed_before_return_never_replayed(repair, incident
     assert first["start"]["state"] == "authorized", first
     assert again["start"]["state"] == "uncertain" and again["taskPath"] == first["taskPath"]
     assert not (Path(first["taskPath"]) / ".lock").exists()
+
+
+def retained_record(repair, ws):
+    paths = list((ws / ".git/pivan-remote-ci-repairs").glob("*.json"))
+    assert len(paths) == 1
+    return paths[0], json.loads(paths[0].read_text())
+
+
+def test_new_record_key_ignores_device_and_legacy_device_keyed_owner_is_found(repair, incident):
+    ws, task, _ = incident
+    selected = inspect(repair, ws, task)["selection"]
+    first = create(repair, ws, task, selected)
+    path, record = retained_record(repair, ws)
+    facts = record["facts"]
+    assert record["key"] == repair.durable_key(facts)
+    # Re-key the retained owner exactly as an older runtime wrote it, under a past device number.
+    facts["workspaceIdentity"] = [facts["workspaceIdentity"][0] + 5, facts["workspaceIdentity"][1]]
+    legacy_key = repair.logical_key(facts)
+    assert legacy_key != record["key"]
+    record["key"] = legacy_key
+    path.unlink()
+    (path.parent / (legacy_key + ".json")).write_text(json.dumps(record, sort_keys=True))
+    again = create(repair, ws, task, selected, "create-only")
+    assert again["replayed"] and again["taskPath"] == first["taskPath"]
+    assert len(list(task.parent.glob("T*"))) == 2
+    assert [p.name for p in path.parent.glob("*.json")] == [legacy_key + ".json"]
+
+
+def test_replaced_workspace_inode_or_conflicting_legacy_records_refuse(repair, incident):
+    ws, task, _ = incident
+    selected = json.loads(inspect(repair, ws, task)["selection"])
+    selected["workspaceIdentity"][1] += 1
+    with pytest.raises(ValueError, match="selected workspace directory changed"):
+        create(repair, ws, task, json.dumps(selected))
+    selected["workspaceIdentity"][1] -= 1
+    create(repair, ws, task, json.dumps(selected))
+    path, record = retained_record(repair, ws)
+    path.unlink()
+    for shift in (3, 4):  # two older runtimes' device-keyed records for one identity
+        record["facts"]["workspaceIdentity"][0] = shift
+        record["key"] = repair.logical_key(record["facts"])
+        (path.parent / (record["key"] + ".json")).write_text(json.dumps(record))
+    with pytest.raises(ValueError, match="conflicting retained repair records"):
+        create(repair, ws, task, json.dumps(selected))

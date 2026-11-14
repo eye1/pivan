@@ -142,7 +142,7 @@ impl Channel {
             {
                 use std::os::unix::fs::MetadataExt;
                 let info = canonical.metadata().map_err(|e| e.to_string())?;
-                if [info.dev(), info.ino()] != request.task_identity {
+                if info.ino() != request.task_identity[1] {
                     return Err("pending publication directory replaced".into());
                 }
             }

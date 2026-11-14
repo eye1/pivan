@@ -335,6 +335,13 @@ fn worktree_hint_requires_current_physical_workspace_task_and_git_registration()
     };
     assert_eq!(
         policy::worktree_task(&desc, &f.workspace, &f.repos),
+        Some(task.clone())
+    );
+    // A renumbered historical device is not a replacement; a different inode is.
+    data["workspaceIdentity"][0] = serde_json::json!(u64::MAX - 1);
+    fs::write(&receipt, serde_json::to_vec(&data).unwrap()).unwrap();
+    assert_eq!(
+        policy::worktree_task(&desc, &f.workspace, &f.repos),
         Some(task)
     );
     data["workspaceIdentity"][1] = serde_json::json!(0);

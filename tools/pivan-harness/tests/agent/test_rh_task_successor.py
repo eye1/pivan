@@ -171,3 +171,22 @@ def test_conflicting_registration_does_not_overwrite(fixture):
     with pytest.raises(ValueError, match="conflicts"):
         successor.register(target)
     assert json.loads((channel / "request.json").read_text())["runId"] == "other"
+
+
+def test_saved_directory_bindings_ignore_device_but_not_inode_or_malformed_values():
+    assert successor.same_directory("16777232:99", "16777233:99")
+    assert not successor.same_directory("16777232:99", "16777232:100")
+    for bad in ("99", "a:99", "1:2:3", None, ""):
+        assert not successor.same_directory(bad, "1:99")
+
+
+def test_saved_publication_task_identity_ignores_device_but_not_inode():
+    import sys
+    spec = importlib.util.spec_from_file_location("stub_identity", AGENT / "rh-create-task-stub.py")
+    stub = importlib.util.module_from_spec(spec)
+    sys.modules["stub_identity"] = stub
+    spec.loader.exec_module(stub)
+    assert stub.same_task_identity([1, 7], (2, 7))
+    assert not stub.same_task_identity([1, 7], (1, 8))
+    for bad in ([7], [True, 7], "1:7", None, [1, 7, 9]):
+        assert not stub.same_task_identity(bad, (1, 7))

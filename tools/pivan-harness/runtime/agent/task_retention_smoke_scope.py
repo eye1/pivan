@@ -12,7 +12,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from repository_paths import repository_path
-from task_scratch import no_symlink_components, path_identity, task_workspace
+from task_scratch import no_symlink_components, path_identity, same_object, task_workspace
 from task_worktree_owner import git
 from worktree_paths import worktree_path
 
@@ -67,15 +67,15 @@ class Scope:
         repo = self.data["repository"]
         primary = repository_path("pivan")
         no_symlink_components(primary, primary.parent)
-        if (self.data["workspaceIdentity"] != path_identity(self.root)
-                or repo["primary"] != str(primary) or repo["identity"] != path_identity(primary)
+        if (not same_object(self.data["workspaceIdentity"], path_identity(self.root))
+                or repo["primary"] != str(primary) or not same_object(repo["identity"], path_identity(primary))
                 or git(primary, "remote", "get-url", "origin") != repo["origin"]
                 or provider_repository(repo["origin"]).lower() != "codexa-bh/pivan"):
             raise ValueError("retention smoke workspace/repository/origin identity changed")
         for entry in self.data["resources"]:
             task = self.root / entry["task"]
             task_workspace(task, self.root)
-            if path_identity(task) != entry["taskIdentity"]:
+            if not same_object(entry["taskIdentity"], path_identity(task)):
                 raise ValueError("retention smoke task identity changed")
 
     def admits_repo(self, task, repo):

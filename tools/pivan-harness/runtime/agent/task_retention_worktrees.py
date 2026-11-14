@@ -14,7 +14,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from repository_paths import repository_path
 from worktree_paths import canonical_root, normalize_segment, worktree_path
-from task_scratch import no_symlink_components, path_identity, task_scratch_path
+from task_scratch import no_symlink_components, path_identity, same_object, task_scratch_path
 from task_worktree_owner import NAME, git, git_path, owner, registration, registration_paths, read_owner
 import task_retention_identity as identities
 
@@ -217,8 +217,8 @@ def exclusive_owner(root, task, path, *, admin=None):
     receipt = owner(path) if admin is None else read_owner(path, admin)
     if (receipt.get("exclusive") is not True or receipt.get("workspace") != str(root)
             or receipt.get("task") != str(task.relative_to(root))
-            or receipt.get("workspaceIdentity") != path_identity(root)
-            or receipt.get("taskIdentity") != path_identity(task)):
+            or not same_object(receipt.get("workspaceIdentity"), path_identity(root))
+            or not same_object(receipt.get("taskIdentity"), path_identity(task))):
         raise ValueError("legacy, shared or conflicting worktree ownership; preserve")
     return receipt
 

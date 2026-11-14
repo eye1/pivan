@@ -74,7 +74,7 @@ def verify_protected(workspace, facts, *, query=None):
     locator = {key: facts[key] for key in protected.FIELDS}
     fresh = protected.inspect(workspace, json.dumps(locator), query=query or query_provider())
     chosen = {**facts, "failures": sorted(facts["failures"], key=lambda job: job["jobId"])}
-    if json.dumps(chosen, sort_keys=True) != json.dumps(fresh, sort_keys=True):
+    if json.dumps(without_device(chosen), sort_keys=True) != json.dumps(without_device(fresh), sort_keys=True):
         raise ValueError("selected protected failure changed or is stale; refresh the complete run")
     return fresh
 
@@ -91,6 +91,40 @@ def logical_key(facts):
         else:
             raise ValueError("unsupported repair scope; retain original identity")
     return hashlib.sha256(json.dumps({key: facts[key] for key in fields}, sort_keys=True).encode()).hexdigest()
+
+
+def without_device(facts):
+    """Facts as durable evidence: the saved workspace device number is history, not identity."""
+    identity = facts.get("workspaceIdentity")
+    if isinstance(identity, list) and len(identity) == 2:
+        facts = {**facts, "workspaceIdentity": identity[1:]}
+    return facts
+
+
+def durable_key(facts):
+    """Key for new records. Historical device-keyed names stay valid via logical_key()."""
+    return logical_key(without_device(facts))
+
+
+def valid_key(record):
+    facts = record.get("facts")
+    return (isinstance(facts, dict) and record.get("version") == 1
+            and record.get("key") in (logical_key(facts), durable_key(facts)))
+
+
+def find_record(directory, key):
+    """Exact durable name, else one retained record whose facts map to the same durable key."""
+    path = directory / (key + ".json")
+    if path.exists():
+        return path
+    matches = []
+    for existing in sorted(directory.glob("*.json"))[:10001]:
+        prior = read_json(existing)
+        if valid_key(prior) and existing.stem == prior["key"] and durable_key(prior["facts"]) == key:
+            matches.append(existing)
+    if len(matches) > 1:
+        raise ValueError("conflicting retained repair records share one durable identity; reconcile exact requests")
+    return matches[0] if matches else path
 
 
 def store(path, record):
@@ -137,19 +171,20 @@ def create_protected(workspace, epic_path, selection, action, *, query=None):
     destinations = chosen.pop("_destinations", None)
     if chosen.get("scope") != protected.SCOPE:
         raise ValueError("legacy task-bound/feature repair creation is retired")
-    key = logical_key(chosen)
+    key = durable_key(chosen)
     publisher = module("rh-create-task-stub")
     with publisher.managed_creation_mutation():
-        if chosen.get("workspace") != str(workspace) or chosen.get("workspaceIdentity") != protected.identity(workspace):
+        if chosen.get("workspace") != str(workspace) or chosen.get("workspaceIdentity") is None \
+                or chosen["workspaceIdentity"][1:] != protected.identity(workspace)[1:]:
             raise ValueError("selected workspace directory changed")
         directory = record_directory(publisher)
-        path = directory / (key + ".json")
+        path = find_record(directory, key)
         if path.exists():
             record = read_json(path)
-            if record.get("version") != 1 or record.get("key") != key or logical_key(record["facts"]) != key:
+            if not valid_key(record) or path.stem != record["key"]:
                 raise ValueError("repair record incompatible; retain exact request for reconciliation")
             normalized = {**chosen, "failures": sorted(chosen["failures"], key=lambda job: job["jobId"])}
-            if normalized != record["facts"]:
+            if without_device(normalized) != without_device(record["facts"]):
                 raise ValueError("same repair identity has changed immutable failure inventory; retain existing owner")
             if record.get("attemptPath") and record.get("result", {}).get("publication", {}).get("state") != "published":
                 try:
@@ -164,8 +199,7 @@ def create_protected(workspace, epic_path, selection, action, *, query=None):
         for existing in retained:
             prior = read_json(existing)
             facts = prior.get("facts")
-            if (not isinstance(facts, dict) or prior.get("version") != 1
-                    or prior.get("key") != logical_key(facts) or existing.stem != prior["key"]):
+            if not valid_key(prior) or existing.stem != prior["key"]:
                 raise ValueError("retained repair record incompatible; overlap cannot be excluded")
             if (facts.get("workspace") == str(workspace) and facts.get("repository") == chosen["repository"]
                     and facts.get("runId") == chosen["runId"]):
@@ -216,7 +250,7 @@ def begin_start(workspace, key, task_path, rpc_session_id, session_path, *, quer
     with publisher.managed_creation_mutation():
         path = record_directory(publisher) / (key + ".json")
         record = read_json(path)
-        if (record.get("version") != 1 or record.get("key") != key or logical_key(record["facts"]) != key
+        if (not valid_key(record) or record.get("key") != key
                 or record["facts"].get("scope") != protected.SCOPE):
             raise ValueError("legacy task-bound/feature repair Start is retired; retain issued effects for reconciliation")
         if (record.get("taskPath") != task_path or record["result"].get("publication", {}).get("state") != "published"

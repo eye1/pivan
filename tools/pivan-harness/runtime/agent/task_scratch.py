@@ -57,6 +57,17 @@ def path_identity(path):
     return [info.st_dev, info.st_ino, stat.S_IFMT(info.st_mode), getattr(info, "st_birthtime", None)]
 
 
+def same_object(recorded, current):
+    """Durable comparison of a saved path_identity: inode, type and birth, never the saved device.
+
+    Device numbers are renumbered by reboot/remount. Birth is compared only when both
+    sides have it (legacy records may lack it). Live-operation pins compare the full list.
+    """
+    return (isinstance(recorded, list) and isinstance(current, list) and len(recorded) == len(current) == 4
+            and all(type(item) is int for item in recorded[:3]) and recorded[1:3] == current[1:3]
+            and (recorded[3] is None or current[3] is None or recorded[3] == current[3]))
+
+
 def protected_reason(task):
     """Only unambiguously terminal, unlocked, non-running task metadata is inactive."""
     task = Path(task)
@@ -110,7 +121,7 @@ def legacy_exception(task):
         if not isinstance(record, dict) or not known_task_status(task) or not protected_reason(task):
             return False
         legacy = task / "tmp"
-        return record.get("identity") == path_identity(legacy) and not legacy.is_symlink()
+        return same_object(record.get("identity"), path_identity(legacy)) and not legacy.is_symlink()
     except (OSError, ValueError, TypeError, AttributeError):
         return False
 

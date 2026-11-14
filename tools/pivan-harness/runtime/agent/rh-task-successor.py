@@ -15,6 +15,15 @@ START_REQUEST_LIMIT = 262144
 FIELDS = {"schemaVersion", "workspaceRoot", "predecessor", "successor", "revision", "requestId", "predecessorIdentity", "successorIdentity", "runId", "rpcSessionId", "sessionPath"}
 
 
+def same_directory(saved, current):
+    """Saved device:inode bindings compare by inode; the device number is renumbered by the OS."""
+    try:
+        values = [int(part) for part in (*saved.split(":"), *current.split(":"))]
+    except (AttributeError, ValueError):
+        return False
+    return len(values) == 4 and values[1] == values[3]
+
+
 def read_record(path, *, limit=RECORD_LIMIT):
     with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW), "rb") as stream:
         metadata = os.fstat(stream.fileno())
@@ -76,7 +85,7 @@ def verify_run(context, task, *, completed=False):
     for key, identity_key in (("predecessor", "predecessorIdentity"), ("successor", "successorIdentity")):
         path = Path(context[key])
         metadata = path.lstat()
-        if not stat.S_ISDIR(metadata.st_mode) or path.resolve(strict=True) != path or f"{metadata.st_dev}:{metadata.st_ino}" != context[identity_key]:
+        if not stat.S_ISDIR(metadata.st_mode) or path.resolve(strict=True) != path or not same_directory(context[identity_key], f"{metadata.st_dev}:{metadata.st_ino}"):
             raise ValueError("task directory replaced since authorization")
     metadata = read_record(task / "kanban.json", limit=TASK_METADATA_LIMIT)
     scheduler = metadata.get("scheduler", {})

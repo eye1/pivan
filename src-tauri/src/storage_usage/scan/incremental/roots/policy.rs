@@ -147,7 +147,7 @@ pub(super) fn worktree_task(desc: &Descriptor, workspace: &Path, repos: &Path) -
             return false;
         };
         v.len() == 4
-            && v[0].as_u64() == Some(node.device)
+            && v[0].as_u64().is_some() // Historical device numbers are renumbered by the OS.
             && v[1].as_u64() == Some(node.inode)
             && v[2].as_u64() == Some(libc::S_IFDIR as u64)
             && match node.birth {

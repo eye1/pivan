@@ -10,7 +10,7 @@ import subprocess
 import time
 
 from branch_health_provider import instant, repository_name
-from branch_health_store import require
+from branch_health_store import require, same_directory
 from repo_ci_expectations import FENCE, LIMIT, Snapshot, git, parse
 from task_closure import status
 
@@ -131,7 +131,7 @@ def reconcile(workspace, value, now, enroll, *, deadline=None):
     complete = False
     try:
         info = os.fstat(root)
-        require([info.st_dev, info.st_ino] == value["workspaceIdentity"], "task reference workspace replaced")
+        require(same_directory(value["workspaceIdentity"], [info.st_dev, info.st_ino]), "task reference workspace replaced")
         try:
             epics = os.open("epics", FLAGS, dir_fd=root)
         except FileNotFoundError:

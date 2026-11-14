@@ -61,6 +61,19 @@ fn read_binding(path: &Path) -> Result<Binding, String> {
     let raw = bytes_limited(path, BINDING_LIMIT)?;
     serde_json::from_slice(&raw).map_err(|_| "Invalid successor binding schema".into())
 }
+/// Saved `device:inode` bindings compare by inode only: the device number is an OS mount
+/// observation that is renumbered by reboot/remount. Both sides must be well-formed.
+pub(crate) fn same_identity(saved: &str, current: &str) -> bool {
+    match (saved.split_once(':'), current.split_once(':')) {
+        (Some((sd, si)), Some((cd, ci))) => {
+            [sd, si, cd, ci]
+                .iter()
+                .all(|part| part.parse::<u64>().is_ok())
+                && si == ci
+        }
+        _ => false,
+    }
+}
 pub(crate) fn directory_identity(path: &Path) -> Result<String, String> {
     #[cfg(unix)]
     {
@@ -182,9 +195,13 @@ fn completed(binding: &Binding) -> Result<(), String> {
     let workspace = Path::new(&binding.workspace_root);
     let predecessor = task(workspace, &binding.predecessor)?;
     let successor = task(workspace, &binding.successor)?;
-    if directory_identity(&predecessor)? != binding.predecessor_identity
-        || directory_identity(&successor)? != binding.successor_identity
-    {
+    if !same_identity(
+        &binding.predecessor_identity,
+        &directory_identity(&predecessor)?,
+    ) || !same_identity(
+        &binding.successor_identity,
+        &directory_identity(&successor)?,
+    ) {
         return Err("Task directory replaced since authorization".into());
     }
     let metadata: Value = read(&predecessor.join("kanban.json"))?;
@@ -343,8 +360,11 @@ pub(crate) fn provision(
         if descriptor != json!({"taskSuccessor":1}) {
             return Err("Incompatible successor runtime".into());
         }
-        if directory_identity(&path)? != edge.predecessor_identity
-            || directory_identity(&task(workspace, &edge.successor)?)? != edge.successor_identity
+        if !same_identity(&edge.predecessor_identity, &directory_identity(&path)?)
+            || !same_identity(
+                &edge.successor_identity,
+                &directory_identity(&task(workspace, &edge.successor)?)?,
+            )
         {
             return Err("Task directory replaced since authorization".into());
         }
