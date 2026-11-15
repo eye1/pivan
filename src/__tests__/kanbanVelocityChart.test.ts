@@ -18,9 +18,7 @@ function makeKanbanMetadata(overrides: Parameters<typeof makeMetadata>[0] = {}) 
 
 it.each(
   coverageVariants.flatMap((variant) =>
-    [4, 5].flatMap((count) =>
-      (["daily", "weekly"] as const).map((mode) => ({ variant, count, mode })),
-    ),
+    [4, 5].flatMap((count) => (["weekly"] as const).map((mode) => ({ variant, count, mode }))),
   ),
 )(
   "projects decoded $variant coverage into $mode tooltip at $count tickets",
@@ -203,7 +201,7 @@ describe("kanban velocity chart options", () => {
     );
   });
 
-  it("builds one stacked series per contributing epic plus one median execution-time line", () => {
+  it("builds one stacked series per contributing epic plus one rolling median execution-time line", () => {
     const model = deriveKanbanVelocity(chartWorkspace(), "daily", new Date(2026, 6, 21, 12, 0));
     const option = buildKanbanVelocityChartOption(model);
     const series = Array.isArray(option.series) ? option.series : [option.series];
@@ -212,7 +210,7 @@ describe("kanban velocity chart options", () => {
     expect(yAxes(option)).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ name: "Completed", minInterval: 1, type: "value" }),
-        expect.objectContaining({ name: "Execution time", type: "value" }),
+        expect.objectContaining({ name: "7-day rolling median", type: "value" }),
       ]),
     );
     expect(series).toEqual(
@@ -240,14 +238,15 @@ describe("kanban velocity chart options", () => {
           ]),
         }),
         expect.objectContaining({
-          name: "Median execution time",
+          name: "7-day rolling median execution time",
           type: "line",
           yAxisIndex: 1,
-          connectNulls: true,
+          connectNulls: false,
           data: expect.arrayContaining([
             expect.objectContaining({
-              value: null,
-              executionTime: expect.objectContaining({ medianMs: 86400000, includedCount: 1 }),
+              rolling: true,
+              value: expect.any(Number),
+              executionTime: expect.objectContaining({ includedCount: 2, medianMs: 61200000 }),
             }),
             expect.objectContaining({
               value: null,
@@ -260,7 +259,7 @@ describe("kanban velocity chart options", () => {
   });
 
   it.each(
-    (["daily", "weekly"] as const).flatMap((mode) =>
+    (["weekly"] as const).flatMap((mode) =>
       [
         { scenario: "internal and edge gaps", hours: [null, 1, 999, null, 3, null] },
         { scenario: "one isolated observation", hours: [null, null, 2, null, null, null] },
@@ -340,7 +339,7 @@ describe("kanban velocity chart options", () => {
 
   it("plots at-threshold bucket medians while low-sample buckets do not scale the execution-time axis", () => {
     const belowFloor = buildKanbanVelocityChartOption(
-      deriveKanbanVelocity(chartWorkspace(), "daily", new Date(2026, 6, 21, 12, 0)),
+      deriveKanbanVelocity(chartWorkspace(), "weekly", new Date(2026, 6, 21, 12, 0)),
     );
     const belowFloorSeries = Array.isArray(belowFloor.series)
       ? belowFloor.series
@@ -356,7 +355,7 @@ describe("kanban velocity chart options", () => {
     expect(belowFloorLeadAxis?.max).toBe(1);
 
     const atThreshold = buildKanbanVelocityChartOption(
-      deriveKanbanVelocity(atThresholdWorkspace(), "daily", new Date(2026, 6, 21, 12, 0)),
+      deriveKanbanVelocity(atThresholdWorkspace(), "weekly", new Date(2026, 6, 21, 12, 0)),
     );
     const atThresholdSeries = Array.isArray(atThreshold.series)
       ? atThreshold.series
@@ -450,46 +449,43 @@ describe("kanban velocity chart options", () => {
     );
   });
 
-  it.each(["daily", "weekly"] as const)(
-    "uses ticket wording for tooltip edge cases in %s mode",
-    (mode) => {
-      const option = buildKanbanVelocityChartOption(
-        deriveKanbanVelocity(chartWorkspace(), mode, new Date(2026, 6, 21, 12, 0)),
-      );
-      const tooltip = option.tooltip as { formatter: (params: unknown) => string };
-      const cases = [
-        [undefined, "unavailable (0 tickets, 0 excluded)"],
-        [
-          { medianMs: null, includedCount: 0, excludedCount: 0 },
-          "unavailable (0 tickets, 0 excluded)",
-        ],
-        [
-          { medianMs: 86400000, includedCount: 1, excludedCount: 1 },
-          "unavailable — fewer than 5 tickets (1 ticket, 1 excluded)",
-        ],
-        [
-          { medianMs: 86400000, includedCount: 4, excludedCount: 2 },
-          "unavailable — fewer than 5 tickets (4 tickets, 2 excluded)",
-        ],
-        [
-          { medianMs: 86400000, includedCount: 5, excludedCount: 0 },
-          "1440 min (5 tickets, 0 excluded)",
-        ],
-        [
-          { medianMs: null, includedCount: 5, excludedCount: 2 },
-          "unavailable (5 tickets, 2 excluded)",
-        ],
-      ] as const;
+  it.each(["weekly"] as const)("uses ticket wording for tooltip edge cases in %s mode", (mode) => {
+    const option = buildKanbanVelocityChartOption(
+      deriveKanbanVelocity(chartWorkspace(), mode, new Date(2026, 6, 21, 12, 0)),
+    );
+    const tooltip = option.tooltip as { formatter: (params: unknown) => string };
+    const cases = [
+      [undefined, "unavailable (0 tickets, 0 excluded)"],
+      [
+        { medianMs: null, includedCount: 0, excludedCount: 0 },
+        "unavailable (0 tickets, 0 excluded)",
+      ],
+      [
+        { medianMs: 86400000, includedCount: 1, excludedCount: 1 },
+        "unavailable — fewer than 5 tickets (1 ticket, 1 excluded)",
+      ],
+      [
+        { medianMs: 86400000, includedCount: 4, excludedCount: 2 },
+        "unavailable — fewer than 5 tickets (4 tickets, 2 excluded)",
+      ],
+      [
+        { medianMs: 86400000, includedCount: 5, excludedCount: 0 },
+        "1440 min (5 tickets, 0 excluded)",
+      ],
+      [
+        { medianMs: null, includedCount: 5, excludedCount: 2 },
+        "unavailable (5 tickets, 2 excluded)",
+      ],
+    ] as const;
 
-      for (const [executionTime, expected] of cases) {
-        const text = tooltip.formatter([
-          { axisValueLabel: "Bucket", data: { value: 0, executionTime } },
-        ]);
-        expect(text).toBe(`Bucket<br/>No completed tasks<br/>Median execution time: ${expected}`);
-        expect(text).not.toMatch(/\bsamples?\b/i);
-      }
-    },
-  );
+    for (const [executionTime, expected] of cases) {
+      const text = tooltip.formatter([
+        { axisValueLabel: "Bucket", data: { value: 0, executionTime } },
+      ]);
+      expect(text).toBe(`Bucket<br/>No completed tasks<br/>Median execution time: ${expected}`);
+      expect(text).not.toMatch(/\bsamples?\b/i);
+    }
+  });
 
   it("uses readable theme tokens for horizontal and vertical axis labels", () => {
     const model = deriveKanbanVelocity(chartWorkspace(), "daily", new Date(2026, 6, 21, 12, 0));
@@ -509,5 +505,82 @@ describe("kanban velocity chart options", () => {
     expect(leadAxis?.axisLabel?.color).toBe("var(--text-soft)");
     expect(leadAxis?.axisLabel?.formatter?.(12)).toBe("720 min");
     expect(leadAxis?.axisLabel?.formatter?.(36)).toBe("2160 min");
+  });
+});
+
+describe("Daily rolling chart presentation", () => {
+  const now = new Date(2026, 6, 21, 12, 0);
+  const lineOf = (option: EChartsOption) => {
+    const series = option.series as Array<{ name: string; type: string; data: unknown[] }>;
+    return series[series.length - 1];
+  };
+
+  it("plots rolling values with real gaps and keeps Weekly bridging and labels", () => {
+    const daily = buildKanbanVelocityChartOption(
+      deriveKanbanVelocity(chartWorkspace(), "daily", now),
+    );
+    expect(lineOf(daily)).toMatchObject({
+      name: "7-day rolling median execution time",
+      connectNulls: false,
+      smooth: false,
+    });
+    const weekly = buildKanbanVelocityChartOption(
+      deriveKanbanVelocity(chartWorkspace(), "weekly", now),
+    );
+    expect(lineOf(weekly)).toMatchObject({ name: "Median execution time", connectNulls: true });
+    expect(JSON.stringify(daily.aria)).toContain("7-day rolling median");
+    expect(JSON.stringify(weekly.aria)).not.toContain("rolling");
+  });
+
+  it("breaks the Daily line at empty windows and plots single-ticket windows without a floor", () => {
+    const model = deriveKanbanVelocity(chartWorkspace(), "daily", now);
+    const line = lineOf(buildKanbanVelocityChartOption(model)) as {
+      data: Array<{ value: number | null }>;
+    };
+    const values = line.data.map((point) => point.value);
+    expect(values).toEqual(
+      model.buckets.map((bucket) =>
+        bucket.rollingExecutionTime!.medianMs === null
+          ? null
+          : bucket.rollingExecutionTime!.medianMs / 3600000,
+      ),
+    );
+    expect(values.some((value) => value === null)).toBe(true);
+    expect(values.some((value) => value !== null)).toBe(true);
+    // 07-14 completion spans 07-14..07-20; 07-21 completion adds to 07-21 only.
+    expect(
+      model.buckets[model.buckets.length - 1].rollingExecutionTime!.includedCount,
+    ).toBeGreaterThan(0);
+  });
+
+  it("shows rolling median and contributing count in the tooltip for bar or line payloads", () => {
+    const option = buildKanbanVelocityChartOption(
+      deriveKanbanVelocity(chartWorkspace(), "daily", now),
+    );
+    const formatter = (option.tooltip as { formatter: (params: unknown) => string }).formatter;
+    const series = option.series as Array<{ name: string; data: unknown[] }>;
+    const labels = (option.xAxis as { data: string[] }).data;
+    const index = labels.length - 1;
+    const params = series.map((entry) => ({
+      seriesName: entry.name,
+      axisValueLabel: labels[index],
+      data: entry.data[index],
+    }));
+    for (const ordered of [params, [...params].reverse(), [params[0]]]) {
+      const text = formatter(ordered);
+      expect(text).toContain("7-day rolling median execution time: 1020 min (2 tickets)");
+      expect(text).not.toContain("fewer than");
+    }
+    const empty = formatter([
+      {
+        axisValueLabel: "x",
+        data: {
+          value: 0,
+          executionTime: { medianMs: null, includedCount: 0, excludedCount: 0 },
+          rolling: true,
+        },
+      },
+    ]);
+    expect(empty).toContain("7-day rolling median execution time: unavailable (0 tickets)");
   });
 });

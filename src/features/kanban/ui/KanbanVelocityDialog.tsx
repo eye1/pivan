@@ -63,6 +63,9 @@ export function KanbanVelocityDialog({ workspace, onClose }: KanbanVelocityDialo
   if (periodOffset !== effectiveOffset) setPeriodOffset(effectiveOffset);
   const chartOption = useMemo(() => buildKanbanVelocityChartOption(model), [model]);
   const latestBucket = model.buckets[model.buckets.length - 1];
+  const hasRollingMarkers = model.buckets.some(
+    (bucket) => bucket.rollingExecutionTime && bucket.rollingExecutionTime.medianMs !== null,
+  );
   const rangeExecutionTime = formatVelocityRangeExecutionTime(model.executionTime);
 
   useEffect(() => {
@@ -216,6 +219,11 @@ export function KanbanVelocityDialog({ workspace, onClose }: KanbanVelocityDialo
               {model.period.detailLabel}
             </span>
             <span className="kanban-velocity-summary-execution-time">{rangeExecutionTime}</span>
+            {mode === "daily" ? (
+              <span className="kanban-velocity-summary-rolling">
+                Line: 7-day rolling median execution time
+              </span>
+            ) : null}
           </div>
 
           {model.grandTotal === 0 ? (
@@ -227,7 +235,10 @@ export function KanbanVelocityDialog({ workspace, onClose }: KanbanVelocityDialo
           {model.grandTotal > 0 && model.executionTime.includedCount === 0 ? (
             <div className="kanban-velocity-empty" role="status">
               No eligible execution-time tickets were found for the completed tasks in this {mode}{" "}
-              range. Completion bars remain visible, but median markers are omitted.
+              range.{" "}
+              {hasRollingMarkers
+                ? "Completion bars remain visible; the rolling line uses earlier completions within its 7-day window."
+                : "Completion bars remain visible, but median markers are omitted."}
             </div>
           ) : null}
 
@@ -236,7 +247,11 @@ export function KanbanVelocityDialog({ workspace, onClose }: KanbanVelocityDialo
               ref={chartContainerRef}
               className="kanban-velocity-echarts"
               role="img"
-              aria-label="Velocity completion and median execution time chart"
+              aria-label={
+                mode === "daily"
+                  ? "Velocity completion and 7-day rolling median execution time chart"
+                  : "Velocity completion and median execution time chart"
+              }
               data-velocity-mode={mode}
               data-period-offset={model.period.offset}
               data-period-start={model.period.startKey}

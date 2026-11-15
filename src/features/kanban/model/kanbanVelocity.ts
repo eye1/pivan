@@ -5,6 +5,7 @@ import { parseImplementationTimestamp } from "./kanbanImplementationTimestamp";
 export type KanbanVelocityMode = "daily" | "weekly";
 
 const MINUTE_MS = 60 * 1000;
+const DAILY_ROLLING_WINDOW_DAYS = 7;
 const KANBAN_VELOCITY_MAX_PERIOD_OFFSET = 1000;
 
 export const KANBAN_EXECUTION_TIME_BUCKET_SAMPLE_FLOOR = 5;
@@ -31,6 +32,11 @@ export type KanbanVelocityBucket = {
   total: number;
   segments: KanbanVelocitySegment[];
   executionTime: KanbanExecutionTimeStats;
+  /**
+   * Daily only: pooled median over completions on this local date and the six
+   * preceding local dates (including dates before the visible period).
+   */
+  rollingExecutionTime?: KanbanExecutionTimeStats;
 };
 
 export type KanbanVelocityLegendEntry = {
@@ -57,6 +63,8 @@ export type KanbanVelocityModel = {
   };
   unbucketedDoneCount: number;
 };
+
+type RollingSample = { key: string; durationMs: number | null };
 
 type BucketSeed = {
   key: string;
@@ -100,6 +108,8 @@ export function deriveKanbanVelocity(
   const first = buckets[0];
   const last = buckets[buckets.length - 1];
   const bucketByKey = new Map(buckets.map((bucket) => [bucket.key, bucket]));
+  const rollingLookbackStartKey = dateKey(addDays(first.start, 1 - DAILY_ROLLING_WINDOW_DAYS));
+  const rollingSamples: RollingSample[] = [];
   const epicTotals = new Map<string, number>();
   const epicLabels = new Map<string, string>();
   const epicSlugs = new Map<string, string | null>();
@@ -133,6 +143,12 @@ export function deriveKanbanVelocity(
       }
 
       const key = mode === "weekly" ? dateKey(startOfWeek(completedAt)) : dateKey(completedAt);
+      if (mode === "daily" && key >= rollingLookbackStartKey && key <= last.key) {
+        rollingSamples.push({
+          key,
+          durationMs: deriveExecutionTimeDurationMs(task, completedAt),
+        });
+      }
       const bucket = bucketByKey.get(key);
       if (!bucket) continue;
 
@@ -176,6 +192,9 @@ export function deriveKanbanVelocity(
         bucket.executionTimeDurationsMs,
         bucket.executionTimeExcludedCount,
       ),
+      ...(mode === "daily"
+        ? { rollingExecutionTime: buildRollingExecutionTimeStats(bucket.start, rollingSamples) }
+        : {}),
     };
   });
 
@@ -214,7 +233,9 @@ export function describeVelocityBucket(bucket: KanbanVelocityBucket): string {
     ? bucket.segments.map((segment) => `${segment.epicDetailLabel} ${segment.count}`).join(", ")
     : "no epic completions";
   const taskLabel = bucket.total === 1 ? "task" : "tasks";
-  const executionTimeDescription = describeExecutionTimeStats(bucket.executionTime);
+  const executionTimeDescription = bucket.rollingExecutionTime
+    ? describeRollingExecutionTimeStats(bucket.rollingExecutionTime)
+    : describeExecutionTimeStats(bucket.executionTime);
   return `${bucket.detailLabel}: ${bucket.total} ${taskLabel} completed — ${breakdown}; ${executionTimeDescription}`;
 }
 
@@ -256,6 +277,14 @@ export function hasInsufficientExecutionTimeSamples(stats: KanbanExecutionTimeSt
   return stats.includedCount > 0 && stats.includedCount < KANBAN_EXECUTION_TIME_BUCKET_SAMPLE_FLOOR;
 }
 
+function describeRollingExecutionTimeStats(stats: KanbanExecutionTimeStats): string {
+  const sampleLabel = stats.includedCount === 1 ? "ticket" : "tickets";
+  const counts = `${stats.includedCount} ${sampleLabel}, ${stats.excludedCount} excluded`;
+  const median = formatExecutionTimeDuration(getRollingExecutionTimeMedianMs(stats));
+  const window = "7-day rolling median execution time (this day and the six before)";
+  return median ? `${window} ${median} (${counts})` : `${window} unavailable (${counts})`;
+}
+
 function describeExecutionTimeStats(stats: KanbanExecutionTimeStats): string {
   const sampleLabel = stats.includedCount === 1 ? "ticket" : "tickets";
   const excludedLabel = stats.excludedCount === 1 ? "ticket excluded" : "tickets excluded";
@@ -279,6 +308,27 @@ function buildExecutionTimeStats(
     includedCount: durationsMs.length,
     excludedCount,
   };
+}
+
+function buildRollingExecutionTimeStats(
+  endDate: Date,
+  samples: RollingSample[],
+): KanbanExecutionTimeStats {
+  const startKey = dateKey(addDays(endDate, 1 - DAILY_ROLLING_WINDOW_DAYS));
+  const endKey = dateKey(endDate);
+  const durations: number[] = [];
+  let excluded = 0;
+  for (const sample of samples) {
+    if (sample.key < startKey || sample.key > endKey) continue;
+    if (sample.durationMs === null) excluded += 1;
+    else durations.push(sample.durationMs);
+  }
+  return buildExecutionTimeStats(durations, excluded);
+}
+
+/** Rolling stats have no sample floor: any nonempty valid population plots. */
+export function getRollingExecutionTimeMedianMs(stats: KanbanExecutionTimeStats): number | null {
+  return formatExecutionTimeDuration(stats.medianMs) ? stats.medianMs : null;
 }
 
 function median(values: number[]): number | null {
