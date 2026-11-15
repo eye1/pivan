@@ -1,6 +1,6 @@
 # Nightly macOS validation — Pivan
 # Uses a cheap Linux preflight to decide whether the expensive macOS
-# Tauri/coverage profile is needed. Manual dispatch always runs validation.
+# Tauri/native-evidence profile is needed. Manual dispatch always runs validation.
 
 name: Nightly macOS Validation
 
@@ -25,6 +25,10 @@ jobs:
       should_run: ${{ steps.gate.outputs.should_run }}
       reason: ${{ steps.gate.outputs.reason }}
     steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
       - id: gate
         name: Decide whether scheduled validation is needed
         shell: bash
@@ -33,80 +37,10 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           CURRENT_SHA: ${{ github.sha }}
           GITHUB_REPOSITORY: ${{ github.repository }}
-          WORKFLOW_FILE: nightly-macos-validation.yaml
-        run: |
-          set -euo pipefail
-
-          emit_run() {
-            echo "should_run=true" >> "$GITHUB_OUTPUT"
-            echo "reason=$1" >> "$GITHUB_OUTPUT"
-            echo "### Nightly macOS validation" >> "$GITHUB_STEP_SUMMARY"
-            echo "" >> "$GITHUB_STEP_SUMMARY"
-            echo "- Decision: run validation" >> "$GITHUB_STEP_SUMMARY"
-            echo "- Reason: $1" >> "$GITHUB_STEP_SUMMARY"
-          }
-
-          emit_skip() {
-            echo "should_run=false" >> "$GITHUB_OUTPUT"
-            echo "reason=$1" >> "$GITHUB_OUTPUT"
-            echo "### Nightly macOS validation" >> "$GITHUB_STEP_SUMMARY"
-            echo "" >> "$GITHUB_STEP_SUMMARY"
-            echo "- Decision: skip expensive validation" >> "$GITHUB_STEP_SUMMARY"
-            echo "- Reason: $1" >> "$GITHUB_STEP_SUMMARY"
-          }
-
-          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
-            emit_run "manual dispatch always runs the full validation profile"
-            exit 0
-          fi
-
-          runs_json="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow "$WORKFLOW_FILE" --event schedule --status success --branch main --limit 20 --json databaseId,headSha,createdAt 2>/tmp/nightly-gh-run-list.err || true)"
-          if [ -z "$runs_json" ]; then
-            reason="could not query prior successful scheduled runs; fail open to validation"
-            if [ -s /tmp/nightly-gh-run-list.err ]; then
-              reason="$reason ($(head -n 1 /tmp/nightly-gh-run-list.err))"
-            fi
-            emit_run "$reason"
-            exit 0
-          fi
-
-          export RUNS_JSON="$runs_json"
-          status=0
-          previous_sha="$(python3 - <<'PY'
-          import json
-          import os
-          import sys
-
-          try:
-              runs = json.loads(os.environ.get("RUNS_JSON", ""))
-          except json.JSONDecodeError:
-              sys.exit(2)
-          for run in runs:
-              head_sha = run.get("headSha") or ""
-              if head_sha:
-                  print(head_sha)
-                  sys.exit(0)
-          sys.exit(1)
-          PY
-          )" || status=$?
-          if [ "$status" -eq 2 ]; then
-            emit_run "could not parse prior successful scheduled runs; fail open to validation"
-            exit 0
-          fi
-          if [ "$status" -eq 1 ] || [ -z "$previous_sha" ]; then
-            emit_run "no prior successful scheduled validation SHA found"
-            exit 0
-          fi
-
-          if [ "$previous_sha" = "$CURRENT_SHA" ]; then
-            emit_skip "main HEAD $CURRENT_SHA matches the latest successful scheduled validation"
-            exit 0
-          fi
-
-          emit_run "main advanced from latest successful scheduled validation $previous_sha to $CURRENT_SHA"
+        run: python3 scripts/nightly_macos_gate.py
 
   macos-validation:
-    name: macOS Tauri / Coverage
+    name: macOS Tauri / Native evidence
     needs: change-gate
     if: ${{ needs.change-gate.outputs.should_run == 'true' }}
     runs-on: macos-15
@@ -136,14 +70,11 @@ jobs:
       - uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
           toolchain: stable
-          components: llvm-tools-preview
           rust-src-dir: src-tauri
           cache: "true"
           cache-workspaces: src-tauri
           cache-key: nightly-macos-validation
           cache-targets: "true"
-
-      - uses: taiki-e/install-action@cargo-llvm-cov
 
       - name: Install npm dependencies
         run: npm ci --no-audit --no-fund
@@ -151,49 +82,26 @@ jobs:
       - name: Unsigned production app assembly (no raw DMG)
         run: ./build-prod.sh --bundles app
 
-      - name: Frontend coverage
-        run: npm run -s test:coverage
-
       - name: Compatible Git for isolated fixtures
         run: bash scripts/prepare-ci-git.sh "$RUNNER_TEMP/pivan-test-git" "$GITHUB_PATH"
 
-      - name: Portable harness tests
-        run: python3 -m pytest tools/pivan-harness/tests -q -n 8 --dist=worksteal
+      - name: Selected macOS harness tests
+        run: python3 scripts/nightly_macos_selection.py python
 
-      - name: Rust coverage
-        env:
-          RUST_TEST_THREADS: 1
-        run: cargo llvm-cov --workspace --manifest-path src-tauri/Cargo.toml --json --summary-only --output-path rust-coverage-summary.json
+      - name: Selected macOS Rust tests
+        run: python3 scripts/nightly_macos_selection.py rust
 
-      - name: Coverage summary
+      - name: Native evidence summary
         if: ${{ success() }}
         run: |
-          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
-          import json
-
-          print("### macOS Tauri / Coverage  :white_check_mark:")
-          print()
-          print("| Check | Result |")
-          print("|-------|--------|")
-          print("| Unsigned production app assembly (no raw DMG) | :white_check_mark: Passed |")
-
-          with open("coverage/coverage-summary.json", encoding="utf-8") as f:
-              frontend = json.load(f)["total"]
-          with open("rust-coverage-summary.json", encoding="utf-8") as f:
-              rust = json.load(f)["data"][0]["totals"]
-
-          def frontend_row(label, key):
-              item = frontend[key]
-              return f"| Frontend {label} | {item['pct']:.2f}% ({item['covered']}/{item['total']}) |"
-
-          def rust_row(label, key):
-              item = rust[key]
-              return f"| Rust {label} | {item['percent']:.2f}% ({item['covered']}/{item['count']}) |"
-
-          print(frontend_row("lines", "lines"))
-          print(frontend_row("statements", "statements"))
-          print(frontend_row("functions", "functions"))
-          print(frontend_row("branches", "branches"))
-          print(rust_row("regions", "regions"))
-          print(rust_row("lines", "lines"))
-          PY
+          {
+            echo "### macOS Tauri / Native evidence  :white_check_mark:"
+            echo ""
+            echo "| Check | Result |"
+            echo "|-------|--------|"
+            echo "| Unsigned production app assembly (no raw DMG) | :white_check_mark: Passed |"
+            echo "| Selected macOS harness tests (scripts/nightly_macos_selection.py python) | :white_check_mark: Passed |"
+            echo "| Selected macOS Rust tests (scripts/nightly_macos_selection.py rust) | :white_check_mark: Passed |"
+            echo ""
+            echo "Additional to Linux CI, which owns the complete portable suites."
+          } >> "$GITHUB_STEP_SUMMARY"
