@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+"""Risk-selected, uninstrumented macOS evidence for the nightly workflow.
+
+The Linux CI owns the complete portable suites. This selection reruns only
+behavior whose result depends on real macOS filesystem, process, descriptor
+or native-watcher semantics, and fails if required native cases did not run.
+"""
+from __future__ import annotations
+
+import os
+import re
+import subprocess
+import sys
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+HARNESS_TESTS = "tools/pivan-harness/tests"
+
+# Harness files with real permission/ACL/flag, process-holder, lock-race or
+# descriptor behavior (marked Darwin cases and unmarked portable neighbors).
+PYTHON_FILES = (
+    f"{HARNESS_TESTS}/agent/test_scratch_readonly.py",
+    f"{HARNESS_TESTS}/agent/test_scratch_readonly_safety.py",
+    f"{HARNESS_TESTS}/agent/test_scratch_expiry.py",
+    f"{HARNESS_TESTS}/test_git_index_lock_recovery.py",
+    f"{HARNESS_TESTS}/test_git_lock_observations.py",
+    f"{HARNESS_TESTS}/test_git_operation_records.py",
+)
+# Darwin-gated cases that must execute (not skip) on macOS.
+PYTHON_REQUIRED_EXECUTED = (
+    "test_git_index_lock_recovery.py::test_public_dispatch_recovery_and_live_unrecorded_holder",
+    "test_git_index_lock_recovery.py::test_unpatched_public_dispatch_refuses_real_unrelated_git_without_mutation",
+    "test_scratch_readonly.py::test_real_partial_failure_preserves_report_and_sibling_hourly_progress",
+)
+
+# Rust modules (cargo test name filters) with native or filesystem-sensitive behavior.
+RUST_FILTERS = (
+    "single_instance::",
+    "file_watcher::",
+    "task_retention_ops::",
+    "storage_usage::scan",
+    "lifecycle_diagnostics::",
+    "web_inspector_ops::",
+    "bundled_skills::retention",
+    "task_created::",
+    "memory_ops::",
+    "source_browser_ops::",
+    "workspace_ops::adapters",
+    "workspace_ops::storage_change",
+)
+RUST_REQUIRED_EXECUTED = (
+    "actual_vnode_registration_excludes_churn_and_reports_partial_failure",
+    "representative_vnode_scope_preserves_child_stdio_spawn",
+    "source_native_hourly_fixture_disposes_overdue_worktrees_and_scratch_despite_activity",
+    "allocated_sparse_hidden_ignored_hardlinks_and_no_follow_are_read_only",
+)
+# Files with macOS cfg that are covered by a filter above or deliberately owned by Linux/portable CI.
+RUST_CFG_OWNERS = {
+    "src-tauri/src/lib.rs": "application wiring; native launch is outside this evidence",
+    "src-tauri/src/memory_footprint.rs": "memory_ops::",
+    "src-tauri/src/bundled_skills/retention.rs": "bundled_skills::retention",
+    "src-tauri/src/file_watcher.rs": "file_watcher::",
+    "src-tauri/src/file_watcher/scoped.rs": "file_watcher::",
+    "src-tauri/src/lifecycle_diagnostics.rs": "lifecycle_diagnostics::",
+    "src-tauri/src/memory_ops.rs": "memory_ops::",
+    "src-tauri/src/single_instance.rs": "single_instance::",
+    "src-tauri/src/source_browser_ops.rs": "source_browser_ops::",
+    "src-tauri/src/storage_usage/scan.rs": "storage_usage::scan",
+    "src-tauri/src/task_created/notification.rs": "task_created::",
+    "src-tauri/src/task_created/ready.rs": "task_created::",
+    "src-tauri/src/task_retention_ops.rs": "task_retention_ops::",
+    "src-tauri/src/web_inspector_ops.rs": "web_inspector_ops::",
+    "src-tauri/src/workspace_ops/adapters.rs": "workspace_ops::adapters",
+    "src-tauri/src/workspace_ops/storage_change/inventory.rs": "workspace_ops::storage_change",
+}
+
+
+def run_python() -> int:
+    junit = ROOT / "tmp-nightly-pytest.xml"
+    cmd = [sys.executable, "-m", "pytest", *PYTHON_FILES, "-q", "-rs", f"--junitxml={junit}", "-p", "no:cacheprovider"]
+    code = subprocess.run(cmd, cwd=ROOT).returncode
+    try:
+        executed = _junit_executed(junit)
+    finally:
+        junit.unlink(missing_ok=True)
+    return code or _require(PYTHON_REQUIRED_EXECUTED, executed, "harness")
+
+
+def _junit_executed(path: Path) -> set[str]:
+    executed = set()
+    for case in ET.parse(path).getroot().iter("testcase"):
+        if case.find("skipped") is None:
+            module = case.get("classname", "").rsplit(".", 1)[-1]
+            executed.add(f"{module}.py::{case.get('name')}")
+    return executed
+
+
+def unselected_cfg_owners() -> list[str]:
+    """macOS-cfg files whose declared owner filter is not part of the selection."""
+    return [path for path, owner in RUST_CFG_OWNERS.items()
+            if owner not in RUST_FILTERS and not owner.endswith("outside this evidence")]
+
+
+def run_rust() -> int:
+    if unselected_cfg_owners():
+        print(f"ERROR: owners not selected: {unselected_cfg_owners()}", file=sys.stderr)
+        return 1
+    base = ["cargo", "test", "--manifest-path", "src-tauri/Cargo.toml", "-p", "pivan", "--lib", "--", *RUST_FILTERS]
+    env = {**os.environ, "RUST_TEST_THREADS": "1"}
+    listing = subprocess.run(base + ["--list"], cwd=ROOT, env=env, capture_output=True, text=True)
+    if listing.returncode:
+        sys.stderr.write(listing.stdout + listing.stderr)
+        return listing.returncode
+    selected = [m.group(1) for m in re.finditer(r"^(\S+): test$", listing.stdout, re.M)]
+    print(f"Selected Rust tests: {len(selected)}")
+    if not selected:
+        print("ERROR: Rust selection is empty", file=sys.stderr)
+        return 1
+    result = subprocess.run(base, cwd=ROOT, env=env, capture_output=True, text=True)
+    sys.stdout.write(result.stdout)
+    sys.stderr.write(result.stderr)
+    if result.returncode:
+        return result.returncode
+    passed = {m.group(1) for m in re.finditer(r"^test (\S+) \.\.\. ok$", result.stdout, re.M)}
+    print(f"Executed Rust tests passed: {len(passed)}")
+    return _require(RUST_REQUIRED_EXECUTED, {name.rsplit("::", 1)[-1] for name in passed}, "Rust",
+                    match=lambda needed, have: needed in have)
+
+
+def _require(required, executed, label, match=None) -> int:
+    match = match or (lambda needed, have: needed in have)
+    missing = [name for name in required if not match(name, executed)]
+    if missing:
+        print(f"ERROR: required {label} native cases did not execute: {missing}", file=sys.stderr)
+        return 1
+    print(f"Required {label} native cases executed: {len(required)}")
+    return 0
+
+
+def main(argv: list[str]) -> int:
+    if len(argv) != 2 or argv[1] not in ("python", "rust"):
+        print("usage: nightly_macos_selection.py python|rust", file=sys.stderr)
+        return 2
+    return run_python() if argv[1] == "python" else run_rust()
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

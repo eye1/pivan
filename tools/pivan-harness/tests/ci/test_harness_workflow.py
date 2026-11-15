@@ -445,7 +445,8 @@ def test_owned_script_tests_stay_enrolled_in_selected_domains():
     assert "python3 -m pytest tools/pivan-harness/tests -q -n 8 --dist=worksteal" in harness_final
     assert hosted.count("-p scripts.harness_test_batches tools/pivan-harness/tests -q -n 4 --dist=worksteal --harness-batch=") == 2
     nightly = (ROOT / ".github/workflows/nightly-macos-validation.yaml").read_text()
-    assert "python3 -m pytest tools/pivan-harness/tests -q -n 8 --dist=worksteal" in nightly
+    assert "python3 -m pytest tools/pivan-harness/tests" not in nightly
+    assert "scripts/nightly_macos_selection.py python" in nightly
     # Prove real pytest discovery includes every portable worktree-helper safety case.
     collected = subprocess.run(
         [sys.executable, "-m", "pytest", "tools/pivan-harness/tests/test_task_worktree_wrapper.py", "--collect-only", "-q"],
@@ -654,21 +655,20 @@ def test_nightly_macos_validation_contract():
     assert "should_run: ${{ steps.gate.outputs.should_run }}" in text
     assert "reason: ${{ steps.gate.outputs.reason }}" in text
     assert "GITHUB_REPOSITORY: ${{ github.repository }}" in text
-    assert 'gh run list --repo "$GITHUB_REPOSITORY" --workflow "$WORKFLOW_FILE"' in text
-    assert "--event schedule --status success --branch main" in text
+    assert "run: python3 scripts/nightly_macos_gate.py" in text
+    assert "fetch-depth: 0" in text
     assert text.count("runs-on: macos-15") == 1
     assert "needs: change-gate" in text
     assert "if: ${{ needs.change-gate.outputs.should_run == 'true' }}" in text
-    assert "manual dispatch always runs the full validation profile" in text
-    assert "fail open to validation" in text
-    assert "matches the latest successful scheduled validation" in text
     assert "run: ./build-prod.sh --bundles app\n" in text
     assert "run: ./build-prod.sh\n" not in text
     assert text.count("Unsigned production app assembly (no raw DMG)") == 2
+    assert "name: macOS Tauri / Native evidence" in text
+    assert "scripts/nightly_macos_selection.py rust" in text
     assert "Full unsigned Tauri build" not in text
     assert "package-release-dmg.sh" not in text
-    assert "npm run -s test:coverage" in text
-    assert "cargo llvm-cov" in text
+    for forbidden in ("coverage", "llvm-cov", "llvm-tools", "pytest tools/pivan-harness/tests", "cargo test --workspace"):
+        assert forbidden not in text.lower().replace("coverage summary", ""), forbidden
     assert "actions/upload-artifact" not in text
 
     macos_job = text.split("  macos-validation:", 1)[1]

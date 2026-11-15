@@ -100,7 +100,7 @@ class WorkspaceCoverageTests(unittest.TestCase):
         for file, commands in {
             "scripts/local-full-ci.sh": ["clippy --workspace", "build --workspace", "test --workspace", "udeps --workspace"],
             ".github/workflows/ci.yaml": ["clippy --workspace", "build -p pivan --bin Pivan", "test --workspace"],
-            ".github/workflows/nightly-macos-validation.yaml": ["llvm-cov --workspace"],
+            "scripts/nightly_macos_selection.py": ["-p", "pivan", "--lib"],
             "package.json": ["fmt --all"],
         }.items():
             text = (root / file).read_text()
