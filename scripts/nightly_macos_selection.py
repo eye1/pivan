@@ -96,7 +96,16 @@ def _junit_executed(path: Path) -> set[str]:
     return executed
 
 
+def unselected_cfg_owners() -> list[str]:
+    """macOS-cfg files whose declared owner filter is not part of the selection."""
+    return [path for path, owner in RUST_CFG_OWNERS.items()
+            if owner not in RUST_FILTERS and not owner.endswith("outside this evidence")]
+
+
 def run_rust() -> int:
+    if unselected_cfg_owners():
+        print(f"ERROR: owners not selected: {unselected_cfg_owners()}", file=sys.stderr)
+        return 1
     base = ["cargo", "test", "--manifest-path", "src-tauri/Cargo.toml", "-p", "pivan", "--lib", "--", *RUST_FILTERS]
     env = {**os.environ, "RUST_TEST_THREADS": "1"}
     listing = subprocess.run(base + ["--list"], cwd=ROOT, env=env, capture_output=True, text=True)
