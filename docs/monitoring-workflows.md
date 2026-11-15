@@ -480,8 +480,12 @@ Diagnose every original failure and retain causal disposition; for a complete ze
 run, diagnose/dispose the run-level failure instead of iterating nonexistent jobs.
 An empty inventory or one passing job does not prove run-wide repair. Focused-first sufficient validation and ordinary affected
 platform/build/smoke gates bind. Production/UI/native/config/resource changes need
-appropriate integration evidence; emergency status waives none. No workflow rerun,
-release/deploy, installed patch/restart, historical migration or cleanup follows.
+appropriate integration evidence; emergency status waives none. A workflow
+rerun is authorized only by the conditional scheduled-workflow post-fix verification (T1757): for a
+scheduled workflow, after the correction is on the affected branch, the worker may start one fresh
+same-workflow run on that fixed branch and must prove its relevant coverage succeeded and the warning
+cleared. Cancellation, arbitrary reruns, release/deploy, installed patch/restart, historical migration
+or cleanup do not follow.
 See [typed repair operations](app-operations.md#deterministic-owning-remote-ci-repair-t1545).
 
 ## Remote failure notifications (T1041)
