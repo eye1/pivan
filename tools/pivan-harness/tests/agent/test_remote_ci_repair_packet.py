@@ -175,3 +175,41 @@ def test_disposable_generated_packet_passes_supported_validators_and_navigation(
     for name in ("checklist.md", "plan.md", "tech-spec.md", "trace.md"):
         for target in re.findall(r"\]\(([^)]+)\)", text(packet, name)):
             assert (task / target).is_file(), (name, target)
+
+
+def test_scheduled_verification_grant_is_explicit_conditional_and_ordered(packet):
+    checklist = text(packet, "checklist.md")
+    plan = text(packet, "plan.md")
+    spec = text(packet)
+    for primary in (plan, spec):
+        assert "Scheduled-workflow post-fix verification applies when the verified event is `schedule`" in primary
+        assert "schedule trigger even though the selected run used another event" in primary
+        assert "explicitly permitted" in primary and "supersedes only the ordinary no-rerun prohibition" in primary
+        assert "not a second approval" in primary
+    assert "Scheduled-workflow post-fix verification" in checklist
+    assert checklist.index("Commit/push") < checklist.index("Scheduled-workflow post-fix verification")
+    assert checklist.index("Scheduled-workflow post-fix verification") < checklist.index("Sweep this task")
+    assert "after the correction is on the affected branch" in checklist
+    assert "Only the authorized" not in plan
+
+
+def test_scheduled_verification_rejects_fake_success_and_keeps_blockers(packet):
+    plan = text(packet, "plan.md")
+    spec = text(packet)
+    assert "Replaying the original failing" in plan and "green PR CI" in plan
+    assert "another workflow's pass never satisfies it" in plan
+    assert "Pending, skipped, cancelled, unavailable" in plan
+    assert "schedule-only job guards" in plan and "blind" in plan
+    assert "Never edit workflow triggers, settings or protections" in plan
+    assert "unrelated failures need not clear" in plan
+    assert "arbitrary rerun" in plan
+    assert "Scheduled-workflow post-fix verification" in spec
+
+
+def test_scheduled_verification_is_not_a_universal_main_wait(packet):
+    checklist = text(packet, "checklist.md")
+    spec = text(packet)
+    assert "post-merge main CI stays asynchronous except the conditional scheduled-workflow verification" in spec
+    assert "workflow rerun is authorized only by the conditional scheduled-workflow" in text(packet, "plan.md")
+    assert "No workflow rerun" not in text(packet, "plan.md")
+    assert "workflow rerun/cancellation" not in text(packet, "plan.md")
