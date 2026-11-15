@@ -95,7 +95,11 @@ describe("backend completion-evidence fixture reaches Daily/Weekly analytics", (
         medianMs: HOUR_MS,
       });
       const bucket = before.buckets.find((bucket) => bucket.total === 10)!;
-      expect(describeVelocityBucket(bucket)).toContain("median execution time 60 min");
+      expect(describeVelocityBucket(bucket)).toContain(
+        mode === "daily"
+          ? "rolling median execution time (this day and the six before) 60 min"
+          : "median execution time 60 min",
+      );
       expect(deriveTaskExecutionTimeDurationMs(tasks[0], now)).toBe(0);
       for (const task of tasks) task.terminalAt = "2026-10-28T19:00:00";
       expect(deriveKanbanVelocity(workspace, mode, now)).toEqual(before);
@@ -1064,10 +1068,11 @@ describe("deriveKanbanVelocity", () => {
       excludedCount: 1,
     });
     expect(model.executionTime).toEqual(bucket.executionTime);
+    // Daily plots/describes the pooled rolling median without a sample floor.
+    expect(bucket.rollingExecutionTime).toEqual(bucket.executionTime);
     expect(describeVelocityBucket(bucket)).toContain(
-      "median execution time unavailable — fewer than 5 tickets (3 tickets, 1 ticket excluded)",
+      "7-day rolling median execution time (this day and the six before) 1800 min (3 tickets, 1 excluded)",
     );
-    expect(describeVelocityBucket(bucket)).not.toContain("median execution time 1800 min");
   });
 
   it("displays bucket median execution time once the bucket has five eligible samples", () => {
@@ -1107,37 +1112,30 @@ describe("deriveKanbanVelocity", () => {
       excludedCount: 0,
     });
     expect(describeVelocityBucket(bucket)).toContain(
-      "median execution time 1440 min (5 tickets, 0 tickets excluded)",
+      "rolling median execution time (this day and the six before) 1440 min (5 tickets, 0 excluded)",
     );
   });
 
-  it.each(["daily", "weekly"] as const)(
-    "describes ticket populations accessibly in %s mode",
-    (mode) => {
-      const model = deriveKanbanVelocity(
-        makeWorkspaceSummary(),
-        mode,
-        new Date(2026, 6, 21, 18, 0),
-      );
-      const bucket = model.buckets[model.buckets.length - 1]!;
-      const cases = [
-        [0, 0, "unavailable (0 tickets, 0 tickets excluded)"],
-        [1, 1, "unavailable — fewer than 5 tickets (1 ticket, 1 ticket excluded)"],
-        [2, 2, "unavailable — fewer than 5 tickets (2 tickets, 2 tickets excluded)"],
-        [4, 0, "unavailable — fewer than 5 tickets (4 tickets, 0 tickets excluded)"],
-        [5, 2, "1440 min (5 tickets, 2 tickets excluded)"],
-      ] as const;
+  it.each(["weekly"] as const)("describes ticket populations accessibly in %s mode", (mode) => {
+    const model = deriveKanbanVelocity(makeWorkspaceSummary(), mode, new Date(2026, 6, 21, 18, 0));
+    const bucket = model.buckets[model.buckets.length - 1]!;
+    const cases = [
+      [0, 0, "unavailable (0 tickets, 0 tickets excluded)"],
+      [1, 1, "unavailable — fewer than 5 tickets (1 ticket, 1 ticket excluded)"],
+      [2, 2, "unavailable — fewer than 5 tickets (2 tickets, 2 tickets excluded)"],
+      [4, 0, "unavailable — fewer than 5 tickets (4 tickets, 0 tickets excluded)"],
+      [5, 2, "1440 min (5 tickets, 2 tickets excluded)"],
+    ] as const;
 
-      for (const [includedCount, excludedCount, expected] of cases) {
-        const text = describeVelocityBucket({
-          ...bucket,
-          executionTime: { medianMs: includedCount ? DAY_MS : null, includedCount, excludedCount },
-        });
-        expect(text).toContain(`median execution time ${expected}`);
-        expect(text).not.toMatch(/\bsamples?\b/i);
-      }
-    },
-  );
+    for (const [includedCount, excludedCount, expected] of cases) {
+      const text = describeVelocityBucket({
+        ...bucket,
+        executionTime: { medianMs: includedCount ? DAY_MS : null, includedCount, excludedCount },
+      });
+      expect(text).toContain(`median execution time ${expected}`);
+      expect(text).not.toMatch(/\bsamples?\b/i);
+    }
+  });
 
   it("excludes missing, malformed, date-only, and inverted implementation values while retaining bars", () => {
     const workspace = makeWorkspaceSummary({
@@ -1239,5 +1237,148 @@ describe("deriveKanbanVelocity", () => {
     expect(formatExecutionTimeDuration(DAY_MS)).toBe("1440 min");
     expect(formatExecutionTimeDuration(36 * HOUR_MS)).toBe("2160 min");
     expect(formatExecutionTimeDuration(null)).toBeNull();
+  });
+});
+
+describe("Daily 7-day rolling execution-time median", () => {
+  const MIN = 60 * 1000;
+  const now = new Date(2026, 6, 21, 18, 0);
+
+  // Local-time completion on the given July 2026 day, started `minutes` earlier.
+  function done(day: number, minutes: number, hour = 12) {
+    const completed = new Date(2026, 6, day, hour, 0);
+    return makeTaskSummary({
+      statusText: "✅ Done",
+      completedAt: completed.toISOString(),
+      kanban: makeMetadata({
+        implementationStartedAt: new Date(completed.getTime() - minutes * MIN).toISOString(),
+      }),
+    });
+  }
+  function derive(epics: Array<ReturnType<typeof makeEpicSummary>>, at = now, offset = 0) {
+    return deriveKanbanVelocity(makeWorkspaceSummary({ epics }), "daily", at, offset);
+  }
+  const rolling = (model: ReturnType<typeof derive>, key: string) =>
+    model.buckets.find((bucket) => bucket.key === key)!.rollingExecutionTime!;
+
+  it("pools raw durations across the window instead of averaging daily medians", () => {
+    const model = derive([
+      makeEpicSummary({
+        id: "E0001",
+        tasks: [done(20, 10), done(20, 10), done(20, 10), done(21, 100)],
+      }),
+    ]);
+    expect(rolling(model, "2026-07-21")).toEqual({
+      medianMs: 10 * MIN,
+      includedCount: 4,
+      excludedCount: 0,
+    });
+    expect(model.buckets.at(-1)!.executionTime.medianMs).toBe(100 * MIN);
+  });
+
+  it("uses the midpoint for even populations pooled across epics", () => {
+    const model = derive([
+      makeEpicSummary({ id: "E0001", tasks: [done(19, 10)] }),
+      makeEpicSummary({ id: "E0002", tasks: [done(21, 30)] }),
+    ]);
+    expect(rolling(model, "2026-07-21").medianMs).toBe(20 * MIN);
+  });
+
+  it("includes D-6 and drops D-7, and never borrows future completions", () => {
+    const model = derive([makeEpicSummary({ tasks: [done(14, 50), done(15, 70), done(21, 90)] })]);
+    // 07-21 window = 07-15..07-21 (D-7 = 07-14 excluded)
+    expect(rolling(model, "2026-07-21")).toMatchObject({ includedCount: 2, medianMs: 80 * MIN });
+    expect(rolling(model, "2026-07-20")).toMatchObject({ includedCount: 2, medianMs: 60 * MIN });
+    expect(rolling(model, "2026-07-14")).toMatchObject({ includedCount: 1, medianMs: 50 * MIN });
+  });
+
+  it("plots single tickets and valid zero, and leaves empty/all-excluded windows null", () => {
+    const zero = done(21, 0);
+    const bad = makeTaskSummary({
+      statusText: "✅ Done",
+      completedAt: new Date(2026, 6, 2, 12).toISOString(),
+      kanban: makeMetadata({ implementationStartedAt: null }),
+    });
+    const model = derive([makeEpicSummary({ tasks: [zero, bad, done(10, 25)] })]);
+    expect(rolling(model, "2026-07-21")).toMatchObject({ medianMs: 0, includedCount: 1 });
+    expect(rolling(model, "2026-07-10")).toMatchObject({ medianMs: 25 * MIN, includedCount: 1 });
+    expect(rolling(model, "2026-07-02")).toEqual({
+      medianMs: null,
+      includedCount: 0,
+      excludedCount: 1,
+    });
+    expect(rolling(model, "2026-07-17")).toEqual({
+      medianMs: null,
+      includedCount: 0,
+      excludedCount: 0,
+    });
+  });
+
+  it("looks back before the visible period without changing bars, totals or range stats", () => {
+    const base = [done(21, 60)];
+    // Visible period is 06-22..07-21; 06-20 and 06-21 are lookback only for 06-22/06-23.
+    const lookback = [
+      done(21, 60),
+      makeTaskSummary({
+        statusText: "✅ Done",
+        completedAt: new Date(2026, 5, 20, 12).toISOString(),
+        kanban: makeMetadata({
+          implementationStartedAt:
+            new Date(2026, 5, 20, 12).getTime() - 600 * MIN > 0
+              ? new Date(new Date(2026, 5, 20, 12).getTime() - 600 * MIN).toISOString()
+              : null,
+        }),
+      }),
+    ];
+    const without = derive([makeEpicSummary({ tasks: base })]);
+    const withLookback = derive([makeEpicSummary({ tasks: lookback })]);
+    expect(rolling(withLookback, "2026-06-22")).toMatchObject({
+      medianMs: 600 * MIN,
+      includedCount: 1,
+    });
+    expect(rolling(without, "2026-06-22")).toMatchObject({ medianMs: null });
+    expect(withLookback.grandTotal).toBe(without.grandTotal);
+    expect(withLookback.executionTime).toEqual(without.executionTime);
+    expect(withLookback.legend).toEqual(without.legend);
+    expect(withLookback.buckets.map((b) => b.total)).toEqual(without.buckets.map((b) => b.total));
+    expect(withLookback.period.maxOffset).toBeGreaterThanOrEqual(0);
+  });
+
+  it("gives no-completion days a rolling value and leaves Weekly buckets without one", () => {
+    const epics = [makeEpicSummary({ tasks: [done(19, 40)] })];
+    const model = derive(epics);
+    const quiet = model.buckets.find((b) => b.key === "2026-07-21")!;
+    expect(quiet.total).toBe(0);
+    expect(quiet.rollingExecutionTime).toMatchObject({ medianMs: 40 * MIN, includedCount: 1 });
+    expect(describeVelocityBucket(quiet)).toContain(
+      "7-day rolling median execution time (this day and the six before) 40 min (1 ticket, 0 excluded)",
+    );
+    const weekly = deriveKanbanVelocity(makeWorkspaceSummary({ epics }), "weekly", now);
+    expect(weekly.buckets.every((b) => b.rollingExecutionTime === undefined)).toBe(true);
+  });
+
+  it("uses local calendar dates across month and year edges", () => {
+    const at = new Date(2027, 0, 3, 12);
+    const completed = new Date(2026, 11, 28, 9, 0);
+    const task = makeTaskSummary({
+      statusText: "✅ Done",
+      completedAt: completed.toISOString(),
+      kanban: makeMetadata({
+        implementationStartedAt: new Date(completed.getTime() - 15 * MIN).toISOString(),
+      }),
+    });
+    const model = deriveKanbanVelocity(
+      makeWorkspaceSummary({ epics: [makeEpicSummary({ tasks: [task] })] }),
+      "daily",
+      at,
+    );
+    expect(rolling(model, "2027-01-03").includedCount).toBe(1); // D-6
+    expect(rolling(model, "2026-12-27").includedCount).toBe(0);
+    const later = deriveKanbanVelocity(
+      makeWorkspaceSummary({ epics: [makeEpicSummary({ tasks: [task] })] }),
+      "daily",
+      new Date(2027, 0, 4, 12),
+    );
+    expect(rolling(later, "2027-01-04").includedCount).toBe(0); // D-7
   });
 });

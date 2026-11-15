@@ -123,7 +123,7 @@ describe("KanbanVelocityDialog", () => {
     );
     expect(
       screen.getByRole("button", {
-        name: /2 tasks completed .* E0007 — repohub-gui 1, E0001 — harness-improvements 1.*median execution time unavailable — fewer than 5 tickets \(2 tickets, 0 tickets excluded\)/,
+        name: /2 tasks completed .* E0007 — repohub-gui 1, E0001 — harness-improvements 1.*7-day rolling median execution time \(this day and the six before\) 1440 min \(3 tickets, 0 excluded\)/,
       }),
     ).toBeTruthy();
   });
@@ -160,7 +160,7 @@ describe("KanbanVelocityDialog", () => {
 
     expect(
       screen.getByRole("button", {
-        name: /5 tasks completed .* E0007 — repohub-gui 5.*median execution time 1440 min \(5 tickets, 0 tickets excluded\)/,
+        name: /5 tasks completed .* E0007 — repohub-gui 5.*rolling median execution time \(this day and the six before\) 1440 min \(5 tickets, 0 excluded\)/,
       }),
     ).toBeTruthy();
   });
@@ -200,7 +200,7 @@ describe("KanbanVelocityDialog", () => {
         ),
       ).toBeTruthy();
       const chart = screen.getByRole("img", {
-        name: "Velocity completion and median execution time chart",
+        name: /Velocity completion and (7-day rolling )?median execution time chart/,
       });
       expect(chart).toHaveAttribute("data-execution-time-samples", String(count));
       expect(chart).toHaveAttribute("data-execution-time-excluded", "1");
@@ -208,7 +208,14 @@ describe("KanbanVelocityDialog", () => {
         count === 5
           ? /median execution time 60 min \(5 tickets, 1 ticket excluded\)/
           : /fewer than 5 tickets \(4 tickets, 1 ticket excluded\)/;
-      expect(screen.getByRole("button", { name: bucket })).toBeTruthy();
+      // Daily has no floor: the rolling description reports the pooled population.
+      expect(
+        screen.getByRole("button", {
+          name: new RegExp(
+            `rolling median execution time .* 60 min \\(${count} tickets, 1 excluded\\)`,
+          ),
+        }),
+      ).toBeTruthy();
       fireEvent.click(screen.getByRole("button", { name: "Weekly" }));
       expect(screen.getByRole("button", { name: bucket })).toBeTruthy();
       fireEvent.click(screen.getByRole("button", { name: /Previous/ }));
@@ -230,7 +237,9 @@ describe("KanbanVelocityDialog", () => {
       screen.getByText(/Median execution time 1440 min · 3 tickets · 0 excluded/),
     ).toBeTruthy();
     expect(
-      screen.getByRole("img", { name: "Velocity completion and median execution time chart" }),
+      screen.getByRole("img", {
+        name: /Velocity completion and (7-day rolling )?median execution time chart/,
+      }),
     ).toHaveAttribute("data-latest-bucket-key", "2026-07-20");
     expect(
       screen.getByRole("button", {
@@ -268,7 +277,9 @@ describe("KanbanVelocityDialog", () => {
     const snapshot = JSON.stringify(workspace);
     const view = render(<KanbanVelocityDialog workspace={workspace} onClose={vi.fn()} />);
     const chart = () =>
-      screen.getByRole("img", { name: "Velocity completion and median execution time chart" });
+      screen.getByRole("img", {
+        name: /Velocity completion and (7-day rolling )?median execution time chart/,
+      });
     expect(screen.getByRole("button", { name: "Next daily period" })).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "Previous daily period" }));
     expect(chart()).toHaveAttribute("data-period-start", "2026-05-23");
@@ -336,7 +347,7 @@ describe("KanbanVelocityDialog", () => {
       });
       for (let i = 0; i < 3; i++) fireEvent.click(previous);
       const chart = screen.getByRole("img", {
-        name: "Velocity completion and median execution time chart",
+        name: /Velocity completion and (7-day rolling )?median execution time chart/,
       });
       expect(chart).toHaveAttribute("data-period-offset", "3");
       const date = mode === "Daily" ? "2026-06-01T12:00:00" : "2026-04-01T12:00:00";
@@ -409,10 +420,14 @@ describe("KanbanVelocityDialog", () => {
       screen.queryByText("Scroll inside this panel to review the full chart and epic legend."),
     ).toBeNull();
     expect(
-      screen.getByRole("img", { name: "Velocity completion and median execution time chart" }),
+      screen.getByRole("img", {
+        name: /Velocity completion and (7-day rolling )?median execution time chart/,
+      }),
     ).toHaveAttribute("data-latest-bucket-key", "2026-07-21");
     expect(
-      screen.getByRole("img", { name: "Velocity completion and median execution time chart" }),
+      screen.getByRole("img", {
+        name: /Velocity completion and (7-day rolling )?median execution time chart/,
+      }),
     ).toHaveAttribute("data-execution-time-samples", "3");
     expect(container.querySelectorAll(".kanban-velocity-bucket-detail")).toHaveLength(30);
     expect(echartsMock.init).toHaveBeenCalledTimes(1);
@@ -420,7 +435,7 @@ describe("KanbanVelocityDialog", () => {
       expect.objectContaining({
         dataZoom: [expect.objectContaining({ endValue: 29, type: "inside" })],
         series: expect.arrayContaining([
-          expect.objectContaining({ name: "Median execution time" }),
+          expect.objectContaining({ name: "7-day rolling median execution time" }),
         ]),
       }),
       true,
@@ -472,7 +487,9 @@ describe("KanbanVelocityDialog", () => {
       );
       expect(screen.getByRole("dialog").textContent).not.toMatch(/\bsamples?\b/i);
       expect(
-        screen.getByRole("img", { name: "Velocity completion and median execution time chart" }),
+        screen.getByRole("img", {
+          name: /Velocity completion and (7-day rolling )?median execution time chart/,
+        }),
       ).toHaveAttribute("data-execution-time-samples", "0");
     },
   );
@@ -511,11 +528,16 @@ describe("KanbanVelocityDialog", () => {
       ).toBeTruthy();
       expect(
         screen.getByRole("button", {
-          name: /1 task completed .*median execution time unavailable — fewer than 5 tickets \(1 ticket, 0 tickets excluded\)/,
+          name:
+            mode === "Daily"
+              ? /1 task completed .*rolling median execution time \(this day and the six before\) 1440 min \(1 ticket, 0 excluded\)/
+              : /1 task completed .*median execution time unavailable — fewer than 5 tickets \(1 ticket, 0 tickets excluded\)/,
         }),
       ).toBeTruthy();
       expect(
-        screen.getByRole("img", { name: "Velocity completion and median execution time chart" }),
+        screen.getByRole("img", {
+          name: /Velocity completion and (7-day rolling )?median execution time chart/,
+        }),
       ).toHaveAttribute("data-execution-time-samples", "1");
       const dialog = screen.getByRole("dialog");
       expect(dialog.textContent).not.toMatch(/\bsamples?\b/i);
@@ -526,6 +548,44 @@ describe("KanbanVelocityDialog", () => {
       }
     },
   );
+
+  it("labels the Daily line and describes lookback-only rolling points truthfully", () => {
+    const workspace = makeWorkspaceSummary({
+      epics: [
+        makeEpicSummary({
+          id: "E0007",
+          tasks: [
+            makeTaskSummary({
+              statusText: "✅ Done",
+              completedAt: "2026-07-21T10:00:00Z",
+              kanban: makeKanbanMetadata({ implementationStartedAt: null, transitions: [] }),
+            }),
+            makeTaskSummary({
+              statusText: "✅ Done",
+              completedAt: new Date(2026, 5, 20, 12).toISOString(),
+              kanban: makeKanbanMetadata({
+                implementationStartedAt: new Date(2026, 5, 20, 10).toISOString(),
+                transitions: [],
+              }),
+            }),
+          ],
+        }),
+      ],
+    });
+    render(<KanbanVelocityDialog workspace={workspace} onClose={vi.fn()} />);
+    expect(screen.getByText("Line: 7-day rolling median execution time")).toBeTruthy();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "the rolling line uses earlier completions within its 7-day window",
+    );
+    expect(screen.getByRole("status")).not.toHaveTextContent("median markers are omitted");
+    expect(
+      screen.getByRole("img", {
+        name: "Velocity completion and 7-day rolling median execution time chart",
+      }),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Weekly" }));
+    expect(screen.queryByText("Line: 7-day rolling median execution time")).toBeNull();
+  });
 
   it("dismisses through close button, Escape, and backdrop", () => {
     const onClose = vi.fn();

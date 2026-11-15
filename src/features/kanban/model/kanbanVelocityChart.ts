@@ -1,9 +1,14 @@
 import type { EChartsOption } from "echarts";
-import type { KanbanExecutionTimeStats, KanbanVelocityModel } from "./kanbanVelocity";
+import type {
+  KanbanExecutionTimeStats,
+  KanbanVelocityBucket,
+  KanbanVelocityModel,
+} from "./kanbanVelocity";
 import {
   KANBAN_EXECUTION_TIME_BUCKET_SAMPLE_FLOOR,
   formatExecutionTimeDuration,
   getDisplayExecutionTimeMedianMs,
+  getRollingExecutionTimeMedianMs,
   hasInsufficientExecutionTimeSamples,
 } from "./kanbanVelocity";
 
@@ -20,6 +25,7 @@ type KanbanVelocityTooltipParam = {
         value?: number | null;
         epicDetailLabel?: string;
         executionTime?: KanbanExecutionTimeStats;
+        rolling?: boolean;
       };
 };
 
@@ -47,9 +53,26 @@ const DEFAULT_VISIBLE_BUCKETS: Record<KanbanVelocityModel["mode"], number> = {
   weekly: 12,
 };
 const MEDIAN_EXECUTION_TIME_SERIES_NAME = "Median execution time";
+const ROLLING_EXECUTION_TIME_SERIES_NAME = "7-day rolling median execution time";
 const EXECUTION_TIME_LINE_COLOR = "#f59e0b";
 const CHART_AXIS_TEXT_COLOR = "var(--text-soft)";
 const HOUR_MS = 60 * 60 * 1000;
+
+type LineExecutionTime = {
+  stats: KanbanExecutionTimeStats;
+  rolling: boolean;
+  medianMs: number | null;
+};
+
+/** Daily plots the pooled rolling median (no floor); Weekly keeps the floored bucket median. */
+function selectLineExecutionTime(bucket: KanbanVelocityBucket): LineExecutionTime {
+  if (bucket.rollingExecutionTime) {
+    const stats = bucket.rollingExecutionTime;
+    return { stats, rolling: true, medianMs: getRollingExecutionTimeMedianMs(stats) };
+  }
+  const stats = bucket.executionTime;
+  return { stats, rolling: false, medianMs: getDisplayExecutionTimeMedianMs(stats) };
+}
 
 function getKanbanVelocityDefaultDataZoomRange(
   model: KanbanVelocityModel,
@@ -92,7 +115,7 @@ export function buildKanbanVelocityChartOption(model: KanbanVelocityModel): ECha
   }
   const maxExecutionTimeMs = Math.max(
     0,
-    ...model.buckets.map((bucket) => getDisplayExecutionTimeMedianMs(bucket.executionTime) ?? 0),
+    ...model.buckets.map((bucket) => selectLineExecutionTime(bucket).medianMs ?? 0),
   );
 
   return {
@@ -100,7 +123,7 @@ export function buildKanbanVelocityChartOption(model: KanbanVelocityModel): ECha
     aria: {
       enabled: true,
       label: {
-        description: `Kanban Velocity ${model.mode} combined completion and median execution-time chart for ${model.period.detailLabel}, ending at ${latestBucket?.detailLabel ?? "the latest bucket"}.`,
+        description: `Kanban Velocity ${model.mode} combined completion and ${model.mode === "daily" ? "7-day rolling median" : "median"} execution-time chart for ${model.period.detailLabel}, ending at ${latestBucket?.detailLabel ?? "the latest bucket"}.`,
       },
     },
     color: [...model.legend.map((entry) => entry.color), EXECUTION_TIME_LINE_COLOR],
@@ -137,7 +160,7 @@ export function buildKanbanVelocityChartOption(model: KanbanVelocityModel): ECha
       },
       {
         type: "value",
-        name: "Execution time",
+        name: model.mode === "daily" ? "7-day rolling median" : "Execution time",
         min: 0,
         nameTextStyle: { color: CHART_AXIS_TEXT_COLOR },
         axisLabel: {
@@ -160,28 +183,35 @@ export function buildKanbanVelocityChartOption(model: KanbanVelocityModel): ECha
         itemStyle: { color: entry.color },
         data: model.buckets.map((bucket) => {
           const segment = bucket.segments.find((item) => item.epicId === entry.epicId);
+          const lineStats = selectLineExecutionTime(bucket);
           return {
             value: segment?.count ?? 0,
             epicDetailLabel: entry.epicDetailLabel,
-            executionTime: bucket.executionTime,
+            executionTime: lineStats.stats,
+            rolling: lineStats.rolling,
           };
         }),
       })),
       {
-        name: MEDIAN_EXECUTION_TIME_SERIES_NAME,
+        name:
+          model.mode === "daily"
+            ? ROLLING_EXECUTION_TIME_SERIES_NAME
+            : MEDIAN_EXECUTION_TIME_SERIES_NAME,
         type: "line" as const,
         yAxisIndex: 1,
-        connectNulls: true,
+        // Daily rolling windows can genuinely be empty; leave a gap instead of bridging it.
+        connectNulls: model.mode !== "daily",
         symbol: "circle",
         symbolSize: 7,
         smooth: false,
         lineStyle: { color: EXECUTION_TIME_LINE_COLOR, width: 2 },
         itemStyle: { color: EXECUTION_TIME_LINE_COLOR },
         data: model.buckets.map((bucket) => {
-          const displayMedianMs = getDisplayExecutionTimeMedianMs(bucket.executionTime);
+          const lineStats = selectLineExecutionTime(bucket);
           return {
-            value: displayMedianMs === null ? null : displayMedianMs / HOUR_MS,
-            executionTime: bucket.executionTime,
+            value: lineStats.medianMs === null ? null : lineStats.medianMs / HOUR_MS,
+            executionTime: lineStats.stats,
+            rolling: lineStats.rolling,
           };
         }),
       },
@@ -193,10 +223,15 @@ function formatKanbanVelocityTooltip(params: unknown): string {
   const items = (Array.isArray(params) ? params : [params]) as KanbanVelocityTooltipParam[];
   const first = items[0];
   const title = first?.axisValueLabel ?? first?.axisValue ?? "Velocity bucket";
-  const executionTime = findTooltipExecutionTime(items);
+  const { stats: executionTime, rolling } = findTooltipExecutionTime(items);
   const rows = items
     .map((item) => {
-      if (item.seriesName === MEDIAN_EXECUTION_TIME_SERIES_NAME) return null;
+      if (
+        item.seriesName === MEDIAN_EXECUTION_TIME_SERIES_NAME ||
+        item.seriesName === ROLLING_EXECUTION_TIME_SERIES_NAME
+      ) {
+        return null;
+      }
       const data = typeof item.data === "object" && item.data !== null ? item.data : null;
       const rawValue = data?.value ?? item.value ?? item.data ?? 0;
       const count = typeof rawValue === "number" ? rawValue : Number(rawValue);
@@ -207,7 +242,9 @@ function formatKanbanVelocityTooltip(params: unknown): string {
     })
     .filter((row): row is string => Boolean(row));
 
-  const executionTimeRow = formatTooltipExecutionTime(executionTime);
+  const executionTimeRow = rolling
+    ? formatTooltipRollingExecutionTime(executionTime)
+    : formatTooltipExecutionTime(executionTime);
   if (!rows.length) {
     return `${escapeHtml(String(title))}<br/>No completed tasks<br/>${executionTimeRow}`;
   }
@@ -215,14 +252,24 @@ function formatKanbanVelocityTooltip(params: unknown): string {
   return `${escapeHtml(String(title))}<br/>${rows.join("<br/>")}<br/>${executionTimeRow}`;
 }
 
-function findTooltipExecutionTime(
-  items: KanbanVelocityTooltipParam[],
-): KanbanExecutionTimeStats | null {
+function findTooltipExecutionTime(items: KanbanVelocityTooltipParam[]): {
+  stats: KanbanExecutionTimeStats | null;
+  rolling: boolean;
+} {
   for (const item of items) {
     const data = typeof item.data === "object" && item.data !== null ? item.data : null;
-    if (data?.executionTime) return data.executionTime;
+    if (data?.executionTime) return { stats: data.executionTime, rolling: data.rolling === true };
   }
-  return null;
+  return { stats: null, rolling: false };
+}
+
+function formatTooltipRollingExecutionTime(stats: KanbanExecutionTimeStats | null): string {
+  const label = "7-day rolling median execution time";
+  if (!stats) return `${label}: unavailable (0 tickets)`;
+  const sampleLabel = stats.includedCount === 1 ? "ticket" : "tickets";
+  const median = formatExecutionTimeDuration(getRollingExecutionTimeMedianMs(stats));
+  if (!median) return `${label}: unavailable (${stats.includedCount} ${sampleLabel})`;
+  return `${label}: ${escapeHtml(median)} (${stats.includedCount} ${sampleLabel})`;
 }
 
 function formatTooltipExecutionTime(stats: KanbanExecutionTimeStats | null): string {
