@@ -7,12 +7,18 @@ autostartImplementation (false), implementationOverrides. Overrides use
 {model: {provider, id}, thinkingLevel}; App defaults apply when omitted.
 Implementation overrides require explicit autostart true. No ticket is published.
 Use --request-id to reconcile the SAME request; never use a new ID after unknown.
+--observe --request-id ID only reads that request's retained outcome; it never submits.
 Unsupported app/runtime: upgrade together or use New AI Session → Create task.
+
+After a fork/new/switch, the conversation's old capability is revoked. An existing
+request stays in its original origin and is only observed there. A new request uses
+the resulting conversation's fresh capability once the app confirms it.
 
 Prints JSON "status": started = creator session launched (no ticket yet; attend it in
 Sidebar AI Sessions); uncertain/unknown = request kept but startup unconfirmed, so
-reconcile with the same --request-id and never send a new request. Exit 1 only for
-rejected/unavailable.
+reconcile with the same --request-id and never send a new request; unavailable =
+nothing published by this invocation (delegation revoked/unconfirmed); not-found =
+--observe found no such request. Exit 1 for rejected/unavailable/not-found.
 """
 import argparse
 import importlib.util
@@ -77,9 +83,42 @@ class LocalError(ValueError):
 
 RECORD_ERRORS = (OSError, ValueError, KeyError, TypeError, RecursionError)
 RECONCILE = "Reconcile this exact request ID and unchanged input; inspect its retained outcome/session before any new request. Never blindly retry with a new ID."
+MAX_ORIGINS = 16
+UNAVAILABLE = ("Delegation unavailable: this conversation's identity changed (fork/new/switch) and the app has not "
+               "confirmed a fresh capability. Nothing was published by this invocation. Wait for the app to confirm "
+               "the resulting conversation, then request again; or use New AI Session → Create task. Upgrade app and "
+               "runtime together if this persists.")
 
 
-def request(value, request_id, wait=15):
+def origins(channel, records):
+    """The live conversation's creator origins, oldest first: inherited channel plus native successor links."""
+    chain = [channel]
+    while True:
+        try:
+            marker_path = chain[-1] / "create-revoked.json"
+            if not marker_path.exists():
+                return chain, False
+            marker = records.read_record(marker_path, limit=LIMIT)
+            if not isinstance(marker, dict) or marker.get("revoked") is not True:
+                raise ValueError()
+        except RECORD_ERRORS:
+            raise LocalError("Local creator revocation read failed; inspect app/runtime compatibility. No request published by this invocation.") from None
+        successor = marker.get("successor")
+        if successor is None:
+            return chain, True
+        try:
+            following = Path(successor)
+            valid = (isinstance(successor, str) and following.is_absolute() and following.resolve(strict=True) == following
+                     and following.parent == channel.parent and following.name.startswith("session-")
+                     and following not in chain and len(chain) < MAX_ORIGINS)
+        except (OSError, ValueError, RuntimeError, TypeError):
+            valid = False
+        if not valid:
+            raise LocalError("Invalid fresh creator capability link; use manual Create. No request published by this invocation.")
+        chain.append(following)
+
+
+def request(value, request_id, wait=15, observe=False):
     try:
         validate(value)
     except UnicodeError:
@@ -108,11 +147,37 @@ def request(value, request_id, wait=15):
         raise LocalError("Local creator channel context read failed; inspect private records and app/runtime compatibility, not caller JSON") from None
     if context.get("taskCreateSession") != 1:
         raise LocalError("Unsupported creator capability; upgrade app/runtime together or use manual Create")
+    chain, revoked = origins(channel, records)
+    # An existing ID is observed only where it was published; never moved or resubmitted.
+    existing = [origin for origin in chain if (origin / f"create-request-{request_id}.json").exists()]
+    if existing:
+        channel = existing[0]
+    elif observe:
+        return {"status": "not-found", "requestId": request_id, "message": "No request with this ID in this conversation's creator origins; nothing was submitted. Check the ID, or the session that originally sent it."}
+    elif revoked:
+        return {"status": "unavailable", "requestId": request_id, "message": UNAVAILABLE}
+    else:
+        channel = chain[-1]
+        try:
+            fresh = records.read_record(channel / "create-context.json", limit=LIMIT)
+        except RECORD_ERRORS:
+            raise LocalError("Local creator channel context read failed; inspect private records and app/runtime compatibility, not caller JSON") from None
+        if not isinstance(fresh, dict) or fresh.get("taskCreateSession") != 1:
+            raise LocalError("Unsupported creator capability; upgrade app/runtime together or use manual Create")
     payload = {"version": 1, "id": request_id, "input": value}
     encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
     if len(encoded) > LIMIT:
         raise LocalError("Local input validation failed: Creation request exceeds 32768 UTF-8 bytes")
     path = channel / f"create-request-{request_id}.json"
+    if observe:
+        try:
+            if records.read_record(path, limit=LIMIT) != payload:
+                raise LocalError("Retained request differs from this input; reconcile with the exact original input. Nothing was submitted.")
+        except LocalError:
+            raise
+        except RECORD_ERRORS:
+            raise LocalError("Local creator request read failed; nothing was submitted. " + RECONCILE) from None
+        wait = 0
     try:
         if not path.exists():
             with os.scandir(channel) as entries:
@@ -123,7 +188,8 @@ def request(value, request_id, wait=15):
         raise LocalError("Local creator channel request inspection failed; inspect channel availability and retained requests") from None
     # publish can link the immutable request BEFORE failing on fsync/cleanup or replay.
     try:
-        records.publish(path, payload, limit=LIMIT)
+        if not observe:
+            records.publish(path, payload, limit=LIMIT)
     except RECORD_ERRORS:
         raise LocalError("Local creator request publication failed or conflicts with a retained request; publication may have occurred. " + RECONCILE) from None
     outcome = channel / f"create-outcome-{request_id}.json"
@@ -143,7 +209,14 @@ def request(value, request_id, wait=15):
         except RECORD_ERRORS:
             raise LocalError("Local creator outcome read failed; request publication occurred, startup is unconfirmed. " + RECONCILE) from None
         if time.monotonic() >= deadline:
-            return {"status": "unknown", "requestId": request_id, "message": "Request retained, not proof of startup. Reconcile this exact request ID; inspect its creator session before any new request. Manual recovery: New AI Session → Create task."}
+            message = "Request retained, not proof of startup. Reconcile this exact request ID; inspect its creator session before any new request. Manual recovery: New AI Session → Create task."
+            if (channel / "create-revoked.json").exists():
+                # Native settles unclaimed/unlaunched requests in a revoked origin; until it
+                # does (app busy/closed/older), the effect is unresolved, not rejected.
+                message = ("Request retained in a revoked origin (conversation identity changed); no outcome yet. Startup is "
+                           "unconfirmed, not refused. Observe with --observe and this exact ID; do not resubmit it from another "
+                           "conversation.")
+            return {"status": "unknown", "requestId": request_id, "message": message}
         time.sleep(0.1)
 
 
@@ -188,13 +261,16 @@ def main():
     parser = argparse.ArgumentParser(prog="pivan-harness task-create-session", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--input", required=True, help="UTF-8 JSON file, or - for stdin; never interpolate rough idea as shell code")
     parser.add_argument("--request-id", default=None, help="32 lowercase hex characters; reuse exact ID and input only for reconciliation")
+    parser.add_argument("--observe", action="store_true", help="Read the exact retained request's outcome only (requires --request-id and the original input); never submits")
     args = parser.parse_args()
+    if args.observe and not args.request_id:
+        parser.error("--observe requires --request-id")
     request_id = args.request_id or uuid.uuid4().hex
     try:
         value = read_input(args.input)
-        result = request(value, request_id)
+        result = request(value, request_id, observe=args.observe)
         print(json.dumps(result))
-        return 1 if result.get("status") in {"rejected", "unavailable"} else 0
+        return 1 if result.get("status") in {"rejected", "unavailable", "not-found"} else 0
     except LocalError as error:
         # This is a helper-local diagnostic, not an app-issued native rejection.
         print(json.dumps({"status": "rejected", "requestId": request_id, "message": str(error)}))

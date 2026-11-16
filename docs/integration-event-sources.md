@@ -334,6 +334,11 @@ attempts; frontend reconciliation writes background session facts and actionable
 failure warnings, with no success readiness notification. No tab, live session or
 cockpit selection changes until the user selects the creator in Sidebar AI Sessions.
 Publication receipts below associate only the creator, never its caller.
+After a Pi-confirmed identity change (T1763), native renews only a fresh
+delegation-only creator capability, linked from the revoked origin. Pending
+reconciliation reads every origin of a live session, isolated per origin; exact
+requests settle and route in the origin that holds them, and nothing is copied or
+replayed ([recovery](task-create-session.md#after-fork-new-clone-switch-or-resume-t1763)).
 
 ## Explicit guided task publication receipts
 

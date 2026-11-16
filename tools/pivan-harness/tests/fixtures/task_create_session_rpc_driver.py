@@ -41,7 +41,11 @@ def handle(workspace, root, message, emit, session, model, thinking):
         path.write_text(json.dumps(saved["input"]))
         result = subprocess.run([sys.executable, str(REPO / "tools/pivan-harness/cli.py"), "--workspace", str(workspace), "task-create-session", "--input", str(path), "--request-id", saved["id"]], cwd=workspace, env=os.environ.copy(), text=True, capture_output=True, timeout=25)
         outcome = json.loads(result.stdout)
-        append(root / "creator-requests.jsonl", {"scenario": scenario, "requestId": saved["id"], "outcome": outcome, "returncode": result.returncode})
+        # Which origin holds the request: the inherited (pre-identity-change) channel or a fresh one.
+        inherited = Path(os.environ.get("PIVAN_TASK_START_CHANNEL", "/nonexistent"))
+        append(root / "creator-requests.jsonl", {"scenario": scenario, "requestId": saved["id"], "outcome": outcome, "returncode": result.returncode,
+                                                  "inheritedOrigin": (inherited / ("create-request-" + saved["id"] + ".json")).exists(),
+                                                  "inheritedRevoked": (inherited / "create-revoked.json").exists()})
         assistant(emit, session, "Creator request " + outcome["status"] + ". No ticket publication is implied.")
         return
     # Both retained and current guided launchers deliver ordinary prompt text;

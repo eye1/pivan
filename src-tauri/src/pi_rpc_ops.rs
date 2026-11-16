@@ -82,6 +82,7 @@ pub(crate) struct PiRpcSessionHandle {
     pub(crate) resource_lease: Option<crate::task_resource_fence::AdmissionLease>,
     pub(crate) successor_channel: Option<PathBuf>,
     pub(crate) start_channel: Option<SharedStartChannel>,
+    pub(crate) delegation: delegation::Renewal,
     pub(crate) task_path: Option<String>,
     pub(crate) notification: notification::NotificationRpc,
     pub(crate) guided_images: Option<crate::pi_attachments::GuidedImages>,
@@ -171,6 +172,7 @@ impl PiRpcSessionHandle {
             }
         }
         self.notification.command(&val);
+        let identity = commands::identity_wire_kind(cmd_type);
         pi_live::send(
             commands::intent(cmd_type),
             &mut NativeCommand {
@@ -178,7 +180,11 @@ impl PiRpcSessionHandle {
                 json,
                 value: val,
             },
-        )
+        )?;
+        if let Some(kind) = identity {
+            self.delegation.sent(kind);
+        }
+        Ok(())
     }
 
     fn write_stdin(&mut self, json: &str) -> Result<(), String> {
@@ -338,6 +344,24 @@ impl RpcGlobalState {
         self.0.lock().map_err(|e| e.to_string())?.get(session).and_then(|handle| handle.start_channel.clone()).ok_or_else(|| "Task-start channel unavailable; upgrade app/runtime together or inspect preserved session".into())
     }
 
+    /// Every creator origin of every live session: revoked generations stay observable.
+    pub(crate) fn creator_channels(&self) -> Result<Vec<(String, SharedStartChannel)>, String> {
+        Ok(self
+            .0
+            .lock()
+            .map_err(|e| e.to_string())?
+            .iter()
+            .flat_map(|(id, handle)| {
+                handle
+                    .delegation
+                    .origins
+                    .iter()
+                    .chain(handle.start_channel.iter())
+                    .map(move |channel| (id.clone(), channel.clone()))
+            })
+            .collect())
+    }
+
     pub(crate) fn start_channels(&self) -> Result<Vec<(String, SharedStartChannel)>, String> {
         Ok(self
             .0
@@ -356,6 +380,8 @@ impl RpcGlobalState {
 
 #[path = "pi_live/commands.rs"]
 mod commands;
+#[path = "pi_live/delegation.rs"]
+pub(crate) mod delegation;
 #[path = "pi_live/events.rs"]
 mod events;
 #[path = "pi_live/measurement.rs"]
@@ -775,7 +801,8 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
             {
                 return Err("Creator request cannot carry task Start/Resume authority".into());
             }
-            let channel = RpcGlobalState(state.clone()).start_channel(&claim.session_id)?;
+            let channel = RpcGlobalState(state.clone())
+                .creator_channel(&claim.session_id, &claim.request_id)?;
             let result = channel.lock().map_err(|e| e.to_string())?.launch_creator(
                 &current_workspace_root()?,
                 &claim.request_id,
@@ -1761,6 +1788,7 @@ fn register_session_handle(
             resource_lease: None,
             successor_channel: None,
             start_channel: None,
+            delegation: Default::default(),
             task_path: None,
             notification: Default::default(),
             guided_images: None,
@@ -1883,8 +1911,14 @@ impl<R: Runtime, B: Read, C: FnMut() -> u64> LiveStream for NativeLiveStream<'_,
                             return Ok(StreamItem::Skip);
                         }
                     }
+                    let mut renewal = None;
                     if let Ok(mut sessions) = self.state.lock() {
                         if let Some(handle) = sessions.get_mut(&self.emitter.sid) {
+                            if let (Some(generation), Some(channel)) =
+                                (handle.delegation.confirmed(&value), &handle.start_channel)
+                            {
+                                renewal = Some((generation, channel.clone()));
+                            }
                             if value["type"] == "response"
                                 && value["command"] == "get_state"
                                 && value["success"] == true
@@ -1901,6 +1935,21 @@ impl<R: Runtime, B: Read, C: FnMut() -> u64> LiveStream for NativeLiveStream<'_,
                                     return Ok(StreamItem::Skip);
                                 }
                             }
+                        }
+                    }
+                    if let Some((generation, channel)) = renewal {
+                        // Unavailable renewal leaves delegation actionable-unavailable;
+                        // it is never a session failure or an automatic retry.
+                        if let Err(error) = current_workspace_root().and_then(|workspace| {
+                            delegation::renew(
+                                &self.state,
+                                &self.emitter.sid,
+                                generation,
+                                channel,
+                                &workspace,
+                            )
+                        }) {
+                            eprintln!("[creator delegation] renewal unavailable: {error}");
                         }
                     }
                 }
@@ -2151,6 +2200,7 @@ mod tests {
                 resource_lease: None,
                 successor_channel: None,
                 start_channel: None,
+                delegation: Default::default(),
                 task_path: None,
                 notification: Default::default(),
                 ownership: None,
@@ -4136,6 +4186,7 @@ mod tests {
                 resource_lease: None,
                 successor_channel: None,
                 start_channel: None,
+                delegation: Default::default(),
                 task_path: None,
                 notification: Default::default(),
                 ownership: None,

@@ -142,6 +142,11 @@ def run(prompt_handler=None):
         data = {}
         # Fixture-only sequencing evidence: no credentials or prompt bodies in this log.
         append(root / "preferences.jsonl", {"session": str(session), "creator": "PIVAN_TASK_CREATED_CHANNEL" in os.environ, "command": kind, "model": model["id"], "thinking": thinking})
+        if kind in ("new_session", "clone", "fork", "switch_session") and (root / "fail-next-identity").exists():
+            # Fixture-only: Pi refuses one identity change, so native must not renew.
+            (root / "fail-next-identity").unlink()
+            emit({"type": "response", "command": kind, "id": request.get("id"), "success": False, "error": "Fixture refused identity change"})
+            continue
         if kind == "set_model":
             if request["modelId"] == "unavailable":
                 emit({"type": "response", "command": kind, "id": request.get("id"), "success": False, "error": "Fixture model unavailable"})

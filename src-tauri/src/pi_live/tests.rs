@@ -1051,3 +1051,177 @@ fn unexpected_eof_reports_error_before_disconnect_and_removes_resources() {
     assert!(!context.exists());
     assert!(child.try_wait().unwrap().is_some());
 }
+
+#[test]
+fn confirmed_identity_change_renews_creator_delegation_once_per_generation() {
+    let _env = crate::test_support::env_guard();
+    let root = tempfile::tempdir().unwrap();
+    let workspace = root.path().canonicalize().unwrap();
+    fs::write(workspace.join("README.md"), "Disposable delegation fixture").unwrap();
+    fs::write(workspace.join("AGENTS.md"), "Disposable delegation fixture").unwrap();
+    fs::create_dir_all(workspace.join(".agents/skills")).unwrap();
+    fs::create_dir_all(workspace.join("epics/E0005-test")).unwrap();
+    let runtime = workspace.join("runtime");
+    fs::create_dir(&runtime).unwrap();
+    fs::write(
+        runtime.join("task-start-protocol.json"),
+        "{\"taskStart\":1}",
+    )
+    .unwrap();
+    fs::write(
+        runtime.join("task-create-session-protocol.json"),
+        "{\"taskCreateSession\":1}",
+    )
+    .unwrap();
+    let _guard = crate::test_support::IsolatedWorkspaceRootGuard::set(&workspace, &workspace);
+    let _runtime = crate::test_support::EnvVarGuard::set("PIVAN_HARNESS_RUNTIME_ROOT", &runtime);
+    let original = crate::task_start::Channel::provision(
+        &workspace.join("channels"),
+        &workspace,
+        "caller",
+        None,
+        None,
+        &runtime,
+    )
+    .unwrap()
+    .unwrap();
+    let original_dir = original.directory.clone();
+    let original = Arc::new(Mutex::new(original));
+    let state = RpcGlobalState::new().0;
+    let mut child = Command::new("/bin/cat")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .spawn()
+        .unwrap();
+    register_session_handle(
+        "caller",
+        &state,
+        child.stdin.take().unwrap(),
+        child.id(),
+        None,
+    )
+    .unwrap();
+    state
+        .lock()
+        .unwrap()
+        .get_mut("caller")
+        .unwrap()
+        .start_channel = Some(original.clone());
+    let send = |json: &str| {
+        state
+            .lock()
+            .unwrap()
+            .get_mut("caller")
+            .unwrap()
+            .send_raw(json)
+            .unwrap()
+    };
+    let current = || {
+        state.lock().unwrap()["caller"]
+            .start_channel
+            .clone()
+            .unwrap()
+    };
+    let app = mock_builder().build(mock_context(noop_assets())).unwrap();
+    let feed = |lines: &[serde_json::Value]| {
+        let text: String = lines.iter().map(|line| format!("{line}\n")).collect();
+        let mut stream = NativeLiveStream {
+            child: &mut Command::new("/usr/bin/true").spawn().unwrap(),
+            reader: measurement::ReceiptReader::new(std::io::Cursor::new(text), || 0),
+            emitter: EventLoopEmitter::new(app.handle().clone(), "caller".into(), 1),
+            state: state.clone(),
+            line: String::new(),
+            measurements: measurement_storage::StoredMeasurements::new(
+                None,
+                None,
+                std::time::Instant::now(),
+                |_| {},
+            ),
+            tool_call_acc: HashMap::new(),
+            pending_file_edits: HashMap::new(),
+        };
+        while !matches!(stream.next().unwrap(), StreamItem::Eof) {}
+    };
+    let response = |command: &str, success: bool| serde_json::json!({"type":"response","command":command,"success":success,"data":{"cancelled":false}});
+
+    // Revocation precedes transport; no renewal until Pi confirms.
+    send(r#"{"type":"session_branch","entryId":"e1"}"#);
+    assert!(original.lock().unwrap().is_invalidated());
+    assert!(Arc::ptr_eq(&current(), &original));
+    assert!(original_dir.join("create-revoked.json").is_file());
+    // A failed identity change never restores or renews authority.
+    feed(&[response("fork", false)]);
+    assert!(Arc::ptr_eq(&current(), &original));
+    // A newer command fences the older generation's late success.
+    send(r#"{"type":"fork","entryId":"e2"}"#);
+    send(r#"{"type":"new_session"}"#);
+    feed(&[response("fork", true)]);
+    assert!(Arc::ptr_eq(&current(), &original), "stale confirmation");
+    feed(&[response("new_session", true)]);
+    let fresh = current();
+    assert!(!Arc::ptr_eq(&fresh, &original));
+    let fresh_dir = fresh.lock().unwrap().directory.clone();
+    assert!(!fresh.lock().unwrap().is_invalidated());
+    let marker: serde_json::Value =
+        serde_json::from_slice(&fs::read(original_dir.join("create-revoked.json")).unwrap())
+            .unwrap();
+    assert_eq!(marker["successor"], serde_json::json!(fresh_dir));
+    // Duplicate confirmation cannot renew again.
+    feed(&[response("new_session", true)]);
+    assert!(Arc::ptr_eq(&current(), &fresh));
+
+    // Exact-request routing stays in the origin that holds the request.
+    let old = "a".repeat(32);
+    let new = "b".repeat(32);
+    let request = |id: &str| {
+        format!(r#"{{"version":1,"id":"{id}","input":{{"epicId":"E0005","idea":"x"}}}}"#)
+    };
+    fs::write(
+        original_dir.join(format!("create-request-{old}.json")),
+        request(&old),
+    )
+    .unwrap();
+    fs::write(
+        fresh_dir.join(format!("create-request-{new}.json")),
+        request(&new),
+    )
+    .unwrap();
+    let global = RpcGlobalState(state.clone());
+    assert!(Arc::ptr_eq(
+        &global.creator_channel("caller", &old).unwrap(),
+        &original
+    ));
+    assert!(Arc::ptr_eq(
+        &global.creator_channel("caller", &new).unwrap(),
+        &fresh
+    ));
+    assert!(global.creator_channel("caller", &"c".repeat(32)).is_err());
+    assert_eq!(global.creator_channels().unwrap().len(), 2);
+    let mut pending = Vec::new();
+    for (_, channel) in global.creator_channels().unwrap() {
+        pending.extend(
+            channel
+                .lock()
+                .unwrap()
+                .creator_pending(&workspace)
+                .unwrap()
+                .as_array()
+                .unwrap()
+                .clone(),
+        );
+    }
+    assert_eq!(pending.len(), 1);
+    assert_eq!(pending[0]["id"], serde_json::json!(new));
+    // The old origin's request was settled truthfully in place, not moved or replayed.
+    let outcome: serde_json::Value = serde_json::from_slice(
+        &fs::read(original_dir.join(format!("create-outcome-{old}.json"))).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(outcome["status"], "rejected");
+    assert!(!fresh_dir
+        .join(format!("create-request-{old}.json"))
+        .exists());
+    drop(state.lock().unwrap().remove("caller"));
+    let _ = child.kill();
+    let _ = child.wait();
+}

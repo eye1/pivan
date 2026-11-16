@@ -2135,6 +2135,7 @@ mod tests {
                 resource_lease: None,
                 successor_channel: None,
                 start_channel: None,
+                delegation: Default::default(),
                 task_path: None,
                 notification: Default::default(),
                 guided_images: None,

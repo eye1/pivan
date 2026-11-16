@@ -13,6 +13,22 @@ import { listEpicTaskTemplates } from "../adapters/epicTaskTemplates";
 import { startGuidedCreateTaskSession } from "../../../store/thunks/guidedTaskCreationThunks";
 import { notificationPush } from "../../../store/slices/uiPrefsSlice";
 import type { RootState } from "../../../store/store";
+import type { CreatorResult } from "../../../services/taskCreateSession";
+
+/** Wording follows the native settlement, never the attempted operation alone. */
+function creatorWarning(id: string, session: string, settled: CreatorResult | null) {
+  const outcome =
+    settled?.status === "rejected"
+      ? "was not launched (rejected before launch)"
+      : settled?.status === "started"
+        ? "started, but its launch reported an error"
+        : settled
+          ? "has an uncertain outcome"
+          : "has an unrecorded outcome";
+  // Native settlement messages are fixed, secret-free strings; bound them anyway.
+  const detail = typeof settled?.message === "string" ? ` ${settled.message.slice(0, 300)}` : "";
+  return `Creator request ${id} ${outcome}.${detail} Inspect ${session} and the retained request; do not blindly retry. Check current epic/preset and app/runtime compatibility, or use New AI Session → Create task after reconciliation.`;
+}
 
 export const reconcileCreatorRequests = createAsyncThunk<void, { workspaceRoot: string }>(
   "guidedTaskCreation/reconcileRequests",
@@ -21,8 +37,10 @@ export const reconcileCreatorRequests = createAsyncThunk<void, { workspaceRoot: 
     for (const request of await pendingCreatorRequests()) {
       if (!current() || request.workspaceRoot !== workspaceRoot) continue;
       const claim = { sessionId: request.rpcSessionId, requestId: request.id };
-      const claimed = await creatorRequestOperation(claim, "claim");
-      if (claimed.status !== "claimed" || !claimed.creatorSessionId) continue;
+      // One refused claim (e.g. its origin was revoked meanwhile) must not hide the rest;
+      // the next pending poll observes its native settlement.
+      const claimed = await creatorRequestOperation(claim, "claim").catch(() => null);
+      if (claimed?.status !== "claimed" || !claimed.creatorSessionId) continue;
       let launchAttempted = false;
       try {
         const workspace = await scanCurrentWorkspace();
@@ -57,15 +75,16 @@ export const reconcileCreatorRequests = createAsyncThunk<void, { workspaceRoot: 
         ).unwrap();
         await creatorRequestOperation(claim, "started");
       } catch {
-        await creatorRequestOperation(claim, launchAttempted ? "uncertain" : "rejected").catch(
-          () => {},
-        );
+        const settled = await creatorRequestOperation(
+          claim,
+          launchAttempted ? "uncertain" : "rejected",
+        ).catch(() => null);
         if (current())
           dispatch(
             notificationPush({
               id: `creator-request-${request.id}`,
               type: "warning",
-              message: `Creator request ${request.id} ${launchAttempted ? "has an uncertain outcome" : "was rejected before launch"}. Inspect ${claimed.creatorSessionId} and the retained request; do not blindly retry. Check current epic/preset and app/runtime compatibility, or use New AI Session → Create task after reconciliation.`,
+              message: creatorWarning(request.id, claimed.creatorSessionId, settled),
             }),
           );
       }

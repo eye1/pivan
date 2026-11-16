@@ -11,6 +11,21 @@ pub(super) fn intent(kind: &str) -> CommandIntent {
     }
 }
 
+/// Pi `response.command` values for identity commands after alias encoding.
+pub(super) const IDENTITY_WIRE_KINDS: [&str; 4] =
+    ["new_session", "clone", "switch_session", "fork"];
+
+/// The wire kind an identity-changing command is answered under, if any.
+pub(super) fn identity_wire_kind(kind: &str) -> Option<&'static str> {
+    match kind {
+        "new_session" => Some("new_session"),
+        "clone" => Some("clone"),
+        "switch_session" | "resume_session" => Some("switch_session"),
+        "fork" | "session_branch" => Some("fork"),
+        _ => None,
+    }
+}
+
 pub(super) fn encode(original: &str, value: &Value) -> Result<String, String> {
     let kind = value.get("type").and_then(Value::as_str).unwrap_or("");
     let mut command = match kind {

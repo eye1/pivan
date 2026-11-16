@@ -13,6 +13,8 @@ receipts, naming/association, verification and optional implementation handoff.
 pivan-harness task-create-session --input /absolute/scratch/idea.json
 # Reconcile the exact submitted input/identity; do not choose a new ID after unknown:
 pivan-harness task-create-session --input /absolute/scratch/idea.json --request-id 0123456789abcdef0123456789abcdef
+# Read-only: observe that exact retained request's outcome; never submits:
+pivan-harness task-create-session --input /absolute/scratch/idea.json --request-id 0123456789abcdef0123456789abcdef --observe
 # --input - reads bounded UTF-8 JSON from stdin.
 ```
 
@@ -28,8 +30,11 @@ These failures publish no request in that invocation and never echo input excerp
 private paths, capabilities or arbitrary exception text. UTF-8 BOM is accepted.
 The helper keeps its existing JSON result shape (`status`, `requestId`, `message`):
 local diagnostics use `status: rejected` and exit 1, but are **not native launch
-rejections**. Native results pass through unchanged; rejected/unavailable exit 1,
-other returned statuses exit 0. No native request/outcome fields are added.
+rejections**. Native results pass through unchanged. `unavailable` means delegation
+was revoked by an identity change with no confirmed fresh capability and **nothing
+was published by this invocation**. `not-found` (only with `--observe`) means no
+request has that ID in this conversation's origins. rejected/unavailable/not-found
+exit 1; other returned statuses exit 0. No native request/outcome fields are added.
 
 ```json
 {
@@ -87,6 +92,38 @@ transient Redux notifications.
 - Caller close/underlying session switch invalidates future launch authority.
   Workspace replacement rejects stale delivery/follow-ups. An already admitted
   creator is not automatically closed when its advisory caller stops.
+
+### After fork, new, clone, switch or resume (T1763)
+
+Every identity-changing command revokes the conversation's creator capability
+**before** it reaches Pi. Native writes a private revocation marker, so the helper
+answers new requests with `unavailable` rather than publishing and timing out.
+When Pi confirms that the command succeeded (its own `response`, for the newest
+outstanding identity command only), native provisions a **fresh, delegation-only**
+capability for the resulting conversation and links it from the revoked origin.
+The helper follows that link, so a new request from the continuing Bash/helper
+works without restarting the session. The fresh capability carries no task Start,
+operator-message, completion, publication or implementation consent and no old
+request. Failed, cancelled-before-success, superseded, duplicate or unconfirmed
+identity changes never renew. The caller's current Stop/Pause still binds launches.
+
+Requests published before or racing the change stay in their **original** origin:
+
+| Native state when revoked                   | Result for that exact ID                                                                                                 |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| Unclaimed, or claimed without launch commit | Settled `rejected`: "no creator was launched for this request". Proven, because claim/launch need the live origin.       |
+| `launching`/`uncertain`, or no outcome yet  | Unchanged: startup unconfirmed. `unknown` is not refusal. Inspect the creator session `guided-create-task-request-<id>`. |
+| `started` (including late settlement)       | Original identity and outcome; never relaunched.                                                                         |
+
+Reconcile an old ID with `--observe` (or the same ID and unchanged input): it is
+observed only in its origin, never moved, copied or resubmitted into the fresh
+capability. Only after a conclusive `rejected` (or `not-found` in the expected
+conversation, after you have inspected AI Sessions) may you submit the idea again,
+as a deliberately **new** request. If delegation stays `unavailable`, or the app
+or runtime is older, use **New AI Session → Create task** after reconciliation,
+or upgrade the app and runtime together. A new runtime with an older app sees no
+marker and keeps the old timeout behavior.
+
 - Stale/missing/foreign notification Open targets warn without selecting a guessed
   session or creating a replacement. Publication association remains creator-only.
 - Local channel/context diagnostics are distinct from malformed caller JSON. A local

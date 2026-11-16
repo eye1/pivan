@@ -50,6 +50,9 @@ pub(crate) struct Channel {
     worker_started: bool,
     lease: retention::Lease,
     creation: creation::Requests,
+    /// Fresh post-identity-change capability: guided-creator delegation only.
+    /// It carries no Start, operator-message, completion or merge authority.
+    delegation_only: bool,
 }
 impl Drop for Channel {
     fn drop(&mut self) {
@@ -178,18 +181,6 @@ impl Channel {
         let canonical_root = root.canonicalize().map_err(|e| e.to_string())?;
         let root = canonical_root.as_path();
         let _transaction = retention::prepare(root)?;
-        let temporary = tempfile::Builder::new()
-            .prefix("session-")
-            .tempdir_in(root)
-            .map_err(|e| e.to_string())?;
-        let directory = temporary.path().to_path_buf();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            fs::set_permissions(&directory, fs::Permissions::from_mode(0o700))
-                .map_err(|e| e.to_string())?;
-        }
-        let lease = retention::Lease::create(&directory)?;
         let metadata =
             task.and_then(|path| read_metadata(&Path::new(path).join("kanban.json")).ok());
         let fresh = metadata.as_ref().is_some_and(|value| {
@@ -212,27 +203,86 @@ impl Channel {
             },
             session_path: session.map(str::to_owned),
         };
+        let mut channel = Self::open(root, context, runtime)?;
+        channel.completion_enabled = fresh;
+        Ok(Some(channel))
+    }
+
+    /// Creates one private channel directory under an already prepared store.
+    fn open(root: &Path, context: Context, runtime: &Path) -> Result<Self, String> {
+        let temporary = tempfile::Builder::new()
+            .prefix("session-")
+            .tempdir_in(root)
+            .map_err(|e| e.to_string())?;
+        let directory = temporary.path().to_path_buf();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&directory, fs::Permissions::from_mode(0o700))
+                .map_err(|e| e.to_string())?;
+        }
+        let lease = retention::Lease::create(&directory)?;
         write(&directory.join("start-context.json"), &context)?;
-        let creation = creation::Requests::provision(&directory, workspace, runtime)?;
+        let creation = creation::Requests::provision(&directory, &context.workspace_root, runtime)?;
         let directory = temporary.keep();
-        Ok(Some(Self {
+        Ok(Self {
             directory,
             context,
             messages: Vec::new(),
             attempts: BTreeMap::new(),
             invalidated: false,
-            completion_enabled: fresh,
+            completion_enabled: false,
             worker_started: false,
             lease,
             creation,
-        }))
+            delegation_only: false,
+        })
+    }
+
+    /// After native confirmation of the resulting conversation, provision a fresh
+    /// delegation-only capability. Nothing is copied: no messages, attempts,
+    /// requests, consent, run or transcript identity. Only the caller task path is
+    /// kept so its current Stop/Pause still binds creator launches.
+    pub(crate) fn renew_delegation(
+        &self,
+        workspace: &Path,
+        runtime: &Path,
+    ) -> Result<Self, String> {
+        if !self.invalidated || !self.creation.enabled() || workspace != self.context.workspace_root
+        {
+            return Err(
+                "Delegation renewal requires a revoked same-workspace creator origin".into(),
+            );
+        }
+        let root = self.directory.parent().ok_or("Missing channel store")?;
+        let _transaction = retention::prepare(root)?;
+        let context = Context {
+            schema_version: 1,
+            merge_handoff: None,
+            workspace_root: self.context.workspace_root.clone(),
+            rpc_session_id: self.context.rpc_session_id.clone(),
+            task_path: self.context.task_path.clone(),
+            run_id: None,
+            session_path: None,
+        };
+        let mut fresh = Self::open(root, context, runtime)?;
+        if !fresh.creation.enabled() {
+            return Err("Runtime no longer supports delegated creation".into());
+        }
+        fresh.delegation_only = true;
+        Ok(fresh)
+    }
+
+    /// Publish the child-visible link from this revoked origin to its fresh successor.
+    pub(crate) fn link_successor(&self, successor: &Path) -> Result<(), String> {
+        creation::revoke(&self.directory, Some(successor))
     }
 
     /// Called only by the explicit operator-input command, never generated prompts/tool output.
     /// No semantic inference: the trusted coding model cites this message in its request.
     pub(crate) fn operator_input(&mut self, message: &str) -> Result<(), String> {
         // A session switch disables this authority, not ordinary operator chat.
-        if self.invalidated {
+        if self.invalidated || self.delegation_only {
             return Ok(());
         }
         if message.trim().is_empty() {
@@ -294,7 +344,7 @@ impl Channel {
         id: Option<&str>,
         outcome: Option<&str>,
     ) -> Result<Value, String> {
-        if self.invalidated || workspace != self.context.workspace_root {
+        if self.invalidated || self.delegation_only || workspace != self.context.workspace_root {
             return if operation == "pending" {
                 Ok(json!([]))
             } else {
@@ -424,7 +474,7 @@ impl Channel {
         session: &str,
         spawn: impl FnOnce(&retention::Lease) -> Result<T, String>,
     ) -> Result<T, String> {
-        if self.invalidated {
+        if self.invalidated || self.delegation_only {
             return Err("Task-start consent invalidated".into());
         }
         let request = self.request(id)?;
@@ -450,8 +500,16 @@ impl Channel {
         self.worker_started = true;
     }
     pub(crate) fn invalidate(&mut self) {
+        if !self.invalidated && self.creation.enabled() {
+            // Best effort: a missing marker only degrades the helper to the old
+            // timeout. Native admission below still refuses this origin.
+            let _ = creation::revoke(&self.directory, None);
+        }
         self.invalidated = true;
         self.completion_enabled = false;
+    }
+    pub(crate) fn is_invalidated(&self) -> bool {
+        self.invalidated
     }
     pub(crate) fn settle(&mut self, cancelled: bool) -> Result<(), String> {
         if cancelled {

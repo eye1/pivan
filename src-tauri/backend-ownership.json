@@ -294,6 +294,7 @@
       "role": "Child/pipe/lock/channel/session identity and event adapters; Pi owns provider execution.",
       "paths": [
         "src/pi_live/commands.rs",
+        "src/pi_live/delegation.rs",
         "src/pi_live/notification.rs",
         "src/pi_live/recovery.rs",
         "src/pi_live/ownership.rs",
@@ -819,6 +820,16 @@
       "crates/pivan-domain/src/pi_history/mod.rs": {
         "owner": "domain:pi_history",
         "reason": "Serialize the shared four-value display category in the existing exact-identity companion; storage effects remain native and no execution claim is represented."
+      }
+    },
+    "src/pi_live/delegation.rs": {
+      "src/harness_runtime.rs": {
+        "owner": "outer:readiness",
+        "reason": "Resolve the same packaged runtime root used at startup to check the creator capability descriptor before delegation-only renewal."
+      },
+      "crates/pivan-domain/src/task_authority/creation.rs": {
+        "owner": "domain:task_authority",
+        "reason": "Validate the exact creator request ID before origin routing; no input policy or launch authority."
       }
     },
     "src/pi_live/recovery.rs": {
