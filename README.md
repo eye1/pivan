@@ -6,9 +6,11 @@ Leave an agent to itself and it is fast for a week. Then it forgets what the pro
 
 Pivan draws the line between the two. The model keeps everything that needs judgment: reading the code, choosing an approach, writing the change, working out why a test fails. Pivan fixes only what must happen the same way every time: the task's plan and progress, an isolated worktree, tests, CI, the pull request, the cleanup. You set the goal and accept the result.
 
-![Kanban analytics chart of completed tasks per week stacked by epic, with a line for median execution time over the last twelve weeks](docs/images/kanban-analytics.webp)
+![Left part of the Pivan window: the AI Sessions sidebar listing five running and idle agent sessions across four projects, beside the Intake, Implementation and Validation columns of the Kanban board with their task cards](docs/images/board-sessions.webp)
 
-_Pivan is built with Pivan: 1,191 tasks completed by one person in the 12 weeks to 15 November 2026._
+_Five agent sessions across four projects, next to the tasks they are working on._
+
+Pivan is built with Pivan: 1,191 tasks completed by one person in the 12 weeks to 15 November 2026.
 
 ## How it works
 
@@ -21,10 +23,6 @@ _Pivan is built with Pivan: 1,191 tasks completed by one person in the 12 weeks 
 A harness does not make a horse weaker; it lets it pull. That is the idea: keep the model's ability and give it a direction.
 
 Pivan is a Mac desktop app. Every task follows one flow, **Create → Implement → Validate → Deliver → Done**, and each stage is a column on the board. The flow is prescribed on purpose; the [product overview](docs/product-overview.md) explains each step and why.
-
-![Left part of the Pivan window: the AI Sessions sidebar listing five running and idle agent sessions across four projects, beside the Intake, Implementation and Validation columns of the Kanban board with their task cards](docs/images/board-sessions.webp)
-
-_Five agent sessions across four projects, next to the tasks they are working on._
 
 ## What you get
 
@@ -48,6 +46,8 @@ Most agent tools give you a wall of scrolling logs or nothing. Pivan lets you ch
 
 **Coding agents write code. Pivan makes them do engineering.** It does not make a model write better code. It puts every change through the same steps: a written plan, implementation guided by bundled engineering skills, tests and smoke checks, then a pull request that merges only after CI passes on that exact commit.
 
+The flow is a default, not a cage: a project can state its own exceptions in plain text, and the agents follow them.
+
 ### Cost you can see and tune
 
 Choose one model to plan a task and another to implement it. Afterwards, the Indicators tab shows where the time, context and money went: the slowest tool calls, the largest files read and the calls that failed.
@@ -60,19 +60,26 @@ _One session: what it cost, where the time went and what filled the context wind
 
 Pivan is built with Pivan, by its first user. In the 12 weeks to 15 November 2026 that one workspace completed 1,191 tasks across seven projects, 892 of them on Pivan itself, with a median execution time of 37 minutes per task.
 
+![Kanban analytics chart of completed tasks per week stacked by epic, with a line for median execution time over the last twelve weeks](docs/images/kanban-analytics.webp)
+
 These numbers are one person's usage. They show how the tool is used, not what you will get.
 
 ## What Pivan is not
 
 - **Not a cloud service.** Pivan runs on your Mac and keeps its state in your own Git repository. There is no Pivan account, server or telemetry. Your model provider and GitHub are still online services.
 - **Not a better model.** It will not stop a model from writing plausible but wrong code. It makes sure that code is planned, tested and checked by CI before it merges.
-- **Not flexible about process.** The flow is fixed today. If you want to work another way, Pivan will get in your way.
+- **Not a blank canvas.** Every task gets a plan before work starts, a checklist while it runs and a trace of what happened. That part is deliberate and stays. The steps around it are a default: each project can write its own rules, and the same structure carries work that isn't code, such as research or documents. The default flow is the recommended one.
 - **Not for every setup.** Apple Silicon Macs only. Agent sessions run on the bundled Pi runtime. Source changes are delivered through GitHub pull requests.
 - **Not for enterprises.** There are no team roles, permissions or admin features.
 
 ## Who it is for
 
-Solo engineers and very small teams who build with coding agents every day and plan to keep the project for years. It also suits people who understand good engineering process without writing the code themselves, though installing it currently needs some comfort with Terminal and GitHub.
+- **Solo engineers and small teams** who build with coding agents every day.
+- **Vibe coders who want more than vibe coding**: the same speed, with a plan, tests and a pull request behind every change.
+- **Anyone starting something new.** An MVP built this way is one you can keep building on.
+- **People who understand good engineering process** without writing the code themselves.
+
+The longer a project lives, the more Pivan pays back, but it does not need to be a long project to be worth it.
 
 ## Install
 
@@ -99,6 +106,7 @@ Pivan is built with Tauri 2, React 19, TypeScript, Redux Toolkit, Vite and Rust.
 | Need                                                          | Guide                                                          |
 | ------------------------------------------------------------- | -------------------------------------------------------------- |
 | What Pivan is, what it solves and where its limits are        | [Product overview](docs/product-overview.md)                   |
+| Guidance for changing the interface and its wording           | [UI design and copy](docs/ui-design-and-copy.md)               |
 | Install and first launch                                      | [SETUP](SETUP.md)                                              |
 | Installer internals, signing, readiness and repair            | [Installer reference](docs/installer.md)                       |
 | Whole-system diagram and responsibilities                     | [Components overview](docs/components-overview.md)             |
