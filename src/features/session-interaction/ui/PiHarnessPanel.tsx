@@ -63,6 +63,8 @@ import { openFile } from "../../editor/commands";
 import { SelectPickerModal } from "./PiSelectPickerModal";
 import { ModelPickerModal } from "./PiModelPickerModal";
 import { SessionTreeModal } from "./PiSessionTreeModal";
+import { PiForkConfirmDialog } from "./PiForkConfirmDialog";
+import { usePiForkConfirmation } from "../hooks/usePiForkConfirmation";
 import { SessionThinkingPicker } from "./SessionThinkingPicker";
 import { usePiThinkingCapabilities } from "../hooks/usePiThinkingCapabilities";
 
@@ -329,6 +331,40 @@ export function PiHarnessPanel({
       ? null
       : (s.sessions.byId[cockpitSessionId] ?? null),
   );
+  const runFork = (entryId: string) => {
+    const generation = ++resumeGeneration.current;
+    const connection = sessionState?.connectionGeneration;
+    const isCurrent = () =>
+      generation === resumeGeneration.current &&
+      dispatch(
+        (_dispatch, getState) =>
+          getState().piRpc.sessions[sessionId]?.connectionGeneration === connection,
+      );
+    void (async () => {
+      await flushSessionTiming(sessionId);
+      if (!isCurrent()) return;
+      const path = await forkAndPublishSessionHistory({
+        dispatch,
+        rpcSessionId: sessionId,
+        cockpitSessionId,
+        entryId,
+        workspaceRoot,
+        isCurrent,
+      });
+      if (path && isCurrent()) setActiveSessionPath(path);
+    })().catch((error: unknown) => {
+      if (isCurrent())
+        dispatch(sessionError({ sessionId, message: formatError(error, "fork session history") }));
+    });
+    setUserClosedTree(true);
+    setTreeEntries([]);
+  };
+  const forkConfirmation = usePiForkConfirmation({
+    ...{ rpcSessionId: sessionId, cockpitSessionId, transcript: durableSessionPath },
+    connection: sessionState?.connectionGeneration,
+    onFork: runFork,
+  });
+
   const resolveFileReference = useMemo(
     () =>
       createPiMarkdownFileReferenceResolver([
@@ -937,37 +973,15 @@ export function PiHarnessPanel({
       {showTree && (
         <SessionTreeModal
           entries={treeEntries}
-          onBranch={(entryId) => {
-            const generation = ++resumeGeneration.current;
-            const connection = sessionState?.connectionGeneration;
-            const isCurrent = () =>
-              generation === resumeGeneration.current &&
-              dispatch(
-                (_dispatch, getState) =>
-                  getState().piRpc.sessions[sessionId]?.connectionGeneration === connection,
-              );
-            void (async () => {
-              await flushSessionTiming(sessionId);
-              if (!isCurrent()) return;
-              const path = await forkAndPublishSessionHistory({
-                dispatch,
-                rpcSessionId: sessionId,
-                cockpitSessionId,
-                entryId,
-                workspaceRoot,
-                isCurrent,
-              });
-              if (path && isCurrent()) setActiveSessionPath(path);
-            })().catch((error: unknown) => {
-              if (isCurrent())
-                dispatch(
-                  sessionError({ sessionId, message: formatError(error, "fork session history") }),
-                );
-            });
-            setUserClosedTree(true);
-            setTreeEntries([]);
-          }}
-          onClose={() => setUserClosedTree(true)}
+          onBranch={forkConfirmation.request}
+          onClose={() => forkConfirmation.isPending() || setUserClosedTree(true)}
+        />
+      )}
+      {forkConfirmation.pending && (
+        <PiForkConfirmDialog
+          kind={forkConfirmation.pending.kind}
+          onCancel={forkConfirmation.cancel}
+          onConfirm={forkConfirmation.confirm}
         />
       )}
     </div>
