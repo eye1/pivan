@@ -112,9 +112,7 @@ describe("WorkspaceCiIndicator", () => {
     expect(screen.getByRole("dialog")).not.toHaveFocus();
     openIndicatorDetails(button);
     const repairDetails = document.querySelector(".status-details-text") as HTMLElement | null;
-    expect(repairDetails?.textContent).toContain(
-      "Category: actionable failure · local-check-failure",
-    );
+    expect(repairDetails?.textContent).toContain("Validation reported a failure");
 
     expect(onRequestRepairSession).not.toHaveBeenCalled();
     fireEvent.click(button);
@@ -139,7 +137,7 @@ describe("WorkspaceCiIndicator", () => {
       expect(badge).toHaveFocus();
       expect(onRequestRepairSession).not.toHaveBeenCalled();
       expect(screen.getByText("Click to open repair session.")).toBeVisible();
-      expect(screen.getByText("Technical details").closest("details")?.open).toBe(false);
+      expect(screen.queryByText("Technical details")).toBeNull();
       expect(screen.queryByRole("button", { name: "Start repair session…" })).toBeNull();
       expect(screen.getByRole("button", { name: "Copy details" })).toBeVisible();
       fireEvent.click(badge);
@@ -251,7 +249,7 @@ describe("WorkspaceCiIndicator", () => {
     expect(status).toHaveClass("workspace-ci-indicator--warning");
     openIndicatorDetails(status);
     const unavailableDetails = document.querySelector(".status-details-text") as HTMLElement | null;
-    expect(unavailableDetails?.textContent).toContain("Required local check script is missing");
+    expect(unavailableDetails?.textContent).toContain("Check could not complete");
   });
 
   it("renders mixed generated-progress and root-layout failures as a repair button after the delay", () => {
@@ -278,9 +276,8 @@ describe("WorkspaceCiIndicator", () => {
     expect(button).toHaveClass("workspace-ci-indicator--danger");
     openIndicatorDetails(button);
     const skewDetails = document.querySelector(".status-details-text") as HTMLElement | null;
-    expect(skewDetails?.textContent).toContain(
-      "Category: actionable failure · local-check-root-layout-runtime-skew",
-    );
+    expect(skewDetails?.textContent).not.toContain("/workspace/");
+    expect(skewDetails?.textContent).toContain("Validation reported a failure");
 
     fireEvent.click(button);
 
@@ -307,10 +304,8 @@ describe("WorkspaceCiIndicator", () => {
     });
     openIndicatorDetails(button);
     const diagnosticDetails = document.querySelector(".status-details-text") as HTMLElement | null;
-    expect(diagnosticDetails?.textContent).toContain(
-      "ERROR: epics/E0005-pivan/T0123/kanban.json: Expecting ',' delimiter",
-    );
-    expect(diagnosticDetails?.textContent).toContain("Diagnostic: Harness validation exited");
+    expect(diagnosticDetails?.textContent).toContain("E0005/T0123");
+    expect(diagnosticDetails?.textContent).not.toContain("epics/");
   });
 
   it("collapses technical evidence by default and copies the current exact payload in either state without repairing", async () => {
@@ -331,29 +326,12 @@ describe("WorkspaceCiIndicator", () => {
     const trigger = screen.getByRole("button", { name: /click to open repair session/i });
     openIndicatorDetails(trigger);
     expect(trigger).toHaveFocus();
-    const disclosure = screen.getByText("Technical details");
-    const details = disclosure.closest("details")!;
-    expect(details.open).toBe(false);
+    expect(screen.queryByText("Technical details")).toBeNull();
+    expect(document.body.textContent).not.toMatch(/WARN:|warnings:|long-path/);
     expect(describeWorkspaceCiIndicator(record).tooltip).not.toMatch(/WARN:|warnings:/);
-    expect(document.querySelector(".local-check-technical-text")?.textContent).not.toMatch(
-      /WARN:|warnings:/,
-    );
     expect(
       screen.getByText("E0007/T0186 — Task lock remains on a blocked task (run failed)."),
     ).toBeVisible();
-    expect(document.querySelector(".local-check-technical-text")).not.toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Copy details" }));
-    await act(async () => {});
-    expect(writeText).toHaveBeenLastCalledWith(describeWorkspaceCiIndicator(record).tooltip);
-    act(() => disclosure.focus());
-    expect(disclosure).toHaveFocus();
-    fireEvent.click(disclosure);
-    expect(details.open).toBe(true);
-    expect(document.querySelector(".local-check-technical-text")).toBeVisible();
-    fireEvent.mouseLeave(trigger);
-    fireEvent.mouseEnter(disclosure);
-    advanceWorkspaceCiDelay(2000);
-    expect(screen.getByRole("dialog")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Copy details" }));
     await act(async () => {});
     expect(writeText).toHaveBeenLastCalledWith(describeWorkspaceCiIndicator(record).tooltip);
@@ -362,19 +340,17 @@ describe("WorkspaceCiIndicator", () => {
       checkedAt: "2026-09-20T10:00:00Z",
     });
     rerender(<WorkspaceCiIndicator record={fresh} onRequestRepairSession={repair} />);
-    expect(document.querySelector(".local-check-technical-text")?.textContent).toBe(
+    expect(screen.getByRole("dialog")).toHaveTextContent(
       describeWorkspaceCiIndicator(fresh).tooltip,
     );
     fireEvent.click(screen.getByRole("button", { name: "Copied" }));
     await act(async () => {});
     expect(writeText).toHaveBeenLastCalledWith(describeWorkspaceCiIndicator(fresh).tooltip);
-    expect(writeText.mock.lastCall?.[0]).toContain("ERROR: New diagnostic");
+    expect(writeText.mock.lastCall?.[0]).toContain("cause is unavailable");
     expect(writeText.mock.lastCall?.[0]).not.toMatch(/WARN:|warnings:|T0186/);
     expect(record.error).toContain("WARN: stale Done lock T1394");
     expect(fresh.error).toContain("WARN: fresh hidden warning");
-    fireEvent.click(disclosure);
-    expect(details.open).toBe(false);
-    fireEvent.keyDown(disclosure, { key: "Escape" });
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(repair).not.toHaveBeenCalled();
     expect(mockOpenUrl).not.toHaveBeenCalled();
