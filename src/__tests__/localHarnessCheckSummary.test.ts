@@ -27,6 +27,19 @@ function record(error: string | null = diagnostic): WorkspaceCiMonitorRecord {
 }
 
 describe("local Check summary", () => {
+  it("explains the supplied running task and Done lane mismatch without exposing paths", () => {
+    const taskPath = "/synthetic/workspace/epics/E0007-trainer/T0335-long-task-slug";
+    const error = `INDEX audit passed\nwarnings: 0\nERROR: ${taskPath}/kanban.json: unsafe active task lock at ${taskPath}/.lock: owner=eye1, started=2026-11-16T08:54:14Z, status=🟡 In progress, lane=Done, substate=Complete, runState=running`;
+    const snapshot = record(error);
+    const before = structuredClone(snapshot);
+    const view = describeWorkspaceCiIndicator(snapshot);
+    expect(view.localSummary).toContain("E0007/T0335");
+    expect(view.localSummary).toMatch(/Done.*Complete.*In progress.*running/i);
+    expect(view.tooltip).toBe(view.localSummary);
+    expect(view.ariaLabel).toContain(view.localSummary);
+    expect(view.tooltip).not.toContain(taskPath);
+    expect(snapshot).toEqual(before);
+  });
   it("extracts reason and task before bounding long paths without claiming safe recovery", () => {
     const expected = "E0007/T0186 — Task lock remains on a blocked task (run failed).";
     expect(localHarnessCheckSummary(record())).toBe(expected);
@@ -37,12 +50,12 @@ describe("local Check summary", () => {
     ).toBe(expected);
   });
 
-  it("preserves the complete snapshot and metadata in the technical/copy payload", () => {
-    const view = describeWorkspaceCiIndicator(record());
-    expect(view.tooltip).toContain(diagnostic);
-    expect(view.tooltip).toContain("Check: Harness validation · completed · failure");
-    expect(view.tooltip).toContain("Category: actionable failure");
-    expect(view.tooltip).toContain("Checked: 2026-09-20T08:19:25Z");
+  it("keeps the raw snapshot separate from compact Copy", () => {
+    const source = record();
+    const view = describeWorkspaceCiIndicator(source);
+    expect(source.error).toBe(diagnostic);
+    expect(view.tooltip).toBe(view.localSummary);
+    expect(view.tooltip).not.toContain(path);
     expect(view.localSummary).not.toContain(path);
     expect(view.visible).toBe(true);
     expect(view.repairTarget).not.toBeNull();
@@ -51,9 +64,9 @@ describe("local Check summary", () => {
   it("prioritizes explicit failures over successful repair preambles and reports additional diagnostics", () => {
     const error = `✅ repaired generated progress\n${diagnostic}\nERROR: epics/E0005-pivan/T0950/checklist.md: missing status`;
     expect(localHarnessCheckSummary(record(error))).toBe(
-      "E0007/T0186 — Task lock remains on a blocked task (run failed). 1 more failing diagnostic in technical details.",
+      "E0007/T0186 — Task lock remains on a blocked task (run failed). 1 additional failing diagnostic.",
     );
-    expect(describeWorkspaceCiIndicator(record(error)).tooltip).toContain(error);
+    expect(describeWorkspaceCiIndicator(record(error)).tooltip).not.toContain(path);
   });
 
   it.each([null, "", "   "])("handles absent diagnostics (%s) honestly", (error) => {
@@ -68,9 +81,9 @@ describe("local Check summary", () => {
     "✅ INDEX audit clean",
   ])("does not invent identity or a specific reason for %s", (error) => {
     expect(localHarnessCheckSummary(record(error))).toBe(
-      "Validation reported a failure. See technical details.",
+      "Validation reported a failure; the cause is unavailable.",
     );
-    expect(describeWorkspaceCiIndicator(record(error)).tooltip).toContain(error);
+    expect(describeWorkspaceCiIndicator(record(error)).tooltip).not.toContain(error);
   });
 
   it("does not attribute ambiguous paths to one task or infer blocked state from unrelated prose", () => {
@@ -101,7 +114,7 @@ describe("local Check summary", () => {
     );
     expect(
       localHarnessCheckSummary(record(`${warning}\nHarness validation failed:\n- T1426: R10`)),
-    ).toBe("Validation reported a failure. See technical details.");
+    ).toBe("Validation reported a failure; the cause is unavailable.");
     expect(localHarnessCheckSummary(record(`${warning}\n${diagnostic}`))).toBe(
       "E0007/T0186 — Task lock remains on a blocked task (run failed).",
     );

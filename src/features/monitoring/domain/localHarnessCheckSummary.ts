@@ -1,7 +1,7 @@
 import type { WorkspaceCiMonitorRecord } from "../../../shared/monitoring";
 
 /** Display/Copy only. Classification, history and repair must keep the raw snapshot. */
-export function localHarnessCheckDisplayDiagnostic(error: string | null): string {
+function localHarnessCheckDisplayDiagnostic(error: string | null): string {
   return (error ?? "")
     .split(/\r?\n/)
     .filter((line) => !/^\s*WARN:/.test(line) && !/^\s*warnings:\s*\d+\s*$/.test(line))
@@ -23,17 +23,24 @@ export function localHarnessCheckSummary(record: WorkspaceCiMonitorRecord): stri
   const task = tasks.size === 1 ? `${[...tasks][0]} — ` : "";
   let reason =
     record.state === "unavailable"
-      ? "Check could not complete. See technical details."
-      : "Validation reported a failure. See technical details.";
+      ? "Check could not complete; the cause is unavailable."
+      : "Validation reported a failure; the cause is unavailable.";
 
   if (primary && /unsafe active task lock at /i.test(primary)) {
     const blocked = /\bstatus=(?:🔴\s*)?Blocked(?:,|$)/i.test(primary);
     const failed = /\brunState=failed(?:,|$)/.test(primary);
-    reason = blocked
-      ? `Task lock remains on a blocked task${failed ? " (run failed)" : ""}.`
-      : failed
-        ? "Task lock remains after a failed run."
-        : "Task lock is not valid for the recorded task state.";
+    const doneRunning =
+      /\bstatus=(?:🟡\s*)?In progress(?:,|$)/i.test(primary) &&
+      /\blane=Done(?:,|$)/i.test(primary) &&
+      /\bsubstate=Complete(?:,|$)/i.test(primary) &&
+      /\brunState=running(?:,|$)/i.test(primary);
+    reason = doneRunning
+      ? "State mismatch: Done/Complete, but task is In progress and run is marked running."
+      : blocked
+        ? `Task lock remains on a blocked task${failed ? " (run failed)" : ""}.`
+        : failed
+          ? "Task lock remains after a failed run."
+          : "Task lock is not valid for the recorded task state.";
   } else if (!diagnostic.trim()) {
     reason = record.error?.trim()
       ? "No non-warning diagnostic detail captured in the Check snapshot."
@@ -43,7 +50,7 @@ export function localHarnessCheckSummary(record: WorkspaceCiMonitorRecord): stri
   // Count diagnostic lines, not presumed independent incidents or tasks.
   const additional =
     failures.length > 1
-      ? ` ${failures.length - 1} more failing diagnostic${failures.length > 2 ? "s" : ""} in technical details.`
+      ? ` ${failures.length - 1} additional failing diagnostic${failures.length > 2 ? "s" : ""}.`
       : "";
   return `${task}${reason}${additional}`;
 }

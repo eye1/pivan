@@ -26,6 +26,11 @@ lifecycle, worker outcome, Stop/Pause, launch consent or checked-merge admission
 Repair builders remain bounded presentation inputs consumed by session-launch;
 remote snapshots do not invoke them.
 
+The local Check widget presents one concise, path-free failure explanation in its
+details, accessibility text and Copy. Raw snapshots and bounded repair-session
+inputs remain separate and unchanged; opening, copying or dismissing the message
+never starts repair. Unknown causes remain explicitly unavailable.
+
 The local Check scheduler starts immediately and waits three minutes between
 scheduled runs; requested reruns share its cooldown. Remote polling has its own
 native lifetime: immediate first admission, then at least 180 seconds between
