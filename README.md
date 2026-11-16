@@ -52,15 +52,15 @@ _Kanban analytics: completed tasks per week by epic, with median execution time.
 
 Most operators **do not need this source repo**.
 
-1. Download the installer PKG from [GitHub Releases](https://github.com/codexa-bh/pivan/releases/latest) and verify its published SHA-256.
-2. Run it, then select or clone a compatible workspace in startup setup.
-3. Recheck readiness and finish setup; credentials, provider authentication and model choice stay yours.
+1. Make sure [Homebrew](https://brew.sh) is installed; it is the only prerequisite.
+2. Download and install from Terminal with the four commands in [SETUP.md](SETUP.md#install).
+3. Open Pivan, choose a workspace and sign in to a model provider; credentials stay yours.
 
-[SETUP.md](SETUP.md#normal-operator-setup) owns the full steps, prerequisites, the signing caveat, install locations and repair.
+[SETUP.md](SETUP.md) has the commands. The [installer reference](docs/installer.md) owns the signing caveat, install locations and repair.
 
 ## Contribute safely
 
-An ordinary clone, the development tools and a feature branch are enough; you do not need to install Pivan or use a Pivan workspace. Start with [GUI contributor setup](SETUP.md#gui-contributor-setup), then follow the [PR path](docs/development-testing.md#propose-a-change) in [Development/testing](docs/development-testing.md). Changes go through a pull request, never a direct push to a protected branch.
+An ordinary clone, the development tools and a feature branch are enough; you do not need to install Pivan or use a Pivan workspace. Start with [GUI contributor setup](docs/development-testing.md#gui-contributor-setup), then follow the [PR path](docs/development-testing.md#propose-a-change) in [Development/testing](docs/development-testing.md). Changes go through a pull request, never a direct push to a protected branch.
 
 ## Releases
 
@@ -72,7 +72,8 @@ Checklist and Kanban contracts ship with the bundled `rh-task` skill: [checklist
 
 | Need                                                          | Guide                                                          |
 | ------------------------------------------------------------- | -------------------------------------------------------------- |
-| Install, prerequisites, contributor setup, migration cautions | [SETUP](SETUP.md)                                              |
+| Install and first launch                                      | [SETUP](SETUP.md)                                              |
+| Installer internals, signing, readiness and repair            | [Installer reference](docs/installer.md)                       |
 | Product loop, operator UI, data-trust boundary                | [Product overview](docs/product-overview.md)                   |
 | Whole-system diagram and responsibilities                     | [Components overview](docs/components-overview.md)             |
 | Source and behavior entry point                               | [Source guide](docs/pivan-overview.md)                         |

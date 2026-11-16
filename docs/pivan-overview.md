@@ -1,7 +1,7 @@
 # Pivan — Source guide
 
 Read this compact core, then the relevant sections below. Start with ordinary
-[contributor setup](../SETUP.md#gui-contributor-setup) and [development/testing](development-testing.md).
+[contributor setup](development-testing.md#gui-contributor-setup) and [development/testing](development-testing.md).
 Pivan installation, managed tasks and native sessions are optional contribution tools.
 
 ## Orientation and authority
@@ -131,4 +131,4 @@ Code changes first read codebase [Source map](agent-codebase-guide.md#source-map
 
 For memory growth or WebContent termination, start with [Memory investigation](memory-investigation.md): a short diagnostic sequence, qualified tools/limitations and the incident/fix/regression ledger. Follow its detailed runbook links only for the chosen observation.
 
-Diagnostics are conditional: [Action/perf trace](state-architecture.md#action-log-and-perf-trace), matching [Dev bridge](dev-bridge.md) recipe/[Gotchas](gotchas.md). Install/readiness/repair → [SETUP](../SETUP.md). [Removed HTTP names](integration-event-sources.md#removed-http-event-names) are historical migration reference, not runtime prereading.
+Diagnostics are conditional: [Action/perf trace](state-architecture.md#action-log-and-perf-trace), matching [Dev bridge](dev-bridge.md) recipe/[Gotchas](gotchas.md). Install → [SETUP](../SETUP.md); readiness/repair → [installer reference](installer.md). [Removed HTTP names](integration-event-sources.md#removed-http-event-names) are historical migration reference, not runtime prereading.
