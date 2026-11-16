@@ -1,7 +1,7 @@
 import type { KeyboardEvent } from "react";
 
 /** Marks the primary select control of a file row; row actions never carry it. */
-export const FILE_NAV_ROW_ATTRIBUTE = "data-file-nav-row";
+const FILE_NAV_ROW_ATTRIBUTE = "data-file-nav-row";
 export const fileNavRowProps = { [FILE_NAV_ROW_ATTRIBUTE]: "" } as const;
 
 /**
