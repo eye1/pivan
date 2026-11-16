@@ -57,9 +57,11 @@ Before marking a task Done, every agreed PR must be provider-confirmed merged an
 
 ### Ticket boundary
 
-Create or use a task before **any tracked content or state change**, however small; bookkeeping inside an existing task needs no second task. Narrow exception: genuinely operator-approved exact-path non-code workspace maintenance, including explicit publication approval, may use `pivan-harness workspace-publish` without a new task/worktree/PR (see `rh-task` → Explicit workspace maintenance). Source, scripts, configuration, workflows, policy/safety/visibility decisions, approvals/safety exceptions, releases/tags, manual deploys and production changes retain their task and safety gates. Other durable deliverables outside this maintenance exception still need a task.
+A task is for **development and risky delivery**, not for operating the workspace. Requested, bounded operations need no task while they leave maintained source unchanged: workspace administration (including installing an existing skill or package as supplied, scripts included), opening, rebuilding or restarting an app from existing sources or runbooks, and read-only inspection, debugging or RCA. A Git-tracked workspace is not by itself a task trigger. `rh-task` → Ticket boundary for operational actions owns the details.
 
-Untracked read-only or mechanical work needs no task when it adds no tracked change, risky mutation, bypass or durable evidence. Examples: rerunning validation, inspecting state, restarting via an existing runbook, mirroring an unchanged approved document.
+Create or use a task before developing or changing maintained implementation (source, scripts, configuration, workflows), substantive policy/safety/visibility decisions, approvals/safety exceptions, releases/tags, manual deploys, production changes or a separately scoped durable deliverable; bookkeeping inside an existing task needs no second task. A fix found while diagnosing stops at this boundary.
+
+A request authorizes only that bounded action. Publishing administration to `main` needs explicit publication approval and uses `pivan-harness workspace-publish` (`rh-task` → Explicit workspace maintenance).
 
 ### Harness feedback
 
