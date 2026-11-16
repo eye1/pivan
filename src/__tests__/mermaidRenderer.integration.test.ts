@@ -34,16 +34,18 @@ function decode(result: string) {
 }
 
 describe("real bundled Mermaid", () => {
-  it("renders the unchanged overview graph with SVG multiline labels", async () => {
+  it("renders the overview graph and keeps the product overview copy identical", async () => {
     const doc = readFileSync("docs/components-overview.md", "utf8");
     const source = doc.split("```mermaid\n")[1].split("```")[0];
+    const copy = readFileSync("docs/product-overview.md", "utf8");
+    expect(copy.split("```mermaid\n")[1].split("```")[0]).toBe(source);
     const svg = decode(await renderMermaid(source));
     const parsed = new DOMParser().parseFromString(svg, "image/svg+xml");
     const labels = Array.from(parsed.querySelectorAll("text"), (node) => node.textContent).join(
       "\n",
     );
-    expect(labels).toContain("Desktop UI");
-    expect(labels).toContain("Kanban, Cockpit, editor, diffs");
+    expect(labels).toContain("Pivan app");
+    expect(labels).toContain("pivan-harness CLI");
     expect(labels).toContain("External integrations");
     expect(svg).not.toMatch(/foreignObject|<script|<a\s/);
     expect(document.querySelector(".mermaid-measurement")).toBeNull();

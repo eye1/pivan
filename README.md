@@ -103,16 +103,26 @@ Pivan is built with Tauri 2, React 19, TypeScript, Redux Toolkit, Vite and Rust.
 
 ## More documentation
 
+### Using Pivan
+
+| Need                                                   | Guide                                              |
+| ------------------------------------------------------ | -------------------------------------------------- |
+| What Pivan is, what it solves and where its limits are | [Product overview](docs/product-overview.md)       |
+| How the parts fit together and what leaves your Mac    | [Components overview](docs/components-overview.md) |
+| Install and first launch                               | [SETUP](SETUP.md)                                  |
+| Installer internals, signing, readiness and repair     | [Installer reference](docs/installer.md)           |
+| What changed in each release                           | [Release notes](RELEASE_NOTES.md)                  |
+
+### Working on Pivan
+
+These are written for agent sessions and contributors: exact and dense, not introductory.
+
 | Need                                                          | Guide                                                          |
 | ------------------------------------------------------------- | -------------------------------------------------------------- |
-| What Pivan is, what it solves and where its limits are        | [Product overview](docs/product-overview.md)                   |
-| Guidance for changing the interface and its wording           | [UI design and copy](docs/ui-design-and-copy.md)               |
-| Install and first launch                                      | [SETUP](SETUP.md)                                              |
-| Installer internals, signing, readiness and repair            | [Installer reference](docs/installer.md)                       |
-| Whole-system diagram and responsibilities                     | [Components overview](docs/components-overview.md)             |
 | Source and behavior entry point                               | [Source guide](docs/pivan-overview.md)                         |
 | Code ownership and runtime map                                | [Codebase guide](docs/agent-codebase-guide.md)                 |
 | Preparation, validation, CI, diagnostics and contribution PRs | [Development/testing](docs/development-testing.md)             |
+| Guidance for changing the interface and its wording           | [UI design and copy](docs/ui-design-and-copy.md)               |
 | Redux/state boundaries, backpressure, opt-in perf tracing     | [State architecture](docs/state-architecture.md)               |
 | Pi RPC, watcher, and native-git event contracts               | [Integration event sources](docs/integration-event-sources.md) |
 | Bridge, screenshots, performance/memory diagnostics           | [Dev bridge](docs/dev-bridge.md)                               |

@@ -28,6 +28,39 @@ Pivan's aim is to keep a project about as workable at its thousandth task as at 
 
 "Harness" here means the Pivan app together with its command-line tool, `pivan-harness`, which agents call for the repeatable steps and to communicate with the app. The harness checks structure and carries out procedures. It does not judge whether the work is correct; that stays with the model, the tests and you. The [responsibility balance](components-overview.md#llmharness-responsibility-balance) describes the split in detail.
 
+This is how the parts fit together:
+
+```mermaid
+flowchart TB
+    you(["You"])
+
+    subgraph mac["Your Mac"]
+        app["Pivan app"]
+        pi["Pi agent runtime"]
+        cli["pivan-harness CLI"]
+        code[("Source worktrees")]
+        files[("Workspace files")]
+    end
+
+    subgraph ext["External integrations"]
+        model["Model provider"]
+        host["GitHub"]
+    end
+
+    you -->|"directs"| app
+    app -->|"runs sessions"| pi
+    app <-->|"requests"| cli
+    pi -->|"calls"| cli
+    cli -->|"creates and removes"| code
+    cli -->|"keeps task state"| files
+    app -->|"shows and watches"| files
+    pi <-->|"prompts and replies"| model
+    cli <-->|"push, pull requests, CI"| host
+```
+
+The picture is simplified. Two things it leaves out: the agent edits and tests the code in the source worktrees directly, and the app itself commits and pushes the workspace when automatic sync is switched on.
+The [components overview](components-overview.md) explains each part.
+
 ### Where the line is drawn
 
 The hard part is deciding how much to fix. There are two ways to get it wrong:
