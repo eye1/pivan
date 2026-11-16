@@ -4,7 +4,7 @@ After [`pivan-overview.md`](pivan-overview.md), read only the selected ownership
 
 ## Runtime and build boundary
 
-**Production operator requirements:** macOS, compatible Git (minimum 2.55.0), and an externally available `node` runtime. GitHub CLI workflows require gh 2.98.0 or newer. Pivan uses managed Homebrew-backed Git/gh with validated compatible fallback; see [`SETUP.md`](../SETUP.md) for repair and diagnostic behavior. Pivan bundles a pinned Pi CLI package for GUI RPC sessions by default, but intentionally does not bundle Node or npm. A system `pi` CLI is optional for Terminal convenience and can be selected for GUI development/testing with `PIVAN_PI_RPC_SOURCE=system`.
+**Production operator requirements:** macOS, compatible Git (minimum 2.55.0), and an externally available `node` runtime. GitHub CLI workflows require gh 2.98.0 or newer. Pivan uses managed Homebrew-backed Git/gh with validated compatible fallback; see the [installer reference](installer.md#managed-git-and-gh) for repair and diagnostic behavior. Pivan bundles a pinned Pi CLI package for GUI RPC sessions by default, but intentionally does not bundle Node or npm. A system `pi` CLI is optional for Terminal convenience and can be selected for GUI development/testing with `PIVAN_PI_RPC_SOURCE=system`.
 
 **Development requirements:** Node.js/npm for Vite/TypeScript/frontend dependencies and Rust/Cargo for the Tauri backend.
 

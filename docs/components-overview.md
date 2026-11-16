@@ -135,7 +135,7 @@ Both app and legacy CLI observation are fact-only. Confirmed merge enrolls base 
 | External Node/npm                                                                 | Node runs Pi; npm serves dependency/setup/contributor work. Installer may assist provisioning, but neither is bundled app payload                                  |
 | Project/operator prerequisites                                                    | SDKs/compilers/tools/environments and provider/Git credentials depend on project. Rust/Cargo builds Pivan, not normal installed use; credentials are not installed |
 
-Readiness verifies; installation/explicit repair provisions. Startup never silently installs/updates tools. App-bundle installation alone does not provision the operational runtime. [Setup](../SETUP.md#normal-operator-setup) and [runtime layout](pivan-harness-cli.md#canonical-package-layout) own versions, paths, repair and authentication.
+Readiness verifies; installation/explicit repair provisions. Startup never silently installs/updates tools. App-bundle installation alone does not provision the operational runtime. The [installer reference](installer.md) and [runtime layout](pivan-harness-cli.md#canonical-package-layout) own versions, paths, repair and authentication.
 
 ## Boundaries to keep visible
 
