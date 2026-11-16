@@ -1,38 +1,131 @@
 # Pivan — Product Overview
 
-Pivan is **Kanban + Cockpit for Agentic Coding** — a local-first macOS app that turns AI coding work into an observable, governable loop. This doc is the public/operator-facing product overview. For the agent quickstart and implementation map, see [`pivan-overview.md`](pivan-overview.md).
+Pivan is a desktop app for running coding agents on a project you intend to keep. This page explains what it is, which problems it is built for and where its limits are. The [README](../README.md) is the short version. For the source and implementation map, see [`pivan-overview.md`](pivan-overview.md).
 
-## What Pivan is
+## The problem
 
-Pivan is the **operator layer** for agentic coding. Agents operate in the code; the operator works above them — creating tasks, setting gates, steering execution, and approving outcomes — in one local-first window instead of stitching together terminals, tickets, diffs, and chat logs.
+Coding agents are fast at the start of a project. The trouble comes later, and it comes in a familiar order:
 
-Pivan is not an IDE (it does not help humans type code faster), not a terminal wrapper (it replaces terminal-watching with a structured cockpit), and not a generic Kanban board (cards know about live sessions, gates, handoffs, checks, traces, and code movement). It is the layer between tickets and code: where AI coding work is created, governed, parallelized, observed, reviewed, and synced.
+- **The agent loses context.** Each session starts cold, so it re-reads the code, guesses at decisions made weeks ago and repeats mistakes that were already fixed.
+- **You lose the thread.** Changes land faster than you can follow them. After a while you no longer know why the code looks the way it does.
+- **Review becomes the whole job.** You stop building and start reading logs and diffs, often without enough context to judge them.
+- **You manage agents instead of developing.** Several sessions, branches and terminals run at once, and keeping track of them is work in itself.
+- **Cost is hard to explain.** A task uses far more tokens or time than expected and nothing tells you why.
 
-Built with Tauri 2 + React 19 + Rust. The supported agent runtime is `pi --mode rpc` over JSONL; there is no embedded terminal GUI/backend.
+None of this is specific to AI. These are the reasons software has always become slower to change as it grows: missing context, undocumented decisions, weak verification and unclear ownership. An agent writes code faster than a person, so a project reaches those problems sooner.
 
-## The product loop
+Pivan's aim is to keep a project about as workable at its thousandth task as at its tenth. It accepts some overhead on every task to get there. That is a long-term trade, and it is deliberate.
 
-**Create Task → Set Gates → Agent Session → Cockpit → Review/Done.**
+## How Pivan approaches it
 
-1. **Create Task** — AI-guided questionnaires extract the right context at the right level; the resulting card becomes durable execution state.
-2. **Set Gates** — choose end-to-end autonomy or add human-in-the-loop gates: QA smoke, review, PR approval, or final operator confirmation.
-3. **Agent Session** — launch or resume work with task context, constraints, gate policy, and handoff history attached from the start.
-4. **Cockpit** — watch reasoning, tool calls, edits, checks, and file activity in real time so review and steering can start early.
-5. **Review / Done** — inspect diffs beside checklist, trace, friction, plan, smoke evidence, and PR state; approve, steer, or close with history preserved in versioned files.
+**The model thinks. The harness keeps the books. You decide.**
 
-The agent session supplies creative, adaptive problem-solving; the harness supplies stable state and operational procedures under operator authority. See the [LLM–harness responsibility balance](components-overview.md#llmharness-responsibility-balance) for ownership, handoffs and why structural validity is not proof of correctness.
+| Who             | Does what                                                                                           | Why                                                                                   |
+| --------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| **The model**   | Reads the code, chooses an approach, writes the change, picks the validation and diagnoses failures | This work is open-ended and needs judgment; scripting it would waste the model        |
+| **The harness** | Keeps task state, creates worktrees, opens pull requests, waits for CI, merges and cleans up        | This work is the same every time; a model that improvises it wastes tokens and varies |
+| **You**         | Set the goal and scope, answer the questions that need a human, and accept or reject the result     | Your time and experience are the scarce resource; they should go to decisions         |
 
-## Features
+"Harness" here means the Pivan app together with its command-line tool, `pivan-harness`, which agents call for the repeatable steps. The harness checks structure and carries out procedures. It does not judge whether the work is correct; that stays with the model, the tests and you. The [responsibility balance](components-overview.md#llmharness-responsibility-balance) describes the split in detail.
 
-- **Kanban board** — cards carry workflow state, run policy, gates, and handoff context for agent-operated work. Cards decide what runs.
-- **Guided task creation** — structured prompts/questionnaires extract missing context before work starts, reducing prompt ambiguity and assumption-driven coding.
-- **Autonomy & HITL gates** — operators choose the right level of freedom per task: end-to-end autonomy or explicit QA, review, PR approval, and final confirmation gates.
-- **Live cockpit** — agent events, file activity, diffs, and checklist/trace/friction/plan context surfaced in real time.
-- **Git + worktrees** — multi-repo state, task-scoped branches, and worktree isolation support parallel execution and review without branch collisions.
-- **Guardrails** — TypeScript, lint, formatting, frontend tests, Rust checks, coverage, and dead-code detection run as release guardrails.
-- **Traceable releases** — structured release notes and task-linked changes connect what shipped to why it changed and how it was validated.
+## The flow
+
+Every task moves through the same five stages, which are also the columns of the Kanban board.
+
+1. **Create.** You describe what you want in a sentence or a screenshot. A planning session asks about anything unclear and writes the task: a plan with scope and acceptance criteria, a checklist of phases, and a technical spec when the task changes code. The task waits in Intake until you start it.
+2. **Implement.** Starting a task opens an agent session in a separate Git worktree, so parallel tasks do not collide. The session reads the task files and the bundled engineering skills, then does the work and ticks off the checklist as it goes.
+3. **Validate.** The session checks the result against the acceptance criteria with tests and, where the risk justifies it, a smoke run of the real product with screenshots.
+4. **Deliver.** The change goes out as a pull request. It merges only after the required CI checks pass on that exact commit.
+5. **Done.** The task closes with its plan, checklist and trace kept in Git. Worktrees, scratch files and merged branches are cleaned up automatically afterwards.
+
+This flow is prescribed on purpose. It encodes practices that keep a codebase changeable: write down the intent, isolate the work, verify before delivering, and deliver through CI. It will not suit everyone, and today it cannot be reconfigured.
+
+## What it solves
+
+### A project that stays workable as it grows
+
+- **The problem:** the agent lacks context, state is scattered across chat histories, and your own picture of the project fades.
+- **What Pivan does:** each task is a folder of plain files: `plan.md`, `checklist.md`, `trace.md` and, for code changes, `tech-spec.md`. They live in a Git repository you own, called the workspace. A session resumes from these files, so work survives a closed session, a new model or a compacted context. Because the record is plain text, an agent can search years of decisions with ordinary tools such as `grep`.
+- **Where you see it:** the task details dialog, and the Plan, Tech Spec, Checklist and Trace tabs in the Cockpit.
+- **The limit:** Pivan records every decision but does not draw you a map of the codebase. The record is only as good as the plans and traces written into it.
+
+### A harness that respects your time
+
+- **The problem:** running agents turns into supervising them.
+- **What Pivan does:** sessions run in the background while you do something else. A session that needs you stops with a short handoff that states what passed, what is open and what it is asking. Tasks can be chained so the next one starts when the previous one finishes. While you work, Pivan watches CI on the branches your tasks deliver to; a failed run shows up in the toolbar with a Repair action that creates a task for it.
+- **Where you see it:** the AI Sessions sidebar shows every session with its state and progress; the Session tab shows the handoff.
+- **The limit:** running several agents in parallel is common to many tools. What Pivan adds is the bookkeeping around them, not more parallelism.
+
+### As much detail as you want, and no more
+
+- **The problem:** agent tools tend to offer either a stream of logs or a finished result with nothing in between.
+- **What Pivan does:** it lets you pick the depth for each task.
+
+  | Depth          | What you see                                                                         |
+  | -------------- | ------------------------------------------------------------------------------------ |
+  | Board          | A card with progress, session state, and pull request and CI status                  |
+  | Task details   | Brief, cost, execution time, models used, pull request and outcome                   |
+  | Cockpit        | Plan, checklist, trace, the session's edits as diffs, Git changes, smoke screenshots |
+  | Session, Debug | Every message, thinking step and tool call, with its input and result                |
+
+- **Where you see it:** the Kanban board and the Cockpit.
+- **The limit:** Pivan organises review; it does not do the review for you. Reading a diff still takes the time it takes, and the Cockpit is dense at first.
+
+### An engineering flow, not a chat
+
+- **The problem:** agents produce code that looks right and is not, announce success too early, and change more than they were asked to.
+- **What Pivan does:** it does not make the model more correct. It puts every change through the same steps regardless of which model wrote it: a written plan with scope and non-goals, bundled skills for clean code, delivery, pragmatic scope and smoke testing, validation against stated acceptance criteria, and a merge that waits for CI on the exact commit. A tool boundary guard blocks tool calls that reach into broad or private areas of your Mac, such as your whole home folder.
+- **Where you see it:** the Checklist and Smoke tabs, and the PR/CI line in the task details.
+- **The limit:** most of this is guidance the model is told to follow, not enforcement. The boundary guard checks the paths a tool call names; it is not an operating-system sandbox and does not confine a session to its task. Keeping a change inside its intended scope still depends on the plan and the model; a stricter planning step for scope is planned but not built. A task marked Done means someone judged it finished, not that it is proven correct.
+
+### Cost you can see and tune
+
+- **The problem:** token and time usage is unpredictable and hard to trace back to a cause.
+- **What Pivan does:** you choose the model and thinking level separately for planning and for implementation, per task. Each task records its planning cost, implementation cost and execution time. For any session, the Indicators tab breaks the time into model wait, model output and tool execution, shows what fills the context window, and ranks the slowest tool calls, the largest results, the largest files read and the calls that failed.
+- **Where you see it:** the task details dialog and the Cockpit Indicators tab.
+- **The limit:** this is visibility, not control. There is no budget or spending cap. The process has a cost of its own, since every task reads guidance and keeps its books.
+
+## A tour of the app
+
+- **Sidebar.** Four tabs: Epics (your projects and their tasks), Files, Diff and AI Sessions. Files browses the workspace, the source repositories and task worktrees, and the bundled skills.
+- **Kanban board.** Five columns: Intake, Implementation, Validation, Delivery and Done. Cards show progress and session state. Filters narrow the board by project, column, age and owner, and an analytics view charts completed tasks and median execution time by day or week.
+- **Create task.** Type or paste a rough idea, optionally pick a task type (friction scan, test coverage, refactoring, documentation, CI optimisation, or a template of your own), choose the planning model, and answer the questions that follow.
+- **Cockpit.** One task and its session, in twelve tabs: Session, Indicators, Plan, Tech Spec, Checklist, Trace, Friction, Smoke, Diff, Git, Debug and Details.
+- **Friction.** When a session hits avoidable process trouble it notes it in the task's friction file. You can turn a note into a proposed improvement task with one click; nothing is created without your approval.
+- **Settings.** Default model and thinking level, automatic Git sync of the workspace, cleanup periods and an optional Claude Code subscription provider. The tool boundary guard is switched per session in the Cockpit.
+
+## Where your data lives
+
+- **On your Mac.** Pivan is a desktop app. Task state is Markdown and JSON in a Git repository you own. There is no database and no Pivan account or server.
+- **No telemetry.** Pivan does not report usage to anyone.
+- **Readable without Pivan.** If the app is closed or uninstalled, the work is still there as plain files that you can read, diff and repair by hand.
+- **Two things are still online.** The model provider you sign in to receives the context each session sends. Git operations talk to the remotes you configure, and pull requests and CI use GitHub.
+
+The [components overview](components-overview.md) has the full diagram and the network boundaries.
+
+## What Pivan is not
+
+- **Not an IDE or a terminal.** It does not help you type code, and it has no embedded terminal.
+- **Not a cloud service.** Nothing is hosted by Pivan.
+- **Not a better model.** It cannot stop a model from being wrong; it can make sure the result is checked.
+- **Not flexible about process.** The flow is fixed today.
+- **Not for every setup.** Apple Silicon Macs only. Agent sessions run on the bundled Pi runtime. Source changes are delivered through GitHub pull requests.
+- **Not for enterprises.** There are no team roles, permissions or admin features.
+
+## Who it is for
+
+- **Solo engineers and very small teams** who build with coding agents daily and expect to maintain the project for years.
+- **People who know good engineering process but do not write the code themselves.** The flow suits them, but installation and daily use currently assume some comfort with Terminal, Git and GitHub.
+
+## Evidence so far
+
+Pivan is built with Pivan, by its first user. In the 12 weeks to 15 November 2026 that one workspace completed 1,191 tasks across seven projects, 892 of them on Pivan itself, with a median execution time of 37 minutes per task. Execution time runs from start to finish of a task and includes pauses and waits for review.
+
+That is one person's usage on their own projects. It shows that the flow holds up under sustained daily use on a repository of more than 2,300 commits. It does not show what another person or team would get.
 
 ## UI design and copy
+
+_This section is for people changing Pivan's interface. Planning and smoke guidance link here._
 
 Make the UI self-explanatory through naming, hierarchy, grouping, sensible defaults
 and understandable interactions. Fix confusing representation or interaction before
@@ -74,29 +167,10 @@ Inspect actual rendered changed and adjacent surfaces for clarity, clutter, text
 length, duplication and usability—not just string presence or successful rendering.
 [Smoke evidence](dev-bridge.md#smoke-evidence-contract) owns proof and its limits.
 
-## Operator UI flow — select a task and choose autonomy/HITL
-
-1. **Pick a task** — browse the task tree or open the **Kanban board** and select a card. The card detail shows the task's checklist, plan, trace, branch, PR, and gate/safety summary.
-2. **Start work** — from the card, start a task run. The start dialog collects the run contract: autonomy level, selected HITL gates, forbidden actions, evidence requirements, and terminalization rules.
-3. **Choose autonomy** — select end-to-end autonomous execution, or require one or more human gates:
-   - **QA manual smoke** — pause for operator-run smoke before close.
-   - **Review/PR approval** — pause for PR review/approval before merge.
-   - Final operator confirmation before the task is marked Done.
-4. **Launch the agent** — the dispatcher opens a Pi RPC session with task context, constraints, gate policy, and handoff history attached. Watch it fill in the live cockpit.
-5. **Steer and close** — monitor the cockpit, intervene at gates, review diffs beside checklist/trace/friction/plan, and close the task with evidence preserved in versioned files.
-
-## Data-trust boundary
-
-Pivan is local-first:
-
-- **No database** — task state lives in human-readable, versioned files under your workspace, not a black-box database.
-- **Local-first** — agent logs, workspace context, and repo working copies have local storage owners. Configured model requests may send context to providers; Git/gh workflows communicate with configured remotes.
-- **No Pivan-hosted task cloud or telemetry** — durable task state does not require a Pivan cloud service. Workspace Git sync can push eligible operational state when enabled; source changes follow the task/repo PR policy.
-- **Inspectable by default** — if the app is closed, the work remains readable in plain files. Operators can inspect, diff, repair, and audit state directly.
-
 ## Where to go next
 
-- Install and contribute: [`README.md`](../README.md).
-- Whole-system diagram, component responsibilities, and network boundaries: [`components-overview.md`](components-overview.md).
-- Agent quickstart and read-on-demand map: [`pivan-overview.md`](pivan-overview.md).
+- Install: [`SETUP.md`](../SETUP.md).
+- Short introduction and contributing: [`README.md`](../README.md).
+- Whole-system diagram, component responsibilities and network boundaries: [`components-overview.md`](components-overview.md).
+- Source and implementation map: [`pivan-overview.md`](pivan-overview.md).
 - Release-note workflow: [`release-notes.md`](release-notes.md).
