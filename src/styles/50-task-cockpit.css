@@ -2235,3 +2235,9 @@ button.task-inline-link {
   max-height: 100%;
   object-fit: contain;
 }
+
+.task-cockpit-turn-file-main:focus-visible,
+.task-cockpit-comparison-row .diff-file-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}

@@ -151,6 +151,42 @@ function BadgeLifetimeHarness({ visible }: { visible: boolean }) {
 }
 
 describe("task comparison acquisition and presentation", () => {
+  it("ArrowUp/ArrowDown selects adjacent rows by scope identity and previews them", async () => {
+    mount();
+    await waitFor(() =>
+      expect(screen.getAllByRole("button", { name: /^same\.txt ·/ })).toHaveLength(3),
+    );
+    const rows = screen.getAllByRole("button", { name: /^same\.txt ·/ });
+    expect(rows.map((row) => row.getAttribute("aria-label"))).toEqual([
+      "same.txt · HEAD → Index",
+      "same.txt · Index → Disk",
+      "same.txt · Merge-base → HEAD",
+    ]);
+    rows[0].focus();
+    fireEvent.keyDown(rows[0], { key: "ArrowDown" });
+    await waitFor(() => expect(rows[1].getAttribute("aria-pressed")).toBe("true"));
+    expect(document.activeElement).toBe(rows[1]);
+    fireEvent.keyDown(rows[1], { key: "ArrowDown" });
+    await waitFor(() => expect(rows[2].getAttribute("aria-pressed")).toBe("true"));
+    expect(rows[1].getAttribute("aria-pressed")).toBe("false");
+    await waitFor(() => expect(screen.getByTestId("comparison-content")).toBeTruthy());
+    fireEvent.keyDown(rows[2], { key: "ArrowDown" });
+    expect(rows[2].getAttribute("aria-pressed")).toBe("true");
+    fireEvent.keyDown(rows[2], { key: "ArrowUp" });
+    await waitFor(() => expect(rows[1].getAttribute("aria-pressed")).toBe("true"));
+  });
+
+  it("arrow navigation skips collapsed repositories and Reveal actions", async () => {
+    const { reveal } = mount();
+    const rows = await screen.findAllByRole("button", { name: /^same\.txt ·/ });
+    const revealButton = screen.getAllByRole("button", { name: /^Reveal same\.txt/ })[0];
+    fireEvent.keyDown(revealButton, { key: "ArrowDown" });
+    expect(rows[1].getAttribute("aria-pressed")).not.toBe("true");
+    expect(reveal).not.toHaveBeenCalled();
+    fireEvent.click(document.querySelector<HTMLElement>(".diff-repo-toggle")!);
+    expect(screen.queryAllByRole("button", { name: /^same\.txt ·/ })).toHaveLength(0);
+  });
+
   it("projects connected partial and retained observations into the rail while metadata stays live", async () => {
     vi.mocked(observeGitComparison).mockResolvedValue(
       observation({ target: null, branchEntries: [], branchError: "Provider unavailable" }),
