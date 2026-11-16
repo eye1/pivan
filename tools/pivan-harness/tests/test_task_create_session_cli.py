@@ -30,9 +30,9 @@ def channel(tmp_path, monkeypatch):
 @pytest.fixture
 def main(tmp_path, monkeypatch, capsys):
     request = creator.request
-    monkeypatch.setattr(creator, "request", lambda value, request_id: request(value, request_id, wait=0))
+    monkeypatch.setattr(creator, "request", lambda value, request_id, **options: request(value, request_id, **options, wait=0))
 
-    def invoke(raw=None, *, source="file", request_id=REQUEST_ID):
+    def invoke(raw=None, *, source="file", request_id=REQUEST_ID, extra=()):
         if raw is None:
             raw = json.dumps(VALUE).encode()
         if source == "stdin":
@@ -43,7 +43,7 @@ def main(tmp_path, monkeypatch, capsys):
             Path(path).write_bytes(raw)
         else:
             path = str(source)
-        monkeypatch.setattr(sys, "argv", [str(MODULE), "--input", path, "--request-id", request_id])
+        monkeypatch.setattr(sys, "argv", [str(MODULE), "--input", path, "--request-id", request_id, *extra])
         code = creator.main()
         captured = capsys.readouterr()
         assert captured.err == ""
@@ -329,3 +329,14 @@ def test_public_cli_dispatch_malformed_and_valid_escaped_input(source, channel, 
         else:
             assert json.loads((channel / f"create-request-{REQUEST_ID}.json").read_text())["input"] == VALUE
     assert not (channel / "nope").exists()
+
+
+def test_observe_and_revoked_diagnostics_are_secret_safe_and_never_publish(channel, main):
+    code, result = main(extra=("--observe",))
+    assert code == 1 and result["status"] == "not-found"
+    assert not list(channel.glob("create-request-*"))
+    (channel / "create-revoked.json").write_text('{"taskCreateSession":1,"revoked":true}')
+    code, result = main()
+    assert code == 1 and result["status"] == "unavailable"
+    assert "New AI Session" in result["message"]
+    assert not list(channel.glob("create-request-*"))

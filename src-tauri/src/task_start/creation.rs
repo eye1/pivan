@@ -7,6 +7,19 @@ use pivan_domain::task_authority::creation::{valid_id, Request, CAPACITY, RECORD
 use serde_json::{json, Value};
 use std::{collections::BTreeMap, fs, path::Path};
 
+const REVOKED: &str = "create-revoked.json";
+const REVOKED_MESSAGE: &str = "Creator origin revoked by a conversation identity change (fork/new/switch) before any claim; no creator was launched for this request. Request retained; do not resubmit this ID from another conversation.";
+
+/// Child-visible revocation marker. The optional successor is a fresh native
+/// delegation-only channel for the resulting conversation, never a revived origin.
+pub(super) fn revoke(directory: &Path, successor: Option<&Path>) -> Result<(), String> {
+    let mut marker = json!({"taskCreateSession":1,"revoked":true});
+    if let Some(successor) = successor {
+        marker["successor"] = json!(successor);
+    }
+    write(&directory.join(REVOKED), &marker)
+}
+
 #[derive(Default)]
 pub(super) struct Requests {
     enabled: bool,
@@ -45,6 +58,23 @@ fn observe_epic(workspace: &Path, epic: &str) -> Result<(), String> {
 /// in-flight bytes stay protected; this never grants replay or launch authority.
 pub(super) fn retained_record(file: &Path, workspace: &Path) -> Option<Result<(), String>> {
     let name = file.file_name()?.to_str()?;
+    if name == REVOKED {
+        let marker = read(file).ok();
+        let valid = marker.as_ref().is_some_and(|marker| {
+            marker["taskCreateSession"] == 1
+                && marker["revoked"] == true
+                && marker.as_object().is_some_and(|object| match object.len() {
+                    2 => true,
+                    3 => marker["successor"].is_string(),
+                    _ => false,
+                })
+        });
+        return Some(if valid {
+            Ok(())
+        } else {
+            Err("Unknown creator revocation".into())
+        });
+    }
     if name == "create-context.json" {
         return Some(
             if read(file).ok() == Some(json!({"taskCreateSession":1,"workspaceRoot":workspace})) {
@@ -103,6 +133,9 @@ impl Requests {
             ..Self::default()
         })
     }
+    pub(super) fn enabled(&self) -> bool {
+        self.enabled
+    }
     pub(super) fn safe_to_close(&self) -> bool {
         self.attempts
             .values()
@@ -110,9 +143,18 @@ impl Requests {
     }
 }
 impl Channel {
-    fn creator_live(&self, workspace: &Path) -> Result<(), String> {
-        if !self.creation.enabled || self.invalidated || self.context.workspace_root != workspace {
+    /// Read/settlement scope: retained attempts stay observable after revocation
+    /// without granting the revoked origin any new launch admission.
+    fn creator_observable(&self, workspace: &Path) -> Result<(), String> {
+        if !self.creation.enabled || self.context.workspace_root != workspace {
             return Err("Creator caller/workspace is no longer live; inspect retained session, never relaunch automatically".into());
+        }
+        Ok(())
+    }
+    fn creator_live(&self, workspace: &Path) -> Result<(), String> {
+        self.creator_observable(workspace)?;
+        if self.invalidated {
+            return Err("Creator origin revoked by a conversation identity change; no creator launched. Inspect the retained request; fresh delegation uses the resulting conversation's new capability.".into());
         }
         if let Some(task) = self.context.task_path.as_deref() {
             super::check_worker_controls(task)?;
@@ -138,6 +180,8 @@ impl Channel {
     fn creator_save(&mut self, request: Request, status: &str) -> Result<Value, String> {
         let message = match status {
             "started" => "Creator prompt dispatched; no ticket publication is implied. Open the background session to attend.",
+            // Only reachable on a revoked origin through native-proven pre-launch paths.
+            "rejected" if self.invalidated => REVOKED_MESSAGE,
             "rejected" => "Creation rejected before launch; check input, current epic/preset and caller/workspace.",
             _ => "Inspect this exact creator session/request; never blindly launch another creator.",
         };
@@ -160,6 +204,13 @@ impl Channel {
         Ok(result)
     }
     pub(crate) fn creator_pending(&mut self, workspace: &Path) -> Result<Value, String> {
+        if self.creator_observable(workspace).is_err() {
+            return Ok(json!([]));
+        }
+        if self.invalidated {
+            self.settle_revoked(workspace)?;
+            return Ok(json!([]));
+        }
         if self.creator_live(workspace).is_err() {
             return Ok(json!([]));
         }
@@ -209,13 +260,73 @@ impl Channel {
         }
         Ok(json!(pending))
     }
+    /// Invalidation is permanent and `claim`/`launch_creator` require liveness under
+    /// this same channel mutex. Unclaimed requests and claimed-but-never-launching
+    /// attempts are therefore proven not launched. Launching/uncertain/terminal
+    /// evidence is preserved unchanged.
+    fn settle_revoked(&mut self, workspace: &Path) -> Result<(), String> {
+        let claimed: Vec<_> = self
+            .creation
+            .attempts
+            .iter()
+            .filter(|(_, (_, result))| result["status"] == "claimed")
+            .map(|(_, (request, _))| request.clone())
+            .collect();
+        for request in claimed {
+            self.creator_save(request, "rejected")?;
+        }
+        let mut entries = Vec::new();
+        for entry in fs::read_dir(&self.directory)
+            .map_err(|e| e.to_string())?
+            .take(1024)
+        {
+            entries.push(entry.map_err(|e| e.to_string())?.path());
+        }
+        for path in entries {
+            let name = path.file_name().and_then(|v| v.to_str()).unwrap_or("");
+            let Some(id) = name
+                .strip_prefix("create-request-")
+                .and_then(|v| v.strip_suffix(".json"))
+                .filter(|id| valid_id(id))
+            else {
+                continue;
+            };
+            if self.creation.attempts.contains_key(id)
+                || self
+                    .directory
+                    .join(format!("create-outcome-{id}.json"))
+                    .exists()
+            {
+                continue;
+            }
+            match self.creator_request(id, workspace) {
+                Ok(request) if self.creation.attempts.len() < CAPACITY => {
+                    self.creator_save(request, "rejected")?;
+                }
+                Ok(_) => break,
+                Err(_) => write(
+                    &self.directory.join(format!("create-outcome-{id}.json")),
+                    &json!({
+                        "requestId": id,
+                        "status": "rejected",
+                        "message": REVOKED_MESSAGE,
+                    }),
+                )?,
+            }
+        }
+        Ok(())
+    }
     pub(crate) fn creator_operation(
         &mut self,
         workspace: &Path,
         id: &str,
         operation: &str,
     ) -> Result<Value, String> {
-        self.creator_live(workspace)?;
+        if operation == "claim" {
+            self.creator_live(workspace)?;
+        } else {
+            self.creator_observable(workspace)?;
+        }
         let request = self.creator_request(id, workspace)?;
         if let Some((original, result)) = self.creation.attempts.get(id) {
             if original != &request {
@@ -267,7 +378,21 @@ impl Channel {
         session: &str,
         spawn: impl FnOnce() -> Result<T, String>,
     ) -> Result<T, String> {
-        self.creator_live(workspace)?;
+        if let Err(error) = self.creator_live(workspace) {
+            // A revoked origin proves this claim never reached launching.
+            if self.invalidated
+                && self.creator_observable(workspace).is_ok()
+                && self
+                    .creation
+                    .attempts
+                    .get(id)
+                    .is_some_and(|(_, result)| result["status"] == "claimed")
+            {
+                let request = self.creation.attempts[id].0.clone();
+                self.creator_save(request, "rejected")?;
+            }
+            return Err(error);
+        }
         let request = self.creator_request(id, workspace)?;
         let (original, result) = self
             .creation

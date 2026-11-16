@@ -1521,9 +1521,17 @@ After:
 ```text
 transport::StartAuthority → task_start::StartClaim
 transport → pi_rpc_ops::{PiRpcStartup, RpcGlobalState}
-task_start_ops → RpcGlobalState::{start_channel, start_channels}
+task_start_ops → RpcGlobalState::{start_channel, start_channels, creator_channel, creator_channels}
 pi_rpc_ops → task_start::{StartClaim, Channel} → application::task_authority::start
+pi_rpc_ops::delegation → task_start::Channel::{renew_delegation, link_successor}
 ```
+
+Creator delegation renewal (T1763) lives in `pi_live/delegation.rs`. Each handle
+records the identity commands it has written. The stdout loop correlates Pi's
+success response for the newest one. Renewal then provisions a delegation-only
+channel outside the registry lock and installs it only while that generation and
+that channel are still current. Revoked origins stay in the handle, bounded to 16,
+for exact-request observation.
 
 `StartAuthority` is the unchanged outer command envelope; `StartClaim` belongs to
 the existing native authority owner. Neither grants permission. The single native

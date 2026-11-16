@@ -94,10 +94,11 @@ beforeEach(() => {
   vi.clearAllMocks();
   piRpcStartSessionMock.mockResolvedValue(42);
   pendingCreatorMock.mockResolvedValue([]);
-  creatorOperationMock.mockResolvedValue({
-    status: "claimed",
+  // Mirrors native: claim yields claimed; settlements echo their native terminal status.
+  creatorOperationMock.mockImplementation(async (_claim, operation) => ({
+    status: operation === "claim" ? "claimed" : operation,
     creatorSessionId: "guided-create-task-request-abc",
-  });
+  }));
   vi.mocked(scanCurrentWorkspace).mockResolvedValue(workspace);
   vi.mocked(listEpicTaskTemplates).mockResolvedValue({ templates: [], diagnostics: [] });
   closeSessionMock.mockResolvedValue(undefined);
@@ -300,7 +301,7 @@ describe("startGuidedCreateTaskSession", () => {
     expect(store.getState().uiPrefs.notifications).toContainEqual({
       id: `creator-request-${delegatedRequest.id}`,
       type: "warning",
-      message: expect.stringContaining("was rejected before launch"),
+      message: expect.stringContaining("was not launched (rejected before launch)"),
     });
     expect(store.getState().uiPrefs.notifications[0].message).toContain(
       "guided-create-task-request-abc and the retained request; do not blindly retry",
@@ -345,6 +346,50 @@ describe("startGuidedCreateTaskSession", () => {
     expect(store.getState().uiPrefs.notifications[0].message).toContain(
       "guided-create-task-request-abc and the retained request; do not blindly retry",
     );
+  });
+  it("isolates a refused claim and words warnings from the native settlement", async () => {
+    const store = createTestStore();
+    store.dispatch(workspaceLoaded(workspace));
+    const revoked = { ...delegatedRequest, id: "c".repeat(32) };
+    pendingCreatorMock.mockResolvedValue([revoked, delegatedRequest]);
+    creatorOperationMock.mockImplementation(async ({ requestId }, operation) => {
+      if (requestId === revoked.id) throw new Error("Creator origin revoked");
+      return { status: operation === "claim" ? "claimed" : operation, creatorSessionId: "s" };
+    });
+    await store.dispatch(reconcileCreatorRequests({ workspaceRoot: workspace.root })).unwrap();
+    expect(piRpcStartSessionMock).toHaveBeenCalledOnce();
+    expect(creatorOperationMock).toHaveBeenLastCalledWith(
+      { sessionId: "caller", requestId: delegatedRequest.id },
+      "started",
+    );
+    expect(store.getState().uiPrefs.notifications).toEqual([]);
+
+    // A launch failure whose native settlement is the revoked-origin rejection says so.
+    const revokedMessage =
+      "Creator origin revoked by a conversation identity change (fork/new/switch) before any claim; no creator was launched for this request.";
+    pendingCreatorMock.mockResolvedValue([delegatedRequest]);
+    vi.mocked(scanCurrentWorkspace).mockRejectedValueOnce(new Error("private /path detail"));
+    creatorOperationMock.mockImplementation(async (_claim, operation) =>
+      operation === "claim"
+        ? { status: "claimed", creatorSessionId: "s" }
+        : { status: "rejected", creatorSessionId: "s", message: revokedMessage },
+    );
+    await store.dispatch(reconcileCreatorRequests({ workspaceRoot: workspace.root })).unwrap();
+    const [warning] = store.getState().uiPrefs.notifications;
+    expect(warning.message).toContain("was not launched (rejected before launch)");
+    expect(warning.message).toContain("no creator was launched for this request");
+    expect(warning.message).not.toContain("/path");
+
+    // An unrecordable settlement is not reported as a rejection.
+    creatorOperationMock.mockImplementation(async (_claim, operation) => {
+      if (operation === "claim") return { status: "claimed", creatorSessionId: "s" };
+      throw new Error("settlement unavailable");
+    });
+    piRpcSendInputMock.mockRejectedValueOnce(new Error("uncertain send"));
+    await store.dispatch(reconcileCreatorRequests({ workspaceRoot: workspace.root })).unwrap();
+    expect(store.getState().uiPrefs.notifications).toEqual([
+      expect.objectContaining({ message: expect.stringContaining("has an unrecorded outcome") }),
+    ]);
   });
   it("keeps delegated preference warnings visible without adding a readiness notice", async () => {
     const store = createTestStore();

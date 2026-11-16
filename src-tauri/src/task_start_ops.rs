@@ -7,20 +7,22 @@ use tauri::State;
 pub(crate) async fn task_create_session_pending(
     state: State<'_, RpcGlobalState>,
 ) -> Result<Value, String> {
-    let channels = state.start_channels()?;
+    let channels = state.creator_channels()?;
     tauri::async_runtime::spawn_blocking(move || {
         let workspace = crate::workspace_ops::current_workspace_root()?;
         let mut pending = Vec::new();
-        for (_, channel) in channels {
-            pending.extend(
-                channel
-                    .lock()
-                    .map_err(|e| e.to_string())?
-                    .creator_pending(&workspace)?
-                    .as_array()
-                    .cloned()
-                    .unwrap_or_default(),
-            );
+        for (session, channel) in channels {
+            // One unreadable origin must not hide every other caller's pending work.
+            let result = channel
+                .lock()
+                .map_err(|e| e.to_string())
+                .and_then(|mut channel| channel.creator_pending(&workspace));
+            match result {
+                Ok(value) => pending.extend(value.as_array().cloned().unwrap_or_default()),
+                Err(error) => {
+                    eprintln!("[creator delegation] {session}: pending unavailable: {error}")
+                }
+            }
         }
         Ok(json!(pending))
     })
@@ -35,7 +37,7 @@ pub(crate) async fn task_create_session_operation(
     operation: String,
     state: State<'_, RpcGlobalState>,
 ) -> Result<Value, String> {
-    let channel = state.start_channel(&session_id)?;
+    let channel = state.creator_channel(&session_id, &request_id)?;
     tauri::async_runtime::spawn_blocking(move || {
         channel
             .lock()

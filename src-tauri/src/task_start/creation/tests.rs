@@ -179,6 +179,175 @@ fn changed_payload_foreign_workspace_and_invalidated_caller_cannot_launch() {
         .as_array()
         .unwrap()
         .is_empty());
+    // The claimed attempt never reached launching; revocation proves no creator.
+    let outcome = read(&channel.directory.join(format!("create-outcome-{id}.json"))).unwrap();
+    assert_eq!(outcome["status"], "rejected");
+    assert!(outcome["message"]
+        .as_str()
+        .unwrap()
+        .contains("no creator was launched"));
+}
+
+#[test]
+fn revoked_origin_settles_unclaimed_and_claimed_but_preserves_launch_uncertainty() {
+    let (_root, mut channel, workspace) = fixture();
+    let [unclaimed, claimed, launching] = ["1", "2", "3"].map(|c| c.repeat(32));
+    for id in [&unclaimed, &claimed, &launching] {
+        submit(&channel, id);
+    }
+    channel
+        .creator_operation(&workspace, &claimed, "claim")
+        .unwrap();
+    channel
+        .creator_operation(&workspace, &launching, "claim")
+        .unwrap();
+    let session = format!("guided-create-task-request-{launching}");
+    assert!(channel
+        .launch_creator::<()>(&workspace, &launching, &session, || Err("lost ack".into()))
+        .is_err());
+    channel.invalidate();
+    let marker = read(&channel.directory.join("create-revoked.json")).unwrap();
+    assert_eq!(marker, json!({"taskCreateSession":1,"revoked":true}));
+    // A late producer publication after revocation is also settled, never launched.
+    let late = "4".repeat(32);
+    submit(&channel, &late);
+    assert_eq!(channel.creator_pending(&workspace).unwrap(), json!([]));
+    let status = |id: &str| {
+        read(&channel.directory.join(format!("create-outcome-{id}.json"))).unwrap()["status"]
+            .clone()
+    };
+    assert_eq!(status(&unclaimed), "rejected");
+    assert_eq!(status(&claimed), "rejected");
+    assert_eq!(status(&late), "rejected");
+    assert_eq!(status(&launching), "launching");
+    assert!(channel
+        .creator_operation(&workspace, &late, "claim")
+        .is_err());
+    assert!(channel
+        .creator_operation(&workspace, &"5".repeat(32), "claim")
+        .is_err());
+    // Settlement of the pre-revocation launch remains observable and truthful.
+    assert_eq!(
+        channel
+            .creator_operation(&workspace, &launching, "started")
+            .unwrap()["status"],
+        "started"
+    );
+    assert_eq!(
+        channel
+            .creator_operation(&workspace, &claimed, "claim")
+            .unwrap_err(),
+        "Creator origin revoked by a conversation identity change; no creator launched. Inspect the retained request; fresh delegation uses the resulting conversation's new capability."
+    );
+    assert!(channel.creation.safe_to_close());
+}
+
+#[test]
+fn fresh_delegation_is_creator_only_and_never_inherits_origin_records() {
+    let (root, mut channel, workspace) = fixture();
+    let runtime = root.path().join("runtime");
+    let caller = workspace.join("epics/E0005-test/T0001-caller");
+    fs::create_dir_all(&caller).unwrap();
+    channel.context.task_path = Some(caller.to_string_lossy().into_owned());
+    channel.context.run_id = Some("run".into());
+    write(
+        &channel.directory.join("start-context.json"),
+        &channel.context,
+    )
+    .unwrap();
+    channel.completion_enabled = true;
+    channel.operator_input("start T0001").unwrap();
+    assert!(
+        channel.renew_delegation(&workspace, &runtime).is_err(),
+        "a live origin is never renewed"
+    );
+    let old = "6".repeat(32);
+    submit(&channel, &old);
+    channel.invalidate();
+    assert!(channel
+        .renew_delegation(&workspace.join("foreign"), &runtime)
+        .is_err());
+    let mut fresh = channel.renew_delegation(&workspace, &runtime).unwrap();
+    channel.link_successor(&fresh.directory).unwrap();
+    assert_eq!(
+        read(&channel.directory.join("create-revoked.json")).unwrap()["successor"],
+        json!(fresh.directory)
+    );
+    assert_ne!(fresh.directory, channel.directory);
+    assert_eq!(fresh.directory.parent(), channel.directory.parent());
+    assert!(fresh.messages.is_empty() && fresh.attempts.is_empty());
+    assert!(!fresh.completion_enabled && fresh.context.run_id.is_none());
+    assert_eq!(fresh.context.task_path, channel.context.task_path);
+    assert!(!fresh.directory.join("operator-message.json").exists());
+    assert!(!fresh
+        .directory
+        .join(format!("create-request-{old}.json"))
+        .exists());
+    // Independent Start/consent authority stays unavailable in the fresh channel.
+    fresh.operator_input("new consent?").unwrap();
+    assert!(fresh.messages.is_empty());
+    assert_eq!(
+        fresh.operation(&workspace, "pending", None, None).unwrap(),
+        json!([])
+    );
+    assert!(fresh
+        .operation(&workspace, "claim", Some(&"7".repeat(32)), None)
+        .is_err());
+    assert!(fresh
+        .launch::<()>("7".repeat(32).as_str(), "t", "r", "s", |_| panic!("start"))
+        .is_err());
+    // Delegation works exactly once in the fresh origin; the old ID is not there.
+    let new = "8".repeat(32);
+    submit(&fresh, &new);
+    let pending = fresh.creator_pending(&workspace).unwrap();
+    assert_eq!(pending.as_array().unwrap().len(), 1);
+    assert_eq!(pending[0]["id"], json!(new));
+    assert!(fresh.creator_operation(&workspace, &old, "claim").is_err());
+    let claimed = fresh.creator_operation(&workspace, &new, "claim").unwrap();
+    let launches = AtomicUsize::new(0);
+    fresh
+        .launch_creator(
+            &workspace,
+            &new,
+            claimed["creatorSessionId"].as_str().unwrap(),
+            || {
+                launches.fetch_add(1, Ordering::SeqCst);
+                Ok(())
+            },
+        )
+        .unwrap();
+    assert!(fresh
+        .launch_creator::<()>(
+            &workspace,
+            &new,
+            claimed["creatorSessionId"].as_str().unwrap(),
+            || panic!("second creator")
+        )
+        .is_err());
+    assert_eq!(launches.load(Ordering::SeqCst), 1);
+    // The caller's current Stop/Pause still binds the fresh capability.
+    write(
+        &caller.join("kanban.json"),
+        &json!({"scheduler":{"pauseRequested":true}}),
+    )
+    .unwrap();
+    let paused = "9".repeat(32);
+    submit(&fresh, &paused);
+    assert!(fresh
+        .creator_operation(&workspace, &paused, "claim")
+        .is_err());
+    // Original request remains settled in its own origin, not moved.
+    channel.creator_pending(&workspace).unwrap();
+    assert_eq!(
+        read(&channel.directory.join(format!("create-outcome-{old}.json"))).unwrap()["status"],
+        "rejected"
+    );
+    let directory = channel.directory.clone();
+    drop(channel);
+    assert!(
+        directory.join("retired.json").is_file(),
+        "revocation marker keeps settled origins retirable"
+    );
 }
 #[test]
 fn partial_spawn_is_retained_as_launching_without_automatic_reconciliation_retry() {

@@ -93,3 +93,72 @@ def test_capacity_and_uncorrelated_outcomes_never_imply_startup(channel):
     (channel / f"create-outcome-{existing}.json").write_text('{"requestId":"foreign","status":"started"}')
     with pytest.raises(ValueError, match="Uncorrelated"):
         creator.request({"epicId": "E0005", "idea": "idea"}, existing, wait=0)
+
+
+def _origin(parent, name, *, revoked=None):
+    origin = parent / name
+    origin.mkdir()
+    (origin / "create-context.json").write_text('{"taskCreateSession":1}')
+    if revoked is not None:
+        (origin / "create-revoked.json").write_text(json.dumps({"taskCreateSession": 1, "revoked": True, **revoked}))
+    return origin.resolve()
+
+
+def test_revoked_origin_without_fresh_capability_publishes_nothing(tmp_path, monkeypatch):
+    old = _origin(tmp_path, "session-old", revoked={})
+    monkeypatch.setenv("PIVAN_TASK_START_CHANNEL", str(old))
+    result = creator.request({"epicId": "E0005", "idea": "idea"}, "1" * 32, wait=0)
+    assert result["status"] == "unavailable" and "Nothing was published" in result["message"]
+    assert not list(old.glob("create-request-*"))
+
+
+def test_fresh_capability_receives_new_requests_while_old_ids_stay_in_their_origin(tmp_path, monkeypatch):
+    fresh = _origin(tmp_path, "session-fresh")
+    old = _origin(tmp_path, "session-old", revoked={"successor": str(fresh)})
+    monkeypatch.setenv("PIVAN_TASK_START_CHANNEL", str(old))
+    value = {"epicId": "E0005", "idea": "idea"}
+    original = "2" * 32
+    (old / f"create-request-{original}.json").write_text(json.dumps({"version": 1, "id": original, "input": value}))
+    # Same ID after renewal: observed in its original origin, never republished in the fresh one.
+    assert creator.request(value, original, wait=0)["status"] == "unknown"
+    assert not (fresh / f"create-request-{original}.json").exists()
+    with pytest.raises(ValueError, match="conflicts"):
+        creator.request({**value, "idea": "changed"}, original, wait=0)
+    (old / f"create-outcome-{original}.json").write_text(json.dumps({"requestId": original, "status": "rejected", "message": "native"}))
+    assert creator.request(value, original, wait=0, observe=True)["message"] == "native"
+    # A new request lands only in the fresh delegation-only capability.
+    assert creator.request(value, "3" * 32, wait=0)["status"] == "unknown"
+    assert (fresh / ("create-request-" + "3" * 32 + ".json")).exists()
+    assert not (old / ("create-request-" + "3" * 32 + ".json")).exists()
+
+
+def test_observe_never_submits_and_rejects_changed_input(channel):
+    value = {"epicId": "E0005", "idea": "idea"}
+    assert creator.request(value, "4" * 32, wait=0, observe=True)["status"] == "not-found"
+    assert not list(channel.glob("create-request-*"))
+    creator.request(value, "4" * 32, wait=0)
+    with pytest.raises(ValueError, match="differs"):
+        creator.request({**value, "idea": "other"}, "4" * 32, wait=0, observe=True)
+
+
+@pytest.mark.parametrize("successor", ["relative", "/elsewhere/session-x", "self", "loop"])
+def test_invalid_successor_links_fail_closed_without_publication(tmp_path, monkeypatch, successor):
+    old = _origin(tmp_path, "session-old")
+    other = _origin(tmp_path, "session-other")
+    link = {"self": str(old), "loop": str(other), "relative": "session-x"}.get(successor, successor)
+    (old / "create-revoked.json").write_text(json.dumps({"taskCreateSession": 1, "revoked": True, "successor": link}))
+    (other / "create-revoked.json").write_text(json.dumps({"taskCreateSession": 1, "revoked": True, "successor": str(old)}))
+    monkeypatch.setenv("PIVAN_TASK_START_CHANNEL", str(old))
+    with pytest.raises(ValueError, match="link"):
+        creator.request({"epicId": "E0005", "idea": "idea"}, "5" * 32, wait=0)
+    assert not list(tmp_path.glob("*/create-request-*"))
+
+
+def test_unsettled_request_in_revoked_origin_stays_unknown_not_rejected(tmp_path, monkeypatch):
+    old = _origin(tmp_path, "session-old")
+    monkeypatch.setenv("PIVAN_TASK_START_CHANNEL", str(old))
+    value = {"epicId": "E0005", "idea": "idea"}
+    creator.request(value, "6" * 32, wait=0)
+    (old / "create-revoked.json").write_text('{"taskCreateSession":1,"revoked":true}')
+    result = creator.request(value, "6" * 32, wait=0)
+    assert result["status"] == "unknown" and "not refused" in result["message"]
