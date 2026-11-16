@@ -36,7 +36,7 @@ Object.assign(process.env, {
 });
 const modules = join(repo, "src-tauri/bundled-pi-cli/node_modules");
 const sdkRoot = join(modules, "@earendil-works/pi-coding-agent");
-assert.equal(JSON.parse(readFileSync(join(sdkRoot, "package.json"))).version, "1.5.0");
+assert.equal(JSON.parse(readFileSync(join(sdkRoot, "package.json"))).version, "1.5.2");
 const sdk = await import(pathToFileURL(join(sdkRoot, "dist/index.js")));
 const { ExtensionRunner } = await import(
   pathToFileURL(join(sdkRoot, "dist/core/extensions/runner.js"))

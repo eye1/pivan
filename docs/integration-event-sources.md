@@ -160,9 +160,9 @@ verify safe context without rewriting the original JSONL. Capture and inspect
 the app screenshot.
 This is protocol-fixture evidence, not a reconstruction of an unavailable incident log.
 
-### Pi 1.5.0 RPC conformance matrix
+### Pi RPC conformance matrix (current bundle)
 
-Pivan's default bundled Pi runtime is `@earendil-works/pi-coding-agent` 1.5.0. GUI RPC sessions execute that bundle with an external Node.js runtime; Node `>=22.19.0` is enforced by readiness/runtime diagnostics before a bundled session starts.
+Pivan's default bundled Pi runtime is `@earendil-works/pi-coding-agent` 1.5.2 (T1776; the matrix below was established on 1.5.0 and re-verified offline on 1.5.2). GUI RPC sessions execute that bundle with an external Node.js runtime; Node `>=22.19.0` is enforced by readiness/runtime diagnostics before a bundled session starts.
 
 | Pi RPC event family                                                         | Pivan behavior                                                                                                                                                                                                                                                                                                                                                                                                               |
 | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -220,7 +220,23 @@ and same-native recovery smoke; persisted entry timestamps reflect actual fixtur
 No timing totals are injected by the fixture. Inspect current captures and stop only the
 owned supervisor. Fixture duration is not a live-provider measurement.
 
-### Pi 1.5.0 upgrade dispositions (T1438)
+### Pi 1.5.2 upgrade dispositions (T1776)
+
+The exact published 1.5.2 package, its 1.5.1/1.5.2 changelog and the offline
+reproduction below are the target evidence. Entry, Node >=22.19.0 engine and the
+external-Node RPC host model are unchanged. The nested lock moves the Pi package
+family to 1.5.2 and replaces the Mermaid renderer dependency (`grok-mermaid` ->
+`lovely-mermaid`, Apache-2.0); parser and Claude Code pins are unchanged.
+
+| Target change                                                           | Consumer / disposition                                                                                                                                                                                          |
+| ----------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cacheWarming` now defaults to `"idle"` (30-minute between-run warming) | The guard's `cache_warming_decision` veto is independent of the default: only an explicit saved `streaming`/`idle` choice permits warming. The exact-package regression covers both modes. No settings rewrite. |
+| `GrepOperations.readFile` no longer used for context lines              | No Pivan consumer; the guard checks tool inputs, not grep operations.                                                                                                                                           |
+| RPC idle `ctx.shutdown()`, shutdown cleanup and token-refresh fixes     | Additive robustness; Pivan's settlement/abort handling is unchanged and covered by the offline RPC probes. RPC `reload` remains rejected by Pivan before reaching Pi.                                           |
+| Anthropic message threads, provider default models, OAuth version fix   | Provider-side behavior; saved provider/model preferences are not rewritten. Not proven by offline probes.                                                                                                       |
+| Missing-cwd interactive `Continue`/`Fork`/`Cancel` choice (1.5.2)       | Interactive TUI only; GUI RPC sessions do not use that prompt.                                                                                                                                                  |
+
+### Pi 1.5.0 upgrade dispositions (T1438, historical evidence)
 
 The exact published 1.5.0 package (registry stable on 2026-11-02), its changelog,
 RPC/session/resource documentation and executable probes are the target evidence.

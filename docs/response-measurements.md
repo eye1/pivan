@@ -24,7 +24,7 @@ versus zero semantics change. Numeric updates do not announce help on every tick
   parsing, tokenization, tool-preview accumulation or frontend batching. All records
   already available in one underlying read share that receipt; a fragmented record
   uses its final bytes' receipt. Local work between buffered lines is not delivery time.
-  The selected Pi 1.5.0 runtime
+  The selected Pi runtime (verified on 1.5.0)
   emits `turn_start` before request preparation; this is the observation start.
   Assistant `message_start` may occur only when provider streaming starts and is
   used for correlation, **not** to discard first-output wait.
