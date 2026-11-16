@@ -69,7 +69,7 @@ These numbers are one person's usage. They show how the tool is used, not what y
 - **Not a cloud service.** Pivan runs on your Mac and keeps its state in your own Git repository. There is no Pivan account, server or telemetry. Your model provider and GitHub are still online services.
 - **Not a better model.** It will not stop a model from writing plausible but wrong code. It makes sure that code is planned, tested and checked by CI before it merges.
 - **Not a blank canvas.** Every task gets a plan before work starts, a checklist while it runs and a trace of what happened. That part is deliberate and stays. The steps around it are a default: each project can write its own rules, and the same structure carries work that isn't code, such as research or documents. The default flow is the recommended one.
-- **Not for every setup.** Apple Silicon Macs only. Agent sessions run on the bundled Pi runtime. Source changes are delivered through GitHub pull requests.
+- **Not for every setup.** Apple Silicon Macs only. Agent sessions run on the bundled Pi runtime. GitHub pull requests are the default and preferred way to deliver, but they are not enforced: a project can stay in local Git.
 - **Not for enterprises.** There are no team roles, permissions or admin features.
 
 ## Who it is for
@@ -105,13 +105,15 @@ Pivan is built with Tauri 2, React 19, TypeScript, Redux Toolkit, Vite and Rust.
 
 ### Using Pivan
 
-| Need                                                   | Guide                                              |
-| ------------------------------------------------------ | -------------------------------------------------- |
-| What Pivan is, what it solves and where its limits are | [Product overview](docs/product-overview.md)       |
-| How the parts fit together and what leaves your Mac    | [Components overview](docs/components-overview.md) |
-| Install and first launch                               | [SETUP](SETUP.md)                                  |
-| Installer internals, signing, readiness and repair     | [Installer reference](docs/installer.md)           |
-| What changed in each release                           | [Release notes](RELEASE_NOTES.md)                  |
+| Need                                                               | Guide                                              |
+| ------------------------------------------------------------------ | -------------------------------------------------- |
+| What Pivan is, what it solves and where its limits are             | [Product overview](docs/product-overview.md)       |
+| From first launch to your first finished task, then day-to-day use | [User guide](docs/user-guide.md)                   |
+| What each screen does                                              | [Features](docs/features.md)                       |
+| How the parts fit together and what leaves your Mac                | [Components overview](docs/components-overview.md) |
+| Install and first launch                                           | [SETUP](SETUP.md)                                  |
+| Installer internals, signing, readiness and repair                 | [Installer reference](docs/installer.md)           |
+| What changed in each release                                       | [Release notes](RELEASE_NOTES.md)                  |
 
 ### Working on Pivan
 

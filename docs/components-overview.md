@@ -51,7 +51,7 @@ The picture is simplified. Two things it leaves out: the agent edits and tests t
 - **To GitHub:** what you push, and the pull requests and CI that follow. The workspace repository is pushed only if you turn automatic sync on, or push it yourself.
 - **Nothing else.** Pivan has no account, no server and no telemetry.
 
-Local does not mean offline: a session needs its model provider, and delivery needs GitHub.
+Local does not mean offline: a session needs its model provider. Delivering through GitHub pull requests is the default and preferred flow, but it is not enforced: a project can stay in local Git.
 
 ## Reference for agents and contributors
 

@@ -1,0 +1,211 @@
+# Pivan features
+
+What each part of the app does, screen by screen. For a walkthrough from install to your first finished task, read the [user guide](user-guide.md) first.
+
+## New AI Session
+
+Opened with ⌘⇧N or from the toolbar. It starts one of four kinds of session.
+
+| Mode                    | What it starts                                                         |
+| ----------------------- | ---------------------------------------------------------------------- |
+| Create task             | An agent that clarifies your idea and writes a task, or a new epic     |
+| Epic assistant          | A long-lived assistant that knows one existing epic                    |
+| Resume existing session | A past session, with its history and its last model and thinking level |
+| Plain session           | An agent with nothing attached                                         |
+
+New sessions can take a model and a thinking-level override. Left unset, they use the defaults in App Settings.
+
+### Create task
+
+![The New AI Session dialog in Create task mode](images/create-task-dialog.webp)
+
+- **Epic.** An existing epic, or **New epic — clarify with AI**.
+- **Task type.** **General task (no template)**, or one of five built-in types that start from a prepared brief:
+
+  | Type                                 | What it looks for                                        |
+  | ------------------------------------ | -------------------------------------------------------- |
+  | Friction scan                        | Task ideas from trouble recorded in recent sessions      |
+  | Increase test coverage               | Tests worth adding where coverage is thin                |
+  | Improve code abstraction/refactoring | Bounded refactors that do not change behavior            |
+  | Improve documentation                | Small documentation fixes and drift from recent changes  |
+  | Optimize CI                          | One evidence-led change to make CI faster or more stable |
+
+  An epic can add its own types as Markdown files in its `task-templates` folder. See [epic task templates](epic-task-templates.md).
+
+- **Rough idea.** Free text. It is optional when you pick one of an epic's own types.
+- **Screenshots.** Paste up to eight images (PNG, JPEG, GIF or WebP, 50 MiB each) into the same box. They are kept locally with the task's temporary files and are not uploaded to GitHub.
+- **Planning session overrides.** Model and thinking level for the session that plans the task.
+- **Implementation autostart overrides.** Model and thinking level for the session that builds it, used when autostart is on.
+- **Autostart implementation.** Starts the task as soon as it has been written, without a stop in Intake. The choice is remembered.
+
+The session asks its questions before it creates anything.
+
+## Kanban board
+
+![The Kanban board with the AI Sessions sidebar](images/board-sessions.webp)
+
+Five columns, in order:
+
+| Column         | Holds                                                                         |
+| -------------- | ----------------------------------------------------------------------------- |
+| Intake         | Tasks that are written and not yet started                                    |
+| Implementation | Tasks being built                                                             |
+| Validation     | Tasks being checked against what was agreed                                   |
+| Delivery       | Tasks getting their result to where it belongs, such as a merged pull request |
+| Done           | Tasks that are accepted, closed or cancelled                                  |
+
+**Cards** show the task, its checklist progress and the state of its session. A card can carry a badge: **Blocked**, **Needs operator**, **CI failed**, **QA failed**, **Done · PR open**, or a lock when a session holds the task. Each card has **Details**, and **Start task** or **Resume task** depending on its state.
+
+**Start task** opens a confirmation dialog before anything runs. It offers a model and thinking-level override for this run, optional points where the run stops and waits for you (none is ticked by default), and **Stay in Kanban** to remain on the board.
+
+![The Start task dialog](images/start-task-dialog.webp)
+
+**Filters** narrow the board by epic, column, assignee and task age. The age filter applies to finished tasks and defaults to the last seven days, so the Done column does not grow without limit.
+
+**Task details** opens from a card's **Details**. It shows the task brief, status and checklist progress, planning cost, implementation cost and execution time, buttons that open the task's files, and the pull request with its review and CI state. Further down it lists the Pivan version and models that planned and built the task, the last outcome, and the task's worktree.
+
+![Task details for a finished task: status, cost, execution time, task files and the pull request](images/task-details.webp)
+
+**Velocity** opens a chart of completed tasks by day or week, split by epic, with the median execution time.
+
+![Completed tasks per week and median execution time](images/kanban-analytics.webp)
+
+## Cockpit
+
+![The Pivan window: AI Sessions in the sidebar, a session in the Cockpit](images/app-window.webp)
+
+One session and, when it has one, its task. The tabs:
+
+| Tab        | Shows                                                                        |
+| ---------- | ---------------------------------------------------------------------------- |
+| Session    | The conversation: what the agent said and did, and where you answer          |
+| Indicators | Cost, time and context for the session                                       |
+| Plan       | The approach agreed for the task                                             |
+| Tech Spec  | The technical specification, when the task has one                           |
+| Checklist  | The task's steps and which are ticked                                        |
+| Trace      | A dated record of what was done and decided                                  |
+| Friction   | Avoidable trouble the session ran into                                       |
+| Smoke      | Screenshots captured while checking the running result                       |
+| Diff       | What the session edited: in the worktree, in scratch files and in task files |
+| Git        | How the task's branch compares with its base, file by file                   |
+| Debug      | Every model message and tool call with its input and result, for diagnosis   |
+| Details    | The same task details as on the board                                        |
+
+A session without a task, such as an epic assistant, shows only Session, Indicators, Diff and Debug. Tech Spec appears only when the task has one.
+
+The header above the tabs shows the epic, the task, whether it is active, its column on the board and its checklist progress. Tabs carry counts where they help: ticked checklist items, friction entries, smoke screenshots and edited files.
+
+### Session
+
+The feed shows each message and each tool call. Tool calls open to show their input and result; file edits open as a diff.
+
+The input box:
+
+| Key or action   | Effect                                                    |
+| --------------- | --------------------------------------------------------- |
+| Enter           | Send                                                      |
+| Shift+Enter     | New line                                                  |
+| Escape          | Stop the running turn                                     |
+| Ctrl+C          | Stop the running turn, or clear the box when nothing runs |
+| Up / Down arrow | Recall earlier messages                                   |
+| Paste an image  | Attach it to the message                                  |
+
+Typing `/` offers commands:
+
+| Command             | Effect                                               |
+| ------------------- | ---------------------------------------------------- |
+| `/model`            | Choose another model for this session                |
+| `/compact`          | Summarise the conversation so far to free up context |
+| `/new`              | Start a fresh conversation in this session           |
+| `/fork`             | Branch the conversation from an earlier point        |
+| `/resume`           | Switch to a past session                             |
+| `/name <name>`      | Rename the session                                   |
+| `/login`, `/logout` | Sign in to or out of a model provider                |
+| `/settings`         | Open App Settings                                    |
+
+The bar under the box shows the session's state, model, thinking level, how full the context is, the number of turns, cost and elapsed time. Click the model or the thinking level to change it.
+
+When the agent asks structured questions, they appear as a form in the feed. Each question has options, often with one marked as recommended, and an **Other** field for your own answer. **Additional comments** is optional. **Send answers to Pi** is available once every question is answered.
+
+![Three questions from a planning session, each with options and a free-text answer](images/session-questions.webp)
+
+![A session's closing summary in the Cockpit](images/session-handoff.webp)
+
+### Indicators
+
+![The Indicators tab of a session](images/indicators-summary.webp)
+
+- **Totals.** Cost, calls, cache hit rate, average time to first response, output, compactions and how many times you replied.
+- **Timing breakdown.** Time waiting for the model, time the model was streaming, time tools were running and time waiting for you.
+- **Context composition.** What is filling the model's context.
+- **Largest and slowest.** The longest tool calls, the largest tool results, failed tool calls, the largest files read and the guidance files loaded.
+
+Each of these lists has an **Analyze** action that starts a session to explain the numbers and suggest what to change.
+
+### Diff
+
+![The Cockpit Diff tab: the files a session edited, and one edit shown as a diff](images/cockpit-diff.webp)
+
+Everything the session edited, as it edited it. This is the session's own record, so it is available before anything is committed.
+
+- **Worktree, Scratch, Task.** Edits to the code, to temporary files and to the task's own files are listed separately.
+- **Session files.** Each file with its number of edits and the lines touched. The two buttons on a file are **Reveal file** and **Open diff in a tab**.
+- **Edit history.** A file edited several times shows each edit in order, so you can step through how it got to its current state.
+
+The **Git** tab answers a different question: how the task's branch differs from its base as a whole.
+
+### Friction
+
+When a session meets avoidable process trouble, it records it in the task's friction file. Each entry has a **Propose ticket** action that drafts an improvement task. Nothing is created until you approve it.
+
+### Tool boundary guard
+
+A checkbox at the right of the Cockpit header, set per session and on when a session starts. When it is on, the session's tools are refused access to broad or private locations on your Mac, such as your whole home folder, Mail or Photos, which would otherwise trigger macOS privacy prompts. It limits the session's file tools; it is not an operating-system sandbox. Turn it off for a session that has a real reason to read outside the workspace and repositories.
+
+## Sidebar
+
+- **Epics** (⌘1). Epics grouped as Ongoing, Initiatives and Completed initiatives, each with its tasks.
+- **Files** (⌘2). The workspace, source repositories, task worktrees, retained artifacts and the files bundled with Pivan. Search by filename. Right-click for new files and folders, copying a path, opening in another app or on GitHub, and removing a worktree. A footer estimates storage use.
+- **Diff** (⌘3). Uncommitted changes in every repository, file by file.
+- **AI Sessions** (⌘4). Every open session, grouped by epic, with its state and its task's progress. Click one to open it in the Cockpit; the cross closes it.
+
+## Editor
+
+Files open in tabs. Changes are saved automatically shortly after you stop typing. Markdown has a preview, with find (⌘F). ⌘E opens recent files. Files bundled with Pivan, such as its skills, open read-only.
+
+Pivan has no embedded terminal and no debugger.
+
+## Toolbar indicators
+
+- **Remote CI.** The state of CI on your protected branches. A failed run offers **Repair**, which creates and starts a task to fix it in the epic you choose.
+- **Local checks.** The result of a periodic check of the workspace's own files. When it needs attention, clicking it opens a session to diagnose it.
+- **Memory.** Optional; the app's memory use.
+
+## Scheduler
+
+A read-only list of the app's recurring background jobs and when each last ran. The ones that matter to you:
+
+- validating workspace state;
+- automatic workspace Git sync, when it is on;
+- watching remote CI;
+- cleaning up worktrees, scratch files and merged branches after tasks close.
+
+## App Settings
+
+![App Settings: display, workspace and workspace Git sections](images/app-settings.webp)
+
+| Section                      | Settings                                                                                                                                                                                         |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Display                      | Show the memory indicator                                                                                                                                                                        |
+| Workspace                    | The selected workspace, with **Reset workspace** to forget it and choose another. Reset restarts Pivan and ends open sessions; no files are deleted. Also shows where task worktrees are created |
+| Workspace Git                | **Automatic workspace Git sync**: commit, pull and push workspace state automatically. Off on a fresh install                                                                                    |
+| Scheduled cleanup expiration | How many hours to keep task worktrees, scratch files, evidence and remote feature branches after a task closes. Cleanup runs hourly and the periods apply to every workspace                     |
+| Claude Code                  | Run sessions on a Claude subscription. Off by default. See [Claude Code subscription](claude-code-subscription.md)                                                                               |
+| AI sessions                  | Default model and default thinking level                                                                                                                                                         |
+| Pi configuration             | Settings of the agent runtime. Changes apply to new sessions                                                                                                                                     |
+
+## Skills
+
+Sessions do not rely on the model's habits alone. Pivan ships written guidance, called skills, which a session reads when the work calls for it: how to run a task, how to write shell commands safely, clean code, delivery, pragmatic engineering and smoke testing. They are readable under **Files → Built-ins**.
+
+A workspace can add its own skills and its own rules. They are plain Markdown, and the next session reads them.
