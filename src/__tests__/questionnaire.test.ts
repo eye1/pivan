@@ -229,6 +229,32 @@ describe("questionnaire helpers", () => {
     );
   });
 
+  it("preserves exact text and distinct values across questions and comments", () => {
+    const question = tracePayload.questions[0];
+    const payload = parseQuestionnairePayload({
+      questions: ["custom", "equal", "distinct", "case", "space", "customDistinct", "missing"].map(
+        (id) => ({ ...question, id, label: id }),
+      ),
+    })!;
+    const text = "Long **text** [literal] → café\nsecond line";
+    expect(
+      formatQuestionnaireAnswers(
+        payload,
+        [
+          { id: "custom", label: text, value: text, wasCustom: true },
+          { id: "equal", label: "Minimal", value: "Minimal", wasCustom: false },
+          { id: "distinct", label: "Minimal implementation", value: "minimal", wasCustom: false },
+          { id: "case", label: "Case", value: "case", wasCustom: false },
+          { id: "space", label: "Space", value: "Space ", wasCustom: false },
+          { id: "customDistinct", label: "Written", value: "written", wasCustom: true },
+        ],
+        `  ${text}  `,
+      ),
+    ).toBe(
+      `Questionnaire answers:\n- custom (custom): user wrote: ${text}\n- equal (equal): user selected: Minimal\n- distinct (distinct): user selected: Minimal implementation [minimal]\n- case (case): user selected: Case [case]\n- space (space): user selected: Space [Space ]\n- customDistinct (customDistinct): user wrote: Written [written]\n- missing (missing): unanswered\n\nAdditional comments:\n${text}`,
+    );
+  });
+
   it("formats answers as a normal Pi message", () => {
     const payload = parseQuestionnairePayload(tracePayload)!;
     expect(

@@ -696,7 +696,7 @@ describe("PiSessionPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Send answers to Pi" }));
     expect(mockPiRpcSendInput).toHaveBeenLastCalledWith(
       sessionId,
-      "Questionnaire answers:\n- Scope (scope): user selected: Minimal [Minimal]\n\nAdditional comments:\nKeep the contract\nNo backend changes",
+      "Questionnaire answers:\n- Scope (scope): user selected: Minimal\n\nAdditional comments:\nKeep the contract\nNo backend changes",
       [{ tempPath: "/tmp/clip.png", mimeType: "image/png" }],
       true,
       store.getState().piRpc.sessions[sessionId].pendingInputId,

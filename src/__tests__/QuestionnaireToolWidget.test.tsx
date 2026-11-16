@@ -126,7 +126,7 @@ describe("QuestionnaireToolWidget", () => {
       expect(onSubmitAnswers).toHaveBeenCalledExactlyOnceWith(
         answer === "choice"
           ? "Questionnaire answers:\n- Scope (scope): user selected: Yes — analytics only [analytics_only]"
-          : "Questionnaire answers:\n- Scope (scope): user wrote: Keep safeguards unchanged [Keep safeguards unchanged]",
+          : "Questionnaire answers:\n- Scope (scope): user wrote: Keep safeguards unchanged",
       );
       expect(screen.getByRole("button", { name: "Answers sent" })).toBeDisabled();
     },
@@ -203,8 +203,25 @@ describe("QuestionnaireToolWidget", () => {
 
     expect(onSubmitAnswers).toHaveBeenCalledWith(
       expect.stringContaining(
-        "Shortcuts (shortcut_scope): user wrote: Document only shortcuts from source code comments [Document only shortcuts from source code comments]",
+        "Shortcuts (shortcut_scope): user wrote: Document only shortcuts from source code comments",
       ),
+    );
+  });
+
+  it("submits identical string options without a redundant value", () => {
+    const onSubmitAnswers = vi.fn();
+    render(
+      <QuestionnaireToolWidget
+        input={{
+          questions: [{ id: "scope", label: "Scope", prompt: "Choose", options: ["Minimal"] }],
+        }}
+        onSubmitAnswers={onSubmitAnswers}
+      />,
+    );
+    fireEvent.click(screen.getByLabelText("Minimal"));
+    fireEvent.click(screen.getByRole("button", { name: "Send answers to Pi" }));
+    expect(onSubmitAnswers).toHaveBeenCalledExactlyOnceWith(
+      "Questionnaire answers:\n- Scope (scope): user selected: Minimal",
     );
   });
 

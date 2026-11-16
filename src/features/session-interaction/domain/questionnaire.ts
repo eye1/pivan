@@ -265,7 +265,8 @@ export function formatQuestionnaireAnswers(
     const answer = answerById.get(question.id);
     if (!answer) return `- ${question.label} (${question.id}): unanswered`;
     const prefix = answer.wasCustom ? "user wrote" : "user selected";
-    return `- ${question.label} (${question.id}): ${prefix}: ${answer.label} [${answer.value}]`;
+    const valueSuffix = answer.label === answer.value ? "" : ` [${answer.value}]`;
+    return `- ${question.label} (${question.id}): ${prefix}: ${answer.label}${valueSuffix}`;
   });
   const comment = generalComment.trim();
   const commentSection = comment ? `\n\nAdditional comments:\n${comment}` : "";
