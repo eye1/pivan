@@ -1,49 +1,63 @@
 # Pivan — System Components
 
-Pivan combines app automation, Pi agent execution and shared operational helpers over versioned files. App and agent share tools, not initiation/authority: **caller → supported contract → explicit effects**. Pi is the local runtime; the model provider is a separate endpoint. Start with the [product overview](product-overview.md) for the operator experience.
+Pivan is a desktop app, an agent runtime and a command-line tool working over plain files on your Mac. This page shows how they fit together. The first part is for anyone; the [second part](#reference-for-agents-and-contributors) is the detailed contract for agents and contributors. Start with the [product overview](product-overview.md) for what Pivan is for.
 
 ## Component map
 
 ```mermaid
 flowchart TB
-    subgraph local["Operator machine"]
-        subgraph desktop["Application automation - Pivan desktop"]
-            ui["Desktop UI<br/>Kanban, Cockpit, editor, diffs"]
-            state["Orchestration and state<br/>Redux, thunks, listeners"]
-            native["Rust backend<br/>Tauri commands and events"]
-            ui <-->|"user actions / derived views"| state
-            state <-->|"typed invoke / Tauri events"| native
-        end
-        subgraph agent["Agent execution"]
-            pi["Pi agent runtime<br/>model loop and tools"]
-        end
-        subgraph shared["Shared operational capabilities"]
-            cli["Installed pivan-harness CLI<br/>Python / Bash helpers"]
-        end
-        workspace[("Workspace files<br/>policy, epics, task state")]
-        source[("Source Git repositories<br/>primary clones and task worktrees")]
+    you(["You"])
 
-        native <-->|"JSONL stdin / stdout"| pi
-        native -->|"app-initiated helper calls"| cli
-        pi -->|"agent-initiated CLI calls"| cli
-        pi -->|"tools, tests, Git / gh"| source
-        cli -->|"validate / update task state"| workspace
-        cli -->|"worktree and PR helpers"| source
-        native <-->|"file I/O / watcher refresh"| workspace
-        native <-.->|"Git metadata / explicit refresh"| source
+    subgraph mac["Your Mac"]
+        app["Pivan app"]
+        pi["Pi agent runtime"]
+        cli["pivan-harness CLI"]
+        code[("Source worktrees")]
+        files[("Workspace files")]
     end
 
-    subgraph external["External integrations - when configured"]
-        model["Model providers"]
-        host["Git hosting, PRs and hosted CI"]
+    subgraph ext["External integrations"]
+        model["Model provider"]
+        host["GitHub"]
     end
-    pi <-->|"model requests / responses"| model
-    native <-->|"native workspace Git sync"| host
-    source <-->|"source Git / gh delivery"| host
-    cli -->|"CI / delegated merge"| host
+
+    you -->|"directs"| app
+    app -->|"runs sessions"| pi
+    app <-->|"requests"| cli
+    pi -->|"calls"| cli
+    cli -->|"creates and removes"| code
+    cli -->|"keeps task state"| files
+    app -->|"shows and watches"| files
+    pi <-->|"prompts and replies"| model
+    cli <-->|"push, pull requests, CI"| host
 ```
 
-Arrows show principal calls, not an exhaustive graph. Dotted source refresh does not mean recursive source watching. Source repositories are working copies/Git operations, not a daemon. Pi may edit workspace files directly; CLI arrows emphasize structured updates.
+The picture is simplified. Two things it leaves out: the agent edits and tests the code in the source worktrees directly, and the app itself commits and pushes the workspace when automatic sync is switched on.
+
+| Part              | What it is                                                                                                           |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------- |
+| You               | Set the goal, answer the questions that need a human, and accept the result                                          |
+| Pivan app         | The desktop window: Kanban board, Cockpit, editor and diffs. It also runs background jobs that watch CI and clean up |
+| Pi agent runtime  | Runs each agent session: sends the conversation to the model and carries out the tool calls the model asks for       |
+| pivan-harness CLI | The repeatable procedures: task state, worktrees, pull requests, waiting for CI and merging                          |
+| Source worktrees  | A separate working copy of your code for each task, cut from a primary clone of the repository                       |
+| Workspace files   | Plans, checklists and traces as Markdown and JSON, in a Git repository you own                                       |
+| Model provider    | The service that runs the model you signed in to                                                                     |
+| GitHub            | Hosts the repositories, pull requests and CI                                                                         |
+
+## What leaves your Mac
+
+- **To the model provider:** the context each session sends, which includes the code and task files the agent reads.
+- **To GitHub:** what you push, and the pull requests and CI that follow. The workspace repository is pushed only if you turn automatic sync on, or push it yourself.
+- **Nothing else.** Pivan has no account, no server and no telemetry.
+
+Local does not mean offline: a session needs its model provider, and delivery needs GitHub.
+
+## Reference for agents and contributors
+
+_The rest of this page is the working contract for agent sessions and contributors. It is written to be exact, not easy._
+
+App and agent share tools, not initiation/authority: **caller → supported contract → explicit effects**. Pi is the local runtime; the model provider is a separate endpoint. Inside the app, the desktop UI, Redux orchestration and the Rust backend are separate owners; the map above draws them as one box. Pi may edit workspace files directly; the CLI owns structured updates. Source repositories are working copies/Git operations, not a daemon.
 
 ## Responsibilities
 
@@ -111,17 +125,17 @@ Repeatable procedures make inputs, effects and failures consistent; they do not 
 
 The [app operation contract](app-operations.md) owns the full effect/lifecycle/compatibility matrix. App callers use versioned JSON; agents retain task CLI commands.
 
-| Initiator             | Contract and effects                                                                                                                                                                       |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| App → Pi              | Rust subprocess + JSONL RPC via typed Tauri services; app owns transport/projection, Pi owns tools/model. Tool activity is not scheduler activity                                          |
-| App → local Check     | `pivan-harness app`: `workspace.check-and-repair`; app schedules/projects it. Generated-progress repair is permitted: **not read-only**                                                    |
-| App → hosted observer | `remote-ci.observe` queries registered runs and persists observations, never merges/dispatches CI. `remote-ci.execute-delegation` separately requires an exact current revocable grant     |
-| App → workspace sync  | Native Rust Git, not the agent loop; only eligible safe control paths, never external source worktrees                                                                                     |
-| Agent → delivery      | Bash `task-source-setup`, `task-pr`, `task-finalize`, Git/gh/project tools under operator/task/run authority; helpers implement mechanics, session interprets guidance and judges delivery |
+| Initiator             | Contract and effects                                                                                                                                                                                                        |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| App → Pi              | Rust subprocess + JSONL RPC via typed Tauri services; app owns transport/projection, Pi owns tools/model. Tool activity is not scheduler activity                                                                           |
+| App → local Check     | `pivan-harness app`: `workspace.check-and-repair`; app schedules/projects it. Generated-progress repair is permitted: **not read-only**                                                                                     |
+| App → hosted observer | `remote-ci.observe` queries registered runs and persists observations, never merges/dispatches CI. Unattended merge execution is retired; old requests refuse with no effects                                               |
+| App → workspace sync  | Native Rust Git, not the agent loop; only eligible safe control paths, never external source worktrees                                                                                                                      |
+| Agent → delivery      | Bash `task-source-setup`, `task-pr`, `task-ci-wait`, `task-pr-merge`, `task-finalize`, Git/gh/project tools under operator/task/run authority; helpers implement mechanics, session interprets guidance and judges delivery |
 
 Both adapters share packaged Python/Bash and managed Git/gh. Native callers never select private scripts/agent commands. The app allowlist is **not a capability sandbox**. Process success, structured result and completed remote check are distinct evidence.
 
-Persisted `merge-pending` is **not a grant**. Unattended merge requires explicit, revocable operator delegation for the exact task/repository/PR/head SHA/base branch; ordinary base-tip advancement does not change that scope. UI/chat controls inspect, grant or revoke the named queued action. The executor rereads generation, grant/revocation, Stop/Pause and authoritative provider identity/check/review/protection immediately before its effect, serializes execution and uses `--match-head-commit`. A3, CI observation, reports, worker outcomes and Done neither grant nor revoke it. Revocation prevents unstarted effects, not rollback of an in-flight merge.
+Unattended merging is retired. Delivery merges in the **foreground**: the session waits for CI with `task-ci-wait` and merges with `task-pr-merge`, which checks the exact head commit against fresh provider evidence. Persisted `merge-pending` and legacy delegation records are **not a grant**; they stay readable and revocable through the native `remote-ci.merge-control` operation, never executable. CI observation, reports, worker outcomes and Done grant nothing.
 
 Both app and legacy CLI observation are fact-only. Confirmed merge enrolls base CI; interrupted mutation requires provider reconciliation, not blind retry. Ordinary authorized **foreground LLM delivery** still follows task/run instructions and checked-merge gates without a new consent ceremony. See [exact merge controls](app-operations.md#wire-contract-v1) and [PR/CI outcomes](pivan-harness-cli.md#task-pr-selection-and-remote-ci-outcomes).
 
@@ -142,12 +156,12 @@ Readiness verifies; installation/explicit repair provisions. Startup never silen
 - **Native I/O ≠ agent orchestration:** typed frontend invokes/subscriptions → Rust OS/process boundary; Pi owns agent loop, CLI procedures, workspace/task/run policy authority.
 - **Files persist; views project:** watchers refresh artifacts/tabs/summaries; incoming events write domain/session facts, user actions own selection/tabs/Cockpit. Pi transcripts never replace task files.
 - **Scoped watching:** workspace recursive; repo/worktree roots are listings plus narrow Git metadata, not recursive source watching. Source Git/Diff refresh on open/focus/explicit refresh/metadata; Sources browser has its own explicit lifecycle.
-- **Two Git flows:** native sync persists eligible safe control state (production default on, dev off), excluding external clones/worktrees. Source branches require validation/reviewed PRs; sync never commits/approves/merges them.
+- **Two Git flows:** native sync persists eligible safe control state (off by default on a fresh installation, an upgrade keeps an earlier On; dev builds need a separate opt-in), excluding external clones/worktrees. Source branches require validation/reviewed PRs; sync never commits/approves/merges them.
 - **Local-first ≠ network-free:** model context may reach configured providers; Git/gh sends content/queries hosts. External nodes are intentional, not an all-local-context claim.
 
 ## Deeper references
 
-- [Quickstart](pivan-overview.md): execution entry/routing.
+- [Source guide](pivan-overview.md): execution entry/routing.
 - [Codebase](agent-codebase-guide.md): directories, surfaces, ownership.
 - [State](state-architecture.md): Redux and intent/fact separation.
 - [Events](integration-event-sources.md): RPC/watch/native sync; removed PTY/HTTP paths.
