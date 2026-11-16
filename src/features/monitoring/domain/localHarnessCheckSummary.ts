@@ -1,7 +1,7 @@
 import type { WorkspaceCiMonitorRecord } from "../../../shared/monitoring";
 
 /** Display/Copy only. Classification, history and repair must keep the raw snapshot. */
-export function localHarnessCheckDisplayDiagnostic(error: string | null): string {
+function localHarnessCheckDisplayDiagnostic(error: string | null): string {
   return (error ?? "")
     .split(/\r?\n/)
     .filter((line) => !/^\s*WARN:/.test(line) && !/^\s*warnings:\s*\d+\s*$/.test(line))
