@@ -133,6 +133,8 @@ The design is deliberately simple: state in files, history in Git, a plan before
 
 ## A tour of the app
 
+This is a summary. The [user guide](user-guide.md) walks through a first task step by step, and [Features](features.md) describes each screen.
+
 - **Sidebar.** Four tabs: Epics (your projects and their tasks), Files, Diff and AI Sessions. Files browses the workspace, the source repositories and task worktrees, and the bundled skills.
 - **Kanban board.** Five columns: Intake, Implementation, Validation, Delivery and Done. Cards show progress and session state. Filters narrow the board by project, column, age and owner, and an analytics view charts completed tasks and median execution time by day or week.
 - **Create task.** Type or paste a rough idea, optionally pick a task type (friction scan, test coverage, refactoring, documentation, CI optimisation, or a template of your own), choose the planning model, and answer the questions that follow.
@@ -157,7 +159,7 @@ The [components overview](components-overview.md) has the full diagram and the n
 - **Not a cloud service.** Nothing is hosted by Pivan.
 - **Not a better model.** It cannot stop a model from being wrong; it can make sure the result is checked.
 - **Not a blank canvas.** Every task gets a plan before work starts, a checklist while it runs and a trace of what happened. That part is deliberate and stays. The steps around it are a default: each project can write its own rules, and the same structure carries work that isn't code, such as research or documents. The default flow is the recommended one.
-- **Not for every setup.** Apple Silicon Macs only. Agent sessions run on the bundled Pi runtime. Source changes are delivered through GitHub pull requests.
+- **Not for every setup.** Apple Silicon Macs only. Agent sessions run on the bundled Pi runtime. GitHub pull requests are the default and preferred way to deliver, but they are not enforced: a project can stay in local Git.
 - **Not for enterprises.** There are no team roles, permissions or admin features.
 
 ## Who it is for

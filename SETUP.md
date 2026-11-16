@@ -37,6 +37,8 @@ Startup setup then walks you through three things:
 2. **Check readiness.** Pivan lists anything still missing, such as Git host access, and how to fix it.
 3. **Sign in to a model provider.** Credentials stay with you: Pivan does not create or store SSH keys, tokens or API keys.
 
+Next: the [user guide](docs/user-guide.md) takes you from here to your first finished task.
+
 ## Optional: Claude Code subscription
 
 To run sessions on a Claude subscription, install the Claude Code CLI yourself, sign in with `claude auth login`, then turn the integration on in **App Settings → Claude Code**. It is off by default. See [Claude Code subscription](docs/claude-code-subscription.md) for what it sends and how quota applies.
