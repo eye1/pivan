@@ -1507,11 +1507,15 @@ Retired in T1743 (see above); these headings remain only as link anchors.
 ## Explicit workspace maintenance publication (T1740)
 
 `workspace-publish` is explicit managed persistence for operator-approved exact-path
-non-code maintenance in the selected primary workspace. It needs no task, task lock,
+maintenance in the selected primary workspace. It needs no task, task lock,
 worker, feature worktree or PR. The conversation-aware agent owns approval and
-maintenance suitability; edit approval alone is not publication approval. File
-extensions/keywords are not authorization. Source/scripts/config/workflows and
-policy/safety/visibility decisions keep their task/PR and independent safety gates.
+maintenance suitability; edit or install approval alone is not publication approval.
+File extensions/keywords are not authorization. T1767 prospectively includes an
+existing custom skill/package installed as supplied, scripts and dependency metadata
+included: name each file with `--path`; regular and executable files keep their mode.
+Developing or changing source/scripts/config/workflows and policy/safety/visibility
+decisions keep their task/PR and independent safety gates; publication never
+authorizes running the installed scripts.
 
 ```bash
 pivan-harness workspace-publish --message "Approved reference maintenance" --path epics/E0005-example/content/reference.md --path epics/E0005-example/content/.gitkeep

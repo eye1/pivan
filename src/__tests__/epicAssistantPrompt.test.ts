@@ -2,7 +2,7 @@ import { bundledPrompt } from "./fixtures/bundledPrompts";
 import { describe, expect, it } from "vitest";
 import { buildEpicAssistantPrompt } from "../features/session-launch/prompts/epicAssistantPrompt";
 
-// Structure and routing contracts for the epic assistant (T1736); wording lives in the asset.
+// Structure and routing contracts for the epic assistant (T1736, T1767); wording lives in the asset.
 const epic = {
   id: "E0007",
   slug: "repohub-gui",
@@ -26,7 +26,7 @@ describe("buildEpicAssistantPrompt", () => {
     expect(text).not.toMatch(/{{|}}/);
   });
 
-  it("orders task decisions: proceed for read-only work, ask before durable work, delegate creation", () => {
+  it("orders task decisions: operate first, ask before development, delegate creation", () => {
     const text = prompt();
     const section = text.split("## When a task is needed")[1].split("## Epic context")[0];
     const steps = [...section.matchAll(/^(\d)\. /gm)].map(([, n]) => Number(n));
@@ -55,6 +55,17 @@ describe("buildEpicAssistantPrompt", () => {
       expect(text).toContain(route);
     }
     expect(text).toContain("[epic.md](epics/E0008-not-another-bible-app/epic.md)");
-    expect(text).toContain("need an owning task but not an app/source PR");
+  });
+
+  it("defers the operational boundary to AGENTS instead of restating task triggers (T1767)", () => {
+    const text = prompt();
+    const section = text.split("## When a task is needed")[1].split("## Epic context")[0];
+    // Operations proceed in step 1; the ask in step 3 is about development, not durability.
+    const [first, , third] = section.split(/^\d\. /m).slice(1);
+    expect(first).toContain("requested bounded operations need no task");
+    expect(first).toContain("AGENTS → Ticket boundary");
+    expect(third).toContain("development");
+    // Retired competing triggers: trackedness, durability and a blanket workspace task rule.
+    expect(text).not.toMatch(/tracked change|durable|owning task|non-code/i);
   });
 });

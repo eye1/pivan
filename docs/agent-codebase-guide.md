@@ -111,7 +111,7 @@ Rescans occur at startup, focus and watcher events across selected workspace/can
 
 New epics include empty shared `notes.md` beside epic/INDEX. The expanded epic's **notes.md** action uses the normal Markdown editor/save/reopen/external-refresh lifecycle; no schema/headings required. Missing legacy notes produce a normal file error, never automatic creation/migration. Backfill must be explicitly scoped and missing-only; app opening/upgrading does not do it.
 
-Assistants read notes only when relevant/requested and tolerate missing/empty files. Edits need an owning task; ideas do not authorize creation/execution. Historical personal `ideas/` is unchanged. Packaged creation/prompts arrive through a later runtime/app update, not source merge alone.
+Assistants read notes only when relevant/requested and tolerate missing/empty files. Requested note edits are ordinary workspace administration (T1767); ideas do not authorize creation/execution. Historical personal `ideas/` is unchanged. Packaged creation/prompts arrive through a later runtime/app update, not source merge alone.
 
 ## App surfaces
 

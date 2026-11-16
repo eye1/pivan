@@ -110,6 +110,36 @@ def test_rejected_push_observe_and_exact_resume_without_duplicate(repository):
     assert git(remote, "rev-parse", "refs/heads/main").decode() == commit
 
 
+def test_supplied_package_publishes_exact_files_with_modes_and_isolation(repository):
+    """T1767: an installed-as-supplied skill (Markdown, script, dependency metadata) is publishable."""
+    root, remote = repository
+    package = ".agents/skills/supplied-skill"
+    files = {f"{package}/SKILL.md": "---\nname: supplied-skill\n---\n",
+             f"{package}/scripts/tool.py": "#!/usr/bin/env python3\nprint('supplied')\n",
+             f"{package}/scripts/requirements.txt": "example==1.0\n"}
+    for name, content in files.items():
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_text(content)
+    script = f"{package}/scripts/tool.py"
+    (root / script).chmod(0o755)
+    (root / f"{package}/LICENSE").write_text("not selected\n")
+    (root / "unrelated.md").write_text("foreign staged\n")
+    git(root, "add", "unrelated.md")
+    before = git(root, "ls-files", "--stage", "--", "unrelated.md")
+    arguments = [value for name in files for value in ("--path", name)]
+    result, data = invoke(root, "--message", "Install supplied skill", *arguments)
+    assert result.returncode == 0 and data["state"] == "published", data
+    commit = data["commit"]
+    assert git(remote, "rev-parse", "refs/heads/main").decode() == commit
+    tree = git(remote, "ls-tree", "-r", commit, "--", package).decode().splitlines()
+    assert {row.split("\t")[1]: row.split()[0] for row in tree} == {
+        name: "100755" if name == script else "100644" for name in files}
+    assert git(remote, "show", f"{commit}:{script}").decode() == files[script].strip()
+    # Unselected package bytes and foreign staging stay local and untouched.
+    assert git(root, "status", "--porcelain", "--", f"{package}/LICENSE").decode().startswith("??")
+    assert git(root, "ls-files", "--stage", "--", "unrelated.md") == before
+
+
 @pytest.mark.parametrize("name", ["-leading.md", ":(glob)*.md", "space ü.md"])
 def test_literal_odd_paths(repository, name):
     root, remote = repository
