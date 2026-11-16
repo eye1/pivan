@@ -28,6 +28,15 @@ Pivan's aim is to keep a project about as workable at its thousandth task as at 
 
 "Harness" here means the Pivan app together with its command-line tool, `pivan-harness`, which agents call for the repeatable steps. The harness checks structure and carries out procedures. It does not judge whether the work is correct; that stays with the model, the tests and you. The [responsibility balance](components-overview.md#llmharness-responsibility-balance) describes the split in detail.
 
+### Where the line is drawn
+
+The hard part is deciding how much to fix. There are two ways to get it wrong:
+
+- **Too little structure.** The process does not go the way you want. Each session improvises the routine steps, so results vary and nothing is where you expect it.
+- **Too much structure.** Rigid rules take away the judgment that makes a model useful, and a less capable model keeps stumbling over rules it cannot satisfy. Enforcing something that is not mechanical, such as whether a written explanation is good enough, ends in text parsing that never quite fits, or in a second model checking the first, which slows everything down.
+
+Pivan's rule is to fix only what is mechanical and repeatable, and to tell the model what outcome is wanted, not how to reach it. Where the line sits was learned by use: several stricter checks were built in earlier versions and later removed.
+
 ## The flow
 
 Every task moves through the same five stages, which are also the columns of the Kanban board.

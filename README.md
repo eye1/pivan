@@ -1,14 +1,14 @@
 # Pivan
 
-The first week with a coding agent is fast. A few months in, the agent has forgotten what the project is, you have lost track of what it changed, and your day goes to reading logs and reviewing diffs.
+**Coding agents are creative. Engineering is disciplined. Pivan is where they meet.**
 
-None of that is new. It is why software has always slowed down as it grows; agents just get you there sooner.
+Leave an agent to itself and it is fast for a week. Then it forgets what the project is, changes more than you asked, and says it is done when it isn't. Tie it down with rigid rules and you lose the reason you wanted a model in the first place.
 
-**Pivan is a desktop app for running coding agents on a project you intend to keep.** Every task leaves a plan, a checklist and a trace in your Git repository, so the next session, and you, can pick up where the last one stopped.
+Pivan draws the line between the two. The model keeps everything that needs judgment: reading the code, choosing an approach, writing the change, working out why a test fails. Pivan fixes only what must happen the same way every time: the task's plan and progress, an isolated worktree, tests, CI, the pull request, the cleanup. You set the goal and accept the result.
 
-![Pivan Kanban board with task cards in the Intake, Implementation, Validation, Delivery and Done lanes, and the AI Sessions sidebar listing running and idle agent sessions](docs/images/kanban-board.webp)
+![Kanban analytics chart of completed tasks per week stacked by epic, with a line for median execution time over the last twelve weeks](docs/images/kanban-analytics.webp)
 
-_The Kanban board: every card is a task, and the sidebar lists the agent sessions working on them._
+_Pivan is built with Pivan: 1,191 tasks completed by one person in the 12 weeks to 15 November 2026._
 
 ## How it works
 
@@ -18,53 +18,47 @@ _The Kanban board: every card is a task, and the sidebar lists the agent session
 - **The harness** does the repeatable work the same way every time: task state, worktrees, pull requests, CI waits, merges and cleanup.
 - **You** set the goal, answer the questions that need a human, and accept the result.
 
-Every task follows one flow: **Create → Implement → Validate → Deliver → Done.** The flow is prescribed on purpose. The [product overview](docs/product-overview.md) explains each step and why.
+A harness does not make a horse weaker; it lets it pull. That is the idea: keep the model's ability and give it a direction.
+
+Pivan is a Mac desktop app. Every task follows one flow, **Create → Implement → Validate → Deliver → Done**, and each stage is a column on the board. The flow is prescribed on purpose; the [product overview](docs/product-overview.md) explains each step and why.
+
+![Left part of the Pivan window: the AI Sessions sidebar listing five running and idle agent sessions across four projects, beside the Intake, Implementation and Validation columns of the Kanban board with their task cards](docs/images/board-sessions.webp)
+
+_Five agent sessions across four projects, next to the tasks they are working on._
 
 ## What you get
 
 ### A project that stays workable as it grows
 
-Agents lose context and you lose the thread. In Pivan, each task keeps its plan, checklist, trace and technical spec as Markdown files in Git. A new session resumes from those files, not from a chat history, and any tool that can read a file can search the whole record.
-
-![Task details dialog for a finished task showing its brief, status, checklist progress, planning and implementation cost, execution time, task files, merged pull request and the models used](docs/images/kanban-task-details.webp)
-
-_Task details: the brief, progress, cost, execution time, pull request and CI state for one card._
+Agents lose context and you lose the thread. In Pivan, each task keeps its plan, checklist, trace and technical spec as Markdown files in your Git repository. A new session resumes from those files, not from a chat history, and any tool that can read a file can search the whole record.
 
 ### A harness that respects your time
 
 You should not have to watch an agent work. Sessions run in the background, each in its own Git worktree, and end with a short handoff: what passed, what is still open, and the one question that needs you. The session below ran for 2 h 11 min and needed one reply.
 
-![Cockpit Session tab showing an agent's tool calls, thinking steps and a final handoff that asks the operator for approval, with model, context use, cost and elapsed time in the footer](docs/images/cockpit-session.webp)
+![End of an agent session in the Cockpit: a summary of what passed, the remaining risks, one explicit question asking the operator for approval, and a handoff listing validation, smoke, CI and the next step](docs/images/session-handoff.webp)
 
-_The Cockpit Session tab: tool calls, thinking and the agent's handoff, here stopping to ask the operator for approval._
+_The end of a session: what passed, what is still open, and one question._
 
 ### As much detail as you want, and no more
 
 Most agent tools give you a wall of scrolling logs or nothing. Pivan lets you choose the depth: a card on the board, the task details, the Cockpit tabs for plan, checklist, diff and smoke screenshots, or every single tool call.
 
-![Cockpit Diff tab listing the files an agent session edited, with a line-by-line diff of one Python test file showing added and removed lines](docs/images/cockpit-diff.webp)
-
-_The Diff tab: every file the session edited, with each edit shown as a diff._
-
 ### An engineering flow, not a chat
 
-Pivan does not make a model write better code. It puts every change through the same steps: a written plan, implementation guided by bundled engineering skills, tests and smoke checks, then a pull request that merges only after CI passes on that exact commit.
+**Coding agents write code. Pivan makes them do engineering.** It does not make a model write better code. It puts every change through the same steps: a written plan, implementation guided by bundled engineering skills, tests and smoke checks, then a pull request that merges only after CI passes on that exact commit.
 
 ### Cost you can see and tune
 
 Choose one model to plan a task and another to implement it. Afterwards, the Indicators tab shows where the time, context and money went: the slowest tool calls, the largest files read and the calls that failed.
 
-![Cockpit Indicators tab showing session cost, cache hit rate, call counts, a time breakdown chart, the longest tool calls, largest tool results, failed tool calls and the largest files read](docs/images/cockpit-indicators.webp)
+![Top of the Cockpit Indicators tab: session cost, cache hit rate and call count, a chart splitting 2 h 11 min into model wait, model output, tool execution and operator wait, a chart of what fills the context window, and the longest tool calls](docs/images/indicators-summary.webp)
 
-_The Indicators tab: cost, time breakdown, slowest and largest tool calls, failures and the files the agent read._
+_One session: what it cost, where the time went and what filled the context window._
 
 ## Built with itself
 
 Pivan is built with Pivan, by its first user. In the 12 weeks to 15 November 2026 that one workspace completed 1,191 tasks across seven projects, 892 of them on Pivan itself, with a median execution time of 37 minutes per task.
-
-![Kanban analytics chart of completed tasks per week stacked by epic, with a line for median execution time over the last twelve weeks](docs/images/kanban-analytics.webp)
-
-_Kanban analytics: completed tasks per week by epic, with median execution time._
 
 These numbers are one person's usage. They show how the tool is used, not what you will get.
 
