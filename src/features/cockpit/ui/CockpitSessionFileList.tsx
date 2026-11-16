@@ -5,6 +5,7 @@ import type {
 } from "../../../shared/cockpitFacts";
 import { relativeTime, workspaceRelativePath } from "../../../utils";
 import { EmptyState } from "../../../sharedComponents";
+import { fileNavRowProps, navigateFileRowsByArrow } from "./arrowFileNavigation";
 
 function editHunkSummary(file: CockpitSessionFile): string | null {
   if (file.hunkCount === 0) return null;
@@ -69,7 +70,7 @@ export function CockpitSessionFileList({
             </div>
           </div>
         </div>
-        <div className="task-cockpit-turn-files">
+        <div className="task-cockpit-turn-files" onKeyDown={navigateFileRowsByArrow}>
           {files.map((file) => {
             const isSelected = selected?.path === file.path;
             const displayPath = workspaceRelativePath(file.path, workspaceRoot);
@@ -81,6 +82,7 @@ export function CockpitSessionFileList({
               >
                 <button
                   className="task-cockpit-turn-file-main"
+                  {...fileNavRowProps}
                   onClick={() => onSelect({ path: file.path })}
                   title={displayPath}
                 >

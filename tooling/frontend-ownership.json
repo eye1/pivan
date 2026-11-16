@@ -247,6 +247,7 @@
         "src/features/cockpit/ui/CockpitGeneralWidgets.tsx",
         "src/features/cockpit/ui/CockpitContextComposition.tsx",
         "src/features/cockpit/ui/CockpitSessionFileList.tsx",
+        "src/features/cockpit/ui/arrowFileNavigation.ts",
         "src/features/cockpit/ui/TaskCockpitArtifactPanes.tsx",
         "src/features/cockpit/ui/TaskCockpitDiffTab.tsx",
         "src/features/cockpit/ui/TaskCockpitGitDiffPreviewPane.tsx",

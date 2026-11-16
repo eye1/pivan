@@ -154,6 +154,11 @@ Worktree, Scratch and Task are independent filters; only Worktree starts
 enabled. `uiPrefs.cockpitDiffFilters` is shared across Cockpit sessions for this app
 run, allows all off and is never persisted. Selected paths stay per session.
 
+Keyboard (T1765): with a file row focused, unmodified ↑/↓ selects the adjacent
+rendered row and focuses it, exactly like a click, via a list-scoped handler
+(`arrowFileNavigation.ts`); no wraparound, no global listener. Reveal/Open actions and
+filter buttons are not navigation targets and viewer scrolling is untouched.
+
 Ownership is exclusive: explicit app-worktree-root children and supported task
 source aliases win over selected-workspace task scratch, then the actual workspace
 `epics/` subtree. Legacy recorded task-local aliases and `repos/_worktrees` remain

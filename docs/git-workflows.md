@@ -141,6 +141,11 @@ index → disk and untracked content separately.
 Unsaved editor buffers are not disk observations. Reveal keeps existing read-only
 Files navigation; inspection does not open an editor diff tab or acquire mutation authority.
 
+With a Git file row focused, unmodified ↑/↓ moves through the rendered rows in display
+order (expanded roots, Uncommitted then Committed, up to the current Show more limit),
+selecting by scope-specific comparison identity through the same `select` path as a
+click. Collapsed roots and unrendered rows are not traversed.
+
 `useTaskComparisons` in the Git inventory hook owns acquisition lifetime. The selected
 Cockpit task keeps one bounded metadata context active even while Git is closed, so its
 tab retains its leaf icon and Git caption. Its badge shows the available positive sum

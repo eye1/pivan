@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { CockpitSessionFileList } from "../features/cockpit/ui/CockpitSessionFileList";
 import type { CockpitSessionFile } from "../shared/cockpitFacts";
 import { makeEditRecord } from "./factories/index";
@@ -144,5 +144,52 @@ describe("CockpitSessionFileList", () => {
     screen.getByTitle("Reveal file").click();
     expect(onRevealFile).toHaveBeenCalledWith("/ws/src/App.tsx");
     expect(onSelect).not.toHaveBeenCalled();
+  });
+  describe("arrow-key file navigation", () => {
+    const files = ["/ws/a.ts", "/ws/b.ts", "/ws/c.ts"].map((path) => makeSessionFile({ path }));
+    function renderList(onSelect = vi.fn()) {
+      const utils = render(
+        <CockpitSessionFileList
+          files={files}
+          selected={null}
+          onSelect={onSelect}
+          onRevealFile={vi.fn()}
+          onOpenAgentDiffTab={vi.fn()}
+        />,
+      );
+      const rows = Array.from(
+        utils.container.querySelectorAll<HTMLButtonElement>(".task-cockpit-turn-file-main"),
+      );
+      return { ...utils, rows, onSelect };
+    }
+
+    it("selects and focuses the adjacent row, stopping at both boundaries", () => {
+      const { rows, onSelect } = renderList();
+      rows[0].focus();
+      fireEvent.keyDown(rows[0], { key: "ArrowUp" });
+      expect(onSelect).not.toHaveBeenCalled();
+      fireEvent.keyDown(rows[0], { key: "ArrowDown" });
+      expect(onSelect).toHaveBeenLastCalledWith({ path: "/ws/b.ts" });
+      expect(document.activeElement).toBe(rows[1]);
+      fireEvent.keyDown(rows[1], { key: "ArrowDown" });
+      fireEvent.keyDown(rows[2], { key: "ArrowDown" });
+      expect(onSelect).toHaveBeenLastCalledWith({ path: "/ws/c.ts" });
+      expect(onSelect).toHaveBeenCalledTimes(2);
+      fireEvent.keyDown(rows[2], { key: "ArrowUp" });
+      expect(onSelect).toHaveBeenLastCalledWith({ path: "/ws/b.ts" });
+    });
+
+    it("ignores modified keys, other keys and row action buttons", () => {
+      const { rows, onSelect, container } = renderList();
+      fireEvent.keyDown(rows[0], { key: "ArrowDown", shiftKey: true });
+      fireEvent.keyDown(rows[0], { key: "ArrowDown", metaKey: true });
+      fireEvent.keyDown(rows[0], { key: "Home" });
+      const action = container.querySelector<HTMLButtonElement>(
+        ".task-cockpit-turn-file-actions button",
+      )!;
+      const notPrevented = fireEvent.keyDown(action, { key: "ArrowDown" });
+      expect(notPrevented).toBe(true);
+      expect(onSelect).not.toHaveBeenCalled();
+    });
   });
 });
