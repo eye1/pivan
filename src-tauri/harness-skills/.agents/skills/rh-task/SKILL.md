@@ -78,7 +78,7 @@ Run the [task-state sweep](task-state.md) before switching tasks, ending a sessi
 
 ## Explicit workspace maintenance
 
-Genuine operator approval may authorize an exact-path non-code maintenance edit **and its publication** in the selected primary workspace without a new task, worktree or PR. Examples include an epic reference edit or tracked `.gitkeep` removal. Approval to edit alone is not publication approval. Judge suitability from the actual conversation and exact diff, not extensions, keywords, flags or a semantic tool classifier. Source, executable scripts, configuration, workflows, policy/safety/visibility decisions and risky mutations retain ordinary task/PR/gates; this is not permission to label source as maintenance.
+Genuine operator approval may authorize an exact-path workspace maintenance edit or supplied-package installation **and its publication** in the selected primary workspace without a new task, worktree or PR. Examples include an epic reference edit, a tracked `.gitkeep` removal or an existing custom skill installed unchanged, scripts included. Approval to edit or install alone is not publication approval. Judge suitability from the actual conversation and exact diff, not extensions, keywords, flags or a semantic tool classifier. Developing or changing source, scripts, configuration or workflows, policy/safety/visibility decisions and risky mutations retain ordinary task/PR/gates; this is not permission to label development as maintenance.
 
 Review/report the exact files and diff, then use the named managed command only:
 
@@ -90,11 +90,20 @@ Selection means the **whole working file**, including partially staged selected 
 
 Inspect structured results: `no-op`, `refused`, `local`, `pending`, `unknown`, `published`; only remote confirmation means published. Preserve the original SHA, operation IDs and failure. After interruption, inspect local history for its `Pivan-Workspace-Publish` marker and use `workspace-publish --observe <full-sha>` before any retry. An explicitly authorized `--resume <full-sha> --path <original-file>` pushes only that original commit, never recommits; changed ancestry requires normal reconciliation. Interrupted index reconciliation may remain unfinished even when remote publication is confirmed; inspect, never overwrite newer staging. Missing records prove nothing. See the [command contract](https://github.com/codexa-bh/pivan/blob/main/docs/pivan-harness-cli.md#explicit-workspace-maintenance-publication-t1740).
 
-This exception is managed operational persistence, not source delivery or a bypass of protections, failed guardrails, credentials, controls or target/writer/resource gates. No task/worker/lock identity is required for this operation; do not create a ticket solely to invoke it. Older runtimes need separately authorized compatible adoption, never installed patching or a direct-main fallback. T1740 prospectively changes only this boundary; preserve legacy copies/history and retired task-content/artifact behavior.
+This exception is managed operational persistence, not source delivery or a bypass of protections, failed guardrails, credentials, controls or target/writer/resource gates. No task/worker/lock identity is required for this operation; do not create a ticket solely to invoke it. Older runtimes need separately authorized compatible adoption, never installed patching or a direct-main fallback. T1740, and T1767 for supplied packages, prospectively change only this boundary; preserve legacy copies/history and retired task-content/artifact behavior.
 
 ## Ticket boundary for operational actions
 
-Except for [approved explicit workspace maintenance](#explicit-workspace-maintenance), use a task before any tracked change, durable report or evidence, release or tag, manual deploy or production change, visibility/policy/approval decision or bypass request. Bookkeeping inside an existing task needs no second task. Unchanged authorized mirroring, read-only inspection or a mechanical restart from an existing runbook needs none, as long as it adds no new content, risk or obligation. Harness improvements need their own approved E0001 task, never inline implementation.
+A task is for development and risky delivery, not for operating the workspace. When the operator asks for it and it stays bounded, do it without a task:
+
+- **Workspace administration**, including installing an existing custom skill or package as supplied, with its scripts and dependency metadata. A Git-tracked workspace or a script inside the package is not a task trigger.
+- **App operations** from existing sources and runbooks: open, rebuild or restart, without editing maintained source. Ignored build output is not a tracked change.
+- **Inspection, debugging and bounded RCA** that leave maintained source unchanged. A fix you find is development: stop there and use its owning task, or ask about one.
+- Read-only inspection, rerunning validation and unchanged authorized mirroring.
+
+Use a task before developing or changing maintained implementation (including authoring or modifying those scripts), a release or tag, a manual deploy or production change, a substantive policy/safety/visibility/approval decision or bypass request, or a separately scoped durable deliverable. Bookkeeping inside an existing task needs no second task. Harness improvements need their own approved E0001 task, never inline implementation.
+
+Task-free is not consent-free. A request authorizes that bounded action only: installing supplied scripts does not authorize running them, and a restart does not authorize unrelated installation, release or process termination. Publishing to `main` needs its own approval ([explicit workspace maintenance](#explicit-workspace-maintenance)).
 
 ## Unified run contract
 

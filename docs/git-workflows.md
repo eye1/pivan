@@ -141,6 +141,11 @@ index → disk and untracked content separately.
 Unsaved editor buffers are not disk observations. Reveal keeps existing read-only
 Files navigation; inspection does not open an editor diff tab or acquire mutation authority.
 
+With a Git file row focused, unmodified ↑/↓ moves through the rendered rows in display
+order (expanded roots, Uncommitted then Committed, up to the current Show more limit),
+selecting by scope-specific comparison identity through the same `select` path as a
+click. Collapsed roots and unrendered rows are not traversed.
+
 `useTaskComparisons` in the Git inventory hook owns acquisition lifetime. The selected
 Cockpit task keeps one bounded metadata context active even while Git is closed, so its
 tab retains its leaf icon and Git caption. Its badge shows the available positive sum
@@ -329,15 +334,16 @@ Arbitrary external Git/tools are outside app admission and retain their own safe
 
 ## Explicit maintenance versus automatic sync
 
-Operator-approved exact-path non-code workspace maintenance may use the named
+Operator-approved exact-path workspace maintenance may use the named
 [`workspace-publish` command](pivan-harness-cli.md#explicit-workspace-maintenance-publication-t1740)
-without a new task/worktree/PR, including an epic reference edit or tracked `.gitkeep`
-removal. Approval must cover publication, not just editing. The agent judges intent;
+without a new task/worktree/PR, including an epic reference edit, tracked `.gitkeep`
+removal or an existing package installed as supplied (T1767). Approval must cover
+publication, not just editing or installing. The agent judges intent;
 the tool enforces literal selection, isolated whole-file commits, current target and
 zero-unpublished-ancestor admission, native-shared writer exclusion and real remote
 confirmation. Preserve local/pending/unknown outcomes and observe/resume only the
 original marked commit, never blindly recommit. This is not manual `git push main`
-or a protection bypass. Source/config/workflow/policy/safety decisions retain normal
+or a protection bypass. Development and policy/safety decisions retain normal
 task/PR gates; automatic/native GUI semantics and automatic sync Off stay unchanged.
 
 This command does **not** drain existing local-ahead retained-content history. That

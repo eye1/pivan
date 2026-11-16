@@ -1,6 +1,6 @@
 # Repository development and testing
 
-← [Contributor setup](../SETUP.md#gui-contributor-setup) · [Source guide](pivan-overview.md)
+← [README](../README.md) · [Source guide](pivan-overview.md)
 
 This guide owns repository preparation, validation profiles, CI topology and diagnostics.
 It does not require Pivan installation, a control workspace, task IDs or a scheduler.
@@ -8,9 +8,92 @@ Use an ordinary feature branch and PR; never push directly to protected/base bra
 Optional managed task/helper contracts live in [the CLI reference](pivan-harness-cli.md).
 Workspace/epic approvals apply only to work managed under them, not standalone contributors.
 
+## GUI contributor setup
+
+Use an ordinary clone wherever you keep source. You do not need to install Pivan,
+create a control workspace/task packet, use Kanban or run an injected agent session
+to develop, test, build or propose a change.
+
+Install source/build prerequisites:
+
+- Node.js 22 + npm;
+- Rust + Cargo;
+- Xcode command line tools on macOS;
+- Python 3.9+ for source helpers; Python 3.12 plus committed test pins for portable harness parity;
+- compatible Git/gh for operations that use them (see the [managed Git/gh policy](installer.md#managed-git-and-gh));
+- optional Apple Development signing identity for explicitly authorized local production/TCC verification.
+
+```bash
+git clone https://github.com/codexa-bh/pivan.git
+cd pivan
+git switch -c contributor/my-change
+npm ci
+npm run build
+npm test
+```
+
+`npm run build` builds the frontend; a macOS desktop app build uses
+`./build-prod.sh --bundles app` and needs the native toolchain. Neither installs
+Pivan. Follow [Prepare a checkout](#prepare-a-checkout) and [Validation](#validation) for preparation,
+Python test pins, change-aware final validation, diagnostics and the normal PR path.
+Use a feature branch/PR; never push directly to protected/base branches.
+
+### Optional Pivan-managed source layout
+
+If you already use a control workspace, app-managed clones/worktrees and
+`pivan-harness bootstrap --gui-dev --clone-gui --install-gui-deps` are conveniences,
+not contribution prerequisites. Managed source clones normally live at
+`~/Library/Application Support/com.pivan.app/repositories/pivan`; task worktrees
+live under `~/Library/Application Support/com.pivan.app/worktrees/pivan`.
+See [helper contracts](pivan-harness-cli.md#source-setup-and-worktree-contracts).
+
+`PIVAN_REPOSITORIES_ROOT` overrides the whole canonical clone root; `PIVAN_GUI_PATH`/`--gui-path` explicitly overrides only the GUI clone. Pivan never discovers `$PIVAN_WORKSPACE_ROOT/repos` implicitly. Existing nested clones are not migrated automatically: first verify dirty and untracked files, unpushed commits, remotes, and `git worktree list --porcelain`; never move a primary clone with linked worktrees. Prefer a fresh external clone, verify it, and retire the old ignored clone only through a separate operator-controlled migration.
+
+### Run the development app
+
+App behavior needs a compatible workspace as runtime **data**, not a requirement
+to manage your contribution there. For repeatable smoke without the operator's
+workspace, use the [disposable fixture recipe](dev-bridge.md#disposable-development-smoke-recommended-for-task-fixtures);
+it works with an explicitly declared ordinary scratch directory, no installed harness.
+The ordinary launch path accepts explicit workspace selection (or inference):
+
+```bash
+PIVAN_WORKSPACE_ROOT=/absolute/compatible/workspace ./launch-dev.sh
+```
+
+It prepares bundled Pi; wait for bridge/frontend readiness before claiming success.
+Ports/labels alone do not isolate HOME or remembered workspace selection.
+For explicit dev-instance ports:
+
+```bash
+PIVAN_DEV_INSTANCE_ID=t123 \
+PIVAN_DEV_PORT=15123 \
+PIVAN_DEV_BRIDGE_PORT=18123 \
+PIVAN_WORKSPACE_ROOT=~/IdeaProjects/pivan-workspace \
+./launch-dev.sh
+```
+
+### Explicit local production verification
+
+The following commands **install/restart** a local app; they are not ordinary build,
+PR validation or release steps. Use only when separately authorized, never against
+the operator app as incidental smoke. Build/install to the stable app path:
+
+```bash
+IDENTITY=$(security find-identity -v -p codesigning | awk -F '"' '/Apple Development/ {print $2; exit}')
+if [ -n "$IDENTITY" ]; then
+  PIVAN_CODESIGN_IDENTITY="$IDENTITY" ./install-prod.sh
+else
+  ./install-prod.sh --no-sign
+fi
+./launch-prod.sh
+```
+
+Do not use `build-prod.sh` plus direct target-bundle launch as the normal production path; `install-prod.sh` and `launch-prod.sh` preserve the stable installed-app path used by macOS permissions. If the production app has no remembered workspace, startup setup is the supported way to select, clone, or create one.
+
 ## Prepare a checkout
 
-Follow [SETUP](../SETUP.md#gui-contributor-setup) for clone and host prerequisites.
+[GUI contributor setup](#gui-contributor-setup) covers the clone and host prerequisites.
 Run `scripts/prepare_dev_checkout.sh` in the checkout that will validate; `--check`
 is a non-mutating preflight. It checks Python, Node/npm, Rust and smoke helpers and
 installs checkout-local ignored npm dependencies only when missing/stale. It does
@@ -270,7 +353,7 @@ Use the chosen `UDEPS_TOOLCHAIN` instead of the default in those commands when o
 
 Nightly macOS validation is separate from push CI and is additional-only evidence: it collects no coverage and does not rerun the complete portable suites, which Linux CI owns. The scheduled workflow runs at 02:00 UTC. Its Linux change gate (`scripts/nightly_macos_gate.py`) finds the newest main run whose macOS job actually succeeded (a gate-only skipped run is never a baseline) and skips only with positive proof: that revision is current, or an ancestor of it with only documentation prose changed (both rename sides counted; embedded Markdown under `src-tauri/` stays relevant). No baseline, non-ancestor history, API/Git failure or unknown paths run validation, and manual dispatch always runs. The conditional macOS job performs unsigned production app assembly (`./build-prod.sh --bundles app`), then `scripts/nightly_macos_selection.py python|rust` runs uninstrumented risk-selected harness files and Rust modules with real ACL/flag, process/lock, descriptor, vnode-watcher and filesystem-allocation behavior, and fails if the selection is empty or required native cases (named in that script) did not execute. A drift test requires every Rust file with macOS `cfg` to have a selection owner. No app/DMG artifacts are uploaded.
 
-Routine nightly raw Tauri DMG generation is removed: it adds no verified release-package evidence. App-only assembly retains the release binary, macOS native/ObjC/Tauri integration, frontend and bundled-resource construction without DMG/Finder helpers. It is **not** app launch/behavior smoke or signed-release verification. Routine push stays Linux-only. Build defaults and explicit `--bundles app,dmg` remain supported; the [standard PKG and support DMG](../SETUP.md#support-artifacts-and-troubleshooting) are unchanged. Packaging changes retain `src/__tests__/prerequisitePackagingScripts.test.ts` fixtures and the [release runbook's](release-notes.md#releaseversion-cut-runbook) separate source/signature/version/payload/checksum checks. Harness/installer-only payloads are not certified by an app build; no installer execution is part of routine validation. No numeric runtime saving is claimed.
+Routine nightly raw Tauri DMG generation is removed: it adds no verified release-package evidence. App-only assembly retains the release binary, macOS native/ObjC/Tauri integration, frontend and bundled-resource construction without DMG/Finder helpers. It is **not** app launch/behavior smoke or signed-release verification. Routine push stays Linux-only. Build defaults and explicit `--bundles app,dmg` remain supported; the [standard PKG and support DMG](installer.md#support-artifacts-and-troubleshooting) are unchanged. Packaging changes retain `src/__tests__/prerequisitePackagingScripts.test.ts` fixtures and the [release runbook's](release-notes.md#releaseversion-cut-runbook) separate source/signature/version/payload/checksum checks. Harness/installer-only payloads are not certified by an app build; no installer execution is part of routine validation. No numeric runtime saving is claimed.
 
 #### Routine Linux dependency deadlines
 

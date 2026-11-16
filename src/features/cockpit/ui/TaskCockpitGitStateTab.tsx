@@ -5,6 +5,7 @@ import { splitFilePath } from "../../../parsers/path-helpers";
 import { comparisonCategoryPaths, type TaskGitStateView } from "../../git/domain/taskGitState";
 import { useTaskComparisons } from "../../git/hooks/useTaskGitInventory";
 import { EmptyState } from "../../../sharedComponents";
+import { fileNavRowProps, navigateFileRowsByArrow } from "./arrowFileNavigation";
 import { TaskCockpitGitDiffPreviewPane } from "./TaskCockpitGitDiffPreviewPane";
 
 const scopeLabels = {
@@ -239,7 +240,7 @@ function TaskCockpitGitStatePanel({
             ) : null}
           </div>
         ) : null}
-        <div className="task-cockpit-git-repos" ref={listRef}>
+        <div className="task-cockpit-git-repos" ref={listRef} onKeyDown={navigateFileRowsByArrow}>
           {observations.map((observation) => {
             const target = observation.target;
             const expanded = !collapsedRoots.includes(observation.root);
@@ -381,6 +382,7 @@ function TaskCockpitGitStatePanel({
                                         className={`tree-button task-button diff-file-row${identity === selectedKey ? " active" : ""}`}
                                         aria-label={`${entry.path} · ${scopeLabels[entry.scope]}`}
                                         aria-pressed={identity === selectedKey}
+                                        {...fileNavRowProps}
                                         onClick={() => select({ root: observation.root, entry })}
                                       >
                                         <span className="task-button-main">

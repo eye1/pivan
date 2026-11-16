@@ -76,10 +76,8 @@ describe("describeWorkspaceCiIndicator", () => {
       kind: "local-harness-repair",
       label: "Start local harness Check repair session",
     });
-    expect(view.tooltip).toContain(
-      "Category: actionable failure · local-check-root-layout-runtime-skew",
-    );
-    expect(view.tooltip).toContain("Update or reinstall the bundled Pivan harness runtime");
+    expect(view.tooltip).toBe(view.localSummary);
+    expect(view.tooltip).not.toContain("/workspace/");
   });
 
   it("hides recoverable scratch local harness failures from the toolbar without repair", () => {
@@ -94,8 +92,7 @@ describe("describeWorkspaceCiIndicator", () => {
     expect(view.clickable).toBe(false);
     expect(view.navigationTarget).toBeNull();
     expect(view.repairTarget).toBeNull();
-    expect(view.tooltip).toContain("Category: ignored scratch · scratch-kanban-schema-drift");
-    expect(view.tooltip).toContain("Ignore task-local scratch/smoke kanban state");
+    expect(view.tooltip).not.toContain("/workspace/");
   });
 
   it("hides active task lock local harness failures from the toolbar without repair", () => {
@@ -109,8 +106,7 @@ describe("describeWorkspaceCiIndicator", () => {
     expect(view.label).not.toBe("CI ⚠");
     expect(view.clickable).toBe(false);
     expect(view.repairTarget).toBeNull();
-    expect(view.tooltip).toContain("Category: recoverable warning · active-task-lock-warning");
-    expect(view.tooltip).toContain("normal in-flight Kanban task activity");
+    expect(view.tooltip).not.toContain("/workspace/");
   });
 
   it("hides stale installed local-check runtime diagnostics from the toolbar without repair", () => {
@@ -127,8 +123,7 @@ describe("describeWorkspaceCiIndicator", () => {
     expect(view.label).not.toBe("CI ⚠");
     expect(view.clickable).toBe(false);
     expect(view.repairTarget).toBeNull();
-    expect(view.tooltip).toContain("local-check-runtime-skew");
-    expect(view.tooltip).toContain("Update or reinstall the bundled Pivan harness runtime");
+    expect(view.tooltip).toBe(view.localSummary);
   });
 
   it.each([
@@ -147,7 +142,7 @@ describe("describeWorkspaceCiIndicator", () => {
       "Local Check request unavailable: scheduler is not running yet",
       "scheduler-request-unavailable",
     ],
-  ])("hides non-actionable local Check %s from the toolbar", (_label, diagnostic, signature) => {
+  ])("hides non-actionable local Check %s from the toolbar", (_label, diagnostic, _signature) => {
     const view = describeWorkspaceCiIndicator(
       record({
         state: diagnostic.includes("scheduler") ? "unavailable" : "failed",
@@ -160,7 +155,7 @@ describe("describeWorkspaceCiIndicator", () => {
     expect(view.label).not.toBe("CI ⚠");
     expect(view.clickable).toBe(false);
     expect(view.repairTarget).toBeNull();
-    expect(view.tooltip).toContain(signature);
+    expect(view.tooltip).toBe(view.localSummary);
   });
 
   it("separates compact local presentation from complete technical evidence", () => {
@@ -179,14 +174,9 @@ describe("describeWorkspaceCiIndicator", () => {
       kind: "local-harness-repair",
       label: "Start local harness Check repair session",
     });
-    expect(view.tooltip).toContain("Local harness Check failed");
-    expect(view.tooltip).toContain("Category: actionable failure · local-check-failure");
-    expect(view.tooltip).toContain("Action: Start a bounded local harness Check repair session");
-    expect(view.localSummary).toBe("Validation reported a failure. See technical details.");
-    expect(view.tooltip).not.toContain("Click to start local Check repair.");
-    expect(view.tooltip).toContain("Checks: Harness validation");
-    expect(view.tooltip).not.toContain("Error:");
-    expect(view.tooltip).toContain("Verbose command output line");
+    expect(view.localSummary).toBe("Validation reported a failure; the cause is unavailable.");
+    expect(view.tooltip).toBe(view.localSummary);
+    expect(view.tooltip).not.toContain("Verbose command output line");
   });
 
   it("retains later failures and green-first validation output in technical evidence", () => {
@@ -202,11 +192,8 @@ describe("describeWorkspaceCiIndicator", () => {
     );
 
     expect(view.visible).toBe(true);
-    expect(view.tooltip).toContain(
-      "ERROR: epics/E0005-pivan/T0123/checklist.md: Expecting ',' delimiter at line 14",
-    );
-    expect(view.tooltip).toContain("failed validation detail");
-    expect(view.tooltip).toContain("Diagnostic: Harness validation exited with 1: ✅");
+    expect(view.tooltip).toContain("E0005/T0123");
+    expect(view.tooltip).not.toContain("epics/");
   });
 
   it("keeps full captured diagnostics beyond the former three-line and 160-character limits", () => {
@@ -225,14 +212,9 @@ describe("describeWorkspaceCiIndicator", () => {
       }),
     );
 
-    const diagnosticLines = view.tooltip
-      .split("\n")
-      .filter((line) => line.startsWith("Diagnostic"));
-    expect(diagnosticLines).toHaveLength(1);
-    expect(view.tooltip).toContain(longFailure);
-    expect(view.tooltip).toContain("✅ INDEX.md audit clean");
-    expect(view.tooltip).toContain("plan.md: invalid plan");
-    expect(view.localSummary).toContain("3 more failing diagnostics");
+    expect(view.tooltip).not.toContain(longFailure);
+    expect(view.tooltip).not.toContain("INDEX.md");
+    expect(view.localSummary).toContain("3 additional failing diagnostics");
   });
 
   it("filters five interleaved warnings/counts without losing later failure context or mutating raw input", () => {
@@ -258,16 +240,12 @@ describe("describeWorkspaceCiIndicator", () => {
     ].join("\r\n");
     const source = Object.freeze(failedRecord(raw));
     const view = describeWorkspaceCiIndicator(source);
-    const diagnostic = view.tooltip.split("Diagnostic: ")[1].split("\nChecked:")[0];
-    expect(diagnostic).toBe(retained.join("\n"));
+    expect(view.tooltip).not.toContain("/workspace/");
     expect(source.error).toBe(raw);
     expect(view.visible).toBe(true);
     expect(view.state).toBe("failed");
     expect(view.repairTarget).not.toBeNull();
-    expect(view.tooltip).toContain("Category: actionable failure · local-check-failure");
-    expect(view.tooltip).toContain("Check: Harness validation · completed · failure");
-    expect(view.tooltip).toContain("Checked: 2026-06-19T00:01:00Z");
-    expect(view.localSummary).toBe("Validation reported a failure. See technical details.");
+    expect(view.localSummary).toBe("Validation reported a failure; the cause is unavailable.");
   });
 
   it("preserves embedded warning markers, unknown grammar, errors and their order", () => {
@@ -284,7 +262,7 @@ describe("describeWorkspaceCiIndicator", () => {
     const view = describeWorkspaceCiIndicator(
       failedRecord(["WARN: hidden", "warnings: 0", ...retained, "\twarnings: 15\t"].join("\n")),
     );
-    expect(view.tooltip).toContain(`Diagnostic: ${retained.join("\n")}`);
+    expect(view.tooltip).toContain("additional failing diagnostic");
     expect(view.tooltip).not.toContain("hidden");
     expect(view.tooltip).not.toContain("warnings: 0");
     expect(view.tooltip).not.toContain("warnings: 15");
@@ -298,9 +276,7 @@ describe("describeWorkspaceCiIndicator", () => {
       expect(view.state).toBe(state);
       expect(view.visible).toBe(true);
       expect(view.repairTarget).not.toBeNull();
-      expect(view.tooltip).toContain(
-        "Diagnostic: No non-warning diagnostic detail captured in the Check snapshot.",
-      );
+      expect(view.tooltip).toBe("No non-warning diagnostic detail captured in the Check snapshot.");
       expect(view.localSummary).toBe(
         "No non-warning diagnostic detail captured in the Check snapshot.",
       );
@@ -310,7 +286,7 @@ describe("describeWorkspaceCiIndicator", () => {
 
   it.each([null, "", " \r\n\t"])("preserves honest absent-diagnostic fallback for %j", (error) => {
     const view = describeWorkspaceCiIndicator({ ...failedRecord(""), error });
-    expect(view.tooltip).toContain("Diagnostic: No diagnostic captured in the Check snapshot.");
+    expect(view.tooltip).toBe("No diagnostic captured in the Check snapshot.");
     expect(view.visible).toBe(true);
   });
 
@@ -327,8 +303,8 @@ describe("describeWorkspaceCiIndicator", () => {
     );
 
     expect(view.visible).toBe(true);
-    expect(view.localSummary).toBe("Validation reported a failure. See technical details.");
-    expect(view.tooltip).toContain("Diagnostic: ✅ INDEX.md audit clean");
+    expect(view.localSummary).toBe("Validation reported a failure; the cause is unavailable.");
+    expect(view.tooltip).not.toContain("INDEX.md");
   });
 
   it("renders unavailable local harness diagnostics without repository Actions fallback", () => {
@@ -346,7 +322,7 @@ describe("describeWorkspaceCiIndicator", () => {
     expect(view.clickable).toBe(true);
     expect(view.navigationTarget).toBeNull();
     expect(view.repairTarget?.kind).toBe("local-harness-repair");
-    expect(view.tooltip).toContain("Required local check script is missing");
+    expect(view.tooltip).toContain("Check could not complete");
   });
 
   it("hides pending harness/control CI navigation and preserves failed repository Actions navigation", () => {

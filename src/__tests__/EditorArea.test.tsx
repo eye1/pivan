@@ -2568,7 +2568,8 @@ describe("EditorArea component", () => {
       expect(repairButton).not.toHaveAttribute("title");
       openIndicatorDetails(repairButton);
       const repairDetails = document.querySelector(".status-details-text") as HTMLElement | null;
-      expect(repairDetails?.textContent).toContain("Local harness Check failed");
+      expect(repairDetails?.textContent).toContain("Local Check failed");
+      expect(repairDetails?.textContent).toContain("Validation reported a failure");
       expect(repairButton.getAttribute("aria-label")).toContain("Click to open repair session.");
       expect(screen.getByText("Click to open repair session.")).toBeVisible();
       expect(screen.queryByRole("button", { name: "Start repair session…" })).toBeNull();

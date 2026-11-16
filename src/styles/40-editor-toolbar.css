@@ -593,28 +593,6 @@ button.harness-divergence-indicator--repair:focus-visible {
   overflow-wrap: anywhere;
 }
 
-.local-check-technical summary {
-  cursor: pointer;
-  color: var(--text-soft);
-}
-
-.local-check-technical summary:focus-visible,
-.local-check-technical-text:focus-visible {
-  outline: 2px solid var(--text-main);
-  outline-offset: -2px;
-}
-
-.local-check-technical-text {
-  display: block;
-  margin-top: 8px;
-  max-height: 160px;
-  overflow-y: auto;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  font-family: monospace;
-  font-size: 11px;
-}
-
 .status-details-footer {
   display: flex;
   flex-wrap: wrap;

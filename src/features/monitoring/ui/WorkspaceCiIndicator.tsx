@@ -57,12 +57,6 @@ function DelayedWorkspaceCiIndicatorView({
       <strong>Local Check {view.state}</strong>
       <span>{view.localSummary}</span>
       {canRequestRepair && <span>Click to open repair session.</span>}
-      <details className="local-check-technical">
-        <summary>Technical details</summary>
-        <span className="local-check-technical-text" tabIndex={0}>
-          {view.tooltip}
-        </span>
-      </details>
     </span>
   ) : undefined;
   const className = `workspace-ci-indicator ${TONE_CLASS[view.tone]}${canRequestRepair ? " workspace-ci-indicator--repair" : ""}`;

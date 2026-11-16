@@ -4,7 +4,7 @@ After [`pivan-overview.md`](pivan-overview.md), read only the selected ownership
 
 ## Runtime and build boundary
 
-**Production operator requirements:** macOS, compatible Git (minimum 2.55.0), and an externally available `node` runtime. GitHub CLI workflows require gh 2.98.0 or newer. Pivan uses managed Homebrew-backed Git/gh with validated compatible fallback; see [`SETUP.md`](../SETUP.md) for repair and diagnostic behavior. Pivan bundles a pinned Pi CLI package for GUI RPC sessions by default, but intentionally does not bundle Node or npm. A system `pi` CLI is optional for Terminal convenience and can be selected for GUI development/testing with `PIVAN_PI_RPC_SOURCE=system`.
+**Production operator requirements:** macOS, compatible Git (minimum 2.55.0), and an externally available `node` runtime. GitHub CLI workflows require gh 2.98.0 or newer. Pivan uses managed Homebrew-backed Git/gh with validated compatible fallback; see the [installer reference](installer.md#managed-git-and-gh) for repair and diagnostic behavior. Pivan bundles a pinned Pi CLI package for GUI RPC sessions by default, but intentionally does not bundle Node or npm. A system `pi` CLI is optional for Terminal convenience and can be selected for GUI development/testing with `PIVAN_PI_RPC_SOURCE=system`.
 
 **Development requirements:** Node.js/npm for Vite/TypeScript/frontend dependencies and Rust/Cargo for the Tauri backend.
 
@@ -111,7 +111,7 @@ Rescans occur at startup, focus and watcher events across selected workspace/can
 
 New epics include empty shared `notes.md` beside epic/INDEX. The expanded epic's **notes.md** action uses the normal Markdown editor/save/reopen/external-refresh lifecycle; no schema/headings required. Missing legacy notes produce a normal file error, never automatic creation/migration. Backfill must be explicitly scoped and missing-only; app opening/upgrading does not do it.
 
-Assistants read notes only when relevant/requested and tolerate missing/empty files. Edits need an owning task; ideas do not authorize creation/execution. Historical personal `ideas/` is unchanged. Packaged creation/prompts arrive through a later runtime/app update, not source merge alone.
+Assistants read notes only when relevant/requested and tolerate missing/empty files. Requested note edits are ordinary workspace administration (T1767); ideas do not authorize creation/execution. Historical personal `ideas/` is unchanged. Packaged creation/prompts arrive through a later runtime/app update, not source merge alone.
 
 ## App surfaces
 

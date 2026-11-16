@@ -1,8 +1,5 @@
 import type { WorkspaceCiMonitorRecord } from "../../../shared/monitoring";
-import {
-  localHarnessCheckSummary,
-  localHarnessCheckDisplayDiagnostic,
-} from "./localHarnessCheckSummary";
+import { localHarnessCheckSummary } from "./localHarnessCheckSummary";
 import { classifyLocalHarnessCheck } from "./localCiHistoryPolicy";
 
 type WorkspaceCiIndicatorNavigationTarget = {
@@ -145,45 +142,23 @@ export function describeWorkspaceCiIndicator(
   const statusLine = `${sourceLabel} ${source.state}: ${source.summary}`;
   const localSummary =
     source.source === "local-harness" && problemState ? localHarnessCheckSummary(source) : null;
-  const localDiagnostic = localHarnessCheckDisplayDiagnostic(source.error);
-  const diagnosticFallback = source.error?.trim()
-    ? "No non-warning diagnostic detail captured in the Check snapshot."
-    : "No diagnostic captured in the Check snapshot.";
   const tooltip =
-    source.source === "local-harness" &&
-    (source.state === "failed" || source.state === "unavailable")
-      ? [
-          statusLine,
-          classification
-            ? `Category: ${classification.severity} · ${classification.signature}`
-            : null,
-          classification ? `Action: ${classification.operatorAction}` : null,
-          locationLine,
-          detailsLine,
-          ...[...source.failingChecks, ...source.pendingChecks].map(
-            (check) =>
-              `Check: ${check.name} · ${check.status ?? "unknown"} · ${check.conclusion ?? "no conclusion"}${check.detailsUrl ? ` · ${check.detailsUrl}` : ""}`,
-          ),
-          `Diagnostic: ${localDiagnostic.trim() ? localDiagnostic : diagnosticFallback}`,
-          `Checked: ${source.checkedAt || "not checked yet"}`,
-        ]
-          .filter((line): line is string => Boolean(line))
-          .join("\n")
-      : [
-          `${sourceLabel}: ${source.summary}`,
-          locationLine,
-          `Checked: ${source.checkedAt || "not checked yet"}`,
-          detailsLine,
-          classification
-            ? `Local Check category: ${classification.severity} · ${classification.signature}`
-            : null,
-          classification ? `Operator action: ${classification.operatorAction}` : null,
-          source.error ? `Error: ${source.error}` : null,
-          navigationLine,
-          repairLine,
-        ]
-          .filter((line): line is string => Boolean(line))
-          .join("\n");
+    localSummary ??
+    [
+      `${sourceLabel}: ${source.summary}`,
+      locationLine,
+      `Checked: ${source.checkedAt || "not checked yet"}`,
+      detailsLine,
+      classification
+        ? `Local Check category: ${classification.severity} · ${classification.signature}`
+        : null,
+      classification ? `Operator action: ${classification.operatorAction}` : null,
+      source.error ? `Error: ${source.error}` : null,
+      navigationLine,
+      repairLine,
+    ]
+      .filter((line): line is string => Boolean(line))
+      .join("\n");
   const categoryAria = classification ? `. Category ${classification.signature}` : "";
 
   return {
@@ -191,7 +166,9 @@ export function describeWorkspaceCiIndicator(
     visible,
     label: labelByState[source.state],
     tone: toneByState[source.state],
-    ariaLabel: `${statusLine}${categoryAria}`,
+    ariaLabel: localSummary
+      ? `${sourceLabel} ${source.state}: ${localSummary}`
+      : `${statusLine}${categoryAria}`,
     tooltip,
     localSummary,
     clickable: visible && Boolean(target || repair),
