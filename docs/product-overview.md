@@ -1,6 +1,6 @@
 # Pivan — Product Overview
 
-Pivan is a desktop app for running coding agents on a project you intend to keep. This page explains what it is, which problems it is built for and where its limits are. The [README](../README.md) is the short version. For the source and implementation map, see [`pivan-overview.md`](pivan-overview.md).
+Pivan is a desktop app for building software with coding agents: a development environment designed around agents, not around typing. This page explains what it is, which problems it is built for and where its limits are. The [README](../README.md) is the short version. For the source and implementation map, see [`pivan-overview.md`](pivan-overview.md).
 
 ## The problem
 
@@ -26,7 +26,7 @@ Pivan's aim is to keep a project about as workable at its thousandth task as at 
 | **The harness** | Keeps task state, creates worktrees, opens pull requests, waits for CI, merges and cleans up        | This work is the same every time; a model that improvises it wastes tokens and varies |
 | **You**         | Set the goal and scope, answer the questions that need a human, and accept or reject the result     | Your time and experience are the scarce resource; they should go to decisions         |
 
-"Harness" here means the Pivan app together with its command-line tool, `pivan-harness`, which agents call for the repeatable steps. The harness checks structure and carries out procedures. It does not judge whether the work is correct; that stays with the model, the tests and you. The [responsibility balance](components-overview.md#llmharness-responsibility-balance) describes the split in detail.
+"Harness" here means the Pivan app together with its command-line tool, `pivan-harness`, which agents call for the repeatable steps and to communicate with the app. The harness checks structure and carries out procedures. It does not judge whether the work is correct; that stays with the model, the tests and you. The [responsibility balance](components-overview.md#llmharness-responsibility-balance) describes the split in detail.
 
 ### Where the line is drawn
 
@@ -37,17 +37,21 @@ The hard part is deciding how much to fix. There are two ways to get it wrong:
 
 Pivan's rule is to fix only what is mechanical and repeatable, and to tell the model what outcome is wanted, not how to reach it. Where the line sits was learned by use: several stricter checks were built in earlier versions and later removed.
 
+The harness also refreshes task state promptly, so the board and the Cockpit show progress as it happens.
+
 ## The flow
 
 Every task moves through the same five stages, which are also the columns of the Kanban board.
 
-1. **Create.** You describe what you want in a sentence or a screenshot. A planning session asks about anything unclear and writes the task: a plan with scope and acceptance criteria, a checklist of phases, and a technical spec when the task changes code. The task waits in Intake until you start it.
+1. **Create.** You describe what you want in a sentence or a screenshot. A planning session asks about anything unclear and writes the task: a plan with scope and acceptance criteria, a checklist of phases, and a technical spec when the task changes code. The task waits in Intake until you start it. Alternatively, talk the idea and its design through with the epic assistant; the task is created at the end of that conversation.
 2. **Implement.** Starting a task opens an agent session in a separate Git worktree, so parallel tasks do not collide. The session reads the task files and the bundled engineering skills, then does the work and ticks off the checklist as it goes.
 3. **Validate.** The session checks the result against the acceptance criteria with tests and, where the risk justifies it, a smoke run of the real product with screenshots.
 4. **Deliver.** The change goes out as a pull request. It merges only after the required CI checks pass on that exact commit.
-5. **Done.** The task closes with its plan, checklist and trace kept in Git. Worktrees, scratch files and merged branches are cleaned up automatically afterwards.
+5. **Done.** The task closes with its plan, checklist and trace kept in Git. Worktrees, scratch files and merged branches are removed later by the harness's background scheduler jobs, not by the agent.
 
-This flow is prescribed on purpose. It encodes practices that keep a codebase changeable: write down the intent, isolate the work, verify before delivering, and deliver through CI. It will not suit everyone, and today it cannot be reconfigured.
+This flow is prescribed on purpose. It encodes practices that keep a codebase changeable: write down the intent, isolate the work, verify before delivering, and deliver through CI. It is a default, not a cage. Each project can state its own rules and exceptions in its epic file, and the agents follow them; these rules are written text the model reads, not a settings screen, and the board's five columns stay the same. What stays constant is the record: a plan before work starts, a checklist while it runs, a trace of what happened. The same structure carries work that isn't code, such as research or documents.
+
+The design is deliberately simple: state in files, history in Git, a plan before moving, a checklist to hold the state, a trace written as the work happens.
 
 ## What it solves
 
@@ -101,6 +105,8 @@ This flow is prescribed on purpose. It encodes practices that keep a codebase ch
 - **Create task.** Type or paste a rough idea, optionally pick a task type (friction scan, test coverage, refactoring, documentation, CI optimisation, or a template of your own), choose the planning model, and answer the questions that follow.
 - **Cockpit.** One task and its session, in twelve tabs: Session, Indicators, Plan, Tech Spec, Checklist, Trace, Friction, Smoke, Diff, Git, Debug and Details.
 - **Friction.** When a session hits avoidable process trouble it notes it in the task's friction file. You can turn a note into a proposed improvement task with one click; nothing is created without your approval.
+- **Editor.** Any file opens in a tab, and you can change it by hand when you want to.
+- **Background jobs.** A scheduler in the app watches CI, and cleans up worktrees and scratch files after tasks close.
 - **Settings.** Default model and thinking level, automatic Git sync of the workspace, cleanup periods and an optional Claude Code subscription provider. The tool boundary guard is switched per session in the Cockpit.
 
 ## Where your data lives
@@ -114,17 +120,21 @@ The [components overview](components-overview.md) has the full diagram and the n
 
 ## What Pivan is not
 
-- **Not an IDE or a terminal.** It does not help you type code, and it has no embedded terminal.
+- **Not a traditional IDE.** Pivan is a development environment built around agents, not around typing. It has an editor, so you can open and change any file by hand when you want to, but it has no embedded terminal and no debugger.
 - **Not a cloud service.** Nothing is hosted by Pivan.
 - **Not a better model.** It cannot stop a model from being wrong; it can make sure the result is checked.
-- **Not flexible about process.** The flow is fixed today.
+- **Not a blank canvas.** Every task gets a plan before work starts, a checklist while it runs and a trace of what happened. That part is deliberate and stays. The steps around it are a default: each project can write its own rules, and the same structure carries work that isn't code, such as research or documents. The default flow is the recommended one.
 - **Not for every setup.** Apple Silicon Macs only. Agent sessions run on the bundled Pi runtime. Source changes are delivered through GitHub pull requests.
 - **Not for enterprises.** There are no team roles, permissions or admin features.
 
 ## Who it is for
 
-- **Solo engineers and very small teams** who build with coding agents daily and expect to maintain the project for years.
-- **People who know good engineering process but do not write the code themselves.** The flow suits them, but installation and daily use currently assume some comfort with Terminal, Git and GitHub.
+- **Solo engineers and small teams** who build with coding agents every day.
+- **Vibe coders who want more than vibe coding**: the same speed, with a plan, tests and a pull request behind every change.
+- **Anyone starting something new.** An MVP built this way is one you can keep building on.
+- **People who understand good engineering process** without writing the code themselves.
+
+The longer a project lives, the more Pivan pays back, but it does not need to be a long project to be worth it.
 
 ## Evidence so far
 
@@ -132,54 +142,11 @@ Pivan is built with Pivan, by its first user. In the 12 weeks to 15 November 202
 
 That is one person's usage on their own projects. It shows that the flow holds up under sustained daily use on a repository of more than 2,300 commits. It does not show what another person or team would get.
 
-## UI design and copy
-
-_This section is for people changing Pivan's interface. Planning and smoke guidance link here._
-
-Make the UI self-explanatory through naming, hierarchy, grouping, sensible defaults
-and understandable interactions. Fix confusing representation or interaction before
-adding explanation. Use operator language, not internal contract vocabulary.
-
-- **Labels** concisely name a thing, action or state; they are not paragraphs,
-  implementation notes or miniature runbooks.
-- **Tooltips** briefly clarify, usually in one short sentence. A longer explanation
-  is an exceptional, evidence-based choice, not forbidden by a character limit.
-  Essential instructions and actions must remain accessible without hover, with
-  keyboard/focus and assistive-technology equivalents where applicable.
-- **Progressive disclosure** keeps essential meaning and status visible, useful
-  existing specifics/actions in expanded details, and deep diagnostics in deliberately
-  accessed existing diagnostic surfaces or documentation. Do not build diagnostics
-  merely to move prose out of a label.
-- **No repeated introductions:** a label, tooltip and expanded body should not repeat
-  the same explanation. Details should add useful information, not another prose wall.
-- **Honest compact status:** convey consequential uncertainty, freshness, errors,
-  scope and units without dumping every implementation caveat into the surface.
-  Brevity must not conceal safety or data-quality limitations.
-
-For example, an illustrative storage summary might show **Worktrees** and
-**29.3 GiB · Estimated**, with the optional tooltip “Estimated disk usage across
-configured worktrees.” Keep app-wide versus workspace scope visible wherever that
-changes interpretation. Expanded details should add useful existing specifics, not
-repeat allocated-block, reclaimability and sample-age explanations verbatim; deeper
-measurement caveats belong in existing diagnostics/docs. This is a placement example,
-not mandated strings or a request for new measurement/breakdown capabilities. Likewise,
-a destructive action's consequence or an unknown/error state must not disappear into
-a hover-only hint just to shorten the screen.
-
-Before finalizing UI-affecting work, planners identify what the operator needs to
-understand/do and choose the smallest clear presentation: visible labels/status,
-optional brief clarification, useful details and deep diagnostics. Carry proportionate
-presentation decisions, relevant empty/error/loading states, accessibility and
-consequential limitations into the existing plan/technical packet; a tiny label edit
-needs no new form or mandatory section. Coders and review use this same intent.
-Inspect actual rendered changed and adjacent surfaces for clarity, clutter, text
-length, duplication and usability—not just string presence or successful rendering.
-[Smoke evidence](dev-bridge.md#smoke-evidence-contract) owns proof and its limits.
-
 ## Where to go next
 
 - Install: [`SETUP.md`](../SETUP.md).
 - Short introduction and contributing: [`README.md`](../README.md).
+- Guidance for changing the interface and its wording: [`ui-design-and-copy.md`](ui-design-and-copy.md).
 - Whole-system diagram, component responsibilities and network boundaries: [`components-overview.md`](components-overview.md).
 - Source and implementation map: [`pivan-overview.md`](pivan-overview.md).
 - Release-note workflow: [`release-notes.md`](release-notes.md).

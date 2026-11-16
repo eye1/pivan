@@ -321,11 +321,11 @@ for (const path of ["direct", "compiled asset"] as const) {
 }
 
 it("resolves Pivan planning, presentation and smoke routes to one UI owner", () => {
-  const ownerPath = "docs/product-overview.md";
+  const ownerPath = "docs/ui-design-and-copy.md";
   const owner = readFileSync(ownerPath, "utf8");
   const router = readFileSync("docs/pivan-overview.md", "utf8");
   const smoke = readFileSync("docs/dev-bridge.md", "utf8");
-  const route = /\]\((product-overview\.md)#([^)]+)\)/g;
+  const route = /\]\((ui-design-and-copy\.md)#([^)]+)\)/g;
   for (const consumer of [router, smoke]) {
     const links = [...consumer.matchAll(route)];
     expect(links.length).toBeGreaterThan(0);
