@@ -12,21 +12,25 @@ Coding agents are fast at the start of a project. The trouble comes later, and i
 - **You manage agents instead of developing.** Several sessions, branches and terminals run at once, and keeping track of them is work in itself.
 - **Cost is hard to explain.** A task uses far more tokens or time than expected and nothing tells you why.
 
-None of this is specific to AI. These are the reasons software has always become slower to change as it grows: missing context, undocumented decisions, weak verification and unclear ownership. An agent writes code faster than a person, so a project reaches those problems sooner.
+None of this is specific to AI. These are the reasons software has always become slower to change as it grows: missing context, undocumented decisions, weak or expensive verification, bloated and overly complex code, cut corners and the tech debt that follows. An agent writes code faster than a person, so a project reaches those problems sooner. Whether you supervise every step or let the agent run and clean up afterwards, your productivity falls.
 
 Pivan's aim is to keep a project about as workable at its thousandth task as at its tenth. It accepts some overhead on every task to get there. That is a long-term trade, and it is deliberate.
 
+An agent also makes discipline cheap. A plan, tests and a written record cost little when a model produces them, so there is no reason left to cut corners. That makes it possible to do better than was ever practical by hand.
+
 ## How Pivan approaches it
 
-**The model thinks. The harness keeps the books. You decide.**
+**The model creates. The harness keeps order. You direct.**
 
-| Who             | Does what                                                                                           | Why                                                                                   |
-| --------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| **The model**   | Reads the code, chooses an approach, writes the change, picks the validation and diagnoses failures | This work is open-ended and needs judgment; scripting it would waste the model        |
-| **The harness** | Keeps task state, creates worktrees, opens pull requests, waits for CI, merges and cleans up        | This work is the same every time; a model that improvises it wastes tokens and varies |
-| **You**         | Set the goal and scope, answer the questions that need a human, and accept or reject the result     | Your time and experience are the scarce resource; they should go to decisions         |
+| Who             | Does what                                                                                                                                                                                 | Why                                                                                           |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| **The model**   | Understands the code and the problem, chooses an approach, writes the change, tests it, looks at the running UI, finds out why something fails, and asks you when the decision is yours   | This work is open-ended and needs judgment and creativity; scripting it would waste the model |
+| **The harness** | Keeps every plan and decision on record, gives every session the same tested commands, holds the merge until checks pass, keeps you informed of progress and shows what each session cost | This work is the same every time; a model that improvises it wastes tokens and varies         |
+| **You**         | Set the goal, shape the plan, answer the questions, review and accept the result, and tune the flow, the cost and the process                                                             | Your time and experience are the scarce resource; they should go to decisions                 |
 
 "Harness" here means the Pivan app together with its command-line tool, `pivan-harness`, which agents call for the repeatable steps and to communicate with the app. The harness checks structure and carries out procedures. It does not judge whether the work is correct; that stays with the model, the tests and you. The [responsibility balance](components-overview.md#llmharness-responsibility-balance) describes the split in detail.
+
+This is also why the model becomes more reliable. Skills and prompts are instructions, and a model can skip an instruction. The model does not reinvent the routine each time: it calls one tested command. Short instructions, a lean context and a checklist keep it on track, and Pivan itself checks that the task's books are in order and that CI is green. The model still has to make those calls; in practice it does, far more reliably than when the routine is only described in a prompt.
 
 This is how the parts fit together:
 
@@ -66,11 +70,19 @@ The [components overview](components-overview.md) explains each part.
 The hard part is deciding how much to fix. There are two ways to get it wrong:
 
 - **Too little structure.** The process does not go the way you want. Each session improvises the routine steps, so results vary and nothing is where you expect it.
-- **Too much structure.** Rigid rules take away the judgment that makes a model useful, and a less capable model keeps stumbling over rules it cannot satisfy. Enforcing something that is not mechanical, such as whether a written explanation is good enough, ends in text parsing that never quite fits, or in a second model checking the first, which slows everything down.
+- **Too much structure.** Rigid rules take away the judgment and creativity that make a model useful, and a less capable model keeps stumbling over rules it cannot satisfy. Enforcing something that is not mechanical, such as whether a written explanation is good enough, ends in text parsing that never quite fits, or in a second model checking the first, which slows everything down.
 
-Pivan's rule is to fix only what is mechanical and repeatable, and to tell the model what outcome is wanted, not how to reach it. Where the line sits was learned by use: several stricter checks were built in earlier versions and later removed.
+Pivan aims for just enough structure. Its rule is to fix only what is mechanical and repeatable, and to tell the model what outcome is wanted, not how to reach it. Where the line sits was learned by use: several stricter checks were built in earlier versions and later removed.
 
 The harness also refreshes task state promptly, so the board and the Cockpit show progress as it happens.
+
+## What changes for you
+
+- **You do more.** Several tasks move forward at once, for hours, while you do something else.
+- **You know more.** The model fills the gaps in your know-how: a language, a framework or a platform you have not worked with.
+- **You argue less.** You stop repeating the same instructions and babysitting a chat, because the agent stays on track.
+
+You keep the best part: deciding what to build.
 
 ## The flow
 
@@ -98,7 +110,7 @@ The design is deliberately simple: state in files, history in Git, a plan before
 ### A harness that respects your time
 
 - **The problem:** running agents turns into supervising them.
-- **What Pivan does:** sessions run in the background while you do something else. A session that needs you stops with a short handoff that states what passed, what is open and what it is asking. Tasks can be chained so the next one starts when the previous one finishes. While you work, Pivan watches CI on the branches your tasks deliver to; a failed run shows up in the toolbar with a Repair action that creates a task for it.
+- **What Pivan does:** sessions run in the background while you do something else. A session that needs you stops with a short handoff that states what passed, what is open and what it is asking. A session may take five minutes or six hours. Links in the session are clickable, so the pull request or a file is one click away. Work can be planned as a chain, so that a session starts the next task when its own is done. While you work, Pivan watches CI on the branches your tasks deliver to; a failed run shows up in the toolbar with a Repair action that creates a task for it.
 - **Where you see it:** the AI Sessions sidebar shows every session with its state and progress; the Session tab shows the handoff.
 - **The limit:** running several agents in parallel is common to many tools. What Pivan adds is the bookkeeping around them, not more parallelism.
 
@@ -120,7 +132,7 @@ The design is deliberately simple: state in files, history in Git, a plan before
 ### An engineering flow, not a chat
 
 - **The problem:** agents produce code that looks right and is not, announce success too early, and change more than they were asked to.
-- **What Pivan does:** it does not make the model more correct. It puts every change through the same steps regardless of which model wrote it: a written plan with scope and non-goals, bundled skills for clean code, delivery, pragmatic scope and smoke testing, validation against stated acceptance criteria, and a merge that waits for CI on the exact commit. A tool boundary guard blocks tool calls that reach into broad or private areas of your Mac, such as your whole home folder.
+- **What Pivan does:** it does not make the model smarter; it is the same model, and it can still be wrong. It makes the model a more reliable engineer and a clearer communicator, by putting every change through the same steps regardless of which model wrote it: a written plan with scope and non-goals, bundled skills for clean code, delivery, pragmatic scope and smoke testing, validation against stated acceptance criteria, and a merge that waits for CI on the exact commit. A tool boundary guard blocks tool calls that reach into broad or private areas of your Mac, such as your whole home folder.
 - **Where you see it:** the Checklist and Smoke tabs, and the PR/CI line in the task details.
 - **The limit:** most of this is guidance the model is told to follow, not enforcement. The boundary guard checks the paths a tool call names; it is not an operating-system sandbox and does not confine a session to its task. Keeping a change inside its intended scope still depends on the plan and the model; a stricter planning step for scope is planned but not built. A task marked Done means someone judged it finished, not that it is proven correct.
 
@@ -157,10 +169,10 @@ The [components overview](components-overview.md) has the full diagram and the n
 
 - **Not a traditional IDE.** Pivan is a development environment built around agents, not around typing. It has an editor, so you can open and change any file by hand when you want to, but it has no embedded terminal and no debugger.
 - **Not a cloud service.** Nothing is hosted by Pivan.
-- **Not a better model.** It cannot stop a model from being wrong; it can make sure the result is checked.
+- **Not a smarter model.** It is the same model, and plausible but wrong code can still happen. Pivan makes it a more reliable engineer and a clearer communicator: the work is planned, tested and checked by CI before it merges.
 - **Not a blank canvas.** Every task gets a plan before work starts, a checklist while it runs and a trace of what happened. That part is deliberate and stays. The steps around it are a default: each project can write its own rules, and the same structure carries work that isn't code, such as research or documents. The default flow is the recommended one.
 - **Not for every setup.** Apple Silicon Macs only. Agent sessions run on the bundled Pi runtime. GitHub pull requests are the default and preferred way to deliver, but they are not enforced: a project can stay in local Git.
-- **Not for enterprises.** There are no team roles, permissions or admin features.
+- **Not an enterprise product.** It is built for an engineer or a small team, each person running their own agents. There are no roles, permissions or central administration.
 
 ## Who it is for
 
@@ -175,12 +187,13 @@ The longer a project lives, the more Pivan pays back, but it does not need to be
 
 Pivan is built with Pivan, by its first user. In the 12 weeks to 15 November 2026 that one workspace completed 1,191 tasks across seven projects, 892 of them on Pivan itself, with a median execution time of 37 minutes per task. Execution time runs from start to finish of a task and includes pauses and waits for review.
 
-That is one person's usage on their own projects. It shows that the flow holds up under sustained daily use on a repository of more than 2,300 commits. It does not show what another person or team would get.
+That is one person's usage on their own projects. It shows that the flow holds up under sustained daily use on a repository of more than 2,300 commits.
 
 ## Where to go next
 
 - Install: [`SETUP.md`](../SETUP.md).
 - Short introduction and contributing: [`README.md`](../README.md).
+- The pitch in sixteen slides: [`pitch/pivan-pitch.pdf`](pitch/pivan-pitch.pdf).
 - Guidance for changing the interface and its wording: [`ui-design-and-copy.md`](ui-design-and-copy.md).
 - Whole-system diagram, component responsibilities and network boundaries: [`components-overview.md`](components-overview.md).
 - Source and implementation map: [`pivan-overview.md`](pivan-overview.md).
