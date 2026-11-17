@@ -417,7 +417,9 @@ describe("AboutDialog", () => {
 
     expect(screen.getByRole("heading", { name: "Shortcuts" })).toBeTruthy();
     expect(screen.getByText("⌘1")).toBeTruthy();
-    expect(screen.getByText("Toggle Sidebar Tasks")).toBeTruthy();
+    expect(screen.getByText("⌘1").closest(".about-shortcut-row")).toHaveTextContent(
+      "Toggle Sidebar AI Sessions",
+    );
     expect(screen.getByText("⌘2")).toBeTruthy();
     expect(screen.getByText("Toggle Sidebar Files")).toBeTruthy();
     expect(screen.getByText("⌘3")).toBeTruthy();
@@ -425,7 +427,9 @@ describe("AboutDialog", () => {
     expect(screen.getByText("⌘E")).toBeTruthy();
     expect(screen.getByText("Open Recent files")).toBeTruthy();
     expect(screen.getByText("⌘4")).toBeTruthy();
-    expect(screen.getByText("Toggle Sidebar AI Sessions")).toBeTruthy();
+    expect(screen.getByText("⌘4").closest(".about-shortcut-row")).toHaveTextContent(
+      "Toggle Sidebar Epics",
+    );
     expect(screen.getByText("⌘5")).toBeTruthy();
     expect(screen.getByText("Open the live cockpit")).toBeTruthy();
     expect(screen.getByText("⌘6")).toBeTruthy();

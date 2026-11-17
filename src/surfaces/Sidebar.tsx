@@ -284,20 +284,23 @@ export function Sidebar({
         <div className="tab-strip">
           <button
             className={
-              sidebarView === "tasks" ? "tab sidebar-tab-button active" : "tab sidebar-tab-button"
+              sidebarView === "pi-sessions"
+                ? "tab sidebar-tab-button active"
+                : "tab sidebar-tab-button"
             }
-            onClick={() => dispatch(sidebarViewChanged("tasks"))}
-            title="Epics (⌘1)"
-            aria-label="Epics (⌘1)"
+            onClick={activatePiSessionsSidebar}
+            title="AI Sessions (⌘1)"
+            aria-label="AI Sessions (⌘1)"
           >
             <span className="tab-icon" aria-hidden="true">
-              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6">
-                <path d="M4 4.5h8" strokeLinecap="round" />
-                <path d="M4 8h8" strokeLinecap="round" />
-                <path d="M4 11.5h5" strokeLinecap="round" />
-                <circle cx="2.5" cy="4.5" r="0.7" fill="currentColor" stroke="none" />
-                <circle cx="2.5" cy="8" r="0.7" fill="currentColor" stroke="none" />
-                <circle cx="2.5" cy="11.5" r="0.7" fill="currentColor" stroke="none" />
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
+                <path d="M3.2 4.5h9.6v5.4H3.2z" strokeLinejoin="round" />
+                <path d="M5 12.2h6" strokeLinecap="round" />
+                <path d="M6.2 9.9 5.6 12.2" strokeLinecap="round" />
+                <path d="M9.8 9.9 10.4 12.2" strokeLinecap="round" />
+                <path d="M6 6.2h.01" strokeLinecap="round" />
+                <path d="M10 6.2h.01" strokeLinecap="round" />
+                <path d="M6.5 8.2h3" strokeLinecap="round" />
               </svg>
             </span>
             <span className="tab-shortcut" aria-hidden="true">
@@ -347,23 +350,20 @@ export function Sidebar({
           </button>
           <button
             className={
-              sidebarView === "pi-sessions"
-                ? "tab sidebar-tab-button active"
-                : "tab sidebar-tab-button"
+              sidebarView === "tasks" ? "tab sidebar-tab-button active" : "tab sidebar-tab-button"
             }
-            onClick={activatePiSessionsSidebar}
-            title="AI Sessions (⌘4)"
-            aria-label="AI Sessions (⌘4)"
+            onClick={() => dispatch(sidebarViewChanged("tasks"))}
+            title="Epics (⌘4)"
+            aria-label="Epics (⌘4)"
           >
             <span className="tab-icon" aria-hidden="true">
-              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
-                <path d="M3.2 4.5h9.6v5.4H3.2z" strokeLinejoin="round" />
-                <path d="M5 12.2h6" strokeLinecap="round" />
-                <path d="M6.2 9.9 5.6 12.2" strokeLinecap="round" />
-                <path d="M9.8 9.9 10.4 12.2" strokeLinecap="round" />
-                <path d="M6 6.2h.01" strokeLinecap="round" />
-                <path d="M10 6.2h.01" strokeLinecap="round" />
-                <path d="M6.5 8.2h3" strokeLinecap="round" />
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6">
+                <path d="M4 4.5h8" strokeLinecap="round" />
+                <path d="M4 8h8" strokeLinecap="round" />
+                <path d="M4 11.5h5" strokeLinecap="round" />
+                <circle cx="2.5" cy="4.5" r="0.7" fill="currentColor" stroke="none" />
+                <circle cx="2.5" cy="8" r="0.7" fill="currentColor" stroke="none" />
+                <circle cx="2.5" cy="11.5" r="0.7" fill="currentColor" stroke="none" />
               </svg>
             </span>
             <span className="tab-shortcut" aria-hidden="true">

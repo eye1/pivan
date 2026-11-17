@@ -21,10 +21,10 @@ import { WorkspaceDriftIndicator } from "./WorkspaceDriftIndicator";
 import { copyDiagnosticText } from "../application/diagnosticExport";
 
 const APP_SHORTCUTS = [
-  { keys: "⌘1", action: "Toggle Sidebar Tasks" },
+  { keys: "⌘1", action: "Toggle Sidebar AI Sessions" },
   { keys: "⌘2", action: "Toggle Sidebar Files" },
   { keys: "⌘3", action: "Toggle Sidebar Diff" },
-  { keys: "⌘4", action: "Toggle Sidebar AI Sessions" },
+  { keys: "⌘4", action: "Toggle Sidebar Epics" },
   { keys: "⌘5", action: "Open the live cockpit" },
   { keys: "⌘6", action: "Open the Kanban board" },
   { keys: "⌘7", action: "Open Editor (last viewed file)" },

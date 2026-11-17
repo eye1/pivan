@@ -215,7 +215,7 @@ describe("Sources in connected Sidebar with real react-arborist", () => {
       expect(screen.queryByRole("button", { name: /note.txt/ })).toBeNull();
       expect(screen.getByRole("button", { name: /workspace.txt/ })).toBe(workspaceRow);
       expect(container.querySelector("#files-sources-pane")).toHaveAttribute("inert");
-      for (const name of ["Epics (⌘1)", "Diff (⌘3)", "AI Sessions (⌘4)"]) {
+      for (const name of ["Epics (⌘4)", "Diff (⌘3)", "AI Sessions (⌘1)"]) {
         fireEvent.click(screen.getByRole("button", { name }));
         fireEvent.click(screen.getByRole("button", { name: "Files (⌘2)" }));
       }

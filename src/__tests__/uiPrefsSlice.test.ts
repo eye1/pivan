@@ -66,6 +66,22 @@ beforeEach(() => {
   });
 });
 
+describe("fresh Sidebar initialization", () => {
+  it.each([true, false])("honors saved hidden=%s without persisting the view", async (hidden) => {
+    storage["pivan.sidebar-hidden"] = JSON.stringify(hidden);
+    storage["pivan.sidebar-view"] = '"tasks"';
+    vi.resetModules();
+    const { uiPrefsSlice: freshSlice } = await import("../store/slices/uiPrefsSlice");
+    const initial = freshSlice.reducer(undefined, { type: "@@INIT" });
+    expect(initial.sidebarView).toBe("pi-sessions");
+    expect(initial.sidebarHidden).toBe(hidden);
+    const changed = freshSlice.reducer(initial, freshSlice.actions.sidebarViewChanged("diff"));
+    expect(changed.sidebarView).toBe("diff");
+    expect(storage["pivan.sidebar-view"]).toBe('"tasks"');
+    expect(localStorage.setItem).not.toHaveBeenCalled();
+  });
+});
+
 describe("Diff categories", () => {
   it("allows all off, never persists, and resets at new store startup", () => {
     let state = reducer(undefined, { type: "@@INIT" });
@@ -166,7 +182,7 @@ describe("Files session-only intent", () => {
   it("defaults to Workspace without reading or persisting subtab intent", () => {
     storage["pivan.files-subtab"] = '"sources"';
     let state = reducer(undefined, { type: "@@INIT" });
-    expect(state.sidebarView).toBe("tasks");
+    expect(state.sidebarView).toBe("pi-sessions");
     expect(state.filesSubtab).toBe("workspace");
     vi.mocked(localStorage.getItem).mockClear();
     state = reducer(state, actions.filesSubtabChanged("sources"));
@@ -353,7 +369,7 @@ describe("guided Create autostart persistence", () => {
 describe("uiPrefsSlice — initial state", () => {
   it("has sensible defaults", () => {
     const state = reducer(undefined, { type: "@@INIT" });
-    expect(state.sidebarView).toBe("tasks");
+    expect(state.sidebarView).toBe("pi-sessions");
     expect(state.sidebarWidth).toBe(310);
     expect(state.hideDone).toBe(false);
     expect(state.activeCockpitRailPanel).toBe("session");
