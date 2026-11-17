@@ -67,10 +67,10 @@ describe("useAppLifecycle shortcuts", () => {
     expect(store.getState().uiPrefs.sidebarView).toBe("diff");
 
     fireEvent.keyDown(input, { key: "1", metaKey: true });
-    expect(store.getState().uiPrefs.sidebarView).toBe("tasks");
+    expect(store.getState().uiPrefs.sidebarView).toBe("pi-sessions");
 
     fireEvent.keyDown(input, { key: "4", metaKey: true });
-    expect(store.getState().uiPrefs.sidebarView).toBe("pi-sessions");
+    expect(store.getState().uiPrefs.sidebarView).toBe("tasks");
   });
 
   it("does not intercept Ctrl or modified numeric shortcuts", () => {
@@ -82,7 +82,7 @@ describe("useAppLifecycle shortcuts", () => {
     fireEvent.keyDown(window, { key: "4", ctrlKey: true });
     fireEvent.keyDown(window, { key: "4", metaKey: true, shiftKey: true });
 
-    expect(store.getState().uiPrefs.sidebarView).toBe("tasks");
+    expect(store.getState().uiPrefs.sidebarView).toBe("pi-sessions");
   });
 
   it("prevents browser defaults for Sidebar numeric shortcuts", () => {
@@ -127,7 +127,7 @@ describe("useAppLifecycle shortcuts", () => {
       },
     });
 
-    fireEvent.keyDown(window, { key: "1", metaKey: true });
+    fireEvent.keyDown(window, { key: "4", metaKey: true });
 
     const state = store.getState().uiPrefs;
     expect(state.sidebarHidden).toBe(false);
@@ -136,12 +136,12 @@ describe("useAppLifecycle shortcuts", () => {
 
   it("collapses the Sidebar when the shortcut targets the visible active tab", () => {
     const store = renderLifecycle();
-    // Default sidebarView is "tasks" and sidebarHidden is false.
+    // Fresh sidebarView is "pi-sessions" and sidebarHidden is false.
     fireEvent.keyDown(window, { key: "1", metaKey: true });
 
     const state = store.getState().uiPrefs;
     expect(state.sidebarHidden).toBe(true);
-    expect(state.sidebarView).toBe("tasks");
+    expect(state.sidebarView).toBe("pi-sessions");
   });
 
   it("switches tabs and keeps the Sidebar visible when the shortcut targets a different tab", () => {
@@ -171,10 +171,31 @@ describe("useAppLifecycle shortcuts", () => {
     expect(store.getState().uiPrefs).toMatchObject({ sidebarHidden: true, sidebarView: "diff" });
   });
 
+  it.each([
+    ["1", "pi-sessions"],
+    ["4", "tasks"],
+  ] as const)("switches, collapses, and reveals the remapped %s target", (key, target) => {
+    const other = target === "tasks" ? "pi-sessions" : "tasks";
+    const store = renderLifecycle({
+      uiPrefs: {
+        ...createTestStore().getState().uiPrefs,
+        sidebarHidden: false,
+        sidebarView: other,
+      },
+    });
+    fireEvent.keyDown(window, { key, metaKey: true });
+    expect(store.getState().uiPrefs).toMatchObject({ sidebarHidden: false, sidebarView: target });
+    fireEvent.keyDown(window, { key, metaKey: true });
+    expect(store.getState().uiPrefs).toMatchObject({ sidebarHidden: true, sidebarView: target });
+    fireEvent.keyDown(window, { key, metaKey: true });
+    expect(store.getState().uiPrefs).toMatchObject({ sidebarHidden: false, sidebarView: target });
+  });
+
   it("keeps the top-level Pi Sessions shortcut Sidebar-only and never opens the cockpit", () => {
     const store = renderLifecycle();
 
     fireEvent.keyDown(window, { key: "4", metaKey: true });
+    fireEvent.keyDown(window, { key: "1", metaKey: true });
 
     const state = store.getState();
     expect(state.uiPrefs.sidebarView).toBe("pi-sessions");
@@ -203,7 +224,7 @@ describe("useAppLifecycle shortcuts", () => {
     }
 
     const state = store.getState();
-    expect(state.uiPrefs.sidebarView).toBe("tasks");
+    expect(state.uiPrefs.sidebarView).toBe("pi-sessions");
     expect(state.uiPrefs.recentsPickerVisible).toBe(false);
   });
 

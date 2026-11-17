@@ -215,7 +215,7 @@ const initialState: UiPrefsState = {
   kanbanStayInKanbanByWorkspace: {},
   newSessionEpic: null,
   guidedCreateAutostart: false,
-  sidebarView: "tasks" as SidebarView, // default to Tasks tab on restart
+  sidebarView: "pi-sessions" as SidebarView, // default to AI Sessions on restart
   filesSubtab: "workspace",
   sidebarWidth: loadPref<number>("sidebar-width", 310),
   hideDone: loadPref<boolean>("hide-done", false),

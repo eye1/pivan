@@ -151,17 +151,23 @@ describe("Sidebar", () => {
 
   it("renders iconized tab buttons with shortcut hints and accessible names", () => {
     renderSidebar();
-    const tasksTab = screen.getByRole("button", { name: "Epics (⌘1)" });
+    const tasksTab = screen.getByRole("button", { name: "Epics (⌘4)" });
     const filesTab = screen.getByRole("button", { name: "Files (⌘2)" });
     const diffTab = screen.getByRole("button", { name: "Diff (⌘3)" });
-    const sessionsTab = screen.getByRole("button", { name: "AI Sessions (⌘4)" });
+    const sessionsTab = screen.getByRole("button", { name: "AI Sessions (⌘1)" });
 
-    expect(sessionsTab).toHaveAttribute("title", "AI Sessions (⌘4)");
-    expect(sessionsTab.querySelector(".tab-shortcut")).toHaveTextContent("⌘4");
-    expect(tasksTab.getAttribute("title")).toBe("Epics (⌘1)");
+    expect(Array.from(sessionsTab.parentElement!.querySelectorAll("button"))).toEqual([
+      sessionsTab,
+      filesTab,
+      diffTab,
+      tasksTab,
+    ]);
+    expect(sessionsTab).toHaveAttribute("title", "AI Sessions (⌘1)");
+    expect(sessionsTab.querySelector(".tab-shortcut")).toHaveTextContent("⌘1");
+    expect(tasksTab.getAttribute("title")).toBe("Epics (⌘4)");
     expect(filesTab.getAttribute("title")).toBe("Files (⌘2)");
     expect(diffTab.getAttribute("title")).toBe("Diff (⌘3)");
-    expect(tasksTab.textContent).toContain("⌘1");
+    expect(tasksTab.textContent).toContain("⌘4");
     expect(filesTab.textContent).toContain("⌘2");
     expect(diffTab.textContent).toContain("⌘3");
     expect(tasksTab.textContent).not.toContain("Epics");
@@ -184,9 +190,10 @@ describe("Sidebar", () => {
     store.dispatch(harnessSlice.actions.liveSessionChanged(42));
     store.dispatch(uiPrefsSlice.actions.cockpitRailPanelSet("trace"));
     store.dispatch(tabsSlice.actions.tabActivated("project-file:/ws/README.md"));
+    store.dispatch(uiPrefsSlice.actions.sidebarViewChanged("tasks"));
 
     renderSidebar(store);
-    fireEvent.click(screen.getByRole("button", { name: "AI Sessions (⌘4)" }));
+    fireEvent.click(screen.getByRole("button", { name: "AI Sessions (⌘1)" }));
 
     const state = store.getState();
     expect(state.uiPrefs.sidebarView).toBe("pi-sessions");
@@ -199,9 +206,10 @@ describe("Sidebar", () => {
   it("only switches Sidebar to Pi Sessions when no live Pi session exists", () => {
     const store = createStore();
     store.dispatch(uiPrefsSlice.actions.cockpitRailPanelSet("trace"));
+    store.dispatch(uiPrefsSlice.actions.sidebarViewChanged("tasks"));
 
     renderSidebar(store);
-    fireEvent.click(screen.getByRole("button", { name: "AI Sessions (⌘4)" }));
+    fireEvent.click(screen.getByRole("button", { name: "AI Sessions (⌘1)" }));
 
     const state = store.getState();
     expect(state.uiPrefs.sidebarView).toBe("pi-sessions");
@@ -213,6 +221,7 @@ describe("Sidebar", () => {
 
   it("renders epics surface when sidebarView is tasks and workspace is available", () => {
     const store = createStore();
+    store.dispatch(uiPrefsSlice.actions.sidebarViewChanged("tasks"));
     store.dispatch(
       workspaceSlice.actions.workspaceLoaded({
         root: "/ws",
@@ -315,7 +324,7 @@ describe("Sidebar", () => {
       "id",
       sources.getAttribute("aria-controls"),
     );
-    for (const name of ["Epics (⌘1)", "Diff (⌘3)", "AI Sessions (⌘4)"]) {
+    for (const name of ["Epics (⌘4)", "Diff (⌘3)", "AI Sessions (⌘1)"]) {
       fireEvent.click(screen.getByRole("button", { name }));
       expect(screen.queryByRole("tablist")).toBeNull();
       fireEvent.click(screen.getByRole("button", { name: "Files (⌘2)" }));
@@ -385,6 +394,7 @@ describe("Sidebar", () => {
 
   it("toggles the completed-epic filter through Redux user intent", () => {
     const store = createStore();
+    store.dispatch(uiPrefsSlice.actions.sidebarViewChanged("tasks"));
     store.dispatch(
       workspaceSlice.actions.workspaceLoaded({
         root: "/ws",

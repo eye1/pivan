@@ -18,10 +18,10 @@ import {
 import { profileUiEventHandler } from "../lib/uiResponsivenessProfiler";
 
 const SIDEBAR_TAB_SHORTCUTS: Record<string, SidebarView> = {
-  "1": "tasks",
+  "1": "pi-sessions",
   "2": "project",
   "3": "diff",
-  "4": "pi-sessions",
+  "4": "tasks",
 };
 
 function isWebviewReloadShortcut(event: KeyboardEvent): boolean {

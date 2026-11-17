@@ -42,10 +42,12 @@ The **sidebar** on the left has four tabs, shown as four icons at its top:
 
 | Tab         | Shortcut | Shows                                                           |
 | ----------- | -------- | --------------------------------------------------------------- |
-| Epics       | ⌘1       | Your epics and the tasks in each                                |
+| AI Sessions | ⌘1       | Every open session and what it is doing                         |
 | Files       | ⌘2       | The workspace, source repositories, worktrees and bundled files |
 | Diff        | ⌘3       | Uncommitted changes in every repository                         |
-| AI Sessions | ⌘4       | Every open session and what it is doing                         |
+| Epics       | ⌘4       | Your epics and the tasks in each                                |
+
+A fresh start selects AI Sessions while preserving whether the sidebar was collapsed.
 
 The **main area** shows one of three things, switched from the toolbar:
 
@@ -122,7 +124,7 @@ You do not have to watch. Three places tell you where things stand:
 ![The Kanban board with the AI Sessions sidebar](images/board-sessions.webp)
 
 - **The board.** Each card shows its checklist progress and whether its session is running.
-- **AI Sessions** (⌘4). Every session with its state. This is the quickest way to see whether anything is waiting for you.
+- **AI Sessions** (⌘1). Every session with its state. This is the quickest way to see whether anything is waiting for you.
 - **The Cockpit.** The **Checklist** tab shows what is ticked. The **Trace** tab is the record of what was done and why.
 
 ## When a session needs you

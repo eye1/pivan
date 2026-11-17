@@ -71,7 +71,7 @@ describe("first visible Sources visit in connected real trees", () => {
     expect(store.getState().sourceBrowser.expanded).toEqual([]);
     fireEvent.keyDown(screen.getByRole("tab", { name: "Sources" }), { key: "Home" });
     fireEvent.keyDown(screen.getByRole("tab", { name: "Workspace" }), { key: "ArrowRight" });
-    fireEvent.click(screen.getByRole("button", { name: "Epics (⌘1)" }));
+    fireEvent.click(screen.getByRole("button", { name: "Epics (⌘4)" }));
     fireEvent.click(screen.getByRole("button", { name: "Files (⌘2)" }));
     act(() => store.dispatch(prefs.sidebarHiddenSet(true)));
     act(() => store.dispatch(prefs.sidebarHiddenSet(false)));
