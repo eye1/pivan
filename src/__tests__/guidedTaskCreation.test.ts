@@ -503,6 +503,11 @@ it("keeps Create-specific safeguards while the shared startup asset owns clarifi
   expect(shared).toContain("`Questionnaire answers:`");
   expect(shared).toContain("concrete options plus Other");
   expect(shared).toContain("do not repeat the questions inline");
+  expect(shared).toContain("one direct decision");
+  expect(shared).toContain("short, specific option labels");
+  expect(shared).toContain("optional brief description");
+  expect(shared).toContain("distinguishing consequence");
+  expect(shared).toContain("scope, safety and uncertainty");
   expect(shared).not.toContain('"style":"confirmation"');
   const example = JSON.parse(shared.match(/```json\n([\s\S]*?)\n```/)![1]);
   expect(example.type).toBe("pivan-questionnaire");
