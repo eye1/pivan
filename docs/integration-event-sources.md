@@ -456,10 +456,13 @@ For prompt-layout/attachment dispatch checks that must **not** publish a ticket,
 select the separate `guided-prompt-capture` fixture. Unlike `task-created`,
 `task-ready` and `task-create-session`, it records the entire observed RPC prompt
 request and immediately emits normal settlement events without interpreting the
-message, invoking a helper or using a provider. `complete`, `finalize`, `replay`,
-questionnaire answers and helper-looking strings are inert data. This proves
-compiled Create-dialog dispatch, not creator behavior, image decoding, publication,
-implementation completion or autostart authority.
+message, invoking a helper or using a provider. It also records only the native
+append-system-prompt arguments and synthetic session path in a private startup
+record for each process, including idle and resumed sessions. `complete`,
+`finalize`, `replay`, questionnaire answers and helper-looking strings are inert
+data. This proves compiled Create-dialog dispatch and startup arguments, not Pi's
+interpretation, creator behavior, image decoding, publication, implementation
+completion or autostart authority.
 
 From a prepared source checkout, use a **new** absolute synthetic scratch child:
 
@@ -486,8 +489,9 @@ inline bytes and independent source ownership. It checks exact payloads and unch
 workspace/remote Git, no tasks, receipts, Start/delegation requests or worker
 sessions. Native provisioning of an empty receipt channel and its
 `ready-capability.json` descriptor is allowed, not a ready/Start request. The
-scenario crosses the existing second-precision guided-ID boundary between launches,
-retains three idle actors until supervisor shutdown, and does not certify the
+scenario checks plain idle and selected Resume without a prompt, crosses the existing
+second-precision guided-ID boundary between launches, retains three guided idle actors
+until supervisor shutdown, and does not certify the
 separate per-session Close UI. The fixture defers initial settlement until the existing post-subscription
 `get_state` refresh, so real subscribers are attached without a fixed startup sleep.
 Later prompts settle immediately; finite-stream CLI fixtures settle at EOF.

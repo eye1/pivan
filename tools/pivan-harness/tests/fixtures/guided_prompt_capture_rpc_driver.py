@@ -99,6 +99,9 @@ def run_rpc(args: list[str], incoming=None, emit=None) -> int:
     workspace, run = admitted_paths()
     session = session_path(args, run / "home")
     directory = capture_directory(run)
+    appends = [args[i + 1] for i, arg in enumerate(args[:-1]) if arg == "--append-system-prompt"]
+    if appends:
+        private_json(directory / "startup.json", {"sessionPath": str(session), "appendSystemPrompts": appends})
     name, thinking = "Guided prompt capture", "medium"
     sequence, total = 0, 0
     listeners_ready, pending_settlement = False, False

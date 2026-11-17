@@ -470,7 +470,7 @@ it("routes future packets by section in fallback and real customized workspace r
   }
 });
 
-it("requires ordinary questionnaires for even one clarification in default and scaffold rendering", async () => {
+it("keeps Create-specific safeguards while the shared startup asset owns clarification", async () => {
   vi.mocked(readWorkspacePromptTemplate).mockResolvedValueOnce({
     id: "guided-create-task",
     relativePath: ".agents/prompts/guided-create-task.md",
@@ -492,13 +492,23 @@ it("requires ordinary questionnaires for even one clarification in default and s
     const clarification = prompt
       .split("## Clarification behavior\n")[1]
       .split("## Creation, verification and summary\n")[0];
-    expect(clarification).toContain("including a single one");
-    expect(clarification).toContain("only a Pivan questionnaire block");
-    expect(clarification).toContain("brief requirement-summary title");
-    expect(clarification).toContain('wait for a "Questionnaire answers:" message');
-    expect(clarification).not.toContain('"style":"confirmation"');
+    expect(clarification).toContain("Do not create files while material details are missing");
+    expect(clarification).not.toContain("Pivan questionnaire block");
     expect(prompt).toContain("do not ask for a separate final approval");
   }
+  const shared = bundledPrompt("questionnaire-clarification").content;
+  expect(shared).toContain("including a single question");
+  expect(shared).toContain("only a Pivan questionnaire block");
+  expect(shared).toContain("brief requirement-summary title");
+  expect(shared).toContain("`Questionnaire answers:`");
+  expect(shared).toContain("concrete options plus Other");
+  expect(shared).toContain("do not repeat the questions inline");
+  expect(shared).not.toContain('"style":"confirmation"');
+  const example = JSON.parse(shared.match(/```json\n([\s\S]*?)\n```/)![1]);
+  expect(example.type).toBe("pivan-questionnaire");
+  expect(example.questions).toHaveLength(1);
+  expect(example.questions[0].allowOther).toBe(true);
+  expect(example.questions[0].options.length).toBeGreaterThan(0);
 });
 
 // Independent semantic checks: parity alone would accept a shared but incomplete policy.
@@ -651,7 +661,7 @@ describe("guided task creation prompt", () => {
         expectTechnicalSpecGuidance(prompt);
         expectBoundedChainFixAuthority(prompt);
         expectOperatorOverrideProtocol(prompt);
-        expect(prompt).toContain("Pivan questionnaire block");
+        expect(prompt).not.toContain("Pivan questionnaire block");
         expect(prompt).toContain("never invoke `task-start`");
         expect(prompt).not.toContain("Autostart implementation — captured operator opt-in");
         if (intake.category === "improve-code-abstraction-refactoring") {
@@ -855,7 +865,7 @@ describe("guided task creation prompt", () => {
     expect(prompt).not.toContain("Operator confirmation to create the final ticket");
     expect(prompt).toContain("Task template: friction scan");
     expect(prompt).toContain("```text\nFind recent process friction.\n```");
-    expect(prompt).toContain("Pivan questionnaire block");
+    expect(prompt).not.toContain("Pivan questionnaire block");
     expect(prompt).not.toContain('"style":"confirmation"');
     expect(prompt).not.toContain("final_confirmation");
     expect(prompt).toContain("No unresolved material ambiguity");
@@ -969,13 +979,9 @@ describe("guided task creation prompt", () => {
     expect(prompt).not.toContain(".agents/commands/rh-task-new.md");
     expect(prompt).toContain("Check duplicates and overlap with bounded `INDEX.md` searches");
     expect(prompt).not.toContain("Do not call the native pi.dev questionnaire tool");
-    expect(prompt).toContain("Pivan questionnaire block");
-    expect(prompt).toContain("brief requirement-summary title");
-    expect(prompt).toMatch(/"type":\s*"pivan-questionnaire"/);
-    expect(prompt).toMatch(/"title":\s*"Clarify task scope for <brief user requirement>"/);
-    expect(prompt).toContain("one or more clarifying questions (including a single one)");
+    expect(prompt).not.toContain("Pivan questionnaire block");
+    expect(prompt).toContain("Do not create files while material details are missing");
     expect(prompt).not.toContain("Use RPC-supported input/select/confirm or plain questions");
-    expect(prompt).toContain('wait for a "Questionnaire answers:" message');
     expect(prompt).not.toContain("Final ticket confirmation protocol");
     expect(prompt).not.toContain('"style":"confirmation"');
     expect(prompt).not.toContain(
@@ -1107,7 +1113,7 @@ describe("guided task creation prompt", () => {
         );
         expect(prompt).toContain("concise ranked findings/recommendations list");
         expect(prompt).toContain("Do not default to scanner/tooling improvements");
-        expect(prompt).toContain("Pivan questionnaire block");
+        expect(prompt).not.toContain("Pivan questionnaire block");
         expect(prompt).toContain("ordinary `🟡 Not started` tasks in **E0001**");
         expect(prompt).toContain("verifying that destination exists and is unambiguous");
         expect(prompt).not.toContain("--status proposed");
