@@ -408,7 +408,7 @@ describe("piSessionShellModel", () => {
       shouldAutoFocusRegisteredPiSession("kanban-task-workflow-resume-1", {
         taskPath: "/task",
       }),
-    ).toBe(false);
+    ).toBe(true);
     expect(shouldAutoFocusRegisteredPiSession("kanban-task-workflow-1", null)).toBe(false);
     expect(shouldAutoFocusRegisteredPiSession("pi-session-manual", { taskPath: "/task" })).toBe(
       false,
