@@ -167,6 +167,13 @@ The design is deliberately simple: state in files, history in Git, a plan before
 - **Where you see it:** the task details dialog and the Cockpit Indicators tab.
 - **The limit:** this is visibility, not control. There is no budget or spending cap. The process has a cost of its own, since every task reads guidance and keeps its books.
 
+### Bring your own model
+
+- **The problem:** a tool tied to one provider decides which models you can use and how you pay for them. When a better or cheaper model appears elsewhere, you cannot follow it.
+- **What Pivan does:** it runs on the Pi agent runtime and works with the providers Pi supports: Anthropic, OpenAI, Google, xAI, Mistral, GitHub Copilot, OpenRouter and many more. You sign in with an API key, or with a subscription where the provider allows it in third-party tools. You choose the model for each session, and can plan with one and implement with another. Task state is in files, not in a provider's chat history, so a session on a different model resumes the same task.
+- **Where you see it:** **Open Pi login** at first launch, `/login` and `/model` in any session, and the model choice in the Create task and Start task dialogs.
+- **The limit:** the runtime itself is fixed: sessions run on the bundled Pi. Whether a subscription may be used outside the provider's own tools is the provider's decision and can change. A Claude subscription goes through the Claude Code CLI, which you install yourself; it is off by default (see [Claude Code subscription](claude-code-subscription.md)).
+
 ## A tour of the app
 
 This is a summary. The [user guide](user-guide.md) walks through a first task step by step, and [Features](features.md) describes each screen.

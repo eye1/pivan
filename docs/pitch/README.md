@@ -1,6 +1,6 @@
 # Pivan pitch deck
 
-[`pivan-pitch.pdf`](pivan-pitch.pdf) is the pitch deck: seventeen slides for an engineer who already builds with coding agents. The ask is to install Pivan and run one real task through it.
+[`pivan-pitch.pdf`](pivan-pitch.pdf) is the pitch deck: eighteen slides for an engineer who already builds with coding agents. The ask is to install Pivan and run one real task through it.
 
 | File              | What it is                                                           |
 | ----------------- | -------------------------------------------------------------------- |
