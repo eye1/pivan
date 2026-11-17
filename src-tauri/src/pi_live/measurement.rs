@@ -1,7 +1,9 @@
 //! Raw receipt adapter. Never forwards text, provider metadata or wall clocks in measurements.
 use crate::pi_protocol::text_mentions_provider_rate_limit_error;
 use pivan_domain::pi_live::call_statistics::{Key, Outcome, RECORD_LIMIT};
-use pivan_domain::pi_live::measurement::{Measurements, OutputSubtype, Phase, Snapshot};
+use pivan_domain::pi_live::measurement::{
+    Measurements, OutputRateBasis, OutputSubtype, Phase, Snapshot,
+};
 use serde_json::Value;
 use std::{
     collections::{HashMap, HashSet, VecDeque},
@@ -129,6 +131,8 @@ impl ReceiptMeasurements {
                 }
                 if self.identity.is_some() && id != self.identity {
                     self.identified_start = false;
+                    self.measurements
+                        .set_output_rate_basis(OutputRateBasis::Unknown);
                     self.measurements.invalidate_model_output();
                     return Some(self.measurements.snapshot(now));
                 } else {
@@ -137,7 +141,22 @@ impl ReceiptMeasurements {
                         self.identity = id;
                     }
                 }
-                return None;
+                let basis = match value["message"]["provider"].as_str() {
+                    // No supported wire fact supplies a matching generation interval.
+                    Some("claude-code") if self.identified_start => {
+                        OutputRateBasis::GenerationUnavailable
+                    }
+                    Some(provider)
+                        if self.identified_start
+                            && !provider.is_empty()
+                            && provider.len() <= 256 =>
+                    {
+                        OutputRateBasis::NativeDelivery
+                    }
+                    _ => OutputRateBasis::Unknown,
+                };
+                self.measurements.set_output_rate_basis(basis);
+                return Some(self.measurements.snapshot(now));
             }
             "message_update" => {
                 let id = identity(&value["message"]);
@@ -146,8 +165,14 @@ impl ReceiptMeasurements {
                 }
                 if self.identity.is_some() && id.is_some() && id != self.identity {
                     self.identified_start = false;
+                    self.measurements
+                        .set_output_rate_basis(OutputRateBasis::Unknown);
                     self.measurements.invalidate_model_output();
                     return Some(self.measurements.snapshot(now));
+                }
+                if !self.identified_start {
+                    self.measurements
+                        .set_output_rate_basis(OutputRateBasis::Unknown);
                 }
                 let correlated = id.is_some()
                     || (value.get("message").is_none()
@@ -446,6 +471,52 @@ impl ReceiptMeasurements {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn provider_meaning_not_multi_read_spacing_controls_output_eligibility() {
+        for (provider, expected) in [
+            (Some("claude-code"), OutputRateBasis::GenerationUnavailable),
+            (Some("anthropic"), OutputRateBasis::NativeDelivery),
+            (None, OutputRateBasis::Unknown),
+        ] {
+            let mut m = ReceiptMeasurements::new(71);
+            m.observe(&json!({"type":"turn_start"}), 0);
+            let mut message = json!({"role":"assistant","timestamp":42});
+            if let Some(provider) = provider {
+                message["provider"] = json!(provider);
+            }
+            m.observe(&json!({"type":"message_start","message":message}), 1);
+            for (kind, delta, at) in [
+                ("text_start", "", 2),
+                ("text_delta", "one", 1000),
+                ("text_delta", " two three", 1001),
+                ("text_end", "", 2000),
+            ] {
+                m.observe(&json!({"type":"message_update","assistantMessageEvent":{"type":kind,"contentIndex":0,"delta":delta}}), at);
+            }
+            let snapshot = m.measurements.current_snapshot(2000);
+            assert_eq!(snapshot.model_output.rate_basis, expected);
+            assert!(
+                snapshot.model_output.decode.is_some(),
+                "keep delivery evidence internally"
+            );
+            assert_eq!(snapshot.first_ms, Some(1000));
+            assert_eq!(snapshot.call_statistics.summary.calls, 1);
+            // A foreign identity cannot preserve eligibility even for another provider.
+            m.observe(&json!({"type":"message_update","message":{"timestamp":99},"assistantMessageEvent":{"type":"text_delta","contentIndex":0,"delta":"foreign"}}), 2001);
+            let foreign = m.measurements.current_snapshot(2001);
+            assert_eq!(foreign.model_output.rate_basis, OutputRateBasis::Unknown);
+            assert!(foreign.model_output.decode.is_none());
+            m.reset_identity();
+            assert_eq!(
+                m.measurements
+                    .current_snapshot(2002)
+                    .model_output
+                    .rate_basis,
+                OutputRateBasis::Unknown
+            );
+        }
+    }
 
     #[test]
     fn claude_code_buffered_delivery_must_not_supply_decode_speed() {

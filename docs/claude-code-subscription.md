@@ -1,6 +1,6 @@
 # Claude Code subscription integration
 
-Pivan bundles the [Pi maintainers' extension](https://github.com/earendil-works/pi-claude-code), pinned to commit `d5b5e04c314d3452d357174d16d10dda34daa2d2` (package `@earendil-works/pi-claude-code` 0.1.0, MIT). It is **Off by default**. No runtime package installation or arbitrary extension discovery is enabled. Bundled Pi 1.5.2 remains the host.
+Pivan bundles the [Pi maintainers' extension](https://github.com/earendil-works/pi-claude-code), pinned to commit `d5b5e04c314d3452d357174d16d10dda34daa2d2` (package `@earendil-works/pi-claude-code` 0.1.0, MIT). It is **Off by default**. No runtime package installation or arbitrary extension discovery is enabled. Bundled Pi 1.5.2 remains the host. T1789 applies one source-owned build-time replay correction against that exact pin: cloned historical CLI system messages omit their original per-message `output_config`, which the API rejects on replay. Top-level request settings, saved carriers and unrelated message fields remain unchanged. Preparation verifies the exact upstream input and corrected output digests; packaged inventory verifies the corrected bytes. This is not an installed-runtime patch or general upstream fork.
 
 ## Enable and apply
 
@@ -25,6 +25,13 @@ authentication or launch authorization. Explicit unavailable selections remain v
 and retained for launch verification. [Preparation lifetime](session-interaction.md#model-choices-and-authentication-presentation-t1727)
 owns reuse, cancellation and freshness limits. The full warning below is unchanged.
 
+The pin's fallback catalog can map an older model ID to a moving CLI alias. Real
+T1789 testing found Pi's fallback Haiku4.5 selection reaching upstream Haiku5.5;
+that mismatch also affects Pi's recorded price metadata and model-specific replay
+capabilities. Explicit discovered Haiku5.5 was reconciled with its upstream response
+and completed the tested scenarios. The replay correction is not a catalog/alias
+routing fix, and Pi's selected label alone is not actual-service model proof.
+
 ## Privacy, quota and limitations
 
 While enabled, upstream automatic discovery may contact Claude Code's feature-flag/catalog services and send usage telemetry. It sends no conversation or generation request. Pivan's pre-launch adapter refreshes **only this provider**, leaving unrelated metadata/auth offline/non-refreshing and honoring explicit `PI_OFFLINE`. It loads only the pinned resource, never user/workspace extension lists. Settings reads/Recheck/toggle do not trigger discovery or authentication.
@@ -39,12 +46,15 @@ Branches, earlier-message edits and setting/tool changes may require full-histor
 
 ## Output and Model stream measurements
 
-Indicators uses native receipt evidence, not Claude Code's final usage divided by
-turn time. Deltas already available in one native read share a receipt timestamp;
-local parsing/tokenization cannot turn a buffered burst into a measured speed.
-Single-receipt/final-only output stays `—`; genuinely incremental receipts can still
-supply approximate delivery throughput. The pinned extension/Pi wire does not mark
-all upstream buffering, so these are not provider-generation benchmarks.
+Claude Code Indicators Output shows **`—`** with a concise accessible generation-speed
+unavailable reason. The supported extension/Pi wire supplies no defensible matching
+model-generation interval. Neither same-read bursts nor deltas across distinct reads
+establish that interval; incremental delivery, a plausible rate, provider usage or
+whole-turn elapsed time cannot substitute for generation evidence. Internally, bounded
+native delivery pairs remain collected independently, but never become Claude Code's
+numeric Output, including when the internal delivery estimate is zero. Other providers
+retain their existing approximate delivery semantics. Missing/legacy identity is
+unavailable, not a generation fallback.
 
 Model stream retains actual frontend-observed non-thinking coverage, independent of
 Output availability. A replayed burst can legitimately be shorter than the existing
@@ -62,6 +72,6 @@ The following historical warning is preserved at the operator's request; it is n
 
 ## Maintainer validation
 
-Build preparation consumes the nested committed lock and checks the complete runtime-module/license digest inventory in `src-tauri/bundled-pi-cli/claude-code-resource.json`, including warm/alias paths. Artifact verification checks that same packaged inventory. The upstream transport is not forked.
+Build preparation consumes the nested committed lock and checks the complete runtime-module/license digest inventory in `src-tauri/bundled-pi-cli/claude-code-resource.json`, including warm/alias paths. Artifact verification checks that same packaged inventory. The upstream source pin is unchanged; the single checked build-time replay correction described above is included in the final inventory.
 
 `node scripts/smoke-claude-code-subscription.mjs <fresh-task-scratch-child>` exercises the actual bundled extension and exact Pi RPC host with isolated synthetic CLI/auth/catalog/tool/abort/recovery/Resume inputs. It makes no real provider requests and is not subscription, billing, installed-app or real-service proof. Upstream's exact-pin relay/privacy/billing tests and affected native/UI suites complement it. Actual app smoke uses the [disposable identity-bound recipe](dev-bridge.md#disposable-development-smoke-recommended-for-task-fixtures), without provider workers. Real-service proof requires legitimately available existing CLI authentication; never install, log in, copy credentials or opt into paid credits automatically.

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 assert(process.argv[2], "Usage: smoke-claude-code-subscription.mjs <fresh-task-scratch>");
 const root = resolve(process.argv[2]);
@@ -24,6 +24,55 @@ writeFileSync(
 const bundle = join(repo, "src-tauri/bundled-pi-cli");
 const cli = join(bundle, "node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js");
 const extension = join(bundle, "node_modules/@earendil-works/pi-claude-code/src/index.ts");
+// Exercise the shipped replay correction, including carriers from before the fix.
+// This pure request rewrite performs no authentication or network operation.
+const { createJiti } = await import(
+  pathToFileURL(
+    join(
+      bundle,
+      "node_modules/@earendil-works/pi-coding-agent/dist/core/extensions/jiti-loader.js",
+    ),
+  )
+);
+const jiti = createJiti(import.meta.url, { fsCache: false });
+const { rewriteInitialRequest } = await jiti.import(
+  join(bundle, "node_modules/@earendil-works/pi-claude-code/src/claude-cli.ts"),
+);
+const replayFrames = [
+  { type: "user", message: { role: "user", content: [{ type: "text", text: "first" }] } },
+  { type: "assistant", message: { role: "assistant", content: [{ type: "text", text: "reply" }] } },
+  { type: "user", message: { role: "user", content: [{ type: "text", text: "next" }] } },
+];
+const replayBody = {
+  output_config: { effort: "high" },
+  messages: [replayFrames[0].message, replayFrames[1].message, replayFrames[2].message],
+};
+const replaySystems = ["environment", "date"].map((text) => ({
+  role: "system",
+  content: [{ type: "text", text }],
+  output_config: { effort: "medium" },
+  retained: text,
+}));
+const correctedReplay = JSON.parse(
+  rewriteInitialRequest(Buffer.from(JSON.stringify(replayBody)), replayFrames, replaySystems),
+);
+assert.deepEqual(correctedReplay.output_config, { effort: "high" });
+for (const [index, original] of replaySystems.entries()) {
+  assert.equal(
+    correctedReplay.messages[index + 1].output_config,
+    undefined,
+    "Replayed per-message effort must not cause messages.1.output_config HTTP400",
+  );
+  assert.equal(correctedReplay.messages[index + 1].retained, original.retained);
+  assert.deepEqual(original.output_config, { effort: "medium" }, "Do not mutate saved carriers");
+}
+assert.deepEqual(
+  JSON.parse(
+    rewriteInitialRequest(Buffer.from(JSON.stringify(replayBody)), replayFrames, undefined),
+  ).output_config,
+  { effort: "high" },
+);
+
 const env = {
   PATH: process.env.PATH,
   HOME: home,

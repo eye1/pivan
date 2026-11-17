@@ -64,10 +64,21 @@ pub enum OutputSubtype {
     Thinking,
 }
 
+/// Meaning selected by the authoritative native provider boundary, not receipt spacing.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum OutputRateBasis {
+    #[default]
+    Unknown,
+    NativeDelivery,
+    GenerationUnavailable,
+}
+
 /// Runtime-only population. Never serialized into SavedStatistics or reinterpreted from text v3.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ModelOutput {
+    pub rate_basis: OutputRateBasis,
     pub finalized_tokens: usize,
     pub active_tokens: usize,
     pub finalized_attempts: u64,
@@ -97,6 +108,7 @@ struct DecodeSpan {
 impl Default for ModelOutput {
     fn default() -> Self {
         Self {
+            rate_basis: OutputRateBasis::Unknown,
             finalized_tokens: 0,
             active_tokens: 0,
             finalized_attempts: 0,
@@ -195,6 +207,17 @@ pub struct Measurements {
 }
 
 impl Measurements {
+    /// A changed meaning starts a fresh decode epoch; never mix provider populations.
+    /// Delivery estimates remain available internally even when generation is unavailable.
+    pub fn set_output_rate_basis(&mut self, basis: OutputRateBasis) {
+        if self.model_output.rate_basis != basis {
+            if self.decode_ms > 0 || self.decode_span.is_some() {
+                self.invalidate_model_output();
+            }
+            self.model_output.rate_basis = basis;
+        }
+    }
+
     pub fn invalidate_model_output(&mut self) {
         self.model_output.complete = false;
         self.decode_allowed = false;
@@ -681,6 +704,55 @@ impl Measurements {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn changed_output_meaning_does_not_mix_delivery_populations_or_reset_first_calls() {
+        let mut m = Measurements::default();
+        m.start(0);
+        m.set_output_rate_basis(OutputRateBasis::NativeDelivery);
+        m.model_start(1, OutputSubtype::Text, 0);
+        m.model_delta(10, OutputSubtype::Text, 0, "abc", str::len);
+        m.model_delta(20, OutputSubtype::Text, 0, "def", str::len);
+        m.model_end(30, OutputSubtype::Text, 0);
+        m.first_output(10);
+        m.finish_outcome(40, Some(9999.0), Outcome::Completed);
+        m.start(50);
+        m.set_output_rate_basis(OutputRateBasis::GenerationUnavailable);
+        assert!(m.current_snapshot(50).model_output.decode.is_none());
+        m.model_start(51, OutputSubtype::Arguments, 0);
+        m.model_delta(60, OutputSubtype::Arguments, 0, "123", str::len);
+        m.model_delta(61, OutputSubtype::Arguments, 0, "456789", str::len);
+        m.model_end(70, OutputSubtype::Arguments, 0);
+        m.first_output(60);
+        m.finish_outcome(80, None, Outcome::Cancelled);
+        m.late_usage(Some(9999.0));
+        let s = m.current_snapshot(80);
+        let d = s.model_output.decode.unwrap();
+        assert_eq!((d.tokens, d.elapsed_ms), (6, 1));
+        assert_eq!(d.coverage.as_deref(), Some("partial"));
+        assert_eq!(
+            s.model_output.rate_basis,
+            OutputRateBasis::GenerationUnavailable
+        );
+        assert_eq!(s.call_statistics.summary.calls, 2);
+        assert_eq!(
+            m.current_snapshot(80).model_output.decode.unwrap().tokens,
+            6
+        );
+        m.start(90);
+        m.set_output_rate_basis(OutputRateBasis::NativeDelivery);
+        assert!(m.current_snapshot(90).model_output.decode.is_none());
+        m.model_start(91, OutputSubtype::Text, 0);
+        m.model_delta(100, OutputSubtype::Text, 0, "one", str::len);
+        m.model_delta(200, OutputSubtype::Text, 0, "two", str::len);
+        let d = m.current_snapshot(200).model_output.decode.unwrap();
+        assert_eq!((d.tokens, d.elapsed_ms), (3, 100));
+        m.reset();
+        assert_eq!(
+            m.current_snapshot(200).model_output.rate_basis,
+            OutputRateBasis::Unknown
+        );
+    }
 
     #[test]
     fn decode_pairs_exclude_initial_population_gaps_and_end_tail_without_tokenizer_work() {

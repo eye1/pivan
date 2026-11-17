@@ -44,6 +44,8 @@ def run_measurement(prompt, root, emit, persist, cancelled, emit_batch=None):
         message = {"role": "assistant", "timestamp": time.time_ns() // 1000000,
                    "content": [], "stopReason": "stop", "provider": "claude-code",
                    "api": "claude-code-stream-json", "model": "claude-sonnet-5"}
+        if prompt == "measurement-claude-unknown":
+            del message["provider"]
         if prompt == "measurement-claude-burst":
             assert emit_batch is not None
             updates = [("text_start", ""), ("text_delta", "one"),
@@ -76,6 +78,15 @@ def run_measurement(prompt, root, emit, persist, cancelled, emit_batch=None):
                   "isError": False, "result": {"content": [{"type": "text", "text": "Synthetic result"}]}})
         return
     message = start()
+    if prompt == "measurement-zero":
+        delta(message, "", "text_start")
+        delta(message, "a")  # cl100k: one token
+        if not gate("zero-second"):
+            return
+        delta(message, "b")  # ab: still one token; matching positive interval, known zero
+        delta(message, "", "text_end")
+        finish(message)
+        return
     if prompt == "measurement-recovery":
         delta(message, "", "text_start")
         delta(message, "establis")  # cl100k: 3 tokens

@@ -174,8 +174,14 @@ duration to add. Total response time includes reliably observed finalized attemp
 regardless of success, stopping before tools, backoff, questions or compaction.
 It is not whole-session elapsed time.
 
-Output (T1656) is an estimated speed of measurable non-thinking text **plus raw
-streamed tool arguments**, using native chunk receipts, not the timing donut.
+For **Claude Code**, Output requires model-generation evidence. The current supported
+wire supplies no matching generation interval, so it shows `—` with a concise
+accessible reason, even for genuinely incremental delivery or an internally measured
+zero. Delivery receipts and final provider usage are not generation clocks (T1789).
+
+For **other identified providers**, Output retains its estimated delivery speed of
+measurable non-thinking text **plus raw streamed tool arguments**, using native chunk
+receipts, not the timing donut. The internal decode observation remains defined as follows:
 For each supported content block, exclude all tokens present at its first nonempty
 receipt timestamp (including other chunks at that same timestamp). Divide the
 subsequent bounded cl100k token estimate by the matching first-to-last receipt
@@ -188,8 +194,9 @@ Single-chunk/same-timestamp blocks contribute neither side; no eligible interval
 shows `—`, not an extreme rate or fabricated zero. This includes multiple serialized
 Claude Code deltas already available in one native read: processing each JSONL line
 cannot manufacture a positive interval. Final-response replay with one delta is
-also unmeasurable. A genuine incremental path across distinct reads stays eligible;
-there is no provider-wide disablement. Valid unmeasurable blocks do not
+also unmeasurable. A genuine incremental path across distinct reads can retain an
+internal decode pair; only explicitly eligible non-Claude-Code delivery observations
+may supply numeric Output. Valid unmeasurable blocks do not
 poison later measurable output. Thinking, initial wait, inter-block gaps, end-tail,
 metadata, cumulative tool previews, tool execution/results and provider usage are
 excluded. Distinct closely spaced receipts can still yield high rates due to upstream
@@ -198,7 +205,8 @@ is approximate delivery throughput, not exact model tokens or provider compute s
 The pinned Claude Code/Pi update shape carries no upstream delivery-provenance flag;
 invisible upstream buffering across distinct reads cannot be reliably classified from
 these observations. The native clock correction does not reconstruct generation time
-or imply that a high rate alone proves buffering.
+or imply that a high rate alone proves buffering. T1789 therefore fails closed for
+Claude Code generation speed rather than guessing whether each burst was buffered.
 
 The runtime-only measurement owner keeps scalar per-block baselines and disjoint
 sealed/current contributions, reusing existing tokenizer results without another
@@ -214,8 +222,19 @@ and explicit foreign identities remain unavailable. An unchanged trustworthy est
 over a positive interval is known zero and can render `0 tok/s`. Billing, First,
 text-only Live and legacy successful text counters remain independent.
 
+An identified native assistant start classifies the authoritative provider into
+runtime-only `modelOutput.rateBasis`: `generationUnavailable` for exact `claude-code`,
+`nativeDelivery` for other nonempty bounded provider IDs, and `unknown` for missing or
+uncorrelated identity/provider. Labels and rate plausibility are never used. A changed
+meaning discards prior decode pairs into a fresh explicitly partial epoch, avoiding
+mixed populations across provider switches without resetting Calls, First or Live.
+Foreign identity removes eligibility. Same-native attachments retain this native fact;
+legacy snapshots without it cannot manufacture numeric Output. Malformed values fail
+typed validation. No field is added to persisted statistics or historical data.
+
 The existing visibility/disclosure-aware 10-second sampler and semantic boundaries
-sample the native pair together. Render batching, time since the last chunk,
+sample the native pair and explicit meaning together. Only `nativeDelivery` admits a
+numeric rate; a meaning change is an immediate presentation boundary. Render batching, time since the last chunk,
 frontend phase clocks, partial timing and rounded legend durations do not alter it.
 DEV-only `data-output-tokens`, `data-output-receipt-ms` and
 `data-output-sampled-at` expose the same sampled pair, not new telemetry.

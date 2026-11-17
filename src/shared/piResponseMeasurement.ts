@@ -48,6 +48,8 @@ export interface PiCallStatistics {
 }
 
 interface PiModelOutput {
+  /** Explicit native meaning; absent legacy identity never implies generation evidence. */
+  rateBasis?: "nativeDelivery" | "generationUnavailable" | "unknown";
   finalizedTokens: number;
   activeTokens: number;
   finalizedAttempts: number;
@@ -181,6 +183,7 @@ function validModelOutput(m: PiResponseMeasurement): boolean {
     m.generation &&
     Object.keys(output).every((key) =>
       [
+        "rateBasis",
         "finalizedTokens",
         "activeTokens",
         "finalizedAttempts",
@@ -189,6 +192,8 @@ function validModelOutput(m: PiResponseMeasurement): boolean {
         "decode",
       ].includes(key),
     ) &&
+    (output.rateBasis === undefined ||
+      ["nativeDelivery", "generationUnavailable", "unknown"].includes(output.rateBasis)) &&
     (output.decode == null ||
       (Object.keys(output.decode).every((key) =>
         ["basis", "tokens", "elapsedMs", "coverage"].includes(key),

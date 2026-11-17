@@ -106,6 +106,34 @@ if [ "$actual_version" != "$EXPECTED_VERSION" ]; then
   exit 1
 fi
 
+# T1789: source-owned correction against the exact upstream bytes, never an
+# installed-runtime patch. Final inventory verification below also covers warm runs.
+node --input-type=module - "$BUNDLE_DIR" <<'JS'
+import { readFileSync, writeFileSync, realpathSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { join, sep } from 'node:path';
+const bundle = process.argv[2];
+const manifest = JSON.parse(readFileSync(join(bundle, 'claude-code-resource.json')));
+const root = realpathSync(join(bundle, 'node_modules', manifest.package));
+const path = realpathSync(join(root, 'src/claude-cli.ts'));
+if (!path.startsWith(root + sep)) throw new Error('Replay patch target escapes package');
+const hash = (text) => createHash('sha256').update(text).digest('hex');
+const source = readFileSync(path, 'utf8');
+const expected = manifest.sha256['src/claude-cli.ts'];
+if (hash(source) !== expected) {
+  if (hash(source) !== manifest.replayPatch.upstreamSha256) throw new Error('Unexpected replay patch input');
+  const before = '    messages.splice(1, systemEnd - 1, ...(structuredClone(initialSystemMessages) as NativeRequestMessage[]));';
+  const after = `    // Per-message effort belongs to the original CLI request, not replayed history.
+    const replaySystems = structuredClone(initialSystemMessages) as Array<NativeRequestMessage & { output_config?: unknown }>;
+    for (const message of replaySystems) delete message.output_config;
+    messages.splice(1, systemEnd - 1, ...replaySystems);`;
+  if (source.split(before).length !== 2) throw new Error('Replay patch anchor mismatch');
+  const patched = source.replace(before, after);
+  if (hash(patched) !== expected) throw new Error('Replay patch result mismatch');
+  writeFileSync(path, patched);
+}
+JS
+
 parser_assets_ready
 claude_code_assets_ready
 echo "Bundled Pi CLI ready: $actual_version; boundary WASM parser and pinned Claude Code inventory verified"

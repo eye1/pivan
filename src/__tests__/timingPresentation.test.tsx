@@ -43,6 +43,7 @@ describe("matched non-thinking Output sample", () => {
     measurementFixture({
       generation: 7,
       modelOutput: {
+        rateBasis: "nativeDelivery",
         finalizedTokens: 30,
         activeTokens,
         finalizedAttempts: 1,
@@ -62,6 +63,12 @@ describe("matched non-thinking Output sample", () => {
       stream: 17000,
       split: { thinking: 7000, text: 4000, arguments: 6000 },
     },
+  });
+
+  it("does not promote legacy delivery pairs into generation evidence", () => {
+    const measurement = model(90);
+    delete measurement.modelOutput!.rateBasis;
+    expect(sampleTimingPresentation({ measurement }, 100000).outputRate).toBeNull();
   });
 
   it("uses native matched sums independent of frontend timing, batching and idle age", () => {
@@ -132,6 +139,43 @@ describe("matched non-thinking Output sample", () => {
       ).outputRate,
     ).toBe(0);
   });
+
+  it.each([0, 120, 99999])(
+    "keeps Claude Code delivery %i unavailable without erasing timing or adjacent metrics",
+    (tokens) => {
+      const base = model();
+      const measurement = {
+        ...base,
+        callStatistics: callStatisticsFixture(),
+        modelOutput: {
+          ...base.modelOutput!,
+          rateBasis: "generationUnavailable" as const,
+          finalizedTokens: tokens,
+          decode: { basis: "nativeChunks" as const, tokens, elapsedMs: 1 },
+        },
+      };
+      const sampled = sampleTimingPresentation({ measurement, timing: matched() }, 100000);
+      expect(sampled.outputRate).toBeNull();
+      expect(sampled.generationUnavailable).toBe(true);
+      expect(sampled.key).not.toBe(timingPresentationKey({ measurement: base, timing: matched() }));
+      render(
+        <CockpitCallStatistics
+          cost={0}
+          usage={{ input: 10, cacheRead: 0, cacheWrite: 0 }}
+          statistics={measurement.callStatistics}
+          timing={matched()}
+          timingPresentation={{ measurement }}
+        />,
+      );
+      expect(value("Output")).toBe("—");
+      expect(screen.getByText("Output").parentElement?.title).toContain(
+        "generation speed unavailable",
+      );
+      expect(value("Model stream")).toBe("10s");
+      expect(value("Cost")).toBe("$0.00");
+      expect(value("Cache hit")).toBe("0.0%");
+    },
+  );
 
   it("keeps buffered decode unavailable without erasing independently observed stream coverage", () => {
     const measurement = {

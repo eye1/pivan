@@ -265,6 +265,7 @@ describe("session statistics scalar projection", () => {
         attempt: count + (phase === "waiting" || phase === "streaming" ? 1 : 0),
         callStatistics: aggregate,
         modelOutput: {
+          rateBasis: "nativeDelivery",
           finalizedTokens: tokens,
           activeTokens: 0,
           finalizedAttempts: count,
@@ -368,6 +369,8 @@ describe("session statistics scalar projection", () => {
     for (const modelOutput of [
       { ...output, complete: true, decode: { ...output.decode, coverage: "partial" } },
       { ...output, complete: false, decode: { ...output.decode, coverage: "unknown" } },
+      { ...output, rateBasis: "guessedGeneration" },
+      { ...output, rateBasis: null },
       { ...output, activeTokens: NaN },
       { ...output, decode: { ...output.decode, basis: "old" } },
       { ...output, decode: { ...output.decode, tokens: 31 } },
