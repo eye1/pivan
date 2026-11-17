@@ -190,6 +190,42 @@ describe("QuestionnaireToolWidget", () => {
     );
   });
 
+  it("preserves long legacy copy and optional descriptions without changing answer meaning", () => {
+    const prompt = "Which records should the report include? ".repeat(12);
+    const label = "ArchiveReference".repeat(30);
+    const description = "Include older records; this may take longer. ".repeat(20);
+    const onSubmitAnswers = vi.fn();
+    render(
+      <QuestionnaireToolWidget
+        input={{
+          questions: [
+            {
+              id: "scope",
+              label: "Report scope",
+              prompt,
+              options: [
+                { value: "archive", label, description },
+                { value: "recent", label: "Recent records" },
+              ],
+              allowOther: true,
+            },
+          ],
+        }}
+        onSubmitAnswers={onSubmitAnswers}
+      />,
+    );
+    expect(document.querySelector(".pi-questionnaire-prompt")?.textContent).toBe(prompt);
+    expect(screen.getByText(label).textContent).toBe(label);
+    expect(document.querySelector(".pi-questionnaire-option small")?.textContent).toBe(description);
+    expect(document.querySelectorAll(".pi-questionnaire-option small")).toHaveLength(1);
+    expect(screen.getByRole("group", { name: /Report scope/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("radio", { name: `${label}${description.trim()}` }));
+    fireEvent.click(screen.getByRole("button", { name: "Send answers to Pi" }));
+    expect(onSubmitAnswers).toHaveBeenCalledExactlyOnceWith(
+      `Questionnaire answers:\n- Report scope (scope): user selected: ${label} [archive]`,
+    );
+  });
+
   it("supports custom other answers", () => {
     const onSubmitAnswers = vi.fn();
     render(<QuestionnaireToolWidget input={input} onSubmitAnswers={onSubmitAnswers} />);

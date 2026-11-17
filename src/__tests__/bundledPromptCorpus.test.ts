@@ -2,7 +2,8 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
-import type { PromptTemplateId } from "../services/promptTemplates";
+import { readWorkspacePromptTemplate, type PromptTemplateId } from "../services/promptTemplates";
+import { parseQuestionnairePayload } from "../features/session-interaction/domain/questionnaire";
 import { renderWorkspacePromptTemplate } from "../lib/workspacePromptRenderer";
 import { prepareGuidedCreateTaskLaunchPrompt } from "../features/session-launch/prompts/guidedCreateTaskPromptBuilder";
 import { buildWorkspaceEpicAssistantPrompt } from "../features/session-launch/prompts/epicAssistantPrompt";
@@ -58,6 +59,21 @@ beforeEach(() => {
 });
 
 describe("app-owned prompt corpus", () => {
+  it("serves concise clarification guidance with a renderer-compatible ordinary example", async () => {
+    const shared = await readWorkspacePromptTemplate("questionnaire-clarification");
+    expect(shared.content).toContain("one direct decision");
+    expect(shared.content).toContain("omit repeated background");
+    expect(shared.content).toContain("do not hide them for brevity");
+    const example = JSON.parse(shared.content.match(/```json\n([\s\S]*?)\n```/)![1]);
+    const parsed = parseQuestionnairePayload(example);
+    expect(parsed?.questions).toHaveLength(1);
+    expect(parsed?.questions[0]).toMatchObject({
+      prompt: "Which scope should this cover?",
+      options: [{ value: "minimal", label: "Minimal change" }],
+      allowOther: true,
+    });
+    expect(parsed?.confirmation).toBeUndefined();
+  });
   it("routes Kanban planning, spec, execution, Resume and review to one readable stage owner", () => {
     const skills = "src-tauri/harness-skills/.agents/skills/rh-task";
     const guide = readFileSync(join(skills, "kanban-stages.md"), "utf8");
