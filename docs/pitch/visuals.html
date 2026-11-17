@@ -4,15 +4,15 @@
 <meta charset="utf-8">
 <title>Pivan documentation visuals</title>
 <!--
-  The three diagrams used in README.md and docs/product-overview.md, drawn from the pitch deck.
-  Each section is 1800 px wide: #cover is 700 px high, #curve and #sketch are 760 px.
+  The four diagrams used in README.md and docs/product-overview.md, drawn from the pitch deck.
+  Each section is 1800 px wide: #cover is 700 px high, #curve and #sketch are 760 px, #depth is 1360 px.
   Backgrounds are flat on purpose, so the lossless files stay small. See README.md in this folder.
 -->
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { background: #0b0e14; font-family: -apple-system, "SF Pro Display", "Helvetica Neue", sans-serif; color: #eef1f6; -webkit-font-smoothing: antialiased; width: 1800px; }
   section { position: relative; width: 1800px; overflow: hidden; background: #0b0e14; }
-  /* Open visuals.html#cover, #curve or #sketch to show one diagram alone, for a screenshot. */
+  /* Open visuals.html#cover, #curve, #sketch or #depth to show one diagram alone, for a screenshot. */
   body:has(section:target) section:not(:target) { display: none; }
   svg text { font-family: -apple-system, "Helvetica Neue", sans-serif; }
   #cover { height: 700px; }
@@ -23,6 +23,12 @@
   #cover img { position: absolute; left: 1090px; top: 110px; width: 1320px; border-radius: 14px; border: 1px solid #2c3445; transform: perspective(2400px) rotateY(-9deg) rotateX(2deg); transform-origin: left center; }
   #curve { height: 760px; }
   #sketch { height: 760px; }
+  #depth { height: 1360px; padding: 50px 60px; display: grid; grid-template-columns: 1fr 1fr; gap: 50px 60px; align-content: start; }
+  #depth .th { height: 380px; border-radius: 14px; border: 1px solid #2c3445; overflow: hidden; background: #0f131b; }
+  #depth .th img { width: 100%; height: 100%; object-fit: cover; object-position: left top; display: block; }
+  #depth .i { font: 600 22px/1 "SF Mono", ui-monospace, monospace; color: #5b93ff; letter-spacing: .18em; margin-top: 30px; text-transform: uppercase; }
+  #depth h3 { font-size: 46px; letter-spacing: -.02em; margin: 14px 0 10px; }
+  #depth p { font-size: 30px; line-height: 1.38; color: #a9b3c5; }
   .t { position: absolute; }
   .t h3 { font-size: 46px; letter-spacing: -.02em; margin-bottom: 12px; }
   .t p { font-size: 30px; line-height: 1.38; color: #a9b3c5; }
@@ -64,6 +70,12 @@
     <text x="900" y="560" fill="#f4b860" font-size="34" font-weight="600">agents, unmanaged</text>
     <text x="1730" y="700" fill="#7f8aa0" font-size="24" text-anchor="end">A sketch of the argument, not measured data</text>
   </svg>
+</section>
+<section id="depth">
+  <div><div class="th"><img src="../images/board-sessions.webp" alt=""></div><div class="i">A glance</div><h3>Board</h3><p>A card: progress, session state, pull request and CI status.</p></div>
+  <div><div class="th"><img src="../images/task-details.webp" alt=""></div><div class="i">A summary</div><h3>Task details</h3><p>The brief, cost, execution time, models used and the outcome.</p></div>
+  <div><div class="th"><img src="../images/cockpit-diff.webp" alt=""></div><div class="i">The work</div><h3>Cockpit</h3><p>Plan, checklist, trace, the session’s edits as diffs, smoke screenshots.</p></div>
+  <div><div class="th"><img src="../images/session-handoff.webp" alt=""></div><div class="i">Everything</div><h3>Session</h3><p>Every message, thinking step and tool call, with its input and result.</p></div>
 </section>
 </body>
 </html>

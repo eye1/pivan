@@ -675,6 +675,14 @@ def test_cli_doc_manifest_lists_every_dispatched_command():
     assert {name: path for path, name in rows.items()} == commands
 
 
+def test_cli_doc_command_list_matches_help_catalog():
+    commands, _ = help_catalog()
+    doc = (PACKAGE.parents[1] / "docs" / "pivan-harness-cli.md").read_text()
+    section = doc.split("## Commands\n", 1)[1].split("\n## ", 1)[0]
+    listed = re.findall(r"^\| `([a-z-]+)`\s*\|", section.split("**Built in**", 1)[0], re.M)
+    assert sorted(listed) == sorted(commands)
+
+
 @pytest.mark.parametrize("copied_package", [False, True])
 def test_top_level_help_needs_no_workspace_or_operational_helpers(tmp_path: Path, copied_package: bool):
     package = PACKAGE
