@@ -125,6 +125,8 @@ Typing `/` offers commands:
 
 The bar under the box shows the session's state, model, thinking level, how full the context is, the number of turns, cost and elapsed time. Click the model or the thinking level to change it.
 
+Links in the feed are clickable: a web link opens in your browser, and a link to a file opens that file in the editor.
+
 When the agent asks structured questions, they appear as a form in the feed. Each question has options, often with one marked as recommended, and an **Other** field for your own answer. **Additional comments** is optional. **Send answers to Pi** is available once every question is answered.
 
 ![Three questions from a planning session, each with options and a free-text answer](images/session-questions.webp)

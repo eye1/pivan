@@ -1,0 +1,28 @@
+# Pivan pitch deck
+
+[`pivan-pitch.pdf`](pivan-pitch.pdf) is the pitch deck: sixteen slides for an engineer who already builds with coding agents. The ask is to install Pivan and run one real task through it.
+
+| File              | What it is                                                           |
+| ----------------- | -------------------------------------------------------------------- |
+| `pivan-pitch.pdf` | The deck, as presented                                               |
+| `deck.html`       | The source: one 1920×1080 section per slide, with its own stylesheet |
+
+The screenshots are the curated product images in [`../images/`](../images/); the deck holds no copies of its own.
+
+## Changing the deck
+
+Edit `deck.html`, then render the PDF again with Chrome and commit both files:
+
+```bash
+"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --disable-gpu \
+  --no-pdf-header-footer --print-to-pdf="$PWD/docs/pitch/pivan-pitch.pdf" "file://$PWD/docs/pitch/deck.html"
+```
+
+Look at every page of the PDF afterwards, not at the HTML in a browser: the two can differ. Blurred shadows, for example, print as solid black rectangles, which is why the stylesheet has none.
+
+## Rules the deck follows
+
+- The wording matches the [README](../../README.md) and the [product overview](../product-overview.md). When one changes, change the others.
+- Figures are dated and come from one workspace: 1,191 tasks in the 12 weeks to 15 November 2026, 892 of them on Pivan itself. Update the date when you update a number.
+- No invented customers, market statistics or competitor comparisons. The two charts drawn by hand (how a project slows down, how much structure to enforce) illustrate the argument and are not measurements.
+- The limits are stated on their own slide: it is the same model, there is no spending cap, the flow is guidance and not a sandbox, and it is not an enterprise product.

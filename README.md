@@ -2,23 +2,27 @@
 
 **Coding agents are creative. Engineering is disciplined. Pivan is where they meet.**
 
-Leave an agent to itself and it is fast for a week. Then it forgets what the project is, changes more than you asked, and says it is done when it isn't. Tie it down with rigid rules and you lose the reason you wanted a model in the first place.
+Leave an agent to itself and it is fast at first. Then it forgets what the project is, changes more than you asked, and says it is done when it isn't. Tie it down with rigid rules and you lose the judgment and creativity you wanted a model for in the first place.
 
-Pivan draws the line between the two. The model keeps everything that needs judgment: reading the code, choosing an approach, writing the change, working out why a test fails. Pivan fixes only what must happen the same way every time: the task's plan and progress, an isolated worktree, tests, CI, the pull request, the cleanup. You set the goal and accept the result.
+Pivan draws the line between the two. The model keeps everything that needs judgment: reading the code, choosing an approach, writing the change, working out why a test fails. Pivan fixes only what must happen the same way every time: the task's plan and progress, an isolated worktree, tests, CI, the pull request, the cleanup. You set the goal, shape the plan and accept the result.
 
 ![Left part of the Pivan window: the AI Sessions sidebar listing five running and idle agent sessions across four projects, beside the Intake, Implementation and Validation columns of the Kanban board with their task cards](docs/images/board-sessions.webp)
 
 _Five agent sessions across four projects, next to the tasks they are working on._
 
+**Build what you couldn't build alone, and enjoy it again.** Several tasks move forward at once while you do something else. The model fills the gaps in your know-how. You stop repeating the same instructions and babysitting a chat. You keep the best part: deciding what to build.
+
 Pivan is built with Pivan: 1,191 tasks completed by one person in the 12 weeks to 15 November 2026.
 
 ## How it works
 
-**The model thinks. The harness keeps the books. You decide.**
+**The model creates. The harness keeps order. You direct.**
 
-- **The model** does the open-ended work: reading the code, choosing an approach, writing the change and diagnosing failures.
-- **The harness** does the repeatable work the same way every time: task state, worktrees, pull requests, CI waits, merges and cleanup.
-- **You** set the goal, answer the questions that need a human, and accept the result.
+- **The model** does the open-ended work: understanding the code and the problem, choosing an approach, writing the change, testing it, looking at the running UI and finding out why something fails. It asks you when the decision is yours.
+- **The harness** keeps every plan and decision on record, gives every session the same tested commands for the routine steps, holds the merge until checks pass, keeps you informed of progress and shows what each session cost.
+- **You** set the goal, shape the plan, answer the questions, review and accept the result, and tune the flow, the cost and the process.
+
+The model does not reinvent the routine each time: it calls one tested command. Short instructions, a lean context and a checklist keep it on track, and Pivan itself checks that the task's books are in order and that CI is green. The model still has to make those calls; in practice it does, far more reliably than when the routine is only described in a prompt.
 
 A harness does not make a horse weaker; it lets it pull. That is the idea: keep the model's ability and give it a direction.
 
@@ -32,7 +36,7 @@ Agents lose context and you lose the thread. In Pivan, each task keeps its plan,
 
 ### A harness that respects your time
 
-You should not have to watch an agent work. Sessions run in the background, each in its own Git worktree, and end with a short handoff: what passed, what is still open, and the one question that needs you. The session below ran for 2 h 11 min and needed one reply.
+You should not have to watch an agent work. Sessions run in the background, each in its own Git worktree, and end with a short handoff: what passed, what is still open, and the one question that needs you. A session may take five minutes or six hours; either way, you watch it at whatever level of detail you choose, or not at all. Links in the session are clickable, so the pull request or a file is one click away.
 
 ![End of an agent session in the Cockpit: a summary of what passed, the remaining risks, one explicit question asking the operator for approval, and a handoff listing validation, smoke, CI and the next step](docs/images/session-handoff.webp)
 
@@ -44,7 +48,7 @@ Most agent tools give you a wall of scrolling logs or nothing. Pivan lets you ch
 
 ### An engineering flow, not a chat
 
-**Coding agents write code. Pivan makes them do engineering.** It does not make a model write better code. It puts every change through the same steps: a written plan, implementation guided by bundled engineering skills, tests and smoke checks, then a pull request that merges only after CI passes on that exact commit.
+**Coding agents write code. Pivan makes them do engineering.** It is the same model, but a more reliable engineer and a clearer communicator: it plans, it tests, and it tells you what passed and what is still open. Every change goes through the same steps: a written plan, implementation guided by bundled engineering skills, tests and smoke checks, then a pull request that merges only after CI passes on that exact commit.
 
 The flow is a default, not a cage: a project can state its own exceptions in plain text, and the agents follow them.
 
@@ -62,15 +66,15 @@ Pivan is built with Pivan, by its first user. In the 12 weeks to 15 November 202
 
 ![Kanban analytics chart of completed tasks per week stacked by epic, with a line for median execution time over the last twelve weeks](docs/images/kanban-analytics.webp)
 
-These numbers are one person's usage. They show how the tool is used, not what you will get.
+The other 299 tasks ran across six more projects in the same workspace.
 
 ## What Pivan is not
 
 - **Not a cloud service.** Pivan runs on your Mac and keeps its state in your own Git repository. There is no Pivan account, server or telemetry. Your model provider and GitHub are still online services.
-- **Not a better model.** It will not stop a model from writing plausible but wrong code. It makes sure that code is planned, tested and checked by CI before it merges.
+- **Not a smarter model.** It is the same model, and plausible but wrong code can still happen. Pivan makes it a more reliable engineer and a clearer communicator: the work is planned, tested and checked by CI before it merges.
 - **Not a blank canvas.** Every task gets a plan before work starts, a checklist while it runs and a trace of what happened. That part is deliberate and stays. The steps around it are a default: each project can write its own rules, and the same structure carries work that isn't code, such as research or documents. The default flow is the recommended one.
 - **Not for every setup.** Apple Silicon Macs only. Agent sessions run on the bundled Pi runtime. GitHub pull requests are the default and preferred way to deliver, but they are not enforced: a project can stay in local Git.
-- **Not for enterprises.** There are no team roles, permissions or admin features.
+- **Not an enterprise product.** It is built for an engineer or a small team, each person running their own agents. There are no roles, permissions or central administration.
 
 ## Who it is for
 
@@ -108,6 +112,7 @@ Pivan is built with Tauri 2, React 19, TypeScript, Redux Toolkit, Vite and Rust.
 | Need                                                               | Guide                                              |
 | ------------------------------------------------------------------ | -------------------------------------------------- |
 | What Pivan is, what it solves and where its limits are             | [Product overview](docs/product-overview.md)       |
+| The pitch in sixteen slides                                        | [Pitch deck](docs/pitch/pivan-pitch.pdf)           |
 | From first launch to your first finished task, then day-to-day use | [User guide](docs/user-guide.md)                   |
 | What each screen does                                              | [Features](docs/features.md)                       |
 | How the parts fit together and what leaves your Mac                | [Components overview](docs/components-overview.md) |

@@ -1,0 +1,363 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pivan</title>
+<style>
+  @page { size: 1920px 1080px; margin: 0; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { background: #05070b; font-family: -apple-system, "SF Pro Display", "Helvetica Neue", sans-serif; color: #eef1f6; -webkit-font-smoothing: antialiased; }
+  :root { --bg: #0b0e14; --panel: #131822; --line: #232a38; --text: #eef1f6; --muted: #8e98ab; --blue: #5b93ff; --amber: #f4b860; --green: #5fcf9a; --red: #ff7a7a; }
+  .slide { position: relative; width: 1920px; height: 1080px; overflow: hidden; background: var(--bg); padding: 110px 120px 0; page-break-after: always; break-after: page; }
+  .slide::before { content: ""; position: absolute; inset: 0; background: radial-gradient(1100px 700px at 88% -10%, rgba(91,147,255,.20), transparent 62%), radial-gradient(900px 600px at -5% 110%, rgba(244,184,96,.09), transparent 60%); pointer-events: none; }
+  .slide > * { position: relative; }
+  .kicker { font: 600 20px/1 "SF Mono", ui-monospace, Menlo, monospace; letter-spacing: .22em; text-transform: uppercase; color: var(--blue); margin-bottom: 34px; }
+  h1 { font-size: 92px; line-height: 1.03; letter-spacing: -.035em; font-weight: 700; }
+  h2 { font-size: 68px; line-height: 1.06; letter-spacing: -.03em; font-weight: 700; }
+  .dim { color: var(--muted); }
+  .blue { color: var(--blue); } .amber { color: var(--amber); }
+  .lead { font-size: 34px; line-height: 1.38; color: #b9c2d2; font-weight: 400; letter-spacing: -.005em; }
+  .foot { position: absolute; left: 120px; right: 120px; bottom: 46px; display: flex; justify-content: space-between; font: 500 16px/1 "SF Mono", ui-monospace, Menlo, monospace; letter-spacing: .14em; color: #55607a; text-transform: uppercase; }
+  .mono { font-family: "SF Mono", ui-monospace, Menlo, monospace; }
+  .shot { display: block; border-radius: 14px; border: 1px solid #2c3445; }
+  .note { font-size: 22px; color: var(--muted); }
+
+  /* 1 cover */
+  .cover h1 { font-size: 70px; line-height: 1.12; white-space: nowrap; margin-top: 190px; }
+  .cover .lead { width: 800px; margin-top: 48px; }
+  .cover .shot { position: absolute; left: 1150px; top: 215px; width: 1500px; transform: perspective(2400px) rotateY(-9deg) rotateX(2deg); transform-origin: left center; }
+  .logo { display: flex; align-items: center; gap: 16px; font-size: 30px; font-weight: 700; letter-spacing: -.01em; }
+  .logo i { width: 30px; height: 30px; border-radius: 8px; background: linear-gradient(135deg, var(--blue), #9db9ff); display: block; }
+
+  /* 2 problem */
+  .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; margin-top: 76px; }
+  .card { background: linear-gradient(180deg, #151b27, #10141d); border: 1px solid var(--line); border-radius: 22px; padding: 44px 42px 46px; }
+  .card .n { font: 600 18px/1 "SF Mono", ui-monospace, monospace; color: var(--amber); letter-spacing: .18em; }
+  .card h3 { font-size: 46px; letter-spacing: -.025em; line-height: 1.08; margin: 26px 0 20px; }
+  .card p { font-size: 26px; line-height: 1.42; color: #a9b3c5; }
+  .after { margin-top: 56px; font-size: 34px; color: #cfd6e3; }
+
+  /* 3 diagnosis */
+  .split { display: grid; grid-template-columns: 1fr 760px; gap: 80px; align-items: center; }
+  svg text { font-family: -apple-system, "Helvetica Neue", sans-serif; }
+
+  /* 4 spectrum */
+  .spec { margin-top: 120px; position: relative; height: 420px; }
+  .bar { position: absolute; left: 0; right: 0; top: 150px; height: 14px; border-radius: 7px; background: linear-gradient(90deg, #ff7a7a 0%, #3a4358 30%, #3a4358 52%, #ff7a7a 100%); opacity: .9; }
+  .end { position: absolute; top: 200px; width: 460px; }
+  .end h3 { font-size: 40px; letter-spacing: -.02em; margin-bottom: 14px; }
+  .end p { font-size: 25px; line-height: 1.42; color: #a9b3c5; }
+  .pin { position: absolute; left: 620px; top: -10px; width: 520px; text-align: center; }
+  .pin .tag { display: inline-block; background: var(--blue); color: #06101f; font-weight: 700; font-size: 30px; padding: 16px 28px; border-radius: 14px; letter-spacing: -.01em; }
+  .pin .stem { width: 4px; height: 76px; background: var(--blue); margin: 0 auto; }
+  .pin .dot { width: 34px; height: 34px; border-radius: 50%; background: var(--blue); border: 6px solid var(--bg); margin: -14px auto 0; }
+  .pin p { font-size: 25px; line-height: 1.42; color: #cfd6e3; margin-top: 30px; }
+
+  /* 5 idea */
+  .three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; margin-top: 90px; border-top: 1px solid var(--line); }
+  .three > div { padding: 44px 50px 0 0; }
+  .three > div + div { padding-left: 50px; border-left: 1px solid var(--line); }
+  .three .who { font: 600 20px/1 "SF Mono", ui-monospace, monospace; letter-spacing: .2em; text-transform: uppercase; color: var(--muted); }
+  .three h3 { font-size: 76px; letter-spacing: -.035em; line-height: 1; margin: 22px 0 26px; }
+  .three p { font-size: 28px; line-height: 1.45; color: #a9b3c5; }
+
+  .three h3 { min-height: 0; }
+  .three ul { list-style: none; }
+  .three li { font-size: 27px; line-height: 1.3; color: #b9c2d2; padding: 11px 0; border-top: 1px solid var(--line); }
+  .bell { position: relative; height: 560px; margin-top: 36px; }
+  .bell .bl { position: absolute; width: 430px; }
+  .bell h3 { font-size: 40px; letter-spacing: -.02em; margin-bottom: 12px; }
+  .bell p { font-size: 25px; line-height: 1.42; color: #a9b3c5; }
+
+  /* 6 flow */
+  .flow { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; margin-top: 84px; }
+  .step { background: #131822; border: 1px solid var(--line); border-radius: 18px; padding: 34px 30px 38px; min-height: 300px; position: relative; }
+  .step .i { font: 600 17px/1 "SF Mono", ui-monospace, monospace; color: var(--blue); letter-spacing: .18em; }
+  .step h3 { font-size: 40px; letter-spacing: -.025em; margin: 22px 0 18px; }
+  .step p { font-size: 23px; line-height: 1.42; color: #a9b3c5; }
+  .step .art { position: absolute; left: 30px; right: 30px; bottom: 32px; font: 500 18px/1.5 "SF Mono", ui-monospace, monospace; color: var(--amber); border-top: 1px solid var(--line); padding-top: 18px; }
+  .step.done { background: linear-gradient(180deg, rgba(91,147,255,.22), rgba(91,147,255,.06)); border-color: rgba(91,147,255,.5); }
+
+  /* product slides */
+  .prod h2 { width: 1500px; }
+  .prod .shot { position: absolute; left: 210px; top: 300px; width: 1500px; }
+  .mid { padding-top: 185px; }
+  .side { display: grid; grid-template-columns: 560px 1fr; gap: 70px; align-items: start; }
+  .big { font-size: 124px; font-weight: 700; letter-spacing: -.05em; line-height: .95; }
+  .big small { font-size: 54px; letter-spacing: -.02em; color: var(--muted); font-weight: 600; margin-left: 6px; }
+  .lbl { font-size: 26px; color: #a9b3c5; margin: 12px 0 46px; line-height: 1.35; }
+
+  /* files */
+  .tree { background: #0f131b; border: 1px solid var(--line); border-radius: 20px; padding: 44px 50px; font: 500 27px/1.72 "SF Mono", ui-monospace, Menlo, monospace; color: #7f8aa0; white-space: pre; }
+  .tree b { color: var(--text); font-weight: 600; } .tree em { color: var(--amber); font-style: normal; } .tree u { color: #5d6880; text-decoration: none; }
+  .pts { margin-top: 56px; display: grid; gap: 34px; }
+  .pts div { font-size: 30px; line-height: 1.38; color: #cfd6e3; padding-left: 30px; border-left: 3px solid var(--blue); }
+  .pts span { display: block; color: var(--muted); font-size: 24px; margin-top: 6px; }
+
+  /* proof */
+  .nums { display: grid; grid-template-columns: repeat(3, auto); gap: 90px; justify-content: start; margin-top: 54px; }
+  .nums .big { font-size: 128px; }
+  .nums .lbl { margin-bottom: 0; }
+
+  /* limits */
+  .lim { display: grid; grid-template-columns: 1fr 1fr; gap: 26px 28px; margin-top: 70px; }
+  .lim div { border: 1px solid var(--line); border-radius: 20px; padding: 36px 40px; background: #10141d; }
+  .lim h3 { font-size: 34px; letter-spacing: -.02em; margin-bottom: 12px; }
+  .lim p { font-size: 25px; line-height: 1.42; color: #a9b3c5; }
+
+  .cards5 { grid-template-columns: repeat(5, 1fr); gap: 18px; }
+  .cards5 .card { padding: 36px 30px 38px; }
+  .cards5 .card h3 { font-size: 37px; margin: 22px 0 16px; }
+  .cards5 .card p { font-size: 23px; }
+  .depth { display: grid; grid-template-columns: repeat(4, 1fr); gap: 24px; margin-top: 64px; }
+  .depth .th { height: 250px; border-radius: 14px; border: 1px solid #2c3445; overflow: hidden; background: #0f131b; }
+  .depth .th img { width: 100%; height: 100%; object-fit: cover; object-position: left top; display: block; }
+  .depth .i { font: 600 17px/1 "SF Mono", ui-monospace, monospace; color: var(--blue); letter-spacing: .18em; margin-top: 30px; text-transform: uppercase; }
+  .depth h3 { font-size: 40px; letter-spacing: -.025em; margin: 16px 0 12px; }
+  .depth p { font-size: 23px; line-height: 1.42; color: #a9b3c5; }
+  .zoom { margin-top: 46px; height: 6px; border-radius: 3px; background: linear-gradient(90deg, #2a3142, var(--blue)); }
+  .zoomlbl { display: flex; justify-content: space-between; margin-top: 14px; font: 500 17px/1 "SF Mono", ui-monospace, monospace; letter-spacing: .14em; text-transform: uppercase; color: #6d7890; }
+
+  /* close */
+  .close h1 { font-size: 112px; margin-top: 190px; white-space: nowrap; }
+  .cta { display: inline-block; margin-top: 70px; background: var(--blue); color: #06101f; font-size: 34px; font-weight: 700; padding: 26px 44px; border-radius: 16px; letter-spacing: -.01em; }
+</style>
+</head>
+<body>
+
+<section class="slide cover">
+  <div class="logo"><i></i>Pivan</div>
+  <h1>Coding agents are creative.<br>Engineering is disciplined.<br><span class="blue">Pivan is where they meet.</span></h1>
+  <p class="lead">You didn’t become an engineer to babysit a chat window. Pivan keeps your agents on track for hours and respects your time.</p>
+  <img class="shot" src="../images/board-sessions.webp" alt="">
+</section>
+
+<section class="slide mid">
+  <div class="kicker">What you get</div>
+  <h2>Build what you couldn’t build alone.<br><span class="dim">And enjoy it again.</span></h2>
+  <div class="cards">
+    <div class="card"><div class="n">01</div><h3>Do more.</h3><p>Several tasks move forward at once, for hours, while you do something else.</p></div>
+    <div class="card"><div class="n">02</div><h3>Know more.</h3><p>The model fills the gaps in your know-how: a language, a framework or a platform you never worked with.</p></div>
+    <div class="card"><div class="n">03</div><h3>Argue less.</h3><p>No repeating the same instructions. No babysitting a chat. The agent stays on track.</p></div>
+  </div>
+  <p class="after">You keep the best part: <span class="blue">deciding what to build.</span></p>
+  <div class="foot"><span>Pivan</span><span>02</span></div>
+</section>
+
+<section class="slide mid">
+  <div class="kicker">The pattern</div>
+  <h2>An agent is fast at first.<br><span class="dim">Then the project starts fighting back.</span></h2>
+  <div class="cards cards5">
+    <div class="card"><div class="n">01</div><h3>It forgets.</h3><p>Every session starts cold and guesses at decisions made weeks ago.</p></div>
+    <div class="card"><div class="n">02</div><h3>It overreaches.</h3><p>You asked for one fix. It changed far more than you wanted.</p></div>
+    <div class="card"><div class="n">03</div><h3>It says “done”.</h3><p>It isn’t. And now checking is your job.</p></div>
+    <div class="card"><div class="n">04</div><h3>You review all day.</h3><p>Logs and diffs, without the context to judge them.</p></div>
+    <div class="card"><div class="n">05</div><h3>The bill surprises you.</h3><p>A task burns far more than expected, and nothing says why.</p></div>
+  </div>
+  <p class="after">Supervise every step, or let it run and clean up afterwards. Either way, <span class="amber">your productivity falls.</span></p>
+  <div class="foot"><span>Pivan</span><span>03</span></div>
+</section>
+
+<section class="slide">
+  <div class="split" style="margin-top:50px">
+    <div>
+      <div class="kicker">The diagnosis</div>
+      <h2>This isn’t an AI problem.</h2>
+      <h2 class="dim" style="margin-top:14px">It’s the old engineering problem, arriving sooner.</h2>
+      <p class="lead" style="margin-top:44px; font-size:30px">Missing context. Undocumented decisions. Weak or expensive verification. Bloated, overly complex code. Cut corners and tech debt. Software development has always slowed down this way. An agent just gets you there faster.</p>
+      <p class="after" style="margin-top:36px; font-size:32px; line-height:1.38">But an agent also makes discipline cheap. There is no reason left to cut corners: <span class="blue">task 1,000 can be as workable as task 10.</span></p>
+    </div>
+    <svg width="760" height="620" viewBox="0 0 760 620">
+      <line x1="70" y1="40" x2="70" y2="540" stroke="#2c3445" stroke-width="2"/>
+      <line x1="70" y1="540" x2="730" y2="540" stroke="#2c3445" stroke-width="2"/>
+      <text x="70" y="585" fill="#6d7890" font-size="22">time</text>
+      <text x="-300" y="44" fill="#6d7890" font-size="22" transform="rotate(-90)">how easy it is to change</text>
+      <path d="M70 150 C 300 160, 520 250, 720 420" fill="none" stroke="#56617a" stroke-width="5" stroke-linecap="round" stroke-dasharray="2 14"/>
+      <path d="M70 150 C 170 152, 230 220, 300 400 S 420 505, 720 512" fill="none" stroke="#f4b860" stroke-width="6" stroke-linecap="round"/>
+      <path d="M70 150 C 300 152, 520 160, 720 172" fill="none" stroke="#5b93ff" stroke-width="6" stroke-linecap="round"/>
+      <text x="720" y="128" fill="#5b93ff" font-size="24" font-weight="600" text-anchor="end">agents, with engineering discipline</text>
+      <text x="560" y="275" fill="#8e98ab" font-size="24">by hand</text>
+      <text x="400" y="475" fill="#f4b860" font-size="24" font-weight="600">agents, unmanaged</text>
+      <text x="730" y="610" fill="#55607a" font-size="18" text-anchor="end">A sketch of the argument, not measured data</text>
+    </svg>
+  </div>
+  <div class="foot"><span>Pivan</span><span>04</span></div>
+</section>
+
+<section class="slide" style="padding-top:150px">
+  <div class="kicker">The choice</div>
+  <h2>Too little structure fails. <span class="dim">So does too much.</span></h2>
+  <div class="bell">
+    <svg width="1680" height="560" viewBox="0 0 1680 560">
+      <line x1="40" y1="20" x2="40" y2="500" stroke="#2c3445" stroke-width="2"/>
+      <line x1="40" y1="500" x2="1660" y2="500" stroke="#2c3445" stroke-width="2"/>
+      <text x="-500" y="22" fill="#6d7890" font-size="21" transform="rotate(-90)">what you get out of the model</text>
+      <text x="40" y="540" fill="#6d7890" font-size="21">nothing enforced</text>
+      <text x="1660" y="540" fill="#6d7890" font-size="21" text-anchor="end">everything enforced</text>
+      <path d="M40 470 C 420 470, 560 90, 850 90 S 1280 470, 1660 470" fill="none" stroke="#56617a" stroke-width="5" stroke-linecap="round"/>
+      <path d="M655 149 C 720 110, 780 90, 850 90 S 980 110, 1045 149" fill="none" stroke="#5b93ff" stroke-width="7" stroke-linecap="round"/>
+      <circle cx="850" cy="90" r="24" fill="#5b93ff" opacity=".22"/>
+      <circle cx="850" cy="90" r="10" fill="#5b93ff"/>
+      <text x="850" y="48" fill="#5b93ff" font-size="30" font-weight="700" text-anchor="middle">Just enough structure</text>
+    </svg>
+    <div class="bl" style="left:100px; top:50px"><h3>Free run</h3><p>Every session improvises the routine steps. Nothing is where you expect it.</p></div>
+    <div class="bl" style="right:30px; top:50px; text-align:right"><h3>Rigid rules</h3><p>You strip out the judgment and creativity you wanted a model for in the first place.</p></div>
+    <div class="bl" style="left:580px; top:235px; width:540px; text-align:center"><p style="color:#cfd6e3">The harness enforces just the right amount of predictability and verification. Everything that needs judgment stays with the model.</p></div>
+  </div>
+  <div class="foot"><span>Pivan</span><span>05</span></div>
+</section>
+
+<section class="slide" style="padding-top:105px">
+  <div class="kicker">The idea</div>
+  <h2>A harness doesn’t make a horse weaker. <span class="dim">It lets it pull.</span></h2>
+  <div class="three" style="margin-top:54px">
+    <div><div class="who">The model</div><h3>creates.</h3><ul><li>Understands the code and the problem</li><li>Chooses the approach, writes the change</li><li>Tests it and looks at the running UI</li><li>Finds out why something fails</li><li>Asks you when the decision is yours</li></ul></div>
+    <div><div class="who">The harness</div><h3 class="blue">keeps order.</h3><ul><li>Keeps every plan and decision on record</li><li>Gives every session the same tested commands</li><li>Holds the merge until checks pass</li><li>Keeps you informed of progress at all times</li><li>Shows what each session cost</li></ul></div>
+    <div><div class="who">You</div><h3>direct.</h3><ul><li>Set the goal</li><li>Shape the plan</li><li>Answer the questions</li><li>Review and accept the result</li><li>Tune the flow, the cost and the process</li></ul></div>
+  </div>
+  <p class="note" style="margin-top:34px; font-size:25px; color:#b9c2d2">The model doesn’t reinvent the routine each time: it calls one tested command. Short instructions, a lean context and a checklist keep it on track. And Pivan itself checks that the books are in order and that CI is green.</p>
+  <div class="foot"><span>Pivan</span><span>06</span></div>
+</section>
+
+<section class="slide" style="padding-top:150px">
+  <div class="kicker">How it works</div>
+  <h2>Coding agents write code.<br><span class="blue">Pivan makes them do engineering.</span></h2>
+  <div class="flow" style="margin-top:70px">
+    <div class="step"><div class="i">01</div><h3>Create</h3><p>A rough idea becomes a written plan. The agent asks what is unclear first.</p></div>
+    <div class="step"><div class="i">02</div><h3>Implement</h3><p>A session works in its own worktree, so parallel tasks never collide.</p></div>
+    <div class="step"><div class="i">03</div><h3>Validate</h3><p>Tests, and a smoke run of the real product where the risk justifies it.</p></div>
+    <div class="step"><div class="i">04</div><h3>Deliver</h3><p>A pull request that merges only after CI passes on that exact commit.</p></div>
+    <div class="step done"><div class="i">05</div><h3>Done</h3><p>The record stays in Git. The harness cleans up, not the agent.</p></div>
+  </div>
+  <p class="note" style="margin-top:44px">Every task takes the same road. A default, not a cage: a project can write its own exceptions in plain text.</p>
+  <div class="foot"><span>Pivan</span><span>07</span></div>
+</section>
+
+<section class="slide">
+  <div class="side" style="grid-template-columns: 1fr 850px; margin-top:0; align-items:center">
+    <div>
+      <div class="kicker">The first minute</div>
+      <h2>It asks before it builds.</h2>
+      <div class="pts">
+        <div>Give it a sentence or a screenshot.<span>A rough idea is enough.</span></div>
+        <div>It asks about what is unclear.<span>A short form, often with a recommended answer.</span></div>
+        <div>Then it writes the plan.<span>Scope, acceptance criteria and a checklist. The task waits on the board until you start it.</span></div>
+      </div>
+    </div>
+    <img class="shot" src="../images/session-questions.webp" style="width:850px" alt="">
+  </div>
+  <div class="foot"><span>Pivan · real screenshot</span><span>08</span></div>
+</section>
+
+<section class="slide">
+  <div class="side" style="grid-template-columns: 640px 1fr; margin-top:20px">
+    <div>
+      <div class="kicker">Your time</div>
+      <h2 style="font-size:60px">It works without you. Then it asks one question.</h2>
+      <div class="pts" style="margin-top:50px; gap:30px">
+        <div>Five minutes or six hours.<span>A session runs in the background for as long as the task takes. Watch it at whatever level of detail you choose, or not at all.</span></div>
+        <div>It ends with a handoff.<span>What passed, what is still open, and the one question that needs you.</span></div>
+        <div>Then it keeps going.<span>If the plan says so, the session starts the next task when this one is done.</span></div>
+      </div>
+    </div>
+    <div>
+      <img class="shot" src="../images/session-handoff.webp" style="width:1300px; margin-top:20px" alt="">
+      <p class="note" style="margin-top:26px; font-size:23px; max-width:960px">More than a terminal: links and file names in the session are clickable. One click opens the pull request or the file.</p>
+    </div>
+  </div>
+  <div class="foot"><span>Pivan · real screenshot</span><span>09</span></div>
+</section>
+
+<section class="slide">
+  <div class="side" style="grid-template-columns: 1fr 860px; margin-top:90px; align-items:center">
+    <div>
+      <div class="kicker">Memory</div>
+      <h2>The project remembers in files, <span class="dim">not in a chat.</span></h2>
+      <div class="pts">
+        <div>A new session picks up where the last one stopped.<span>With any model. After any break.</span></div>
+        <div>Any tool that reads a file can search the whole history.<span>Plain Markdown, in a Git repository you own.</span></div>
+        <div>It runs on your Mac.<span>No Pivan account, no server, no telemetry.</span></div>
+      </div>
+    </div>
+<div class="tree"><u>workspace/</u>
+└─ <u>epics/</u>
+   └─ <b>E0005-pivan/</b>
+      ├─ epic.md
+      └─ <b>T1773-components-overview/</b>
+         ├─ <em>plan.md</em>        <u>what, and why</u>
+         ├─ <em>checklist.md</em>   <u>where it stands</u>
+         ├─ <em>trace.md</em>       <u>what happened</u>
+         └─ <em>tech-spec.md</em>   <u>how</u></div>
+  </div>
+  <div class="foot"><span>Pivan</span><span>10</span></div>
+</section>
+
+<section class="slide" style="padding-top:120px">
+  <div class="kicker">Detail</div>
+  <h2>As much detail as you want. <span class="dim">And no more.</span></h2>
+  <div class="depth">
+    <div><div class="th"><img src="../images/board-sessions.webp" alt=""></div><div class="i">A glance</div><h3>Board</h3><p>A card: progress, session state, pull request and CI status.</p></div>
+    <div><div class="th"><img src="../images/task-details.webp" alt=""></div><div class="i">A summary</div><h3>Task details</h3><p>The brief, cost, execution time, models used and the outcome.</p></div>
+    <div><div class="th"><img src="../images/cockpit-diff.webp" alt=""></div><div class="i">The work</div><h3>Cockpit</h3><p>Plan, checklist, trace, the session’s edits as diffs, smoke screenshots.</p></div>
+    <div><div class="th"><img src="../images/session-handoff.webp" alt=""></div><div class="i">Everything</div><h3>Session</h3><p>Every message, thinking step and tool call, with its input and result.</p></div>
+  </div>
+  <div class="zoom"></div>
+  <div class="zoomlbl"><span>Not a wall of logs</span><span>Not a black box</span></div>
+  <div class="foot"><span>Pivan · real screenshots</span><span>11</span></div>
+</section>
+
+<section class="slide prod">
+  <div class="kicker">Cost</div>
+  <h2>See where the money went. <span class="blue">Then tune it.</span></h2>
+  <p class="lead" style="margin-top:26px; font-size:30px">Plan with one model, implement with another. Afterwards, see what each session cost, and why.</p>
+  <img class="shot" src="../images/indicators-summary.webp" style="left:340px; top:405px; width:1240px" alt="">
+  <div class="foot"><span>Pivan · real screenshot · visibility, not a spending cap</span><span>12</span></div>
+</section>
+
+<section class="slide">
+  <div class="kicker">Proof so far</div>
+  <h2>Pivan is built with Pivan. <span class="dim">By one person.</span></h2>
+  <div class="nums">
+    <div><div class="big blue">1,191</div><div class="lbl">tasks completed in 12 weeks</div></div>
+    <div><div class="big">7</div><div class="lbl">projects, one workspace</div></div>
+    <div><div class="big">37<small>min</small></div><div class="lbl">median execution time per task</div></div>
+  </div>
+  <img class="shot" src="../images/kanban-analytics.webp" style="width:800px; position:absolute; left:120px; top:600px" alt="">
+  <p class="note" style="position:absolute; left:1010px; top:640px; width:700px; font-size:26px; line-height:1.45">12 weeks to 15 November 2026. 892 of the tasks were on Pivan itself.<br><br>The other 299 ran across six more projects in the same workspace.</p>
+  <div class="foot"><span>Pivan</span><span>13</span></div>
+</section>
+
+<section class="slide mid">
+  <div class="kicker">Who it is for</div>
+  <h2>For people who build with agents <span class="blue">every day.</span></h2>
+  <div class="lim">
+    <div><h3>Solo engineers and small teams</h3><p>You already run coding agents daily, and you feel the project getting away from you.</p></div>
+    <div><h3>Vibe coders who want more</h3><p>The same speed, with a plan, tests and a pull request behind every change.</p></div>
+    <div><h3>Anyone starting something new</h3><p>An MVP built this way is one you can keep building on.</p></div>
+    <div><h3>People who know good process</h3><p>You understand engineering, without writing the code yourself.</p></div>
+  </div>
+  <p class="note" style="margin-top:44px">Not only code: the same structure carries research and documents. The longer a project lives, the more it pays back.</p>
+  <div class="foot"><span>Pivan</span><span>14</span></div>
+</section>
+
+<section class="slide mid">
+  <div class="kicker">Said plainly</div>
+  <h2>What it won’t do.</h2>
+  <div class="lim">
+    <div><h3>Make the model smarter</h3><p>It is the same model. Pivan makes it a more reliable engineer and a clearer communicator: it plans, it tests, and it tells you what passed and what is still open. Plausible wrong code can still happen.</p></div>
+    <div><h3>Serve an enterprise</h3><p>It is built for an engineer or a small team, each person running their own agents. There are no roles, permissions or central administration. And it runs on Apple Silicon Macs only.</p></div>
+  </div>
+  <p class="note" style="margin-top:44px; font-size:25px">Also: you see every cost, but there is no spending cap. And the flow is guidance the model follows, not a sandbox.</p>
+  <div class="foot"><span>Pivan</span><span>15</span></div>
+</section>
+
+<section class="slide close">
+  <div class="logo"><i></i>Pivan</div>
+  <h1>Run one real task <span class="blue">through it.</span></h1>
+  <p class="lead" style="margin-top:44px; width:1200px">Pick something you would hand an agent this week. Take it from a rough idea to a merged change, then judge the record it leaves behind.</p>
+  <div class="cta">Install Pivan · four commands in Terminal</div>
+</section>
+
+</body>
+</html>
