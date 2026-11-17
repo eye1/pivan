@@ -4,6 +4,77 @@ Pivan owns and distributes the operational harness implementation. Workspaces ow
 
 Task IDs use the strict **T0001–T9999** contract. See [four-digit identity](task-id-migration.md) for compatibility and retained evidence. The existing workspace conversion is a task-owned one-time operation, not a packaged CLI command.
 
+## Commands
+
+Every command, grouped as `pivan-harness --help` shows them. For the options of one command, run `pivan-harness <command> --help`. The sections further down explain the contracts in detail.
+
+**Task and epic lifecycle**
+
+| Command               | What it does                                                     |
+| --------------------- | ---------------------------------------------------------------- |
+| `create-epic`         | Create and publish a canonical epic.                             |
+| `create-task-stub`    | Create and publish a minimal task packet.                        |
+| `lock`                | Acquire or refresh a task lock.                                  |
+| `task-start`          | Request an operator-authorized task start or chain approval.     |
+| `task-create-session` | Request a background guided Create session from the live GUI.    |
+| `task-finalize`       | Persist attributed task completion and reconcile its close tail. |
+
+**Task state and validation**
+
+| Command               | What it does                                                                           |
+| --------------------- | -------------------------------------------------------------------------------------- |
+| `checklist`           | Inspect, verify or complete selected task checkboxes.                                  |
+| `trace`               | Append a canonical entry to an existing task trace.                                    |
+| `sync-progress`       | Regenerate task and epic summaries from checklists.                                    |
+| `plan-checklist-lint` | Check one task for duplicated plan/checklist action steps.                             |
+| `validate-harness`    | Run workspace harness consistency checks and audits.                                   |
+| `workspace-publish`   | Commit and push approved exact files in the primary workspace to main; observe/resume. |
+
+**Source and PR delivery**
+
+| Command                 | What it does                                                                |
+| ----------------------- | --------------------------------------------------------------------------- |
+| `task-source-setup`     | Create the task's source worktree and record it in Kanban (one-step setup). |
+| `task-pr`               | Open or inspect a task PR and register task-linked CI.                      |
+| `task-pr-merge`         | Merge a specific checked PR and safely reconcile the primary checkout.      |
+| `task-ci-wait`          | Observe exact-current-head required CI within a bounded foreground wait.    |
+| `kanban-pr-disposition` | Record descriptive PR delivery intent without executing it.                 |
+| `smoke-evidence`        | Record an inspected local smoke screenshot as task evidence (no upload).    |
+
+**Kanban state and diagnostics**
+
+| Command                | What it does                                                           |
+| ---------------------- | ---------------------------------------------------------------------- |
+| `kanban-transition`    | Update saved Kanban lane/state and handoff metadata.                   |
+| `kanban-json-validate` | Check a new task's Kanban configuration (--creation-ready); read-only. |
+
+**Artifacts and resources**
+
+| Command          | What it does                                                                |
+| ---------------- | --------------------------------------------------------------------------- |
+| `task-scratch`   | Resolve a task's scratch folder (path) or report its contents (hygiene).    |
+| `task-retention` | Show which closed tasks' resources the scheduler will clean up (read-only). |
+
+**Setup, testing and hygiene**
+
+| Command                    | What it does                                                                 |
+| -------------------------- | ---------------------------------------------------------------------------- |
+| `bootstrap`                | Bootstrap or check a Pivan workstation.                                      |
+| `dev-process-audit`        | Report local dev-server processes and why each is kept or stale (read-only). |
+| `worktree-audit`           | Report task worktrees and why each is kept or removable (read-only).         |
+| `pi-session-friction-scan` | Scan bounded Pi-session and task-friction evidence.                          |
+
+**Built in**
+
+| Command          | What it does                                                                                       |
+| ---------------- | -------------------------------------------------------------------------------------------------- |
+| `help`           | Show the command list, or the help of one command.                                                 |
+| `version`        | Print the harness version.                                                                         |
+| `doctor`         | Report harness, runtime and workspace readiness.                                                   |
+| `git-record`     | Read one canonical managed Git operation snapshot.                                                 |
+| `git-index-lock` | Inspect or explicitly confirm exact-target lock recovery.                                          |
+| `app`            | Machine-facing JSON interface used by the app; see [App operational interface](app-operations.md). |
+
 ## Offline reference documents
 
 Retired by T1743. The checklist and Kanban schemas ship with the bundled `rh-task`

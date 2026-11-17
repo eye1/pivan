@@ -14,6 +14,16 @@ _Five agent sessions across four projects, next to the tasks they are working on
 
 Pivan is built with Pivan: 1,191 tasks completed by one person in the 12 weeks to 15 November 2026.
 
+## The old engineering problem, arriving sooner
+
+This isn't an AI problem. Missing context, undocumented decisions, weak or expensive verification, bloated and overly complex code, cut corners and tech debt: software development has always slowed down this way. An agent just gets you there faster.
+
+But an agent also makes discipline cheap. A plan, tests and a written record cost little when a model produces them, so there is no reason left to cut corners: **task 1,000 can be as workable as task 10.**
+
+![Three lines showing how easy a project is to change over time: agents with engineering discipline stay almost level, work by hand declines slowly, and unmanaged agents drop early and stay low](docs/images/workability-sketch.webp)
+
+_A sketch of the argument, not measured data._
+
 ## How it works
 
 **The model creates. The harness keeps order. You direct.**
@@ -67,6 +77,10 @@ _The end of a session: what passed, what is still open, and one question._
 ### As much detail as you want, and no more
 
 Most agent tools give you a wall of scrolling logs or nothing. Pivan lets you choose the depth: a card on the board, the task details, the Cockpit tabs for plan, checklist, diff and smoke screenshots, or every single tool call.
+
+![Four levels of detail, each with a small screenshot: the board for a glance, the task details for a summary, the Cockpit for the work, and the session for everything](docs/images/detail-levels.webp)
+
+_Not a wall of logs, and not a black box._
 
 ### An engineering flow, not a chat
 
