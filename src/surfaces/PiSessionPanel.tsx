@@ -381,9 +381,11 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
     ) {
       return;
     }
-    if (autoFocusedRegisteredSessionRef.current === liveRegisteredPiTab.sessionId) return;
+    // A repeated Resume of the same task reuses the RPC id with a new Cockpit id.
+    const registrationKey = `${liveRegisteredPiTab.cockpitSessionId}:${liveRegisteredPiTab.sessionId}`;
+    if (autoFocusedRegisteredSessionRef.current === registrationKey) return;
 
-    autoFocusedRegisteredSessionRef.current = liveRegisteredPiTab.sessionId;
+    autoFocusedRegisteredSessionRef.current = registrationKey;
     setActivePiSessionId(liveRegisteredPiTab.sessionId);
     setPiFocusCounter((c) => c + 1);
   }, [liveRegisteredPiTab]);

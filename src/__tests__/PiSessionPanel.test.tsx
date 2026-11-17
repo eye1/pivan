@@ -1567,7 +1567,7 @@ describe("PiSessionPanel", () => {
     },
     ...[
       { kind: "Kanban Start task", suffix: "", focus: true },
-      { kind: "Kanban Resume task", suffix: "-resume-2", focus: false },
+      { kind: "Kanban Resume task", suffix: "-resume-2", focus: true },
     ].map(({ kind, suffix, focus }) => ({
       kind,
       focus,
@@ -1621,6 +1621,43 @@ describe("PiSessionPanel", () => {
       expect(existingTab.getAttribute("aria-selected")).toBe(String(!focus));
     },
   );
+
+  it("focuses a repeated Kanban Resume that reuses the RPC id with a new Cockpit session", async () => {
+    const { store } = renderPiSessionPanel();
+    const resumed = (cockpitSessionId: number) => ({
+      cockpitSessionId,
+      rpcSessionId: "kanban-task-workflow-20260616-090605-resume-2",
+      label: "T0249 kanban-start-pi-tab-focus",
+      context: {
+        runId: "workflow-20260616-090605",
+        epicId: "E0007",
+        taskId: "T0249",
+        taskSlug: "kanban-start-pi-tab-focus",
+        taskPath: "/ws/epics/E0007-repohub-gui/T0249-kanban-start-pi-tab-focus",
+      },
+    });
+    store.dispatch(harnessSlice.actions.piRpcSessionRegistered(resumed(12)));
+    store.dispatch(harnessSlice.actions.liveSessionChanged(12));
+    await screen.findByRole("tab", { name: /T0249 kanban-start-pi-tab-focus/ });
+    store.dispatch(harnessSlice.actions.piRpcSessionUnregistered(12));
+    store.dispatch(
+      harnessSlice.actions.piRpcSessionRegistered({
+        cockpitSessionId: 13,
+        rpcSessionId: "pi-session-other",
+        label: "Other Pi",
+      }),
+    );
+    store.dispatch(harnessSlice.actions.liveSessionChanged(13));
+    const other = await screen.findByRole("tab", { name: /Other Pi/ });
+    fireEvent.click(other);
+    expect(other.getAttribute("aria-selected")).toBe("true");
+
+    store.dispatch(harnessSlice.actions.piRpcSessionRegistered(resumed(14)));
+    store.dispatch(harnessSlice.actions.liveSessionChanged(14));
+    const again = await screen.findByRole("tab", { name: /T0249 kanban-start-pi-tab-focus/ });
+    await waitFor(() => expect(again.getAttribute("aria-selected")).toBe("true"));
+    expect(other.getAttribute("aria-selected")).toBe("false");
+  });
 
   it("persists typed /name commands before syncing the visible Pi label", async () => {
     const { store } = renderPiSessionPanel();

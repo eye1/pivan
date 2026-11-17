@@ -77,11 +77,9 @@ export function shouldAutoFocusRegisteredPiSession(
   context?: { taskPath?: string | null } | null,
 ): boolean {
   if (sessionId.startsWith("guided-create-task-")) return true;
-  return (
-    sessionId.startsWith("kanban-task-") &&
-    !sessionId.includes("-resume-") &&
-    Boolean(context?.taskPath)
-  );
+  // Explicit Kanban Start and Resume both land on the new session; recovered
+  // sessions are excluded by the caller.
+  return sessionId.startsWith("kanban-task-") && Boolean(context?.taskPath);
 }
 
 export function mergePiSessionTabs(
