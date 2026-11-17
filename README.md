@@ -96,6 +96,10 @@ Choose one model to plan a task and another to implement it. Afterwards, the Ind
 
 _One session: what it cost, where the time went and what filled the context window._
 
+### Bring your own model
+
+There is no model lock-in. Pivan runs on the Pi agent runtime, so it works with the providers Pi supports: Anthropic, OpenAI, Google, xAI, Mistral, GitHub Copilot, OpenRouter and many more. Sign in with an API key, or with the subscription you already pay for, where the provider allows it in third-party tools. You choose the model for each session, and because the project's memory is in files, changing provider loses nothing.
+
 ## Built with itself
 
 Pivan is built with Pivan, by its first user. In the 12 weeks to 15 November 2026 that one workspace completed 1,191 tasks across seven projects, 892 of them on Pivan itself, with a median execution time of 37 minutes per task.
@@ -114,7 +118,7 @@ The other 299 tasks ran across six more projects in the same workspace.
 
 ## Who it is for
 
-- **Solo engineers and small teams** who build with coding agents every day.
+- **Solo engineers and small teams** who build with coding agents every day, with whichever model they prefer.
 - **Vibe coders who want more than vibe coding**: the same speed, with a plan, tests and a pull request behind every change.
 - **Anyone starting something new.** An MVP built this way is one you can keep building on.
 - **People who understand good engineering process** without writing the code themselves.
