@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 
 export type PromptTemplateId =
+  | "questionnaire-clarification"
   | "guided-create-task"
   | "guided-create-image-retention"
   | "guided-create-autostart-handoff"

@@ -958,6 +958,8 @@ filesystem, thread or lock type enters the application contracts.
   task-start/successor authority checks around the actual spawn, process-group
   recording, and kill/wait on failed ownership recording. No new retry or authority
   cache is introduced. Shell context keys and late source-context reload stay native.
+  Each spawned GUI Pi process receives the compiled questionnaire clarification
+  asset alongside the skill-context append, not as a user prompt or terminal policy.
 - **Installation:** application captures native pipes, registers, then starts
   workers. Registration failure kills/waits only the newly owned child. The same
   stderr and stdout threads, 500 ms initial-prompt sender and session-map lock

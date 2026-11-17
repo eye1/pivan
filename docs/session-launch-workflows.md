@@ -27,6 +27,9 @@ Background creator delegation (T1443): [public input, lifetime and authority](ta
   decisions using explicit capability arguments. `adapters/defaultModel.ts` and
   `defaultThinking.ts` supply the existing typed RPC defaults and legacy settings
   fallback. The outer feature entrypoint composes those policies for launch.
+- Native GUI process startup appends the compiled shared questionnaire clarification
+  guidance alongside the existing skill context, including idle and resumed processes.
+  It is system context, not another initial user message; live processes are not retrofitted.
 - `prompts/` owns guided/epic/repair builders. Guided assembly and validation are
   separate from native template loading: preparation captures the clock and validates
   before IO; the builder loads once and renders the original bytes. Guided input
