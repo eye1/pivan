@@ -110,6 +110,22 @@ def main():
             time.sleep(0.1)
         raise AssertionError("captured request did not settle in the actual app")
 
+    shared = (REPO / "src-tauri/harness-prompts/questionnaire-clarification.md").read_text()
+
+    def startups(count):
+        deadline = time.monotonic() + 20
+        while time.monotonic() < deadline:
+            files = sorted((run / "captures").glob("*/startup.json"))
+            if len(files) == count:
+                rows = [json.loads(path.read_text()) for path in files]
+                for row in rows:
+                    appends = row["appendSystemPrompts"]
+                    assert len(appends) == 2 and appends[0].endswith("/pivan-skill-context.txt")
+                    assert appends[1] == shared
+                return rows
+            time.sleep(0.1)
+        raise AssertionError(f"expected {count} startup captures; inspect {run}")
+
     previous_launch_second = None
 
     def new_guided(template=False, attachment=False):
@@ -147,8 +163,27 @@ def main():
     # establishes a production fresh-install default or alter the operator app.
     bridge("dispatch", action={"type": "uiPrefs/guidedCreateAutostartChosen", "payload": False})
     bridge("wait-for-text", text="E9999", timeoutMs=15000, responseTimeoutMs=16000)
+    bridge("open-pi-session")
+    plain, = startups(1)
+    settled(1)
+    assert not list((run / "captures").glob("*/request-*.json")), "idle launch sent a prompt"
+    bridge("close-pi-session")
+    click('[aria-label="New AI Session"]')
+    click('input[value="resume"]')
+    wait_selector('#new-pi-session-resume-filter:not(:disabled)')
+    set_value('#new-pi-session-resume-filter', plain["sessionPath"])
+    wait_selector('.new-pi-session-resume-option input')
+    click('.new-pi-session-resume-option input')
+    click('.new-pi-session-mode-dialog .primary-button')
+    resumed = startups(2)
+    assert all(row["sessionPath"] == plain["sessionPath"] for row in resumed)
+    settled(1)
+    assert not list((run / "captures").glob("*/request-*.json")), "Resume replayed a prompt"
+    bridge("close-pi-session")
+    log({"idleAndResumeStartupSharedContextExact": True, "skillContextPreserved": True, "noPromptReplay": True})
     new_guided()
     first, = captured(1)
+    startups(3)
     message = first["request"]["message"]
     assert OPERATOR in message and TEMPLATE not in message
     assert "Autostart implementation — captured" not in message

@@ -1,6 +1,6 @@
 # Pivan
 
-**Coding agents are creative. Engineering is disciplined. Pivan is where they meet.**
+![Coding agents are creative. Engineering is disciplined. Pivan is where they meet.](docs/images/pitch-cover.webp)
 
 Leave an agent to itself and it is fast at first. Then it forgets what the project is, changes more than you asked, and says it is done when it isn't. Tie it down with rigid rules and you lose the judgment and creativity you wanted a model for in the first place.
 
@@ -24,7 +24,29 @@ Pivan is built with Pivan: 1,191 tasks completed by one person in the 12 weeks t
 
 The model does not reinvent the routine each time: it calls one tested command. Short instructions, a lean context and a checklist keep it on track, and Pivan itself checks that the task's books are in order and that CI is green. The model still has to make those calls; in practice it does, far more reliably than when the routine is only described in a prompt.
 
+Merging is an example. Written as a prompt, it is a page of instructions that the model reads and interprets again in every session. In Pivan it is one command:
+
+```bash
+pivan-harness task-pr-merge --repo "$PIVAN_SOURCE_WORKTREE" --pr 1055 --head <tested-commit> --squash
+```
+
+It merges only the commit that passed CI, the same way every time. The rest of the routine works the same way:
+
+| Command              | What it does                                |
+| -------------------- | ------------------------------------------- |
+| `task-source-setup`  | Creates an isolated worktree for the task   |
+| `checklist`, `trace` | Record progress and what happened           |
+| `task-pr`            | Opens the pull request and registers its CI |
+| `task-ci-wait`       | Watches CI on the exact commit              |
+| `task-pr-merge`      | Merges only what passed                     |
+
+The [harness CLI reference](docs/pivan-harness-cli.md) lists every command.
+
 A harness does not make a horse weaker; it lets it pull. That is the idea: keep the model's ability and give it a direction.
+
+![A curve of what you get out of the model, from nothing enforced on the left to everything enforced on the right. It is low at both ends, labelled Free run and Rigid rules, and highest in the middle, labelled Just enough structure](docs/images/structure-curve.webp)
+
+_Too little structure fails. So does too much._
 
 Pivan is a Mac desktop app. Every task follows one flow, **Create → Implement → Validate → Deliver → Done**, and each stage is a column on the board. The flow is prescribed on purpose; the [product overview](docs/product-overview.md) explains each step and why.
 
@@ -112,7 +134,7 @@ Pivan is built with Tauri 2, React 19, TypeScript, Redux Toolkit, Vite and Rust.
 | Need                                                               | Guide                                              |
 | ------------------------------------------------------------------ | -------------------------------------------------- |
 | What Pivan is, what it solves and where its limits are             | [Product overview](docs/product-overview.md)       |
-| The pitch in sixteen slides                                        | [Pitch deck](docs/pitch/pivan-pitch.pdf)           |
+| The pitch, as slides                                               | [Pitch deck](docs/pitch/pivan-pitch.pdf)           |
 | From first launch to your first finished task, then day-to-day use | [User guide](docs/user-guide.md)                   |
 | What each screen does                                              | [Features](docs/features.md)                       |
 | How the parts fit together and what leaves your Mac                | [Components overview](docs/components-overview.md) |

@@ -46,6 +46,16 @@ class PromptCaptureTests(unittest.TestCase):
     def records(self):
         return [json.loads(path.read_text()) for path in sorted((self.run / "captures").glob("*/request-*.json"))]
 
+    def test_startup_captures_only_append_arguments_without_a_prompt(self):
+        args = ["--session", str(self.session), "--append-system-prompt", "skill path",
+                "--append-system-prompt", "shared text", "--unrelated", "not captured"]
+        with patch.dict(os.environ, self.env, clear=True):
+            self.assertEqual(fixture.run_rpc(args, io.BytesIO(b""), lambda event: None), 0)
+        path, = (self.run / "captures").glob("*/startup.json")
+        self.assertEqual(json.loads(path.read_text()), {
+            "sessionPath": str(self.session), "appendSystemPrompts": ["skill path", "shared text"]})
+        self.assertEqual(self.records(), [])
+
     def test_exact_payload_correlation_and_settlement_without_channel(self):
         request = {"type": "prompt", "id": "rpc-1", "message": "literal `{{hello}}`\n$not_shell\nUnicode: café",
                    "images": [{"type": "image", "mimeType": "image/png", "data": "AAECAw=="}],

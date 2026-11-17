@@ -122,6 +122,26 @@
   /* close */
   .close h1 { font-size: 112px; margin-top: 190px; white-space: nowrap; }
   .cta { display: inline-block; margin-top: 70px; background: var(--blue); color: #06101f; font-size: 34px; font-weight: 700; padding: 26px 44px; border-radius: 16px; letter-spacing: -.01em; }
+
+  /* idea, role cards */
+  .who2 { font:600 20px/1 "SF Mono",ui-monospace,monospace; letter-spacing:.2em; text-transform:uppercase; color:var(--muted); }
+  .roles { display:grid; grid-template-columns:1fr 1.14fr 1fr; gap:26px; margin-top:48px; }
+  .role { border:1px solid var(--line); border-radius:24px; background:linear-gradient(180deg,#151b27,#10141d); padding:36px 40px 26px; }
+  .role.h { border-color:rgba(91,147,255,.6); background:linear-gradient(180deg,rgba(91,147,255,.17),rgba(91,147,255,.04)); }
+  .role .v { font-size:78px; font-weight:700; letter-spacing:-.04em; line-height:1; margin:20px 0 24px; white-space:nowrap; }
+  .role .it { font-size:25px; line-height:1.3; color:#c3cbda; padding:10px 0 10px 34px; border-top:1px solid var(--line); position:relative; }
+  .role.h .it { border-top-color:rgba(91,147,255,.25); }
+  .role .it::before { content:""; position:absolute; left:4px; top:21px; width:10px; height:10px; border-radius:50%; background:#3d4760; }
+  .role.h .it::before { background:var(--blue); }
+
+  /* why it works */
+  .simple { display:grid; grid-template-columns:480px 80px minmax(0,1fr); margin-top:70px; align-items:stretch; }
+  .sp { border:1px solid var(--line); border-radius:24px; background:#0f131b; padding:44px 46px; }
+  .sp.on { border-color:rgba(91,147,255,.6); background:linear-gradient(180deg,rgba(91,147,255,.12),rgba(91,147,255,.02)); }
+  .sp .lines i { display:block; height:9px; border-radius:5px; background:#2a3244; margin-top:13px; }
+  .sp .c { font-size:30px; line-height:1.35; color:#cfd6e3; margin-top:34px; }
+  .sp .cmd { font:500 23px/1.5 "SF Mono",ui-monospace,monospace; color:#e9eef8; background:#131a29; border:1px solid #2c3a57; border-radius:14px; padding:26px 28px; margin-top:34px; white-space:nowrap; }
+  .sp .cmd b { color:var(--blue); font-weight:600; } .sp .cmd em { color:var(--amber); font-style:normal; }
 </style>
 </head>
 <body>
@@ -208,16 +228,26 @@
   <div class="foot"><span>Pivan</span><span>05</span></div>
 </section>
 
-<section class="slide" style="padding-top:105px">
+<section class="slide" style="padding-top:145px">
   <div class="kicker">The idea</div>
   <h2>A harness doesn’t make a horse weaker. <span class="dim">It lets it pull.</span></h2>
-  <div class="three" style="margin-top:54px">
-    <div><div class="who">The model</div><h3>creates.</h3><ul><li>Understands the code and the problem</li><li>Chooses the approach, writes the change</li><li>Tests it and looks at the running UI</li><li>Finds out why something fails</li><li>Asks you when the decision is yours</li></ul></div>
-    <div><div class="who">The harness</div><h3 class="blue">keeps order.</h3><ul><li>Keeps every plan and decision on record</li><li>Gives every session the same tested commands</li><li>Holds the merge until checks pass</li><li>Keeps you informed of progress at all times</li><li>Shows what each session cost</li></ul></div>
-    <div><div class="who">You</div><h3>direct.</h3><ul><li>Set the goal</li><li>Shape the plan</li><li>Answer the questions</li><li>Review and accept the result</li><li>Tune the flow, the cost and the process</li></ul></div>
+  <div class="roles" style="margin-top:64px">
+    <div class="role "><div class="who2">The model</div><div class="v ">creates.</div><div class="it">Understands the code and the problem</div><div class="it">Chooses the approach, writes the change</div><div class="it">Tests it and looks at the running UI</div><div class="it">Finds out why something fails</div><div class="it">Asks you when the decision is yours</div></div>
+    <div class="role h"><div class="who2">The harness</div><div class="v blue">keeps order.</div><div class="it">Keeps every plan and decision on record</div><div class="it">Gives every session the same tested commands</div><div class="it">Holds the merge until checks pass</div><div class="it">Keeps you informed of progress at all times</div><div class="it">Shows what each session cost</div></div>
+    <div class="role "><div class="who2">You</div><div class="v ">direct.</div><div class="it">Set the goal</div><div class="it">Shape the plan</div><div class="it">Answer the questions</div><div class="it">Review and accept the result</div><div class="it">Tune the flow, the cost and the process</div></div>
   </div>
-  <p class="note" style="margin-top:34px; font-size:25px; color:#b9c2d2">The model doesn’t reinvent the routine each time: it calls one tested command. Short instructions, a lean context and a checklist keep it on track. And Pivan itself checks that the books are in order and that CI is green.</p>
   <div class="foot"><span>Pivan</span><span>06</span></div>
+</section>
+<section class="slide" style="padding-top:150px">
+  <div class="kicker">Why it works</div>
+  <h2>One tested command, <span class="dim">not a page of instructions.</span></h2>
+  <div class="simple">
+    <div class="sp"><div class="who2">Merging, as a prompt</div><div class="lines" style="margin-top:26px"><i style="width:92%"></i><i style="width:78%"></i><i style="width:96%"></i><i style="width:64%"></i><i style="width:88%"></i><i style="width:71%"></i><i style="width:95%"></i><i style="width:58%"></i><i style="width:84%"></i><i style="width:67%"></i><i style="width:90%"></i><i style="width:40%"></i></div><div class="c">Read and interpreted again in every session.</div></div>
+    <div style="display:flex; align-items:center; justify-content:center; font-size:60px; color:var(--blue)">→</div>
+    <div class="sp on"><div class="who2" style="color:#9db9ff">Merging, in Pivan</div><div class="cmd"><b>pivan-harness</b> task-pr-merge --pr <em>1055</em> --head <em>&lt;tested commit&gt;</em> --squash</div><div class="c">It merges only the commit that passed CI.<br>The same way, every time.</div></div>
+  </div>
+  <p class="after" style="margin-top:54px">Short instructions. A lean context. <span class="blue">Fewer skipped steps.</span></p>
+  <div class="foot"><span>Pivan</span><span>07</span></div>
 </section>
 
 <section class="slide" style="padding-top:150px">
@@ -231,7 +261,7 @@
     <div class="step done"><div class="i">05</div><h3>Done</h3><p>The record stays in Git. The harness cleans up, not the agent.</p></div>
   </div>
   <p class="note" style="margin-top:44px">Every task takes the same road. A default, not a cage: a project can write its own exceptions in plain text.</p>
-  <div class="foot"><span>Pivan</span><span>07</span></div>
+  <div class="foot"><span>Pivan</span><span>08</span></div>
 </section>
 
 <section class="slide">
@@ -247,7 +277,7 @@
     </div>
     <img class="shot" src="../images/session-questions.webp" style="width:850px" alt="">
   </div>
-  <div class="foot"><span>Pivan · real screenshot</span><span>08</span></div>
+  <div class="foot"><span>Pivan · real screenshot</span><span>09</span></div>
 </section>
 
 <section class="slide">
@@ -266,7 +296,7 @@
       <p class="note" style="margin-top:26px; font-size:23px; max-width:960px">More than a terminal: links and file names in the session are clickable. One click opens the pull request or the file.</p>
     </div>
   </div>
-  <div class="foot"><span>Pivan · real screenshot</span><span>09</span></div>
+  <div class="foot"><span>Pivan · real screenshot</span><span>10</span></div>
 </section>
 
 <section class="slide">
@@ -290,7 +320,7 @@
          ├─ <em>trace.md</em>       <u>what happened</u>
          └─ <em>tech-spec.md</em>   <u>how</u></div>
   </div>
-  <div class="foot"><span>Pivan</span><span>10</span></div>
+  <div class="foot"><span>Pivan</span><span>11</span></div>
 </section>
 
 <section class="slide" style="padding-top:120px">
@@ -304,7 +334,7 @@
   </div>
   <div class="zoom"></div>
   <div class="zoomlbl"><span>Not a wall of logs</span><span>Not a black box</span></div>
-  <div class="foot"><span>Pivan · real screenshots</span><span>11</span></div>
+  <div class="foot"><span>Pivan · real screenshots</span><span>12</span></div>
 </section>
 
 <section class="slide prod">
@@ -312,7 +342,7 @@
   <h2>See where the money went. <span class="blue">Then tune it.</span></h2>
   <p class="lead" style="margin-top:26px; font-size:30px">Plan with one model, implement with another. Afterwards, see what each session cost, and why.</p>
   <img class="shot" src="../images/indicators-summary.webp" style="left:340px; top:405px; width:1240px" alt="">
-  <div class="foot"><span>Pivan · real screenshot · visibility, not a spending cap</span><span>12</span></div>
+  <div class="foot"><span>Pivan · real screenshot · visibility, not a spending cap</span><span>13</span></div>
 </section>
 
 <section class="slide">
@@ -325,7 +355,7 @@
   </div>
   <img class="shot" src="../images/kanban-analytics.webp" style="width:800px; position:absolute; left:120px; top:600px" alt="">
   <p class="note" style="position:absolute; left:1010px; top:640px; width:700px; font-size:26px; line-height:1.45">12 weeks to 15 November 2026. 892 of the tasks were on Pivan itself.<br><br>The other 299 ran across six more projects in the same workspace.</p>
-  <div class="foot"><span>Pivan</span><span>13</span></div>
+  <div class="foot"><span>Pivan</span><span>14</span></div>
 </section>
 
 <section class="slide mid">
@@ -338,7 +368,7 @@
     <div><h3>People who know good process</h3><p>You understand engineering, without writing the code yourself.</p></div>
   </div>
   <p class="note" style="margin-top:44px">Not only code: the same structure carries research and documents. The longer a project lives, the more it pays back.</p>
-  <div class="foot"><span>Pivan</span><span>14</span></div>
+  <div class="foot"><span>Pivan</span><span>15</span></div>
 </section>
 
 <section class="slide mid">
@@ -349,7 +379,7 @@
     <div><h3>Serve an enterprise</h3><p>It is built for an engineer or a small team, each person running their own agents. There are no roles, permissions or central administration. And it runs on Apple Silicon Macs only.</p></div>
   </div>
   <p class="note" style="margin-top:44px; font-size:25px">Also: you see every cost, but there is no spending cap. And the flow is guidance the model follows, not a sandbox.</p>
-  <div class="foot"><span>Pivan</span><span>15</span></div>
+  <div class="foot"><span>Pivan</span><span>16</span></div>
 </section>
 
 <section class="slide close">

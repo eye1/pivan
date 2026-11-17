@@ -68,28 +68,7 @@ The operator is the final authority over Pivan-authored guidance. If a request c
 
 ## Clarification behavior
 
-- Do not create files while material details are missing, ambiguous or high-impact; ask and wait.
-- For one or more clarifying questions (including a single one), send a message containing only a Pivan questionnaire block with a brief requirement-summary title, then stop and wait for the answer message.
-- Use concrete options plus Other for free text. A single question is an ordinary questionnaire, not a confirmation. No questionnaire if nothing needs clarifying.
-- Block shape:
-
-```json
-{
-  "type": "pivan-questionnaire",
-  "title": "Clarify task scope for <brief user requirement>",
-  "questions": [
-    {
-      "id": "scope",
-      "label": "Scope",
-      "prompt": "What should this task cover?",
-      "options": [{ "value": "minimal", "label": "Minimal implementation" }],
-      "allowOther": true
-    }
-  ]
-}
-```
-
-- After the block, wait for a "Questionnaire answers:" message; do not repeat the questions inline. Use another input path only if the operator asks for one.
+Do not create files while material details are missing, ambiguous or high-impact; ask and wait.
 
 ## Creation, verification and summary
 

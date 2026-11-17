@@ -801,7 +801,7 @@ If `capture-self` fails, record the helper output. Screen Recording/TCC settings
 ### Curated product images
 
 `docs/images/` holds the operator-approved product screenshots shown in the
-root `README.md` and the user-facing guides (`docs/user-guide.md`, `docs/features.md`). They are product documentation, not smoke evidence, and are the
+root `README.md` and the user-facing guides (`docs/user-guide.md`, `docs/features.md`), and reused by the pitch deck in `docs/pitch/`. It also holds three drawn diagrams (`pitch-cover`, `structure-curve`, `workability-sketch`) rendered from `docs/pitch/visuals.html`. They are product documentation, not smoke evidence, and are the
 only screenshots committed to this repository. Adding or replacing one needs an
 explicit operator decision in its task, an inspection of the final pixels for
 anything the operator does not want published, and an lossless WebP at the captured resolution

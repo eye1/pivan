@@ -18,6 +18,8 @@ use crate::harness_runtime::{INSTALLED_HARNESS_PYTHON, INSTALLED_HARNESS_RUNTIME
 const PIVAN_TOOL_BOUNDARY_GUARD_SOURCE: &str =
     include_str!("../../src/piExtensions/pivanToolBoundaryGuard.ts");
 const PIVAN_LOG_ORIGIN_SOURCE: &str = include_str!("../../src/piExtensions/pivanLogOrigin.mjs");
+const QUESTIONNAIRE_CLARIFICATION: &str =
+    include_str!("../harness-prompts/questionnaire-clarification.md");
 const BOUNDARY_ASSETS: &[(&str, &str)] = &[
     (
         "toolBoundaryLegacy.ts",
@@ -961,6 +963,8 @@ fn pi_rpc_command_args(guard_path: &Path, skill_package: &Path) -> Vec<String> {
             .join("pivan-skill-context.txt")
             .to_string_lossy()
             .to_string(),
+        "--append-system-prompt".to_string(),
+        QUESTIONNAIRE_CLARIFICATION.to_string(),
     ]
 }
 
@@ -2256,6 +2260,8 @@ mod tests {
                 "/pivan/skill package".to_string(),
                 "--append-system-prompt".to_string(),
                 "/pivan/skill package/pivan-skill-context.txt".to_string(),
+                "--append-system-prompt".to_string(),
+                QUESTIONNAIRE_CLARIFICATION.to_string(),
             ]
         );
     }

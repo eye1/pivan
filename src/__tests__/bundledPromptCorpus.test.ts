@@ -21,6 +21,7 @@ import type { WorkspaceSummary } from "../types";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 const root = "src-tauri/harness-prompts";
 const ids = [
+  "questionnaire-clarification",
   "guided-create-task",
   "guided-create-image-retention",
   "guided-create-autostart-handoff",
