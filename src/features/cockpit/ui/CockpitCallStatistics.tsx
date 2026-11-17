@@ -97,7 +97,9 @@ export function CockpitCallStatistics({
     },
     {
       label: "Output",
-      hint: "Estimated speed of measurable streamed text and tool arguments; some excluded; — when unavailable.",
+      hint: sample.generationUnavailable
+        ? "Claude Code generation speed unavailable; delivery timing is not generation timing."
+        : "Estimated speed of measurable streamed text and tool arguments; some excluded; — when unavailable.",
       value: sample.outputRate !== null ? `${Math.round(sample.outputRate)} tok/s` : "—",
     },
     {
@@ -144,7 +146,7 @@ export function CockpitCallStatistics({
                 key={label}
                 title={hint}
                 aria-description={
-                  label === "Output"
+                  label === "Output" && !sample.generationUnavailable
                     ? `${hint} Observed delivery, not provider compute.`
                     : undefined
                 }

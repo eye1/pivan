@@ -30,6 +30,7 @@ export function timingPresentationKey(input: TimingPresentationInput): string {
     input.timing?.durableRestored,
     input.timing?.outputGeneration,
     m?.modelOutput?.complete,
+    m?.modelOutput?.rateBasis,
     m?.modelOutput?.decode?.coverage,
     m?.modelOutput?.finalizedAttempts,
     m?.callStatistics?.restored,
@@ -53,7 +54,10 @@ export function sampleTimingPresentation(input: TimingPresentationInput, now: nu
   const decode = output?.decode;
   // Both scalars belong to the same validated native snapshot, independent of timing/history.
   const outputRate =
-    input.measurement && validResponseMeasurement(input.measurement) && decode
+    input.measurement &&
+    validResponseMeasurement(input.measurement) &&
+    output?.rateBasis === "nativeDelivery" &&
+    decode
       ? decode.tokens / (decode.elapsedMs / 1000)
       : null;
   const range = input.activityRange;
@@ -76,6 +80,9 @@ export function sampleTimingPresentation(input: TimingPresentationInput, now: nu
     key: timingPresentationKey(input),
     totals,
     outputRate: outputRate !== null && Number.isFinite(outputRate) ? outputRate : null,
+    generationUnavailable:
+      Boolean(input.measurement && validResponseMeasurement(input.measurement)) &&
+      output?.rateBasis === "generationUnavailable",
     elapsed: input.elapsed,
     comparison: {
       available: comparable,

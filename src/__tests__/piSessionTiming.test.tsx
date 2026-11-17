@@ -172,6 +172,7 @@ describe("exclusive current-connection timing", () => {
     const measurement = measurementFixture({
       generation: 7,
       modelOutput: {
+        rateBasis: "nativeDelivery",
         finalizedTokens: 30,
         activeTokens: 10,
         finalizedAttempts: 1,
@@ -212,6 +213,20 @@ describe("exclusive current-connection timing", () => {
     expect(rate()).toBeNull();
     publish(3);
     expect(rate()).toBe(20);
+    store.dispatch(
+      responseMeasurementReceived({
+        sessionId: "a",
+        receivedAt: Date.now(),
+        measurement: {
+          ...measurement,
+          sequence: 4,
+          modelOutput: { ...measurement.modelOutput!, rateBasis: "generationUnavailable" },
+        },
+      }),
+    );
+    expect(rate()).toBeNull(); // Same-native attachment cannot promote Claude delivery into generation.
+    publish(3); // A late older native-delivery snapshot cannot undo the new meaning.
+    expect(rate()).toBeNull();
     store.dispatch(sessionDisconnected("a"));
     expect(rate()).toBeNull();
   });

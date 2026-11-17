@@ -84,7 +84,13 @@ progress facts before preview/frame coalescing. Receipt times belong to underlyi
 stdout reads, not later per-line JSON/tokenizer processing; buffered records from
 one read share a clock cut. Standard JSONL framing and event order are unchanged. Session Redux and the sibling
 measurement selector supply the same shared General/Session indicators without
-changing run liveness, wait projection or settlement. Final output usage is
+changing run liveness, wait projection or settlement. T1789 adds native runtime-only
+`modelOutput.rateBasis` from identified authoritative provider facts: Claude Code is
+`generationUnavailable`, other identified providers retain `nativeDelivery`, and
+missing/foreign identity is `unknown`. Internal nativeChunks pairs remain delivery
+observations; the frontend cannot promote them into Claude generation speed. Meaning
+switches discard mixed decode epochs, not independent counters or Session liveness.
+Final output usage is
 correlated independently of transcript projection; incremental usage is not a
 live token count. See [measurement definitions and limits](response-measurements.md).
 

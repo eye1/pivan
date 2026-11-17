@@ -1,5 +1,9 @@
 """No-provider protocol fixtures keep text boundaries and interruption honest."""
 import importlib.util
+import json
+import os
+import subprocess
+import sys
 from pathlib import Path
 import threading
 
@@ -84,6 +88,47 @@ def test_claude_burst_is_one_batch_and_incremental_is_gated(tmp_path):
             if event["type"] == "message_update" and event["assistantMessageEvent"]["type"] == "text_delta"] == ["one", " two three"]
     assert [event["type"] for event in events[-2:]] == ["tool_execution_start", "tool_execution_end"]
     assert len(saved) == 1
+
+
+def test_missing_provider_does_not_infer_claude_identity_and_zero_has_separate_chunks(tmp_path):
+    for name in ("claude-first", "claude-second", "claude-end", "zero-second"):
+        (tmp_path / f"release-measurement-{name}").touch()
+    events, saved = [], []
+    fixture.run_measurement("measurement-claude-unknown", tmp_path, events.append, saved.append,
+                            threading.Event())
+    assert "provider" not in events[0]["message"]
+    assert all("message" not in event for event in events if event["type"] == "message_update")
+    events.clear()
+    fixture.run_measurement("measurement-zero", tmp_path, events.append, saved.append,
+                            threading.Event())
+    assert events[0]["message"]["provider"] == "fixture"
+    assert [event["assistantMessageEvent"]["delta"] for event in events
+            if event["type"] == "message_update" and event["assistantMessageEvent"]["type"] == "text_delta"] == ["a", "b"]
+
+
+def test_rpc_fixture_persists_a_real_parent_chain_and_restores_saved_model(tmp_path):
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    (workspace / "AGENTS.md").write_text("# Disposable Pi error smoke workspace\n")
+    home = tmp_path / "home"
+    home.mkdir()
+    env = {**os.environ, "HOME": str(home), "PIVAN_WORKSPACE_ROOT": str(workspace)}
+    env.pop("PIVAN_TOOL_BOUNDARY_GUARD_CONFIG", None)
+    driver = FIXTURE.with_name("pi_error_rpc_driver.py")
+    def state(*args):
+        result = subprocess.run([sys.executable, str(driver), *args], input='{"type":"get_state"}\n',
+                                text=True, capture_output=True, env=env, timeout=10, check=True)
+        return json.loads(result.stdout)["data"]
+    assert state()["model"]["provider"] == "fixture"
+    session = Path((tmp_path / "last-session-path").read_text())
+    entries = [json.loads(line) for line in session.read_text().splitlines()]
+    assert [entry["type"] for entry in entries] == ["session", "model_change", "thinking_level_change"]
+    assert entries[2]["parentId"] == entries[1]["id"]
+    with session.open("a") as file:
+        file.write(json.dumps({"type": "message", "id": "saved-assistant", "parentId": entries[-1]["id"],
+                               "message": {"role": "assistant", "provider": "claude-code", "model": "claude-haiku-5-5"}}) + "\n")
+    restored = state("--session", str(session))
+    assert (restored["model"]["provider"], restored["model"]["id"]) == ("claude-code", "claude-haiku-5-5")
 
 
 def test_cancelled_block_never_emits_end_or_success(tmp_path):

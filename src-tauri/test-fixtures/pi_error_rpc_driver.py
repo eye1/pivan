@@ -66,18 +66,32 @@ def rpc():
     if context_usage:
         model["contextWindow"] = 500000
 
+    leaf = None
+
     def persist(entry):
-        entry = {"id": str(uuid.uuid4()), "parentId": None, "timestamp": datetime.now(timezone.utc).isoformat(), **entry}
+        nonlocal leaf
+        entry = {"id": str(uuid.uuid4()), "parentId": leaf, "timestamp": datetime.now(timezone.utc).isoformat(), **entry}
+        if entry["type"] != "session":
+            leaf = entry["id"]
         with session.open("a") as file:
             file.write(json.dumps(entry) + "\n")
 
     if not session.exists():
         persist({"type": "session", "version": 3, "cwd": str(workspace)})
+        persist({"type": "model_change", "provider": model["provider"], "modelId": model["id"]})
+        persist({"type": "thinking_level_change", "thinkingLevel": "medium"})
     retained = [json.loads(line) for line in session.read_text().splitlines() if line]
     session_id = retained[0]["id"]
     for entry in retained:
+        if entry.get("type") != "session":
+            leaf = entry["id"]
         if entry.get("type") == "session_info":
             state["name"] = entry["name"]
+        message = entry.get("message", {})
+        if message.get("role") == "assistant" and message.get("provider") and message.get("model"):
+            # A resumed fake process faithfully restores its saved selected model.
+            # No provider/auth operation occurs; native auth refusals remain unchanged.
+            model.update(provider=message["provider"], id=message["model"])
     (root / "last-session-path").write_text(str(session))
     with (root / "processes.jsonl").open("a") as capture:
         guard_path = os.environ.get("PIVAN_TOOL_BOUNDARY_GUARD_CONFIG")
@@ -147,7 +161,7 @@ def rpc():
             state["active"] = False
             emit({"type": "agent_settled"})
             return
-        if message in {"measurement", "measurement-missing", "measurement-text", "measurement-short", "measurement-interrupt", "measurement-output", "measurement-recovery", "measurement-claude-incremental", "measurement-claude-burst"}:
+        if message in {"measurement", "measurement-missing", "measurement-text", "measurement-short", "measurement-interrupt", "measurement-output", "measurement-recovery", "measurement-claude-incremental", "measurement-claude-burst", "measurement-claude-unknown", "measurement-zero"}:
             # Imported fixture helpers must not create __pycache__ under Tauri's watch root.
             sys.dont_write_bytecode = True
             from pi_measurement_rpc_fixture import run_measurement

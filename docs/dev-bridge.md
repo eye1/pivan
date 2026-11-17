@@ -259,14 +259,25 @@ own Git/origin as above. The fixture root is workspace.parent.
   `claude-second`, `claude-end`, then `claude-tool` under `release-measurement-`.
   The exact extension-shaped updates omit `message`/`partial`, with identity supplied
   at assistant start. Inspect text-only Live/First, hold a real stream interval above
-  the legend threshold, recompute the final sampled pair, and verify confirmed tool
-  precedence/settlement. Controlled gate time is delivery evidence, not generation.
+  the legend threshold, inspect the internal final delivery pair, and verify confirmed
+  tool precedence/settlement. **Output must remain `—` with generation-unavailable
+  meaning even with that positive pair** (`rateBasis: generationUnavailable`, T1789).
+  Controlled gate time is delivery evidence, not generation.
 - In a fresh session send `measurement-claude-burst`: a single bounded stdout write
   supplies start, three text deltas and end together. Verify Calls increments while
   Output stays `—` with no sampled decode pair. A sub-two-second stream legitimately
   has no legend row; do not force one. Final provider usage is deliberately unrelated.
   These cases replay observed exact-pin host shapes; they do not distinguish invisible
   upstream buffering across separate native reads or reconstruct an operator incident.
+
+- Send `measurement-claude-unknown`: the same gated raw update shape omits provider
+  identity. Expect `rateBasis: unknown` and unavailable Output, without guessing from
+  the model label. Release `claude-first`, `claude-second`, `claude-end` as above.
+- Send `measurement-zero`: the identified non-Claude fixture emits `a`, waits for
+  `release-measurement-zero-second`, then emits `b`. Both cumulative cl100k estimates
+  are one token; a positive matching receipt interval yields known `0 tok/s`, distinct
+  from Claude/unknown unavailability. This is other-provider delivery fixture proof,
+  not a synthetic generation-rate claim.
 
 Read native and accepted Redux numeric facts, inspect normal/constrained-width
 Session/Indicators captures including activity Model wait, and record source and
