@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pivan documentation visuals</title>
+<!--
+  The three diagrams used in README.md and docs/product-overview.md, drawn from the pitch deck.
+  Each section is 1800 px wide: #cover is 700 px high, #curve and #sketch are 760 px.
+  Backgrounds are flat on purpose, so the lossless files stay small. See README.md in this folder.
+-->
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #0b0e14; font-family: -apple-system, "SF Pro Display", "Helvetica Neue", sans-serif; color: #eef1f6; -webkit-font-smoothing: antialiased; width: 1800px; }
+  section { position: relative; width: 1800px; overflow: hidden; background: #0b0e14; }
+  /* Open visuals.html#cover, #curve or #sketch to show one diagram alone, for a screenshot. */
+  body:has(section:target) section:not(:target) { display: none; }
+  svg text { font-family: -apple-system, "Helvetica Neue", sans-serif; }
+  #cover { height: 700px; }
+  #cover .logo { position: absolute; left: 90px; top: 80px; display: flex; align-items: center; gap: 16px; font-size: 34px; font-weight: 700; }
+  #cover .logo i { width: 32px; height: 32px; border-radius: 8px; background: #5b93ff; display: block; }
+  #cover h1 { position: absolute; left: 90px; top: 235px; font-size: 74px; line-height: 1.14; letter-spacing: -.035em; font-weight: 700; white-space: nowrap; }
+  #cover h1 span { color: #5b93ff; }
+  #cover img { position: absolute; left: 1090px; top: 110px; width: 1320px; border-radius: 14px; border: 1px solid #2c3445; transform: perspective(2400px) rotateY(-9deg) rotateX(2deg); transform-origin: left center; }
+  #curve { height: 760px; }
+  #sketch { height: 760px; }
+  .t { position: absolute; }
+  .t h3 { font-size: 46px; letter-spacing: -.02em; margin-bottom: 12px; }
+  .t p { font-size: 30px; line-height: 1.38; color: #a9b3c5; }
+</style>
+</head>
+<body>
+<section id="cover">
+  <div class="logo"><i></i>Pivan</div>
+  <h1>Coding agents are creative.<br>Engineering is disciplined.<br><span>Pivan is where they meet.</span></h1>
+  <img src="../images/board-sessions.webp" alt="">
+</section>
+<section id="curve">
+  <svg width="1800" height="760" viewBox="0 0 1800 760">
+    <line x1="90" y1="60" x2="90" y2="650" stroke="#2c3445" stroke-width="2"/>
+    <line x1="90" y1="650" x2="1730" y2="650" stroke="#2c3445" stroke-width="2"/>
+    <text x="-610" y="66" fill="#7f8aa0" font-size="27" transform="rotate(-90)">what you get out of the model</text>
+    <text x="90" y="700" fill="#7f8aa0" font-size="27">nothing enforced</text>
+    <text x="1730" y="700" fill="#7f8aa0" font-size="27" text-anchor="end">everything enforced</text>
+    <path d="M90 615 C 480 615, 620 150, 910 150 S 1340 615, 1730 615" fill="none" stroke="#56617a" stroke-width="6" stroke-linecap="round"/>
+    <path d="M700 222 C 770 174, 838 150, 910 150 S 1050 174, 1120 222" fill="none" stroke="#5b93ff" stroke-width="9" stroke-linecap="round"/>
+    <circle cx="910" cy="150" r="13" fill="#5b93ff"/>
+    <text x="910" y="98" fill="#5b93ff" font-size="40" font-weight="700" text-anchor="middle">Just enough structure</text>
+  </svg>
+  <div class="t" style="left:150px; top:95px; width:470px"><h3>Free run</h3><p>Every session improvises the routine steps. Nothing is where you expect it.</p></div>
+  <div class="t" style="right:110px; top:95px; width:470px; text-align:right"><h3>Rigid rules</h3><p>You strip out the judgment and creativity you wanted a model for.</p></div>
+  <div class="t" style="left:600px; top:330px; width:620px; text-align:center"><p style="color:#cfd6e3">The routine is fixed and verified. Everything that needs judgment stays with the model.</p></div>
+</section>
+<section id="sketch">
+  <svg width="1800" height="760" viewBox="0 0 1800 760">
+    <line x1="110" y1="60" x2="110" y2="650" stroke="#2c3445" stroke-width="2"/>
+    <line x1="110" y1="650" x2="1730" y2="650" stroke="#2c3445" stroke-width="2"/>
+    <text x="110" y="700" fill="#7f8aa0" font-size="27">time</text>
+    <text x="-530" y="80" fill="#7f8aa0" font-size="27" transform="rotate(-90)">how easy it is to change</text>
+    <path d="M110 190 C 680 200, 1230 310, 1700 510" fill="none" stroke="#56617a" stroke-width="6" stroke-linecap="round" stroke-dasharray="2 16"/>
+    <path d="M110 190 C 350 192, 500 270, 670 480 S 960 605, 1700 615" fill="none" stroke="#f4b860" stroke-width="8" stroke-linecap="round"/>
+    <path d="M110 190 C 680 192, 1230 202, 1700 216" fill="none" stroke="#5b93ff" stroke-width="8" stroke-linecap="round"/>
+    <text x="1700" y="160" fill="#5b93ff" font-size="34" font-weight="600" text-anchor="end">agents, with engineering discipline</text>
+    <text x="1330" y="330" fill="#8e98ab" font-size="34">by hand</text>
+    <text x="900" y="560" fill="#f4b860" font-size="34" font-weight="600">agents, unmanaged</text>
+    <text x="1730" y="700" fill="#7f8aa0" font-size="24" text-anchor="end">A sketch of the argument, not measured data</text>
+  </svg>
+</section>
+</body>
+</html>
