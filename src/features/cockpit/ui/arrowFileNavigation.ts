@@ -1,8 +1,15 @@
-import type { KeyboardEvent } from "react";
+import type { KeyboardEvent, MouseEvent } from "react";
 
 /** Marks the primary select control of a file row; row actions never carry it. */
 const FILE_NAV_ROW_ATTRIBUTE = "data-file-nav-row";
-export const fileNavRowProps = { [FILE_NAV_ROW_ATTRIBUTE]: "" } as const;
+export const fileNavRowProps = {
+  [FILE_NAV_ROW_ATTRIBUTE]: "",
+  // macOS WebKit can activate a button without focusing it. Establish the key
+  // origin on the primary control, including clicks on its nested filename text.
+  onClickCapture(event: MouseEvent<HTMLButtonElement>) {
+    if (event.button === 0) event.currentTarget.focus({ preventScroll: true });
+  },
+} as const;
 
 /**
  * Focus-scoped ArrowUp/ArrowDown navigation between the currently rendered

@@ -163,14 +163,98 @@ describe("CockpitSessionFileList", () => {
       return { ...utils, rows, onSelect };
     }
 
+    it("focuses only primary activation, selects once and retains focus across rerenders", () => {
+      const { rows, onSelect, rerender, container } = renderList();
+      const reveal = screen.getAllByTitle("Reveal file")[0];
+      reveal.focus();
+      fireEvent.click(rows[0].querySelector(".task-cockpit-turn-file-meta")!);
+      expect(document.activeElement).toBe(rows[0]);
+      expect(onSelect).toHaveBeenCalledTimes(1);
+      rerender(
+        <CockpitSessionFileList
+          files={files.map((file) => ({ ...file, editCount: 2 }))}
+          selected={{ path: files[0].path }}
+          onSelect={onSelect}
+          onRevealFile={vi.fn()}
+          onOpenAgentDiffTab={vi.fn()}
+        />,
+      );
+      expect(document.activeElement).toBe(rows[0]);
+      fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+      expect(document.activeElement).toBe(rows[1]);
+      expect(onSelect).toHaveBeenLastCalledWith({ path: files[1].path });
+      expect(onSelect).toHaveBeenCalledTimes(2);
+      // Native Enter/Space produce one click; no additional key selection handler.
+      fireEvent.keyDown(document.activeElement!, { key: "Enter" });
+      fireEvent.click(document.activeElement!, { detail: 0 });
+      expect(onSelect).toHaveBeenCalledTimes(3);
+      fireEvent.keyDown(document.activeElement!, { key: " " });
+      fireEvent.keyUp(document.activeElement!, { key: " " });
+      fireEvent.click(document.activeElement!, { detail: 0 });
+      expect(onSelect).toHaveBeenCalledTimes(4);
+      const action = container.querySelector<HTMLButtonElement>(
+        ".task-cockpit-turn-file-actions button",
+      )!;
+      action.focus();
+      fireEvent.click(action);
+      expect(document.activeElement).toBe(action);
+      fireEvent.click(rows[0], { button: 2 });
+      expect(document.activeElement).toBe(action);
+      expect(fireEvent.keyDown(action, { key: "ArrowDown" })).toBe(true);
+    });
+
+    it("does not steal outside focus on background refresh or navigate stale removed rows", () => {
+      const { rows, onSelect, rerender } = renderList();
+      const action = screen.getAllByTitle("Reveal file")[0];
+      action.focus();
+      const props = {
+        selected: null,
+        onSelect,
+        onRevealFile: vi.fn(),
+        onOpenAgentDiffTab: vi.fn(),
+      };
+      rerender(<CockpitSessionFileList {...props} files={[...files]} />);
+      expect(document.activeElement).toBe(action);
+      fireEvent.click(rows[0]);
+      rerender(<CockpitSessionFileList {...props} files={[files[0], files[2]]} />);
+      fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+      expect(onSelect).toHaveBeenLastCalledWith({ path: files[2].path });
+      fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+      expect(onSelect).toHaveBeenCalledTimes(2);
+      rerender(<CockpitSessionFileList {...props} files={[]} />);
+      expect(fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" })).toBe(true);
+    });
+
+    it("keeps a single clicked row focused at both endpoints", () => {
+      const onSelect = vi.fn();
+      render(
+        <CockpitSessionFileList
+          files={[files[0]]}
+          selected={null}
+          onSelect={onSelect}
+          onRevealFile={vi.fn()}
+          onOpenAgentDiffTab={vi.fn()}
+        />,
+      );
+      fireEvent.click(screen.getByTitle("src/App.tsx"));
+      const row = document.activeElement;
+      fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+      fireEvent.keyDown(document.activeElement!, { key: "ArrowUp" });
+      expect(document.activeElement).toBe(row);
+      expect(onSelect).toHaveBeenCalledTimes(1);
+    });
+
     it("selects and focuses the adjacent row, stopping at both boundaries", () => {
       const { rows, onSelect } = renderList();
+      const revealDestination = vi.fn();
+      rows[1].scrollIntoView = revealDestination;
       rows[0].focus();
       fireEvent.keyDown(rows[0], { key: "ArrowUp" });
       expect(onSelect).not.toHaveBeenCalled();
       fireEvent.keyDown(rows[0], { key: "ArrowDown" });
       expect(onSelect).toHaveBeenLastCalledWith({ path: "/ws/b.ts" });
       expect(document.activeElement).toBe(rows[1]);
+      expect(revealDestination).toHaveBeenCalledWith({ block: "nearest" });
       fireEvent.keyDown(rows[1], { key: "ArrowDown" });
       fireEvent.keyDown(rows[2], { key: "ArrowDown" });
       expect(onSelect).toHaveBeenLastCalledWith({ path: "/ws/c.ts" });
@@ -183,6 +267,9 @@ describe("CockpitSessionFileList", () => {
       const { rows, onSelect, container } = renderList();
       fireEvent.keyDown(rows[0], { key: "ArrowDown", shiftKey: true });
       fireEvent.keyDown(rows[0], { key: "ArrowDown", metaKey: true });
+      fireEvent.keyDown(rows[0], { key: "ArrowDown", ctrlKey: true });
+      fireEvent.keyDown(rows[0], { key: "ArrowDown", altKey: true });
+      fireEvent.keyDown(rows[0], { key: "ArrowDown", isComposing: true });
       fireEvent.keyDown(rows[0], { key: "Home" });
       const action = container.querySelector<HTMLButtonElement>(
         ".task-cockpit-turn-file-actions button",
