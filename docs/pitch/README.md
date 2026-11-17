@@ -1,11 +1,12 @@
 # Pivan pitch deck
 
-[`pivan-pitch.pdf`](pivan-pitch.pdf) is the pitch deck: sixteen slides for an engineer who already builds with coding agents. The ask is to install Pivan and run one real task through it.
+[`pivan-pitch.pdf`](pivan-pitch.pdf) is the pitch deck: seventeen slides for an engineer who already builds with coding agents. The ask is to install Pivan and run one real task through it.
 
 | File              | What it is                                                           |
 | ----------------- | -------------------------------------------------------------------- |
 | `pivan-pitch.pdf` | The deck, as presented                                               |
 | `deck.html`       | The source: one 1920×1080 section per slide, with its own stylesheet |
+| `visuals.html`    | The source of the three diagrams used in the README and the overview |
 
 The screenshots are the curated product images in [`../images/`](../images/); the deck holds no copies of its own.
 
@@ -19,6 +20,19 @@ Edit `deck.html`, then render the PDF again with Chrome and commit both files:
 ```
 
 Look at every page of the PDF afterwards, not at the HTML in a browser: the two can differ. Blurred shadows, for example, print as solid black rectangles, which is why the stylesheet has none.
+
+## Changing the diagrams
+
+Three diagrams from the deck are also used in the [README](../../README.md) and the [product overview](../product-overview.md): `pitch-cover`, `structure-curve` and `workability-sketch` in [`../images/`](../images/). They are drawn larger than on the slides, so that they stay readable at the width of a page.
+
+Edit `visuals.html`, then take one screenshot per diagram. The part after `#` selects the diagram: `cover` (700 px high), `curve` and `sketch` (760 px high).
+
+```bash
+"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --disable-gpu --hide-scrollbars \
+  --force-device-scale-factor=1 --window-size=1800,760 --screenshot="$PWD/structure-curve.png" "file://$PWD/docs/pitch/visuals.html#curve"
+```
+
+Convert each screenshot to lossless WebP without metadata (for example `cwebp -lossless`) and replace the file in `docs/images/`.
 
 ## Rules the deck follows
 

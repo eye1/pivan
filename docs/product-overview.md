@@ -18,6 +18,10 @@ Pivan's aim is to keep a project about as workable at its thousandth task as at 
 
 An agent also makes discipline cheap. A plan, tests and a written record cost little when a model produces them, so there is no reason left to cut corners. That makes it possible to do better than was ever practical by hand.
 
+![Three lines showing how easy a project is to change over time: agents with engineering discipline stay almost level, work by hand declines slowly, and unmanaged agents drop early and stay low](images/workability-sketch.webp)
+
+_A sketch of the argument, not measured data._
+
 ## How Pivan approaches it
 
 **The model creates. The harness keeps order. You direct.**
@@ -31,6 +35,24 @@ An agent also makes discipline cheap. A plan, tests and a written record cost li
 "Harness" here means the Pivan app together with its command-line tool, `pivan-harness`, which agents call for the repeatable steps and to communicate with the app. The harness checks structure and carries out procedures. It does not judge whether the work is correct; that stays with the model, the tests and you. The [responsibility balance](components-overview.md#llmharness-responsibility-balance) describes the split in detail.
 
 This is also why the model becomes more reliable. Skills and prompts are instructions, and a model can skip an instruction. The model does not reinvent the routine each time: it calls one tested command. Short instructions, a lean context and a checklist keep it on track, and Pivan itself checks that the task's books are in order and that CI is green. The model still has to make those calls; in practice it does, far more reliably than when the routine is only described in a prompt.
+
+Merging is an example. Written as a prompt, it is a page of instructions that the model reads and interprets again in every session. In Pivan it is one command:
+
+```bash
+pivan-harness task-pr-merge --repo "$PIVAN_SOURCE_WORKTREE" --pr 1055 --head <tested-commit> --squash
+```
+
+It merges only the commit that passed CI, the same way every time. The rest of the routine works the same way:
+
+| Command              | What it does                                |
+| -------------------- | ------------------------------------------- |
+| `task-source-setup`  | Creates an isolated worktree for the task   |
+| `checklist`, `trace` | Record progress and what happened           |
+| `task-pr`            | Opens the pull request and registers its CI |
+| `task-ci-wait`       | Watches CI on the exact commit              |
+| `task-pr-merge`      | Merges only what passed                     |
+
+The [harness CLI reference](pivan-harness-cli.md) lists every command.
 
 This is how the parts fit together:
 
@@ -71,6 +93,8 @@ The hard part is deciding how much to fix. There are two ways to get it wrong:
 
 - **Too little structure.** The process does not go the way you want. Each session improvises the routine steps, so results vary and nothing is where you expect it.
 - **Too much structure.** Rigid rules take away the judgment and creativity that make a model useful, and a less capable model keeps stumbling over rules it cannot satisfy. Enforcing something that is not mechanical, such as whether a written explanation is good enough, ends in text parsing that never quite fits, or in a second model checking the first, which slows everything down.
+
+![A curve of what you get out of the model, from nothing enforced on the left to everything enforced on the right. It is low at both ends, labelled Free run and Rigid rules, and highest in the middle, labelled Just enough structure](images/structure-curve.webp)
 
 Pivan aims for just enough structure. Its rule is to fix only what is mechanical and repeatable, and to tell the model what outcome is wanted, not how to reach it. Where the line sits was learned by use: several stricter checks were built in earlier versions and later removed.
 
@@ -193,7 +217,7 @@ That is one person's usage on their own projects. It shows that the flow holds u
 
 - Install: [`SETUP.md`](../SETUP.md).
 - Short introduction and contributing: [`README.md`](../README.md).
-- The pitch in sixteen slides: [`pitch/pivan-pitch.pdf`](pitch/pivan-pitch.pdf).
+- The pitch, as slides: [`pitch/pivan-pitch.pdf`](pitch/pivan-pitch.pdf).
 - Guidance for changing the interface and its wording: [`ui-design-and-copy.md`](ui-design-and-copy.md).
 - Whole-system diagram, component responsibilities and network boundaries: [`components-overview.md`](components-overview.md).
 - Source and implementation map: [`pivan-overview.md`](pivan-overview.md).
