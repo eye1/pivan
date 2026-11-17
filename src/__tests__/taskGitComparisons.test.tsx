@@ -151,6 +151,43 @@ function BadgeLifetimeHarness({ visible }: { visible: boolean }) {
 }
 
 describe("task comparison acquisition and presentation", () => {
+  it("clicking nested filename text acquires focus for real-target arrows across scopes", async () => {
+    vi.mocked(readGitComparisonFile).mockImplementation(async (_comparison, selected) => ({
+      original: `before ${selected.scope}`,
+      modified: `after ${selected.scope}`,
+      notice: null,
+    }));
+    mount();
+    await waitFor(() =>
+      expect(screen.getAllByRole("button", { name: /^same\.txt ·/ })).toHaveLength(3),
+    );
+    const rows = screen.getAllByRole("button", { name: /^same\.txt ·/ });
+    const refresh = screen.getByRole("button", { name: "Refresh Git" });
+    refresh.focus();
+    // Model pointer activation without the focus default missing in macOS WebKit.
+    fireEvent.click(rows[0].querySelector(".diff-file-filename")!);
+    expect(document.activeElement).toBe(rows[0]);
+    await waitFor(() =>
+      expect(screen.getByTestId("comparison-content").textContent).toContain("after staged"),
+    );
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+    await waitFor(() =>
+      expect(screen.getByTestId("comparison-content").textContent).toContain("after unstaged"),
+    );
+    expect(document.activeElement).toBe(rows[1]);
+    expect(rows[1].getAttribute("aria-pressed")).toBe("true");
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown", repeat: true });
+    await waitFor(() =>
+      expect(screen.getByTestId("comparison-content").textContent).toContain("after branch"),
+    );
+    expect(document.activeElement).toBe(rows[2]);
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowUp" });
+    await waitFor(() =>
+      expect(screen.getByTestId("comparison-content").textContent).toContain("after unstaged"),
+    );
+    expect(document.activeElement).toBe(rows[1]);
+  });
+
   it("ArrowUp/ArrowDown selects adjacent rows by scope identity and previews them", async () => {
     mount();
     await waitFor(() =>

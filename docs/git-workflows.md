@@ -141,7 +141,10 @@ index → disk and untracked content separately.
 Unsaved editor buffers are not disk observations. Reveal keeps existing read-only
 Files navigation; inspection does not open an editor diff tab or acquire mutation authority.
 
-With a Git file row focused, unmodified ↑/↓ moves through the rendered rows in display
+Activating a primary Git filename control focuses that row without scrolling,
+including nested-text clicks in macOS WebKit (T1782). Background refresh and separate
+row actions do not acquire primary-row focus. With a Git file row focused,
+unmodified ↑/↓ moves through the rendered rows in display
 order (expanded roots, Uncommitted then Committed, up to the current Show more limit),
 selecting by scope-specific comparison identity through the same `select` path as a
 click. Collapsed roots and unrendered rows are not traversed.
