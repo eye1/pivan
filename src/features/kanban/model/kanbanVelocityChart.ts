@@ -26,6 +26,7 @@ type KanbanVelocityTooltipParam = {
         epicDetailLabel?: string;
         executionTime?: KanbanExecutionTimeStats;
         rolling?: boolean;
+        dailyTotal?: number;
       };
 };
 
@@ -189,6 +190,7 @@ export function buildKanbanVelocityChartOption(model: KanbanVelocityModel): ECha
             epicDetailLabel: entry.epicDetailLabel,
             executionTime: lineStats.stats,
             rolling: lineStats.rolling,
+            ...(model.mode === "daily" ? { dailyTotal: bucket.total } : {}),
           };
         }),
       })),
@@ -212,6 +214,7 @@ export function buildKanbanVelocityChartOption(model: KanbanVelocityModel): ECha
             value: lineStats.medianMs === null ? null : lineStats.medianMs / HOUR_MS,
             executionTime: lineStats.stats,
             rolling: lineStats.rolling,
+            ...(model.mode === "daily" ? { dailyTotal: bucket.total } : {}),
           };
         }),
       },
@@ -245,6 +248,18 @@ function formatKanbanVelocityTooltip(params: unknown): string {
   const executionTimeRow = rolling
     ? formatTooltipRollingExecutionTime(executionTime)
     : formatTooltipExecutionTime(executionTime);
+  if (rolling) {
+    const total = items
+      .map((item) =>
+        typeof item.data === "object" && item.data !== null ? item.data.dailyTotal : undefined,
+      )
+      .find((value) => typeof value === "number" && Number.isInteger(value) && value >= 0);
+    const totalRow =
+      total === undefined
+        ? "Completed: unavailable"
+        : `Completed: ${total} ${total === 1 ? "ticket" : "tickets"}`;
+    return [escapeHtml(String(title)), ...rows, totalRow, executionTimeRow].join("<br/>");
+  }
   if (!rows.length) {
     return `${escapeHtml(String(title))}<br/>No completed tasks<br/>${executionTimeRow}`;
   }
@@ -265,11 +280,9 @@ function findTooltipExecutionTime(items: KanbanVelocityTooltipParam[]): {
 
 function formatTooltipRollingExecutionTime(stats: KanbanExecutionTimeStats | null): string {
   const label = "7-day rolling median execution time";
-  if (!stats) return `${label}: unavailable (0 tickets)`;
-  const sampleLabel = stats.includedCount === 1 ? "ticket" : "tickets";
+  if (!stats) return `${label}: unavailable`;
   const median = formatExecutionTimeDuration(getRollingExecutionTimeMedianMs(stats));
-  if (!median) return `${label}: unavailable (${stats.includedCount} ${sampleLabel})`;
-  return `${label}: ${escapeHtml(median)} (${stats.includedCount} ${sampleLabel})`;
+  return `${label}: ${median ? escapeHtml(median) : "unavailable"}`;
 }
 
 function formatTooltipExecutionTime(stats: KanbanExecutionTimeStats | null): string {

@@ -553,7 +553,7 @@ describe("Daily rolling chart presentation", () => {
     ).toBeGreaterThan(0);
   });
 
-  it("shows rolling median and contributing count in the tooltip for bar or line payloads", () => {
+  it("shows the canonical daily total independently of rolling samples for partial or reordered payloads", () => {
     const option = buildKanbanVelocityChartOption(
       deriveKanbanVelocity(chartWorkspace(), "daily", now),
     );
@@ -566,9 +566,16 @@ describe("Daily rolling chart presentation", () => {
       axisValueLabel: labels[index],
       data: entry.data[index],
     }));
-    for (const ordered of [params, [...params].reverse(), [params[0]]]) {
+    for (const ordered of [
+      params,
+      [...params].reverse(),
+      [params[0]],
+      [params[params.length - 1]],
+    ]) {
       const text = formatter(ordered);
-      expect(text).toContain("7-day rolling median execution time: 1020 min (2 tickets)");
+      expect(text).toContain("Completed: 1 ticket");
+      expect(text).toContain("7-day rolling median execution time: 1020 min");
+      expect(text).not.toContain("2 tickets");
       expect(text).not.toContain("fewer than");
     }
     const empty = formatter([
@@ -578,9 +585,48 @@ describe("Daily rolling chart presentation", () => {
           value: 0,
           executionTime: { medianMs: null, includedCount: 0, excludedCount: 0 },
           rolling: true,
+          dailyTotal: 0,
         },
       },
     ]);
-    expect(empty).toContain("7-day rolling median execution time: unavailable (0 tickets)");
+    expect(empty).toContain("Completed: 0 tickets");
+    expect(empty).toContain("7-day rolling median execution time: unavailable");
+  });
+
+  it("keeps day totals distinct from same-day and rolling populations, including zero days", () => {
+    const model = deriveKanbanVelocity(chartWorkspace(), "daily", now);
+    const bucket = model.buckets[model.buckets.length - 1];
+    bucket.total = 7;
+    bucket.segments = model.legend.map((entry, index) => ({
+      ...entry,
+      count: index === 0 ? 5 : 2,
+    }));
+    bucket.executionTime = { medianMs: 120000, includedCount: 3, excludedCount: 4 };
+    bucket.rollingExecutionTime = { medianMs: 2700000, includedCount: 131, excludedCount: 9 };
+    const option = buildKanbanVelocityChartOption(model);
+    const formatter = (option.tooltip as { formatter: (params: unknown) => string }).formatter;
+    const series = option.series as Array<{ name: string; data: unknown[] }>;
+    const params = series.map((entry) => ({ seriesName: entry.name, data: entry.data.at(-1) }));
+    for (const payload of [params, [...params].reverse(), [params[0]], [params.at(-1)]]) {
+      const text = formatter(payload);
+      expect(text).toContain("Completed: 7 tickets");
+      expect(text).toContain("7-day rolling median execution time: 45 min");
+      expect(text).not.toContain("131");
+      expect(text).not.toContain("excluded");
+    }
+    bucket.total = 0;
+    bucket.segments = [];
+    bucket.rollingExecutionTime = { medianMs: 0, includedCount: 1, excludedCount: 0 };
+    const zeroOption = buildKanbanVelocityChartOption(model);
+    const zeroSeries = zeroOption.series as Array<{ name: string; data: unknown[] }>;
+    const zero = formatter(
+      zeroSeries.map((entry) => ({ seriesName: entry.name, data: entry.data.at(-1) })),
+    );
+    expect(zero).toContain("Completed: 0 tickets");
+    expect(zero).toContain("7-day rolling median execution time: 0 min");
+    const missing = formatter([
+      { data: { value: 0, rolling: true, executionTime: bucket.rollingExecutionTime } },
+    ]);
+    expect(missing).toContain("Completed: unavailable");
   });
 });
