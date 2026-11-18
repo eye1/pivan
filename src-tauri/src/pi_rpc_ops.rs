@@ -1381,6 +1381,7 @@ import hashlib
 import json
 import os
 import re
+import subprocess
 import sys
 
 DEFAULT_NAMES = [
@@ -1459,6 +1460,8 @@ def main():
         return
 
     eligible = []
+    names = {clean(row.get("name")) for row in repositories if isinstance(row, dict)} - {None}
+    seen = set()
     alias_roots = [str(scratch)]
     if legacy_exception(task_path):
         alias_roots.append(os.path.join(task_path, "tmp"))
@@ -1467,8 +1470,10 @@ def main():
             continue
         name = clean(repository.get("name"))
         feature_branch = clean(repository.get("featureBranch"))
-        if not name or not feature_branch:
+        if not name or not feature_branch or name in seen:
             continue
+        seen.add(name)
+        allocations = [row for row in repositories if isinstance(row, dict) and clean(row.get("name")) == name]
         base_branch = clean(repository.get("baseBranch"))
         worktree = None
         for alias_root in alias_roots:
@@ -1476,12 +1481,25 @@ def main():
             single_alias = os.path.join(alias_root, "source-worktree")
             if usable_dir(per_repo_alias):
                 worktree = per_repo_alias
-            elif len(repositories) == 1 and usable_dir(single_alias):
+            elif len(names) == 1 and usable_dir(single_alias):
                 worktree = single_alias
             if worktree:
                 break
         if not worktree:
             continue
+        if len(allocations) > 1:
+            # A repository alias identifies the default, never list order or the
+            # last selected allocation. Refuse an incoherent/unknown pairing.
+            try:
+                probe = subprocess.run(["git", "-C", worktree, "branch", "--show-current"],
+                                       text=True, capture_output=True, timeout=2, check=False)
+            except (OSError, subprocess.TimeoutExpired):
+                continue
+            matches = [row for row in allocations if row.get("featureBranch") == probe.stdout.strip()]
+            if probe.returncode or len(matches) != 1:
+                continue
+            feature_branch = clean(matches[0].get("featureBranch"))
+            base_branch = clean(matches[0].get("baseBranch"))
         eligible.append(
             {
                 "name": name,
@@ -1494,7 +1512,7 @@ def main():
     if not eligible:
         return
     emit_export("PIVAN_SOURCE_REPO_COUNT", str(len(eligible)))
-    if len(repositories) == 1 and len(eligible) == 1:
+    if len(names) == 1 and len(eligible) == 1:
         repository = eligible[0]
         emit_export("PIVAN_SOURCE_REPO", repository["name"])
         if repository["baseBranch"]:
@@ -2728,6 +2746,43 @@ mod tests {
                 .display()
         )));
         assert!(output.contains("base=origin/main\n"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn pi_rpc_shell_context_multiple_allocations_export_only_corroborated_default() {
+        use std::os::unix::fs::symlink;
+        let dir = tempdir().unwrap();
+        let task = dir.path().join("epics/E0005-pivan/T0825-task");
+        let scratch = test_task_scratch(&task);
+        let target = dir.path().join("default-tree");
+        fs::create_dir(&target).unwrap();
+        let output = Command::new("git")
+            .args(["init", "-b", "default-branch"])
+            .arg(&target)
+            .output()
+            .unwrap();
+        assert!(output.status.success());
+        fs::create_dir_all(scratch.join("source-worktrees")).unwrap();
+        let alias = scratch.join("source-worktrees/pivan");
+        symlink(&target, &alias).unwrap();
+        write_kanban(
+            &task,
+            serde_json::json!([
+                {"name":"pivan", "featureBranch":"secondary", "baseBranch":"other"},
+                {"name":"pivan", "featureBranch":"default-branch", "baseBranch":"main"}
+            ]),
+        );
+        let inspect = "printf '%s|%s|%s|%s' \"$PIVAN_SOURCE_REPO_COUNT\" \"${PIVAN_SOURCE_FEATURE_BRANCH-unset}\" \"${PIVAN_SOURCE_BASE_BRANCH-unset}\" \"${PIVAN_SOURCE_REPO_2_NAME-unset}\"";
+        assert_eq!(
+            source_shell_context_env(&task, inspect),
+            "1|default-branch|main|unset"
+        );
+        fs::remove_file(&alias).unwrap();
+        assert_eq!(
+            source_shell_context_env(&task, inspect),
+            "0|unset|unset|unset"
+        );
     }
 
     #[test]
