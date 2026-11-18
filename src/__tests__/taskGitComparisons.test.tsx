@@ -1,9 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Provider } from "react-redux";
 import { createTestStore, makeKanbanMetadata, makeWorkspaceSummary } from "./factories";
 import { TaskCockpitTabs } from "../features/cockpit/ui/TaskCockpitShell";
-import { taskComparisonBadge } from "../features/git/domain/taskGitState";
+import {
+  buildTaskGitStateView,
+  taskComparisonBadge,
+  taskComparisonRoots,
+} from "../features/git/domain/taskGitState";
 import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 import { TaskCockpitGitStateTab } from "../features/cockpit/ui/TaskCockpitGitStateTab";
 import { useTaskComparisons } from "../features/git/hooks/useTaskGitInventory";
@@ -502,6 +506,156 @@ describe("task comparison acquisition and presentation", () => {
     );
     await waitFor(() => expect(readGitComparisonFile).toHaveBeenCalledTimes(2));
     expect(screen.queryByText(/stale branch/)).toBeNull();
+  });
+});
+
+describe("same-repository allocations (T1793)", () => {
+  const allocations = makeKanbanMetadata({
+    repositories: [
+      {
+        name: "pivan",
+        baseBranch: "main",
+        featureBranch: "task/allocation-a",
+        deployTarget: null,
+        pullRequests: [],
+      },
+      {
+        name: "pivan",
+        baseBranch: "release",
+        featureBranch: "task/allocation-b",
+        deployTarget: null,
+        pullRequests: [],
+      },
+    ],
+  });
+  const status = (leaf: string, branch: string) => ({
+    repoRoot: `/wt/pivan/${leaf}`,
+    displayName: `pivan / ${leaf}`,
+    rootKind: "feature-worktree" as const,
+    rootKindLabel: "Feature worktree",
+    repoName: "pivan",
+    worktreeName: leaf,
+    branch,
+    upstream: null,
+    aheadBy: null,
+    behindBy: null,
+    files: [],
+  });
+  const statuses = [status("alloc-a", "task/allocation-a"), status("alloc-b", "task/allocation-b")];
+
+  it("derives both roots with their own base and reads each root's same-path bytes A→B→A", async () => {
+    const roots = taskComparisonRoots(allocations, statuses);
+    expect(roots).toEqual([
+      { root: "/wt/pivan/alloc-a", base: "main", feature: "task/allocation-a" },
+      { root: "/wt/pivan/alloc-b", base: "release", feature: "task/allocation-b" },
+    ]);
+    expect(
+      taskComparisonRoots(
+        makeKanbanMetadata({ repositories: [...allocations.repositories].reverse() }),
+        [...statuses].reverse(),
+      ),
+    ).toEqual([...roots].reverse());
+    vi.mocked(observeGitComparison).mockImplementation(async (root) =>
+      observation({
+        root,
+        branch: root.endsWith("alloc-a") ? "task/allocation-a" : "task/allocation-b",
+      }),
+    );
+    vi.mocked(readGitComparisonFile).mockImplementation(async (observed, selected) => ({
+      original: `${observed.root.split("/").pop()} ${selected.scope} original`,
+      modified: `${observed.root.split("/").pop()} ${selected.scope} modified`,
+      notice: null,
+    }));
+    render(
+      <Provider store={createTestStore()}>
+        <TaskCockpitGitStateTab
+          taskPath="/allocations"
+          roots={roots}
+          view={{ status: "clean", changedFileCount: 0, repos: [], repoLabels: ["pivan", "pivan"] }}
+          onRevealFile={vi.fn()}
+        />
+      </Provider>,
+    );
+    const group = async (leaf: string) =>
+      within(await screen.findByRole("region", { name: `/wt/pivan/${leaf}` }));
+    const a = await group("alloc-a");
+    const b = await group("alloc-b");
+    expect(a.getByText("task/allocation-a")).toBeTruthy();
+    expect(b.getByText("task/allocation-b")).toBeTruthy();
+    // Two same-name allocations are not a missing repository.
+    expect(screen.queryByText(/no unique matching checkout/)).toBeNull();
+    const content = () => screen.getByTestId("comparison-content").textContent;
+    fireEvent.click(await a.findByRole("button", { name: "same.txt · Merge-base → HEAD" }));
+    await waitFor(() =>
+      expect(content()).toBe("alloc-a branch original → alloc-a branch modified"),
+    );
+    fireEvent.click(b.getByRole("button", { name: "same.txt · Merge-base → HEAD" }));
+    await waitFor(() =>
+      expect(content()).toBe("alloc-b branch original → alloc-b branch modified"),
+    );
+    fireEvent.click(b.getByRole("button", { name: "same.txt · Index → Disk" }));
+    await waitFor(() =>
+      expect(content()).toBe("alloc-b unstaged original → alloc-b unstaged modified"),
+    );
+    fireEvent.click(a.getByRole("button", { name: "same.txt · Index → Disk" }));
+    await waitFor(() =>
+      expect(content()).toBe("alloc-a unstaged original → alloc-a unstaged modified"),
+    );
+    expect(vi.mocked(readGitComparisonFile).mock.calls.map(([o, e]) => [o.root, e.scope])).toEqual([
+      ["/wt/pivan/alloc-a", "branch"],
+      ["/wt/pivan/alloc-b", "branch"],
+      ["/wt/pivan/alloc-b", "unstaged"],
+      ["/wt/pivan/alloc-a", "unstaged"],
+    ]);
+    expect(a.getByRole("button", { name: "same.txt · Index → Disk" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(b.getByRole("button", { name: "same.txt · Index → Disk" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+  });
+
+  it("labels a missing same-repository allocation as an incomplete allocation", async () => {
+    vi.mocked(observeGitComparison).mockImplementation(async (root) => observation({ root }));
+    const view = buildTaskGitStateView(
+      makeKanbanMetadata({
+        repositories: [...allocations.repositories, allocations.repositories[0]],
+      }),
+      [statuses[1]],
+      false,
+    );
+    expect("repoLabels" in view && view.repoLabels).toEqual(["pivan", "pivan"]);
+    render(
+      <Provider store={createTestStore()}>
+        <TaskCockpitGitStateTab
+          taskPath="/allocation-missing"
+          roots={taskComparisonRoots(allocations, [statuses[1]])}
+          view={view}
+          onRevealFile={vi.fn()}
+        />
+      </Provider>,
+    );
+    expect(
+      await screen.findByText(/1 recorded allocation has no unique matching checkout/),
+    ).toBeTruthy();
+  });
+
+  it("drops only an ambiguous or missing allocation, never pairing it with a sibling", () => {
+    const duplicateA = { ...status("alloc-a-copy", "task/allocation-a") };
+    expect(taskComparisonRoots(allocations, [...statuses, duplicateA])).toEqual([
+      { root: "/wt/pivan/alloc-b", base: "release", feature: "task/allocation-b" },
+    ]);
+    expect(taskComparisonRoots(allocations, [statuses[1]])).toEqual([
+      { root: "/wt/pivan/alloc-b", base: "release", feature: "task/allocation-b" },
+    ]);
+    // Detached checkouts are not confirmed as the recorded feature unless the native
+    // worktree name nominates exactly one candidate; admission still decides.
+    const detached = { ...statuses[0], branch: null };
+    expect(taskComparisonRoots(allocations, [detached, statuses[1]]).map((r) => r.root)).toEqual([
+      "/wt/pivan/alloc-b",
+    ]);
   });
 });
 

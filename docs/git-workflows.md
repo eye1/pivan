@@ -135,7 +135,9 @@ service calls followed by current status/diff refresh, not wrapper-only use case
 Cockpit Git shows **Uncommitted** then **Committed** simultaneously inside each
 repository, independent of the Sidebar's path-only HEAD/disk preview. Complete inventory (including clean roots) matches
 recorded repository and exact case-sensitive feature branch; duplicate roots or
-contradictory targets are not chosen arbitrarily. Each group counts
+contradictory targets are not chosen arbitrarily. Same-repository allocations with
+different feature branches are separate roots with their own base; a missing one is
+reported as an incomplete allocation (T1793). Each group counts
 unique paths within its repository (not scope rows); Uncommitted offers HEAD → index,
 index → disk and untracked content separately.
 Unsaved editor buffers are not disk observations. Reveal keeps existing read-only

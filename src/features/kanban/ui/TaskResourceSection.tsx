@@ -325,6 +325,14 @@ export function TaskResourceSection({
     ],
     [repositoryRecords, source.catalog, resourceInventory, catalogReason, localFolders],
   );
+  // Repeated repositories need a visible branch, not only a hover/accessible hint.
+  const repeatedWorktreeRepositories = useMemo(() => {
+    const branches = new Map<string | null, Set<string | null>>();
+    for (const row of rows)
+      if (row.role === "Worktree")
+        branches.set(row.repository, (branches.get(row.repository) ?? new Set()).add(row.branch));
+    return new Set([...branches].filter(([, set]) => set.size > 1).map(([name]) => name));
+  }, [rows]);
   // Navigation lifetime follows association, not freshness/availability-only churn.
   const identity = JSON.stringify([
     root,
@@ -535,6 +543,11 @@ export function TaskResourceSection({
                       </ResourceHint>
                     </div>
                   </div>
+                  {row.role === "Worktree" && repeatedWorktreeRepositories.has(row.repository) ? (
+                    <p className="task-resource-branch">
+                      {row.branch ?? "No feature branch recorded"}
+                    </p>
+                  ) : null}
                   {row.path ? (
                     <p className="kanban-branch-muted">
                       <span className="task-resource-path">{row.path}</span>

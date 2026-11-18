@@ -106,6 +106,8 @@ describe("kanbanAutonomy", () => {
       laneId: "review-pr",
       branchPr: {
         repositoryRecords: [],
+        allocationObservations: [],
+        allocationSummaryLabel: null,
         repoLabel: "repohub-gui",
         baseBranch: "origin/main",
         featureBranch: "e0007-test",

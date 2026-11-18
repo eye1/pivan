@@ -1399,3 +1399,162 @@ describe.each(["kanban", "cockpit"] as const)(
     });
   },
 );
+
+describe.each(["kanban", "cockpit"] as const)("%s same-repository allocations (T1793)", (mode) => {
+  const allocA = resourceCheckout("app", "worktree", "alloc-a");
+  const allocB = resourceCheckout("app", "worktree", "alloc-b");
+  const repoA = { ...resourceRepo("app", "task/allocation-a"), baseBranch: "main" };
+  const repoB = { ...resourceRepo("app", "task/allocation-b"), baseBranch: "release" };
+  const gitA = (files = 0) =>
+    resourceGit(allocA, {
+      branch: "task/allocation-a",
+      files: Array.from({ length: files }, (_, i) => ({
+        path: `${allocA.path}/same${i}.txt`,
+        repoRelativePath: `same${i}.txt`,
+        status: "M",
+      })),
+    });
+  const gitB = (files = 0) =>
+    resourceGit(allocB, {
+      branch: "task/allocation-b",
+      files: Array.from({ length: files }, (_, i) => ({
+        path: `${allocB.path}/same${i}.txt`,
+        repoRelativePath: `same${i}.txt`,
+        status: "M",
+      })),
+    });
+  const allocationTask = makeTaskSummary({
+    kanban: makeKanbanMetadata({ repositories: [repoA, repoB] }),
+  });
+  const setupAllocations = (repositories = [repoA, repoB]) => {
+    const displayed = { ...allocationTask, kanban: makeKanbanMetadata({ repositories }) };
+    return setup(mode, displayed);
+  };
+  beforeEach(() => {
+    vi.mocked(sourceService.readSourceCatalog).mockResolvedValue([primary, allocA, allocB]);
+    vi.mocked(gitService.listAllGitChanges).mockResolvedValue([gitA(1), gitB(2)]);
+  });
+
+  it("shows one primary and independently resolved worktrees with visible branch identity", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const view = setupAllocations();
+    const revealA = () =>
+      view.resources().getByRole("button", { name: /^Reveal app · Worktree · task\/allocation-a/ });
+    const revealB = () =>
+      view.resources().getByRole("button", { name: /^Reveal app · Worktree · task\/allocation-b/ });
+    await waitFor(() => expect(revealA()).toBeEnabled());
+    await waitFor(() => expect(revealB()).toBeEnabled());
+    expect(
+      view.resources().getAllByRole("button", { name: /^Reveal app · Primary clone/ }),
+    ).toHaveLength(1);
+    expect(view.resources().queryByText(/Conflicting task repository records/)).toBeNull();
+    const cardA = revealA().closest("li")!;
+    const cardB = revealB().closest("li")!;
+    expect(within(cardA).getByText(allocA.path)).toBeVisible();
+    expect(within(cardB).getByText(allocB.path)).toBeVisible();
+    // Visible (not hover-only) branch distinction on each card.
+    expect(within(cardA).getByText("task/allocation-a")).toBeVisible();
+    expect(within(cardB).getByText("task/allocation-b")).toBeVisible();
+    const gitButtons = view.resources().getAllByRole("button", { name: /^Open .*in Git view/ });
+    expect(gitButtons).toHaveLength(2);
+    await waitFor(() => gitButtons.forEach((button) => expect(button).toBeEnabled()));
+    fireEvent.click(within(cardB).getByRole("button", { name: /in Git view/ }));
+    expect(view.store.getState().uiPrefs.gitRepositoryReveal).toMatchObject({
+      repoRoot: allocB.path,
+    });
+    fireEvent.click(within(cardA).getByRole("button", { name: /in Git view/ }));
+    expect(view.store.getState().uiPrefs.gitRepositoryReveal).toMatchObject({
+      repoRoot: allocA.path,
+    });
+    expect(errors.mock.calls.some((call) => String(call[0]).includes("same key"))).toBe(false);
+    errors.mockRestore();
+  });
+
+  it("keeps the valid allocation usable and never rebinds a missing sibling", async () => {
+    vi.mocked(sourceService.readSourceCatalog).mockResolvedValue([primary, allocA]);
+    vi.mocked(gitService.listAllGitChanges).mockResolvedValue([gitA(1)]);
+    const view = setupAllocations();
+    const revealA = () =>
+      view.resources().getByRole("button", { name: /^Reveal app · Worktree · task\/allocation-a/ });
+    await waitFor(() => expect(revealA()).toBeEnabled());
+    const revealB = view
+      .resources()
+      .getByRole("button", { name: /^Reveal app · Worktree · task\/allocation-b in Sources$/ });
+    expect(revealB).toBeDisabled();
+    expect(revealB).toHaveAccessibleDescription(/No admitted worktree/);
+    expect(within(revealB.closest("li")!).queryByText(allocA.path)).toBeNull();
+  });
+
+  it("attributes branch, base and PR context per allocation with stable reordered identity", () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const withPrs = [
+      {
+        ...repoA,
+        pullRequests: [
+          {
+            number: 11,
+            url: "https://example.test/pull/11",
+            state: "OPEN",
+            ci: "green",
+            taskLink: null,
+          },
+        ],
+      },
+      {
+        ...repoB,
+        pullRequests: [{ number: null, url: null, state: null, ci: null, taskLink: null }],
+      },
+    ];
+    const view = setupAllocations(withPrs);
+    const context = () => screen.getByRole("list", { name: "Repository branch context" });
+    const records = () => within(context()).getAllByRole("listitem");
+    expect(records().map((record) => record.textContent)).toEqual([
+      "appbase main · feature task/allocation-a · 1 PR",
+      "appbase release · feature task/allocation-b · 1 PR",
+    ]);
+    const evidence = within(screen.getByRole("list", { name: "Repository PR and CI evidence" }));
+    expect(
+      evidence.getAllByRole("listitem").map((item) => item.querySelector("strong")!.textContent),
+    ).toEqual(["app · task/allocation-a · #11", "app · task/allocation-b · PR 1"]);
+    const first = records()[0];
+    view.rerender(
+      view.content({
+        ...allocationTask,
+        kanban: makeKanbanMetadata({ repositories: [...withPrs].reverse() }),
+      }),
+    );
+    // Reordered metadata keeps each DOM record bound to its own allocation.
+    expect(records()[1]).toBe(first);
+    expect(records()[1]).toHaveTextContent("feature task/allocation-a");
+    expect(errors.mock.calls.some((call) => String(call[0]).includes("same key"))).toBe(false);
+    errors.mockRestore();
+  });
+
+  it("summarizes complete, partial and refreshed allocation coverage without a singular root", async () => {
+    setupAllocations();
+    const context = () => within(screen.getByRole("region", { name: "Workspace context" }));
+    await waitFor(() =>
+      expect(context().getByText("3 dirty files in 2 of 2 worktrees")).toBeVisible(),
+    );
+    expect(context().getByText("1 repository · 2 allocations · 2 of 2 observed")).toBeVisible();
+    expect(context().queryByText("Git root")).toBeNull();
+    const byAllocation = context().getByRole("list", { name: "Working tree by allocation" });
+    expect(
+      within(byAllocation)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual([
+      "app · task/allocation-a · 1 dirty file",
+      "app · task/allocation-b · 2 dirty files",
+    ]);
+    vi.mocked(gitService.listAllGitChanges).mockResolvedValue([gitA(0)]);
+    fireEvent.click(context().getByRole("button", { name: "Refresh workspace Git context" }));
+    await waitFor(() =>
+      expect(context().getByText("Status unconfirmed — 1 of 2 worktrees observed")).toBeVisible(),
+    );
+    expect(context().queryByText(/All .* clean/)).toBeNull();
+    expect(within(byAllocation).getAllByRole("listitem")[1]).toHaveTextContent(
+      "Task worktree unavailable",
+    );
+  });
+});
