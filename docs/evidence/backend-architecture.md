@@ -3,7 +3,8 @@
 ← [Rust backend boundaries and capability ownership](../backend-architecture.md)
 
 How changes to this area were tested, rolled out or migrated. Review and maintenance
-background only, not a required read; the guide owns current behavior.
+background only, not a required read; the guide owns current behavior. Exact file
+ownership is `src-tauri/backend-ownership.json`, enforced by the backend guardrail.
 
 ## Git-sync capability contract (T0975) — Behavioral evidence and local reasoning
 
@@ -68,13 +69,6 @@ Native `FileRead::resolve` selects the exact path authority and the canonical
 helpers prove symlink rejection. OS errors, race windows and retention sidecars
 need those adapters.
 
-Inventory (paths relative to src-tauri/src; introduced by T0979):
-
-- `workspace_ops/adapters.rs`, `workspace_ops/lifecycle_tests.rs`.
-- `../crates/pivan-domain/src/workspace/files.rs`, `../crates/pivan-domain/src/workspace/lifecycle.rs`.
-- `../crates/pivan-application/src/workspace/files.rs`, `../crates/pivan-application/src/workspace/lifecycle.rs`.
-- `../crates/pivan-application/src/workspace/file_tests.rs`, `../crates/pivan-application/src/workspace/lifecycle_tests.rs`.
-
 ## Source browsing and watch routing (T0980) — Evidence and local reasoning
 
 The six native source fixtures retain real filesystem CRUD/preview/topology tests,
@@ -93,13 +87,6 @@ domain scope answer it with core-only tests. Native subscription discovery and
 callback shutdown need the adapter and real subscription test. There are no
 policy copies or production forwarders; test-only catalog/admission bindings serve
 existing connected fixtures.
-
-Inventory (paths relative to src-tauri/src; introduced by T0980):
-
-- `file_watcher/integration_tests.rs`.
-- `../crates/pivan-domain/src/source_browser.rs`, `../crates/pivan-domain/src/watching.rs`.
-- `../crates/pivan-application/src/source_browser.rs`, `../crates/pivan-application/src/source_browser/tests.rs`.
-- `../crates/pivan-application/src/watching.rs`.
 
 ## Read-only Git inspection (T0981) — Evidence, local reasoning and coexistence
 
@@ -123,13 +110,6 @@ adapter's change count, through the domain parser. Shared `current_branch`, `run
 root admission and discovery helpers are native with real sync/inspection callers.
 The workspace scanner's current-user Git config reader is outer-only, not an
 unfinished inspection API.
-
-Inventory (paths relative to src-tauri/src; introduced by T0981):
-
-- `git_ops/inspection.rs`.
-- `../crates/pivan-domain/src/git_inspection.rs`.
-- `../crates/pivan-application/src/git_inspection.rs`.
-- `../crates/pivan-application/src/git_inspection/tests.rs`.
 
 ## Git synchronization execution (T0982) — Evidence, local reasoning and remaining indirection
 
@@ -157,14 +137,6 @@ application. The seven `sync_test_bindings` functions and test-only allowlist im
 serve existing real fixtures only. Command composition wrappers retain leases;
 shared Git/root/status/diff helpers have real inspection or mutation callers.
 
-Inventory (paths relative to src-tauri/src; introduced by T0982):
-
-- `git_ops/sync.rs`.
-- `../crates/pivan-application/src/git_sync/execution.rs`.
-- `../crates/pivan-application/src/git_sync/execution/tests.rs`.
-- `../crates/pivan-application/src/git_sync/manual.rs`.
-- `../crates/pivan-application/src/git_sync/manual/tests.rs`.
-
 ## Runtime readiness and operational adapters (T0983) — Evidence, local reasoning and coexistence
 
 All 25 original native readiness tests retain their expectations. Two connected
@@ -190,12 +162,6 @@ re-exports keep composition imports without duplicate types. Discovery and helpe
 adapters are permanent outer owners. Auth/RPC JSON decoding is native. The remaining
 explicit setup-git confirmation/mutation stays in its native command and is not
 reachable through either read-only probe contract.
-
-Inventory (paths relative to src-tauri/src; introduced by T0983):
-
-- `prerequisite_ops/readiness_tests.rs`.
-- `../crates/pivan-domain/src/readiness.rs`, `../crates/pivan-domain/src/readiness/validation.rs`.
-- `../crates/pivan-application/src/readiness.rs`, `../crates/pivan-application/src/readiness/tests.rs`.
 
 ## Persisted Pi history, settings, attachments and diffs (T0984) — Evidence, local reasoning and coexistence
 
@@ -224,12 +190,6 @@ policy and live/sync imports in persisted adapters. Core explicitly permits only
 qualified `serde_json::json!` value construction; bare/foreign macros and effects
 inside macro arguments remain rejected by fixtures.
 
-Inventory (paths relative to src-tauri/src; introduced by T0984):
-
-- `pi_history.rs`, `pi_attachments.rs`, `pi_protocol.rs`, `pi_history/tests.rs`, `pi_history/story_tests.rs`.
-- `../crates/pivan-domain/src/pi_history/mod.rs`, `../crates/pivan-domain/src/pi_history/settings.rs`, `../crates/pivan-domain/src/pi_history/attachments.rs`, `../crates/pivan-domain/src/pi_history/diff.rs`.
-- `../crates/pivan-application/src/pi_history/mod.rs`, `../crates/pivan-application/src/pi_history/settings.rs`, `../crates/pivan-application/src/pi_history/attachments.rs`, `../crates/pivan-application/src/pi_history/tests.rs`.
-
 ## Live Pi lifecycle (T0985) — Evidence and local reasoning
 
 “Why does agent_end not settle?” Domain facts and application `project`/`run` expose
@@ -252,12 +212,6 @@ The external driver adds lifecycle/hold scenarios without contacting a provider.
 production uses the stream adapter. Native type imports avoid duplicate models. The ratchet rejects outer copies
 of normalized event/accumulation policy, UI/channel authority in wire adapters and
 channel authority in Tauri projection; Cargo/source guards continue independently.
-
-Inventory (paths relative to src-tauri/src; introduced by T0985):
-
-- `pi_live/wire.rs`, `pi_live/commands.rs`, `pi_live/events.rs`, `pi_live/tests.rs`.
-- `../crates/pivan-domain/src/pi_live/mod.rs`.
-- `../crates/pivan-application/src/pi_live/mod.rs`, `../crates/pivan-application/src/pi_live/tests.rs`.
 
 ## Provider authentication (T0986) — Evidence, local reasoning and coexistence
 
@@ -289,12 +243,6 @@ frontend files. `.knip.json` explicitly declares them as native entrypoints alon
 `src/main.tsx`; no broad ignore or disabled unused-file check is needed. Native tests
 execute the helper and copied fixture runtime, preserving their integration evidence.
 
-Inventory (paths relative to src-tauri/src; introduced by T0986):
-
-- `pi_auth_ops/tests.rs`, `pi_auth_ops/story_tests.rs`; adapter helper `pi_auth_ops/helper.js`.
-- `../crates/pivan-domain/src/pi_auth.rs`.
-- `../crates/pivan-application/src/pi_auth/mod.rs`, `../crates/pivan-application/src/pi_auth/tests.rs`.
-
 ## Task publication, start and continuation authority (T0987) — Evidence and local reasoning
 
 The pre-extraction and post-extraction native task filter both pass the same 87
@@ -311,13 +259,6 @@ expose distinct publication, consent, readiness, claim, commitment and confirmat
 stages, testable without Tauri or real helpers. Native registration, retained-record
 validation and OS lock/identity failures need adapter inspection. Command wrappers
 and native evidence adapters are necessary owners; re-exports keep composition imports.
-
-Inventory (paths relative to src-tauri/src; introduced by T0987):
-
-- `task_created/publication.rs`, `task_start/evidence.rs`, `task_successor/evidence.rs`.
-- `../crates/pivan-domain/src/task_authority.rs`, `../crates/pivan-domain/src/task_authority/successor.rs`.
-- `../crates/pivan-application/src/task_authority/mod.rs`, `../crates/pivan-application/src/task_authority/publication.rs`, `../crates/pivan-application/src/task_authority/ready.rs`.
-- `../crates/pivan-application/src/task_authority/start.rs`, `../crates/pivan-application/src/task_authority/successor.rs`, `../crates/pivan-application/src/task_authority/tests.rs`.
 
 ## CI monitoring, local history and retention (T0988) — Evidence, local reasoning and coexistence
 
@@ -336,17 +277,6 @@ cannot request a merge. Native `NativeRemote` calls observation only; foreground
 delivery separately re-evaluates fresh provider requirements and declared coverage.
 Local and remote timer loops are deliberately separate native mechanisms. The remote
 runner test binding exists only under cfg(test); type re-exports keep composition stable.
-
-Inventory (paths relative to src-tauri/src; introduced by T0988):
-
-- `ci_monitor_ops/github.rs`, `ci_monitor_ops/scheduler.rs`, `ci_monitor_ops/delivery.rs`, `ci_monitor_ops/tests.rs`.
-- `remote_ci_ops/scheduler.rs`, `remote_ci_ops/delivery.rs`, `remote_ci_ops/tests.rs`.
-- `local_ci_history/storage.rs`, `local_ci_history/tests.rs`.
-- `../crates/pivan-domain/src/ci_monitor.rs`, `../crates/pivan-domain/src/remote_ci.rs`, `../crates/pivan-domain/src/local_ci_history.rs`, `../crates/pivan-domain/src/task_retention.rs`.
-- `../crates/pivan-application/src/ci_monitor.rs`, `../crates/pivan-application/src/ci_monitor/tests.rs`.
-- `../crates/pivan-application/src/remote_ci.rs`, `../crates/pivan-application/src/remote_ci/tests.rs`.
-- `../crates/pivan-application/src/local_ci_history.rs`, `../crates/pivan-application/src/local_ci_history/tests.rs`.
-- `../crates/pivan-application/src/task_retention.rs`, `../crates/pivan-application/src/task_retention/tests.rs`.
 
 ## Native diagnostics and platform services (T0989) — Evidence and local reasoning
 

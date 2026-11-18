@@ -482,59 +482,22 @@ Moved to [evidence](evidence/backend-architecture.md#git-synchronization-executi
 
 ### Consumer bounds without new ports (T1021)
 
-Consumers take narrowed existing bounds (T1021), **not** a changed native adapter or Git policy. The
-consumer audit found 21 effect-taking functions in `execution.rs`, all requiring
-`SyncEffects` (35 methods: 25 Git, 7 summary, 3 workspace-path operations).
-The following matrix includes transitive requirements; pure formatting/path
-helpers take no port. `G` = `GitMutation`, `S` = `SummaryWorkspace`,
-`W` = `WorkspacePaths`.
+Effect-taking functions in `application/git_sync/execution.rs` declare only the
+`SyncEffects` roles they use: `GitMutation`, `SummaryWorkspace` and/or `WorkspacePaths`.
+Their signatures are the exact per-function requirement; outer orchestration functions
+take all roles. `NativeSync` implements every role. Summary-only test implementations
+exercise classification, target building and regeneration without Git or path effects.
 
-| Consumer                                                                                                                            | Required operations (including callees) / effects                                                                                                     | Bound after refinement |
-| ----------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
-| `sync_pull_rebase`                                                                                                                  | Resolve root, fetch, fresh facts/status, classify ahead, fast-forward or retry/recover                                                                | `SyncEffects`          |
-| `commit_and_push_workspace`                                                                                                         | Resolve/map pending paths, status/lock filtering, branch observation, stage/commit, align/push/recover                                                | `SyncEffects`          |
-| `commit_and_push_harness_changes`                                                                                                   | Resolve root, status/lock filtering, operational alignment/commit/push                                                                                | `SyncEffects`          |
-| `sync_selected_paths_from_feature_branch`, `sync_operational_state_paths_to_main`, `sync_operational_state_paths_from_primary_main` | Operational selection includes W lock filtering; alignment/retry includes G and S                                                                     | `SyncEffects`          |
-| `is_dirty_regenerable_generated_summary_path`                                                                                       | `epic_status_dirty_diff_is_status_only`; observation only                                                                                             | G                      |
-| `classify_local_ahead_commits`, `is_operational_local_ahead_path`                                                                   | `unpushed_commit_count`, `local_ahead_paths`, `epic_status_commit_diff_is_status_only` (last helper needs only the last operation); lazy observations | G                      |
-| `commit_selected_workspace_paths`                                                                                                   | `git_add_paths`, `has_staged_changes`, `sync_commit_message`, `commit_index`; stage/whole-index commit, not manual selected commit                    | G                      |
-| `selected_pending_workspace_sync_paths`, `selected_requested_operational_paths`                                                     | `workspace_status_lines`, `filter_task_locks_without_root_checklist`; observations only                                                               | G + W                  |
-| `regenerate_generated_summary_paths`                                                                                                | `epics_with_tasks`, `first_task_id_for_epic`, `task_ids_for_epic`, `run_sync_progress`; discovers and writes generated summaries                      | S                      |
-| `classify_generated_conflicts`                                                                                                      | `epic_status_conflict_slug`; observes conflict evidence                                                                                               | S                      |
-| `build_generated_sync_targets`                                                                                                      | `epics_with_tasks`, `first_task_id_for_epic`, `task_ids_for_epic`; checklist discovery only                                                           | S                      |
-| `resolve_dirty_generated_summary_fast_forward`                                                                                      | Remote paths/status-only evidence, checkout HEAD, fast-forward, summary regeneration; partial restore allowed                                         | G + S                  |
-| `align_primary_main_to_origin_preserving_worktree`                                                                                  | Branch/fetch/ahead/tip/status observations, fast-forward/dirty recovery                                                                               | G + S                  |
-| `push_workspace_commits`, `push_with_rebase_retry`                                                                                  | Unpushed count (first helper), push/fetch/pull/abort and generated rebase recovery                                                                    | G + S                  |
-| `resolve_generated_summary_rebase_conflicts`                                                                                        | Rebase/unmerged observations, conflict-set recovery, continue/skip                                                                                    | G + S                  |
-| `resolve_generated_summary_conflict_set`                                                                                            | S classification/targets/regeneration/existence/markers, G checkout-ours/stage/unmerged observations                                                  | G + S                  |
+These bounds are **not read-only security capabilities**: `SummaryWorkspace` includes a
+regeneration effect and `GitMutation` includes observations. A narrower bound implies no
+new authorization or atomicity guarantee. Further segregation needs its own consumer
+evidence.
 
-Fifteen consumers do not require the complete bundle: three require 7 summary
-methods rather than 35, four require 25 Git methods, two require 28 Git/path
-methods, and six require 32 Git/summary methods. Six outer orchestration functions
-legitimately retain all roles. No methods, traits, forwarding adapters, associated
-types or runtime lookups are added. `NativeSync` and its implementations remain
-unchanged; the existing ordered script fixture still exercises full orchestration.
-Summary-only test implementations compile and exercise classification, target
-building and regeneration without any Git or workspace-path implementation.
-
-Rejected alternatives: a trait per observation would spread one native adapter
-across many tiny contracts; splitting every Git observation from every mutation
-would force coordinated edits to the 25-method native/test implementations,
-while retry/alignment still require both. The existing roles already remove
-unrelated subsystems from these helpers. `SummaryWorkspace` still includes a
-regeneration effect and `GitMutation` still includes observations: these bounds
-are **not read-only security capabilities**. Further segregation needs its own
-consumer evidence, not a claim that observations confer permission.
-
-For a target-discovery error, start at `build_generated_sync_targets` and the seven
-summary operations; neither Git process argv nor root/pending-path mapping is a
-required dependency now. Native checklist discovery still requires connected
-fixtures. For unsafe-ahead refusal, read `classify_local_ahead_commits`, domain
-path policy, and native two-tip diff behavior; do not infer a new authorization or
-atomicity guarantee from a narrower Rust bound. Existing real-Git stories in
-`git_ops.rs` (including T1013's consolidated staged-state/unsafe-ahead story) and
-core ordered-effect tests retain refusal, retry, partial-effect and lease coverage.
-No file ownership or dependency edge changes require an inventory update.
+For a target-discovery error, start at `build_generated_sync_targets`; native checklist
+discovery needs connected fixtures. For unsafe-ahead refusal, read
+`classify_local_ahead_commits`, domain path policy and native two-tip diff behavior.
+Real-Git stories in `git_ops.rs` and core ordered-effect tests cover refusal, retry,
+partial effects and leases.
 
 ## Runtime readiness and operational adapters (T0983)
 
@@ -1310,61 +1273,23 @@ dummy crates and never execute unsafe code. Run them with
 
 ## Capability ownership inventory
 
-The authoritative exact inventory is [`src-tauri/backend-ownership.json`](../src-tauri/backend-ownership.json):
-every Rust source/build/test path has one capability, layer and role. Add/remove
-paths there deliberately; the guardrail fails on drift. Pure inner modules and
-their tests retain their crate layer; explicit native test modules are test-only.
-The summary below and per-capability added-path lists above explain the series
-history. Paths are relative to `src-tauri/src/` unless stated otherwise. Assignment
-is not permission to move native effects or external helper policy inward.
-
-| Owner                     | Current files / responsibility                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| T0975, migrated           | `../crates/pivan-domain/src/lib.rs`, `../crates/pivan-domain/src/git_sync/mod.rs`, `../crates/pivan-domain/src/git_sync/paths.rs`, `../crates/pivan-application/src/lib.rs`, `../crates/pivan-application/src/git_sync/mod.rs`: consumed pure Git-sync policy.                                                                                                                                                                                                                                                                                                                                           |
-| T0978, migrated           | `workspace_scan.rs`: concrete catalog/read adapter; `task_identity.rs`: runtime/association readers and compatibility re-exports; `task_metadata.rs`: retained test-only native regressions. Core: `../crates/pivan-domain/src/task/mod.rs`, `../crates/pivan-domain/src/task/identity.rs`, `../crates/pivan-domain/src/task/metadata.rs`, `../crates/pivan-domain/src/task/tests.rs`, `../crates/pivan-domain/src/workspace/mod.rs`, `../crates/pivan-application/src/workspace/mod.rs`, `../crates/pivan-application/src/workspace/metadata.rs`, `../crates/pivan-application/src/workspace/tests.rs`. |
-| T0979, migrated           | `workspace_ops.rs`, `workspace_selection_diagnostics.rs`, `prompt_template_ops.rs`: native workspace lifecycle/files/selection/prompt adapters; core ownership above.                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| T0980, migrated           | `source_browser_ops.rs`, `file_watcher.rs`: native source effects/watch lifetime; core capability contracts above. External tests: `source_browser_ops/tests.rs`.                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| T0981, migrated           | `git_image.rs`; inspection/diff adapters in `git_ops.rs` and `git_ops/inspection.rs`; core contracts above.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| T0982, migrated           | `git_ops.rs`, `git_ops/sync.rs`: native admission and concrete effects; application sync/manual capability and tests listed above.                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| T0983, migrated           | `prerequisite_ops.rs`, `harness_runtime.rs`, `runtime_cli_tools.rs`, `managed_git_tools.rs`, `managed_python.rs`, `exec_env.rs`, `pi_runtime.rs`, `app_operations.rs`, `diagnostic_probe.rs`: readiness/helper/runtime adapters; core contract above. External tests: `managed_git_tools_tests.rs`, `managed_python_tests.rs`.                                                                                                                                                                                                                                                                           |
-| T0984, migrated           | `pi_history.rs`, `pi_attachments.rs`, `pi_protocol.rs`, `pi_rpc_diff.rs`: native history/storage/encoding/wire adapters; core contracts and tests listed above. Prompt reads migrated in T0979.                                                                                                                                                                                                                                                                                                                                                                                                          |
-| T0985, migrated           | `pi_rpc_ops.rs`, `tool_boundary_context.rs`: native startup/process/stream/command/shell-context adapters and byte-bound startup-effect publication; `session_id_ops.rs`: outer atomic identity registry; inner contracts and adapter inventory above.                                                                                                                                                                                                                                                                                                                                                   |
-| T0986, migrated           | `pi_auth_ops.rs`: provider helper/process/registry/Tauri adapters; inner capability and tests listed above.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| T0987, migrated           | `task_created.rs`, `task_created/ready.rs`, `kanban_start.rs`, `task_start.rs`, `task_start_ops.rs`, `task_successor.rs`, `task_successor/chain.rs`, `task_resource_fence.rs`, `tool_boundary_guard.rs`: task lifecycle/authority. External tests: `task_created/ready_tests.rs`, `task_start_tests.rs`, `task_successor_tests.rs`.                                                                                                                                                                                                                                                                      |
-| T0988, migrated           | `ci_monitor_ops.rs`, `remote_ci_ops.rs`, `local_ci_history.rs`, `task_retention_ops.rs`: CI/maintenance scheduling. Retention admission coordinates with T0987.                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| T0989, migrated           | `dev_process_ops.rs`, `memory_footprint.rs`, `memory_ops.rs`, `screenshot_ops.rs`, `single_instance.rs`, `state_log.rs`, `webview_origin.rs`: native diagnostics/platform services. Platform effects remain outer.                                                                                                                                                                                                                                                                                                                                                                                       |
-| T0990 / outer composition | `lib.rs`, `main.rs`, `dev_bridge.rs`, `../build.rs`: Tauri transport/registration, development control, build-time native FFI/configuration. Reconcile all remaining boundary exceptions, not a mandate to move platform code inward.                                                                                                                                                                                                                                                                                                                                                                    |
+The exact inventory is [`src-tauri/backend-ownership.json`](../src-tauri/backend-ownership.json):
+every Rust source/build/test path has one capability, layer and role, and the backend
+guardrail (`scripts/check-rust-backend-guardrails.py`) fails on drift. Add/remove paths
+there deliberately. Pure inner modules and their tests keep their crate layer; explicit
+native test modules are test-only. Assignment is not permission to move native effects
+or external helper policy inward.
 
 ### Retained adapters and test bindings (not migration exceptions)
 
-- T0982 reconciled Git-sync coexistence: local-ahead classification now consumes
-  domain policy in application execution and requests native status-only evidence;
-  `is_harness_path` is removed from production. Test-only compatibility bindings
-  are retained for unchanged connected fixtures, not pending production migration.
-- `task_identity.rs` re-exports consumed identity symbols for native lifecycle
-  path validation; T0987 core publication imports domain identity directly. The
-  remaining imports are not duplicate parsing functions. Runtime protocol and
-  canonical target reads remain necessary native adapters; T0990 reconciles
-  composition imports, not removal of those safety observations.
-- `workspace_ops::scan_workspace_from_roots` retains the production/test repository
-  root distinction and existing lifecycle callers; retained as the native scan
-  adapter for T0979 Selection, not duplicate scan policy. T0990 reconciles command
-  composition. `workspace_scan` retains its outer-only Git user config reader;
-  T0981 found no separate inner policy requiring extraction.
-- `task_metadata.rs` is compiled only for retained native regression tests. Its
-  bindings exercise the real application reader plus native catalog; there is no
-  production forwarding layer. Test-only epic/lock bindings likewise preserve
-  existing real-adapter coverage.
-- `workspace_ops` command wrappers resolve selected roots and delegate to the core;
-  native storage/manifest/canonicalization helpers remain necessary effects, not
-  temporary inner-policy copies. Its test-only finalize-clone wrapper preserves
-  existing connected fixtures. Final command composition and the cross-capability
-  native edges use exact reviewed dependency edges, not a blanket exception (T0990). No extra adapter is needed for type symmetry.
-- Workspace lexical policy copies are rejected in outer Rust source. The core
-  standard-module allowlist includes pure Cell/RefCell values for deterministic
-  in-memory effect fixtures, not synchronization or OS execution capabilities.
-- Extracted lexical functions and repository-facts struct have no outer
-  copies. Core exports are limited to consumed capability functions/values.
+Native adapters that remain are necessary effects, not unfinished migration: root/path
+admission, canonical target reads, the scan adapter's production/test repository-root
+distinction, the outer-only Git user config reader, and command wrappers that resolve
+selected roots and delegate to the core. Test-only bindings (Git sync, `task_metadata.rs`,
+epic/lock, finalize-clone) exist only for connected native fixtures; there is no
+production forwarding layer. Outer Rust source may not hold copies of workspace lexical
+policy; the core allowlist admits pure Cell/RefCell values for deterministic in-memory
+effect fixtures only. Core exports are limited to consumed capability functions/values.
 
 Rollback reverts the latest structural PR, or reverse dependency order once later
 slices depend on it. Never delete live workspace/session/ledger data as rollback.
