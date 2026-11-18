@@ -76,6 +76,16 @@ Persist as you go, not at session end: update checklist and trace whenever files
 
 Run the [task-state sweep](task-state.md) before switching tasks, ending a session or releasing a lock, after significant plan or scope decisions, and first when closing.
 
+## Changing a documented rule
+
+When your work changes a rule or contract that a standing document already states, rewrite the passage that states it so that it reads as the rule in force now. This covers repository documentation and epic `repos.md` catalogs as well as skills and other maintained guidance. Do not append a paragraph that describes what a task changed, such as "T0123 extends the above": the reader then has to work out the current rule from the old text plus every later delta.
+
+- **Keep everything that still holds.** Carry over each constraint, reason, example and exception that remains true, and remove only what the change makes false. Fold in earlier amendments to the same rule while you are there; if they conflict, settle which one applies from the history or ask, and do not guess. The aim is one readable statement, not a shorter document, and a rule about a new subject still gets its own passage.
+- **Record history where history is kept.** What changed, when and for which task belongs in `trace.md`, the PR or a changelog. Adding entries there is correct, and task IDs are fine in them.
+- **Link the authority for an exception.** When an exception rests on a decision made elsewhere, state the exception as it applies now and link the decision (a task, PR or policy section) instead of retelling how it was reached.
+
+Apply this to the passages your task changes, and check it when you review the branch before publishing. It governs how a change is written down, not whether the change is allowed. It is not a reason to rewrite other documents and it adds no approval step. Task packets follow [nonredundant packet authoring](task-lifecycle.md#nonredundant-packet-authoring).
+
 ## Explicit workspace maintenance
 
 Genuine operator approval may authorize an exact-path workspace maintenance edit or supplied-package installation **and its publication** in the selected primary workspace without a new task, worktree or PR. Examples include an epic reference edit, a tracked `.gitkeep` removal or an existing custom skill installed unchanged, scripts included. Approval to edit or install alone is not publication approval. Judge suitability from the actual conversation and exact diff, not extensions, keywords, flags or a semantic tool classifier. Developing or changing source, scripts, configuration or workflows, policy/safety/visibility decisions and risky mutations retain ordinary task/PR/gates; this is not permission to label development as maintenance.
