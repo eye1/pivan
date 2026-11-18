@@ -67,13 +67,16 @@ jobs:
         run: |
           python3 -m pip --isolated --disable-pip-version-check install --only-binary=:all: --no-deps -r scripts/pivan-python-requirements.txt -r scripts/python-dead-code-requirements.txt
 
-      - uses: actions-rust-lang/setup-rust-toolchain@v1
+      - uses: actions-rust-lang/setup-rust-toolchain@v2
         with:
           toolchain: stable
+          # v2 no longer defaults RUSTFLAGS to -D warnings.
+          rustflags: -D warnings
+          build-warnings: ""
           rust-src-dir: src-tauri
           cache: "true"
           cache-workspaces: src-tauri
-          cache-key: nightly-macos-validation
+          cache-key: nightly-macos-validation-cargo-v2
           cache-targets: "true"
 
       - name: Install npm dependencies

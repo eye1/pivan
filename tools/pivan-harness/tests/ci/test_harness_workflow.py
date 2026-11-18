@@ -201,13 +201,14 @@ def test_push_rust_ci_declares_matrix_safe_rust_cache_contract():
     assert "rustflags: -D warnings\n" in checks
     assert "rustflags: -D warnings -W unreachable-pub\n" in tests
     assert "RUSTFLAGS" not in rust_job
-    assert "uses: actions-rust-lang/setup-rust-toolchain@v1" in rust_job
+    assert "uses: actions-rust-lang/setup-rust-toolchain@v2" in rust_job
+    assert 'build-warnings: ""' in rust_job
     assert "rustflags: ${{ matrix.rustflags }}" in rust_job
     assert rust_job.index("rustflags: ${{ matrix.rustflags }}") < rust_job.index("      - name: Run Rust check")
     assert "rust-src-dir: src-tauri" in rust_job
     assert 'cache: "true"' in rust_job
     assert "cache-workspaces: src-tauri" in rust_job
-    assert "cache-key: routine-rust-${{ matrix.id }}" in rust_job
+    assert "cache-key: routine-rust-cargo-v2-${{ matrix.id }}\n" in rust_job
     assert 'cache-targets: "true"' in rust_job
     assert "Swatinem/rust-cache" not in text
     assert "actions/cache" not in text
@@ -229,14 +230,28 @@ def test_nightly_macos_validation_declares_os_scoped_rust_cache_contract():
     macos_job = text.split("  macos-validation:", 1)[1]
 
     assert text.count("runs-on: macos-15") == 1
-    assert "uses: actions-rust-lang/setup-rust-toolchain@v1" in macos_job
+    assert "uses: actions-rust-lang/setup-rust-toolchain@v2" in macos_job
+    assert "rustflags: -D warnings\n" in macos_job
+    assert 'build-warnings: ""' in macos_job
     assert "rust-src-dir: src-tauri" in macos_job
     assert 'cache: "true"' in macos_job
     assert "cache-workspaces: src-tauri" in macos_job
-    assert "cache-key: nightly-macos-validation" in macos_job
+    assert "cache-key: nightly-macos-validation-cargo-v2\n" in macos_job
     assert 'cache-targets: "true"' in macos_job
     assert "Swatinem/rust-cache" not in text
     assert "actions/cache" not in text
+
+
+def test_memory_analysis_preserves_warning_policy_and_uses_repaired_cache():
+    text = (ROOT / ".github/workflows/memory-analysis.yaml").read_text()
+    assert text.count("actions-rust-lang/setup-rust-toolchain@v2") == 1
+    assert "rustflags: -D warnings\n" in text
+    assert 'build-warnings: ""' in text
+    assert "cache-workspaces: tools/memory-analysis\n" in text
+    assert "cache-key: memory-analysis-cargo-v2\n" in text
+    assert "Swatinem/rust-cache" not in text
+    assert "actions/cache" not in text
+    assert "run: bash tools/memory-analysis/check.sh" in text
 
 
 def test_push_ci_uses_linux_only_non_coverage_guardrails():
@@ -320,8 +335,8 @@ def test_push_ci_bounds_every_job_and_preserves_rust_setup():
     assert "if: ${{ always() && matrix.native-deps }}" in settle
     assert "timeout-minutes: 1" in settle
     assert "run: python3 scripts/rust_ci_setup.py settle" in settle
-    assert rust.index("run: python3 scripts/rust_ci_setup.py start") < rust.index("actions-rust-lang/setup-rust-toolchain@v1")
-    assert rust.index("actions-rust-lang/setup-rust-toolchain@v1") < rust.index("run: python3 scripts/rust_ci_setup.py join")
+    assert rust.index("run: python3 scripts/rust_ci_setup.py start") < rust.index("actions-rust-lang/setup-rust-toolchain@v2")
+    assert rust.index("actions-rust-lang/setup-rust-toolchain@v2") < rust.index("run: python3 scripts/rust_ci_setup.py join")
     assert rust.index("Rust format and backend guardrails") < rust.index("run: python3 scripts/rust_ci_setup.py join")
     assert rust.index("run: python3 scripts/rust_ci_setup.py join") < rust.index("      - name: Run Rust check")
     for flag in ("-D warnings", "-W unreachable_pub", "-D clippy::dbg_macro", "-D clippy::todo",
@@ -329,7 +344,7 @@ def test_push_ci_bounds_every_job_and_preserves_rust_setup():
                  "-D clippy::await_holding_refcell_ref", "-D clippy::suspicious_command_arg_space",
                  "-D clippy::wildcard_imports"):
         assert flag in matrix
-    assert "uses: actions-rust-lang/setup-rust-toolchain@v1\n        timeout-minutes: 5\n" in rust
+    assert "uses: actions-rust-lang/setup-rust-toolchain@v2\n        timeout-minutes: 5\n" in rust
     assert "sudo apt-get" not in text
     assert "continue-on-error" not in text
     assert text.count("-n 4 --dist=worksteal --harness-batch=") == 2

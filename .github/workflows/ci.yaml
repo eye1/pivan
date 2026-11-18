@@ -235,16 +235,18 @@ jobs:
         if: ${{ matrix.native-deps }}
         timeout-minutes: 1
         run: python3 scripts/rust_ci_setup.py start
-      - uses: actions-rust-lang/setup-rust-toolchain@v1
+      - uses: actions-rust-lang/setup-rust-toolchain@v2
         timeout-minutes: 5
         with:
           toolchain: stable
           components: clippy,rustfmt
           rustflags: ${{ matrix.rustflags }}
+          # Preserve v1 warning policy; the compiler flags still enforce warnings.
+          build-warnings: ""
           rust-src-dir: src-tauri
           cache: "true"
           cache-workspaces: src-tauri
-          cache-key: routine-rust-${{ matrix.id }}
+          cache-key: routine-rust-cargo-v2-${{ matrix.id }}
           cache-targets: "true"
       - name: Rust format and backend guardrails
         if: ${{ matrix.id == 'rust-checks' }}

@@ -18,7 +18,7 @@ import remote_ci_attempts as attempts
 # conditional expressions, dependencies and the classifier's fail-closed policy.
 SUPPORTED_INPUTS = {
     "scripts/ci_path_classifier.py": "d9a7b9ec3de1a661ebeeba22031ac470547cbb26",
-    ".github/workflows/ci.yaml": "2f525fca06a45b1f917bfff26f495806fc745090",
+    ".github/workflows/ci.yaml": "446ac8b28d45455ff4a66b6790479b73d3475886",
     "scripts/harness_test_batches.py": "6773195f88336053662ccabd060d8c51d1840f03",
 }
 # T1734 restored the two-batch harness topology (same reviewed workflow blob as
@@ -88,6 +88,12 @@ SUPPORTED_INPUT_VERSIONS = (
         ".github/workflows/ci.yaml": "644bc925d9a3c6de2a73d10441ce163efa4ea508",
         "scripts/harness_test_batches.py": "6773195f88336053662ccabd060d8c51d1840f03",
     },
+    # T1744's pre-cache-repair consolidated workflow remains readable, never transferable.
+    {
+        "scripts/ci_path_classifier.py": "d9a7b9ec3de1a661ebeeba22031ac470547cbb26",
+        ".github/workflows/ci.yaml": "2f525fca06a45b1f917bfff26f495806fc745090",
+        "scripts/harness_test_batches.py": "6773195f88336053662ccabd060d8c51d1840f03",
+    },
     # Pre-flag-alignment consolidated workflow retains its exact historical binding.
     {
         "scripts/ci_path_classifier.py": "d9a7b9ec3de1a661ebeeba22031ac470547cbb26",
@@ -118,6 +124,7 @@ CONDITIONAL_CHECKS = frozenset(("Scaffold ownership", "Release-note fragments", 
 LEGACY_FRONTEND = ("Frontend Tests (Vitest 1/2)", "Frontend Tests (Vitest 2/2)")
 FRONTEND = tuple(f"Frontend Tests (Vitest {index}/3)" for index in (1, 2, 3))
 CONSOLIDATED_WORKFLOWS = frozenset((SUPPORTED_INPUTS[".github/workflows/ci.yaml"],
+                                    "2f525fca06a45b1f917bfff26f495806fc745090",
                                     "8b55cea3fa7fcffbf99478279491b39f7d6e28bc"))
 
 
