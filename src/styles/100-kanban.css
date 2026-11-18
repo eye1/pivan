@@ -1216,6 +1216,11 @@
   font-size: 0.9em;
 }
 
+.task-resource-branch {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
 .task-resource-hint {
   display: inline-flex;
   min-width: 0;

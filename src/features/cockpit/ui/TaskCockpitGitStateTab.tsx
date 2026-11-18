@@ -49,6 +49,18 @@ function comparisonReadStatus(context: GitComparisonContext | undefined, view: T
   return { loading, message, statusMessage, reviewStatus };
 }
 
+function missingRootsLabel(view: TaskGitStateView, rootCount: number) {
+  if (!("repoLabels" in view)) return null;
+  const missing = Math.max(0, view.repoLabels.length - rootCount);
+  if (!missing) return null;
+  // Several allocations of one repository are allocations, not extra repositories.
+  const [one, many] =
+    new Set(view.repoLabels).size < view.repoLabels.length
+      ? ["allocation", "allocations"]
+      : ["repository", "repositories"];
+  return `${missing} recorded ${missing === 1 ? `${one} has` : `${many} have`} no unique matching checkout. Counts are incomplete.`;
+}
+
 function isMeasurable(element: HTMLElement | null | undefined) {
   const box = element?.getClientRects()[0];
   return Boolean(box && box.width > 0 && box.height > 0);
@@ -109,8 +121,7 @@ function TaskCockpitGitStatePanel({
   const visibleCount = context?.review.visibleCount ?? 100;
   const collapsedRoots = context?.review.collapsedRoots ?? [];
   const observations = context?.observations ?? [];
-  const missingRoots =
-    "repoLabels" in view ? Math.max(0, view.repoLabels.length - roots.length) : 0;
+  const missing = missingRootsLabel(view, roots.length);
   const selected = context?.selected;
   const selectedKey = selected ? comparisonSelectionKey(selected) : undefined;
   const selectedObservation = observations.find((o) => o.root === selected?.root);
@@ -228,16 +239,10 @@ function TaskCockpitGitStatePanel({
             </svg>
           </button>
         </div>
-        {statusMessage || missingRoots > 0 ? (
+        {statusMessage || missing ? (
           <div className="task-cockpit-comparison-status" aria-live="polite">
             {statusMessage ? <span>{statusMessage}</span> : null}
-            {missingRoots > 0 ? (
-              <span>
-                {missingRoots} recorded{" "}
-                {missingRoots === 1 ? "repository has" : "repositories have"} no unique matching
-                checkout. Counts are incomplete.
-              </span>
-            ) : null}
+            {missing ? <span>{missing}</span> : null}
           </div>
         ) : null}
         <div className="task-cockpit-git-repos" ref={listRef} onKeyDown={navigateFileRowsByArrow}>

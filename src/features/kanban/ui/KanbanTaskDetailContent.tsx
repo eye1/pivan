@@ -121,9 +121,9 @@ function PullRequestEvidenceList({
     >
       {repositoryRecords.flatMap((repo) =>
         repo.pullRequests.map((pr, index) => (
-          <li key={`${repo.repoLabel}:${pr.href ?? pr.correlationLabel}:evidence:${index}`}>
+          <li key={JSON.stringify([repo.key, index])}>
             <strong>
-              {repo.repoLabel} · {pr.correlationLabel}
+              {repo.allocationLabel} · {pr.correlationLabel}
             </strong>
             {": "}
             {pr.href ? (
@@ -605,16 +605,38 @@ export function KanbanTaskDetailContent({
           <DetailField label="Working tree" className="kanban-detail-field-medium">
             {branchPr.dirtyStateLabel}
           </DetailField>
-          <DetailField label="Git root" className="kanban-detail-field-medium">
-            {[branchPr.matchedRootLabel, branchPr.matchedRootKindLabel]
-              .filter(Boolean)
-              .join(" · ") ||
-              (inventory.phase === "ready" ? "No matching git root" : "Git root unconfirmed")}
-          </DetailField>
-          <DetailField label="Branch confidence" className="kanban-detail-field-wide">
-            {[branchPr.branchLabel, branchPr.targetConfidenceLabel].filter(Boolean).join(" · ")}
-          </DetailField>
+          {branchPr.allocationSummaryLabel ? (
+            <DetailField label="Coverage" className="kanban-detail-field-medium">
+              {branchPr.allocationSummaryLabel}
+            </DetailField>
+          ) : (
+            <>
+              <DetailField label="Git root" className="kanban-detail-field-medium">
+                {[branchPr.matchedRootLabel, branchPr.matchedRootKindLabel]
+                  .filter(Boolean)
+                  .join(" · ") ||
+                  (inventory.phase === "ready" ? "No matching git root" : "Git root unconfirmed")}
+              </DetailField>
+              <DetailField label="Branch confidence" className="kanban-detail-field-wide">
+                {[branchPr.branchLabel, branchPr.targetConfidenceLabel].filter(Boolean).join(" · ")}
+              </DetailField>
+            </>
+          )}
         </dl>
+        {branchPr.allocationObservations.length ? (
+          <ul
+            className="kanban-detail-list compact"
+            aria-label="Working tree by allocation"
+            role="list"
+          >
+            {branchPr.allocationObservations.map((item) => (
+              <li key={item.allocationKey}>
+                <strong>{item.allocationLabel}</strong>
+                <span className="kanban-branch-muted">{` · ${item.stateLabel}`}</span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
       </section>
 
       <section className="kanban-detail-section">
@@ -626,7 +648,7 @@ export function KanbanTaskDetailContent({
             role="list"
           >
             {branchPr.repositoryRecords.map((repo) => (
-              <li key={repo.repoLabel} className="kanban-detail-field">
+              <li key={repo.key} className="kanban-detail-field">
                 <strong>{repo.repoLabel}</strong>
                 <span className="kanban-branch-muted">
                   {`base ${repo.baseBranch} · feature ${repo.featureBranch}`}

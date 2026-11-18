@@ -4,6 +4,11 @@ import type { KanbanMetadata, KanbanPullRequest, KanbanRepository } from "../../
 import type { GitStatusInventory } from "../../git/domain/gitInventory";
 
 type KanbanBranchPrRecord = {
+  /** Derived, presentation-only allocation identity; never persisted. */
+  key: string;
+  allocationKey: string;
+  /** Repository name, qualified by feature branch only when the name repeats. */
+  allocationLabel: string;
   repoLabel: string;
   baseBranch: string;
   featureBranch: string;
@@ -18,8 +23,19 @@ type KanbanBranchPrRecord = {
   }>;
 };
 
+type KanbanAllocationObservation = {
+  allocationKey: string;
+  allocationLabel: string;
+  stateLabel: string;
+  rootLabel: string | null;
+  tone: "clean" | "dirty" | "unknown";
+};
+
 export type KanbanBranchPrSnapshot = {
   repositoryRecords: KanbanBranchPrRecord[];
+  /** Present only for several recorded allocations; one per unique allocation. */
+  allocationObservations: KanbanAllocationObservation[];
+  allocationSummaryLabel: string | null;
   repoLabel: string;
   baseBranch: string;
   featureBranch: string;
@@ -53,8 +69,44 @@ function pullRequestLabel(pr: KanbanPullRequest) {
   return pr.url ?? (pr.number ? `#${pr.number}` : "PR recorded");
 }
 
-function repositoryRecord(repo: KanbanRepository): KanbanBranchPrRecord {
+/** Unambiguous derived identity: serialized literal name and feature branch. */
+function allocationKey(repo: Pick<KanbanRepository, "name" | "featureBranch">) {
+  return JSON.stringify([repo.name, repo.featureBranch]);
+}
+
+function allocationLabeler(repositories: KanbanRepository[]) {
+  const branchesByName = new Map<string, Set<string>>();
+  for (const repo of repositories) {
+    const branches = branchesByName.get(repo.name) ?? new Set<string>();
+    branches.add(allocationKey(repo));
+    branchesByName.set(repo.name, branches);
+  }
+  return (repo: KanbanRepository) =>
+    (branchesByName.get(repo.name)?.size ?? 0) > 1
+      ? `${repo.name} · ${repo.featureBranch ?? "no feature branch"}`
+      : repo.name;
+}
+
+/** Coalesce only exactly identical records; differing duplicates stay visible. */
+function uniqueRecords(repositories: KanbanRepository[]) {
+  const seen = new Set<string>();
+  return repositories.filter((repo) => {
+    const key = JSON.stringify(repo);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+function repositoryRecord(
+  repo: KanbanRepository,
+  allocationLabel: string,
+  key: string,
+): KanbanBranchPrRecord {
   return {
+    key,
+    allocationKey: allocationKey(repo),
+    allocationLabel,
     repoLabel: repo.name,
     baseBranch: repo.baseBranch ?? "—",
     featureBranch: repo.featureBranch ?? "—",
@@ -77,17 +129,22 @@ function repoMatches(status: GitRepoStatus, repo: KanbanRepository) {
   return Boolean(identity) && identity === comparable(repo.name);
 }
 
-function matchTaskRoot(
-  repositories: KanbanRepository[],
+/** Records keyed by allocation; differing duplicate rows get an occurrence suffix. */
+function allocationRecords(repositories: KanbanRepository[]) {
+  const label = allocationLabeler(repositories);
+  const occurrences = new Map<string, number>();
+  return uniqueRecords(repositories).map((repo) => {
+    const key = allocationKey(repo);
+    const occurrence = occurrences.get(key) ?? 0;
+    occurrences.set(key, occurrence + 1);
+    return repositoryRecord(repo, label(repo), occurrence ? `${key}#${occurrence}` : key);
+  });
+}
+
+function matchAllocationRoot(
+  repo: KanbanRepository,
   statuses: MultiRepoGitStatus,
 ): { status: GitRepoStatus | null; label: string } {
-  if (!repositories.length || repositories.some((repo) => !normalize(repo.name))) {
-    return { status: null, label: "Repository metadata unavailable" };
-  }
-  if (repositories.length !== 1) {
-    return { status: null, label: "Multiple repositories — no single task-wide working tree" };
-  }
-  const repo = repositories[0];
   const candidates = statuses.filter(
     (status) =>
       repoMatches(status, repo) && (!repo.featureBranch || status.branch === repo.featureBranch),
@@ -105,6 +162,34 @@ function matchTaskRoot(
     };
   }
   return { status: candidates[0], label: "" };
+}
+
+function matchTaskRoot(
+  repositories: KanbanRepository[],
+  statuses: MultiRepoGitStatus,
+): { status: GitRepoStatus | null; label: string } {
+  if (!repositories.length || repositories.some((repo) => !normalize(repo.name))) {
+    return { status: null, label: "Repository metadata unavailable" };
+  }
+  const allocations = new Set(repositories.map(allocationKey)).size;
+  if (allocations !== 1) {
+    return new Set(repositories.map((repo) => repo.name)).size > 1
+      ? { status: null, label: "Multiple repositories — no single task-wide working tree" }
+      : { status: null, label: "Multiple allocations — no single task-wide working tree" };
+  }
+  return matchAllocationRoot(repositories[0], statuses);
+}
+
+function fileCountLabel(count: number) {
+  return `${count} dirty ${count === 1 ? "file" : "files"}`;
+}
+
+function observedStateLabel(status: GitRepoStatus) {
+  return status.files.length ? fileCountLabel(status.files.length) : "Working tree clean";
+}
+
+function plural(count: number, singular: string, pluralForm: string) {
+  return `${count} ${count === 1 ? singular : pluralForm}`;
 }
 
 function formatAheadBehind(status: GitRepoStatus | null) {
@@ -140,9 +225,10 @@ function labeledValues(
   repositories: KanbanRepository[],
   getValue: (repo: KanbanRepository) => string | null,
 ) {
+  const label = allocationLabeler(repositories);
   const values = repositories.flatMap((repo) => {
     const value = getValue(repo);
-    return value ? [{ repo: repo.name, value }] : [];
+    return value ? [{ repo: label(repo), value }] : [];
   });
   if (values.length === 1) return values[0].value;
   return values.map(({ repo, value }) => `${repo}: ${value}`).join("; ");
@@ -157,7 +243,7 @@ export function buildKanbanBranchPrSnapshot(
   },
 ): KanbanBranchPrSnapshot {
   const repositories = metadata?.repositories ?? [];
-  const repositoryRecords = repositories.map(repositoryRecord);
+  const repositoryRecords = allocationRecords(repositories);
   const pullRequests = repositories.flatMap((repo) =>
     repo.pullRequests.map((pr) => ({ repo: repo.name, pr })),
   );
@@ -186,9 +272,18 @@ export function buildKanbanBranchPrSnapshot(
       ? `Last known: ${observedStateLabel.toLowerCase()}`
       : observedStateLabel;
   const singlePr = pullRequests.length === 1 ? pullRequests[0].pr : null;
+  const aggregate = summarizeAllocations(
+    repositories,
+    allReposGitStatus ?? [],
+    scan.phase === "ready" || retained,
+    failedObservation,
+    uncertainty,
+  );
 
   return {
     repositoryRecords,
+    allocationObservations: aggregate ? aggregate.observations : [],
+    allocationSummaryLabel: aggregate ? aggregate.summaryLabel : null,
     repoLabel: repositories.map((repo) => repo.name).join("; ") || "—",
     baseBranch: labeledValues(repositories, (repo) => repo.baseBranch) || "—",
     featureBranch: labeledValues(repositories, (repo) => repo.featureBranch) || "—",
@@ -218,9 +313,13 @@ export function buildKanbanBranchPrSnapshot(
         const values = repo.pullRequests.flatMap((pr) => (pr.taskLink ? [pr.taskLink] : []));
         return values.join(", ") || null;
       }) || "—",
-    dirtyStateLabel,
-    dirtyTone,
-    dirtyFileCount,
+    ...(aggregate
+      ? {
+          dirtyStateLabel: aggregate.stateLabel,
+          dirtyTone: aggregate.tone,
+          dirtyFileCount: aggregate.fileCount,
+        }
+      : { dirtyStateLabel, dirtyTone, dirtyFileCount }),
     matchedRootLabel: status?.displayName ?? null,
     matchedRootKindLabel: status?.rootKindLabel ?? null,
     branchLabel: status?.branch ?? null,
@@ -232,5 +331,86 @@ export function buildKanbanBranchPrSnapshot(
         : confidenceLabel(metadata, status),
     approvalBoundaryLabel:
       "Read-only: push, merge, deploy, and bypass actions require explicit operator approval.",
+  };
+}
+
+/**
+ * Several recorded allocations: report each one independently and only claim a
+ * task-wide state from a complete set within one logical repository. Multiple
+ * logical repositories keep their existing no-single-working-tree meaning.
+ */
+function summarizeAllocations(
+  repositories: KanbanRepository[],
+  statuses: MultiRepoGitStatus,
+  available: boolean,
+  failedObservation: boolean,
+  uncertainty: string,
+) {
+  if (!repositories.length || repositories.some((repo) => !normalize(repo.name))) return null;
+  const label = allocationLabeler(repositories);
+  const allocations = [
+    ...new Map(repositories.map((repo) => [allocationKey(repo), repo])).values(),
+  ];
+  if (allocations.length < 2) return null;
+  const repositoryCount = new Set(allocations.map((repo) => repo.name)).size;
+  const observations = allocations.map((repo) => {
+    const match = available ? matchAllocationRoot(repo, statuses) : null;
+    const status = match?.status ?? null;
+    const observed = status ? observedStateLabel(status) : null;
+    return {
+      status,
+      observation: {
+        allocationKey: allocationKey(repo),
+        allocationLabel: label(repo),
+        stateLabel: observed
+          ? failedObservation
+            ? `Last known: ${observed.toLowerCase()}`
+            : observed
+          : (match?.label ?? uncertainty),
+        rootLabel: status ? `${status.displayName} · ${status.rootKindLabel}` : null,
+        tone:
+          status && !failedObservation
+            ? status.files.length
+              ? ("dirty" as const)
+              : ("clean" as const)
+            : ("unknown" as const),
+      },
+    };
+  });
+  const observedRoots = observations.flatMap(({ status }) => (status ? [status] : []));
+  const counts = [
+    plural(repositoryCount, "repository", "repositories"),
+    allocations.length > repositoryCount
+      ? plural(allocations.length, "allocation", "allocations")
+      : null,
+    available
+      ? `${observedRoots.length} of ${allocations.length} ${failedObservation ? "last known" : "observed"}`
+      : null,
+  ];
+  const complete = observedRoots.length === allocations.length && !failedObservation;
+  const fileCount = observedRoots.reduce((sum, status) => sum + status.files.length, 0);
+  const dirtyRoots = observedRoots.filter((status) => status.files.length).length;
+  const sameRepository = repositoryCount === 1;
+  return {
+    observations: observations.map(({ observation }) => observation),
+    summaryLabel: counts.filter(Boolean).join(" · "),
+    tone:
+      sameRepository && complete
+        ? fileCount
+          ? ("dirty" as const)
+          : ("clean" as const)
+        : ("unknown" as const),
+    fileCount: sameRepository && complete ? fileCount : null,
+    // Several logical repositories keep their existing no-single-tree meaning.
+    stateLabel:
+      !available || !sameRepository
+        ? uncertainty
+        : complete
+          ? fileCount
+            ? `${fileCountLabel(fileCount)} in ${dirtyRoots} of ${allocations.length} worktrees`
+            : `All ${allocations.length} worktrees clean`
+          : failedObservation
+            ? `Last known: ${observedRoots.length} of ${allocations.length} worktrees observed — status unconfirmed`
+            : `Status unconfirmed — ${observedRoots.length} of ${allocations.length} worktrees observed`,
   };
 }
