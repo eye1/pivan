@@ -185,6 +185,18 @@ describe("CockpitAiTracePane", () => {
     expect(screen.getByText("Waiting for Pi RPC result…")).toBeInTheDocument();
   });
 
+  it("renders completed quotations in Debug but preserves streaming source", () => {
+    const text = "> **Quote**\n> - item";
+    const completed = renderAiTracePane({ activityLog: [{ type: "text", delta: text, ts: 1 }] });
+    expect(completed.container.querySelector("blockquote li")).toHaveTextContent("item");
+    completed.unmount();
+    const streaming = renderAiTracePane({
+      activityLog: [{ type: "text", delta: text, ts: 1 }],
+      overrides: { selectedAiMessageIsStreaming: true, isLivePiRpcRunning: true },
+    });
+    expect(streaming.container.querySelector("blockquote")).toBeNull();
+    expect(streaming.container.querySelector("pre")?.textContent).toBe(text);
+  });
   it("renders completed tables through the real Debug body while preserving filters and streaming text", () => {
     const completed = renderAiTracePane({
       activityLog: [{ type: "text", delta: piMarkdownTables, ts: 1 }],

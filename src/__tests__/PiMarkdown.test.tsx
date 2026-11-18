@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import piMarkdownTables from "./fixtures/piMarkdownTables.md?raw";
+import piMarkdownQuotes from "./fixtures/piMarkdownQuotes.txt?raw";
 import { PiTextBody } from "../features/session-interaction/ui/PiMarkdown";
 import {
   createPiMarkdownFileReferenceResolver,
@@ -9,6 +10,49 @@ import {
 } from "../features/session-interaction/domain/piMarkdown";
 
 describe("PiMarkdown", () => {
+  it("groups explicit quotes and composes nested blocks and safe links", () => {
+    const onOpen = vi.fn();
+    const { container } = render(
+      <PiTextBody text={piMarkdownQuotes} renderMarkdown onOpenMarkdownLink={onOpen} />,
+    );
+    const quotes = container.querySelectorAll("blockquote");
+    expect(quotes).toHaveLength(3);
+    expect(quotes[0].querySelector("blockquote")).toHaveTextContent("Nested quotation");
+    expect(quotes[0].querySelectorAll("li")).toHaveLength(2);
+    expect(quotes[0].querySelector("strong")).toHaveTextContent("bold");
+    expect(quotes[0]).not.toHaveTextContent("> ");
+    expect(screen.getByText("After").closest("blockquote")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "safe" }));
+    expect(onOpen).toHaveBeenCalledWith("https://example.com");
+  });
+
+  it("preserves literal markers, fenced code, tables and file/link safety", () => {
+    const onOpen = vi.fn();
+    const text =
+      "> # Heading\n> | A | B |\n> | --- | --- |\n> | x | y |\n> ```\n> > literal\n> ```\n> checklist.md [bad](javascript:evil)\n\n```\n> outer code\n```\na > b and `>`\n\\> escaped";
+    const { container, unmount } = render(
+      <PiTextBody
+        text={text}
+        renderMarkdown
+        onOpenMarkdownLink={onOpen}
+        resolveFileReference={createPiMarkdownFileReferenceResolver(["/fixture/checklist.md"])}
+      />,
+    );
+    expect(container.querySelectorAll("blockquote")).toHaveLength(1);
+    expect(screen.getByRole("heading", { name: "Heading" }).closest("blockquote")).not.toBeNull();
+    expect(screen.getByRole("table").closest("blockquote")).not.toBeNull();
+    expect(screen.getByText("> literal").tagName).toBe("PRE");
+    expect(screen.getByText("> outer code").tagName).toBe("PRE");
+    expect(container.textContent).toContain("a > b");
+    expect(container.textContent).toContain("\\> escaped");
+    fireEvent.click(screen.getByRole("button", { name: "checklist.md" }));
+    expect(onOpen).toHaveBeenCalledWith("/fixture/checklist.md");
+    expect(screen.queryByRole("button", { name: "bad" })).toBeNull();
+    unmount();
+    const raw = render(<PiTextBody text={text} renderMarkdown={false} />);
+    expect(raw.container.querySelector("pre")?.textContent).toBe(text);
+    expect(raw.container.querySelector("blockquote")).toBeNull();
+  });
   it("renders submitted tables with semantic headers, aligned cells and adjacent headings", () => {
     const { container } = render(<PiTextBody text={piMarkdownTables} renderMarkdown />);
     const tables = screen.getAllByRole("table");
