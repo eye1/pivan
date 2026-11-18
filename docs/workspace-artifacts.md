@@ -103,13 +103,13 @@ Native composer/session cleanup owns only its temporary staging, never task-spec
 evidence copies or retained artifacts. Task copies outlive that cleanup and handoff
 only until ordinary scheduler-owned scratch expiry; no image-specific hold is added.
 
-T1738 prospectively corrects only T1717's submitted-image artifact/nonexpiry rule.
-Genuine retained attachments, existing artifact copies and historical links remain
+Submitted guided Create images are therefore temporary evidence, not retained artifacts (T1738);
+nothing else in the T1717 artifact rule changes. Genuine retained attachments, existing artifact copies and historical links remain
 unchanged; no migration or cleanup is implied.
 
 ## Backup retirement (T1684)
 
-Pivan no longer provides artifact backup: automatic/manual transfers, Settings,
+Pivan provides no artifact backup: automatic/manual transfers, Settings,
 status/recovery, Scheduler enrollment, AI setup help, and both `artifact-backup`
 and `artifact-folder-backup` CLI commands have been removed. No replacement backup
 is supplied. Arrange any future backup independently; ignored artifacts are not

@@ -32,8 +32,8 @@ helpers may retain old preset semantics until separately authorized adoption.
 
 The tracked tree is restored from pre-T1045 commit
 `9b7dab05288c1bb819c70aba09e0dd95fd39e6f6`, with enumerated safety, declaration,
-release-history and test-tool exceptions. T1686 supersedes the former duplicated
-checklist declaration and warning: current operational lane, state and next action
+release-history and test-tool exceptions. The checklist carries no duplicated
+operational declaration or warning (T1686): current operational lane, state and next action
 belong in existing Kanban metadata, while trace retains historical events and the
 checklist retains lifecycle and task work. Missing Kanban creates no fallback.
 Same-run running updates preserve an explicit lane; checklist percentage is not phase authority.
@@ -66,8 +66,7 @@ probes/selects the checkout's source harness, and stops its owned process group.
 Pi transport is synthetic; real GitHub delivery, installation and live data adoption
 are not certified by this fixture. Inspect the captured PNGs separately.
 
-T1164 narrowly reconciles proven cancellation-only pending replacement in this
-schema1 flow; see [the exact observer/terminal contract](monitoring-workflows.md#proven-pending-replacement-t1164).
+This schema1 flow reconciles only proven cancellation-only pending replacement (T1164); see [the exact observer/terminal contract](monitoring-workflows.md#proven-pending-replacement-t1164).
 It retains cancelled history and asynchronous ownership, not synthetic success,
 new schema fields, a recovery subsystem or permission to reset failed schedulers.
 
@@ -254,7 +253,7 @@ revoked and in-flight/unknown facts without calling every registered PR queued.
 Raw errors remain visible. No Pivan acknowledgment means the authorized delivery
 session still owns the next action, not an invented operator approval step.
 
-T1602 retires unattended merge production/execution. The authorized delivery
+There is no unattended merge production or execution (retired by T1602). The authorized delivery
 session keeps ownership through useful bounded `task-ci-wait` observations,
 checked merge and provider confirmation, then normal completion. A progressing
 timeout is not a mandatory session end or operator gate; main CI stays asynchronous.
@@ -364,7 +363,7 @@ for consumer rationale and repeated protocol/editor probes.
 | Correlated positive initial prompt preflight → guarded checklist lifecycle write → workspace/artifact refresh | T1412: confirmed Start promotes the current root checklist to In progress before later bookkeeping, without a model edit/watcher. Rejected/unconfirmed input never promotes.                                                                                |
 | Latest metadata/trace read → running template/write → persistence assertion → refresh → release               | Startup is not reported complete without its existing persistence invariant. Release failure keeps the existing rejection behavior.                                                                                                                         |
 | Resume strict saved-record read → local path → interrupted prompt → exact-file launch/history/name            | Missing/unsupported metadata or missing local history fails before launching. Existing name is retained; legacy unnamed sessions persist Pi N.                                                                                                              |
-| Resume registration/activation → conditional minimal input → metadata/trace write                             | Assistant/question history suppresses auto-input. Otherwise exactly `Continue from where you left off.` follows exact-file launch. Saved gates are preserved (approved correction).                                                                                               |
+| Resume registration/activation → conditional minimal input → metadata/trace write                             | Assistant/question history suppresses auto-input. Otherwise exactly `Continue from where you left off.` follows exact-file launch. Saved gates are preserved (approved correction).                                                                         |
 
 Task Resume captures the existing history reply's read-only `savedSettings` before native exact-file startup. The shared Resume-only preference adapter retains Pi-restored current-branch model/thinking, silently applies configured App defaults only to absent/unusable values, and confirms effective settings before registration or the conditional `Continue from where you left off.`. This is not fresh Start override precedence: saved gates, controls, identity/name, observations and input suppression remain independent. Provider authentication is observed separately from the catalog; no global preferences or alternate session store are written. Startup, state and transport failures still reject continuation.
 

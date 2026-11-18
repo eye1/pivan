@@ -73,9 +73,9 @@ rejects late history publication; activation keeps its own originating-session g
 and error propagation. Event listener readiness still comes from T0991's real event
 subscription through the panel callback.
 
-T1019 tightens cross-owner admission without changing these internal APIs. Application
+Cross-owner admission is tight (T1019) without changing these internal APIs. Application
 workflows, the preference-composition index, presentation parts, guided thunk and
-feature-local intake helpers have only owning-feature/test callers and are no longer
+feature-local intake helpers have only owning-feature/test callers and are not
 public imports. Existing naming/preference adapters, context/provider, shell status
 projection and shell-facing UI/hooks remain public for actual consumers. The
 [public contract inventory](frontend-public-contracts.md) records every retained

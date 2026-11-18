@@ -1641,8 +1641,8 @@ Retired in T1743 (see above); these headings remain only as link anchors.
 maintenance in the selected primary workspace. It needs no task, task lock,
 worker, feature worktree or PR. The conversation-aware agent owns approval and
 maintenance suitability; edit or install approval alone is not publication approval.
-File extensions/keywords are not authorization. T1767 prospectively includes an
-existing custom skill/package installed as supplied, scripts and dependency metadata
+File extensions/keywords are not authorization. Maintenance includes an existing
+custom skill/package installed as supplied (T1767), scripts and dependency metadata
 included: name each file with `--path`; regular and executable files keep their mode.
 Developing or changing source/scripts/config/workflows and policy/safety/visibility
 decisions keep their task/PR and independent safety gates; publication never
@@ -1897,26 +1897,21 @@ The original 20 paths moved from `scripts/tests/` to `tools/pivan-harness/tests/
 19. `ci/test_validate_harness_generated_progress_repair.py`
 20. `fixtures/rh-calc-proposal-cost-example.json`
 
-T560 adds:
+Five more joined that migrated set (adding task in brackets):
 
-21. `test_worktree_paths.py`
-22. `agent/test_rh_worktree_audit.py`
-23. `agent/test_rh_trace.py`
+21. `test_worktree_paths.py` (T560)
+22. `agent/test_rh_worktree_audit.py` (T560)
+23. `agent/test_rh_trace.py` (T560)
+24. `agent/test_rh_create_epic.py` (T161)
+25. `agent/test_rh_task_source_setup.py` (T825)
 
-T161 adds:
+Later suites outside the numbered record:
 
-24. `agent/test_rh_create_epic.py`
-
-T825 adds:
-
-25. `agent/test_rh_task_source_setup.py`
-
-T1740 adds `agent/test_workspace_operational_publish.py` and
-`agent/test_workspace_publish_recovery.py`: source/copied public CLI, real bare-origin
-publication/isolation, literal paths, hook/race refusals and original-commit recovery.
-
-T1751 adds `agent/test_checklist_reminder.py` for the advisory checklist reminder;
-per-command regressions live in the existing trace, task-pr, finalize and prompt-helper suites.
+- `agent/test_workspace_operational_publish.py` and `agent/test_workspace_publish_recovery.py`
+  (T1740): source/copied public CLI, real bare-origin publication/isolation, literal paths,
+  hook/race refusals and original-commit recovery.
+- `agent/test_checklist_reminder.py` (T1751): the advisory checklist reminder; per-command
+  regressions live in the existing trace, task-pr, finalize and prompt-helper suites.
 
 Policy tests read the still-app-maintained workspace scaffold copies of workspace-owned rules. CLI/package tests add explicit/cwd workspace discovery, source-clone independence, dispatch/exit parity, resource discovery, launcher collision, and version diagnostics coverage.
 

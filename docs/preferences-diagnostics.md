@@ -61,8 +61,8 @@ authority is derived from prepared choices.
 
 ## Deliberate toolbar details (T1530)
 
-T1552 restores full widget-owned details on 1000 ms hover or immediate keyboard
-focus, without moving focus or adding info icons. Native titles are suppressed.
+Full widget-owned details open on 1000 ms hover or immediate keyboard
+focus (T1552), without moving focus or adding info icons. Native titles are suppressed.
 Memory is the deliberate modal exception (T1556): click/Enter/Space on its native
 button opens centered **Memory details**, never hover or focus alone. It uses the
 app backdrop, themed header/close and bounded scrolling, remaining open through
@@ -210,7 +210,7 @@ surviving disclosures; Close/reopen resets local mechanics only. Modal Tab/Shift
 visible disclosure controls, excludes hidden content and restores the opener on close. All
 these gestures remain observation-only.
 
-T1571 removes publication/readiness polling and its observation producer. Publication and
+There is no publication/readiness polling or its observation producer (removed by T1571). Publication and
 handoff pending/unknown/rejected/exhausted diagnostics remain in the originating Session;
 private native availability hints and finite outstanding-work recovery replace the timer.
 Quiet checks keep their independent timing/correlation/exhaustion policy. Existing bounded

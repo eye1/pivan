@@ -1,9 +1,9 @@
 # Cockpit projections and artifact workflows
 
-T0996 makes Cockpit a read-model/presentation consumer of task and session facts.
+Cockpit is a read-model/presentation consumer of task and session facts (T0996).
 It does not own native admission, Pi ingestion, Git transport or task publication.
-The only behavior correction is operator-approved rejection of pending task
-activation after the originating session is unregistered or its RPC mapping changes.
+Pending task activation is rejected (operator-approved) after the originating
+session is unregistered or its RPC mapping changes.
 
 ## Public contracts and ownership
 

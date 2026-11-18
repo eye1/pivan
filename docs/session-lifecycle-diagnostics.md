@@ -46,7 +46,7 @@ restarts, not cleared at startup. Older `pivan.lifecycle.v1` records remain read
 and coexist until ordinary rotation. Retention duration depends on event volume;
 there is no guaranteed number of days or complete crash history.
 
-T1220 adds production-enabled `pivan.lifecycle.v2` observations so unattended
+Production-enabled `pivan.lifecycle.v2` observations (T1220) exist so unattended
 incidents do not require the operator to remember a reset timestamp:
 
 | Field                           | Meaning                                                                                                                                                            |

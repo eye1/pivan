@@ -305,8 +305,8 @@ proof, real GUI read smoke or packaged-app evidence.
 
 ## Compatibility, migration and rollback
 
-The strict ten-generation policy above supersedes permanent bundled-cache retention;
-it does **not** change the separate byte-preservation policy for workspace copies
+Bundled-cache retention is the strict ten-generation policy above, not permanent
+retention; it does **not** change the separate byte-preservation policy for workspace copies
 below. Retained 12- and 64-character generation Markdown previews keep the existing
 finite allowlist, read-only, regular-file and no-symlink restrictions; package/context
 files and mutation remain forbidden. Old contexts/transcripts are not rewritten.
@@ -359,8 +359,8 @@ dev-app, packaged-asset and installed-app evidence must be reported separately.
 ## Task attachment retirement (T1717)
 
 Source-owned rh-task guidance/scaffold routes new retained task inputs and
-outputs, including text, to selected-primary-workspace artifacts. T1738 prospectively
-corrects only T1717's submitted-image inclusion: future guided Create screenshots use
+outputs, including text, to selected-primary-workspace artifacts. Submitted guided
+Create screenshots instead (T1738, changing only that part of T1717) use
 each canonical ticket's resolver-returned evidence `input-images/`, expiring with
 configured evidence/default task scratch, separate from generated smoke `screenshots/`.
 Copies survive composer/session cleanup and handoff only until ordinary expiry;

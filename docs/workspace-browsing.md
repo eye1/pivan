@@ -166,7 +166,7 @@ and the five-second passive projection (11 minutes); cold/restart, contention,
 unsafe/unreadable coverage and backlog retain bounded continuation, not that deadline.
 Arbitrary deep external edits retain the existing periodic best-effort policy.
 
-T1650 extends surviving-parent invalidation to Main repos, Worktrees, Task files
+Surviving-parent invalidation also covers (T1650) Main repos, Worktrees, Task files
 and Artifacts at their existing recursive sample boundaries. Artifacts normally
 has one recursive sample per epic directory, not per task. Root stamps and an
 order-independent SHA-256 fingerprint of immediate no-follow entry metadata are
