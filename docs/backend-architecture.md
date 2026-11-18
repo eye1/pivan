@@ -544,129 +544,14 @@ Moved to [evidence](evidence/backend-architecture.md#runtime-readiness-and-opera
 
 ## Persisted Pi history, settings, attachments and diffs (T0984)
 
-Static wiring: unchanged `lib.rs` commands and file-only RPC interception delegate
-straight to `pi_history` / `pi_attachments`, then application `pi_history` storage
-capabilities. Live `pi_rpc_ops` consumes the same native prompt-image reader and
-shared `pi_protocol` decoding. No production forwarding API remains in the live
-module. Shared serde values retain their original fields, nulls and omissions.
+Static wiring: `lib.rs` commands and file-only RPC interception delegate to `pi_history` / `pi_attachments`, then application `pi_history` storage capabilities. Live `pi_rpc_ops` reuses the same prompt-image reader and shared `pi_protocol` decoding. Shared serde values keep their fields, nulls and omissions. These capabilities have no event emitter, live state, process or sync authority.
 
-- `HistoryRead` opens a read-only `HistoryCursor`. Application owns stop-message
-  inclusion, final tail bounding and hydration selection. Native cursor preserves
-  physical line numbers while skipping malformed/unreadable/unsupported records;
-  it projects the matching record or indexes only prior assistant tool calls.
-  Hydration intentionally matches line number **or** message ID, then checks type,
-  tool ID and optional block index. A stale line may win over a different ID;
-  this remains legacy output behavior, not a newly strengthened output guarantee.
-  Operator hydration instead requires every supplied line/message fact to agree;
-  a stale line cannot override the saved user-message ID. User projection includes
-  a reference and SHA-256 of the displayed text after attachment-context redaction.
-  The additive `operatorEntries` companion contains compact user references before
-  the normal tail, preserving order without returning their full bodies. Zero-entry
-  reads leave that companion empty. The typed frontend adapter prepends those compact
-  records to the tail; default output/body windows are unchanged. Open
-  errors propagate; missing/unsupported target errors and zero-entry bounds stay
-  exact. The additive `editEntries` reply companion preserves successful correlated
-  edit/write pairs and their original prompt context independently of the transcript
-  tail for selected-resume Cockpit reconstruction. The additive `savedSettings` companion projects only provider-qualified model and thinking facts along the reopened last-entry parent chain, not an unrelated physical branch. It retains no transcript bodies, honors the same stop boundary, treats settings-only history as absent and never rewrites original bytes; Pi still owns runtime context, authentication and restoration. Callers capture it before startup can append fallback choices. It uses the same normalized facts
-  and stop-message boundary, excludes failed/unfinished calls and unrelated bodies,
-  and never reads today's files/Git as historical evidence. It is not a second store
-  or an unbounded transcript view. There is no event emitter, live state, process or
-  sync capability.
-- `SessionCatalog` keeps the legacy list/name/history readers separate from the
-  New AI Session picker. Legacy blank queries/name lookup still take at most 30
-  candidates before transcript metadata reads. Picker discovery instead uses
-  `pi_history/catalog.rs` durable records; it has no summary LRU or transcript
-  fingerprint/name invalidation. Complete records let browse/search/pages/Retry
-  and fresh processes open zero transcript contents. An absent record alone triggers
-  full extraction of that session and durable repair, including for old live writers. Regular-file enumeration/stat
-  under `HOME/.pi/agent/sessions` admits availability and filesystem-mtime recency;
-  explicit external Pi files do not expand that discovery scope. Both browse and
-  search preserve descending mtime/exact-path order, with visible timestamps meaning
-  filesystem activity, not precise transcript event time. Query, ordered membership
-  and displayed catalog facts bind 100-row continuations; changed views refuse with
-  Retry instead of duplicating/losing files. Names, full paths, header IDs and filename
-  run IDs retain trimmed case-insensitive literal matching and distinct exact paths.
-  Selected Resume still reads its explicit file and never resolves a row by name.
-
-  Cross-language schema v1 lives at
-  `HOME/.pi/agent/pivan-session-catalog-v1/records/<sha256(exact UTF-8 absolute path)>.json`.
-  HOME deliberately agrees with native `pi_agent_dir`, independently of
-  `PI_CODING_AGENT_DIR`. Fields are `schemaVersion`, `path`, nullable `sessionId`,
-  nullable authoritative `name` (null clears), bounded human/filename `fallback`,
-  and nullable factual `cwd`. Records contain no messages, authority or append offsets.
-  Native validates schema, key/path and regular bounded files for each discovered
-  history. Invalid existing records remain errors, not absent-record recovery;
-  unrelated catalog-only bytes are neither enumerated nor used to authorize IO.
-
-  Each missing record streams only its own full legacy history to recover late names,
-  explicit clears and existing user/image/filename fallbacks without rewriting bytes.
-  Unique same-directory temps are synced then hard-linked create-only; resolution
-  reloads the validated winner, so a racing live atomic replacement takes precedence.
-  Successful records are durable progress reused on Retry and across processes.
-  Cancellation, changed/unreadable input, unsupported versions and failed publication
-  remain truthful errors. No runtime bulk-import/completion marker, startup migration,
-  recurring reconciliation, shared registry or reverse migration exists; old marker
-  bytes are ignored and left untouched. Older/external writers' new missing records
-  are repaired, but complete records are never freshness-checked on conversation
-  append. A failed live name replacement can leave a stale name until a later
-  successful rename. Source delivery does not install this behavior in older apps.
-
-  `pi_history/picker.rs` retains scoped native generation/gate admission, and the
-  frontend retains one active/one latest pending request with debounce and stale
-  guards. Development builds emit one non-secret read-accounting line per picker
-  request (actual missing-record extraction opens/bytes/result); production builds omit it. Omitted
-  picker arguments retain necessary legacy behavior.
-
-- `pi_session_grouping` owns optional display-only epic/type sidecars under Pi's local
-  agent directory, separately from raw JSONL, measurements and settings. Bounded
-  regular-file reads validate workspace/path/header/device/inode and current epic
-  membership; atomic writes serialize by directory-inode lock and monotonic native
-  association generation. Native live context and correlated saved-path observations
-  capture known associations, revoking inherited context on identity change/close.
-  The exact-history transport adds an optional `savedEpicGrouping` companion; failures
-  retain bounded diagnostics and never block otherwise valid history. T1714 adds the
-  four-value display category through a separate optional startup input, never shell
-  context or Start authority. V2 records read/upgrade eligible v1 epic-only facts;
-  absent type knowledge preserves known values, including explicit ordinary. Strict
-  old v1 writers refuse v2 before replacement, rather than erasing newer facts. No
-  task, permission-bearing launch role, prompt, credentials or execution consent is
-  stored or restored. Old histories are not bulk migrated; unknown types stay unknown.
-  See [launch placement and compatibility](session-launch-workflows.md#public-contracts-and-single-owners).
-- `SettingsStore` retains one resolved global settings path per operation. App
-  Settings exposes only six typed boolean controls through session-independent
-  snapshot/write commands (T1261). Domain maps canonical nested Pi keys and rejects
-  malformed/non-object/wrong-type content; unknown keys, siblings and model/thinking
-  defaults remain unchanged. Native holds Pi's `settings.json.lock` directory for
-  the complete read/modify/write, never steals a busy lock, and publishes a synced
-  same-directory temporary by atomic rename with preserved permissions. Only a
-  genuinely missing regular file starts empty; uncertain reads and failed writes
-  surface errors. Legacy permissive writer behavior remains test-only native
-  characterization, not the App Settings path. Direct and legacy thinking commands
-  go to live RPC, preserving IDs and genuine failures, without settings-file writes.
-- `AttachmentStorage` exposes opaque decoded images and byte-size observations;
-  bytes/base64, filesystem, PID/time IDs and canonical containment remain native.
-  Application checks supported MIME before decode, then empty/50 MiB bounds before
-  creation. Names are trimmed and MIME spelling retained. Deletion revalidates
-  the no-follow temp root; missing paths return false, foreign existing paths
-  fail without deletion. Only the native-selected OS base resolves aliases; the
-  app-owned child is pinned and verified before canonical paths are advertised.
-  Untrusted source components are opened no-follow, not canonicalized into trust.
-  Generated writes and session cleanup are descriptor-relative; see the
-  [screenshot path contract](session-launch-workflows.md#screenshot-intake).
-  Send-time reread/50 MiB bounds remain native and shared
-  with live prompt sending. Temp writes now create exclusively and remove partial writes.
-  T1383 ordinary prompt batches reuse the validated guided image-copy primitive;
-  native lifetime owns sources while domain formatting supplies bounded JSON source
-  context. Exact complete-context projection keeps UI history/catalog human-only
-  without rewriting raw transcripts or changing original operator-input recording.
-- `pi_rpc_diff` decodes raw Pi argument aliases and numbered diff lines only.
-  Domain `pi_history::diff` projects normalized replacements/hunk lines, preserving
-  Unicode byte caps, null ranges, line order and truthful provenance. Tool-result
-  hunk context is never presented as full-file snapshots. `pi_protocol` retains
-  shared raw content/tool/error decoding and diagnostic redaction, including
-  selected-workspace resolution for relative tool paths. Neither adapter emits
-  events. Command discovery stays outer-only: shallow `.agents/commands/*.md`,
-  first H1, unchanged native order and ignored legacy `.claude` commands.
+- **`HistoryRead`** opens a read-only `HistoryCursor`. The application owns stop-message inclusion, tail bounding and hydration selection; the native cursor keeps physical line numbers and skips malformed/unsupported records. Tool hydration matches line number **or** message ID, then checks type, tool ID and block index (a stale line may win over a different ID: legacy behavior). Operator hydration requires every supplied line/message fact to agree. User entries carry a reference and SHA-256 of the displayed text after attachment-context redaction. Additive reply companions: `operatorEntries` (compact user references before the tail, which the frontend prepends), `editEntries` (correlated successful edit/write pairs with prompt context, for Cockpit reconstruction) and `savedSettings` (provider-qualified model and thinking along the last-entry parent chain, captured before startup can append fallbacks; settings-only history counts as absent). None rewrites bytes, reads current files/Git as history, or is a second store.
+- **`SessionCatalog`** keeps legacy list/name/history readers (at most 30 candidates before metadata reads) separate from the New AI Session picker. The picker uses durable records in `pi_history/catalog.rs`: schema v1 at `HOME/.pi/agent/pivan-session-catalog-v1/records/<sha256(exact UTF-8 absolute path)>.json` with `schemaVersion`, `path`, nullable `sessionId`, nullable authoritative `name` (null clears), bounded `fallback` and nullable `cwd`, never messages or authority. HOME matches native `pi_agent_dir`, independent of `PI_CODING_AGENT_DIR`. Discovery enumerates regular files under `HOME/.pi/agent/sessions` by mtime (exact-path tie order); complete records mean zero transcript reads, and only a missing record triggers full extraction plus create-only durable repair (a racing live replacement wins). Invalid existing records are errors, not repairs. 100-row continuations are bound to query, membership and displayed facts, and changed views refuse with Retry. Matching is trimmed, case-insensitive and literal; Resume reads its explicit file and never resolves by name. Complete records are not freshness-checked on append, so a failed live rename can leave a stale name. `pi_history/picker.rs` keeps scoped native generation/gate admission; development builds log one non-secret read-accounting line per request.
+- **`pi_session_grouping`** owns optional display-only epic/type sidecars under Pi's agent directory, validated by workspace/path/header/device/inode and current epic membership and written atomically under a directory-inode lock with monotonic generations. Live context and saved-path observations record known associations (revoked on identity change/close). The history reply adds an optional `savedEpicGrouping`; failures stay diagnostic. The four-value display category (T1714) comes from a separate optional startup input. V2 reads and upgrades v1 epic-only facts; strict old writers refuse v2 rather than erasing it. No task, launch role, prompt, credentials or consent is stored. See [launch placement](session-launch-workflows.md#public-contracts-and-single-owners).
+- **`SettingsStore`** resolves one global settings path per operation. App Settings exposes six typed boolean controls (T1261); the domain maps canonical nested Pi keys, rejects malformed content and preserves unknown keys and model/thinking defaults. Native holds Pi's `settings.json.lock` for the whole read/modify/write (never stealing a busy lock) and replaces atomically, preserving permissions. Only a genuinely missing file starts empty. Thinking commands go to live RPC, never to the settings file.
+- **`AttachmentStorage`** exposes opaque decoded images and sizes. The application checks supported MIME before decode, then empty/50 MiB bounds. The native app-owned temp child is pinned and verified; untrusted sources open no-follow; writes and session cleanup are descriptor-relative and exclusive, removing partial writes; deletion revalidates the root and never removes foreign files. See the [screenshot path contract](session-launch-workflows.md#screenshot-intake). Ordinary prompt batches reuse the guided image-copy primitive (T1383) and keep UI history human-only without rewriting transcripts.
+- **`pi_rpc_diff`** decodes raw Pi argument aliases and numbered diff lines; domain `pi_history::diff` projects replacements and hunks with Unicode byte caps and truthful provenance (tool-result context is never shown as a full file). `pi_protocol` owns shared decoding and diagnostic redaction, including resolving relative tool paths against the selected workspace. Command discovery is outer-only: shallow `.agents/commands/*.md`, first H1, native order, legacy `.claude` ignored.
 
 ### Evidence, local reasoning and coexistence
 
