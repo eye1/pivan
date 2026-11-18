@@ -265,8 +265,10 @@ def test_push_ci_uses_linux_only_non_coverage_guardrails():
     assert "vitest run --coverage" not in text
     for index in (1, 2, 3):
         assert text.count(f"name: Frontend Tests (Vitest {index}/3)") == 1
-        assert text.count(f"command: npm test -- --shard={index}/3") == 1
+        assert text.count(f"command: npm test -- --shard={index}/3 --maxWorkers=2\n") == 1
     assert text.count("command: npm test -- --shard=") == 3
+    # Hosted shards only: local final/nightly keep Vitest's default worker count.
+    assert text.count("--maxWorkers=") == 3
     assert "Frontend Tests (Vitest 1/2)" not in text
     assert "Frontend Tests (Vitest 2/2)" not in text
     assert "rust-lint-build-test:" not in text
@@ -483,9 +485,11 @@ def test_owned_script_tests_stay_enrolled_in_selected_domains():
     frontend_final = local.split("run_frontend_final_checks() {", 1)[1].split("\n}", 1)[0]
     assert "run_isolated_pivan_root_tests npm test" in frontend_final
     for index in (1, 2, 3):
-        assert f"npm test -- --shard={index}/3" in hosted
+        assert f"npm test -- --shard={index}/3 --maxWorkers=2\n" in hosted
     package = json.loads((ROOT / "package.json").read_text())
     assert package["scripts"]["test"] == "vitest run"
+    assert "maxWorkers" not in local and "maxWorkers" not in (ROOT / "vitest.config.ts").read_text()
+    assert "maxWorkers" not in (ROOT / ".github/workflows/nightly-macos-validation.yaml").read_text()
     assert "scripts/coverage.sh" not in local and "scripts/coverage.sh" not in hosted
 
 

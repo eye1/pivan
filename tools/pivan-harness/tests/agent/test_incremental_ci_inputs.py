@@ -112,6 +112,20 @@ def test_cache_repair_keeps_prior_topology_without_carrying_forward_coverage():
         assert not coverage.unchanged_inputs(query, REPO, 'before', 'after', name)
 
 
+def test_hosted_vitest_worker_change_keeps_prior_topology_without_carrying_forward_coverage():
+    previous = next(version for version in coverage.SUPPORTED_INPUT_VERSIONS
+                    if version['.github/workflows/ci.yaml'] == '446ac8b28d45455ff4a66b6790479b73d3475886')
+    assert coverage.matrix_groups(previous) == coverage.matrix_groups(coverage.SUPPORTED_INPUTS)
+    assert coverage.frontend_checks(previous) == coverage.FRONTEND
+    assert coverage.harness_checks(previous) == coverage.SPLIT_HARNESS_CHECKS
+    old = tree({**previous, 'src/App.tsx': 'same'})
+    new = tree({'src/App.tsx': 'same'})
+    def query(args):
+        return old if '/before?' in args[1] else new
+    for name in coverage.DOMAINS:
+        assert not coverage.unchanged_inputs(query, REPO, 'before', 'after', name)
+
+
 def test_reviewed_version_change_never_carries_forward_domain_coverage():
     old = tree({**coverage.SUPPORTED_INPUT_VERSIONS[1], "src/App.tsx": "same"})
     new = tree({"src/App.tsx": "same"})
