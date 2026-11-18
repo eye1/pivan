@@ -29,6 +29,7 @@ function fixture(useAlias = false) {
   for (const path of [
     "launch-dev.sh",
     "scripts/prepare-bundled-pi-cli.sh",
+    "scripts/patch-bundled-claude-code.mjs",
     "scripts/python_runtime.sh",
     "scripts/cargo_worktree.py",
     "scripts/cargo_worktree.sh",
@@ -54,7 +55,8 @@ function fixture(useAlias = false) {
     inventory.sha256[path] = createHash("sha256").update(bytes).digest("hex");
   }
   writeFileSync(inventoryPath, JSON.stringify(inventory));
-  // Installation is mocked, but the mandatory parser ABI probe runs real Node/WASM.
+  // Installation is mocked; parser ABI and source-patch preflight run real Node.
+  // Synthetic extension bytes already match the final inventory (the warm path).
   for (const [name, files] of Object.entries({
     "web-tree-sitter": ["package.json", "web-tree-sitter.js", "web-tree-sitter.wasm"],
     "tree-sitter-bash": ["package.json", "tree-sitter-bash.wasm"],
@@ -116,6 +118,9 @@ exit 99`,
     `
 if [ "$1" = --input-type=module ]; then
   echo abi >> "$TEST_ROOT/parser-probes"
+  exec "$TEST_REAL_NODE" "$@"
+fi
+if [[ "$1" = */patch-bundled-claude-code.mjs ]]; then
   exec "$TEST_REAL_NODE" "$@"
 fi
 head -n 1 "$1"`,
