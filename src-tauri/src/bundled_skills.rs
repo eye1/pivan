@@ -14,6 +14,10 @@ const ASSETS: &[(&str, &[u8])] = &[
         include_bytes!("../harness-skills/.agents/skills/bash-cli/SKILL.md"),
     ),
     (
+        ".agents/skills/ci-design/SKILL.md",
+        include_bytes!("../harness-skills/.agents/skills/ci-design/SKILL.md"),
+    ),
+    (
         ".agents/skills/clean-code/SKILL.md",
         include_bytes!("../harness-skills/.agents/skills/clean-code/SKILL.md"),
     ),
@@ -329,7 +333,7 @@ mod tests {
                 .iter()
                 .filter(|(p, _)| p.ends_with("SKILL.md"))
                 .count(),
-            9
+            10
         );
         assert!(root.join(".agents/skills/rh-task/task-state.md").is_file());
         assert_eq!(
@@ -344,6 +348,11 @@ mod tests {
         assert_eq!(
             preview_path(support.path(), &smoke),
             Some(smoke.canonicalize().unwrap())
+        );
+        let ci = root.join(".agents/skills/ci-design/SKILL.md");
+        assert_eq!(
+            preview_path(support.path(), &ci),
+            Some(ci.canonicalize().unwrap())
         );
         let judgment = root.join(".agents/skills/pragmatic-engineering/SKILL.md");
         assert_eq!(
@@ -435,7 +444,7 @@ mod tests {
 
     #[test]
     fn additive_skill_damage_is_rejected_without_repairing_bytes() {
-        for name in ["smoke-testing", "pragmatic-engineering"] {
+        for name in ["smoke-testing", "pragmatic-engineering", "ci-design"] {
             for damage in ["changed", "missing", "symlink"] {
                 let support = tempfile::tempdir().unwrap();
                 let root = materialize(support.path()).unwrap();

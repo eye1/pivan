@@ -217,7 +217,7 @@ build selection; independent worktrees retain independent runtime/port ownership
 
 ### Adaptive validation and parallel worktrees
 
-CI cost multiplies across frequent/parallel worktrees. The advertised [delivery-engineering principle](../src-tauri/harness-skills/.agents/skills/delivery-engineering/SKILL.md#treat-ci-capacity-as-a-development-bottleneck) informs judgment, not runner redesign, test cuts, numeric budgets or mandatory benchmarks.
+CI cost multiplies across frequent/parallel worktrees. The advertised [delivery-engineering principle](../src-tauri/harness-skills/.agents/skills/delivery-engineering/SKILL.md#treat-ci-capacity-as-a-development-bottleneck) informs judgment, not unrelated runner redesign, test cuts, universal numeric budgets or mandatory per-task benchmarks. Operator-set repository targets are supported; [ci-design](../src-tauri/harness-skills/.agents/skills/ci-design/SKILL.md) owns design-time guidance, not ordinary-run prerequisites.
 
 Review whole branch + incoming main, adjacent/shared consumers, rename/delete, staged/unstaged/untracked inputs, toolchain/environment. Record tested revision, selected checks, sufficiency, retained-input basis and actual local/hosted results. Retain only demonstrated unchanged relevant inputs with original SHA; never claim that SHA passed a new head. Isolate mutable build/test state per worktree. A justified set can suffice; a diagnostic focused pass alone cannot. Explicit full-profile/local-only/platform/build/artifact gates bind.
 

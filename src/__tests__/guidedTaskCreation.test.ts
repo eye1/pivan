@@ -366,6 +366,10 @@ describe.each(["direct", "compiled asset"] as const)("input provenance — %s", 
     // Selected semantics, not an exhaustive prose snapshot or a speed benchmark.
     for (const safeguard of [
       "trustworthy prior task findings",
+      "selected repository's recorded targets",
+      "If targets are absent, ask the operator",
+      "never invent defaults or borrow another repository's",
+      "Read `ci-design`",
       "one coherent, independently verifiable and reversible investment",
       "normal no-task outcome",
       "bounded telemetry/profiling",
@@ -378,6 +382,7 @@ describe.each(["direct", "compiled asset"] as const)("input provenance — %s", 
       "No protection/failed-guardrail bypass",
     ])
       expect(template).toContain(safeguard);
+    expect(template).not.toMatch(/five[- ]minute|five minutes/i);
     expect(prompt).not.toContain("Autostart implementation — captured operator opt-in");
     for (const category of [
       "general",
@@ -386,7 +391,10 @@ describe.each(["direct", "compiled asset"] as const)("input provenance — %s", 
       if (category === "optimize-ci") continue;
       const other = await render({ ...intake, category, frictionLookbackSessions: 5 });
       expect(other).not.toContain("Category-specific analysis: Optimize CI");
-      expect(other).not.toContain("each total CI run within five minutes");
+      expect(other).not.toContain("Standing direction: work toward");
+      expect(other).not.toContain(
+        "offloading necessary validation solely to claim targets are met",
+      );
     }
   });
 

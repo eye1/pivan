@@ -36,7 +36,7 @@ Workflow:
 
 Selecting an epic or creating an ordinary task in an existing epic does not need this flow.
 
-1. **Read the engineering angles** with the read tool: `clean-code` and `delivery-engineering` (each has a short "Forming a new epic" section) and `smoke-testing` (for the validation/smoke approach). Non-software concerns can be marked N/A.
+1. **Read the engineering angles** with the read tool: `clean-code` and `delivery-engineering` (each has a short "Forming a new epic" section) and `smoke-testing` (for the validation/smoke approach). When establishing or materially changing CI, also read [ci-design](../ci-design/SKILL.md); ordinary execution uses its established recipe. Non-software concerns can be marked N/A.
 2. **Agree the epic contract** with the operator: slug, title, kind (`initiative` = fixed scope, `ongoing` = perpetual), Goal, Why, Scope, owner and dependencies, the workstream split and the validation/smoke approach, and an optional `repos.md` repository catalog. Validation follows [delivery-engineering](../delivery-engineering/SKILL.md#early-smoke-and-stable-head-validation).
 3. **Create it with the helper.** Write Goal, Why, Scope and the optional catalog to UTF-8 files in task scratch, then run:
 
@@ -48,6 +48,17 @@ Selecting an epic or creating an ordinary task in an existing epic does not need
    It writes `epic.md`, `INDEX.md` and the README row, validates them, then commits and pushes to `origin/main`. Record the returned epic ID, path and commit in task state.
 
 4. **Create the first task** with `pivan-harness create-task-stub` (see `rh-task` → Create a new task).
+
+## Repository catalog CI targets
+
+The epic's repository catalog owns free-text advisory CI targets per repository/base:
+push time-to-verdict target(s) per change profile and cost in runner-minutes per run
+and/or period. Record measurement boundaries, the selected percentile and observation
+window, when the targets were set and by whom. If absent during CI design or Optimize
+CI intake, ask the operator and save their answer; never invent or borrow targets.
+Keep this entry visibly separate from saved CI admission setup: targets are not
+required checks or merge/wait gates. Optimize CI tasks read them when the operator
+runs one; ordinary task execution does not require a new targets questionnaire.
 
 ## Cross-epic status summary
 

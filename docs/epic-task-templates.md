@@ -25,8 +25,10 @@ remain present without autostart; only the captured-opt-in execution handoff is
 conditional. These provenance labels do not add consent or precedence rules.
 
 Optimize CI uses permanent source-owned guidance to select one evidence-led CI
-investment, building on relevant prior findings. Its five-minute total-run direction
-is not a per-ticket quota: bounded profiling and justified no-task outcomes are valid.
+investment, building on relevant prior findings. It reads `ci-design` and uses the
+selected repository's recorded targets in the epic's repository catalog, asking the
+operator when absent rather than inventing defaults. Targets are not a per-ticket
+quota: bounded profiling and justified no-task outcomes are valid.
 It permits explained low-value test removal while preserving justified regression
 confidence and actual delivery gates. The selected scope is saved in ordinary task
 state; selecting the type adds no execution consent or remembered type preference.

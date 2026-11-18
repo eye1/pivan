@@ -57,9 +57,10 @@ Updated writers coordinate inventory/prune/publication/reuse with an exclusive l
 on the exact real cache directory inode, with a bounded five-second acquisition.
 Only recognized direct-child generation names with native package ownership and a
 matching original digest over their **retained** assets/context are eligible; old
-bytes need not equal today's compiled assets. Known historical eight/nine-skill inventories may omit the later `smoke-testing`
-and `pragmatic-engineering` assets in addition order; current validation requires
-both. Retained digest verification still binds the original bytes. The finite historical inventory also recognizes the retired
+bytes need not equal today's compiled assets. Known historical inventories may omit the later `smoke-testing`,
+`pragmatic-engineering` and `ci-design` assets in addition order; current validation
+requires all three. Historical eight/nine/ten fixture labels include the retired
+fleet skill and are not today's current skill count. Retained digest verification still binds the original bytes. The finite historical inventory also recognizes the retired
 `prompts/rh-hygiene.md` in its original digest position after `package.json`, using
 retained bytes/context and the matching historical manifest. The current inventory
 never includes or materializes it. The organisation-specific `rh-gh-git-fleet` skill
@@ -90,7 +91,7 @@ Pi 0.87.1's plain `--skill` additions load after discovered resources and cannot
 establish bundled-name authority. Pivan instead uses Pi's native local package
 resource interface, `--extension <native-resource-package>`. CLI package skills precede
 discovered/configured skills. The package explicitly declares **zero executable
-extensions**, prompts and themes, and nine skills. Explicit empty resource arrays
+extensions**, prompts and themes, and ten skills. Explicit empty resource arrays
 prevent conventional package discovery from adding prompts. `--no-extensions` and the separately explicit
 Pivan tool-boundary guard remain in force; unrelated extension discovery stays
 disabled. Model/readiness catalog probes do not load this working-session package.
@@ -165,6 +166,26 @@ materialization requires it exactly and preserves fail-closed validation. A sour
 merge changes the next compatible build, not installed generations or existing
 session instructions. No install/restart/rollout, legacy rewrite or selected-workspace
 policy alignment is implied; any shared E0001 alignment is separately owned.
+
+## CI-design read routes
+
+The focused [ci-design skill](../src-tauri/harness-skills/.agents/skills/ci-design/SKILL.md)
+owns budget-first, risk-selected CI layers, honest complete-run measurement and
+measured parallelism. Read it when establishing or materially changing CI, including
+Optimize CI and applicable new-epic CI design. delivery-engineering, rh-epic, rh-task
+and the shared guided Create body route that read; both prompt renderers use the
+same body. Ordinary runs use established recipes without a full-design preread or
+new targets questionnaire. Reuse and ordered-plugin rules below still apply.
+
+[rh-epic's convention](../src-tauri/harness-skills/.agents/skills/rh-epic/SKILL.md#repository-catalog-ci-targets)
+owns advisory free-text targets in the epic's repository catalog, separate from
+saved CI admission setup. Optimize CI uses those repository-selected targets and
+asks the operator when absent; no universal time/cost default or budget gate is
+introduced. delivery-engineering retains validation sequencing and capacity judgment;
+smoke-testing retains smoke design. Semantic scenario review remains separate from
+packaging/routing tests: discovery proves availability, not future compliance or
+installed adoption. Current materialization requires the new asset exactly;
+recognized historical generations without it retain their original bytes/digest.
 
 ## Engineering judgment read routes
 
@@ -262,7 +283,7 @@ After `npm run bundled-pi:prepare`, run:
 npm run smoke:bundled-skills -- /absolute/task-scratch/fresh-resource-fixture
 ```
 
-The pinned native loader fixture checks all ten actual asset paths/bytes against
+The pinned native loader fixture checks all ten skill paths/bytes against
 global, workspace, configured and package collisions; preserves custom/plugin and
 legacy bytes; and verifies zero executable extensions and resource-free probes. It
 also proves no app-owned prompts, fresh/repeated hygiene-prompt absence, continued

@@ -109,7 +109,7 @@ Task-free is not consent-free. A request authorizes that bounded action only: in
 
 The run contract (autonomy, selected HITL gates, forbidden actions, evidence and terminal rules) plus task, epic and repo policy controls execution. HITL gates can cover QA/manual smoke, review before merge, close, deploy/release and custom gates. With none selected, work end to end and stop only for real blockers or gates.
 
-**Validation sequence:** follow [delivery-engineering](../delivery-engineering/SKILL.md#early-smoke-and-stable-head-validation).
+**Validation sequence:** follow [delivery-engineering](../delivery-engineering/SKILL.md#early-smoke-and-stable-head-validation). Before establishing or materially changing CI (including Optimize CI), read [ci-design](../ci-design/SKILL.md); ordinary runs use their established repository recipe, not a full-design reread or new targets questionnaire.
 
 **Publication:** sufficient targeted local checks plus current smoke permit pushing and opening or updating the PR while hosted CI runs. A full local suite is needed only for a stated reason or an explicit saved obligation.
 

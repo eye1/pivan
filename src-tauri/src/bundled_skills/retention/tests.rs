@@ -12,6 +12,17 @@ fn seed_inventory(
     prompt: bool,
     skills: usize,
 ) -> PathBuf {
+    seed_inventory_with_retired(cache, serial, legacy, prompt, skills, true)
+}
+
+fn seed_inventory_with_retired(
+    cache: &Path,
+    serial: usize,
+    legacy: bool,
+    prompt: bool,
+    skills: usize,
+    retired: bool,
+) -> PathBuf {
     fs::create_dir_all(cache).unwrap();
     let suffix = format!("\nretained fixture revision {serial}\n");
     let mut digest = Sha256::new();
@@ -42,18 +53,21 @@ fn seed_inventory(
     assets.retain(|(p, _)| {
         (*p != ".agents/skills/smoke-testing/SKILL.md" || skills >= 9)
             && (*p != ".agents/skills/pragmatic-engineering/SKILL.md" || skills >= 10)
+            && (*p != ".agents/skills/ci-design/SKILL.md" || skills >= 11)
     });
-    // Every historical generation predates the retired skill's removal, so it
-    // carries those assets in their original position. Synthetic retained bytes.
-    let anchor = assets
-        .iter()
-        .position(|(p, _)| *p == RETIRED_SKILL_ANCHOR)
-        .unwrap();
-    for (offset, p) in RETIRED_SKILL_ASSETS.iter().enumerate() {
-        assets.insert(
-            anchor + 1 + offset,
-            (*p, format!("Retired skill fixture {p}\n").into_bytes()),
-        );
+    // Preserve original positions for fleet-era fixtures; post-retirement history
+    // omits the complete set. Counts above retain their historical additive labels.
+    if retired {
+        let anchor = assets
+            .iter()
+            .position(|(p, _)| *p == RETIRED_SKILL_ANCHOR)
+            .unwrap();
+        for (offset, p) in RETIRED_SKILL_ASSETS.iter().enumerate() {
+            assets.insert(
+                anchor + 1 + offset,
+                (*p, format!("Retired skill fixture {p}\n").into_bytes()),
+            );
+        }
     }
     if prompt {
         // Model the pre-removal format independently of the production inventory.
@@ -182,6 +196,40 @@ fn pre_judgment_inventories_remain_readable_and_byte_preserved() {
         assert_eq!(inventory(&cache).unwrap().len(), 4);
         validate(&current).unwrap();
         assert_eq!(materialize(support.path()).unwrap(), current);
+    }
+}
+
+#[test]
+fn pre_ci_design_history_without_retired_fleet_is_preserved() {
+    for legacy in [false, true] {
+        let support = tempfile::tempdir().unwrap();
+        let cache = support.path().join("harness-skills");
+        let old = seed_inventory_with_retired(&cache, 1, legacy, false, 10, false);
+        assert!(!old.join(".agents/skills/ci-design").exists());
+        assert!(!old.join(".agents/skills/rh-gh-git-fleet").exists());
+        let asset = old.join(".agents/skills/pragmatic-engineering/SKILL.md");
+        let before = fs::read(&asset).unwrap();
+        assert!(validate(&old).is_err(), "history is not current inventory");
+        let current = materialize(support.path()).unwrap();
+        assert_eq!(fs::read(&asset).unwrap(), before);
+        assert!(current.join(".agents/skills/ci-design/SKILL.md").is_file());
+        assert_eq!(materialize(support.path()).unwrap(), current);
+        assert_eq!(inventory(&cache).unwrap().len(), 2);
+    }
+}
+
+#[test]
+fn ci_design_without_preceding_additive_skills_is_not_historical() {
+    for missing in ["smoke-testing", "pragmatic-engineering"] {
+        let support = tempfile::tempdir().unwrap();
+        let cache = support.path().join("harness-skills");
+        let old = seed_inventory_with_retired(&cache, 1, false, false, 11, false);
+        fs::remove_file(old.join(format!(".agents/skills/{missing}/SKILL.md"))).unwrap();
+        assert!(owned(&old, old.file_name().unwrap().to_str().unwrap())
+            .unwrap_err()
+            .contains("unknown additive skill inventory"));
+        assert!(materialize(support.path()).is_err());
+        assert!(old.join(".agents/skills/ci-design/SKILL.md").is_file());
     }
 }
 
