@@ -1,7 +1,8 @@
 import itertools
 import unittest
 
-from scripts.ci_path_classifier import classify_paths, fail_closed
+from scripts.ci_path_classifier import classify_paths, classify_trees, fail_closed
+from scripts.local_full_ci_applicability import evaluate
 
 
 class TestCiPathClassifier(unittest.TestCase):
@@ -38,6 +39,37 @@ class TestCiPathClassifier(unittest.TestCase):
             docs=False,
             node=True,
         )
+
+    def test_launcher_inputs_keep_harness_coverage_without_the_frontend_wrapper(self):
+        launcher_inputs = (
+            "launch-dev.sh", "scripts/launch_dev_smoke.sh", "scripts/dev_smoke_launch.py",
+            "scripts/dev_bridge.sh", "scripts/python_runtime.sh", "scripts/cargo_worktree.py",
+            "scripts/cargo_worktree.sh", "scripts/tests/test_dev_smoke_launch.py",
+            "tools/pivan-harness/tests/test_cargo_smoke.py", "tools/pivan-harness/cli.py",
+            "tools/pivan-harness/runtime/agent/task_scratch.py",
+            "tools/pivan-harness/runtime/agent/task_scratch_categories.py",
+            "tools/pivan-harness/runtime/agent/task_retention_identity.py",
+            "tools/pivan-harness/runtime/agent/task_resource_fence.py",
+            "tools/pivan-harness/runtime/agent/task_worktree_owner.py",
+            "tools/pivan-harness/runtime/agent/task_retention_progress.py",
+            "package.json", "package-lock.json",
+        )
+        original, edited = ("100644", "original"), ("100644", "edited")
+        frontend = "src/App.tsx"
+        for path in launcher_inputs:
+            scenarios = {
+                "add": ({}, {path: original}),
+                "edit": ({path: original}, {path: edited}),
+                "delete": ({path: original}, {}),
+                "rename out": ({path: original}, {frontend: original}),
+                "rename in": ({frontend: original}, {path: original}),
+                "mixed": ({path: original}, {path: edited, frontend: original, "unknown.cfg": original}),
+            }
+            for scenario, (before, after) in scenarios.items():
+                with self.subTest(path=path, scenario=scenario):
+                    hosted = classify_trees(before, after, self.fail)
+                    self.assertTrue(hosted.harness_ci, hosted)
+                    self.assertIn(evaluate(hosted.files).profile, {"full", "harness"})
 
     def test_rust_only_runs_rust_jobs_not_node_or_harness(self):
         self.assert_jobs(
