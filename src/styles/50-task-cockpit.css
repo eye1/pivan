@@ -100,6 +100,7 @@ button.task-inline-link {
 
 .epic-button-meta {
   justify-content: space-between;
+  flex-wrap: wrap;
 }
 
 .epic-chevron {
@@ -126,9 +127,20 @@ button.task-inline-link {
 }
 
 .epic-count-summary {
-  text-align: right;
-  white-space: nowrap;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.epic-count-tag {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-main);
+  font-size: 10px;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .epic-slug {

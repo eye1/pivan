@@ -157,14 +157,27 @@ describe("EpicTaskGroup", () => {
     expect(screen.queryByText("🗂 INDEX.md")).toBeNull();
   });
 
-  it("shows done count summary for ongoing epics", () => {
-    const ongoingEpic = makeEpic({ id: "E0005", statusText: "🔵 Active — ongoing" });
-    renderGroup({ selectedEpicId: "E0005", epics: [ongoingEpic] });
+  it.each([
+    [[], ["0 tasks", "0 done", "0 active"]],
+    [
+      ["✅ Done", "🟡 In progress"],
+      ["2 tasks", "1 done", "1 active"],
+    ],
+    [
+      ["✅ Done", "🟡 In progress", "🔵 Proposed", "❌ Cancelled"],
+      ["4 tasks", "1 done", "1 active", "1 proposed"],
+    ],
+  ])("renders separate passive count tags for ongoing tasks %j", (statuses, expected) => {
+    const tasks = statuses.map((statusText, index) =>
+      makeTaskSummary({ id: `T${index}`, statusText, path: `/ws/tasks/${index}` }),
+    );
+    const ongoingEpic = makeEpic({ id: "E0005", statusText: "🔵 Active — ongoing", tasks });
+    const { container } = renderGroup({ selectedEpicId: "E0005", epics: [ongoingEpic] });
 
     expect(screen.queryByTestId("mock-progress-bar")).toBeNull();
-    const summary = screen.getByText(/done/);
-    expect(summary).toBeDefined();
-    expect(summary.textContent).toMatch(/\d+ done/);
+    const tags = Array.from(container.querySelectorAll(".epic-count-tag"));
+    expect(tags.map((tag) => tag.textContent)).toEqual(expected);
+    expect(tags.every((tag) => tag.tagName === "SPAN" && tag.closest("button"))).toBe(true);
   });
 
   it("shows progress bar for completed epics", () => {
@@ -177,6 +190,11 @@ describe("EpicTaskGroup", () => {
     });
     renderGroup({ selectedEpicId: "E0002", epics: [doneEpic] });
     expect(screen.getByTestId("mock-progress-bar")).toBeDefined();
+    expect(screen.getByText("1 tasks").className).toBe("epic-count-tag");
+    expect(document.querySelector(".epic-progress-label")?.textContent).toBe(
+      screen.getByTestId("mock-progress-bar").textContent,
+    );
+    expect(document.querySelector(".epic-count-summary")).toBeNull();
   });
 
   it("calls onToggleEpic when epic button clicked", () => {
